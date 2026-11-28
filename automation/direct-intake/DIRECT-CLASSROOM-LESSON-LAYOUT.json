@@ -1,10 +1,15 @@
 {
   "claim_id": "035a092ef1c64c59938ebc18206e0edb",
   "handoff": null,
-  "issue": null,
+  "issue": 138,
   "key": "DIRECT-CLASSROOM-LESSON-LAYOUT",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "d4454a0b7210c4aa534f9a3c9464fb0d9ca1536e",
+    "branch": "codex/universal/classroom-lesson-layout",
+    "next": "Обновить панель и правую колонку урока, проверить обе роли на синтетике.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
