@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "8a0368dabbfb7e14d544a19be94f4d3941426705",
     "branch": "codex/universal/classroom-lesson-layout",
-    "head_sha": "ebec8ecda4d95ee7cc4c259120b80eb6af5dcf95",
-    "next": "Дождаться автоматических проверок PR №139, затем выполнить штатный выпуск и сверить SHA на сайте.",
-    "pr": 139,
+    "head_sha": "7bbcfc53a7de2029912b30770c8465c57e2bd001",
+    "next": "PR №141 заменил закрытый GitHub PR №139. После автоматических проверок выполнить штатный выпуск и сверить SHA на сайте.",
+    "pr": 141,
     "stage": "integration",
-    "test_run": 46185855738
+    "test_run": 46186458793
   },
   "release": null,
   "source": "direct",
