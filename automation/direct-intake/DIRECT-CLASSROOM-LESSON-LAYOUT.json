@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46186458793
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46186458793,
+      "sha": "7bbcfc53a7de2029912b30770c8465c57e2bd001"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46187106710,
+      "sha": "ffbc5a94b79c5f1cc38e8908b42acf0ae0523c28"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — вкладки находятся над заданиями, заметки остаются на экране, а инструменты урока собраны в шапке и карточках справа.",
+    "review": {
+      "comment": 7245308456,
+      "result": "success",
+      "sha": "7bbcfc53a7de2029912b30770c8465c57e2bd001"
+    },
+    "site_sha": "ffbc5a94b79c5f1cc38e8908b42acf0ae0523c28"
+  },
   "source": "direct",
   "version": 1
 }
