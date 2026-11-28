@@ -26,7 +26,7 @@ const writing: WriteItem = { ...base, id: "fixture-writing", type: "writing", sk
 const speaking: SpeakItem = { ...base, id: "fixture-speaking", type: "speaking", skill: "speaking", expects: [],
   intro_ru: "", questions: [{ q: "Where did you go?", prep_sec: 10, speak_sec: 30 }, { q: "What did you see?", prep_sec: 10, speak_sec: 30 }] };
 const grammar: CoreItem = { ...base, id: "fixture-grammar", skill: "grammar", type: "gap", topic_id: "g-b1-second-conditional",
-  q: "Fixture grammar question", accept: ["key"], explain_ru: "" };
+  q: "Fixture grammar question", accept: ["travelled"], explain_ru: "" };
 const reading: ReadItem = { ...base, id: "fixture-reading", type: "reading", skill: "reading", title: "Fixture reading", passage: "Fixture text",
   questions: [{ id: "fixture-question", q: "Fixture question", options: ["key", "wrong"], answer: 0, topic_id: "fixture-topic", explain_ru: "" }] };
 const report = { sent: true, resultVisible: true, publications: [{ schema: 1, id: "fixture-report", sentAt: at.toISOString(), sheet: { input: { level: "A2" } } }] };
@@ -67,7 +67,7 @@ async function main() {
     items: Object.fromEntries([grammar, reading, writing, speaking].map((item) => [item.id, item])),
     core: [{ id: grammar.id, ph: "d", step: 4 }], step: 4,
     reading: [reading.id], rdone: [reading.id],
-    answers: { [grammar.id]: { v: "key", ok: true }, "fixture-question": { v: 1, ok: true } },
+    answers: { [grammar.id]: { v: "travellled", ok: true, ty: true }, "fixture-question": { v: 1, ok: true } },
     writing: { id: writing.id, text: "Synthetic saved writing." }, speaking: { id: speaking.id, rec: {} } };
   const attempt = await db.placementAttempt.create({ data: { teacherId: teacher.id, studentId: student.id, checkpointId: checkpoint.id,
     token: randomUUID(), mode: "student", status: "active", level: "A2", showResult: true, review: json({ report }), state: json(state) } });
@@ -131,6 +131,31 @@ async function main() {
   assert.equal(await confirmPlacementLevelForTeacher(attempt.id, outsider.id, decision), "unavailable");
   assert.equal(await confirmPlacementLevelForTeacher(attempt.id, teacher.id, { ...decision, factIds: ["unverified"] }), "stale");
 
+  const contradictoryState = {
+    ...currentState, answers: { ...currentState.answers, [grammar.id]: { v: null, dk: true, ok: true } },
+  };
+  const contradictoryAttempt = await db.placementAttempt.create({ data: {
+    teacherId: teacher.id, studentId: student.id, token: randomUUID(), mode: "student",
+    status: "submitted", submittedAt: at, state: json(contradictoryState),
+  } });
+  try {
+    const pending = (await placementLevelView(contradictoryAttempt, teacher.id))!;
+    assert.deepEqual(pending.facts.filter(({ skill }) => skill === "grammar").map(({ status }) => status), ["unknown"]);
+    const { revision, previousVersion } = pending;
+    const command = { revision, previousVersion, level: "B1" as const };
+    assert.equal(await confirmPlacementLevelForTeacher(contradictoryAttempt.id, teacher.id, {
+      ...command, factIds: [pending.facts.find(({ skill }) => skill === "grammar")!.factId],
+    }), "stale");
+    assert.equal(await confirmPlacementLevelForTeacher(contradictoryAttempt.id, teacher.id, { ...command, factIds: [] }), "saved");
+    const saved = snapshot(await db.placementAttempt.findUniqueOrThrow({ where: { id: contradictoryAttempt.id } }))!;
+    assert.deepEqual(saved.topics, []);
+    assert.deepEqual(saved.skills.find(({ skill }) => skill === "grammar"), {
+      skill: "grammar", status: "unknown", reason: "unknown-origin",
+    });
+  } finally {
+    await db.placementAttempt.delete({ where: { id: contradictoryAttempt.id } });
+  }
+
   if (process.env.PT_LEVEL_BROWSER_MODULE) {
     const { chromium } = await import(pathToFileURL(process.env.PT_LEVEL_BROWSER_MODULE).href);
     const browser = await chromium.launch({ executablePath: process.env.PT_LEVEL_BROWSER ?? "/usr/bin/chromium" });
@@ -161,6 +186,7 @@ async function main() {
   assert.equal(first.level, "B1");
   assert.deepEqual(first.skills.filter(({ status }) => status === "checked").map(({ skill }) => skill), ["grammar", "writing", "speaking"]);
   assert.equal(first.topics.length, 1);
+  assert.match(JSON.stringify(first.topics[0]), /"verdict":"secure"/);
   assert.ok(first.skills.some((fact) => fact.skill === "reading" && fact.reason === "unknown-origin"));
   assert.equal(await confirmPlacementLevelForTeacher(attempt.id, teacher.id, decision), "unchanged");
   assert.deepEqual(snapshot(await read()), first);

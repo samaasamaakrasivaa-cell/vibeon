@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { emptyState, type CoreItem, type ListenItem, type PState, type ReadItem } from "../src/lib/placement/engine";
+import { checkCore, emptyState, typoOk, type CoreItem, type ListenItem, type PState, type ReadItem } from "../src/lib/placement/engine";
 import { collectObjectiveFacts } from "../src/lib/placement/objective-facts";
 
 const task = { level: "B1", band: 1, topic_en: "Fixture", topic_ru: "Пример", explain_ru: "" } as const;
@@ -56,6 +56,22 @@ assert.equal(results(original, "reading")[0][0].level, "B1+");
 assert.equal(results(original, "listening")[0][0].level, "B1");
 assert.doesNotMatch(JSON.stringify(original), /Private|private-|accept|\.ogg/);
 assert.deepEqual(collectObjectiveFacts(JSON.parse(JSON.stringify(completed))), original);
+for (const [skill, id] of [["grammar", "g-2"], ["vocabulary", "v-1"]] as const) {
+  const contradictory = collectObjectiveFacts({
+    ...completed, answers: { ...completed.answers, [id]: { v: null, dk: true, ok: true } },
+  });
+  assert.deepEqual(reasons(contradictory, skill), ["unknown-origin"], skill);
+  assert.deepEqual(results(contradictory, skill), []);
+  assert.deepEqual(results(contradictory, "reading"), results(original, "reading"));
+}
+const typoTask = { ...grammar[0], accept: ["travelled"] };
+const typo = "travellled";
+assert.equal(checkCore(typoTask, typo), false);
+assert.equal(typoOk(typo, typoTask.accept), true);
+assert.deepEqual(results(collectObjectiveFacts({
+  ...completed, items: { ...completed.items, [typoTask.id]: typoTask },
+  answers: { ...completed.answers, [typoTask.id]: { v: typo, ok: true, ty: true } },
+}), "grammar"), results(original, "grammar"));
 const sameGradeNewAnswer = { ...completed, answers: { ...completed.answers, "g-1": { v: "changed", ok: true } } };
 assert.notEqual(collectObjectiveFacts(sameGradeNewAnswer).revision, original.revision);
 assert.deepEqual(collectObjectiveFacts({ ...completed, writing: { id: "ignored", text: "Irrelevant to these four facts." } }), original);

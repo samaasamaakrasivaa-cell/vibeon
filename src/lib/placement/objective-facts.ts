@@ -40,7 +40,10 @@ function baseScope(state: PState, section: Section, repeated: boolean): Scope | 
 
 function scored(state: PState, items: EvidenceItem[]) {
   const ids = items.flatMap(({ questionIds }) => questionIds);
-  return ids.length > 0 && unique(ids) && ids.every((id) => typeof state.answers?.[id]?.ok === "boolean");
+  return ids.length > 0 && unique(ids) && ids.every((id) => {
+    const answer = state.answers?.[id];
+    return typeof answer?.ok === "boolean" && !(answer.dk === true && answer.ok);
+  });
 }
 
 function textGradeMatches({ options, answer: key }: Q, saved: Ans | undefined) {
