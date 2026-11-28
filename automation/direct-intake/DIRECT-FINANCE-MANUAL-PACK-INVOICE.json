@@ -9,7 +9,7 @@
     "branch": "codex/finance-admin/manual-pack-invoicing",
     "head_sha": "1be1f983d0fb0e6edf73b90efc86a19fad5e7925",
     "merge_sha": "849e8ac23af12ae53ddbab0c8562ce2a6369af36",
-    "next": "Подтвердить CD №46187863384 и фактическую версию сайта",
+    "next": "CD №46187863384 завершён, публичный сайт подтвердил итоговый SHA. Ожидается подтверждение защищённого кабинета для закрытия карточки.",
     "pr": 142,
     "stage": "publication",
     "test_run": 46187318554
