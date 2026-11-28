@@ -10,11 +10,7 @@
     16,
     18
   ],
-  "lease": {
-    "token": "d4edd99c2089463e9a2317933e06ed99",
-    "started_at": "2026-11-28T20:06:23.744943Z",
-    "expires_at": "2026-11-28T23:06:23.744943Z"
-  },
+  "lease": null,
   "checkpoint": {
     "issue": 25,
     "stage": "await_live_verification",
@@ -31,16 +27,16 @@
     "subject_tests": "passed synthetic PostgreSQL/HTTP/Chromium, scope/archive/foreign/role denial, empty/legacy source, repeat, RU/EN, 320/1280",
     "review_summary_id": 7224060100,
     "review_receipt_id": 7238990218,
-    "observed_main_sha": "d7d94a6d6e76d9a6810a53c4a6434caea821b82d",
-    "release_blocker": "28.11: curl health/version DNS error 6; web both endpoints inaccessible. Tech Lead #25 comment 7242350595 verified both at 41505e1a97ee5e282d3915b8064e00d45b7681a1 (contains merge). #113 comment 7242379213 confirms overview tab only, not individual Progress page. No authorized live teacher session here. CD-01 46167867763 released d7d94a6d6e76d9a6810a53c4a6434caea821b82d (contains merge; compare ahead 63).",
+    "observed_main_sha": "d4454a0b7210c4aa534f9a3c9464fb0d9ca1536e",
+    "release_blocker": "28.11: curl health/version DNS error 6; web both inaccessible. Tech Lead #25 comment 7242350595 verified both at 41505e1a97ee5e282d3915b8064e00d45b7681a1. #113 comment 7242379213 confirms overview only, not individual Progress. No authorized live teacher session. CD-01 46182158795 released exact current main (contains merge; ahead 79), synthetic VOC-09 passed.",
     "release_run_id": 46147737925,
-    "last_confirmed_release_sha": "d7d94a6d6e76d9a6810a53c4a6434caea821b82d",
-    "last_confirmed_release_run_id": 46167867763,
+    "last_confirmed_release_sha": "d4454a0b7210c4aa534f9a3c9464fb0d9ca1536e",
+    "last_confirmed_release_run_id": 46182158795,
     "merge_sha": "0fcef7b9e18fcb9a3165d1e2a7b7e9f7cc172075",
     "release_status": "released exact SHA; health verified by CD-01; current main isolated VOC-09 passed",
-    "release_image": "sha256:121a9fff04408534d5d5031f9053ba69b65010bc40284c7cc02219472bcd64b8",
+    "release_image": "sha256:7f4bf5fceaa0cec85945bf8c84d9dc2f823badda3abe5c746c94a3f842499185",
     "release_comment_id": 7240435699,
-    "last_attempt": "2026-11-28 19:03 UTC: 6 eligible READY, claim CAS/read-back confirmed; PR 54 merged, CD-01 46167867763 released exact image. curl health/version error 6, web inaccessible, no authorized teacher session or personal Progress acceptance evidence. No new product actions."
+    "last_attempt": "2026-11-28 20:06 UTC: 28 open Issues, 6 eligible READY; helper claim/CAS/read-back confirmed. PR 54 merged; exact main CD-01 46182158795 released, build log VOC-09 passed. curl error 6, web inaccessible, no personal Progress acceptance evidence. No product writes."
   },
   "last_probe": {
     "type": "background_native_review",
