@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46189095979
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46189095979,
+      "sha": "dd70f2a1eef73174c6bafff29f170174be73d557"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46189684590,
+      "sha": "114c0186947aa2a829cd1d9b2d85e4e8b5960971"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — название урока выделено, кнопки шапки выровнены, поле заметки ученику подписано по смыслу.",
+    "review": {
+      "comment": 7245682864,
+      "result": "success",
+      "sha": "dd70f2a1eef73174c6bafff29f170174be73d557"
+    },
+    "site_sha": "114c0186947aa2a829cd1d9b2d85e4e8b5960971"
+  },
   "source": "direct",
   "version": 1
 }
