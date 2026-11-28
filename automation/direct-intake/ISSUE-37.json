@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "d7d94a6d6e76d9a6810a53c4a6434caea821b82d",
     "branch": "codex/placement/pt-12-roadmap-result",
-    "head_sha": "0a310ad2350c707b969de2274c2c00a7a8fc6717",
-    "next": "Сквозной прогон на синтетике прошёл. Профильное ревью связывания №36/37 и происхождения аудио. Очередь отчёта отдельно.",
+    "head_sha": "5bc3cecb68d36624a061071a4297ca48caef38db",
+    "next": "Повторное ревью AI & Quality. Сквозная проверка пройдена. Выпуск после №33, №40 и цепочки отчёта.",
     "pr": 118,
     "stage": "review",
-    "test_run": 46168636591
+    "test_run": 46184583368
   },
   "release": null,
   "source": "direct",
