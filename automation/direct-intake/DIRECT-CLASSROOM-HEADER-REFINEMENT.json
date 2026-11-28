@@ -8,9 +8,10 @@
     "base_sha": "849e8ac23af12ae53ddbab0c8562ce2a6369af36",
     "branch": "codex/universal/classroom-header-refinement",
     "head_sha": "dd70f2a1eef73174c6bafff29f170174be73d557",
-    "next": "Проверки браузера прошли. После автоматических проверок PR №144 выполнить штатную выкладку.",
+    "merge_sha": "114c0186947aa2a829cd1d9b2d85e4e8b5960971",
+    "next": "PR №144 объединён. Штатный выпуск 46189684590 запущен. Сверить SHA на сайте после публикации.",
     "pr": 144,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46189095979
   },
   "release": null,
