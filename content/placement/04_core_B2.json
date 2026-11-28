@@ -1,0 +1,3334 @@
+[
+  {
+    "id": "G-B2-01",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-third-conditional",
+    "topic_en": "Third conditional",
+    "topic_ru": "Условные предложения третьего типа",
+    "type": "brackets",
+    "q": "If I ___ (know) about the sale, I would have bought something.",
+    "explain_ru": "Нереальное условие в прошлом (третий тип): if + had + третья форма.",
+    "accept": [
+      "had known"
+    ]
+  },
+  {
+    "id": "G-B2-02",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-wish",
+    "topic_en": "wish / if only (present and past)",
+    "topic_ru": "wish / if only (настоящее и прошлое)",
+    "type": "brackets",
+    "q": "I can't swim. I wish I ___ (learn) as a child.",
+    "explain_ru": "Сожаление о прошлом: wish + Past Perfect.",
+    "accept": [
+      "had learned",
+      "had learnt",
+      "'d learned",
+      "'d learnt"
+    ]
+  },
+  {
+    "id": "G-B2-03",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-causative",
+    "topic_en": "have / get something done",
+    "topic_ru": "Каузатив have / get something done",
+    "type": "brackets",
+    "q": "I ___ (have) my hair cut tomorrow at 10. I've already booked it.",
+    "explain_ru": "Договорённость на будущее — Present Continuous (или going to); каузатив: have my hair cut.",
+    "accept": [
+      "am having",
+      "'m having",
+      "am going to have",
+      "'m going to have"
+    ]
+  },
+  {
+    "id": "G-B2-04",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-used-to-be-get",
+    "topic_en": "be used to / get used to",
+    "topic_ru": "be used to / get used to",
+    "type": "brackets",
+    "q": "I moved here a month ago, and I'm still not used to ___ (live) in a big city.",
+    "explain_ru": "Be used to + -ing — «привыкнуть к чему-то».",
+    "accept": [
+      "living"
+    ]
+  },
+  {
+    "id": "G-B2-05",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-deduction-past",
+    "topic_en": "Past modals of deduction: must have / can't have",
+    "topic_ru": "Модальные глаголы предположения о прошлом",
+    "type": "brackets",
+    "q": "Kate didn't come. She ___ (must / forget) about our meeting.",
+    "explain_ru": "Уверенное предположение о прошлом: must have + третья форма.",
+    "accept": [
+      "must have forgotten",
+      "must've forgotten"
+    ]
+  },
+  {
+    "id": "G-B2-06",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-mixed-conditionals",
+    "topic_en": "Mixed conditionals",
+    "topic_ru": "Смешанные условные предложения",
+    "type": "mcq",
+    "q": "If I had taken that job in London, I ___ in a tiny flat now.",
+    "options": [
+      "will live",
+      "would live",
+      "had lived",
+      "would have lived"
+    ],
+    "answer": 1,
+    "explain_ru": "Смешанный тип: условие в прошлом (had taken), результат сейчас (now) → would + глагол: would live (можно и would be living)."
+  },
+  {
+    "id": "G-B2-07",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-past-modals-regret",
+    "topic_en": "should have / needn't have / could have",
+    "topic_ru": "should have / needn't have / could have",
+    "type": "mcq",
+    "q": "We ___ so much food. Half of it is still in the fridge.",
+    "options": [
+      "shouldn't have cooked",
+      "mustn't have cooked",
+      "couldn't cook",
+      "hadn't to cook"
+    ],
+    "answer": 0,
+    "explain_ru": "Критика или сожаление о прошлом действии — shouldn't have + третья форма."
+  },
+  {
+    "id": "G-B2-08",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-passive-advanced",
+    "topic_en": "Passive with modals and perfect forms",
+    "topic_ru": "Пассив с модальными глаголами и перфектом",
+    "type": "mcq",
+    "q": "Don't worry, your order ___ tomorrow morning.",
+    "options": [
+      "will deliver",
+      "will have delivered",
+      "will be delivered",
+      "is delivering"
+    ],
+    "answer": 2,
+    "explain_ru": "Заказ доставят (с ним что-то сделают) в будущем — Future Simple Passive: will be delivered."
+  },
+  {
+    "id": "G-B2-09",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-reporting-verbs",
+    "topic_en": "Reporting verbs (suggest, deny, advise...)",
+    "topic_ru": "Глаголы косвенной речи (suggest, deny, advise...)",
+    "type": "mcq",
+    "q": "My doctor advised me ___ less coffee.",
+    "options": [
+      "drink",
+      "drinking",
+      "to drink",
+      "that drink"
+    ],
+    "answer": 2,
+    "explain_ru": "После advise someone используется to + глагол."
+  },
+  {
+    "id": "G-B2-10",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-non-defining-relatives",
+    "topic_en": "Non-defining relative clauses",
+    "topic_ru": "Неопределительные придаточные",
+    "type": "mcq",
+    "q": "My grandmother, ___ is 85, still goes swimming every morning.",
+    "options": [
+      "that",
+      "who",
+      "which",
+      "whose"
+    ],
+    "answer": 1,
+    "explain_ru": "В неопределительном придаточном о человеке — who; that здесь невозможно."
+  },
+  {
+    "id": "G-B2-11",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-future-perfect-continuous",
+    "topic_en": "Future continuous and future perfect",
+    "topic_ru": "Future Continuous и Future Perfect",
+    "type": "mcq",
+    "q": "By the end of this year, I ___ all the money for my trip.",
+    "options": [
+      "have saved",
+      "am saving",
+      "will have saved",
+      "will be saved"
+    ],
+    "answer": 2,
+    "explain_ru": "Действие завершится к моменту в будущем (by the end of) — Future Perfect."
+  },
+  {
+    "id": "G-B2-12",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-verb-patterns-meaning",
+    "topic_en": "Verbs that change meaning: -ing vs to-infinitive",
+    "topic_ru": "Глаголы с разным значением: -ing и инфинитив",
+    "type": "mcq",
+    "q": "I'll never forget ___ the Northern Lights for the first time.",
+    "options": [
+      "to see",
+      "see",
+      "to seeing",
+      "seeing"
+    ],
+    "answer": 3,
+    "explain_ru": "Forget + -ing — не забыть то, что уже случилось; forget to — забыть сделать."
+  },
+  {
+    "id": "G-B2-13",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-linkers-contrast",
+    "topic_en": "despite / in spite of / whereas",
+    "topic_ru": "despite / in spite of / whereas",
+    "type": "mcq",
+    "q": "___ the bad weather, the festival was a huge success.",
+    "options": [
+      "Although",
+      "Despite",
+      "However",
+      "Even though"
+    ],
+    "answer": 1,
+    "explain_ru": "Перед существительным (the bad weather) используется despite."
+  },
+  {
+    "id": "G-B2-14",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-linkers-purpose-result",
+    "topic_en": "so that / in order to / as a result",
+    "topic_ru": "Связки цели и результата",
+    "type": "mcq",
+    "q": "I've started setting two alarms ___ I don't oversleep again.",
+    "options": [
+      "in order to",
+      "because",
+      "as a result",
+      "so that"
+    ],
+    "answer": 3,
+    "explain_ru": "Цель с придаточным (подлежащее + глагол) — so that."
+  },
+  {
+    "id": "G-B2-15",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-participle-clauses",
+    "topic_en": "Participle clauses",
+    "topic_ru": "Причастные обороты",
+    "type": "mcq",
+    "q": "___ the email, I realised I had attached the wrong file.",
+    "options": [
+      "Having sent",
+      "Being sent",
+      "Sent",
+      "Have sent"
+    ],
+    "answer": 0,
+    "explain_ru": "Действие завершилось раньше другого — причастие Having + третья форма."
+  },
+  {
+    "id": "G-B2-16",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-would-rather",
+    "topic_en": "would rather / it's time",
+    "topic_ru": "would rather / it's time",
+    "type": "mcq",
+    "q": "I'd rather ___ at home tonight than go to a noisy bar.",
+    "options": [
+      "staying",
+      "to stay",
+      "stayed",
+      "stay"
+    ],
+    "answer": 3,
+    "explain_ru": "После would rather используется глагол без to."
+  },
+  {
+    "id": "G-B2-17",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-impersonal-passive",
+    "topic_en": "Impersonal passive: it is said that...",
+    "topic_ru": "Безличный пассив: it is said that...",
+    "type": "mcq",
+    "q": "The new café ___ the best coffee in town.",
+    "options": [
+      "is said to serve",
+      "says to serve",
+      "is said serving",
+      "is saying to serve"
+    ],
+    "answer": 0,
+    "explain_ru": "Безличный пассив: is said to + глагол — «говорят, что...»."
+  },
+  {
+    "id": "G-B2-18",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-narrative-tenses",
+    "topic_en": "Narrative tenses",
+    "topic_ru": "Времена для рассказа о прошлом",
+    "type": "mcq",
+    "q": "By the time we arrived at the party, most people ___ home.",
+    "options": [
+      "went",
+      "had gone",
+      "have gone",
+      "go"
+    ],
+    "answer": 1,
+    "explain_ru": "Действие завершилось до другого действия в прошлом — Past Perfect."
+  },
+  {
+    "id": "G-B2-19",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-wish",
+    "topic_en": "wish / if only (present and past)",
+    "topic_ru": "wish / if only (настоящее и прошлое)",
+    "type": "brackets",
+    "q": "I wish I ___ (have) more time to read. I'm always so busy.",
+    "accept": [
+      "had"
+    ],
+    "explain_ru": "Желание изменить настоящее: wish + Past Simple."
+  },
+  {
+    "id": "G-B2-20",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-third-conditional",
+    "topic_en": "Third conditional",
+    "topic_ru": "Условные предложения третьего типа",
+    "type": "gap",
+    "q": "If you had told me earlier, I ___ have helped you.",
+    "accept": [
+      "would",
+      "could",
+      "might"
+    ],
+    "explain_ru": "В главной части третьего типа — would/could/might + have + третья форма.",
+    "hint_ru": "модальный глагол"
+  },
+  {
+    "id": "G-B2-21",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-passive-advanced",
+    "topic_en": "Passive with modals and perfect forms",
+    "topic_ru": "Пассив с модальными глаголами и перфектом",
+    "type": "gap",
+    "q": "The meeting has ___ postponed until next week.",
+    "accept": [
+      "been"
+    ],
+    "explain_ru": "Пассив в Present Perfect: has been + третья форма.",
+    "hint_ru": "вспомогательный глагол"
+  },
+  {
+    "id": "G-B2-22",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-non-defining-relatives",
+    "topic_en": "Non-defining relative clauses",
+    "topic_ru": "Неопределительные придаточные",
+    "type": "gap",
+    "q": "We stayed at a small hotel by the lake, ___ was surprisingly cheap.",
+    "accept": [
+      "which"
+    ],
+    "explain_ru": "В неопределительном придаточном о предмете — which; that невозможно после запятой.",
+    "hint_ru": "относительное местоимение"
+  },
+  {
+    "id": "V-B2-01",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-word-formation",
+    "topic_en": "Word formation: nouns, adjectives, adverbs",
+    "topic_ru": "Словообразование: существительные, прилагательные, наречия",
+    "type": "wordform",
+    "q": "The museum offers free ___ on the first Sunday of every month.",
+    "base": "ENTER",
+    "accept": [
+      "entry",
+      "entrance"
+    ],
+    "explain_ru": "Существительное от enter — entry или entrance (вход).",
+    "group": "b2-v3"
+  },
+  {
+    "id": "V-B2-02",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "v-b2-word-formation",
+    "topic_en": "Word formation: nouns, adjectives, adverbs",
+    "topic_ru": "Словообразование: существительные, прилагательные, наречия",
+    "type": "wordform",
+    "q": "She spoke ___ about her year abroad and said it was the best time of her life.",
+    "base": "ENTHUSIASM",
+    "accept": [
+      "enthusiastically"
+    ],
+    "explain_ru": "Нужно наречие к глаголу spoke: enthusiasm → enthusiastically.",
+    "group": "b2-v3"
+  },
+  {
+    "id": "V-B2-03",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-word-formation",
+    "topic_en": "Word formation: nouns, adjectives, adverbs",
+    "topic_ru": "Словообразование: существительные, прилагательные, наречия",
+    "type": "wordform",
+    "q": "Working from home gives me more ___ to plan my day.",
+    "base": "FLEXIBLE",
+    "accept": [
+      "flexibility"
+    ],
+    "explain_ru": "После more нужно существительное: flexible → flexibility.",
+    "group": "b2-v3"
+  },
+  {
+    "id": "V-B2-04",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-lifestyle",
+    "topic_en": "Health and lifestyle",
+    "topic_ru": "Здоровье и образ жизни",
+    "type": "wordform",
+    "q": "A good night's sleep is ___ for your mental health.",
+    "base": "ESSENCE",
+    "accept": [
+      "essential"
+    ],
+    "explain_ru": "Нужно прилагательное: essence → essential (крайне важный).",
+    "group": "b2-v3"
+  },
+  {
+    "id": "V-B2-05",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-business-money",
+    "topic_en": "Business and finance",
+    "topic_ru": "Бизнес и финансы",
+    "type": "wordform",
+    "q": "We've decided to cancel our gym ___ because we never go.",
+    "base": "MEMBER",
+    "accept": [
+      "membership"
+    ],
+    "explain_ru": "Членство, абонемент — membership.",
+    "group": "b2-v3"
+  },
+  {
+    "id": "V-B2-06",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "v-b2-science-tech",
+    "topic_en": "Science and technology",
+    "topic_ru": "Наука и технологии",
+    "type": "wordform",
+    "q": "There have been huge ___ in renewable energy over the last ten years.",
+    "base": "DEVELOP",
+    "accept": [
+      "developments"
+    ],
+    "explain_ru": "Нужно существительное во множественном числе: develop → developments.",
+    "group": "b2-v3"
+  },
+  {
+    "id": "V-B2-07",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-phrasal-multi",
+    "topic_en": "Phrasal verbs with several meanings",
+    "topic_ru": "Многозначные фразовые глаголы",
+    "type": "mcq",
+    "q": "The meeting was so boring that I nearly ___ off.",
+    "options": [
+      "dropped",
+      "took",
+      "put",
+      "gave"
+    ],
+    "answer": 0,
+    "explain_ru": "Drop off в разговорной речи — задремать.",
+    "group": "b2-v2"
+  },
+  {
+    "id": "V-B2-08",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "v-b2-phrasal-multi",
+    "topic_en": "Phrasal verbs with several meanings",
+    "topic_ru": "Многозначные фразовые глаголы",
+    "type": "mcq",
+    "q": "Sorry, we need to ___ off the trip until next month. I've got too much work.",
+    "options": [
+      "call",
+      "put",
+      "take",
+      "set"
+    ],
+    "answer": 1,
+    "explain_ru": "Put off — отложить на более поздний срок.",
+    "group": "b2-v2"
+  },
+  {
+    "id": "V-B2-09",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-collocations",
+    "topic_en": "Adjective + noun and verb + noun collocations",
+    "topic_ru": "Коллокации прилагательное + существительное и глагол + существительное",
+    "type": "mcq",
+    "q": "Sorry I'm late. There was really ___ traffic on the way.",
+    "options": [
+      "big",
+      "strong",
+      "hard",
+      "heavy"
+    ],
+    "answer": 3,
+    "explain_ru": "Плотное движение, пробки — heavy traffic.",
+    "group": "b2-v2"
+  },
+  {
+    "id": "V-B2-10",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-collocations",
+    "topic_en": "Adjective + noun and verb + noun collocations",
+    "topic_ru": "Коллокации прилагательное + существительное и глагол + существительное",
+    "type": "mcq",
+    "q": "Can you ___ an eye on my bag while I get a coffee?",
+    "options": [
+      "hold",
+      "put",
+      "keep",
+      "have"
+    ],
+    "answer": 2,
+    "explain_ru": "Присмотреть за чем-то — keep an eye on.",
+    "group": "b2-v2"
+  },
+  {
+    "id": "V-B2-11",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "v-b2-idioms-common",
+    "topic_en": "Common idioms",
+    "topic_ru": "Частые идиомы",
+    "type": "mcq",
+    "q": "I've got a lot on my ___ at the moment, so I can't take on any new projects.",
+    "options": [
+      "plate",
+      "table",
+      "shoulder",
+      "feet"
+    ],
+    "answer": 0,
+    "explain_ru": "Have a lot on your plate — быть очень загруженным.",
+    "group": "b2-v5"
+  },
+  {
+    "id": "V-B2-12",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-dependent-prepositions-b2",
+    "topic_en": "Dependent prepositions",
+    "topic_ru": "Управление предлогами",
+    "type": "mcq",
+    "q": "I'm not very keen ___ horror films.",
+    "options": [
+      "of",
+      "on",
+      "in",
+      "about"
+    ],
+    "answer": 1,
+    "explain_ru": "Be keen on — увлекаться, любить.",
+    "group": "b2-v2"
+  },
+  {
+    "id": "V-B2-13",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-business-money",
+    "topic_en": "Business and finance",
+    "topic_ru": "Бизнес и финансы",
+    "type": "mcq",
+    "q": "We're trying to ___ money for a deposit on a flat.",
+    "options": [
+      "spare",
+      "keep up",
+      "save",
+      "pay off"
+    ],
+    "answer": 2,
+    "explain_ru": "Копить деньги — save money.",
+    "group": "b2-v1"
+  },
+  {
+    "id": "V-B2-14",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-confusing-words-b2",
+    "topic_en": "Easily confused words",
+    "topic_ru": "Слова, которые легко перепутать",
+    "type": "mcq",
+    "q": "The new rules will ___ everyone who works from home.",
+    "options": [
+      "effect",
+      "affect on",
+      "influence on",
+      "affect"
+    ],
+    "answer": 3,
+    "explain_ru": "Глагол «повлиять» — affect, без предлога; effect обычно существительное.",
+    "group": "b2-v4"
+  },
+  {
+    "id": "V-B2-15",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "v-b2-register-basic",
+    "topic_en": "Formal and informal language",
+    "topic_ru": "Формальный и неформальный стиль",
+    "type": "mcq",
+    "q": "Dear Ms Wilson, I am writing to ___ about the position advertised on your website.",
+    "options": [
+      "enquire",
+      "ask around",
+      "check out",
+      "figure out"
+    ],
+    "answer": 0,
+    "explain_ru": "В официальном письме уместно нейтрально-формальное enquire.",
+    "group": "b2-v1"
+  },
+  {
+    "id": "V-B2-16",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-linking-words",
+    "topic_en": "Linking words and discourse markers",
+    "topic_ru": "Слова-связки",
+    "type": "gap",
+    "q": "The flat is in a great location. ___ addition, the rent is quite low.",
+    "accept": [
+      "in"
+    ],
+    "explain_ru": "Связка In addition — «кроме того».",
+    "hint_ru": "предлог",
+    "group": "b2-v1"
+  },
+  {
+    "id": "V-B2-17",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "v-b2-lifestyle",
+    "topic_en": "Health and lifestyle",
+    "topic_ru": "Здоровье и образ жизни",
+    "type": "gap",
+    "q": "I've been trying to ___ the habit of checking my phone first thing in the morning.",
+    "accept": [
+      "break",
+      "kick",
+      "lose",
+      "drop"
+    ],
+    "explain_ru": "Избавиться от привычки — break (kick) the habit.",
+    "hint_ru": "глагол: избавиться от привычки",
+    "group": "b2-v1"
+  },
+  {
+    "id": "V-B2-18",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-science-tech",
+    "topic_en": "Science and technology",
+    "topic_ru": "Наука и технологии",
+    "type": "gap",
+    "q": "My laptop keeps crashing, so I always ___ up my files.",
+    "accept": [
+      "back"
+    ],
+    "explain_ru": "Делать резервную копию — back up.",
+    "hint_ru": "вторая часть фразового глагола",
+    "group": "b2-v1"
+  },
+  {
+    "id": "G-B2-23",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-future-perfect-continuous",
+    "topic_en": "Future continuous and future perfect",
+    "topic_ru": "Future Continuous и Future Perfect",
+    "type": "brackets",
+    "q": "By the time you get home, I ___ (finish) dinner.",
+    "accept": [
+      "will have finished",
+      "'ll have finished"
+    ],
+    "explain_ru": "Действие завершится к моменту в будущем — Future Perfect: will have finished.",
+    "instruction_en": "Use the future perfect for an action completed by then."
+  },
+  {
+    "id": "G-B2-24",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-tense-nuance",
+    "topic_en": "Tenses: continuous for annoyance, perfect continuous and result",
+    "topic_ru": "Времена: Continuous для раздражения, Perfect Continuous и результат",
+    "type": "mcq",
+    "q": "My flatmate ___ his dirty socks on the sofa! It's so annoying.",
+    "options": [
+      "is always leaving",
+      "always is leave",
+      "is leaving always",
+      "has always been leaving"
+    ],
+    "answer": 0,
+    "explain_ru": "Раздражающая привычка — is always + -ing (наречие always стоит между is и глаголом)."
+  },
+  {
+    "id": "G-B2-25",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-tense-nuance",
+    "topic_en": "Tenses: continuous for annoyance, perfect continuous and result",
+    "topic_ru": "Времена: Continuous для раздражения, Perfect Continuous и результат",
+    "type": "mcq",
+    "q": "I'm exhausted. I ___ all morning.",
+    "options": [
+      "have been cleaning",
+      "am cleaning",
+      "was cleaned",
+      "clean"
+    ],
+    "answer": 0,
+    "explain_ru": "Длительное действие с видимым результатом (устала) — Present Perfect Continuous."
+  },
+  {
+    "id": "G-B2-26",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-tense-nuance",
+    "topic_en": "Tenses: continuous for annoyance, perfect continuous and result",
+    "topic_ru": "Времена: Continuous для раздражения, Perfect Continuous и результат",
+    "type": "brackets",
+    "q": "This time tomorrow I ___ (lie) on a beach in Greece.",
+    "accept": [
+      "will be lying",
+      "'ll be lying"
+    ],
+    "explain_ru": "Действие в процессе в момент будущего — Future Continuous: will be lying.",
+    "instruction_en": "Use the future continuous for the action in progress at that time."
+  },
+  {
+    "id": "G-B2-27",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-narrative-tenses",
+    "topic_en": "Narrative tenses",
+    "topic_ru": "Времена для рассказа о прошлом",
+    "type": "mcq",
+    "q": "By the time the police arrived, the thieves ___.",
+    "options": [
+      "escaped",
+      "had escaped",
+      "have escaped",
+      "were escaping"
+    ],
+    "answer": 1,
+    "explain_ru": "Действие завершилось раньше другого прошлого действия — Past Perfect."
+  },
+  {
+    "id": "G-B2-28",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-narrative-tenses",
+    "topic_en": "Narrative tenses",
+    "topic_ru": "Времена для рассказа о прошлом",
+    "type": "brackets",
+    "q": "We ___ (walk) for hours when we finally saw the hotel.",
+    "accept": [
+      "had been walking",
+      "had walked"
+    ],
+    "explain_ru": "Долгое действие до момента в прошлом — Past Perfect Continuous: had been walking (had walked тоже верно)."
+  },
+  {
+    "id": "G-B2-29",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-used-to-be-get",
+    "topic_en": "be used to / get used to",
+    "topic_ru": "be used to / get used to",
+    "type": "mcq",
+    "q": "I found it hard at first, but now I'm used to ___ up at 6.",
+    "options": [
+      "get",
+      "got",
+      "getting",
+      "be getting"
+    ],
+    "answer": 2,
+    "explain_ru": "be used to + -ing: I'm used to getting up."
+  },
+  {
+    "id": "G-B2-30",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-deduction-past",
+    "topic_en": "Past modals of deduction: must have / can't have",
+    "topic_ru": "Модальные глаголы предположения о прошлом",
+    "type": "mcq",
+    "q": "The ground is wet. It ___ last night.",
+    "options": [
+      "must have rained",
+      "must had rained",
+      "should rain",
+      "must rain"
+    ],
+    "answer": 0,
+    "explain_ru": "Уверенный вывод о прошлом — must have + третья форма: must have rained."
+  },
+  {
+    "id": "G-B2-31",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-past-modals-regret",
+    "topic_en": "should have / needn't have / could have",
+    "topic_ru": "should have / needn't have / could have",
+    "type": "mcq",
+    "q": "I'm so tired. I ___ gone to bed so late.",
+    "options": [
+      "shouldn't have",
+      "mustn't have",
+      "couldn't have",
+      "needn't to have"
+    ],
+    "answer": 0,
+    "explain_ru": "Сожаление о прошлом — shouldn't have + третья форма."
+  },
+  {
+    "id": "G-B2-32",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-past-modals-regret",
+    "topic_en": "should have / needn't have / could have",
+    "topic_ru": "should have / needn't have / could have",
+    "type": "brackets",
+    "q": "You ___ (need / not / bring) an umbrella — it didn't rain in the end.",
+    "accept": [
+      "needn't have brought",
+      "need not have brought"
+    ],
+    "explain_ru": "Было не нужно, но сделали — needn't have brought."
+  },
+  {
+    "id": "G-B2-33",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-causative",
+    "topic_en": "have / get something done",
+    "topic_ru": "Каузатив have / get something done",
+    "type": "brackets",
+    "q": "I ___ (have / my car / service) last week, so it's running perfectly.",
+    "accept": [
+      "had my car serviced",
+      "got my car serviced"
+    ],
+    "explain_ru": "Кто-то сделал это для меня — каузатив: had my car serviced."
+  },
+  {
+    "id": "G-B2-34",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-reporting-verbs",
+    "topic_en": "Reporting verbs (suggest, deny, advise...)",
+    "topic_ru": "Глаголы косвенной речи (suggest, deny, advise...)",
+    "type": "mcq",
+    "q": "Our guide recommended ___ the museum early to avoid the queues.",
+    "options": [
+      "to visit",
+      "visiting",
+      "us visit",
+      "that visiting"
+    ],
+    "answer": 1,
+    "explain_ru": "recommend + -ing (или recommend that we visit); recommend to visit — ошибка."
+  },
+  {
+    "id": "G-B2-35",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-reporting-verbs",
+    "topic_en": "Reporting verbs (suggest, deny, advise...)",
+    "topic_ru": "Глаголы косвенной речи (suggest, deny, advise...)",
+    "type": "mcq",
+    "q": "He denied ___ the money from the till.",
+    "options": [
+      "to take",
+      "take",
+      "taking",
+      "that take"
+    ],
+    "answer": 2,
+    "explain_ru": "deny + -ing: denied taking."
+  },
+  {
+    "id": "G-B2-36",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-reporting-verbs",
+    "topic_en": "Reporting verbs (suggest, deny, advise...)",
+    "topic_ru": "Глаголы косвенной речи (suggest, deny, advise...)",
+    "type": "mcq",
+    "q": "She suggested ___ a taxi because it was raining.",
+    "options": [
+      "to take",
+      "we taking",
+      "us to take",
+      "taking"
+    ],
+    "answer": 3,
+    "explain_ru": "suggest + -ing (или suggest that we take)."
+  },
+  {
+    "id": "G-B2-37",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-reporting-verbs",
+    "topic_en": "Reporting verbs (suggest, deny, advise...)",
+    "topic_ru": "Глаголы косвенной речи (suggest, deny, advise...)",
+    "type": "mcq",
+    "q": "The manager apologised ___ the delay.",
+    "options": [
+      "for",
+      "on",
+      "of",
+      "to"
+    ],
+    "answer": 0,
+    "explain_ru": "apologise for something."
+  },
+  {
+    "id": "G-B2-38",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-verb-patterns-meaning",
+    "topic_en": "Verbs that change meaning: -ing vs to-infinitive",
+    "topic_ru": "Глаголы с разным значением: -ing и инфинитив",
+    "type": "mcq",
+    "q": "Do you remember ___ to the zoo when we were kids?",
+    "options": [
+      "to go",
+      "going",
+      "go",
+      "gone"
+    ],
+    "answer": 1,
+    "explain_ru": "remember + -ing — помнить то, что было в прошлом: remember going."
+  },
+  {
+    "id": "G-B2-39",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-verb-patterns-meaning",
+    "topic_en": "Verbs that change meaning: -ing vs to-infinitive",
+    "topic_ru": "Глаголы с разным значением: -ing и инфинитив",
+    "type": "mcq",
+    "q": "Please remember ___ the door when you leave.",
+    "options": [
+      "locking",
+      "lock",
+      "to lock",
+      "locked"
+    ],
+    "answer": 2,
+    "explain_ru": "remember + to do — не забыть сделать в будущем."
+  },
+  {
+    "id": "G-B2-40",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-would-rather",
+    "topic_en": "would rather / it's time",
+    "topic_ru": "would rather / it's time",
+    "type": "mcq",
+    "q": "It's time we ___ home. It's getting dark.",
+    "options": [
+      "go",
+      "will go",
+      "going",
+      "went"
+    ],
+    "answer": 3,
+    "explain_ru": "It's time + Past Simple: it's time we went."
+  },
+  {
+    "id": "G-B2-41",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-articles",
+    "topic_en": "Articles: abstract nouns, institutions, geography",
+    "topic_ru": "Артикли: абстрактные понятия, институты, география",
+    "type": "mcq",
+    "q": "___ honesty is the most important quality in a friend.",
+    "options": [
+      "—",
+      "The",
+      "An",
+      "A"
+    ],
+    "answer": 0,
+    "explain_ru": "Абстрактное понятие в общем смысле — без артикля."
+  },
+  {
+    "id": "G-B2-42",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-articles",
+    "topic_en": "Articles: abstract nouns, institutions, geography",
+    "topic_ru": "Артикли: абстрактные понятия, институты, география",
+    "type": "mcq",
+    "q": "My aunt is a nurse. She works at ___ hospital in the city centre.",
+    "options": [
+      "—",
+      "the",
+      "an",
+      "much"
+    ],
+    "answer": 1,
+    "explain_ru": "Конкретное здание, где работают, — the hospital (а лежат в больнице — in hospital, без артикля)."
+  },
+  {
+    "id": "G-B2-43",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-articles",
+    "topic_en": "Articles: abstract nouns, institutions, geography",
+    "topic_ru": "Артикли: абстрактные понятия, институты, география",
+    "type": "mcq",
+    "q": "We spent our holiday in ___ Netherlands.",
+    "options": [
+      "—",
+      "a",
+      "the",
+      "an"
+    ],
+    "answer": 2,
+    "explain_ru": "Названия стран во множественном числе — с the: the Netherlands."
+  },
+  {
+    "id": "G-B2-44",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-articles",
+    "topic_en": "Articles: abstract nouns, institutions, geography",
+    "topic_ru": "Артикли: абстрактные понятия, институты, география",
+    "type": "mcq",
+    "q": "He was in ___ prison for two years, and now he helps young offenders.",
+    "options": [
+      "the",
+      "a",
+      "an",
+      "—"
+    ],
+    "answer": 3,
+    "explain_ru": "Учреждение по назначению (сидел в тюрьме) — без артикля: in prison."
+  },
+  {
+    "id": "G-B2-45",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-articles",
+    "topic_en": "Articles: abstract nouns, institutions, geography",
+    "topic_ru": "Артикли: абстрактные понятия, институты, география",
+    "type": "mcq",
+    "q": "___ rich should pay more taxes, in my opinion.",
+    "options": [
+      "The",
+      "—",
+      "A",
+      "Some"
+    ],
+    "answer": 0,
+    "explain_ru": "the + прилагательное — группа людей: the rich."
+  },
+  {
+    "id": "V-B2-19",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-science-tech",
+    "topic_en": "Science and technology",
+    "topic_ru": "Наука и технологии",
+    "type": "mcq",
+    "q": "The company spends millions on ___ and development every year.",
+    "options": [
+      "search",
+      "study",
+      "survey",
+      "research"
+    ],
+    "answer": 3,
+    "explain_ru": "Устойчивое сочетание: research and development.",
+    "group": "b2-v1"
+  },
+  {
+    "id": "V-B2-20",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-collocations",
+    "topic_en": "Adjective + noun and verb + noun collocations",
+    "topic_ru": "Коллокации прилагательное + существительное и глагол + существительное",
+    "type": "gap",
+    "q": "After thinking about it for weeks, she finally ___ a decision.",
+    "accept": [
+      "made",
+      "reached",
+      "took"
+    ],
+    "explain_ru": "Сочетание: make / reach a decision.",
+    "hint_ru": "глагол: принять (решение)",
+    "group": "b2-v2"
+  },
+  {
+    "id": "V-B2-21",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "v-b2-collocations",
+    "topic_en": "Adjective + noun and verb + noun collocations",
+    "topic_ru": "Коллокации прилагательное + существительное и глагол + существительное",
+    "type": "gap",
+    "q": "We need to ___ action now, before the problem gets worse.",
+    "accept": [
+      "take"
+    ],
+    "explain_ru": "Сочетание: take action.",
+    "hint_ru": "глагол: предпринять (действия)",
+    "group": "b2-v2"
+  },
+  {
+    "id": "G-B2-46",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-comparatives",
+    "topic_en": "Comparatives: the more … the more, nowhere near as, late / lately, adjective order",
+    "topic_ru": "Сравнения: the more … the more, nowhere near as, late / lately, порядок прилагательных",
+    "type": "mcq",
+    "q": "The more you practise, ___ you'll become.",
+    "options": [
+      "more confident",
+      "the more confident",
+      "the most confident",
+      "the confident"
+    ],
+    "answer": 1,
+    "explain_ru": "Конструкция the + сравнительная, the + сравнительная: the more…, the more confident."
+  },
+  {
+    "id": "G-B2-47",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-comparatives",
+    "topic_en": "Comparatives: the more … the more, nowhere near as, late / lately, adjective order",
+    "topic_ru": "Сравнения: the more … the more, nowhere near as, late / lately, порядок прилагательных",
+    "type": "mcq",
+    "q": "The new office is nowhere near ___ the old one.",
+    "options": [
+      "so big than",
+      "bigger than",
+      "as big as",
+      "as bigger as"
+    ],
+    "answer": 2,
+    "explain_ru": "nowhere near as … as — «далеко не такой… как»."
+  },
+  {
+    "id": "G-B2-48",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-comparatives",
+    "topic_en": "Comparatives: the more … the more, nowhere near as, late / lately, adjective order",
+    "topic_ru": "Сравнения: the more … the more, nowhere near as, late / lately, порядок прилагательных",
+    "type": "mcq",
+    "q": "I haven't seen her ___. I wonder if she's OK.",
+    "options": [
+      "late",
+      "latest",
+      "later",
+      "lately"
+    ],
+    "answer": 3,
+    "explain_ru": "lately — «в последнее время»; late — «поздно»."
+  },
+  {
+    "id": "G-B2-49",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-comparatives",
+    "topic_en": "Comparatives: the more … the more, nowhere near as, late / lately, adjective order",
+    "topic_ru": "Сравнения: the more … the more, nowhere near as, late / lately, порядок прилагательных",
+    "type": "mcq",
+    "q": "She bought ___ table for the kitchen.",
+    "options": [
+      "a wooden lovely round",
+      "a lovely round wooden",
+      "a round lovely wooden",
+      "a lovely wooden round"
+    ],
+    "answer": 1,
+    "explain_ru": "Порядок прилагательных: мнение → форма → материал: a lovely round wooden table."
+  },
+  {
+    "id": "G-B2-50",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-comparatives",
+    "topic_en": "Comparatives: the more … the more, nowhere near as, late / lately, adjective order",
+    "topic_ru": "Сравнения: the more … the more, nowhere near as, late / lately, порядок прилагательных",
+    "type": "brackets",
+    "q": "Prices are rising ___ (fast) than ever before.",
+    "accept": [
+      "faster"
+    ],
+    "explain_ru": "fast — и прилагательное, и наречие; сравнительная — faster."
+  },
+  {
+    "id": "V-B2-22",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-confusing-words-b2",
+    "topic_en": "Easily confused words",
+    "topic_ru": "Слова, которые легко перепутать",
+    "type": "mcq",
+    "q": "Our landlord has ___ the rent again. It's the second time this year!",
+    "options": [
+      "raised",
+      "risen",
+      "rose",
+      "arisen"
+    ],
+    "answer": 0,
+    "explain_ru": "Поднять что-то (переходный глагол) — raise: has raised the rent. Rise — подниматься самому (prices rise).",
+    "group": "b2-v4"
+  },
+  {
+    "id": "V-B2-23",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-confusing-words-b2",
+    "topic_en": "Easily confused words",
+    "topic_ru": "Слова, которые легко перепутать",
+    "type": "mcq",
+    "q": "Prices have ___ by 10% this year.",
+    "options": [
+      "raised",
+      "risen",
+      "arisen",
+      "aroused"
+    ],
+    "answer": 1,
+    "explain_ru": "Цены выросли — rise (без дополнения): have risen.",
+    "group": "b2-v4"
+  },
+  {
+    "id": "V-B2-24",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-confusing-words-b2",
+    "topic_en": "Easily confused words",
+    "topic_ru": "Слова, которые легко перепутать",
+    "type": "mcq",
+    "q": "He's very ___ about his weight, so please don't mention it.",
+    "options": [
+      "sensible",
+      "sensitive",
+      "sensational",
+      "senseless"
+    ],
+    "answer": 1,
+    "explain_ru": "Sensitive — чувствительный, болезненно реагирующий; sensible — благоразумный.",
+    "group": "b2-v4"
+  },
+  {
+    "id": "V-B2-25",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "v-b2-confusing-words-b2",
+    "topic_en": "Easily confused words",
+    "topic_ru": "Слова, которые легко перепутать",
+    "type": "gap",
+    "q": "The doctor gave me some good ___ about how to sleep better.",
+    "accept": [
+      "advice",
+      "tips"
+    ],
+    "explain_ru": "Совет (неисчисляемое) — advice; advise — глагол.",
+    "hint_ru": "существительное: совет",
+    "group": "b2-v4"
+  },
+  {
+    "id": "V-B2-26",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-idioms-common",
+    "topic_en": "Common idioms",
+    "topic_ru": "Частые идиомы",
+    "type": "mcq",
+    "q": "We're in the same ___, so let's help each other.",
+    "options": [
+      "ship",
+      "boat",
+      "car",
+      "train"
+    ],
+    "answer": 1,
+    "explain_ru": "Идиома: in the same boat — в одной лодке.",
+    "group": "b2-v5"
+  },
+  {
+    "id": "V-B2-27",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-idioms-common",
+    "topic_en": "Common idioms",
+    "topic_ru": "Частые идиомы",
+    "type": "mcq",
+    "q": "She was so angry that she flew off the ___.",
+    "options": [
+      "handle",
+      "door",
+      "table",
+      "wheel"
+    ],
+    "answer": 0,
+    "explain_ru": "Идиома: fly off the handle — выйти из себя.",
+    "group": "b2-v5"
+  },
+  {
+    "id": "V-B2-28",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "v-b2-idioms-common",
+    "topic_en": "Common idioms",
+    "topic_ru": "Частые идиомы",
+    "type": "mcq",
+    "q": "I didn't plan it — I just decided on the ___ of the moment.",
+    "options": [
+      "edge",
+      "spur",
+      "point",
+      "peak"
+    ],
+    "answer": 1,
+    "explain_ru": "Идиома: on the spur of the moment — под влиянием момента.",
+    "group": "b2-v5"
+  },
+  {
+    "id": "V-B2-29",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "v-b2-idioms-common",
+    "topic_en": "Common idioms",
+    "topic_ru": "Частые идиомы",
+    "type": "gap",
+    "q": "Let's ___ the ice with a short game before the meeting starts.",
+    "accept": [
+      "break"
+    ],
+    "explain_ru": "Идиома: break the ice — разрядить обстановку.",
+    "hint_ru": "глагол: «сломать» лёд",
+    "group": "b2-v5"
+  },
+  {
+    "id": "G-B2-51",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-future-perfect-continuous",
+    "topic_en": "Future continuous and future perfect",
+    "topic_ru": "Future Continuous и Future Perfect",
+    "type": "mcq",
+    "q": "Don't call me at 8 tomorrow. ___ my yoga class then.",
+    "options": [
+      "I'll have done",
+      "I do",
+      "I'll be doing",
+      "I've done"
+    ],
+    "answer": 2,
+    "explain_ru": "Действие будет в процессе в конкретный момент будущего — Future Continuous: I'll be doing."
+  },
+  {
+    "id": "G-B2-52",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-future-perfect-continuous",
+    "topic_en": "Future continuous and future perfect",
+    "topic_ru": "Future Continuous и Future Perfect",
+    "type": "mcq",
+    "q": "By next June, we ___ married for ten years.",
+    "options": [
+      "will be",
+      "have been",
+      "will have",
+      "will have been"
+    ],
+    "answer": 3,
+    "explain_ru": "К моменту в будущем (by next June) — Future Perfect: will have been.",
+    "instruction_en": "Use the future perfect to describe the length of time up to next June."
+  },
+  {
+    "id": "G-B2-53",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-tense-nuance",
+    "topic_en": "Tenses: continuous for annoyance, perfect continuous and result",
+    "topic_ru": "Времена: Continuous для раздражения, Perfect Continuous и результат",
+    "type": "mcq",
+    "q": "How long ___ English? — For about six years now.",
+    "options": [
+      "are you learning",
+      "do you learn",
+      "have you been learning",
+      "did you learn"
+    ],
+    "answer": 2,
+    "explain_ru": "Длительность действия до сейчас (how long, for six years now) — Present Perfect Continuous."
+  },
+  {
+    "id": "G-B2-54",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-narrative-tenses",
+    "topic_en": "Narrative tenses",
+    "topic_ru": "Времена для рассказа о прошлом",
+    "type": "mcq",
+    "q": "I ___ along the beach early one morning when suddenly I saw a dolphin.",
+    "options": [
+      "had walked",
+      "have walked",
+      "walk",
+      "was walking"
+    ],
+    "answer": 3,
+    "explain_ru": "Фон рассказа, процесс, который прервало событие, — Past Continuous: was walking."
+  },
+  {
+    "id": "G-B2-55",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-narrative-tenses",
+    "topic_en": "Narrative tenses",
+    "topic_ru": "Времена для рассказа о прошлом",
+    "type": "mcq",
+    "q": "When I got to the airport, I realised I ___ my passport at home.",
+    "options": [
+      "have left",
+      "was leaving",
+      "had left",
+      "am leaving"
+    ],
+    "answer": 2,
+    "explain_ru": "Оставил раньше, чем понял, — Past Perfect: had left."
+  },
+  {
+    "id": "G-B2-56",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-used-to-be-get",
+    "topic_en": "be used to / get used to",
+    "topic_ru": "be used to / get used to",
+    "type": "mcq",
+    "q": "It took me months to ___ used to the cold winters in Canada.",
+    "options": [
+      "getting",
+      "use",
+      "make",
+      "get"
+    ],
+    "answer": 3,
+    "explain_ru": "Привыкнуть (процесс) — get used to."
+  },
+  {
+    "id": "G-B2-57",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-used-to-be-get",
+    "topic_en": "be used to / get used to",
+    "topic_ru": "be used to / get used to",
+    "type": "mcq",
+    "q": "Don't worry about me. I'm ___ working late.",
+    "options": [
+      "use to",
+      "using to",
+      "used to",
+      "usual"
+    ],
+    "answer": 2,
+    "explain_ru": "Привык (состояние) — be used to + -ing: I'm used to working."
+  },
+  {
+    "id": "G-B2-58",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-third-conditional",
+    "topic_en": "Third conditional",
+    "topic_ru": "Условные предложения третьего типа",
+    "type": "mcq",
+    "q": "If we had left earlier, we ___ the train.",
+    "options": [
+      "didn't miss",
+      "wouldn't miss",
+      "hadn't missed",
+      "wouldn't have missed"
+    ],
+    "answer": 3,
+    "explain_ru": "3 тип (нереальное прошлое): if + had done, would have done."
+  },
+  {
+    "id": "G-B2-59",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-wish",
+    "topic_en": "wish / if only (present and past)",
+    "topic_ru": "wish / if only (настоящее и прошлое)",
+    "type": "mcq",
+    "q": "I wish I ___ speak Italian. Our trip would be so much easier.",
+    "options": [
+      "can",
+      "will",
+      "could",
+      "would"
+    ],
+    "answer": 2,
+    "explain_ru": "Сожаление об умении сейчас — wish + could."
+  },
+  {
+    "id": "G-B2-60",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-third-conditional",
+    "topic_en": "Third conditional",
+    "topic_ru": "Условные предложения третьего типа",
+    "type": "brackets",
+    "q": "We ___ (not / get) lost if we had taken a map.",
+    "accept": [
+      "wouldn't have got",
+      "would not have got",
+      "wouldn't have gotten",
+      "would not have gotten"
+    ],
+    "explain_ru": "3 тип: would not have + третья форма — wouldn't have got."
+  },
+  {
+    "id": "G-B2-61",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-deduction-past",
+    "topic_en": "Past modals of deduction: must have / can't have",
+    "topic_ru": "Модальные глаголы предположения о прошлом",
+    "type": "mcq",
+    "q": "Tom ___ been at the party. He was in Paris that weekend.",
+    "options": [
+      "can't has",
+      "shouldn't have",
+      "needn't have",
+      "can't have"
+    ],
+    "answer": 3,
+    "explain_ru": "Can’t have been at the party выражает отрицательный вывод о прошлом. В американском английском в таком значении также встречается must not have been."
+  },
+  {
+    "id": "G-B2-62",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-past-modals-regret",
+    "topic_en": "should have / needn't have / could have",
+    "topic_ru": "should have / needn't have / could have",
+    "type": "mcq",
+    "q": "You ___ told me it was your birthday! I would have bought you a present.",
+    "options": [
+      "should have",
+      "must have",
+      "would have",
+      "can have"
+    ],
+    "answer": 0,
+    "explain_ru": "Упрёк о прошлом — should have + третья форма."
+  },
+  {
+    "id": "G-B2-63",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-deduction-past",
+    "topic_en": "Past modals of deduction: must have / can't have",
+    "topic_ru": "Модальные глаголы предположения о прошлом",
+    "type": "mcq",
+    "q": "All the lights are off. They ___ gone to bed.",
+    "options": [
+      "can't have",
+      "mustn't have",
+      "must have",
+      "needn't have"
+    ],
+    "answer": 2,
+    "explain_ru": "Уверенный вывод о прошлом — must have gone."
+  },
+  {
+    "id": "G-B2-64",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-past-modals-regret",
+    "topic_en": "should have / needn't have / could have",
+    "topic_ru": "should have / needn't have / could have",
+    "type": "brackets",
+    "q": "I failed the test. I ___ (should / study) harder.",
+    "accept": [
+      "should have studied",
+      "should've studied"
+    ],
+    "explain_ru": "Сожаление о прошлом — should have + третья форма: should have studied."
+  },
+  {
+    "id": "G-B2-65",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-passive-advanced",
+    "topic_en": "Passive with modals and perfect forms",
+    "topic_ru": "Пассив с модальными глаголами и перфектом",
+    "type": "mcq",
+    "q": "The new bridge ___ by the end of next year.",
+    "options": [
+      "will have finished",
+      "will be finishing",
+      "has been finished",
+      "will have been finished"
+    ],
+    "answer": 3,
+    "explain_ru": "Мост достроят (пассив) к моменту в будущем — Future Perfect Passive: will have been finished."
+  },
+  {
+    "id": "G-B2-66",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-causative",
+    "topic_en": "have / get something done",
+    "topic_ru": "Каузатив have / get something done",
+    "type": "mcq",
+    "q": "I need to ___ my eyes tested. I can't read the small print anymore.",
+    "options": [
+      "get",
+      "make",
+      "do",
+      "let"
+    ],
+    "answer": 0,
+    "explain_ru": "Попросить кого-то сделать для тебя — get / have something done."
+  },
+  {
+    "id": "G-B2-67",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-impersonal-passive",
+    "topic_en": "Impersonal passive: it is said that...",
+    "topic_ru": "Безличный пассив: it is said that...",
+    "type": "mcq",
+    "q": "It ___ that the company will close two of its offices.",
+    "options": [
+      "reports",
+      "is reported",
+      "has reported",
+      "is reporting"
+    ],
+    "answer": 1,
+    "explain_ru": "Безличный пассив: It is reported that… — «сообщается, что…»."
+  },
+  {
+    "id": "G-B2-68",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-reporting-verbs",
+    "topic_en": "Reporting verbs (suggest, deny, advise...)",
+    "topic_ru": "Глаголы косвенной речи (suggest, deny, advise...)",
+    "type": "mcq",
+    "q": "She promised ___ me back as soon as she got home.",
+    "options": [
+      "calling",
+      "that call",
+      "to call",
+      "call"
+    ],
+    "answer": 2,
+    "explain_ru": "promise + to + глагол."
+  },
+  {
+    "id": "G-B2-69",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-reporting-verbs",
+    "topic_en": "Reporting verbs (suggest, deny, advise...)",
+    "topic_ru": "Глаголы косвенной речи (suggest, deny, advise...)",
+    "type": "mcq",
+    "q": "My colleague admitted ___ the meeting.",
+    "options": [
+      "to forget about",
+      "forget about",
+      "that forgetting",
+      "forgetting about"
+    ],
+    "answer": 3,
+    "explain_ru": "admit + -ing (или admit to + -ing)."
+  },
+  {
+    "id": "G-B2-70",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-reporting-verbs",
+    "topic_en": "Reporting verbs (suggest, deny, advise...)",
+    "topic_ru": "Глаголы косвенной речи (suggest, deny, advise...)",
+    "type": "mcq",
+    "q": "The police warned drivers ___ use the mountain road in the snow.",
+    "options": [
+      "not to",
+      "don't",
+      "not",
+      "to don't"
+    ],
+    "answer": 0,
+    "explain_ru": "warn somebody not to do something."
+  },
+  {
+    "id": "G-B2-71",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-non-defining-relatives",
+    "topic_en": "Non-defining relative clauses",
+    "topic_ru": "Неопределительные придаточные",
+    "type": "mcq",
+    "q": "My new phone, ___ I bought last week, has already stopped working.",
+    "options": [
+      "that",
+      "which",
+      "what",
+      "who"
+    ],
+    "answer": 1,
+    "explain_ru": "В придаточном с запятыми that нельзя — which."
+  },
+  {
+    "id": "G-B2-72",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-linkers-contrast",
+    "topic_en": "despite / in spite of / whereas",
+    "topic_ru": "despite / in spite of / whereas",
+    "type": "mcq",
+    "q": "I enjoy my job. ___, I'd like to earn a bit more.",
+    "options": [
+      "Although",
+      "Despite",
+      "However",
+      "Whereas"
+    ],
+    "answer": 2,
+    "explain_ru": "Противопоставление в начале нового предложения, с запятой — However."
+  },
+  {
+    "id": "G-B2-73",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-participle-clauses",
+    "topic_en": "Participle clauses",
+    "topic_ru": "Причастные обороты",
+    "type": "mcq",
+    "q": "___ by thousands of fans, the band walked on stage.",
+    "options": [
+      "Cheering",
+      "Having cheered",
+      "Was cheered",
+      "Cheered"
+    ],
+    "answer": 3,
+    "explain_ru": "Группу приветствовали (пассивное значение) — причастие прошедшего времени: Cheered by…"
+  },
+  {
+    "id": "G-B2-74",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-verb-patterns-meaning",
+    "topic_en": "Verbs that change meaning: -ing vs to-infinitive",
+    "topic_ru": "Глаголы с разным значением: -ing и инфинитив",
+    "type": "mcq",
+    "q": "I stopped ___ two years ago, and I feel much healthier now.",
+    "options": [
+      "smoking",
+      "to smoke",
+      "smoke",
+      "to smoking"
+    ],
+    "answer": 0,
+    "explain_ru": "Бросить делать — stop + -ing; stop to do — остановиться, чтобы сделать."
+  },
+  {
+    "id": "G-B2-75",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-would-rather",
+    "topic_en": "would rather / it's time",
+    "topic_ru": "would rather / it's time",
+    "type": "mcq",
+    "q": "Would you rather ___ by train or by plane?",
+    "options": [
+      "to travel",
+      "travel",
+      "travelling",
+      "travelled"
+    ],
+    "answer": 1,
+    "explain_ru": "would rather + глагол без to."
+  },
+  {
+    "id": "G-B2-76",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-verb-patterns-meaning",
+    "topic_en": "Verbs that change meaning: -ing vs to-infinitive",
+    "topic_ru": "Глаголы с разным значением: -ing и инфинитив",
+    "type": "mcq",
+    "q": "I regret ___ you the secret yesterday. I should have kept it to myself.",
+    "options": [
+      "to tell",
+      "tell",
+      "telling",
+      "to telling"
+    ],
+    "answer": 2,
+    "explain_ru": "Ученик говорит о сообщённой вчера тайне. Regret telling выражает сожаление о совершённом действии."
+  },
+  {
+    "id": "G-B2-77",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-articles",
+    "topic_en": "Articles: abstract nouns, institutions, geography",
+    "topic_ru": "Артикли: абстрактные понятия, институты, география",
+    "type": "mcq",
+    "q": "My son starts ___ school in September. He's so excited!",
+    "options": [
+      "the",
+      "a",
+      "an",
+      "—"
+    ],
+    "answer": 3,
+    "explain_ru": "School как учреждение по назначению (учиться) — без артикля."
+  },
+  {
+    "id": "G-B2-78",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-articles",
+    "topic_en": "Articles: abstract nouns, institutions, geography",
+    "topic_ru": "Артикли: абстрактные понятия, институты, география",
+    "type": "mcq",
+    "q": "___ Amazon flows through Brazil, Peru and Colombia.",
+    "options": [
+      "The",
+      "—",
+      "A",
+      "An"
+    ],
+    "answer": 0,
+    "explain_ru": "Реки — с the: the Amazon."
+  },
+  {
+    "id": "G-B2-79",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-articles",
+    "topic_en": "Articles: abstract nouns, institutions, geography",
+    "topic_ru": "Артикли: абстрактные понятия, институты, география",
+    "type": "mcq",
+    "q": "I've always wanted to see ___ Eiffel Tower.",
+    "options": [
+      "—",
+      "the",
+      "a",
+      "an"
+    ],
+    "answer": 1,
+    "explain_ru": "Уникальные известные сооружения — с the: the Eiffel Tower."
+  },
+  {
+    "id": "G-B2-80",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-comparatives",
+    "topic_en": "Comparatives: the more … the more, nowhere near as, late / lately, adjective order",
+    "topic_ru": "Сравнения: the more … the more, nowhere near as, late / lately, порядок прилагательных",
+    "type": "mcq",
+    "q": "The ___ you leave, the more traffic there will be.",
+    "options": [
+      "late",
+      "latest",
+      "later",
+      "more late"
+    ],
+    "answer": 2,
+    "explain_ru": "Конструкция the + сравнительная…, the + сравнительная: the later…, the more…"
+  },
+  {
+    "id": "G-B2-81",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-comparatives",
+    "topic_en": "Comparatives: the more … the more, nowhere near as, late / lately, adjective order",
+    "topic_ru": "Сравнения: the more … the more, nowhere near as, late / lately, порядок прилагательных",
+    "type": "mcq",
+    "q": "This exam was ___ harder than the last one. I don't think I passed.",
+    "options": [
+      "very",
+      "more",
+      "too",
+      "far"
+    ],
+    "answer": 3,
+    "explain_ru": "Усиление сравнительной степени — far / much harder; very со сравнительной не используется."
+  },
+  {
+    "id": "G-B2-82",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-comparatives",
+    "topic_en": "Comparatives: the more … the more, nowhere near as, late / lately, adjective order",
+    "topic_ru": "Сравнения: the more … the more, nowhere near as, late / lately, порядок прилагательных",
+    "type": "mcq",
+    "q": "I ___ ever see my old school friends these days.",
+    "options": [
+      "hardly",
+      "hard",
+      "nearly",
+      "almost not"
+    ],
+    "answer": 0,
+    "explain_ru": "Почти никогда — hardly ever; hard — усердно."
+  },
+  {
+    "id": "V-B2-30",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-business-money",
+    "topic_en": "Business and finance",
+    "topic_ru": "Бизнес и финансы",
+    "type": "mcq",
+    "q": "I can't afford a new car, so I'm going to take out a ___.",
+    "options": [
+      "debt",
+      "loan",
+      "credit",
+      "budget"
+    ],
+    "answer": 1,
+    "explain_ru": "Взять кредит — take out a loan.",
+    "group": "b2-v1"
+  },
+  {
+    "id": "V-B2-31",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-lifestyle",
+    "topic_en": "Health and lifestyle",
+    "topic_ru": "Здоровье и образ жизни",
+    "type": "mcq",
+    "q": "I'm trying to lead a healthier ___: more sleep, less sugar.",
+    "options": [
+      "living",
+      "routine",
+      "lifestyle",
+      "life way"
+    ],
+    "answer": 2,
+    "explain_ru": "Вести здоровый образ жизни — lead a healthy lifestyle.",
+    "group": "b2-v1"
+  },
+  {
+    "id": "V-B2-32",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-phrasal-multi",
+    "topic_en": "Phrasal verbs with several meanings",
+    "topic_ru": "Многозначные фразовые глаголы",
+    "type": "mcq",
+    "q": "We've run ___ of milk. Can you get some on your way home?",
+    "options": [
+      "off",
+      "down",
+      "away",
+      "out"
+    ],
+    "answer": 3,
+    "explain_ru": "Закончиться (о запасах) — run out of.",
+    "group": "b2-v2"
+  },
+  {
+    "id": "V-B2-33",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-dependent-prepositions-b2",
+    "topic_en": "Dependent prepositions",
+    "topic_ru": "Управление предлогами",
+    "type": "mcq",
+    "q": "She's very proud ___ her daughter's success.",
+    "options": [
+      "of",
+      "for",
+      "about",
+      "with"
+    ],
+    "answer": 0,
+    "explain_ru": "Гордиться — proud of.",
+    "group": "b2-v2"
+  },
+  {
+    "id": "V-B2-34",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-word-formation",
+    "topic_en": "Word formation: nouns, adjectives, adverbs",
+    "topic_ru": "Словообразование: существительные, прилагательные, наречия",
+    "type": "wordform",
+    "q": "Thank you for your ___. You helped me so much last week.",
+    "accept": [
+      "kindness"
+    ],
+    "explain_ru": "От kind — существительное kindness (доброта).",
+    "base": "KIND",
+    "group": "b2-v3"
+  },
+  {
+    "id": "V-B2-35",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-business-money",
+    "topic_en": "Business and finance",
+    "topic_ru": "Бизнес и финансы",
+    "type": "wordform",
+    "q": "There's a lot of ___ between the two coffee shops on our street.",
+    "accept": [
+      "competition"
+    ],
+    "explain_ru": "От compete — существительное competition (конкуренция).",
+    "base": "COMPETE",
+    "group": "b2-v3"
+  },
+  {
+    "id": "V-B2-36",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-confusing-words-b2",
+    "topic_en": "Easily confused words",
+    "topic_ru": "Слова, которые легко перепутать",
+    "type": "mcq",
+    "q": "Can you ___ me to buy some milk later?",
+    "options": [
+      "remember",
+      "remind",
+      "memorise",
+      "recall"
+    ],
+    "answer": 1,
+    "explain_ru": "Напомнить кому-то — remind somebody; remember — помнить самому.",
+    "group": "b2-v4"
+  },
+  {
+    "id": "V-B2-37",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-confusing-words-b2",
+    "topic_en": "Easily confused words",
+    "topic_ru": "Слова, которые легко перепутать",
+    "type": "mcq",
+    "q": "Too much screen time can have a negative ___ on children's sleep.",
+    "options": [
+      "affect",
+      "influence to",
+      "effect",
+      "result"
+    ],
+    "answer": 2,
+    "explain_ru": "Влияние (существительное) — effect: have an effect on; affect — глагол.",
+    "group": "b2-v4"
+  },
+  {
+    "id": "V-B2-38",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-confusing-words-b2",
+    "topic_en": "Easily confused words",
+    "topic_ru": "Слова, которые легко перепутать",
+    "type": "mcq",
+    "q": "I'd like to ___ my English before I start my new job.",
+    "options": [
+      "raise",
+      "grow",
+      "rise",
+      "improve"
+    ],
+    "answer": 3,
+    "explain_ru": "Улучшить навык — improve.",
+    "group": "b2-v4"
+  },
+  {
+    "id": "V-B2-39",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-idioms-common",
+    "topic_en": "Common idioms",
+    "topic_ru": "Частые идиомы",
+    "type": "mcq",
+    "q": "I've been working nonstop for weeks. I need a break to ___ my batteries.",
+    "options": [
+      "recharge",
+      "refill",
+      "renew",
+      "restart"
+    ],
+    "answer": 0,
+    "explain_ru": "Recharge your batteries — восстановить силы.",
+    "group": "b2-v5"
+  },
+  {
+    "id": "V-B2-40",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-idioms-common",
+    "topic_en": "Common idioms",
+    "topic_ru": "Частые идиомы",
+    "type": "mcq",
+    "q": "Can you give me a ___? I can't carry all these boxes on my own.",
+    "options": [
+      "finger",
+      "hand",
+      "head",
+      "foot"
+    ],
+    "answer": 1,
+    "explain_ru": "Give somebody a hand — помочь.",
+    "group": "b2-v5"
+  },
+  {
+    "id": "V-B2-41",
+    "skill": "vocabulary",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "v-b2-idioms-common",
+    "topic_en": "Common idioms",
+    "topic_ru": "Частые идиомы",
+    "type": "mcq",
+    "q": "Let's call it a ___. We've done enough for today.",
+    "options": [
+      "week",
+      "time",
+      "day",
+      "job"
+    ],
+    "answer": 2,
+    "explain_ru": "Call it a day — закончить работу на сегодня.",
+    "group": "b2-v5"
+  },
+  {
+    "id": "G-B2-T01",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-mixed-conditionals",
+    "topic_en": "Mixed conditionals",
+    "topic_ru": "Смешанные условные предложения",
+    "type": "brackets",
+    "q": "If I ___ (not / miss) the bus this morning, I wouldn't be so stressed now.",
+    "accept": [
+      "hadn't missed"
+    ],
+    "explain_ru": "Условие в прошлом, результат сейчас — смешанный тип: If I hadn't missed..., I wouldn't be..."
+  },
+  {
+    "id": "G-B2-T02",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 3,
+    "topic_id": "g-b2-mixed-conditionals",
+    "topic_en": "Mixed conditionals",
+    "topic_ru": "Смешанные условные предложения",
+    "type": "brackets",
+    "q": "If she were more organised, she ___ (not / forget) her passport yesterday.",
+    "accept": [
+      "wouldn't have forgotten"
+    ],
+    "explain_ru": "Постоянная черта сейчас, результат в прошлом — would have + третья форма."
+  },
+  {
+    "id": "G-B2-T03",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-reporting-verbs",
+    "topic_en": "Reporting verbs (suggest, deny, advise...)",
+    "topic_ru": "Глаголы косвенной речи (suggest, deny, advise...)",
+    "type": "brackets",
+    "q": "He refused ___ (help) us with the project.",
+    "accept": [
+      "to help"
+    ],
+    "explain_ru": "После refuse — to + глагол."
+  },
+  {
+    "id": "G-B2-T04",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-verb-patterns-meaning",
+    "topic_en": "Verbs that change meaning: -ing vs to-infinitive",
+    "topic_ru": "Глаголы с разным значением: -ing и инфинитив",
+    "type": "brackets",
+    "q": "Don't forget ___ (send) me the photos from the party!",
+    "accept": [
+      "to send"
+    ],
+    "explain_ru": "Forget to do — забыть сделать (то, что нужно сделать)."
+  },
+  {
+    "id": "G-B2-T05",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-linkers-contrast",
+    "topic_en": "despite / in spite of / whereas",
+    "topic_ru": "despite / in spite of / whereas",
+    "type": "gap",
+    "q": "___ the rain, we really enjoyed our trip to the coast.",
+    "accept": [
+      "despite",
+      "in spite of",
+      "notwithstanding",
+      "even with"
+    ],
+    "explain_ru": "Перед существительным — despite / in spite of.",
+    "hint_ru": "despite / although / however",
+    "instruction_en": "Complete the contrast link. You can use one to three words."
+  },
+  {
+    "id": "G-B2-T06",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-linkers-purpose-result",
+    "topic_en": "so that / in order to / as a result",
+    "topic_ru": "Связки цели и результата",
+    "type": "gap",
+    "q": "I'm leaving now ___ that I don't miss the last train.",
+    "accept": [
+      "so"
+    ],
+    "explain_ru": "Цель с подлежащим и глаголом — so that.",
+    "hint_ru": "связка цели"
+  },
+  {
+    "id": "G-B2-T07",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-linkers-purpose-result",
+    "topic_en": "so that / in order to / as a result",
+    "topic_ru": "Связки цели и результата",
+    "type": "gap",
+    "q": "The roads were icy. ___ a result, many schools were closed.",
+    "accept": [
+      "as"
+    ],
+    "explain_ru": "Результат — As a result,...",
+    "hint_ru": "связка результата"
+  },
+  {
+    "id": "G-B2-T08",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-participle-clauses",
+    "topic_en": "Participle clauses",
+    "topic_ru": "Причастные обороты",
+    "type": "brackets",
+    "q": "___ (finish) her work, she turned off the computer and went home.",
+    "accept": [
+      "having finished"
+    ],
+    "explain_ru": "Действие, которое закончилось раньше другого, — Having + третья форма."
+  },
+  {
+    "id": "G-B2-T09",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-would-rather",
+    "topic_en": "would rather / it's time",
+    "topic_ru": "would rather / it's time",
+    "type": "brackets",
+    "q": "I'd rather you ___ (not / tell) anyone about this yet.",
+    "accept": [
+      "didn't tell"
+    ],
+    "explain_ru": "I'd rather + другой человек + Past Simple."
+  },
+  {
+    "id": "G-B2-T10",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2-impersonal-passive",
+    "topic_en": "Impersonal passive: it is said that...",
+    "topic_ru": "Безличный пассив: it is said that...",
+    "type": "brackets",
+    "q": "The painting ___ (believe) to be worth millions.",
+    "accept": [
+      "is believed"
+    ],
+    "explain_ru": "Безличный пассив: is believed to be..."
+  },
+  {
+    "id": "G-B2-T11",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-articles",
+    "topic_en": "Articles: abstract nouns, institutions, geography",
+    "topic_ru": "Артикли: абстрактные понятия, институты, география",
+    "type": "gap",
+    "q": "We went skiing in ___ Alps last winter.",
+    "accept": [
+      "the"
+    ],
+    "explain_ru": "Горные цепи — с the: the Alps.",
+    "hint_ru": "a / an / the"
+  },
+  {
+    "id": "G-C1-13",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-c1-conditionals-alternatives",
+    "topic_en": "provided that / as long as / unless / otherwise",
+    "topic_ru": "provided that / as long as / unless / otherwise",
+    "type": "mcq",
+    "q": "You can borrow my car ___ you bring it back by Sunday.",
+    "options": [
+      "unless",
+      "provided",
+      "in case",
+      "otherwise"
+    ],
+    "answer": 1,
+    "explain_ru": "Provided (that) — «при условии, что»."
+  },
+  {
+    "id": "G-C1-34",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-c1-conditionals-alternatives",
+    "topic_en": "provided that / as long as / unless / otherwise",
+    "topic_ru": "provided that / as long as / unless / otherwise",
+    "type": "mcq",
+    "q": "Take a map with you ___ your phone battery dies.",
+    "options": [
+      "unless",
+      "provided",
+      "in case",
+      "as long as"
+    ],
+    "answer": 2,
+    "explain_ru": "На случай, если — in case."
+  },
+  {
+    "id": "G-C1-35",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-c1-conditionals-alternatives",
+    "topic_en": "provided that / as long as / unless / otherwise",
+    "topic_ru": "provided that / as long as / unless / otherwise",
+    "type": "mcq",
+    "q": "I'll lend you the money ___ you pay me back by the end of the month.",
+    "options": [
+      "in case",
+      "otherwise",
+      "unless",
+      "as long as"
+    ],
+    "answer": 3,
+    "explain_ru": "При условии, что — as long as."
+  },
+  {
+    "id": "G-C1-71",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-c1-conditionals-alternatives",
+    "topic_en": "provided that / as long as / unless / otherwise",
+    "topic_ru": "provided that / as long as / unless / otherwise",
+    "type": "mcq",
+    "q": "Hurry up, ___ we'll miss the beginning of the film.",
+    "options": [
+      "otherwise",
+      "unless",
+      "provided",
+      "in case"
+    ],
+    "answer": 0,
+    "explain_ru": "Иначе — otherwise."
+  },
+  {
+    "id": "G-C1-72",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-c1-conditionals-alternatives",
+    "topic_en": "provided that / as long as / unless / otherwise",
+    "topic_ru": "provided that / as long as / unless / otherwise",
+    "type": "mcq",
+    "q": "I won't go to the party ___ you come with me.",
+    "options": [
+      "otherwise",
+      "unless",
+      "whereas",
+      "as long"
+    ],
+    "answer": 1,
+    "explain_ru": "Если не — unless."
+  },
+  {
+    "id": "G-C1-T05",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-c1-conditionals-alternatives",
+    "topic_en": "provided that / as long as / unless / otherwise",
+    "topic_ru": "provided that / as long as / unless / otherwise",
+    "type": "gap",
+    "q": "You can borrow my bike as ___ as you bring it back by Sunday.",
+    "accept": [
+      "long"
+    ],
+    "explain_ru": "При условии, что — as long as.",
+    "hint_ru": "as long as / provided"
+  },
+  {
+    "id": "G-B2-101",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-discourse-markers",
+    "topic_en": "Discourse markers to structure formal speech and writing (firstly, to sum up, regarding)",
+    "topic_ru": "Дискурсивные маркеры для формальной речи и письма",
+    "type": "mcq",
+    "q": "To ___ up, the trial worked well, but we need more feedback.",
+    "options": [
+      "sum",
+      "summing",
+      "summed",
+      "sums"
+    ],
+    "answer": 0,
+    "explain_ru": "В формальной речи устойчивые связки помогают вводить тему, нумеровать аргументы и подводить итог."
+  },
+  {
+    "id": "G-B2-102",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-discourse-markers",
+    "topic_en": "Discourse markers to structure formal speech and writing (firstly, to sum up, regarding)",
+    "topic_ru": "Дискурсивные маркеры для формальной речи и письма",
+    "type": "mcq",
+    "q": "With regard ___ your request, we can offer a later appointment.",
+    "options": [
+      "on",
+      "to",
+      "at",
+      "in"
+    ],
+    "answer": 1,
+    "explain_ru": "В формальной речи устойчивые связки помогают вводить тему, нумеровать аргументы и подводить итог."
+  },
+  {
+    "id": "G-B2-103",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-discourse-markers",
+    "topic_en": "Discourse markers to structure formal speech and writing (firstly, to sum up, regarding)",
+    "topic_ru": "Дискурсивные маркеры для формальной речи и письма",
+    "type": "transform",
+    "q": "First of all, I'll explain the problem.",
+    "key": "FIRSTLY",
+    "frame": "___ explain the problem.",
+    "accept": [
+      "firstly, i'll",
+      "firstly, i will",
+      "firstly i'll",
+      "firstly i will"
+    ],
+    "explain_ru": "В формальной речи устойчивые связки помогают вводить тему, нумеровать аргументы и подводить итог."
+  },
+  {
+    "id": "G-B2-104",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-discourse-markers",
+    "topic_en": "Discourse markers to structure formal speech and writing (firstly, to sum up, regarding)",
+    "topic_ru": "Дискурсивные маркеры для формальной речи и письма",
+    "type": "transform",
+    "q": "In short, both approaches have advantages.",
+    "key": "SUM",
+    "frame": "To ___, both approaches have advantages.",
+    "accept": [
+      "sum up"
+    ],
+    "explain_ru": "В формальной речи устойчивые связки помогают вводить тему, нумеровать аргументы и подводить итог."
+  },
+  {
+    "id": "G-B2-105",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-adjectives-adverbs",
+    "topic_en": "Adjectives and adverbs: gradable / extreme, adverb position",
+    "topic_ru": "Прилагательные и наречия: градуируемые / предельные, место наречия",
+    "type": "mcq",
+    "q": "By the time we got there, the venue was completely ___. There was no one inside.",
+    "options": [
+      "emptiness",
+      "emptying",
+      "empty",
+      "emptily"
+    ],
+    "answer": 2,
+    "explain_ru": "Quite и very по-разному сочетаются с прилагательными. Completely подходит к значению полного состояния, а наречие образа действия описывает глагол."
+  },
+  {
+    "id": "G-B2-106",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-adjectives-adverbs",
+    "topic_en": "Adjectives and adverbs: gradable / extreme, adverb position",
+    "topic_ru": "Прилагательные и наречия: градуируемые / предельные, место наречия",
+    "type": "mcq",
+    "q": "The receptionist explained the new sign-in process ___.",
+    "options": [
+      "clear",
+      "clearness",
+      "cleared",
+      "clearly"
+    ],
+    "answer": 3,
+    "explain_ru": "Quite и very по-разному сочетаются с прилагательными. Completely подходит к значению полного состояния, а наречие образа действия описывает глагол."
+  },
+  {
+    "id": "G-B2-107",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-adjectives-adverbs",
+    "topic_en": "Adjectives and adverbs: gradable / extreme, adverb position",
+    "topic_ru": "Прилагательные и наречия: градуируемые / предельные, место наречия",
+    "type": "wordform",
+    "q": "The meal was absolutely ___. I'd go back just for the dessert.",
+    "base": "DELIGHT",
+    "accept": [
+      "delightful"
+    ],
+    "explain_ru": "Quite и very по-разному сочетаются с прилагательными. Completely подходит к значению полного состояния, а наречие образа действия описывает глагол."
+  },
+  {
+    "id": "G-B2-108",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-adjectives-adverbs",
+    "topic_en": "Adjectives and adverbs: gradable / extreme, adverb position",
+    "topic_ru": "Прилагательные и наречия: градуируемые / предельные, место наречия",
+    "type": "transform",
+    "q": "She gave a clear explanation of the new rules.",
+    "key": "CLEARLY",
+    "frame": "She ___ to us.",
+    "accept": [
+      "explained the new rules clearly"
+    ],
+    "explain_ru": "Quite и very по-разному сочетаются с прилагательными. Completely подходит к значению полного состояния, а наречие образа действия описывает глагол."
+  },
+  {
+    "id": "G-B2-109",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-cleft-intro",
+    "topic_en": "Cleft sentences: What I need is... / It was ... that...",
+    "topic_ru": "Расщеплённые предложения: What I need is... / It was ... that...",
+    "type": "mcq",
+    "q": "What I need most ___ a quiet place to work.",
+    "options": [
+      "been",
+      "is",
+      "be",
+      "being"
+    ],
+    "answer": 1,
+    "explain_ru": "В выделительных предложениях What ... is и It was ... that первая часть выделяет нужную информацию."
+  },
+  {
+    "id": "G-B2-110",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-cleft-intro",
+    "topic_en": "Cleft sentences: What I need is... / It was ... that...",
+    "topic_ru": "Расщеплённые предложения: What I need is... / It was ... that...",
+    "type": "mcq",
+    "q": "It was the booking reference ___ I mistyped, rather than my name.",
+    "options": [
+      "where",
+      "whose",
+      "that",
+      "when"
+    ],
+    "answer": 2,
+    "explain_ru": "В выделительных предложениях What ... is и It was ... that первая часть выделяет нужную информацию."
+  },
+  {
+    "id": "G-B2-111",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-cleft-intro",
+    "topic_en": "Cleft sentences: What I need is... / It was ... that...",
+    "topic_ru": "Расщеплённые предложения: What I need is... / It was ... that...",
+    "type": "transform",
+    "q": "I enjoy the flexibility most.",
+    "key": "WHAT",
+    "frame": "___ most is the flexibility.",
+    "accept": [
+      "what i enjoy"
+    ],
+    "explain_ru": "В выделительных предложениях What ... is и It was ... that первая часть выделяет нужную информацию."
+  },
+  {
+    "id": "G-B2-112",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-cleft-intro",
+    "topic_en": "Cleft sentences: What I need is... / It was ... that...",
+    "topic_ru": "Расщеплённые предложения: What I need is... / It was ... that...",
+    "type": "transform",
+    "q": "I met Ana in Bristol, rather than in Bath.",
+    "key": "THAT",
+    "frame": "It was ___ I met Ana.",
+    "accept": [
+      "in bristol that"
+    ],
+    "explain_ru": "В выделительных предложениях What ... is и It was ... that первая часть выделяет нужную информацию."
+  },
+  {
+    "id": "G-B2-113",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-emphatic-do",
+    "topic_en": "Emphatic do / did; so / such for emphasis",
+    "topic_ru": "Усилительное do / did; so / such для эмфазы",
+    "type": "mcq",
+    "q": "I did ___ the door. I checked it twice.",
+    "options": [
+      "locked",
+      "locking",
+      "locks",
+      "lock"
+    ],
+    "answer": 3,
+    "explain_ru": "После усилительного did нужен bare infinitive lock."
+  },
+  {
+    "id": "G-B2-114",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-emphatic-do",
+    "topic_en": "Emphatic do / did; so / such for emphasis",
+    "topic_ru": "Усилительное do / did; so / such для эмфазы",
+    "type": "mcq",
+    "q": "It was ___ a useful workshop that I booked the next one.",
+    "options": [
+      "such",
+      "so",
+      "enough",
+      "too"
+    ],
+    "answer": 0,
+    "explain_ru": "Для усиления утверждения используются do, does или did с начальной формой глагола. So стоит перед прилагательным, а such — перед группой с существительным."
+  },
+  {
+    "id": "G-B2-115",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-emphatic-do",
+    "topic_en": "Emphatic do / did; so / such for emphasis",
+    "topic_ru": "Усилительное do / did; so / such для эмфазы",
+    "type": "brackets",
+    "q": "The council does ___ (offer) discounts. They're listed at the bottom of the page.",
+    "accept": [
+      "offer"
+    ],
+    "explain_ru": "Для усиления утверждения используются do, does или did с начальной формой глагола. So стоит перед прилагательным, а such — перед группой с существительным."
+  },
+  {
+    "id": "G-B2-116",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-emphatic-do",
+    "topic_en": "Emphatic do / did; so / such for emphasis",
+    "topic_ru": "Усилительное do / did; so / such для эмфазы",
+    "type": "transform",
+    "q": "The guide was extremely helpful, so I saved it for later.",
+    "key": "SO",
+    "frame": "The guide ___ I saved it for later.",
+    "accept": [
+      "was so helpful that"
+    ],
+    "explain_ru": "Для усиления утверждения используются do, does или did с начальной формой глагола. So стоит перед прилагательным, а such — перед группой с существительным."
+  },
+  {
+    "id": "G-B2-117",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-be-to",
+    "topic_en": "be about to / be on the point of / be due to",
+    "topic_ru": "be about to / be on the point of / be due to",
+    "type": "mcq",
+    "q": "The train is due ___ arrive at 8:40.",
+    "options": [
+      "at",
+      "of",
+      "to",
+      "for"
+    ],
+    "answer": 2,
+    "explain_ru": "Be about to + начальная форма указывает на то, что должно случиться вот-вот. Be on the point of требует формы на -ing, а be due to — инфинитива."
+  },
+  {
+    "id": "G-B2-118",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-be-to",
+    "topic_en": "be about to / be on the point of / be due to",
+    "topic_ru": "be about to / be on the point of / be due to",
+    "type": "mcq",
+    "q": "We were on the point of ___ when the courier rang.",
+    "options": [
+      "leave",
+      "left",
+      "leaves",
+      "leaving"
+    ],
+    "answer": 3,
+    "explain_ru": "Be about to + начальная форма указывает на то, что должно случиться вот-вот. Be on the point of требует формы на -ing, а be due to — инфинитива."
+  },
+  {
+    "id": "G-B2-119",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-be-to",
+    "topic_en": "be about to / be on the point of / be due to",
+    "topic_ru": "be about to / be on the point of / be due to",
+    "type": "brackets",
+    "q": "I was just about to ___ (send) the email when I spotted a typo.",
+    "accept": [
+      "send"
+    ],
+    "explain_ru": "Be about to + начальная форма указывает на то, что должно случиться вот-вот. Be on the point of требует формы на -ing, а be due to — инфинитива."
+  },
+  {
+    "id": "G-B2-120",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-be-to",
+    "topic_en": "be about to / be on the point of / be due to",
+    "topic_ru": "be about to / be on the point of / be due to",
+    "type": "transform",
+    "q": "The delivery is scheduled to arrive on Tuesday.",
+    "key": "DUE",
+    "frame": "The delivery ___ on Tuesday.",
+    "accept": [
+      "is due to arrive"
+    ],
+    "explain_ru": "Be about to + начальная форма указывает на то, что должно случиться вот-вот. Be on the point of требует формы на -ing, а be due to — инфинитива."
+  },
+  {
+    "id": "G-B2-121",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-get-passive",
+    "topic_en": "get-passive and passive with two objects",
+    "topic_ru": "get-пассив и пассив с двумя дополнениями",
+    "type": "mcq",
+    "q": "My bike got ___ while I was at the cinema.",
+    "options": [
+      "stolen",
+      "stole",
+      "steal",
+      "stealing"
+    ],
+    "answer": 0,
+    "explain_ru": "Пассив с get строится с причастием. Если у глагола два дополнения, получателя часто можно сделать подлежащим пассива."
+  },
+  {
+    "id": "G-B2-122",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-get-passive",
+    "topic_en": "get-passive and passive with two objects",
+    "topic_ru": "get-пассив и пассив с двумя дополнениями",
+    "type": "mcq",
+    "q": "We were ___ a full refund within a week.",
+    "options": [
+      "giving",
+      "given",
+      "gave",
+      "give"
+    ],
+    "answer": 1,
+    "explain_ru": "Пассив с get строится с причастием. Если у глагола два дополнения, получателя часто можно сделать подлежащим пассива."
+  },
+  {
+    "id": "G-B2-123",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-get-passive",
+    "topic_en": "get-passive and passive with two objects",
+    "topic_ru": "get-пассив и пассив с двумя дополнениями",
+    "type": "brackets",
+    "q": "Her luggage got ___ (damage) on the flight.",
+    "accept": [
+      "damaged"
+    ],
+    "explain_ru": "Пассив с get строится с причастием. Если у глагола два дополнения, получателя часто можно сделать подлежащим пассива."
+  },
+  {
+    "id": "G-B2-124",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-b2p-get-passive",
+    "topic_en": "get-passive and passive with two objects",
+    "topic_ru": "get-пассив и пассив с двумя дополнениями",
+    "type": "transform",
+    "q": "They offered Mia a room on the ground floor.",
+    "key": "OFFERED",
+    "frame": "Mia ___ on the ground floor.",
+    "accept": [
+      "was offered a room"
+    ],
+    "explain_ru": "Пассив с get строится с причастием. Если у глагола два дополнения, получателя часто можно сделать подлежащим пассива."
+  },
+  {
+    "id": "G-B2-125",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-c1-conditionals-alternatives",
+    "topic_en": "provided that / as long as / unless / otherwise",
+    "topic_ru": "provided that / as long as / unless / otherwise",
+    "type": "mcq",
+    "q": "You can borrow my tablet provided ___ you bring it back tonight.",
+    "options": [
+      "whether",
+      "which",
+      "what",
+      "that"
+    ],
+    "answer": 3,
+    "explain_ru": "Provided that и as long as вводят условие. In case описывает меру предосторожности, unless — исключение, а otherwise — последствие при невыполнении условия."
+  },
+  {
+    "id": "G-B2-126",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-c1-conditionals-alternatives",
+    "topic_en": "provided that / as long as / unless / otherwise",
+    "topic_ru": "provided that / as long as / unless / otherwise",
+    "type": "mcq",
+    "q": "Take a charger in ___ your battery runs out.",
+    "options": [
+      "case",
+      "event",
+      "cause",
+      "fact"
+    ],
+    "answer": 0,
+    "explain_ru": "Provided that и as long as вводят условие. In case описывает меру предосторожности, unless — исключение, а otherwise — последствие при невыполнении условия."
+  },
+  {
+    "id": "G-B2-127",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-c1-conditionals-alternatives",
+    "topic_en": "provided that / as long as / unless / otherwise",
+    "topic_ru": "provided that / as long as / unless / otherwise",
+    "type": "transform",
+    "q": "I'll send a copy only if you keep it private.",
+    "key": "LONG",
+    "frame": "I'll send a copy ___ it private.",
+    "accept": [
+      "as long as you keep"
+    ],
+    "explain_ru": "Provided that и as long as вводят условие. In case описывает меру предосторожности, unless — исключение, а otherwise — последствие при невыполнении условия."
+  },
+  {
+    "id": "G-B2-128",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 2,
+    "topic_id": "g-c1-conditionals-alternatives",
+    "topic_en": "provided that / as long as / unless / otherwise",
+    "topic_ru": "provided that / as long as / unless / otherwise",
+    "type": "transform",
+    "q": "You have to confirm today. If you don't, we'll offer the slot to someone else.",
+    "key": "OTHERWISE",
+    "frame": "Confirm today. ___ offer the slot to someone else.",
+    "accept": [
+      "otherwise, we'll",
+      "otherwise we'll",
+      "otherwise, we will",
+      "otherwise we will"
+    ],
+    "explain_ru": "Provided that и as long as вводят условие. In case описывает меру предосторожности, unless — исключение, а otherwise — последствие при невыполнении условия."
+  },
+  {
+    "id": "G-B2-129",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-used-to-be-get",
+    "topic_en": "be used to / get used to",
+    "topic_ru": "be used to / get used to",
+    "type": "brackets",
+    "q": "I'm getting used to ___ (work) in a much noisier office.",
+    "accept": [
+      "working"
+    ],
+    "explain_ru": "После get used to в значении «привыкать» употребляется форма working."
+  },
+  {
+    "id": "G-B2-130",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-deduction-past",
+    "topic_en": "Past modals of deduction: must have / can't have",
+    "topic_ru": "Модальные глаголы предположения о прошлом",
+    "type": "transform",
+    "q": "I'm sure Lee didn't walk here. His car is outside.",
+    "key": "CAN'T",
+    "frame": "Lee ___ here.",
+    "accept": [
+      "can't have walked"
+    ],
+    "explain_ru": "Can't have + причастие выражает уверенный вывод о том, чего не произошло."
+  },
+  {
+    "id": "G-B2-131",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-passive-advanced",
+    "topic_en": "Passive with modals and perfect forms",
+    "topic_ru": "Пассив с модальными глаголами и перфектом",
+    "type": "transform",
+    "q": "Someone must check these figures before we send the report.",
+    "key": "BE",
+    "frame": "These figures ___ before we send the report.",
+    "accept": [
+      "must be checked"
+    ],
+    "explain_ru": "В пассиве после модального глагола ставится be + причастие."
+  },
+  {
+    "id": "G-B2-132",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-reporting-verbs",
+    "topic_en": "Reporting verbs (suggest, deny, advise...)",
+    "topic_ru": "Глаголы косвенной речи (suggest, deny, advise...)",
+    "type": "brackets",
+    "q": "The mechanic advised us ___ (book) a service before the trip.",
+    "accept": [
+      "to book"
+    ],
+    "explain_ru": "После advise + дополнение употребляется инфинитив с to."
+  },
+  {
+    "id": "G-B2-133",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-non-defining-relatives",
+    "topic_en": "Non-defining relative clauses",
+    "topic_ru": "Неопределительные придаточные",
+    "type": "transform",
+    "q": "Mina has just moved. Her brother works with me.",
+    "key": "WHOSE",
+    "frame": "Mina, ___ with me, has just moved.",
+    "accept": [
+      "whose brother works"
+    ],
+    "explain_ru": "Whose указывает на принадлежность. Неопределительное придаточное выделяется запятыми."
+  },
+  {
+    "id": "G-B2-134",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-future-perfect-continuous",
+    "topic_en": "Future continuous and future perfect",
+    "topic_ru": "Future Continuous и Future Perfect",
+    "type": "transform",
+    "q": "At the end of May, it will be ten years since I started teaching here.",
+    "key": "BEEN",
+    "frame": "By the end of May, I ___ here for ten years.",
+    "accept": [
+      "will have been teaching",
+      "'ll have been teaching"
+    ],
+    "explain_ru": "Future Perfect Continuous описывает длительность действия к моменту в будущем."
+  },
+  {
+    "id": "G-B2-135",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-verb-patterns-meaning",
+    "topic_en": "Verbs that change meaning: -ing vs to-infinitive",
+    "topic_ru": "Глаголы с разным значением: -ing и инфинитив",
+    "type": "brackets",
+    "q": "On my way home, I stopped ___ (buy) some milk.",
+    "accept": [
+      "to buy"
+    ],
+    "explain_ru": "Stopped to buy означает, что человек остановился, чтобы что-то купить."
+  },
+  {
+    "id": "G-B2-136",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-linkers-contrast",
+    "topic_en": "despite / in spite of / whereas",
+    "topic_ru": "despite / in spite of / whereas",
+    "type": "transform",
+    "q": "Although the internet connection was poor, we finished the call.",
+    "key": "SPITE",
+    "frame": "We finished the call in ___ connection.",
+    "accept": [
+      "spite of the poor"
+    ],
+    "explain_ru": "In spite of вводит именную группу, обозначающую препятствие."
+  },
+  {
+    "id": "G-B2-137",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-participle-clauses",
+    "topic_en": "Participle clauses",
+    "topic_ru": "Причастные обороты",
+    "type": "transform",
+    "q": "After Jo read the contract, she signed it.",
+    "key": "HAVING",
+    "frame": "___ the contract, Jo signed it.",
+    "accept": [
+      "having read"
+    ],
+    "explain_ru": "Having + причастие подчёркивает, что первое действие произошло раньше второго."
+  },
+  {
+    "id": "G-B2-138",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-would-rather",
+    "topic_en": "would rather / it's time",
+    "topic_ru": "would rather / it's time",
+    "type": "brackets",
+    "q": "I'd rather you ___ (not / share) my number with the group.",
+    "accept": [
+      "didn't share",
+      "did not share"
+    ],
+    "explain_ru": "После I'd rather + другое подлежащее для пожелания о настоящем нужна форма Past Simple."
+  },
+  {
+    "id": "G-B2-139",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-impersonal-passive",
+    "topic_en": "Impersonal passive: it is said that...",
+    "topic_ru": "Безличный пассив: it is said that...",
+    "type": "transform",
+    "q": "People say the house belonged to a film director.",
+    "key": "SAID",
+    "frame": "The house ___ to a film director.",
+    "accept": [
+      "is said to have belonged"
+    ],
+    "explain_ru": "В конструкции is said to have + причастие событие предшествует сообщению."
+  },
+  {
+    "id": "G-B2-140",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-narrative-tenses",
+    "topic_en": "Narrative tenses",
+    "topic_ru": "Времена для рассказа о прошлом",
+    "type": "transform",
+    "q": "Before I reached the car, the rain started.",
+    "key": "HAD",
+    "frame": "By the time I reached the car, it ___ raining.",
+    "accept": [
+      "had started"
+    ],
+    "explain_ru": "Past Perfect отмечает более раннее событие в рассказе."
+  },
+  {
+    "id": "G-B2-141",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-tense-nuance",
+    "topic_en": "Tenses: continuous for annoyance, perfect continuous and result",
+    "topic_ru": "Времена: Continuous для раздражения, Perfect Continuous и результат",
+    "type": "transform",
+    "q": "His repeated habit of interrupting annoys me.",
+    "key": "ALWAYS",
+    "frame": "He ___ me. It drives me mad.",
+    "accept": [
+      "is always interrupting",
+      "'s always interrupting"
+    ],
+    "explain_ru": "Continuous с always может передавать раздражение из-за повторяющегося действия."
+  },
+  {
+    "id": "G-B2-142",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-articles",
+    "topic_en": "Articles: abstract nouns, institutions, geography",
+    "topic_ru": "Артикли: абстрактные понятия, институты, география",
+    "type": "gap",
+    "q": "They spent two weeks sailing around ___ Mediterranean.",
+    "accept": [
+      "the"
+    ],
+    "explain_ru": "Перед названием моря используется the."
+  },
+  {
+    "id": "G-B2-143",
+    "skill": "grammar",
+    "level": "B2",
+    "band": 1,
+    "topic_id": "g-b2-comparatives",
+    "topic_en": "Comparatives: the more … the more, nowhere near as, late / lately, adjective order",
+    "topic_ru": "Сравнения: the more … the more, nowhere near as, late / lately, порядок прилагательных",
+    "type": "transform",
+    "q": "As I practise more, the exercise gets easier.",
+    "key": "MORE",
+    "frame": "The ___ easier the exercise gets.",
+    "accept": [
+      "more i practise, the",
+      "more i practice, the"
+    ],
+    "explain_ru": "Пара the more ..., the ... показывает зависимость двух изменений."
+  }
+]

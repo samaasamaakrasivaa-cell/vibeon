@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+.env
+uploads
+backups
+**/.env
+**/.env.*
+!.env.example
+deploy/backups

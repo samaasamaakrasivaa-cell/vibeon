@@ -1,0 +1,1695 @@
+"use client";
+import { TgAskInMsg } from "../TgAskInMsg";
+import Link from "next/link";
+import styles from "./ClassRoom.module.css";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Dialog } from "../Dialog";
+import { Icon } from "../Icon";
+import { LangSwitch } from "../LangSwitch";
+import { LessonCountdown } from "@/components/LessonCountdown";
+import { LogoMark } from "../Logo";
+import { ErrOnlyCtx, KeyCtx, MarkCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
+import { hadWrongTry, isFinal, progressOf, summary, type Step } from "@/lib/tasks/progress";
+import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
+import { canReviewHomeworkTask, countsAsAutoCheckedHomework, isAssignedHomeworkTask, needsHomeworkReview, type HomeworkReviewAssignment } from "@/lib/homework-review";
+import { AnswerProvider, type Answers } from "../tasks/store";
+import { Catalog } from "../builder/Catalog";
+import { TaskEditor } from "../builder/TaskEditor";
+import { Board, type BObj } from "./Board";
+import { useLive } from "./useLive";
+import { ClassContextDictionary } from "./ClassContextDictionary";
+import { ClassDictionary } from "./ClassDictionary";
+import { LessonWordPicker, type LessonWord } from "./LessonWordPicker";
+import { parse } from "@/lib/tasks/parse";
+import { AiCheckView, type AiCheck } from "../ai/AiCheckView";
+import { AiReviewPanel, StudentCheck, type AiPick, type StudentCheckData } from "../ai/AiReviewPanel";
+import { askAi, checkAnswer } from "@/lib/ai/actions";
+import { refreshTeacherDashboard, setCallLink } from "@/lib/teacher/actions";
+import { useT } from "@/lib/i18n/client";
+import { numbered, PRESET, RUBRICS, SAMPLE, TYPES, type Rubric, type TaskType } from "@/lib/tasks/catalog";
+import { saveTask, setRubrics } from "@/lib/teacher/courses";
+import type { LiveState } from "@/lib/live/access";
+import { LessonCheer } from "../awards/LessonCheer";
+import type { CatalogItem } from "@/lib/awards/catalog";
+import { CelebrateAwards, type NewAward } from "../awards/StudentAwards";
+
+type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean };
+const dashboardChanges = new Set(["hw", "hwRemove", "hwRestore", "training", "finish"]);
+type Word = { id: string; word: string; translation: string | null; example: string | null; level: number };
+type Msg = { id: string; text: string; by: string; at: string; replyTo?: string | null; edited?: boolean; deleted?: boolean };
+export type Review = { ok: boolean; comment: string | null; ai?: AiCheck; ai2?: StudentCheckData };
+export type { AiCheck };
+export type ClassData = {
+  id: string; templateId: string | null; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
+  teacher: { id: string; name: string; lastName: string | null }; student: { id: string; userId: string | null; name: string; lastName: string | null; level: string | null; course: string | null; gender?: string | null } | null;
+  title: string | null; crumbs: string | null; course: { title: string; cover: string | null } | null; rubrics: Rubric[]; tasks: CTask[];
+  answers: Answers; statuses: Record<string, string>; reviews: Record<string, Review>; aiDrafts: Record<string, AiCheck>; live: LiveState;
+  canChooseLessonWords?: boolean;
+  completionNext?: { startsAt: number; initialNow: number; when: string };
+  homeworkReviewStatuses?: Record<string, Record<string, string>>;
+  groupReviewAssignments?: Record<string, HomeworkReviewAssignment>;
+  times?: Record<string, [number, number]>; // активное время над заданием: [на уроке, вне урока (домашка)], мс
+  tgLinked?: boolean | null; // ученик: подключён ли Telegram-бот (кнопка под сообщением «подключите бот»)
+  carriedFrom?: string | null; // тот же урок продолжаем с прошлого занятия — ответы оттуда
+  prevHw?: { id: string; date: string; done: number; total: number; errors: number } | null; // домашка прошлого урока (разобрать ошибки)
+  board: BObj[][]; homework: { extraTaskIds: string[]; wordTraining: string[]; teacherComment: string | null; taskOrder?: string[]; removedTaskIds?: string[]; manual?: boolean };
+  lessonWords: { word: string; tr: string; ex: string }[]; words: Word[]; messages: Msg[];
+  note: string | null; studentNote: string | null; callLink: string | null; callOwn?: boolean; when: string; durationMin: number; status: string; goal: string | null;
+  templates: { id: string; label: string }[]; homeHref: string;
+  picker?: { courses: { id: string; title: string; cover: string | null; units: { id: string; title: string; topics?: string[]; lessons: { id: string; title: string; sub: string | null; cover: string | null }[] }[] }[]; used: string[]; progress?: Record<string, string> } | null; initialTab?: "lesson" | "homework" | "words" | "board"; addHw?: boolean;
+  /** Групповое занятие: у каждого ученика свой урок (instanceId), класс общий. Учитель переключается между учениками. */
+  group?: { title: string; members: { sid: string; instanceId: string; userId: string | null; name: string; gender?: string | null }[] };
+  chatNames?: Record<string, string>; // чат группового урока: userId → имя
+  cheers?: CatalogItem[]; // «Подарить приятность»: каталог приятностей (с правками владельца) — только учителю
+  byStudent?: Record<string, { answers: Answers; statuses: Record<string, string>; reviews: Record<string, Review>; aiDrafts: Record<string, AiCheck>; words: Word[]; note?: string; times?: Record<string, [number, number]> }>;
+};
+
+function restoreVisibleHomework<T>(current: Record<string, T>, saved: Record<string, T>, taskIds: string[]) {
+  const next = { ...current };
+  for (const id of taskIds) {
+    const value = saved[id];
+    if (value === undefined) delete next[id];
+    else next[id] = value;
+  }
+  return next;
+}
+
+export function ClassRoom({ d }: { d: ClassData }) {
+  const { t, lang } = useT();
+  const router = useRouter();
+  const teacher = d.role === "teacher";
+  const headerRef = useRef<HTMLDivElement>(null);
+  const roomRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const room = roomRef.current;
+    if (!header || !room) return;
+    const measure = () => room.style.setProperty("--classroom-header-height", `${header.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+  const [tab, setTab] = useState<"lesson" | "homework" | "words" | "board">(d.initialTab ?? "lesson");
+  const [addHwTip, setAddHwTip] = useState(!!d.addHw); // пришли из «Домашки» по «+»: подсказать, как добавить задания
+  // «Разобрать ошибки» в домашке: только задания с ошибками; учитель включает — у ученика тоже (live.hwErr)
+  const [hwErr, setHwErr] = useState(!!d.live?.hwErr);
+  const [back, setBack] = useState<string | null>(null); // пришли разбирать ошибки из другого урока — туда и вернуться
+  useEffect(() => { const q = new URLSearchParams(location.search); if (q.get("err") === "1") setHwErr(true); const b = q.get("back"); if (b && /^[A-Za-z0-9_-]+$/.test(b)) setBack(b); }, []);
+  // ответы, проверки и слова — по ученикам (в группе учитель смотрит выбранного ученика)
+  const gTeacher = teacher && !!d.group;
+  const own = d.student?.id ?? "_";
+  // открыли урок конкретного ученика (например, из «Домашки») — сразу его ответы
+  const openedSid = gTeacher ? (d.group!.members.find((m) => m.instanceId === d.id) ?? d.group!.members[0])?.sid ?? "_" : own;
+  const [viewSid, setViewSid] = useState(openedSid);
+  const reviewAssignmentFor = useCallback((sid: string) =>
+    sid === openedSid ? d.homework : d.groupReviewAssignments?.[sid],
+  [openedSid, d.homework, d.groupReviewAssignments]);
+  const viewRef = useRef(viewSid); viewRef.current = viewSid;
+  const [ansBy, setAnsBy] = useState<Record<string, Answers>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers }));
+  const [revBy, setRevBy] = useState<Record<string, Record<string, Review>>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.reviews])) : { [own]: d.reviews }));
+  const [previousTasks, setPreviousTasks] = useState(d.tasks);
+  if (!teacher && previousTasks !== d.tasks) {
+    setPreviousTasks(d.tasks);
+    const previousIds = new Set(previousTasks.map((task) => task.id));
+    const newlyVisible = d.tasks.filter((task) => task.section === "homework" && !previousIds.has(task.id)).map((task) => task.id);
+    if (newlyVisible.length) {
+      // Restore saved data before the new cards mount, keeping local edits to open tasks.
+      setAnsBy((all) => ({ ...all, [own]: restoreVisibleHomework(all[own], d.answers, newlyVisible) }));
+      setRevBy((all) => ({ ...all, [own]: restoreVisibleHomework(all[own], d.reviews, newlyVisible) }));
+    }
+  }
+  const answers = ansBy[viewSid] ?? {};
+  const reviews = revBy[viewSid] ?? {};
+  const statusesAll = d.statuses;
+  const aiDrafts = gTeacher ? d.byStudent?.[viewSid]?.aiDrafts ?? {} : d.aiDrafts;
+  const viewMember = d.group?.members.find((m) => m.sid === viewSid);
+  const [live, setLive] = useState<LiveState>(d.live ?? {});
+  const [translationPending, setTranslationPending] = useState(false);
+  const [translationFailed, setTranslationFailed] = useState(false);
+  const translationEnabled = live.contextTranslation !== false;
+  const [hw, setHw] = useState(d.homework);
+  useEffect(() => setHw(d.homework), [d.homework]);
+  const [assignmentPending, setAssignmentPending] = useState(false);
+  const [assignmentFailed, setAssignmentFailed] = useState(false);
+  const [board, setBoard] = useState<BObj[][]>(d.board.length ? d.board : [[]]);
+  const [page, setPage] = useState(d.live?.page ?? 0);
+  const [msgs, setMsgs] = useState<Msg[]>(d.messages);
+  const msgsRef = useRef(msgs); msgsRef.current = msgs;
+  const [wordsBy, setWordsBy] = useState<Record<string, Word[]>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.words])) : { [own]: d.words }));
+  const words = wordsBy[viewSid] ?? [];
+  const homeworkReviewRefresh = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(homeworkReviewRefresh.current), []);
+  const [online, setOnline] = useState<string[]>([]);
+  const [panel, setPanel] = useState<"chat" | "dict" | "timer" | null>(null);
+  const [unread, setUnread] = useState(0);
+  const [finished, setFinished] = useState(false);
+  const [wordPickerOpen, setWordPickerOpen] = useState(false);
+  const [cheers, setCheers] = useState<NewAward[]>([]); // «приятности» от учителя — праздничное окно прямо на уроке
+  const [rubric, setRubric] = useState<string | null>(d.live?.rubricId ?? d.rubrics[0]?.id ?? null);
+  // прокрутка по разделам: вернулись в раздел — туда, где остановились; новый раздел — с начала
+  const scrollMem = useRef<Record<string, number>>({});
+  const scrollKey = useRef("");
+  useEffect(() => {
+    const on = () => { if (scrollKey.current) scrollMem.current[scrollKey.current] = window.scrollY; };
+    window.addEventListener("scroll", on, { passive: true });
+    return () => window.removeEventListener("scroll", on);
+  }, []);
+  // до отрисовки нового раздела перестаём записывать — иначе браузер «поджимает» прокрутку под короткий раздел и мы бы её запомнили
+  useLayoutEffect(() => {
+    const k = `${tab}:${tab === "lesson" ? rubric : ""}`;
+    if (scrollKey.current === k) return;
+    const first = !scrollKey.current;
+    scrollKey.current = ""; // пока переключаемся — не записываем
+    const y = scrollMem.current[k];
+    requestAnimationFrame(() => { if (!first) window.scrollTo({ top: y ?? 0 }); scrollKey.current = k; });
+  }, [tab, rubric]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [flash, setFlash] = useState<string | null>(null);
+  // подсказки правильных ответов у учителя (запоминаем выбор на этом устройстве)
+  const [showKeys, setShowKeys] = useState(true);
+  useEffect(() => { try { if (localStorage.getItem("vibeon.keys") === "0") setShowKeys(false); } catch { /* приватный режим */ } }, []);
+  const [notes, setNotes] = useState({ teacher: d.note ?? "" });
+  // общие заметки урока: у каждого ученика свои; пишут и он, и учитель
+  const [snotes, setSnotes] = useState<Record<string, string>>(() => (d.group && teacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.note ?? ""])) : { [d.student?.id ?? "_"]: d.studentNote ?? "" }));
+  const [noteSid, setNoteSid] = useState<string>(d.group && teacher ? d.group.members[0]?.sid ?? "_" : d.student?.id ?? "_");
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
+  const pending = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // таймер, чат, словарь: клик в любом месте урока вне панели — панель закрывается
+  useEffect(() => {
+    if (!panel) return;
+    const h = (e: MouseEvent) => { const el = e.target as HTMLElement; if (!el.closest(".cls-panel") && !el.closest(".cls-rail") && !el.closest("dialog") && !el.closest("[data-keep-panel]")) setPanel(null); };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, [panel]);
+
+  // «Показать ученику» (указка): ученика переносит туда, где задание, — вкладка, секция, прокрутка; задание мигает зелёным 3 раза
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [pointBy, setPointBy] = useState<{ name: string; at: number } | null>(null); // ученик указал на задание
+  const [noteFlash, setNoteFlash] = useState(false); // учитель показал на заметки урока
+  const spotlight = useCallback((taskId: string, where?: string) => {
+    const task = d.tasks.find((x) => x.id === taskId);
+    if (!task) return;
+    // учитель указал из домашки — во «Домашку»; иначе туда, где задание лежит
+    const inHw = where === "homework" || task.section === "homework";
+    setTab(inHw ? "homework" : "lesson");
+    if (!inHw) {
+      const rid = task.rubricId && d.rubrics.some((r) => r.id === task.rubricId) ? task.rubricId : d.rubrics[0]?.id ?? null;
+      if (rid) setRubric(rid);
+    }
+    setFlash(null); // повторная указка на то же задание — мигание начинается заново
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    requestAnimationFrame(() => setFlash(taskId));
+    // ждём, пока откроется нужная секция, и прокручиваем к заданию
+    let tries = 0;
+    const scroll = () => { const el = document.getElementById(`task-${taskId}`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); else if (tries++ < 10) setTimeout(scroll, 100); };
+    setTimeout(scroll, 120);
+    flashTimer.current = setTimeout(() => setFlash(null), 3600);
+  }, [d.tasks, d.rubrics]);
+
+  const onEvent = useCallback((ev: string, x: Record<string, unknown>) => {
+    // чей ответ: sid; ученик группы получает только свои
+    const sid = (x.sid as string | undefined) ?? own;
+    const mineOnly = !teacher && x.sid !== undefined && x.sid !== own;
+    if (ev === "answer") {
+      const taskId = x.taskId as string, key = x.key as string;
+      if (x.by !== d.me.id && !mineOnly) setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: x.value } } }; });
+      const assignment = reviewAssignmentFor(sid);
+      if (teacher && tab === "homework" && assignment && !["gnotes", "corr", "corrSent", "worked"].includes(key) &&
+          d.homeworkReviewStatuses?.[sid]?.[taskId] !== "NEEDS_REVIEW" &&
+          d.tasks.some((task) => task.id === taskId && canReviewHomeworkTask(task.type) && isAssignedHomeworkTask(task, assignment))) {
+        // Событие ответа не содержит статус. Получаем сохранённое состояние, не выводим его из текста ответа.
+        clearTimeout(homeworkReviewRefresh.current);
+        homeworkReviewRefresh.current = setTimeout(() => router.refresh(), 700);
+      }
+    }
+    else if (ev === "live") {
+      setLive((l) => ({ ...l, ...x }));
+      if (!teacher) {
+        if ("rubricId" in x && x.rubricId) setRubric(x.rubricId as string);
+        if ("tab" in x && x.tab) setTab(x.tab as typeof tab);
+        if (x.spotlight) spotlight((x.spotlight as { taskId: string }).taskId, x.tab as string | undefined);
+        if ("page" in x && typeof x.page === "number") setPage(x.page);
+        if ("hwErr" in x) { setHwErr(!!x.hwErr); if (x.hwErr) setTab("homework"); }
+      }
+    } else if (ev === "hw") {
+      setHw((h) => ({ ...h, ...x }));
+      if (teacher && tab === "homework") router.refresh();
+    }
+    else if (ev === "board") {
+      if (x.by === d.me.id) return;
+      const obj = x.obj as BObj, pg = x.page as number;
+      if (x.op === "laser") { window.dispatchEvent(new CustomEvent("vibeon-laser", { detail: { ...obj, by: x.by } })); return; }
+      setBoard((b) => {
+        const n = b.map((p) => [...p]);
+        while (n.length <= pg) n.push([]);
+        if (x.op === "add") n[pg].push(obj);
+        if (x.op === "update") n[pg] = n[pg].map((o) => (o.id === obj.id ? { ...o, ...obj } : o));
+        if (x.op === "del") n[pg] = n[pg].filter((o) => o.id !== obj.id);
+        if (x.op === "clear") n[pg] = [];
+        return n;
+      });
+    } else if (ev === "notepoint") {
+      // заметки урока: учитель указал всем или именно мне
+      if (!teacher && (!x.sid || x.sid === d.student?.id)) {
+        setNoteFlash(false); requestAnimationFrame(() => setNoteFlash(true));
+        document.getElementById("cls-snote")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        setTimeout(() => setNoteFlash(false), 3600);
+      }
+    } else if (ev === "goto") {
+      if (!teacher && typeof x.url === "string" && x.url.startsWith("/class/")) router.push(x.url);
+    } else if (ev === "point") {
+      if (teacher && x.by !== d.me.id) { spotlight(x.taskId as string, x.where as string | undefined); setPointBy({ name: String(x.name ?? ""), at: Date.now() }); setTimeout(() => setPointBy(null), 5000); }
+    } else if (ev === "chat") {
+      // правка и удаление приходят тем же событием — заменяем сообщение по id
+      const isNew = !msgsRef.current.some((y) => y.id === x.id);
+      setMsgs((m) => (m.some((y) => y.id === x.id) ? m.map((y) => (y.id === x.id ? (x as unknown as Msg) : y)) : [...m, x as unknown as Msg]));
+      if (isNew && x.by !== d.me.id) setUnread((u) => u + 1);
+    }
+    else if (ev === "note") { if (x.who === "teacher") setNotes((n) => ({ ...n, teacher: x.text as string })); }
+    else if (ev === "snote") { if (x.by !== d.me.id && (teacher || x.sid === own)) setSnotes((n) => ({ ...n, [x.sid as string]: x.text as string })); }
+    else if (ev === "retry") {
+      // «Решить заново»: ответы задания — с чистого листа, прошлые — в попытках
+      const taskId = x.taskId as string, who = x.sid as string;
+      if (!teacher && who !== own) return;
+      setAnsBy((all) => ({ ...all, [who]: { ...(all[who] ?? {}), [taskId]: x.payload as Record<string, unknown> } }));
+      setRevBy((all) => ({ ...all, [who]: Object.fromEntries(Object.entries(all[who] ?? {}).filter(([tk]) => tk !== taskId)) }));
+      setResetTick((r) => ({ ...r, [taskId]: (r[taskId] ?? 0) + 1 }));
+    }
+    else if (ev === "reset") {
+      // учитель сбросил ответы задания: одному ученику (sid) или всем
+      const taskId = x.taskId as string, who = x.sid as string | null;
+      if (!teacher && who && who !== own) return;
+      setAnsBy((all) => Object.fromEntries(Object.entries(all).map(([k, a]) => [k, who && k !== who ? a : Object.fromEntries(Object.entries(a).filter(([tk]) => tk !== taskId))])));
+      setRevBy((all) => Object.fromEntries(Object.entries(all).map(([k, r]) => [k, who && k !== who ? r : Object.fromEntries(Object.entries(r).filter(([tk]) => tk !== taskId))])));
+      setResetTick((r) => ({ ...r, [taskId]: (r[taskId] ?? 0) + 1 }));
+    }
+    else if (ev === "review") { if (!mineOnly) setRevBy((all) => ({ ...all, [sid]: { ...(all[sid] ?? {}), [x.taskId as string]: x.review as Review } })); }
+    else if (ev === "word" && !mineOnly) {
+      setWordsBy((all) => {
+        const words = all[sid] ?? [];
+        if (x.op !== "add") return { ...all, [sid]: words.filter((word) => word.id !== x.id) };
+        const saved = x.word as Word;
+        const updated = words.some((word) => word.id === saved.id)
+          ? words.map((word) => word.id === saved.id ? saved : word)
+          : [...words, saved];
+        return { ...all, [sid]: updated };
+      });
+    }
+    else if (ev === "presence") setOnline(x.online as string[]);
+    else if (ev === "reload") router.refresh();
+    else if (ev === "finished" && !teacher) {
+      setFinished(true);
+      if (!d.preview) router.refresh();
+    }
+    else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
+  }, [d.me.id, d.preview, d.tasks, d.homeworkReviewStatuses, tab, reviewAssignmentFor, teacher, router, own, spotlight]);
+  const { connected, send: liveSend } = useLive(d.id, onEvent);
+  // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
+  const rawSend = useMemo(() => (d.preview ? (async () => ({ ok: true })) as typeof liveSend : liveSend), [d.preview, liveSend]);
+  const [studentView, setStudentView] = useState(false);
+  const homeworkWrites = useRef(new Set<ReturnType<typeof liveSend>>());
+  // учитель в группе действует за выбранного ученика: ответы, проверка, слова, отзыв
+  const send = useCallback((type: string, data: Record<string, unknown> = {}) => {
+    const request = rawSend(type, gTeacher ? { studentId: viewRef.current, ...data } : data);
+    if (teacher && dashboardChanges.has(type)) {
+      homeworkWrites.current.add(request);
+      const forget = () => { homeworkWrites.current.delete(request); };
+      void request.then(forget, forget);
+    }
+    return request;
+  }, [rawSend, gTeacher, teacher]);
+  const returnToCabinet = async () => {
+    await Promise.allSettled(homeworkWrites.current);
+    try {
+      await refreshTeacherDashboard();
+    } finally {
+      router.push(d.homeHref);
+    }
+  };
+  const onCabinetNavigate = teacher ? (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    void returnToCabinet().catch(() => {});
+  } : undefined;
+  // групповой урок: над каждым заданием — чьи ответы смотрим (по умолчанию первый ученик)
+  const [taskView, setTaskView] = useState<Record<string, string>>({});
+  // новая секция прямо на уроке: сохраняется в урок, у всех обновляется
+  const [addSec, setAddSec] = useState(false);
+  const [secName, setSecName] = useState("");
+  const addSection = async (title: string) => {
+    const x = title.trim().slice(0, 80);
+    if (!x || !d.templateId) return;
+    const r = { id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()), title: x };
+    setAddSec(false); setSecName("");
+    await setRubrics(d.templateId, [...d.rubrics, r]);
+    setRubric(r.id); setTab("lesson"); patchLive({ rubricId: r.id });
+    await send("reload"); router.refresh();
+  };
+  const needsReviewFor = (task: CTask, sid: string) => needsHomeworkReview(
+    task, reviewAssignmentFor(sid), ansBy[sid]?.[task.id], d.homeworkReviewStatuses?.[sid]?.[task.id], !!revBy[sid]?.[task.id],
+  );
+  const sidFor = (task: CTask): string | null => {
+    if (!gTeacher) return viewSid;
+    // При переходе к реальной проверке показываем ответ ученика из открытой домашки.
+    // В остальных заданиях по-прежнему сохраняется безопасный режим пробы учителя.
+    const openingReview = tab === "homework" && needsHomeworkReview(
+      task, reviewAssignmentFor(viewSid), ansBy[viewSid]?.[task.id], d.homeworkReviewStatuses?.[viewSid]?.[task.id],
+      !!d.byStudent?.[viewSid]?.reviews[task.id],
+    );
+    const defaultSid = openingReview ? viewSid : "";
+    return (taskView[task.id] ?? defaultSid) || null;
+  };
+  // учитель в группе без выбранного ученика пробует задание сам — его ответы никуда не сохраняются
+  const [sandbox, setSandbox] = useState<Answers>({});
+  // «Сбросить ответы»: счётчик пересоздаёт задание с чистого листа
+  const [resetTick, setResetTick] = useState<Record<string, number>>({});
+  const setAnswerFor = useCallback((sid: string, taskId: string, key: string, value: unknown) => {
+    setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
+    const k = sid + taskId + key;
+    clearTimeout(pending.current[k]);
+    pending.current[k] = setTimeout(() => rawSend("answer", { taskId, key, value, studentId: sid }), key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0);
+  }, [rawSend]);
+
+  // Активное время ученика над заданиями (внимание, а не только ввод):
+  //  • ученик что-то делает — ввод, нажатие, выбор, прокрутка, мышь, касание; без этого 45 с — время не идёт (ушёл);
+  //  • недавно (≤ 45 с) действовал внутри задания — время этому заданию; просто читает/листает — заданию в середине экрана;
+  //  • внутри задания играет видео или аудио — время ему, даже если ученик не двигается; вкладка скрыта — не считаем.
+  //  Раз в 5 с копим, раз в минуту — на сервер; там делится на «урок по расписанию» и «вне урока» (домашка).
+  useEffect(() => {
+    if (teacher || d.preview) return;
+    const acc: Record<string, number> = {};
+    let task: string | null = null, taskAt = 0, activeAt = Date.now();
+    const IDLE = 45_000;
+    const taskOf = (el: Element | null) => (el?.closest?.('[id^="task-"]') as HTMLElement | null)?.id.slice(5) ?? null;
+    const act = (e: Event) => { activeAt = Date.now(); const id = taskOf(e.target as Element | null); if (id) { task = id; taskAt = activeAt; } };
+    const seen = () => { activeAt = Date.now(); }; // прокрутка, мышь — ученик здесь, но задание определим по экрану
+    const evs = ["input", "keydown", "pointerdown", "change", "focusin"];
+    const pas = ["scroll", "wheel", "mousemove", "touchmove"];
+    evs.forEach((e) => document.addEventListener(e, act, true));
+    pas.forEach((e) => document.addEventListener(e, seen, { capture: true, passive: true }));
+    // задание в середине экрана: то, что пересекает линию на 40% высоты окна
+    const centered = () => {
+      const y = window.innerHeight * 0.4;
+      for (const el of Array.from(document.querySelectorAll('[id^="task-"]'))) { const r = el.getBoundingClientRect(); if (r.top <= y && r.bottom >= y) return el.id.slice(5); }
+      return null;
+    };
+    const playing = () => { for (const m of Array.from(document.querySelectorAll("video, audio")) as HTMLMediaElement[]) if (!m.paused && !m.ended) { const id = taskOf(m); if (id) return id; } return null; };
+    const tick = setInterval(() => {
+      if (document.hidden) return;
+      const now = Date.now();
+      const media = playing();
+      const who = media ?? (now - activeAt < IDLE ? (task && now - taskAt < IDLE ? task : centered()) : null);
+      if (who) acc[who] = (acc[who] ?? 0) + 5000;
+    }, 5000);
+    const flush = () => {
+      const items = { ...acc }; for (const k of Object.keys(acc)) delete acc[k];
+      if (Object.keys(items).length) void fetch(`/api/class/${d.id}/act`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "tick", items }), keepalive: true }).catch(() => {});
+    };
+    const fl = setInterval(flush, 60_000);
+    window.addEventListener("pagehide", flush);
+    return () => { evs.forEach((e) => document.removeEventListener(e, act, true)); pas.forEach((e) => document.removeEventListener(e, seen, true)); clearInterval(tick); clearInterval(fl); window.removeEventListener("pagehide", flush); flush(); };
+  }, [teacher, d.preview, d.id]);
+
+  // ответы: сразу в интерфейс, на сервер — с небольшой задержкой (набор текста)
+  const setAnswer = useCallback((taskId: string, key: string, value: unknown) => {
+    const sid = viewRef.current;
+    setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
+    const k = sid + taskId + key;
+    clearTimeout(pending.current[k]);
+    pending.current[k] = setTimeout(() => send("answer", { taskId, key, value }), key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0);
+  }, [send]);
+
+  const patchLive = (p: LiveState) => { setLive((l) => ({ ...l, ...p })); send("live", { patch: p }); };
+  const toggleTranslation = async () => {
+    setTranslationPending(true);
+    setTranslationFailed(false);
+    const contextTranslation = !translationEnabled;
+    const result = await rawSend("live", { patch: { contextTranslation } });
+    if (result.ok) setLive((current) => ({ ...current, contextTranslation }));
+    else setTranslationFailed(true);
+    setTranslationPending(false);
+  };
+  const hidden = new Set(live.hidden ?? []);
+  const suggestedWords = useMemo(() => {
+    if (teacher || d.preview) return [];
+    const hiddenTasks = new Set(live.hidden);
+    const words = new Map<string, LessonWord>();
+    for (const task of d.tasks) {
+      if (task.type !== "wordset" || task.section === "homework" || task.hidden || hiddenTasks.has(task.id)) continue;
+      const parsed = parse("wordset", task.content);
+      if (parsed.kind !== "wordset") continue;
+      for (const item of parsed.items) {
+        if (!item.tr) continue;
+        const key = JSON.stringify([item.word, item.tr].map((part) => part.replace(/\s+/g, " ").toLowerCase()));
+        if (!words.has(key)) words.set(key, item);
+      }
+    }
+    return [...words.values()];
+  }, [teacher, d.preview, d.tasks, live.hidden]);
+  // «Выдели слова»: выделения учителя живут в состоянии урока; ученику показываются, только если учитель нажал «Показать ученику»
+  // что смотрит учитель в «Выдели слова» на индивидуальном уроке (свои / ученика) — не сбрасывается при смене секции
+  const [markView, setMarkView] = useState<Record<string, "mine" | "student">>({});
+  const marks: MarkLayer = useMemo(() => ({
+    teacher, group: !!d.group, student: d.group ? "" : d.student?.name ?? "",
+    mine: Object.fromEntries(Object.entries(live.marks ?? {}).map(([k, v]) => [k, markMap(v)])), shown: live.marksShown ?? [],
+    setMine: (taskId, m) => patchLive({ marks: { ...(live.marks ?? {}), [taskId]: m } }),
+    toggleShown: (taskId) => { const s = live.marksShown ?? []; patchLive({ marksShown: s.includes(taskId) ? s.filter((x) => x !== taskId) : [...s, taskId] }); },
+    view: markView, setView: (taskId, v) => setMarkView((x) => ({ ...x, [taskId]: v })),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [teacher, d.group, d.student?.name, live.marks, live.marksShown, markView]);
+  const lessonTasks = d.tasks.filter((x) => x.section === "lesson" && !x.hidden && (teacher || !hidden.has(x.id)));
+  const ri = Math.max(0, d.rubrics.findIndex((r) => r.id === rubric));
+  const cur = d.rubrics[ri];
+  const previousSection = d.rubrics[ri - 1];
+  const nextSection = d.rubrics[ri + 1];
+  const inRubric = lessonTasks.filter((x) => x.rubricId === cur?.id || (!x.rubricId && ri === 0) || (x.rubricId && !d.rubrics.some((r) => r.id === x.rubricId) && ri === 0));
+  // домашка: задания раздела «Домашка» + отправленные с урока; порядок — как переставил учитель (новые — в конце)
+  // новые домашки (manual): задания раздела «Домашка» — заготовки, ученик их не видит; у ученика — только заданное учителем,
+  // в том порядке, как учитель задавал (первым задал — первым в списке). Старые домашки — как раньше: раздел «Домашка» + отправленные с урока
+  const manual = hw.manual !== false;
+  const hwBase = assignedHomeworkTasks(d.tasks, hw).filter((task) => !task.options?.teacherOnly);
+  const assignedHwIds = new Set(hwBase.map((task) => task.id));
+  const prepared = teacher ? d.tasks.filter((task) => task.section === "homework") : [];
+  const unassignedPrepared = manual ? prepared.filter((task) => !task.hidden && !task.options?.teacherOnly && !assignedHwIds.has(task.id)).length : 0;
+  const changeHomework = async (task: CTask, on: boolean) => {
+    if (assignmentPending) return;
+    setAssignmentPending(true);
+    setAssignmentFailed(false);
+    try {
+      const result = await send("hw", { taskId: task.id, on });
+      if (result.ok && result.assignment) setHw((current) => ({ ...current, ...result.assignment }));
+      else setAssignmentFailed(true);
+    } finally {
+      setAssignmentPending(false);
+    }
+  };
+  const removeHw = (task: CTask) => {
+    if (confirm(t("cls.hwRemoveQ", { n: task.title || t("cls.thisTask") }))) void changeHomework(task, false);
+  };
+  const homeworkHouse = (task: CTask) => {
+    const assigned = assignedHwIds.has(task.id);
+    const label = t(assigned ? "cls.fromHw" : "bld.toHw");
+    if (!assigned && (task.hidden || task.options?.teacherOnly)) return null;
+    return <button type="button" className={`iconbtn ${assigned ? "bd-on" : ""}`} aria-pressed={assigned} title={label} aria-label={label} disabled={assignmentPending} onClick={() => changeHomework(task, !assigned)}><Icon name="home" size="sm" /></button>;
+  };
+  const hwOrder = hw.taskOrder ?? [];
+  const hwTasks = [...hwBase].sort((a, b) => { const ia = hwOrder.indexOf(a.id), ib = hwOrder.indexOf(b.id); return (ia < 0 ? 1e6 + hwBase.indexOf(a) : ia) - (ib < 0 ? 1e6 + hwBase.indexOf(b) : ib); });
+  const setHwOrder = (ids: string[]) => { setHw((h) => ({ ...h, taskOrder: ids })); void send("hwOrder", { order: ids }); };
+  /** переставить задание домашки: на позицию to (или на шаг вверх/вниз) */
+  const moveHw = (id: string, to: number) => {
+    const ids = hwTasks.map((x) => x.id).filter((x) => x !== id);
+    ids.splice(Math.max(0, Math.min(ids.length, to)), 0, id);
+    setHwOrder(ids);
+  };
+  const [dragHw, setDragHw] = useState<string | null>(null);
+  const [overHw, setOverHw] = useState<{ id: string; after: boolean } | null>(null);
+  const go = (id: string) => { setRubric(id); if (teacher) patchLive({ rubricId: id }); };
+  // участники урока для шапки: учитель, затем ученики (в группе — все)
+  const people: { id: string; name: string }[] = [
+    { id: d.teacher.id, name: d.teacher.name },
+    ...(d.group
+      ? (teacher ? d.group.members.filter((m) => m.userId).map((m) => ({ id: m.userId!, name: m.name })) : Object.entries(d.chatNames ?? {}).map(([id, name]) => ({ id, name })))
+      : d.student?.userId ? [{ id: d.student.userId, name: d.student.name }] : []),
+  ];
+  const timerLeft = live.timer ? Math.max(0, live.timer.left ?? Math.round((live.timer.endsAt - now) / 1000)) : 0;
+  const timerPaused = live.timer?.left !== undefined;
+  const fmtT = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const [timerTask, setTimerTask] = useState<string | null>(null); // таймер к заданию: панель открыта для него
+  const [catalog, setCatalog] = useState<{ index: number } | null>(null);
+  const [editing, setEditing] = useState<{ task: CTask; index: number } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [dlg, setDlg] = useState<"class" | "hwc" | "fb" | "finish" | "pick" | "cheer" | null>(null);
+  // пришли по «Сменить урок» (главная, расписание) — сразу открыть выбор урока
+  useEffect(() => { if (teacher && !d.preview && new URLSearchParams(window.location.search).get("pick") === "1") setDlg("pick"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const templateId = !!d.templateId;
+
+  const taskActions = (task: CTask, inHw: boolean) => {
+    if (!teacher) return (
+      <span className="bld-acts gap-1.5">
+        <button type="button" className="iconbtn" title={t("cls.pointT")} aria-label={t("cls.pointT")} onClick={() => { void send("point", { taskId: task.id, where: inHw ? "homework" : "lesson" }); setFlash(null); requestAnimationFrame(() => setFlash(task.id)); setTimeout(() => setFlash(null), 1800); }}><Icon name="pointer" size="sm" /></button>
+        <AskButton task={task} send={send} context={`${d.crumbs ?? ""} · ${cur?.title ?? ""}`} />
+        {/* решить задание заново: свои ответы — с чистого листа (прошлые учитель видит в попытках) */}
+        {STUDENT_KEYS(answers[task.id] as Record<string, unknown> | undefined) && !TYPES[task.type].teacherCheck && <button type="button" className="iconbtn" title={t("cls.retry")} aria-label={t("cls.retry")} onClick={() => { if (confirm(t("cls.retryQ"))) void send("retry", { taskId: task.id }); }}><Icon name="undo" size="sm" /></button>}
+      </span>
+    );
+    const sid = sidFor(task);
+    const statuses = gTeacher ? (sid ? d.byStudent?.[sid]?.statuses ?? {} : {}) : statusesAll;
+    const reviews = sid ? revBy[sid] ?? {} : {};
+    const isHidden = hidden.has(task.id);
+    const hasAnswer = gTeacher ? (sid ? !!ansBy[sid]?.[task.id] : Object.values(ansBy).some((a) => a[task.id]) || !!sandbox[task.id]) : !!answers[task.id];
+    const reset = () => {
+      const who = gTeacher ? sid : null;
+      const name = who ? d.group?.members.find((m) => m.sid === who)?.name : null;
+      if (!confirm(gTeacher && !who ? t("cls.resetAllQ") : t("cls.resetQ", { name: name ?? d.student?.name ?? "" }))) return;
+      setSandbox((sb) => Object.fromEntries(Object.entries(sb).filter(([k]) => k !== task.id)));
+      if (gTeacher && !who) void rawSend("reset", { taskId: task.id });
+      else void rawSend("retry", { taskId: task.id, ...(who ? { studentId: who } : {}) });
+    };
+    return (
+      <span className="bld-acts">
+        {!inHw && !d.preview && <button type="button" className={`iconbtn ${markedWorked(task) ? "bd-on" : ""}`} title={markedWorked(task) ? t("cls.workedOff") : t("cls.workedOn")} aria-label={markedWorked(task) ? t("cls.workedOff") : t("cls.workedOn")} aria-pressed={markedWorked(task)} onClick={() => toggleWorked(task)}><Icon name="check" size="sm" /></button>}
+        {/* групповой урок: чьи ответы смотреть — компактно, рядом с инструментами; повторное нажатие — снять выбор */}
+        {gTeacher && <StudentChips task={task} members={d.group!.members} ansBy={ansBy} sel={sid} online={online} onPick={(x) => setTaskView((v) => ({ ...v, [task.id]: v[task.id] === x ? "" : x }))} />}
+        {inHw && <span className={`pill ${statuses[task.id] === "NEEDS_REVIEW" && !reviews[task.id] ? "orange" : "grey"}`}>{statusLabel(statuses[task.id], !!reviews[task.id], t)}</span>}
+        {inHw && (() => { const i = hwTasks.findIndex((x) => x.id === task.id); return (
+          <>
+            <button type="button" className="iconbtn" title={t("cls.hwUp")} aria-label={t("cls.hwUp")} disabled={i <= 0} onClick={() => moveHw(task.id, i - 1)}>↑</button>
+            <button type="button" className="iconbtn" title={t("cls.hwDown")} aria-label={t("cls.hwDown")} disabled={i < 0 || i >= hwTasks.length - 1} onClick={() => moveHw(task.id, i + 1)}>↓</button>
+            <button type="button" className="iconbtn" title={t("cls.hwRemove")} aria-label={t("cls.hwRemove")} disabled={assignmentPending} onClick={() => removeHw(task)}><Icon name="close" size="sm" /></button>
+          </>
+        ); })()}
+        <button data-keep-panel className={`iconbtn ${live.timer?.taskId === task.id && timerLeft > 0 ? "bd-on" : ""}`} title={t("cls.taskTimer")} aria-label={t("cls.taskTimer")} onClick={() => { setTimerTask(task.id); setPanel("timer"); }}><Icon name="clock" size="sm" /></button>
+        <button className={`iconbtn ${live.spotlight?.taskId === task.id ? "bd-on" : ""}`} title={t("cls.show")} aria-label={t("cls.show")} onClick={() => { patchLive({ spotlight: { taskId: task.id, at: Date.now() }, ...(inHw ? { tab: "homework" } : { rubricId: cur?.id ?? null, tab: "lesson" }) }); setFlash(null); requestAnimationFrame(() => setFlash(task.id)); setTimeout(() => setFlash(null), 3600); }}><Icon name="pointer" size="sm" /></button>
+        {!inHw && homeworkHouse(task)}
+        {isHidden && <span className="pill violet">{t("bld.notSeen")}</span>}
+        {/* глазик: открыт — ученик видит; закрыт — скрыто от ученика (для учителя задание остаётся обычным, не полупрозрачным) */}
+        <button className={`iconbtn ${isHidden ? "text-violet" : ""}`} title={isHidden ? t("bld.eyeOff") : t("bld.eyeOn")} aria-label={isHidden ? t("bld.eyeOff") : t("bld.eyeOn")} aria-pressed={isHidden} onClick={() => patchLive({ hidden: isHidden ? [...hidden].filter((x) => x !== task.id) : [...hidden, task.id] })}><Icon name={isHidden ? "eyeoff" : "eye"} size="sm" /></button>
+        {hasAnswer && <button type="button" className="iconbtn" title={gTeacher && !sid ? t("cls.resetAll") : t("cls.reset")} aria-label={gTeacher && !sid ? t("cls.resetAll") : t("cls.reset")} onClick={reset}><Icon name="undo" size="sm" /></button>}
+        <button type="button" className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} onClick={() => setEditing({ task, index: -1 })}><Icon name="pencil" size="sm" /></button>
+      </span>
+    );
+  };
+
+  // задание сделано — мягкий зелёный фон: видно, с чем уже поработали. В группе — когда сделали все ученики
+  const doneBy = (task: CTask, a: Record<string, unknown> | undefined) => { const st = progressOf(task, a); return !!st && st.length > 0 && summary(st).done; };
+  const isDone = (task: CTask) => gTeacher
+    ? d.group!.members.length > 0 && d.group!.members.every((m) => doneBy(task, ansBy[m.sid]?.[task.id] as Record<string, unknown> | undefined))
+    : doneBy(task, answers[task.id] as Record<string, unknown> | undefined);
+  const timesOf = (task: CTask) => (gTeacher ? d.byStudent?.[sidFor(task) ?? ""]?.times : d.times)?.[task.id];
+  const hwTime = hwTasks.reduce((a, x) => a + (timesOf(x)?.[1] ?? 0), 0);
+  // Время рядом с заданием домашки (учителю): сколько внимания ученик уделил заданию вне урока.
+  // «Быстро» — задание сделано, но времени заметно меньше, чем обычно у этого ученика на задания этой домашки.
+  const hwMed = (() => { const xs = hwTasks.map((x) => timesOf(x)?.[1] ?? 0).filter((x) => x >= 60_000).sort((a, b) => a - b); return xs.length >= 2 ? xs[Math.floor(xs.length / 2)] : 0; })();
+  const hwTimeChip = (task: CTask) => {
+    if (TYPES[task.type]?.g === "tech" || ["info", "note", "divider", "vocab", "link"].includes(task.type)) return null; // служебные блоки — без времени
+    const tm = timesOf(task); const ms = tm?.[1] ?? 0;
+    const quick = ms > 0 && hwMed > 0 && isDone(task) && ms < hwMed * 0.3;
+    const title = [ms ? t("cls.hwTimeT", { t: fmtMin(ms) }) : t("cls.hwTimeNone"), tm?.[0] && tm[0] >= 30_000 ? t("cls.hwTimeLesson", { t: fmtMin(tm[0]) }) : "", quick ? t("cls.hwQuick") : ""].filter(Boolean).join(" · ");
+    return <span key="hwt" className={`hwtime ${ms ? "" : "none"} ${quick ? "quick" : ""}`} title={title} aria-label={title}><Icon name="clock" size="sm" />{ms ? (ms < 60_000 ? "<1 мин" : fmtMin(ms)) : "—"}</span>;
+  };
+  const STUDENT_KEYS = (a: Record<string, unknown> | undefined) => !!a && Object.keys(a).some((k) => !["gnotes", "corr", "corrSent", "rounds", "hist", "tries", "worked"].includes(k));
+  // с ошибками: после проверки есть неверные/пустые строки — или по пути были неверные попытки (красные точки), даже если потом исправлено
+  const hasErr = (task: CTask, a: Record<string, unknown> | undefined) => { if (!STUDENT_KEYS(a)) return false; if (hadWrongTry(task, a)) return true; if (!isFinal(task, a)) return false; const st = progressOf(task, a); return !!st && st.some((x) => x === "bad" || x === "todo"); };
+  const ansOf = (task: CTask) => ((gTeacher ? ansBy[sidFor(task) ?? ""] : answers)?.[task.id]) as Record<string, unknown> | undefined;
+  const errTasks = new Set(hwTasks.filter((x) => hasErr(x, ansOf(x))).map((x) => x.id));
+  // Проработанные на уроке задания — мягкий зелёный фон: сделано целиком, ученик что-то отвечал или учитель отметил «Проработали»
+  // (для текста, видео, обсуждения — там отвечать нечего). Пропущенные — без подсветки.
+  const workedA = (a: Record<string, unknown> | undefined) => !!a && (a.worked === true || STUDENT_KEYS(a));
+  const isWorked = (task: CTask) => gTeacher ? Object.values(ansBy).some((a) => workedA(a[task.id] as Record<string, unknown> | undefined)) : workedA(answers[task.id] as Record<string, unknown> | undefined);
+  const markedWorked = (task: CTask) => gTeacher ? Object.values(ansBy).some((a) => (a[task.id] as Record<string, unknown> | undefined)?.worked === true) : (answers[task.id] as Record<string, unknown> | undefined)?.worked === true;
+  const toggleWorked = (task: CTask) => {
+    const v = !markedWorked(task);
+    if (gTeacher) for (const m of d.group!.members) setAnswerFor(m.sid, task.id, "worked", v);
+    else setAnswer(task.id, "worked", v);
+  };
+  const pendingHomeworkReview = new Set<string>();
+  const autoCheckedHomework = new Set<string>();
+  if (teacher && tab === "homework") {
+    for (const task of hwTasks) {
+      const sid = sidFor(task);
+      if (!sid) continue;
+      if (needsReviewFor(task, sid)) pendingHomeworkReview.add(task.id);
+      const status = d.homeworkReviewStatuses?.[sid]?.[task.id];
+      if (STUDENT_KEYS(ansBy[sid]?.[task.id]) && countsAsAutoCheckedHomework(task.type, status, !!revBy[sid]?.[task.id])) {
+        autoCheckedHomework.add(task.id);
+      }
+    }
+  }
+  const renderTasks = (list: CTask[], inHw = false, errOnly = false) => (
+    <>
+      {teacher && !inHw && <Plus onClick={() => setCatalog({ index: 0 })} />}
+      {list.length === 0 && <div className="tk-empty"><Icon name="book" />{inHw ? t("cls.noHw") : t("bld.emptyStudent")}</div>}
+      {list.map((task, i) => {
+        const card0 = <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1} actions={inHw && teacher ? <>{hwTimeChip(task)}{taskActions(task, inHw)}</> : taskActions(task, inHw)} />;
+        const card = errOnly ? <ErrCard key={`e${resetTick[task.id] ?? 0}`}>{card0}</ErrCard> : card0;
+        // групповой урок: выбран ученик — его ответы; учитель может подставить ответ, если у ученика не получается,
+        // и ученик сразу видит это у себя. Никто не выбран — учитель пробует задание сам, это никуда не сохраняется
+        const sid = sidFor(task);
+        const m = sid ? d.group?.members.find((x) => x.sid === sid) : undefined;
+        const sendFor = (type: string, x: Record<string, unknown> = {}) => rawSend(type, { ...x, studentId: sid });
+        return (
+        <div key={task.id} id={`task-${task.id}`}
+          data-lesson-context={!inHw && task.section === "lesson" && task.type === "text" && !task.hidden && !task.options?.teacherOnly && !hidden.has(task.id) ? task.id : undefined}
+          {...(inHw && teacher ? {
+            draggable: dragHw === task.id,
+            onDragStart: (e: React.DragEvent) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", task.id); },
+            onDragOver: (e: React.DragEvent) => { if (!dragHw || dragHw === task.id) return; e.preventDefault(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); const after = e.clientY > r.top + r.height / 2; if (overHw?.id !== task.id || overHw.after !== after) setOverHw({ id: task.id, after }); },
+            onDrop: (e: React.DragEvent) => { e.preventDefault(); if (dragHw && overHw) { const ids = hwTasks.map((x) => x.id).filter((x) => x !== dragHw); const at = ids.indexOf(overHw.id) + (overHw.after ? 1 : 0); moveHw(dragHw, at); } setDragHw(null); setOverHw(null); },
+            onDragEnd: () => { setDragHw(null); setOverHw(null); },
+          } : {})}
+          className={`${inHw && teacher ? "hwdrag" : ""} ${dragHw === task.id ? "hwdrag-src" : ""} ${overHw?.id === task.id ? (overHw.after ? "hwdrop-after" : "hwdrop-before") : ""} ${isDone(task) ? "tk-donebg" : !inHw && isWorked(task) ? "tk-workedbg" : ""} ${live.timer?.taskId === task.id && timerLeft > 0 ? "tk-timed" : ""} ${flash === task.id ? "cls-flash" : ""} ${teacher && hidden.has(task.id) ? "tk-teacheronly" : ""} ${gTeacher && sid ? "tk-viewing" : ""}`}>
+          {/* ручка: зажать и перетащить задание домашки выше или ниже */}
+          {inHw && teacher && <button type="button" className="hwgrip" title={t("cls.hwDrag")} aria-label={t("cls.hwDrag")} onPointerDown={() => setDragHw(task.id)} onPointerUp={() => !overHw && setDragHw(null)}><span aria-hidden="true">⠿</span></button>}
+          {live.timer?.taskId === task.id && timerLeft > 0 && <div className={`tk-timer ${timerPaused ? "paused" : ""}`} aria-live="polite"><Icon name="clock" size="sm" />{fmtT(timerLeft)}{timerPaused ? ` · ${t("cls.tPaused")}` : ""}</div>}
+          {gTeacher ? (
+            <AnswerProvider key={`${sid ?? "me"}-${resetTick[task.id] ?? 0}`} answers={sid ? ansBy[sid] ?? {} : sandbox}
+              onSet={(tid, k, v) => { if (!sid) setSandbox((sb) => ({ ...sb, [tid]: { ...(sb[tid] ?? {}), [k]: v } })); else setAnswerFor(sid, tid, k, v); }} role="teacher">
+              <MarkCtx.Provider value={{ ...marks, student: m?.name ?? "", members: d.group!.members, sid: sid ?? "", pick: (taskId, x) => setTaskView((v) => ({ ...v, [taskId]: x })) }}>{card}</MarkCtx.Provider>
+            </AnswerProvider>
+          ) : card}
+          {gTeacher && sid && <div className="tk-viewing-note small muted">{t("grp.viewing", { name: m?.name ?? "" })}</div>}
+          {/* ученик решал заново — учителю видно, что было до сброса */}
+          {teacher && <Rounds task={task} a={ansOf(task)} />}
+          {teacher && !inHw && ((tm) => tm && (tm[0] + tm[1]) >= 30_000 ? <div className="tasktime small muted"><Icon name="clock" size="sm" />{t("cls.timeTask")}: {tm[1] >= 30_000 ? `${t("cls.timeHw")} ${fmtMin(tm[1])}` : ""}{tm[1] >= 30_000 && tm[0] >= 30_000 ? " · " : ""}{tm[0] >= 30_000 ? `${t("cls.timeLesson")} ${fmtMin(tm[0])}` : ""}</div> : null)(timesOf(task))}
+          {inHw && teacher && (!gTeacher || sid) && canReviewHomeworkTask(task.type) && <ReviewBox key={sid ?? "_"} lessonId={m?.instanceId ?? d.id} task={task} review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]} answered={!!(ansBy[sid ?? own] ?? {})[task.id]} send={gTeacher ? sendFor : send} />}
+          {inHw && !teacher && reviews[task.id] && <div className={`alert mt-2 ${reviews[task.id].ok ? "ok" : ""}`}>{reviews[task.id].ok ? "✓ " : ""}{t("cls.teacherSays")}: {reviews[task.id].comment || (reviews[task.id].ok ? t("cls.reviewedOk") : "—")}</div>}
+          {inHw && !teacher && reviews[task.id]?.ai2 ? <div className="mt-2"><StudentCheck check={reviews[task.id].ai2!} /></div> : inHw && !teacher && reviews[task.id]?.ai && <div className="mt-2"><AiCheckView check={reviews[task.id].ai!} /></div>}
+          {teacher && !inHw && <Plus onClick={() => setCatalog({ index: i + 1 })} />}
+        </div>
+        );
+      })}
+    </>
+  );
+
+  return (
+    <AnswerProvider answers={answers} onSet={setAnswer} role={d.role}>
+     <MarkCtx.Provider value={marks}>
+      <div ref={roomRef} className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
+        {teacher && pointBy && <div className="cls-toast" role="status"><Icon name="pointer" size="sm" />{t("cls.pointedBy", { name: pointBy.name })}</div>}
+        {teacher && studentView && (
+          <div className="cls-preview" role="dialog" aria-label={t("cls.asStudent")}>
+            <div className="cls-preview-top"><b>{t("cls.asStudent")}</b><span className="small muted grow">{t("cls.asStudentOf", { name: (d.group ? d.group.members.find((m) => m.sid === viewSid)?.name ?? d.group.members[0]?.name : d.student?.name) ?? "" })}</span>
+              <button type="button" className="btn secondary sm" onClick={() => setStudentView(false)}><Icon name="close" size="sm" />{t("common.close")}</button></div>
+            <iframe title={t("cls.asStudent")} src={`/class/${d.group ? d.group.members.find((m) => m.sid === viewSid)?.instanceId ?? d.group.members[0]?.instanceId : d.id}?preview=student`} />
+          </div>
+        )}
+        <div ref={headerRef} className={styles.header}>
+          {d.preview && <div className="cls-previewbar"><Icon name="eye" size="sm" />{t("cls.previewBar")}</div>}
+          <header className={`cls-top ${styles.top}`}>
+            <Link href={d.homeHref} onNavigate={onCabinetNavigate} className="cls-logo" aria-label="VibeOn"><LogoMark size={36} /><small>Vibe<span>On</span></small></Link>
+            <div className={styles.heading}>
+              <div className="cls-crumb"><small>{d.crumbs ?? t("cls.lesson")}</small><b>{d.title ?? t("cls.noTemplate")}</b></div>
+              {teacher && (
+                <div className={styles.tools}>
+                  <button type="button" className={`btn secondary sm ${styles.tool}`} aria-label={t("cls.asStudent")} title={t("cls.asStudentHint")} aria-haspopup="dialog" onClick={() => setStudentView(true)}>
+                    <Icon name="user" size="sm" />
+                  </button>
+                  <button type="button" className={`btn sm ${styles.tool} ${showKeys ? "tinted" : "secondary"}`} aria-label={t("cls.keys")} aria-pressed={showKeys} title={showKeys ? t("cls.keysHide") : t("cls.keysShow")} onClick={() => setShowKeys((v) => { try { localStorage.setItem("vibeon.keys", v ? "0" : "1"); } catch { /* приватный режим */ } return !v; })}>
+                    <Icon name={showKeys ? "eye" : "eyeoff"} size="sm" />
+                  </button>
+                  <button type="button" className={`btn sm ${styles.tool} ${translationEnabled ? "tinted" : "secondary"}`} aria-label={t("cls.contextToggle")} aria-pressed={translationEnabled} title={t("cls.contextToggle")} disabled={translationPending} onClick={() => void toggleTranslation()}>
+                    <Icon name="translate" size="sm" />
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className={styles.headerRight}>
+              <div className={styles.classPresence}>
+                {teacher && (
+                  <button type="button" className={`btn secondary sm ${styles.tool} ${styles.classButton}`} aria-label={t("cls.class")} title={t("cls.class")} aria-haspopup="dialog" onClick={() => setDlg("class")}>
+                    <Icon name="group" size="sm" />
+                  </button>
+                )}
+                <div className={styles.presence}>
+                  <span className={`dot ${styles.connection}`} title={connected ? t("cls.online") : t("cls.offline")} style={{ background: connected ? "var(--ok)" : "var(--warn)" }} />
+                  <span className="cls-people" aria-label={t("cls.whoIn")}>
+                    {people.map((x) => (
+                      <span key={x.id} className={`cls-person ${online.includes(x.id) || x.id === d.me.id ? "on" : ""}`} title={`${x.name}${x.id === d.me.id ? ` (${t("cls.you")})` : ""} — ${online.includes(x.id) || x.id === d.me.id ? t("cls.isOnline") : t("cls.isOffline")}`}>
+                        {x.name.slice(0, 1).toUpperCase()}<i />
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              </div>
+              <div className={styles.exitLanguage}>
+                <Link href={d.homeHref} onNavigate={onCabinetNavigate} className="iconbtn" title={t("cls.exit")} aria-label={t("cls.exit")}><Icon name="logout" size="sm" /></Link>
+                <LangSwitch lang={lang} label={t("common.language")} />
+              </div>
+            </div>
+          </header>
+          {translationFailed && dlg !== "class" && <div className={styles.translationError} role="alert">{t("cls.contextToggleError")}</div>}
+        </div>
+
+        <div className={`cls-grid ${styles.grid} ${tab === "lesson" && cur ? styles.withSectionSwitcher : ""}`}>
+          <nav className="cls-rail">
+            <button aria-pressed={panel === "chat"} onClick={() => { setPanel(panel === "chat" ? null : "chat"); setUnread(0); }}><Icon name="msg" /><span>{d.group ? t("grp.chat") : t("nav.chat")}</span>{unread > 0 && <i className="count">{unread}</i>}</button>
+            <button aria-pressed={panel === "dict"} onClick={() => setPanel(panel === "dict" ? null : "dict")}><Icon name="book" /><span>{t("cls.dict")}</span></button>
+            {teacher && <button aria-pressed={panel === "timer"} onClick={() => setPanel(panel === "timer" ? null : "timer")}><Icon name="clock" /><span>{t("cls.timer")}</span></button>}
+            {live.timer && timerLeft > 0 && <div className={`cls-timer ${timerPaused ? "paused" : ""}`}>{fmtT(timerLeft)}</div>}
+          </nav>
+
+          {panel && (
+            <aside className="cls-panel">
+              <button className="iconbtn dlgx" onClick={() => setPanel(null)} aria-label="close"><Icon name="close" size="sm" /></button>
+              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={{ [d.teacher.id]: d.teacher.name, ...(d.chatNames ?? {}), ...(d.student?.userId ? { [d.student.userId]: d.student.name } : {}) }} />}
+              {panel === "dict" && (
+                <ClassDictionary
+                  key={`${d.id}:${viewSid}`}
+                  lessonId={d.id}
+                  preview={!!d.preview}
+                  canSave={gTeacher ? !!viewMember : !!d.student}
+                  recipient={gTeacher ? viewMember?.name : undefined}
+                  save={(word, translation, confirmation) => send("word", { op: "add", word, tr: translation, dictionary: true, confirmation })}
+                />
+              )}
+              {panel === "timer" && <Timer left={live.timer ? timerLeft : 0} paused={timerPaused} task={timerTask ? lessonTasks.concat(hwTasks).find((x) => x.id === timerTask)?.title || t("cls.thisTask") : null}
+                onClearTask={() => setTimerTask(null)}
+                onSet={(x) => patchLive({ timer: x === null ? null : x.paused ? { endsAt: 0, left: x.sec, ...(timerTask ? { taskId: timerTask } : {}) } : { endsAt: Date.now() + x.sec * 1000, ...(timerTask ? { taskId: timerTask } : {}) } })} />}
+            </aside>
+          )}
+
+          <nav className={`cls-tabs ${styles.tabs}`} aria-label={t("cls.tabs")}>
+            {([["lesson", "book", t("bld.lesson")], ["homework", "inbox", t("nav.homework")], ["words", "cards", teacher ? t("bld.newWords") : t("cls.myWords")], ["board", "pencil", t("cls.board")]] as const).map(([k, ic, label]) => (
+              <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
+                <Icon name={ic} size="sm" /><span>{label}</span>{k === "homework" && hwTasks.length + hw.wordTraining.length > 0 && <span className="count">{hwTasks.length + hw.wordTraining.length}</span>}
+              </button>
+            ))}
+          </nav>
+
+          <main className={`cls-main ${styles.main}`}>
+            {!d.preview && tab === "lesson" && translationEnabled && (
+              <ClassContextDictionary lessonId={d.id} />
+            )}
+           <KeyCtx.Provider value={teacher && showKeys}>
+            {gTeacher && tab === "words" && (
+              <div className="cls-who" role="group" aria-label={t("grp.answersOf")}>
+                <span className="cls-who-l"><Icon name="group" size="sm" />{d.group!.title}</span>
+                <span className="small muted">{t("grp.answersOf")}:</span>
+                {d.group!.members.map((m) => (
+                  <button key={m.sid} type="button" aria-pressed={viewSid === m.sid} onClick={() => setViewSid(m.sid)} title={m.userId && online.includes(m.userId) ? t("grp.inClass") : t("grp.notInClass")}>
+                    <i className="dot" style={{ background: m.userId && online.includes(m.userId) ? "var(--ok)" : "var(--grey)" }} />{m.name}
+                  </button>
+                ))}
+              </div>
+            )}
+            {teacher && addHwTip && tab === "lesson" && (
+              <div className="alert ok mb-4 flex items-start justify-between gap-3">
+                <span><b className="block">{t("cls.addHwTitle")}</b>{t("cls.addHwText")}</span>
+                <button type="button" className="iconbtn" aria-label={t("fs.hide")} onClick={() => setAddHwTip(false)}><Icon name="close" size="sm" /></button>
+              </div>
+            )}
+            {tab === "lesson" && templateId && d.carriedFrom && <p className="carrynote"><Icon name="undo" size="sm" />{t("cls.carried", { d: d.carriedFrom })}</p>}
+            {tab === "lesson" && (
+              !templateId ? (
+                <div className="tk-empty">
+                  <Icon name="book" />{teacher ? t("cls.pickLesson") : t("cls.waitLesson")}
+                  {teacher && <button className="btn primary sm mt-2" onClick={() => setDlg("pick")}>{t("cls.pick")}</button>}
+                </div>
+              ) : (
+                <>
+                  <div className="mb-4 flex items-center gap-3">
+                    <span className="pill grey">{ri + 1}/{Math.max(1, d.rubrics.length)}</span>
+                    <h1>{cur?.title ?? t("bld.lesson")}</h1>
+                  </div>
+                  {renderTasks(inRubric)}
+                  <div className={`bld-foot ${styles.sectionFoot}`}>
+                    <button type="button" className="btn secondary" disabled={!previousSection} aria-label={t("cls.previousSection")} onClick={() => previousSection && go(previousSection.id)}><Icon name="chevl" size="sm" />{previousSection?.title ?? ""}</button>
+                    <span />
+                    <button type="button" className="btn secondary" disabled={!nextSection} aria-label={t("cls.nextSection")} onClick={() => nextSection && go(nextSection.id)}>{nextSection?.title ?? ""}<Icon name="right" size="sm" /></button>
+                  </div>
+                </>
+              )
+            )}
+            {teacher && assignmentFailed && <p role="alert" className="alert bad">{t("cls.hwAssignmentError")}</p>}
+            {tab === "homework" && (
+              <Homework teacher={teacher} hwTime={hwTime} pendingReview={pendingHomeworkReview} autoChecked={autoCheckedHomework} errOnly={hwErr} setErrOnly={(v) => { setHwErr(v); if (teacher) patchLive({ hwErr: v }); }}
+                selfId={d.id} goPrev={(url) => { if (teacher) void send("goto", { url }); router.push(url); }} back={back} onBack={() => { const url = `/class/${back}`; if (teacher) { patchLive({ hwErr: false }); void send("goto", { url }); } router.push(url); }} tasks={hwTasks} errTasks={errTasks} prevHw={d.prevHw ?? null} prepared={prepared} renderHouse={homeworkHouse} removed={teacher && !manual ? (hw.removedTaskIds ?? []).length : 0} onRestore={() => { setHw((h) => ({ ...h, removedTaskIds: [] })); void send("hwRestore", {}); }} training={hw.wordTraining} comment={hw.teacherComment} render={renderTasks}
+                cards={[...d.lessonWords.map((w) => ({ word: w.word, tr: w.tr, ex: w.ex })), ...words.filter((w) => !d.lessonWords.some((l) => l.word.toLowerCase() === w.word.toLowerCase())).map((w) => ({ word: w.word, tr: w.translation ?? "", ex: w.example ?? "" }))].filter((w) => w.tr || w.ex)} />
+            )}
+            {tab === "words" && (
+              wordPickerOpen && suggestedWords.length > 0 ? (
+                <LessonWordPicker words={suggestedWords} close={() => setWordPickerOpen(false)}
+                  save={(word, confirmation) => send("word", { op: "add", word: word.word, tr: word.tr, ex: word.ex, dictionary: true, confirmation })} />
+              ) : (
+                <>
+                  {d.canChooseLessonWords && suggestedWords.length > 0 && (
+                    <button type="button" className="btn secondary mb-3" onClick={() => setWordPickerOpen(true)}>{t("cls.chooseLessonWords")}</button>
+                  )}
+                  <Words key={viewSid} teacher={teacher} lessonWords={d.lessonWords} words={words} training={hw.wordTraining} send={send} setHw={setHw} />
+                </>
+              )
+            )}
+            {tab === "board" && (
+              <Board pages={board} setPages={setBoard} page={page} setPage={setPage} role={d.role} me={d.me.id} locked={!!live.lockBoard} follow={!!live.follow}
+                send={(type, data) => send(type, data)} onLive={(p) => patchLive(p as LiveState)} />
+            )}
+           </KeyCtx.Provider>
+          </main>
+
+          <aside className={styles.sidebar}>
+            <div className={styles.sideSetup}>
+              <section className={`cls-what ${styles.sideCard}`} aria-label={t("cls.material")}>
+                {d.course?.title && <small>{t("cls.courseOf", { c: d.course.title })}</small>}
+                <b>{d.title ?? t("cls.noTemplate")}</b>
+                {teacher ? <button type="button" className="btn tinted sm mt-1 self-start" onClick={() => setDlg("pick")}><Icon name="book" size="sm" />{t(templateId ? "cls.lpOther2" : "cls.pick")}</button>
+                  : <Link href="/student/lessons" className="alink small mt-1">{t("cls.lpMine")}</Link>}
+              </section>
+              <section className={styles.sideCard} aria-label={t("cls.call")}>
+                {d.callLink ? (
+                  <a href={d.callLink} target="_blank" rel="noreferrer" className="btn w-full cls-call"><Icon name="phone" size="sm" />{t("cls.joinCall")}</a>
+                ) : !teacher && <span className="btn w-full cls-call off" title={t("cls.noCallHint")}><Icon name="phone" size="sm" />{t("cls.noCall")}</span>}
+                {teacher && <CallLinkEdit lessonId={d.id} value={d.callOwn ? d.callLink ?? "" : ""} group={!!d.group} hasLink={!!d.callLink} />}
+              </section>
+            </div>
+            <div className={styles.stickyNotes}>
+              <SharedNotes
+                key={noteSid}
+                value={snotes[noteSid] ?? ""}
+                onChange={(v) => { setSnotes((n) => ({ ...n, [noteSid]: v })); return rawSend("snote", { text: v, ...(gTeacher ? { studentId: noteSid } : {}) }); }}
+                who={gTeacher ? <div className="flex flex-wrap gap-1">
+                  {/* «Все» — заметки всех учеников друг под другом; имя — заметка одного ученика, её можно править */}
+                  <button type="button" className={`pchip ${noteSid === "*" ? "on" : ""}`} aria-pressed={noteSid === "*"} onClick={() => setNoteSid("*")}>{t("cls.snoteAll")}</button>
+                  {d.group!.members.map((m) => <button key={m.sid} type="button" className={`pchip ${noteSid === m.sid ? "on" : ""}`} aria-pressed={noteSid === m.sid} onClick={() => setNoteSid(m.sid)}>{m.name.split(" ")[0]}</button>)}</div> : null}
+                all={gTeacher && noteSid === "*" ? d.group!.members.map((m) => ({ sid: m.sid, name: m.name, text: snotes[m.sid] ?? "" })) : undefined}
+                onPick={(sid) => setNoteSid(sid)}
+                flash={noteFlash}
+                point={teacher ? {
+                  // в группе: выбран ученик — показываем только ему, «Все» — всем; на индивидуальном — ученику
+                  label: gTeacher && noteSid !== "*" ? t("cls.snotePointOne", { name: d.group!.members.find((m) => m.sid === noteSid)?.name.split(" ")[0] ?? "" }) : gTeacher ? t("cls.snotePointAll") : t("cls.snotePoint"),
+                  go: () => { void rawSend("notepoint", gTeacher && noteSid !== "*" ? { studentId: noteSid } : {}); },
+                } : undefined}
+                hint={teacher ? (d.group ? t("cls.snoteHintGroup") : t("cls.snoteHintTeacher", { name: d.student?.name ?? "" })) : t("cls.snoteHint")}
+              />
+            </div>
+            {(cur || (teacher && templateId)) && (
+              <section className={`${styles.sideCard} ${styles.sections}`} aria-label={t("bld.sections")}>
+                <div className={styles.sectionHeading}>
+                  <h2>{t("bld.sections")}</h2>
+                  {teacher && templateId && (
+                    <button type="button" className="iconbtn" aria-label={t("bld.addRubric")} title={t("bld.addRubric")} aria-expanded={addSec} onClick={() => setAddSec((open) => !open)}>
+                      <Icon name="plus" size="sm" />
+                    </button>
+                  )}
+                </div>
+                {teacher && templateId && addSec && (
+                  <div className="bs-new mb-2">
+                    <input className="input" autoFocus value={secName} placeholder={t("bld.secName")} aria-label={t("bld.secName")} onChange={(e) => setSecName(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") void addSection(secName); if (e.key === "Escape") setAddSec(false); }} />
+                    <div className="flex flex-wrap gap-1.5">{RUBRICS.filter((x) => !d.rubrics.some((r) => r.title.toLowerCase() === x.toLowerCase())).map((x) => <button key={x} type="button" className="pchip" onClick={() => void addSection(x)}>{x}</button>)}</div>
+                    <div className="flex gap-2"><button type="button" className="btn primary sm" disabled={!secName.trim()} onClick={() => void addSection(secName)}>{t("bld.secAdd")}</button><button type="button" className="btn plain sm" onClick={() => setAddSec(false)}>{t("common.cancel")}</button></div>
+                  </div>
+                )}
+                {cur && (
+                  <nav className={styles.sectionList} aria-label={t("bld.sections")}>
+                    {d.rubrics.map((r, i) => {
+                      const current = tab === "lesson" && r.id === cur.id;
+                      return (
+                        <button key={r.id} type="button" className={`bld-sec ${current ? "on" : ""}`} aria-current={current ? "location" : undefined} onClick={() => { setTab("lesson"); go(r.id); }}>
+                          <span className="grow">{r.title}</span>{teacher && live.rubricId === r.id && <i className="dot" style={{ background: "var(--accent)" }} title={t("cls.studentHere")} />}
+                          <small>{lessonTasks.filter((x) => x.rubricId === r.id || (!x.rubricId && i === 0)).length}</small>
+                        </button>
+                      );
+                    })}
+                  </nav>
+                )}
+              </section>
+            )}
+            {teacher && (
+              <section className={`${styles.sideCard} ${styles.sideActions}`} aria-label={t("cls.actions")}>
+                <NoteBox key="note" title={t("cls.teacherNote")} value={notes.teacher} onSave={(v) => send("note", { text: v })} />
+                <button type="button" className="btn secondary w-full" onClick={() => setDlg("hwc")}><Icon name="inbox" size="sm" />{t("cls.hwComment")}{hw.teacherComment ? " (1)" : ""}</button>
+                <button type="button" className="btn secondary w-full" onClick={() => setDlg("fb")}><Icon name="msg" size="sm" />{t("cls.feedback")}</button>
+                <button type="button" className="btn secondary w-full cls-cheer" onClick={() => setDlg("cheer")}><span aria-hidden="true">💛</span>{t("chr.btn")}</button>
+                <button type="button" className="btn primary w-full" onClick={() => setDlg("finish")}><Icon name="check" size="sm" />{t("cls.finish")}</button>
+              </section>
+            )}
+            {!teacher && notes.teacher && <div className="alert" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}><b className="block small">{t("cls.fromTeacher")}</b>{notes.teacher}</div>}
+            {!teacher && tab !== "homework" && hw.teacherComment && <div className="alert mt-3" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}><b className="block small">{t("cls.hwComment")}</b>{hw.teacherComment}</div>}
+          </aside>
+          {tab === "lesson" && cur && (
+            <nav className={styles.sectionSwitcher} aria-label={t("bld.sections")}>
+              <button type="button" className="btn secondary" disabled={!previousSection} aria-label={t("cls.previousSection")} onClick={() => previousSection && go(previousSection.id)}>
+                <Icon name="chevl" size="sm" />
+              </button>
+              <div className={styles.sectionSelect}>
+                <select className="input" aria-label={t("bld.sections")} value={cur.id} onChange={(event) => go(event.target.value)}>
+                  {d.rubrics.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}
+                </select>
+                <span aria-hidden="true"><Icon name="chevd" size="sm" /></span>
+              </div>
+              <button type="button" className="btn secondary" disabled={!nextSection} aria-label={t("cls.nextSection")} onClick={() => nextSection && go(nextSection.id)}>
+                <Icon name="right" size="sm" />
+              </button>
+            </nav>
+          )}
+        </div>
+
+        {catalog && <Catalog fav={[]} onClose={() => setCatalog(null)} onPick={(ty: TaskType) => { const idx = catalog.index; setCatalog(null); setEditing({ index: idx, task: { id: "new", type: ty, title: PRESET[ty]?.[0] ?? "", content: SAMPLE[ty] ?? "", options: ty === "note" ? { teacherOnly: true } : {}, section: "lesson", rubricId: cur?.id ?? null, hidden: false } }); }} />}
+        {editing && (
+          <TaskEditor lessonId={templateOf(d)} initial={editing.task} pending={saving} error={null} onClose={() => setEditing(null)}
+            onSave={async (task) => {
+              setSaving(true);
+              if (editing.task.id !== "new") // правка задания прямо на уроке: ученики увидят изменения сразу
+                await saveTask(templateOf(d), editing.task.id, { section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options });
+              else {
+                const index = d.tasks.filter((x) => x.section === "lesson" && x.rubricId === editing.task.rubricId).findIndex((x) => x.id === inRubric[editing.index]?.id);
+                await saveTask(templateOf(d), null, { section: "lesson", rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, index < 0 ? undefined : index);
+              }
+              setSaving(false); setEditing(null); await send("reload"); router.refresh();
+            }} />
+        )}
+        <ClassDialogs which={dlg === "cheer" ? null : dlg} close={() => setDlg(null)} d={d} hwComment={hw.teacherComment} hwInfo={{ given: hwTasks.length, prepared: unassignedPrepared }} send={send} onFinished={() => { void returnToCabinet().catch(() => {}); }} onCheer={() => setDlg("cheer")}
+          contextTranslation={{ enabled: translationEnabled, pending: translationPending, failed: translationFailed, toggle: toggleTranslation }} />
+        {dlg === "cheer" && (
+          <LessonCheer catalog={d.cheers ?? []} onClose={() => setDlg(null)} onGiven={(awardId) => rawSend("cheer", { awardId })}
+            to={d.group ? d.group.members.map((m) => ({ sid: m.sid, name: m.name, gender: m.gender ?? null, inClass: !!m.userId && online.includes(m.userId) }))
+              : d.student ? [{ sid: d.student.id, name: [d.student.name, d.student.lastName].filter(Boolean).join(" "), gender: d.student.gender ?? null, inClass: !!d.student.userId && online.includes(d.student.userId) }] : []} />
+        )}
+        {cheers.length > 0 && <CelebrateAwards key={cheers.map((c) => c.id).join()} items={cheers} inClass />}
+        {finished && (
+          <Dialog open onClose={() => setFinished(false)} title={t("cls.over")}>
+            <p className="muted mt-0">{hwTasks.length + hw.wordTraining.length > 0 ? t("cls.overHw") : t("cls.overNoHw")}</p>
+            {d.completionNext && (
+              <div className="mb-4">
+                <LessonCountdown startsAt={d.completionNext.startsAt} initialNow={d.completionNext.initialNow} variant="student" />
+                <time className="small muted" dateTime={new Date(d.completionNext.startsAt).toISOString()}>{d.completionNext.when}</time>
+              </div>
+            )}
+            <div className="actions">
+              {suggestedWords.length > 0 && <button type="button" className="btn secondary" onClick={() => {
+                setFinished(false);
+                setTab("words");
+                setWordPickerOpen(true);
+              }}>{t("cls.chooseLessonWords")}</button>}
+              <button className="btn secondary" onClick={() => { setFinished(false); setTab("homework"); }}>{t("nav.homework")}</button>
+              <Link className="btn primary" href={d.homeHref} prefetch={false}>{t("cls.toCabinet")}</Link>
+            </div>
+          </Dialog>
+        )}
+      </div>
+     </MarkCtx.Provider>
+    </AnswerProvider>
+  );
+}
+
+const templateOf = (d: ClassData) => d.templateId ?? "";
+
+function statusLabel(s: string | undefined, reviewed: boolean, t: (k: never) => string) {
+  if (reviewed) return t("cls.st.reviewed" as never);
+  if (s === "NEEDS_REVIEW") return t("cls.st.needs" as never);
+  if (s === "AUTO_CHECKED") return t("cls.st.auto" as never);
+  if (s === "SUBMITTED") return t("cls.st.started" as never);
+  return t("cls.st.none" as never);
+}
+
+function Plus({ onClick }: { onClick: () => void }) {
+  return <div className="bplus"><button type="button" onClick={onClick} aria-label="+">+</button></div>;
+}
+
+function AskButton({ task, send, context }: { task: TaskData; send: (type: string, d: Record<string, unknown>) => Promise<{ ok: boolean }>; context: string }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [ai, setAi] = useState<{ id: string; answer: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const reset = () => { setAi(null); setSent(false); setErr(null); setText(""); };
+  const ask = async () => {
+    setBusy(true); setErr(null);
+    const r = await askAi(text, `${context} · ${task.title}`, task.id).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
+    setBusy(false);
+    if (r.ok) setAi({ id: r.id, answer: r.answer }); else setErr(r.error);
+  };
+  const toTeacher = async () => { await send("question", { taskId: task.id, text, context: `${context} · ${task.title}`, qid: ai?.id }); setSent(true); };
+  return (
+    <>
+      <button className="btn secondary sm" onClick={() => { setOpen(true); reset(); }}><Icon name="qmark" size="sm" />{t("cls.unclear")}</button>
+      <Dialog open={open} onClose={() => setOpen(false)} title={t("cls.unclear")}>
+        {sent ? <p className="alert ok">{t("cls.askSent")}</p> : ai ? (
+          <>
+            <div className="aianswer"><span className="tk-aiico"><Icon name="spark" size="sm" /></span><div><b className="small">{t("ai.says")}</b><p className="m-0 mt-1">{ai.answer}</p></div></div>
+            <div className="actions">
+              <button className="btn secondary" onClick={toTeacher}>{t("cls.askTeacher")}</button>
+              <button className="btn primary" onClick={() => setOpen(false)}>{t("ai.clear")}</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="field"><label htmlFor={`q-${task.id}`}>{t("cls.describe")}</label><textarea id={`q-${task.id}`} className="textarea" value={text} onChange={(e) => setText(e.target.value)} autoFocus /></div>
+            <p className="hint">{t("cls.aiFirst")}</p>
+            {err && <div className="alert">{err}</div>}
+            <div className="actions">
+              {err && <button className="btn secondary" disabled={!text.trim()} onClick={toTeacher}>{t("cls.askTeacher")}</button>}
+              <button className="btn primary" disabled={!text.trim() || busy} onClick={ask}><Icon name="spark" size="sm" />{busy ? t("ai.thinking") : t("ai.ask")}</button>
+            </div>
+          </>
+        )}
+      </Dialog>
+    </>
+  );
+}
+
+function ReviewBox({ lessonId, task, review, draft, answered, send }: { lessonId: string; task: TaskData; review?: Review; draft?: AiCheck; answered: boolean; send: (type: string, d: Record<string, unknown>) => Promise<unknown> }) {
+  const { t } = useT();
+  const [c, setC] = useState(review?.comment ?? "");
+  // эссе, открытый ответ, запись — новая проверка ИИ (2 шага, правки по тексту, сравнение моделей); остальное — как раньше
+  const v2 = task.type === "essay" || task.type === "open" || task.type === "record";
+  const [pick, setPick] = useState<AiPick>(null);
+  const [ai, setAi] = useState<AiCheck | null>(review?.ai ?? draft ?? null);
+  const [useAi, setUseAi] = useState(!!review?.ai || !!draft);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const run = useCallback(async () => {
+    setBusy(true); setErr(null);
+    const r = await checkAnswer(lessonId, task.id).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
+    setBusy(false);
+    if (r.ok) { setAi(r.check); setUseAi(true); } else setErr(r.error);
+  }, [lessonId, task.id, t]);
+  // «Предпроверка ИИ» в опциях задания: черновик готовится сам, как только есть ответ
+  const auto = useRef(false);
+  useEffect(() => { if (!v2 && task.options.aipre && answered && !ai && !review && !auto.current) { auto.current = true; void run(); } }, [v2, task.options.aipre, answered, ai, review, run]);
+  const payload = () => (v2 ? (pick ? { aiReviewId: pick.id, ai2: pick.final } : {}) : useAi && ai ? { ai } : {});
+  return (
+    <div className="flex flex-col gap-2">
+      {v2 && <AiReviewPanel lessonId={lessonId} taskId={task.id} answered={answered} onPick={setPick} />}
+      {!v2 && ai && useAi && <AiCheckView check={ai} edit onChange={setAi} />}
+      {err && <div className="alert">{err}</div>}
+      <div className="cls-review">
+        <input className="input" value={c} onChange={(e) => setC(e.target.value)} placeholder={t("cls.reviewPh")} aria-label={t("cls.reviewPh")} />
+        {!v2 && <button className="btn tinted sm" disabled={busy} onClick={run}><Icon name="spark" size="sm" />{busy ? t("ai.checking") : ai ? t("ai.recheck") : t("ai.check")}</button>}
+        {!v2 && ai && <button className="btn plain sm" onClick={() => setUseAi(!useAi)}>{useAi ? t("ai.hide") : t("ai.showDraft")}</button>}
+        <button className="btn secondary sm" onClick={() => send("review", { taskId: task.id, ok: false, comment: c, ...payload() })}>{t("cls.needsWork")}</button>
+        <button className="btn primary sm" onClick={() => send("review", { taskId: task.id, ok: true, comment: c, ...payload() })}>✓ {t("cls.okShow")}</button>
+        {review && <span className="small text-ok">✓ {t("cls.st.reviewed")}</span>}
+      </div>
+    </div>
+  );
+}
+
+function Homework({ teacher, tasks, pendingReview, autoChecked, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId }: {
+  hwTime?: number; errOnly: boolean; setErrOnly: (v: boolean) => void; goPrev: (url: string) => void; back: string | null; selfId: string; onBack: () => void;
+  removed?: number; onRestore?: () => void; prepared: CTask[]; renderHouse: (task: CTask) => React.ReactNode;
+  errTasks: Set<string>; prevHw: ClassData["prevHw"] | null;
+  teacher: boolean; tasks: (TaskData & { section: string })[]; pendingReview: Set<string>; autoChecked: Set<string>; training: string[]; comment: string | null;
+  render: (list: never[], inHw?: boolean, errOnly?: boolean) => React.ReactNode; cards: { word: string; tr: string; ex: string }[];
+}) {
+  const { t } = useT();
+  const [train, setTrain] = useState(false);
+  const [section, setSection] = useState<"prepared" | "assigned">("assigned");
+  const showPrepared = teacher && section === "prepared";
+  // разбор ошибок: только задания с ошибками, а в них — только строки с ошибкой (задание целиком — кнопкой у задания)
+  const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = "en-GB"; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
+  const [f, setF] = useState<"all" | "auto" | "needs">("all");
+  // «Проверены автоматически» — все задания с автопроверкой, которые ученик сделал (неважно, нажимал ли «Проверить»:
+  // при мгновенной проверке кнопки нет); «Требуют проверки» — письменные/устные задания, которые ждут вашей оценки
+  const auto = tasks.filter((x) => autoChecked.has(x.id));
+  const needs = tasks.filter((x) => pendingReview.has(x.id));
+  const list0 = f === "auto" ? auto : f === "needs" ? needs : tasks;
+  const filterErrors = errOnly && f !== "needs";
+  const list = filterErrors ? list0.filter((x) => errTasks.has(x.id)) : list0;
+  return (
+    <>
+      <h1 className="mb-4">{t("nav.homework")}</h1>
+      {teacher && (
+        <nav className="seg mb-5" aria-label={t("nav.homework")}>
+          <button type="button" aria-pressed={showPrepared} onClick={() => setSection("prepared")}>{t("cls.prepTitle")}</button>
+          <button type="button" aria-pressed={!showPrepared} onClick={() => { setSection("assigned"); setF("all"); }}>{t("cls.hwAssignedTab")}</button>
+        </nav>
+      )}
+      {showPrepared ? <Prepared list={prepared} renderHouse={renderHouse} /> : <>
+      {/* сколько ученик активно делал домашку (вне урока по расписанию) — по заданиям видно под каждым */}
+      {teacher && hwTime >= 60_000 && <p className="small muted mt-0 mb-4 flex items-center gap-1"><Icon name="clock" size="sm" />{t("cls.hwTime", { t: fmtMin(hwTime) })}</p>}
+      {teacher && tasks.length > 0 && (
+        <div className="seg mb-5">
+          <button aria-pressed={f === "all"} onClick={() => setF("all")}>{t("cls.all")} · {tasks.length}</button>
+          <button aria-pressed={f === "auto"} onClick={() => setF("auto")}>{t("cls.auto")} · {auto.length}</button>
+          <button aria-pressed={f === "needs"} onClick={() => setF("needs")}>{t("cls.needs")} {needs.length > 0 && <span className="dot ml-1" style={{ background: "var(--warn)" }} />} · {needs.length}</button>
+        </div>
+      )}
+      {!teacher && comment && <div className="alert mb-4" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}>{comment}</div>}
+      {/* пришли из урока разбирать ошибки этой домашки — вернуться (учитель возвращает и ученика) */}
+      {back && <button type="button" className="btn plain sm mb-3 -ml-2" onClick={onBack}><Icon name="chevl" size="sm" />{t("cls.errBack")}</button>}
+      {/* домашка прошлого урока — разобрать ошибки на этом уроке: учитель переводит туда и ученика */}
+      {prevHw && !back && (
+        <div className="prevhw mb-4">
+          <span className="si" style={{ background: "var(--violet)" }}><Icon name="inbox" size="sm" /></span>
+          <span className="grow min-w-0"><b className="block">{t("cls.prevHw", { d: prevHw.date })}</b><span className="small muted">{t("cls.prevHwSub", { n: prevHw.done, total: prevHw.total })}{prevHw.errors ? ` · ${t("cls.prevHwErr", { n: prevHw.errors })}` : ""}</span></span>
+          <button type="button" className={`btn ${prevHw.errors ? "tinted" : "secondary"} sm`} title={teacher ? t("cls.errGoHint") : undefined} onClick={() => goPrev(`/class/${prevHw.id}?tab=homework${prevHw.errors ? "&err=1" : ""}&back=${selfId}`)}><Icon name={prevHw.errors ? "alert" : "inbox"} size="sm" />{prevHw.errors ? t("cls.prevHwGo") : t("cls.prevHwOpen")}</button>
+        </div>
+      )}
+      {/* «Разобрать ошибки»: только задания с ошибками; у ученика на уроке — то же самое */}
+      {(tasks.length > 0 || errOnly) && (
+        <div className={`errbar mb-4 ${errOnly ? "on" : ""} ${!errOnly && errTasks.size === 0 ? "none" : ""}`}>
+          <span className="si"><Icon name={errOnly ? "target" : errTasks.size ? "alert" : "check"} size="sm" /></span>
+          <span className="grow min-w-0">
+            <b className="block">{errOnly ? t("cls.errMode") : errTasks.size ? t("cls.errFound", { n: errTasks.size }) : t("cls.errZero")}</b>
+            <span className="small muted">{errOnly ? t("cls.errModeHint", { n: errTasks.size }) + (teacher ? ` ${t("cls.errSynced")}` : "") : errTasks.size ? t("cls.errFoundHint") : t("cls.errZeroHint")}</span>
+          </span>
+          {errOnly
+            ? <button type="button" className="btn secondary sm" onClick={() => setErrOnly(false)}>{t("cls.errAll")}</button>
+            : <button type="button" className={`btn ${errTasks.size ? "primary" : "secondary"} sm`} disabled={!errTasks.size} onClick={() => setErrOnly(true)}><Icon name="target" size="sm" />{t("cls.prevHwGo")}{errTasks.size ? ` · ${errTasks.size}` : ""}</button>}
+        </div>
+      )}
+      {/* слова этого урока — одна тренировка, запускается прямо здесь (и у учителя, и у ученика) */}
+      {training.length > 0 && f === "all" && (
+        <div className="tk mb-4 flex items-center gap-3">
+          <span className="si statt" style={{ background: "var(--accent-bg)", padding: 10 }}><Icon name="cards" /></span>
+          <div className="grow"><b className="block">{t("cls.trainLesson")}</b><span className="small muted">{cards.length ? t("cls.trainLessonSub", { n: cards.length }) : t("cls.noWords")}</span></div>
+          <button type="button" className="btn primary sm" disabled={!cards.length} onClick={() => setTrain(true)}>{t("cls.start")}</button>
+        </div>
+      )}
+      {train && <WordTrainer cards={cards} say={say} onClose={() => setTrain(false)} />}
+      {filterErrors && list.length === 0 && <div className="tk-empty"><Icon name="check" />{t("cls.errNone")}</div>}
+      {render(list as never[], true, filterErrors)}
+      {removed > 0 && f === "all" && <button type="button" className="btn plain sm mt-3" onClick={onRestore}><Icon name="undo" size="sm" />{t("cls.hwRestore", { n: removed })}</button>}
+      </>}
+    </>
+  );
+}
+
+/** Минуты: «4 мин», «1 ч 05 мин». */
+const fmtMin = (ms: number) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${String(m % 60).padStart(2, "0")} мин`; };
+
+/** Задание в режиме «только ошибки»: верные строки скрыты; кнопка — показать задание целиком. */
+function ErrCard({ children }: { children: React.ReactNode }) {
+  const { t } = useT();
+  const [all, setAll] = useState(false);
+  return (
+    <>
+      <ErrOnlyCtx.Provider value={!all}>{children}</ErrOnlyCtx.Provider>
+      <button type="button" className="btn plain sm errall" onClick={() => setAll((x) => !x)}><Icon name={all ? "eyeoff" : "eye"} size="sm" />{all ? t("cls.errOnlyTask") : t("cls.errShowAll")}</button>
+    </>
+  );
+}
+
+/** Попытки до «Решить заново»: сколько раз, с каким результатом; каждую можно открыть — как было. */
+function Rounds({ task, a }: { task: CTask; a: Record<string, unknown> | undefined }) {
+  const { t, lang } = useT();
+  const [open, setOpen] = useState<number | null>(null);
+  const rounds = (a?.rounds as { at: string; by: string; p: Record<string, unknown> }[] | undefined) ?? [];
+  if (!rounds.length) return null;
+  const score = (p: Record<string, unknown>) => { const st = progressOf(task, p); if (!st?.length) return null; const sm = summary(st); return isFinal(task, p) ? `${sm.ok}/${sm.total}` : t("cls.roundAnswered", { n: st.filter((x) => x !== "todo").length, total: st.length }); };
+  const when = (iso: string) => new Date(iso).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return (
+    <div className="rounds">
+      <span className="small"><Icon name="undo" size="sm" /> <b>{t("cls.rounds", { n: rounds.length })}</b></span>
+      {rounds.map((r, i) => (
+        <span key={i} className="rounds-row">
+          <button type="button" className={`pill ${open === i ? "blue" : "grey"}`} onClick={() => setOpen(open === i ? null : i)}>{t("cls.roundN", { n: i + 1 })}{score(r.p) ? ` · ${score(r.p)}` : ""} · {when(r.at)}{r.by === "teacher" ? ` · ${t("cls.roundByT")}` : ""}</button>
+        </span>
+      ))}
+      {open !== null && rounds[open] && (
+        <div className="rounds-prev">
+          <AnswerProvider answers={{ [task.id]: rounds[open].p }} onSet={() => {}} role="teacher"><TaskCard task={task} index={-1} /></AnswerProvider>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Prepared({ list, renderHouse }: { list: CTask[]; renderHouse: (task: CTask) => React.ReactNode }) {
+  const { t } = useT();
+  // Попытки в предпросмотре принадлежат только локальной форме преподавателя.
+  const [local, setLocal] = useState<Answers>({});
+  if (!list.length) return <div className="tk-empty"><Icon name="book" />{t("cls.hwNoPrepared")}</div>;
+  return (
+    <AnswerProvider answers={local} onSet={(id, key, value) => setLocal((answers) => ({ ...answers, [id]: { ...answers[id], [key]: value } }))} role="guest">
+      {list.map((task, i) => <TaskCard key={task.id} task={task} index={list.slice(0, i + 1).filter(numbered).length - 1} actions={renderHouse(task)} />)}
+    </AnswerProvider>
+  );
+}
+
+/** Тренировка слов урока прямо в классе: карточка — слово, нажать — перевод и пример; «Знаю» / «Ещё раз» (вернётся в конец). */
+function WordTrainer({ cards, say, onClose }: { cards: { word: string; tr: string; ex: string }[]; say: (w: string) => void; onClose: () => void }) {
+  const { t } = useT();
+  const [queue, setQueue] = useState(() => [...cards].sort(() => Math.random() - 0.5));
+  const [flip, setFlip] = useState(false);
+  const [known, setKnown] = useState(0);
+  const cur = queue[0];
+  const next = (ok: boolean) => { setFlip(false); setQueue((q) => (ok ? q.slice(1) : [...q.slice(1), q[0]])); if (ok) setKnown((k) => k + 1); };
+  return (
+    <Dialog open onClose={onClose} title={t("cls.trainNew")}>
+      {cur ? (
+        <>
+          <div className="small muted mb-2">{t("cls.trainLeft", { n: queue.length, k: known })}</div>
+          <button type="button" className="wcard" onClick={() => setFlip((f) => !f)} aria-label={t("cls.trainFlip")}>
+            <b>{cur.word}</b>
+            {flip ? <><span className="wtr">{cur.tr}</span>{cur.ex && <i className="small">{cur.ex}</i>}</> : <span className="small muted">{t("cls.trainFlip")}</span>}
+          </button>
+          <div className="mt-3 flex items-center gap-2">
+            <button type="button" className="iconbtn" style={{ background: "var(--fill)" }} onClick={() => say(cur.word)} aria-label={t("tk.listen")}><Icon name="sound" size="sm" /></button>
+            <span className="grow" />
+            <button type="button" className="btn secondary" onClick={() => next(false)}>{t("cls.trainAgain")}</button>
+            <button type="button" className="btn primary" onClick={() => next(true)}>{t("cls.trainKnow")}</button>
+          </div>
+        </>
+      ) : (
+        <div className="text-center"><p className="text-[18px]"><b>{t("cls.trainDone", { n: known })}</b></p><button type="button" className="btn primary" onClick={onClose}>{t("common.close")}</button></div>
+      )}
+    </Dialog>
+  );
+}
+
+function Words({ teacher, lessonWords, words, training, send, setHw }: {
+  teacher: boolean; lessonWords: { word: string; tr: string; ex: string }[]; words: Word[]; training: string[];
+  send: (type: string, d: Record<string, unknown>) => Promise<unknown>; setHw: (fn: (h: ClassData["homework"]) => ClassData["homework"]) => void;
+}) {
+  const { t } = useT();
+  const [accent, setAccent] = useState<"en-GB" | "en-US">("en-GB");
+  const [q, setQ] = useState("");
+  const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = accent; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
+  const levels = [t("cls.lv0"), t("cls.lv1"), t("cls.lv2"), t("cls.lv3"), t("cls.lv4")];
+  const byWord = new Map(words.map((w) => [w.word.toLowerCase(), w]));
+  const all = [...lessonWords.map((w) => ({ key: w.word, word: w.word, tr: w.tr, ex: w.ex, saved: byWord.get(w.word.toLowerCase()) })), ...words.filter((w) => !lessonWords.some((l) => l.word.toLowerCase() === w.word.toLowerCase())).map((w) => ({ key: w.id, word: w.word, tr: w.translation ?? "", ex: w.example ?? "", saved: w }))];
+  const toggle = (kind: "new" | "review") => { const on = !training.includes(kind); setHw((h) => ({ ...h, wordTraining: on ? [...h.wordTraining, kind] : h.wordTraining.filter((x) => x !== kind) })); send("training", { kind, on }); };
+  const [train, setTrain] = useState(false);
+  const cards = all.filter((w) => w.tr || w.ex);
+  const unsaved = lessonWords.filter((w) => !byWord.get(w.word.toLowerCase()));
+  const add = (w: { word: string; tr: string; ex: string }) => send("word", { op: "add", word: w.word, tr: w.tr, ex: w.ex });
+  const bold = (ex: string, w: string) => ex.split(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i")).map((p, i) => (p.toLowerCase() === w.toLowerCase() ? <b key={i}>{p}</b> : p));
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <h1 className="grow">{teacher ? t("bld.newWords") : t("cls.myWords")}</h1>
+        <div className="seg"><button aria-pressed={accent === "en-GB"} onClick={() => setAccent("en-GB")}>British</button><button aria-pressed={accent === "en-US"} onClick={() => setAccent("en-US")}>American</button></div>
+        {/* тренировка — сразу здесь, у учителя и у ученика; «в домашку» — отдельной кнопкой */}
+        <button className="btn sm primary" disabled={!cards.length} onClick={() => setTrain(true)}><Icon name="cards" size="sm" />{t("cls.trainNew")}</button>
+        {teacher && <button className={`btn sm ${training.includes("new") ? "tinted" : "secondary"}`} aria-pressed={training.includes("new")} title={t("cls.trainToHw")} onClick={() => toggle("new")}><Icon name="home" size="sm" />{training.includes("new") ? t("cls.trainInHw") : t("cls.trainToHw")}</button>}
+      </div>
+      {unsaved.length > 0 && (
+        <div className="wadd mb-3">
+          <span className="grow small">{teacher ? t("cls.wordsAddHintT") : t("cls.wordsAddHint")}</span>
+          <button type="button" className="btn tinted sm" onClick={() => unsaved.forEach(add)}><Icon name="plus" size="sm" />{t("cls.wordsAddAll", { n: unsaved.length })}</button>
+        </div>
+      )}
+      {train && <WordTrainer cards={cards.map((w) => ({ word: w.word, tr: w.tr, ex: w.ex }))} say={say} onClose={() => setTrain(false)} />}
+      <p className="muted mt-0">{teacher ? t("cls.wordsLead") : t("cls.wordsLeadS")}</p>
+      <form className="mb-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); const [w, tr = "", ex = ""] = q.split(/\s+[—–-]\s+/); if (w.trim()) send("word", { op: "add", word: w.trim(), tr, ex }); setQ(""); }}>
+        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("cls.addWordPh")} aria-label={t("cls.addWordPh")} />
+        <button className="btn primary" disabled={!q.trim()}>{t("cls.addWord")}</button>
+      </form>
+      {all.length === 0 && <p className="hint">{t("cls.noWords")}</p>}
+      <div className="list" style={{ background: "transparent" }}>
+        {all.map((w) => (
+          <div key={w.key} className="row" style={{ alignItems: "flex-start" }}>
+            <button className="iconbtn" style={{ background: "var(--fill)" }} onClick={() => say(w.word)} aria-label={t("tk.listen")}><Icon name="sound" size="sm" /></button>
+            <div className="grow"><b className="block">{w.word}</b><span className="small muted">{w.tr}</span>{w.ex && <div className="small mt-1"><i>{bold(w.ex, w.word)}</i></div>}</div>
+            <div className="text-right">
+              <div className="flex justify-end gap-1">{[0, 1, 2, 3].map((i) => <i key={i} className="lvl" style={{ background: (w.saved?.level ?? 0) > i ? "var(--accent)" : "var(--fill)" }} />)}</div>
+              <span className="small muted">{levels[w.saved?.level ?? 0]}</span>
+            </div>
+            {/* «+» — в личный словарь ученика (там он их тренирует); ✓ — уже там */}
+            {!w.saved ? <button className="iconbtn wplus" aria-label={t("cls.wordToDict", { w: w.word })} title={t("cls.wordToDict", { w: w.word })} onClick={() => add(w)}><Icon name="plus" size="sm" /></button>
+              : <span className="iconbtn wsaved" title={t("cls.wordInDict")} aria-label={t("cls.wordInDict")}><Icon name="check" size="sm" /></span>}
+            {teacher && w.saved && <button className="iconbtn" aria-label={t("common.delete")} onClick={() => send("word", { op: "del", wid: w.saved!.id })}>✕</button>}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Ссылка на созвон из урока: сохраняется в анкету ученика (или в настройки группы) — и сразу действует во всех его уроках. */
+/** «Другой урок»: сначала уроки курса, по которому идём (по разделам, с картинками); «← Курсы» — курсы этого ученика (группы)
+ *  и все остальные. Выбрали урок — «Закрепить»: урок становится текущим и останется на следующих занятиях, пока не закрепите другой. */
+function LessonPicker({ d, send, close }: { d: ClassData; send: (type: string, x?: Record<string, unknown>) => Promise<unknown>; close: () => void }) {
+  const { t } = useT();
+  const courses = d.picker?.courses ?? [];
+  const curCourse = courses.find((c) => c.units.some((u) => u.lessons.some((l) => l.id === d.templateId)))?.id ?? d.picker?.used[0] ?? null;
+  const [cid, setCid] = useState<string | null>(curCourse);
+  const [q, setQ] = useState("");
+  const [sel, setSel] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const course = courses.find((c) => c.id === cid);
+  const used = (d.picker?.used ?? []).map((id) => courses.find((c) => c.id === id)).filter(Boolean) as typeof courses;
+  const others = courses.filter((c) => !used.includes(c));
+  const progress = d.picker?.progress ?? {};
+  // закрепляем другой урок, а текущий уже был — спросить: завершить его или вернуться к нему позже
+  const [ask, setAsk] = useState<string | null>(null);
+  const curTitle = courses.flatMap((c) => c.units.flatMap((u) => u.lessons)).find((l) => l.id === d.templateId)?.title ?? d.title ?? "";
+  const pin = async (id: string, prev?: "done" | "paused") => {
+    if (d.templateId && d.templateId !== id && !prev) { setAsk(id); return; }
+    setBusy(true); await send("template", { templateId: id, ...(prev ? { prev } : {}) }); setBusy(false); close();
+  };
+  // незаконченные уроки — вернуться в один клик (и в списке курсов, и в курсе)
+  const pausedBlock = (list: typeof paused) => list.length > 0 && (
+    <>
+      <div className="lp-unit">{t("cls.lpPausedList")}</div>
+      <div className="lp-list mb-4">
+        {list.map((l) => (
+          <div key={l.id} className="lp-row lp-paused">
+            <span className="lp-thumb" style={l.cover ? { backgroundImage: `url(${l.cover})` } : undefined}>{!l.cover && <Icon name="book" size="sm" />}</span>
+            <span className="grow min-w-0"><b className="block truncate">{l.title}</b><small className="muted">{l.course}</small></span>
+            <button type="button" className="btn primary sm" disabled={busy} onClick={() => void pin(l.id)}><Icon name="pin" size="sm" />{t("cls.lpResume")}</button>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+  const paused = courses.flatMap((c) => c.units.flatMap((u) => u.lessons.map((l) => ({ ...l, course: c.title })))).filter((l) => progress[l.id] === "paused" && l.id !== d.templateId);
+  const card = (c: (typeof courses)[number]) => (
+    <button key={c.id} type="button" className="lp-course" onClick={() => { setCid(c.id); setQ(""); }}>
+      <span className="lp-cover" style={c.cover ? { backgroundImage: `url(${c.cover})` } : undefined}>{!c.cover && c.title[0]}</span>
+      <b>{c.title}</b><small>{t("cls.lpLessons", { n: c.units.reduce((a, u) => a + u.lessons.length, 0) })}</small>
+    </button>
+  );
+  return (
+    <Dialog open onClose={close} title={ask ? t("cls.lpAskTitle") : course ? course.title : t("cls.lpCourses")} wide>
+      {ask ? (
+        <>
+          <p className="mt-0">{t("cls.lpAsk", { n: curTitle })}</p>
+          <div className="lp-ask">
+            <button type="button" className="lp-ask-opt" disabled={busy} onClick={() => void pin(ask, "done")}><span className="lp-ask-i ok">✓</span><b>{t("cls.lpAskDone")}</b><small>{t("cls.lpAskDoneSub")}</small></button>
+            <button type="button" className="lp-ask-opt" disabled={busy} onClick={() => void pin(ask, "paused")}><span className="lp-ask-i wait"><Icon name="hourglass" size="sm" /></span><b>{t("cls.lpAskPaused")}</b><small>{t("cls.lpAskPausedSub")}</small></button>
+          </div>
+          <div className="actions"><button type="button" className="btn secondary" onClick={() => setAsk(null)}>{t("common.back")}</button></div>
+        </>
+      ) : course ? (
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <button type="button" className="btn secondary sm" onClick={() => { setCid(null); setSel(null); }}><Icon name="chevl" size="sm" />{t("cls.lpAllCourses")}</button>
+            <input className="input grow" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("cls.lpSearch")} aria-label={t("cls.lpSearch")} style={{ minWidth: 180 }} />
+          </div>
+          {!q.trim() && pausedBlock(paused)}
+          <div className="lp-list">
+            {course.units.map((u) => {
+              const ls = u.lessons.filter((l) => !q.trim() || l.title.toLowerCase().includes(q.trim().toLowerCase()));
+              return ls.length ? (
+                <div key={u.id}>
+                  <div className="lp-unit">{u.title}{u.topics && u.topics.length > 0 && <span className="lp-topics">{u.topics.join(" · ")}</span>}</div>
+                  {ls.map((l) => (
+                    <div key={l.id} className={`lp-row ${sel === l.id ? "on" : ""}`} onClick={() => setSel(l.id)} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === "Enter") setSel(l.id); }}>
+                      <span className="lp-thumb" style={l.cover ? { backgroundImage: `url(${l.cover})` } : undefined}>{!l.cover && <Icon name="book" size="sm" />}</span>
+                      <span className="grow min-w-0"><b className="block truncate">{l.title}</b>{l.sub && <small className="muted">{l.sub}</small>}</span>
+                      {l.id === d.templateId ? <span className="pill green"><Icon name="pin" size="sm" />{t("cls.lpPinned")}</span>
+                        : progress[l.id] === "done" ? <span className="pill grey">✓ {t("cls.lpDone")}</span>
+                        : progress[l.id] === "paused" ? <span className="pill orange"><Icon name="hourglass" size="sm" />{t("cls.lpPaused")}</span> : null}
+                      {sel === l.id && l.id !== d.templateId && <button type="button" className="btn primary sm" disabled={busy} onClick={(e) => { e.stopPropagation(); void pin(l.id); }}><Icon name="pin" size="sm" />{t("cls.lpPin")}</button>}
+                    </div>
+                  ))}
+                </div>
+              ) : null;
+            })}
+          </div>
+          <p className="hint mb-0">{t("cls.lpHint")}</p>
+        </>
+      ) : (
+        <>
+          {pausedBlock(paused)}
+          {used.length > 0 && <><div className="lp-unit">{d.group ? t("cls.lpUsedGroup") : t("cls.lpUsed")}</div><div className="lp-grid">{used.map(card)}</div></>}
+          {others.length > 0 && <><div className="lp-unit mt-4">{used.length ? t("cls.lpOther") : t("cls.lpCourses")}</div><div className="lp-grid">{others.map(card)}</div></>}
+          {courses.length === 0 && <p className="hint">{t("crs.empty")}</p>}
+          <div className="actions"><Link href="/teacher/courses" className="btn secondary sm" target="_blank"><Icon name="book" size="sm" />{t("cls.lpCatalog")}</Link></div>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+function CallLinkEdit({ lessonId, value, group, hasLink }: { lessonId: string; value: string; group: boolean; hasLink: boolean }) {
+  const { t } = useT();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState(value);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true); setErr(null);
+    const r = await setCallLink(lessonId, v).catch(() => ({ ok: false as const, error: "Error" }));
+    setBusy(false);
+    if (!r.ok) { setErr(r.error); return; }
+    setOpen(false); router.refresh();
+  };
+  if (!open) return <button type="button" className={`btn sm w-full ${hasLink ? "plain mt-1" : "tinted"}`} onClick={() => { setV(value); setOpen(true); }}><Icon name="link" size="sm" />{value ? t("cls.linkEdit") : t("cls.linkAdd")}</button>;
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <input className="input" autoFocus inputMode="url" value={v} placeholder="https://telemost.yandex.ru/…" aria-label={t("prof.callLink")} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void save(); if (e.key === "Escape") setOpen(false); }} />
+      <span className="hint">{group ? t("cls.linkHintGroup") : t("cls.linkHint")}</span>
+      {err && <div className="alert">{err}</div>}
+      <div className="flex gap-2"><button type="button" className="btn primary sm" disabled={busy} onClick={() => void save()}>{t("common.save")}</button><button type="button" className="btn plain sm" onClick={() => setOpen(false)}>{t("common.cancel")}</button></div>
+    </div>
+  );
+}
+
+/** Чат урока / группы: подписи кто пишет; у сообщения — «Ответить» (с цитатой), свои — «Изменить» и «Удалить». */
+function Chat({ msgs, me, send, names, tgLinked }: { msgs: Msg[]; me: string; send: (type: string, d: Record<string, unknown>) => Promise<unknown>; names: Record<string, string>; tgLinked?: boolean | null }) {
+  const { t } = useT();
+  const [v, setV] = useState("");
+  const [reply, setReply] = useState<Msg | null>(null);
+  const [editing, setEditing] = useState<Msg | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs.length]);
+  const byId = new Map(msgs.map((m) => [m.id, m]));
+  const submit = () => {
+    const text = v.trim();
+    if (!text) return;
+    if (editing) void send("chatEdit", { id: editing.id, text });
+    else void send("chat", { text, ...(reply ? { replyTo: reply.id } : {}) });
+    setV(""); setReply(null); setEditing(null);
+  };
+  const quote = (id: string) => { const q = byId.get(id); return q ? (q.deleted ? t("cls.msgDeleted") : q.text) : ""; };
+  return (
+    <div className="flex h-full flex-col">
+      <h3 className="mb-2">{t("nav.chat")}</h3>
+      <div className="cls-chat">
+        {msgs.length === 0 && <p className="hint">{t("cls.chatEmpty")}</p>}
+        {msgs.map((m) => (
+          <div key={m.id} className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`} onClick={() => !m.deleted && setMenu(menu === m.id ? null : m.id)}>
+            <small>{names[m.by] ?? ""}</small>
+            {m.replyTo && <span className="bq"><b>{names[byId.get(m.replyTo)?.by ?? ""] ?? ""}</b>{quote(m.replyTo)}</span>}
+            {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
+            {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
+            {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}
+            {menu === m.id && (
+              <span className="bmenu" onClick={(e) => e.stopPropagation()}>
+                <button type="button" onClick={() => { setReply(m); setEditing(null); setMenu(null); input.current?.focus(); }}>{t("cls.msgReply")}</button>
+                {m.by === me && <button type="button" onClick={() => { setEditing(m); setReply(null); setV(m.text); setMenu(null); input.current?.focus(); }}>{t("cls.msgEdit")}</button>}
+                {m.by === me && <button type="button" className="bad" onClick={() => { if (confirm(t("cls.msgDelQ"))) void send("chatDel", { id: m.id }); setMenu(null); }}>{t("common.delete")}</button>}
+              </span>
+            )}
+          </div>
+        ))}
+        <div ref={end} />
+      </div>
+      {(reply || editing) && (
+        <div className="chat-ctx">
+          <span className="grow truncate"><b>{editing ? t("cls.msgEditing") : t("cls.msgReplyTo", { name: names[reply!.by] ?? "" })}</b> {(editing ?? reply)!.text}</span>
+          <button type="button" className="iconbtn" aria-label={t("common.cancel")} onClick={() => { setReply(null); if (editing) setV(""); setEditing(null); }}><Icon name="close" size="sm" /></button>
+        </div>
+      )}
+      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <input ref={input} className="input" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setReply(null); setEditing(null); } }} placeholder={t("cls.message")} aria-label={t("cls.message")} />
+        <button className="btn primary sm" disabled={!v.trim()} aria-label={editing ? t("common.save") : t("cls.send")}><Icon name={editing ? "check" : "send"} size="sm" /></button>
+      </form>
+    </div>
+  );
+}
+
+/** Таймер: время выставляется заранее (пресеты, +15 с, +1 мин), запускается отдельно; пауза, продолжить, сбросить.
+ *  task — таймер к конкретному заданию: ученики видят отсчёт прямо у задания. */
+function Timer({ left, paused, task, onSet, onClearTask }: { left: number; paused: boolean; task: string | null; onSet: (x: { sec: number; paused?: boolean } | null) => void; onClearTask: () => void }) {
+  const { t } = useT();
+  const [min, setMin] = useState(1);
+  const [sec, setSec] = useState(0);
+  const num = (v: string, max: number) => Math.max(0, Math.min(max, Number(v.replace(/\D/g, "")) || 0));
+  const set = left > 0; // таймер уже идёт или стоит на паузе
+  const total = min * 60 + sec;
+  const add = (d: number) => { if (set) onSet({ sec: left + d, paused }); else { const v = Math.min(99 * 60, total + d); setMin(Math.floor(v / 60)); setSec(v % 60); } };
+  return (
+    <div className="ctimer">
+      <h3 className="mb-2">{t("cls.timer")}</h3>
+      {task && <div className="ctimer-task"><Icon name="clock" size="sm" /><span className="grow truncate">{t("cls.timerFor", { task })}</span><button type="button" className="iconbtn" aria-label={t("common.cancel")} onClick={onClearTask}><Icon name="close" size="sm" /></button></div>}
+      <div className={`ctimer-big ${set ? "on" : ""}`} aria-live="polite">
+        {set ? <span>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</span> : (
+          <>
+            <input inputMode="numeric" value={String(min).padStart(2, "0")} onChange={(e) => setMin(num(e.target.value.slice(-2), 99))} aria-label={t("cls.tMin")} />
+            <span>:</span>
+            <input inputMode="numeric" value={String(sec).padStart(2, "0")} onChange={(e) => setSec(num(e.target.value.slice(-2), 59))} aria-label={t("cls.tSec")} />
+          </>
+        )}
+      </div>
+      {!set && <div className="ctimer-presets">{[1, 2, 3, 5, 10, 15].map((m) => <button key={m} type="button" className={`pchip ${total === m * 60 ? "on" : ""}`} onClick={() => { setMin(m); setSec(0); }}>{m} {t("dash.min")}</button>)}</div>}
+      <div className="ctimer-add">
+        <button type="button" className="btn secondary sm" onClick={() => add(15)}>+15 {t("cls.tSecShort")}</button>
+        <button type="button" className="btn secondary sm" onClick={() => add(60)}>+1 {t("dash.min")}</button>
+        {!set && total > 0 && <button type="button" className="btn plain sm" onClick={() => { setMin(0); setSec(0); }}>{t("cls.tZero")}</button>}
+      </div>
+      {!set ? (
+        <button className="btn primary w-full mt-3" disabled={total <= 0} onClick={() => onSet({ sec: total })}>{t("cls.tStart")}</button>
+      ) : (
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          {paused ? <button className="btn primary" onClick={() => onSet({ sec: left })}>{t("cls.tResume")}</button> : <button className="btn secondary" onClick={() => onSet({ sec: left, paused: true })}>{t("cls.tPause")}</button>}
+          <button className="btn secondary" onClick={() => onSet(null)}>{t("cls.tReset")}</button>
+        </div>
+      )}
+      <p className="hint mt-3 mb-0">{task ? t("cls.timerTaskHint") : t("cls.timerHint")}</p>
+    </div>
+  );
+}
+
+/** Заметки урока ученика: пишут и ученик, и учитель, сохраняется на ходу и сразу видно у другого. */
+function SharedNotes({ value, onChange, who, hint, all, onPick, flash, point }: { value: string; onChange: (v: string) => Promise<unknown>; who: React.ReactNode; hint: string; all?: { sid: string; name: string; text: string }[]; onPick?: (sid: string) => void; flash?: boolean; point?: { label: string; go: () => void } }) {
+  const [sent, setSent] = useState(false);
+  const { t } = useT();
+  const [v, setV] = useState(value);
+  const [state, setState] = useState<"" | "saving" | "saved">("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Правки ученика не перетираем: пока есть несохранённый текст или сохранение ещё в пути, пришедшее с сервера
+  // (оно могло быть снято до нашего сохранения) не подставляем. Когда своё сохранено и правок нет — показываем чужие изменения.
+  const seq = useRef(0); // номер последней правки
+  const savedSeq = useRef(0); // номер правки, сохранение которой подтвердилось
+  const typedAt = useRef(0);
+  const latest = useRef(value);
+  const busy = () => seq.current !== savedSeq.current || Date.now() - typedAt.current < 1500;
+  useEffect(() => {
+    latest.current = value;
+    if (busy()) return;
+    setV(value);
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const change = (x: string) => {
+    const n = ++seq.current;
+    typedAt.current = Date.now();
+    setV(x); setState("saving");
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      void onChange(x).then(() => {
+        if (seq.current !== n) return; // за время сохранения напечатали ещё — ждём следующее сохранение
+        savedSeq.current = n; setState("saved");
+      });
+    }, 500);
+  };
+  return (
+    <div id="cls-snote" className={`cls-snote ${flash ? "cls-flash" : ""}`}>
+      <div className="flex items-center justify-between gap-2"><b className="small">{t("cls.snote")}</b>
+        <span className="flex items-center gap-1.5"><span className="small muted">{state === "saving" ? "…" : state === "saved" ? "✓" : ""}</span>
+          {point && <button type="button" className={`iconbtn ${sent ? "bd-on" : ""}`} title={point.label} aria-label={point.label} onClick={() => { point.go(); setSent(true); setTimeout(() => setSent(false), 1500); }}><Icon name="pointer" size="sm" /></button>}</span></div>
+      {who}
+      {all ? (
+        <div className="snall">
+          {all.map((x) => (
+            <button key={x.sid} type="button" className="snall-item" title={t("cls.snoteEdit")} onClick={() => onPick?.(x.sid)}>
+              <b>{x.name}</b><span className={x.text.trim() ? "" : "muted"}>{x.text.trim() || t("cls.snoteEmpty")}</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <textarea className="textarea" rows={5} value={v} placeholder={t("cls.snotePh")} aria-label={t("cls.snote")}
+          onChange={(e) => change(e.target.value)} />
+      )}
+      <span className="small muted">{hint}</span>
+    </div>
+  );
+}
+
+function NoteBox({ title, value, onSave }: { title: string; value: string; onSave: (v: string) => void }) {
+  const [v, setV] = useState(value);
+  useEffect(() => { setV(value); }, [value]);
+  return (
+    <div className="bld-out">
+      <div className="cardtitle">{title}</div>
+      <textarea className="textarea" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== value && onSave(v)} aria-label={title} />
+    </div>
+  );
+}
+
+function ClassDialogs({ which, close, d, hwComment, hwInfo, send, onFinished, onCheer, contextTranslation }: {
+  which: string | null;
+  close: () => void;
+  d: ClassData;
+  hwComment: string | null;
+  hwInfo: { given: number; prepared: number };
+  send: (type: string, x?: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  onFinished: () => void;
+  onCheer: () => void;
+  contextTranslation: { enabled: boolean; pending: boolean; failed: boolean; toggle: () => Promise<void> };
+}) {
+  const { t } = useT();
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [fbTo, setFbTo] = useState<string | null>(null);
+  const [givePrep, setGivePrep] = useState(false);
+  const [finishError, setFinishError] = useState(false);
+  useEffect(() => { setText(which === "hwc" ? hwComment ?? "" : ""); setDone(false); setFbTo(null); setGivePrep(false); setFinishError(false); }, [which, hwComment]);
+  const s = d.student;
+  const goal = useMemo(() => d.goal, [d.goal]);
+  if (!which) return null;
+  if (which === "class")
+    return (
+      <Dialog open onClose={close} title={d.group?.title ?? t("cls.class")}>
+        <h3>{t("cls.about")}</h3>
+        <dl className="kv">
+          {d.group ? <><dt>{t("cls.whoIn")}</dt><dd>{d.group.members.map((m) => m.name).join(", ")}</dd></>
+            : <><dt>{t("cls.student")}</dt><dd>{s ? [s.name, s.lastName].filter(Boolean).join(" ") : "—"}</dd></>}
+          <dt>{t("prof.course")}</dt><dd>{d.course?.title ?? s?.course ?? "—"}</dd>
+          <dt>{t("cls.lesson")}</dt><dd>{d.title ?? "—"}</dd>
+          <dt>{t("prof.level")}</dt><dd>{s?.level ?? "—"}{goal ? ` → ${goal}` : ""}</dd>
+          <dt>{t("today.time")}</dt><dd>{d.when} · {d.durationMin} {t("dash.min")}</dd>
+        </dl>
+        {s && <div className="actions"><Link className="btn secondary" href={`/teacher/students/${s.id}`} target="_blank">{t("sch.openProfile")}</Link></div>}
+        <h3>{t("cls.settings")}</h3>
+        <label className="setting">
+          <span>{t("cls.contextToggle")}</span>
+          <span className="switch"><input type="checkbox" checked={contextTranslation.enabled} disabled={contextTranslation.pending} onChange={() => void contextTranslation.toggle()} /><span /></span>
+        </label>
+        {contextTranslation.failed && <p className="small text-bad" role="alert">{t("cls.contextToggleError")}</p>}
+      </Dialog>
+    );
+  if (which === "pick") return <LessonPicker d={d} send={send} close={close} />;
+  if (which === "finish")
+    return (
+      <Dialog open onClose={close} title={t("cls.finishQ")}>
+        <p className="muted mt-0">{t("cls.finishHint")}</p>
+        {/* домашка: что задано — уходит ученику; заготовки — только если отметить */}
+        <p className="small mt-0 mb-3">{hwInfo.given > 0 ? t("cls.finishGiven", { n: hwInfo.given }) : t("cls.finishNone")}</p>
+        {hwInfo.prepared > 0 && (
+          <label className="setting mb-3">
+            <span><span>{t("cls.finishPrep", { n: hwInfo.prepared })}</span><br /><span className="small muted">{hwInfo.given > 0 ? t("cls.finishPrepAfter") : t("cls.finishPrepHint")}</span></span>
+            <span className="switch"><input type="checkbox" checked={givePrep} onChange={(e) => setGivePrep(e.target.checked)} /><span /></span>
+          </label>
+        )}
+        <button type="button" className="chrnudge" onClick={onCheer}><span aria-hidden="true">💛</span><span className="grow"><b>{t("chr.btn")}</b><br /><span className="small muted">{t("chr.nudge")}</span></span><Icon name="right" size="sm" /></button>
+        {finishError && <p className="alert mt-3" role="alert">{t("cls.finishError")}</p>}
+        <div className="actions"><button className="btn secondary" onClick={close}>{t("common.cancel")}</button>
+          <button className="btn primary" disabled={busy} onClick={async () => {
+            setBusy(true);
+            setFinishError(false);
+            const result = await send("finish", givePrep ? { prepared: true } : {});
+            setBusy(false);
+            if (!result.ok) {
+              setFinishError(true);
+              return;
+            }
+            close();
+            onFinished();
+          }}>{t("cls.finish")}</button></div>
+      </Dialog>
+    );
+  const isHw = which === "hwc";
+  const members = d.group?.members ?? [];
+  return (
+    <Dialog open onClose={close} title={isHw ? t("cls.hwComment") : t("cls.feedback")}>
+      {done ? <p className="alert ok">✓ {isHw ? t("common.saved") : t("cls.fbSent")}{!isHw && fbTo ? ` — ${members.find((m) => m.sid === fbTo)?.name ?? ""}` : ""}</p> : (
+        <>
+          {/* групповой урок: кому фидбэк */}
+          {!isHw && members.length > 0 && (
+            <div className="field mb-3"><span className="flabel">{t("grp.fbTo")}</span>
+              <div className="flex flex-wrap gap-1.5">{members.map((m) => <button key={m.sid} type="button" className={`pchip ${fbTo === m.sid ? "on" : ""}`} aria-pressed={fbTo === m.sid} onClick={() => setFbTo(m.sid)}>{m.name}</button>)}</div>
+            </div>
+          )}
+          <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder={isHw ? t("cls.hwCommentPh") : t("cls.feedbackPh")} autoFocus aria-label={isHw ? t("cls.hwComment") : t("cls.feedback")} />
+          <p className="hint">{isHw ? t("cls.hwCommentHint") : t("cls.feedbackHint")}</p>
+          <div className="actions"><button className="btn secondary" onClick={close}>{t("common.cancel")}</button>
+            <button className="btn primary" disabled={busy || (!isHw && (!text.trim() || (members.length > 0 && !fbTo)))} onClick={async () => { setBusy(true); await send(isHw ? "hwComment" : "feedback", fbTo && !isHw ? { text, studentId: fbTo } : { text }); setBusy(false); setDone(true); }}>{isHw ? t("common.save") : t("cls.send")}</button></div>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+/** Ученики группы у инструментов задания: имя, мини-дорожка (зелёное — верно, красное — ошибка, серое — ещё нет). */
+function StudentChips({ task, members, ansBy, sel, online, onPick }: { task: CTask; members: NonNullable<ClassData["group"]>["members"]; ansBy: Record<string, Answers>; sel: string | null; online: string[]; onPick: (sid: string) => void }) {
+  const { t } = useT();
+  const rows = members.map((m) => ({ m, steps: progressOf(task, ansBy[m.sid]?.[task.id] as Record<string, unknown> | undefined) }));
+  if (rows.every((r) => r.steps === null)) return null; // у задания нет ответов (текст, картинка…)
+  return (
+    <span className="schips" role="group" aria-label={t("grp.answersOf")}>
+      {rows.map(({ m, steps }) => {
+        const st = summary(steps ?? []);
+        return (
+          <button key={m.sid} type="button" className={`schip ${sel === m.sid ? "on" : ""}`} aria-pressed={sel === m.sid} onClick={() => onPick(m.sid)}
+            title={`${m.name}${m.userId && online.includes(m.userId) ? ` · ${t("grp.inClass")}` : ""}: ${t("grp.trackTip", { ok: st.ok, bad: st.bad, total: st.total })}${sel === m.sid ? ` · ${t("grp.unpick")}` : ` · ${t("grp.pickHint")}`}`}>
+            <span className="schip-n">{m.name.split(" ")[0]}{st.done && st.bad === 0 && isFinal(task, ansBy[m.sid]?.[task.id] as Record<string, unknown> | undefined) ? " ✓" : ""}</span>
+            <span className="schip-bar">{(steps ?? []).map((x: Step, i) => <i key={i} className={x} />)}</span>
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+

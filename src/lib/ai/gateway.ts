@@ -1,0 +1,292 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import type { Prisma } from "@prisma/client";
+import { db } from "../db";
+import { chat, provider, studioChat, yandexOcr, yandexReady, yandexStt, yandexTts, type ChatRes, type LlmMsg, type LlmOpts } from "./providers";
+import { mockLlm } from "./mock-llm";
+import { dictionaryOptions, dictionaryPrompt, mockDictionary } from "./dictionary";
+import { mockWordCard, parseWordCard, wordCardPrompt, type WordCardDetails, type WordCardInput } from "./word-card";
+import { SPECS, type Kind, type SpecIn, type SpecOut } from "./tasks";
+import { LESSON_ANALYSIS_MODEL, LESSON_ANALYSIS_OUTPUT_TOKENS, lessonAnalysisInput, parseLessonPractice } from "./lesson-analysis-plan";
+
+// ИИ-шлюз: все функции платформы обращаются к ИИ только через него.
+// Здесь — лимиты по тарифу, удаление личных данных из текста, кэш общих результатов и учёт вызовов.
+
+export class AiError extends Error {
+  constructor(public code: "limit" | "tariff" | "off" | "fail", msg?: string) { super(msg ?? code); }
+}
+export type Ctx = { userId: string; teacherId: string | null; names?: (string | null | undefined)[] };
+
+/** На тарифе «Старт» нет ИИ-проверки и ИИ-собеседника (Решения_и_доступы.md). Пробный период — как «Профи». */
+const PRO_ONLY: string[] = ["essay", "precheck", "partner", "check"];
+const CACHED: Kind[] = ["file", "split", "book"];
+
+const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); };
+
+export async function usage(teacherId: string) {
+  const used = await db.aiCall.count({ where: { teacherId, createdAt: { gte: monthStart() }, cached: false, ok: true } });
+  const limit = Number(process.env.AI_MONTHLY_LIMIT_PER_TEACHER || 0) || null;
+  return { used, limit };
+}
+
+async function guard(kind: Kind | "stt" | "tts" | "ocr" | "check" | "route" | "image" | "tts-script" | "dictionary" | "word-card", ctx: Ctx) {
+  if (!ctx.teacherId) return;
+  const prof = await db.teacherProfile.findUnique({ where: { userId: ctx.teacherId }, select: { tariff: true } });
+  if (prof?.tariff === "START" && PRO_ONLY.includes(kind)) throw new AiError("tariff");
+  const { used, limit } = await usage(ctx.teacherId);
+  if (limit && used >= limit) throw new AiError("limit");
+}
+
+/** Личные данные в ИИ не уходят: почта, телефоны и имена заменяются (152-ФЗ). */
+export function scrub(text: string, names: (string | null | undefined)[] = []) {
+  let s = text.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, "[email]").replace(/(?:\+7|8)[\s(-]*\d{3}[\s)-]*\d{3}[\s-]*\d{2}[\s-]*\d{2}/g, "[телефон]");
+  // \b в JS не видит границ кириллических слов — границы задаём через Unicode-классы
+  for (const n of names) if (n && n.length > 1) s = s.replace(new RegExp(`(?<![\\p{L}\\p{N}_])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}_])`, "giu"), "[имя]");
+  return s;
+}
+
+const log = (kind: string, ctx: Ctx, data: Partial<Prisma.AiCallUncheckedCreateInput>) =>
+  db.aiCall.create({ data: { kind, provider: provider(), teacherId: ctx.teacherId, userId: ctx.userId, ...data } }).catch(() => undefined);
+
+export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx): Promise<SpecOut<K>> {
+  await guard(kind, ctx);
+  const spec = SPECS[kind] as unknown as {
+    strong?: boolean; json?: boolean; maxTokens?: number; temperature?: number;
+    system: (i: SpecIn<K>) => string; user: (i: SpecIn<K>) => { role: "user" | "assistant"; text: string }[];
+    parse: (t: string, i: SpecIn<K>) => SpecOut<K>; mock: (i: SpecIn<K>) => SpecOut<K>;
+  };
+  const key = CACHED.includes(kind) ? createHash("sha256").update(kind + provider() + JSON.stringify(input)).digest("hex") : null;
+  if (key) {
+    const hit = await db.aiCache.findUnique({ where: { key } });
+    if (hit) { await log(kind, ctx, { cached: true }); return hit.value as SpecOut<K>; }
+  }
+  const t0 = Date.now();
+  let out: SpecOut<K>;
+  try {
+    if (provider() === "mock") {
+      await new Promise((r) => setTimeout(r, 150));
+      out = spec.mock(input);
+      await log(kind, ctx, { model: "mock", ms: Date.now() - t0 });
+    } else {
+      const request = {
+        system: spec.system(input), strong: spec.strong, json: spec.json, maxTokens: spec.maxTokens, temperature: spec.temperature,
+        messages: spec.user(input).map((m) => ({ role: m.role, text: scrub(m.text, ctx.names) })),
+      };
+      let res = await chat(request);
+      try {
+        out = spec.parse(res.text, input);
+      } catch (error) {
+        if (kind !== "plscore") throw error;
+        await log(kind, ctx, { ok: false, model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
+        res = await chat({ ...request, system: request.system + "\nПроверь формат JSON и каждый критерий. Для каждого балла нужна цитата, дословно скопированная из указанного ответа. Если языковых правок нет, верни edits: []." });
+        out = spec.parse(res.text, input);
+      }
+      await log(kind, ctx, { model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
+    }
+  } catch (e) {
+    await log(kind, ctx, { ok: false, ms: Date.now() - t0 });
+    console.error(`[ai:${kind}]`, e);
+    throw e instanceof AiError ? e : new AiError("fail", String((e as Error).message));
+  }
+  if (key) await db.aiCache.upsert({ where: { key }, create: { key, value: out as Prisma.InputJsonValue }, update: { value: out as Prisma.InputJsonValue } }).catch(() => undefined);
+  return out;
+}
+
+const DICTIONARY_MODEL = "aliceai-llm-flash";
+
+/** Словарные подсказки общие для всех уроков. Ключ содержит только обезличенный запрос. */
+export async function lookupDictionary(query: string, ctx: Ctx): Promise<string[]> {
+  const mock = provider() === "mock";
+  const model = mock ? "mock" : DICTIONARY_MODEL;
+  const key = createHash("sha256").update(JSON.stringify(["dictionary-en-ru-v1", model, query])).digest("hex");
+  const cached = await db.aiCache.findUnique({ where: { key } });
+  if (cached) return dictionaryOptions(cached.value);
+
+  await guard("dictionary", ctx);
+  if (!mock && !yandexReady()) throw new AiError("off");
+  const started = Date.now();
+  let result: ChatRes;
+  try {
+    result = mock
+      ? { text: JSON.stringify(mockDictionary(query)), model, tokensIn: 0, tokensOut: 0 }
+      : await studioChat(model, [
+          { role: "system", content: dictionaryPrompt },
+          { role: "user", content: query },
+        ], { maxTokens: 100, temperature: 0, timeoutMs: 8000, dataLogging: false });
+  } catch {
+    await log("dictionary", ctx, { provider: "yandex", ok: false, model, ms: Date.now() - started });
+    throw new AiError("fail");
+  }
+  // Учитываем оплаченный ответ провайдера, даже если его формат оказался непригодным.
+  await log("dictionary", ctx, {
+    provider: mock ? "mock" : "yandex", model, tokensIn: result.tokensIn, tokensOut: result.tokensOut, ms: Date.now() - started,
+  });
+  const options = dictionaryOptions(JSON.parse(result.text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, "")));
+  await db.aiCache.upsert({ where: { key }, create: { key, value: options }, update: { value: options } }).catch(() => undefined);
+  return options;
+}
+
+export function wordCardKey(input: WordCardInput) {
+  const model = provider() === "mock" ? "mock" : DICTIONARY_MODEL;
+  return createHash("sha256").update(JSON.stringify(["word-card-v1", model, input.word, input.translation])).digest("hex");
+}
+
+const wordCardGlobal = globalThis as typeof globalThis & { wordCardRequests?: Map<string, Promise<WordCardDetails>> };
+const wordCardRequests = (wordCardGlobal.wordCardRequests ??= new Map());
+const readWordCard = async (key: string, word: string) =>
+  parseWordCard((await db.aiCache.findUnique({ where: { key } }))?.value, word);
+
+export async function lookupWordCard(input: WordCardInput, ctx: Ctx, suggestSynonyms = false) {
+  const key = wordCardKey(input);
+  if (!suggestSynonyms) {
+    const cached = await readWordCard(key, input.word);
+    if (cached) return cached;
+  }
+
+  const active = wordCardRequests.get(key);
+  if (active) return active;
+  const request = generateWordCard(key, input, ctx);
+  wordCardRequests.set(key, request);
+  try {
+    return await request;
+  } finally {
+    wordCardRequests.delete(key);
+  }
+}
+
+async function generateWordCard(key: string, input: WordCardInput, ctx: Ctx): Promise<WordCardDetails> {
+  const cached = await readWordCard(key, input.word);
+  if (cached?.synonyms !== undefined) return cached;
+
+  let details;
+  if (provider() === "mock") {
+    details = mockWordCard(input);
+  } else {
+    if (!yandexReady()) throw new AiError("off");
+    const response = await llmFor("word-card", ctx)(DICTIONARY_MODEL, [
+      { role: "system", content: wordCardPrompt },
+      { role: "user", content: JSON.stringify(input) },
+    ], { maxTokens: 180, temperature: 0, timeoutMs: 8000, dataLogging: false });
+    details = parseWordCard(JSON.parse(response.text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, "")), input.word);
+  }
+  if (!details) throw new AiError("fail");
+  const card = { ...(cached ?? details), synonyms: details.synonyms ?? [] };
+  await db.aiCache.upsert({ where: { key }, create: { key, value: card }, update: { value: card } }).catch(() => undefined);
+  return card;
+}
+
+// ───────── Модели AI Studio для проверки работ и маршрута ─────────
+
+export type Llm = (model: string, messages: LlmMsg[], o?: LlmOpts) => Promise<ChatRes>;
+
+/** Вызов модели через шлюз: лимит тарифа, учёт каждого вызова (модель, токены, время). Личные данные убирает вызывающий код
+ *  (проверка работ — со сдвигом позиций правок, см. check-core). В режиме mock — заглушка без сети. */
+export function llmFor(kind: "check" | "route" | "word-card" | "dictionary", ctx: Ctx): Llm {
+  return async (model, messages, o) => {
+    await guard(kind, ctx);
+    const t0 = Date.now();
+    try {
+      const res = provider() === "mock" ? await mockLlm(model, messages) : await studioChat(model, messages, o);
+      await log(kind, ctx, { ...((kind === "word-card" || kind === "dictionary") ? { provider: "yandex" } : {}), model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
+      return res;
+    } catch (e) {
+      await log(kind, ctx, { ok: false, model, ms: Date.now() - t0 });
+      throw e;
+    }
+  };
+}
+
+export const lessonAnalysisAvailable = () => provider() !== "mock" && yandexReady();
+
+/** One attempt, using a budget reservation that was committed before the external call. */
+export async function lessonAnalysisChat(input: ReturnType<typeof lessonAnalysisInput>, reservationId: string, ctx: Ctx) {
+  if (!lessonAnalysisAvailable()) return null;
+  await guard("route", ctx);
+  const started = Date.now();
+  try {
+    const res = await studioChat(LESSON_ANALYSIS_MODEL, [...input.messages], {
+      maxTokens: LESSON_ANALYSIS_OUTPUT_TOKENS, timeoutMs: 20_000, reasoning: "none", dataLogging: false,
+    });
+    const practice = parseLessonPractice(res.text, input.included);
+    await db.aiCall.update({ where: { id: reservationId }, data: {
+      ok: true, ms: Date.now() - started, tokensIn: res.tokensIn, tokensOut: res.tokensOut,
+    } }).catch(() => undefined);
+    return practice;
+  } catch {
+    await db.aiCall.update({ where: { id: reservationId }, data: { ms: Date.now() - started } }).catch(() => undefined);
+    return null;
+  }
+}
+
+/** Любой платный вызов ИИ через шлюз: лимит тарифа и учёт (картинки, озвучка скриптов). В режиме mock — заглушка. */
+export async function aiCall<T>(kind: "image" | "tts-script", ctx: Ctx, model: string, real: () => Promise<T>, mock: () => T | Promise<T>): Promise<T> {
+  await guard(kind, ctx);
+  const t0 = Date.now();
+  try {
+    const out = provider() === "mock" && !yandexReady() ? await mock() : await real();
+    await log(kind, ctx, { model: provider() === "mock" && !yandexReady() ? "mock" : model, ms: Date.now() - t0 });
+    return out;
+  } catch (e) {
+    await log(kind, ctx, { ok: false, model, ms: Date.now() - t0 });
+    console.error(`[ai:${kind}]`, e);
+    throw e instanceof AiError ? e : new AiError("fail", String((e as Error).message));
+  }
+}
+
+// ───────── Речь и распознавание ─────────
+
+type Speech = "yandex" | "mock" | null;
+const speech = (): Speech => (yandexReady() ? "yandex" : provider() === "mock" ? "mock" : null);
+export const speechServer = () => speech() === "yandex";
+
+/** WAV (16 кГц, моно, 16 бит) → PCM без заголовка. */
+function pcmOf(wav: Buffer) {
+  if (wav.subarray(0, 4).toString() !== "RIFF") return wav;
+  let p = 12;
+  while (p + 8 <= wav.length) { const id = wav.subarray(p, p + 4).toString(), size = wav.readUInt32LE(p + 4); if (id === "data") return wav.subarray(p + 8, p + 8 + size); p += 8 + size; }
+  return wav.subarray(44);
+}
+
+export async function stt(wav: Buffer, lang: "en-US" | "ru-RU", ctx: Ctx) {
+  await guard("stt", ctx);
+  const s = speech();
+  if (!s) throw new AiError("off");
+  const pcm = pcmOf(wav), t0 = Date.now();
+  if (s === "mock") {
+    const sec = pcm.length / 32000;
+    await log("stt", ctx, { model: "mock", ms: 0 });
+    if (lang === "ru-RU") return "Ученик хорошо говорит, но путает времена. Повторить Present Perfect.";
+    return sec < 4 ? "I think it is a good idea." : "I think learning English is realy useful becouse i can travel and talk with people from other countries. Last year I go to London and i didn't understood everything.";
+  }
+  try { const text = await yandexStt(pcm, lang); await log("stt", ctx, { model: "speechkit", ms: Date.now() - t0 }); return text; }
+  catch (e) { await log("stt", ctx, { ok: false }); console.error("[ai:stt]", e); throw new AiError("fail"); }
+}
+
+/** Озвучка. null — серверной озвучки нет, браузер озвучит сам (speechSynthesis). */
+export async function tts(text: string, lang: "en-US" | "ru-RU", ctx: Ctx) {
+  if (speech() !== "yandex") return null;
+  await guard("tts", ctx);
+  try { const b = await yandexTts(text, lang); await log("tts", ctx, { model: "speechkit" }); return b; }
+  catch (e) { await log("tts", ctx, { ok: false }); console.error("[ai:tts]", e); return null; }
+}
+
+/** Текст с картинки или PDF-скана. Заглушка читает подпись PNG (tEXt «Description») — для тестов. */
+export async function ocr(buf: Buffer, mime: string, ctx: Ctx) {
+  const s = speech();
+  if (!s) throw new AiError("off");
+  if (s === "mock") {
+    await log("ocr", ctx, { model: "mock" });
+    if (!mime.includes("png")) return "";
+    let p = 8;
+    while (p + 8 < buf.length) {
+      const len = buf.readUInt32BE(p), type = buf.subarray(p + 4, p + 8).toString();
+      if (type === "tEXt") { const [k, v] = buf.subarray(p + 8, p + 8 + len).toString("latin1").split("\0"); if (/description|comment/i.test(k)) return Buffer.from(v, "latin1").toString("utf8"); }
+      if (type === "IEND") break;
+      p += 12 + len;
+    }
+    return "";
+  }
+  await guard("ocr", ctx);
+  try { const text = await yandexOcr(buf, mime); await log("ocr", ctx, { model: "vision" }); return text; }
+  catch (e) { await log("ocr", ctx, { ok: false }); console.error("[ai:ocr]", e); throw new AiError("fail"); }
+}

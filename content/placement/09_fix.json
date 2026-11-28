@@ -1,0 +1,2004 @@
+[
+  {
+    "from": "G-A1-01",
+    "wrong": 0,
+    "accept": [
+      "is"
+    ]
+  },
+  {
+    "from": "G-A1-25",
+    "wrong": 1,
+    "accept": [
+      "are"
+    ]
+  },
+  {
+    "from": "G-A1-03",
+    "wrong": 1,
+    "accept": [
+      "her"
+    ]
+  },
+  {
+    "from": "G-A1-36",
+    "wrong": 0,
+    "accept": [
+      "We"
+    ]
+  },
+  {
+    "from": "G-A1-50",
+    "wrong": 1,
+    "accept": [
+      "watching",
+      "to watch"
+    ]
+  },
+  {
+    "from": "G-A1-05",
+    "wrong": 1,
+    "accept": [
+      "Kate's"
+    ]
+  },
+  {
+    "from": "G-A1-54",
+    "wrong": 2,
+    "accept": [
+      "his"
+    ]
+  },
+  {
+    "from": "G-A1-06",
+    "wrong": 0,
+    "accept": [
+      "These",
+      "Those"
+    ]
+  },
+  {
+    "from": "G-A1-07",
+    "wrong": 0,
+    "accept": [
+      "a"
+    ]
+  },
+  {
+    "from": "G-A1-57",
+    "wrong": 1,
+    "accept": [
+      "an"
+    ]
+  },
+  {
+    "from": "G-A1-58",
+    "wrong": 3,
+    "accept": [
+      "children"
+    ]
+  },
+  {
+    "from": "G-A1-08",
+    "wrong": 0,
+    "accept": [
+      "women"
+    ]
+  },
+  {
+    "from": "G-A1-09",
+    "wrong": 1,
+    "accept": [
+      "There is"
+    ]
+  },
+  {
+    "from": "G-A1-67",
+    "wrong": 2,
+    "accept": [
+      "is there"
+    ]
+  },
+  {
+    "from": "G-A1-44",
+    "wrong": 0,
+    "accept": [
+      "live"
+    ]
+  },
+  {
+    "from": "G-A1-45",
+    "wrong": 1,
+    "accept": [
+      "works"
+    ]
+  },
+  {
+    "from": "G-A1-14",
+    "wrong": 1,
+    "accept": [
+      "Don't be"
+    ]
+  },
+  {
+    "from": "G-A1-15",
+    "wrong": 2,
+    "accept": [
+      "am always"
+    ]
+  },
+  {
+    "from": "G-A1-29",
+    "wrong": 1,
+    "accept": [
+      "is sleeping",
+      "'s sleeping"
+    ]
+  },
+  {
+    "from": "G-A1-49",
+    "wrong": 2,
+    "accept": [
+      "are dancing"
+    ]
+  },
+  {
+    "from": "G-A1-17",
+    "wrong": 2,
+    "accept": [
+      "Can",
+      "Could",
+      "May"
+    ]
+  },
+  {
+    "from": "G-A1-39",
+    "wrong": 0,
+    "accept": [
+      "can"
+    ]
+  },
+  {
+    "from": "G-A1-18",
+    "wrong": 0,
+    "accept": [
+      "at"
+    ]
+  },
+  {
+    "from": "G-A1-40",
+    "wrong": 0,
+    "accept": [
+      "in"
+    ]
+  },
+  {
+    "from": "G-A1-61",
+    "wrong": 0,
+    "accept": [
+      "like"
+    ]
+  },
+  {
+    "from": "G-A1-19",
+    "wrong": 0,
+    "accept": [
+      "Would you"
+    ]
+  },
+  {
+    "from": "G-A1-20",
+    "wrong": 3,
+    "accept": [
+      "on"
+    ]
+  },
+  {
+    "from": "G-A1-59",
+    "wrong": 2,
+    "accept": [
+      "any"
+    ],
+    "instruction_en": "Choose between some and any."
+  },
+  {
+    "from": "G-A1-38",
+    "wrong": 2,
+    "accept": [
+      "some"
+    ],
+    "instruction_en": "Choose between some and any."
+  },
+  {
+    "from": "G-A1-32",
+    "wrong": 1,
+    "accept": [
+      "were"
+    ]
+  },
+  {
+    "from": "G-A1-51",
+    "wrong": 2,
+    "accept": [
+      "was"
+    ]
+  },
+  {
+    "from": "G-A1-52",
+    "wrong": 2,
+    "accept": [
+      "had"
+    ]
+  },
+  {
+    "from": "G-A1-33",
+    "wrong": 0,
+    "accept": [
+      "saw"
+    ]
+  },
+  {
+    "from": "G-A1-62",
+    "wrong": 1,
+    "accept": [
+      "has"
+    ]
+  },
+  {
+    "from": "G-A1-64",
+    "wrong": 0,
+    "accept": [
+      "When"
+    ]
+  },
+  {
+    "from": "G-A1-65",
+    "wrong": 0,
+    "accept": [
+      "because"
+    ]
+  },
+  {
+    "from": "G-A2-01",
+    "wrong": 0,
+    "accept": [
+      "lost"
+    ]
+  },
+  {
+    "from": "G-A2-25",
+    "wrong": 1,
+    "accept": [
+      "met"
+    ]
+  },
+  {
+    "from": "G-A2-28",
+    "wrong": 2,
+    "accept": [
+      "was having"
+    ]
+  },
+  {
+    "from": "G-A2-45",
+    "wrong": 0,
+    "accept": [
+      "was watching"
+    ]
+  },
+  {
+    "from": "G-A2-04",
+    "wrong": 0,
+    "accept": [
+      "Have"
+    ]
+  },
+  {
+    "from": "G-A2-48",
+    "wrong": 1,
+    "accept": [
+      "has"
+    ]
+  },
+  {
+    "from": "G-A2-49",
+    "wrong": 0,
+    "accept": [
+      "just"
+    ]
+  },
+  {
+    "from": "G-A2-32",
+    "wrong": 0,
+    "accept": [
+      "already"
+    ]
+  },
+  {
+    "from": "G-A2-07",
+    "wrong": 2,
+    "accept": [
+      "is going to"
+    ],
+    "instruction_en": "Use be going to for a prediction based on what you can see."
+  },
+  {
+    "from": "G-A2-34",
+    "wrong": 0,
+    "accept": [
+      "am going to",
+      "'m going to"
+    ],
+    "instruction_en": "Use be going to for the original plan."
+  },
+  {
+    "from": "G-A2-52",
+    "wrong": 0,
+    "accept": [
+      "will"
+    ]
+  },
+  {
+    "from": "G-A2-08",
+    "wrong": 0,
+    "accept": [
+      "will"
+    ]
+  },
+  {
+    "from": "G-A2-53",
+    "wrong": 0,
+    "accept": [
+      "are"
+    ]
+  },
+  {
+    "from": "G-A2-09",
+    "wrong": 2,
+    "accept": [
+      "am meeting"
+    ]
+  },
+  {
+    "from": "G-A2-10",
+    "wrong": 1,
+    "accept": [
+      "bigger"
+    ]
+  },
+  {
+    "from": "G-A2-54",
+    "wrong": 1,
+    "accept": [
+      "older"
+    ]
+  },
+  {
+    "from": "G-A2-55",
+    "wrong": 0,
+    "accept": [
+      "as big as"
+    ]
+  },
+  {
+    "from": "G-A2-12",
+    "wrong": 2,
+    "accept": [
+      "as stressful as",
+      "so stressful as"
+    ]
+  },
+  {
+    "from": "G-A2-56",
+    "wrong": 0,
+    "accept": [
+      "enough"
+    ]
+  },
+  {
+    "from": "G-A2-13",
+    "wrong": 3,
+    "accept": [
+      "too"
+    ]
+  },
+  {
+    "from": "G-A2-15",
+    "wrong": 0,
+    "accept": [
+      "carefully"
+    ]
+  },
+  {
+    "from": "G-A2-57",
+    "wrong": 1,
+    "accept": [
+      "have to"
+    ]
+  },
+  {
+    "from": "G-A2-16",
+    "wrong": 3,
+    "accept": [
+      "don't have to"
+    ]
+  },
+  {
+    "from": "G-A2-17",
+    "wrong": 1,
+    "accept": [
+      "should"
+    ]
+  },
+  {
+    "from": "G-A2-18",
+    "wrong": 0,
+    "accept": [
+      "might",
+      "may",
+      "could"
+    ]
+  },
+  {
+    "from": "G-A2-40",
+    "wrong": 2,
+    "accept": [
+      "rains"
+    ]
+  },
+  {
+    "from": "G-A2-19",
+    "wrong": 1,
+    "accept": [
+      "wake up"
+    ]
+  },
+  {
+    "from": "G-A2-20",
+    "wrong": 0,
+    "accept": [
+      "to eat"
+    ]
+  },
+  {
+    "from": "G-A2-41",
+    "wrong": 2,
+    "accept": [
+      "cooking"
+    ]
+  },
+  {
+    "from": "G-A2-22",
+    "wrong": 2,
+    "accept": [
+      "mine"
+    ]
+  },
+  {
+    "from": "G-A2-24",
+    "wrong": 3,
+    "accept": [
+      "across",
+      "over"
+    ]
+  },
+  {
+    "from": "G-A2-66",
+    "wrong": 0,
+    "accept": [
+      "Did"
+    ]
+  },
+  {
+    "from": "G-A2-67",
+    "wrong": 0,
+    "accept": [
+      "didn't"
+    ]
+  },
+  {
+    "from": "G-A2-38",
+    "wrong": 1,
+    "accept": [
+      "a"
+    ]
+  },
+  {
+    "from": "G-A2-39",
+    "wrong": 0,
+    "accept": [
+      "The"
+    ]
+  },
+  {
+    "from": "G-A2-60",
+    "wrong": 0,
+    "accept": [
+      "much"
+    ]
+  },
+  {
+    "from": "G-A2-61",
+    "wrong": 2,
+    "accept": [
+      "anywhere"
+    ]
+  },
+  {
+    "from": "G-A2-64",
+    "wrong": 0,
+    "accept": [
+      "to"
+    ]
+  },
+  {
+    "from": "G-B1-52",
+    "wrong": 2,
+    "accept": [
+      "for"
+    ]
+  },
+  {
+    "from": "G-B1-03",
+    "wrong": 0,
+    "accept": [
+      "left"
+    ]
+  },
+  {
+    "from": "G-B1-53",
+    "wrong": 3,
+    "accept": [
+      "went"
+    ]
+  },
+  {
+    "from": "G-B1-04",
+    "wrong": 3,
+    "accept": [
+      "have been preparing"
+    ]
+  },
+  {
+    "from": "G-B1-55",
+    "wrong": 0,
+    "accept": [
+      "had left"
+    ]
+  },
+  {
+    "from": "G-B1-05",
+    "wrong": 0,
+    "accept": [
+      "had already left"
+    ]
+  },
+  {
+    "from": "G-B1-06",
+    "wrong": 1,
+    "accept": [
+      "used to"
+    ]
+  },
+  {
+    "from": "G-B1-56",
+    "wrong": 1,
+    "accept": [
+      "used to"
+    ]
+  },
+  {
+    "from": "G-B1-65",
+    "wrong": 0,
+    "accept": [
+      "lived"
+    ]
+  },
+  {
+    "from": "G-B1-08",
+    "wrong": 0,
+    "accept": [
+      "had"
+    ]
+  },
+  {
+    "from": "G-B1-11",
+    "wrong": 2,
+    "accept": [
+      "who",
+      "that"
+    ]
+  },
+  {
+    "from": "G-B1-12",
+    "wrong": 0,
+    "accept": [
+      "where",
+      "in which",
+      "at which"
+    ]
+  },
+  {
+    "from": "G-B1-74",
+    "wrong": 0,
+    "accept": [
+      "told",
+      "said to"
+    ]
+  },
+  {
+    "from": "G-B1-13",
+    "wrong": 1,
+    "accept": [
+      "was"
+    ]
+  },
+  {
+    "from": "G-B1-72",
+    "wrong": 2,
+    "accept": [
+      "if",
+      "whether"
+    ]
+  },
+  {
+    "from": "G-B1-14",
+    "wrong": 2,
+    "accept": [
+      "wanted"
+    ]
+  },
+  {
+    "from": "G-B1-73",
+    "wrong": 1,
+    "accept": [
+      "this jacket costs"
+    ]
+  },
+  {
+    "from": "G-B1-43",
+    "wrong": 2,
+    "accept": [
+      "the shop closes"
+    ]
+  },
+  {
+    "from": "G-B1-62",
+    "wrong": 0,
+    "accept": [
+      "can't"
+    ]
+  },
+  {
+    "from": "G-B1-63",
+    "wrong": 3,
+    "accept": [
+      "be able to"
+    ]
+  },
+  {
+    "from": "G-B1-64",
+    "wrong": 0,
+    "accept": [
+      "managed to"
+    ]
+  },
+  {
+    "from": "G-B1-18",
+    "wrong": 1,
+    "accept": [
+      "to eat"
+    ]
+  },
+  {
+    "from": "G-B1-79",
+    "wrong": 0,
+    "accept": [
+      "seeing"
+    ]
+  },
+  {
+    "from": "G-B1-20",
+    "wrong": 0,
+    "accept": [
+      "such"
+    ]
+  },
+  {
+    "from": "G-B1-21",
+    "wrong": 3,
+    "accept": [
+      "neither"
+    ]
+  },
+  {
+    "from": "G-B1-29",
+    "wrong": 3,
+    "accept": [
+      "leaves",
+      "is leaving"
+    ]
+  },
+  {
+    "from": "G-B1-58",
+    "wrong": 1,
+    "accept": [
+      "I'll",
+      "I will"
+    ]
+  },
+  {
+    "from": "G-B1-23",
+    "wrong": 1,
+    "accept": [
+      "although",
+      "though",
+      "even though"
+    ]
+  },
+  {
+    "from": "G-B1-45",
+    "wrong": 0,
+    "accept": [
+      "the",
+      "some"
+    ]
+  },
+  {
+    "from": "G-B1-68",
+    "wrong": 1,
+    "accept": [
+      "is cleaned"
+    ]
+  },
+  {
+    "from": "G-B1-39",
+    "wrong": 3,
+    "accept": [
+      "was stolen"
+    ]
+  },
+  {
+    "from": "G-B1-81",
+    "wrong": 2,
+    "accept": [
+      "better"
+    ]
+  },
+  {
+    "from": "G-B1-66",
+    "wrong": 2,
+    "accept": [
+      "heat"
+    ]
+  },
+  {
+    "from": "G-B1-80",
+    "wrong": 0,
+    "accept": [
+      "shall we"
+    ]
+  },
+  {
+    "from": "G-B2-06",
+    "wrong": 0,
+    "accept": [
+      "would live"
+    ]
+  },
+  {
+    "from": "G-B2-62",
+    "wrong": 2,
+    "accept": [
+      "should have"
+    ]
+  },
+  {
+    "from": "G-B2-07",
+    "wrong": 1,
+    "accept": [
+      "shouldn't have cooked"
+    ]
+  },
+  {
+    "from": "G-B2-08",
+    "wrong": 1,
+    "accept": [
+      "will be delivered"
+    ]
+  },
+  {
+    "from": "G-B2-09",
+    "wrong": 0,
+    "accept": [
+      "to drink"
+    ]
+  },
+  {
+    "from": "G-B2-68",
+    "wrong": 1,
+    "accept": [
+      "to call"
+    ]
+  },
+  {
+    "from": "G-B2-10",
+    "wrong": 3,
+    "accept": [
+      "who"
+    ]
+  },
+  {
+    "from": "G-B2-71",
+    "wrong": 2,
+    "accept": [
+      "which"
+    ]
+  },
+  {
+    "from": "G-B2-52",
+    "wrong": 1,
+    "accept": [
+      "will have been"
+    ],
+    "instruction_en": "Use the future perfect to describe the length of time up to next June."
+  },
+  {
+    "from": "G-B2-11",
+    "wrong": 3,
+    "accept": [
+      "will have saved"
+    ]
+  },
+  {
+    "from": "G-B2-74",
+    "wrong": 2,
+    "accept": [
+      "smoking"
+    ]
+  },
+  {
+    "from": "G-B2-12",
+    "wrong": 1,
+    "accept": [
+      "seeing"
+    ]
+  },
+  {
+    "from": "G-B2-13",
+    "wrong": 2,
+    "accept": [
+      "Despite",
+      "In spite of",
+      "Notwithstanding"
+    ]
+  },
+  {
+    "from": "G-B2-72",
+    "wrong": 3,
+    "accept": [
+      "However",
+      "Nevertheless",
+      "Even so",
+      "Still",
+      "Nonetheless",
+      "That said"
+    ]
+  },
+  {
+    "from": "G-B2-14",
+    "wrong": 1,
+    "accept": [
+      "so that",
+      "so",
+      "in order that"
+    ]
+  },
+  {
+    "from": "G-B2-73",
+    "wrong": 0,
+    "accept": [
+      "Cheered"
+    ]
+  },
+  {
+    "from": "G-B2-15",
+    "wrong": 1,
+    "accept": [
+      "Having sent"
+    ]
+  },
+  {
+    "from": "G-B2-16",
+    "wrong": 2,
+    "accept": [
+      "stay",
+      "be"
+    ]
+  },
+  {
+    "from": "G-B2-40",
+    "wrong": 2,
+    "accept": [
+      "went"
+    ],
+    "instruction_en": "Use the past simple after it’s time."
+  },
+  {
+    "from": "G-B2-67",
+    "wrong": 2,
+    "accept": [
+      "is reported",
+      "has been reported",
+      "was reported"
+    ]
+  },
+  {
+    "from": "G-B2-17",
+    "wrong": 3,
+    "accept": [
+      "is said to serve",
+      "is reported to serve",
+      "is believed to serve"
+    ]
+  },
+  {
+    "from": "G-B2-55",
+    "wrong": 0,
+    "accept": [
+      "had left"
+    ]
+  },
+  {
+    "from": "G-B2-27",
+    "wrong": 2,
+    "accept": [
+      "had escaped"
+    ]
+  },
+  {
+    "from": "G-B2-53",
+    "wrong": 0,
+    "accept": [
+      "have you been learning"
+    ]
+  },
+  {
+    "from": "G-B2-25",
+    "wrong": 1,
+    "accept": [
+      "have been cleaning"
+    ]
+  },
+  {
+    "from": "G-B2-56",
+    "wrong": 0,
+    "accept": [
+      "get"
+    ]
+  },
+  {
+    "from": "G-B2-57",
+    "wrong": 0,
+    "accept": [
+      "used to"
+    ]
+  },
+  {
+    "from": "G-B2-61",
+    "wrong": 0,
+    "accept": [
+      "can't have"
+    ]
+  },
+  {
+    "from": "G-B2-30",
+    "wrong": 1,
+    "accept": [
+      "must have rained",
+      "must have been raining"
+    ],
+    "instruction_en": "Use a modal perfect for a strong affirmative deduction."
+  },
+  {
+    "from": "G-B2-78",
+    "wrong": 2,
+    "accept": [
+      "The"
+    ]
+  },
+  {
+    "from": "G-B2-79",
+    "wrong": 2,
+    "accept": [
+      "the"
+    ]
+  },
+  {
+    "from": "G-B2-46",
+    "wrong": 2,
+    "accept": [
+      "the more confident"
+    ]
+  },
+  {
+    "from": "G-B2-81",
+    "wrong": 0,
+    "accept": [
+      "far",
+      "much",
+      "a lot",
+      "even"
+    ]
+  },
+  {
+    "from": "G-B2-58",
+    "wrong": 1,
+    "accept": [
+      "wouldn't have missed"
+    ]
+  },
+  {
+    "from": "G-B2-59",
+    "wrong": 3,
+    "accept": [
+      "could"
+    ]
+  },
+  {
+    "from": "G-B2-66",
+    "wrong": 3,
+    "accept": [
+      "get",
+      "have"
+    ]
+  },
+  {
+    "from": "G-C1-59",
+    "wrong": 1,
+    "accept": [
+      "is"
+    ]
+  },
+  {
+    "from": "G-C1-02",
+    "wrong": 2,
+    "accept": [
+      "What"
+    ]
+  },
+  {
+    "from": "G-C1-06",
+    "wrong": 1,
+    "accept": [
+      "well"
+    ]
+  },
+  {
+    "from": "G-C1-62",
+    "wrong": 2,
+    "accept": [
+      "bound",
+      "sure",
+      "certain",
+      "likely"
+    ],
+    "instruction_en": "Use an adjective of likelihood or certainty."
+  },
+  {
+    "from": "G-C1-07",
+    "wrong": 1,
+    "accept": [
+      "was she"
+    ]
+  },
+  {
+    "from": "G-C1-56",
+    "wrong": 0,
+    "accept": [
+      "have I seen"
+    ]
+  },
+  {
+    "from": "G-C1-64",
+    "wrong": 3,
+    "accept": [
+      "get",
+      "should get"
+    ]
+  },
+  {
+    "from": "G-C1-08",
+    "wrong": 2,
+    "accept": [
+      "complete",
+      "should complete"
+    ]
+  },
+  {
+    "from": "G-C1-09",
+    "wrong": 1,
+    "accept": [
+      "Built",
+      "Having been built"
+    ]
+  },
+  {
+    "from": "G-C1-68",
+    "wrong": 0,
+    "accept": [
+      "Having"
+    ]
+  },
+  {
+    "from": "G-C1-10",
+    "wrong": 0,
+    "accept": [
+      "do"
+    ]
+  },
+  {
+    "from": "G-C1-25",
+    "wrong": 3,
+    "accept": [
+      "whatsoever"
+    ]
+  },
+  {
+    "from": "G-C1-69",
+    "wrong": 0,
+    "accept": [
+      "neither",
+      "nor"
+    ]
+  },
+  {
+    "from": "G-C1-11",
+    "wrong": 1,
+    "accept": [
+      "so"
+    ]
+  },
+  {
+    "from": "G-C1-53",
+    "wrong": 0,
+    "accept": [
+      "would"
+    ]
+  },
+  {
+    "from": "G-C1-12",
+    "wrong": 1,
+    "accept": [
+      "were about to"
+    ]
+  },
+  {
+    "from": "G-C1-13",
+    "wrong": 2,
+    "accept": [
+      "provided",
+      "providing",
+      "as long as",
+      "so long as",
+      "on condition that"
+    ]
+  },
+  {
+    "from": "G-C1-71",
+    "wrong": 1,
+    "accept": [
+      "otherwise",
+      "or",
+      "or else"
+    ]
+  },
+  {
+    "from": "G-C1-73",
+    "wrong": 0,
+    "accept": [
+      "to whom",
+      "with whom"
+    ]
+  },
+  {
+    "from": "G-C1-14",
+    "wrong": 0,
+    "accept": [
+      "in which",
+      "at which"
+    ]
+  },
+  {
+    "from": "G-C1-15",
+    "wrong": 2,
+    "accept": [
+      "The introduction"
+    ]
+  },
+  {
+    "from": "G-C1-63",
+    "wrong": 3,
+    "accept": [
+      "were",
+      "was"
+    ],
+    "instruction_en": "Use an unreal past form after as if."
+  },
+  {
+    "from": "G-C1-16",
+    "wrong": 1,
+    "accept": [
+      "took"
+    ],
+    "instruction_en": "Use the past simple after it’s high time."
+  },
+  {
+    "from": "G-C1-54",
+    "wrong": 0,
+    "accept": [
+      "had worked"
+    ]
+  },
+  {
+    "from": "G-C1-23",
+    "wrong": 0,
+    "accept": [
+      "would become",
+      "was to become",
+      "was going to become"
+    ],
+    "instruction_en": "Report a future event from a point in the past. Write the auxiliary in full."
+  },
+  {
+    "from": "G-C1-57",
+    "wrong": 1,
+    "accept": [
+      "Had"
+    ]
+  },
+  {
+    "from": "G-C1-83",
+    "wrong": 0,
+    "accept": [
+      "Were"
+    ]
+  },
+  {
+    "from": "G-C1-65",
+    "wrong": 2,
+    "accept": [
+      "to appear"
+    ]
+  },
+  {
+    "from": "G-C1-66",
+    "wrong": 1,
+    "accept": [
+      "to be recording"
+    ]
+  },
+  {
+    "from": "G-C1-76",
+    "wrong": 1,
+    "accept": [
+      "the"
+    ]
+  },
+  {
+    "from": "G-C1-41",
+    "wrong": 3,
+    "accept": [
+      "by far"
+    ]
+  },
+  {
+    "from": "G-C1-78",
+    "wrong": 3,
+    "accept": [
+      "anywhere"
+    ]
+  },
+  {
+    "from": "G-C1-46",
+    "wrong": 0,
+    "accept": [
+      "to apply"
+    ]
+  },
+  {
+    "from": "G-C1-81",
+    "wrong": 1,
+    "accept": [
+      "for arriving"
+    ]
+  },
+  {
+    "from": "G-A1-101",
+    "wrong": 1,
+    "accept": [
+      "am"
+    ]
+  },
+  {
+    "from": "G-A1-102",
+    "wrong": 2,
+    "accept": [
+      "watch"
+    ]
+  },
+  {
+    "from": "G-A1-105",
+    "wrong": 3,
+    "accept": [
+      "lighter"
+    ]
+  },
+  {
+    "from": "G-A1-106",
+    "wrong": 0,
+    "accept": [
+      "smallest"
+    ]
+  },
+  {
+    "from": "G-A1-109",
+    "wrong": 2,
+    "accept": [
+      "very"
+    ]
+  },
+  {
+    "from": "G-A1-110",
+    "wrong": 3,
+    "accept": [
+      "really"
+    ]
+  },
+  {
+    "from": "G-A2-101",
+    "wrong": 1,
+    "accept": [
+      "helping"
+    ]
+  },
+  {
+    "from": "G-A2-102",
+    "wrong": 2,
+    "accept": [
+      "shopping"
+    ]
+  },
+  {
+    "from": "G-A2-105",
+    "wrong": 3,
+    "accept": [
+      "second"
+    ]
+  },
+  {
+    "from": "G-A2-106",
+    "wrong": 1,
+    "accept": [
+      "that"
+    ]
+  },
+  {
+    "from": "G-A2-109",
+    "wrong": 2,
+    "accept": [
+      "who",
+      "that"
+    ]
+  },
+  {
+    "from": "G-A2-110",
+    "wrong": 3,
+    "accept": [
+      "which",
+      "that"
+    ]
+  },
+  {
+    "from": "G-B1-101",
+    "wrong": 1,
+    "accept": [
+      "long"
+    ]
+  },
+  {
+    "from": "G-B1-102",
+    "wrong": 2,
+    "accept": [
+      "fast"
+    ]
+  },
+  {
+    "from": "G-B1-105",
+    "wrong": 3,
+    "accept": [
+      "close"
+    ]
+  },
+  {
+    "from": "G-B1-106",
+    "wrong": 0,
+    "accept": [
+      "arrive"
+    ]
+  },
+  {
+    "from": "G-B1-109",
+    "wrong": 2,
+    "accept": [
+      "probably call"
+    ]
+  },
+  {
+    "from": "G-B1-110",
+    "wrong": 3,
+    "accept": [
+      "sent"
+    ]
+  },
+  {
+    "from": "G-B1-113",
+    "wrong": 0,
+    "accept": [
+      "have to"
+    ]
+  },
+  {
+    "from": "G-B1-114",
+    "wrong": 1,
+    "accept": [
+      "to book"
+    ]
+  },
+  {
+    "from": "G-B1-117",
+    "wrong": 1,
+    "accept": [
+      "is",
+      "becomes"
+    ]
+  },
+  {
+    "from": "G-B1-118",
+    "wrong": 1,
+    "accept": [
+      "approves",
+      "has approved"
+    ]
+  },
+  {
+    "from": "G-B1-121",
+    "wrong": 1,
+    "accept": [
+      "myself"
+    ]
+  },
+  {
+    "from": "G-B1-122",
+    "wrong": 2,
+    "accept": [
+      "themselves"
+    ]
+  },
+  {
+    "from": "G-B1-125",
+    "wrong": 0,
+    "accept": [
+      "have"
+    ]
+  },
+  {
+    "from": "G-B1-126",
+    "wrong": 1,
+    "accept": [
+      "can"
+    ]
+  },
+  {
+    "from": "G-B1-129",
+    "wrong": 2,
+    "accept": [
+      "did"
+    ]
+  },
+  {
+    "from": "G-B1-130",
+    "wrong": 3,
+    "accept": [
+      "wasn't"
+    ]
+  },
+  {
+    "from": "G-B2-101",
+    "wrong": 1,
+    "accept": [
+      "sum"
+    ]
+  },
+  {
+    "from": "G-B2-102",
+    "wrong": 2,
+    "accept": [
+      "to"
+    ]
+  },
+  {
+    "from": "G-B2-105",
+    "wrong": 3,
+    "accept": [
+      "empty"
+    ]
+  },
+  {
+    "from": "G-B2-106",
+    "wrong": 0,
+    "accept": [
+      "clearly"
+    ]
+  },
+  {
+    "from": "G-C1-101",
+    "wrong": 1,
+    "accept": [
+      "be"
+    ]
+  },
+  {
+    "from": "G-C1-102",
+    "wrong": 2,
+    "accept": [
+      "made"
+    ]
+  },
+  {
+    "from": "G-C1-105",
+    "wrong": 3,
+    "accept": [
+      "have"
+    ]
+  },
+  {
+    "from": "G-C1-106",
+    "wrong": 0,
+    "accept": [
+      "been"
+    ]
+  },
+  {
+    "from": "G-C1-109",
+    "wrong": 2,
+    "accept": [
+      "kept"
+    ]
+  },
+  {
+    "from": "G-C1-110",
+    "wrong": 3,
+    "accept": [
+      "warn"
+    ]
+  },
+  {
+    "from": "G-C1-113",
+    "wrong": 0,
+    "accept": [
+      "being"
+    ]
+  },
+  {
+    "from": "G-C1-114",
+    "wrong": 1,
+    "accept": [
+      "been"
+    ]
+  },
+  {
+    "from": "G-C1-117",
+    "wrong": 3,
+    "accept": [
+      "being"
+    ]
+  },
+  {
+    "from": "G-C1-118",
+    "wrong": 0,
+    "accept": [
+      "booked"
+    ]
+  },
+  {
+    "from": "G-C1-121",
+    "wrong": 1,
+    "accept": [
+      "notwithstanding",
+      "despite",
+      "in spite of"
+    ],
+    "instruction_en": "Use a formal concessive linker."
+  },
+  {
+    "from": "G-C1-122",
+    "wrong": 2,
+    "accept": [
+      "of"
+    ]
+  },
+  {
+    "from": "G-C1-125",
+    "wrong": 0,
+    "accept": [
+      "so"
+    ]
+  },
+  {
+    "from": "G-C1-126",
+    "wrong": 1,
+    "accept": [
+      "appear"
+    ]
+  },
+  {
+    "from": "G-A2-113",
+    "wrong": 0,
+    "accept": [
+      "tell"
+    ]
+  },
+  {
+    "from": "G-A2-114",
+    "wrong": 1,
+    "accept": [
+      "hold"
+    ]
+  },
+  {
+    "from": "G-A2-117",
+    "wrong": 1,
+    "accept": [
+      "emptied"
+    ]
+  },
+  {
+    "from": "G-A2-118",
+    "wrong": 0,
+    "accept": [
+      "taken"
+    ]
+  },
+  {
+    "from": "G-A2-121",
+    "wrong": 1,
+    "accept": [
+      "for"
+    ]
+  },
+  {
+    "from": "G-A2-122",
+    "wrong": 2,
+    "accept": [
+      "since"
+    ]
+  },
+  {
+    "from": "G-A2-125",
+    "wrong": 0,
+    "accept": [
+      "to send"
+    ]
+  },
+  {
+    "from": "G-A2-126",
+    "wrong": 1,
+    "accept": [
+      "bring"
+    ]
+  },
+  {
+    "from": "G-A2-129",
+    "wrong": 0,
+    "accept": [
+      "small blue"
+    ],
+    "instruction_en": "Use the usual order of size and colour."
+  },
+  {
+    "from": "G-A2-130",
+    "wrong": 0,
+    "accept": [
+      "old red"
+    ],
+    "instruction_en": "Use the usual order of age and colour."
+  },
+  {
+    "from": "G-A2-133",
+    "wrong": 1,
+    "accept": [
+      "bored"
+    ]
+  },
+  {
+    "from": "G-A2-134",
+    "wrong": 2,
+    "accept": [
+      "worrying"
+    ]
+  },
+  {
+    "from": "G-A2-137",
+    "wrong": 3,
+    "accept": [
+      "so"
+    ]
+  },
+  {
+    "from": "G-A2-138",
+    "wrong": 0,
+    "accept": [
+      "that"
+    ]
+  },
+  {
+    "from": "G-A2-141",
+    "wrong": 2,
+    "accept": [
+      "mine"
+    ]
+  },
+  {
+    "from": "G-A2-142",
+    "wrong": 3,
+    "accept": [
+      "yours"
+    ]
+  },
+  {
+    "from": "G-B1-134",
+    "wrong": 0,
+    "accept": [
+      "would have booked",
+      "could have booked",
+      "might have booked",
+      "'d have booked"
+    ]
+  },
+  {
+    "from": "G-B1-135",
+    "wrong": 3,
+    "accept": [
+      "had checked",
+      "'d checked"
+    ]
+  },
+  {
+    "from": "G-B1-138",
+    "wrong": 3,
+    "accept": [
+      "should have checked",
+      "ought to have checked",
+      "could have checked"
+    ],
+    "instruction_en": "Use a modal perfect to express a past mistake or missed opportunity."
+  },
+  {
+    "from": "G-B1-139",
+    "wrong": 1,
+    "accept": [
+      "might have gone",
+      "may have gone",
+      "could have gone"
+    ],
+    "instruction_en": "Use a modal perfect to express a possibility in the past."
+  },
+  {
+    "from": "G-B1-142",
+    "wrong": 2,
+    "accept": [
+      "will be flying",
+      "will still be flying",
+      "will be still flying"
+    ],
+    "instruction_en": "Use the future continuous for the action in progress."
+  },
+  {
+    "from": "G-B1-143",
+    "wrong": 0,
+    "accept": [
+      "will be interviewing",
+      "will still be interviewing",
+      "will be still interviewing"
+    ],
+    "instruction_en": "Use the future continuous for the action in progress."
+  },
+  {
+    "from": "G-B1-146",
+    "wrong": 0,
+    "accept": [
+      "repaired"
+    ]
+  },
+  {
+    "from": "G-B1-147",
+    "wrong": 1,
+    "accept": [
+      "tested"
+    ]
+  },
+  {
+    "from": "G-B1-150",
+    "wrong": 0,
+    "accept": [
+      "were going to eat"
+    ],
+    "instruction_en": "Use the past form of be going to for the original plan."
+  },
+  {
+    "from": "G-B1-151",
+    "wrong": 1,
+    "accept": [
+      "was going to cycle"
+    ],
+    "instruction_en": "Use the past form of be going to for the original plan."
+  },
+  {
+    "from": "G-B1-154",
+    "wrong": 1,
+    "accept": [
+      "would bring",
+      "'d bring",
+      "was going to bring",
+      "would be bringing"
+    ]
+  },
+  {
+    "from": "G-B1-155",
+    "wrong": 3,
+    "accept": [
+      "had already paid",
+      "had paid",
+      "paid",
+      "already paid"
+    ]
+  },
+  {
+    "from": "G-B1-158",
+    "wrong": 0,
+    "accept": [
+      "advice"
+    ]
+  },
+  {
+    "from": "G-B1-159",
+    "wrong": 1,
+    "accept": [
+      "plants"
+    ]
+  },
+  {
+    "from": "G-B2-109",
+    "wrong": 2,
+    "accept": [
+      "is"
+    ]
+  },
+  {
+    "from": "G-B2-110",
+    "wrong": 3,
+    "accept": [
+      "that",
+      "which"
+    ]
+  },
+  {
+    "from": "G-B2-113",
+    "wrong": 0,
+    "accept": [
+      "lock"
+    ]
+  },
+  {
+    "from": "G-B2-114",
+    "wrong": 1,
+    "accept": [
+      "such"
+    ]
+  },
+  {
+    "from": "G-B2-117",
+    "wrong": 3,
+    "accept": [
+      "to"
+    ]
+  },
+  {
+    "from": "G-B2-118",
+    "wrong": 0,
+    "accept": [
+      "leaving"
+    ]
+  },
+  {
+    "from": "G-B2-121",
+    "wrong": 1,
+    "accept": [
+      "stolen"
+    ]
+  },
+  {
+    "from": "G-B2-122",
+    "wrong": 2,
+    "accept": [
+      "given"
+    ]
+  },
+  {
+    "from": "G-B2-125",
+    "wrong": 0,
+    "accept": [
+      "that"
+    ]
+  },
+  {
+    "from": "G-B2-126",
+    "wrong": 1,
+    "accept": [
+      "case"
+    ]
+  },
+  {
+    "from": "G-A2-145",
+    "wrong": 0,
+    "accept": [
+      "press"
+    ]
+  },
+  {
+    "from": "G-C1-129",
+    "wrong": 2,
+    "accept": [
+      "the"
+    ]
+  },
+  {
+    "from": "G-C1-130",
+    "wrong": 3,
+    "accept": [
+      "the"
+    ]
+  },
+  {
+    "from": "G-B1-162",
+    "wrong": 1,
+    "accept": [
+      "would cook",
+      "could cook",
+      "might cook",
+      "'d cook"
+    ]
+  },
+  {
+    "from": "G-B1-163",
+    "wrong": 3,
+    "accept": [
+      "knew"
+    ]
+  },
+  {
+    "from": "G-B1-164",
+    "wrong": 1,
+    "accept": [
+      "sent"
+    ]
+  },
+  {
+    "from": "G-B1-165",
+    "wrong": 2,
+    "accept": [
+      "reserved"
+    ]
+  }
+]

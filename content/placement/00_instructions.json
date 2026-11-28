@@ -1,0 +1,42 @@
+{
+  "mcq": {
+    "easy": "Choose the right answer.",
+    "std": "Choose the option that best completes the sentence."
+  },
+  "gap": {
+    "easy": "Write one word in the gap.",
+    "std": "Write one word in the gap."
+  },
+  "wordform": {
+    "easy": "Make a new word from the word in capitals.",
+    "std": "Use the word in capitals to form a word that fits the gap."
+  },
+  "brackets": {
+    "easy": "Put the word in brackets in the right form.",
+    "std": "Put the word in brackets in the correct form."
+  },
+  "transform": {
+    "easy": "Complete the second sentence. Use the word given.",
+    "std": "Complete the second sentence so that it means the same as the first. Use the word given."
+  },
+  "reading": {
+    "easy": "Read the text and answer the questions.",
+    "std": "Read the text and answer the questions."
+  },
+  "listening": {
+    "easy": "Read the questions. Then listen. You can listen two times.",
+    "std": "Read the questions, then play the recording. You can listen twice."
+  },
+  "writing": {
+    "easy": "Do the task below. Write your answer in the box.",
+    "std": "Read the task below and write your answer in the box."
+  },
+  "speaking": {
+    "easy": "Listen to the question. Think, then answer. You can listen to your answer and record it again.",
+    "std": "Listen to the question, prepare, then answer. You can play back your answer and record it again."
+  },
+  "fix": {
+    "easy": "Find the mistake. Select one word, or select the two ends of a phrase. Then write the correction.",
+    "std": "Find the mistake. Select one word or the first and last words of a phrase, then write the correction."
+  }
+}

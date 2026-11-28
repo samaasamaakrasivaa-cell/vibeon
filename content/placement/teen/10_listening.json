@@ -1,0 +1,1567 @@
+[
+  {
+    "id": "TL-A1-01",
+    "skill": "listening",
+    "level": "A1",
+    "band": 1,
+    "topic_en": "Voice message: a birthday party",
+    "topic_ru": "Голосовое: день рождения",
+    "type": "listening",
+    "title": "Mia's party",
+    "situation_ru": "Мия оставляет голосовое сообщение и зовёт на день рождения.",
+    "situation_en": "Your friend Mia leaves you a voice message about her birthday party.",
+    "speakers": [
+      {
+        "name": "Mia",
+        "gender": "female",
+        "accent": "British"
+      }
+    ],
+    "script": "Mia: Hi, it's Mia! [pause 1s] It's my birthday on Saturday, and I'm having a party at my house. It starts at three o'clock. [pause 1s] We're going to play games in the garden, and my mum is making pizza for everyone. [pause 1s] Please bring your swimming things, because we've got a small pool. Oh, and don't bring a present. Just come! Bye!",
+    "plays": 2,
+    "words": 60,
+    "duration_sec": 31,
+    "questions": [
+      {
+        "id": "TL-A1-01-q1",
+        "q": "When is the party?",
+        "options": [
+          "On Saturday",
+          "On Wednesday",
+          "On Thursday",
+          "On Monday"
+        ],
+        "answer": 0,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«It's my birthday on Saturday»."
+      },
+      {
+        "id": "TL-A1-01-q2",
+        "q": "What time does the party start?",
+        "options": [
+          "2:00",
+          "3:00",
+          "4:00",
+          "1:00"
+        ],
+        "answer": 1,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«It starts at three o'clock»."
+      },
+      {
+        "id": "TL-A1-01-q3",
+        "q": "What is Mia's mum making?",
+        "options": [
+          "A cake",
+          "Burgers",
+          "Pizza",
+          "Pancakes"
+        ],
+        "answer": 2,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«my mum is making pizza for everyone»."
+      },
+      {
+        "id": "TL-A1-01-q4",
+        "q": "What should you bring?",
+        "options": [
+          "A birthday present",
+          "A board game",
+          "Her favourite snacks",
+          "Swimming things"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«Please bring your swimming things»."
+      },
+      {
+        "id": "TL-A1-01-q5",
+        "q": "Where are they going to play games?",
+        "options": [
+          "In the garden",
+          "In the small pool",
+          "In the big park",
+          "At the robot club"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«play games in the garden»."
+      }
+    ]
+  },
+  {
+    "id": "TL-A2-01",
+    "skill": "listening",
+    "level": "A2",
+    "band": 1,
+    "topic_en": "Dialogue: going to the cinema",
+    "topic_ru": "Диалог: идём в кино",
+    "type": "listening",
+    "title": "Saturday at the cinema",
+    "situation_ru": "Бен и Хлоя договариваются сходить в кино.",
+    "situation_en": "Two friends, Ben and Chloe, are making plans to go to the cinema.",
+    "speakers": [
+      {
+        "name": "Ben",
+        "gender": "male",
+        "accent": "British"
+      },
+      {
+        "name": "Chloe",
+        "gender": "female",
+        "accent": "British"
+      }
+    ],
+    "script": "Ben: Hi Chloe! Do you want to see the new Space Cats film on Saturday?\nChloe: Yes! But not in the morning. I've got a swimming lesson until twelve.\nBen: OK. There's a show at two fifteen and one at five thirty.\nChloe: Let's go to the earlier one. My mum wants me home for dinner.\nBen: Cool. Tickets are eight pounds, but with a student card they're six.\nChloe: Great, I've got my card. Shall we get popcorn?\nBen: It's really expensive there. I'll bring some snacks from home.\nChloe: Good idea. Where shall we meet?\nBen: In front of the cinema, ten minutes before the start.\nChloe: Perfect. See you on Saturday!",
+    "plays": 2,
+    "words": 104,
+    "duration_sec": 54,
+    "questions": [
+      {
+        "id": "TL-A2-01-q1",
+        "q": "What does Chloe do on Saturday morning?",
+        "options": [
+          "She has a swimming lesson",
+          "She goes to the cinema",
+          "She has lunch with her mum",
+          "She buys tickets"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«I've got a swimming lesson until twelve»."
+      },
+      {
+        "id": "TL-A2-01-q2",
+        "q": "What time will they see the film?",
+        "options": [
+          "At 12:00",
+          "At 2:15",
+          "At 5:30",
+          "At 2:50"
+        ],
+        "answer": 1,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«Let's go to the earlier one» — это 2:15."
+      },
+      {
+        "id": "TL-A2-01-q3",
+        "q": "How much will Chloe pay for her ticket?",
+        "options": [
+          "£8",
+          "£5",
+          "£6",
+          "£16"
+        ],
+        "answer": 2,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "Со студенческой картой — six pounds; карта у Хлои есть."
+      },
+      {
+        "id": "TL-A2-01-q4",
+        "q": "What will Ben bring?",
+        "options": [
+          "Popcorn from the cinema",
+          "Chloe's student card",
+          "Drinks for everyone",
+          "Snacks from home"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«I'll bring some snacks from home»."
+      },
+      {
+        "id": "TL-A2-01-q5",
+        "q": "Where will they meet?",
+        "options": [
+          "Outside the cinema",
+          "At the swimming pool",
+          "At Chloe's house",
+          "At the bus stop"
+        ],
+        "answer": 0,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«In front of the cinema»."
+      }
+    ]
+  },
+  {
+    "id": "TL-A2-02",
+    "skill": "listening",
+    "level": "A2",
+    "band": 1,
+    "topic_en": "School radio: news",
+    "topic_ru": "Школьное радио: новости",
+    "type": "listening",
+    "title": "School Radio",
+    "situation_ru": "Эми из 8C рассказывает школьные новости недели по школьному радио.",
+    "situation_en": "Amy from class 8C reads the weekly news on the school radio.",
+    "speakers": [
+      {
+        "name": "Amy",
+        "gender": "female",
+        "accent": "American"
+      }
+    ],
+    "script": "Amy: Good morning, everyone, and welcome to School Radio! I'm Amy from class 8C. Here's the news for this week. [pause 1s] First, the school talent show is on Thursday at four o'clock in the main hall. If you want to sing, dance or do magic tricks, write your name on the list outside room twelve before Wednesday. [pause 1s] Second, the library has twenty new books, and most of them are comics — so no excuses! [pause 1s] And finally, some bad news: the basketball court is closed this week because they're painting it. PE lessons will be in the gym. That's all from me. Have a great week!",
+    "plays": 2,
+    "words": 103,
+    "duration_sec": 42,
+    "questions": [
+      {
+        "id": "TL-A2-02-q1",
+        "q": "When is the talent show?",
+        "options": [
+          "On Wednesday at 4",
+          "On Thursday at 4",
+          "On Thursday at 12",
+          "On Friday at 4"
+        ],
+        "answer": 1,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«on Thursday at four o'clock»."
+      },
+      {
+        "id": "TL-A2-02-q2",
+        "q": "Where should you write your name for the show?",
+        "options": [
+          "In the library",
+          "In the main hall",
+          "On a list outside room 12",
+          "On the school website"
+        ],
+        "answer": 2,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«on the list outside room twelve»."
+      },
+      {
+        "id": "TL-A2-02-q3",
+        "q": "What is special about the new library books?",
+        "options": [
+          "They are about magic",
+          "There are more than 200 of them",
+          "They are for teachers",
+          "Most of them are comics"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«most of them are comics»."
+      },
+      {
+        "id": "TL-A2-02-q4",
+        "q": "Why is the basketball court closed?",
+        "options": [
+          "It's being painted",
+          "It's raining",
+          "It's broken",
+          "There's a show there"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«because they're painting it»."
+      },
+      {
+        "id": "TL-A2-02-q5",
+        "q": "Where will PE lessons be this week?",
+        "options": [
+          "On the basketball court",
+          "In the gym",
+          "In the main hall",
+          "In the park"
+        ],
+        "answer": 1,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«PE lessons will be in the gym»."
+      }
+    ]
+  },
+  {
+    "id": "TL-A2-03",
+    "skill": "listening",
+    "level": "A2",
+    "band": 2,
+    "topic_en": "Dialogue: buying headphones",
+    "topic_ru": "Диалог: покупаем наушники",
+    "type": "listening",
+    "title": "New headphones",
+    "situation_ru": "Лили выбирает беспроводные наушники в магазине.",
+    "situation_en": "Lily is buying wireless headphones in a shop.",
+    "speakers": [
+      {
+        "name": "Assistant",
+        "gender": "male",
+        "accent": "American"
+      },
+      {
+        "name": "Lily",
+        "gender": "female",
+        "accent": "American"
+      }
+    ],
+    "script": "Assistant: Hi there, can I help you?\nLily: Yes, I'm looking for some wireless headphones. Something not too expensive.\nAssistant: OK. These black ones are really popular. They're forty-five dollars.\nLily: Hmm, that's a bit too much. I've only got thirty-five.\nAssistant: Then try these. They're thirty dollars, and the battery lasts twenty hours.\nLily: Twenty hours? That's longer than my old ones. What colours have you got?\nAssistant: White, pink and green.\nLily: Green, please! All my friends have got white ones, and I want to be different.\nAssistant: Good choice. Do you need a bag?\nLily: No, thanks. I'll put them in my backpack.",
+    "plays": 2,
+    "words": 96,
+    "duration_sec": 50,
+    "questions": [
+      {
+        "id": "TL-A2-03-q1",
+        "q": "How much money has Lily got?",
+        "options": [
+          "$45",
+          "$30",
+          "$35",
+          "$25"
+        ],
+        "answer": 2,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«I've only got thirty-five»."
+      },
+      {
+        "id": "TL-A2-03-q2",
+        "q": "Why doesn't Lily buy the black headphones?",
+        "options": [
+          "She doesn't like the colour",
+          "The battery is bad",
+          "They aren't wireless",
+          "They cost too much"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«that's a bit too much»."
+      },
+      {
+        "id": "TL-A2-03-q3",
+        "q": "How long does the battery of the cheaper headphones last?",
+        "options": [
+          "20 hours",
+          "30 hours",
+          "45 hours",
+          "12 hours"
+        ],
+        "answer": 0,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«the battery lasts twenty hours»."
+      },
+      {
+        "id": "TL-A2-03-q4",
+        "q": "Which colour does Lily choose?",
+        "options": [
+          "White",
+          "Green",
+          "Pink",
+          "Black"
+        ],
+        "answer": 1,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«Green, please!»"
+      },
+      {
+        "id": "TL-A2-03-q5",
+        "q": "Why does Lily choose that colour?",
+        "options": [
+          "It's the cheapest",
+          "It's her school's colour",
+          "She wants to look different from her friends",
+          "Her best friend has got the same ones"
+        ],
+        "answer": 2,
+        "checks": "speaker's attitude",
+        "topic_id": "l-speakers-attitude",
+        "explain_ru": "«All my friends have got white ones, and I want to be different»."
+      }
+    ]
+  },
+  {
+    "id": "TL-A2-04",
+    "skill": "listening",
+    "level": "A2",
+    "band": 2,
+    "topic_en": "Voice message: a camping trip",
+    "topic_ru": "Голосовое: поход с палатками",
+    "type": "listening",
+    "title": "The camping trip",
+    "situation_ru": "Джек рассказывает другу в голосовом сообщении, как его семья ездила в кемпинг.",
+    "situation_en": "Jack leaves his friend a voice message about his family's camping trip.",
+    "speakers": [
+      {
+        "name": "Jack",
+        "gender": "male",
+        "accent": "British"
+      }
+    ],
+    "script": "Jack: Hey, it's Jack. You asked about our camping trip, so here's the story. [pause 1s] We arrived at the campsite on Friday evening, and it was raining. Dad couldn't put up the tent, so we slept in the car! [pause 1s] On Saturday the sun came out, and we went kayaking on the lake. My sister fell in the water, but she was OK — she was wearing a life jacket. [pause 1s] In the evening we cooked sausages on a fire. They were black on the outside, but they tasted amazing. We're going again in August. You should come with us!",
+    "plays": 2,
+    "words": 96,
+    "duration_sec": 44,
+    "questions": [
+      {
+        "id": "TL-A2-04-q1",
+        "q": "Where did Jack's family sleep on Friday?",
+        "options": [
+          "In a tent",
+          "In a hotel",
+          "At home",
+          "In the car"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«we slept in the car»."
+      },
+      {
+        "id": "TL-A2-04-q2",
+        "q": "What was the weather like on Saturday?",
+        "options": [
+          "Sunny",
+          "Rainy",
+          "Windy",
+          "Snowy"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«On Saturday the sun came out»."
+      },
+      {
+        "id": "TL-A2-04-q3",
+        "q": "What happened to Jack's sister?",
+        "options": [
+          "She got lost",
+          "She fell into the lake",
+          "She hurt her leg",
+          "She lost her life jacket"
+        ],
+        "answer": 1,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«My sister fell in the water»."
+      },
+      {
+        "id": "TL-A2-04-q4",
+        "q": "What does Jack say about the sausages?",
+        "options": [
+          "They were too small",
+          "They weren't cooked",
+          "They tasted great",
+          "Nobody ate them"
+        ],
+        "answer": 2,
+        "checks": "speaker's attitude",
+        "topic_id": "l-speakers-attitude",
+        "explain_ru": "«they tasted amazing»."
+      },
+      {
+        "id": "TL-A2-04-q5",
+        "q": "What does Jack want his friend to do?",
+        "options": [
+          "Call him back",
+          "Buy a tent",
+          "Send him photos of a summer holiday",
+          "Come camping in August"
+        ],
+        "answer": 3,
+        "checks": "inference",
+        "topic_id": "l-inference",
+        "explain_ru": "«We're going again in August. You should come with us!»"
+      }
+    ]
+  },
+  {
+    "id": "TL-A1-02",
+    "skill": "listening",
+    "level": "A1",
+    "band": 2,
+    "topic_en": "Dialogue: buying a present",
+    "topic_ru": "Диалог: покупаем подарок",
+    "type": "listening",
+    "title": "A present for a friend",
+    "situation_ru": "Эмма выбирает подарок подруге в магазине.",
+    "situation_en": "Emma is buying a birthday present for her friend in a shop.",
+    "speakers": [
+      {
+        "name": "Emma",
+        "gender": "female",
+        "accent": "British"
+      },
+      {
+        "name": "Assistant",
+        "gender": "male",
+        "accent": "British"
+      }
+    ],
+    "script": "Emma: Hi! I want a present for my friend. She's twelve.\nAssistant: OK. What does she like?\nEmma: She loves music, and she's got a cat.\nAssistant: What about this T-shirt? It's got a cat in headphones on it.\nEmma: Ha-ha, that's funny! How much is it?\nAssistant: It's fifteen pounds.\nEmma: Hmm. I've only got ten pounds.\nAssistant: Then what about these cat socks? They're seven pounds.\nEmma: Perfect! And can I have a birthday card too?\nAssistant: Sure. The cards are two pounds. So that's nine pounds, please.",
+    "plays": 2,
+    "words": 80,
+    "duration_sec": 56,
+    "questions": [
+      {
+        "id": "TL-A1-02-q1",
+        "q": "How old is Emma's friend?",
+        "options": [
+          "12",
+          "10",
+          "11",
+          "15"
+        ],
+        "answer": 0,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«She's twelve» (15 — цена футболки)."
+      },
+      {
+        "id": "TL-A1-02-q2",
+        "q": "What does Emma's friend love?",
+        "options": [
+          "Football",
+          "Music",
+          "Dogs",
+          "Films"
+        ],
+        "answer": 1,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«She loves music»."
+      },
+      {
+        "id": "TL-A1-02-q3",
+        "q": "Why doesn't Emma buy the T-shirt?",
+        "options": [
+          "She doesn't like it",
+          "It's too big",
+          "It's too expensive",
+          "Her friend has got one"
+        ],
+        "answer": 2,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "Футболка стоит 15, а у Эммы только 10."
+      },
+      {
+        "id": "TL-A1-02-q4",
+        "q": "What does Emma buy?",
+        "options": [
+          "A T-shirt and a card",
+          "Only socks",
+          "Headphones for her friend",
+          "Socks and a card"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "Носки с котами и открытка."
+      },
+      {
+        "id": "TL-A1-02-q5",
+        "q": "How much does Emma pay?",
+        "options": [
+          "£9",
+          "£7",
+          "£10",
+          "£15"
+        ],
+        "answer": 0,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«So that's nine pounds»."
+      }
+    ]
+  },
+  {
+    "id": "TL-A1-03",
+    "skill": "listening",
+    "level": "A1",
+    "band": 2,
+    "topic_en": "Announcement: a day at summer camp",
+    "topic_ru": "Объявление: день в летнем лагере",
+    "type": "listening",
+    "title": "Sunny Lake Camp",
+    "situation_ru": "Вожатый Сэм рассказывает, какой план на день в лагере.",
+    "situation_en": "Sam, a group leader, tells the group the plan for the day at summer camp.",
+    "speakers": [
+      {
+        "name": "Sam",
+        "gender": "male",
+        "accent": "American"
+      }
+    ],
+    "script": "Sam: Hi everyone, and welcome to Sunny Lake Camp! I'm Sam, your group leader. Here's the plan for today. [pause 1s] Breakfast is at eight o'clock in the big tent. After breakfast, at nine, we've got swimming in the lake. Please don't forget your towels! [pause 1s] Lunch is at one. In the afternoon, you can choose: football or art. And in the evening, there's a disco! [pause 1s] Oh, and one more thing: no phones at dinner. OK? Let's have a great day!",
+    "plays": 2,
+    "words": 77,
+    "duration_sec": 44,
+    "questions": [
+      {
+        "id": "TL-A1-03-q1",
+        "q": "Where is breakfast?",
+        "options": [
+          "By the lake",
+          "In the big tent",
+          "In the dining room",
+          "Outside, next to the football field"
+        ],
+        "answer": 1,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«in the big tent»."
+      },
+      {
+        "id": "TL-A1-03-q2",
+        "q": "What time is swimming?",
+        "options": [
+          "8:00",
+          "1:00",
+          "9:00",
+          "10:00"
+        ],
+        "answer": 2,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«at nine, we've got swimming» (8:00 — завтрак)."
+      },
+      {
+        "id": "TL-A1-03-q3",
+        "q": "What must you bring for swimming?",
+        "options": [
+          "A phone",
+          "A ball",
+          "A bottle of water",
+          "A towel"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«don't forget your towels»."
+      },
+      {
+        "id": "TL-A1-03-q4",
+        "q": "What can you do in the afternoon?",
+        "options": [
+          "Football or art",
+          "Swimming or football",
+          "Art or music",
+          "A disco"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«you can choose: football or art»."
+      },
+      {
+        "id": "TL-A1-03-q5",
+        "q": "What is the rule at dinner?",
+        "options": [
+          "No music",
+          "No phones",
+          "No talking",
+          "No football shirts"
+        ],
+        "answer": 1,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«no phones at dinner»."
+      }
+    ]
+  },
+  {
+    "id": "TL-A1-04",
+    "skill": "listening",
+    "level": "A1",
+    "band": 3,
+    "topic_en": "Phone call: where are you?",
+    "topic_ru": "Звонок: ты где?",
+    "type": "listening",
+    "title": "Where are you, Lucy?",
+    "situation_ru": "Макс звонит Люси: они договорились встретиться в торговом центре.",
+    "situation_en": "Max calls Lucy. They want to meet at the shopping centre.",
+    "speakers": [
+      {
+        "name": "Max",
+        "gender": "male",
+        "accent": "British"
+      },
+      {
+        "name": "Lucy",
+        "gender": "female",
+        "accent": "British"
+      }
+    ],
+    "script": "Max: Hi Lucy, I'm at the shopping centre. Where are you?\nLucy: I'm in the café on the second floor, next to the bookshop.\nMax: Which café? There are two cafés here!\nLucy: The small one with green chairs. I'm sitting by the window.\nMax: OK. What are you wearing?\nLucy: A yellow jacket and a black hat. And I'm eating a big ice cream!\nMax: Ha! I can see you now. Wait. Is that my ice cream?\nLucy: Sorry! You're late. Come on, I can buy you a new one.",
+    "plays": 2,
+    "words": 83,
+    "duration_sec": 51,
+    "questions": [
+      {
+        "id": "TL-A1-04-q1",
+        "q": "Where is Lucy?",
+        "options": [
+          "In the bookshop",
+          "At the cinema",
+          "In a café",
+          "Outside the shopping centre"
+        ],
+        "answer": 2,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«I'm in the café»."
+      },
+      {
+        "id": "TL-A1-04-q2",
+        "q": "Which floor is the café on?",
+        "options": [
+          "The first",
+          "The third",
+          "The ground floor",
+          "The second"
+        ],
+        "answer": 3,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«on the second floor»."
+      },
+      {
+        "id": "TL-A1-04-q3",
+        "q": "What colour are the chairs in the café?",
+        "options": [
+          "Green",
+          "Yellow",
+          "Black",
+          "Blue"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«The small one with green chairs»."
+      },
+      {
+        "id": "TL-A1-04-q4",
+        "q": "What is Lucy wearing?",
+        "options": [
+          "A black jacket and a yellow hat",
+          "A yellow jacket and a black hat",
+          "A green jacket and a black hat",
+          "A yellow hat and a green jacket"
+        ],
+        "answer": 1,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«A yellow jacket and a black hat»."
+      },
+      {
+        "id": "TL-A1-04-q5",
+        "q": "Why is Lucy eating Max's ice cream?",
+        "options": [
+          "She is very hungry today",
+          "Max doesn't like ice cream",
+          "Max is late",
+          "It's her birthday"
+        ],
+        "answer": 2,
+        "checks": "inference",
+        "topic_id": "l-inference",
+        "explain_ru": "«Sorry! You're late» — Макс опоздал, и мороженое досталось Люси."
+      }
+    ]
+  },
+  {
+    "id": "TL-B1-01",
+    "skill": "listening",
+    "level": "B1",
+    "band": 1,
+    "topic_en": "Voice message: tournament changes",
+    "topic_ru": "Голосовое тренера: изменения перед турниром",
+    "type": "listening",
+    "title": "Changes to Saturday's tournament",
+    "situation_ru": "Тренер команды рассказывает об изменениях перед субботним турниром.",
+    "situation_en": "Coach Harris leaves a message for the team about changes to Saturday's tournament.",
+    "speakers": [
+      {
+        "name": "Coach",
+        "gender": "female",
+        "accent": "British"
+      }
+    ],
+    "script": "Coach: Hi everyone, it's Coach Harris. I've got some changes about Saturday's tournament, so please listen carefully. [pause 1s] First of all, the tournament isn't at our school any more. It's been moved to the Riverside Sports Centre, because our gym is being repaired. The bus will leave from the school car park at eight fifteen, not eight thirty, so please don't be late. [pause 1s] Our first match starts at ten, and if we win, we'll play again at around one. Bring your blue kit, not the white one, because the other team is wearing white. You'll also need a packed lunch, because the café at the sports centre is closed this weekend. [pause 1s] Parents are very welcome to come and watch, but they'll have to get there by themselves. There's no room on the bus. Oh, and one last thing: whatever happens, I'm proud of you. See you on Saturday!",
+    "plays": 2,
+    "words": 146,
+    "duration_sec": 51,
+    "questions": [
+      {
+        "id": "TL-B1-01-q1",
+        "q": "Why has the tournament been moved?",
+        "options": [
+          "The school gym is being repaired",
+          "The other team asked for it",
+          "The sports centre has more seats",
+          "There's a problem with the school bus"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«because our gym is being repaired»."
+      },
+      {
+        "id": "TL-B1-01-q2",
+        "q": "What time does the bus leave?",
+        "options": [
+          "8:30",
+          "8:15",
+          "10:00",
+          "8:50"
+        ],
+        "answer": 1,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«at eight fifteen, not eight thirty»."
+      },
+      {
+        "id": "TL-B1-01-q3",
+        "q": "Which kit should the players bring?",
+        "options": [
+          "The white one",
+          "Both kits",
+          "The blue one",
+          "Their training kit"
+        ],
+        "answer": 2,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«Bring your blue kit, not the white one»."
+      },
+      {
+        "id": "TL-B1-01-q4",
+        "q": "Why do players need a packed lunch?",
+        "options": [
+          "Lunch there is very expensive",
+          "There won't be time for lunch",
+          "The coach wants to save money",
+          "The café will be closed"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«the café at the sports centre is closed this weekend»."
+      },
+      {
+        "id": "TL-B1-01-q5",
+        "q": "What does the coach say about parents?",
+        "options": [
+          "They need to travel there separately",
+          "They aren't allowed to watch",
+          "They should bring extra food",
+          "They can come on the team bus"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«they'll have to get there by themselves. There's no room on the bus»."
+      }
+    ]
+  },
+  {
+    "id": "TL-B1-02",
+    "skill": "listening",
+    "level": "B1",
+    "band": 2,
+    "topic_en": "Dialogue: planning an eco project",
+    "topic_ru": "Диалог: придумываем эко-проект",
+    "type": "listening",
+    "title": "The eco project",
+    "situation_ru": "Нина и Алекс выбирают идею для школьного эко-проекта.",
+    "situation_en": "Nina and Alex are choosing an idea for their school eco project.",
+    "speakers": [
+      {
+        "name": "Nina",
+        "gender": "female",
+        "accent": "American"
+      },
+      {
+        "name": "Alex",
+        "gender": "male",
+        "accent": "American"
+      }
+    ],
+    "script": "Nina: So, we need an idea for the eco project by Friday. Any thoughts?\nAlex: What about a poster about recycling?\nNina: Hmm, everyone does posters. Mr Brown said he wants something original.\nAlex: OK, how about a clothes swap? People bring clothes they don't wear any more and swap them with other people.\nNina: Oh, I like that! My sister has a whole wardrobe of stuff she never wears.\nAlex: We could do it in the school hall on a Saturday.\nNina: The hall's being used for the dance competition next month, though. What about the library?\nAlex: Too small. Maybe the gym, after classes on a Wednesday?\nNina: Perfect. And we could charge fifty cents to come in and give the money to the animal shelter.\nAlex: Great. I'll talk to Mr Brown tomorrow, and you can make the posters.\nNina: So we're doing posters after all!\nAlex: Ha! Only to advertise it.",
+    "plays": 2,
+    "words": 143,
+    "duration_sec": 60,
+    "questions": [
+      {
+        "id": "TL-B1-02-q1",
+        "q": "Why doesn't Nina like Alex's first idea?",
+        "options": [
+          "It would cost too much",
+          "It isn't original enough",
+          "It would be too difficult",
+          "Mr Brown doesn't like posters about recycling"
+        ],
+        "answer": 1,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«everyone does posters… he wants something original»."
+      },
+      {
+        "id": "TL-B1-02-q2",
+        "q": "What is a clothes swap?",
+        "options": [
+          "People buy cheap second-hand clothes",
+          "People give clothes to an animal shelter",
+          "People exchange clothes they don't wear",
+          "People make new clothes from old ones"
+        ],
+        "answer": 2,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«People bring clothes they don't wear any more and swap them»."
+      },
+      {
+        "id": "TL-B1-02-q3",
+        "q": "Where will the clothes swap take place?",
+        "options": [
+          "In the school hall",
+          "In the library",
+          "In Mr Brown's classroom",
+          "In the gym"
+        ],
+        "answer": 3,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "Зал занят, библиотека мала — выбрали gym."
+      },
+      {
+        "id": "TL-B1-02-q4",
+        "q": "What will they do with the money?",
+        "options": [
+          "Give it to an animal shelter",
+          "Spend it on posters",
+          "Buy new clothes for the school",
+          "Give it to Mr Brown"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«give the money to the animal shelter»."
+      },
+      {
+        "id": "TL-B1-02-q5",
+        "q": "Why does Nina say 'So we're doing posters after all!'?",
+        "options": [
+          "She's annoyed that Alex changed his mind",
+          "She's joking, because they didn't want posters at first",
+          "She prefers posters to the clothes swap",
+          "She doesn't want to talk to Mr Brown"
+        ],
+        "answer": 1,
+        "checks": "speaker's attitude",
+        "topic_id": "l-speakers-attitude",
+        "explain_ru": "Это шутка: от плакатов отказались, а в итоге всё равно их делают — для рекламы."
+      }
+    ]
+  },
+  {
+    "id": "TL-B1-03",
+    "skill": "listening",
+    "level": "B1",
+    "band": 2,
+    "topic_en": "Podcast: study tips",
+    "topic_ru": "Подкаст: как перестать откладывать",
+    "type": "listening",
+    "title": "Study Hacks",
+    "situation_ru": "Лео ведёт подкаст для школьников и рассказывает, как перестал откладывать уроки.",
+    "situation_en": "Leo hosts a podcast for students. Today he talks about how he stopped putting things off.",
+    "speakers": [
+      {
+        "name": "Leo",
+        "gender": "male",
+        "accent": "British"
+      }
+    ],
+    "script": "Leo: Hi, and welcome back to Study Hacks, the podcast for students who'd rather be doing anything except studying. I'm Leo. [pause 1s] Today's topic is procrastination, or, in simple words, putting things off. I used to be the king of it. I'd sit down to do my homework, then check my phone just for a second, and suddenly it was midnight. [pause 1s] So what changed? Last year I tried something called the Pomodoro technique. You set a timer for twenty-five minutes and work without stopping. Then you take a five-minute break. After four of these, you have a longer break. It sounds too simple to work, but it really helped me. The secret is that twenty-five minutes doesn't feel scary. [pause 1s] My other tip: put your phone in another room. Not on your desk, not in your pocket. Another room. Next week I'll be talking about how to revise for exams without losing your mind. See you then!",
+    "plays": 2,
+    "words": 154,
+    "duration_sec": 67,
+    "questions": [
+      {
+        "id": "TL-B1-03-q1",
+        "q": "Who is the podcast for?",
+        "options": [
+          "Teachers who want new ideas",
+          "Parents of teenagers",
+          "Students who don't enjoy studying",
+          "Young people looking for a job"
+        ],
+        "answer": 2,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«for students who'd rather be doing anything except studying»."
+      },
+      {
+        "id": "TL-B1-03-q2",
+        "q": "What was Leo's problem in the past?",
+        "options": [
+          "He studied until midnight every day",
+          "He didn't have a phone",
+          "He didn't understand his homework",
+          "He kept delaying his homework"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "Он постоянно откладывал уроки: «I used to be the king of it»."
+      },
+      {
+        "id": "TL-B1-03-q3",
+        "q": "How long is a short break in the Pomodoro technique?",
+        "options": [
+          "Five minutes",
+          "Twenty-five minutes",
+          "Ten minutes",
+          "Fifteen minutes"
+        ],
+        "answer": 0,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«you take a five-minute break»."
+      },
+      {
+        "id": "TL-B1-03-q4",
+        "q": "Why does Leo think the technique works?",
+        "options": [
+          "It's quite complicated, so you have to concentrate hard",
+          "Twenty-five minutes doesn't feel frightening",
+          "His teacher made him use it",
+          "You can check your phone in the breaks"
+        ],
+        "answer": 1,
+        "checks": "speaker's attitude",
+        "topic_id": "l-speakers-attitude",
+        "explain_ru": "«The secret is that twenty-five minutes doesn't feel scary»."
+      },
+      {
+        "id": "TL-B1-03-q5",
+        "q": "What will next week's episode be about?",
+        "options": [
+          "Using your phone less",
+          "Sleeping better before exams",
+          "Revising for exams",
+          "Finding a part-time job"
+        ],
+        "answer": 2,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«how to revise for exams without losing your mind»."
+      }
+    ]
+  },
+  {
+    "id": "TL-B1-04",
+    "skill": "listening",
+    "level": "B1",
+    "band": 3,
+    "topic_en": "Interview: a teenage volunteer",
+    "topic_ru": "Интервью: подросток-волонтёр",
+    "type": "listening",
+    "title": "Weekends at the shelter",
+    "situation_ru": "Интервью на радио с Дэниелом, который по выходным помогает в приюте для животных.",
+    "situation_en": "A radio host interviews Daniel, who volunteers at an animal shelter at weekends.",
+    "speakers": [
+      {
+        "name": "Host",
+        "gender": "female",
+        "accent": "British"
+      },
+      {
+        "name": "Daniel",
+        "gender": "male",
+        "accent": "British"
+      }
+    ],
+    "script": "Host: Today I'm talking to Daniel, who's sixteen and spends his weekends at an animal shelter. Daniel, how did it all start?\nDaniel: Honestly, it was my mum's idea. She thought I was spending too much time on video games, so she signed me up without asking me. I was pretty annoyed at first.\nHost: And now?\nDaniel: Now I can't imagine my weekends without it. I've been going there for almost two years.\nHost: What do you actually do there?\nDaniel: Mostly I walk the dogs and clean the cages, which isn't very glamorous. But I also take photos of the animals for the shelter's website. Good photos really help animals find new homes faster.\nHost: What's the hardest part?\nDaniel: Saying goodbye, definitely. You get attached to them. But it's the best feeling when a dog you've looked after for months finally goes home with a family.\nHost: Would you recommend volunteering to other teenagers?\nDaniel: Absolutely. Just maybe ask them before you sign them up!",
+    "plays": 2,
+    "words": 158,
+    "duration_sec": 69,
+    "questions": [
+      {
+        "id": "TL-B1-04-q1",
+        "q": "How did Daniel start volunteering?",
+        "options": [
+          "A friend invited him",
+          "He saw an advert online",
+          "His school made him do it",
+          "His mother arranged it"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«it was my mum's idea… she signed me up»."
+      },
+      {
+        "id": "TL-B1-04-q2",
+        "q": "How did Daniel feel about it at first?",
+        "options": [
+          "Annoyed",
+          "Excited",
+          "Nervous",
+          "Proud"
+        ],
+        "answer": 0,
+        "checks": "speaker's attitude",
+        "topic_id": "l-speakers-attitude",
+        "explain_ru": "«I was pretty annoyed at first»."
+      },
+      {
+        "id": "TL-B1-04-q3",
+        "q": "How long has Daniel been volunteering?",
+        "options": [
+          "About two months",
+          "Almost two years",
+          "Six months",
+          "More than three years"
+        ],
+        "answer": 1,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«for almost two years»."
+      },
+      {
+        "id": "TL-B1-04-q4",
+        "q": "Why are Daniel's photos important?",
+        "options": [
+          "They raise money for the shelter",
+          "They appear in a local newspaper",
+          "They help the animals find homes faster",
+          "They help people find pets that have got lost"
+        ],
+        "answer": 2,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«Good photos really help animals find new homes faster»."
+      },
+      {
+        "id": "TL-B1-04-q5",
+        "q": "What does Daniel mean by his last comment?",
+        "options": [
+          "Teenagers shouldn't volunteer",
+          "Volunteering is better for adults",
+          "Parents should volunteer at the shelter with their children",
+          "Parents should ask teenagers before deciding for them"
+        ],
+        "answer": 3,
+        "checks": "inference",
+        "topic_id": "l-inference",
+        "explain_ru": "Шутка про маму: лучше спросить подростка, прежде чем записывать его."
+      }
+    ]
+  },
+  {
+    "id": "TL-B2-01",
+    "skill": "listening",
+    "level": "B2",
+    "band": 1,
+    "topic_en": "Conversation: a year abroad",
+    "topic_ru": "Разговор: год учёбы за границей",
+    "type": "listening",
+    "title": "A year abroad?",
+    "situation_ru": "Ученица Софи обсуждает со школьным консультантом, ехать ли ей учиться за границу на год.",
+    "situation_en": "Sophie talks to her school counsellor about spending a year studying abroad.",
+    "speakers": [
+      {
+        "name": "Counsellor",
+        "gender": "male",
+        "accent": "British"
+      },
+      {
+        "name": "Sophie",
+        "gender": "female",
+        "accent": "British"
+      }
+    ],
+    "script": "Counsellor: So, Sophie, you mentioned you're thinking about the exchange programme in Canada. What's attracting you to it?\nSophie: Mainly the language, I suppose. My French is OK, but I'd love to actually be fluent, and the school is in Quebec, so everyone speaks French. Plus, I've never lived away from home, and I think it'd be good for me.\nCounsellor: Those are great reasons. What's holding you back?\nSophie: Honestly, two things. First, I'm worried about falling behind here. If I'm away for a whole year, will I have to repeat it when I come back?\nCounsellor: That's a common worry, but you wouldn't. The programme is recognised by our school, so your grades from Canada would count. You'd just need to do a bit of extra reading over the summer for a couple of subjects.\nSophie: Oh, that's a relief. The other thing is money. My parents are supportive, but it's expensive.\nCounsellor: Have you looked at the scholarships? There's one that covers about half the cost for students with good grades. The deadline's the end of March, so you've got a few weeks.\nSophie: I had no idea! I'll definitely apply.\nCounsellor: Good. And talk to Max in Year 11 — he did the programme last year. He can tell you what it's really like.",
+    "plays": 2,
+    "words": 209,
+    "duration_sec": 104,
+    "questions": [
+      {
+        "id": "TL-B2-01-q1",
+        "q": "What is Sophie's main reason for wanting to go to Canada?",
+        "options": [
+          "To become fluent in French",
+          "To see a new country",
+          "To make new friends",
+          "To get away from her parents"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«Mainly the language… I'd love to actually be fluent»."
+      },
+      {
+        "id": "TL-B2-01-q2",
+        "q": "What is Sophie worried about?",
+        "options": [
+          "Not understanding French",
+          "Having to repeat the school year",
+          "Feeling lonely",
+          "Missing her family and friends at home"
+        ],
+        "answer": 1,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«will I have to repeat it when I come back?»"
+      },
+      {
+        "id": "TL-B2-01-q3",
+        "q": "What does the counsellor say about her grades?",
+        "options": [
+          "She would have to take extra exams",
+          "She would lose a year",
+          "Her Canadian grades would be accepted",
+          "She would need to change to another school"
+        ],
+        "answer": 2,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«your grades from Canada would count»."
+      },
+      {
+        "id": "TL-B2-01-q4",
+        "q": "What does the scholarship cover?",
+        "options": [
+          "The whole cost",
+          "Only the flights",
+          "Only the school fees",
+          "About half the cost"
+        ],
+        "answer": 3,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«covers about half the cost»."
+      },
+      {
+        "id": "TL-B2-01-q5",
+        "q": "Why does the counsellor mention Max?",
+        "options": [
+          "He can describe the experience from his own point of view",
+          "He is responsible for the scholarship",
+          "He is going to Canada too",
+          "He is in charge of the programme in Quebec"
+        ],
+        "answer": 0,
+        "checks": "inference",
+        "topic_id": "l-inference",
+        "explain_ru": "«He can tell you what it's really like»."
+      }
+    ]
+  },
+  {
+    "id": "TL-B2-02",
+    "skill": "listening",
+    "level": "B2",
+    "band": 2,
+    "topic_en": "Podcast: spotting fake news",
+    "topic_ru": "Подкаст: как распознать фейк",
+    "type": "listening",
+    "title": "Is it true?",
+    "situation_ru": "Ведущая подкаста для подростков объясняет, как проверять новости в интернете.",
+    "situation_en": "The host of a podcast for teenagers explains how to check if online news is true.",
+    "speakers": [
+      {
+        "name": "Host",
+        "gender": "female",
+        "accent": "American"
+      }
+    ],
+    "script": "Host: Welcome back to Smart Scroll, the show about life online. Today, we're talking about fake news, and I want to start with a confession. Last month I shared a video of a shark swimming down a flooded street. It had millions of views. It was also completely fake. [pause 1s] So how do you avoid making the same mistake? Here are my three rules. Rule number one: check your emotions. Fake stories are designed to make you feel something strongly, usually anger or surprise, because that's what makes people share without thinking. If a post makes you furious, that's exactly the moment to slow down. [pause 1s] Rule number two: look for the source. Who actually published this? Is it a real news organisation, or an account that was created last week? If you can't find the original source, be suspicious. [pause 1s] Rule number three: see if anyone else is reporting it. If something really huge has happened, several reliable news sites will be covering it. If only one random account is talking about it, there's probably a reason. [pause 1s] And by the way, if you do share something fake, don't just delete it quietly. Tell your followers it was wrong. It's a bit embarrassing, believe me, but it stops the story from spreading further.",
+    "plays": 2,
+    "words": 209,
+    "duration_sec": 104,
+    "questions": [
+      {
+        "id": "TL-B2-02-q1",
+        "q": "Why does the host mention the shark video?",
+        "options": [
+          "To show a funny example of a real flood",
+          "To show that she has also been fooled by fake news",
+          "To explain how videos go viral",
+          "To criticise the people who made it for spreading lies"
+        ],
+        "answer": 1,
+        "checks": "speaker's attitude",
+        "topic_id": "l-speakers-attitude",
+        "explain_ru": "Она признаётся, что сама поделилась фейком."
+      },
+      {
+        "id": "TL-B2-02-q2",
+        "q": "Why are fake stories often designed to make people angry?",
+        "options": [
+          "Angry people read more carefully",
+          "It makes the stories more realistic",
+          "Strong feelings make people share without thinking",
+          "Angry people trust news from big organisations more"
+        ],
+        "answer": 2,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«that's what makes people share without thinking»."
+      },
+      {
+        "id": "TL-B2-02-q3",
+        "q": "What should you do if you can't find where a story came from?",
+        "options": [
+          "Share it with a warning",
+          "Ask the person who posted it",
+          "Delete your account",
+          "Be suspicious of it"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«If you can't find the original source, be suspicious»."
+      },
+      {
+        "id": "TL-B2-02-q4",
+        "q": "According to the host, what suggests a story might be fake?",
+        "options": [
+          "Only one unknown account is reporting it",
+          "Lots of news sites are covering it",
+          "It is about a natural disaster",
+          "It has a video with millions of views"
+        ],
+        "answer": 0,
+        "checks": "inference",
+        "topic_id": "l-inference",
+        "explain_ru": "«If only one random account is talking about it, there's probably a reason»."
+      },
+      {
+        "id": "TL-B2-02-q5",
+        "q": "What does the host advise if you've shared something fake?",
+        "options": [
+          "Delete it as quickly as possible",
+          "Tell your followers it was false",
+          "Report the original account",
+          "Stop using social media for a while"
+        ],
+        "answer": 1,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«Tell your followers it was wrong»."
+      }
+    ]
+  },
+  {
+    "id": "TL-B2-03",
+    "skill": "listening",
+    "level": "B2",
+    "band": 2,
+    "topic_en": "Interview: a teenage river clean-up",
+    "topic_ru": "Интервью: подростки чистят реку",
+    "type": "listening",
+    "title": "The river project",
+    "situation_ru": "Интервью с Ником, который организовал уборку реки в своём городе.",
+    "situation_en": "A local radio presenter interviews Nick, who organised a river clean-up in his town.",
+    "speakers": [
+      {
+        "name": "Presenter",
+        "gender": "female",
+        "accent": "British"
+      },
+      {
+        "name": "Nick",
+        "gender": "male",
+        "accent": "British"
+      }
+    ],
+    "script": "Presenter: Nick, you're fifteen, and last month you got more than two hundred people to clean up the river. How did that happen?\nNick: It started quite small, actually. I go running along the river, and I got fed up with seeing plastic bottles everywhere. So I posted a photo online and asked if anyone wanted to help me clean it up on Saturday. I was expecting maybe five friends to turn up.\nPresenter: And how many came?\nNick: About forty the first time. Then a local news site wrote about it, and the next month it was over two hundred, including whole families.\nPresenter: That's incredible. Were there any difficulties?\nNick: Loads! The biggest one was what to do with all the rubbish. We collected nearly a tonne, and we didn't have anywhere to put it. In the end, the town council agreed to send a lorry, but it took a lot of emails.\nPresenter: What surprised you most?\nNick: Probably how much people wanted to get involved. A lot of people told me they'd been annoyed about the river for years but didn't know where to start. I think sometimes people are just waiting for someone else to go first.\nPresenter: What's next?\nNick: We're going to do it every season now, and I'm trying to persuade the council to put more bins along the path. Fewer bins is part of the problem.",
+    "plays": 2,
+    "words": 225,
+    "duration_sec": 112,
+    "questions": [
+      {
+        "id": "TL-B2-03-q1",
+        "q": "What made Nick start the project?",
+        "options": [
+          "His school asked him to do it",
+          "He saw a news report about the river",
+          "He was annoyed by the rubbish he saw while running",
+          "A friend from his running club suggested the idea to him"
+        ],
+        "answer": 2,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«I got fed up with seeing plastic bottles everywhere»."
+      },
+      {
+        "id": "TL-B2-03-q2",
+        "q": "How many people came to the first clean-up?",
+        "options": [
+          "About five",
+          "Over two hundred",
+          "About a hundred",
+          "About forty"
+        ],
+        "answer": 3,
+        "checks": "number-time-place",
+        "topic_id": "l-number-time-place",
+        "explain_ru": "«About forty the first time»."
+      },
+      {
+        "id": "TL-B2-03-q3",
+        "q": "What was the biggest problem?",
+        "options": [
+          "Getting rid of the rubbish they collected",
+          "Finding enough volunteers",
+          "Bad weather on the day of the second clean-up",
+          "Getting permission from the council"
+        ],
+        "answer": 0,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«what to do with all the rubbish»."
+      },
+      {
+        "id": "TL-B2-03-q4",
+        "q": "What surprised Nick most?",
+        "options": [
+          "How much rubbish there was",
+          "How many people wanted to help",
+          "How quickly the council answered",
+          "How much the news wrote about him"
+        ],
+        "answer": 1,
+        "checks": "speaker's attitude",
+        "topic_id": "l-speakers-attitude",
+        "explain_ru": "«how much people wanted to get involved»."
+      },
+      {
+        "id": "TL-B2-03-q5",
+        "q": "What does Nick suggest when he says people are 'waiting for someone else to go first'?",
+        "options": [
+          "Most people are lazy",
+          "People don't like working in groups",
+          "Many people care but need someone to start things",
+          "People will only help if a famous person asks them to"
+        ],
+        "answer": 2,
+        "checks": "inference",
+        "topic_id": "l-inference",
+        "explain_ru": "Людям не всё равно, но им нужен тот, кто начнёт первым."
+      }
+    ]
+  },
+  {
+    "id": "TL-B2-04",
+    "skill": "listening",
+    "level": "B2",
+    "band": 3,
+    "topic_en": "Discussion: AI and homework",
+    "topic_ru": "Спор: ИИ и домашние задания",
+    "type": "listening",
+    "title": "AI and homework",
+    "situation_ru": "Двое друзей спорят, можно ли пользоваться ИИ для домашних заданий.",
+    "situation_en": "Two friends, Emma and Josh, discuss whether it's OK to use AI for homework.",
+    "speakers": [
+      {
+        "name": "Emma",
+        "gender": "female",
+        "accent": "American"
+      },
+      {
+        "name": "Josh",
+        "gender": "male",
+        "accent": "American"
+      }
+    ],
+    "script": "Emma: Did you hear? Mr Clark caught three people using AI for the history essay.\nJosh: Seriously? I mean, I'm not surprised. Half the class uses it.\nEmma: Do you?\nJosh: Sometimes. Not to write the whole thing, though. I use it when I don't understand something, like asking it to explain a topic in a simpler way. It's like having a tutor who never gets tired of your questions.\nEmma: OK, that's different. I don't really see a problem with that. What annoys me is when people just copy whatever it says and hand it in. They're not learning anything.\nJosh: True, but you could say the same about copying from a website, and people have been doing that for years.\nEmma: Sure, but AI makes it so much easier. And the answers sound so convincing, even when they're wrong. My cousin used it for a science project, and it completely invented two of the sources.\nJosh: Yeah, that's the risky part. You still have to check everything.\nEmma: Which kind of defeats the purpose if you were trying to save time.\nJosh: Ha, maybe. Honestly, I think schools should teach us how to use it properly instead of pretending it doesn't exist. It's not going away.\nEmma: That's probably the most sensible thing you've ever said.\nJosh: I'll take that as a compliment.",
+    "plays": 2,
+    "words": 213,
+    "duration_sec": 106,
+    "questions": [
+      {
+        "id": "TL-B2-04-q1",
+        "q": "How does Josh usually use AI?",
+        "options": [
+          "To write his essays for him",
+          "To check his spelling",
+          "To find information quickly for his history essays",
+          "To help him understand difficult topics"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«I use it when I don't understand something»."
+      },
+      {
+        "id": "TL-B2-04-q2",
+        "q": "What does Emma think about Josh's way of using AI?",
+        "options": [
+          "She thinks it's acceptable",
+          "She thinks it's cheating",
+          "She thinks it's a waste of time",
+          "She hasn't decided yet"
+        ],
+        "answer": 0,
+        "checks": "speaker's attitude",
+        "topic_id": "l-speakers-attitude",
+        "explain_ru": "«I don't really see a problem with that»."
+      },
+      {
+        "id": "TL-B2-04-q3",
+        "q": "What happened to Emma's cousin?",
+        "options": [
+          "The teacher caught them cheating",
+          "The AI made up some sources",
+          "The project won a prize",
+          "The AI refused to help"
+        ],
+        "answer": 1,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«it completely invented two of the sources»."
+      },
+      {
+        "id": "TL-B2-04-q4",
+        "q": "What does Emma mean when she says checking everything 'defeats the purpose'?",
+        "options": [
+          "Checking is the most important part of homework",
+          "AI is always right, so checking isn't needed",
+          "Using AI doesn't save time if you have to check it all",
+          "Teachers should check every essay for AI before marking it"
+        ],
+        "answer": 2,
+        "checks": "inference",
+        "topic_id": "l-inference",
+        "explain_ru": "Если всё перепроверять, экономии времени не получается."
+      },
+      {
+        "id": "TL-B2-04-q5",
+        "q": "What does Josh think schools should do?",
+        "options": [
+          "Ban AI completely",
+          "Give less homework",
+          "Use AI to mark students' essays and tests",
+          "Teach students how to use AI properly"
+        ],
+        "answer": 3,
+        "checks": "detail",
+        "topic_id": "l-detail",
+        "explain_ru": "«schools should teach us how to use it properly»."
+      }
+    ]
+  }
+]

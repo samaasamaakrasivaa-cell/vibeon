@@ -1,0 +1,2805 @@
+[
+  {
+    "id": "G-A1-01",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-to-be",
+    "topic_en": "Verb to be: am / is / are",
+    "topic_ru": "Глагол to be: am / is / are",
+    "type": "mcq",
+    "q": "My flatmate ___ never at home. She works from cafés.",
+    "options": [
+      "am",
+      "is",
+      "are",
+      "be"
+    ],
+    "answer": 1,
+    "explain_ru": "My flatmate = she, поэтому нужна форма is."
+  },
+  {
+    "id": "G-A1-02",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-to-be",
+    "topic_en": "Verb to be: am / is / are",
+    "topic_ru": "Глагол to be: am / is / are",
+    "type": "gap",
+    "q": "Hi, I'm Kate from the dance class. Where ___ you from?",
+    "accept": [
+      "are"
+    ],
+    "explain_ru": "С местоимением you глагол to be имеет форму are.",
+    "hint_ru": "форма глагола to be"
+  },
+  {
+    "id": "G-A1-03",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-pronouns",
+    "topic_en": "Subject and object pronouns",
+    "topic_ru": "Личные и объектные местоимения",
+    "type": "mcq",
+    "q": "I really like my new neighbour. I often have coffee with ___.",
+    "options": [
+      "she",
+      "hers",
+      "her",
+      "she's"
+    ],
+    "answer": 2,
+    "explain_ru": "После предлога with нужно объектное местоимение her."
+  },
+  {
+    "id": "G-A1-04",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "g-a1-like-ing",
+    "topic_en": "like / love / hate + -ing",
+    "topic_ru": "like / love / hate + -ing",
+    "type": "mcq",
+    "q": "I love ___ in bed late on Sunday mornings.",
+    "options": [
+      "stay",
+      "staying",
+      "stays",
+      "to staying"
+    ],
+    "answer": 1,
+    "explain_ru": "После love используется глагол с окончанием -ing."
+  },
+  {
+    "id": "G-A1-05",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-possessives",
+    "topic_en": "Possessive adjectives and 's",
+    "topic_ru": "Притяжательные местоимения и 's",
+    "type": "mcq",
+    "q": "My bike is broken, so I'm using ___ bike today.",
+    "options": [
+      "Kate",
+      "Kates",
+      "Kate's",
+      "Kates'"
+    ],
+    "answer": 2,
+    "explain_ru": "Принадлежность человеку выражается через 's: Kate's bike."
+  },
+  {
+    "id": "G-A1-06",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-demonstratives",
+    "topic_en": "this / that / these / those",
+    "topic_ru": "this / that / these / those",
+    "type": "mcq",
+    "q": "___ are my new running shoes. Do you like them?",
+    "options": [
+      "This",
+      "That",
+      "It",
+      "These"
+    ],
+    "answer": 3,
+    "explain_ru": "Shoes во множественном числе, предмет рядом, поэтому These."
+  },
+  {
+    "id": "G-A1-07",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-articles-basic",
+    "topic_en": "Articles a / an / the (basic use)",
+    "topic_ru": "Артикли a / an / the (базовое употребление)",
+    "type": "mcq",
+    "q": "My friend is ___ yoga teacher, so she's always calm.",
+    "options": [
+      "an",
+      "some",
+      "—",
+      "a"
+    ],
+    "answer": 3,
+    "explain_ru": "Перед профессией нужен артикль a; an ставится только перед гласным звуком."
+  },
+  {
+    "id": "G-A1-08",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-plural-nouns",
+    "topic_en": "Plural nouns (regular and irregular)",
+    "topic_ru": "Множественное число существительных",
+    "type": "mcq",
+    "q": "Two ___ from my team are on holiday this week.",
+    "options": [
+      "woman",
+      "womans",
+      "women",
+      "womens"
+    ],
+    "answer": 2,
+    "explain_ru": "Woman — неправильное существительное, во множественном числе women."
+  },
+  {
+    "id": "G-A1-09",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-there-is-are",
+    "topic_en": "there is / there are",
+    "topic_ru": "Оборот there is / there are",
+    "type": "mcq",
+    "q": "___ a nice little café near my flat.",
+    "options": [
+      "There is",
+      "There are",
+      "It is",
+      "Is there"
+    ],
+    "answer": 0,
+    "explain_ru": "Чтобы сказать, что что-то где-то находится, используем there is (один предмет)."
+  },
+  {
+    "id": "G-A1-10",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-conjunctions-basic",
+    "topic_en": "Conjunctions: and / but / or / because",
+    "topic_ru": "Союзы and / but / or / because",
+    "type": "gap",
+    "q": "I want to go to the gym, ___ I'm too tired today.",
+    "accept": [
+      "but",
+      "yet"
+    ],
+    "explain_ru": "Союз but соединяет противоположные по смыслу части.",
+    "hint_ru": "союз"
+  },
+  {
+    "id": "G-A1-11",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-have-got",
+    "topic_en": "have got",
+    "topic_ru": "Конструкция have got",
+    "type": "gap",
+    "q": "___ you got any plans for the weekend?",
+    "accept": [
+      "have",
+      "haven't"
+    ],
+    "explain_ru": "Вопрос с have got строится с Have в начале.",
+    "hint_ru": "вспомогательный глагол"
+  },
+  {
+    "id": "G-A1-12",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-present-simple",
+    "topic_en": "Present simple",
+    "topic_ru": "Present Simple",
+    "type": "mcq",
+    "q": "My flatmate ___ to bed very late every night.",
+    "options": [
+      "go",
+      "going",
+      "is go",
+      "goes"
+    ],
+    "answer": 3,
+    "explain_ru": "В Present Simple с he/she/it к глаголу добавляется окончание: goes."
+  },
+  {
+    "id": "G-A1-13",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "g-a1-present-simple",
+    "topic_en": "Present simple",
+    "topic_ru": "Present Simple",
+    "type": "mcq",
+    "q": "I ___ like big parties. I prefer small dinners with friends.",
+    "options": [
+      "doesn't",
+      "not",
+      "am not",
+      "don't"
+    ],
+    "answer": 3,
+    "explain_ru": "Отрицание в Present Simple с I образуется с помощью don't."
+  },
+  {
+    "id": "G-A1-14",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "g-a1-imperatives",
+    "topic_en": "Imperatives",
+    "topic_ru": "Повелительное наклонение",
+    "type": "mcq",
+    "q": "___ late tomorrow! The train leaves at 7.",
+    "options": [
+      "Don't be",
+      "Not be",
+      "Don't",
+      "Not to be"
+    ],
+    "answer": 0,
+    "explain_ru": "Отрицательное повелительное наклонение: Don't + глагол, с to be — Don't be."
+  },
+  {
+    "id": "G-A1-15",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "g-a1-frequency-adverbs",
+    "topic_en": "Adverbs of frequency",
+    "topic_ru": "Наречия частотности",
+    "type": "mcq",
+    "q": "I ___ tired on Monday mornings.",
+    "options": [
+      "always are",
+      "am always",
+      "always",
+      "always be"
+    ],
+    "answer": 1,
+    "explain_ru": "Наречия частотности стоят после глагола to be: am always."
+  },
+  {
+    "id": "G-A1-16",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-present-continuous-now",
+    "topic_en": "Present continuous for now",
+    "topic_ru": "Present Continuous (действие сейчас)",
+    "type": "mcq",
+    "q": "Sorry, I can't talk now. I ___ dinner with my parents.",
+    "options": [
+      "have",
+      "having",
+      "am having",
+      "is having"
+    ],
+    "answer": 2,
+    "explain_ru": "Действие происходит прямо сейчас, поэтому Present Continuous."
+  },
+  {
+    "id": "G-A1-17",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-can",
+    "topic_en": "can / can't for ability and permission",
+    "topic_ru": "can / can't: умение и разрешение",
+    "type": "mcq",
+    "q": "___ I sit here? Is this chair free?",
+    "options": [
+      "Can",
+      "Do",
+      "Am",
+      "Have"
+    ],
+    "answer": 0,
+    "explain_ru": "Разрешение спрашиваем с помощью Can I...?"
+  },
+  {
+    "id": "G-A1-18",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-prepositions-time",
+    "topic_en": "Prepositions of time: in / on / at",
+    "topic_ru": "Предлоги времени: in / on / at",
+    "type": "mcq",
+    "q": "Let's meet ___ 6 p.m. at the station.",
+    "options": [
+      "in",
+      "on",
+      "at",
+      "to"
+    ],
+    "answer": 2,
+    "explain_ru": "С точным временем используется предлог at."
+  },
+  {
+    "id": "G-A1-19",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "g-a1-would-like",
+    "topic_en": "would like",
+    "topic_ru": "Конструкция would like",
+    "type": "mcq",
+    "q": "___ like to come to my birthday dinner on Friday?",
+    "options": [
+      "Could you",
+      "Would you",
+      "Are you",
+      "Will you"
+    ],
+    "answer": 1,
+    "explain_ru": "Вежливое приглашение: Would you like to...?"
+  },
+  {
+    "id": "G-A1-20",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-prepositions-place",
+    "topic_en": "Prepositions of place",
+    "topic_ru": "Предлоги места",
+    "type": "mcq",
+    "q": "Your phone is ___ the kitchen table.",
+    "options": [
+      "on",
+      "for",
+      "to",
+      "of"
+    ],
+    "answer": 0,
+    "explain_ru": "На поверхности — предлог on."
+  },
+  {
+    "id": "G-A1-21",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "g-a1-some-any",
+    "topic_en": "Countable and uncountable nouns with some / any",
+    "topic_ru": "Исчисляемые и неисчисляемые с some / any",
+    "type": "mcq",
+    "q": "We haven't got ___ eggs. Can you buy some on your way home?",
+    "options": [
+      "some",
+      "any",
+      "a",
+      "much"
+    ],
+    "answer": 1,
+    "explain_ru": "В отрицательных предложениях используется any; much не сочетается с исчисляемыми eggs."
+  },
+  {
+    "id": "G-A1-22",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-question-words",
+    "topic_en": "Question words",
+    "topic_ru": "Вопросительные слова",
+    "type": "gap",
+    "q": "___ much is a ticket to the city centre?",
+    "accept": [
+      "how"
+    ],
+    "explain_ru": "Цену спрашивают с помощью How much.",
+    "hint_ru": "вопросительное слово"
+  },
+  {
+    "id": "G-A1-23",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-was-were",
+    "topic_en": "Past simple of be: was / were",
+    "topic_ru": "Прошедшее время to be: was / were",
+    "type": "mcq",
+    "q": "We ___ at the beach all day yesterday. It was great!",
+    "options": [
+      "was",
+      "are",
+      "been",
+      "were"
+    ],
+    "answer": 3,
+    "explain_ru": "Прошедшее время to be с we — were."
+  },
+  {
+    "id": "G-A1-24",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "g-a1-past-simple-basic",
+    "topic_en": "Past simple: regular and common irregular verbs",
+    "topic_ru": "Past Simple: правильные и частые неправильные глаголы",
+    "type": "mcq",
+    "q": "Last weekend we ___ to the mountains and had no Wi-Fi for two days.",
+    "options": [
+      "go",
+      "goes",
+      "went",
+      "gone"
+    ],
+    "answer": 2,
+    "explain_ru": "Действие в прошлом, go — неправильный глагол: went."
+  },
+  {
+    "id": "V-A1-01",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-calendar",
+    "topic_en": "Days, months and seasons",
+    "topic_ru": "Дни, месяцы, времена года",
+    "type": "mcq",
+    "q": "I don't work on Saturdays and Sundays, so I love the ___.",
+    "options": [
+      "weekend",
+      "week",
+      "morning",
+      "month"
+    ],
+    "answer": 0,
+    "explain_ru": "Суббота и воскресенье — это выходные, weekend.",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-02",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-family",
+    "topic_en": "Family and people",
+    "topic_ru": "Семья и люди",
+    "type": "gap",
+    "q": "This is my ___, my dad's brother. He's only 30!",
+    "accept": [
+      "uncle"
+    ],
+    "explain_ru": "Брат папы — это дядя, uncle.",
+    "hint_ru": "член семьи",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-03",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-jobs",
+    "topic_en": "Jobs",
+    "topic_ru": "Профессии",
+    "type": "mcq",
+    "q": "My friend writes code for apps. She's a ___.",
+    "options": [
+      "driver",
+      "programmer",
+      "hairdresser",
+      "doctor"
+    ],
+    "answer": 1,
+    "explain_ru": "Человек, который пишет код, — programmer.",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-04",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-daily-routine",
+    "topic_en": "Daily routine",
+    "topic_ru": "Распорядок дня",
+    "type": "gap",
+    "q": "On Sundays I get ___ late and have a big breakfast.",
+    "accept": [
+      "up"
+    ],
+    "explain_ru": "Get up — вставать с кровати.",
+    "hint_ru": "вторая часть фразового глагола: get ___ — вставать",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-05",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-food-drink",
+    "topic_en": "Food and drink",
+    "topic_ru": "Еда и напитки",
+    "type": "mcq",
+    "q": "Can I have a ___ of orange juice, please?",
+    "options": [
+      "glass",
+      "piece",
+      "slice",
+      "plate"
+    ],
+    "answer": 0,
+    "explain_ru": "Сок подают в стакане — a glass of orange juice.",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-06",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-home",
+    "topic_en": "Home and furniture",
+    "topic_ru": "Дом и мебель",
+    "type": "mcq",
+    "q": "My flat is small, but the ___ is big, so I cook a lot.",
+    "options": [
+      "bedroom",
+      "bathroom",
+      "kitchen",
+      "hall"
+    ],
+    "answer": 2,
+    "explain_ru": "Готовят на кухне — kitchen.",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-07",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "v-a1-clothes-colours",
+    "topic_en": "Clothes and colours",
+    "topic_ru": "Одежда и цвета",
+    "type": "mcq",
+    "q": "It's cold today. Don't forget your ___.",
+    "options": [
+      "shorts",
+      "jacket",
+      "sandals",
+      "T-shirt"
+    ],
+    "answer": 1,
+    "explain_ru": "В холод берут куртку — jacket.",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-08",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-numbers-time",
+    "topic_en": "Numbers, dates and time",
+    "topic_ru": "Числа, даты и время",
+    "type": "gap",
+    "q": "My train is at half ___ six.",
+    "accept": [
+      "past"
+    ],
+    "explain_ru": "Половина седьмого по-английски — half past six.",
+    "hint_ru": "слово для времени: half ___ six",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-09",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "v-a1-town",
+    "topic_en": "Places in town",
+    "topic_ru": "Места в городе",
+    "type": "mcq",
+    "q": "I buy fresh fruit and vegetables at the ___ on Saturdays.",
+    "options": [
+      "market",
+      "bank",
+      "museum",
+      "library"
+    ],
+    "answer": 0,
+    "explain_ru": "Свежие фрукты и овощи покупают на рынке — market.",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-10",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "v-a1-transport",
+    "topic_en": "Transport",
+    "topic_ru": "Транспорт",
+    "type": "gap",
+    "q": "I usually go to work ___ bike. It's good for me.",
+    "accept": [
+      "by"
+    ],
+    "explain_ru": "Вид транспорта обозначается предлогом by: by bike.",
+    "hint_ru": "предлог",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-11",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-adjectives-basic",
+    "topic_en": "Common adjectives and opposites",
+    "topic_ru": "Частые прилагательные и антонимы",
+    "type": "mcq",
+    "q": "My new suitcase isn't heavy. It's really ___.",
+    "options": [
+      "light",
+      "tall",
+      "young",
+      "slow"
+    ],
+    "answer": 0,
+    "explain_ru": "Противоположность heavy (тяжёлый) — light (лёгкий).",
+    "group": "a1-v3"
+  },
+  {
+    "id": "V-A1-12",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "v-a1-weather",
+    "topic_en": "Weather",
+    "topic_ru": "Погода",
+    "type": "mcq",
+    "q": "Take an umbrella. It's ___ outside.",
+    "options": [
+      "sunny",
+      "raining",
+      "freezing",
+      "hot"
+    ],
+    "answer": 1,
+    "explain_ru": "Зонт нужен, когда идёт дождь — it's raining.",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-13",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "v-a1-free-time",
+    "topic_en": "Hobbies and free time",
+    "topic_ru": "Хобби и свободное время",
+    "type": "gap",
+    "q": "After a long week, I like to ___ for a walk in the park.",
+    "accept": [
+      "go"
+    ],
+    "explain_ru": "Устойчивое сочетание go for a walk — пойти погулять.",
+    "hint_ru": "глагол: ___ for a walk",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-14",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "v-a1-basic-collocations",
+    "topic_en": "Collocations with have / go / do",
+    "topic_ru": "Сочетания с have / go / do",
+    "type": "mcq",
+    "q": "I ___ yoga every morning before work.",
+    "options": [
+      "make",
+      "have",
+      "go",
+      "do"
+    ],
+    "answer": 3,
+    "explain_ru": "Йогой занимаются с глаголом do: do yoga.",
+    "group": "a1-v2"
+  },
+  {
+    "id": "V-A1-15",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-calendar",
+    "topic_en": "Days, months and seasons",
+    "topic_ru": "Дни, месяцы, времена года",
+    "type": "gap",
+    "q": "Today is Friday, so tomorrow is ___. No work!",
+    "accept": [
+      "saturday"
+    ],
+    "explain_ru": "После пятницы идёт суббота — Saturday.",
+    "hint_ru": "день недели",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-16",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-free-time",
+    "topic_en": "Hobbies and free time",
+    "topic_ru": "Хобби и свободное время",
+    "type": "mcq",
+    "q": "My dad ___ tennis with his friends every Sunday.",
+    "options": [
+      "does",
+      "goes",
+      "makes",
+      "plays"
+    ],
+    "answer": 3,
+    "explain_ru": "В спортивные игры играют с глаголом play: play tennis.",
+    "group": "a1-v1"
+  },
+  {
+    "id": "G-A1-25",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-to-be",
+    "topic_en": "Verb to be: am / is / are",
+    "topic_ru": "Глагол to be: am / is / are",
+    "type": "mcq",
+    "q": "My parents ___ from Kazan, but they live in Moscow now.",
+    "options": [
+      "is",
+      "am",
+      "are",
+      "be"
+    ],
+    "answer": 2,
+    "explain_ru": "Подлежащее во множественном числе (my parents) — are."
+  },
+  {
+    "id": "G-A1-26",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-there-is-are",
+    "topic_en": "there is / there are",
+    "topic_ru": "Оборот there is / there are",
+    "type": "mcq",
+    "q": "___ any shops near your hotel?",
+    "options": [
+      "Is there",
+      "There are",
+      "Have there",
+      "Are there"
+    ],
+    "answer": 3,
+    "explain_ru": "Вопрос с any и множественным числом: Are there…?"
+  },
+  {
+    "id": "G-A1-27",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-present-simple",
+    "topic_en": "Present simple",
+    "topic_ru": "Present Simple",
+    "type": "mcq",
+    "q": "My brother ___ coffee. He only drinks tea.",
+    "options": [
+      "don't like",
+      "not likes",
+      "doesn't like",
+      "isn't like"
+    ],
+    "answer": 2,
+    "explain_ru": "Отрицание в Present Simple с he/she: doesn't + глагол без -s."
+  },
+  {
+    "id": "G-A1-28",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-present-simple",
+    "topic_en": "Present simple",
+    "topic_ru": "Present Simple",
+    "type": "gap",
+    "q": "Where ___ your sister work?",
+    "accept": [
+      "does"
+    ],
+    "explain_ru": "Вопрос в Present Simple с she: Where does … work?",
+    "hint_ru": "вспомогательный глагол"
+  },
+  {
+    "id": "G-A1-29",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-present-continuous-now",
+    "topic_en": "Present continuous for now",
+    "topic_ru": "Present Continuous (действие сейчас)",
+    "type": "mcq",
+    "q": "Be quiet, please! The baby ___.",
+    "options": [
+      "sleeps",
+      "sleeping",
+      "sleep",
+      "is sleeping"
+    ],
+    "answer": 3,
+    "explain_ru": "Действие происходит прямо сейчас — Present Continuous: is sleeping."
+  },
+  {
+    "id": "G-A1-30",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-present-continuous-now",
+    "topic_en": "Present continuous for now",
+    "topic_ru": "Present Continuous (действие сейчас)",
+    "type": "mcq",
+    "q": "Every morning I take the bus, but today I ___ to work.",
+    "options": [
+      "walk",
+      "walks",
+      "am walking",
+      "walking"
+    ],
+    "answer": 2,
+    "explain_ru": "Every morning — привычка (Present Simple), today — сейчас, в отличие от обычного: am walking."
+  },
+  {
+    "id": "G-A1-31",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "g-a1-present-continuous-now",
+    "topic_en": "Present continuous for now",
+    "topic_ru": "Present Continuous (действие сейчас)",
+    "type": "gap",
+    "q": "Look! It ___ snowing. Let's go outside!",
+    "accept": [
+      "is"
+    ],
+    "explain_ru": "Сейчас идёт снег — Present Continuous: it is snowing.",
+    "hint_ru": "форма глагола to be"
+  },
+  {
+    "id": "G-A1-32",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-was-were",
+    "topic_en": "Past simple of be: was / were",
+    "topic_ru": "Прошедшее время to be: was / were",
+    "type": "mcq",
+    "q": "We ___ at home yesterday evening because it was cold.",
+    "options": [
+      "was",
+      "are",
+      "be",
+      "were"
+    ],
+    "answer": 3,
+    "explain_ru": "Прошедшее время to be с we — were."
+  },
+  {
+    "id": "G-A1-33",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-past-simple-basic",
+    "topic_en": "Past simple: regular and common irregular verbs",
+    "topic_ru": "Past Simple: правильные и частые неправильные глаголы",
+    "type": "mcq",
+    "q": "I ___ a great film on Saturday.",
+    "options": [
+      "see",
+      "seed",
+      "saw",
+      "seen"
+    ],
+    "answer": 2,
+    "explain_ru": "Saturday — прошлое. see — неправильный глагол: saw."
+  },
+  {
+    "id": "G-A1-34",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "g-a1-past-simple-basic",
+    "topic_en": "Past simple: regular and common irregular verbs",
+    "topic_ru": "Past Simple: правильные и частые неправильные глаголы",
+    "type": "gap",
+    "q": "___ you go to the party last night?",
+    "accept": [
+      "did"
+    ],
+    "explain_ru": "Вопрос в Past Simple: Did you go…?",
+    "hint_ru": "вспомогательный глагол"
+  },
+  {
+    "id": "G-A1-35",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-demonstratives",
+    "topic_en": "this / that / these / those",
+    "topic_ru": "this / that / these / those",
+    "type": "mcq",
+    "q": "Can you see ___ birds in that tree over there?",
+    "options": [
+      "this",
+      "these",
+      "that",
+      "those"
+    ],
+    "answer": 3,
+    "explain_ru": "Множественное число и далеко от нас — those."
+  },
+  {
+    "id": "G-A1-36",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-pronouns",
+    "topic_en": "Subject and object pronouns",
+    "topic_ru": "Личные и объектные местоимения",
+    "type": "mcq",
+    "q": "Tom and I are friends. ___ go to the same school.",
+    "options": [
+      "Us",
+      "Our",
+      "We",
+      "They"
+    ],
+    "answer": 2,
+    "explain_ru": "Подлежащее «мы» — we."
+  },
+  {
+    "id": "G-A1-37",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-articles-basic",
+    "topic_en": "Articles a / an / the (basic use)",
+    "topic_ru": "Артикли a / an / the (базовое употребление)",
+    "type": "mcq",
+    "q": "I've got a cat and a dog. ___ cat is black and the dog is white.",
+    "options": [
+      "A",
+      "An",
+      "—",
+      "The"
+    ],
+    "answer": 3,
+    "explain_ru": "Кота уже упомянули — второй раз нужен the."
+  },
+  {
+    "id": "G-A1-38",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-some-any",
+    "topic_en": "Countable and uncountable nouns with some / any",
+    "topic_ru": "Исчисляемые и неисчисляемые с some / any",
+    "type": "mcq",
+    "q": "I've got ___ water and a lemon. I can make us a drink.",
+    "options": [
+      "some",
+      "many",
+      "any",
+      "few"
+    ],
+    "answer": 0,
+    "explain_ru": "В обычном утвердительном предложении с неисчисляемым water подходит some."
+  },
+  {
+    "id": "G-A1-39",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-can",
+    "topic_en": "can / can't for ability and permission",
+    "topic_ru": "can / can't: умение и разрешение",
+    "type": "mcq",
+    "q": "My grandmother is 80, but she ___ swim very well.",
+    "options": [
+      "cans",
+      "can",
+      "can to",
+      "is can"
+    ],
+    "answer": 1,
+    "explain_ru": "После can глагол без to, и can не меняется: she can swim."
+  },
+  {
+    "id": "G-A1-40",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "g-a1-prepositions-time",
+    "topic_en": "Prepositions of time: in / on / at",
+    "topic_ru": "Предлоги времени: in / on / at",
+    "type": "mcq",
+    "q": "My birthday is ___ July.",
+    "options": [
+      "on",
+      "at",
+      "in",
+      "by"
+    ],
+    "answer": 2,
+    "explain_ru": "С месяцами — in: in July."
+  },
+  {
+    "id": "V-A1-17",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-family",
+    "topic_en": "Family and people",
+    "topic_ru": "Семья и люди",
+    "type": "mcq",
+    "q": "My mother's mother is my ___.",
+    "options": [
+      "aunt",
+      "sister",
+      "cousin",
+      "grandmother"
+    ],
+    "answer": 3,
+    "explain_ru": "Мама мамы — бабушка: grandmother.",
+    "group": "a1-v1"
+  },
+  {
+    "id": "V-A1-18",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-basic-collocations",
+    "topic_en": "Collocations with have / go / do",
+    "topic_ru": "Сочетания с have / go / do",
+    "type": "mcq",
+    "q": "I usually ___ a shower in the morning.",
+    "options": [
+      "make",
+      "do",
+      "go",
+      "have"
+    ],
+    "answer": 3,
+    "explain_ru": "Сочетание: have a shower.",
+    "group": "a1-v2"
+  },
+  {
+    "id": "V-A1-19",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-basic-collocations",
+    "topic_en": "Collocations with have / go / do",
+    "topic_ru": "Сочетания с have / go / do",
+    "type": "mcq",
+    "q": "Let's ___ shopping on Saturday.",
+    "options": [
+      "do",
+      "make",
+      "go",
+      "play"
+    ],
+    "answer": 2,
+    "explain_ru": "Сочетание: go shopping.",
+    "group": "a1-v2"
+  },
+  {
+    "id": "V-A1-20",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-basic-collocations",
+    "topic_en": "Collocations with have / go / do",
+    "topic_ru": "Сочетания с have / go / do",
+    "type": "mcq",
+    "q": "My son ___ football after school every day.",
+    "options": [
+      "does",
+      "makes",
+      "goes",
+      "plays"
+    ],
+    "answer": 3,
+    "explain_ru": "С видами спорта с мячом — play: play football.",
+    "group": "a1-v2"
+  },
+  {
+    "id": "V-A1-21",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-basic-collocations",
+    "topic_en": "Collocations with have / go / do",
+    "topic_ru": "Сочетания с have / go / do",
+    "type": "gap",
+    "q": "Can you ___ a photo of us, please?",
+    "accept": [
+      "take"
+    ],
+    "explain_ru": "Сочетание: take a photo.",
+    "hint_ru": "глагол: сделать (фото)",
+    "group": "a1-v2"
+  },
+  {
+    "id": "V-A1-22",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "v-a1-basic-collocations",
+    "topic_en": "Collocations with have / go / do",
+    "topic_ru": "Сочетания с have / go / do",
+    "type": "gap",
+    "q": "I always ___ all my homework after dinner. By eight it's ready.",
+    "accept": [
+      "do",
+      "finish",
+      "complete"
+    ],
+    "explain_ru": "Do, finish и complete подходят, если речь о выполнении всей работы.",
+    "hint_ru": "глагол: делать (домашнее задание)",
+    "group": "a1-v2"
+  },
+  {
+    "id": "V-A1-23",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-adjectives-basic",
+    "topic_en": "Common adjectives and opposites",
+    "topic_ru": "Частые прилагательные и антонимы",
+    "type": "mcq",
+    "q": "This soup isn't hot. It's ___.",
+    "options": [
+      "old",
+      "small",
+      "cold",
+      "wet"
+    ],
+    "answer": 2,
+    "explain_ru": "Противоположность hot — cold.",
+    "group": "a1-v3"
+  },
+  {
+    "id": "V-A1-24",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-adjectives-basic",
+    "topic_en": "Common adjectives and opposites",
+    "topic_ru": "Частые прилагательные и антонимы",
+    "type": "mcq",
+    "q": "My grandfather is 90. He's very ___.",
+    "options": [
+      "new",
+      "young",
+      "tall",
+      "old"
+    ],
+    "answer": 3,
+    "explain_ru": "О возрасте человека — old (а new — о вещах).",
+    "group": "a1-v3"
+  },
+  {
+    "id": "V-A1-25",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-adjectives-basic",
+    "topic_en": "Common adjectives and opposites",
+    "topic_ru": "Частые прилагательные и антонимы",
+    "type": "mcq",
+    "q": "This book has 900 pages. It's very ___.",
+    "options": [
+      "high",
+      "tall",
+      "long",
+      "wide"
+    ],
+    "answer": 2,
+    "explain_ru": "О книге с большим количеством страниц — long.",
+    "group": "a1-v3"
+  },
+  {
+    "id": "V-A1-26",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-adjectives-basic",
+    "topic_en": "Common adjectives and opposites",
+    "topic_ru": "Частые прилагательные и антонимы",
+    "type": "gap",
+    "q": "The shop isn't open. It's ___.",
+    "accept": [
+      "closed",
+      "shut"
+    ],
+    "explain_ru": "Противоположность open — closed.",
+    "hint_ru": "противоположность слову open",
+    "group": "a1-v3"
+  },
+  {
+    "id": "V-A1-27",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "v-a1-adjectives-basic",
+    "topic_en": "Common adjectives and opposites",
+    "topic_ru": "Частые прилагательные и антонимы",
+    "type": "gap",
+    "q": "My bag isn't cheap. It's very ___!",
+    "accept": [
+      "expensive",
+      "dear"
+    ],
+    "explain_ru": "Противоположность cheap — expensive.",
+    "hint_ru": "противоположность слову cheap",
+    "group": "a1-v3"
+  },
+  {
+    "id": "V-A1-28",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-free-time",
+    "topic_en": "Hobbies and free time",
+    "topic_ru": "Хобби и свободное время",
+    "type": "mcq",
+    "q": "I ___ TV every evening after dinner.",
+    "options": [
+      "look",
+      "see",
+      "watch",
+      "listen"
+    ],
+    "answer": 2,
+    "explain_ru": "Смотреть телевизор — watch TV.",
+    "group": "a1-v4"
+  },
+  {
+    "id": "V-A1-29",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-free-time",
+    "topic_en": "Hobbies and free time",
+    "topic_ru": "Хобби и свободное время",
+    "type": "mcq",
+    "q": "I love ___ to music in the car.",
+    "options": [
+      "hearing",
+      "listening",
+      "playing",
+      "watching"
+    ],
+    "answer": 1,
+    "explain_ru": "Слушать музыку — listen to music.",
+    "group": "a1-v4"
+  },
+  {
+    "id": "V-A1-30",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-adjectives-basic",
+    "topic_en": "Common adjectives and opposites",
+    "topic_ru": "Частые прилагательные и антонимы",
+    "type": "mcq",
+    "q": "That bus is really ___. I can walk faster than that.",
+    "options": [
+      "short",
+      "early",
+      "slow",
+      "quiet"
+    ],
+    "answer": 2,
+    "explain_ru": "Сравнение со скоростью ходьбы подтверждает значение slow — «медленный».",
+    "group": "a1-v4"
+  },
+  {
+    "id": "V-A1-31",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-free-time",
+    "topic_en": "Hobbies and free time",
+    "topic_ru": "Хобби и свободное время",
+    "type": "mcq",
+    "q": "My sister ___ Spanish and English.",
+    "options": [
+      "says",
+      "tells",
+      "talks",
+      "speaks"
+    ],
+    "answer": 3,
+    "explain_ru": "Говорить на языке — speak a language.",
+    "group": "a1-v4"
+  },
+  {
+    "id": "V-A1-32",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 3,
+    "topic_id": "v-a1-daily-routine",
+    "topic_en": "Daily routine",
+    "topic_ru": "Распорядок дня",
+    "type": "gap",
+    "q": "___ at the board, please, and read the sentence.",
+    "accept": [
+      "look"
+    ],
+    "explain_ru": "Посмотреть на что-то — look at.",
+    "hint_ru": "глагол: посмотреть (на)",
+    "group": "a1-v4"
+  },
+  {
+    "id": "G-A1-41",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-there-is-are",
+    "topic_en": "there is / there are",
+    "topic_ru": "Оборот there is / there are",
+    "type": "mcq",
+    "q": "How many people ___ in your English class?",
+    "options": [
+      "are there",
+      "there are",
+      "is there",
+      "there is"
+    ],
+    "answer": 0,
+    "explain_ru": "Вопрос с how many и множественным числом: How many people are there…?"
+  },
+  {
+    "id": "G-A1-42",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-to-be",
+    "topic_en": "Verb to be: am / is / are",
+    "topic_ru": "Глагол to be: am / is / are",
+    "type": "gap",
+    "q": "Oh no! My keys ___ in my bag. Where are they?",
+    "accept": [
+      "aren't",
+      "are not"
+    ],
+    "explain_ru": "Ключей в сумке нет (Where are they?) — отрицание с they: aren't (are not).",
+    "hint_ru": "форма глагола to be с отрицанием",
+    "instruction_en": "Write the negative form in the gap. You can use the full form or a contraction."
+  },
+  {
+    "id": "G-A1-43",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-to-be",
+    "topic_en": "Verb to be: am / is / are",
+    "topic_ru": "Глагол to be: am / is / are",
+    "type": "mcq",
+    "q": "___ your brother a student, or does he work?",
+    "options": [
+      "Is",
+      "Does",
+      "Are",
+      "Has"
+    ],
+    "answer": 0,
+    "explain_ru": "Вопрос с to be: Is your brother a student? Brother = he → is."
+  },
+  {
+    "id": "G-A1-44",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-present-simple",
+    "topic_en": "Present simple",
+    "topic_ru": "Present Simple",
+    "type": "mcq",
+    "q": "I ___ in a small flat near the park.",
+    "options": [
+      "lives",
+      "live",
+      "living",
+      "am live"
+    ],
+    "answer": 1,
+    "explain_ru": "С I в Present Simple глагол без окончания: I live."
+  },
+  {
+    "id": "G-A1-45",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-present-simple",
+    "topic_en": "Present simple",
+    "topic_ru": "Present Simple",
+    "type": "mcq",
+    "q": "My sister ___ in a hospital. She's a nurse.",
+    "options": [
+      "works",
+      "work",
+      "working",
+      "is work"
+    ],
+    "answer": 0,
+    "explain_ru": "She (my sister) в Present Simple — окончание -s: works."
+  },
+  {
+    "id": "G-A1-46",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-frequency-adverbs",
+    "topic_en": "Adverbs of frequency",
+    "topic_ru": "Наречия частотности",
+    "type": "mcq",
+    "q": "I ___ eat meat. I'm a vegetarian.",
+    "options": [
+      "always",
+      "never",
+      "usually",
+      "often"
+    ],
+    "answer": 1,
+    "explain_ru": "Вегетарианец мясо не ест никогда — never."
+  },
+  {
+    "id": "G-A1-47",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-present-simple",
+    "topic_en": "Present simple",
+    "topic_ru": "Present Simple",
+    "type": "gap",
+    "q": "___ you like coffee? I can make some.",
+    "accept": [
+      "do"
+    ],
+    "explain_ru": "Вопрос в Present Simple с you — вспомогательный глагол do.",
+    "hint_ru": "вспомогательный глагол"
+  },
+  {
+    "id": "G-A1-48",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-present-continuous-now",
+    "topic_en": "Present continuous for now",
+    "topic_ru": "Present Continuous (действие сейчас)",
+    "type": "mcq",
+    "q": "Where's Tom? — He ___ a shower right now.",
+    "options": [
+      "is having",
+      "has",
+      "have",
+      "having"
+    ],
+    "answer": 0,
+    "explain_ru": "Действие происходит сейчас (right now) — Present Continuous: is having."
+  },
+  {
+    "id": "G-A1-49",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-present-continuous-now",
+    "topic_en": "Present continuous for now",
+    "topic_ru": "Present Continuous (действие сейчас)",
+    "type": "mcq",
+    "q": "Look! Those people ___ in the rain.",
+    "options": [
+      "dance",
+      "are dancing",
+      "is dancing",
+      "dancing"
+    ],
+    "answer": 1,
+    "explain_ru": "Look! — действие прямо сейчас; people — множественное: are dancing."
+  },
+  {
+    "id": "G-A1-50",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-like-ing",
+    "topic_en": "like / love / hate + -ing",
+    "topic_ru": "like / love / hate + -ing",
+    "type": "mcq",
+    "q": "My kids love ___ cartoons on Saturday mornings.",
+    "options": [
+      "watching",
+      "watch",
+      "watches",
+      "to watching"
+    ],
+    "answer": 0,
+    "explain_ru": "После love — глагол с -ing: love watching."
+  },
+  {
+    "id": "G-A1-51",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-was-were",
+    "topic_en": "Past simple of be: was / were",
+    "topic_ru": "Прошедшее время to be: was / were",
+    "type": "mcq",
+    "q": "I ___ very tired after work yesterday.",
+    "options": [
+      "were",
+      "was",
+      "am",
+      "be"
+    ],
+    "answer": 1,
+    "explain_ru": "Прошлое (yesterday), с I — was."
+  },
+  {
+    "id": "G-A1-52",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-past-simple-basic",
+    "topic_en": "Past simple: regular and common irregular verbs",
+    "topic_ru": "Past Simple: правильные и частые неправильные глаголы",
+    "type": "mcq",
+    "q": "We ___ pizza for dinner last night.",
+    "options": [
+      "had",
+      "have",
+      "has",
+      "haved"
+    ],
+    "answer": 0,
+    "explain_ru": "Last night — Past Simple; have → had (неправильный глагол)."
+  },
+  {
+    "id": "G-A1-53",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-was-were",
+    "topic_en": "Past simple of be: was / were",
+    "topic_ru": "Прошедшее время to be: was / were",
+    "type": "gap",
+    "q": "Where ___ you yesterday? I called you three times!",
+    "accept": [
+      "were"
+    ],
+    "explain_ru": "Прошлое (yesterday), с you — were.",
+    "hint_ru": "форма глагола to be в прошлом"
+  },
+  {
+    "id": "G-A1-54",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-possessives",
+    "topic_en": "Possessive adjectives and 's",
+    "topic_ru": "Притяжательные местоимения и 's",
+    "type": "mcq",
+    "q": "This is my brother, and this is ___ wife, Anna.",
+    "options": [
+      "he",
+      "his",
+      "him",
+      "he's"
+    ],
+    "answer": 1,
+    "explain_ru": "Жена брата — его жена: his wife."
+  },
+  {
+    "id": "G-A1-55",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-pronouns",
+    "topic_en": "Subject and object pronouns",
+    "topic_ru": "Личные и объектные местоимения",
+    "type": "mcq",
+    "q": "This isn't my phone. Is it ___?",
+    "options": [
+      "yours",
+      "your",
+      "you",
+      "you're"
+    ],
+    "answer": 0,
+    "explain_ru": "В конце фразы без существительного — yours (твой)."
+  },
+  {
+    "id": "G-A1-56",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-possessives",
+    "topic_en": "Possessive adjectives and 's",
+    "topic_ru": "Притяжательные местоимения и 's",
+    "type": "mcq",
+    "q": "My ___ names are Max and Leo. They're twins.",
+    "options": [
+      "son's",
+      "sons'",
+      "sons",
+      "son"
+    ],
+    "answer": 1,
+    "explain_ru": "Двое сыновей (sons) и их имена — апостроф после s: sons' names."
+  },
+  {
+    "id": "G-A1-57",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-articles-basic",
+    "topic_en": "Articles a / an / the (basic use)",
+    "topic_ru": "Артикли a / an / the (базовое употребление)",
+    "type": "mcq",
+    "q": "I eat ___ apple every morning.",
+    "options": [
+      "an",
+      "a",
+      "—",
+      "several"
+    ],
+    "answer": 0,
+    "explain_ru": "Apple начинается с гласного звука — an apple."
+  },
+  {
+    "id": "G-A1-58",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-plural-nouns",
+    "topic_en": "Plural nouns (regular and irregular)",
+    "topic_ru": "Множественное число существительных",
+    "type": "mcq",
+    "q": "I have two ___: a boy and a girl.",
+    "options": [
+      "childs",
+      "children",
+      "child",
+      "childrens"
+    ],
+    "answer": 1,
+    "explain_ru": "Child — неправильное множественное число: children."
+  },
+  {
+    "id": "G-A1-59",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-some-any",
+    "topic_en": "Countable and uncountable nouns with some / any",
+    "topic_ru": "Исчисляемые и неисчисляемые с some / any",
+    "type": "mcq",
+    "q": "There aren't ___ chairs in the room. Let's sit on the floor.",
+    "options": [
+      "any",
+      "some",
+      "a",
+      "much"
+    ],
+    "answer": 0,
+    "explain_ru": "В отрицании с исчисляемыми во множественном — any."
+  },
+  {
+    "id": "G-A1-60",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-can",
+    "topic_en": "can / can't for ability and permission",
+    "topic_ru": "can / can't: умение и разрешение",
+    "type": "mcq",
+    "q": "I ___ speak French, but I can speak a little Spanish.",
+    "options": [
+      "doesn't",
+      "can't",
+      "not",
+      "am not"
+    ],
+    "answer": 1,
+    "explain_ru": "Не умею — can't (cannot) + глагол без to."
+  },
+  {
+    "id": "G-A1-61",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-would-like",
+    "topic_en": "would like",
+    "topic_ru": "Конструкция would like",
+    "type": "mcq",
+    "q": "What would you like? — I'd ___ a cheese sandwich, please.",
+    "options": [
+      "likes",
+      "liking",
+      "to like",
+      "like"
+    ],
+    "answer": 3,
+    "explain_ru": "I'd like = I would like — вежливо «я бы хотел»."
+  },
+  {
+    "id": "G-A1-62",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-have-got",
+    "topic_en": "have got",
+    "topic_ru": "Конструкция have got",
+    "type": "mcq",
+    "q": "My brother ___ got a new car. It's red.",
+    "options": [
+      "has",
+      "have",
+      "is",
+      "does"
+    ],
+    "answer": 0,
+    "explain_ru": "He (my brother) — has got."
+  },
+  {
+    "id": "G-A1-63",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-prepositions-place",
+    "topic_en": "Prepositions of place",
+    "topic_ru": "Предлоги места",
+    "type": "mcq",
+    "q": "The supermarket is ___ the bank and the café.",
+    "options": [
+      "next",
+      "between",
+      "in",
+      "on"
+    ],
+    "answer": 1,
+    "explain_ru": "Между двумя местами — between … and …."
+  },
+  {
+    "id": "G-A1-64",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-question-words",
+    "topic_en": "Question words",
+    "topic_ru": "Вопросительные слова",
+    "type": "mcq",
+    "q": "___ is your birthday? — In May.",
+    "options": [
+      "Where",
+      "Who",
+      "When",
+      "What"
+    ],
+    "answer": 2,
+    "explain_ru": "Ответ — время (In May), значит вопрос When."
+  },
+  {
+    "id": "G-A1-65",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-conjunctions-basic",
+    "topic_en": "Conjunctions: and / but / or / because",
+    "topic_ru": "Союзы and / but / or / because",
+    "type": "mcq",
+    "q": "I'm really hungry ___ I didn't have breakfast.",
+    "options": [
+      "because of",
+      "so",
+      "or",
+      "because"
+    ],
+    "answer": 3,
+    "explain_ru": "Вторая часть — причина: because."
+  },
+  {
+    "id": "V-A1-33",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-basic-collocations",
+    "topic_en": "Collocations with have / go / do",
+    "topic_ru": "Сочетания с have / go / do",
+    "type": "mcq",
+    "q": "I always ___ the washing-up after dinner.",
+    "options": [
+      "do",
+      "make",
+      "have",
+      "go"
+    ],
+    "answer": 0,
+    "explain_ru": "Мыть посуду — do the washing-up.",
+    "group": "a1-v2"
+  },
+  {
+    "id": "V-A1-34",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-basic-collocations",
+    "topic_en": "Collocations with have / go / do",
+    "topic_ru": "Сочетания с have / go / do",
+    "type": "mcq",
+    "q": "We usually ___ to bed at eleven.",
+    "options": [
+      "do",
+      "go",
+      "have",
+      "make"
+    ],
+    "answer": 1,
+    "explain_ru": "Ложиться спать — go to bed.",
+    "group": "a1-v2"
+  },
+  {
+    "id": "V-A1-35",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-basic-collocations",
+    "topic_en": "Collocations with have / go / do",
+    "topic_ru": "Сочетания с have / go / do",
+    "type": "gap",
+    "q": "It's raining. Let's ___ a taxi.",
+    "accept": [
+      "take",
+      "get",
+      "call",
+      "catch"
+    ],
+    "explain_ru": "Взять такси — take / get a taxi.",
+    "hint_ru": "глагол: поехать на (такси)",
+    "group": "a1-v2"
+  },
+  {
+    "id": "V-A1-36",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-adjectives-basic",
+    "topic_en": "Common adjectives and opposites",
+    "topic_ru": "Частые прилагательные и антонимы",
+    "type": "mcq",
+    "q": "My bedroom is very small, but the living room is ___.",
+    "options": [
+      "short",
+      "old",
+      "big",
+      "slow"
+    ],
+    "answer": 2,
+    "explain_ru": "Противоположность small — big.",
+    "group": "a1-v3"
+  },
+  {
+    "id": "V-A1-37",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-adjectives-basic",
+    "topic_en": "Common adjectives and opposites",
+    "topic_ru": "Частые прилагательные и антонимы",
+    "type": "mcq",
+    "q": "The film was very ___. I laughed a lot.",
+    "options": [
+      "sad",
+      "boring",
+      "angry",
+      "funny"
+    ],
+    "answer": 3,
+    "explain_ru": "Смеялся — значит фильм смешной: funny.",
+    "group": "a1-v3"
+  },
+  {
+    "id": "V-A1-38",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-adjectives-basic",
+    "topic_en": "Common adjectives and opposites",
+    "topic_ru": "Частые прилагательные и антонимы",
+    "type": "gap",
+    "q": "This isn't a new phone. It's ___.",
+    "accept": [
+      "old"
+    ],
+    "explain_ru": "Противоположность new — old.",
+    "hint_ru": "противоположность слову new",
+    "group": "a1-v3"
+  },
+  {
+    "id": "V-A1-39",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-free-time",
+    "topic_en": "Hobbies and free time",
+    "topic_ru": "Хобби и свободное время",
+    "type": "mcq",
+    "q": "Sorry, what did you ___? I didn't hear you.",
+    "options": [
+      "say",
+      "tell",
+      "speak",
+      "talk"
+    ],
+    "answer": 0,
+    "explain_ru": "Сказать (без «кому») — say: What did you say?",
+    "group": "a1-v4"
+  },
+  {
+    "id": "V-A1-40",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "v-a1-clothes-colours",
+    "topic_en": "Clothes and colours",
+    "topic_ru": "Одежда и цвета",
+    "type": "mcq",
+    "q": "My grandmother always ___ a red hat.",
+    "options": [
+      "carries",
+      "wears",
+      "puts",
+      "dresses"
+    ],
+    "answer": 1,
+    "explain_ru": "Носить одежду — wear.",
+    "group": "a1-v4"
+  },
+  {
+    "id": "V-A1-41",
+    "skill": "vocabulary",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "v-a1-daily-routine",
+    "topic_en": "Daily routine",
+    "topic_ru": "Распорядок дня",
+    "type": "mcq",
+    "q": "I'm ___ for my glasses. Have you seen them?",
+    "options": [
+      "seeing",
+      "watching",
+      "looking",
+      "finding"
+    ],
+    "answer": 2,
+    "explain_ru": "Искать — look for: I'm looking for my glasses.",
+    "group": "a1-v4"
+  },
+  {
+    "id": "G-A1-66",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-there-is-are",
+    "topic_en": "there is / there are",
+    "topic_ru": "Оборот there is / there are",
+    "type": "mcq",
+    "q": "___ two bathrooms in our new flat.",
+    "options": [
+      "There is",
+      "They are",
+      "It is",
+      "There are"
+    ],
+    "answer": 3,
+    "explain_ru": "Есть (имеется) + множественное число — There are."
+  },
+  {
+    "id": "G-A1-67",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-there-is-are",
+    "topic_en": "there is / there are",
+    "topic_ru": "Оборот there is / there are",
+    "type": "mcq",
+    "q": "Excuse me, ___ a bus stop near here?",
+    "options": [
+      "is there",
+      "there is",
+      "are there",
+      "has it"
+    ],
+    "answer": 0,
+    "explain_ru": "Вопрос «есть ли…» с единственным числом — is there."
+  },
+  {
+    "id": "G-A1-T01",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-pronouns",
+    "topic_en": "Subject and object pronouns",
+    "topic_ru": "Личные и объектные местоимения",
+    "type": "gap",
+    "q": "Where are my keys? I can't find ___ anywhere.",
+    "accept": [
+      "them"
+    ],
+    "explain_ru": "Ключи (keys) — множественное число, в роли дополнения: them.",
+    "hint_ru": "местоимение"
+  },
+  {
+    "id": "G-A1-T02",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-like-ing",
+    "topic_en": "like / love / hate + -ing",
+    "topic_ru": "like / love / hate + -ing",
+    "type": "brackets",
+    "q": "I hate ___ (wait) in long queues at the supermarket.",
+    "accept": [
+      "waiting",
+      "to wait"
+    ],
+    "explain_ru": "После hate допустимы и waiting, и to wait. Обе формы подходят к этому значению."
+  },
+  {
+    "id": "G-A1-T03",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-possessives",
+    "topic_en": "Possessive adjectives and 's",
+    "topic_ru": "Притяжательные местоимения и 's",
+    "type": "brackets",
+    "q": "That's ___ (Anna) bag on the chair. Can you give it to her?",
+    "accept": [
+      "Anna's"
+    ],
+    "explain_ru": "Принадлежность человеку — 's: Anna's bag."
+  },
+  {
+    "id": "G-A1-T04",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-demonstratives",
+    "topic_en": "this / that / these / those",
+    "topic_ru": "this / that / these / those",
+    "type": "gap",
+    "q": "Look at ___ beautiful flowers over there by the window!",
+    "accept": [
+      "those"
+    ],
+    "explain_ru": "Несколько предметов далеко (over there) — those.",
+    "hint_ru": "this / that / these / those"
+  },
+  {
+    "id": "G-A1-T05",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-articles-basic",
+    "topic_en": "Articles a / an / the (basic use)",
+    "topic_ru": "Артикли a / an / the (базовое употребление)",
+    "type": "gap",
+    "q": "My sister is ___ engineer at a big car company.",
+    "accept": [
+      "an"
+    ],
+    "explain_ru": "Профессия — с a / an; engineer начинается с гласного звука — an.",
+    "hint_ru": "a / an / the"
+  },
+  {
+    "id": "G-A1-T06",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-plural-nouns",
+    "topic_en": "Plural nouns (regular and irregular)",
+    "topic_ru": "Множественное число существительных",
+    "type": "brackets",
+    "q": "There are three ___ (box) on the kitchen floor.",
+    "accept": [
+      "boxes"
+    ],
+    "explain_ru": "После x, s, sh, ch во множественном числе добавляется -es: boxes."
+  },
+  {
+    "id": "G-A1-T07",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-there-is-are",
+    "topic_en": "there is / there are",
+    "topic_ru": "Оборот there is / there are",
+    "type": "brackets",
+    "q": "___ (there / be) any milk in the fridge? I want to make some tea.",
+    "accept": [
+      "is there"
+    ],
+    "explain_ru": "Milk неисчисляемое — вопрос Is there any...?"
+  },
+  {
+    "id": "G-A1-T08",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-conjunctions-basic",
+    "topic_en": "Conjunctions: and / but / or / because",
+    "topic_ru": "Союзы and / but / or / because",
+    "type": "gap",
+    "q": "Would you like tea ___ coffee?",
+    "accept": [
+      "or"
+    ],
+    "explain_ru": "Выбор из двух вариантов — or.",
+    "hint_ru": "and / but / or / because"
+  },
+  {
+    "id": "G-A1-T09",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-have-got",
+    "topic_en": "have got",
+    "topic_ru": "Конструкция have got",
+    "type": "gap",
+    "q": "My sister ___ got two children, a boy and a girl.",
+    "accept": [
+      "has"
+    ],
+    "explain_ru": "He / she / it — has got.",
+    "hint_ru": "have / has"
+  },
+  {
+    "id": "G-A1-T10",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-imperatives",
+    "topic_en": "Imperatives",
+    "topic_ru": "Повелительное наклонение",
+    "type": "brackets",
+    "q": "___ (not / touch) the oven! It's very hot.",
+    "accept": [
+      "don't touch",
+      "do not touch"
+    ],
+    "explain_ru": "Запрет — Don't + глагол."
+  },
+  {
+    "id": "G-A1-T11",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-imperatives",
+    "topic_en": "Imperatives",
+    "topic_ru": "Повелительное наклонение",
+    "type": "brackets",
+    "q": "Please ___ (close) the door. It's cold in here.",
+    "accept": [
+      "close"
+    ],
+    "explain_ru": "Просьба — глагол в начальной форме без to."
+  },
+  {
+    "id": "G-A1-T12",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 2,
+    "topic_id": "g-a1-frequency-adverbs",
+    "topic_en": "Adverbs of frequency",
+    "topic_ru": "Наречия частотности",
+    "type": "transform",
+    "q": "I go to the gym on Mondays.",
+    "accept": [
+      "always go"
+    ],
+    "explain_ru": "Наречие частотности стоит перед смысловым глаголом: I always go.",
+    "key": "ALWAYS",
+    "frame": "I ___ to the gym on Mondays."
+  },
+  {
+    "id": "G-A1-T13",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-can",
+    "topic_en": "can / can't for ability and permission",
+    "topic_ru": "can / can't: умение и разрешение",
+    "type": "gap",
+    "q": "___ I open the window? It's really hot in here.",
+    "accept": [
+      "can",
+      "could",
+      "may"
+    ],
+    "explain_ru": "Просьба о разрешении — Can I...? (вежливее — Could I / May I).",
+    "hint_ru": "can"
+  },
+  {
+    "id": "G-A1-T14",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-prepositions-time",
+    "topic_en": "Prepositions of time: in / on / at",
+    "topic_ru": "Предлоги времени: in / on / at",
+    "type": "gap",
+    "q": "The shop closes ___ 8 o'clock in the evening.",
+    "accept": [
+      "at"
+    ],
+    "explain_ru": "Точное время — at: at 8 o'clock.",
+    "hint_ru": "in / on / at"
+  },
+  {
+    "id": "G-A1-T15",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-would-like",
+    "topic_en": "would like",
+    "topic_ru": "Конструкция would like",
+    "type": "gap",
+    "q": "I'd ___ a glass of water, please.",
+    "accept": [
+      "like",
+      "love"
+    ],
+    "explain_ru": "Вежливая просьба — I'd like (I would like).",
+    "hint_ru": "would ___"
+  },
+  {
+    "id": "G-A1-T16",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-prepositions-place",
+    "topic_en": "Prepositions of place",
+    "topic_ru": "Предлоги места",
+    "type": "gap",
+    "q": "I live ___ London, but I work in Oxford.",
+    "accept": [
+      "in"
+    ],
+    "explain_ru": "Город — in: in London.",
+    "hint_ru": "in / on / at"
+  },
+  {
+    "id": "G-A1-T17",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-some-any",
+    "topic_en": "Countable and uncountable nouns with some / any",
+    "topic_ru": "Исчисляемые и неисчисляемые с some / any",
+    "type": "gap",
+    "q": "Have you got ___ brothers or sisters?",
+    "accept": [
+      "any"
+    ],
+    "explain_ru": "В вопросе — any.",
+    "hint_ru": "some / any"
+  },
+  {
+    "id": "G-A1-T18",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-question-words",
+    "topic_en": "Question words",
+    "topic_ru": "Вопросительные слова",
+    "type": "gap",
+    "q": "___ do you live? — In a small flat near the station.",
+    "accept": [
+      "where"
+    ],
+    "explain_ru": "Вопрос о месте — Where.",
+    "hint_ru": "вопросительное слово"
+  },
+  {
+    "id": "G-A1-101",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-going-to-plans",
+    "topic_en": "be going to for plans (intro)",
+    "topic_ru": "be going to: планы (знакомство)",
+    "type": "mcq",
+    "q": "I ___ going to cook dinner tonight.",
+    "options": [
+      "am",
+      "is",
+      "are",
+      "be"
+    ],
+    "answer": 0,
+    "explain_ru": "Для плана используется am / is / are + going to + начальная форма глагола."
+  },
+  {
+    "id": "G-A1-102",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-going-to-plans",
+    "topic_en": "be going to for plans (intro)",
+    "topic_ru": "be going to: планы (знакомство)",
+    "type": "mcq",
+    "q": "We're going to ___ a film at home tonight.",
+    "options": [
+      "watches",
+      "watch",
+      "watching",
+      "watched"
+    ],
+    "answer": 1,
+    "explain_ru": "Для плана используется am / is / are + going to + начальная форма глагола."
+  },
+  {
+    "id": "G-A1-103",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-going-to-plans",
+    "topic_en": "be going to for plans (intro)",
+    "topic_ru": "be going to: планы (знакомство)",
+    "type": "brackets",
+    "q": "Mia ___ (be) going to make lunch at home.",
+    "accept": [
+      "is"
+    ],
+    "explain_ru": "Для плана используется am / is / are + going to + начальная форма глагола."
+  },
+  {
+    "id": "G-A1-104",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-going-to-plans",
+    "topic_en": "be going to for plans (intro)",
+    "topic_ru": "be going to: планы (знакомство)",
+    "type": "brackets",
+    "q": "I'm going to ___ (visit) my sister on Sunday.",
+    "accept": [
+      "visit"
+    ],
+    "explain_ru": "Для плана используется am / is / are + going to + начальная форма глагола."
+  },
+  {
+    "id": "G-A1-105",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-comparatives-intro",
+    "topic_en": "Comparatives and superlatives (intro)",
+    "topic_ru": "Сравнительная и превосходная степень (знакомство)",
+    "type": "mcq",
+    "q": "This bag is ___ than that one.",
+    "options": [
+      "the lightest",
+      "more lighter",
+      "lighter",
+      "lightest"
+    ],
+    "answer": 2,
+    "explain_ru": "У коротких прилагательных сравнительная форма обычно оканчивается на -er, превосходная — на -est. Для good формы better и best."
+  },
+  {
+    "id": "G-A1-106",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-comparatives-intro",
+    "topic_en": "Comparatives and superlatives (intro)",
+    "topic_ru": "Сравнительная и превосходная степень (знакомство)",
+    "type": "mcq",
+    "q": "Of our three rooms, this one is the ___.",
+    "options": [
+      "smaller",
+      "most small",
+      "more smaller",
+      "smallest"
+    ],
+    "answer": 3,
+    "explain_ru": "У коротких прилагательных сравнительная форма обычно оканчивается на -er, превосходная — на -est. Для good формы better и best."
+  },
+  {
+    "id": "G-A1-107",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-comparatives-intro",
+    "topic_en": "Comparatives and superlatives (intro)",
+    "topic_ru": "Сравнительная и превосходная степень (знакомство)",
+    "type": "brackets",
+    "q": "This street is ___ (wide) than our street.",
+    "accept": [
+      "wider"
+    ],
+    "explain_ru": "У коротких прилагательных сравнительная форма обычно оканчивается на -er, превосходная — на -est. Для good формы better и best."
+  },
+  {
+    "id": "G-A1-108",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-comparatives-intro",
+    "topic_en": "Comparatives and superlatives (intro)",
+    "topic_ru": "Сравнительная и превосходная степень (знакомство)",
+    "type": "brackets",
+    "q": "Of the four cafés near my flat, this one has the ___ (good) coffee.",
+    "accept": [
+      "best"
+    ],
+    "explain_ru": "У коротких прилагательных сравнительная форма обычно оканчивается на -er, превосходная — на -est. Для good формы better и best."
+  },
+  {
+    "id": "G-A1-109",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-intensifiers",
+    "topic_en": "Very basic intensifiers: very, really",
+    "topic_ru": "Простые усилители: very, really",
+    "type": "mcq",
+    "q": "The bus was ___ full, so we waited for the next one.",
+    "options": [
+      "lots",
+      "very",
+      "many",
+      "much"
+    ],
+    "answer": 1,
+    "explain_ru": "Very усиливает прилагательное или наречие. Перед глаголом like для усиления можно поставить really."
+  },
+  {
+    "id": "G-A1-110",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-intensifiers",
+    "topic_en": "Very basic intensifiers: very, really",
+    "topic_ru": "Простые усилители: very, really",
+    "type": "mcq",
+    "q": "I ___ like this song. Can you play it again?",
+    "options": [
+      "many",
+      "lot",
+      "really",
+      "very"
+    ],
+    "answer": 2,
+    "explain_ru": "Very усиливает прилагательное или наречие. Перед глаголом like для усиления можно поставить really."
+  },
+  {
+    "id": "G-A1-111",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-intensifiers",
+    "topic_en": "Very basic intensifiers: very, really",
+    "topic_ru": "Простые усилители: very, really",
+    "type": "wordform",
+    "q": "My new phone is ___ easy to use.",
+    "base": "REAL",
+    "accept": [
+      "really"
+    ],
+    "explain_ru": "Very усиливает прилагательное или наречие. Перед глаголом like для усиления можно поставить really."
+  },
+  {
+    "id": "G-A1-112",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-intensifiers",
+    "topic_en": "Very basic intensifiers: very, really",
+    "topic_ru": "Простые усилители: very, really",
+    "type": "transform",
+    "q": "It's a really small flat.",
+    "key": "VERY",
+    "frame": "The flat is ___.",
+    "accept": [
+      "very small"
+    ],
+    "explain_ru": "Very усиливает прилагательное или наречие. Перед глаголом like для усиления можно поставить really."
+  },
+  {
+    "id": "G-A1-113",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-pronouns",
+    "topic_en": "Subject and object pronouns",
+    "topic_ru": "Личные и объектные местоимения",
+    "type": "gap",
+    "q": "My friends are outside. Can you see ___?",
+    "accept": [
+      "them"
+    ],
+    "explain_ru": "Them — объектное местоимение для нескольких людей или предметов."
+  },
+  {
+    "id": "G-A1-114",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-like-ing",
+    "topic_en": "like / love / hate + -ing",
+    "topic_ru": "like / love / hate + -ing",
+    "type": "brackets",
+    "q": "I enjoy the whole process and love ___ (make) bread at weekends.",
+    "accept": [
+      "making",
+      "to make"
+    ],
+    "explain_ru": "После love для регулярного увлечения возможна форма на -ing, а также инфинитив с to."
+  },
+  {
+    "id": "G-A1-115",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-possessives",
+    "topic_en": "Possessive adjectives and 's",
+    "topic_ru": "Притяжательные местоимения и 's",
+    "type": "transform",
+    "q": "My sister is called Sophie.",
+    "key": "HER",
+    "frame": "___ Sophie.",
+    "accept": [
+      "her name is"
+    ],
+    "explain_ru": "Перед существительным name используется her, поскольку речь о сестре."
+  },
+  {
+    "id": "G-A1-116",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-demonstratives",
+    "topic_en": "this / that / these / those",
+    "topic_ru": "this / that / these / those",
+    "type": "transform",
+    "q": "Two benches are over there. The benches are new.",
+    "key": "THOSE",
+    "frame": "___ new.",
+    "accept": [
+      "those benches are"
+    ],
+    "explain_ru": "Для нескольких предметов на расстоянии используется those."
+  },
+  {
+    "id": "G-A1-117",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-articles-basic",
+    "topic_en": "Articles a / an / the (basic use)",
+    "topic_ru": "Артикли a / an / the (базовое употребление)",
+    "type": "gap",
+    "q": "Could I have ___ egg with my toast, please?",
+    "accept": [
+      "an"
+    ],
+    "explain_ru": "Перед единственным исчисляемым существительным egg, начинающимся с гласного звука, используется an."
+  },
+  {
+    "id": "G-A1-118",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-plural-nouns",
+    "topic_en": "Plural nouns (regular and irregular)",
+    "topic_ru": "Множественное число существительных",
+    "type": "wordform",
+    "q": "The school bus can carry twenty ___.",
+    "base": "CHILD",
+    "accept": [
+      "children"
+    ],
+    "explain_ru": "Множественное число child — children."
+  },
+  {
+    "id": "G-A1-119",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-there-is-are",
+    "topic_en": "there is / there are",
+    "topic_ru": "Оборот there is / there are",
+    "type": "brackets",
+    "q": "There ___ (be) three clean cups in the cupboard.",
+    "accept": [
+      "are"
+    ],
+    "explain_ru": "Для перечисления нескольких предметов здесь нужна форма there are."
+  },
+  {
+    "id": "G-A1-120",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-frequency-adverbs",
+    "topic_en": "Adverbs of frequency",
+    "topic_ru": "Наречия частотности",
+    "type": "transform",
+    "q": "Lena is late every day.",
+    "key": "ALWAYS",
+    "frame": "Lena ___ late.",
+    "accept": [
+      "is always"
+    ],
+    "explain_ru": "Наречие частотности always ставится после формы be."
+  },
+  {
+    "id": "G-A1-121",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-present-continuous-now",
+    "topic_en": "Present continuous for now",
+    "topic_ru": "Present Continuous (действие сейчас)",
+    "type": "brackets",
+    "q": "Look! The dog ___ (sleep) under your desk.",
+    "accept": [
+      "is sleeping",
+      "'s sleeping"
+    ],
+    "explain_ru": "Сейчас собака спит. Для действия в процессе нужна форма is sleeping."
+  },
+  {
+    "id": "G-A1-122",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-can",
+    "topic_en": "can / can't for ability and permission",
+    "topic_ru": "can / can't: умение и разрешение",
+    "type": "transform",
+    "q": "I know how to swim.",
+    "key": "CAN",
+    "frame": "I ___.",
+    "accept": [
+      "can swim"
+    ],
+    "explain_ru": "Для умения используется can с начальной формой глагола."
+  },
+  {
+    "id": "G-A1-123",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-prepositions-time",
+    "topic_en": "Prepositions of time: in / on / at",
+    "topic_ru": "Предлоги времени: in / on / at",
+    "type": "gap",
+    "q": "Our lesson starts ___ half past six.",
+    "accept": [
+      "at"
+    ],
+    "explain_ru": "С конкретным временем используется at."
+  },
+  {
+    "id": "G-A1-124",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-would-like",
+    "topic_en": "would like",
+    "topic_ru": "Конструкция would like",
+    "type": "transform",
+    "q": "I'd like a seat by the window, please.",
+    "key": "WOULD",
+    "frame": "I ___ a seat by the window, please.",
+    "accept": [
+      "would like"
+    ],
+    "explain_ru": "Полная форма I'd like — I would like."
+  },
+  {
+    "id": "G-A1-125",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-prepositions-place",
+    "topic_en": "Prepositions of place",
+    "topic_ru": "Предлоги места",
+    "type": "gap",
+    "q": "The spare key is ___ the flowerpot. Lift the pot and take it.",
+    "accept": [
+      "under",
+      "underneath",
+      "beneath"
+    ],
+    "explain_ru": "Ключ находится под горшком, поэтому нужно under."
+  },
+  {
+    "id": "G-A1-126",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-some-any",
+    "topic_en": "Countable and uncountable nouns with some / any",
+    "topic_ru": "Исчисляемые и неисчисляемые с some / any",
+    "type": "transform",
+    "q": "There are no clean glasses left.",
+    "key": "ANY",
+    "frame": "There ___ clean glasses left.",
+    "accept": [
+      "aren't any",
+      "are not any"
+    ],
+    "explain_ru": "В отрицании при неопределённом количестве используется any."
+  },
+  {
+    "id": "G-A1-127",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-was-were",
+    "topic_en": "Past simple of be: was / were",
+    "topic_ru": "Прошедшее время to be: was / were",
+    "type": "brackets",
+    "q": "My parents ___ (be) at home last night.",
+    "accept": [
+      "were"
+    ],
+    "explain_ru": "С подлежащим во множественном числе в прошедшем используется were."
+  },
+  {
+    "id": "G-A1-128",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-past-simple-basic",
+    "topic_en": "Past simple: regular and common irregular verbs",
+    "topic_ru": "Past Simple: правильные и частые неправильные глаголы",
+    "type": "brackets",
+    "q": "I ___ (lose) my bus ticket yesterday.",
+    "accept": [
+      "lost"
+    ],
+    "explain_ru": "Неправильная форма Past Simple от lose — lost."
+  },
+  {
+    "id": "G-A1-129",
+    "skill": "grammar",
+    "level": "A1",
+    "band": 1,
+    "topic_id": "g-a1-to-be",
+    "topic_en": "Verb to be: am / is / are",
+    "topic_ru": "Глагол to be: am / is / are",
+    "type": "brackets",
+    "q": "My brother and I ___ (be) in the same class.",
+    "accept": [
+      "are"
+    ],
+    "explain_ru": "С подлежащим my brother and I используется are."
+  }
+]
