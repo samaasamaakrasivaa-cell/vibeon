@@ -8,9 +8,10 @@
     "base_sha": "8a0368dabbfb7e14d544a19be94f4d3941426705",
     "branch": "codex/universal/classroom-lesson-layout",
     "head_sha": "7bbcfc53a7de2029912b30770c8465c57e2bd001",
-    "next": "PR №141 заменил закрытый GitHub PR №139. После автоматических проверок выполнить штатный выпуск и сверить SHA на сайте.",
+    "merge_sha": "ffbc5a94b79c5f1cc38e8908b42acf0ae0523c28",
+    "next": "PR №141 объединён, штатный выпуск 46187106710 запущен. Подтвердить точную версию на сайте.",
     "pr": 141,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46186458793
   },
   "release": null,
