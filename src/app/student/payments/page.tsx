@@ -1,5 +1,5 @@
 import { Icon } from "@/components/Icon";
-import { BuyPack, MessageButton, PaidButton } from "@/components/student/PaymentsParts";
+import { RequestPack, MessageButton, PaidButton } from "@/components/student/PaymentsParts";
 import { SectionTabs } from "@/components/student/SectionTabs";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -65,7 +65,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
               <div><div className="small opacity-90">{t("pay.yourPack")}</div><b className="text-[19px]">{pack ? t("pay.lessonsN", { n: pack.lessonsTotal }) : t("pay.noPack")}</b>{weekly ? <div className="small opacity-90">{t("pay.perWeek", { n: weekly })}</div> : null}</div>
               <div className="flex gap-2">
                 <MessageButton label={t("pay.freeze")} icon="clock" className="btn sm" text={t("pay.freezeText")} />
-                {opts.length > 0 && <BuyPack n={(opts.find((o) => o.n === pack?.lessonsTotal) ?? opts[opts.length - 1]).n} label={`+ ${t("pay.extend")}`} className="btn secondary sm" />}
+                {opts.length > 0 && <RequestPack n={(opts.find((o) => o.n === pack?.lessonsTotal) ?? opts[opts.length - 1]).n} label={`+ ${t("pay.requestPackRenewal")}`} className="btn secondary sm" />}
               </div>
             </div>
             <div className="packbody">
@@ -87,7 +87,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
               <div className="cardtitle">{t("pay.faster")}</div>
               <div className="flex flex-wrap gap-3">
                 {opts.map((o) => (
-                  <div key={o.n} className="offer"><b className="block">{t("pay.lessonsN", { n: o.n })}</b><b className="text-[22px]">{R(o.price)}</b><div className="small muted mb-2">{R(Math.round(o.price / o.n))} {t("pay.perLesson")}</div><BuyPack n={o.n} label={t("pay.choose")} /></div>
+                  <div key={o.n} className="offer"><b className="block">{t("pay.lessonsN", { n: o.n })}</b><b className="text-[22px]">{R(o.price)}</b><div className="small muted mb-2">{R(Math.round(o.price / o.n))} {t("pay.perLesson")}</div><RequestPack n={o.n} label={t("pay.requestPack")} /></div>
                 ))}
               </div>
             </section>
@@ -104,7 +104,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
           {opts.length > 0 && (
             <section className="card" style={{ background: "linear-gradient(135deg, var(--accent-bg), var(--surface))" }}>
               <div className="cardtitle">{t("pay.packOffer")}</div>
-              <div className="flex flex-wrap gap-3">{opts.map((o) => <div key={o.n} className="offer"><b className="block">{t("pay.lessonsN", { n: o.n })}</b><b className="text-[22px]">{R(o.price)}</b><div className="small muted mb-2">{R(Math.round(o.price / o.n))} {t("pay.perLesson")}{s.price && o.price < s.price * o.n ? ` · ${t("pay.save", { sum: R(s.price * o.n - o.price) })}` : ""}</div><BuyPack n={o.n} label={t("pay.switch")} /></div>)}</div>
+              <div className="flex flex-wrap gap-3">{opts.map((o) => <div key={o.n} className="offer"><b className="block">{t("pay.lessonsN", { n: o.n })}</b><b className="text-[22px]">{R(o.price)}</b><div className="small muted mb-2">{R(Math.round(o.price / o.n))} {t("pay.perLesson")}{s.price && o.price < s.price * o.n ? ` · ${t("pay.save", { sum: R(s.price * o.n - o.price) })}` : ""}</div><RequestPack n={o.n} label={t("pay.requestPack")} /></div>)}</div>
             </section>
           )}
           {moreHint}

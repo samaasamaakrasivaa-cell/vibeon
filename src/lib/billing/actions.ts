@@ -225,15 +225,16 @@ export async function billNow(studentId: string): Promise<R> {
   return { ok: true };
 }
 
-/** «Запросить оплату за новый абонемент». */
-export async function requestPackPayment(studentId: string, n?: number): Promise<R> {
+/** Преподаватель выставляет счёт за выбранный абонемент. */
+export async function requestPackPayment(studentId: string, lessons: number, amount: number): Promise<R> {
   const { t } = await getT();
   const s = await ownStudent(studentId);
-  const opts = packOptions(s);
-  const opt = opts.find((o) => o.n === n) ?? opts.find((o) => o.main) ?? opts.find((o) => o.n === 8) ?? opts[opts.length - 1];
-  if (!opt) return { ok: false, error: t("pay.err.noPrices") };
-  if (await db.invoice.count({ where: { studentId, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } } })) return { ok: false, error: t("pay.err.openPack") };
-  await createInvoice(s, { amount: opt.price, kind: "pack", title: `Абонемент, ${zan(opt.n)}`, packLessons: opt.n });
+  if (!Number.isInteger(lessons) || lessons < 1 || lessons > 100 ||
+      !Number.isInteger(amount) || amount < 1 || amount >= 10_000_000) {
+    return { ok: false, error: t("prof.err.pack") };
+  }
+  const inv = await createInvoice(s, { amount, kind: "pack", title: `Абонемент, ${zan(lessons)}`, packLessons: lessons });
+  if (!inv) return { ok: false, error: t("pay.err.openPack") };
   refresh();
   return { ok: true };
 }
@@ -282,17 +283,15 @@ export async function iPaid(id: string, proof: { text?: string; file?: string })
   return { ok: true, auto };
 }
 
-/** «Продлить» / «Перейти на абонемент»: счёт за выбранный абонемент. */
-export async function buyPack(n: number): Promise<R> {
+/** Ученик сообщает преподавателю, какой абонемент хочет. */
+export async function requestPackFromTeacher(n: number): Promise<R> {
   const { t } = await getT();
   const { s } = await me();
-  const opt = packOptions(s).find((o) => o.n === n);
-  if (!opt) return { ok: false, error: t("pay.err.noPrices") };
+  if (!packOptions(s).some((o) => o.n === n)) return { ok: false, error: t("pay.err.noPrices") };
   if (await db.invoice.count({ where: { studentId: s.id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } } })) return { ok: false, error: t("pay.err.openPack") };
-  await createInvoice(s, { amount: opt.price, kind: "pack", title: `Абонемент, ${zan(opt.n)}`, packLessons: opt.n });
-  if (s.payType === "POSTPAID") await notify({ userId: s.teacherId, kind: "pack_request", title: `${s.name} хочет перейти на абонемент (${zan(opt.n)})`, action: "decide", link: `/teacher/students/${s.id}` });
+  const sent = await sendMessage(s.id, t("pay.packRequestMessage", { n }));
   refresh();
-  return { ok: true };
+  return sent;
 }
 
 /** «Заморозить» и «Мне нужен чек» — готовые сообщения преподавателю. */

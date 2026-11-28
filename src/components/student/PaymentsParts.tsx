@@ -5,7 +5,7 @@ import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
-import { buyPack, iPaid, payMessage } from "@/lib/billing/actions";
+import { iPaid, payMessage, requestPackFromTeacher } from "@/lib/billing/actions";
 
 export function PaidButton({ id, amount }: { id: string; amount: string }) {
   const { t } = useT();
@@ -63,14 +63,15 @@ export function MessageButton({ label, text, className = "btn glass lg", icon }:
   );
 }
 
-export function BuyPack({ n, label, className = "btn primary sm" }: { n: number; label: string; className?: string }) {
+export function RequestPack({ n, label, className = "btn primary sm" }: { n: number; label: string; className?: string }) {
   const { t } = useT();
-  const router = useRouter();
+  const [sent, setSent] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
     <span className="inline-flex flex-col gap-1">
-      <button className={className} disabled={pending} onClick={() => start(async () => { const r = await buyPack(n); if (!r.ok) setErr(r.error); else router.push("/student/payments?tab=bills"); })}>{label}</button>
+      <button className={className} disabled={pending || sent} onClick={() => start(async () => { setErr(null); const r = await requestPackFromTeacher(n); if (!r.ok) setErr(r.error); else setSent(true); })}>{label}</button>
+      {sent && <span role="status" className="small text-ok">{t("pay.packRequestSent")}</span>}
       {err && <span className="small text-bad">{err}</span>}
       {pending && <span className="small muted">{t("common.saving")}</span>}
     </span>

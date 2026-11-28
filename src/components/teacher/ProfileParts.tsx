@@ -223,7 +223,6 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
           <PackTicket studentId={p.id} today={p.today ?? ""} pack={{ left: p.pack.left, total: p.pack.total, since: p.pack.since, ends: p.pack.ends ?? null, frozen: p.pack.frozen ?? null, used: used.slice(0, 3).map((u) => u.date) }} />
           <div className="mt-3 flex flex-wrap gap-2">
             <button className={`btn ${p.pack.left <= 1 ? "primary" : "secondary"} sm`} onClick={openNew}><Icon name="plus" size="sm" />{t("prof.newPack")}</button>
-            <button className="btn plain sm" disabled={pending} onClick={() => run(() => requestPackPayment(p.id))}><Icon name="msg" size="sm" />{t("prof.requestPay")}</button>
           </div>
           <details className="paymore">
             <summary><span>{t("pay.deductHistory")}</span><span className="small muted">{used.length}</span><Icon name="chevd" size="sm" /></summary>
@@ -241,7 +240,6 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
         <div className="payempty">
           <p className="m-0 small muted">{t("prof.noPack")}</p>
           <button className="btn primary w-full" onClick={openNew}><Icon name="plus" size="sm" />{t("prof.newPack")}</button>
-          <button className="btn plain sm" disabled={pending} onClick={() => run(() => requestPackPayment(p.id))}><Icon name="msg" size="sm" />{t("prof.requestPay")}</button>
         </div>
       ))}
       {payType === "POSTPAID" && (
@@ -328,13 +326,14 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
         <div className="mt-3 grid grid-cols-2 gap-3">
           {np.other && <div className="field"><label htmlFor="np-n">{t("prof.packLessons")}</label><input id="np-n" className="input" inputMode="numeric" value={np.n || ""} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "")) || 0; setNp({ ...np, n, price: packPrice(n) }); }} /></div>}
           <div className="field"><label htmlFor="np-p">{t("prof.packPrice")}</label><input id="np-p" className="input" inputMode="numeric" value={np.price || ""} onChange={(e) => setNp({ ...np, price: Number(e.target.value.replace(/\D/g, "")) || 0 })} /></div>
-          <div className="field"><label htmlFor="np-s">{t("pay.newPackStart")}</label><input id="np-s" type="date" className="input" value={np.start} onChange={(e) => setNp({ ...np, start: e.target.value })} /></div>
+          <div className="field"><label htmlFor="np-s">{t("pay.paidPackStart")}</label><input id="np-s" type="date" className="input" value={np.start} onChange={(e) => setNp({ ...np, start: e.target.value })} /></div>
         </div>
         <p className="hint mt-3 mb-0">{np.n > 0 && np.price > 0 ? `${Math.round(np.price / np.n).toLocaleString("ru-RU")} ₽ / ${t("prof.lessonShort")} · ` : ""}{t("pay.newPackPriceHint")} {t("prof.newPackHint")}</p>
         {error && <div className="alert mt-3">{error}</div>}
         <div className="actions">
           <button className="btn secondary" onClick={() => setNewPack(false)}>{t("common.cancel")}</button>
-          <button className="btn primary" disabled={pending || !(np.n > 0)} onClick={() => run(() => addPack(p.id, np.n, np.price, np.start || undefined), () => setNewPack(false))}>{t("prof.addPack")}</button>
+          <button className="btn primary" disabled={pending || !(np.n > 0 && np.n <= 100 && np.price > 0 && np.price < 10000000)} onClick={() => run(() => requestPackPayment(p.id, np.n, np.price), () => setNewPack(false))}>{t("prof.requestPay")}</button>
+          <button className="btn secondary" disabled={pending || !(np.n > 0 && np.n <= 100)} onClick={() => run(() => addPack(p.id, np.n, np.price, np.start || undefined), () => setNewPack(false))}>{t("prof.addPack")}</button>
         </div>
       </Dialog>
     </section>
