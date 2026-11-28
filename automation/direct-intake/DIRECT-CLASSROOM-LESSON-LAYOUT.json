@@ -5,10 +5,13 @@
   "key": "DIRECT-CLASSROOM-LESSON-LAYOUT",
   "owner": "universal-developer",
   "progress": {
-    "base_sha": "d4454a0b7210c4aa534f9a3c9464fb0d9ca1536e",
+    "base_sha": "8a0368dabbfb7e14d544a19be94f4d3941426705",
     "branch": "codex/universal/classroom-lesson-layout",
-    "next": "Обновить панель и правую колонку урока, проверить обе роли на синтетике.",
-    "stage": "implementation"
+    "head_sha": "ebec8ecda4d95ee7cc4c259120b80eb6af5dcf95",
+    "next": "Дождаться автоматических проверок PR №139, затем выполнить штатный выпуск и сверить SHA на сайте.",
+    "pr": 139,
+    "stage": "integration",
+    "test_run": 46185855738
   },
   "release": null,
   "source": "direct",
