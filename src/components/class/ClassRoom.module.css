@@ -12,6 +12,7 @@
   --layout-padding: clamp(12px, 2vw, 24px);
   --rail-width: clamp(56px, 6vw, 72px);
   --sidebar-width: clamp(200px, 22vw, 260px);
+  --sidebar-padding: 8px;
   max-inline-size: 1280px;
   margin-inline: auto;
   grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--sidebar-width);
@@ -31,59 +32,75 @@
 .heading {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   min-width: 0;
   gap: 12px;
 }
 
 .top :global(.cls-crumb) {
-  flex: 1;
-  max-width: none;
+  justify-self: start;
+  max-width: 100%;
+  padding: 6px 12px 7px;
+  border: 1px solid var(--sep);
+  border-radius: 13px;
+  background: var(--surface2);
 }
 
-.tools,
-.tool {
-  flex-shrink: 0;
+.top :global(.cls-crumb b) {
+  font-size: clamp(16px, 1.5vw, 22px);
+  line-height: 1.2;
 }
 
 .tools {
-  display: flex;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(36px, 1fr));
+  gap: 4px;
+  flex-shrink: 0;
+  justify-self: start;
 }
 
-.tools .tool,
-.top .classButton {
-  inline-size: 36px;
-  block-size: 36px;
+.tools .tool {
   padding: 0;
-  justify-content: center;
+  border-radius: 11px;
+}
+
+.tools .previewTool {
+  grid-column: 1 / -1;
+  padding-inline: 10px;
 }
 
 .top .classButton {
-  border-radius: 50%;
+  inline-size: 100%;
+  padding: 0;
+  border-radius: 11px;
 }
 
 .headerRight {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  margin-inline-start: var(--sidebar-padding);
+  margin-inline-end: calc(var(--sidebar-padding) + var(--classroom-sidebar-scrollbar, 0px));
 }
 
 .classPresence,
 .exitLanguage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
   gap: 4px;
 }
 
 .classPresence {
-  min-width: 0;
-  padding-inline: 10px;
+  justify-self: center;
+  inline-size: max-content;
+  max-inline-size: calc(100% - 12px);
+  min-inline-size: 0;
+  margin-inline-start: 12px;
 }
 
 .presence {
   position: relative;
+  min-inline-size: 0;
 }
 
 .connection {
@@ -93,6 +110,7 @@
 }
 
 .presence :global(.cls-people) {
+  display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px;
@@ -102,8 +120,19 @@
   margin: 0;
 }
 
-.exitLanguage > a {
-  height: 30px;
+.exitLanguage .exit {
+  inline-size: 100%;
+  padding: 0;
+  border-radius: 10px;
+}
+
+.exitLanguage > :global(.seg) {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.exitLanguage > :global(.seg) > button {
+  justify-content: center;
 }
 
 .translationError {
@@ -178,7 +207,7 @@
   position: sticky;
   top: calc(var(--classroom-header-height, 72px) + var(--layout-padding));
   max-height: calc(100dvh - var(--classroom-header-height, 72px) - 2 * var(--layout-padding));
-  padding: 8px;
+  padding: var(--sidebar-padding);
   border-radius: 22px;
   background: var(--surface2);
   overflow-y: auto;
@@ -269,7 +298,11 @@
   .top {
     gap: 8px;
     padding-inline: 10px;
-    grid-template-columns: 56px minmax(0, 1fr) minmax(156px, auto);
+    grid-template-columns: 56px minmax(0, 1fr) minmax(160px, 200px);
+  }
+
+  .headerRight {
+    margin-inline: 0;
   }
 
   .grid {
@@ -413,7 +446,7 @@
 
 @media (max-width: 540px) {
   .top {
-    grid-template-columns: 56px minmax(0, 1fr) minmax(134px, auto);
+    grid-template-columns: 56px minmax(0, 1fr) clamp(172px, 52vw, 220px);
   }
 
   .heading {
@@ -430,14 +463,24 @@
     grid-row: 2;
   }
 
+  .tools .previewTool {
+    padding-inline: 6px;
+    font-size: 12px;
+  }
+
   .headerRight {
     grid-column: 3;
     grid-row: 2;
+    gap: 8px;
+  }
+
+  .presence :global(.cls-people) {
+    gap: 2px;
   }
 
   .presence :global(.cls-person) {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
   }
 
   .tabs > button {

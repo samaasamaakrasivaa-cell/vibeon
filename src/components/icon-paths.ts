@@ -73,6 +73,7 @@ export const ICONS = {
 
 // Дополнительные иконки интерфейса
 export const EXTRA_ICONS = {
+  studentPreview: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4M6.5 10.5S8.5 7.5 12 7.5s5.5 3 5.5 3-2 3-5.5 3-5.5-3-5.5-3Z"/><circle cx="12" cy="10.5" r="1"/>',
   translate: '<path d="M3 16l4-10 4 10M4.5 13h5M13 9h8M17 6v3M15 12c1 3 3 5 6 7M20 9c-.5 4-3 7-7 10"/>',
   right: '<path d="m9 6 6 6-6 6"/>',
   chevl: '<path d="m15 6-6 6 6 6"/>',
