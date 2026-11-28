@@ -80,15 +80,21 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const router = useRouter();
   const teacher = d.role === "teacher";
   const headerRef = useRef<HTMLDivElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
   const roomRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const header = headerRef.current;
+    const sidebar = sidebarRef.current;
     const room = roomRef.current;
-    if (!header || !room) return;
-    const measure = () => room.style.setProperty("--classroom-header-height", `${header.offsetHeight}px`);
+    if (!header || !sidebar || !room) return;
+    const measure = () => {
+      room.style.setProperty("--classroom-header-height", `${header.offsetHeight}px`);
+      room.style.setProperty("--classroom-sidebar-scrollbar", `${sidebar.offsetWidth - sidebar.clientWidth}px`);
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(header);
+    observer.observe(sidebar);
     return () => observer.disconnect();
   }, []);
   const [tab, setTab] = useState<"lesson" | "homework" | "words" | "board">(d.initialTab ?? "lesson");
@@ -679,11 +685,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
           <header className={`cls-top ${styles.top}`}>
             <Link href={d.homeHref} onNavigate={onCabinetNavigate} className="cls-logo" aria-label="VibeOn"><LogoMark size={36} /><small>Vibe<span>On</span></small></Link>
             <div className={styles.heading}>
-              <div className="cls-crumb"><small>{d.crumbs ?? t("cls.lesson")}</small><b>{d.title ?? t("cls.noTemplate")}</b></div>
+              <div className="cls-crumb">
+                <small title={d.crumbs ?? undefined}>{d.crumbs ?? t("cls.lesson")}</small>
+                <b title={d.title ?? undefined}>{d.title ?? t("cls.noTemplate")}</b>
+              </div>
               {teacher && (
                 <div className={styles.tools}>
-                  <button type="button" className={`btn secondary sm ${styles.tool}`} aria-label={t("cls.asStudent")} title={t("cls.asStudentHint")} aria-haspopup="dialog" onClick={() => setStudentView(true)}>
-                    <Icon name="user" size="sm" />
+                  <button type="button" className={`btn secondary sm ${styles.tool} ${styles.previewTool}`} title={t("cls.asStudentHint")} aria-haspopup="dialog" onClick={() => setStudentView(true)}>
+                    <Icon name="studentPreview" size="sm" />{t("cls.asStudent")}
                   </button>
                   <button type="button" className={`btn sm ${styles.tool} ${showKeys ? "tinted" : "secondary"}`} aria-label={t("cls.keys")} aria-pressed={showKeys} title={showKeys ? t("cls.keysHide") : t("cls.keysShow")} onClick={() => setShowKeys((v) => { try { localStorage.setItem("vibeon.keys", v ? "0" : "1"); } catch { /* приватный режим */ } return !v; })}>
                     <Icon name={showKeys ? "eye" : "eyeoff"} size="sm" />
@@ -697,7 +706,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <div className={styles.headerRight}>
               <div className={styles.classPresence}>
                 {teacher && (
-                  <button type="button" className={`btn secondary sm ${styles.tool} ${styles.classButton}`} aria-label={t("cls.class")} title={t("cls.class")} aria-haspopup="dialog" onClick={() => setDlg("class")}>
+                  <button type="button" className={`btn secondary sm ${styles.classButton}`} aria-label={t("cls.class")} title={t("cls.class")} aria-haspopup="dialog" onClick={() => setDlg("class")}>
                     <Icon name="group" size="sm" />
                   </button>
                 )}
@@ -713,7 +722,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 </div>
               </div>
               <div className={styles.exitLanguage}>
-                <Link href={d.homeHref} onNavigate={onCabinetNavigate} className="iconbtn" title={t("cls.exit")} aria-label={t("cls.exit")}><Icon name="logout" size="sm" /></Link>
+                <Link href={d.homeHref} onNavigate={onCabinetNavigate} className={`btn tinted sm ${styles.exit}`} title={t("cls.exit")} aria-label={t("cls.exit")}><Icon name="logout" size="sm" /></Link>
                 <LangSwitch lang={lang} label={t("common.language")} />
               </div>
             </div>
@@ -827,7 +836,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
            </KeyCtx.Provider>
           </main>
 
-          <aside className={styles.sidebar}>
+          <aside ref={sidebarRef} className={styles.sidebar}>
             <div className={styles.sideSetup}>
               <section className={`cls-what ${styles.sideCard}`} aria-label={t("cls.material")}>
                 {d.course?.title && <small>{t("cls.courseOf", { c: d.course.title })}</small>}
