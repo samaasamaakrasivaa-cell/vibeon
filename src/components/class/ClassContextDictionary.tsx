@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "../Dialog";
 import { useT } from "@/lib/i18n/client";
+import styles from "./ClassRoom.module.css";
 type Selection = { taskId: string; query: string; sentence: string };
 type Suggestion = { translation: string; example: string };
 const sentences = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("en", { granularity: "sentence" }) : null;
@@ -77,7 +78,7 @@ export function ClassContextDictionary({ lessonId }: { lessonId: string }) {
   return (
     <>
       {selected && !opened && (
-        <div className="sticky top-0 z-10 flex justify-center">
+        <div className={styles.selectionBar}>
           <button type="button" className="btn primary sm" onPointerDown={(event) => event.preventDefault()}
             onClick={() => setOpened(selected)}>{t("cls.translateSelection")}</button>
         </div>

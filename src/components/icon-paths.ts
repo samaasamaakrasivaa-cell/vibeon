@@ -73,6 +73,7 @@ export const ICONS = {
 
 // Дополнительные иконки интерфейса
 export const EXTRA_ICONS = {
+  translate: '<path d="M3 16l4-10 4 10M4.5 13h5M13 9h8M17 6v3M15 12c1 3 3 5 6 7M20 9c-.5 4-3 7-7 10"/>',
   right: '<path d="m9 6 6 6-6 6"/>',
   chevl: '<path d="m15 6-6 6 6 6"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
