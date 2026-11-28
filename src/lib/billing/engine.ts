@@ -11,9 +11,7 @@ import { ocr } from "../ai/gateway";
 import { weeklyReports } from "../roadmap/jobs";
 import { notify, notifyPayer } from "../notify";
 import { packEndsAt } from "../teacher/pack";
-import { pluralForm, translate } from "@/lib/i18n/dict";
-
-const zan = (n: number) => `${n} ${pluralForm("ru", n, ["занятие", "занятия", "занятий"])}`;
+import { translate } from "@/lib/i18n/dict";
 
 // ───────── Цены ─────────
 
@@ -67,12 +65,18 @@ export async function repriceLessons(studentId: string) {
 const RULE_DELAY_MIN: Record<string, number> = { after_5: 5, after_15: 15, after_30: 30, after_60: 60, next_day: 24 * 60 };
 
 export async function createInvoice(s: Student, data: { amount: number; kind: "lessons" | "pack" | "manual"; title: string; period?: string; lessonIds?: string[]; packLessons?: number }) {
-  const inv = await db.invoice.create({
-    data: {
-      studentId: s.id, amount: Math.round(data.amount), kind: data.kind, title: data.title, period: data.period ?? null,
-      lessonIds: data.lessonIds ?? [], packLessons: data.packLessons ?? null, payerName: s.payerName, payerContact: s.payerContact,
-    },
-  });
+  const invoice = {
+    studentId: s.id, amount: Math.round(data.amount), kind: data.kind, title: data.title, period: data.period ?? null,
+    lessonIds: data.lessonIds ?? [], packLessons: data.packLessons ?? null, payerName: s.payerName, payerContact: s.payerContact,
+  };
+  const inv = data.kind === "pack" ? await db.$transaction(async (tx) => {
+    const student = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${s.id} AND "teacherId" = ${s.teacherId} FOR UPDATE`;
+    if (!student.length || await tx.invoice.findFirst({
+      where: { studentId: s.id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } }, select: { id: true },
+    })) return null;
+    return tx.invoice.create({ data: invoice });
+  }) : await db.invoice.create({ data: invoice });
+  if (!inv) return null;
   if (data.lessonIds?.length) await db.lessonInstance.updateMany({ where: { id: { in: data.lessonIds } }, data: { billedAt: new Date() } });
   await notifyInvoice(s, inv, false);
   return inv;
@@ -173,36 +177,28 @@ async function deductPacks() {
   }
 }
 
-/** Напомнить преподавателю перед окончанием. Выставить счёт после исчерпания. */
-async function billPacks() {
+/** Напомнить преподавателю о последних занятиях абонемента. */
+async function remindPackRenewal() {
   const students = await db.student.findMany({ where: { payType: "PACK", status: "ACTIVE", OR: [{ billRule: { in: ["pack_left_1", "pack_left_2", "pack_end"] } }, { billRule: null }, { billRule: "" }] }, include: { packs: { orderBy: { startsAt: "desc" } } } });
   for (const s of students) {
     const left = s.packs.reduce((a, p) => a + p.lessonsLeft, 0);
     const rule = s.billRule || "pack_left_1";
-    const threshold = rule === "pack_left_2" ? 2 : rule === "pack_left_1" ? 1 : 0;
+    const threshold = rule === "pack_end" ? 0 : rule === "pack_left_2" ? 2 : 1;
     const latest = s.packs[0];
-    if (!latest || left > threshold) continue;
+    if (!latest || left > threshold || (left === 0 && threshold !== 0)) continue;
 
-    if (left > 0) {
-      const dedupe = `pack-renewal:${latest.id}`;
-      if (await db.notification.findUnique({ where: { dedupe }, select: { id: true } })) continue;
-      const teacher = await db.user.findUniqueOrThrow({ where: { id: s.teacherId }, select: { lang: true, timezone: true } });
-      const lang = teacher.lang === "EN" ? "en" : "ru";
-      const name = [s.name, s.lastName].filter(Boolean).join(" ");
-      const available = s.packs.filter((pack) => pack.lessonsLeft > 0);
-      const end = available.length === 1 ? await packEndsAt(s.id, left, available[0].frozenUntil) : null;
-      const date = end?.toLocaleDateString(lang === "en" ? "en-GB" : "ru-RU", { weekday: "long", day: "numeric", month: "long", timeZone: teacher.timezone });
-      const title = translate(lang, left === 1 ? "bill.packReminderOne" : "bill.packReminderTwo", { name }) +
-        (date ? ` ${translate(lang, "bill.packReminderDate", { date })}` : "");
-      await notify({ userId: s.teacherId, kind: "pack_renewal", title, link: `/teacher/students/${s.id}`, dedupe });
-      continue;
-    }
-    const open = await db.invoice.count({ where: { studentId: s.id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } } });
-    if (open) continue; // счёт за абонемент уже выставлен и ждёт оплаты
-    const opts = packOptions(s);
-    const opt = opts.find((o) => o.main) ?? opts.find((o) => o.n === latest.lessonsTotal) ?? opts.find((o) => o.n === 8) ?? opts[opts.length - 1];
-    if (!opt) continue;
-    await createInvoice(s, { amount: opt.price, kind: "pack", title: `Абонемент, ${zan(opt.n)}`, packLessons: opt.n });
+    const dedupe = `pack-renewal:${latest.id}`;
+    if (await db.notification.findUnique({ where: { dedupe }, select: { id: true } })) continue;
+    const teacher = await db.user.findUniqueOrThrow({ where: { id: s.teacherId }, select: { lang: true, timezone: true } });
+    const lang = teacher.lang === "EN" ? "en" : "ru";
+    const name = [s.name, s.lastName].filter(Boolean).join(" ");
+    const available = s.packs.filter((pack) => pack.lessonsLeft > 0);
+    const end = available.length === 1 ? await packEndsAt(s.id, left, available[0].frozenUntil) : null;
+    const date = end?.toLocaleDateString(lang === "en" ? "en-GB" : "ru-RU", { weekday: "long", day: "numeric", month: "long", timeZone: teacher.timezone });
+    const reminder = left === 0 ? "bill.packReminderEnd" : left === 1 ? "bill.packReminderOne" : "bill.packReminderTwo";
+    const title = translate(lang, reminder, { name }) +
+      (date ? ` ${translate(lang, "bill.packReminderDate", { date })}` : "");
+    await notify({ userId: s.teacherId, kind: "pack_renewal", title, link: `/teacher/students/${s.id}`, dedupe });
   }
 }
 
@@ -283,7 +279,7 @@ export async function runBilling(now = new Date()) {
     await db.$executeRaw`UPDATE "LessonInstance" SET status = 'DONE' WHERE status = 'PLANNED' AND "startsAt" + ("durationMin" * interval '1 minute') < (now() at time zone 'UTC')`;
     await repriceOnce();
     await deductPacks();
-    await billPacks();
+    await remindPackRenewal();
     await billPostpaid(now);
     await remind(now);
     await weeklyReports(now);
