@@ -181,7 +181,7 @@ async function deductPacks() {
 async function remindPackRenewal() {
   const students = await db.student.findMany({ where: { payType: "PACK", status: "ACTIVE", OR: [{ billRule: { in: ["pack_left_1", "pack_left_2", "pack_end"] } }, { billRule: null }, { billRule: "" }] }, include: { packs: { orderBy: { startsAt: "desc" } } } });
   for (const s of students) {
-    const left = s.packs.reduce((a, p) => a + p.lessonsLeft, 0);
+    const left = s.packs.reduce((total, pack) => total + Math.max(0, pack.lessonsLeft), 0);
     const rule = s.billRule || "pack_left_1";
     const threshold = rule === "pack_end" ? 0 : rule === "pack_left_2" ? 2 : 1;
     const latest = s.packs[0];
