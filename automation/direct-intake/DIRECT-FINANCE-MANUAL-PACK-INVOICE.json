@@ -5,13 +5,13 @@
   "key": "DIRECT-FINANCE-MANUAL-PACK-INVOICE",
   "owner": "finance-admin",
   "progress": {
-    "base_sha": "8a0368dabbfb7e14d544a19be94f4d3941426705",
+    "base_sha": "ffbc5a94b79c5f1cc38e8908b42acf0ae0523c28",
     "branch": "codex/finance-admin/manual-pack-invoicing",
-    "head_sha": "0af4624d4301080a952f8fb20fb28faa46adda9c",
-    "next": "Проверки точного SHA и независимое ревью Teacher, Student и Platform & Access",
+    "head_sha": "1be1f983d0fb0e6edf73b90efc86a19fad5e7925",
+    "next": "Ревью на актуальном SHA подтверждены, дождаться CI и публикации PR №141 в штатной очереди",
     "pr": 142,
     "stage": "review",
-    "test_run": 46186900357
+    "test_run": 46187318554
   },
   "release": null,
   "source": "direct",
