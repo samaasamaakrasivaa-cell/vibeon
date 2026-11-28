@@ -695,7 +695,7 @@ details.how[open] summary { margin-bottom: 6px; }
 }
 
 @layer components {
-.cls-top { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 16px; padding: 8px 20px; min-height: 72px; background: var(--bar); backdrop-filter: saturate(180%) blur(20px); -webkit-backdrop-filter: saturate(180%) blur(20px); border-bottom: .5px solid var(--sep); }
+.cls-top { display: flex; align-items: center; gap: 16px; padding: 8px 20px; min-height: 72px; background: var(--bar); border-bottom: .5px solid var(--sep); }
 .cls-logo { display: flex; flex-direction: column; align-items: center; font-size: 11px; font-weight: 800; width: 70px; }
 .cls-logo span { background: linear-gradient(90deg, #A55CF5, #3D8BFF); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .cls-crumb { display: flex; flex-direction: column; min-width: 0; max-width: 220px; }
@@ -713,12 +713,8 @@ details.how[open] summary { margin-bottom: 6px; }
 .cls-timer { text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--bad); background: var(--bad-bg); border-radius: 10px; padding: 6px 0; }
 .cls-panel { position: absolute; left: 104px; top: 20px; z-index: 30; width: 320px; height: min(560px, calc(100vh - 140px)); background: var(--surface); border-radius: 20px; padding: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, .18); overflow-y: auto; }
 .cls-main { background: var(--surface); border-radius: 22px; padding: 26px 28px; min-height: 60vh; min-width: 0; }
-.cls-side { position: sticky; top: 92px; background: var(--surface); border-radius: 22px; padding: 12px; max-height: calc(100vh - 112px); overflow-y: auto; }
 .cls-call { background: var(--ok); color: #fff; border-radius: 14px; min-height: 46px; }
 .cls-call.off { background: var(--fill); color: var(--text3); cursor: default; }
-/* на телефоне звонок — сразу в шапке, без прокрутки до боковой панели */
-.cls-call-top { display: none; min-height: 34px; border-radius: 10px; padding: 0 12px; }
-@media (max-width: 1200px) { .cls-call-top { display: inline-flex; } }
 .cls-flash > .tk { animation: flash 1.1s ease-in-out 3; } /* указка учителя: задание мигает зелёным 3 раза */
 @keyframes flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px var(--ok), 0 0 24px color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok-bg) 70%, var(--surface)); } }
 .cls-review { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; padding: 10px; border-radius: 14px; background: var(--warn-bg); }
@@ -729,13 +725,10 @@ details.how[open] summary { margin-bottom: 6px; }
 .bubble.me { align-self: flex-end; background: var(--accent); color: #fff; border-radius: 14px 14px 4px 14px; }
 .bubble.me small { color: rgba(255, 255, 255, .7); }
 .lvl { width: 16px; height: 4px; border-radius: 2px; display: inline-block; }
-@media (max-width: 1200px) { .cls-grid { grid-template-columns: 64px minmax(0, 1fr); } .cls-side { grid-column: 2; position: static; max-height: none; } .cls-crumb { display: none; } }
 @media (max-width: 760px) {
   .cls-top { flex-wrap: wrap; padding: 8px 10px; gap: 8px; }
-  .cls-tabs { order: 3; flex-basis: 100%; }
   .cls-tabs button { padding: 7px 8px; font-size: 13px; }
   .cls-grid { grid-template-columns: 1fr; padding: 10px; gap: 10px; }
-  .cls-side { grid-column: auto; }
   .cls-rail { position: static; flex-direction: row; justify-content: space-around; }
   .cls-panel { left: 10px; right: 10px; width: auto; top: 70px; }
   .cls-main { padding: 18px 14px; }
@@ -1768,7 +1761,6 @@ button.grp-row:hover { background: var(--fill); }
 .ctimer-row input { accent-color: var(--accent); width: 100%; }
 .ctimer-row b { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 .ctimer-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.cls-addsec { color: var(--accent); }
 /* пауза в плеере теста */
 .plpause { display: inline-block; width: 14px; height: 16px; border-left: 4.5px solid currentColor; border-right: 4.5px solid currentColor; box-sizing: border-box; }
 .plpause.sm { width: 10px; height: 12px; border-left-width: 3px; border-right-width: 3px; margin-right: 4px; }

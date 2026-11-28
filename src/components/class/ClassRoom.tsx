@@ -2,8 +2,6 @@
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
 import styles from "./ClassRoom.module.css";
-import { TeacherInfo } from "../lesson/TeacherInfo";
-import type { TInfo } from "@/lib/tasks/teacher-info";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "../Dialog";
@@ -32,7 +30,6 @@ import { useT } from "@/lib/i18n/client";
 import { numbered, PRESET, RUBRICS, SAMPLE, TYPES, type Rubric, type TaskType } from "@/lib/tasks/catalog";
 import { saveTask, setRubrics } from "@/lib/teacher/courses";
 import type { LiveState } from "@/lib/live/access";
-import type { LessonOccurrence } from "@/lib/live/lesson-session";
 import { LessonCheer } from "../awards/LessonCheer";
 import type { CatalogItem } from "@/lib/awards/catalog";
 import { CelebrateAwards, type NewAward } from "../awards/StudentAwards";
@@ -46,9 +43,8 @@ export type { AiCheck };
 export type ClassData = {
   id: string; templateId: string | null; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
   teacher: { id: string; name: string; lastName: string | null }; student: { id: string; userId: string | null; name: string; lastName: string | null; level: string | null; course: string | null; gender?: string | null } | null;
-  title: string | null; crumbs: string | null; course: { title: string; cover: string | null } | null; rubrics: Rubric[]; tasks: CTask[]; teacherInfo?: TInfo;
+  title: string | null; crumbs: string | null; course: { title: string; cover: string | null } | null; rubrics: Rubric[]; tasks: CTask[];
   answers: Answers; statuses: Record<string, string>; reviews: Record<string, Review>; aiDrafts: Record<string, AiCheck>; live: LiveState;
-  lessonSession?: LessonOccurrence & { active: boolean };
   canChooseLessonWords?: boolean;
   completionNext?: { startsAt: number; initialNow: number; when: string };
   homeworkReviewStatuses?: Record<string, Record<string, string>>;
@@ -79,27 +75,22 @@ function restoreVisibleHomework<T>(current: Record<string, T>, saved: Record<str
   return next;
 }
 
-function StartLessonButton({ active, onStart }: { active: boolean; onStart: () => Promise<boolean> }) {
-  const { t } = useT();
-  const [state, setState] = useState<"pending" | "error" | "done" | null>(null);
-  if (active || state === "done") return <span className="small">{t("today.live")}</span>;
-
-  return (
-    <>
-      <button type="button" className="btn primary sm" disabled={state === "pending"} onClick={async () => {
-        setState("pending");
-        setState(await onStart() ? "done" : "error");
-      }}>{t("cls.startLesson")}</button>
-      {state === "error" && <span className="small text-bad" role="alert">{t("cls.startLessonError")}</span>}
-    </>
-  );
-}
-
 export function ClassRoom({ d }: { d: ClassData }) {
   const { t, lang } = useT();
   const router = useRouter();
   const teacher = d.role === "teacher";
-  const lessonSession = d.lessonSession;
+  const headerRef = useRef<HTMLDivElement>(null);
+  const roomRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    const room = roomRef.current;
+    if (!header || !room) return;
+    const measure = () => room.style.setProperty("--classroom-header-height", `${header.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
   const [tab, setTab] = useState<"lesson" | "homework" | "words" | "board">(d.initialTab ?? "lesson");
   const [addHwTip, setAddHwTip] = useState(!!d.addHw); // пришли из «Домашки» по «+»: подсказать, как добавить задания
   // «Разобрать ошибки» в домашке: только задания с ошибками; учитель включает — у ученика тоже (live.hwErr)
@@ -135,6 +126,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const aiDrafts = gTeacher ? d.byStudent?.[viewSid]?.aiDrafts ?? {} : d.aiDrafts;
   const viewMember = d.group?.members.find((m) => m.sid === viewSid);
   const [live, setLive] = useState<LiveState>(d.live ?? {});
+  const [translationPending, setTranslationPending] = useState(false);
+  const [translationFailed, setTranslationFailed] = useState(false);
+  const translationEnabled = live.contextTranslation !== false;
   const [hw, setHw] = useState(d.homework);
   useEffect(() => setHw(d.homework), [d.homework]);
   const [assignmentPending, setAssignmentPending] = useState(false);
@@ -260,7 +254,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       // заметки урока: учитель указал всем или именно мне
       if (!teacher && (!x.sid || x.sid === d.student?.id)) {
         setNoteFlash(false); requestAnimationFrame(() => setNoteFlash(true));
-        document.getElementById("cls-snote")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        document.getElementById("cls-snote")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
         setTimeout(() => setNoteFlash(false), 3600);
       }
     } else if (ev === "goto") {
@@ -427,6 +421,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
   }, [send]);
 
   const patchLive = (p: LiveState) => { setLive((l) => ({ ...l, ...p })); send("live", { patch: p }); };
+  const toggleTranslation = async () => {
+    setTranslationPending(true);
+    setTranslationFailed(false);
+    const contextTranslation = !translationEnabled;
+    const result = await rawSend("live", { patch: { contextTranslation } });
+    if (result.ok) setLive((current) => ({ ...current, contextTranslation }));
+    else setTranslationFailed(true);
+    setTranslationPending(false);
+  };
   const hidden = new Set(live.hidden ?? []);
   const suggestedWords = useMemo(() => {
     if (teacher || d.preview) return [];
@@ -502,9 +505,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [dragHw, setDragHw] = useState<string | null>(null);
   const [overHw, setOverHw] = useState<{ id: string; after: boolean } | null>(null);
   const go = (id: string) => { setRubric(id); if (teacher) patchLive({ rubricId: id }); };
-  const studentOnline = d.group ? d.group.members.some((m) => m.userId && online.includes(m.userId)) : d.student?.userId ? online.includes(d.student.userId) : false;
-  const teacherOnline = online.includes(d.teacher.id);
-  const other = teacher ? studentOnline : teacherOnline;
   // участники урока для шапки: учитель, затем ученики (в группе — все)
   const people: { id: string; name: string }[] = [
     { id: d.teacher.id, name: d.teacher.name },
@@ -519,7 +519,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [catalog, setCatalog] = useState<{ index: number } | null>(null);
   const [editing, setEditing] = useState<{ task: CTask; index: number } | null>(null);
   const [saving, setSaving] = useState(false);
-  const [dlg, setDlg] = useState<"about" | "hwc" | "fb" | "finish" | "pick" | "cheer" | null>(null);
+  const [dlg, setDlg] = useState<"class" | "hwc" | "fb" | "finish" | "pick" | "cheer" | null>(null);
   // пришли по «Сменить урок» (главная, расписание) — сразу открыть выбор урока
   useEffect(() => { if (teacher && !d.preview && new URLSearchParams(window.location.search).get("pick") === "1") setDlg("pick"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const templateId = !!d.templateId;
@@ -665,9 +665,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
   return (
     <AnswerProvider answers={answers} onSet={setAnswer} role={d.role}>
      <MarkCtx.Provider value={marks}>
-      <div className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
+      <div ref={roomRef} className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
         {teacher && pointBy && <div className="cls-toast" role="status"><Icon name="pointer" size="sm" />{t("cls.pointedBy", { name: pointBy.name })}</div>}
-        {d.preview && <div className="cls-previewbar"><Icon name="eye" size="sm" />{t("cls.previewBar")}</div>}
         {teacher && studentView && (
           <div className="cls-preview" role="dialog" aria-label={t("cls.asStudent")}>
             <div className="cls-preview-top"><b>{t("cls.asStudent")}</b><span className="small muted grow">{t("cls.asStudentOf", { name: (d.group ? d.group.members.find((m) => m.sid === viewSid)?.name ?? d.group.members[0]?.name : d.student?.name) ?? "" })}</span>
@@ -675,39 +674,52 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <iframe title={t("cls.asStudent")} src={`/class/${d.group ? d.group.members.find((m) => m.sid === viewSid)?.instanceId ?? d.group.members[0]?.instanceId : d.id}?preview=student`} />
           </div>
         )}
-        <header className={`cls-top ${styles.top}`}>
-          <Link href={d.homeHref} onNavigate={onCabinetNavigate} className="cls-logo" aria-label="VibeOn"><LogoMark size={36} /><small>Vibe<span>On</span></small></Link>
-          <div className="cls-crumb"><small>{d.crumbs ?? t("cls.lesson")}</small><b>{d.title ?? t("cls.noTemplate")}</b></div>
-          <nav className="cls-tabs">
-            {([["lesson", "book", t("bld.lesson")], ["homework", "inbox", t("nav.homework")], ["words", "cards", teacher ? t("bld.newWords") : t("cls.myWords")], ["board", "pencil", t("cls.board")]] as const).map(([k, ic, label]) => (
-              <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
-                <Icon name={ic} size="sm" />{label}{k === "homework" && hwTasks.length + hw.wordTraining.length > 0 && <span className="count">{hwTasks.length + hw.wordTraining.length}</span>}
-              </button>
-            ))}
-          </nav>
-          <div className="atr">
-            {teacher && lessonSession && (
-              <StartLessonButton key={`${lessonSession.startsAt}:${lessonSession.revision}`} active={lessonSession.active}
-                onStart={async () => !!(await send("startLessonSession", { startsAt: lessonSession.startsAt, revision: lessonSession.revision })).ok} />
-            )}
-            {d.callLink && <a href={d.callLink} target="_blank" rel="noreferrer" className="btn sm cls-call cls-call-top" aria-label={t("cls.joinCall")}><Icon name="phone" size="sm" /></a>}
-            {/* ответы видит только учитель; выключить — например, на время демонстрации экрана */}
-            {teacher && <button type="button" className={`btn sm ${showKeys ? "tinted" : "secondary"}`} aria-pressed={showKeys} title={showKeys ? t("cls.keysHide") : t("cls.keysShow")} onClick={() => setShowKeys((v) => { try { localStorage.setItem("vibeon.keys", v ? "0" : "1"); } catch { /* приватный режим */ } return !v; })}><Icon name={showKeys ? "eye" : "eyeoff"} size="sm" />{t("cls.keys")}</button>}
-            {teacher && <button className="btn secondary sm" onClick={() => setStudentView(true)} title={t("cls.asStudentHint")}><Icon name="eye" size="sm" />{t("cls.asStudent")}</button>}
-            {teacher && <button className="btn secondary sm" onClick={() => setDlg("about")}><Icon name="info" size="sm" />{t("cls.about")}</button>}
-            <LangSwitch lang={lang} label={t("common.language")} />
-            <span className={`dot`} title={connected ? t("cls.online") : t("cls.offline")} style={{ background: connected ? "var(--ok)" : "var(--warn)" }} />
-            {/* кто в классе: учитель и ученики, зелёная точка — сейчас онлайн */}
-            <span className="cls-people" aria-label={t("cls.whoIn")}>
-              {people.map((x) => (
-                <span key={x.id} className={`cls-person ${online.includes(x.id) || x.id === d.me.id ? "on" : ""}`} title={`${x.name}${x.id === d.me.id ? ` (${t("cls.you")})` : ""} — ${online.includes(x.id) || x.id === d.me.id ? t("cls.isOnline") : t("cls.isOffline")}`}>
-                  {x.name.slice(0, 1).toUpperCase()}<i />
-                </span>
-              ))}
-            </span>
-            <Link href={d.homeHref} onNavigate={onCabinetNavigate} className="iconbtn" title={t("cls.exit")} aria-label={t("cls.exit")}><Icon name="logout" size="sm" /></Link>
-          </div>
-        </header>
+        <div ref={headerRef} className={styles.header}>
+          {d.preview && <div className="cls-previewbar"><Icon name="eye" size="sm" />{t("cls.previewBar")}</div>}
+          <header className={`cls-top ${styles.top}`}>
+            <Link href={d.homeHref} onNavigate={onCabinetNavigate} className="cls-logo" aria-label="VibeOn"><LogoMark size={36} /><small>Vibe<span>On</span></small></Link>
+            <div className={styles.heading}>
+              <div className="cls-crumb"><small>{d.crumbs ?? t("cls.lesson")}</small><b>{d.title ?? t("cls.noTemplate")}</b></div>
+              {teacher && (
+                <div className={styles.tools}>
+                  <button type="button" className={`btn secondary sm ${styles.tool}`} aria-label={t("cls.asStudent")} title={t("cls.asStudentHint")} aria-haspopup="dialog" onClick={() => setStudentView(true)}>
+                    <Icon name="user" size="sm" />
+                  </button>
+                  <button type="button" className={`btn sm ${styles.tool} ${showKeys ? "tinted" : "secondary"}`} aria-label={t("cls.keys")} aria-pressed={showKeys} title={showKeys ? t("cls.keysHide") : t("cls.keysShow")} onClick={() => setShowKeys((v) => { try { localStorage.setItem("vibeon.keys", v ? "0" : "1"); } catch { /* приватный режим */ } return !v; })}>
+                    <Icon name={showKeys ? "eye" : "eyeoff"} size="sm" />
+                  </button>
+                  <button type="button" className={`btn sm ${styles.tool} ${translationEnabled ? "tinted" : "secondary"}`} aria-label={t("cls.contextToggle")} aria-pressed={translationEnabled} title={t("cls.contextToggle")} disabled={translationPending} onClick={() => void toggleTranslation()}>
+                    <Icon name="translate" size="sm" />
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className={styles.headerRight}>
+              <div className={styles.classPresence}>
+                {teacher && (
+                  <button type="button" className={`btn secondary sm ${styles.tool} ${styles.classButton}`} aria-label={t("cls.class")} title={t("cls.class")} aria-haspopup="dialog" onClick={() => setDlg("class")}>
+                    <Icon name="group" size="sm" />
+                  </button>
+                )}
+                <div className={styles.presence}>
+                  <span className={`dot ${styles.connection}`} title={connected ? t("cls.online") : t("cls.offline")} style={{ background: connected ? "var(--ok)" : "var(--warn)" }} />
+                  <span className="cls-people" aria-label={t("cls.whoIn")}>
+                    {people.map((x) => (
+                      <span key={x.id} className={`cls-person ${online.includes(x.id) || x.id === d.me.id ? "on" : ""}`} title={`${x.name}${x.id === d.me.id ? ` (${t("cls.you")})` : ""} — ${online.includes(x.id) || x.id === d.me.id ? t("cls.isOnline") : t("cls.isOffline")}`}>
+                        {x.name.slice(0, 1).toUpperCase()}<i />
+                      </span>
+                    ))}
+                  </span>
+                </div>
+              </div>
+              <div className={styles.exitLanguage}>
+                <Link href={d.homeHref} onNavigate={onCabinetNavigate} className="iconbtn" title={t("cls.exit")} aria-label={t("cls.exit")}><Icon name="logout" size="sm" /></Link>
+                <LangSwitch lang={lang} label={t("common.language")} />
+              </div>
+            </div>
+          </header>
+          {translationFailed && dlg !== "class" && <div className={styles.translationError} role="alert">{t("cls.contextToggleError")}</div>}
+        </div>
 
         <div className={`cls-grid ${styles.grid} ${tab === "lesson" && cur ? styles.withSectionSwitcher : ""}`}>
           <nav className="cls-rail">
@@ -722,13 +734,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <button className="iconbtn dlgx" onClick={() => setPanel(null)} aria-label="close"><Icon name="close" size="sm" /></button>
               {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={{ [d.teacher.id]: d.teacher.name, ...(d.chatNames ?? {}), ...(d.student?.userId ? { [d.student.userId]: d.student.name } : {}) }} />}
               {panel === "dict" && (
-                <>
-                {teacher && !d.preview && (
-                  <button type="button" className="btn secondary sm mb-2" aria-pressed={live.contextTranslation !== false}
-                    onClick={() => patchLive({ contextTranslation: live.contextTranslation === false })}>
-                    {t("cls.contextToggle")}
-                  </button>
-                )}
                 <ClassDictionary
                   key={`${d.id}:${viewSid}`}
                   lessonId={d.id}
@@ -737,7 +742,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
                   recipient={gTeacher ? viewMember?.name : undefined}
                   save={(word, translation, confirmation) => send("word", { op: "add", word, tr: translation, dictionary: true, confirmation })}
                 />
-                </>
               )}
               {panel === "timer" && <Timer left={live.timer ? timerLeft : 0} paused={timerPaused} task={timerTask ? lessonTasks.concat(hwTasks).find((x) => x.id === timerTask)?.title || t("cls.thisTask") : null}
                 onClearTask={() => setTimerTask(null)}
@@ -745,8 +749,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
             </aside>
           )}
 
-          <main className="cls-main">
-            {!d.preview && tab === "lesson" && (teacher || live.contextTranslation !== false) && (
+          <nav className={`cls-tabs ${styles.tabs}`} aria-label={t("cls.tabs")}>
+            {([["lesson", "book", t("bld.lesson")], ["homework", "inbox", t("nav.homework")], ["words", "cards", teacher ? t("bld.newWords") : t("cls.myWords")], ["board", "pencil", t("cls.board")]] as const).map(([k, ic, label]) => (
+              <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
+                <Icon name={ic} size="sm" /><span>{label}</span>{k === "homework" && hwTasks.length + hw.wordTraining.length > 0 && <span className="count">{hwTasks.length + hw.wordTraining.length}</span>}
+              </button>
+            ))}
+          </nav>
+
+          <main className={`cls-main ${styles.main}`}>
+            {!d.preview && tab === "lesson" && translationEnabled && (
               <ClassContextDictionary lessonId={d.id} />
             )}
            <KeyCtx.Provider value={teacher && showKeys}>
@@ -815,76 +827,85 @@ export function ClassRoom({ d }: { d: ClassData }) {
            </KeyCtx.Provider>
           </main>
 
-          <aside className={`cls-side ${styles.sidebar}`}>
-            {cur && (
-              <nav className={styles.sectionList} aria-label={t("bld.sections")}>
-                <h2>{t("bld.sections")}</h2>
-                {d.rubrics.map((r, i) => {
-                  const current = tab === "lesson" && r.id === cur.id;
-                  return (
-                    <button key={r.id} type="button" className={`bld-sec ${current ? "on" : ""}`} aria-current={current ? "location" : undefined} onClick={() => { setTab("lesson"); go(r.id); }}>
-                      <span className="grow">{r.title}</span>{teacher && live.rubricId === r.id && <i className="dot" style={{ background: "var(--accent)" }} title={t("cls.studentHere")} />}
-                      <small>{lessonTasks.filter((x) => x.rubricId === r.id || (!x.rubricId && i === 0)).length}</small>
+          <aside className={styles.sidebar}>
+            <div className={styles.sideSetup}>
+              <section className={`cls-what ${styles.sideCard}`} aria-label={t("cls.material")}>
+                {d.course?.title && <small>{t("cls.courseOf", { c: d.course.title })}</small>}
+                <b>{d.title ?? t("cls.noTemplate")}</b>
+                {teacher ? <button type="button" className="btn tinted sm mt-1 self-start" onClick={() => setDlg("pick")}><Icon name="book" size="sm" />{t(templateId ? "cls.lpOther2" : "cls.pick")}</button>
+                  : <Link href="/student/lessons" className="alink small mt-1">{t("cls.lpMine")}</Link>}
+              </section>
+              <section className={styles.sideCard} aria-label={t("cls.call")}>
+                {d.callLink ? (
+                  <a href={d.callLink} target="_blank" rel="noreferrer" className="btn w-full cls-call"><Icon name="phone" size="sm" />{t("cls.joinCall")}</a>
+                ) : !teacher && <span className="btn w-full cls-call off" title={t("cls.noCallHint")}><Icon name="phone" size="sm" />{t("cls.noCall")}</span>}
+                {teacher && <CallLinkEdit lessonId={d.id} value={d.callOwn ? d.callLink ?? "" : ""} group={!!d.group} hasLink={!!d.callLink} />}
+              </section>
+            </div>
+            <div className={styles.stickyNotes}>
+              <SharedNotes
+                key={noteSid}
+                value={snotes[noteSid] ?? ""}
+                onChange={(v) => { setSnotes((n) => ({ ...n, [noteSid]: v })); return rawSend("snote", { text: v, ...(gTeacher ? { studentId: noteSid } : {}) }); }}
+                who={gTeacher ? <div className="flex flex-wrap gap-1">
+                  {/* «Все» — заметки всех учеников друг под другом; имя — заметка одного ученика, её можно править */}
+                  <button type="button" className={`pchip ${noteSid === "*" ? "on" : ""}`} aria-pressed={noteSid === "*"} onClick={() => setNoteSid("*")}>{t("cls.snoteAll")}</button>
+                  {d.group!.members.map((m) => <button key={m.sid} type="button" className={`pchip ${noteSid === m.sid ? "on" : ""}`} aria-pressed={noteSid === m.sid} onClick={() => setNoteSid(m.sid)}>{m.name.split(" ")[0]}</button>)}</div> : null}
+                all={gTeacher && noteSid === "*" ? d.group!.members.map((m) => ({ sid: m.sid, name: m.name, text: snotes[m.sid] ?? "" })) : undefined}
+                onPick={(sid) => setNoteSid(sid)}
+                flash={noteFlash}
+                point={teacher ? {
+                  // в группе: выбран ученик — показываем только ему, «Все» — всем; на индивидуальном — ученику
+                  label: gTeacher && noteSid !== "*" ? t("cls.snotePointOne", { name: d.group!.members.find((m) => m.sid === noteSid)?.name.split(" ")[0] ?? "" }) : gTeacher ? t("cls.snotePointAll") : t("cls.snotePoint"),
+                  go: () => { void rawSend("notepoint", gTeacher && noteSid !== "*" ? { studentId: noteSid } : {}); },
+                } : undefined}
+                hint={teacher ? (d.group ? t("cls.snoteHintGroup") : t("cls.snoteHintTeacher", { name: d.student?.name ?? "" })) : t("cls.snoteHint")}
+              />
+            </div>
+            {(cur || (teacher && templateId)) && (
+              <section className={`${styles.sideCard} ${styles.sections}`} aria-label={t("bld.sections")}>
+                <div className={styles.sectionHeading}>
+                  <h2>{t("bld.sections")}</h2>
+                  {teacher && templateId && (
+                    <button type="button" className="iconbtn" aria-label={t("bld.addRubric")} title={t("bld.addRubric")} aria-expanded={addSec} onClick={() => setAddSec((open) => !open)}>
+                      <Icon name="plus" size="sm" />
                     </button>
-                  );
-                })}
-              </nav>
+                  )}
+                </div>
+                {teacher && templateId && addSec && (
+                  <div className="bs-new mb-2">
+                    <input className="input" autoFocus value={secName} placeholder={t("bld.secName")} aria-label={t("bld.secName")} onChange={(e) => setSecName(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") void addSection(secName); if (e.key === "Escape") setAddSec(false); }} />
+                    <div className="flex flex-wrap gap-1.5">{RUBRICS.filter((x) => !d.rubrics.some((r) => r.title.toLowerCase() === x.toLowerCase())).map((x) => <button key={x} type="button" className="pchip" onClick={() => void addSection(x)}>{x}</button>)}</div>
+                    <div className="flex gap-2"><button type="button" className="btn primary sm" disabled={!secName.trim()} onClick={() => void addSection(secName)}>{t("bld.secAdd")}</button><button type="button" className="btn plain sm" onClick={() => setAddSec(false)}>{t("common.cancel")}</button></div>
+                  </div>
+                )}
+                {cur && (
+                  <nav className={styles.sectionList} aria-label={t("bld.sections")}>
+                    {d.rubrics.map((r, i) => {
+                      const current = tab === "lesson" && r.id === cur.id;
+                      return (
+                        <button key={r.id} type="button" className={`bld-sec ${current ? "on" : ""}`} aria-current={current ? "location" : undefined} onClick={() => { setTab("lesson"); go(r.id); }}>
+                          <span className="grow">{r.title}</span>{teacher && live.rubricId === r.id && <i className="dot" style={{ background: "var(--accent)" }} title={t("cls.studentHere")} />}
+                          <small>{lessonTasks.filter((x) => x.rubricId === r.id || (!x.rubricId && i === 0)).length}</small>
+                        </button>
+                      );
+                    })}
+                  </nav>
+                )}
+              </section>
             )}
-            {d.callLink ? (
-              <a href={d.callLink} target="_blank" rel="noreferrer" className="btn w-full cls-call"><Icon name="phone" size="sm" />{t("cls.joinCall")}</a>
-            ) : <span className="btn w-full cls-call off" title={t("cls.noCallHint")}><Icon name="phone" size="sm" />{t("cls.noCall")}</span>}
-            {teacher && <CallLinkEdit lessonId={d.id} value={d.callOwn ? d.callLink ?? "" : ""} group={!!d.group} />}
-            <div className="mt-2 flex items-center justify-center gap-2 small muted">
-              <span className="relative"><span className="avatar" style={{ width: 22, height: 22, fontSize: 9 }}>{gTeacher ? <Icon name="group" size="sm" /> : (teacher ? d.student?.name : d.teacher.name)?.[0] ?? "?"}</span><i className="dot" style={{ position: "absolute", right: -2, bottom: -2, background: other ? "var(--ok)" : "var(--grey)" }} /></span>
-              {gTeacher ? t("grp.online", { n: d.group!.members.filter((m) => m.userId && online.includes(m.userId)).length, total: d.group!.members.length })
-                : other ? (teacher ? t("cls.studentIn", { name: d.student?.name ?? "" }) : t("cls.teacherIn")) : (teacher ? t("cls.studentOut", { name: d.student?.name ?? t("cls.student") }) : t("cls.teacherOut"))}
-            </div>
-            {/* заметки урока: общие для ученика и учителя */}
-            <SharedNotes
-              key={noteSid}
-              value={snotes[noteSid] ?? ""}
-              onChange={(v) => { setSnotes((n) => ({ ...n, [noteSid]: v })); return rawSend("snote", { text: v, ...(gTeacher ? { studentId: noteSid } : {}) }); }}
-              who={gTeacher ? <div className="flex flex-wrap gap-1">
-                {/* «Все» — заметки всех учеников друг под другом; имя — заметка одного ученика, её можно править */}
-                <button type="button" className={`pchip ${noteSid === "*" ? "on" : ""}`} aria-pressed={noteSid === "*"} onClick={() => setNoteSid("*")}>{t("cls.snoteAll")}</button>
-                {d.group!.members.map((m) => <button key={m.sid} type="button" className={`pchip ${noteSid === m.sid ? "on" : ""}`} aria-pressed={noteSid === m.sid} onClick={() => setNoteSid(m.sid)}>{m.name.split(" ")[0]}</button>)}</div> : null}
-              all={gTeacher && noteSid === "*" ? d.group!.members.map((m) => ({ sid: m.sid, name: m.name, text: snotes[m.sid] ?? "" })) : undefined}
-              onPick={(sid) => setNoteSid(sid)}
-              flash={noteFlash}
-              point={teacher ? {
-                // в группе: выбран ученик — показываем только ему, «Все» — всем; на индивидуальном — ученику
-                label: gTeacher && noteSid !== "*" ? t("cls.snotePointOne", { name: d.group!.members.find((m) => m.sid === noteSid)?.name.split(" ")[0] ?? "" }) : gTeacher ? t("cls.snotePointAll") : t("cls.snotePoint"),
-                go: () => { void rawSend("notepoint", gTeacher && noteSid !== "*" ? { studentId: noteSid } : {}); },
-              } : undefined}
-              hint={teacher ? (d.group ? t("cls.snoteHintGroup") : t("cls.snoteHintTeacher", { name: d.student?.name ?? "" })) : t("cls.snoteHint")}
-            />
-            <div className="cls-what mt-4">
-              {d.course?.title && <small>{t("cls.courseOf", { c: d.course.title })}</small>}
-              <b>{d.title ?? t("cls.lesson")}</b>
-              {teacher ? <button type="button" className="btn tinted sm mt-1 self-start" onClick={() => setDlg("pick")}><Icon name="book" size="sm" />{t("cls.lpOther2")}</button>
-                : <Link href="/student/lessons" className="alink small mt-1">{t("cls.lpMine")}</Link>}
-            </div>
-            {teacher && templateId && (addSec ? (
-              <div className="bs-new mt-2">
-                <input className="input" autoFocus value={secName} placeholder={t("bld.secName")} aria-label={t("bld.secName")} onChange={(e) => setSecName(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter") void addSection(secName); if (e.key === "Escape") setAddSec(false); }} />
-                <div className="flex flex-wrap gap-1.5">{RUBRICS.filter((x) => !d.rubrics.some((r) => r.title.toLowerCase() === x.toLowerCase())).map((x) => <button key={x} type="button" className="pchip" onClick={() => void addSection(x)}>{x}</button>)}</div>
-                <div className="flex gap-2"><button type="button" className="btn primary sm" disabled={!secName.trim()} onClick={() => void addSection(secName)}>{t("bld.secAdd")}</button><button type="button" className="btn plain sm" onClick={() => setAddSec(false)}>{t("common.cancel")}</button></div>
-              </div>
-            ) : <button type="button" className="bld-sec cls-addsec mt-1" onClick={() => setAddSec(true)}><Icon name="plus" size="sm" /><span className="grow">{t("bld.addRubric")}</span></button>)}
-            {teacher && <NoteBox key="note" title={t("cls.teacherNote")} value={notes.teacher} onSave={(v) => send("note", { text: v })} />}
-            {!teacher && notes.teacher && <div className="alert mt-3" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}><b className="block small">{t("cls.fromTeacher")}</b>{notes.teacher}</div>}
             {teacher && (
-              <div className="mt-4 flex flex-col gap-2">
-                <button className="btn secondary w-full" onClick={() => setDlg("hwc")}><Icon name="inbox" size="sm" />{t("cls.hwComment")}{hw.teacherComment ? " (1)" : ""}</button>
-                <button className="btn secondary w-full" onClick={() => setDlg("fb")}><Icon name="msg" size="sm" />{t("cls.feedback")}</button>
-                <button className="btn secondary w-full cls-cheer" onClick={() => setDlg("cheer")}><span aria-hidden="true">💛</span>{t("chr.btn")}</button>
-                <button className="btn primary w-full" onClick={() => setDlg("finish")}><Icon name="check" size="sm" />{t("cls.finish")}</button>
-              </div>
+              <section className={`${styles.sideCard} ${styles.sideActions}`} aria-label={t("cls.actions")}>
+                <NoteBox key="note" title={t("cls.teacherNote")} value={notes.teacher} onSave={(v) => send("note", { text: v })} />
+                <button type="button" className="btn secondary w-full" onClick={() => setDlg("hwc")}><Icon name="inbox" size="sm" />{t("cls.hwComment")}{hw.teacherComment ? " (1)" : ""}</button>
+                <button type="button" className="btn secondary w-full" onClick={() => setDlg("fb")}><Icon name="msg" size="sm" />{t("cls.feedback")}</button>
+                <button type="button" className="btn secondary w-full cls-cheer" onClick={() => setDlg("cheer")}><span aria-hidden="true">💛</span>{t("chr.btn")}</button>
+                <button type="button" className="btn primary w-full" onClick={() => setDlg("finish")}><Icon name="check" size="sm" />{t("cls.finish")}</button>
+              </section>
             )}
+            {!teacher && notes.teacher && <div className="alert" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}><b className="block small">{t("cls.fromTeacher")}</b>{notes.teacher}</div>}
             {!teacher && tab !== "homework" && hw.teacherComment && <div className="alert mt-3" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}><b className="block small">{t("cls.hwComment")}</b>{hw.teacherComment}</div>}
-            {/* сведения об уроке, цели и ход урока — внизу панели, раскрываются вниз */}
-            {teacher && d.teacherInfo && <div className="mt-4"><TeacherInfo info={d.teacherInfo} /></div>}
           </aside>
           {tab === "lesson" && cur && (
             <nav className={styles.sectionSwitcher} aria-label={t("bld.sections")}>
@@ -918,7 +939,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
               setSaving(false); setEditing(null); await send("reload"); router.refresh();
             }} />
         )}
-        <ClassDialogs which={dlg === "cheer" ? null : dlg} close={() => setDlg(null)} d={d} hwComment={hw.teacherComment} hwInfo={{ given: hwTasks.length, prepared: unassignedPrepared }} send={send} onFinished={() => { void returnToCabinet().catch(() => {}); }} onCheer={() => setDlg("cheer")} />
+        <ClassDialogs which={dlg === "cheer" ? null : dlg} close={() => setDlg(null)} d={d} hwComment={hw.teacherComment} hwInfo={{ given: hwTasks.length, prepared: unassignedPrepared }} send={send} onFinished={() => { void returnToCabinet().catch(() => {}); }} onCheer={() => setDlg("cheer")}
+          contextTranslation={{ enabled: translationEnabled, pending: translationPending, failed: translationFailed, toggle: toggleTranslation }} />
         {dlg === "cheer" && (
           <LessonCheer catalog={d.cheers ?? []} onClose={() => setDlg(null)} onGiven={(awardId) => rawSend("cheer", { awardId })}
             to={d.group ? d.group.members.map((m) => ({ sid: m.sid, name: m.name, gender: m.gender ?? null, inClass: !!m.userId && online.includes(m.userId) }))
@@ -1366,7 +1388,7 @@ function LessonPicker({ d, send, close }: { d: ClassData; send: (type: string, x
   );
 }
 
-function CallLinkEdit({ lessonId, value, group }: { lessonId: string; value: string; group: boolean }) {
+function CallLinkEdit({ lessonId, value, group, hasLink }: { lessonId: string; value: string; group: boolean; hasLink: boolean }) {
   const { t } = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -1380,7 +1402,7 @@ function CallLinkEdit({ lessonId, value, group }: { lessonId: string; value: str
     if (!r.ok) { setErr(r.error); return; }
     setOpen(false); router.refresh();
   };
-  if (!open) return <button type="button" className="btn plain sm mt-1 w-full" onClick={() => { setV(value); setOpen(true); }}><Icon name="link" size="sm" />{value ? t("cls.linkEdit") : t("cls.linkAdd")}</button>;
+  if (!open) return <button type="button" className={`btn sm w-full ${hasLink ? "plain mt-1" : "tinted"}`} onClick={() => { setV(value); setOpen(true); }}><Icon name="link" size="sm" />{value ? t("cls.linkEdit") : t("cls.linkAdd")}</button>;
   return (
     <div className="mt-2 flex flex-col gap-2">
       <input className="input" autoFocus inputMode="url" value={v} placeholder="https://telemost.yandex.ru/…" aria-label={t("prof.callLink")} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void save(); if (e.key === "Escape") setOpen(false); }} />
@@ -1522,7 +1544,7 @@ function SharedNotes({ value, onChange, who, hint, all, onPick, flash, point }: 
     }, 500);
   };
   return (
-    <div id="cls-snote" className={`cls-snote mt-4 ${flash ? "cls-flash" : ""}`}>
+    <div id="cls-snote" className={`cls-snote ${flash ? "cls-flash" : ""}`}>
       <div className="flex items-center justify-between gap-2"><b className="small">{t("cls.snote")}</b>
         <span className="flex items-center gap-1.5"><span className="small muted">{state === "saving" ? "…" : state === "saved" ? "✓" : ""}</span>
           {point && <button type="button" className={`iconbtn ${sent ? "bd-on" : ""}`} title={point.label} aria-label={point.label} onClick={() => { point.go(); setSent(true); setTimeout(() => setSent(false), 1500); }}><Icon name="pointer" size="sm" /></button>}</span></div>
@@ -1548,14 +1570,24 @@ function NoteBox({ title, value, onSave }: { title: string; value: string; onSav
   const [v, setV] = useState(value);
   useEffect(() => { setV(value); }, [value]);
   return (
-    <div className="bld-out mt-4">
+    <div className="bld-out">
       <div className="cardtitle">{title}</div>
       <textarea className="textarea" value={v} onChange={(e) => setV(e.target.value)} onBlur={() => v !== value && onSave(v)} aria-label={title} />
     </div>
   );
 }
 
-function ClassDialogs({ which, close, d, hwComment, hwInfo, send, onFinished, onCheer }: { which: string | null; close: () => void; d: ClassData; hwComment: string | null; hwInfo: { given: number; prepared: number }; send: (type: string, x?: Record<string, unknown>) => Promise<{ ok: boolean }>; onFinished: () => void; onCheer: () => void }) {
+function ClassDialogs({ which, close, d, hwComment, hwInfo, send, onFinished, onCheer, contextTranslation }: {
+  which: string | null;
+  close: () => void;
+  d: ClassData;
+  hwComment: string | null;
+  hwInfo: { given: number; prepared: number };
+  send: (type: string, x?: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  onFinished: () => void;
+  onCheer: () => void;
+  contextTranslation: { enabled: boolean; pending: boolean; failed: boolean; toggle: () => Promise<void> };
+}) {
   const { t } = useT();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1567,18 +1599,25 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, onFinished, on
   const s = d.student;
   const goal = useMemo(() => d.goal, [d.goal]);
   if (!which) return null;
-  if (which === "about")
+  if (which === "class")
     return (
-      <Dialog open onClose={close} title={t("cls.about")}>
+      <Dialog open onClose={close} title={d.group?.title ?? t("cls.class")}>
+        <h3>{t("cls.about")}</h3>
         <dl className="kv">
-          <dt>{t("cls.student")}</dt><dd>{s ? [s.name, s.lastName].filter(Boolean).join(" ") : "—"}</dd>
+          {d.group ? <><dt>{t("cls.whoIn")}</dt><dd>{d.group.members.map((m) => m.name).join(", ")}</dd></>
+            : <><dt>{t("cls.student")}</dt><dd>{s ? [s.name, s.lastName].filter(Boolean).join(" ") : "—"}</dd></>}
           <dt>{t("prof.course")}</dt><dd>{d.course?.title ?? s?.course ?? "—"}</dd>
           <dt>{t("cls.lesson")}</dt><dd>{d.title ?? "—"}</dd>
           <dt>{t("prof.level")}</dt><dd>{s?.level ?? "—"}{goal ? ` → ${goal}` : ""}</dd>
           <dt>{t("today.time")}</dt><dd>{d.when} · {d.durationMin} {t("dash.min")}</dd>
         </dl>
-        <p className="hint">{t("cls.aiAbout")}</p>
         {s && <div className="actions"><Link className="btn secondary" href={`/teacher/students/${s.id}`} target="_blank">{t("sch.openProfile")}</Link></div>}
+        <h3>{t("cls.settings")}</h3>
+        <label className="setting">
+          <span>{t("cls.contextToggle")}</span>
+          <span className="switch"><input type="checkbox" checked={contextTranslation.enabled} disabled={contextTranslation.pending} onChange={() => void contextTranslation.toggle()} /><span /></span>
+        </label>
+        {contextTranslation.failed && <p className="small text-bad" role="alert">{t("cls.contextToggleError")}</p>}
       </Dialog>
     );
   if (which === "pick") return <LessonPicker d={d} send={send} close={close} />;

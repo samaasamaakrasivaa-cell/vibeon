@@ -1,7 +1,6 @@
 import { getCatalog } from "@/lib/awards/catalog-db";
 import { ActivityPing } from "@/components/ActivityPing";
 import { notFound } from "next/navigation";
-import type { TInfo } from "@/lib/tasks/teacher-info";
 import { ClassRoom, type AiCheck, type Review } from "@/components/class/ClassRoom";
 import type { BObj } from "@/components/class/Board";
 import type { Answers } from "@/components/tasks/store";
@@ -9,7 +8,6 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { classAccess, type LiveState } from "@/lib/live/access";
-import { hasStartedLessonSession, lessonOccurrence } from "@/lib/live/lesson-session";
 import { loadLesson } from "@/lib/teacher/builder-data";
 import { parse } from "@/lib/tasks/parse";
 import { hhmm } from "@/lib/time";
@@ -163,10 +161,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         crumbs: data ? `${data.l.unit.course.title} · Unit ${data.unitNo} · Lesson ${data.lessonNo}` : null,
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
-        ...(role === "teacher" && data?.l.teacherInfo ? { teacherInfo: data.l.teacherInfo as TInfo } : {}),
         live, board,
         canChooseLessonWords: role === "student" && !preview && lesson.status === "DONE",
-        ...(role === "teacher" && host.status === "PLANNED" ? { lessonSession: { ...lessonOccurrence(host), active: hasStartedLessonSession(host) } } : {}),
         ...(nextLesson ? { completionNext: {
           startsAt: nextLesson.startsAt.getTime(), initialNow: now.getTime(),
           when: nextLesson.startsAt.toLocaleString(loc, { dateStyle: "medium", timeStyle: "short", timeZone: tz }),
