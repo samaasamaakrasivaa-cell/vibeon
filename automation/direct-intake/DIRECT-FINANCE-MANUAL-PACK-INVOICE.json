@@ -1,10 +1,17 @@
 {
   "claim_id": "0427648291f04d0ea83b44e2c57303e9",
   "handoff": null,
-  "issue": null,
+  "issue": 140,
   "key": "DIRECT-FINANCE-MANUAL-PACK-INVOICE",
   "owner": "finance-admin",
-  "progress": null,
+  "progress": {
+    "base_sha": "8a0368dabbfb7e14d544a19be94f4d3941426705",
+    "branch": "codex/finance-admin/manual-pack-invoicing",
+    "head_sha": "524e91b3b95630063df258d9deb785e691cef79c",
+    "next": "Проверки точного SHA и независимое ревью Teacher, Student и Platform & Access",
+    "pr": 142,
+    "stage": "review"
+  },
   "release": null,
   "source": "direct",
   "version": 1
