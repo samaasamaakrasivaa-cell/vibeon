@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "849e8ac23af12ae53ddbab0c8562ce2a6369af36",
     "branch": "codex/universal/classroom-header-refinement",
-    "next": "Обновить шапку и подпись заметки, проверить выравнивание в браузере.",
-    "stage": "implementation"
+    "head_sha": "dd70f2a1eef73174c6bafff29f170174be73d557",
+    "next": "Проверки браузера прошли. После автоматических проверок PR №144 выполнить штатную выкладку.",
+    "pr": 144,
+    "stage": "integration",
+    "test_run": 46189095979
   },
   "release": null,
   "source": "direct",
