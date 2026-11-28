@@ -10,7 +10,11 @@
     16,
     18
   ],
-  "lease": null,
+  "lease": {
+    "token": "d4edd99c2089463e9a2317933e06ed99",
+    "started_at": "2026-11-28T20:06:23.744943Z",
+    "expires_at": "2026-11-28T23:06:23.744943Z"
+  },
   "checkpoint": {
     "issue": 25,
     "stage": "await_live_verification",
