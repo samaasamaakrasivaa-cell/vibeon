@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46182907159
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46182907159,
+      "sha": "38be8a477ce7fb6ee7fa2c2e47c923a31a6c139d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46184820165,
+      "sha": "8a0368dabbfb7e14d544a19be94f4d3941426705"
+    },
+    "owner_note": "Для владельца: Финансы — счёт за абонемент показан отдельно от долга за проведённые уроки.",
+    "review": {
+      "comment": 6099891737,
+      "result": "success",
+      "sha": "38be8a477ce7fb6ee7fa2c2e47c923a31a6c139d"
+    },
+    "site_sha": "8a0368dabbfb7e14d544a19be94f4d3941426705"
+  },
   "source": "direct",
   "version": 1
 }
