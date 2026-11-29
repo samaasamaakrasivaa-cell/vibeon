@@ -347,15 +347,15 @@ export function ReviewInsights(p: InsightsProps) {
         <div className="printonly"><b>Placement test · {p.who}</b></div>
         <div className="flex flex-wrap items-center gap-2"><h3 className="m-0 grow">{t("pl.table")}</h3><PdfBtn target={tableRef} /></div>
         <div className="tblwrap">
-          <table className="pltable">
-            <thead><tr><th />{L.map((l) => <th key={l}>{l}</th>)}</tr></thead>
+          <table className="pltable prmatrix">
+            <thead><tr><td />{L.map((l) => <th scope="col" key={l}>{l}</th>)}</tr></thead>
             <tbody>
-              <tr><th>{t("pl.grammar")}</th>{L.map((l) => <td key={l}>{cell(sm.core[l]?.grammar)}</td>)}</tr>
-              <tr><th>{t("pl.vocab")}</th>{L.map((l) => <td key={l}>{cell(sm.core[l]?.vocabulary)}</td>)}</tr>
-              <tr><th>{t("pl.part.reading")}</th>{L.map((l) => <td key={l}>{cell(sm.reading[l])}</td>)}</tr>
-              <tr><th>{t("pl.part.listening")}</th>{L.map((l) => <td key={l}>{cell(sm.listening[l])}</td>)}</tr>
+              <tr><th scope="row">{t("pl.grammar")}</th>{L.map((l) => <td key={l}>{cell(sm.core[l]?.grammar)}</td>)}</tr>
+              <tr><th scope="row">{t("pl.vocab")}</th>{L.map((l) => <td key={l}>{cell(sm.core[l]?.vocabulary)}</td>)}</tr>
+              <tr><th scope="row">{t("pl.part.reading")}</th>{L.map((l) => <td key={l}>{cell(sm.reading[l])}</td>)}</tr>
+              <tr><th scope="row">{t("pl.part.listening")}</th>{L.map((l) => <td key={l}>{cell(sm.listening[l])}</td>)}</tr>
               {(["writing", "speaking"] as const).filter((k) => d[k] || Object.keys(p.wsRows[k]).length).map((k) => (
-                <tr key={k}><th>{t(`pl.part.${k}`)}<div className="small muted">{t("pr.wsScore")}</div></th>{L.map((l) => <td key={l}>{p.wsRows[k][l] ? <><b>{pct(p.wsRows[k][l])}%</b> <span className="muted">{p.wsRows[k][l][0]}/{p.wsRows[k][l][1]}</span></> : l === d[k]?.level ? <span className="small muted">{t("pr.wsNotYet")}</span> : <span className="muted">—</span>}</td>)}</tr>
+                <tr key={k}><th scope="row">{t(`pl.part.${k}`)}<div className="small muted">{t("pr.wsScore")}</div></th>{L.map((l) => <td key={l}>{p.wsRows[k][l] ? <><b>{pct(p.wsRows[k][l])}%</b> <span className="muted">{p.wsRows[k][l][0]}/{p.wsRows[k][l][1]}</span></> : l === d[k]?.level ? <span className="small muted">{t("pr.wsNotYet")}</span> : <span className="muted">—</span>}</td>)}</tr>
               ))}
             </tbody>
           </table>

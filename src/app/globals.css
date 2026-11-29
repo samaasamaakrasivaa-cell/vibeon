@@ -2675,6 +2675,26 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .prtbl thead th { font-size: 12px; font-weight: 600; color: var(--text3); background: var(--surface); }
 .prtbl tbody th { font-weight: 600; white-space: nowrap; }
 .prtbl tr:last-child th, .prtbl tr:last-child td { border-bottom: 0; }
+.pl-review-fieldset :is(.pltable, .prtbl) :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pl-review-fieldset .plfam tbody th { min-width: 0; }
+.pl-review-fieldset :is(.prmatrix, .plfam) { table-layout: fixed; }
+.pl-review-fieldset :is(.prmatrix, .plfam) :is(th, td):first-child { width: 30%; }
+.pl-review-fieldset :is(.prmatrix, .plfam) :is(th, td):not(:first-child) {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.pl-review-fieldset .plgrow { align-items: flex-start; overflow-wrap: anywhere; }
+.pl-review-fieldset .prerrtbl .pill { white-space: normal; }
+@media screen and (max-width: 640px) {
+  .pl-review-fieldset :is(.pltable, .prtbl) :is(th, td) { padding: 6px 4px; font-size: 12px; }
+  .pl-review-fieldset .prmatrix tbody td .muted { display: block; }
+  .pl-review-fieldset .prres { flex-wrap: wrap; gap: 4px; white-space: normal; }
+  .pl-review-fieldset .prres .prbar { width: min(54px, 100%); }
+}
+
 .prres { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .prbar { display: inline-block; width: 54px; height: 6px; border-radius: 3px; background: var(--fill); overflow: hidden; }
 .prbar i { display: block; height: 100%; border-radius: 3px; background: var(--ok); }
