@@ -45,26 +45,31 @@ function Marks({ m, max = 3 }: { m: { name: string; v: number | null; note: stri
 }
 
 export function TestPackView({ pack, stats }: { pack: Pack | null; stats: AccountStats }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const dateLabel = (date: string) => new Date(date).toLocaleDateString(lang === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "short", timeZone: "UTC" });
   const totalErr = pack ? pack.grammarErrors.reduce((a, g) => a + g.items.length, 0) : 0;
   const vErr = pack ? pack.vocabErrors.reduce((a, g) => a + g.items.length, 0) : 0;
   const gaps = pack?.grammarTopics.filter((x) => x.verdict === "gap" || x.verdict === "part") ?? [];
   const hwPct = stats.homework.assigned8w ? Math.round((stats.homework.done8w / stats.homework.assigned8w) * 100) : null;
   return (
     <section className="card tpack">
-      <StepHead n={2} title={t("tp.title")} sub={t("tp.hint")} right={pack && <span className="small muted">{t("tp.from", { d: new Date(pack.date).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) })}</span>} />
+      <StepHead n={2} title={t("tp.title")} sub={t("tp.hint")} right={pack && <span className="small muted">{t("tp.from", { d: dateLabel(pack.date) })}</span>} />
       {!pack ? <p className="hint">{t("tp.none")}</p> : (
         <>
           <Sec title={t("tp.skills")} open>
             <table className="tpack-tbl"><tbody>
-              {pack.skills.map((s) => <tr key={s.key}><td>{s.name}</td><td className="num"><b>{s.step ?? "—"}</b></td><td className="num muted">{s.pct !== null ? `${s.pct}%` : ""}</td></tr>)}
+              {pack.skills.map((s) => <tr key={s.key}><td>{s.name}</td><td className="num"><b>{s.step ?? "—"}</b></td><td className="num muted">{s.pct !== null ? `${s.pct}%` : ""}</td><td className="num muted">{s.date ? dateLabel(s.date) : ""}</td></tr>)}
             </tbody></table>
           </Sec>
           {pack.grammarTopics.length > 0 && (
             <Sec title={t("tp.topics")} n={gaps.length ? t("tp.nGaps", { n: gaps.length }) : ""}>
               <div className="flex flex-wrap gap-1.5">
                 {[...pack.grammarTopics].sort((a, b) => ["gap", "part", "own", null].indexOf(a.verdict) - ["gap", "part", "own", null].indexOf(b.verdict)).map((x) => (
-                  <span key={x.name + x.level} className={`pill ${VERDICT[x.verdict ?? ""] ?? "grey"}`} title={`${x.c}/${x.n}`}>{x.name} · {x.level}</span>
+                  <span key={x.id ?? x.name + x.level} className={`pill ${VERDICT[x.verdict ?? ""] ?? "grey"}`}
+                    title={x.n ? `${x.c}/${x.n}` : t("tp.unchecked")}>
+                    {x.name} · {x.level}{!x.verdict && ` · ${t(x.n || x.additional ? "tp.limited" : "tp.unchecked")}`}
+                    {x.additional && ` · ${t("tp.additional", { c: x.additional.c, n: x.additional.n })}`}
+                  </span>
                 ))}
               </div>
               <span className="hint">{t("tp.topicsHint")}</span>
@@ -87,14 +92,14 @@ export function TestPackView({ pack, stats }: { pack: Pack | null; stats: Accoun
           )}
           {pack.writing && (
             <Sec title={t("tp.writing", { l: pack.writing.level })}>
-              <Marks m={pack.writing.marks} max={pack.max} />
+              <Marks m={pack.writing.marks} max={pack.writing.max} />
               {pack.writing.note && <p className="small mb-0">{pack.writing.note}</p>}
               {pack.writing.text && <blockquote className="tpack-text">{pack.writing.text}</blockquote>}
             </Sec>
           )}
           {pack.speaking && (
             <Sec title={t("tp.speaking", { l: pack.speaking.level })}>
-              <Marks m={pack.speaking.marks} max={pack.max} />
+              <Marks m={pack.speaking.marks} max={pack.speaking.max} />
               {pack.speaking.note && <p className="small mb-0">{pack.speaking.note}</p>}
             </Sec>
           )}
