@@ -1,10 +1,15 @@
 {
   "claim_id": "5ff7bac4109d40708cb1ee6aeb52aa16",
   "handoff": null,
-  "issue": null,
+  "issue": 165,
   "key": "DIRECT-PLACEMENT-BALANCED-FEEDBACK",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "a3685ce0d88fcd04e4353b1ba07717a72d9ca739",
+    "branch": "codex/universal/placement-balanced-feedback",
+    "next": "Добавить проверяемые сильные стороны и зоны роста в обратную связь и итог.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
