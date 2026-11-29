@@ -8,9 +8,10 @@
     "base_sha": "febafb268dd7979410dc338483667d8526b0db89",
     "branch": "codex/universal/placement-criterion-feedback",
     "head_sha": "03edfff7b5a7034e44a45c3f140c48b90d844366",
-    "next": "Влить проверенный PR #168 и подтвердить штатную выкладку.",
+    "merge_sha": "e16e4b9f2cdf039377091e992b518ffb4c4877d2",
+    "next": "Дождаться штатной выкладки 46265489525 и сверить публичную версию.",
     "pr": 168,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46264942371
   },
   "release": null,
