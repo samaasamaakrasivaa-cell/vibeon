@@ -1,0 +1,41 @@
+name: Adult Writing live benchmark
+
+on:
+  push:
+    branches: [main]
+    paths: [scripts/run-placement-writing-live.py, .github/workflows/placement-writing-live.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    if: github.repository == 'samaasamaakrasivaa-cell/vibeon' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: writing-live-benchmark
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bundle synthetic Writing cases
+        run: |
+          npm exec --yes --package=esbuild@0.24.0 -- esbuild scripts/check-placement-writing-pilot.ts \
+            --bundle --platform=node --target=node22 --alias:server-only=./scripts/noop.cjs \
+            --outfile=/tmp/vibeon-placement-writing-eval.js --log-level=warning
+      - name: Compare on the active model
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: python3 scripts/run-placement-writing-live.py /tmp/vibeon-placement-writing-eval.js writing-eval.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: writing-live-comparisons
+          path: writing-eval.json
