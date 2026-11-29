@@ -26,7 +26,7 @@ type LegacyReview = {
 export type ReviewProps = {
   id: string; mode: string; status: string; level: string | null; showResult: boolean; teen?: boolean; tgSent?: string | null;
   reportHref: string; backHref: string;
-  sm: Summary; d: ReviewData; review: { legacyReview?: LegacyReview; writing?: Record<string, unknown>; speaking?: Record<string, unknown>; points?: boolean[]; comment?: string; teacherObservation?: string; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; lesson?: { level: string; marks: Record<string, unknown> } | null; report?: { student?: unknown; parent?: unknown; sent?: boolean; sentAt?: string }; ai?: Partial<Record<"writing" | "speaking", PlScore & { level?: string; transcripts?: string[]; source?: string }>> };
+  sm: Summary; d: ReviewData; review: { legacyReview?: LegacyReview; writing?: Record<string, unknown>; speaking?: Record<string, unknown>; points?: boolean[]; comment?: string; teacherObservation?: string; writingTaskId?: string; wTeacherNote?: string; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; lesson?: { level: string; marks: Record<string, unknown> } | null; report?: { student?: unknown; parent?: unknown; sent?: boolean; sentAt?: string }; ai?: Partial<Record<"writing" | "speaking", PlScore & { level?: string; transcripts?: string[]; source?: string }>> };
   lessonQs: { level: string; questions: string[] }[]; // говорение на уроке: вопросы уровнем выше и ниже
   transcript: { source: string; texts: string[]; matched: boolean }; regrading: boolean; howTo: string; sublevels: string;
   parts?: string[]; dates?: Record<string, string>; // разделы теста и даты, когда каждый пройден
@@ -50,12 +50,12 @@ const EXAM: Record<string, string> = { A1: "шкала CEFR A1", A2: "A2 Key", B
 const EXAM_TEEN: Record<string, string> = { A1: "A1 Movers", A2: "A2 Key for Schools", B1: "B1 Preliminary for Schools", B2: "B2 First for Schools", C1: "C1 Advanced" };
 
 /** Комментарий к критерию: поле всегда под шкалой 0–3. Заполнил — уйдёт в отчёт; пусто — ничего не выводится. */
-function CritNote({ v, onChange, locked }: { v: string; onChange: (v: string) => void; locked: boolean }) {
+function CritNote({ v, onChange, locked, writing }: { v: string; onChange: (v: string) => void; locked: boolean; writing: boolean }) {
   const { t } = useT();
   const ref = useRef<HTMLTextAreaElement>(null);
   // высота по тексту: сохранённый комментарий виден целиком
   useEffect(() => { const el = ref.current; if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }, [v]);
-  return <textarea ref={ref} className="textarea critnote" rows={1} value={v} readOnly={locked} onChange={(e) => onChange(e.target.value)} placeholder={t("pl.critNotePh")} aria-label={t("pl.critNote")} />;
+  return <textarea ref={ref} className="textarea critnote" rows={1} value={v} readOnly={locked} onChange={(e) => onChange(e.target.value)} placeholder={t(writing ? "pl.writingStudentReason" : "pl.critNotePh")} aria-label={t(writing ? "pl.writingStudentReason" : "pl.critNote")} />;
 }
 
 export function PlacementReview(p: ReviewProps) {
@@ -108,6 +108,7 @@ export function PlacementReview(p: ReviewProps) {
       if (!result.ai || !result.marks || !result.comments) throw new Error("fail");
       (kind === "writing" ? setW : setS)(result.marks);
       (kind === "writing" ? setWc : setSc)(result.comments);
+      if (result.teacherNote !== undefined) setWTeacherNote(result.teacherNote);
       if (result.note !== undefined) (kind === "writing" ? setWNote : setSNote)(result.note);
       setAi((x) => ({ ...x, [kind]: { ...result.ai!, ...(kind === "speaking" ? { transcripts: tr, source: p.transcript.source } : {}) } }));
     } catch (e) {
@@ -121,6 +122,7 @@ export function PlacementReview(p: ReviewProps) {
   const [dictating, setDictating] = useState(false);
   const [comment, setComment] = useState(p.review.comment ?? "");
   // почему поставлены такие баллы — ремарка учителя к письму и к говорению
+  const [wTeacherNote, setWTeacherNote] = useState(p.review.wTeacherNote ?? "");
   const [wNote, setWNote] = useState(teacherPlacementNote(p.review.wNote, p.review.ai?.writing));
   const [sNote, setSNote] = useState(teacherPlacementNote(p.review.sNote, p.review.ai?.speaking));
   // комментарий к каждому критерию: почему такой балл (ученик увидит его в отчёте под оценкой)
@@ -129,8 +131,8 @@ export function PlacementReview(p: ReviewProps) {
   const [lesson, setLesson] = useState<{ level: string; marks: Marks } | null>(p.review.lesson ? { level: p.review.lesson.level, marks: nums(p.review.lesson.marks) } : null);
   const [lessonMsg, setLessonMsg] = useState<string | null>(null);
   // Сначала записываем последние правки, даже если учитель нажал кнопку до автосохранения.
-  const draft = useMemo<ReviewInput>(() => ({ regrading: p.regrading, rubric: RS.ver, writing: w, speaking: s, points: pts, comment, teacherObservation: observation, lesson, wNote, sNote, wc, sc }),
-    [p.regrading, RS.ver, w, s, pts, comment, observation, lesson, wNote, sNote, wc, sc]);
+  const draft = useMemo<ReviewInput>(() => ({ regrading: p.regrading, rubric: RS.ver, writing: w, speaking: s, points: pts, comment, teacherObservation: observation, lesson, writingTaskId: p.review.writingTaskId, wTeacherNote, wNote, sNote, wc, sc }),
+    [p.regrading, p.review.writingTaskId, RS.ver, w, s, pts, comment, observation, lesson, wTeacherNote, wNote, sNote, wc, sc]);
   const networkError = t("pl.err.net");
   const lastSaved = useRef(draft);
   const queue = useRef(Promise.resolve<{ ok: true } | { ok: false; error: string }>({ ok: true }));
@@ -150,8 +152,8 @@ export function PlacementReview(p: ReviewProps) {
   function afterSaving(action: () => ReturnType<typeof saveReview>) {
     run(async () => { const saved = await flush(draft); return saved.ok ? action() : saved; });
   }
-  const noteBox = (id: string, v: string, set: (x: string) => void, locked?: boolean) => (
-    <div className="field plnote"><label htmlFor={id}>{t("pl.scoreNote")}</label>
+  const noteBox = (id: string, v: string, set: (x: string) => void, locked?: boolean, label = t("pl.scoreNote")) => (
+    <div className="field plnote"><label htmlFor={id}>{label}</label>
       <textarea id={id} className="textarea" rows={3} value={v} readOnly={locked} onChange={(e) => set(e.target.value)} placeholder={t("pl.scoreNotePh")} /></div>
   );
 
@@ -233,9 +235,8 @@ export function PlacementReview(p: ReviewProps) {
     // заменяем, только если поле пустое или в нём расшифровка прежнего балла
     const pick = (c: Rubric, v: number) => {
       set({ ...m, [c.id]: v });
-      if (!aiKind) return;
-      const setN = aiKind === "writing" ? setWc : setSc;
-      setN((x) => { const cur = (x[c.id] ?? "").trim(), old = typeof m[c.id] === "number" ? descr(c, level, m[c.id]) : ""; return !cur || cur === old ? { ...x, [c.id]: descr(c, level, v) } : x; });
+      if (aiKind !== "speaking") return;
+      setSc((x) => { const cur = (x[c.id] ?? "").trim(), old = typeof m[c.id] === "number" ? descr(c, level, m[c.id]) : ""; return !cur || cur === old ? { ...x, [c.id]: descr(c, level, v) } : x; });
     };
     const done = list.filter((c) => typeof m[c.id] === "number");
     const sum = done.reduce((a, c) => a + m[c.id], 0);
@@ -259,7 +260,8 @@ export function PlacementReview(p: ReviewProps) {
                 {SCORES.map((v) => <button key={v} type="button" role="radio" disabled={locked} aria-checked={m[c.id] === v} className={m[c.id] === v ? "on" : ""} title={descr(c, level, v)} onClick={() => pick(c, v)}>{v}</button>)}
               </div>
             </div>
-            {aiKind && <CritNote v={comment} locked={locked} onChange={(v) => (aiKind === "writing" ? setWc : setSc)((x) => ({ ...x, [c.id]: v }))} />}
+            {aiKind === "writing" && <span className="small font-semibold">{t("pl.writingStudentReason")}</span>}
+            {aiKind && <CritNote v={comment} locked={locked} writing={aiKind === "writing"} onChange={(v) => (aiKind === "writing" ? setWc : setSc)((x) => ({ ...x, [c.id]: v }))} />}
             {aiKind && version && <div className="flex flex-wrap gap-2 items-center noprint">
               {locked && <span className="pill green"><Icon name="check" size="sm" />{t("pl.wsConfirmed")}</span>}
               {!locked && unassessed && <span className="small muted">{t("pl.wsPronunciationPending")}</span>}
@@ -289,7 +291,7 @@ export function PlacementReview(p: ReviewProps) {
     if (!available) return null;
     return <div className="plai">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn secondary sm" disabled={!!p.wsReview?.[kind]?.approvedCriteria.length} onClick={() => void runAi(kind)}><Icon name="spark" size="sm" />
+        <button type="button" className="btn secondary sm" disabled={!!aiBusy || !!p.wsReview?.[kind]?.approvedCriteria.length || (!speech && !writingText?.trim())} onClick={() => void runAi(kind)}><Icon name="spark" size="sm" />
           {aiBusy === kind ? t(speech ? "pl.aiListening" : "pl.aiChecking") : t(result ? "pl.aiAgain" : "pl.aiCheck")}</button>
         {speech && needsTranscript && <button type="button" className="btn plain sm" onClick={() => void runAi("transcript")}>
           {t(aiBusy === "transcript" ? "pl.aiListening" : "pl.getTranscript")}</button>}
@@ -396,6 +398,12 @@ export function PlacementReview(p: ReviewProps) {
           <div className="tpassage plpassage">{p.d.writing.text || <span className="muted">{t("pl.noAnswer")}</span>}</div>
           {p.assessment?.writing}
           {aiPanel("writing")}
+          <div className="field plnote">
+            <label htmlFor="pl-writing-teacher-note">{t("pl.writingTeacherNote")}</label>
+            <p className="small muted m-0">{t("pl.writingTeacherNoteHint")}</p>
+            <textarea id="pl-writing-teacher-note" className="textarea" rows={7} maxLength={6000}
+              value={wTeacherNote} onChange={(e) => setWTeacherNote(e.target.value)} />
+          </div>
           <div className="small muted">{t("pl.wordsOf", { n: p.d.writing.text.trim() ? p.d.writing.text.trim().split(/\s+/).length : 0, a: p.d.writing.min, b: p.d.writing.max })}</div>
           <fieldset className="pl-review-fieldset flex flex-col gap-3">
           {p.d.writing.points.length > 0 && (
@@ -407,7 +415,7 @@ export function PlacementReview(p: ReviewProps) {
           <details><summary className="small">{t("pl.expects")}</summary><ul className="small mt-2">{p.d.writing.expects.map((e) => <li key={e}>{e}</li>)}</ul></details>
           {rubric(t("pl.part.writing"), RS.writing, w, setW, wHint, p.d.writing.level, "writing")}
           </fieldset>
-          {noteBox("pl-wnote", wNote, setWNote, p.wsReview?.writing?.confirmed)}
+          {noteBox("pl-wnote", wNote, setWNote, p.wsReview?.writing?.confirmed, t("pl.writingStudentSummary"))}
           {extraBox("writing", p.d.writing.level, w, RS.writing)}
           {prevBlock("writing")}
           </div>

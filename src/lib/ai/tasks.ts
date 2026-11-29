@@ -1,4 +1,6 @@
 import "server-only";
+import { prompt } from "./prompts";
+import { parseWritingDraft, writingInput, type WritingDraft, type WritingFeedbackInput } from "../placement/writing-feedback";
 import { parseFinalAnalysis, type FinalAnalysis, type FinalAnalysisInput } from "../placement/final-analysis";
 import { HOWTO, PRESET, SAMPLE, TYPES, isType, type TaskType } from "../tasks/catalog";
 import { liteCorrect, type Note } from "./lite";
@@ -9,7 +11,7 @@ import { courseOutlinePrompt, mockCourseOutline } from "./course-outline";
 
 // Описания задач ИИ: промпт → разбор ответа; для AI_PROVIDER=mock — правдоподобный ответ без сети.
 
-export type Kind = "help" | "file" | "split" | "book" | "course-outline" | "explain" | "draft" | "essay" | "speech" | "precheck" | "partner" | "roadmap" | "plscore" | "plfinal" | "awardtr";
+export type Kind = "help" | "file" | "split" | "book" | "course-outline" | "explain" | "draft" | "essay" | "speech" | "precheck" | "partner" | "roadmap" | "plscore" | "plwriting" | "plwritingreview" | "plfinal" | "awardtr";
 export type { PlacementScore as PlScore } from "../placement/ai-feedback";
 import { answerPassages, parseScore, mockScore, type PlacementScore, type ScoreInput } from "../placement/ai-feedback";
 export type DraftTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: import("../tasks/import-json").ImpOpts }; // part — этап урока (рубрика) при импорте готового JSON
@@ -282,6 +284,22 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
     parse: (t, i) => parseScore(extractJson(t), i),
     mock: mockScore,
   } as Spec<ScoreInput, PlacementScore>,
+
+  plwriting: {
+    strong: true, json: true, maxTokens: 5200, temperature: 0.15,
+    system: () => prompt("placement-writing"),
+    user: (input) => [{ role: "user", text: JSON.stringify(writingInput(input)) }],
+    parse: (text, input) => parseWritingDraft(extractJson(text), input),
+    mock: () => { throw new Error("Writing diagnosis requires a configured model"); },
+  } as Spec<WritingFeedbackInput, WritingDraft>,
+
+  plwritingreview: {
+    strong: true, json: true, maxTokens: 5200, temperature: 0.1,
+    system: () => [prompt("placement-writing"), prompt("placement-writing-review")].join("\n\n"),
+    user: (input) => [{ role: "user", text: JSON.stringify({ ...writingInput(input), draft: input.draft }) }],
+    parse: (text, input) => parseWritingDraft(extractJson(text), input),
+    mock: () => { throw new Error("Writing diagnosis requires a configured model"); },
+  } as Spec<WritingFeedbackInput & { draft: WritingDraft }, WritingDraft>,
 
   plfinal: {
     strong: true, json: true, maxTokens: 2400, temperature: 0.1,

@@ -93,7 +93,7 @@ export function ReportSheet(props: SheetProps) {
           <p className="rpt-q">{r.writing.prompt_en}</p>
           {r.writing.text ? <div className="rpt-t rpt-quote">{r.writing.text}</div> : <p className="rpt-muted">{ru ? "Ответа нет" : "No answer"}</p>}
           {r.writing.marks.some((m) => m.v !== null) && <table className="rpt-tbl"><tbody>{r.writing.marks.map((m) => <tr key={m.id}><td>{ru ? m.name : CRIT_EN[m.id] ?? m.name}{m.note && <div className="rpt-cn">{m.note}</div>}</td><td className="r">{m.v ?? "—"} / {r.max ?? 3}</td></tr>)}</tbody></table>}
-          {r.writing.note && <p className="rpt-t rpt-note"><b>{ru ? "Комментарий преподавателя: " : "Teacher's comment: "}</b>{r.writing.note}</p>}
+          {r.writing.note && <p className="rpt-t rpt-note"><b>{ru ? "Что получилось и что дальше. " : "What went well and what to work on. "}</b>{r.writing.note}</p>}
         </section>
       )}
       {on.writing && r.speaking && r.speaking.marks.some((m) => m.v !== null) && (

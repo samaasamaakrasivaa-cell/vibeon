@@ -76,9 +76,12 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx): 
       try {
         out = spec.parse(res.text, input);
       } catch (error) {
-        if (kind !== "plscore" && kind !== "plfinal") throw error;
+        const writing = kind === "plwriting" || kind === "plwritingreview";
+        if (kind !== "plscore" && kind !== "plfinal" && !writing) throw error;
         await log(kind, ctx, { ok: false, model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
-        const retry = kind === "plscore"
+        const retry = writing
+          ? "Return one complete JSON object. Include a coverage row for each task point, all four criterion IDs with both audience fields, studentSummary, and edits (or [])."
+          : kind === "plscore"
           ? "Проверь формат JSON, обе части комментария каждого критерия, дословные цитаты и существующие ссылки. Если языковых правок нет, верни edits: []."
           : "Проверь формат JSON, kind у каждого вывода, существующие ID фактов и конкретную практику для каждой зоны роста.";
         res = await chat({ ...request, system: `${request.system}\n${retry}` });
