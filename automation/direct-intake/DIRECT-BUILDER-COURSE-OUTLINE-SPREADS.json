@@ -1,10 +1,15 @@
 {
   "claim_id": "bd55f57d078441dda02af900ce98205d",
   "handoff": null,
-  "issue": null,
+  "issue": 189,
   "key": "DIRECT-BUILDER-COURSE-OUTLINE-SPREADS",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "7bf793a537ff77c2eb33edc3b0fac444f9301e1a",
+    "branch": "codex/builder/course-outline-spreads",
+    "next": "Исправить локальный разбор таблиц и проверить импорт.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
