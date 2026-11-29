@@ -1,10 +1,15 @@
 {
   "claim_id": "908f00bd03f44aeb9a0b9be3630fb695",
   "handoff": null,
-  "issue": null,
+  "issue": 148,
   "key": "DIRECT-CD01-DAILY-BACKUP-RECOVERY",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd",
+    "branch": "codex/universal/cd01-scheduled-backup-recovery",
+    "next": "Добавить восстановление до передачи образа через существующую проверяемую суточную копию и покрыть отказные сценарии.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
