@@ -32,11 +32,11 @@ export function teacherReview(a: Attempt) {
 }
 
 /** Перед заменой прежних оценок заново проверяются навыки, по которым были выставлены баллы. */
-export function missingReassessment(stored: StoredReview, active: Assessment) {
+export function missingReassessment(stored: StoredReview, active: Assessment, speakingApproved = false) {
   const scored = (m?: Marks) => Object.values(m ?? {}).some((v) => typeof v === "number");
   const complete = (kind: "writing" | "speaking", m?: Marks) => RUB_V2[kind].every((c) => Number.isInteger(m?.[c.id]));
   if (scored(stored.writing) && !complete("writing", active.writing)) return "writing";
   if ((scored(stored.speaking) || scored(stored.lesson?.marks)) &&
-      !complete("speaking", active.speaking) && !complete("speaking", active.lesson?.marks)) return "speaking";
+      !speakingApproved && !complete("speaking", active.speaking) && !complete("speaking", active.lesson?.marks)) return "speaking";
   return null;
 }

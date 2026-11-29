@@ -85,11 +85,12 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
                       {x.topic}{x.explain ? ` · ${x.explain}` : ""}</div>
                   </div></div>{teacher && typeof x.ms === "number" && <span className={`plms ${x.ms < 3000 ? "fast" : x.ms > 60000 ? "slow" : ""}`} title={x.ms < 3000 ? t("pl.fastHint") : undefined}>{fmtSec(x.ms)}</span>}
                   {teacher && <div className="pranswer-actions noprint">
-                    {manualCredits?.[x.id] && <button type="button" className="btn secondary sm" disabled={creditPending}
+                    <Flag itemId={x.id} attempt={id} />
+                    {manualCredits?.[x.id] && <button type="button" className="plflag prcredit" disabled={creditPending}
                       onClick={() => credit(x.id, manualCredits[x.id])}>
+                      <Icon name={manualCredits[x.id].credited ? "undo" : "check"} size="sm" />
                       {t(manualCredits[x.id].credited ? "pl.creditUndo" : "pl.creditAccept")}
                     </button>}
-                    <Flag itemId={x.id} attempt={id} />
                     {creditError === x.id && <span className="small text-bad" role="alert">{t("pl.creditFailed")}</span>}
                   </div>}
                   </div>

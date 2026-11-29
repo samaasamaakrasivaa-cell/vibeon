@@ -17,6 +17,7 @@ type Marks = Record<string, number>;
 type Run = { id: string; sequence: number };
 type Draft = { requestId: string; requestSequence: number; score: PlacementScore; at: string };
 type Confirmation = { marks: Marks; unassessed?: string[]; comments?: Record<string, string>; note?: string; teacherId: string; at: string };
+type CriterionConfirmation = { mark: number | null; comment: string; teacherId: string; at: string };
 type ArchivedConfirmation = { source: string | null; generation: number; confirmation: Confirmation; reason: "source-changed" | "reopened" };
 type Block = {
   source: string | null;
@@ -24,6 +25,7 @@ type Block = {
   request: (Run & { status: "pending" | "complete" | "failed" }) | null;
   draft: Draft | null;
   confirmation: Confirmation | null;
+  criteria?: Record<string, CriterionConfirmation>;
   history: ArchivedConfirmation[];
 };
 type Assessment = { schema: 1 } & Partial<Record<Skill, Block>>;
@@ -31,6 +33,7 @@ type Change = { type: "sync" } | ({ generation: number } & (
   | { type: "request"; id: string; previousSequence: number | null }
   | (Run & ({ type: "result"; score: PlacementScore; at: string } | { type: "failure" }))
   | { type: "confirm"; confirmation: Confirmation }
+  | { type: "criterion"; id: string; decision: CriterionConfirmation | null; note?: string }
   | { type: "reopen" }
 ));
 
@@ -63,6 +66,15 @@ function archive(block: Block, reason: ArchivedConfirmation["reason"]): Archived
   return [...block.history, { source: block.source, generation: block.generation, confirmation: block.confirmation, reason }];
 }
 
+function criteriaOf(block: Block | undefined): Record<string, CriterionConfirmation> {
+  if (block?.criteria) return block.criteria;
+  const confirmation = block?.confirmation;
+  if (!confirmation) return {};
+  const { marks, unassessed = [], comments, teacherId, at } = confirmation;
+  return Object.fromEntries([...Object.keys(marks), ...unassessed].map((id) =>
+    [id, { mark: marks[id] ?? null, comment: comments?.[id] ?? "", teacherId, at }]));
+}
+
 export function readWsAssessment(review: Review, source: Source) {
   const block = assessmentOf(review)?.[source.kind];
   const current = block?.source === source.fingerprint ? block : undefined;
@@ -74,6 +86,7 @@ export function readWsAssessment(review: Review, source: Source) {
     request: current?.request ?? null,
     draft: current?.draft ?? null,
     confirmation: current?.confirmation ?? null,
+    criteria: criteriaOf(current),
     staleConfirmation: !current?.confirmation && stale ? last.confirmation : null,
     history,
   };
@@ -102,7 +115,34 @@ export function updateWsAssessment(review: Review, source: Source, change: Chang
   if (!block || block.source !== source.fingerprint || block.generation !== change.generation) return review;
   if (change.type === "reopen") {
     if (!block.confirmation) return review;
-    return save({ ...block, generation: block.generation + 1, request: null, confirmation: null, history: archive(block, "reopened") });
+    return save({ ...block, generation: block.generation + 1, request: null, confirmation: null, criteria: {}, history: archive(block, "reopened") });
+  }
+  if (change.type === "criterion") {
+    if (!source.hasAnswer || !source.criteria.includes(change.id)) return review;
+    const criteria = { ...criteriaOf(block) };
+    const { decision } = change;
+    if (decision) {
+      if (criteria[change.id] || (decision.mark !== null &&
+          (!Number.isInteger(decision.mark) || decision.mark < 0 || decision.mark > source.max))) return review;
+      criteria[change.id] = decision;
+    } else {
+      if (!criteria[change.id]) return review;
+      delete criteria[change.id];
+    }
+    let confirmation: Confirmation | null = null;
+    if (decision && source.criteria.every((id) => criteria[id])) {
+      const marks: Marks = {}, comments: Record<string, string> = {}, unassessed: string[] = [];
+      for (const id of source.criteria) {
+        const { mark, comment } = criteria[id];
+        if (mark === null) unassessed.push(id);
+        else marks[id] = mark;
+        if (comment) comments[id] = comment;
+      }
+      if (!validMarks(source, marks, unassessed)) return review;
+      confirmation = { marks, unassessed, comments, note: change.note, teacherId: decision.teacherId, at: decision.at };
+    }
+    return save({ ...block, criteria, confirmation, generation: block.generation + 1, request: null,
+      history: block.confirmation ? archive(block, "reopened") : block.history });
   }
   if (!source.hasAnswer || block.confirmation) return review;
   if (change.type === "confirm") {
@@ -111,6 +151,7 @@ export function updateWsAssessment(review: Review, source: Source, change: Chang
   }
   const request = block.request;
   if (change.type === "request") {
+    if (Object.keys(criteriaOf(block)).length) return review;
     const previousSequence = request?.sequence ?? null;
     if (!change.id || request?.id === change.id || previousSequence !== change.previousSequence) return review;
     return save({ ...block, request: { id: change.id, sequence: (previousSequence ?? 0) + 1, status: "pending" } });

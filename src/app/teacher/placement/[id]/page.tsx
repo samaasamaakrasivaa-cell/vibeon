@@ -132,7 +132,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
         <ReviewFlags key={id} initial={flags}>
         <PlacementReview key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript} regrading={draft.regrading} reportHref={reportHref} backHref={back}
           parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal} manualCredits={manualCredits}
-          wsReview={complete ? { writing: wsReviewVersion(st, draft.stored, "writing"), speaking: wsReviewVersion(st, draft.stored, "speaking") } : undefined} attemptRevision={a.updatedAt.toISOString()} finalApproval={final ? { level: final.level, applied: !!final.appliedAt } : undefined} hasStudentCheckpoint={!!a.studentId && !!a.checkpointId}
+          wsReview={complete ? { writing: wsReviewVersion(st, draft.stored, "writing"), speaking: wsReviewVersion(st, draft.stored, "speaking") } : undefined} attemptRevision={a.updatedAt.toISOString()} finalApproval={final ? { level: final.level, applied: !!final.appliedAt && (a.mode !== "student" || !a.studentId || !!a.checkpointId) } : undefined} hasStudentRecord={a.mode === "student" && !!a.studentId}
           id={id} teen={st.track === "teen"} lessonQs={lessonQs} mode={a.mode} status={a.status} level={a.level} showResult={a.showResult} tgSent={((a.review ?? {}) as { tgSentAt?: string }).tgSentAt ? new Date(((a.review ?? {}) as { tgSentAt: string }).tgSentAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: me.timezone }) : null} sm={sm} d={d}
           review={{ ...editableReview, report: rep } as never}
           assessment={{

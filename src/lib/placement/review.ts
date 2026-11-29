@@ -23,7 +23,7 @@ export function reviewData(id: string, st: PState, forTeacher: boolean) {
     const accepted = it.type === "fix" && parseFixAnswer(a?.v)?.legacy === false ? acceptedFixCorrections(it) : it.accept ?? [];
     return {
       id: it.id, level: it.level, step: x.step, skill: it.skill, topic: it.topic_ru, type: it.type, q: it.q, frame: it.frame ?? null, base: it.base ?? it.key ?? null,
-      right: it.type === "mcq" ? it.options?.[it.answer ?? 0] ?? "" : it.type === "fix" ? `${it.wrong ?? ""} → ${accepted.join(" / ")}` : accepted.join(" / "), given, ok: !!a?.ok, explain: it.explain_ru, ms: a?.ms ?? null, dk: !!a?.dk, hinted: !!a?.h, vocab: !!x.ph?.startsWith("v"), ph: x.ph ?? null,
+      right: it.type === "mcq" ? it.options?.[it.answer ?? 0] ?? "" : it.type === "fix" ? `${it.wrong ?? ""} → ${accepted.join(" / ")}` : accepted.join(" / "), given, ok: !!a?.ok, explain: it.explain_ru, ms: a?.ms ?? null, dk: !!a?.dk, hinted: !!a?.h, vocab: it.skill === "vocabulary", ph: x.ph ?? null,
       cf: a?.cf ?? null, typo: !!a?.ty, // v6: уверен / не уверен, засчитано с опечаткой
       tried: (a?.tr ?? []).map((k) => (k === -1 ? null : it.type === "mcq" ? it.options?.[Number(k)] ?? "" : it.type === "fix" ? fixGiven(it.q, k) : String(k))), // null — «Не знаю»
     };

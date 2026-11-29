@@ -32,7 +32,7 @@ export type ReviewProps = {
   base?: { sub: string; from: "test" | "teacher" } | null; // грамматику не проверяли: от какого уровня шли остальные разделы
   who?: string; reveal?: string[]; // имя ученика (для PDF таблицы и списков) и скрипты, открытые ученику
   manualCredits?: ManualCredits;
-  hasStudentCheckpoint?: boolean;
+  hasStudentRecord?: boolean;
   attemptRevision?: string;
   finalApproval?: { level: string; applied: boolean };
   wsReview?: Partial<Record<"writing" | "speaking", WsReviewVersion>>;
@@ -50,12 +50,12 @@ const EXAM: Record<string, string> = { A1: "шкала CEFR A1", A2: "A2 Key", B
 const EXAM_TEEN: Record<string, string> = { A1: "A1 Movers", A2: "A2 Key for Schools", B1: "B1 Preliminary for Schools", B2: "B2 First for Schools", C1: "C1 Advanced" };
 
 /** Комментарий к критерию: поле всегда под шкалой 0–3. Заполнил — уйдёт в отчёт; пусто — ничего не выводится. */
-function CritNote({ v, onChange }: { v: string; onChange: (v: string) => void }) {
+function CritNote({ v, onChange, locked }: { v: string; onChange: (v: string) => void; locked: boolean }) {
   const { t } = useT();
   const ref = useRef<HTMLTextAreaElement>(null);
   // высота по тексту: сохранённый комментарий виден целиком
   useEffect(() => { const el = ref.current; if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }, [v]);
-  return <textarea ref={ref} className="textarea critnote" rows={1} value={v} onChange={(e) => onChange(e.target.value)} placeholder={t("pl.critNotePh")} aria-label={t("pl.critNote")} />;
+  return <textarea ref={ref} className="textarea critnote" rows={1} value={v} readOnly={locked} onChange={(e) => onChange(e.target.value)} placeholder={t("pl.critNotePh")} aria-label={t("pl.critNote")} />;
 }
 
 export function PlacementReview(p: ReviewProps) {
@@ -147,26 +147,9 @@ export function PlacementReview(p: ReviewProps) {
   function afterSaving(action: () => ReturnType<typeof saveReview>) {
     run(async () => { const saved = await flush(draft); return saved.ok ? action() : saved; });
   }
-  const wsApproval = (kind: "writing" | "speaking", marks: Marks) => {
-    const version = p.wsReview?.[kind];
-    if (!version) return null;
-    const speech = ai.speaking;
-    const pronunciationMissing = kind === "speaking" && marks.pronunciation === undefined &&
-      speech?.source === p.transcript.source && speech.scores?.pronunciation === null;
-    const complete = RS[kind].every(({ id }) => Number.isInteger(marks[id]) || (id === "pronunciation" && pronunciationMissing));
-    const fields = { marks, comments: kind === "writing" ? wc : sc, note: kind === "writing" ? wNote : sNote };
-    return <div className="flex flex-wrap gap-2 items-center noprint">
-      {version.confirmed && <span className="pill green"><Icon name="check" size="sm" />{t("pl.wsConfirmed")}</span>}
-      {!version.confirmed && pronunciationMissing && <span className="small muted">{t("pl.wsPronunciationPending")}</span>}
-      <button type="button" className="btn secondary sm" disabled={pending || (!version.confirmed && !complete)}
-        onClick={() => afterSaving(() => decidePlacementRubric(p.id, kind, version, version.confirmed ? null : fields))}>
-        {t(version.confirmed ? "pl.reopenRubric" : "pl.approveRubric")}
-      </button>
-    </div>;
-  };
-  const noteBox = (id: string, v: string, set: (x: string) => void) => (
+  const noteBox = (id: string, v: string, set: (x: string) => void, locked?: boolean) => (
     <div className="field plnote"><label htmlFor={id}>{t("pl.scoreNote")}</label>
-      <textarea id={id} className="textarea" rows={3} value={v} onChange={(e) => set(e.target.value)} placeholder={t("pl.scoreNotePh")} /></div>
+      <textarea id={id} className="textarea" rows={3} value={v} readOnly={locked} onChange={(e) => set(e.target.value)} placeholder={t("pl.scoreNotePh")} /></div>
   );
 
   const wHint = p.d.writing ? stepBy(RS, RS.writing.map((c) => w[c.id]), p.d.writing.level as PLevel, w[GATE]) : null;
@@ -249,27 +232,41 @@ export function PlacementReview(p: ReviewProps) {
         <div className="flex flex-wrap items-center gap-2"><b className="grow">{t("pl.scTitle", { l: level, max: MAX })}</b>
           {done.length === list.length ? <span className="pill">{t("pl.scSum", { s: sum, m: list.length * MAX })} → {h !== null ? STEPS[h] : "—"}</span> : <span className="small muted">{t("pl.scLeft", { n: list.length - done.length })}</span>}
         </div>
-        {list.map((c) => (
-          <div key={c.id} className="plcrit2">
+        {list.map((c) => {
+          const version = aiKind ? p.wsReview?.[aiKind] : undefined;
+          const locked = version?.approvedCriteria.includes(c.id) ?? false;
+          const comment = (aiKind === "writing" ? wc : sc)[c.id] ?? "";
+          const mark = m[c.id];
+          const unassessed = aiKind === "speaking" && c.id === "pronunciation" && mark === undefined &&
+            A?.source === p.transcript.source && A.scores?.pronunciation === null;
+          return <div key={c.id} className="plcrit2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="small font-semibold grow">{c.name_ru}{A && typeof A.scores?.[c.id] === "number" && <span className="pill violet ml-2">{t("pl.aiGave", { n: A.scores[c.id] as number })}</span>}</span>
               <div className="plscore" role="radiogroup" aria-label={`${title}: ${c.name_ru}`}>
-                {SCORES.map((v) => <button key={v} type="button" role="radio" aria-checked={m[c.id] === v} className={m[c.id] === v ? "on" : ""} title={descr(c, level, v)} onClick={() => pick(c, v)}>{v}</button>)}
+                {SCORES.map((v) => <button key={v} type="button" role="radio" disabled={locked} aria-checked={m[c.id] === v} className={m[c.id] === v ? "on" : ""} title={descr(c, level, v)} onClick={() => pick(c, v)}>{v}</button>)}
               </div>
             </div>
             {A?.why?.[c.id] && A.why[c.id] !== (aiKind === "writing" ? wc : sc)[c.id] && <div className="small plai-why"><Icon name="spark" size="sm" /> {A.why[c.id]}</div>}
             {/* шкала видна сразу: что значит каждый балл для этого уровня; строку можно нажать вместо кнопки */}
             <div className="plscale">
               {[...SCORES].reverse().map((v) => (
-                <button key={v} type="button" className={`plscrow ${m[c.id] === v ? "on" : ""}`} onClick={() => pick(c, v)}>
+                <button key={v} type="button" className={`plscrow ${m[c.id] === v ? "on" : ""}`} disabled={locked} onClick={() => pick(c, v)}>
                   <b>{v}</b><span>{descr(c, level, v)}</span>
                 </button>
               ))}
             </div>
             {/* комментарий к баллу — поле всегда под шкалой; пусто — в отчёт ничего не идёт */}
-            {aiKind && <CritNote v={(aiKind === "writing" ? wc : sc)[c.id] ?? ""} onChange={(v) => (aiKind === "writing" ? setWc : setSc)((x) => ({ ...x, [c.id]: v }))} />}
-          </div>
-        ))}
+            {aiKind && <CritNote v={comment} locked={locked} onChange={(v) => (aiKind === "writing" ? setWc : setSc)((x) => ({ ...x, [c.id]: v }))} />}
+            {aiKind && version && <div className="flex flex-wrap gap-2 items-center noprint">
+              {locked && <span className="pill green"><Icon name="check" size="sm" />{t("pl.wsConfirmed")}</span>}
+              {!locked && unassessed && <span className="small muted">{t("pl.wsPronunciationPending")}</span>}
+              <button type="button" className="btn secondary sm" disabled={pending || (!locked && mark === undefined && !unassessed)}
+                onClick={() => afterSaving(() => decidePlacementRubric(p.id, aiKind, c.id, version, locked ? null : { mark: mark ?? null, comment }))}>
+                <Icon name={locked ? "pencil" : "check"} size="sm" />{t(locked ? "pl.reopenCriterion" : "pl.approveRubric")}
+              </button>
+            </div>}
+          </div>;
+        })}
         <details><summary className="small">{t("pl.scHow")}</summary><p className="small mt-2 mb-0">{RS.total}</p></details>
       </div>
     );
@@ -281,7 +278,7 @@ export function PlacementReview(p: ReviewProps) {
     if (!available) return null;
     return <div className="plai">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn secondary sm" disabled={p.wsReview?.[kind]?.confirmed} onClick={() => void runAi(kind)}><Icon name="spark" size="sm" />
+        <button type="button" className="btn secondary sm" disabled={!!p.wsReview?.[kind]?.approvedCriteria.length} onClick={() => void runAi(kind)}><Icon name="spark" size="sm" />
           {aiBusy === kind ? t(speech ? "pl.aiListening" : "pl.aiChecking") : t(result ? "pl.aiAgain" : "pl.aiCheck")}</button>
         {speech && needsTranscript && <button type="button" className="btn plain sm" onClick={() => void runAi("transcript")}>
           {t(aiBusy === "transcript" ? "pl.aiListening" : "pl.getTranscript")}</button>}
@@ -376,7 +373,6 @@ export function PlacementReview(p: ReviewProps) {
     <fieldset disabled={!!aiBusy} className="pl-review-fieldset flex flex-col gap-4">
       {waiting && <div className="alert flex flex-wrap items-center gap-2"><Icon name="hourglass" size="sm" /> <span className="grow">{t(p.mode === "self" ? "pl.inProgressSelf" : "pl.inProgress")}</span>{p.mode === "self" && <a className="btn primary sm" href={`/placement/${p.id}`}>{t("pl.continueSelf")}</a>}</div>}
 
-      {p.regrading && <p className="alert m-0">{t("pl.regradeHint")}</p>}
       {p.review.legacyReview && <LegacyMarks review={p.review.legacyReview} />}
 
       <ReviewInsights wsRows={wsRows} status={p.status} mode={p.mode} id={p.id} who={p.who ?? ""} sm={sm} d={p.d} reveal={p.reveal ?? []} manualCredits={p.manualCredits} has={has} hint={hint} tm={tm} idle={idle} dates={p.dates} base={p.base}
@@ -391,18 +387,17 @@ export function PlacementReview(p: ReviewProps) {
           {p.assessment?.writing}
           {aiPanel("writing")}
           <div className="small muted">{t("pl.wordsOf", { n: p.d.writing.text.trim() ? p.d.writing.text.trim().split(/\s+/).length : 0, a: p.d.writing.min, b: p.d.writing.max })}</div>
-          <fieldset disabled={p.wsReview?.writing?.confirmed} className="pl-review-fieldset flex flex-col gap-3">
+          <fieldset className="pl-review-fieldset flex flex-col gap-3">
           {p.d.writing.points.length > 0 && (
             <div className="plrub"><b className="small">{t("pl.pointsTitle")}</b>
-              {p.d.writing.points.map((x, i) => <label key={i} className="flex items-center gap-2"><input type="checkbox" checked={!!pts[i]} onChange={(e) => setPts(p.d.writing!.points.map((_, j) => (j === i ? e.target.checked : !!pts[j])))} />{x}</label>)}
+              {p.d.writing.points.map((x, i) => <label key={i} className="flex items-center gap-2"><input type="checkbox" disabled={p.wsReview?.writing?.confirmed} checked={!!pts[i]} onChange={(e) => setPts(p.d.writing!.points.map((_, j) => (j === i ? e.target.checked : !!pts[j])))} />{x}</label>)}
               <span className="small muted">{t("pl.pointsN", { a: pts.filter(Boolean).length, b: p.d.writing.points.length })}</span>
             </div>
           )}
           <details><summary className="small">{t("pl.expects")}</summary><ul className="small mt-2">{p.d.writing.expects.map((e) => <li key={e}>{e}</li>)}</ul></details>
           {rubric(t("pl.part.writing"), RS.writing, w, setW, wHint, p.d.writing.level, "writing")}
-          {noteBox("pl-wnote", wNote, setWNote)}
+          {noteBox("pl-wnote", wNote, setWNote, p.wsReview?.writing?.confirmed)}
           </fieldset>
-          {wsApproval("writing", w)}
           {extraBox("writing", p.d.writing.level, w, RS.writing)}
           {prevBlock("writing")}
           </div>
@@ -444,11 +439,10 @@ export function PlacementReview(p: ReviewProps) {
           <details><summary className="small">{t("pl.expects")}</summary><ul className="small mt-2">{p.d.speaking.expects.map((e) => <li key={e}>{e}</li>)}</ul></details>
           {p.assessment?.speaking}
           {aiPanel("speaking")}
-          <fieldset disabled={p.wsReview?.speaking?.confirmed} className="pl-review-fieldset flex flex-col gap-3">
+          <fieldset className="pl-review-fieldset flex flex-col gap-3">
           {rubric(t("pl.part.speaking"), RS.speaking, s, setS, sTask, p.d.speaking.level, "speaking")}
-          {noteBox("pl-snote", sNote, setSNote)}
+          {noteBox("pl-snote", sNote, setSNote, p.wsReview?.speaking?.confirmed)}
           </fieldset>
-          {wsApproval("speaking", s)}
           {extraBox("speaking", p.d.speaking.level, s, RS.speaking)}
           {prevBlock("speaking")}
           {lessonBox()}
@@ -469,10 +463,13 @@ export function PlacementReview(p: ReviewProps) {
             {p.level && <span className="pill green">✓ {p.level}</span>}
           </div>
           <section className="plai">
-            <button type="button" className="btn secondary sm" disabled={pending || requiresApproval} onClick={generateAnalysis}>
-              <Icon name="spark" size="sm" />{t("pl.finalAi")}
-            </button>
-            {requiresApproval && <p className="small muted m-0">{t("pl.finalAiApproval")}</p>}
+            <div className="pr-ai-availability" tabIndex={requiresApproval ? 0 : undefined}
+              aria-describedby={requiresApproval ? "pl-ai-approval-hint" : undefined}>
+              <button type="button" className="btn secondary sm" disabled={pending || requiresApproval} onClick={generateAnalysis}>
+                <Icon name="spark" size="sm" />{t("pl.finalAi")}
+              </button>
+              {requiresApproval && <span id="pl-ai-approval-hint" className="pr-ai-hint" role="tooltip">{t("pl.finalAiApproval")}</span>}
+            </div>
             {analysis && <div className="flex flex-col gap-2">
               <b>{t("pl.finalAiSuggestion", { level: analysis.level })}</b>
               <ul className="m-0 ps-4">
@@ -499,16 +496,6 @@ export function PlacementReview(p: ReviewProps) {
                     const result = await approvePlacementFinal(p.id, lvl, comment);
                     return !result.ok && result.error === "approval" ? { ok: false, error: t("pl.finalAiApproval") } : result;
                   })}>{t("pl.approveFinal")}</button>}
-          </div>
-          <div className="prfinalize">
-            <button type="button" className="btn primary" disabled={pending || !finalApproved || p.finalApproval?.applied} onClick={() => afterSaving(async () => {
-              const result = await finalizePlacement(p.id, lvl, RS.ver, p.regrading);
-              return !result.ok && result.error === "approval" ? { ok: false, error: t("pl.finalApprovalHint") } : result;
-            })}>
-              <Icon name="check" size="sm" />{t(p.regrading ? (p.showResult ? "pl.applySharedCambridge" : "pl.applyCambridge") : "pl.finalizeAttempt")}
-            </button>
-            {p.hasStudentCheckpoint && !p.regrading && <span className="small muted">{t("pl.finalizeStudentHint")}</span>}
-            {!finalApproved && <span className="small muted">{t("pl.finalApprovalHint")}</span>}
           </div>
           {p.mode === "student" && (
             <label className="setting"><span>{t("pl.showToStudent")}<span className="small muted block">{p.level ? t("pl.showHint") : t("pl.showNeedLevel")}</span></span>
@@ -537,6 +524,16 @@ export function PlacementReview(p: ReviewProps) {
       )}
       {/* удаление — для пробных и случайных прохождений (например, ссылку открыл не тот человек); у ученика пропадёт и результат в кабинете */}
       <div className="flex flex-wrap items-center justify-end gap-2"><span className="small muted">{t("pl.deleteHint")}</span><button className="btn plain sm" onClick={() => { if (confirm(t("pl.delConfirm"))) run(() => deletePlacement(p.id), () => location.assign(p.backHref), true); }}><Icon name="close" size="sm" />{t("pl.delete")}</button></div>
+      <div className="prfinalize">
+        <button type="button" className="btn primary" disabled={pending || waiting || !finalApproved || p.finalApproval?.applied} onClick={() => afterSaving(async () => {
+          const result = await finalizePlacement(p.id, lvl, RS.ver, p.regrading);
+          return !result.ok && result.error === "approval" ? { ok: false, error: t("pl.finalApprovalHint") } : result;
+        })}>
+          <Icon name="check" size="sm" />{t("pl.finalizeAttempt")}
+        </button>
+        {p.hasStudentRecord && <span className="small muted">{t("pl.finalizeStudentHint")}</span>}
+        {!waiting && !finalApproved && <span className="small muted">{t("pl.finalApprovalHint")}</span>}
+      </div>
     </fieldset>
   );
 }
