@@ -8,9 +8,10 @@
     "base_sha": "de7200c796ab04e712284edf4f10b81be1f9818e",
     "branch": "codex/universal/placement-transcript-auto",
     "head_sha": "03b15ceaa8309836f3ad8598d79480f0ded0d924",
-    "next": "Проверить одно нажатие и повторное чтение в Chromium и CI.",
+    "next": "Влить проверенный PR #184 и подтвердить штатную выкладку.",
     "pr": 184,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46286076498
   },
   "release": null,
   "source": "direct",
