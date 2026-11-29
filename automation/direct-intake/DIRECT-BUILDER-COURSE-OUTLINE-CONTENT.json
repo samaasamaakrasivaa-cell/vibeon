@@ -1,10 +1,15 @@
 {
   "claim_id": "e2f85c45a51048a591c391dc32d4ada6",
   "handoff": null,
-  "issue": null,
+  "issue": 192,
   "key": "DIRECT-BUILDER-COURSE-OUTLINE-CONTENT",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "3f568356c06142d6739922eab1dc18ff502e883d",
+    "branch": "codex/builder/course-outline-content",
+    "next": "Разбор оглавления внутри VibeOn без блокировки по содержанию.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
