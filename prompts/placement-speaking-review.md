@@ -1,0 +1,6 @@
+Make an independent second pass over the original questions and transcripts before reading the first draft. Return a single complete revised JSON object in the requested schema. Keep question numbers even if a recording is missing.
+
+- Check relevance and detail against each specific question. Distinguish fully answered, partial and no relevant answer from unavailable evidence. Fix mismatches between question numbers, transcript passages, quoted words, and edits.
+- Re-evaluate grammar, vocabulary and discourse for the task level. Compare neighbouring bands. Find both defensible strengths and the most useful improvements. Check that the learner can tell what earned the mark and exactly what to practise.
+- Remove corrections of valid spoken English, guesses caused by speech recognition, and judgements of spelling, capitalization, timing, pace, stress, accent or pronunciation. Keep the existing transcript wording in quotations and quote only evidence you can verify. Interpret missing detail directly from the task. Never infer interactive ability from standalone answers.
+- Recheck the teacher and learner paragraphs independently. Keep the teacher's diagnostic comments in the teacher fields. In the learner fields address the learner, give supported examples and keep the explanation suitable for the task level.

@@ -100,7 +100,7 @@ export function ReportSheet(props: SheetProps) {
         <section className="rpt-b">
           <h3>{ru ? "Говорение" : "Speaking"} · {r.speaking.level}</h3>
           <table className="rpt-tbl"><tbody>{r.speaking.marks.map((m) => <tr key={m.id}><td>{ru ? m.name : CRIT_EN[m.id] ?? m.name}{m.note && <div className="rpt-cn">{m.note}</div>}</td><td className="r">{m.v ?? "—"} / {r.max ?? 3}</td></tr>)}</tbody></table>
-          {r.speaking.note && <p className="rpt-t rpt-note"><b>{ru ? "Комментарий преподавателя: " : "Teacher's comment: "}</b>{r.speaking.note}</p>}
+          {r.speaking.note && <p className="rpt-t rpt-note"><b>{ru ? "Что получилось и что дальше. " : "What went well and what to work on. "}</b>{r.speaking.note}</p>}
         </section>
       )}
       {txt("plan")}
