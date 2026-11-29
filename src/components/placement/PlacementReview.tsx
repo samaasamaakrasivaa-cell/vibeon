@@ -378,7 +378,7 @@ export function PlacementReview(p: ReviewProps) {
               {q.url ? <>
                 <audio controls preload="none" src={q.url} className="w-full" />
                 <details className="mt-1">
-                  <summary className="btn secondary sm w-fit ml-auto">{t("pl.aiTranscript")} · {i + 1}</summary>
+                  <summary className="prspeech-transcript" aria-label={`${t("pl.aiTranscript")} · ${i + 1}`}><span className="btn secondary sm">{t("pl.aiTranscript")}</span></summary>
                   {text.trim() ? <div className="flex flex-col gap-2 mt-2">
                     <p className="small muted m-0">{t("pl.speechRecognitionNote")}</p>
                     {edits.length > 0 ? <>
@@ -413,7 +413,6 @@ export function PlacementReview(p: ReviewProps) {
             <div className="field"><label htmlFor="pl-lvl">{t("pl.finalLevel")}</label>
               <select id="pl-lvl" className="select" value={lvl} onChange={(e) => setLvl(e.target.value)}><option value="">—</option>{STEPS.map((x) => <option key={x}>{x}</option>)}</select>
             </div>
-            <button className="btn primary" disabled={pending || !lvl} onClick={() => afterSaving(() => finalizePlacement(p.id, lvl, RS.ver, p.regrading))}>{p.regrading ? t(p.showResult ? "pl.applySharedCambridge" : "pl.applyCambridge") : t(p.level ? "pl.updateFinal" : "pl.saveFinal")}</button>
             {p.level && <span className="pill green">✓ {p.level}</span>}
           </div>
           <div className="field">
@@ -422,6 +421,12 @@ export function PlacementReview(p: ReviewProps) {
               {lvl && <button type="button" className="btn plain sm" onClick={() => { if (comment.trim() && !confirm(t("pl.tplReplace"))) return; setComment(levelNote(lvl, sm.groups.filter((g) => g.c < g.n).sort((a, b) => (b.n - b.c) - (a.n - a.c)).map((g) => g.name), lang === "en" ? "en" : "ru")); }}><Icon name="spark" size="sm" />{t("pl.tplIns", { l: lvl })}</button>}
             </div>
             <textarea id="pl-c" className="textarea" rows={comment ? Math.min(16, Math.max(4, comment.split("\n").length + Math.ceil(comment.length / 95))) : 3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t("pl.commentPh")} />
+          </div>
+          <div className="prfinalize">
+            <button type="button" className="btn primary" disabled={pending || !lvl} onClick={() => afterSaving(() => finalizePlacement(p.id, lvl, RS.ver, p.regrading))}>
+              <Icon name="check" size="sm" />{t(p.regrading ? (p.showResult ? "pl.applySharedCambridge" : "pl.applyCambridge") : "pl.finalizeAttempt")}
+            </button>
+            {p.mode === "student" && !p.regrading && <span className="small muted">{t("pl.finalizeStudentHint")}</span>}
           </div>
           {p.mode === "student" && (
             <label className="setting"><span>{t("pl.showToStudent")}<span className="small muted block">{p.level ? t("pl.showHint") : t("pl.showNeedLevel")}</span></span>

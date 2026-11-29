@@ -27,7 +27,8 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
   const { t } = useT();
   const [open, setOpen] = useState<Record<string, string>>({});
   const [rev, setRev] = useState<string[]>(initial);
-  const [, start] = useTransition();
+  const [revealPending, start] = useTransition();
+  const [revealError, setRevealError] = useState<string | null>(null);
   useEffect(() => {
     if (teacher) return;
     let stop = false;
@@ -37,8 +38,13 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
     return () => { stop = true; clearInterval(h); };
   }, [id, teacher, publicationId]);
   const flip = (itemId: string) => start(async () => {
+    setRevealError(null);
+    const result = await toggleReveal(id, itemId).catch(() => null);
+    if (!result?.ok) {
+      setRevealError(itemId);
+      return;
+    }
     setRev((r) => (r.includes(itemId) ? r.filter((x) => x !== itemId) : [...r, itemId]));
-    await toggleReveal(id, itemId);
   });
   const L = ["A1", "A2", "B1", "B2", "C1"];
   // сквозная нумерация в порядке показа — чтобы ссылаться на вопрос в разговоре и в PDF
@@ -84,15 +90,19 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
             <h3 className="m-0 grow">{x.title}</h3>
             {teacher && typeof x.plays === "number" && <span className="small muted">{t("pl.playsUsed", { n: x.plays })}</span>}
             {teacher && <Flag itemId={x.id} attempt={id} />}
-            {teacher && x.kind === "listening" && (
-              <button type="button" className={`btn sm ${rev.includes(x.id) ? "primary" : "secondary"}`} aria-pressed={rev.includes(x.id)} onClick={() => flip(x.id)} title={t("pl.eyeHint")}>
-                <Icon name={rev.includes(x.id) ? "eye" : "eyeoff"} size="sm" />{rev.includes(x.id) ? t("pl.scriptShown") : t("pl.showScript")}
+            {teacher && x.kind === "listening" && x.script && (
+              <button type="button" className={`btn sm ${rev.includes(x.id) ? "primary" : "secondary"}`} aria-pressed={rev.includes(x.id)} disabled={revealPending} onClick={() => flip(x.id)} title={t(rev.includes(x.id) ? "pl.hideScriptFromStudent" : "pl.eyeHint")}>
+                <Icon name={rev.includes(x.id) ? "eye" : "eyeoff"} size="sm" />{rev.includes(x.id) ? t("pl.hideScriptFromStudent") : t("pl.showScript")}
               </button>
             )}
           </div>
           {x.passage && <details><summary className="small">{t("pl.textShow")}</summary><div className="tpassage plpassage mt-2">{x.passage}</div></details>}
           {x.audio && <audio controls src={x.audio} className="w-full" preload="none" />}
-          {teacher && x.script && <details><summary className="small">{t("pl.script")}</summary><div className="tpassage plscript mt-2">{x.script}</div></details>}
+          {revealError === x.id && <p className="small text-bad m-0" role="alert">{t("pl.scriptUpdateFailed")}</p>}
+          {teacher && x.script && <details>
+            <summary className="btn secondary sm w-fit">{t("pl.readScript")}</summary>
+            <div className="tpassage plscript mt-2">{x.script}</div>
+          </details>}
           {!teacher && open[x.id] && <div className="tpassage plscript"><div className="small mb-1 font-bold"><Icon name="eye" size="sm" /> {t("pl.script")}</div>{open[x.id]}</div>}
           {x.questions.filter((q) => !wrongOnly || !q.ok).map((q) => (
             <div key={q.id} className={`plans ${q.ok ? "ok" : "bad"}`}>

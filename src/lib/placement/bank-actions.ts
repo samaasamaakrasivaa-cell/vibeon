@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { dropBankCache, isOwner, ORIGINAL } from "./bank";
-import { json } from "./run";
+import { json, stateOf } from "./run";
 import type { AnyItem, Q, SpeakItem } from "./engine";
 
 // Правка банка вводного теста — только владелец платформы (OWNER_EMAIL). Уже пройденные тесты не меняются: у них свой снимок.
@@ -92,11 +92,34 @@ export async function resetBankItem(itemId: string, onlyAudio = false): Promise<
   return { ok: true };
 }
 
-/** Пометить вопрос «проверить»: любой учитель — при прохождении теста или на разборе. Владелец банка увидит пометку во вкладке «На проверку». */
+async function ownFlagScope(userId: string, itemId: string, qid: string | null, attemptId: string | null) {
+  if (!ORIGINAL.has(itemId) || !attemptId) return null;
+  const attempt = await db.placementAttempt.findFirst({
+    where: { id: attemptId, teacherId: userId },
+    select: { state: true },
+  });
+  if (!attempt) return null;
+  const item = stateOf(attempt.state).items[itemId];
+  if (!item || (qid && (!("questions" in item) || !item.questions.some((q) => "id" in q && q.id === qid)))) return null;
+  return { itemId, qid, attemptId, userId, resolvedAt: null };
+}
+
 export async function flagItem(itemId: string, note: string, qid?: string | null, attemptId?: string | null): Promise<R> {
   const me = await requireUser("TEACHER");
-  if (!ORIGINAL.has(itemId)) return { ok: false, error: "item" };
-  await db.placementFlag.create({ data: { itemId, qid: s(qid ?? "", 60) || null, note: s(note, 1000), userId: me.id, attemptId: s(attemptId ?? "", 60) || null } });
+  const scope = await ownFlagScope(me.id, itemId, s(qid, 60) || null, s(attemptId, 60) || null);
+  if (!scope) return { ok: false, error: "item" };
+  if (!await db.placementFlag.findFirst({ where: scope, select: { id: true } })) {
+    await db.placementFlag.create({ data: { ...scope, note: s(note, 1000) } });
+  }
+  revalidatePath("/teacher/placement/bank");
+  return { ok: true };
+}
+
+export async function withdrawFlag(itemId: string, qid: string | null, attemptId: string | null): Promise<R> {
+  const me = await requireUser("TEACHER");
+  const scope = await ownFlagScope(me.id, itemId, s(qid, 60) || null, s(attemptId, 60) || null);
+  if (!scope) return { ok: false, error: "item" };
+  await db.placementFlag.deleteMany({ where: scope });
   revalidatePath("/teacher/placement/bank");
   return { ok: true };
 }

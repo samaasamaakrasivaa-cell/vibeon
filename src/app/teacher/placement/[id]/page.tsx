@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HidePublishedReport } from "@/components/placement/HidePublishedReport";
+import { ReviewFlags } from "@/components/placement/Flag";
 import { PlacementReview } from "@/components/placement/PlacementReview";
 import { WsAssessmentStatus, wsAssessmentView } from "@/components/placement/WsAssessmentStatus";
 import { requireUser } from "@/lib/auth/session";
@@ -28,6 +29,10 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
   const a = await db.placementAttempt.findUnique({ where: { id }, include: { student: true } });
   if (!a || a.teacherId !== me.id) notFound();
   const st = stateOf(a.state);
+  const flags = await db.placementFlag.findMany({
+    where: { attemptId: id, userId: me.id, resolvedAt: null },
+    select: { itemId: true, qid: true },
+  });
   const { bank } = await getBank(trackOf(st.track));
   const sm = summarize(st, bank);
   const d = reviewData(id, st, true);
@@ -118,6 +123,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
       {/* список разделов не нужен — даты выше; остаётся только «Добавить разделы» */}
       {a.mode === "student" && (a.status === "submitted" || a.status === "reviewed") && <div className="mb-5"><PlacementParts id={id} parts={partsOf(st)} done={doneOf(st)} dates={dates} canAdd compact /></div>}
       <div className="flex flex-col gap-6">
+        <ReviewFlags key={id} initial={flags}>
         <PlacementReview key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript} regrading={draft.regrading} reportHref={reportHref} backHref={back}
           parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal}
           id={id} teen={st.track === "teen"} lessonQs={lessonQs} mode={a.mode} status={a.status} level={a.level} showResult={a.showResult} tgSent={((a.review ?? {}) as { tgSentAt?: string }).tgSentAt ? new Date(((a.review ?? {}) as { tgSentAt: string }).tgSentAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: me.timezone }) : null} sm={sm} d={d}
@@ -128,6 +134,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
           }}
           howTo={RUBRICS.how_to_decide_ru} sublevels={RUBRICS.sublevels_ru}
         />
+        </ReviewFlags>
       </div>
     </div>
   );
