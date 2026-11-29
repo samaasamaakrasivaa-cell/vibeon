@@ -60,3 +60,6 @@ assert.deepEqual(formatTranscript("hello I went to trai", {
   suggestions: [{ original: "trai", possible: "train" }, { original: "absent", possible: "invented" }],
 }), { text: "Hello. I went to trai.", suggestions: [{ original: "trai", possible: "train" }] });
 assert.equal(formatTranscript("I has a plan", { text: "I have a plan." }).text, "I has a plan");
+
+assert.equal(formatTranscript("it s time we re ready", { text: "It’s time. We’re ready." }).text, "It’s time. We’re ready.");
+assert.equal(formatTranscript("I take a bus", { text: "I took a bus." }).text, "I take a bus");

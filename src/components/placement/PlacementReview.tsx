@@ -72,41 +72,78 @@ export function PlacementReview(p: ReviewProps) {
   const [aiErr, setAiErr] = useState<{ kind: string; msg: string } | null>(null);
   const [texts, setTexts] = useState(p.transcript.matched ? p.transcript.texts : []);
   const [displays, setDisplays] = useState(p.transcript.displays ?? {});
-  const [displayBusy, setDisplayBusy] = useState<number | null>(null);
-  const [displayError, setDisplayError] = useState<number | null>(null);
-  async function updateSpeechDisplay(question: number, phonetics?: string) {
-    setDisplayBusy(question);
-    setDisplayError(null);
-    try {
-      const result = await editSpeechDisplay(p.id, p.transcript.source, question, phonetics);
-      if (!result.ok || !result.display) { setDisplayError(question); return; }
-      setDisplays((current) => ({ ...current, [question]: result.display! }));
-    } catch { setDisplayError(question); }
-    finally { setDisplayBusy(null); }
-  }
+  const [displayBusy, setDisplayBusy] = useState<Record<number, boolean>>({});
+  const [displayError, setDisplayError] = useState<Record<number, boolean>>({});
+  const [phoneticsError, setPhoneticsError] = useState<Record<number, boolean>>({});
+  const preparing = useRef(new Map<number, Promise<void>>());
+  const speechDetails = useRef<Record<number, HTMLDetailsElement | null>>({});
   const legacyTexts = p.transcript.matched ? [] : p.transcript.texts;
   const speechQuestions = p.d.speaking?.questions ?? [];
   const recordedSpeech = speechQuestions.filter((q) => q.url).length;
   const needsTranscript = speechQuestions.some((q, i) => q.url && !texts[i]?.trim());
+
+  async function readRecording(url: string) {
+    const audio = await fetch(url);
+    if (!audio.ok) throw new Error("fail");
+    return transcribe(await audio.blob());
+  }
+
+  async function saveTexts(next: string[]) {
+    const saved = await saveSpeechTranscript(p.id, p.transcript.source, next);
+    if (!saved.ok || !saved.texts) throw new Error(saved.ok ? "fail" : saved.error);
+    setTexts((current) => saved.texts!.map((text, i) => text || current[i] || ""));
+    return saved.texts;
+  }
+
+  function prepareSpeechDisplay(question: number, suppliedText?: string) {
+    const pending = preparing.current.get(question);
+    if (pending) return pending;
+    if (displays[question]?.text || !speechQuestions[question]?.url) return Promise.resolve();
+    const operation = (async () => {
+      setDisplayBusy((current) => ({ ...current, [question]: true }));
+      setDisplayError((current) => ({ ...current, [question]: false }));
+      try {
+        const text = suppliedText || texts[question];
+        if (!text?.trim()) {
+          const raw = await readRecording(speechQuestions[question].url!);
+          if (!raw.trim()) throw new Error("emptySpeech");
+          await saveTexts(speechQuestions.map((_, index) => index === question ? raw : ""));
+        }
+        const result = await editSpeechDisplay(p.id, p.transcript.source, question);
+        if (!result.ok || !result.display) throw new Error("fail");
+        setDisplays((current) => ({ ...current, [question]: result.display! }));
+      } catch {
+        setDisplayError((current) => ({ ...current, [question]: true }));
+      } finally {
+        preparing.current.delete(question);
+        setDisplayBusy((current) => ({ ...current, [question]: false }));
+      }
+    })();
+    preparing.current.set(question, operation);
+    return operation;
+  }
+
+  async function savePhonetics(question: number, phonetics: string) {
+    setDisplayBusy((current) => ({ ...current, [question]: true }));
+    setPhoneticsError((current) => ({ ...current, [question]: false }));
+    try {
+      const result = await editSpeechDisplay(p.id, p.transcript.source, question, phonetics);
+      if (!result.ok || !result.display) throw new Error("fail");
+      setDisplays((current) => ({ ...current, [question]: result.display! }));
+    } catch { setPhoneticsError((current) => ({ ...current, [question]: true })); }
+    finally { setDisplayBusy((current) => ({ ...current, [question]: false })); }
+  }
+
   const getTexts = async () => {
     if (!needsTranscript && texts.some((x) => x.trim())) return texts;
-    const responses = await Promise.allSettled(speechQuestions.map(async (q, i) => {
-      if (!q.url) return "";
-      if (texts[i]?.trim()) return texts[i];
-      const audio = await fetch(q.url);
-      if (!audio.ok) throw new Error("fail");
-      return transcribe(await audio.blob());
-    }));
+    const responses = await Promise.allSettled(speechQuestions.map((q, i) =>
+      !q.url ? "" : texts[i]?.trim() ? texts[i] : readRecording(q.url)));
     const result = responses.map((r) => r.status === "fulfilled" ? r.value : "");
-    if (result.some((x) => x.trim())) {
-      const saved = await saveSpeechTranscript(p.id, p.transcript.source, result);
-      if (!saved.ok) throw new Error(saved.error);
-      setTexts(result);
-    }
+    const saved = result.some((x) => x.trim()) ? await saveTexts(result) : result;
     const failure = responses.find((r) => r.status === "rejected");
     if (failure?.status === "rejected") throw failure.reason;
-    if (speechQuestions.some((q, i) => q.url && !result[i]?.trim())) throw new Error("emptySpeech");
-    return result;
+    if (speechQuestions.some((q, i) => q.url && !saved[i]?.trim())) throw new Error("emptySpeech");
+    return saved;
   };
   const runAi = async (kind: "writing" | "speaking" | "transcript") => {
     const cur = kind === "writing" ? w : s;
@@ -116,7 +153,16 @@ export function PlacementReview(p: ReviewProps) {
       const saved = await flush(draft);
       if (!saved.ok) throw new Error(saved.error);
       const tr = kind === "writing" ? [] : await getTexts();
-      if (kind === "transcript") return;
+      if (kind === "transcript") {
+        await Promise.all(tr.map((text, question) => {
+          const details = speechDetails.current[question];
+          if (!text || !details) return;
+          const prepared = prepareSpeechDisplay(question, text);
+          details.open = true;
+          return prepared;
+        }));
+        return;
+      }
       const result = await aiScore(p.id, kind, tr, RS.ver, p.regrading, p.transcript.source);
       if (!result.ok) throw new Error(result.error);
       if (!result.ai || !result.marks || !result.comments) throw new Error("fail");
@@ -125,6 +171,10 @@ export function PlacementReview(p: ReviewProps) {
       if (result.teacherNote !== undefined) (kind === "writing" ? setWTeacherNote : setSTeacherNote)(result.teacherNote);
       if (result.note !== undefined) (kind === "writing" ? setWNote : setSNote)(result.note);
       setAi((x) => ({ ...x, [kind]: { ...result.ai!, ...(kind === "speaking" ? { transcripts: tr, source: p.transcript.source } : {}) } }));
+      if (kind === "speaking") {
+        void Promise.all(tr.map((text, question) =>
+          text && speechDetails.current[question]?.open ? prepareSpeechDisplay(question, text) : undefined));
+      }
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
       const msg = t(`pl.aiErr.${["off","limit","tariff","emptySpeech"].includes(code) ? code : "fail"}` as DictKey);
@@ -311,9 +361,9 @@ export function PlacementReview(p: ReviewProps) {
     if (!available) return null;
     return <div className="plai">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn secondary sm" disabled={!!aiBusy || !!p.wsReview?.[kind]?.approvedCriteria.length || (!speech && !writingText?.trim())} onClick={() => void runAi(kind)}><Icon name="spark" size="sm" />
+        <button type="button" className="btn secondary sm" disabled={!!aiBusy || (speech && Object.values(displayBusy).some(Boolean)) || !!p.wsReview?.[kind]?.approvedCriteria.length || (!speech && !writingText?.trim())} onClick={() => void runAi(kind)}><Icon name="spark" size="sm" />
           {aiBusy === kind ? t(speech ? "pl.aiListening" : "pl.aiChecking") : t(result ? "pl.aiAgain" : "pl.aiCheck")}</button>
-        {speech && needsTranscript && <button type="button" className="btn plain sm" onClick={() => void runAi("transcript")}>
+        {speech && needsTranscript && <button type="button" className="btn plain sm" disabled={!!aiBusy || Object.values(displayBusy).some(Boolean)} onClick={() => void runAi("transcript")}>
           {t(aiBusy === "transcript" ? "pl.aiListening" : "pl.getTranscript")}</button>}
       </div>
       <span className="small muted">{t(speech ? "pl.aiHintS" : "pl.aiHintW")}</span>
@@ -456,33 +506,38 @@ export function PlacementReview(p: ReviewProps) {
               <span className="small"><b>{i + 1}.</b> {q.q}{q.rerec > 0 && <span className="muted"> · {t("pl.rerecN", { n: q.rerec })}</span>}{q.peek && <span className="pill orange ml-1">{t("pl.peeked")}</span>}</span>
               {q.url ? <>
                 <audio controls preload="none" src={q.url} className="w-full" />
-                <details className="mt-1">
+                <details className="mt-1" ref={(element) => { speechDetails.current[i] = element; }}
+                  onToggle={(event) => { if (event.target === event.currentTarget && event.currentTarget.open && aiBusy !== "transcript" && aiBusy !== "speaking") void prepareSpeechDisplay(i); }}>
                   <summary className="prspeech-transcript" aria-label={`${t("pl.aiTranscript")} · ${i + 1}`}><span className="btn secondary sm">{t("pl.aiTranscript")}</span></summary>
+                  {displayBusy[i] && !displays[i]?.text && <p role="status" className="small muted mt-2">{t("pl.transcriptLoading")}</p>}
+                  {displayError[i] && <div role="alert" className="small mt-2">
+                    {t("pl.transcriptUnavailable")} <button type="button" className="btn plain sm" onClick={() => void prepareSpeechDisplay(i)}>{t("pl.transcriptRetry")}</button>
+                  </div>}
                   {text.trim() ? <div className="flex flex-col gap-2 mt-2">
                     <p className="small muted m-0">{t("pl.speechRecognitionNote")}</p>
-                    <button type="button" className="btn secondary sm self-start" disabled={displayBusy !== null}
-                      onClick={() => void updateSpeechDisplay(i)}>{t("pl.readableTranscript")}</button>
                     {displays[i]?.text && <div className="tpassage plpassage">{displays[i].text}</div>}
                     {displays[i]?.suggestions?.map(({ original, possible }) =>
                       <small key={original + possible}>{t("pl.uncertainTranscript")} «{original}» → «{possible}»</small>)}
                     <label className="field">
                       <span className="small">{t("pl.phoneticNotes")}</span>
                       <textarea className="textarea" rows={2} maxLength={3000} defaultValue={displays[i]?.phonetics ?? ""}
-                        disabled={displayBusy !== null} placeholder={t("pl.phoneticExample")}
-                        onBlur={(event) => { if (event.currentTarget.value !== (displays[i]?.phonetics ?? "")) void updateSpeechDisplay(i, event.currentTarget.value); }} />
+                        disabled={!!displayBusy[i]} placeholder={t("pl.phoneticExample")}
+                        onBlur={(event) => { if (event.currentTarget.value !== (displays[i]?.phonetics ?? "")) void savePhonetics(i, event.currentTarget.value); }} />
                     </label>
+                    {phoneticsError[i] && <small role="alert">{t("pl.err.net")}</small>}
                     {displays[i]?.phonetics && !p.wsReview?.speaking?.approvedCriteria.includes("pronunciation") &&
                       <button type="button" className="btn plain sm self-start" onClick={() => setSc((current) => ({
                         ...current, pronunciation: [current.pronunciation, displays[i]?.phonetics].filter(Boolean).join("\n\n"),
                       }))}>{t("pl.phoneticToFeedback")}</button>}
-                    {displayError === i && <small role="alert">{t("pl.err.net")}</small>}
-                    <b className="small">{t("pl.rawTranscript")}</b>
+                    <details open={!displays[i]?.text || edits.length > 0}>
+                    <summary className="small">{t("pl.rawTranscript")}</summary>
                     {edits.length > 0 ? <>
                       <b>{t("pl.speechImprovements")}</b>
                       <span className="small muted">{t("pl.markHint")}</span>
                       <AnnotatedResponse key={JSON.stringify(edits)} text={text} criteria={RS.speaking} edits={edits} />
                     </> : <div className="tpassage plpassage">{text}</div>}
-                  </div> : <p className="small muted mt-2 mb-0">{t("pl.noTranscript")}</p>}
+                    </details>
+                  </div> : !displayBusy[i] && !displayError[i] && <p className="small muted mt-2 mb-0">{t("pl.noTranscript")}</p>}
                 </details>
               </> : <span className="small muted">{t("pl.noRec")}</span>}
             </div>;

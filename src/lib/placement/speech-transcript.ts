@@ -30,7 +30,9 @@ export function transcriptDisplays(review: unknown, source: string) {
 }
 
 export function formatTranscript(raw: string, response: { text?: unknown; suggestions?: unknown }): TranscriptDisplay {
-  const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
+  const letters = (text: string) => text.toLowerCase()
+    .replace(/\b(i|you|he|she|it|we|they|there|that|what|who)\s+(m|re|s|ve|d|ll)\b/g, "$1'$2")
+    .replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
   const text = typeof response.text === "string" && response.text.length <= 22000 && letters(raw) === letters(response.text)
     ? response.text.trim() : raw;
   const suggestions = (Array.isArray(response.suggestions) ? response.suggestions : []).flatMap((value) => {
