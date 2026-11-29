@@ -44,9 +44,9 @@ Return one JSON object, without markdown, with exactly one coverage row per ques
 {
   "coverage": [{"status": "full|partial|missing|unavailable", "reason": "finding about this question"}],
   "criteria": {
-    "grammar": {"mark": 4, "teacher": "evidence and rationale", "student": "learner explanation", "strengths": [], "growth": []},
-    "vocabulary": {"mark": 4, "teacher": "...", "student": "...", "strengths": [], "growth": []},
-    "discourse": {"mark": 4, "teacher": "...", "student": "...", "strengths": [{"source": "A1S1", "quote": "exact text", "comment": "what worked and why"}], "growth": []}
+    "grammar": {"mark": 4, "teacher": "evidence and rationale", "student": "learner explanation", "strengths": [], "growth": [], "recommendations": [{"problem":"что видно в работе","action":"что именно изменить","example":"a usable English model"}]},
+    "vocabulary": {"mark": 4, "teacher": "...", "student": "...", "strengths": [], "growth": [], "recommendations": [{"problem":"что видно в работе","action":"что именно изменить","example":"a usable English model"}]},
+    "discourse": {"mark": 4, "teacher": "...", "student": "...", "strengths": [{"source": "A1S1", "quote": "exact text", "comment": "what worked and why"}], "growth": [], "recommendations": [{"problem":"что видно в работе","action":"что именно изменить","example":"a usable English model"}]}
   },
   "studentSummary": "Specific success and a concrete next step",
   "edits": [{"part": 1, "original": "exact phrase", "occurrence": 1, "corrected": "minimal correction", "criterion": "grammar", "explanation": "accurate reason"}]

@@ -19,7 +19,7 @@ export type DraftTask = { type: TaskType; title: string; content: string; sectio
 export type Check = { corrected: string; notes: Note[]; summary: string; verdict?: "ok" | "partly" | "wrong" };
 export type Turn = { role: "user" | "assistant"; text: string };
 
-type Spec<I, O> = { strong?: boolean; json?: boolean; maxTokens?: number; temperature?: number; system: (i: I) => string; user: (i: I) => Turn[]; parse: (text: string, i: I) => O; mock: (i: I) => O };
+type Spec<I, O> = { strong?: boolean; json?: boolean; maxTokens?: number; temperature?: number; system: (i: I) => string; user: (i: I) => Turn[]; parse: (text: string, i: I) => O; recover?: (text: string, i: I) => O; mock: (i: I) => O };
 
 const howto = (t: TaskType) => HOWTO[t]?.[1] ?? "";
 const typeList = () => (Object.keys(TYPES) as TaskType[]).filter((k) => TYPES[k].g !== "tech" && HOWTO[k]).map((k) => `- ${k} (${TYPES[k].ru}): ${howto(k)}`).join("\n");
@@ -30,6 +30,13 @@ export function extractJson<T>(text: string): T {
   const a = s.search(/[[{]/), b = Math.max(s.lastIndexOf("}"), s.lastIndexOf("]"));
   if (a < 0 || b < a) throw new Error("AI: no JSON in answer");
   return JSON.parse(s.slice(a, b + 1)) as T;
+}
+function recoverProductionReview(text: string, input: (WritingFeedbackInput | SpeakingFeedbackInput) & { draft: ProductionDraft }) {
+  try {
+    return parseProductionDraft(extractJson(text), input);
+  } catch {
+    return { ...input.draft, reviewIncomplete: true };
+  }
 }
 const clean = (s: string) => s.replace(/```[a-z]*\n?/g, "").replace(/```/g, "").trim();
 const cleanTask = (x: Partial<DraftTask>): DraftTask | null => {
@@ -299,6 +306,7 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
     system: () => [prompt("placement-writing"), prompt("placement-writing-review")].join("\n\n"),
     user: (input) => [{ role: "user", text: JSON.stringify({ ...writingInput(input), draft: input.draft }) }],
     parse: (text, input) => parseProductionDraft(extractJson(text), input, true),
+    recover: recoverProductionReview,
     mock: () => { throw new Error("Writing diagnosis requires a configured model"); },
   } as Spec<WritingFeedbackInput & { draft: ProductionDraft }, ProductionDraft>,
 
@@ -315,6 +323,7 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
     system: () => [prompt("placement-speaking"), prompt("placement-speaking-review")].join("\n\n"),
     user: (input) => [{ role: "user", text: JSON.stringify({ ...speakingInput(input), draft: input.draft }) }],
     parse: (text, input) => parseProductionDraft(extractJson(text), input, true),
+    recover: recoverProductionReview,
     mock: () => { throw new Error("Speaking diagnosis requires a configured model"); },
   } as Spec<SpeakingFeedbackInput & { draft: ProductionDraft }, ProductionDraft>,
 

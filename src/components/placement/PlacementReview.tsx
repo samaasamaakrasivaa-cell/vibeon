@@ -15,7 +15,7 @@ import { Icon } from "../Icon";
 import { fmtSec, type ManualCredits } from "./PlacementAnswers";
 import { Block, ReviewInsights } from "./ReviewInsights";
 import type { FinalAnalysis } from "@/lib/placement/final-analysis";
-import { teacherPlacementNote } from "@/lib/placement/ai-feedback";
+import { missingTeacherExample, teacherPlacementNote } from "@/lib/placement/ai-feedback";
 import type { WsReviewVersion } from "@/lib/placement/ws-review-confirmation";
 import type { DictKey } from "@/lib/i18n/dict";
 
@@ -267,6 +267,7 @@ export function PlacementReview(p: ReviewProps) {
           const locked = version?.approvedCriteria.includes(c.id) ?? false;
           const comment = (aiKind === "writing" ? wc : sc)[c.id] ?? "";
           const mark = m[c.id];
+          const needsExample = missingTeacherExample(A, c.id, mark, comment);
           const unassessed = aiKind === "speaking" && c.id === "pronunciation" && mark === undefined &&
             A?.source === p.transcript.source && A.scores?.pronunciation === null;
           return <div key={c.id} className="plcrit2">
@@ -282,8 +283,9 @@ export function PlacementReview(p: ReviewProps) {
               {locked && <span className="pill green"><Icon name="check" size="sm" />{t("pl.wsConfirmed")}</span>}
               {!locked && aiKind === "speaking" && c.id === "pronunciation" && mark !== undefined && mark < MAX &&
                 <span className="small muted">{t("pl.phoneticExample")}</span>}
+              {!locked && needsExample && <span className="small muted">{t("pl.aiNeedsExample")}</span>}
               {!locked && unassessed && <span className="small muted">{t("pl.wsPronunciationPending")}</span>}
-              <button type="button" className="btn secondary sm" disabled={pending || (!locked && mark === undefined && !unassessed)}
+              <button type="button" className="btn secondary sm" disabled={pending || (!locked && (needsExample || (mark === undefined && !unassessed)))}
                 onClick={() => afterSaving(() => decidePlacementRubric(p.id, aiKind, c.id, version, locked ? null : { mark: mark ?? null, comment }))}>
                 <Icon name={locked ? "pencil" : "check"} size="sm" />{t(locked ? "pl.reopenCriterion" : "pl.approveRubric")}
               </button>
@@ -315,6 +317,7 @@ export function PlacementReview(p: ReviewProps) {
           {t(aiBusy === "transcript" ? "pl.aiListening" : "pl.getTranscript")}</button>}
       </div>
       <span className="small muted">{t(speech ? "pl.aiHintS" : "pl.aiHintW")}</span>
+      {result?.reviewIncomplete && <div role="status" className="small muted">{t("pl.aiReviewIncomplete")}</div>}
       {aiErr?.kind === kind && <div role="alert" className="small text-bad">{aiErr.msg}</div>}
       {speech && legacyTexts.some((x) => x.trim()) && <details>
         <summary className="small">{t("pl.legacyTranscript")}</summary>

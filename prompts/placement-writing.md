@@ -53,10 +53,10 @@ Return only a complete JSON object, with all four criterion IDs. Use no markdown
 {
   "coverage": [{"status": "full|partial|missing", "reason": "specific finding about this requirement"}],
   "criteria": {
-    "content": {"mark": 4, "teacher": "diagnosis and reason for the mark", "student": "explanation for the learner", "strengths": [], "growth": []},
-    "achievement": {"mark": 4, "teacher": "...", "student": "...", "strengths": [], "growth": []},
-    "organisation": {"mark": 4, "teacher": "...", "student": "...", "strengths": [], "growth": []},
-    "language": {"mark": 4, "teacher": "...", "student": "...", "strengths": [{"source": "A1S1", "quote": "exact text", "comment": "what works and why"}], "growth": []}
+    "content": {"mark": 4, "teacher": "diagnosis and reason for the mark", "student": "explanation for the learner", "strengths": [], "growth": [], "recommendations": [{"problem":"что видно в работе","action":"что именно изменить","example":"a usable English model"}]},
+    "achievement": {"mark": 4, "teacher": "...", "student": "...", "strengths": [], "growth": [], "recommendations": [{"problem":"что видно в работе","action":"что именно изменить","example":"a usable English model"}]},
+    "organisation": {"mark": 4, "teacher": "...", "student": "...", "strengths": [], "growth": [], "recommendations": [{"problem":"что видно в работе","action":"что именно изменить","example":"a usable English model"}]},
+    "language": {"mark": 4, "teacher": "...", "student": "...", "strengths": [{"source": "A1S1", "quote": "exact text", "comment": "what works and why"}], "growth": [], "recommendations": [{"problem":"что видно в работе","action":"что именно изменить","example":"a usable English model"}]}
   },
   "studentSummary": "Specific success and a concrete next step",
   "edits": [{"part": 1, "original": "exact fragment", "occurrence": 1, "corrected": "minimal correction", "criterion": "language", "explanation": "why the correction is needed"}]

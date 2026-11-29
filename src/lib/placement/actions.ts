@@ -19,7 +19,7 @@ import { describe5, RUB_V2, rubricOf } from "./rubric";
 import { checkCore, typoOk, emptyState, EXPECT, pickTask, PlacementCoverageError, PL_LEVELS, SECTIONS, STEPS, stepIdx, type Section, summarize, words, type CoreItem, type Expect, type ListenItem, type ReadItem, type SpeakItem, type WriteItem } from "./engine";
 import { addNextText, advance, begin, closeSection, doneOf, ensureTasks, enter, goTo, json, LATER, availOf, openOf, partsOf, publicView, stateOf, touch, type Later, type PView } from "./run";
 import { teacherReview, missingReassessment } from "./teacher-review";
-import { applyScore, teacherPlacementNote } from "./ai-feedback";
+import { applyScore, missingTeacherExample, teacherPlacementNote } from "./ai-feedback";
 import { formatProductionFeedback, type SkillTeacherNotes } from "./production-feedback";
 import { speechSource, speechTranscript, transcriptDisplays, type TranscriptDisplay } from "./speech-transcript";
 import { revealedScripts } from "./review";
@@ -512,6 +512,7 @@ export async function decidePlacementRubric(id: string, kind: "writing" | "speak
       ai?.source === speechSource(state) && ai.scores?.pronunciation === null;
     if (fields && ((fields.mark === null ? !unassessed : fields.mark !== mark) ||
         (cleanNotes({ [criterion]: fields.comment })[criterion] ?? "") !== comment)) return changed;
+    if (fields && missingTeacherExample(ai, criterion, mark, comment)) return changed;
     const review = (a.review ?? {}) as Record<string, unknown>;
     const next = await applyWsCriterionDecision(state, review, kind, expected, me.id, criterion,
       fields ? { mark: fields.mark, comment } : null, note);
