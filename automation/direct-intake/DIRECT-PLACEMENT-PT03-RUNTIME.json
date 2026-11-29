@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46237122916
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46237122916,
+      "sha": "abc6a9cbd867cb542501f5ddd9e0935bca124fdd"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46237682700,
+      "sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd"
+    },
+    "owner_note": "Для владельца: Placement Test — в Adult проверка тем учитывает минимум три разных задания по крупной теме, когда они есть в банке.",
+    "review": {
+      "comment": 7252368137,
+      "result": "success",
+      "sha": "abc6a9cbd867cb542501f5ddd9e0935bca124fdd"
+    },
+    "site_sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd"
+  },
   "source": "direct",
   "version": 1
 }
