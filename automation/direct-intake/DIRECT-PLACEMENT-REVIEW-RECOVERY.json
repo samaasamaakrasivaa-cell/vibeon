@@ -8,9 +8,10 @@
     "base_sha": "9321a680f93d37a60216b375d52522c9fa2d2e6d",
     "branch": "codex/universal/placement-review-recovery",
     "head_sha": "2ef25d75f56b43f399494b0281073fb9f363dad8",
-    "next": "Проверить ИИ-проверку в Chromium и CI.",
+    "next": "Влить проверенный PR #182 и подтвердить штатную выкладку.",
     "pr": 182,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46281294686
   },
   "release": null,
   "source": "direct",
