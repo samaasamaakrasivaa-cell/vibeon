@@ -38,7 +38,8 @@ def main():
             "vibeon-app-1", "timeout", "900", "node", "-",
         ])
         result = subprocess.run(connection.ssh_args(remote), input=bundle.read_bytes(),
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=930)
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=930,
+                                env=delivery["child_environment"]())
         result_lines = result.stdout.decode().splitlines()
         rows = [json.loads(line) for line in result_lines if line.startswith("{")]
         output.write_text(json.dumps({"liveRevision": version, "exitCode": result.returncode, "cases": rows},
