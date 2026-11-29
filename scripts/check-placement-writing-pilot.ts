@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import bank from "../content/placement/14_writing_speaking.json";
 import { SPECS } from "../src/lib/ai/tasks";
 import { chat, provider } from "../src/lib/ai/providers";
-import { answerPassages } from "../src/lib/placement/ai-feedback";
+import { answerPassages, parsePlacementEdits } from "../src/lib/placement/ai-feedback";
 import type { ProductionDraft, WritingFeedbackInput } from "../src/lib/placement/production-feedback";
 import { describe5, RUB_V2 } from "../src/lib/placement/rubric";
 import { evaluateWritingPilot, writingEvidenceProblems, writingGenreGuidance, writingPilotMode } from "../src/lib/placement/writing-pilot";
@@ -83,24 +83,32 @@ async function main() {
         return output.text;
       };
       const primary = SPECS.plwriting, review = SPECS.plwritingreview;
-      const request = { ...input, draft: primary.parse(await talk({
-        system: primary.system(input), messages: primary.user(input), strong: primary.strong, maxTokens: primary.maxTokens, temperature: primary.temperature,
-      }), input) };
-      const baseline = review.parse(await talk({
-        system: review.system(request), messages: review.user(request), strong: review.strong, maxTokens: review.maxTokens, temperature: review.temperature,
-      }), request);
-      const pilot = await evaluateWritingPilot(input, fixture.id, async (pilot, first) => {
-        if (!first) {
-          const data = { ...input, pilot };
-          return primary.parse(await talk({ system: primary.system(data), messages: primary.user(data),
-            strong: primary.strong, maxTokens: primary.maxTokens, temperature: primary.temperature }), data);
-        }
-        const data = { ...input, pilot, draft: first };
-        return review.parse(await talk({ system: review.system(data), messages: review.user(data),
-          strong: review.strong, maxTokens: review.maxTokens, temperature: review.temperature }), data);
-      });
-      if (pilot.problems.length) incompleteCases++;
-      console.log(JSON.stringify({ task: fixture.id, repetition, expectation: fixture.expect, models, baseline, pilot }));
+      const observe = async <T,>(evaluate: () => Promise<T>) => {
+        try { return { result: await evaluate() }; }
+        catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
+      };
+      const initial = async (data: WritingFeedbackInput) => primary.parse(await talk({
+        system: primary.system(data), messages: primary.user(data), strong: primary.strong, json: primary.json,
+        maxTokens: primary.maxTokens, temperature: primary.temperature,
+      }), data);
+      const independent = async (data: WritingFeedbackInput & { draft: ProductionDraft }) => review.parse(await talk({
+        system: review.system(data), messages: review.user(data), strong: review.strong, json: review.json,
+        maxTokens: review.maxTokens, temperature: review.temperature,
+      }), data);
+      const baseline = await observe(async () => independent({ ...input, draft: await initial(input) }));
+      const pilot = await observe(() => evaluateWritingPilot(input, fixture.id, (pilot, first) => first
+        ? independent({ ...input, pilot, draft: first }) : initial({ ...input, pilot })));
+      const edits = pilot.result ? parsePlacementEdits(pilot.result.checked.edits, input).edits : [];
+      const register = edits.some((edit) => edit.category === "register" && /by the way/i.test(edit.original));
+      const agreement = edits.some((edit) => edit.category === "grammar" && /amount|make/i.test(edit.original) &&
+        /makes/i.test(edit.corrected));
+      const regressions: string[] = [];
+      if (pilot.result && !pilot.result.problems.length && fixture.id === "W-C1-02" && (!register || !agreement)) {
+        regressions.push("Missing register or agreement finding in the proposal.");
+      }
+      if (pilot.result && fixture.id === "W-A1-01" && register) regressions.push("False register finding in a message to a friend.");
+      if (!pilot.result || pilot.result.problems.length || regressions.length) incompleteCases++;
+      console.log(JSON.stringify({ task: fixture.id, repetition, expectation: fixture.expect, models, baseline, pilot, regressions }));
     }
   }
   if (incompleteCases) process.exitCode = 1;
