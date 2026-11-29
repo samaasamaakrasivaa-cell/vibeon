@@ -1,10 +1,15 @@
 {
   "claim_id": "75850cbea944481a8de8e7d405235329",
   "handoff": null,
-  "issue": null,
+  "issue": 177,
   "key": "DIRECT-PLACEMENT-WRITING-COPYEDIT",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "4fb7349e97a1be7a3239744403f91303e0c76d45",
+    "branch": "codex/universal/placement-writing-copyedit",
+    "next": "Доработать два запроса Writing и проверить подсветку правок.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
