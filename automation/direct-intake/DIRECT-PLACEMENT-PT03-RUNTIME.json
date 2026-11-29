@@ -1,10 +1,15 @@
 {
   "claim_id": "e5054529d72a4817a66a34b9d348ec4e",
   "handoff": null,
-  "issue": null,
+  "issue": 145,
   "key": "DIRECT-PLACEMENT-PT03-RUNTIME",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "114c0186947aa2a829cd1d9b2d85e4e8b5960971",
+    "branch": "codex/universal/pt03-diagnostic-coverage",
+    "next": "Исправить добор заданий и проверить его на полном Adult-банке.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
