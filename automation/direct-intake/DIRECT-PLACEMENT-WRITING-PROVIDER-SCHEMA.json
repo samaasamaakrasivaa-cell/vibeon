@@ -1,10 +1,15 @@
 {
   "claim_id": "d76beadf2b9440e3859014e080209731",
   "handoff": null,
-  "issue": null,
+  "issue": 187,
   "key": "DIRECT-PLACEMENT-WRITING-PROVIDER-SCHEMA",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "eab20e39c9b6b0c235c767da1de822a4a5005a00",
+    "branch": "codex/universal/placement-writing-provider-schema",
+    "next": "Исправить формат доказательств по результатам живого сравнительного прогона.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
