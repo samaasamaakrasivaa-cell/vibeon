@@ -1,10 +1,15 @@
 {
   "claim_id": "fe383f76514e45a880859ee8fb7ffd19",
   "handoff": null,
-  "issue": null,
+  "issue": 187,
   "key": "DIRECT-PLACEMENT-DEEP-PRODUCTIVE-DIAGNOSTICS",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "7bf793a537ff77c2eb33edc3b0fac444f9301e1a",
+    "branch": "codex/universal/placement-deep-diagnostics",
+    "next": "Проверить два прохода, решения по разметке и видимость ученического снимка.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
