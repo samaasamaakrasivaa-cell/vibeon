@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { formatProductionFeedback, parseProductionDraft, speakingInput, type SpeakingFeedbackInput } from "../src/lib/placement/production-feedback";
 import { applyScore } from "../src/lib/placement/ai-feedback";
+import { formatTranscript } from "../src/lib/placement/speech-transcript";
 import { RUB_V2 } from "../src/lib/placement/rubric";
 
 const input: SpeakingFeedbackInput = {
@@ -53,3 +54,9 @@ assert.equal(score.edits?.[0]?.corrected, "took");
 assert.throws(() => parseProductionDraft({ ...raw, coverage: raw.coverage.slice(1) }, input));
 assert.throws(() => parseProductionDraft({ ...raw, criteria: { grammar: row } }, input));
 console.log("Placement Speaking: question binding, missing recording, private and public feedback, manual pronunciation, verified edits passed.");
+
+assert.deepEqual(formatTranscript("hello I went to trai", {
+  text: "Hello. I went to trai.",
+  suggestions: [{ original: "trai", possible: "train" }, { original: "absent", possible: "invented" }],
+}), { text: "Hello. I went to trai.", suggestions: [{ original: "trai", possible: "train" }] });
+assert.equal(formatTranscript("I has a plan", { text: "I have a plan." }).text, "I has a plan");

@@ -1,4 +1,5 @@
 import "server-only";
+import { formatTranscript, type TranscriptDisplay } from "../placement/speech-transcript";
 import { prompt } from "./prompts";
 import { parseProductionDraft, speakingInput, writingInput, type ProductionDraft, type SpeakingFeedbackInput, type WritingFeedbackInput } from "../placement/production-feedback";
 import { parseFinalAnalysis, type FinalAnalysis, type FinalAnalysisInput } from "../placement/final-analysis";
@@ -11,7 +12,7 @@ import { courseOutlinePrompt, mockCourseOutline } from "./course-outline";
 
 // Описания задач ИИ: промпт → разбор ответа; для AI_PROVIDER=mock — правдоподобный ответ без сети.
 
-export type Kind = "help" | "file" | "split" | "book" | "course-outline" | "explain" | "draft" | "essay" | "speech" | "precheck" | "partner" | "roadmap" | "plscore" | "plwriting" | "plwritingreview" | "plspeaking" | "plspeakingreview" | "plfinal" | "awardtr";
+export type Kind = "help" | "file" | "split" | "book" | "course-outline" | "explain" | "draft" | "essay" | "speech" | "precheck" | "partner" | "roadmap" | "plscore" | "plwriting" | "plwritingreview" | "plspeaking" | "plspeakingreview" | "pltranscript" | "plfinal" | "awardtr";
 export type { PlacementScore as PlScore } from "../placement/ai-feedback";
 import { answerPassages, parseScore, mockScore, type PlacementScore, type ScoreInput } from "../placement/ai-feedback";
 export type DraftTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: import("../tasks/import-json").ImpOpts }; // part — этап урока (рубрика) при импорте готового JSON
@@ -297,7 +298,7 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
     strong: true, json: true, maxTokens: 5200, temperature: 0.1,
     system: () => [prompt("placement-writing"), prompt("placement-writing-review")].join("\n\n"),
     user: (input) => [{ role: "user", text: JSON.stringify({ ...writingInput(input), draft: input.draft }) }],
-    parse: (text, input) => parseProductionDraft(extractJson(text), input),
+    parse: (text, input) => parseProductionDraft(extractJson(text), input, true),
     mock: () => { throw new Error("Writing diagnosis requires a configured model"); },
   } as Spec<WritingFeedbackInput & { draft: ProductionDraft }, ProductionDraft>,
 
@@ -313,9 +314,17 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
     strong: true, json: true, maxTokens: 4600, temperature: 0.1,
     system: () => [prompt("placement-speaking"), prompt("placement-speaking-review")].join("\n\n"),
     user: (input) => [{ role: "user", text: JSON.stringify({ ...speakingInput(input), draft: input.draft }) }],
-    parse: (text, input) => parseProductionDraft(extractJson(text), input),
+    parse: (text, input) => parseProductionDraft(extractJson(text), input, true),
     mock: () => { throw new Error("Speaking diagnosis requires a configured model"); },
   } as Spec<SpeakingFeedbackInput & { draft: ProductionDraft }, ProductionDraft>,
+
+  pltranscript: {
+    json: true, maxTokens: 4600, temperature: 0,
+    system: () => prompt("placement-transcript"),
+    user: ({ text }) => [{ role: "user", text }],
+    parse: (raw, { text }) => formatTranscript(text, extractJson(raw)),
+    mock: ({ text }) => ({ text, suggestions: [] }),
+  } as Spec<{ text: string }, TranscriptDisplay>,
 
   plfinal: {
     strong: true, json: true, maxTokens: 2400, temperature: 0.1,

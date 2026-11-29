@@ -21,12 +21,12 @@ import { addNextText, advance, begin, closeSection, doneOf, ensureTasks, enter, 
 import { teacherReview, missingReassessment } from "./teacher-review";
 import { applyScore, teacherPlacementNote } from "./ai-feedback";
 import { formatProductionFeedback, type SkillTeacherNotes } from "./production-feedback";
-import { speechSource } from "./speech-transcript";
+import { speechSource, speechTranscript, transcriptDisplays, type TranscriptDisplay } from "./speech-transcript";
 import { revealedScripts } from "./review";
 import { R_BLOCKS, type RCfg, type RVariant } from "./report";
 import { reportData } from "./report-data";
 import { lastPublication, makePublication, publicationScripts, publicationStamp, reportPublicationEnabled, reportSource, storedReport, type PublicationStamp, type StoredReport } from "./report-publication";
-import { run } from "../ai/gateway";
+import { run, scrub } from "../ai/gateway";
 import { provider } from "../ai/providers";
 import { aiCode, aiCtx } from "../ai/ctx";
 import type { PlScore } from "../ai/tasks";
@@ -442,7 +442,7 @@ export async function closePlacementLink(code: string): Promise<R> {
 
 export type ReviewInput = { regrading?: boolean; rubric?: number; writing: Record<string, number>; speaking: Record<string, number>; points: boolean[]; comment: string; teacherObservation?: string; lesson?: { level: string; marks: Record<string, number> } | null; wNote?: string; sNote?: string; wTeacherNote?: string; writingTaskId?: string; sTeacherNote?: string; speakingTaskId?: string; wc?: Record<string, string>; sc?: Record<string, string> };
 /** Комментарии к критериям: { критерий: текст } — только известные ключи, короткие тексты. */
-const cleanNotes = (m: Record<string, string> | undefined) => Object.fromEntries(Object.entries(m ?? {}).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && typeof v === "string" && v.trim()).map(([k, v]) => [k, v.slice(0, 1500)]));
+const cleanNotes = (m: Record<string, string> | undefined) => Object.fromEntries(Object.entries(m ?? {}).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && typeof v === "string" && v.trim()).map(([k, v]) => [k, v.slice(0, 60000)]));
 const cleanScores = (m: Record<string, number> | undefined, max = 5) => Object.fromEntries(Object.entries(m ?? {}).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && Number.isInteger(v) && v >= 0 && v <= max));
 
 function keepApproved<T>(next: Record<string, T>, current: Record<string, T> | undefined, ids: readonly string[]) {
@@ -957,6 +957,34 @@ export async function saveSpeechTranscript(id: string, source: string, texts: st
     const review = { ...(a.review as object), speechTranscript: { source, texts } };
     const saved = await db.placementAttempt.updateMany({ where: revision(a), data: { review: json(review) } });
     return saved.count ? { ok: true } : changed;
+  });
+}
+
+/** The readable copy and teacher's audio observations never replace scoring evidence. */
+export async function editSpeechDisplay(id: string, source: string, question: number, phonetics?: string): Promise<R & { display?: TranscriptDisplay }> {
+  return wrap(async () => {
+    const { a, me } = await teacherAttempt(id);
+    const st = stateOf(a.state);
+    if (!source || source !== speechSource(st) || !Number.isInteger(question) || !st.speaking?.rec?.[String(question + 1)]) return changed;
+    const transcript = speechTranscript(st, teacherReview(a));
+    const raw = transcript.matched ? transcript.texts[question] : "";
+    let formatted: TranscriptDisplay = {};
+    if (phonetics === undefined) {
+      if (!raw?.trim()) return { ok: false, error: "emptySpeech" };
+      try {
+        const ctx = await aiCtx(me);
+        const safe = scrub(raw, [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName]);
+        formatted = await run("pltranscript", { text: safe }, ctx);
+      } catch (e) { return { ok: false, error: aiCode(e) }; }
+    }
+    const { a: latest } = await teacherAttempt(id);
+    const now = stateOf(latest.state);
+    if (speechSource(now) !== source || (phonetics === undefined && speechTranscript(now, teacherReview(latest)).texts[question] !== raw)) return changed;
+    const questions = transcriptDisplays(latest.review, source);
+    const display = { ...questions[question], ...formatted, ...(phonetics === undefined ? {} : { phonetics: str(phonetics, 3000) }) };
+    const review = { ...(latest.review as object), speechDisplay: { source, questions: { ...questions, [question]: display } } };
+    if (!(await db.placementAttempt.updateMany({ where: revision(latest), data: { review: json(review) } })).count) return changed;
+    return { ok: true, display };
   });
 }
 

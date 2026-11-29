@@ -1,7 +1,11 @@
 import { liteCorrect } from "../ai/lite";
 import { describe5, RUB_V2 } from "./rubric";
 
+export const EDIT_CATEGORIES = ["grammar", "vocabulary", "punctuation", "spelling", "register", "cohesion"] as const;
+export type EditCategory = typeof EDIT_CATEGORIES[number];
+
 export type ResponseEdit = {
+  category?: EditCategory;
   part: number; start: number; end: number; original: string; corrected: string; criterion: string; explanation: string;
 };
 type FeedbackSection = { overview: string; examples: { quote: string; comment: string }[] };
@@ -88,14 +92,20 @@ export function parsePlacementEdits(raw: unknown, input: Pick<ScoreInput, "answe
     const criterion = short(row.criterion, 40), explanation = short(row.explanation, 700);
     if (!source || !original || typeof row.corrected !== "string" || original === corrected || !explanation ||
         !input.criteria.some((c) => c.id === criterion) || (input.kind === "speaking" && criterion === "pronunciation")) { unplaced++; continue; }
-    let start = source.indexOf(original);
+    // Restore the original capitalization if the model quoted a sentence opener in lowercase.
+    const fold = source.toLowerCase();
+    const lower = original.toLowerCase();
+    const useFold = input.kind === "writing" && !source.includes(original) && fold.length === source.length && lower.length === original.length;
+    const haystack = useFold ? fold : source, needle = useFold ? lower : original;
+    let start = haystack.indexOf(needle);
     const occurrence = Number(row.occurrence ?? 1);
     if (!Number.isInteger(occurrence) || occurrence < 1 || occurrence > source.length ||
-        (row.occurrence == null && source.indexOf(original, start + original.length) >= 0)) { unplaced++; continue; }
-    for (let n = 1; n < occurrence && start >= 0; n++) start = source.indexOf(original, start + original.length);
+        (row.occurrence == null && haystack.indexOf(needle, start + needle.length) >= 0)) { unplaced++; continue; }
+    for (let n = 1; n < occurrence && start >= 0; n++) start = haystack.indexOf(needle, start + needle.length);
     const end = start + original.length;
     if (start < 0 || edits.some((e) => e.part === part && e.start < end && e.end > start)) { unplaced++; continue; }
-    edits.push({ part, start, end, original, corrected, criterion, explanation });
+    const category = EDIT_CATEGORIES.find((c) => c === row.category);
+    edits.push({ part, start, end, original: source.slice(start, end), corrected, criterion, explanation, category });
   }
   return { edits: edits.sort((a, b) => a.part - b.part || a.start - b.start), unplaced };
 }
