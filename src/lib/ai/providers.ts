@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 
 export type Provider = "mock" | "yandex" | "gigachat" | "anthropic_gateway";
 export type ChatMsg = { role: "user" | "assistant"; text: string };
-export type ChatReq = { system: string; messages: ChatMsg[]; strong?: boolean; json?: boolean; maxTokens?: number; temperature?: number };
+export type ChatReq = { system: string; messages: ChatMsg[]; strong?: boolean; json?: boolean; outputSchema?: object; maxTokens?: number; temperature?: number };
 export type ChatRes = { text: string; model: string; tokensIn: number; tokensOut: number };
 
 export const provider = (): Provider => {
@@ -38,6 +38,7 @@ async function yandexChat(q: ChatReq): Promise<ChatRes> {
     headers: { ...yHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify({
       modelUri: `gpt://${Y().folder}/${model}`,
+      ...(q.outputSchema ? { jsonSchema: { schema: q.outputSchema } } : {}),
       completionOptions: { stream: false, temperature: q.temperature ?? 0.3, maxTokens: String(q.maxTokens ?? 2000) },
       messages: [{ role: "system", text: q.system }, ...q.messages.map((m) => ({ role: m.role, text: m.text }))],
     }),

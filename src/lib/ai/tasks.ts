@@ -1,5 +1,6 @@
 import "server-only";
 import { formatTranscript, type TranscriptDisplay } from "../placement/speech-transcript";
+import { writingOutputSchema } from "../placement/writing-output-schema";
 import { prompt } from "./prompts";
 import { parseProductionDraft, speakingInput, writingInput, type ProductionDraft, type SpeakingFeedbackInput, type WritingFeedbackInput } from "../placement/production-feedback";
 import { parseFinalAnalysis, type FinalAnalysis, type FinalAnalysisInput } from "../placement/final-analysis";
@@ -17,7 +18,7 @@ export type DraftTask = { type: TaskType; title: string; content: string; sectio
 export type Check = { corrected: string; notes: Note[]; summary: string; verdict?: "ok" | "partly" | "wrong" };
 export type Turn = { role: "user" | "assistant"; text: string };
 
-type Spec<I, O> = { strong?: boolean; json?: boolean; maxTokens?: number; temperature?: number; system: (i: I) => string; user: (i: I) => Turn[]; parse: (text: string, i: I) => O; recover?: (text: string, i: I) => O; mock: (i: I) => O };
+type Spec<I, O> = { strong?: boolean; json?: boolean; outputSchema?: (i: I) => object | undefined; maxTokens?: number; temperature?: number; system: (i: I) => string; user: (i: I) => Turn[]; parse: (text: string, i: I) => O; recover?: (text: string, i: I) => O; mock: (i: I) => O };
 
 const howto = (t: TaskType) => HOWTO[t]?.[1] ?? "";
 const typeList = () => (Object.keys(TYPES) as TaskType[]).filter((k) => TYPES[k].g !== "tech" && HOWTO[k]).map((k) => `- ${k} (${TYPES[k].ru}): ${howto(k)}`).join("\n");
@@ -285,7 +286,8 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
 
   plwriting: {
     strong: true, json: true, maxTokens: 5200, temperature: 0.15,
-    system: (input) => input.pilot ? [prompt("placement-writing"), prompt("placement-writing-pilot")].join("\n\n") : prompt("placement-writing"),
+    system: (input) => prompt(input.pilot ? "placement-writing-pilot" : "placement-writing"),
+    outputSchema: writingOutputSchema,
     user: (input) => [{ role: "user", text: JSON.stringify(writingInput(input)) }],
     parse: (text, input) => parseProductionDraft(extractJson(text), input),
     mock: () => { throw new Error("Writing diagnosis requires a configured model"); },
@@ -293,8 +295,9 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
 
   plwritingreview: {
     strong: true, json: true, maxTokens: 5200, temperature: 0.1,
-    system: (input) => [prompt("placement-writing"), ...(input.pilot?.stage === "resolve" ? [] : [prompt("placement-writing-review")]),
-      ...(input.pilot ? [prompt("placement-writing-pilot")] : [])].join("\n\n"),
+    system: (input) => input.pilot ? prompt("placement-writing-pilot")
+      : [prompt("placement-writing"), prompt("placement-writing-review")].join("\n\n"),
+    outputSchema: writingOutputSchema,
     user: (input) => [{ role: "user", text: JSON.stringify(writingInput(input)) }],
     parse: (text, input) => parseProductionDraft(extractJson(text), input, !input.pilot),
     recover: recoverProductionReview,

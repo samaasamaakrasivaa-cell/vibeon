@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import bank from "../content/placement/14_writing_speaking.json";
 import { SPECS } from "../src/lib/ai/tasks";
+import { writingOutputSchema } from "../src/lib/placement/writing-output-schema";
 import { chat, provider } from "../src/lib/ai/providers";
 import { answerPassages, parsePlacementEdits } from "../src/lib/placement/ai-feedback";
 import type { ProductionDraft, WritingFeedbackInput } from "../src/lib/placement/production-feedback";
@@ -58,6 +59,7 @@ async function main() {
     if (pilot.stage === "first") return draft;
     if (pilot.stage === "independent") {
       const outgoing = JSON.parse(SPECS.plwritingreview.user({ ...input, pilot, draft: initial! })[0].text);
+      assert.equal(writingOutputSchema({ ...input, pilot })?.required.includes("writingEvidence"), true);
       assert(!("draft" in outgoing) && !("candidates" in outgoing.pilot));
       return { ...draft, edits: [] };
     }
@@ -73,7 +75,7 @@ async function main() {
   if (process.env.PLACEMENT_WRITING_EVAL !== "1") return;
   if (provider() === "mock") throw new Error("A configured live assessment provider is required.");
   let incompleteCases = 0;
-  for (const fixture of cases) {
+  const check = async (fixture: (typeof cases)[number]) => {
     const input = inputFor(fixture.id, fixture.answer);
     for (let repetition = 1; repetition <= 2; repetition++) {
       const models: string[] = [];
@@ -89,11 +91,11 @@ async function main() {
       };
       const initial = async (data: WritingFeedbackInput) => primary.parse(await talk({
         system: primary.system(data), messages: primary.user(data), strong: primary.strong, json: primary.json,
-        maxTokens: primary.maxTokens, temperature: primary.temperature,
+        maxTokens: primary.maxTokens, temperature: primary.temperature, outputSchema: writingOutputSchema(data),
       }), data);
       const independent = async (data: WritingFeedbackInput & { draft: ProductionDraft }) => review.parse(await talk({
         system: review.system(data), messages: review.user(data), strong: review.strong, json: review.json,
-        maxTokens: review.maxTokens, temperature: review.temperature,
+        maxTokens: review.maxTokens, temperature: review.temperature, outputSchema: writingOutputSchema(data),
       }), data);
       const baseline = await observe(async () => independent({ ...input, draft: await initial(input) }));
       const pilot = await observe(() => evaluateWritingPilot(input, fixture.id, (pilot, first) => first
@@ -110,7 +112,8 @@ async function main() {
       if (!pilot.result || pilot.result.problems.length || regressions.length) incompleteCases++;
       console.log(JSON.stringify({ task: fixture.id, repetition, expectation: fixture.expect, models, baseline, pilot, regressions }));
     }
-  }
+  };
+  for (let i = 0; i < cases.length; i += 2) await Promise.all(cases.slice(i, i + 2).map(check));
   if (incompleteCases) process.exitCode = 1;
 }
 
