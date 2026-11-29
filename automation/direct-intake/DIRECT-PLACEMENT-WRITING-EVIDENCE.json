@@ -8,9 +8,10 @@
     "base_sha": "3f568356c06142d6739922eab1dc18ff502e883d",
     "branch": "codex/universal/placement-writing-evidence",
     "head_sha": "55b12eadfd9b14b4c6bb4554cf94c94af689c5c3",
-    "next": "Интегрировать проверенный код с выключенным пилотом.",
+    "merge_sha": "5ea0e958415142dc002ae808729f0944353377ed",
+    "next": "Сверить рабочий сайт и сохранить ограничение запуска пилота.",
     "pr": 191,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46295313093
   },
   "release": null,
