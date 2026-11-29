@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46268591447
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46268591447,
+      "sha": "f1dc979753597be1592b1fef63096fd5775ec8aa"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46269114849,
+      "sha": "32cdd6742509d002cffdfea01c63d4d3a8f9b64b"
+    },
+    "owner_note": "Для владельца: Placement Test — исправлены два сбоя обработки ответа ИИ в проверке Writing и Speaking и в итоговой оценке.",
+    "review": {
+      "comment": 7256706109,
+      "result": "success",
+      "sha": "f1dc979753597be1592b1fef63096fd5775ec8aa"
+    },
+    "site_sha": "32cdd6742509d002cffdfea01c63d4d3a8f9b64b"
+  },
   "source": "direct",
   "version": 1
 }
