@@ -8,9 +8,10 @@
     "base_sha": "9372e840598e2a9a2188fde300fc4bba6ebdf2d3",
     "branch": "codex/universal/placement-actionable-review",
     "head_sha": "6d9a9727554c35efc0e7722090c843a2eecc9bd5",
-    "next": "Проверить рекомендации, подсветку и расшифровку в Chromium и CI.",
+    "next": "Влить проверенный PR #180 и подтвердить штатную выкладку.",
     "pr": 180,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46279106572
   },
   "release": null,
   "source": "direct",
