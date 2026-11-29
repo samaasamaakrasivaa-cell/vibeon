@@ -1,8 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import type { PState } from "./engine";
-import { fixWords, parseFixAnswer } from "./fix-answer";
-
+import type { PState, Section } from "./engine";
 
 type Attempt = {
   id: string;
@@ -25,6 +23,7 @@ type CreditEvent = Evidence & {
   teacherId: string;
   reason: string;
   at: string;
+  scoreUnchanged?: true;
 };
 type CreditHistory = { schema: 1; events: CreditEvent[] };
 type Decision = {
@@ -41,8 +40,20 @@ function historyOf(review: Attempt["review"]): CreditHistory | null {
   return value.schema === 1 && Array.isArray(value.events) ? value : null;
 }
 
-function inReview(attempt: Attempt) {
-  return attempt.status === "submitted" || attempt.status === "reviewed";
+/** A confirmation of an already-correct response does not invalidate the approved result. */
+export function manualCreditForFinalApproval(review: Attempt["review"]) {
+  const history = historyOf(review);
+  if (!history?.events.some((event) => event?.scoreUnchanged === true)) return review.manualCredit;
+  const events = history.events.filter((event) => event?.scoreUnchanged !== true);
+  return events.length ? { ...history, events } : undefined;
+}
+
+function inReview(attempt: Attempt, section: Section, itemId: string) {
+  if (attempt.status === "submitted" || attempt.status === "reviewed") return true;
+  if (attempt.status !== "active") return false;
+  const { state } = attempt;
+  if (state.xq?.ids.includes(itemId)) return false;
+  return Boolean(state.sdates?.[section] || state.xq || state.xt);
 }
 
 export function chosenOption(value: string | number | null | undefined, options: readonly string[] = []) {
@@ -62,29 +73,21 @@ export function chosenOption(value: string | number | null | undefined, options:
 export function manualCreditEvidence(attempt: Attempt, itemId: string): Evidence | null {
   const { state } = attempt;
   const answer = state.answers?.[itemId];
-  if (!answer || answer.ok === true || answer.dk || answer.v == null) return null;
+  if (!answer || answer.dk ||
+      (typeof answer.v === "string" ? !answer.v.trim() : typeof answer.v !== "number" || !Number.isInteger(answer.v) || answer.v < 0)) return null;
   const item = state.items?.[itemId], value = answer.v;
   if (!item || (item.skill !== "grammar" && item.skill !== "vocabulary") || !state.core?.some((step) => step.id === itemId)) {
     for (const id of [...(state.rdone ?? []), ...(state.ldone ?? [])]) {
       const text = state.items[id];
       if (text?.type !== "reading" && text?.type !== "listening") continue;
       const question = text.questions.find((q) => q.id === itemId);
-      if (!question || chosenOption(value, question.options) === null) continue;
+      if (!question || !inReview(attempt, text.type, itemId)) continue;
       const source = createHash("sha256").update(JSON.stringify([attempt.id, id, itemId, question.q, question.options, question.answer, value, answer.ok])).digest("hex");
       return { itemId, source };
     }
     return null;
   }
-  if (!item.q?.trim()) return null;
-  if (item.type === "mcq") {
-    if (chosenOption(value, item.options) === null) return null;
-  } else {
-    if (typeof value !== "string" || !value.trim()) return null;
-    if (item.type === "fix") {
-      const parsed = parseFixAnswer(value);
-      if (!parsed?.text.trim() || parsed.span[1] >= fixWords(item.q).length) return null;
-    }
-  }
+  if (!inReview(attempt, item.skill === "grammar" ? "core" : "vocab", itemId)) return null;
   const source = createHash("sha256").update(JSON.stringify([
     attempt.id, itemId, item.skill, item.topic_id, item.type, item.q, item.options, item.answer, item.accept,
     item.base, item.key, item.frame, item.instruction_en, item.span, item.wrong, value, answer.ok,
@@ -106,7 +109,6 @@ export function manualCreditScore(attempt: Attempt, itemId: string) {
 
 type CreditDecision = { source: string; eventId: string | null; credited: boolean };
 export function manualCreditControls(attempt: Attempt): Record<string, CreditDecision> {
-  if (!inReview(attempt)) return {};
   return Object.fromEntries(Object.keys(attempt.state.answers ?? {}).flatMap((id) => {
     const evidence = manualCreditEvidence(attempt, id);
     if (!evidence) return [];
@@ -121,7 +123,9 @@ export function withManualCredit(a: Omit<Attempt, "state" | "review"> & { review
   if (!history?.events.length) return state;
   const visibleAt = attempt.review.manualCreditVisibleAt ?? (attempt.review.approvedFinal as { appliedAt?: string } | undefined)?.appliedAt
     ?? attempt.review.shownAt ?? a.reviewedAt?.toISOString();
-  const events = audience === "student" ? history.events.filter((event) => typeof visibleAt === "string" && event.at <= visibleAt) : history.events;
+  const events = history.events.filter((event) =>
+    !event.scoreUnchanged && (audience === "teacher" || (typeof visibleAt === "string" && event.at <= visibleAt)));
+  if (!events.length) return state;
   const answers = { ...state.answers };
   for (const itemId of new Set(events.map((event) => event.itemId))) {
     const evidence = manualCreditEvidence(attempt, itemId);
@@ -135,7 +139,7 @@ export function withManualCredit(a: Omit<Attempt, "state" | "review"> & { review
 /** The caller supplies an authenticated actor, a vetted proposal and the fresh attempt. */
 export function decideManualCredit(attempt: Attempt, actor: { id: string; role: string }, decision: Decision, now: Date) {
   const review = attempt.review;
-  if (actor.role !== "TEACHER" || actor.id !== attempt.teacherId || !inReview(attempt)) return review;
+  if (actor.role !== "TEACHER" || actor.id !== attempt.teacherId) return review;
   const { proposal } = decision;
   const history = historyOf(review);
   const evidence = manualCreditEvidence(attempt, proposal.itemId);
@@ -149,6 +153,7 @@ export function decideManualCredit(attempt: Attempt, actor: { id: string; role: 
 
   const event: CreditEvent = {
     ...evidence, id: decision.id, proposalId: proposal.id, action: decision.action, teacherId: actor.id, reason, at: now.toISOString(),
+    ...(attempt.state.answers[proposal.itemId]?.ok === true ? { scoreUnchanged: true } : {}),
   };
   return { ...review, manualCredit: { ...history, events: [...history.events, event] } };
 }
