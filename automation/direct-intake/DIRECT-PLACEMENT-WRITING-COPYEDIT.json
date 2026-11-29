@@ -8,9 +8,10 @@
     "base_sha": "4fb7349e97a1be7a3239744403f91303e0c76d45",
     "branch": "codex/universal/placement-writing-copyedit",
     "head_sha": "9cfe2f539af695876fa9a11f463014370ee8d002",
-    "next": "Влить проверенный PR #178 и подтвердить штатную выкладку.",
+    "merge_sha": "9372e840598e2a9a2188fde300fc4bba6ebdf2d3",
+    "next": "Дождаться штатной выкладки и сверить версию сайта.",
     "pr": 178,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46276212193
   },
   "release": null,
