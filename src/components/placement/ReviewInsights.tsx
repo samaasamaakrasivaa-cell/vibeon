@@ -121,7 +121,7 @@ export function Ladder({ stops }: { stops: { level: string; r: R; tag?: string }
   const { t } = useT();
   const chart = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const visible = stops.length >= 2;
+  const visible = stops.length > 0;
   useEffect(() => {
     const element = chart.current;
     if (!element) return;
@@ -137,6 +137,7 @@ export function Ladder({ stops }: { stops: { level: string; r: R; tag?: string }
   const w = Math.max(width, padL + stops.length * W), h = padT + rows.length * H + 4;
   const y = (l: string) => padT + (rows.length - 1 - rows.indexOf(l)) * H + H / 2;
   const x = (i: number) => padL + (i + 0.5) * (w - padL) / stops.length;
+  const returns = stops.flatMap((stop, i) => i > 0 && lv.indexOf(stop.level) < lv.indexOf(stops[i - 1].level) ? [{ from: stops[i - 1].level, to: stop.level, n: stop.r[1], i }] : []);
   const tone = (r: R) => (pct(r) >= 75 ? "ok" : pct(r) >= 50 ? "mid" : "bad");
   return (
     <figure className="prladder">
@@ -152,14 +153,24 @@ export function Ladder({ stops }: { stops: { level: string; r: R; tag?: string }
           ))}
         </svg>
       </div>
+      {returns.length > 0 && <ul className="prfacts">{returns.map(({from, to, n, i}) => <li key={i}>{t("pr.pathReturn", { from, to, n })}</li>)}</ul>}
       <figcaption className="small muted">{t("pr.ladderHint")} <span className="prl-key ok" /> {t("pr.lgOk")} <span className="prl-key mid" /> {t("pr.lgMid")} <span className="prl-key bad" /> {t("pr.lgBad")}</figcaption>
     </figure>
   );
 }
 /** Серии подряд одного уровня → точки лесенки. */
-const runs = (xs: { level: string; ok: boolean }[]) => {
-  const out: { level: string; r: R }[] = [];
-  for (const x of xs) { const l = out[out.length - 1]; if (l && l.level === x.level) { l.r = [l.r[0] + (x.ok ? 1 : 0), l.r[1] + 1]; } else out.push({ level: x.level, r: [x.ok ? 1 : 0, 1] }); }
+const runs = (xs: { level: string; ok: boolean; ph?: string | null }[]) => {
+  const out: { level: string; r: R; tag: string }[] = [];
+  for (const question of xs) {
+    const tag = question.ph === "q" ? "search" : question.ph === "z" ? "extra" : "assessment";
+    const last = out.at(-1);
+    if (last?.level === question.level && last.tag === tag) {
+      last.r[0] += Number(question.ok);
+      last.r[1]++;
+    } else {
+      out.push({ level: question.level, r: [Number(question.ok), 1], tag });
+    }
+  }
   return out;
 };
 
@@ -215,7 +226,7 @@ function V6Grammar({ v, G, answerRows, extra }: { v: NonNullable<Summary["v6"]>;
   return (
     <>
       <Sub title={t("pr.path")}>
-        <Ladder stops={runs(G.filter((x) => x.ph === "q"))} />
+        <Ladder stops={runs(G)} />
         <ul className="prfacts">
           {v.ladder.map((l, i) => (
             <li key={i} className={l.verdict === "down" ? "bad" : l.verdict === "up" ? "" : "mid"}>
@@ -307,7 +318,9 @@ export function ReviewInsights(p: InsightsProps) {
   const avg = (xs: Item[]) => { const m = xs.map((x) => x.ms).filter((x): x is number => x !== null); return m.length ? fmtSec(m.reduce((a, b) => a + b, 0) / m.length) : null; };
 
   // ── лексика
-  const vLv = (sm.vlevels ?? []).map((x) => { const items = V.filter((y) => y.level === x.level); return { ...x, r: cnt(items) }; }).filter((x) => x.r[1]);
+  const vLv = [...new Set(V.map((x) => x.level))].map((level) => ({ level,
+    warm: sm.vlevels?.find((x) => x.level === level)?.warm, r: cnt(V.filter((x) => x.level === level)),
+  }));
   const vChoice = cnt(V.filter((x) => x.type === "mcq")), vTyped = cnt(V.filter((x) => x.type !== "mcq"));
   const vErr = V.filter((x) => !x.ok);
   const vWeakKinds = (sm.vlevels ?? []).flatMap((x) => x.kinds.filter((k) => k.c < k.n).map((k) => ({ ...k, level: x.level })));
@@ -400,7 +413,7 @@ export function ReviewInsights(p: InsightsProps) {
             {sm.v6 ? <V6Grammar v={sm.v6} G={G} answerRows={answerRows(G)} extra={extraRows} /> : (<>
             <Sub title={t("pr.path")}>
               <Facts list={[warmLine, sm.anchors.length > 0 && t("pr.searchT"), sm.fb && sm.diag && t("pr.fallback", { l: PL_LEVELS[lvIdx(sm.diag) + 1] ?? "", d: sm.diag }), !p.has("core") && p.base && t(p.base.from === "test" ? "pl.exBaseTest" : "pl.exBaseTeacher", { l: p.base.sub })]} />
-              <Ladder stops={runs(G.filter((x) => x.ph !== "w"))} />
+              <Ladder stops={runs(G)} />
               <Facts list={[sureG.length > 0 && <>{t("pr.sureT")}: <b>{sureG[sureG.length - 1]}</b></>, ...climbs]} />
             </Sub>
             {detailRows.length > 0 && <Sub title={t("pr.sec.detail")}><Tbl head={[t("pr.col.level"), t("pr.col.easy"), t("pr.col.hard"), t("pr.col.all")]} rows={detailRows} /></Sub>}

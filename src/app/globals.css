@@ -2677,14 +2677,22 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .prtbl-topics .pill { white-space: normal; }
 .prtbl-results td .prres, .prtbl-topics td .prres { display: inline-grid; grid-template-columns: 5ch minmax(20px, 54px) 4ch; }
 .prspeech-transcript { display: flex; justify-content: flex-end; margin-bottom: 8px; }
-.prfinalize { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px; border-radius: 14px; background: var(--accent-bg); }
-.prfinalize .btn { min-height: 44px; }
-.pranswer-line { display: flex; align-items: flex-start; gap: 8px; }
-.pranswer-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.pr-ai-availability { position: relative; align-self: start; width: fit-content; max-width: 100%; }
+.pr-ai-availability .btn:disabled { pointer-events: none; }
+.pr-ai-hint { position: absolute; z-index: 1; top: calc(100% + 6px); left: 0; width: max-content; max-width: min(280px, 78vw); padding: 8px 12px; border: 1px solid var(--sep); border-radius: 9px; background: var(--surface); color: var(--text); box-shadow: 0 4px 16px #0002; opacity: 0; pointer-events: none; }
+.pr-ai-availability:is(:hover, :focus-visible) .pr-ai-hint { opacity: 1; }
+.prfinalize { display: grid; gap: 10px; padding: 18px; border-radius: 14px; background: var(--accent-bg); }
+.prfinalize .btn { min-height: 52px; font-size: 16px; justify-content: center; }
+.pranswer-line { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
+.pranswer-line > .grow { flex: 1 1 0; }
+.pranswer-line .plms { white-space: nowrap; }
+.pranswer-actions { display: flex; flex: 0 0 180px; max-inline-size: 100%; flex-direction: column; align-items: stretch; gap: 6px; }
+.pranswer-actions .plflag { width: 100%; justify-content: flex-start; white-space: nowrap; }
+.pranswer-actions [role="alert"] { max-inline-size: 190px; }
 @media screen and (max-width: 600px) {
   .pranswer-line { flex-wrap: wrap; }
   .pranswer-line > .grow { flex-basis: 100%; }
-  .pranswer-actions { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .pranswer-actions .plflag-t { display: inline; }
 }
 @media screen and (max-width: 560px) {
   .pl-review-fieldset .prtbl-topics { display: block; }

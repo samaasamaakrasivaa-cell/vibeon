@@ -8,14 +8,14 @@ import { readWsAssessment, updateWsAssessment, wsAssessmentSource } from "./ws-a
 
 type Skill = "writing" | "speaking";
 type Review = Record<string, unknown>;
-export type WsReviewFields = { marks: Record<string, number>; comments?: Record<string, string>; note?: string };
-export type WsReviewVersion = { fingerprint: string; generation: number | null; confirmed: boolean };
+export type WsReviewFields = { mark: number | null; comment: string };
+export type WsReviewVersion = { fingerprint: string; generation: number | null; confirmed: boolean; approvedCriteria: string[] };
 
 export function wsReviewVersion(state: PState, review: Review, kind: Skill): WsReviewVersion | undefined {
   const source = wsAssessmentSource(state, kind, RUB_V2);
   if (!source.fingerprint || !source.hasAnswer || !doneOf(state).includes(kind)) return undefined;
   const current = readWsAssessment(review, source);
-  return { fingerprint: source.fingerprint, generation: current.generation, confirmed: !!current.confirmation };
+  return { fingerprint: source.fingerprint, generation: current.generation, confirmed: !!current.confirmation, approvedCriteria: Object.keys(current.criteria) };
 }
 
 export function wsReviewLocked(state: PState, review: unknown, kind: Skill) {
@@ -33,8 +33,8 @@ async function availableSpeaking(state: PState) {
   return true;
 }
 
-export async function applyWsReviewDecision(state: PState, review: Review, kind: Skill, expected: WsReviewVersion,
-  teacherId: string, decision: (WsReviewFields & { unassessed?: string[] }) | null
+export async function applyWsCriterionDecision(state: PState, review: Review, kind: Skill, expected: WsReviewVersion,
+  teacherId: string, id: string, decision: WsReviewFields | null, note?: string
 ) {
   const current = wsReviewVersion(state, review, kind);
   if (!current || current.fingerprint !== expected.fingerprint || current.generation !== expected.generation ||
@@ -44,8 +44,7 @@ export async function applyWsReviewDecision(state: PState, review: Review, kind:
   const synced = updateWsAssessment(review, source, { type: "sync" });
   const { generation } = readWsAssessment(synced, source);
   if (generation === null) return review;
-  const next = updateWsAssessment(synced, source, decision
-    ? { type: "confirm", generation, confirmation: { ...decision, teacherId, at: new Date().toISOString() } }
-    : { type: "reopen", generation });
+  const next = updateWsAssessment(synced, source, { type: "criterion", generation, id, note,
+    decision: decision ? { ...decision, teacherId, at: new Date().toISOString() } : null });
   return next === synced ? review : next;
 }

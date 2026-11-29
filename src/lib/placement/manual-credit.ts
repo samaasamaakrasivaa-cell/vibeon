@@ -43,7 +43,7 @@ function historyOf(review: Attempt["review"]): CreditHistory | null {
 
 function unpublished(attempt: Attempt) {
   const report = storedReport(attempt.review);
-  return attempt.mode === "student" && !!attempt.studentId && attempt.track === "adult" && attempt.status === "submitted" &&
+  return attempt.mode === "student" && !!attempt.studentId && attempt.status === "submitted" &&
     !attempt.reviewedAt && !attempt.showResult && !attempt.review.tgSentAt && !attempt.review.shownAt &&
     !report.sent && !report.sentAt && !report.legacySendId && !report.resultVisible && !report.publications?.length;
 }
@@ -57,15 +57,13 @@ export function manualCreditEvidence(attempt: Attempt, itemId: string): Evidence
 
   const value = answer.v;
   if (item.type === "mcq") {
-    if (typeof value !== "number" || !Number.isInteger(value) || !item.options?.[value] ||
-        !Number.isInteger(item.answer) || !item.options[item.answer!]) return null;
+    const index = typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value) : value;
+    if (typeof index !== "number" || !Number.isInteger(index) || !item.options?.[index]?.trim()) return null;
   } else {
-    if (typeof value !== "string" || !value.trim() || !item.accept?.some((key) => key.trim())) return null;
+    if (typeof value !== "string" || !value.trim()) return null;
     if (item.type === "fix") {
       const parsed = parseFixAnswer(value);
-      const wordCount = fixWords(item.q).length;
-      if (!parsed || parsed.legacy || !parsed.text || parsed.span[1] >= wordCount ||
-          !item.span || item.span[0] < 0 || item.span[1] < item.span[0] || item.span[1] >= wordCount) return null;
+      if (!parsed?.text.trim() || parsed.span[1] >= fixWords(item.q).length) return null;
     }
   }
   const source = createHash("sha256").update(JSON.stringify([
@@ -99,7 +97,7 @@ export function manualCreditControls(attempt: Attempt): Record<string, CreditDec
 }
 
 export function withManualCredit(a: Omit<Attempt, "state" | "review"> & { review: unknown }, state: PState): PState {
-  if (a.track !== "adult" || a.mode !== "student" || !a.studentId) return state;
+  if (a.mode !== "student" || !a.studentId) return state;
   const attempt = { ...a, state, review: (a.review ?? {}) as Attempt["review"] };
   const history = historyOf(attempt.review);
   if (!history?.events.length) return state;
