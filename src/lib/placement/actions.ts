@@ -993,7 +993,7 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
     try {
       const ctx = await aiCtx(me);
       ctx.names = [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName];
-      const request = { lang: await getLang(), level, below, teen: st.track === "teen", task, answers, criteria: crit, max: set.max };
+      const request = { lang: "ru" as const, level, below, teen: st.track === "teen", task, answers, criteria: crit, max: set.max };
       let feedback: ReturnType<typeof formatProductionFeedback> | null = null;
       if (provider() !== "mock") {
         if (kind === "writing") {
@@ -1017,9 +1017,7 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       if (JSON.stringify(current.active[kind]) !== JSON.stringify(draft.active[kind])) return changed;
       const { marks, comments } = applyScore(kind, level, ai, draft.active[kind], draft.active[noteKey], draft.active.ai?.[kind]);
       if (kind === "speaking" && feedback && marks.pronunciation === undefined && !comments.pronunciation) {
-        comments.pronunciation = request.lang === "en"
-          ? "Pronunciation can be assessed by listening to your recording."
-          : "Произношение можно оценить после прослушивания записи.";
+        comments.pronunciation = "Произношение можно оценить после прослушивания записи.";
       }
       const overviewKey = kind === "speaking" ? "sNote" : "wNote";
       const previousAi = draft.active.ai?.[kind];
