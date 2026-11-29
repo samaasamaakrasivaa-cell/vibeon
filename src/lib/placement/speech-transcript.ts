@@ -21,3 +21,22 @@ export function speechTranscript(st: PState, review: ReturnType<typeof teacherRe
     old.transcripts.length === item.questions.length ? old.transcripts : [];
   return { source, texts, matched: false };
 }
+
+export type TranscriptDisplay = { text?: string; suggestions?: { original: string; possible: string }[]; phonetics?: string };
+
+export function transcriptDisplays(review: unknown, source: string) {
+  const saved = (review as { speechDisplay?: { source: string; questions: Record<string, TranscriptDisplay> } } | null)?.speechDisplay;
+  return saved?.source === source ? saved.questions : {};
+}
+
+export function formatTranscript(raw: string, response: { text?: unknown; suggestions?: unknown }): TranscriptDisplay {
+  const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
+  const text = typeof response.text === "string" && response.text.length <= 22000 && letters(raw) === letters(response.text)
+    ? response.text.trim() : raw;
+  const suggestions = (Array.isArray(response.suggestions) ? response.suggestions : []).flatMap((value) => {
+    const { original, possible } = value ?? {};
+    return typeof original === "string" && !!original.trim() && original.length <= 120 && raw.includes(original) &&
+      typeof possible === "string" && !!possible.trim() && possible.length <= 120 && original !== possible ? [{ original, possible }] : [];
+  }).slice(0, 12);
+  return { text, suggestions };
+}

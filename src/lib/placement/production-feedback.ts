@@ -4,7 +4,9 @@ export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: strin
 export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[] };
 type FeedbackInput = WritingFeedbackInput | SpeakingFeedbackInput;
 type Example = { source: string; quote: string; comment: string };
+type Recommendation = { problem: string; action: string; example: string };
 type CriterionAssessment = {
+  recommendations: Recommendation[];
   mark: number; teacher: string; student: string; strengths: Example[]; growth: Example[];
 };
 type Coverage = { status: "full" | "partial" | "missing" | "unavailable"; reason: string };
@@ -47,7 +49,7 @@ function assessedCriteria(input: FeedbackInput) {
   return input.kind === "speaking" ? input.criteria.filter(({ id }) => id !== "pronunciation") : input.criteria;
 }
 
-export function parseProductionDraft(raw: unknown, input: FeedbackInput): ProductionDraft {
+export function parseProductionDraft(raw: unknown, input: FeedbackInput, final = false): ProductionDraft {
   const data = obj(raw), rawCoverage = data.coverage;
   if (!Array.isArray(rawCoverage) || rawCoverage.length !== input.points.length || !Array.isArray(data.edits)) {
     throw new Error("Incomplete placement assessment");
@@ -79,7 +81,16 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput): Produc
     if (typeof mark !== "number" || !Number.isInteger(mark) || mark < 0 || mark > 5 || !teacher || !student) {
       throw new Error(`Incomplete placement criterion: ${criterion.id}`);
     }
-    criteria[criterion.id] = { mark, teacher, student, strengths: examples(row.strengths), growth: examples(row.growth) };
+    const recommendations = (Array.isArray(row.recommendations) ? row.recommendations : []).map((item) => {
+      const step = obj(item);
+      const result = { problem: clean(step.problem, 400), action: clean(step.action, 400), example: clean(step.example, 400) };
+      if (final && (!result.problem || !result.action || !/[a-z]{2,}/i.test(result.example))) {
+        throw new Error(`Incomplete example for ${criterion.id}`);
+      }
+      return result;
+    }).filter(({ problem, action, example }) => problem && action && example);
+    if (final && mark < 5 && !recommendations.length) throw new Error(`Missing concrete next step for ${criterion.id}`);
+    criteria[criterion.id] = { mark, teacher, student, strengths: examples(row.strengths), growth: examples(row.growth), recommendations };
   }
   const studentSummary = clean(data.studentSummary, 850);
   if (!studentSummary) throw new Error("Missing placement summary");
@@ -115,16 +126,28 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
         return `${label}«${quote}» — ${comment}`;
       })].join("\n")
       : "";
+    const corrections = (score.edits ?? []).filter((edit) => edit.criterion === id).map((edit) => {
+      const location = speaking ? `${en ? "Question" : "Вопрос"} ${edit.part + 1}. ` : "";
+      const replacement = edit.corrected ? `«${edit.corrected}»` : (en ? "remove this fragment" : "убрать фрагмент");
+      return `${location}«${edit.original}» → ${replacement}. ${edit.explanation}`;
+    });
+    const steps = result.recommendations.map(({ problem, action, example }) =>
+      [problem, action, `${en ? "Example" : "Пример"} — «${example}»`].join("\n"));
+    const advice = steps.length
+      ? [result.mark < 5 ? (en ? "How to work towards 5/5" : "Как приблизиться к 5/5") : (en ? "Further practice" : "Дальнейшая практика"), ...steps].join("\n\n")
+      : "";
     score.why[id] = [
       id === focus && coverage.length ? coverageHeading : "", result.student,
       support(en ? "What you did well" : "Что получилось", result.strengths),
-      support(en ? "What to improve" : "Что улучшить", result.growth),
+      corrections.length ? [en ? "Corrections in your response" : "Все отмеченные правки", ...corrections].join("\n") : "",
+      advice || support(en ? "What to improve" : "Что улучшить", result.growth),
     ].filter(Boolean).join("\n\n");
     const title = `${en ? nameEn ?? name : name} · ${result.mark}/5`;
     return [
       title, ...(id === focus && coverage.length ? [coverageHeading, ...coverage] : []), result.teacher,
       support(en ? "Evidence of strength" : "Подтверждение сильной стороны", result.strengths.slice(0, 1)),
       support(en ? "Evidence of a limitation" : "Пример ограничения", result.growth.slice(0, 1)),
+      advice,
     ].filter(Boolean).join("\n");
   });
   return { score, teacherNote: teacher.join("\n\n").slice(0, 6000) };

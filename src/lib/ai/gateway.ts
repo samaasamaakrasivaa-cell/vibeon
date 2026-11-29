@@ -81,9 +81,9 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx): 
         if (kind !== "plscore" && kind !== "plfinal" && !writing && !speaking) throw error;
         await log(kind, ctx, { ok: false, model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
         const retry = speaking
-          ? "Return complete JSON with a coverage row for every question, grammar, vocabulary and discourse with both audience fields, studentSummary, and edits (or [])."
+          ? "Return complete JSON with a coverage row for every question, grammar, vocabulary and discourse with both audience fields and recommendations with an English example for every improvement and every criterion below 5, studentSummary, and edits (or [])."
           : writing
-          ? "Return one complete JSON object. Include a coverage row for each task point, all four criterion IDs with both audience fields, studentSummary, and edits (or [])."
+          ? "Return one complete JSON object. Include a coverage row for each task point, all four criterion IDs with both audience fields and recommendations with an English example for every improvement and every criterion below 5, studentSummary, and edits (or [])."
           : kind === "plscore"
           ? "Проверь формат JSON, обе части комментария каждого критерия, дословные цитаты и существующие ссылки. Если языковых правок нет, верни edits: []."
           : "Проверь формат JSON, kind у каждого вывода, существующие ID фактов и конкретную практику для каждой зоны роста.";

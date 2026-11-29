@@ -1,7 +1,8 @@
 "use client";
+import type { TranscriptDisplay } from "@/lib/placement/speech-transcript";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
-import { addSpeakingToLesson, aiScore, approvePlacementFinal, assignExtraWS, decidePlacementRubric, deletePlacement, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
+import { addSpeakingToLesson, aiScore, approvePlacementFinal, assignExtraWS, decidePlacementRubric, deletePlacement, editSpeechDisplay, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
 import { AnnotatedResponse } from "./AnnotatedResponse";
 import { transcribe } from "../ai/audio";
 import type { PlScore } from "@/lib/ai/tasks";
@@ -28,7 +29,7 @@ export type ReviewProps = {
   reportHref: string; backHref: string;
   sm: Summary; d: ReviewData; review: { legacyReview?: LegacyReview; writing?: Record<string, unknown>; speaking?: Record<string, unknown>; points?: boolean[]; comment?: string; teacherObservation?: string; writingTaskId?: string; speakingTaskId?: string; wTeacherNote?: string; sTeacherNote?: string; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; lesson?: { level: string; marks: Record<string, unknown> } | null; report?: { student?: unknown; parent?: unknown; sent?: boolean; sentAt?: string }; ai?: Partial<Record<"writing" | "speaking", PlScore & { level?: string; transcripts?: string[]; source?: string }>> };
   lessonQs: { level: string; questions: string[] }[]; // говорение на уроке: вопросы уровнем выше и ниже
-  transcript: { source: string; texts: string[]; matched: boolean }; regrading: boolean; howTo: string; sublevels: string;
+  transcript: { source: string; texts: string[]; matched: boolean; displays?: Record<string, TranscriptDisplay> }; regrading: boolean; howTo: string; sublevels: string;
   parts?: string[]; dates?: Record<string, string>; // разделы теста и даты, когда каждый пройден
   base?: { sub: string; from: "test" | "teacher" } | null; // грамматику не проверяли: от какого уровня шли остальные разделы
   who?: string; reveal?: string[]; // имя ученика (для PDF таблицы и списков) и скрипты, открытые ученику
@@ -70,6 +71,19 @@ export function PlacementReview(p: ReviewProps) {
   const [aiBusy, setAiBusy] = useState<"" | "writing" | "speaking" | "transcript">("");
   const [aiErr, setAiErr] = useState<{ kind: string; msg: string } | null>(null);
   const [texts, setTexts] = useState(p.transcript.matched ? p.transcript.texts : []);
+  const [displays, setDisplays] = useState(p.transcript.displays ?? {});
+  const [displayBusy, setDisplayBusy] = useState<number | null>(null);
+  const [displayError, setDisplayError] = useState<number | null>(null);
+  async function updateSpeechDisplay(question: number, phonetics?: string) {
+    setDisplayBusy(question);
+    setDisplayError(null);
+    try {
+      const result = await editSpeechDisplay(p.id, p.transcript.source, question, phonetics);
+      if (!result.ok || !result.display) { setDisplayError(question); return; }
+      setDisplays((current) => ({ ...current, [question]: result.display! }));
+    } catch { setDisplayError(question); }
+    finally { setDisplayBusy(null); }
+  }
   const legacyTexts = p.transcript.matched ? [] : p.transcript.texts;
   const speechQuestions = p.d.speaking?.questions ?? [];
   const recordedSpeech = speechQuestions.filter((q) => q.url).length;
@@ -266,6 +280,8 @@ export function PlacementReview(p: ReviewProps) {
             {aiKind && <CritNote v={comment} locked={locked} onChange={(v) => (aiKind === "writing" ? setWc : setSc)((x) => ({ ...x, [c.id]: v }))} />}
             {aiKind && version && <div className="flex flex-wrap gap-2 items-center noprint">
               {locked && <span className="pill green"><Icon name="check" size="sm" />{t("pl.wsConfirmed")}</span>}
+              {!locked && aiKind === "speaking" && c.id === "pronunciation" && mark !== undefined && mark < MAX &&
+                <span className="small muted">{t("pl.phoneticExample")}</span>}
               {!locked && unassessed && <span className="small muted">{t("pl.wsPronunciationPending")}</span>}
               <button type="button" className="btn secondary sm" disabled={pending || (!locked && mark === undefined && !unassessed)}
                 onClick={() => afterSaving(() => decidePlacementRubric(p.id, aiKind, c.id, version, locked ? null : { mark: mark ?? null, comment }))}>
@@ -441,6 +457,23 @@ export function PlacementReview(p: ReviewProps) {
                   <summary className="prspeech-transcript" aria-label={`${t("pl.aiTranscript")} · ${i + 1}`}><span className="btn secondary sm">{t("pl.aiTranscript")}</span></summary>
                   {text.trim() ? <div className="flex flex-col gap-2 mt-2">
                     <p className="small muted m-0">{t("pl.speechRecognitionNote")}</p>
+                    <button type="button" className="btn secondary sm self-start" disabled={displayBusy !== null}
+                      onClick={() => void updateSpeechDisplay(i)}>{t("pl.readableTranscript")}</button>
+                    {displays[i]?.text && <div className="tpassage plpassage">{displays[i].text}</div>}
+                    {displays[i]?.suggestions?.map(({ original, possible }) =>
+                      <small key={original + possible}>{t("pl.uncertainTranscript")} «{original}» → «{possible}»</small>)}
+                    <label className="field">
+                      <span className="small">{t("pl.phoneticNotes")}</span>
+                      <textarea className="textarea" rows={2} maxLength={3000} defaultValue={displays[i]?.phonetics ?? ""}
+                        disabled={displayBusy !== null} placeholder={t("pl.phoneticExample")}
+                        onBlur={(event) => { if (event.currentTarget.value !== (displays[i]?.phonetics ?? "")) void updateSpeechDisplay(i, event.currentTarget.value); }} />
+                    </label>
+                    {displays[i]?.phonetics && !p.wsReview?.speaking?.approvedCriteria.includes("pronunciation") &&
+                      <button type="button" className="btn plain sm self-start" onClick={() => setSc((current) => ({
+                        ...current, pronunciation: [current.pronunciation, displays[i]?.phonetics].filter(Boolean).join("\n\n"),
+                      }))}>{t("pl.phoneticToFeedback")}</button>}
+                    {displayError === i && <small role="alert">{t("pl.err.net")}</small>}
+                    <b className="small">{t("pl.rawTranscript")}</b>
                     {edits.length > 0 ? <>
                       <b>{t("pl.speechImprovements")}</b>
                       <span className="small muted">{t("pl.markHint")}</span>

@@ -12,7 +12,7 @@ import { getBank, RUBRICS, trackOf } from "@/lib/placement/bank";
 import { skillTeacherText } from "@/lib/placement/production-feedback";
 import { teacherReview } from "@/lib/placement/teacher-review";
 import { PL_LEVELS, SECTIONS, STEPS, summarize } from "@/lib/placement/engine";
-import { speechTranscript } from "@/lib/placement/speech-transcript";
+import { speechTranscript, transcriptDisplays } from "@/lib/placement/speech-transcript";
 import { approvedFinal } from "@/lib/placement/final-analysis";
 import { wsReviewVersion } from "@/lib/placement/ws-review-confirmation";
 import { manualCreditControls, withManualCredit } from "@/lib/placement/manual-credit";
@@ -61,10 +61,11 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
   const canHidePublished = a.mode === "student" && a.status !== "new" && (a.status !== "reviewed" || !a.showResult)
     && stored.sent && stored.resultVisible === true && lastPublication(stored)?.schema === 1;
   const draft = teacherReview(a);
-  const { wsAssessment: _wsAssessment, writingTeacherNotes: _writingTeacherNotes, speakingTeacherNotes: _speakingTeacherNotes, ...editableReview } = draft.active;
+  const { wsAssessment: _wsAssessment, writingTeacherNotes: _writingTeacherNotes, speakingTeacherNotes: _speakingTeacherNotes, speechDisplay: _speechDisplay, ...editableReview } = draft.active;
   const wTeacherNote = skillTeacherText(draft.stored.writingTeacherNotes, st.writing?.id);
   const sTeacherNote = skillTeacherText(draft.stored.speakingTeacherNotes, st.speaking?.id);
-  const transcript = speechTranscript(st, draft);
+  const rawTranscript = speechTranscript(st, draft);
+  const transcript = { ...rawTranscript, displays: transcriptDisplays(draft.stored, rawTranscript.source) };
   const hasRep = !!(rep && (rep.sent || rep.student || rep.parent));
   const completionDates = SECTIONS.flatMap((section) => {
     const at = st.sdates?.[section];

@@ -42,3 +42,9 @@ assert.throws(() => parseProductionDraft({ ...raw, criteria: { ...raw.criteria, 
 assert.equal(skillTeacherText({ old: { text: "Private earlier note." } }, "new"), "");
 assert.match(describe5(RUB_V2.writing.find((c) => c.id === "language")!, "A1", 5), /передать ключевую информацию/);
 console.log("Placement Writing: ordered coverage, separate audiences, verified examples, edits and A1 scoring anchor passed.");
+
+assert.throws(() => parseProductionDraft(raw, input, true), /Missing concrete next step/);
+const complete = { ...raw, criteria: Object.fromEntries(Object.entries(raw.criteria).map(([id, value]) => [id, {
+  ...value, recommendations: [{ problem: "Ученик не предложил новое время.", action: "Добавьте день встречи.", example: "Could we meet on Friday instead?" }],
+}])) };
+assert.match(formatProductionFeedback(input, parseProductionDraft(complete, input, true)).score.why.content, /How to work towards 5\/5[\s\S]*Could we meet on Friday instead/);
