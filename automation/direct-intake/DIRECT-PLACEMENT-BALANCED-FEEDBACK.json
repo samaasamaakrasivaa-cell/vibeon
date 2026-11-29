@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "a3685ce0d88fcd04e4353b1ba07717a72d9ca739",
     "branch": "codex/universal/placement-balanced-feedback",
-    "next": "Добавить проверяемые сильные стороны и зоны роста в обратную связь и итог.",
-    "stage": "implementation"
+    "head_sha": "c1170429ee20fdadaae377f9e0d5270b224d46e7",
+    "next": "Проверить комментарии и цитаты в Chromium, затем CI #166.",
+    "pr": 166,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
