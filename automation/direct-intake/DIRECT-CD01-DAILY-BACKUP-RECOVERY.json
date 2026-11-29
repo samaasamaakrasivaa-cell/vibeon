@@ -9,7 +9,7 @@
     "branch": "codex/universal/cd01-scheduled-backup-recovery",
     "head_sha": "beb1f1346bb5325969f9196c42dd580b27041d2f",
     "merge_sha": "fb89b1903a54b813129ebe26fc0cd0466d9614a3",
-    "next": "Подтвердить обслуживание CD-01 на новом main и действующий SHA приложения.",
+    "next": "CD-01 run 46239897101: storage_maintained, подтверждены новая редакция правил и действующий SHA приложения.",
     "pr": 149,
     "stage": "publication",
     "test_run": 46239286400
