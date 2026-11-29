@@ -14,7 +14,7 @@ import { Icon } from "../Icon";
 import { fmtSec, type ManualCredits } from "./PlacementAnswers";
 import { Block, ReviewInsights } from "./ReviewInsights";
 import type { FinalAnalysis } from "@/lib/placement/final-analysis";
-import { placementFeedbackNote } from "@/lib/placement/ai-feedback";
+import { teacherPlacementNote } from "@/lib/placement/ai-feedback";
 import type { WsReviewVersion } from "@/lib/placement/ws-review-confirmation";
 import type { DictKey } from "@/lib/i18n/dict";
 
@@ -121,8 +121,8 @@ export function PlacementReview(p: ReviewProps) {
   const [dictating, setDictating] = useState(false);
   const [comment, setComment] = useState(p.review.comment ?? "");
   // почему поставлены такие баллы — ремарка учителя к письму и к говорению
-  const [wNote, setWNote] = useState(p.review.wNote ?? "");
-  const [sNote, setSNote] = useState(p.review.sNote ?? "");
+  const [wNote, setWNote] = useState(teacherPlacementNote(p.review.wNote, p.review.ai?.writing));
+  const [sNote, setSNote] = useState(teacherPlacementNote(p.review.sNote, p.review.ai?.speaking));
   // комментарий к каждому критерию: почему такой балл (ученик увидит его в отчёте под оценкой)
   const [wc, setWc] = useState<Record<string, string>>(p.review.wc ?? {});
   const [sc, setSc] = useState<Record<string, string>>(p.review.sc ?? {});
@@ -259,16 +259,6 @@ export function PlacementReview(p: ReviewProps) {
                 {SCORES.map((v) => <button key={v} type="button" role="radio" disabled={locked} aria-checked={m[c.id] === v} className={m[c.id] === v ? "on" : ""} title={descr(c, level, v)} onClick={() => pick(c, v)}>{v}</button>)}
               </div>
             </div>
-            {A?.why?.[c.id] && A.why[c.id] !== (aiKind === "writing" ? wc : sc)[c.id] && <div className="small plai-why"><Icon name="spark" size="sm" /> {A.why[c.id]}</div>}
-            {/* шкала видна сразу: что значит каждый балл для этого уровня; строку можно нажать вместо кнопки */}
-            <div className="plscale">
-              {[...SCORES].reverse().map((v) => (
-                <button key={v} type="button" className={`plscrow ${m[c.id] === v ? "on" : ""}`} disabled={locked} onClick={() => pick(c, v)}>
-                  <b>{v}</b><span>{descr(c, level, v)}</span>
-                </button>
-              ))}
-            </div>
-            {/* комментарий к баллу — поле всегда под шкалой; пусто — в отчёт ничего не идёт */}
             {aiKind && <CritNote v={comment} locked={locked} onChange={(v) => (aiKind === "writing" ? setWc : setSc)((x) => ({ ...x, [c.id]: v }))} />}
             {aiKind && version && <div className="flex flex-wrap gap-2 items-center noprint">
               {locked && <span className="pill green"><Icon name="check" size="sm" />{t("pl.wsConfirmed")}</span>}
@@ -278,6 +268,14 @@ export function PlacementReview(p: ReviewProps) {
                 <Icon name={locked ? "pencil" : "check"} size="sm" />{t(locked ? "pl.reopenCriterion" : "pl.approveRubric")}
               </button>
             </div>}
+            {/* шкала видна сразу: что значит каждый балл для этого уровня; строку можно нажать вместо кнопки */}
+            <div className="plscale">
+              {[...SCORES].reverse().map((v) => (
+                <button key={v} type="button" className={`plscrow ${m[c.id] === v ? "on" : ""}`} disabled={locked} onClick={() => pick(c, v)}>
+                  <b>{v}</b><span>{descr(c, level, v)}</span>
+                </button>
+              ))}
+            </div>
           </div>;
         })}
         <details><summary className="small">{t("pl.scHow")}</summary><p className="small mt-2 mb-0">{RS.total}</p></details>
@@ -287,8 +285,6 @@ export function PlacementReview(p: ReviewProps) {
 
   const aiPanel = (kind: "writing" | "speaking") => {
     const speech = kind === "speaking", result = ai[kind], writingText = p.d.writing?.text;
-    const feedback = placementFeedbackNote(result);
-    const note = kind === "writing" ? wNote : sNote;
     const available = !speech || result || recordedSpeech > 0 || legacyTexts.some((x) => x.trim());
     if (!available) return null;
     return <div className="plai">
@@ -305,14 +301,12 @@ export function PlacementReview(p: ReviewProps) {
         <p className="small muted">{t("pl.legacyTranscriptNote")}</p>
         {legacyTexts.map((x, i) => x.trim() && <div key={i} className="tpassage plpassage">{x}</div>)}
       </details>}
-      {feedback && feedback !== note.trim() && <div className="small" style={{ whiteSpace: "pre-line" }}><b>{t("pl.aiSummary")}</b><p className="m-0">{feedback}</p></div>}
       {!speech && writingText && result?.edits && <section className="flex flex-col gap-2">
         <b>{t("pl.checkedText")}</b>
         <span className="small muted">{t(result.edits.length ? "pl.markHint" : (result.unplaced ? "pl.unplacedEdits" : "pl.noTextEdits"))}</span>
         {result.edits.length > 0 && !!result.unplaced && <span className="small muted">{t("pl.unplacedEdits")}</span>}
         <AnnotatedResponse key={JSON.stringify(result.edits)} text={writingText} criteria={RS.writing} edits={result.edits.filter((e) => e.part === 0 && writingText.slice(e.start, e.end) === e.original)} />
       </section>}
-      {result?.summary && !feedback && <div className="small"><b>{t("pl.aiSummary")}</b> · {result.summary}</div>}
     </div>;
   };
 
@@ -401,7 +395,6 @@ export function PlacementReview(p: ReviewProps) {
           <p className="m-0">{p.d.writing.prompt_en}</p>
           <div className="tpassage plpassage">{p.d.writing.text || <span className="muted">{t("pl.noAnswer")}</span>}</div>
           {p.assessment?.writing}
-          {noteBox("pl-wnote", wNote, setWNote, p.wsReview?.writing?.confirmed)}
           {aiPanel("writing")}
           <div className="small muted">{t("pl.wordsOf", { n: p.d.writing.text.trim() ? p.d.writing.text.trim().split(/\s+/).length : 0, a: p.d.writing.min, b: p.d.writing.max })}</div>
           <fieldset className="pl-review-fieldset flex flex-col gap-3">
@@ -414,6 +407,7 @@ export function PlacementReview(p: ReviewProps) {
           <details><summary className="small">{t("pl.expects")}</summary><ul className="small mt-2">{p.d.writing.expects.map((e) => <li key={e}>{e}</li>)}</ul></details>
           {rubric(t("pl.part.writing"), RS.writing, w, setW, wHint, p.d.writing.level, "writing")}
           </fieldset>
+          {noteBox("pl-wnote", wNote, setWNote, p.wsReview?.writing?.confirmed)}
           {extraBox("writing", p.d.writing.level, w, RS.writing)}
           {prevBlock("writing")}
           </div>
@@ -454,11 +448,11 @@ export function PlacementReview(p: ReviewProps) {
           })}
           <details><summary className="small">{t("pl.expects")}</summary><ul className="small mt-2">{p.d.speaking.expects.map((e) => <li key={e}>{e}</li>)}</ul></details>
           {p.assessment?.speaking}
-          {noteBox("pl-snote", sNote, setSNote, p.wsReview?.speaking?.confirmed)}
           {aiPanel("speaking")}
           <fieldset className="pl-review-fieldset flex flex-col gap-3">
           {rubric(t("pl.part.speaking"), RS.speaking, s, setS, sTask, p.d.speaking.level, "speaking")}
           </fieldset>
+          {noteBox("pl-snote", sNote, setSNote, p.wsReview?.speaking?.confirmed)}
           {extraBox("speaking", p.d.speaking.level, s, RS.speaking)}
           {prevBlock("speaking")}
           {lessonBox()}

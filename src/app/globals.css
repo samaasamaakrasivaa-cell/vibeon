@@ -1343,7 +1343,6 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 .pl-error-mark { display: inline; padding: 0; border: 0; border-radius: 3px; color: inherit; font: inherit; background: color-mix(in srgb, var(--bad, #c43640) 14%, transparent); text-decoration: underline wavy var(--bad, #c43640); text-underline-offset: 3px; cursor: pointer; }
 .pl-error-mark:is(:hover, :focus-visible, [aria-pressed="true"]) { outline: 2px solid var(--bad, #c43640); }
 .pl-correction { display: grid; gap: .3rem; border-inline-start: 3px solid var(--bad, #c43640); padding: .4rem .75rem; overflow-wrap: anywhere; }
-.plai-why { color: var(--text2); display: flex; gap: 6px; align-items: flex-start; }
 .plscale { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .plscrow { display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 6px 8px; border-radius: 8px; font-size: 13px; line-height: 1.4; color: var(--text2); }
 .plscrow b { flex-shrink: 0; width: 18px; text-align: center; }

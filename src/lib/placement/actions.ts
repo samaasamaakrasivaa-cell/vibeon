@@ -19,7 +19,7 @@ import { describe5, RUB_V2, rubricOf } from "./rubric";
 import { checkCore, typoOk, emptyState, EXPECT, pickTask, PlacementCoverageError, PL_LEVELS, SECTIONS, STEPS, stepIdx, type Section, summarize, words, type CoreItem, type Expect, type ListenItem, type ReadItem, type SpeakItem, type WriteItem } from "./engine";
 import { addNextText, advance, begin, closeSection, doneOf, ensureTasks, enter, goTo, json, LATER, availOf, openOf, partsOf, publicView, stateOf, touch, type Later, type PView } from "./run";
 import { teacherReview, missingReassessment } from "./teacher-review";
-import { applyScore, placementFeedbackNote } from "./ai-feedback";
+import { applyScore, teacherPlacementNote } from "./ai-feedback";
 import { speechSource } from "./speech-transcript";
 import { revealedScripts } from "./review";
 import { R_BLOCKS, type RCfg, type RVariant } from "./report";
@@ -985,10 +985,7 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       if (JSON.stringify(current.active[kind]) !== JSON.stringify(draft.active[kind])) return changed;
       const { marks, comments } = applyScore(kind, level, ai, draft.active[kind], draft.active[noteKey], draft.active.ai?.[kind]);
       const overviewKey = kind === "speaking" ? "sNote" : "wNote";
-      const currentNote = draft.active[overviewKey] ?? "";
-      const generatedNote = placementFeedbackNote(ai);
-      const note = generatedNote && (!currentNote.trim() || currentNote.trim() === placementFeedbackNote(draft.active.ai?.[kind]))
-        ? generatedNote : currentNote;
+      const note = teacherPlacementNote(draft.active[overviewKey], draft.active.ai?.[kind]);
       const review = draft.edit({ [kind]: marks, [noteKey]: comments, [overviewKey]: note, ai: { ...draft.active.ai, [kind]: {
         ...ai, level, at: new Date().toISOString(), ...(kind === "speaking" ? { transcripts: answers, source: speechSource(st) } : {}),
       } } });
