@@ -52,6 +52,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
   await guard(kind, ctx);
   const spec = SPECS[kind] as unknown as {
     strong?: boolean; json?: boolean; maxTokens?: number; temperature?: number;
+    outputSchema?: (i: SpecIn<K>) => object | undefined;
     system: (i: SpecIn<K>) => string; user: (i: SpecIn<K>) => { role: "user" | "assistant"; text: string }[];
     parse: (t: string, i: SpecIn<K>) => SpecOut<K>; recover?: (t: string, i: SpecIn<K>) => SpecOut<K>; mock: (i: SpecIn<K>) => SpecOut<K>;
   };
@@ -69,7 +70,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
       await log(kind, ctx, { model: "mock", ms: Date.now() - t0 });
     } else {
       const request = {
-        system: spec.system(input), strong: spec.strong, json: spec.json, maxTokens: spec.maxTokens, temperature: spec.temperature,
+        system: spec.system(input), outputSchema: spec.outputSchema?.(input), strong: spec.strong, json: spec.json, maxTokens: spec.maxTokens, temperature: spec.temperature,
         messages: spec.user(input).map((m) => ({ role: m.role, text: scrub(m.text, ctx.names) })),
       };
       let res = await chat(request);

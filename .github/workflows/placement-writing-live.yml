@@ -1,9 +1,10 @@
 name: Adult Writing live benchmark
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths: [scripts/run-placement-writing-live.py, .github/workflows/placement-writing-live.yml]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +12,12 @@ permissions:
 
 jobs:
   benchmark:
-    if: github.repository == 'samaasamaakrasivaa-cell/vibeon' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'samaasamaakrasivaa-cell/vibeon' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:
@@ -21,21 +27,34 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
+      - name: Identify Writing assessment changes
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ] || ! git diff --quiet HEAD^ HEAD -- prompts/placement-writing-pilot.md src/lib/placement/writing-output-schema.ts scripts/run-placement-writing-live.py .github/workflows/placement-writing-live.yml; then
+            echo active=true >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.active == 'true'
         with:
           node-version: 22
       - name: Bundle synthetic Writing cases
+        if: steps.scope.outputs.active == 'true'
         run: |
           npm exec --yes --package=esbuild@0.24.0 -- esbuild scripts/check-placement-writing-pilot.ts \
             --bundle --platform=node --target=node22 --alias:server-only=./scripts/noop.cjs \
             --outfile=/tmp/vibeon-placement-writing-eval.js --log-level=warning
       - name: Compare on the active model
+        if: steps.scope.outputs.active == 'true'
         env:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
         run: python3 scripts/run-placement-writing-live.py /tmp/vibeon-placement-writing-eval.js writing-eval.json
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.scope.outputs.active == 'true'
         with:
           name: writing-live-comparisons
           path: writing-eval.json
