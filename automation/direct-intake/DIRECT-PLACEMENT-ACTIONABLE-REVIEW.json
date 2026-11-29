@@ -1,10 +1,15 @@
 {
   "claim_id": "f39a5909e2fe4902bd0e6a5030b21858",
   "handoff": null,
-  "issue": null,
+  "issue": 179,
   "key": "DIRECT-PLACEMENT-ACTIONABLE-REVIEW",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "9372e840598e2a9a2188fde300fc4bba6ebdf2d3",
+    "branch": "codex/universal/placement-actionable-review",
+    "next": "Связать примеры и полный разбор с подсветкой и опубликованными комментариями.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
