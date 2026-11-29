@@ -8,9 +8,10 @@
     "base_sha": "eea4e24b39ec2ed87d6dde7359944bbcac65320c",
     "branch": "codex/universal/placement-confirm-answers",
     "head_sha": "a4b46ee836a0e64f24a6debd8728e47126117a21",
-    "next": "Проверить CI #162, старые варианты и ранее завершённые разделы.",
+    "next": "Влить точную проверенную версию PR #162 и проследить штатную публикацию.",
     "pr": 162,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46254874396
   },
   "release": null,
   "source": "direct",
