@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46276212193
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46276212193,
+      "sha": "9cfe2f539af695876fa9a11f463014370ee8d002"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46276834404,
+      "sha": "9372e840598e2a9a2188fde300fc4bba6ebdf2d3"
+    },
+    "owner_note": "Для владельца: Placement Test — Writing и Speaking вычитывают весь ответ, объясняют правки по-русски и дают практические советы с английскими примерами.",
+    "review": {
+      "comment": 7257803322,
+      "result": "success",
+      "sha": "9cfe2f539af695876fa9a11f463014370ee8d002"
+    },
+    "site_sha": "9372e840598e2a9a2188fde300fc4bba6ebdf2d3"
+  },
   "source": "direct",
   "version": 1
 }
