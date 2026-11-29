@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46260524847
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46260524847,
+      "sha": "94e8a69eacf011273fdc5706cd86b2ac70c18b41"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46261070257,
+      "sha": "a3685ce0d88fcd04e4353b1ba07717a72d9ca739"
+    },
+    "owner_note": "Для владельца: Placement Test — учитель может засчитать сохранённый ответ, пока ученик продолжает текущий раздел.",
+    "review": {
+      "comment": 7255576425,
+      "result": "success",
+      "sha": "94e8a69eacf011273fdc5706cd86b2ac70c18b41"
+    },
+    "site_sha": "a3685ce0d88fcd04e4353b1ba07717a72d9ca739"
+  },
   "source": "direct",
   "version": 1
 }
