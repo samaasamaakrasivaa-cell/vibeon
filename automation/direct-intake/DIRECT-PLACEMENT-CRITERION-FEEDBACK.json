@@ -8,9 +8,10 @@
     "base_sha": "febafb268dd7979410dc338483667d8526b0db89",
     "branch": "codex/universal/placement-criterion-feedback",
     "head_sha": "03edfff7b5a7034e44a45c3f140c48b90d844366",
-    "next": "Проверить редактирование и отчёт в Chromium и CI #168.",
+    "next": "Влить проверенный PR #168 и подтвердить штатную выкладку.",
     "pr": 168,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46264942371
   },
   "release": null,
   "source": "direct",
