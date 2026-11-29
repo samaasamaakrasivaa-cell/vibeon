@@ -8,9 +8,10 @@
     "base_sha": "04fa2641731ff118eeee80f4f2ded67de6c094c8",
     "branch": "codex/universal/placement-ai-reliability",
     "head_sha": "f1dc979753597be1592b1fef63096fd5775ec8aa",
-    "next": "Влить проверенный PR #172 и подтвердить штатную выкладку.",
+    "merge_sha": "32cdd6742509d002cffdfea01c63d4d3a8f9b64b",
+    "next": "Дождаться штатной выкладки и сверить публичную версию.",
     "pr": 172,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46268591447
   },
   "release": null,
