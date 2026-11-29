@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import type { PState, Section } from "./engine";
+import type { PState } from "./engine";
 
 type Attempt = {
   id: string;
@@ -48,14 +48,6 @@ export function manualCreditForFinalApproval(review: Attempt["review"]) {
   return events.length ? { ...history, events } : undefined;
 }
 
-function inReview(attempt: Attempt, section: Section, itemId: string) {
-  if (attempt.status === "submitted" || attempt.status === "reviewed") return true;
-  if (attempt.status !== "active") return false;
-  const { state } = attempt;
-  if (state.xq?.ids.includes(itemId)) return false;
-  return Boolean(state.sdates?.[section] || state.xq || state.xt);
-}
-
 export function chosenOption(value: string | number | null | undefined, options: readonly string[] = []) {
   if (value == null) return null;
   if (typeof value === "number" || /^\d+$/.test(value.trim())) {
@@ -71,6 +63,7 @@ export function chosenOption(value: string | number | null | undefined, options:
 
 /** Identifies the original scored response without copying the answer into the audit history. */
 export function manualCreditEvidence(attempt: Attempt, itemId: string): Evidence | null {
+  if (attempt.status !== "active" && attempt.status !== "submitted" && attempt.status !== "reviewed") return null;
   const { state } = attempt;
   const answer = state.answers?.[itemId];
   if (!answer || answer.dk ||
@@ -81,13 +74,12 @@ export function manualCreditEvidence(attempt: Attempt, itemId: string): Evidence
       const text = state.items[id];
       if (text?.type !== "reading" && text?.type !== "listening") continue;
       const question = text.questions.find((q) => q.id === itemId);
-      if (!question || !inReview(attempt, text.type, itemId)) continue;
+      if (!question) continue;
       const source = createHash("sha256").update(JSON.stringify([attempt.id, id, itemId, question.q, question.options, question.answer, value, answer.ok])).digest("hex");
       return { itemId, source };
     }
     return null;
   }
-  if (!inReview(attempt, item.skill === "grammar" ? "core" : "vocab", itemId)) return null;
   const source = createHash("sha256").update(JSON.stringify([
     attempt.id, itemId, item.skill, item.topic_id, item.type, item.q, item.options, item.answer, item.accept,
     item.base, item.key, item.frame, item.instruction_en, item.span, item.wrong, value, answer.ok,
