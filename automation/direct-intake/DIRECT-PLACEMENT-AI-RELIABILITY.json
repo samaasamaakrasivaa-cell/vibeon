@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "04fa2641731ff118eeee80f4f2ded67de6c094c8",
     "branch": "codex/universal/placement-ai-reliability",
-    "next": "Воспроизвести отказы и проверить обе кнопки в кабинете.",
-    "stage": "implementation"
+    "head_sha": "f1dc979753597be1592b1fef63096fd5775ec8aa",
+    "next": "Проверить обе кнопки в кабинете и CI PR #172.",
+    "pr": 172,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
