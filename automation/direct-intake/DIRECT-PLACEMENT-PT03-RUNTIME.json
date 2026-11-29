@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "114c0186947aa2a829cd1d9b2d85e4e8b5960971",
     "branch": "codex/universal/pt03-diagnostic-coverage",
-    "next": "Исправить добор заданий и проверить его на полном Adult-банке.",
-    "stage": "implementation"
+    "head_sha": "abc6a9cbd867cb542501f5ddd9e0935bca124fdd",
+    "next": "Самопроверка прошла. После CI PR №146 выполнить штатный выпуск.",
+    "pr": 146,
+    "stage": "integration",
+    "test_run": 46237122916
   },
   "release": null,
   "source": "direct",
