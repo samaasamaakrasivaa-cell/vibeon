@@ -8,9 +8,10 @@
     "base_sha": "4fb7349e97a1be7a3239744403f91303e0c76d45",
     "branch": "codex/universal/placement-writing-copyedit",
     "head_sha": "9cfe2f539af695876fa9a11f463014370ee8d002",
-    "next": "Проверить оба сценария в Chromium и CI.",
+    "next": "Влить проверенный PR #178 и подтвердить штатную выкладку.",
     "pr": 178,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46276212193
   },
   "release": null,
   "source": "direct",
