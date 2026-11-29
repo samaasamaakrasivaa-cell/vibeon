@@ -8,9 +8,10 @@
     "base_sha": "6f00f58054f771d7853d28206477a8b90d732e9e",
     "branch": "codex/universal/placement-speaking-review",
     "head_sha": "d2b44fac8053ae9e352752ad085e1669b5f67d82",
-    "next": "Проверить Speaking и Writing в Chromium и CI.",
+    "next": "Влить проверенный PR #176 и подтвердить штатную выкладку.",
     "pr": 176,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46274241356
   },
   "release": null,
   "source": "direct",
