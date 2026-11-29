@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { readCourseOutlineImage, readCourseOutlinePdf } from "../src/lib/ai/course-outline-ocr";
+import { mockCourseOutline } from "../src/lib/ai/course-outline";
 import { verifyCourseOutlineSource } from "../src/lib/ai/course-outline-privacy";
 
 const syllabus = ["Unit 1: Travel", "Lesson 1: Railway stations", "Topics: Directions and timetables"];
@@ -11,6 +12,39 @@ function image(lines: string[]) {
   return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="${100 + lines.length * 68}">
     <rect width="100%" height="100%" fill="white"/>
     <g font-family="DejaVu Sans" font-size="44" fill="black">${text}</g>
+  </svg>`));
+}
+
+function spread(extraText = "") {
+  const text = (x: number, y: number, value: string, fill = "#182530") =>
+    `<text x="${x}" y="${y}" fill="${fill}">${value}</text>`;
+  const cells = (y: number, x: number, values: string[]) =>
+    values.map((value, index) => text(x + index * 145, y, value)).join("");
+  const main = (y: number, code: string, values: string[]) =>
+    `<rect x="40" y="${y - 13}" width="37" height="20" fill="#295f99"/>` +
+    text(43, y + 5, code, "white") + cells(y, 86, values);
+  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1550" height="380">
+    <rect width="100%" height="100%" fill="white"/>
+    <rect x="40" y="61" width="740" height="279" fill="#ccdce6"/>
+    <rect x="850" y="61" width="645" height="279" fill="#ccdce6"/>
+    <g font-family="DejaVu Sans" font-size="14">
+      ${text(40, 24, "Contents")}
+      ${cells(57, 86, ["MAIN LESSON", "LANGUAGE FOCUS", "VOCABULARY", "PRONUNCIATION", "SPEAKING GOAL"])}
+      ${text(850, 57, "MASTER YOUR SKILLS LESSON")} ${text(1120, 57, "GOAL")} ${text(1300, 57, "FOCUS")}
+      ${text(86, 91, "UNIT 5")} ${text(179, 91, "page 50")}
+      ${main(128, "SA", ["City life", "the passive", "urban spaces", "word stress", "discuss city life"])}
+      ${text(86, 144, "page 50")} ${text(666, 144, "with a partner")}
+      ${main(177, "5B", ["Getting around", "comparatives", "transport", "connected speech", "plan a route"])}
+      ${text(86, 193, "page 52")}
+      ${text(40, 219, "Check and reflect: Units 5 and 6 page 58")}
+      ${text(86, 247, "UNIT 7")} ${text(179, 247, "page 60")}
+      ${main(280, "7A", ["Journeys", "determiners", "exploration", "weak forms", "plan a journey"])}
+      ${text(850, 128, "5A Master your writing")} ${text(1120, 128, "write a summary")} ${text(1300, 128, "neutral tone")}
+      ${text(850, 143, "page 136")}
+      ${text(850, 177, "5B Master your reading")} ${text(1120, 177, "read an article")} ${text(1300, 177, "word meaning")}
+      ${text(850, 280, "7A Master your listening")} ${text(1120, 280, "follow a debate")} ${text(1300, 280, "recognise digression")}
+      ${text(850, 365, extraText)}
+    </g>
   </svg>`));
 }
 
@@ -52,6 +86,29 @@ async function main() {
     assert.ok("text" in result, `Could not recognise a clean ${format} syllabus`);
     assert.deepEqual(verifyCourseOutlineSource(result.text), expected);
   }
+
+  const table = await readCourseOutlineImage(await spread().png().toBuffer());
+  assert.ok("text" in table, JSON.stringify(table));
+  const verified = verifyCourseOutlineSource(table.text);
+  assert.ok("text" in verified, table.text);
+  assert.deepEqual(verified.text.split("\n"), [
+    "UNIT 5", "5A — City life", "Grammar: the passive", "Vocabulary: urban spaces",
+    "Skills: Pronunciation — word stress · Speaking Goal — discuss city life with a partner", "Topics: City life",
+    "5B — Getting around", "Grammar: comparatives", "Vocabulary: transport",
+    "Skills: Pronunciation — connected speech · Speaking Goal — plan a route", "Topics: Getting around",
+    "5A — Master your writing", "Skills: Goal — write a summary · Focus — neutral tone",
+    "5B — Master your reading", "Skills: Goal — read an article · Focus — word meaning",
+    "UNIT 7", "7A — Journeys", "Grammar: determiners", "Vocabulary: exploration",
+    "Skills: Pronunciation — weak forms · Speaking Goal — plan a journey", "Topics: Journeys",
+    "7A — Master your listening", "Skills: Goal — follow a debate · Focus — recognise digression",
+  ]);
+  const outline = mockCourseOutline(verified.text);
+  assert.equal(outline.units[0].lessons.length, 4);
+  assert.equal(outline.units[0].lessons[0].grammar, "the passive");
+  assert.equal(outline.units[0].lessons[0].topics, "City life");
+  assert.equal(outline.units[0].lessons[2].skills, "Goal — write a summary · Focus — neutral tone");
+  assert.deepEqual(await readCourseOutlineImage(await spread(studentRecord).png().toBuffer()), { error: "studentRecords" });
+  assert.deepEqual(await readCourseOutlineImage(await spread("Alex Page 87").png().toBuffer()), { error: "studentRecords" });
 
   const mixed = await readCourseOutlineImage(await image([...syllabus, studentRecord]).png().toBuffer());
   assert.ok("text" in mixed && mixed.text.includes("Учебная") && mixed.text.includes("87/100"));
