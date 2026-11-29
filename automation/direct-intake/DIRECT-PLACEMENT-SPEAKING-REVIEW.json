@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46274241356
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46274241356,
+      "sha": "d2b44fac8053ae9e352752ad085e1669b5f67d82"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46274881995,
+      "sha": "4fb7349e97a1be7a3239744403f91303e0c76d45"
+    },
+    "owner_note": "Для владельца: Placement Test — Speaking проверяется в два прохода. Приватный разбор преподавателя и утверждаемое объяснение для ученика доступны отдельно.",
+    "review": {
+      "comment": 7257516723,
+      "result": "success",
+      "sha": "d2b44fac8053ae9e352752ad085e1669b5f67d82"
+    },
+    "site_sha": "4fb7349e97a1be7a3239744403f91303e0c76d45"
+  },
   "source": "direct",
   "version": 1
 }
