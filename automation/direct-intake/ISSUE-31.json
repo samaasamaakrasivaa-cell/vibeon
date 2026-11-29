@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd",
     "branch": "codex/universal/pt06-review-layout",
-    "next": "Уплотнить матрицу и сохранить полные подписи на узком экране и при печати.",
-    "stage": "implementation"
+    "head_sha": "d37e57e6424fc782d237d13b4a377fd434129728",
+    "next": "Проверить CI, затем подтвердить матрицу и PDF на релизной версии.",
+    "pr": 152,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
