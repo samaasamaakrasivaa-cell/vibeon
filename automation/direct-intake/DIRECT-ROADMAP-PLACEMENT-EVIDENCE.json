@@ -8,9 +8,10 @@
     "base_sha": "e16e4b9f2cdf039377091e992b518ffb4c4877d2",
     "branch": "codex/universal/roadmap-placement-evidence",
     "head_sha": "a7cb61250dfc4c83ee547079c7f3c262108faec5",
-    "next": "Влить проверенный PR #170 и подтвердить штатную выкладку.",
+    "merge_sha": "04fa2641731ff118eeee80f4f2ded67de6c094c8",
+    "next": "Дождаться штатной выкладки 46267357133 и сверить публичную версию.",
     "pr": 170,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46266724235
   },
   "release": null,
