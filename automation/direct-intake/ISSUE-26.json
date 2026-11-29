@@ -4,7 +4,12 @@
   "issue": 26,
   "key": "ISSUE-26",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd",
+    "branch": "codex/universal/pt14-confidence",
+    "next": "Проверить первый показ пояснения RU/EN, клавиатуру, узкий экран и повторные задания.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
