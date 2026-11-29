@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "3a49ac40becf8f0e0e986bc5e4123cfe2c5ac110",
     "branch": "codex/universal/placement-english-recognition",
-    "next": "Распознавать полную запись и обновлять старый текст из аудио.",
-    "stage": "implementation"
+    "head_sha": "1b707e1561aa3d0c8bbbec1f36ad72daaea3a36a",
+    "next": "Проверить распознавание целой записи и обновление исторической расшифровки.",
+    "pr": 186,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
