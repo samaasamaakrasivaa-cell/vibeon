@@ -1,10 +1,15 @@
 {
   "claim_id": "aa72b68da44f46169d7c804b2434a97d",
   "handoff": null,
-  "issue": null,
+  "issue": 167,
   "key": "DIRECT-PLACEMENT-CRITERION-FEEDBACK",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "febafb268dd7979410dc338483667d8526b0db89",
+    "branch": "codex/universal/placement-criterion-feedback",
+    "next": "Собрать проверяемый разбор критериев в редактируемых полях.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
