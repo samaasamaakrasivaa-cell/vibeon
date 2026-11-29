@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "2f45e943bf144c53e982046f51c63e13c988bbd8",
     "branch": "codex/universal/placement-criteria-review",
-    "next": "Исправить график, ручной зачёт, утверждение критериев и перенос итога.",
-    "stage": "implementation"
+    "head_sha": "c6a2e959e1e7ef74182615ca23561fa17a51082e",
+    "next": "Проверить CI #158, затем слить и подтвердить версию публичного сайта.",
+    "pr": 158,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
