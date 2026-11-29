@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46291821680
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46291821680,
+      "sha": "7ab37ca0d2571f178ae736d0f41612b1f7021a56"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46292416621,
+      "sha": "cadf79cfc1529c443d7a640160afa3fbc05decad"
+    },
+    "owner_note": "Для владельца: Placement Test — преподаватель проверяет интерактивную разметку Writing и Speaking. Ученик получает принятые замечания в отправленном отчёте.",
+    "review": {
+      "comment": 7260013371,
+      "result": "success",
+      "sha": "7ab37ca0d2571f178ae736d0f41612b1f7021a56"
+    },
+    "site_sha": "cadf79cfc1529c443d7a640160afa3fbc05decad"
+  },
   "source": "direct",
   "version": 1
 }
