@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { readCourseOutlineImage, readCourseOutlinePdf } from "../src/lib/ai/course-outline-ocr";
-import { mockCourseOutline } from "../src/lib/ai/course-outline";
-import { verifyCourseOutlineSource } from "../src/lib/ai/course-outline-privacy";
+import { parseCourseOutline } from "../src/lib/ai/course-outline";
 
 const syllabus = ["Unit 1: Travel", "Lesson 1: Railway stations", "Topics: Directions and timetables"];
 const studentRecord = "Нина Учебная (B1) - 87/100";
@@ -80,56 +79,57 @@ endstream`),
 }
 
 async function main() {
-  const expected = { text: "Unit 1 — Travel\nLesson 1 — Railway stations\nTopics: Directions and timetables" };
+  const expected = parseCourseOutline(syllabus.join("\n"));
   for (const format of ["png", "jpeg", "webp"] as const) {
     const result = await readCourseOutlineImage(await image(syllabus).toFormat(format).toBuffer());
     assert.ok("text" in result, `Could not recognise a clean ${format} syllabus`);
-    assert.deepEqual(verifyCourseOutlineSource(result.text), expected);
+    assert.deepEqual(parseCourseOutline(result.text), expected);
   }
 
   const table = await readCourseOutlineImage(await spread().png().toBuffer());
   assert.ok("text" in table, JSON.stringify(table));
-  const verified = verifyCourseOutlineSource(table.text);
-  assert.ok("text" in verified, table.text);
-  assert.deepEqual(verified.text.split("\n"), [
-    "UNIT 5", "5A — City life", "Grammar: the passive", "Vocabulary: urban spaces",
+  assert.deepEqual(table.text.split(/\n+/u), [
+    "UNIT 5", "5A City life", "Grammar: the passive", "Vocabulary: urban spaces",
     "Skills: Pronunciation — word stress · Speaking Goal — discuss city life with a partner", "Topics: City life",
-    "5B — Getting around", "Grammar: comparatives", "Vocabulary: transport",
+    "5B Getting around", "Grammar: comparatives", "Vocabulary: transport",
     "Skills: Pronunciation — connected speech · Speaking Goal — plan a route", "Topics: Getting around",
-    "5A — Master your writing", "Skills: Goal — write a summary · Focus — neutral tone",
-    "5B — Master your reading", "Skills: Goal — read an article · Focus — word meaning",
-    "UNIT 7", "7A — Journeys", "Grammar: determiners", "Vocabulary: exploration",
+    "5A Master your writing", "Skills: Goal — write a summary · Focus — neutral tone",
+    "5B Master your reading", "Skills: Goal — read an article · Focus — word meaning",
+    "UNIT 7", "7A Journeys", "Grammar: determiners", "Vocabulary: exploration",
     "Skills: Pronunciation — weak forms · Speaking Goal — plan a journey", "Topics: Journeys",
-    "7A — Master your listening", "Skills: Goal — follow a debate · Focus — recognise digression",
+    "7A Master your listening", "Skills: Goal — follow a debate · Focus — recognise digression",
   ]);
-  const outline = mockCourseOutline(verified.text);
+  const outline = parseCourseOutline(table.text);
   assert.equal(outline.units[0].lessons.length, 4);
   assert.equal(outline.units[0].lessons[0].grammar, "the passive");
   assert.equal(outline.units[0].lessons[0].topics, "City life");
   assert.equal(outline.units[0].lessons[2].skills, "Goal — write a summary · Focus — neutral tone");
-  assert.deepEqual(await readCourseOutlineImage(await spread(studentRecord).png().toBuffer()), { error: "studentRecords" });
-  assert.deepEqual(await readCourseOutlineImage(await spread("Alex Page 87").png().toBuffer()), { error: "studentRecords" });
+  for (const note of [studentRecord, "Alex Page 87", "Communication Bank 176"]) {
+    const annotated = await readCourseOutlineImage(await spread(note).png().toBuffer());
+    assert.deepEqual(annotated, table, note);
+  }
 
   const mixed = await readCourseOutlineImage(await image([...syllabus, studentRecord]).png().toBuffer());
   assert.ok("text" in mixed && mixed.text.includes("Учебная") && mixed.text.includes("87/100"));
-  assert.deepEqual(verifyCourseOutlineSource(mixed.text), { error: "studentRecords" });
+  assert.match(parseCourseOutline(mixed.text).units[0].lessons[0].topics, /87\/100/);
 
   const scanned = await readCourseOutlinePdf(await imagePdf(syllabus));
   assert.ok("ocr" in scanned && scanned.ocr, JSON.stringify(scanned));
-  assert.deepEqual(verifyCourseOutlineSource(scanned.text), expected);
+  assert.deepEqual(parseCourseOutline(scanned.text), expected);
 
   const hybrid = await readCourseOutlinePdf(await imagePdf([...syllabus, studentRecord], "Contents"));
   assert.ok("ocr" in hybrid && hybrid.ocr && hybrid.text.includes("87/100"));
-  assert.deepEqual(verifyCourseOutlineSource(hybrid.text), { error: "studentRecords" });
+  assert.match(parseCourseOutline(hybrid.text).units[0].lessons[0].topics, /87\/100/);
 
   const embedded = await readCourseOutlinePdf(await imagePdf([
     ...syllabus.slice(0, 2), "Topics: Timetables - Анна Синтетическая 84/100",
   ], "Contents"));
   assert.ok("ocr" in embedded && embedded.ocr && embedded.text.includes("84/100"));
-  assert.deepEqual(verifyCourseOutlineSource(embedded.text), { error: "studentRecords" });
+  assert.match(parseCourseOutline(embedded.text).units[0].lessons[0].topics, /84\/100/);
 
   const hiddenRecord = await readCourseOutlinePdf(await imagePdf(syllabus, "Test Student - 88/100"));
-  assert.deepEqual(hiddenRecord, { error: "studentRecords" });
+  assert.ok("text" in hiddenRecord && hiddenRecord.ocr);
+  assert.deepEqual(parseCourseOutline(hiddenRecord.text), expected);
 
   const invalid = { error: "outlineImage" };
   assert.deepEqual(await readCourseOutlineImage(await image([]).png().toBuffer()), invalid);

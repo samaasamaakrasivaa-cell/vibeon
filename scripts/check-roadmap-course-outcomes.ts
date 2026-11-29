@@ -13,6 +13,11 @@ assert.deepEqual(courseOutcomesForRoute([]), []);
 assert.deepEqual(courseOutcomesForRoute(legacy), legacy.slice(0, 6));
 assert.deepEqual(courseOutcomesForRoute(["Topics — Travel", "Grammar — Past simple"]), ["Topics — Travel", "Grammar — Past simple"]);
 
+assert.deepEqual(courseOutcomesForRoute([
+  "Topics — Train schedules · Synthetic Student 87/100 · Airport announcements",
+  "Skills — Student: Example Person — grade 5",
+]), ["Topics — Train schedules · Airport announcements"]);
+
 const splitTopic = ["Topics — Travel · Market", "Grammar — Past simple", "Topics — Stalls · Archive Visits"];
 assert.deepEqual(courseOutcomesForRoute(splitTopic), [
   "Topics — Travel · Market Stalls · Archive Visits", "Grammar — Past simple",

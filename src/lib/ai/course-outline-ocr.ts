@@ -1,9 +1,9 @@
 import "server-only";
 import { execFile } from "node:child_process";
 import { extractText } from "unpdf";
-import { hasCourseOutlineStudentRecords, verifyCourseOutlineSource } from "./course-outline-privacy";
+import { isFormattedCourseOutline } from "./course-outline";
 import sharp, { type Sharp } from "sharp";
-import { outlineWordLines, readCourseOutlineTable, readOutlineWords, tableHasStudentRecords } from "./course-outline-table";
+import { outlineWordLines, readCourseOutlineTable, readOutlineWords } from "./course-outline-table";
 
 const maxImagePixels = 16_000_000;
 const minWordConfidence = 55;
@@ -13,7 +13,7 @@ let recognizing = false;
 export const OUTLINE_IMAGE_MAX = 8 * 1024 * 1024;
 
 type ReadResult = { text: string; ocr: boolean } | {
-  error: "outlineImage" | "outlineBusy" | "outlineText" | "outlinePdfPages" | "studentRecords";
+  error: "outlineImage" | "outlineBusy" | "outlineText" | "outlinePdfPages";
 };
 
 function runLocal(command: string, args: string[], input: Buffer, timeout: number, maxBuffer: number): Promise<Buffer> {
@@ -85,16 +85,13 @@ async function readImage(buffer: Buffer): Promise<ReadResult> {
   const words = await recognize(png, "6");
   const original = outlineWordLines(words);
   const plain = words.every(({ confidence }) => confidence >= minWordConfidence) ? original : "";
-  if (plain && "text" in verifyCourseOutlineSource(plain)) return { text: plain, ocr: true };
+  if (plain && isFormattedCourseOutline(plain)) return { text: plain, ocr: true };
 
   // Sparse layout preserves cells in dense screenshots. Bound the scaled area and execution time.
   const { width, height } = autoOrient;
   const scale = Math.max(1, Math.min(2, 3600 / Math.max(width, height), Math.sqrt(maxImagePixels / (width * height))));
   const enlarged = await prepareTableImage(prepared, Math.floor(width * scale));
   const table = readCourseOutlineTable(await recognize(enlarged, "11"));
-  if (table === "studentRecords" || (table && tableHasStudentRecords(original))) {
-    return { error: "studentRecords" };
-  }
   if (table || plain) return { text: table || plain, ocr: true };
   return { error: "outlineImage" };
 }
@@ -118,7 +115,6 @@ export function readCourseOutlineImage(buffer: Buffer): Promise<ReadResult> {
 export function readCourseOutlinePdf(buffer: Buffer): Promise<ReadResult> {
   return withLocalReader(async () => {
     const { text: layers } = await extractText(new Uint8Array(buffer), { mergePages: false });
-    if (hasCourseOutlineStudentRecords(layers.join("\n\n"))) return { error: "studentRecords" };
 
     // Check raster content even when a page also has a text layer.
     const inventory = await runLocal("pdfimages", ["-list", "-"], buffer, 5_000, 512 * 1024);
@@ -136,7 +132,7 @@ export function readCourseOutlinePdf(buffer: Buffer): Promise<ReadResult> {
       const args = ["-f", String(page), "-l", String(page), "-scale-to", "2400", "-gray", "-singlefile", "-png", "-"];
       const bitmap = await runLocal("pdftoppm", args, buffer, 8_000, 8 * 1024 * 1024);
       const result = await readImage(bitmap);
-      if ("error" in result) return { error: result.error === "studentRecords" ? "studentRecords" : "outlineText" };
+      if ("error" in result) return { error: "outlineText" };
       pages.push(result.text);
     }
     return { text: pages.join("\n\n"), ocr: scanCount > 0 };
