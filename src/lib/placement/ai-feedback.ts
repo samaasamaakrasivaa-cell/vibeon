@@ -4,12 +4,15 @@ import { describe5, RUB_V2 } from "./rubric";
 export type ResponseEdit = {
   part: number; start: number; end: number; original: string; corrected: string; criterion: string; explanation: string;
 };
+type FeedbackSection = { overview: string; examples: { quote: string; comment: string }[] };
+type BalancedFeedback = { lang: "ru" | "en"; strengths: FeedbackSection; growth: FeedbackSection };
+
 export type PlacementScore = {
   scores: Record<string, number | null>; why: Record<string, string>; summary: string;
-  edits?: ResponseEdit[]; unplaced?: number;
+  feedback?: BalancedFeedback; edits?: ResponseEdit[]; unplaced?: number;
 };
 export type ScoreInput = {
-  kind: "writing" | "speaking"; level: string; below: string; teen?: boolean; task: string;
+  kind: "writing" | "speaking"; lang?: "ru" | "en"; level: string; below: string; teen?: boolean; task: string;
   answers: string[]; criteria: { id: string; name: string; en?: string; level: string; below: string; bands?: string[] }[]; max?: number;
 };
 const object = (x: unknown): Record<string, unknown> => x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
@@ -24,7 +27,7 @@ export function answerPassages(answers: string[]) {
 }
 
 // The model quotes a numbered answer. Resolve its position against the original, including whitespace and punctuation.
-export function parseScore(raw: unknown, input: ScoreInput): PlacementScore {
+export function parseScore(raw: unknown, input: ScoreInput, requireBalanced = false): PlacementScore {
   const result = object(raw), scores: PlacementScore["scores"] = {}, why: PlacementScore["why"] = {};
   const edits: ResponseEdit[] = [];
   const references = new Map(answerPassages(input.answers).flat().map((p) => [p.id, p.text]));
@@ -70,7 +73,24 @@ export function parseScore(raw: unknown, input: ScoreInput): PlacementScore {
     if (start < 0 || edits.some((e) => e.part === part && e.start < end && e.end > start)) { unplaced++; continue; }
     edits.push({ part, start, end, original, corrected, criterion, explanation });
   }
-  return { scores, why, summary: short(result.summary, 1200), edits: edits.sort((a, b) => a.part - b.part || a.start - b.start), unplaced };
+  const parseSection = (value: unknown): FeedbackSection => {
+    const section = object(value);
+    const overview = short(section.overview, 250);
+    if (!overview || !Array.isArray(section.examples)) throw new Error("Missing balanced Placement feedback");
+    const examples = section.examples.slice(0, 2).map((example) => {
+      const row = object(example), passage = references.get(short(row.source, 32).toUpperCase());
+      const quote = short(row.quote, 180), comment = short(row.comment, 260);
+      if (!quote || !comment || !passage?.includes(quote)) throw new Error("Invalid balanced Placement evidence");
+      return { quote, comment };
+    });
+    if (new Set(examples.map(({ quote }) => quote)).size !== examples.length) throw new Error("Duplicate Placement feedback examples");
+    return { overview, examples };
+  };
+  const balanced = object(result.feedback);
+  const feedback: BalancedFeedback | undefined = answered && (requireBalanced || result.feedback != null)
+    ? { lang: input.lang ?? "ru", strengths: parseSection(balanced.strengths), growth: parseSection(balanced.growth) }
+    : undefined;
+  return { scores, why, summary: short(result.summary, 1200), feedback, edits: edits.sort((a, b) => a.part - b.part || a.start - b.start), unplaced };
 }
 
 export function mockScore(input: ScoreInput) {
@@ -81,9 +101,23 @@ export function mockScore(input: ScoreInput) {
   const edits = input.answers.flatMap((answer, i) => liteCorrect(answer).notes.filter((n) => input.kind === "writing" || !/орфограф|букв|точк|написани|пробел|знак/i.test(n.why)).map((n) => ({
     part: i + 1, original: n.from, corrected: n.to, criterion: input.kind === "writing" ? "language" : "grammar", explanation: n.why,
   })));
-  return parseScore({ scores: Object.fromEntries(input.criteria.map((c) => [c.id, base])),
+  const passage = answerPassages(input.answers)[first]?.[0];
+  const feedback = {
+    strengths: { overview: "Пробный комментарий о сильных сторонах.", examples: passage ? [{ source: passage.id, quote: passage.text.split(/\s+/)[0], comment: "Пример в тестовом режиме." }] : [] },
+    growth: { overview: "Пробный комментарий о следующем шаге.", examples: [] },
+  };
+  return parseScore({ feedback, scores: Object.fromEntries(input.criteria.map((c) => [c.id, base])),
     evidence: Object.fromEntries(input.criteria.map((c) => [c.id, [{ part: first + 1, quote: quote, comment: "Пример для проверки интерфейса." }]])),
     summary: "Пробная оценка без подключения модели.", edits }, input);
+}
+
+export function placementFeedbackNote(score?: PlacementScore) {
+  const feedback = score?.feedback;
+  if (!feedback) return "";
+  const labels = feedback.lang === "en" ? ["What went well", "What to improve"] : ["Что получилось", "Что улучшить"];
+  return ([feedback.strengths, feedback.growth] as const).map((section, i) =>
+    [labels[i], section.overview, ...section.examples.map(({ quote, comment }) => `«${quote}» — ${comment}`)].join("\n")
+  ).join("\n\n");
 }
 
 /** Заменяем прежнюю подсказку ИИ или шаблон шкалы; текст, написанный учителем, сохраняем. */

@@ -19,7 +19,7 @@ import { describe5, RUB_V2, rubricOf } from "./rubric";
 import { checkCore, typoOk, emptyState, EXPECT, pickTask, PlacementCoverageError, PL_LEVELS, SECTIONS, STEPS, stepIdx, type Section, summarize, words, type CoreItem, type Expect, type ListenItem, type ReadItem, type SpeakItem, type WriteItem } from "./engine";
 import { addNextText, advance, begin, closeSection, doneOf, ensureTasks, enter, goTo, json, LATER, availOf, openOf, partsOf, publicView, stateOf, touch, type Later, type PView } from "./run";
 import { teacherReview, missingReassessment } from "./teacher-review";
-import { applyScore } from "./ai-feedback";
+import { applyScore, placementFeedbackNote } from "./ai-feedback";
 import { speechSource } from "./speech-transcript";
 import { revealedScripts } from "./review";
 import { R_BLOCKS, type RCfg, type RVariant } from "./report";
@@ -945,7 +945,7 @@ export async function saveSpeechTranscript(id: string, source: string, texts: st
 }
 
 /** ИИ ставит баллы по активной шкале по критериям уровня задания и коротко объясняет; учитель потом правит. transcripts — расшифровки ответов говорения. */
-export async function aiScore(id: string, kind: "writing" | "speaking", transcripts: string[] = [], rubric?: number, regrading = false, source?: string): Promise<R & { ai?: PlScore; marks?: Record<string, number>; comments?: Record<string, string> }> {
+export async function aiScore(id: string, kind: "writing" | "speaking", transcripts: string[] = [], rubric?: number, regrading = false, source?: string): Promise<R & { ai?: PlScore; marks?: Record<string, number>; comments?: Record<string, string>; note?: string }> {
   return wrap(async () => {
     const { me, a } = await teacherAttempt(id);
     // без настоящего ИИ оценка была бы по длине ответа, а расшифровка — шаблонной: честно говорим, что ИИ не подключён
@@ -974,7 +974,7 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
     try {
       const ctx = await aiCtx(me);
       ctx.names = [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName];
-      const ai = await run("plscore", { kind, level, below, teen: st.track === "teen", task, answers, criteria: crit, max: set.max }, ctx);
+      const ai = await run("plscore", { kind, lang: await getLang(), level, below, teen: st.track === "teen", task, answers, criteria: crit, max: set.max }, ctx);
       const { a: latest } = await teacherAttempt(id);
       const draft = teacherReview(latest);
       const now = stateOf(latest.state);
@@ -984,13 +984,18 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       const noteKey = kind === "speaking" ? "sc" : "wc";
       if (JSON.stringify(current.active[kind]) !== JSON.stringify(draft.active[kind])) return changed;
       const { marks, comments } = applyScore(kind, level, ai, draft.active[kind], draft.active[noteKey], draft.active.ai?.[kind]);
-      const review = draft.edit({ [kind]: marks, [noteKey]: comments, ai: { ...draft.active.ai, [kind]: {
+      const overviewKey = kind === "speaking" ? "sNote" : "wNote";
+      const currentNote = draft.active[overviewKey] ?? "";
+      const generatedNote = placementFeedbackNote(ai);
+      const note = generatedNote && (!currentNote.trim() || currentNote.trim() === placementFeedbackNote(draft.active.ai?.[kind]))
+        ? generatedNote : currentNote;
+      const review = draft.edit({ [kind]: marks, [noteKey]: comments, [overviewKey]: note, ai: { ...draft.active.ai, [kind]: {
         ...ai, level, at: new Date().toISOString(), ...(kind === "speaking" ? { transcripts: answers, source: speechSource(st) } : {}),
       } } });
       const saved = await db.placementAttempt.updateMany({ where: revision(latest), data: { review: json(review) } });
       if (!saved.count) return changed;
       revalidatePath(`/teacher/placement/${id}`);
-      return { ok: true, ai, marks, comments };
+      return { ok: true, ai, marks, comments, note };
     } catch (e) {
       return { ok: false, error: aiCode(e) };
     }

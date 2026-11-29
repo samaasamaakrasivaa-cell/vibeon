@@ -14,6 +14,7 @@ import { Icon } from "../Icon";
 import { fmtSec, type ManualCredits } from "./PlacementAnswers";
 import { Block, ReviewInsights } from "./ReviewInsights";
 import type { FinalAnalysis } from "@/lib/placement/final-analysis";
+import { placementFeedbackNote } from "@/lib/placement/ai-feedback";
 import type { WsReviewVersion } from "@/lib/placement/ws-review-confirmation";
 import type { DictKey } from "@/lib/i18n/dict";
 
@@ -107,6 +108,7 @@ export function PlacementReview(p: ReviewProps) {
       if (!result.ai || !result.marks || !result.comments) throw new Error("fail");
       (kind === "writing" ? setW : setS)(result.marks);
       (kind === "writing" ? setWc : setSc)(result.comments);
+      if (result.note !== undefined) (kind === "writing" ? setWNote : setSNote)(result.note);
       setAi((x) => ({ ...x, [kind]: { ...result.ai!, ...(kind === "speaking" ? { transcripts: tr, source: p.transcript.source } : {}) } }));
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
@@ -179,9 +181,15 @@ export function PlacementReview(p: ReviewProps) {
         return { ok: false, error };
       }
       if (!result.analysis || !result.revision) return { ok: false, error: t("pl.finalAiFailed") };
-      setGenerated(result.analysis);
-      setLvl(result.analysis.level);
-      setComment([result.analysis.rationale, ...result.analysis.points.map(({ observation, practice }) => `${observation} ${practice}`)].filter(Boolean).join("\n\n").slice(0, 3000));
+      const draft = result.analysis;
+      setGenerated(draft);
+      setLvl(draft.level);
+      const groups = (["strength", "growth"] as const).flatMap((kind) => {
+        const points = draft.points.filter((point) => point.kind === kind).slice(0, 2);
+        return points.length ? [[t(kind === "strength" ? "pl.feedbackStrengths" : "pl.feedbackGrowth"),
+          ...points.map(({ observation, practice }) => [observation, practice].filter(Boolean).join(" "))].join("\n")] : [];
+      });
+      setComment([draft.rationale, ...groups].join("\n\n"));
       return { ok: true };
     });
   };
@@ -279,6 +287,8 @@ export function PlacementReview(p: ReviewProps) {
 
   const aiPanel = (kind: "writing" | "speaking") => {
     const speech = kind === "speaking", result = ai[kind], writingText = p.d.writing?.text;
+    const feedback = placementFeedbackNote(result);
+    const note = kind === "writing" ? wNote : sNote;
     const available = !speech || result || recordedSpeech > 0 || legacyTexts.some((x) => x.trim());
     if (!available) return null;
     return <div className="plai">
@@ -295,13 +305,14 @@ export function PlacementReview(p: ReviewProps) {
         <p className="small muted">{t("pl.legacyTranscriptNote")}</p>
         {legacyTexts.map((x, i) => x.trim() && <div key={i} className="tpassage plpassage">{x}</div>)}
       </details>}
+      {feedback && feedback !== note.trim() && <div className="small" style={{ whiteSpace: "pre-line" }}><b>{t("pl.aiSummary")}</b><p className="m-0">{feedback}</p></div>}
       {!speech && writingText && result?.edits && <section className="flex flex-col gap-2">
         <b>{t("pl.checkedText")}</b>
         <span className="small muted">{t(result.edits.length ? "pl.markHint" : (result.unplaced ? "pl.unplacedEdits" : "pl.noTextEdits"))}</span>
         {result.edits.length > 0 && !!result.unplaced && <span className="small muted">{t("pl.unplacedEdits")}</span>}
         <AnnotatedResponse key={JSON.stringify(result.edits)} text={writingText} criteria={RS.writing} edits={result.edits.filter((e) => e.part === 0 && writingText.slice(e.start, e.end) === e.original)} />
       </section>}
-      {result?.summary && <div className="small"><b>{t("pl.aiSummary")}</b> · {result.summary}</div>}
+      {result?.summary && !feedback && <div className="small"><b>{t("pl.aiSummary")}</b> · {result.summary}</div>}
     </div>;
   };
 
@@ -390,6 +401,7 @@ export function PlacementReview(p: ReviewProps) {
           <p className="m-0">{p.d.writing.prompt_en}</p>
           <div className="tpassage plpassage">{p.d.writing.text || <span className="muted">{t("pl.noAnswer")}</span>}</div>
           {p.assessment?.writing}
+          {noteBox("pl-wnote", wNote, setWNote, p.wsReview?.writing?.confirmed)}
           {aiPanel("writing")}
           <div className="small muted">{t("pl.wordsOf", { n: p.d.writing.text.trim() ? p.d.writing.text.trim().split(/\s+/).length : 0, a: p.d.writing.min, b: p.d.writing.max })}</div>
           <fieldset className="pl-review-fieldset flex flex-col gap-3">
@@ -401,7 +413,6 @@ export function PlacementReview(p: ReviewProps) {
           )}
           <details><summary className="small">{t("pl.expects")}</summary><ul className="small mt-2">{p.d.writing.expects.map((e) => <li key={e}>{e}</li>)}</ul></details>
           {rubric(t("pl.part.writing"), RS.writing, w, setW, wHint, p.d.writing.level, "writing")}
-          {noteBox("pl-wnote", wNote, setWNote, p.wsReview?.writing?.confirmed)}
           </fieldset>
           {extraBox("writing", p.d.writing.level, w, RS.writing)}
           {prevBlock("writing")}
@@ -443,10 +454,10 @@ export function PlacementReview(p: ReviewProps) {
           })}
           <details><summary className="small">{t("pl.expects")}</summary><ul className="small mt-2">{p.d.speaking.expects.map((e) => <li key={e}>{e}</li>)}</ul></details>
           {p.assessment?.speaking}
+          {noteBox("pl-snote", sNote, setSNote, p.wsReview?.speaking?.confirmed)}
           {aiPanel("speaking")}
           <fieldset className="pl-review-fieldset flex flex-col gap-3">
           {rubric(t("pl.part.speaking"), RS.speaking, s, setS, sTask, p.d.speaking.level, "speaking")}
-          {noteBox("pl-snote", sNote, setSNote, p.wsReview?.speaking?.confirmed)}
           </fieldset>
           {extraBox("speaking", p.d.speaking.level, s, RS.speaking)}
           {prevBlock("speaking")}
@@ -491,13 +502,17 @@ export function PlacementReview(p: ReviewProps) {
             </div>
             {analysis && <div className="flex flex-col gap-2">
               <b>{t("pl.finalAiSuggestion", { level: analysis.level })}</b>
-              <ul className="m-0 ps-4">
-                {analysis.points.map((point, index) => <li key={index}>
-                  <span className="small muted block">{point.evidence}</span>
-                  <p className="m-0">{point.observation} {point.practice}</p>
-                </li>)}
-              </ul>
-
+              <p className="m-0">{analysis.rationale}</p>
+              {(["strength", "growth"] as const).map((kind) => {
+                const points = analysis.points.filter((point) => point.kind === kind);
+                return points.length > 0 && <section key={kind} className="flex flex-col gap-1">
+                  <b>{t(kind === "strength" ? "pl.feedbackStrengths" : "pl.feedbackGrowth")}</b>
+                  <ul className="m-0 ps-4">{points.map((point, index) => <li key={index}>
+                    <span className="small muted block">{point.evidence}</span>
+                    <p className="m-0">{point.observation} {point.practice}</p>
+                  </li>)}</ul>
+                </section>;
+              })}
             </div>}
           </section>
           <div className="field">
