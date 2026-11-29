@@ -8,9 +8,10 @@
     "base_sha": "a3685ce0d88fcd04e4353b1ba07717a72d9ca739",
     "branch": "codex/universal/placement-balanced-feedback",
     "head_sha": "0daaf9984618292eb1839c6a95dbf3115fcdfffd",
-    "next": "Проверить комментарии и цитаты в Chromium, затем CI #166.",
+    "next": "Влить PR #166 и подтвердить штатную выкладку.",
     "pr": 166,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46262450597
   },
   "release": null,
   "source": "direct",
