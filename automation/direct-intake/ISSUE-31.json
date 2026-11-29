@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46240111917
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46240111917,
+      "sha": "d37e57e6424fc782d237d13b4a377fd434129728"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46241025806,
+      "sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8"
+    },
+    "owner_note": "Для владельца: Placement Test — матрица читается на узком экране, а длинные названия тем сохраняются в PDF.",
+    "review": {
+      "comment": 7252883742,
+      "result": "success",
+      "sha": "d37e57e6424fc782d237d13b4a377fd434129728"
+    },
+    "site_sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8"
+  },
   "source": "direct",
   "version": 1
 }
