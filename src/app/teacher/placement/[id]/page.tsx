@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { lastPublication, publicationStamp, reportDraft, storedReport } from "@/lib/placement/report-publication";
 import { getT } from "@/lib/i18n/server";
 import { getBank, RUBRICS, trackOf } from "@/lib/placement/bank";
-import { writingTeacherText } from "@/lib/placement/writing-feedback";
+import { skillTeacherText } from "@/lib/placement/production-feedback";
 import { teacherReview } from "@/lib/placement/teacher-review";
 import { PL_LEVELS, SECTIONS, STEPS, summarize } from "@/lib/placement/engine";
 import { speechTranscript } from "@/lib/placement/speech-transcript";
@@ -61,8 +61,9 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
   const canHidePublished = a.mode === "student" && a.status !== "new" && (a.status !== "reviewed" || !a.showResult)
     && stored.sent && stored.resultVisible === true && lastPublication(stored)?.schema === 1;
   const draft = teacherReview(a);
-  const { wsAssessment: _wsAssessment, writingTeacherNotes: _writingTeacherNotes, ...editableReview } = draft.active;
-  const wTeacherNote = writingTeacherText(draft.stored.writingTeacherNotes, st.writing?.id);
+  const { wsAssessment: _wsAssessment, writingTeacherNotes: _writingTeacherNotes, speakingTeacherNotes: _speakingTeacherNotes, ...editableReview } = draft.active;
+  const wTeacherNote = skillTeacherText(draft.stored.writingTeacherNotes, st.writing?.id);
+  const sTeacherNote = skillTeacherText(draft.stored.speakingTeacherNotes, st.speaking?.id);
   const transcript = speechTranscript(st, draft);
   const hasRep = !!(rep && (rep.sent || rep.student || rep.parent));
   const completionDates = SECTIONS.flatMap((section) => {
@@ -139,7 +140,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
           parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal} manualCredits={manualCredits}
           wsReview={complete ? { writing: wsReviewVersion(st, draft.stored, "writing"), speaking: wsReviewVersion(st, draft.stored, "speaking") } : undefined} finalApproval={final ? { level: final.level, applied: !!final.appliedAt && (a.mode !== "student" || !a.studentId || !!a.checkpointId) } : undefined} hasStudentRecord={a.mode === "student" && !!a.studentId}
           id={id} teen={st.track === "teen"} lessonQs={lessonQs} mode={a.mode} status={a.status} level={a.level} showResult={a.showResult} tgSent={((a.review ?? {}) as { tgSentAt?: string }).tgSentAt ? new Date(((a.review ?? {}) as { tgSentAt: string }).tgSentAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: me.timezone }) : null} sm={sm} d={d}
-          review={{ ...editableReview, writingTaskId: st.writing?.id, wTeacherNote, report: rep } as never}
+          review={{ ...editableReview, writingTaskId: st.writing?.id, speakingTaskId: st.speaking?.id, wTeacherNote, sTeacherNote, report: rep } as never}
           assessment={{
             writing: d.writing && <WsAssessmentStatus kind="writing" view={wsAssessmentView(st, draft.stored, "writing")} lang={lang} timeZone={me.timezone} />,
             speaking: d.speaking && <WsAssessmentStatus kind="speaking" view={wsAssessmentView(st, draft.stored, "speaking")} lang={lang} timeZone={me.timezone} />,

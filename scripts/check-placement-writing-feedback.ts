@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { formatWritingFeedback, parseWritingDraft, writingInput, writingTeacherText, type WritingFeedbackInput } from "../src/lib/placement/writing-feedback";
+import { formatProductionFeedback, parseProductionDraft, writingInput, skillTeacherText, type WritingFeedbackInput } from "../src/lib/placement/production-feedback";
 import { describe5, RUB_V2 } from "../src/lib/placement/rubric";
 
 const input: WritingFeedbackInput = {
@@ -26,8 +26,8 @@ const raw = {
   studentSummary: "Your reason is clear. Add a day when you can meet.",
   edits: [{ part: 1, original: "I has", corrected: "I have", criterion: "language", explanation: "Use have after I." }],
 };
-const draft = parseWritingDraft(raw, input);
-const { score, teacherNote } = formatWritingFeedback(input, draft);
+const draft = parseProductionDraft(raw, input);
+const { score, teacherNote } = formatProductionFeedback(input, draft);
 assert.deepEqual(writingInput(input).points, input.points);
 assert.equal(score.scores.content, 4);
 assert.match(score.why.content, /^Task requirements: 2 covered, 0 partly covered, 1 missing\./);
@@ -36,9 +36,9 @@ assert.doesNotMatch(JSON.stringify(score), /Private diagnosis|Fabricated text/);
 assert.match(teacherNote, /Content · 4\/5[\s\S]+offer another time — missing[\s\S]+Private diagnosis/);
 assert.equal(score.edits?.[0]?.original, "I has");
 assert.equal(score.edits?.[0]?.corrected, "I have");
-assert.throws(() => parseWritingDraft({ ...raw, coverage: raw.coverage.slice(0, 2) }, input));
-assert.throws(() => parseWritingDraft({ ...raw, criteria: { ...raw.criteria, content: { ...raw.criteria.content, student: "" } } }, input));
-assert.throws(() => parseWritingDraft({ ...raw, criteria: { ...raw.criteria, content: { ...raw.criteria.content, mark: 6 } } }, input));
-assert.equal(writingTeacherText({ old: { text: "Private earlier note." } }, "new"), "");
+assert.throws(() => parseProductionDraft({ ...raw, coverage: raw.coverage.slice(0, 2) }, input));
+assert.throws(() => parseProductionDraft({ ...raw, criteria: { ...raw.criteria, content: { ...raw.criteria.content, student: "" } } }, input));
+assert.throws(() => parseProductionDraft({ ...raw, criteria: { ...raw.criteria, content: { ...raw.criteria.content, mark: 6 } } }, input));
+assert.equal(skillTeacherText({ old: { text: "Private earlier note." } }, "new"), "");
 assert.match(describe5(RUB_V2.writing.find((c) => c.id === "language")!, "A1", 5), /передать ключевую информацию/);
 console.log("Placement Writing: ordered coverage, separate audiences, verified examples, edits and A1 scoring anchor passed.");

@@ -83,7 +83,7 @@ export function ReportBuilder({ id, r, drafts, canSend, back, source, publicatio
         ? { on: true, expected: published, id: requestId, cfg: cfg.student, draftId: draftVersions.current.student ?? null, source }
         : { on: false, expected: published }).catch(() => null);
       if (!res?.ok) {
-        const errors = { level: "rp.needLevel", reviewWriting: "pl.finalReviewWriting", visibility: "rp.needVisibility", paused: "rp.publishingPaused", recipient: "rp.needRecipient" } as const;
+        const errors = { level: "rp.needLevel", reviewWriting: "pl.finalReviewWriting", reviewSpeaking: "pl.finalReviewSpeaking", visibility: "rp.needVisibility", paused: "rp.publishingPaused", recipient: "rp.needRecipient" } as const;
         setMsg(t(res ? errors[res.error as keyof typeof errors] ?? "rp.reportChanged" : "pl.err.net"));
         return;
       }

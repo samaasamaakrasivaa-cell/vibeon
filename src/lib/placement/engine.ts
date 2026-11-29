@@ -25,7 +25,7 @@ export type ListenItem = Base & {
   speakers?: { name: string; gender: string; accent: string }[]; questions: Q[]; audio?: string;
 };
 export type WriteItem = Base & { skill: "writing"; type: "writing"; prompt_en: string; prompt_ru: string; min_words: number; max_words: number; time_min: number; expects: string[]; points?: string[] };
-export type SpeakItem = Base & { skill: "speaking"; type: "speaking"; intro_ru: string; questions: { q: string; prep_sec: number; speak_sec: number; audio?: string | null }[]; expects: string[] };
+export type SpeakItem = Base & { skill: "speaking"; type: "speaking"; intro_ru: string; intro_en?: string; questions: { q: string; prep_sec: number; speak_sec: number; audio?: string | null }[]; expects: string[] };
 export type AnyItem = CoreItem | ReadItem | ListenItem | WriteItem | SpeakItem;
 export type Family = { id: string; name_ru: string; what_ru: string; topics: string[] };
 export type Bank = { groups: Group[]; families?: Family[]; core: CoreItem[]; reading: ReadItem[]; listening: ListenItem[]; writing: WriteItem[]; speaking: SpeakItem[];
