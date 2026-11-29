@@ -1,10 +1,15 @@
 {
   "claim_id": "9ab1fb7b701b4552bbb6c1c15239fbde",
   "handoff": null,
-  "issue": null,
+  "issue": 157,
   "key": "DIRECT-PLACEMENT-CRITERIA-REVIEW",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "2f45e943bf144c53e982046f51c63e13c988bbd8",
+    "branch": "codex/universal/placement-criteria-review",
+    "next": "Исправить график, ручной зачёт, утверждение критериев и перенос итога.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
