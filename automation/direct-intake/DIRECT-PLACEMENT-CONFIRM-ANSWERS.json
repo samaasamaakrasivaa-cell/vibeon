@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "eea4e24b39ec2ed87d6dde7359944bbcac65320c",
     "branch": "codex/universal/placement-confirm-answers",
-    "next": "Разрешить подтверждение автоматически верных ответов и проверить числовые результаты.",
-    "stage": "implementation"
+    "head_sha": "de6a48b9b5a54b2a66f1bc67c16536f04225491c",
+    "next": "Подтвердить сценарий на синтетических данных и CI #162.",
+    "pr": 162,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
