@@ -8,9 +8,10 @@
     "base_sha": "de7200c796ab04e712284edf4f10b81be1f9818e",
     "branch": "codex/universal/placement-transcript-auto",
     "head_sha": "03b15ceaa8309836f3ad8598d79480f0ded0d924",
-    "next": "Влить проверенный PR #184 и подтвердить штатную выкладку.",
+    "merge_sha": "3a49ac40becf8f0e0e986bc5e4123cfe2c5ac110",
+    "next": "Дождаться штатной выкладки и сверить версию сайта.",
     "pr": 184,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46286076498
   },
   "release": null,
