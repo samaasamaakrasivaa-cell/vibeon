@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "7bf793a537ff77c2eb33edc3b0fac444f9301e1a",
     "branch": "codex/builder/course-outline-spreads",
-    "next": "Исправить локальный разбор таблиц и проверить импорт.",
-    "stage": "implementation"
+    "head_sha": "5bf8a21f7982ac3729ca868e3cdb81e4df6d7d41",
+    "next": "Проверки OCR, PostgreSQL и Chromium прошли. Ожидаются CI и независимое ревью Tech Lead и AI & Quality перед выпуском.",
+    "pr": 190,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
