@@ -8,9 +8,10 @@
     "base_sha": "eab20e39c9b6b0c235c767da1de822a4a5005a00",
     "branch": "codex/universal/placement-writing-provider-schema",
     "head_sha": "c370490c3ebf8120769b2eb3d302bfc003303ece",
-    "next": "Проверить CI и повторить сравнение на рабочей модели.",
+    "next": "Интегрировать и повторить сравнительный прогон.",
     "pr": 195,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46301858685
   },
   "release": null,
   "source": "direct",
