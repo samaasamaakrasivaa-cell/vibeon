@@ -1,10 +1,15 @@
 {
   "claim_id": "49000757960d41498871ccae5396f442",
   "handoff": null,
-  "issue": null,
+  "issue": 187,
   "key": "DIRECT-PLACEMENT-WRITING-LIVE-CHECK",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "43ee2ef5076faff3857b57f29f83d67279120182",
+    "branch": "codex/universal/placement-writing-live-check",
+    "next": "Сравнить синтетические работы на настроенной модели, не меняя данные и режим пилота.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
