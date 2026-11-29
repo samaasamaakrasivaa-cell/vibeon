@@ -1,10 +1,11 @@
 type Alternative = {
   text?: string;
+  confidence?: string | number;
   words?: { text?: string; startTimeMs?: string; endTimeMs?: string }[];
 };
 type SpeechEvent = { final?: { alternatives?: Alternative[] } };
 
-export type WordTiming = { start: number; end: number; fromMs: number; toMs: number };
+export type WordTiming = { start: number; end: number; fromMs: number; toMs: number; confidence?: number };
 export type RecognizedSpeech = { text: string; words: WordTiming[] };
 
 export function speechKitRecognition(body: string): RecognizedSpeech {
@@ -27,6 +28,7 @@ export function speechKitRecognition(body: string): RecognizedSpeech {
     if (text) text += "\n";
     const offset = text.length;
     const wordTimings: WordTiming[] = [];
+    const confidence = Number(alternative.confidence);
     let cursor = 0;
     let valid = true;
     for (const word of alternative.words ?? []) {
@@ -39,7 +41,7 @@ export function speechKitRecognition(body: string): RecognizedSpeech {
         break;
       }
       cursor = start + token.length;
-      wordTimings.push({ start: offset + start, end: offset + cursor, fromMs, toMs });
+      wordTimings.push({ start: offset + start, end: offset + cursor, fromMs, toMs, ...(confidence > 0 && confidence <= 1 ? { confidence } : {}) });
     }
     if (valid && !/[\p{L}\p{N}]/u.test(phrase.slice(cursor))) words.push(...wordTimings);
     text += /[.!?…]["'”’)]?$/.test(phrase) ? phrase : `${phrase}.`;
@@ -56,5 +58,18 @@ export function timingForSpan(text: string, words: WordTiming[], start: number, 
     cursor = Math.max(cursor, word.end);
   }
   if (cursor < end && /[\p{L}\p{N}]/u.test(text.slice(cursor, end))) return;
-  return { fromMs: covered[0].fromMs, toMs: covered.at(-1)!.toMs };
+  const confidence = covered.every((word) => word.confidence !== undefined)
+    ? Math.min(...covered.map((word) => word.confidence!)) : undefined;
+  return { fromMs: covered[0].fromMs, toMs: covered.at(-1)!.toMs, ...(confidence !== undefined ? { confidence } : {}) };
+}
+
+export function recognitionEvidence(text: string, words: WordTiming[]) {
+  const groups: { start: number; end: number; confidence: number }[] = [];
+  for (const { start, end, confidence } of words) {
+    if (confidence === undefined) continue;
+    const previous = groups.at(-1);
+    if (previous?.confidence === confidence && !/[\p{L}\p{N}]/u.test(text.slice(previous.end, start))) previous.end = end;
+    else groups.push({ start, end, confidence });
+  }
+  return groups.map(({ start, end, confidence }) => ({ quote: text.slice(start, end), confidence }));
 }

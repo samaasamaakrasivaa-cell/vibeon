@@ -28,7 +28,7 @@ import { reportData } from "./report-data";
 import { lastPublication, makePublication, publicationScripts, publicationStamp, reportPublicationEnabled, reportSource, storedReport, type PublicationStamp, type StoredReport } from "./report-publication";
 import { run, scrub } from "../ai/gateway";
 import { provider } from "../ai/providers";
-import type { WordTiming } from "../ai/speechkit-transcript";
+import { recognitionEvidence, type WordTiming } from "../ai/speechkit-transcript";
 import { aiCode, aiCtx } from "../ai/ctx";
 import type { PlScore } from "../ai/tasks";
 
@@ -1024,7 +1024,8 @@ export async function saveSpeechTranscript(id: string, source: string, texts: st
         !Array.isArray(words) || words.length > 3500 || words.some((token, j) => !token ||
           ![token.start, token.end, token.fromMs, token.toMs].every(Number.isSafeInteger) ||
           token.start < (words[j - 1]?.end ?? 0) || token.end <= token.start || token.end > texts[index].length ||
-          token.fromMs < (words[j - 1]?.fromMs ?? 0) || token.toMs <= token.fromMs || token.toMs > 330000))) return changed;
+          token.fromMs < (words[j - 1]?.fromMs ?? 0) || token.toMs <= token.fromMs || token.toMs > 330000 ||
+          (token.confidence !== undefined && (!Number.isFinite(token.confidence) || token.confidence <= 0 || token.confidence > 1))))) return changed;
       const timingRows = [...previous.timings];
       const english = new Set(previous.english);
       const questions = { ...transcriptDisplays(a.review, source) };
@@ -1164,7 +1165,9 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
           verification = compareProductionReview(input, initial, checked);
           feedback = formatProductionFeedback(input, checked);
         } else {
-          const input = { ...request, kind, points };
+          const timing = speechTranscript(st, current).timings;
+          const recognition = answers.map((text, index) => recognitionEvidence(text, timing[index] ?? []));
+          const input = { ...request, kind, points, recognition };
           initial = await run("plspeaking", input, ctx);
           checked = await run("plspeakingreview", { ...input, draft: initial }, ctx);
           verification = compareProductionReview(input, initial, checked);

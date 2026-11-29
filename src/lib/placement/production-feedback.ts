@@ -1,7 +1,7 @@
 import { annotationRevision, answerPassages, originalQuote, parsePlacementEdits, type PlacementScore, type ScoreInput } from "./ai-feedback";
 
 export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[]; genre?: string; diagnosisVersion?: 2 };
-export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[] };
+export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[]; recognition?: { quote: string; confidence: number }[][] };
 type FeedbackInput = WritingFeedbackInput | SpeakingFeedbackInput;
 type Example = { source: string; quote: string; comment: string };
 type Recommendation = { problem: string; action: string; example: string };
@@ -45,6 +45,7 @@ export function speakingInput(input: SpeakingFeedbackInput) {
     criteria: inputCriteria(input),
     questions: input.points.map((question, i) => ({
       number: i + 1, question, transcript: input.answers[i] ?? "", passages: passages[i] ?? [],
+      ...(input.recognition?.[i]?.length ? { recognition: input.recognition[i] } : {}),
     })),
   };
 }
