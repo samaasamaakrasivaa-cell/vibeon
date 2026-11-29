@@ -1,10 +1,15 @@
 {
   "claim_id": "bef09275ebd94d23956e502260e77d0a",
   "handoff": null,
-  "issue": null,
+  "issue": 181,
   "key": "DIRECT-PLACEMENT-REVIEW-RECOVERY",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "9321a680f93d37a60216b375d52522c9fa2d2e6d",
+    "branch": "codex/universal/placement-review-recovery",
+    "next": "Сохранить пригодный разбор при неполном выводе модели.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
