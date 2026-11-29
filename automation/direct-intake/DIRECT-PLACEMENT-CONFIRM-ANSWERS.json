@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "eea4e24b39ec2ed87d6dde7359944bbcac65320c",
     "branch": "codex/universal/placement-confirm-answers",
-    "head_sha": "de6a48b9b5a54b2a66f1bc67c16536f04225491c",
-    "next": "Подтвердить сценарий на синтетических данных и CI #162.",
+    "head_sha": "a4b46ee836a0e64f24a6debd8728e47126117a21",
+    "next": "Проверить CI #162, старые варианты и ранее завершённые разделы.",
     "pr": 162,
     "stage": "review"
   },
