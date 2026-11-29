@@ -8,9 +8,10 @@
     "base_sha": "f6915604a705c0cdd82d5ab7487642e7f84936a9",
     "branch": "codex/universal/placement-active-credit",
     "head_sha": "94e8a69eacf011273fdc5706cd86b2ac70c18b41",
-    "next": "Проверить активную попытку в Chromium и CI #164.",
+    "next": "Влить проверенный PR #164 и подтвердить штатную выкладку.",
     "pr": 164,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46260524847
   },
   "release": null,
   "source": "direct",
