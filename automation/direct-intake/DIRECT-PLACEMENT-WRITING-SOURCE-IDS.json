@@ -8,9 +8,10 @@
     "base_sha": "5d3227917869ffe2bf02b23ec0be0dafe2d73c2b",
     "branch": "codex/universal/placement-writing-source-ids",
     "head_sha": "986d0ecefdd0b64b1d6d692902874e630947c78a",
-    "next": "Интегрировать и повторить прогон на рабочей модели.",
+    "merge_sha": "1cd46197a5d569a8d45fc7e2e0b81a4206eaacfe",
+    "next": "Сверить выкладку и результаты сравнения.",
     "pr": 196,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46308555126
   },
   "release": null,
