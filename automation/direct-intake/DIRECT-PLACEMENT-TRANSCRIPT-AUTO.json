@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "de7200c796ab04e712284edf4f10b81be1f9818e",
     "branch": "codex/universal/placement-transcript-auto",
-    "next": "Подключить автоматическую обработку и проверить одно нажатие.",
-    "stage": "implementation"
+    "head_sha": "03b15ceaa8309836f3ad8598d79480f0ded0d924",
+    "next": "Проверить одно нажатие и повторное чтение в Chromium и CI.",
+    "pr": 184,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
