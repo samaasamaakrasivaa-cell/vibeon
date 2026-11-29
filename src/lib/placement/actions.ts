@@ -947,17 +947,25 @@ export async function sendReport(id: string, intent: ReportSend): Promise<R> {
 // ───────── ИИ-проверка письма и говорения ─────────
 
 /** Расшифровка принадлежит конкретным записям и доступна до выставления баллов. */
-export async function saveSpeechTranscript(id: string, source: string, texts: string[]): Promise<R> {
+export async function saveSpeechTranscript(id: string, source: string, texts: string[]): Promise<R & { texts?: string[] }> {
   return wrap(async () => {
-    const { a } = await teacherAttempt(id), st = stateOf(a.state);
-    const item = st.speaking && st.items[st.speaking.id] as SpeakItem | undefined;
-    if (!item || source !== speechSource(st)) return changed;
-    if (!Array.isArray(texts) || texts.length !== item.questions.length || texts.some((v, i) =>
-      typeof v !== "string" || v.length > 20000 || (!st.speaking?.rec?.[String(i + 1)] && v !== ""))) return changed;
-    if (!texts.some((v) => v.trim())) return { ok: false, error: "emptySpeech" };
-    const review = { ...(a.review as object), speechTranscript: { source, texts } };
-    const saved = await db.placementAttempt.updateMany({ where: revision(a), data: { review: json(review) } });
-    return saved.count ? { ok: true } : changed;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { a } = await teacherAttempt(id), st = stateOf(a.state);
+      const item = st.speaking && st.items[st.speaking.id] as SpeakItem | undefined;
+      if (!item || source !== speechSource(st)) return changed;
+      if (!Array.isArray(texts) || texts.length !== item.questions.length || texts.some((v, i) =>
+        typeof v !== "string" || v.length > 20000 || (!st.speaking?.rec?.[String(i + 1)] && v !== ""))) return changed;
+      if (!texts.some((v) => v.trim())) return { ok: false, error: "emptySpeech" };
+      const previous = speechTranscript(st, teacherReview(a));
+      const merged = texts.map((text, i) => {
+        const existing = previous.matched ? previous.texts[i] : undefined;
+        return existing?.trim() ? existing : text;
+      });
+      const review = { ...(a.review as object), speechTranscript: { source, texts: merged } };
+      const saved = await db.placementAttempt.updateMany({ where: revision(a), data: { review: json(review) } });
+      if (saved.count) return { ok: true, texts: merged };
+    }
+    return changed;
   });
 }
 
@@ -972,20 +980,24 @@ export async function editSpeechDisplay(id: string, source: string, question: nu
     let formatted: TranscriptDisplay = {};
     if (phonetics === undefined) {
       if (!raw?.trim()) return { ok: false, error: "emptySpeech" };
+      const cached = transcriptDisplays(a.review, source)[question];
+      if (cached?.text) return { ok: true, display: cached };
       try {
         const ctx = await aiCtx(me);
         const safe = scrub(raw, [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName]);
         formatted = await run("pltranscript", { text: safe }, ctx);
       } catch (e) { return { ok: false, error: aiCode(e) }; }
     }
-    const { a: latest } = await teacherAttempt(id);
-    const now = stateOf(latest.state);
-    if (speechSource(now) !== source || (phonetics === undefined && speechTranscript(now, teacherReview(latest)).texts[question] !== raw)) return changed;
-    const questions = transcriptDisplays(latest.review, source);
-    const display = { ...questions[question], ...formatted, ...(phonetics === undefined ? {} : { phonetics: str(phonetics, 3000) }) };
-    const review = { ...(latest.review as object), speechDisplay: { source, questions: { ...questions, [question]: display } } };
-    if (!(await db.placementAttempt.updateMany({ where: revision(latest), data: { review: json(review) } })).count) return changed;
-    return { ok: true, display };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const { a: latest } = await teacherAttempt(id);
+      const now = stateOf(latest.state);
+      if (speechSource(now) !== source || (phonetics === undefined && speechTranscript(now, teacherReview(latest)).texts[question] !== raw)) return changed;
+      const questions = transcriptDisplays(latest.review, source);
+      const display = { ...questions[question], ...formatted, ...(phonetics === undefined ? {} : { phonetics: str(phonetics, 3000) }) };
+      const review = { ...(latest.review as object), speechDisplay: { source, questions: { ...questions, [question]: display } } };
+      if ((await db.placementAttempt.updateMany({ where: revision(latest), data: { review: json(review) } })).count) return { ok: true, display };
+    }
+    return changed;
   });
 }
 
