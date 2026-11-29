@@ -30,6 +30,14 @@ export function extractJson<T>(text: string): T {
   if (a < 0 || b < a) throw new Error("AI: no JSON in answer");
   return JSON.parse(s.slice(a, b + 1)) as T;
 }
+function parseWritingResponse(text: string, input: WritingFeedbackInput, final = false) {
+  if (!input.pilot) return parseProductionDraft(extractJson(text), input, final);
+  try {
+    return parseProductionDraft(extractJson(text), input);
+  } catch {
+    throw new Error("Pilot Writing response malformed");
+  }
+}
 function recoverProductionReview(text: string, input: (WritingFeedbackInput | SpeakingFeedbackInput) & { draft: ProductionDraft }) {
   try {
     return { ...parseProductionDraft(extractJson(text), input), reviewIncomplete: true };
@@ -289,7 +297,7 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
     system: (input) => prompt(input.pilot ? "placement-writing-pilot" : "placement-writing"),
     outputSchema: writingOutputSchema,
     user: (input) => [{ role: "user", text: JSON.stringify(writingInput(input)) }],
-    parse: (text, input) => parseProductionDraft(extractJson(text), input),
+    parse: parseWritingResponse,
     mock: () => { throw new Error("Writing diagnosis requires a configured model"); },
   } as Spec<WritingFeedbackInput, ProductionDraft>,
 
@@ -299,7 +307,7 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
       : [prompt("placement-writing"), prompt("placement-writing-review")].join("\n\n"),
     outputSchema: writingOutputSchema,
     user: (input) => [{ role: "user", text: JSON.stringify(writingInput(input)) }],
-    parse: (text, input) => parseProductionDraft(extractJson(text), input, !input.pilot),
+    parse: (text, input) => parseWritingResponse(text, input, true),
     recover: recoverProductionReview,
     mock: () => { throw new Error("Writing diagnosis requires a configured model"); },
   } as Spec<WritingFeedbackInput & { draft: ProductionDraft }, ProductionDraft>,

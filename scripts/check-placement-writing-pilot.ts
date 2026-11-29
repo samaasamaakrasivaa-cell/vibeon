@@ -4,7 +4,7 @@ import { SPECS } from "../src/lib/ai/tasks";
 import { writingOutputSchema } from "../src/lib/placement/writing-output-schema";
 import { chat, provider } from "../src/lib/ai/providers";
 import { answerPassages, parsePlacementEdits } from "../src/lib/placement/ai-feedback";
-import type { ProductionDraft, WritingFeedbackInput } from "../src/lib/placement/production-feedback";
+import { parseProductionDraft, type ProductionDraft, type WritingFeedbackInput } from "../src/lib/placement/production-feedback";
 import { describe5, RUB_V2 } from "../src/lib/placement/rubric";
 import { evaluateWritingPilot, writingEvidenceProblems, writingGenreGuidance, writingPilotMode } from "../src/lib/placement/writing-pilot";
 
@@ -45,10 +45,39 @@ async function main() {
     edits: [{ part: 1, original: "By the way", corrected: "A further priority", criterion: "achievement", category: "register", explanation: "Разговорный переход.", kind: "context" }],
     writingEvidence: {
       reviewed: passages.map(({ id }) => id), coverage: input.points.map(() => [passages[0].id]),
-      criteria: Object.fromEntries(input.criteria.map(({ id }) => [id, { source: passages[0].id, quote: passages[0].text, reason: "Вывод и наблюдаемый эффект." }])),
+      criteria: Object.fromEntries(input.criteria.map(({ id }) => [id, { sources: [passages[0].id], quotes: [passages[0].text], reason: "Вывод и наблюдаемый эффект." }])),
     },
   };
   assert.deepEqual(writingEvidenceProblems(draft, input), []);
+  const generated = structuredClone(draft);
+  generated.writingEvidence!.criteria.achievement = {
+    sources: [passages[0].id, passages[1].id], quotes: ["Invented by model."], reason: "Два исходных фрагмента.",
+  };
+  generated.criteria.achievement.strengths = [{ source: passages[0].id, quote: "Invented.", comment: "Удачная фраза." }];
+  const response = parseProductionDraft(generated, { ...input, pilot: { taskId: id, stage: "first" } });
+  assert.deepEqual(response.writingEvidence?.criteria.achievement.quotes, [passages[0].text, passages[1].text]);
+  assert.equal(response.criteria.achievement.strengths[0].quote, passages[0].text);
+  generated.writingEvidence!.criteria.language.sources = ["A9S9"];
+  assert(writingEvidenceProblems(parseProductionDraft(generated, { ...input, pilot: { taskId: id, stage: "first" } }), input)
+    .some((problem) => problem.includes("Лексика и грамматика")));
+  const resolvePilot = { taskId: id, stage: "resolve" as const, disputes: ["Первый", "Второй"] };
+  const resolved = parseProductionDraft({ ...draft, writingEvidence: { ...draft.writingEvidence, resolution: { D2: "Второй", D1: "Первый" } } },
+    { ...input, pilot: resolvePilot });
+  assert.deepEqual(resolved.writingEvidence?.resolution, ["Первый", "Второй"]);
+  let calls = 0;
+  const retried = await evaluateWritingPilot(input, id, async () => {
+    if (++calls === 1) throw new Error("Pilot Writing response malformed");
+    return draft;
+  });
+  assert.equal(calls, 3);
+  assert.deepEqual(retried.problems, []);
+  calls = 0;
+  await assert.rejects(evaluateWritingPilot(input, id, async () => { calls++; throw new Error("Pilot Writing response malformed"); }));
+  assert.equal(calls, 2);
+  calls = 0;
+  await assert.rejects(evaluateWritingPilot(input, id, async () => { calls++; throw new Error("AI HTTP 401"); }));
+  assert.equal(calls, 1);
+
   assert(writingEvidenceProblems({ ...draft, writingEvidence: undefined }, input).length);
   const generic = structuredClone(draft);
   generic.criteria.achievement.recommendations[0].example = "For example.";
