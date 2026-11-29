@@ -1,11 +1,15 @@
 import { liteCorrect } from "../ai/lite";
 import { describe5, RUB_V2 } from "./rubric";
 
-export const EDIT_CATEGORIES = ["grammar", "vocabulary", "punctuation", "spelling", "register", "cohesion"] as const;
+export const EDIT_CATEGORIES = ["grammar", "vocabulary", "collocation", "phrasing", "punctuation", "spelling", "register", "cohesion", "range", "transcription", "pronunciation"] as const;
 export type EditCategory = typeof EDIT_CATEGORIES[number];
 
+export const EDIT_KINDS = ["error", "context", "suggestion", "uncertain"] as const;
+export type EditKind = typeof EDIT_KINDS[number];
+
 export type ResponseEdit = {
-  category?: EditCategory;
+  category?: EditCategory; kind?: EditKind; decision?: "accepted" | "dismissed";
+  topic?: string; severity?: "minor" | "material"; confidence?: "low" | "medium" | "high";
   part: number; start: number; end: number; original: string; corrected: string; criterion: string; explanation: string;
 };
 type FeedbackSection = { overview: string; examples: { quote: string; comment: string }[] };
@@ -14,8 +18,16 @@ type BalancedFeedback = { lang: "ru" | "en"; strengths: FeedbackSection; growth:
 export type PlacementScore = {
   scores: Record<string, number | null>; why: Record<string, string>; summary: string;
   needsExamples?: string[]; reviewIncomplete?: boolean;
+  verification?: ReturnType<typeof import("./production-feedback").compareProductionReview>;
   feedback?: BalancedFeedback; edits?: ResponseEdit[]; unplaced?: number;
 };
+export type AnnotationDecision = {
+  index: number; decision: "accepted" | "dismissed"; corrected?: string; category?: EditCategory; kind?: EditKind; explanation?: string;
+  current?: string;
+  add?: { part: number; occurrence: number; original: string; criterion: string };
+};
+export const annotationRevision = (edit: ResponseEdit) =>
+  JSON.stringify([edit.part, edit.start, edit.end, edit.original, edit.corrected, edit.category, edit.kind, edit.decision, edit.explanation, edit.criterion]);
 export type ScoreInput = {
   kind: "writing" | "speaking"; lang?: "ru" | "en"; level: string; below: string; teen?: boolean; task: string;
   answers: string[]; criteria: { id: string; name: string; en?: string; level: string; below: string; bands?: string[] }[]; max?: number;
@@ -104,11 +116,40 @@ export function parsePlacementEdits(raw: unknown, input: Pick<ScoreInput, "answe
         (row.occurrence == null && haystack.indexOf(needle, start + needle.length) >= 0)) { unplaced++; continue; }
     for (let n = 1; n < occurrence && start >= 0; n++) start = haystack.indexOf(needle, start + needle.length);
     const end = start + original.length;
-    if (start < 0 || edits.some((e) => e.part === part && e.start < end && e.end > start)) { unplaced++; continue; }
     const category = EDIT_CATEGORIES.find((c) => c === row.category);
-    edits.push({ part, start, end, original: source.slice(start, end), corrected, criterion, explanation, category });
+    const kind = EDIT_KINDS.find((k) => k === row.kind);
+    if (start < 0 || category === "pronunciation" ||
+        (input.kind === "speaking" && (category === "spelling" || category === "punctuation")) ||
+        (category === "transcription" && input.kind !== "speaking") ||
+        edits.some((e) => e.part === part && e.start === start && e.end === end &&
+          e.criterion === criterion && e.category === category && e.corrected === corrected)) { unplaced++; continue; }
+    edits.push({ part, start, end, original: source.slice(start, end), corrected, criterion, explanation, category,
+      kind: category === "transcription" ? "uncertain" : category === "range" ? "suggestion" : kind,
+      topic: short(row.topic, 160) || undefined,
+      severity: row.severity === "minor" || row.severity === "material" ? row.severity : undefined,
+      confidence: row.confidence === "low" || row.confidence === "medium" || row.confidence === "high" ? row.confidence : undefined });
   }
   return { edits: edits.sort((a, b) => a.part - b.part || a.start - b.start), unplaced };
+}
+
+export function publishedAnnotations(edits: ResponseEdit[] | undefined, text: string, part: number): ResponseEdit[] {
+  return (edits ?? []).flatMap(({ decision, kind, category, topic, part: source, start, end, original, corrected, criterion, explanation }) =>
+    decision === "accepted" && kind !== "uncertain" && category !== "transcription" && source === part &&
+    start >= 0 && end > start && text.slice(start, end) === original
+      ? [{ part: source, start, end, original, corrected, criterion, explanation, category, kind, topic }] : []);
+}
+
+export function repeatedAnnotationTopics(edits: ResponseEdit[]) {
+  const byTopic = new Map<string, ResponseEdit[]>();
+  for (const edit of edits) {
+    if (!edit.topic || edit.decision === "dismissed" || (edit.kind ?? "error") !== "error") continue;
+    const key = edit.topic.toLowerCase().trim();
+    byTopic.set(key, [...(byTopic.get(key) ?? []), edit]);
+  }
+  return [...byTopic.values()].flatMap((mentions) => {
+    const occurrences = [...new Set(mentions.map(({ part, start, end }) => `${part}:${start}:${end}`))].length;
+    return occurrences > 1 ? [{ topic: mentions[0].topic!, occurrences }] : [];
+  });
 }
 
 export function mockScore(input: ScoreInput) {

@@ -1,42 +1,177 @@
 "use client";
-import { Fragment, useState } from "react";
+
+import { useState } from "react";
 import { applyEdits } from "@/lib/ai/check-core";
-import type { EditCategory, ResponseEdit } from "@/lib/placement/ai-feedback";
+import { repeatedAnnotationTopics, type AnnotationDecision, type EditCategory, type ResponseEdit } from "@/lib/placement/ai-feedback";
 import { useT } from "@/lib/i18n/client";
 import type { Rubric } from "@/lib/placement/rubric";
 
-export function AnnotatedResponse({ text, edits, criteria }: { text: string; edits: ResponseEdit[]; criteria: Rubric[] }) {
+const labels: Record<EditCategory, [string, string]> = {
+  grammar: ["Грамматика", "Grammar"], vocabulary: ["Лексика", "Vocabulary"], collocation: ["Сочетаемость", "Collocation"],
+  phrasing: ["Формулировка", "Phrasing"], punctuation: ["Пунктуация", "Punctuation"], spelling: ["Орфография", "Spelling"],
+  register: ["Регистр и стиль", "Register & style"], cohesion: ["Связность", "Cohesion"], range: ["Языковой диапазон", "Language range"],
+  transcription: ["Распознавание речи", "Transcription"], pronunciation: ["Произношение", "Pronunciation"],
+};
+const legacyCategories: Partial<Record<string, EditCategory>> = {
+  achievement: "register", organisation: "cohesion", discourse: "cohesion", vocabulary: "vocabulary", language: "grammar", grammar: "grammar",
+};
+const category = (edit: ResponseEdit) => edit.category && labels[edit.category] ? edit.category : legacyCategories[edit.criterion] ?? "grammar";
+
+type ReviewControls = {
+  kind: "writing" | "speaking";
+  part: number;
+  criteria: Rubric[];
+  pending: boolean;
+  canReview: (edit: ResponseEdit) => boolean;
+  onDecision: (edit: ResponseEdit | null, change: Omit<AnnotationDecision, "index">) => void;
+};
+
+function reviewCategories(kind: ReviewControls["kind"]) {
+  return (Object.keys(labels) as EditCategory[]).filter((category) =>
+    category !== "transcription" && category !== "pronunciation" &&
+    (kind === "writing" || (category !== "spelling" && category !== "punctuation")));
+}
+
+function AddAnnotation({ review }: { review: ReviewControls }) {
   const { t, lang } = useT();
-  const [selected, select] = useState<number | null>(null);
-  const active = edits.find((e) => e.start === selected);
-  const name = (id: string) => {
-    const c = criteria.find((x) => x.id === id);
-    return lang === "en" ? c?.en || c?.name_ru : c?.name_ru;
-  };
-  const labels = {
-    grammar: ["Грамматика", "Grammar"], vocabulary: ["Лексика", "Vocabulary"], punctuation: ["Пунктуация", "Punctuation"],
-    spelling: ["Орфография", "Spelling"], register: ["Регистр", "Register"], cohesion: ["Связность", "Cohesion"],
-  } as const;
-  const legacyCategories: Partial<Record<string, EditCategory>> = {
-    achievement: "register", organisation: "cohesion", discourse: "cohesion", vocabulary: "vocabulary", language: "grammar", grammar: "grammar",
-  };
-  const category = (e: ResponseEdit) => e.category ?? legacyCategories[e.criterion] ?? "grammar";
-  const label = (e: ResponseEdit) => labels[category(e)]?.[lang === "en" ? 1 : 0] ?? name(e.criterion);
-  const categories = [...new Set(edits.map(category))].filter(Boolean);
-  let end = 0;
+  return <details>
+    <summary className="small">{t("pl.annotationAdd")}</summary>
+    <form className="grid gap-2 mt-2" onSubmit={(event) => {
+      event.preventDefault();
+      const values = new FormData(event.currentTarget);
+      review.onDecision(null, {
+        decision: "accepted",
+        corrected: String(values.get("corrected") ?? ""),
+        explanation: String(values.get("explanation") ?? ""),
+        category: values.get("category") as EditCategory,
+        kind: values.get("kind") as AnnotationDecision["kind"],
+        add: { part: review.part, occurrence: Number(values.get("occurrence")), original: String(values.get("original")),
+          criterion: String(values.get("criterion")) },
+      });
+    }}>
+      <label className="field">{t("pl.annotationOriginal")}<input className="input" name="original" maxLength={500} required /></label>
+      <label className="field">{t("pl.annotationOccurrence")}<input className="input" type="number" name="occurrence" min={1} defaultValue={1} required /></label>
+      <label className="field">{t("pl.annotationProposed")}<input className="input" name="corrected" maxLength={700} /></label>
+      <label className="field">{t("pl.annotationExplanation")}<textarea className="textarea" name="explanation" maxLength={700} required /></label>
+      <label className="field">{t("pl.annotationFilter")}
+        <select className="pl-edit-filter" name="category">{reviewCategories(review.kind).map((value) =>
+          <option key={value} value={value}>{labels[value][lang === "en" ? 1 : 0]}</option>)}</select>
+      </label>
+      <label className="field">{t("pl.annotationType")}<select className="pl-edit-filter" name="kind">
+        {(["error", "context", "suggestion"] as const).map((kind) =>
+          <option key={kind} value={kind}>{t(`pl.annotationKind.${kind}`)}</option>)}</select>
+      </label>
+      <label className="field">{t("pl.annotationCriterion")}
+        <select className="pl-edit-filter" name="criterion">{review.criteria.map((criterion) =>
+          <option key={criterion.id} value={criterion.id}>{lang === "en" ? criterion.en ?? criterion.name_ru : criterion.name_ru}</option>)}</select>
+      </label>
+      <button type="submit" className="btn secondary sm justify-self-start" disabled={review.pending}>{t("pl.annotationAdd")}</button>
+    </form>
+  </details>;
+}
+
+function AnnotationControls({ edit, review }: { edit: ResponseEdit; review: ReviewControls }) {
+  const { t, lang } = useT();
+  const [editing, setEditing] = useState(false);
+  const uncertain = edit.kind === "uncertain";
+  const options = reviewCategories(review.kind);
+  return <>
+    {edit.decision && <small className="muted">{t(`pl.annotationStatus.${edit.decision}`)}</small>}
+    {review.canReview(edit) && <div className="flex flex-wrap gap-2">
+      {!uncertain && edit.decision !== "accepted" && <button type="button" className="btn secondary sm" disabled={review.pending}
+        onClick={() => review.onDecision(edit, { decision: "accepted" })}>{t("pl.annotationAccept")}</button>}
+      {!uncertain && <button type="button" className="btn plain sm" disabled={review.pending}
+        onClick={() => setEditing(!editing)}>{t("pl.annotationEdit")}</button>}
+      {edit.decision !== "dismissed" && <button type="button" className="btn plain sm" disabled={review.pending}
+        onClick={() => review.onDecision(edit, { decision: "dismissed" })}>{t("pl.annotationDismiss")}</button>}
+    </div>}
+    {editing && review.canReview(edit) && <form className="grid gap-2" onSubmit={(event) => {
+      event.preventDefault();
+      const values = new FormData(event.currentTarget);
+      review.onDecision(edit, { decision: "accepted", corrected: String(values.get("corrected") ?? ""),
+        explanation: String(values.get("explanation") ?? ""), category: values.get("category") as EditCategory });
+      setEditing(false);
+    }}>
+      <label className="field">{t("pl.annotationFilter")}
+        <select className="pl-edit-filter" name="category" defaultValue={category(edit)}>{options.map((value) =>
+          <option key={value} value={value}>{labels[value][lang === "en" ? 1 : 0]}</option>)}</select>
+      </label>
+      <label className="field">{t("pl.annotationProposed")}
+        <input className="input" name="corrected" defaultValue={edit.corrected} maxLength={700} />
+      </label>
+      <label className="field">{t("pl.annotationExplanation")}
+        <textarea className="textarea" name="explanation" defaultValue={edit.explanation} required maxLength={1600} />
+      </label>
+      <button type="submit" className="btn primary sm justify-self-start" disabled={review.pending}>{t("pl.annotationAccept")}</button>
+    </form>}
+  </>;
+}
+
+export function AnnotatedResponse({ text, edits, review, audioFragment }: {
+  text: string; edits: ResponseEdit[]; review?: ReviewControls; audioFragment?: (edit: ResponseEdit) => string | undefined;
+}) {
+  const { t, lang } = useT();
+  const [filter, setFilter] = useState("");
+  const [selected, select] = useState<number[]>([]);
+  const indexed = edits.map((edit, index) => ({ edit, index })).filter(({ edit }) =>
+    edit.start >= 0 && edit.end > edit.start && text.slice(edit.start, edit.end) === edit.original);
+  const categories = [...new Set(indexed.map(({ edit }) => category(edit)))];
+  const visible = indexed.filter(({ edit }) => !filter || category(edit) === filter);
+  const active = visible.filter(({ index }) => selected.includes(index));
+  const repetitions = repeatedAnnotationTopics(visible.map(({ edit }) => edit));
+  const bounds = [...new Set([0, text.length, ...visible.flatMap(({ edit }) => [edit.start, edit.end])])].sort((a, b) => a - b);
+  const corrections = indexed.map(({ edit }) => edit).filter((edit) =>
+    edit.decision !== "dismissed" && (edit.kind === "error" || (!edit.kind && category(edit) !== "register" && category(edit) !== "cohesion")));
+  const overlapping = corrections.some((edit, index) => corrections.slice(0, index).some((previous) =>
+    previous.start < edit.end && edit.start < previous.end));
+  const label = (key: EditCategory) => labels[key][lang === "en" ? 1 : 0];
+
   return <div className="pl-annotated">
-    {!!categories.length && <div className="pl-edit-legend">{categories.map((key) => <span key={key} data-category={key}>{labels[key][lang === "en" ? 1 : 0]}</span>)}</div>}
-    <div className="tpassage plpassage">{edits.map((e) => {
-      const preceding = text.slice(end, e.start);
-      end = e.end;
-      return <Fragment key={e.start}>{preceding}<span role="button" tabIndex={0} className="pl-error-mark" data-category={category(e)}
-        aria-pressed={selected === e.start} onPointerEnter={() => select(e.start)} onFocus={() => select(e.start)}
-        onClick={() => select(e.start)} onKeyDown={(event) => { if (event.key === "Escape") select(null); if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(e.start); } }}
-        title={`${e.corrected || t("pl.removeFragment")} · ${label(e)} · ${e.explanation}`}>{e.original}</span></Fragment>;
-    })}{text.slice(end)}</div>
-    {active && <div className="pl-correction" data-category={category(active)} aria-live="polite"><strong>{label(active)}</strong>
-      <span><del>{active.original}</del> → <b>{active.corrected || t("pl.removeFragment")}</b></span>
-      <span>{active.explanation}</span></div>}
-    {!!edits.length && <details><summary className="small">{t("pl.correctedText")}</summary><div className="tpassage plpassage">{applyEdits(text, edits)}</div></details>}
+    {categories.length > 1 && <select className="pl-edit-filter" aria-label={t("pl.annotationFilter")} value={filter}
+      onChange={(event) => { setFilter(event.target.value); select([]); }}>
+      <option value="">{t("pl.annotationAll")}</option>
+      {categories.map((key) => <option key={key} value={key}>{label(key)}</option>)}
+    </select>}
+    <div className="tpassage plpassage" onKeyDown={(event) => { if (event.key === "Escape") select([]); }}>
+      {bounds.slice(0, -1).map((start, i) => {
+        const end = bounds[i + 1];
+        const fragment = text.slice(start, end);
+        const covering = visible.filter(({ edit }) => edit.start < end && edit.end > start);
+        if (!covering.length) return <span key={start}>{fragment}</span>;
+        const ids = covering.map(({ index }) => index);
+        const open = () => select(ids);
+        return <button key={start} type="button" className="pl-error-mark" data-category={category(covering[0].edit)}
+          aria-pressed={ids.length === selected.length && ids.every((id) => selected.includes(id))}
+          onPointerEnter={open} onFocus={open} onClick={open}
+          aria-label={`${fragment} · ${[...new Set(covering.map(({ edit }) => label(category(edit))))].join(", ")}`}>
+          {fragment}
+        </button>;
+      })}
+    </div>
+    {!!categories.length && <div className="pl-edit-legend">{categories.map((key) => <span key={key} data-category={key}>{label(key)}</span>)}</div>}
+    <div aria-live="polite">{active.map(({ edit, index }) => {
+      const key = category(edit);
+      const kind = edit.kind ?? (key === "register" || key === "cohesion" ? "context" : "error");
+      const audio = audioFragment?.(edit);
+      return <div key={index} className="pl-correction" data-category={key}>
+        <strong>{label(key)}</strong>
+        <span className="small muted">{t(`pl.annotationKind.${kind}`)}</span>
+        <span className="small muted">{t("pl.annotationOriginal")}</span>
+        <span>{edit.original}</span>
+        <span className="small muted">{t("pl.annotationProposed")}</span>
+        <b>{edit.corrected || t("pl.removeFragment")}</b>
+        <span>{edit.explanation}</span>
+        {edit.topic && <small>{edit.topic}</small>}
+        {audio && <audio controls preload="none" src={audio} className="w-full" aria-label={t("pl.annotationAudio")} />}
+        {review && <AnnotationControls edit={edit} review={review} />}
+      </div>;
+    })}</div>
+    {!!repetitions.length && <details><summary className="small">{t("pl.annotationPatterns")}</summary>
+      <ul className="small">{repetitions.map(({ topic, occurrences }) => <li key={topic}>{topic} · {occurrences}</li>)}</ul>
+    </details>}
+    {!!review?.criteria.length && <AddAnnotation review={review} />}
+    {!!corrections.length && !overlapping && <details><summary className="small">{t("pl.correctedText")}</summary>
+      <div className="tpassage plpassage">{applyEdits(text, corrections)}</div>
+    </details>}
   </div>;
 }

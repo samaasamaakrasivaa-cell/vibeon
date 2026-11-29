@@ -1,7 +1,7 @@
-import { answerPassages, originalQuote, parsePlacementEdits, type PlacementScore, type ScoreInput } from "./ai-feedback";
+import { annotationRevision, answerPassages, originalQuote, parsePlacementEdits, type PlacementScore, type ScoreInput } from "./ai-feedback";
 
-export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[] };
-export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[] };
+export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[]; genre?: string; diagnosisVersion?: 2 };
+export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[]; recognition?: { quote: string; confidence: number }[][] };
 type FeedbackInput = WritingFeedbackInput | SpeakingFeedbackInput;
 type Example = { source: string; quote: string; comment: string };
 type Recommendation = { problem: string; action: string; example: string };
@@ -10,9 +10,11 @@ type CriterionAssessment = {
   needsExample: boolean;
   mark: number; teacher: string; student: string; strengths: Example[]; growth: Example[];
 };
-type Coverage = { status: "full" | "partial" | "missing" | "unavailable"; reason: string };
+export type Coverage = { status: "full" | "partial" | "missing" | "unavailable"; reason: string };
+type LanguageProfile = { accuracy: string; range: string; examples: Example[] };
 export type ProductionDraft = {
   reviewIncomplete?: boolean;
+  language?: { vocabulary: LanguageProfile; grammar: LanguageProfile };
   coverage: Coverage[]; criteria: Record<string, CriterionAssessment>; studentSummary: string; edits: unknown[];
 };
 
@@ -31,7 +33,7 @@ function inputCriteria(input: FeedbackInput) {
 export function writingInput(input: WritingFeedbackInput) {
   return {
     level: input.level, language: input.lang === "en" ? "English" : "Russian", task: input.task,
-    points: input.points, criteria: inputCriteria(input),
+    genre: input.genre, points: input.points, criteria: inputCriteria(input),
     passages: answerPassages(input.answers).flat(), response: input.answers[0] ?? "",
   };
 }
@@ -43,6 +45,7 @@ export function speakingInput(input: SpeakingFeedbackInput) {
     criteria: inputCriteria(input),
     questions: input.points.map((question, i) => ({
       number: i + 1, question, transcript: input.answers[i] ?? "", passages: passages[i] ?? [],
+      ...(input.recognition?.[i]?.length ? { recognition: input.recognition[i] } : {}),
     })),
   };
 }
@@ -60,7 +63,7 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
   const coverage = input.points.map((_, index): Coverage => {
     if (input.kind === "speaking" && !input.answers[index]?.trim()) return { status: "unavailable", reason: "" };
     const { status, reason } = obj(rawCoverage[index]);
-    const detail = clean(reason, 170);
+    const detail = clean(reason, 1200);
     if ((status !== "full" && status !== "partial" && status !== "missing") || !detail) throw new Error("Invalid placement task coverage");
     return { status, reason: detail };
   });
@@ -79,7 +82,7 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
   const criteria: ProductionDraft["criteria"] = {};
   for (const criterion of assessedCriteria(input)) {
     const row = obj(obj(data.criteria)[criterion.id]);
-    const mark = row.mark, teacher = clean(row.teacher, 660), student = clean(row.student, 460);
+    const mark = row.mark, teacher = clean(row.teacher, 2400), student = clean(row.student, 2400);
     if (typeof mark !== "number" || !Number.isInteger(mark) || mark < 0 || mark > 5 || !teacher || !student) {
       throw new Error(`Incomplete placement criterion: ${criterion.id}`);
     }
@@ -92,9 +95,35 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
     if (final && needsExample) throw new Error(`Missing concrete next step for ${criterion.id}`);
     criteria[criterion.id] = { mark, teacher, student, strengths: examples(row.strengths), growth: examples(row.growth), recommendations, needsExample };
   }
-  const studentSummary = clean(data.studentSummary, 850);
+  const studentSummary = clean(data.studentSummary, 2400);
+  const profiles = obj(data.language);
+  const profile = (key: "vocabulary" | "grammar") => {
+    const row = obj(profiles[key]);
+    const accuracy = clean(row.accuracy, 1600), range = clean(row.range, 1600);
+    return accuracy && range ? { accuracy, range, examples: examples(row.examples) } : undefined;
+  };
+  const vocabulary = profile("vocabulary"), grammar = profile("grammar");
+  const language = input.kind === "writing" && vocabulary && grammar ? { vocabulary, grammar } : undefined;
+  if (final && input.kind === "writing" && input.diagnosisVersion === 2 && !language) throw new Error("Missing Writing language profile");
   if (!studentSummary) throw new Error("Missing placement summary");
-  return { coverage, criteria, studentSummary, edits: data.edits };
+  return { coverage, criteria, studentSummary, edits: data.edits, language };
+}
+
+export function compareProductionReview(input: FeedbackInput, initial: ProductionDraft, checked: ProductionDraft) {
+  const prepared = (draft: ProductionDraft) => parsePlacementEdits(draft.edits, input).edits;
+  const first = prepared(initial), second = prepared(checked);
+  const key = (edit: (typeof first)[number]) => annotationRevision({ ...edit, explanation: "" });
+  const before = new Set(first.map(key)), after = new Set(second.map(key));
+  return {
+    marks: assessedCriteria(input).flatMap(({ id, name }) => {
+      const from = initial.criteria[id].mark, to = checked.criteria[id].mark;
+      return from === to ? [] : [{ id, name, from, to }];
+    }),
+    coverage: initial.coverage.flatMap(({ status }, index) => status === checked.coverage[index].status ? []
+      : [{ index, from: status, to: checked.coverage[index].status }]),
+    removed: first.filter((edit) => !after.has(key(edit))),
+    added: second.filter((edit) => !before.has(key(edit))),
+  };
 }
 
 export function formatProductionFeedback(input: FeedbackInput, draft: ProductionDraft) {
@@ -115,6 +144,16 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
     ? `Questions: ${counts.full} covered, ${counts.partial} partly covered, ${counts.missing} off topic, ${counts.unavailable} without a transcript.`
     : `По вопросам: раскрыто — ${counts.full}, частично — ${counts.partial}, без ответа по теме — ${counts.missing}, без расшифровки — ${counts.unavailable}.`;
   const coverageHeading = speaking ? speakingSummary : coverageSummary;
+  const languageDetails = draft.language && (["vocabulary", "grammar"] as const).map((key) => {
+    const label = key === "grammar" ? (en ? "Grammar" : "Грамматика") : (en ? "Vocabulary" : "Лексика");
+    const { accuracy, range, examples } = draft.language![key];
+    return [
+      label,
+      `${en ? "Accuracy" : "Точность"} · ${accuracy}`,
+      `${en ? "Range" : "Диапазон"} · ${range}`,
+      ...examples.map(({ quote, comment }) => `«${quote}» — ${comment}`),
+    ].join("\n");
+  });
   const score: PlacementScore = { scores: speaking ? { pronunciation: null } : {}, why: {}, summary: draft.studentSummary, ...parsePlacementEdits(draft.edits, input) };
   const teacher = assessedCriteria(input).map(({ id, en: nameEn, name }) => {
     const result = draft.criteria[id];
@@ -126,7 +165,7 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
         return `${label}«${quote}» — ${comment}`;
       })].join("\n")
       : "";
-    const corrections = (score.edits ?? []).filter((edit) => edit.criterion === id).map((edit) => {
+    const corrections = (score.edits ?? []).filter((edit) => edit.criterion === id && edit.kind !== "uncertain").map((edit) => {
       const location = speaking ? `${en ? "Question" : "Вопрос"} ${edit.part + 1}. ` : "";
       const replacement = edit.corrected ? `«${edit.corrected}»` : (en ? "remove this fragment" : "убрать фрагмент");
       return `${location}«${edit.original}» → ${replacement}. ${edit.explanation}`;
@@ -137,7 +176,8 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
       ? [result.mark < 5 ? (en ? "How to work towards 5/5" : "Как приблизиться к 5/5") : (en ? "Further practice" : "Дальнейшая практика"), ...steps].join("\n\n")
       : "";
     score.why[id] = [
-      id === focus && coverage.length ? coverageHeading : "", result.student,
+      id === focus && coverage.length ? [coverageHeading, ...coverage].join("\n") : "", result.student,
+      ...(id === "language" ? languageDetails ?? [] : []),
       support(en ? "What you did well" : "Что получилось", result.strengths),
       corrections.length ? [en ? "Corrections in your response" : "Все отмеченные правки", ...corrections].join("\n") : "",
       advice || support(en ? "What to improve" : "Что улучшить", result.growth),
@@ -145,6 +185,7 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
     const title = `${en ? nameEn ?? name : name} · ${result.mark}/5`;
     return [
       title, ...(id === focus && coverage.length ? [coverageHeading, ...coverage] : []), result.teacher,
+      ...(id === "language" ? languageDetails ?? [] : []),
       support(en ? "Evidence of strength" : "Подтверждение сильной стороны", result.strengths.slice(0, 1)),
       support(en ? "Evidence of a limitation" : "Пример ограничения", result.growth.slice(0, 1)),
       advice,
@@ -152,8 +193,8 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
   });
   const needsExamples = assessedCriteria(input).filter(({ id }) => draft.criteria[id].needsExample).map(({ id }) => id);
   if (needsExamples.length) score.needsExamples = needsExamples;
-  if (draft.reviewIncomplete) score.reviewIncomplete = true;
-  return { score, teacherNote: teacher.join("\n\n").slice(0, 6000) };
+  if (draft.reviewIncomplete || score.unplaced || (input.kind === "writing" && input.diagnosisVersion === 2 && !draft.language)) score.reviewIncomplete = true;
+  return { score, teacherNote: teacher.join("\n\n").slice(0, 60000) };
 }
 
 export type SkillTeacherNotes = Record<string, { text: string; generated?: string }>;

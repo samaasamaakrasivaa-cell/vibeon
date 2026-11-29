@@ -19,8 +19,8 @@ import { describe5, RUB_V2, rubricOf } from "./rubric";
 import { checkCore, typoOk, emptyState, EXPECT, pickTask, PlacementCoverageError, PL_LEVELS, SECTIONS, STEPS, stepIdx, type Section, summarize, words, type CoreItem, type Expect, type ListenItem, type ReadItem, type SpeakItem, type WriteItem } from "./engine";
 import { addNextText, advance, begin, closeSection, doneOf, ensureTasks, enter, goTo, json, LATER, availOf, openOf, partsOf, publicView, stateOf, touch, type Later, type PView } from "./run";
 import { teacherReview, missingReassessment } from "./teacher-review";
-import { applyScore, missingTeacherExample, teacherPlacementNote } from "./ai-feedback";
-import { formatProductionFeedback, type SkillTeacherNotes } from "./production-feedback";
+import { annotationRevision, applyScore, EDIT_CATEGORIES, EDIT_KINDS, missingTeacherExample, parsePlacementEdits, teacherPlacementNote, type AnnotationDecision } from "./ai-feedback";
+import { compareProductionReview, formatProductionFeedback, type ProductionDraft, type SkillTeacherNotes } from "./production-feedback";
 import { speechSource, speechTranscript, transcriptDisplays, type TranscriptDisplay } from "./speech-transcript";
 import { revealedScripts } from "./review";
 import { R_BLOCKS, type RCfg, type RVariant } from "./report";
@@ -28,6 +28,7 @@ import { reportData } from "./report-data";
 import { lastPublication, makePublication, publicationScripts, publicationStamp, reportPublicationEnabled, reportSource, storedReport, type PublicationStamp, type StoredReport } from "./report-publication";
 import { run, scrub } from "../ai/gateway";
 import { provider } from "../ai/providers";
+import { recognitionEvidence, type WordTiming } from "../ai/speechkit-transcript";
 import { aiCode, aiCtx } from "../ai/ctx";
 import type { PlScore } from "../ai/tasks";
 
@@ -480,7 +481,7 @@ export async function saveReview(id: string, r: ReviewInput): Promise<R> {
     const privateNotes = (current: SkillTeacherNotes | undefined, taskId: string | undefined, value: string | undefined) => {
       if (!taskId || typeof value !== "string") return current;
       const previous = current?.[taskId];
-      const text = str(value, 6000);
+      const text = str(value, 60000);
       return text || previous ? { ...current, [taskId]: { ...previous, text } } : current;
     };
     const review = {
@@ -493,6 +494,67 @@ export async function saveReview(id: string, r: ReviewInput): Promise<R> {
     if (!saved.count) return changed;
     revalidatePath(`/teacher/placement/${id}`);
     return { ok: true };
+  });
+}
+
+export async function decidePlacementAnnotation(id: string, kind: "writing" | "speaking", expected: string,
+  change: AnnotationDecision): Promise<R & { edits?: PlScore["edits"]; comments?: Record<string, string>; note?: string; reviewCriterion?: string }> {
+  return wrap(async () => {
+    const { a, me } = await teacherAttempt(id);
+    if ((kind !== "writing" && kind !== "speaking") || !change ||
+        (change.decision !== "accepted" && change.decision !== "dismissed")) return changed;
+    const state = stateOf(a.state);
+    const draft = teacherReview(a);
+    const result = draft.active.ai?.[kind];
+    const version = wsReviewVersion(state, draft.stored, kind);
+    if (!result || !expected || result.at !== expected || !Number.isInteger(change.index) || !version) return changed;
+    const answers = kind === "writing" ? [state.writing?.text ?? ""] : result.source === speechSource(state) ? result.transcripts ?? [] : [];
+    if (change.kind && !EDIT_KINDS.includes(change.kind)) return changed;
+    const adding = change.index === -1 && change.decision === "accepted" && change.add;
+    const annotation = adding
+      ? parsePlacementEdits([{ ...adding, part: adding.part + 1, corrected: change.corrected, category: change.category,
+        explanation: change.explanation, kind: change.kind }], { kind, answers, criteria: RUB_V2[kind].map(({ id }) => ({ id, name: id, level: "", below: "" })) }).edits[0]
+      : result.edits?.[change.index];
+    if (!annotation || version.approvedCriteria.includes(annotation.criterion) ||
+        (!adding && annotationRevision(annotation) !== change.current)) return changed;
+    const source = answers[annotation.part];
+    if (source?.slice(annotation.start, annotation.end) !== annotation.original) return changed;
+    const category = change.category ?? annotation.category;
+    if (category && (!EDIT_CATEGORIES.includes(category) || category === "pronunciation" ||
+        (kind === "writing" && category === "transcription") ||
+        (kind === "speaking" && (category === "punctuation" || category === "spelling")))) return changed;
+    if (change.decision === "accepted" && (category === "transcription" || annotation.kind === "uncertain" || change.kind === "uncertain")) return changed;
+    const corrected = change.corrected === undefined ? annotation.corrected : str(change.corrected, 700);
+    const explanation = change.explanation === undefined ? annotation.explanation : str(change.explanation, 1600);
+    if (!explanation || corrected === annotation.original) return changed;
+    const edited = { ...annotation, corrected, explanation, category, kind: category === "range" ? "suggestion" as const : change.kind ?? annotation.kind, decision: change.decision };
+    const oldEdits = result.edits ?? [];
+    if (adding && oldEdits.some((edit) => annotationRevision({ ...edit, decision: undefined }) === annotationRevision(annotation))) return changed;
+    const edits = adding ? [...oldEdits, edited] : oldEdits.map((edit, index) => index === change.index ? edited : edit);
+    const noteKey = kind === "writing" ? "wc" : "sc";
+    const summaryKey = kind === "writing" ? "wNote" : "sNote";
+    const notes = { ...draft.active[noteKey] };
+    const materiallyChanged = !!adding || change.decision === "dismissed" || change.kind !== undefined && change.kind !== annotation.kind || corrected !== annotation.corrected ||
+      category !== annotation.category || explanation !== annotation.explanation;
+    const needsExplanation = materiallyChanged && notes[annotation.criterion] === result.why[annotation.criterion];
+    if (needsExplanation) delete notes[annotation.criterion];
+    const note = materiallyChanged && draft.active[summaryKey] === result.summary ? "" : draft.active[summaryKey];
+    const assessment = draft.edit({
+      [noteKey]: notes,
+      [summaryKey]: note,
+      ai: { ...draft.active.ai, [kind]: { ...result, edits,
+        ...(needsExplanation ? { needsExamples: [...new Set([...(result.needsExamples ?? []), annotation.criterion])] } : {}),
+      } },
+    });
+    const history: unknown[] = Array.isArray(draft.stored.placementAnnotationEvents) ? draft.stored.placementAnnotationEvents : [];
+    const review = { ...assessment, placementAnnotationEvents: [...history, {
+      at: new Date().toISOString(), actor: me.id, kind, expected, taskId: state[kind]?.id,
+      index: adding ? oldEdits.length : change.index, previous: adding ? null : annotation, next: edited,
+    }] };
+    const saved = await db.placementAttempt.updateMany({ where: { ...revision(a), state: { equals: json(a.state) } }, data: { review: json(review) } });
+    if (!saved.count) return changed;
+    revalidatePath(`/teacher/placement/${id}`);
+    return { ok: true, edits, comments: notes, note, ...(needsExplanation ? { reviewCriterion: annotation.criterion } : {}) };
   });
 }
 
@@ -512,7 +574,8 @@ export async function decidePlacementRubric(id: string, kind: "writing" | "speak
       ai?.source === speechSource(state) && ai.scores?.pronunciation === null;
     if (fields && ((fields.mark === null ? !unassessed : fields.mark !== mark) ||
         (cleanNotes({ [criterion]: fields.comment })[criterion] ?? "") !== comment)) return changed;
-    if (fields && missingTeacherExample(ai, criterion, mark, comment)) return changed;
+    if (fields && ((ai?.needsExamples?.includes(criterion) && !comment.trim()) ||
+        missingTeacherExample(ai, criterion, mark, comment))) return changed;
     const review = (a.review ?? {}) as Record<string, unknown>;
     const next = await applyWsCriterionDecision(state, review, kind, expected, me.id, criterion,
       fields ? { mark: fields.mark, comment } : null, note);
@@ -947,7 +1010,7 @@ export async function sendReport(id: string, intent: ReportSend): Promise<R> {
 // ───────── ИИ-проверка письма и говорения ─────────
 
 /** Расшифровка принадлежит конкретным записям и доступна до выставления баллов. */
-export async function saveSpeechTranscript(id: string, source: string, texts: string[]): Promise<R & { texts?: string[]; english?: number[] }> {
+export async function saveSpeechTranscript(id: string, source: string, texts: string[], timings: WordTiming[][] = []): Promise<R & { texts?: string[]; english?: number[]; timings?: WordTiming[][] }> {
   return wrap(async () => {
     for (let attempt = 0; attempt < 3; attempt++) {
       const { a } = await teacherAttempt(id), st = stateOf(a.state);
@@ -957,20 +1020,65 @@ export async function saveSpeechTranscript(id: string, source: string, texts: st
         typeof v !== "string" || v.length > 20000 || (!st.speaking?.rec?.[String(i + 1)] && v !== ""))) return changed;
       if (!texts.some((v) => v.trim())) return { ok: false, error: "emptySpeech" };
       const previous = speechTranscript(st, teacherReview(a));
+      if (!Array.isArray(timings) || timings.length > texts.length || timings.some((words, index) =>
+        !Array.isArray(words) || words.length > 3500 || words.some((token, j) => !token ||
+          ![token.start, token.end, token.fromMs, token.toMs].every(Number.isSafeInteger) ||
+          token.start < (words[j - 1]?.end ?? 0) || token.end <= token.start || token.end > texts[index].length ||
+          token.fromMs < (words[j - 1]?.fromMs ?? 0) || token.toMs <= token.fromMs || token.toMs > 330000 ||
+          (token.confidence !== undefined && (!Number.isFinite(token.confidence) || token.confidence <= 0 || token.confidence > 1))))) return changed;
+      const timingRows = [...previous.timings];
       const english = new Set(previous.english);
       const questions = { ...transcriptDisplays(a.review, source) };
       const merged = texts.map((text, i) => {
         const existing = previous.matched ? previous.texts[i] : undefined;
         if (!text.trim() || english.has(i)) return existing ?? "";
         english.add(i);
+        timingRows[i] = timings[i] ?? [];
         if (questions[i]) questions[i] = { phonetics: questions[i].phonetics };
         return text;
       });
-      const review = { ...(a.review as object), speechTranscript: { source, texts: merged, english: [...english] }, speechDisplay: { source, questions } };
+      const review = { ...(a.review as object), speechTranscript: { source, texts: merged, english: [...english], timings: Array.from(merged, (_, i) => timingRows[i] ?? []) }, speechDisplay: { source, questions } };
       const saved = await db.placementAttempt.updateMany({ where: revision(a), data: { review: json(review) } });
-      if (saved.count) return { ok: true, texts: merged, english: [...english] };
+      if (saved.count) return { ok: true, texts: merged, english: [...english], timings: Array.from(merged, (_, i) => timingRows[i] ?? []) };
     }
     return changed;
+  });
+}
+
+export async function correctPlacementTranscript(id: string, source: string, question: number, expected: string, replacement: string):
+  Promise<R & { text?: string; display?: TranscriptDisplay; marks?: Record<string, number>; comments?: Record<string, string>; note?: string }> {
+  return wrap(async () => {
+    const { a, me } = await teacherAttempt(id);
+    const state = stateOf(a.state);
+    const draft = teacherReview(a);
+    const version = wsReviewVersion(state, draft.stored, "speaking");
+    const transcript = speechTranscript(state, draft);
+    if (!version || version.approvedCriteria.length || !source || transcript.source !== source ||
+        !Number.isInteger(question) || !state.speaking?.rec?.[String(question + 1)] ||
+        !transcript.english.includes(question) || transcript.texts[question] !== expected ||
+        typeof replacement !== "string" || replacement.length > 20000) return changed;
+    const text = replacement.trim();
+    if (!text || text === expected) return changed;
+    const texts = transcript.texts.map((previous, index) => index === question ? text : previous);
+    const timings = texts.map((_, index) => index === question ? [] : transcript.timings[index] ?? []);
+    const questions = transcriptDisplays(a.review, source);
+    const display = { text, phonetics: questions[question]?.phonetics };
+    const score = draft.active.ai?.speaking;
+    const marks = Object.fromEntries(Object.entries(draft.active.speaking ?? {}).filter(([key, value]) => score?.scores[key] !== value));
+    const comments = Object.fromEntries(Object.entries(draft.active.sc ?? {}).filter(([key, value]) => score?.why[key] !== value));
+    const note = draft.active.sNote === score?.summary ? "" : draft.active.sNote ?? "";
+    const next = draft.edit({ speaking: marks, sc: comments, sNote: note, ai: { ...draft.active.ai, speaking: undefined } });
+    const history: unknown[] = Array.isArray(draft.stored.speechTranscriptEvents) ? draft.stored.speechTranscriptEvents : [];
+    const review = {
+      ...next, speechTranscript: { source, texts, english: transcript.english, timings },
+      speechDisplay: { source, questions: { ...questions, [question]: display } },
+      speechTranscriptEvents: [...history, { source, question, before: expected, after: text, timings: transcript.timings[question], score,
+        actor: me.id, at: new Date().toISOString() }],
+    };
+    const saved = await db.placementAttempt.updateMany({ where: { ...revision(a), state: { equals: json(a.state) } }, data: { review: json(review) } });
+    if (!saved.count) return changed;
+    revalidatePath(`/teacher/placement/${id}`);
+    return { ok: true, text, display, marks, comments, note };
   });
 }
 
@@ -1010,7 +1118,7 @@ export async function editSpeechDisplay(id: string, source: string, question: nu
 }
 
 /** ИИ ставит баллы по активной шкале по критериям уровня задания и коротко объясняет; учитель потом правит. transcripts — расшифровки ответов говорения. */
-export async function aiScore(id: string, kind: "writing" | "speaking", transcripts: string[] = [], rubric?: number, regrading = false, source?: string): Promise<R & { ai?: PlScore; marks?: Record<string, number>; comments?: Record<string, string>; note?: string; teacherNote?: string }> {
+export async function aiScore(id: string, kind: "writing" | "speaking", transcripts: string[] = [], rubric?: number, regrading = false, source?: string): Promise<R & { ai?: PlScore & { at?: string }; marks?: Record<string, number>; comments?: Record<string, string>; note?: string; teacherNote?: string }> {
   return wrap(async () => {
     const { me, a } = await teacherAttempt(id);
     // без настоящего ИИ оценка была бы по длине ответа, а расшифровка — шаблонной: честно говорим, что ИИ не подключён
@@ -1036,7 +1144,9 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       points = qs.map(({ q }) => q);
       task = it.intro_en ?? it.intro_ru;
       if (!Array.isArray(transcripts) || transcripts.some((x) => typeof x !== "string" || x.length > 20000)) return changed;
-      answers = qs.map((_, i) => st.speaking?.rec?.[String(i + 1)] ? transcripts[i] ?? "" : "");
+      const currentTranscript = speechTranscript(st, current);
+      answers = qs.map((_, i) => st.speaking?.rec?.[String(i + 1)] ? currentTranscript.texts[i] ?? "" : "");
+      if (answers.some((text, index) => text !== (transcripts[index] ?? ""))) return changed;
       if (!answers.some((x) => x.trim()) || answers.some((x, i) => st.speaking?.rec?.[String(i + 1)] && !x.trim())) return { ok: false, error: "emptySpeech" };
     }
     try {
@@ -1044,15 +1154,24 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       ctx.names = [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName];
       const request = { lang: "ru" as const, level, below, teen: st.track === "teen", task, answers, criteria: crit, max: set.max };
       let feedback: ReturnType<typeof formatProductionFeedback> | null = null;
+      let verification: ReturnType<typeof compareProductionReview> | undefined;
+      let initial: ProductionDraft | undefined;
+      let checked: ProductionDraft | undefined;
       if (provider() !== "mock") {
         if (kind === "writing") {
-          const input = { ...request, kind, points };
-          const first = await run("plwriting", input, ctx);
-          feedback = formatProductionFeedback(input, await run("plwritingreview", { ...input, draft: first }, ctx));
+          const input = { ...request, kind, points, diagnosisVersion: 2 as const, genre: it.type === "writing" ? it.topic_en : undefined };
+          initial = await run("plwriting", input, ctx);
+          checked = await run("plwritingreview", { ...input, draft: initial }, ctx);
+          verification = compareProductionReview(input, initial, checked);
+          feedback = formatProductionFeedback(input, checked);
         } else {
-          const input = { ...request, kind, points };
-          const first = await run("plspeaking", input, ctx);
-          feedback = formatProductionFeedback(input, await run("plspeakingreview", { ...input, draft: first }, ctx));
+          const timing = speechTranscript(st, current).timings;
+          const recognition = answers.map((text, index) => recognitionEvidence(text, timing[index] ?? []));
+          const input = { ...request, kind, points, recognition };
+          initial = await run("plspeaking", input, ctx);
+          checked = await run("plspeakingreview", { ...input, draft: initial }, ctx);
+          verification = compareProductionReview(input, initial, checked);
+          feedback = formatProductionFeedback(input, checked);
         }
       }
       const ai = feedback?.score ?? await run("plscore", { ...request, kind }, ctx);
@@ -1061,9 +1180,12 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       const now = stateOf(latest.state);
       const nextVersion = wsReviewVersion(now, (latest.review ?? {}) as Record<string, unknown>, kind);
       if (nextVersion?.approvedCriteria.length || nextVersion?.generation !== wsVersion?.generation || draft.regrading !== regrading || now[kind]?.id !== it.id ||
-          (kind === "speaking" ? speechSource(now) !== speechSource(st) : now.writing?.text !== st.writing?.text)) return changed;
+          (kind === "speaking" ? speechSource(now) !== speechSource(st) ||
+            JSON.stringify(speechTranscript(now, draft).texts) !== JSON.stringify(speechTranscript(st, current).texts)
+          : now.writing?.text !== st.writing?.text)) return changed;
       const noteKey = kind === "speaking" ? "sc" : "wc";
-      if (JSON.stringify(current.active[kind]) !== JSON.stringify(draft.active[kind])) return changed;
+      if (JSON.stringify(current.active[kind]) !== JSON.stringify(draft.active[kind]) ||
+          JSON.stringify(current.active.ai?.[kind]) !== JSON.stringify(draft.active.ai?.[kind])) return changed;
       const { marks, comments } = applyScore(kind, level, ai, draft.active[kind], draft.active[noteKey], draft.active.ai?.[kind]);
       if (kind === "speaking" && feedback && marks.pronunciation === undefined && !comments.pronunciation) {
         comments.pronunciation = "Произношение можно оценить после прослушивания записи.";
@@ -1075,18 +1197,21 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       const privateKey = kind === "writing" ? "writingTeacherNotes" : "speakingTeacherNotes";
       const privateNote = draft.stored[privateKey]?.[it.id];
       const teacherNote = feedback ? (!privateNote || privateNote.text === privateNote.generated ? feedback.teacherNote : privateNote.text) : undefined;
+      const at = new Date().toISOString();
       const assessment = draft.edit({ [kind]: marks, [noteKey]: comments, [overviewKey]: note, ai: { ...draft.active.ai, [kind]: {
-        ...ai, level, at: new Date().toISOString(), ...(kind === "speaking" ? { transcripts: answers, source: speechSource(st) } : {}),
+        ...ai, level, at, ...(verification ? { verification } : {}), ...(kind === "speaking" ? { transcripts: answers, source: speechSource(st) } : {}),
       } } });
+      const history: unknown[] = Array.isArray(draft.stored.placementDiagnosticHistory) ? draft.stored.placementDiagnosticHistory : [];
       const review = feedback && teacherNote !== undefined ? {
-        ...assessment, [privateKey]: {
+        ...assessment, placementDiagnosticHistory: [...history, { kind, taskId: it.id, at, protocol: 2, initial, checked, verification }],
+        [privateKey]: {
           ...draft.stored[privateKey], [it.id]: { text: teacherNote, generated: feedback.teacherNote },
         },
       } : assessment;
       const saved = await db.placementAttempt.updateMany({ where: revision(latest), data: { review: json(review) } });
       if (!saved.count) return changed;
       revalidatePath(`/teacher/placement/${id}`);
-      return { ok: true, ai, marks, comments, note, teacherNote };
+      return { ok: true, ai: { ...ai, at, ...(verification ? { verification } : {}) }, marks, comments, note, teacherNote };
     } catch (e) {
       return { ok: false, error: aiCode(e) };
     }

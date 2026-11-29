@@ -8,7 +8,7 @@ type Marks = Record<string, number>;
 type Assessment = {
   writing?: Marks; speaking?: Marks; lesson?: { level: string; marks: Marks } | null;
   wc?: Record<string, string>; sc?: Record<string, string>;
-  ai?: Partial<Record<"writing" | "speaking", PlScore & { level?: string; transcripts?: string[]; source?: string }>>;
+  ai?: Partial<Record<"writing" | "speaking", PlScore & { at?: string; level?: string; transcripts?: string[]; source?: string }>>;
   points?: boolean[]; comment?: string; wNote?: string; sNote?: string;
 };
 type LegacyReview = Assessment & { rubric: 1; at?: string; level: string | null };

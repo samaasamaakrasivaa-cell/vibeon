@@ -1,4 +1,6 @@
 "use client";
+import type { RecognizedSpeech } from "@/lib/ai/speechkit-transcript";
+
 // Запись голоса и озвучка. Браузер сам переводит запись в WAV 16 кГц моно — такой формат принимает SpeechKit.
 
 export async function toWav16k(blob: Blob): Promise<Blob> {
@@ -21,7 +23,7 @@ export async function toWav16k(blob: Blob): Promise<Blob> {
 }
 
 /** Запись → текст. Ошибка — код ИИ-шлюза (limit / tariff / off / fail). */
-export async function transcribe(blob: Blob, lang: "en-US" | "ru-RU" = "en-US", scope?: "placement"): Promise<string> {
+async function recognize(blob: Blob, lang: "en-US" | "ru-RU", scope?: "placement"): Promise<RecognizedSpeech> {
   const fd = new FormData();
   fd.append("audio", await toWav16k(blob), "speech.wav");
   fd.append("lang", lang);
@@ -29,7 +31,15 @@ export async function transcribe(blob: Blob, lang: "en-US" | "ru-RU" = "en-US", 
   const r = await fetch("/api/ai/stt", { method: "POST", body: fd });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "fail");
-  return j.text as string;
+  return { text: typeof j.text === "string" ? j.text : "", words: Array.isArray(j.words) ? j.words : [] };
+}
+
+export async function transcribe(blob: Blob, lang: "en-US" | "ru-RU" = "en-US") {
+  return (await recognize(blob, lang)).text;
+}
+
+export async function transcribePlacement(blob: Blob) {
+  return recognize(blob, "en-US", "placement");
 }
 
 let current: HTMLAudioElement | null = null;

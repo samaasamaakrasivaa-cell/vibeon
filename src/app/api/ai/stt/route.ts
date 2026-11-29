@@ -17,9 +17,9 @@ export async function POST(req: NextRequest) {
   const placement = form?.get("scope") === "placement" && lang === "en-US" && user.role === "TEACHER";
   try {
     const ctx = await aiCtx(user);
-    const text = await stt(Buffer.from(await file.arrayBuffer()), lang, ctx, placement);
+    const { text, words } = await stt(Buffer.from(await file.arrayBuffer()), lang, ctx, placement);
     // русская диктовка учителя: английские термины — латиницей (у учеников английская речь не трогается)
-    return NextResponse.json({ text: lang === "ru-RU" && user.role === "TEACHER" ? await sttFix(text, ctx) : text });
+    return NextResponse.json({ text: lang === "ru-RU" && user.role === "TEACHER" ? await sttFix(text, ctx) : text, ...(placement && words.length ? { words } : {}) });
   } catch (e) {
     return NextResponse.json({ error: aiCode(e) }, { status: 502 });
   }
