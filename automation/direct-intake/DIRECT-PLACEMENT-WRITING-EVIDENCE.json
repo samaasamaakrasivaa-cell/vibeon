@@ -7,7 +7,7 @@
   "progress": {
     "base_sha": "3f568356c06142d6739922eab1dc18ff502e883d",
     "branch": "codex/universal/placement-writing-evidence",
-    "head_sha": "d03bc68d8cf3c471f92a4b141a61c4df2480e7c4",
+    "head_sha": "55b12eadfd9b14b4c6bb4554cf94c94af689c5c3",
     "next": "Проверить CI и выложить выключенный пилот.",
     "pr": 191,
     "stage": "review"
