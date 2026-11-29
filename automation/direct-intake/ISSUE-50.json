@@ -4,7 +4,12 @@
   "issue": 50,
   "key": "ISSUE-50",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "3347cbd6b1a2eda845e362ab7e4720b28025d0ed",
+    "branch": "codex/universal/pt07-review-dates",
+    "next": "Показать сохранённые даты сдачи, завершения разделов и назначения дополнительных заданий в часовой зоне преподавателя.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
