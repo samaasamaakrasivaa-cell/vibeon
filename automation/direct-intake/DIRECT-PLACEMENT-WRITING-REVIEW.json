@@ -8,9 +8,10 @@
     "base_sha": "32cdd6742509d002cffdfea01c63d4d3a8f9b64b",
     "branch": "codex/universal/placement-writing-review",
     "head_sha": "93f0f0ba9fd760a075acd14a5ea8481e9f90d088",
-    "next": "Влить проверенный PR #174 и подтвердить штатную выкладку.",
+    "merge_sha": "6f00f58054f771d7853d28206477a8b90d732e9e",
+    "next": "Дождаться штатной выкладки и сверить версию сайта.",
     "pr": 174,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46272049358
   },
   "release": null,
