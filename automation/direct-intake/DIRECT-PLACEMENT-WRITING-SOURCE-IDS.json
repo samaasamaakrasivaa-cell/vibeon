@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "5d3227917869ffe2bf02b23ec0be0dafe2d73c2b",
     "branch": "codex/universal/placement-writing-source-ids",
-    "next": "Исправить привязку к фрагментам и техническое восстановление.",
-    "stage": "implementation"
+    "head_sha": "986d0ecefdd0b64b1d6d692902874e630947c78a",
+    "next": "Проверить CI и провести рабочий прогон.",
+    "pr": 196,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
