@@ -8,9 +8,11 @@
     "base_sha": "3347cbd6b1a2eda845e362ab7e4720b28025d0ed",
     "branch": "codex/universal/pt07-review-dates",
     "head_sha": "97dcbcc81c6d0420e7e812f3421005fc3bb1bb36",
-    "next": "Подтвердить совместный выпуск №154 и доступность известных дат.",
+    "merge_sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8",
+    "next": "Совместный выпуск №154, CD‑01 46241025806. Подтвердить точный SHA публичных health/version.",
     "pr": 153,
-    "stage": "review"
+    "stage": "publication",
+    "test_run": 46240399395
   },
   "release": null,
   "source": "direct",
