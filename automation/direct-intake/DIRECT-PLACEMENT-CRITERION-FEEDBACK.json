@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46264942371
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46264942371,
+      "sha": "03edfff7b5a7034e44a45c3f140c48b90d844366"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46265489525,
+      "sha": "e16e4b9f2cdf039377091e992b518ffb4c4877d2"
+    },
+    "owner_note": "Для владельца: Placement Test — плюсы и зоны роста теперь в редактируемом комментарии каждого критерия Writing и Speaking.",
+    "review": {
+      "comment": 7256208977,
+      "result": "success",
+      "sha": "03edfff7b5a7034e44a45c3f140c48b90d844366"
+    },
+    "site_sha": "e16e4b9f2cdf039377091e992b518ffb4c4877d2"
+  },
   "source": "direct",
   "version": 1
 }
