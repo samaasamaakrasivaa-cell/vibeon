@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46279106572
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46279106572,
+      "sha": "6d9a9727554c35efc0e7722090c843a2eecc9bd5"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46279742737,
+      "sha": "9321a680f93d37a60216b375d52522c9fa2d2e6d"
+    },
+    "owner_note": "Для владельца: Placement Test — правки в тексте связаны с критериями и примерами до 5/5. В Speaking добавлена читаемая расшифровка с пометками преподавателя.",
+    "review": {
+      "comment": 7258192385,
+      "result": "success",
+      "sha": "6d9a9727554c35efc0e7722090c843a2eecc9bd5"
+    },
+    "site_sha": "9321a680f93d37a60216b375d52522c9fa2d2e6d"
+  },
   "source": "direct",
   "version": 1
 }
