@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd",
     "branch": "codex/universal/pt09-speaking-transcripts",
-    "next": "Проверить привязку расшифровки и замечаний к записи, а также сценарии без аудио, со старым источником и заменой записи.",
-    "stage": "implementation"
+    "head_sha": "7f072b6dfde8f097a0805f4d8d7d4cb0418a67a6",
+    "next": "Сверить CI и совместимость с черновиком PT-08 №131, затем выпустить проверенную версию.",
+    "pr": 150,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
