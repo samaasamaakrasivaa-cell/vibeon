@@ -8,9 +8,10 @@
     "base_sha": "7bf793a537ff77c2eb33edc3b0fac444f9301e1a",
     "branch": "codex/universal/placement-deep-diagnostics",
     "head_sha": "7ab37ca0d2571f178ae736d0f41612b1f7021a56",
-    "next": "Интегрировать проверенный PR и подтвердить штатную выкладку.",
+    "merge_sha": "cadf79cfc1529c443d7a640160afa3fbc05decad",
+    "next": "Дождаться штатной доставки и сверить версию рабочего сайта.",
     "pr": 188,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46291821680
   },
   "release": null,
