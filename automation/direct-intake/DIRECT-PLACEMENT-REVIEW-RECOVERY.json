@@ -8,9 +8,10 @@
     "base_sha": "9321a680f93d37a60216b375d52522c9fa2d2e6d",
     "branch": "codex/universal/placement-review-recovery",
     "head_sha": "2ef25d75f56b43f399494b0281073fb9f363dad8",
-    "next": "Влить проверенный PR #182 и подтвердить штатную выкладку.",
+    "merge_sha": "de7200c796ab04e712284edf4f10b81be1f9818e",
+    "next": "Дождаться штатной выкладки и сверить версию сайта.",
     "pr": 182,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46281294686
   },
   "release": null,
