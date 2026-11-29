@@ -1046,9 +1046,10 @@ export function topicScore(xs: { a: Ans }[]) {
 export const verdictOf = (score: number | null) => (score === null ? null : score >= 0.75 ? "own" : score >= 0.5 ? "part" : "gap");
 
 /** Задание по теме: сначала «вписать самому» (или prefer), не использованное; fix — «найди и исправь». */
-function topicPick(st: PState, bank: Bank, topic: string, prefer: "typed" | "required-typed" | "fix" | "mcq" | "hard", rnd: () => number): CoreItem | null {
+function topicPick(st: PState, bank: Bank, topic: string, prefer: "typed" | "required-typed" | "fix" | "mcq" | "hard", rnd: () => number, group?: Group): CoreItem | null {
   const used = new Set(st.core.map((x) => x.id));
-  const all = bank.core.filter((x) => isGram(x) && x.topic_id === topic && !used.has(x.id) && !used.has(`F-${x.id}`));
+  const all = bank.core.filter((x) => isGram(x) && x.topic_id === topic &&
+    (!group || (x.group === group.id && x.level === group.level)) && !used.has(x.id) && !used.has(`F-${x.id}`));
   const fixes = (bank.fix ?? []).filter((x) => x.topic_id === topic && !used.has(x.id) && !used.has(x.id.replace(/^F-/, "")));
   const unseen = <T extends CoreItem>(xs: T[]) => { const u = xs.filter((x) => !st.seen?.includes(x.id)); return u.length ? u : xs; };
   const one = (xs: CoreItem[]) => (xs.length ? unseen(xs)[Math.floor(rnd() * unseen(xs).length)] : null);
@@ -1060,7 +1061,7 @@ function topicPick(st: PState, bank: Bank, topic: string, prefer: "typed" | "req
     const reserveFix = fixes[0]?.id.replace(/^F-/, "");
     const reserveTyped = typed[0]?.id;
     const spare = all.filter((x) => x.id !== reserveTyped && x.id !== reserveFix);
-    return one(spare.filter((x) => x.band > 1)) ?? one(spare);
+    return one(spare.filter((x) => x.band > 1)) ?? one(spare) ?? one(all);
   }
   return one(all.filter((x) => !typedIt(x))) ?? one(all);
 }
@@ -1102,16 +1103,23 @@ function nextCoreV6(st: PState, bank: Bank, rnd: () => number): { item: CoreItem
   const fr = [...fresh.filter((x) => x.g !== last.group), ...fresh.filter((x) => x.g === last.group)];
   for (const x of fr) { const it = topicPick(st, bank, x.t, "required-typed", rnd); if (it) return { item: it, ph: "t" }; }
   if (fr.length) throw new PlacementCoverageError(fr.map((topic) => topic.t));
-  // Лимит выключает добор заданий, но не прерывает проверку тем уровня и назначенные перепроверки.
-  const canExtend = st.core.filter((x) => !x.ph?.startsWith("v")).length < V6.CAP;
-  // 3. каждая группа уровня — минимум 3 задания: тема группы, где ответов меньше всего; лучше сложное
-  const gCount = (gid: string) => st.core.filter((y) => { const it = gItem(st, y.id); return isGram(it) && it!.level === PL_LEVELS[D] && it!.group === gid && st.answers[y.id] && y.ph !== "g"; }).length;
-  const thin = canExtend ? shuffle(groupsOf(bank, D).filter((g) => gCount(g.id) < PER_GROUP), rnd) : [];
+  // 3. Минимум по каждой группе обязателен. Fix и его исходник считаются одним заданием.
+  const answeredByGroup = new Map<string, Set<string>>();
+  for (const { id, ph } of st.core) {
+    const item = gItem(st, id);
+    if (item?.skill !== "grammar" || item.level !== PL_LEVELS[D] || !item.group ||
+        !st.answers[id] || ph === "g" || ph === "z" || ph?.startsWith("v")) continue;
+    const ids = answeredByGroup.get(item.group) ?? new Set<string>();
+    ids.add(item.type === "fix" ? id.replace(/^F-/, "") : id);
+    answeredByGroup.set(item.group, ids);
+  }
+  const thin = shuffle(groupsOf(bank, D).filter((g) => (answeredByGroup.get(g.id)?.size ?? 0) < PER_GROUP), rnd);
   for (const g of [...thin.filter((x) => x.id !== last.group), ...thin.filter((x) => x.id === last.group)]) {
     const ts = [...g.topics].sort((a, b) => topicAnswers(st, a).length - topicAnswers(st, b).length);
-    for (const t of ts) { const it = topicPick(st, bank, t, "hard", rnd); if (it) return { item: it, ph: "t" }; }
+    for (const t of ts) { const it = topicPick(st, bank, t, "hard", rnd, g); if (it) return { item: it, ph: "t" }; }
   }
   // 4. пробелы базы уровнем ниже: ошибки лесенки на уровне ниже и темы-основы тем, которые не даются
+  const canExtend = st.core.filter((x) => !x.ph?.startsWith("v")).length < V6.CAP;
   if (canExtend && D > 0 && st.bt === undefined) {
     const below = new Set(bank.core.filter((x) => isGram(x) && PL_LEVELS.indexOf(x.level) < D).map((x) => x.topic_id));
     const ladErr = (st.ld ?? []).filter((s) => s.L < D).flatMap((s) => s.ids).filter((id) => st.answers[id] && !st.answers[id].ok).map((id) => gItem(st, id)!.topic_id);
