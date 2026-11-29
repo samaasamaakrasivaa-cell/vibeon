@@ -8,9 +8,10 @@
     "base_sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd",
     "branch": "codex/universal/cd01-scheduled-backup-recovery",
     "head_sha": "beb1f1346bb5325969f9196c42dd580b27041d2f",
-    "next": "Включить проверенный fallback в main и подтвердить штатную CI/CD выкладку.",
+    "merge_sha": "fb89b1903a54b813129ebe26fc0cd0466d9614a3",
+    "next": "Подтвердить обслуживание CD-01 на новом main и действующий SHA приложения.",
     "pr": 149,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46239286400
   },
   "release": null,
