@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46239672661
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46239672661,
+      "sha": "3347cbd6b1a2eda845e362ab7e4720b28025d0ed"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46241025806,
+      "sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8"
+    },
+    "owner_note": "Для владельца: Placement Test — имя ученика в заголовке результата открывает его карточку.",
+    "review": {
+      "comment": 7252883742,
+      "result": "success",
+      "sha": "3347cbd6b1a2eda845e362ab7e4720b28025d0ed"
+    },
+    "site_sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8"
+  },
   "source": "direct",
   "version": 1
 }
