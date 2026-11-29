@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46299559860
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46299559860,
+      "sha": "60894e9e4c33d0b9c6986fe044c08db75b78abf2"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46300148239,
+      "sha": "eab20e39c9b6b0c235c767da1de822a4a5005a00"
+    },
+    "owner_note": "Для владельца: Placement Test — первый контрольный прогон Adult Writing завершён. Пилот ожидает повторной проверки.",
+    "review": {
+      "comment": 7261095070,
+      "result": "success",
+      "sha": "60894e9e4c33d0b9c6986fe044c08db75b78abf2"
+    },
+    "site_sha": "eab20e39c9b6b0c235c767da1de822a4a5005a00"
+  },
   "source": "direct",
   "version": 1
 }
