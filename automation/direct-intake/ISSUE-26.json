@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd",
     "branch": "codex/universal/pt14-confidence",
-    "next": "Проверить первый показ пояснения RU/EN, клавиатуру, узкий экран и повторные задания.",
-    "stage": "implementation"
+    "head_sha": "81678ebea02b512bec36e74ecaeb4b9ded123979",
+    "next": "Дождаться CI и подтверждения суточной копии для штатной выкладки.",
+    "pr": 147,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
