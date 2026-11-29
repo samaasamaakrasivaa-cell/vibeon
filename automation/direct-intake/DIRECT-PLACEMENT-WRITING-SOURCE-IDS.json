@@ -1,10 +1,15 @@
 {
   "claim_id": "3372f1a7b654406ab3eee246b031d4f0",
   "handoff": null,
-  "issue": null,
+  "issue": 187,
   "key": "DIRECT-PLACEMENT-WRITING-SOURCE-IDS",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "5d3227917869ffe2bf02b23ec0be0dafe2d73c2b",
+    "branch": "codex/universal/placement-writing-source-ids",
+    "next": "Исправить привязку к фрагментам и техническое восстановление.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
