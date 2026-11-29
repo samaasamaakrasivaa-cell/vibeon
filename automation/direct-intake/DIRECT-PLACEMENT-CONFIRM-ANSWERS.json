@@ -1,10 +1,15 @@
 {
   "claim_id": "1296f46d47db4a40a2bf80e45ce07ab4",
   "handoff": null,
-  "issue": null,
+  "issue": 161,
   "key": "DIRECT-PLACEMENT-CONFIRM-ANSWERS",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "eea4e24b39ec2ed87d6dde7359944bbcac65320c",
+    "branch": "codex/universal/placement-confirm-answers",
+    "next": "Разрешить подтверждение автоматически верных ответов и проверить числовые результаты.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
