@@ -8,9 +8,10 @@
     "base_sha": "2f45e943bf144c53e982046f51c63e13c988bbd8",
     "branch": "codex/universal/placement-criteria-review",
     "head_sha": "c6a2e959e1e7ef74182615ca23561fa17a51082e",
-    "next": "Влить точный проверенный SHA PR #158 и проверить результат штатного CD.",
+    "merge_sha": "1f59deb7ea0569de641b4bd352956182b04989b4",
+    "next": "CD-01 46248571851. Проверить выкладку и SHA сайта перед закрытием карточки.",
     "pr": 158,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46248059051
   },
   "release": null,
