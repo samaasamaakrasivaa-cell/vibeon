@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8",
     "branch": "codex/universal/placement-review-followup",
-    "head_sha": "99ec8180eb5c2f13c2cf3afafac384e55aea9641",
-    "next": "Сверить CI, выполнить штатный выпуск и подтвердить фактическую версию сайта.",
+    "head_sha": "74589bb1a7fc29429a8f9a038f1256ce569ebfba",
+    "next": "Сверить CI после согласованных уточнений, затем подтвердить штатную выкладку и точный SHA сайта.",
     "pr": 156,
     "stage": "review"
   },
