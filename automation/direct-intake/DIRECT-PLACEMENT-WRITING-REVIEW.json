@@ -1,10 +1,15 @@
 {
   "claim_id": "fbe5c30f03d74e29824c80e9694c7c36",
   "handoff": null,
-  "issue": null,
+  "issue": 173,
   "key": "DIRECT-PLACEMENT-WRITING-REVIEW",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "32cdd6742509d002cffdfea01c63d4d3a8f9b64b",
+    "branch": "codex/universal/placement-writing-review",
+    "next": "Подключить отдельную проверку Writing и проверить приватность текста преподавателя.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
