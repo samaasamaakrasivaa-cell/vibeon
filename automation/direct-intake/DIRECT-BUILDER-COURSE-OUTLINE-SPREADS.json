@@ -8,9 +8,10 @@
     "base_sha": "7bf793a537ff77c2eb33edc3b0fac444f9301e1a",
     "branch": "codex/builder/course-outline-spreads",
     "head_sha": "aa1d0ea6df921ffde7de57c9421eed7786f7f91e",
-    "next": "Два плотных разворота распознаны. Ожидаются CI и независимое ревью Tech Lead и AI & Quality перед выпуском.",
+    "next": "CI прошёл. Импорт двух разворотов сохранил 10 юнитов и 70 уроков. Требуется независимое ревью перед выпуском.",
     "pr": 190,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 46293545350
   },
   "release": null,
   "source": "direct",
