@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "1f59deb7ea0569de641b4bd352956182b04989b4",
     "branch": "codex/universal/placement-diagnostic-timeline",
-    "next": "Сопоставить хронологию выдачи, зачёт ответов, наблюдения и итоговый ИИ.",
-    "stage": "implementation"
+    "head_sha": "b4feaaf4ab5f27d0558bc1a7d2c6f6025258f97d",
+    "next": "Проверить CI #160, затем штатно опубликовать подтверждённый SHA.",
+    "pr": 160,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
