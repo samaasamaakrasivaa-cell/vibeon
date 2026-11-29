@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "3f568356c06142d6739922eab1dc18ff502e883d",
     "branch": "codex/builder/course-outline-content",
-    "next": "Разбор оглавления внутри VibeOn без блокировки по содержанию.",
-    "stage": "implementation"
+    "head_sha": "8cc2a8863caa7fe447978170ce2ba83a8eb868d1",
+    "next": "В Chromium сохранены 10 юнитов и 70 уроков. Ожидается CI перед штатным выпуском.",
+    "pr": 193,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
