@@ -12,11 +12,12 @@ export function speechSource(st: PState) {
 export function speechTranscript(st: PState, review: ReturnType<typeof teacherReview>) {
   const source = speechSource(st);
   const cached = review.stored.speechTranscript as { source?: string; texts?: string[] } | undefined;
-  if (cached?.source === source && Array.isArray(cached.texts)) return { source, texts: cached.texts };
+  if (source && cached?.source === source && Array.isArray(cached.texts)) return { source, texts: cached.texts, matched: true };
   const item = st.speaking && st.items[st.speaking.id] as SpeakItem | undefined;
   const old = review.active.ai?.speaking ?? review.stored.ai?.speaking ?? review.active.legacyReview?.ai?.speaking;
-  // Historical scores did not identify recordings. Reuse those transcripts only for a completed, original task.
+  if (source && old?.source === source && Array.isArray(old.transcripts)) return { source, texts: old.transcripts, matched: true };
+  // Historical scores may lack recording identity. Keep the original transcript available as an archive.
   const texts = item && !cached && !st.wsExtra?.speaking && old?.level === item.level && Array.isArray(old.transcripts) &&
     old.transcripts.length === item.questions.length ? old.transcripts : [];
-  return { source, texts };
+  return { source, texts, matched: false };
 }
