@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46240025410
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46240025410,
+      "sha": "453a70133909854cb2917693bd1ac3bf44b105a0"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46241025806,
+      "sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8"
+    },
+    "owner_note": "Для владельца: Placement Test — при первом выборе уверенности ученик видит короткое пояснение.",
+    "review": {
+      "comment": 7252883742,
+      "result": "success",
+      "sha": "453a70133909854cb2917693bd1ac3bf44b105a0"
+    },
+    "site_sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8"
+  },
   "source": "direct",
   "version": 1
 }
