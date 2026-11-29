@@ -8,9 +8,10 @@
     "base_sha": "2f45e943bf144c53e982046f51c63e13c988bbd8",
     "branch": "codex/universal/placement-criteria-review",
     "head_sha": "c6a2e959e1e7ef74182615ca23561fa17a51082e",
-    "next": "Проверить CI #158, затем слить и подтвердить версию публичного сайта.",
+    "next": "Влить точный проверенный SHA PR #158 и проверить результат штатного CD.",
     "pr": 158,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46248059051
   },
   "release": null,
   "source": "direct",
