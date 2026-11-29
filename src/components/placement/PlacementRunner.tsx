@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useEffect, useRef, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useT as useTBase } from "@/lib/i18n/client";
 import { dictionaries, translate, type DictKey as DK } from "@/lib/i18n/dict";
@@ -60,6 +60,7 @@ export function PlacementRunner({ id, initial, sample, done, home, canFlag = fal
   const [paused, setPaused] = useState(false);
   const [back, setBack] = useState(0); // сколько заданий ядра назад смотрим (0 — текущее)
   const [past, setPast] = useState<{ item: CoreItemV; given: string | number | null; dk: boolean } | null>(null);
+  const [firstConfidenceItem, setFirstConfidenceItem] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const shownAt = useRef(Date.now());
@@ -82,6 +83,10 @@ export function PlacementRunner({ id, initial, sample, done, home, canFlag = fal
     });
   const ms = () => Date.now() - shownAt.current;
   const block = v.section === "core" || v.section === "vocab";
+  const currentItem = block ? (v as Core).item : null;
+  if (!paused && !between && !past && currentItem?.ask && firstConfidenceItem === null) {
+    setFirstConfidenceItem(currentItem.id);
+  }
   const curIdx = block ? ((v as Core).n ?? 1) - 1 : 0;
   const from = block ? (v as Core).from ?? 0 : 0;
   const openPast = (b: number) => start(async () => {
@@ -128,7 +133,7 @@ export function PlacementRunner({ id, initial, sample, done, home, canFlag = fal
         {v.section === "intro" && <Intro sample={sample} pending={pending} parts={PARTS.filter((p) => (vp.todo ?? vp.parts ?? PARTS).includes(p))} onStart={() => step(() => startPlacement(id))} />}
         {block && (past && back > 0
           ? <CoreStep key={`past-${past.item.id}`} item={past.item} n={curIdx - back - from + 1} initial={past.dk ? "" : past.given ?? ""} initialDk={past.dk} past pending={pending} onBack={curIdx - back > from ? () => openPast(back + 1) : undefined} onAnswer={revise} />
-          : (v as Core).item && <CoreStep key={(v as Core).item!.id} item={(v as Core).item!} n={curIdx - from + 1} pending={pending} onBack={curIdx > from ? () => openPast(1) : undefined} onAnswer={(val, dk, h, tr, sure) => step(() => answerCore(id, (v as Core).item!.id, val, ms(), dk, h, tr, sure))} />)}
+          : currentItem && <CoreStep key={currentItem.id} item={currentItem} n={curIdx - from + 1} pending={pending} explainConfidence={currentItem.id === firstConfidenceItem} onBack={curIdx > from ? () => openPast(1) : undefined} onAnswer={(val, dk, h, tr, sure) => step(() => answerCore(id, currentItem.id, val, ms(), dk, h, tr, sure))} />)}
         {(v.section === "reading" || v.section === "listening") && (
           <TextStep key={(v as unknown as TextV).items.map((x) => x.id).join()} v={v as unknown as TextV} pending={pending} attempt={id} onFinish={() => step(() => finishTexts(id))} />
         )}
@@ -301,8 +306,9 @@ function FixPrompt({ question, span, text, onSelect, onText }: { question: strin
   );
 }
 
-function CoreStep({ item: it, n, pending, onAnswer, onBack, initial, initialDk, past }: { item: CoreItemV; n: number; pending: boolean; onAnswer: (val: string | number | null, dk: boolean, hinted: boolean, tried?: number[], sure?: boolean) => void; onBack?: () => void; initial?: string | number; initialDk?: boolean; past?: boolean }) {
+function CoreStep({ item: it, n, pending, onAnswer, onBack, initial, initialDk, past, explainConfidence }: { item: CoreItemV; n: number; pending: boolean; onAnswer: (val: string | number | null, dk: boolean, hinted: boolean, tried?: number[], sure?: boolean) => void; onBack?: () => void; initial?: string | number; initialDk?: boolean; past?: boolean; explainConfidence?: boolean }) {
   const { t } = useT();
+  const confidenceId = useId();
   const [val, setVal] = useState<string | number>(initial ?? "");
   const [dk, setDk] = useState(!!initialDk);
   const [showHint, setShowHint] = useState(false);
@@ -324,7 +330,7 @@ function CoreStep({ item: it, n, pending, onAnswer, onBack, initial, initialDk, 
   const fixVal = fixSpan && fixT.trim() ? (unchangedFix ? initial! : `${fixSpan[0]}-${fixSpan[1]}::${fixT.trim()}`) : "";
   const value = it.type === "fix" ? fixVal : val;
   // на проверке тем вместо «Дальше» — «Уверен / Не уверен»: так видно, знает ли ученик правило или угадал
-  const ask = !!(it as CoreItemV & { ask?: boolean }).ask && !past;
+  const ask = !!it.ask && !past;
   const submit = (sure?: boolean) => onAnswer(dk ? null : value, dk, showHint, tried.current, sure);
   const input = (
     <input className="input plgap" autoFocus autoComplete="off" autoCapitalize="off" spellCheck={false} value={String(val)} onChange={(e) => pick(e.target.value)}
@@ -372,8 +378,9 @@ function CoreStep({ item: it, n, pending, onAnswer, onBack, initial, initialDk, 
       <div className="plactions">
         {onBack && <button type="button" className="btn plain mr-auto" disabled={pending} onClick={onBack}><Icon name="chevl" size="sm" />{t("pl.prevQ")}</button>}
         {ask && !dk ? (
-          <div className="plsure">
-            <span className="small muted">{t("pl.sureQ")}</span>
+          <div className="plsure" role="group" aria-labelledby={confidenceId} aria-describedby={explainConfidence ? `${confidenceId}-hint` : undefined}>
+            {explainConfidence && <p id={`${confidenceId}-hint`} className="small muted basis-full m-0">{t("pl.sureHint")}</p>}
+            <span id={confidenceId} className="small muted">{t("pl.sureQ")}</span>
             <button className="btn secondary" disabled={pending || empty} onClick={() => submit(false)}>{t("pl.notSure")}</button>
             <button className="btn primary" disabled={pending || empty} onClick={() => submit(true)}>{t("pl.sure")}</button>
           </div>

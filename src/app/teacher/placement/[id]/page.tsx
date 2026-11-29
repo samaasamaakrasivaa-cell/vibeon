@@ -9,7 +9,7 @@ import { lastPublication, publicationStamp, reportDraft, storedReport } from "@/
 import { getT } from "@/lib/i18n/server";
 import { getBank, RUBRICS, trackOf } from "@/lib/placement/bank";
 import { teacherReview } from "@/lib/placement/teacher-review";
-import { PL_LEVELS, STEPS, summarize } from "@/lib/placement/engine";
+import { PL_LEVELS, SECTIONS, STEPS, summarize } from "@/lib/placement/engine";
 import { speechTranscript } from "@/lib/placement/speech-transcript";
 import { reviewData } from "@/lib/placement/review";
 import { doneOf, partsOf, stateOf } from "@/lib/placement/run";
@@ -38,9 +38,10 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
     level: lv as string,
     questions: bank.speaking.filter((x) => x.level === lv && !usedSp.has(x.id)).flatMap((x) => x.questions.map((q) => q.q)).slice(0, 3),
   })).filter((x) => x.questions.length) : [];
+  const studentHref = a.mode === "student" && a.student ? `/teacher/students/${a.student.id}?tab=roadmap` : null;
   const who = a.mode === "student" ? `${a.student?.name ?? ""} ${a.student?.lastName ?? ""}`.trim() : a.mode === "self" ? t("pl.you") : a.guestName ?? "";
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
-  const when = a.submittedAt ?? a.startedAt ?? a.createdAt;
+  const when = a.startedAt ?? a.createdAt;
   // разделы теста и даты: когда пройден каждый (тест можно дополнять разделами)
   const dfmt = (ms: number) => new Date(ms).toLocaleDateString(loc, { day: "numeric", month: "short", timeZone: me.timezone });
   // отчёт уже собран (сохранён) или отправлен ученику — «Редактировать отчёт» вместо «Сгенерировать»
@@ -52,24 +53,43 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
   const { wsAssessment: _wsAssessment, ...editableReview } = draft.active;
   const transcript = speechTranscript(st, draft);
   const hasRep = !!(rep && (rep.sent || rep.student || rep.parent));
-  const dates = Object.fromEntries(Object.entries(st.sdates ?? {}).map(([k, v]) => [k, dfmt(v as number)]));
-  // даты прохождения: один день — «пройден 18 ноября»; разные — какие разделы когда и общий промежуток «18–20 ноября»
-  const sd = Object.entries(st.sdates ?? {}).filter(([, v]) => typeof v === "number") as [string, number][];
-  const dayOf = (ms: number) => new Date(ms).toLocaleDateString("en-CA", { timeZone: me.timezone });
-  const days = [...new Set(sd.map(([, v]) => dayOf(v)))].sort();
-  const longD = (ms: number, withMonth = true) => new Date(ms).toLocaleDateString(loc, { day: "numeric", ...(withMonth ? { month: "long" } : {}), timeZone: me.timezone });
-  const firstMs = sd.length ? Math.min(...sd.map(([, v]) => v)) : when.getTime(), lastMs = sd.length ? Math.max(...sd.map(([, v]) => v)) : when.getTime();
-  const sameMonth = new Date(firstMs).getMonth() === new Date(lastMs).getMonth();
-  const doneLine = days.length > 1
-    ? t("pl.doneRange", { d: sameMonth ? `${longD(firstMs, false)}–${longD(lastMs)}` : `${longD(firstMs)} – ${longD(lastMs)}` })
-    : t("pl.doneOn", { d: longD(lastMs) });
-  const byDay = days.length > 1 ? days.map((dd) => `${sd.filter(([, v]) => dayOf(v) === dd).map(([k]) => t(`pl.part.${k}` as "pl.part.core").toLowerCase()).join(", ")} — ${dfmt(sd.find(([, v]) => dayOf(v) === dd)![1])}`).join("; ") : null;
+  const completionDates = SECTIONS.flatMap((section) => {
+    const at = st.sdates?.[section];
+    return typeof at === "number" && Number.isFinite(new Date(at).getTime()) ? [{ section, at }] : [];
+  });
+  const dates = Object.fromEntries(completionDates.map(({ section, at }) => [section, dfmt(at)]));
+  const dayFormat = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: me.timezone });
+  const labelFormat = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", year: "numeric", timeZone: me.timezone });
+  const byDay = new Map<string, { at: number; labels: string[] }>();
+  const addDate = (at: number, label: string) => {
+    if (!Number.isFinite(new Date(at).getTime())) return;
+    const day = dayFormat.format(at);
+    const entry = byDay.get(day);
+    if (entry) entry.labels.push(label);
+    else byDay.set(day, { at, labels: [label] });
+  };
+  if (a.submittedAt) addDate(a.submittedAt.getTime(), t("pl.reviewLastSubmission"));
+  for (const { section, at } of completionDates) {
+    addDate(at, t("pl.reviewSectionCompleted", { s: t(`pl.part.${section}`) }));
+  }
+  for (const extra of st.xs ?? []) {
+    if (SECTIONS.includes(extra.kind) && PL_LEVELS.includes(extra.level) && typeof extra.at === "number") {
+      addDate(extra.at, t("pl.reviewExtraAssigned", { s: t(`pl.part.${extra.kind}`), l: extra.level }));
+    }
+  }
+  const dateGroups = [...byDay.values()].sort((a, b) => b.at - a.at);
+  const complete = a.status === "submitted" || a.status === "reviewed";
   const base = st.base !== undefined && !partsOf(st).includes("core") ? { sub: STEPS[st.base], from: st.baseFrom ?? "teacher" } : null;
   return (
     <div className="page" style={{ maxWidth: 980 }}>
       <Link href={back} className="small muted">← {t("pl.backTests")}</Link>
       <div className="mt-2 mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="m-0">{t("pl.title")}: {who}</h1>
+        <div className="min-w-0">
+          <h1 className="m-0">Placement Test</h1>
+          {who && <h2 className="mt-1 mb-0 wrap-anywhere">
+            {studentHref ? <Link className="alink" href={studentHref}>{who}</Link> : who}
+          </h2>}
+        </div>
         <span className={`pill ${a.status === "reviewed" ? "green" : a.status === "submitted" ? "orange" : "grey"}`}>{t(`pl.st.${a.status}` as "pl.st.new")}</span>
         {(a.status === "submitted" || a.status === "reviewed") && (
           <span className="ml-auto flex flex-wrap items-center gap-2">
@@ -78,12 +98,22 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
           </span>
         )}
       </div>
-      <p className="muted mt-0 mb-5">
-        {a.status === "submitted" || a.status === "reviewed" ? doneLine : when.toLocaleDateString(loc, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: me.timezone })}
-        {byDay && <span className="block small mt-1">{byDay}</span>}
-        {a.mode === "link" && a.guestContact ? ` · ${t("pl.contact")}: ${a.guestContact}` : ""}
-        {a.mode === "student" && a.studentId ? <> · <Link className="alink" href={`/teacher/students/${a.studentId}?tab=roadmap`}>{t("pl.toProfile")}</Link></> : null}
-      </p>
+      <div className="mb-5 flex flex-col gap-2">
+        {!complete && <p className="muted m-0">{when.toLocaleDateString(loc, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: me.timezone })}</p>}
+        {a.mode === "link" && a.guestContact && <p className="small muted m-0">{t("pl.contact")} · {a.guestContact}</p>}
+        {dateGroups.length > 0 && <>
+          <span className="small muted">{t("pl.reviewDates")}</span>
+          <div className="flex flex-wrap items-start gap-2">
+            {dateGroups.map(({ at, labels }) => <details key={at} className="min-w-0">
+              <summary className="btn secondary sm" title={labels.join(" · ")}>{labelFormat.format(at)}</summary>
+              <ul className="small muted my-2 ps-4">
+                {labels.map((label, i) => <li key={i}>{label}</li>)}
+              </ul>
+            </details>)}
+          </div>
+        </>}
+        {complete && completionDates.length === 0 && <p className="small muted m-0">{t("pl.reviewDatesUnknown")}</p>}
+      </div>
       {canHidePublished && <HidePublishedReport id={id} expected={publicationStamp(stored)} />}
       {/* список разделов не нужен — даты выше; остаётся только «Добавить разделы» */}
       {a.mode === "student" && (a.status === "submitted" || a.status === "reviewed") && <div className="mb-5"><PlacementParts id={id} parts={partsOf(st)} done={doneOf(st)} dates={dates} canAdd compact /></div>}
