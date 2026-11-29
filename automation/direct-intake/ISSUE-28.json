@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46239458311
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46239458311,
+      "sha": "7f072b6dfde8f097a0805f4d8d7d4cb0418a67a6"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46241025806,
+      "sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8"
+    },
+    "owner_note": "Для владельца: Placement Test — транскрипция и замечания ИИ раскрываются под соответствующим аудио Speaking.",
+    "review": {
+      "comment": 7252883742,
+      "result": "success",
+      "sha": "7f072b6dfde8f097a0805f4d8d7d4cb0418a67a6"
+    },
+    "site_sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8"
+  },
   "source": "direct",
   "version": 1
 }
