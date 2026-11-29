@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46295313093
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46295313093,
+      "sha": "55b12eadfd9b14b4c6bb4554cf94c94af689c5c3"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46295996423,
+      "sha": "5ea0e958415142dc002ae808729f0944353377ed"
+    },
+    "owner_note": "Для владельца: Placement Test — код пилота Adult Writing выложен. Автоматическая проверка пилота ожидает калибровки на рабочей модели.",
+    "review": {
+      "comment": 7260498905,
+      "result": "success",
+      "sha": "55b12eadfd9b14b4c6bb4554cf94c94af689c5c3"
+    },
+    "site_sha": "5ea0e958415142dc002ae808729f0944353377ed"
+  },
   "source": "direct",
   "version": 1
 }
