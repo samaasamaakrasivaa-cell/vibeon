@@ -1,4 +1,6 @@
 import "server-only";
+import { approvedFinal } from "./final-analysis";
+import { teacherReview } from "./teacher-review";
 import { getBank, trackOf } from "./bank";
 import { finalHint, STEPS, summarize, type PLevel, type PState, type V6Topic } from "./engine";
 import { gateKey, rubricOf, stepBy, weakAt } from "./rubric";
@@ -7,17 +9,18 @@ import { reviewData } from "./review";
 import type { RInput, RSkill } from "./report";
 import { reportDraft, storedReport } from "./report-publication";
 
-type Attempt = Parameters<typeof withManualCredit>[0] & { mode: string; level: string | null; review: unknown; guestName: string | null; student?: { name: string; lastName?: string | null } | null; submittedAt: Date | null; startedAt: Date | null; createdAt: Date };
+type Attempt = Parameters<typeof withManualCredit>[0] & { mode: string; level: string | null; state?: unknown; review: unknown; guestName: string | null; student?: { name: string; lastName?: string | null } | null; submittedAt: Date | null; startedAt: Date | null; createdAt: Date };
 type Marks = Record<string, number>;
 const reportTopic = ({ id, name, nameEn, level, c, n, verdict }: V6Topic) => ({ id, name, nameEn, level, c, n, verdict });
 
 /** Всё, что нужно для отчёта: входные данные для текстов, разбор ответов, оценки письма и говорения. */
-export async function reportData(a: Attempt, st: PState) {
+export async function reportData(a: Attempt, st: PState, audience: "teacher" | "student" = "teacher") {
   const { bank } = await getBank(trackOf(st.track));
-  const scored = withManualCredit(a, st);
+  const scored = withManualCredit(a, st, audience);
   const sm = summarize(scored, bank);
   const d = reviewData(a.id, scored, true);
-  const rv = (a.review ?? {}) as { writing?: Marks; speaking?: Marks; comment?: string; lesson?: { level: string; marks: Marks } | null; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string> };
+  const approval = audience === "teacher" ? approvedFinal(a.state ?? st, a.review) : null;
+  const rv = (approval ? teacherReview(a).active : a.review ?? {}) as { writing?: Marks; speaking?: Marks; comment?: string; teacherObservation?: string; lesson?: { level: string; marks: Marks } | null; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string> };
   const set = rubricOf(rv as never), W = set.writing, S = set.speaking, weak = weakAt(set);
   const w = rv.writing ?? {}, s = rv.speaking ?? {};
   const wStep = d.writing ? stepBy(set, W.map((c) => w[c.id]), d.writing.level as PLevel, w[gateKey(set)]) : null;
@@ -33,7 +36,7 @@ export async function reportData(a: Attempt, st: PState) {
   const skills: Record<RSkill, string | null> = { core: sub(grammarStep), vocab: sub(sm.vstep), reading: sub(sm.readStep), listening: sub(sm.listenStep), writing: sub(wStep), speaking: sub(sStep) };
   const name = a.mode === "student" ? `${a.student?.name ?? ""} ${a.student?.lastName ?? ""}`.trim() : a.guestName ?? "";
   const input: RInput = {
-    name, teen: st.track === "teen", level: a.level ?? sub(hint), skills, vweak: sm.vweak, comment: rv.comment ?? "",
+    name, teen: st.track === "teen", level: approval?.level ?? a.level ?? sub(hint), skills, vweak: sm.vweak, comment: [audience === "teacher" ? rv.teacherObservation : undefined, rv.comment].filter(Boolean).join("\n\n"),
     families: sm.families.map((f) => { const r = f.lvl[1] >= 2 ? f.lvl : f.all; return { id: f.id, name: f.name, c: r[0], n: r[1] }; }),
     grammarDetail: sm.v6?.found ? { level: sm.v6.found, topics: sm.v6.topics.map(reportTopic), base: sm.v6.base.map(reportTopic), coverageKnown: sm.v6.coverageKnown, samples: sm.v6.samples } : undefined,
     // Для прежнего формата теста доступны итоги по группам.

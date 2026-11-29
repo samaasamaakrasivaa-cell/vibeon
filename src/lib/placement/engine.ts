@@ -103,9 +103,9 @@ export type Expect = keyof typeof EXPECT;
 /** Teens: «начинающий» — A1, «средний» — A2–B1 (старт с A2), «продвинутый» — B2. */
 const EXPECT_TEEN: Record<Expect, number> = { A1: 0, B1: 1, B2: 3 };
 export const emptyState = (expected?: Expect | null, track: "adult" | "teen" = "adult"): PState => track === "adult" ? {
-  // взрослые — v6: лесенка сериями без разминки; старт — с ожидаемого уровня, если учитель его указал, иначе с B1
+  // Взрослые: разминка A1/A2, затем поиск со стартового уровня.
   v: 1, v6: true, section: "intro", items: {}, core: [], answers: {}, reading: [], listening: [], rdone: [], ldone: [], plays: {},
-  start: expected && expected in EXPECT ? EXPECT[expected] : 2,
+  start: expected && expected in EXPECT ? EXPECT[expected] : 2, warm: WARM.length,
 } : ({
   v: 1, section: "intro", items: {}, core: [], answers: {}, reading: [], listening: [], rdone: [], ldone: [], plays: {},
   ...(track === "teen" ? { track } : {}),
@@ -221,7 +221,15 @@ const levelAcc = (st: PState, li: number) => stat(st, (it, x) => it.level === PL
 
 /** Следующее задание ядра; null — ядро закончено. Отмечает в st этап проверки (diag, fb). */
 export function nextCore(st: PState, bank: Bank, rnd: () => number = Math.random): { item: CoreItem; ph: Ph } | null {
-  if (st.v6) return nextCoreV6(st, bank, rnd);
+  if (st.v6) {
+    // Уже начатые и исторические v6 без warm продолжаются с сохранённого шага.
+    const level = warmOf(st)[st.core.length];
+    if (!st.ld?.length && st.core.length < (st.warm ?? 0) && level !== undefined) {
+      const item = ladderPick(st, bank, level, rnd);
+      if (item) return { item, ph: "w" };
+    }
+    return nextCoreV6(st, bank, rnd);
+  }
   // тест может быть длиннее: каждый подъём на уровень выше и пограничная проверка добавляют заданий — важнее точный итог
   const ups = st.ups ?? (st.up ? 1 : 0);
   const cap = (st.track === "teen" ? CORE_MAX_TEEN : CORE_MAX) + (st.bd || st.bdx ? BORDER_MORE : 0) + ups * BORDER_UP_MORE;

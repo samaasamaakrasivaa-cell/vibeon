@@ -1,14 +1,15 @@
 import "server-only";
 import { createHash } from "node:crypto";
 
-import { STEPS, type PState, type Summary } from "./engine";
-import { RUB_V2 } from "./rubric";
+import { PL_LEVELS, STEPS, type PState, type Summary } from "./engine";
+import { RUB_V1, RUB_V2 } from "./rubric";
 import { readWsAssessment, wsAssessmentSource } from "./ws-assessment";
 
 export type FinalEvidence = { id: string; skill: string; label: string; result: string };
 export type FinalAnalysisInput = { lang: "ru" | "en"; evidence: FinalEvidence[] };
 export type FinalAnalysis = {
   level: string;
+  rationale: string;
   points: { evidence: string; observation: string; practice: string }[];
 };
 
@@ -20,15 +21,52 @@ export function finalEvidence(summary: Summary, state: PState, review: Record<st
     if (row.grammar[1]) add("Grammar", level, row.grammar.join("/"));
     if (row.vocabulary[1]) add("Vocabulary", level, row.vocabulary.join("/"));
   }
-  if (summary.v6) {
-    const tested = summary.v6.topics.filter(({ n }) => n > 0);
-    const topics = [...tested.filter(({ c, n }) => c < n).slice(0, 8), ...tested.filter(({ c, n }) => c === n).slice(0, 4)];
-    for (const { name, level, c, n } of topics) add("Grammar", `${name} · ${level}`, `${c}/${n}`);
-  } else {
-    for (const group of summary.groups.filter(({ n }) => n > 0).slice(0, 12)) add("Grammar", group.name, `${group.c}/${group.n}`);
+  const topics = new Map<string, { skill: string; topic: string; level: string; right: number; n: number; typing: number[]; choice: number[]; controlled: number[] }>();
+  for (const { id, ph } of state.core) {
+    const item = state.items[id], answer = state.answers[id];
+    if (!answer || (item?.skill !== "grammar" && item?.skill !== "vocabulary")) continue;
+    const key = [item.skill, item.level, item.topic_id].join("/");
+    const count = topics.get(key) ?? { skill: item.skill === "grammar" ? "Grammar" : "Vocabulary",
+      topic: item.topic_ru || item.topic_en, level: item.level, right: 0, n: 0, typing: [0, 0], choice: [0, 0], controlled: [0, 0] };
+    const format = item.type === "mcq" ? count.choice : count.typing;
+    const correct = Number(answer.ok === true);
+    count.right += correct;
+    count.n++;
+    format[0] += correct;
+    format[1]++;
+    if (ph === "c" || ph === "r") {
+      count.controlled[0] += correct;
+      count.controlled[1]++;
+    }
+    topics.set(key, count);
+  }
+  for (const skill of ["Grammar", "Vocabulary"]) {
+    const rows = [...topics.values()].filter((topic) => topic.skill === skill);
+    const gaps = rows.filter((topic) => topic.right < topic.n).sort((a, b) => (b.n - b.right) - (a.n - a.right));
+    const strengths = rows.filter((topic) => topic.right === topic.n).sort((a, b) => b.n - a.n);
+    for (const { topic, level, right, n, choice, typing, controlled } of [...gaps.slice(0, 8), ...strengths.slice(0, 4)]) {
+      const detail = [`total ${right}/${n}`, choice[1] && `choice ${choice.join("/")}`, typing[1] && `produced/corrected ${typing.join("/")}`,
+        controlled[1] && `later recheck ${controlled.join("/")}`].filter(Boolean).join("; ");
+      add(skill, `${topic} · ${level}`, detail);
+    }
   }
   for (const [skill, rows] of [["Reading", summary.reading], ["Listening", summary.listening]] as const) {
     for (const [level, row] of Object.entries(rows)) if (row[1]) add(skill, level, row.join("/"));
+  }
+  for (const { kind, id, marks, rubric } of state.wsPrev ?? []) {
+    const task = state.items[id];
+    const set = rubric === 1 ? RUB_V1 : RUB_V2;
+    if (!task || task.type !== kind || !marks) continue;
+    for (const criterion of set[kind]) {
+      const value = marks[criterion.id];
+      if (Number.isInteger(value)) add(kind === "writing" ? "Writing" : "Speaking", `Earlier task (saved marks) · ${task.level} · ${criterion.name_ru}`, `${value}/${set.max}`);
+    }
+  }
+  for (const { kind, level } of state.xs ?? []) {
+    if (PL_LEVELS.includes(level)) {
+      const skill = { core: "Grammar", vocab: "Vocabulary", reading: "Reading", listening: "Listening", writing: "Writing", speaking: "Speaking" }[kind];
+      if (skill) add(skill, `Additional assignment · ${level}`, "assignment recorded; use its result only when present in test evidence");
+    }
   }
   for (const [skill, kind] of [["Writing", "writing"], ["Speaking", "speaking"]] as const) {
     const task = state.items?.[state[kind]?.id ?? ""];
@@ -56,7 +94,8 @@ export function parseFinalAnalysis(raw: unknown, input: FinalAnalysisInput): Fin
     return { evidence: point.evidence, observation: point.observation.trim().slice(0, 300), practice: point.practice.trim().slice(0, 350) };
   });
   if (new Set(points.map((point) => point.evidence)).size < Math.min(3, ids.size)) throw new Error("Incomplete Placement analysis");
-  return { level, points };
+  if (typeof value.rationale !== "string" || !value.rationale.trim()) throw new Error("Missing Placement level rationale");
+  return { level, rationale: value.rationale.trim().slice(0, 650), points };
 }
 
 type ApprovedFinal = { level: string; source: string; approvedAt: string; appliedAt?: string };

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { PL_LEVELS, STEPS, type Summary } from "@/lib/placement/engine";
-import type { ReviewData } from "@/lib/placement/review";
+import type { ReviewData, TimelineStage } from "@/lib/placement/review";
 import { Icon } from "../Icon";
 import { fmtSec, PlacementAnswers, type ManualCredits } from "./PlacementAnswers";
 import { assignExtraBlock } from "@/lib/placement/actions";
@@ -117,7 +117,7 @@ const Tbl = ({ head, rows, layout }: { head?: string[]; rows: React.ReactNode[][
 ) : null;
 
 /** Лесенка: как тест шёл по уровням — точка на каждую серию заданий одного уровня подряд, цвет — сколько верно. */
-export function Ladder({ stops }: { stops: { level: string; r: R; tag?: string }[] }) {
+export function Ladder({ stops }: { stops: { level: string; r: R; stage?: TimelineStage; rechecks?: number; series?: number }[] }) {
   const { t } = useT();
   const chart = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -137,7 +137,15 @@ export function Ladder({ stops }: { stops: { level: string; r: R; tag?: string }
   const w = Math.max(width, padL + stops.length * W), h = padT + rows.length * H + 4;
   const y = (l: string) => padT + (rows.length - 1 - rows.indexOf(l)) * H + H / 2;
   const x = (i: number) => padL + (i + 0.5) * (w - padL) / stops.length;
-  const returns = stops.flatMap((stop, i) => i > 0 && lv.indexOf(stop.level) < lv.indexOf(stops[i - 1].level) ? [{ from: stops[i - 1].level, to: stop.level, n: stop.r[1], i }] : []);
+  const path = stops.some((stop) => stop.stage);
+  const totals = new Map<string, { n: number; repeats: number }>();
+  for (const stop of stops) {
+    if (stop.stage !== "detail") continue;
+    const total = totals.get(stop.level) ?? { n: 0, repeats: 0 };
+    total.n += stop.r[1];
+    total.repeats += stop.rechecks ?? 0;
+    totals.set(stop.level, total);
+  }
   const tone = (r: R) => (pct(r) >= 75 ? "ok" : pct(r) >= 50 ? "mid" : "bad");
   return (
     <figure className="prladder">
@@ -153,27 +161,18 @@ export function Ladder({ stops }: { stops: { level: string; r: R; tag?: string }
           ))}
         </svg>
       </div>
-      {returns.length > 0 && <ul className="prfacts">{returns.map(({from, to, n, i}) => <li key={i}>{t("pr.pathReturn", { from, to, n })}</li>)}</ul>}
+      {path && <ol className="pr-path-stages">{stops.map((stop, i) => <li key={i}>
+        <span><b>{stop.level}</b> · {t(`pr.path.${stop.stage ?? "saved"}`)}
+          {stop.series !== undefined && ` ${stops.slice(0, i + 1).filter((x) => x.stage === "search" && x.level === stop.level).length}`}
+        </span><b>{stop.r.join("/")}</b>
+      </li>)}</ol>}
+      {totals.size > 0 && <ul className="prfacts">{[...totals].map(([level, total]) => <li key={level}>
+        {t("pr.path.detailTotal", { level, n: total.n, repeat: total.repeats })}
+      </li>)}</ul>}
       <figcaption className="small muted">{t("pr.ladderHint")} <span className="prl-key ok" /> {t("pr.lgOk")} <span className="prl-key mid" /> {t("pr.lgMid")} <span className="prl-key bad" /> {t("pr.lgBad")}</figcaption>
     </figure>
   );
 }
-/** Серии подряд одного уровня → точки лесенки. */
-const runs = (xs: { level: string; ok: boolean; ph?: string | null }[]) => {
-  const out: { level: string; r: R; tag: string }[] = [];
-  for (const question of xs) {
-    const tag = question.ph === "q" ? "search" : question.ph === "z" ? "extra" : "assessment";
-    const last = out.at(-1);
-    if (last?.level === question.level && last.tag === tag) {
-      last.r[0] += Number(question.ok);
-      last.r[1]++;
-    } else {
-      out.push({ level: question.level, r: [Number(question.ok), 1], tag });
-    }
-  }
-  return out;
-};
-
 /** Задание другого уровня в блоке (уточнить уровень): ученику уходит короткий набор этого уровня,
  *  результат добавится в разбор; итог ученику — после того, как учитель сохранит его заново. */
 function ExtraBlock({ id, kind, step, status, mode, xs }: { id: string; kind: "core" | "vocab" | "reading" | "listening"; step: number | null; status: string; mode: string; xs: { kind: string; level: string; at: number }[] }) {
@@ -203,7 +202,7 @@ function ExtraBlock({ id, kind, step, status, mode, xs }: { id: string; kind: "c
 
 /** v6: лесенка сериями, итог по каждой теме найденного уровня, пробелы базы, уверенность. */
 const VERD: Record<string, [string, string]> = { own: ["green", "pr.v.own"], part: ["orange", "pr.v.part"], gap: ["red", "pr.v.gap"] };
-function V6Grammar({ v, G, answerRows, extra }: { v: NonNullable<Summary["v6"]>; G: Item[]; answerRows: React.ReactNode[][]; extra: React.ReactNode[][] }) {
+function V6Grammar({ v, timeline, answerRows, extra }: { v: NonNullable<Summary["v6"]>; timeline: ReviewData["grammarTimeline"]; answerRows: React.ReactNode[][]; extra: React.ReactNode[][] }) {
   const { t } = useT();
   const topicRow = (x: NonNullable<Summary["v6"]>["topics"][number]) => [
     <span key="n" data-grammar-topic={x.id}><strong>{x.name}</strong>{x.roots.length > 0 && <span className="small muted block">{t("pr.root", { list: x.roots.join(", ") })}</span>}</span>,
@@ -226,7 +225,7 @@ function V6Grammar({ v, G, answerRows, extra }: { v: NonNullable<Summary["v6"]>;
   return (
     <>
       <Sub title={t("pr.path")}>
-        <Ladder stops={runs(G)} />
+        <Ladder stops={timeline} />
         <ul className="prfacts">
           {v.ladder.map((l, i) => (
             <li key={i} className={l.verdict === "down" ? "bad" : l.verdict === "up" ? "" : "mid"}>
@@ -410,10 +409,10 @@ export function ReviewInsights(p: InsightsProps) {
 
         {(G.length > 0 || p.base) && (
           <Block time={time("core")} idle={p.idle.core ? fmtSec(p.idle.core) : null} title={t("pl.part.core")} step={lvName(p.has("core") ? p.steps.core ?? null : null)}>
-            {sm.v6 ? <V6Grammar v={sm.v6} G={G} answerRows={answerRows(G)} extra={extraRows} /> : (<>
+            {sm.v6 ? <V6Grammar v={sm.v6} timeline={d.grammarTimeline} answerRows={answerRows(G)} extra={extraRows} /> : (<>
             <Sub title={t("pr.path")}>
               <Facts list={[warmLine, sm.anchors.length > 0 && t("pr.searchT"), sm.fb && sm.diag && t("pr.fallback", { l: PL_LEVELS[lvIdx(sm.diag) + 1] ?? "", d: sm.diag }), !p.has("core") && p.base && t(p.base.from === "test" ? "pl.exBaseTest" : "pl.exBaseTeacher", { l: p.base.sub })]} />
-              <Ladder stops={runs(G)} />
+              <Ladder stops={d.grammarTimeline} />
               <Facts list={[sureG.length > 0 && <>{t("pr.sureT")}: <b>{sureG[sureG.length - 1]}</b></>, ...climbs]} />
             </Sub>
             {detailRows.length > 0 && <Sub title={t("pr.sec.detail")}><Tbl head={[t("pr.col.level"), t("pr.col.easy"), t("pr.col.hard"), t("pr.col.all")]} rows={detailRows} /></Sub>}
@@ -472,7 +471,7 @@ export function ReviewInsights(p: InsightsProps) {
         {V.length > 0 && (
           <Block time={time("vocab")} idle={p.idle.vocab ? fmtSec(p.idle.vocab) : null} title={t("pl.part.vocab")} step={lvName(p.steps.vocab ?? null)}>
             <Sub title={t("pr.path")}>
-              <Ladder stops={runs(V)} />
+              <Ladder stops={d.vocabTimeline} />
               <Tbl layout="results" head={[t("pr.col.level"), t("pr.col.result"), t("pr.col.role")]} rows={[
                 ...vLv.map((x) => [x.level, <Res r={x.r} />, t(x.warm ? "pr.vWarm" : x.level === sm.vlevel ? "pr.vMain" : lvIdx(x.level) > lvIdx(sm.vlevel ?? "A1") ? "pr.vUp" : "pr.vDown")]),
                 ...PL_LEVELS.flatMap((lv) => { const xz = V.filter((x) => x.ph === "vz" && x.level === lv); return xz.length ? [[lv, <Res r={cnt(xz)} />, t("pr.row.extra")]] : []; }),

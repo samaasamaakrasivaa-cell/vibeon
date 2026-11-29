@@ -45,7 +45,7 @@ export async function testPack(studentId: string, teacherId: string): Promise<Te
   });
   if (!a) return null;
   const st = stateOf(a.state);
-  const r = await reportData(a, st);
+  const r = await reportData(a, st, "student");
   const { bank } = await getBank(trackOf(st.track));
   const cp = a.checkpointId ? await db.checkpoint.findUnique({ where: { id: a.checkpointId }, select: { results: true } }) : null;
   const pct: Record<string, number> = { ...(((cp?.results ?? {}) as { skills?: Record<string, number> }).skills ?? {}), ...wsPercent(a.review) };

@@ -1,5 +1,6 @@
 import "server-only";
-import { acceptedFixCorrections, type CoreItem, type ListenItem, type PState, type ReadItem, type SpeakItem, type WriteItem } from "./engine";
+import { PL_LEVELS, acceptedFixCorrections, type CoreItem, type ListenItem, type PState, type ReadItem, type SpeakItem, type WriteItem } from "./engine";
+import { chosenOption } from "./manual-credit";
 import { fixFragment, fixWords, parseFixAnswer } from "./fix-answer";
 
 function fixGiven(question: string, value: string | number) {
@@ -15,11 +16,42 @@ function fixGiven(question: string, value: string | number) {
 // Данные для разбора: задания из снимка, ответ ученика, правильный ответ, объяснение.
 // Скрипты аудирования ученику не отдаются — только учителю (или после «глазика», отдельным запросом).
 
+export type TimelineStage = "warm" | "search" | "detail" | "base" | "upper" | "extra" | "saved";
+type TimelineStop = { level: string; r: [number, number]; stage: TimelineStage; rechecks: number; series?: number };
+
+function reviewTimeline(st: PState, vocabulary: boolean): TimelineStop[] {
+  const seriesById = new Map((st.ld ?? []).flatMap(({ ids }, index) => ids.map((id) => [id, index] as const)));
+  const out: TimelineStop[] = [];
+  for (const { id, ph } of st.core) {
+    const item = st.items[id];
+    const answer = st.answers[id];
+    if (!answer || item?.skill !== (vocabulary ? "vocabulary" : "grammar")) continue;
+    let stage: TimelineStage = "saved";
+    if (ph === "w" || ph === "vw") stage = "warm";
+    if (ph === "q" || ph === "l") stage = "search";
+    if (ph === "t" || ph === "c" || ph === "d" || ph === "r" || ph === "vm") stage = "detail";
+    if (ph === "g" || ph === "vd" || (ph === "c" && st.diag !== undefined && item.level !== PL_LEVELS[st.diag])) stage = "base";
+    if (ph === "s" || ph === "vu") stage = "upper";
+    if (ph === "z" || ph === "vz") stage = "extra";
+    const series = ph === "q" ? seriesById.get(id) : undefined;
+    const repeat = Number(ph === "c" || ph === "r");
+    const last = out.at(-1);
+    if (last?.level === item.level && last.stage === stage && last.series === series) {
+      last.r[0] += Number(answer.ok === true);
+      last.r[1]++;
+      last.rechecks += repeat;
+    } else {
+      out.push({ level: item.level, stage, r: [Number(answer.ok === true), 1], rechecks: repeat, series });
+    }
+  }
+  return out;
+}
+
 export function reviewData(id: string, st: PState, forTeacher: boolean) {
   const core = st.core.map((x) => {
     const it = st.items[x.id] as CoreItem;
     const a = st.answers[x.id];
-    const given = a?.v === null || a?.v === undefined ? "" : it.type === "mcq" ? it.options?.[Number(a.v)] ?? "" : it.type === "fix" ? fixGiven(it.q, a.v) : String(a.v);
+    const given = a?.v === null || a?.v === undefined ? "" : it.type === "mcq" ? it.options?.[chosenOption(a.v, it.options) ?? -1] ?? String(a.v) : it.type === "fix" ? fixGiven(it.q, a.v) : String(a.v);
     const accepted = it.type === "fix" && parseFixAnswer(a?.v)?.legacy === false ? acceptedFixCorrections(it) : it.accept ?? [];
     return {
       id: it.id, level: it.level, step: x.step, skill: it.skill, topic: it.topic_ru, type: it.type, q: it.q, frame: it.frame ?? null, base: it.base ?? it.key ?? null,
@@ -37,13 +69,15 @@ export function reviewData(id: string, st: PState, forTeacher: boolean) {
       audio: it.type === "listening" ? it.audio ?? null : null,
       plays: it.type === "listening" ? st.plays[it.id] ?? 0 : null,
       script: forTeacher && it.type === "listening" ? it.script.replace(/\[pause [\d.]+s\]\s*/g, "") : null,
-      questions: it.questions.map((q) => ({ id: q.id, q: q.q, options: q.options, answer: q.answer, given: st.answers[q.id]?.v ?? null, ok: !!st.answers[q.id]?.ok, dk: !!st.answers[q.id]?.dk, explain: q.explain_ru, tried: (st.answers[q.id]?.tr ?? []).map((k) => (k === -1 ? null : q.options[Number(k)] ?? "")) })),
+      questions: it.questions.map((q) => ({ id: q.id, q: q.q, options: q.options, answer: q.answer, given: chosenOption(st.answers[q.id]?.v, q.options) ?? st.answers[q.id]?.v ?? null, ok: !!st.answers[q.id]?.ok, dk: !!st.answers[q.id]?.dk, explain: q.explain_ru, tried: (st.answers[q.id]?.tr ?? []).map((k) => (k === -1 ? null : q.options[Number(k)] ?? "")) })),
     };
   });
   const w = st.writing ? (st.items[st.writing.id] as WriteItem) : null;
   const sp = st.speaking ? (st.items[st.speaking.id] as SpeakItem) : null;
   return {
     core,
+    grammarTimeline: forTeacher ? reviewTimeline(st, false) : [],
+    vocabTimeline: forTeacher ? reviewTimeline(st, true) : [],
     reading: text(st.rdone, "reading"),
     listening: text(st.ldone, "listening"),
     writing: w && { prompt_en: w.prompt_en, prompt_ru: w.prompt_ru, level: w.level, min: w.min_words, max: w.max_words, expects: w.expects, points: w.points ?? [], text: st.writing?.text ?? "" },

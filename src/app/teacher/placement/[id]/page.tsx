@@ -96,16 +96,19 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
       <Link href={back} className="small muted">← {t("pl.backTests")}</Link>
       <div className="mt-2 mb-4 flex flex-wrap items-center gap-3">
         <div className="min-w-0">
-          <h1 className="m-0">Placement Test</h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="m-0">Placement Test</h1>
+            <span className={`pill ${a.status === "reviewed" ? "green" : a.status === "submitted" ? "orange" : "grey"}`}>{t(`pl.st.${a.status}` as "pl.st.new")}</span>
+          </div>
           {who && <h2 className="mt-1 mb-0 wrap-anywhere">
             {studentHref ? <Link className="alink" href={studentHref}>{who}</Link> : who}
           </h2>}
         </div>
-        <span className={`pill ${a.status === "reviewed" ? "green" : a.status === "submitted" ? "orange" : "grey"}`}>{t(`pl.st.${a.status}` as "pl.st.new")}</span>
         {(a.status === "submitted" || a.status === "reviewed") && (
           <span className="ml-auto flex flex-wrap items-center gap-2">
             {rep?.sent && <span className="small muted">{t("pl.repSent", { d: rep.sentAt ? new Date(rep.sentAt).toLocaleDateString(loc, { day: "numeric", month: "long", timeZone: me.timezone }) : "" })}</span>}
-            <Link href={reportHref} className="btn primary sm">{t(hasRep ? "pl.editReport" : "pl.genReport")}</Link>
+            {hasRep || final ? <Link href={reportHref} className="btn primary sm">{t(hasRep ? "pl.editReport" : "pl.genReport")}</Link>
+              : <a href="#pl-final-review" className="btn secondary sm">{t("pl.final")}</a>}
           </span>
         )}
       </div>
@@ -132,7 +135,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
         <ReviewFlags key={id} initial={flags}>
         <PlacementReview key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript} regrading={draft.regrading} reportHref={reportHref} backHref={back}
           parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal} manualCredits={manualCredits}
-          wsReview={complete ? { writing: wsReviewVersion(st, draft.stored, "writing"), speaking: wsReviewVersion(st, draft.stored, "speaking") } : undefined} attemptRevision={a.updatedAt.toISOString()} finalApproval={final ? { level: final.level, applied: !!final.appliedAt && (a.mode !== "student" || !a.studentId || !!a.checkpointId) } : undefined} hasStudentRecord={a.mode === "student" && !!a.studentId}
+          wsReview={complete ? { writing: wsReviewVersion(st, draft.stored, "writing"), speaking: wsReviewVersion(st, draft.stored, "speaking") } : undefined} finalApproval={final ? { level: final.level, applied: !!final.appliedAt && (a.mode !== "student" || !a.studentId || !!a.checkpointId) } : undefined} hasStudentRecord={a.mode === "student" && !!a.studentId}
           id={id} teen={st.track === "teen"} lessonQs={lessonQs} mode={a.mode} status={a.status} level={a.level} showResult={a.showResult} tgSent={((a.review ?? {}) as { tgSentAt?: string }).tgSentAt ? new Date(((a.review ?? {}) as { tgSentAt: string }).tgSentAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: me.timezone }) : null} sm={sm} d={d}
           review={{ ...editableReview, report: rep } as never}
           assessment={{

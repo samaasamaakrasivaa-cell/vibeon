@@ -21,10 +21,16 @@ export async function writeManualCredit(
 
     const saved = await db.placementAttempt.updateMany({
       where: {
-        id: attemptId, teacherId: actor.id, status: "submitted", reviewedAt: null, showResult: false,
+        id: attemptId, teacherId: actor.id, status: attempt.status, reviewedAt: attempt.reviewedAt, showResult: attempt.showResult,
         updatedAt: attempt.updatedAt, state: { equals: json(attempt.state) }, review: { equals: json(attempt.review) },
       },
-      data: { review: json(next) },
+      data: { review: json({
+        ...next,
+        ...(attempt.showResult && typeof review.manualCreditVisibleAt !== "string" ? {
+          manualCreditVisibleAt: (review.approvedFinal as { appliedAt?: string } | undefined)?.appliedAt ??
+            (typeof review.shownAt === "string" ? review.shownAt : attempt.reviewedAt?.toISOString() ?? new Date(0).toISOString()),
+        } : {}),
+      }) },
     });
     if (saved.count) return "saved";
   }
