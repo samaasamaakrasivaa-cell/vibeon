@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "eab20e39c9b6b0c235c767da1de822a4a5005a00",
     "branch": "codex/universal/placement-writing-provider-schema",
-    "next": "Исправить формат доказательств по результатам живого сравнительного прогона.",
-    "stage": "implementation"
+    "head_sha": "c370490c3ebf8120769b2eb3d302bfc003303ece",
+    "next": "Проверить CI и повторить сравнение на рабочей модели.",
+    "pr": 195,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
