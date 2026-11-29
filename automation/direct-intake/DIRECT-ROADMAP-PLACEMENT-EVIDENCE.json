@@ -8,9 +8,10 @@
     "base_sha": "e16e4b9f2cdf039377091e992b518ffb4c4877d2",
     "branch": "codex/universal/roadmap-placement-evidence",
     "head_sha": "a7cb61250dfc4c83ee547079c7f3c262108faec5",
-    "next": "Проверить CI #170 и штатную публикацию.",
+    "next": "Влить проверенный PR #170 и подтвердить штатную выкладку.",
     "pr": 170,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46266724235
   },
   "release": null,
   "source": "direct",
