@@ -38,6 +38,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
     level: lv as string,
     questions: bank.speaking.filter((x) => x.level === lv && !usedSp.has(x.id)).flatMap((x) => x.questions.map((q) => q.q)).slice(0, 3),
   })).filter((x) => x.questions.length) : [];
+  const studentHref = a.mode === "student" && a.student ? `/teacher/students/${a.student.id}?tab=roadmap` : null;
   const who = a.mode === "student" ? `${a.student?.name ?? ""} ${a.student?.lastName ?? ""}`.trim() : a.mode === "self" ? t("pl.you") : a.guestName ?? "";
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
   const when = a.submittedAt ?? a.startedAt ?? a.createdAt;
@@ -69,7 +70,12 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
     <div className="page" style={{ maxWidth: 980 }}>
       <Link href={back} className="small muted">← {t("pl.backTests")}</Link>
       <div className="mt-2 mb-4 flex flex-wrap items-center gap-3">
-        <h1 className="m-0">{t("pl.title")}: {who}</h1>
+        <div className="min-w-0">
+          <h1 className="m-0">Placement Test</h1>
+          {who && <h2 className="mt-1 mb-0 wrap-anywhere">
+            {studentHref ? <Link className="alink" href={studentHref}>{who}</Link> : who}
+          </h2>}
+        </div>
         <span className={`pill ${a.status === "reviewed" ? "green" : a.status === "submitted" ? "orange" : "grey"}`}>{t(`pl.st.${a.status}` as "pl.st.new")}</span>
         {(a.status === "submitted" || a.status === "reviewed") && (
           <span className="ml-auto flex flex-wrap items-center gap-2">
@@ -82,7 +88,6 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
         {a.status === "submitted" || a.status === "reviewed" ? doneLine : when.toLocaleDateString(loc, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: me.timezone })}
         {byDay && <span className="block small mt-1">{byDay}</span>}
         {a.mode === "link" && a.guestContact ? ` · ${t("pl.contact")}: ${a.guestContact}` : ""}
-        {a.mode === "student" && a.studentId ? <> · <Link className="alink" href={`/teacher/students/${a.studentId}?tab=roadmap`}>{t("pl.toProfile")}</Link></> : null}
       </p>
       {canHidePublished && <HidePublishedReport id={id} expected={publicationStamp(stored)} />}
       {/* список разделов не нужен — даты выше; остаётся только «Добавить разделы» */}
