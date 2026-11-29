@@ -1,10 +1,15 @@
 {
   "claim_id": "72a86f787baf4cfb8aa5bb243af10d9c",
   "handoff": null,
-  "issue": null,
+  "issue": 185,
   "key": "DIRECT-PLACEMENT-ENGLISH-RECOGNITION",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "3a49ac40becf8f0e0e986bc5e4123cfe2c5ac110",
+    "branch": "codex/universal/placement-english-recognition",
+    "next": "Распознавать полную запись и обновлять старый текст из аудио.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
