@@ -14,9 +14,10 @@ export async function POST(req: NextRequest) {
   const file = form?.get("audio");
   if (!(file instanceof File) || file.size > 10 * 1024 * 1024) return NextResponse.json({ error: "file" }, { status: 400 });
   const lang = form?.get("lang") === "ru-RU" ? "ru-RU" : "en-US";
+  const placement = form?.get("scope") === "placement" && lang === "en-US" && user.role === "TEACHER";
   try {
     const ctx = await aiCtx(user);
-    const text = await stt(Buffer.from(await file.arrayBuffer()), lang, ctx);
+    const text = await stt(Buffer.from(await file.arrayBuffer()), lang, ctx, placement);
     // русская диктовка учителя: английские термины — латиницей (у учеников английская речь не трогается)
     return NextResponse.json({ text: lang === "ru-RU" && user.role === "TEACHER" ? await sttFix(text, ctx) : text });
   } catch (e) {

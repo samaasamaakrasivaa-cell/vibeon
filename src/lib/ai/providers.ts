@@ -1,4 +1,5 @@
 import "server-only";
+import { speechKitTranscript } from "./speechkit-transcript";
 import { randomUUID } from "node:crypto";
 
 // Провайдеры ИИ. Ключи — только в .env на сервере; в браузер ничего не уходит.
@@ -135,6 +136,38 @@ export async function yandexStt(pcm: Buffer, lang: string) {
     if (j.result) parts.push(j.result);
   }
   return parts.join(" ");
+}
+
+/** Recognize an entire Placement recording with English locked and word order preserved. */
+export async function yandexPlacementStt(pcm: Buffer) {
+  const base = "https://stt.api.cloud.yandex.net/stt/v3";
+  const headers = yHeaders();
+  const run = await fetchJson(`${base}/recognizeFileAsync`, {
+    method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      content: pcm.toString("base64"),
+      recognitionModel: {
+        model: "general",
+        audioFormat: { rawAudio: { audioEncoding: "LINEAR16_PCM", sampleRateHertz: "16000", audioChannelCount: "1" } },
+        languageRestriction: { restrictionType: "WHITELIST", languageCode: ["en-US"] },
+        textNormalization: { textNormalization: "TEXT_NORMALIZATION_DISABLED" },
+      },
+    }),
+  }, 15000);
+  if (typeof run.id !== "string" || !run.id) throw new Error("SpeechKit returned no operation ID");
+  const operation = encodeURIComponent(run.id);
+  const deadline = Date.now() + 65000;
+  while (Date.now() < deadline) {
+    const info = await fetchJson(`https://operation.api.cloud.yandex.net/operations/${operation}`, { method: "GET", headers }, 8000);
+    if (info.done) {
+      if (info.error) throw new Error("SpeechKit recognition operation failed");
+      const result = await fetch(`${base}/getRecognition?operation_id=${operation}`, { headers, signal: AbortSignal.timeout(12000) });
+      if (!result.ok) throw new Error(`SpeechKit result HTTP ${result.status}`);
+      return speechKitTranscript(await result.text());
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error("SpeechKit recognition timed out");
 }
 
 export async function yandexTts(text: string, lang: string) {
