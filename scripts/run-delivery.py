@@ -42,6 +42,8 @@ STORAGE_ONLY_PATHS = frozenset({
 })
 STAGE_MARKER = ".vibeon-stage-v1"
 CAPACITY_METRICS = {"archive_bytes", "backup_restore_bytes", "minimum_inode_margin", "minimum_space_margin_bytes"}
+DAILY_BACKUP_SUCCESS = {"daily_backup_completed", "daily_backup_already_completed"}
+
 CAPACITY_ERRORS = {"capacity_inventory_unavailable", "insufficient_pretransfer_space",
                    "release_already_running", "image_transfer_failed", "daily_backup_not_fresh", "daily_backup_interrupted", "daily_backup_verification_failed"}
 CAPACITY_WARNING_MARGIN = 1024**3
@@ -503,7 +505,7 @@ class Connection:
             raise DeliveryError("release_result_unknown")
         report = object_reply(reply.stdout, "release_result_unknown")
         status = report.get("status")
-        expected_statuses = ("daily_backup_completed", "daily_backup_already_completed") if daily_full_backup else (
+        expected_statuses = DAILY_BACKUP_SUCCESS if daily_full_backup else (
             ("storage_maintained",) if storage_only else ("released",))
         if status in expected_statuses and reply.returncode == 0 and report.get("sha") == phase.source and report.get("image") == image:
             result = {"status": status, "sha": phase.source, "image": image}
@@ -577,7 +579,19 @@ def deliver(target, policy, candidate_image=None):
                 return report
             need_daily = bool(SHA.fullmatch(state.revision))
             if need_daily:
-                last_probe = connection.capacity(target, 0, len(phases), fresh_daily=True)
+                try:
+                    last_probe = connection.capacity(target, 0, len(phases), fresh_daily=True)
+                except CapacityBlocked as error:
+                    if str(error) != "daily_backup_not_fresh":
+                        raise
+                    print("No fresh daily backup. Creating and verifying it before image transfer.", flush=True)
+                    backup = daily_full_backup(target, policy)
+                    job_summary(backup)
+                    if backup["status"] not in DAILY_BACKUP_SUCCESS:
+                        raise DeliveryError(backup.get("reason", "daily_backup_verification_failed"))
+                    if connection.preflight(policy["shared_proxy_image"], target) != state:
+                        raise DeliveryError("current_image_changed_before_release")
+                    last_probe = connection.capacity(target, 0, len(phases), fresh_daily=True)
             built = {}
             if candidate_image:
                 verify_local_image(candidate_image, target, target)
@@ -679,7 +693,7 @@ def daily_full_backup(target, policy):
             report = connection.apply(phase, state.image, state.image, state.image, policy, daily_full_backup=True)
             report["storage_capacity"] = capacity_metrics(before)
             report["storage_capacity_latest"] = capacity_metrics(latest)
-            if report["status"] in ("daily_backup_completed", "daily_backup_already_completed"):
+            if report["status"] in DAILY_BACKUP_SUCCESS:
                 report["maintenance_revision"] = target
                 sweep_staging(connection, target, report)
             return report
@@ -788,7 +802,7 @@ def main():
         report = {"status": "unknown", "reason": "delivery_interrupted_or_failed"}
     if report.get("reason") == "daily_backup_not_fresh":
         print("::warning::VibeOn CD blocked until the daily full backup is verified. "
-              "No application image was sent. Review the latest Delivery preflight job.", flush=True)
+              "Review the backup and storage checks in this job.", flush=True)
     if report.get("reason") == "insufficient_pretransfer_space":
         print("::warning::VibeOn CD stopped at a storage check. Confirm free space and inode counts "
               "in issue #67 before retrying. The storage_capacity fields show the limiting margins.",
