@@ -12,6 +12,8 @@ import { getBank, RUBRICS, trackOf } from "@/lib/placement/bank";
 import { teacherReview } from "@/lib/placement/teacher-review";
 import { PL_LEVELS, SECTIONS, STEPS, summarize } from "@/lib/placement/engine";
 import { speechTranscript } from "@/lib/placement/speech-transcript";
+import { listeningDecisions, listeningReviewSource } from "@/lib/placement/listening-review";
+import { manualCreditControls, withManualCredit } from "@/lib/placement/manual-credit";
 import { reviewData } from "@/lib/placement/review";
 import { doneOf, partsOf, stateOf } from "@/lib/placement/run";
 import { PlacementParts } from "@/components/placement/AssignParts";
@@ -34,8 +36,10 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
     select: { itemId: true, qid: true },
   });
   const { bank } = await getBank(trackOf(st.track));
-  const sm = summarize(st, bank);
-  const d = reviewData(id, st, true);
+  const scored = withManualCredit(a, st);
+  const sm = summarize(scored, bank);
+  const d = reviewData(id, scored, true);
+  const manualCredits = manualCreditControls({ ...a, state: st, review: (a.review ?? {}) as Record<string, unknown> });
   // говорение на уроке: вопросы уровнем выше и ниже из заданий, которых ученик не видел
   const spLevel = st.speaking ? (st.items[st.speaking.id] as { level?: string })?.level : null;
   const usedSp = new Set([st.speaking?.id, ...(st.wsPrev ?? []).map((x) => x.id)]);
@@ -84,6 +88,8 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
   }
   const dateGroups = [...byDay.values()].sort((a, b) => b.at - a.at);
   const complete = a.status === "submitted" || a.status === "reviewed";
+  const listeningSource = complete ? listeningReviewSource(st) : null;
+  const listeningReview = listeningSource ? { source: listeningSource, approved: listeningDecisions(a.review).at(-1)?.source === listeningSource } : undefined;
   const base = st.base !== undefined && !partsOf(st).includes("core") ? { sub: STEPS[st.base], from: st.baseFrom ?? "teacher" } : null;
   return (
     <div className="page" style={{ maxWidth: 980 }}>
@@ -125,7 +131,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
       <div className="flex flex-col gap-6">
         <ReviewFlags key={id} initial={flags}>
         <PlacementReview key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript} regrading={draft.regrading} reportHref={reportHref} backHref={back}
-          parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal}
+          parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal} manualCredits={manualCredits} listeningReview={listeningReview} hasStudentCheckpoint={!!a.studentId && !!a.checkpointId}
           id={id} teen={st.track === "teen"} lessonQs={lessonQs} mode={a.mode} status={a.status} level={a.level} showResult={a.showResult} tgSent={((a.review ?? {}) as { tgSentAt?: string }).tgSentAt ? new Date(((a.review ?? {}) as { tgSentAt: string }).tgSentAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: me.timezone }) : null} sm={sm} d={d}
           review={{ ...editableReview, report: rep } as never}
           assessment={{

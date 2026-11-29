@@ -10,7 +10,7 @@ import type { ReviewData } from "@/lib/placement/review";
 import { describe5, gateKey, RUB_V1, RUB_V2, stepBy, type Rubric } from "@/lib/placement/rubric";
 import { useRun } from "../courses/useRun";
 import { Icon } from "../Icon";
-import { fmtSec } from "./PlacementAnswers";
+import { fmtSec, type ManualCredits } from "./PlacementAnswers";
 import { Block, ReviewInsights } from "./ReviewInsights";
 import { levelNote } from "@/lib/placement/level-notes";
 import type { DictKey } from "@/lib/i18n/dict";
@@ -29,6 +29,9 @@ export type ReviewProps = {
   parts?: string[]; dates?: Record<string, string>; // разделы теста и даты, когда каждый пройден
   base?: { sub: string; from: "test" | "teacher" } | null; // грамматику не проверяли: от какого уровня шли остальные разделы
   who?: string; reveal?: string[]; // имя ученика (для PDF таблицы и списков) и скрипты, открытые ученику
+  manualCredits?: ManualCredits;
+  hasStudentCheckpoint?: boolean;
+  listeningReview?: { source: string; approved: boolean };
   assessment?: { writing: React.ReactNode; speaking: React.ReactNode };
 };
 const nums = (m?: Record<string, unknown>): Marks => Object.fromEntries(Object.entries(m ?? {}).filter(([, v]) => typeof v === "number")) as Marks;
@@ -332,7 +335,7 @@ export function PlacementReview(p: ReviewProps) {
       {p.regrading && <p className="alert m-0">{t("pl.regradeHint")}</p>}
       {p.review.legacyReview && <LegacyMarks review={p.review.legacyReview} />}
 
-      <ReviewInsights wsRows={wsRows} status={p.status} mode={p.mode} id={p.id} who={p.who ?? ""} sm={sm} d={p.d} reveal={p.reveal ?? []} has={has} hint={hint} tm={tm} idle={idle} dates={p.dates} base={p.base}
+      <ReviewInsights wsRows={wsRows} status={p.status} mode={p.mode} id={p.id} who={p.who ?? ""} sm={sm} d={p.d} reveal={p.reveal ?? []} manualCredits={p.manualCredits} listeningReview={p.listeningReview} has={has} hint={hint} tm={tm} idle={idle} dates={p.dates} base={p.base}
         steps={{ core: has("core") ? sm.coreStep : null, vocab: sm.vstep, reading: sm.readStep, listening: sm.listenStep, writing: wHint, speaking: sHint }}
         wsWaiting={{ writing: !!p.d.writing && wHint === null, speaking: !!p.d.speaking && sHint === null }}>
       {p.d.writing && (
@@ -426,7 +429,7 @@ export function PlacementReview(p: ReviewProps) {
             <button type="button" className="btn primary" disabled={pending || !lvl} onClick={() => afterSaving(() => finalizePlacement(p.id, lvl, RS.ver, p.regrading))}>
               <Icon name="check" size="sm" />{t(p.regrading ? (p.showResult ? "pl.applySharedCambridge" : "pl.applyCambridge") : "pl.finalizeAttempt")}
             </button>
-            {p.mode === "student" && !p.regrading && <span className="small muted">{t("pl.finalizeStudentHint")}</span>}
+            {p.hasStudentCheckpoint && !p.regrading && <span className="small muted">{t("pl.finalizeStudentHint")}</span>}
           </div>
           {p.mode === "student" && (
             <label className="setting"><span>{t("pl.showToStudent")}<span className="small muted block">{p.level ? t("pl.showHint") : t("pl.showNeedLevel")}</span></span>

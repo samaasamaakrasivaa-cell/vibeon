@@ -2679,6 +2679,13 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .prspeech-transcript { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .prfinalize { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px; border-radius: 14px; background: var(--accent-bg); }
 .prfinalize .btn { min-height: 44px; }
+.pranswer-line { display: flex; align-items: flex-start; gap: 8px; }
+.pranswer-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+@media screen and (max-width: 600px) {
+  .pranswer-line { flex-wrap: wrap; }
+  .pranswer-line > .grow { flex-basis: 100%; }
+  .pranswer-actions { flex-direction: row; flex-wrap: wrap; align-items: center; }
+}
 @media screen and (max-width: 560px) {
   .pl-review-fieldset .prtbl-topics { display: block; }
   .pl-review-fieldset .prtbl-topics thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }

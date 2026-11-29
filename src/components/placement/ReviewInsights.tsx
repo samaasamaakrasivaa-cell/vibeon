@@ -8,8 +8,8 @@ import type { DictKey } from "@/lib/i18n/dict";
 import { PL_LEVELS, STEPS, type Summary } from "@/lib/placement/engine";
 import type { ReviewData } from "@/lib/placement/review";
 import { Icon } from "../Icon";
-import { fmtSec, PlacementAnswers } from "./PlacementAnswers";
-import { assignExtraBlock } from "@/lib/placement/actions";
+import { fmtSec, PlacementAnswers, type ManualCredits } from "./PlacementAnswers";
+import { approvePlacementListening, assignExtraBlock } from "@/lib/placement/actions";
 import { useRun } from "../courses/useRun";
 
 type R = [number, number];
@@ -35,7 +35,7 @@ function PdfBtn({ target }: { target: React.RefObject<HTMLElement | null> }) {
   return <button type="button" className="btn plain sm noprint" onClick={() => printPart(target.current)}><Icon name="dl" size="sm" />{t("pr.pdf")}</button>;
 }
 
-type Ans = { id: string; d: ReviewData; reveal: string[] };
+type Ans = { id: string; d: ReviewData; reveal: string[]; manualCredits?: ManualCredits };
 /** Имя файла латиницей: браузеры не везде сохраняют файлы с кириллицей в названии, созданные на странице. */
 const TR: Record<string, string> = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya" };
 const fileName = (s: string) => s.split("").map((c) => { const l = c.toLowerCase(), r = TR[l]; return r === undefined ? c : c === l ? r : r.charAt(0).toUpperCase() + r.slice(1); }).join("").replace(/[^A-Za-z0-9 _-]+/g, " ").trim().replace(/\s+/g, "_");
@@ -93,7 +93,7 @@ function AnswersBox({ ans, who, title, only }: { ans: Ans; who: string; title: s
         <button type="button" className="btn plain sm" onClick={() => printPart(boxRef.current)}><Icon name="dl" size="sm" />{t("pr.dlPdf")}</button>
         <button type="button" className="btn plain sm" onClick={() => toWord(boxRef.current, name)}><Icon name="dl" size="sm" />{t("pr.dlWord")}</button>
       </div>
-      <div className="mt-2" ref={boxRef}><div className="printonly"><b>{name}</b></div>{wrongOnly && bad === 0 ? <p className="hint m-0">{t("pr.noWrong")}</p> : <PlacementAnswers id={ans.id} d={ans.d} teacher reveal={ans.reveal} only={only} wrongOnly={wrongOnly} />}</div>
+      <div className="mt-2" ref={boxRef}><div className="printonly"><b>{name}</b></div>{wrongOnly && bad === 0 ? <p className="hint m-0">{t("pr.noWrong")}</p> : <PlacementAnswers id={ans.id} d={ans.d} teacher reveal={ans.reveal} only={only} wrongOnly={wrongOnly} manualCredits={ans.manualCredits} />}</div>
     </details>
   );
 }
@@ -275,13 +275,27 @@ function V6Grammar({ v, G, answerRows, extra }: { v: NonNullable<Summary["v6"]>;
 function Mean({ text }: { text: string | null }) { const { t } = useT(); return text ? <p className="prmean"><Icon name="spark" size="sm" /> <span><b>{t("pr.outLabel")}: </b>{text}</span></p> : null; }
 
 export type InsightsProps = {
-  id: string; who: string; sm: Summary; d: ReviewData; reveal: string[];
+  id: string; who: string; sm: Summary; d: ReviewData; reveal: string[]; manualCredits?: ManualCredits;
   has: (k: string) => boolean; steps: Record<string, number | null>; hint: number | null;
   tm: Record<string, number>; idle: Record<string, number>; dates?: Record<string, string>;
   base?: { sub: string; from: "test" | "teacher" } | null; wsWaiting: { writing: boolean; speaking: boolean };
   wsRows: Record<"writing" | "speaking", Record<string, [number, number]>>; // баллы учителя за письмо и говорение по уровням заданий
   status: string; mode: string; children?: React.ReactNode;
+  listeningReview?: { source: string; approved: boolean };
 };
+
+function ListeningApproval({ id, review }: { id: string; review: NonNullable<InsightsProps["listeningReview"]> }) {
+  const { t } = useT();
+  const { run, pending, error } = useRun();
+  return <div className="flex flex-wrap items-center gap-2 noprint">
+    {review.approved
+      ? <span className="pill green"><Icon name="check" size="sm" />{t("pl.listeningApproved")}</span>
+      : <button type="button" className="btn secondary sm" disabled={pending} onClick={() => run(() => approvePlacementListening(id, review.source))}>
+        {t("pl.approveListening")}
+      </button>}
+    {error && <span className="small text-bad" role="alert">{error}</span>}
+  </div>;
+}
 
 export function ReviewInsights(p: InsightsProps) {
   const { t } = useT();
@@ -332,7 +346,7 @@ export function ReviewInsights(p: InsightsProps) {
   };
 
   const read = texts(d.reading), listen = texts(d.listening);
-  const ans: Ans = { id: p.id, d, reveal: p.reveal };
+  const ans: Ans = { id: p.id, d, reveal: p.reveal, manualCredits: p.manualCredits };
   const total = Object.values(p.tm).reduce((a, b) => a + b, 0);
   const warmLine = warm.length ? ((r) => <>{t("pr.warmT")}: <b>{r[0]}/{r[1]}</b> — {t(r[0] === r[1] ? "pr.warmM.ok" : pct(r) >= 60 ? "pr.warmM.mid" : "pr.warmM.bad")}</>)(cnt(warm)) : null;
   const sureG = sm.anchors.filter((a) => a.pass && a.c === a.n).map((a) => a.level);
@@ -504,6 +518,7 @@ export function ReviewInsights(p: InsightsProps) {
               {timeBox(k, null, 0)}
             </div>
             <ExtraBlock id={p.id} kind={k} step={step ?? null} status={p.status} mode={p.mode} xs={d.xs ?? []} />
+            {k === "listening" && p.listeningReview && <ListeningApproval id={p.id} review={p.listeningReview} />}
           </Block>
         ))}
 

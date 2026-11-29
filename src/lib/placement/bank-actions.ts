@@ -99,29 +99,35 @@ async function ownFlagScope(userId: string, itemId: string, qid: string | null, 
     select: { state: true },
   });
   if (!attempt) return null;
-  const item = stateOf(attempt.state).items[itemId];
+  const item = stateOf(attempt.state).items?.[itemId];
   if (!item || (qid && (!("questions" in item) || !item.questions.some((q) => "id" in q && q.id === qid)))) return null;
   return { itemId, qid, attemptId, userId, resolvedAt: null };
 }
 
-export async function flagItem(itemId: string, note: string, qid?: string | null, attemptId?: string | null): Promise<R> {
+async function changeOwnFlag(itemId: string, qid: string | null, attemptId: string | null, note: string | null): Promise<R> {
   const me = await requireUser("TEACHER");
   const scope = await ownFlagScope(me.id, itemId, s(qid, 60) || null, s(attemptId, 60) || null);
   if (!scope) return { ok: false, error: "item" };
-  if (!await db.placementFlag.findFirst({ where: scope, select: { id: true } })) {
-    await db.placementFlag.create({ data: { ...scope, note: s(note, 1000) } });
-  }
+  const key = JSON.stringify([scope.attemptId, scope.userId, scope.itemId, scope.qid]);
+  await db.$transaction(async (tx) => {
+    // Serialize changes to the same flag, including requests from different tabs.
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    if (note === null) {
+      await tx.placementFlag.deleteMany({ where: scope });
+    } else if (!await tx.placementFlag.findFirst({ where: scope, select: { id: true } })) {
+      await tx.placementFlag.create({ data: { ...scope, note } });
+    }
+  });
   revalidatePath("/teacher/placement/bank");
   return { ok: true };
 }
 
+export async function flagItem(itemId: string, note: string, qid?: string | null, attemptId?: string | null): Promise<R> {
+  return changeOwnFlag(itemId, qid ?? null, attemptId ?? null, s(note, 1000));
+}
+
 export async function withdrawFlag(itemId: string, qid: string | null, attemptId: string | null): Promise<R> {
-  const me = await requireUser("TEACHER");
-  const scope = await ownFlagScope(me.id, itemId, s(qid, 60) || null, s(attemptId, 60) || null);
-  if (!scope) return { ok: false, error: "item" };
-  await db.placementFlag.deleteMany({ where: scope });
-  revalidatePath("/teacher/placement/bank");
-  return { ok: true };
+  return changeOwnFlag(itemId, qid, attemptId, null);
 }
 
 /** Пометка разобрана (или снова открыта). */

@@ -1,4 +1,6 @@
 "use server";
+import { listeningDecisions, listeningReviewSource } from "./listening-review";
+import { withManualCredit } from "./manual-credit";
 import { revalidatePath } from "next/cache";
 import { wsPercent } from "../roadmap/pack";
 import { cookies } from "next/headers";
@@ -459,6 +461,22 @@ export async function saveReview(id: string, r: ReviewInput): Promise<R> {
   });
 }
 
+export async function approvePlacementListening(id: string, source: string): Promise<R> {
+  return wrap(async () => {
+    const { a, me } = await teacherAttempt(id);
+    if (a.status !== "submitted" && a.status !== "reviewed") return changed;
+    const current = listeningReviewSource(stateOf(a.state));
+    if (!current || current !== source) return changed;
+    const history = listeningDecisions(a.review);
+    if (history.at(-1)?.source === current) return { ok: true };
+    const review = { ...(a.review as object), listeningDecisions: [...history, { source: current, teacherId: me.id, at: new Date().toISOString() }] };
+    const saved = await db.placementAttempt.updateMany({ where: { ...revision(a), state: { equals: json(a.state) } }, data: { review: json(review) } });
+    if (!saved.count) return changed;
+    revalidatePath(`/teacher/placement/${id}`);
+    return { ok: true };
+  });
+}
+
 /** Итог выбирает учитель. Для ученика он становится точкой A маршрута. */
 export async function finalizePlacement(id: string, level: string, rubric?: number, regrading = false): Promise<R> {
   return wrap(async () => {
@@ -472,7 +490,7 @@ export async function finalizePlacement(id: string, level: string, rubric?: numb
     const review = regrading ? { ...draft.active, legacyReview: { ...draft.active.legacyReview, at: new Date().toISOString() } } : a.review;
     let checkpointResults: ReturnType<typeof json> | undefined;
     if (a.checkpointId && a.studentId) {
-      const st = stateOf(a.state);
+      const st = withManualCredit(a, stateOf(a.state));
       const { bank } = await getBank(trackOf(st.track));
       const sm = summarize(st, bank);
       const pct = (rows: [number, number][]) => { const t = rows.reduce((x, r) => [x[0] + r[0], x[1] + r[1]], [0, 0]); return t[1] ? Math.round((t[0] / t[1]) * 100) : undefined; };

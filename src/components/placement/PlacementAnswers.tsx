@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, useTransition } from "react";
 import { useT } from "@/lib/i18n/client";
+import { setManualCredit } from "@/lib/placement/manual-credit-actions";
 import { revealState, toggleReveal } from "@/lib/placement/actions";
 import type { ReviewData } from "@/lib/placement/review";
 import type { StudentAnswers } from "@/lib/placement/report-publication";
@@ -16,6 +17,8 @@ export const fmtSec = (ms: number) => (ms < 60000 ? `${Math.max(1, Math.round(ms
 type AnswerText = Omit<StudentAnswers["reading"][number], "questions"> & Partial<Pick<ReviewData["reading"][number], "script" | "plays">> & {
   questions: (StudentAnswers["reading"][number]["questions"][number] & Partial<Pick<ReviewData["reading"][number]["questions"][number], "tried">>)[];
 };
+export type ManualCredits = Record<string, { source: string; eventId: string | null; credited: boolean }>;
+
 type Answers = {
   core: (StudentAnswers["core"][number] & Partial<Pick<ReviewData["core"][number], "tried" | "cf" | "typo" | "ms">>)[];
   reading: AnswerText[];
@@ -23,12 +26,19 @@ type Answers = {
 };
 
 /** only — показать один раздел (разбор под своим блоком в выводе системы), без карточки и заголовка. */
-export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongOnly = false, publicationId }: { id: string; d: Answers; teacher: boolean; reveal: string[]; only?: "core" | "vocab" | "reading" | "listening"; wrongOnly?: boolean; publicationId?: string }) {
+export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongOnly = false, publicationId, manualCredits }: { id: string; d: Answers; teacher: boolean; reveal: string[]; only?: "core" | "vocab" | "reading" | "listening"; wrongOnly?: boolean; publicationId?: string; manualCredits?: ManualCredits }) {
   const { t } = useT();
   const [open, setOpen] = useState<Record<string, string>>({});
   const [rev, setRev] = useState<string[]>(initial);
   const [revealPending, start] = useTransition();
   const [revealError, setRevealError] = useState<string | null>(null);
+  const [creditPending, startCredit] = useTransition();
+  const [creditError, setCreditError] = useState<string | null>(null);
+  const credit = (itemId: string, current: ManualCredits[string]) => startCredit(async () => {
+    setCreditError(null);
+    const result = await setManualCredit(id, itemId, current.source, current.eventId, !current.credited).catch(() => null);
+    if (!result?.ok) setCreditError(itemId);
+  });
   useEffect(() => {
     if (teacher) return;
     let stop = false;
@@ -63,7 +73,7 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
             <div className="flex flex-col gap-2">
               {list.filter((x) => x.level === l).map((x) => (
                 <div key={x.id} className={`plans ${x.ok ? "ok" : "bad"}`}>
-                  <div className="flex items-start gap-2"><span className="plnum">{num.get(x.id)}</span><Icon name={x.ok ? "check" : "close"} size="sm" /><div className="grow">
+                  <div className="pranswer-line"><div className="flex min-w-0 items-start gap-2 grow"><span className="plnum">{num.get(x.id)}</span><Icon name={x.ok ? "check" : "close"} size="sm" /><div className="grow">
                     {x.base && <span className="plbase sm">{x.base}</span>} {x.type === "transform" ? <><span>{x.q}</span><br /><span>{x.frame}</span></> : <span>{x.q}</span>}
                     <div className="small mt-1">{x.ok ? <b>{x.given}</b> : <>{x.dk ? <span className="pill grey">{t("pl.dontKnow")}</span> : <s className="muted">{x.given || t("pl.noAnswer")}</s>} → <b>{x.right}</b></>}</div>
                     {tried(x.tried ?? [])}
@@ -73,8 +83,15 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
                       {teacher && x.cf === 0 && <span className="pill grey mr-1">{t("pr.unsurePill")}</span>}
                       {teacher && x.typo && <span className="pill grey mr-1">{t("pr.typoPill")}</span>}
                       {x.topic}{x.explain ? ` · ${x.explain}` : ""}</div>
-                  </div>{teacher && typeof x.ms === "number" && <span className={`plms ${x.ms < 3000 ? "fast" : x.ms > 60000 ? "slow" : ""}`} title={x.ms < 3000 ? t("pl.fastHint") : undefined}>{fmtSec(x.ms)}</span>}
-                  {teacher && <Flag itemId={x.id} attempt={id} />}
+                  </div></div>{teacher && typeof x.ms === "number" && <span className={`plms ${x.ms < 3000 ? "fast" : x.ms > 60000 ? "slow" : ""}`} title={x.ms < 3000 ? t("pl.fastHint") : undefined}>{fmtSec(x.ms)}</span>}
+                  {teacher && <div className="pranswer-actions noprint">
+                    {manualCredits?.[x.id] && <button type="button" className="btn secondary sm" disabled={creditPending}
+                      onClick={() => credit(x.id, manualCredits[x.id])}>
+                      {t(manualCredits[x.id].credited ? "pl.creditUndo" : "pl.creditAccept")}
+                    </button>}
+                    <Flag itemId={x.id} attempt={id} />
+                    {creditError === x.id && <span className="small text-bad" role="alert">{t("pl.creditFailed")}</span>}
+                  </div>}
                   </div>
                 </div>
               ))}
