@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46254874396
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46254874396,
+      "sha": "a4b46ee836a0e64f24a6debd8728e47126117a21"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46255465574,
+      "sha": "f6915604a705c0cdd82d5ab7487642e7f84936a9"
+    },
+    "owner_note": "Для владельца: Placement Test — зачёт записанных вариантов в завершённых разделах с возвратом балла в статистику темы и уровня.",
+    "review": {
+      "comment": 7254806317,
+      "result": "success",
+      "sha": "a4b46ee836a0e64f24a6debd8728e47126117a21"
+    },
+    "site_sha": "f6915604a705c0cdd82d5ab7487642e7f84936a9"
+  },
   "source": "direct",
   "version": 1
 }
