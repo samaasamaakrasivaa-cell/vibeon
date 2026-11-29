@@ -1,10 +1,15 @@
 {
   "claim_id": "18f975cc9c1e4b278ab84ff9c6dfae7d",
   "handoff": null,
-  "issue": null,
+  "issue": 183,
   "key": "DIRECT-PLACEMENT-TRANSCRIPT-AUTO",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "de7200c796ab04e712284edf4f10b81be1f9818e",
+    "branch": "codex/universal/placement-transcript-auto",
+    "next": "Подключить автоматическую обработку и проверить одно нажатие.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
