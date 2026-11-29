@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "3f568356c06142d6739922eab1dc18ff502e883d",
     "branch": "codex/universal/placement-writing-evidence",
-    "next": "Встроить жанровые правила и проверяемые основания пилота Adult Writing.",
-    "stage": "implementation"
+    "head_sha": "d03bc68d8cf3c471f92a4b141a61c4df2480e7c4",
+    "next": "Проверить CI и выложить выключенный пилот.",
+    "pr": 191,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
