@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 
 import { STEPS, type PState, type Summary } from "./engine";
 import { RUB_V2 } from "./rubric";
@@ -56,4 +57,19 @@ export function parseFinalAnalysis(raw: unknown, input: FinalAnalysisInput): Fin
   });
   if (new Set(points.map((point) => point.evidence)).size < Math.min(3, ids.size)) throw new Error("Incomplete Placement analysis");
   return { level, points };
+}
+
+type ApprovedFinal = { level: string; source: string; approvedAt: string; appliedAt?: string };
+
+export function finalApprovalSource(state: unknown, review: Record<string, unknown>, level: string) {
+  const { writing, speaking, lesson, comment, points, wNote, sNote, wc, sc, wsAssessment, manualCredit, cambridgeDraft, rubric } = review;
+  return createHash("sha256").update(JSON.stringify([
+    state, level, writing, speaking, lesson, comment, points, wNote, sNote, wc, sc, wsAssessment, manualCredit, cambridgeDraft, rubric,
+  ])).digest("hex");
+}
+
+export function approvedFinal(state: unknown, review: unknown): ApprovedFinal | null {
+  const stored = (review ?? {}) as Record<string, unknown>;
+  const approval = stored.approvedFinal as ApprovedFinal | undefined;
+  return approval && approval.source === finalApprovalSource(state, stored, approval.level) ? approval : null;
 }

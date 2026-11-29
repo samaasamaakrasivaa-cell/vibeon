@@ -8,6 +8,7 @@ import { readWsAssessment, updateWsAssessment, wsAssessmentSource } from "./ws-a
 
 type Skill = "writing" | "speaking";
 type Review = Record<string, unknown>;
+export type WsReviewFields = { marks: Record<string, number>; comments?: Record<string, string>; note?: string };
 export type WsReviewVersion = { fingerprint: string; generation: number | null; confirmed: boolean };
 
 export function wsReviewVersion(state: PState, review: Review, kind: Skill): WsReviewVersion | undefined {
@@ -33,7 +34,7 @@ async function availableSpeaking(state: PState) {
 }
 
 export async function applyWsReviewDecision(state: PState, review: Review, kind: Skill, expected: WsReviewVersion,
-  teacherId: string, decision: { marks: Record<string, number>; comments?: Record<string, string>; note?: string } | null
+  teacherId: string, decision: (WsReviewFields & { unassessed?: string[] }) | null
 ) {
   const current = wsReviewVersion(state, review, kind);
   if (!current || current.fingerprint !== expected.fingerprint || current.generation !== expected.generation ||

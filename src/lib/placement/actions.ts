@@ -1,7 +1,6 @@
 "use server";
-import { finalEvidence, type FinalAnalysis } from "./final-analysis";
-import { listeningDecisions, listeningReviewSource } from "./listening-review";
-import { applyWsReviewDecision, wsReviewLocked, wsReviewVersion, type WsReviewVersion } from "./ws-review-confirmation";
+import { approvedFinal, finalApprovalSource, finalEvidence, type FinalAnalysis } from "./final-analysis";
+import { applyWsReviewDecision, wsReviewLocked, wsReviewVersion, type WsReviewFields, type WsReviewVersion } from "./ws-review-confirmation";
 import { withManualCredit } from "./manual-credit";
 import { revalidatePath } from "next/cache";
 import { wsPercent } from "../roadmap/pack";
@@ -474,36 +473,27 @@ export async function saveReview(id: string, r: ReviewInput): Promise<R> {
   });
 }
 
-export async function decidePlacementRubric(id: string, kind: "writing" | "speaking", expected: WsReviewVersion, marks: Record<string, number> | null): Promise<R> {
+export async function decidePlacementRubric(id: string, kind: "writing" | "speaking", expected: WsReviewVersion, fields: WsReviewFields | null): Promise<R> {
   return wrap(async () => {
     const { a, me } = await teacherAttempt(id);
     if (!expected || (kind !== "writing" && kind !== "speaking") ||
         (a.status !== "submitted" && a.status !== "reviewed")) return changed;
     const active = teacherReview(a).active;
-    const savedMarks = active[kind] ?? {};
-    if (marks && RUB_V2[kind].some(({ id: criterion }) => savedMarks[criterion] !== marks[criterion])) return changed;
+    const state = stateOf(a.state);
+    const marks = active[kind] ?? {};
+    const comments = kind === "writing" ? active.wc : active.sc;
+    const note = kind === "writing" ? active.wNote : active.sNote;
+    const submittedComments = cleanNotes(fields?.comments);
+    if (fields && (!fields.marks || RUB_V2[kind].some(({ id }) => marks[id] !== fields.marks[id] || comments?.[id] !== submittedComments[id]) ||
+        (note ?? "") !== str(fields.note ?? "", 3000))) return changed;
+    const ai = active.ai?.[kind];
+    const unassessed = kind === "speaking" && marks.pronunciation === undefined && ai?.source === speechSource(state) &&
+      ai.scores?.pronunciation === null ? ["pronunciation"] : [];
     const review = (a.review ?? {}) as Record<string, unknown>;
-    const next = await applyWsReviewDecision(stateOf(a.state), review, kind, expected, me.id, marks
-      ? { marks: savedMarks, comments: kind === "writing" ? active.wc : active.sc, note: kind === "writing" ? active.wNote : active.sNote }
-      : null);
+    const next = await applyWsReviewDecision(state, review, kind, expected, me.id,
+      fields ? { marks, comments, note, unassessed } : null);
     if (next === review) return changed;
     const saved = await db.placementAttempt.updateMany({ where: { ...revision(a), state: { equals: json(a.state) } }, data: { review: json(next) } });
-    if (!saved.count) return changed;
-    revalidatePath(`/teacher/placement/${id}`);
-    return { ok: true };
-  });
-}
-
-export async function approvePlacementListening(id: string, source: string): Promise<R> {
-  return wrap(async () => {
-    const { a, me } = await teacherAttempt(id);
-    if (a.status !== "submitted" && a.status !== "reviewed") return changed;
-    const current = listeningReviewSource(stateOf(a.state));
-    if (!current || current !== source) return changed;
-    const history = listeningDecisions(a.review);
-    if (history.at(-1)?.source === current) return { ok: true };
-    const review = { ...(a.review as object), listeningDecisions: [...history, { source: current, teacherId: me.id, at: new Date().toISOString() }] };
-    const saved = await db.placementAttempt.updateMany({ where: { ...revision(a), state: { equals: json(a.state) } }, data: { review: json(review) } });
     if (!saved.count) return changed;
     revalidatePath(`/teacher/placement/${id}`);
     return { ok: true };
@@ -517,9 +507,7 @@ export async function requestPlacementFinalAnalysis(id: string): Promise<R & { a
     if (provider() === "mock") return { ok: false, error: "off" };
     const st = stateOf(a.state);
     const review = (a.review ?? {}) as Record<string, unknown>;
-    const listening = listeningReviewSource(st);
-    if ((listening && listeningDecisions(review).at(-1)?.source !== listening) ||
-        (["writing", "speaking"] as const).some((kind) => wsReviewVersion(st, review, kind)?.confirmed === false)) {
+    if ((["writing", "speaking"] as const).some((kind) => wsReviewVersion(st, review, kind)?.confirmed === false)) {
       return { ok: false, error: "approval" };
     }
     const { bank } = await getBank(trackOf(st.track));
@@ -543,17 +531,43 @@ export async function requestPlacementFinalAnalysis(id: string): Promise<R & { a
   });
 }
 
+export async function approvePlacementFinal(id: string, level: string, comment: string): Promise<R> {
+  return wrap(async () => {
+    const { a } = await teacherAttempt(id);
+    if (stepIdx(level) < 0 || (a.status !== "submitted" && a.status !== "reviewed")) return changed;
+    const view = teacherReview(a);
+    if ((view.active.comment ?? "") !== str(comment, 3000)) return changed;
+    const state = stateOf(a.state);
+    const review = (a.review ?? {}) as Record<string, unknown>;
+    if ((["writing", "speaking"] as const).some((kind) => wsReviewVersion(state, review, kind)?.confirmed === false)) return { ok: false, error: "approval" };
+    if (approvedFinal(a.state, review)?.level === level) return { ok: true };
+    const result = { level, source: finalApprovalSource(a.state, review, level), approvedAt: new Date().toISOString() };
+    const saved = await db.placementAttempt.updateMany({
+      where: { ...revision(a), state: { equals: json(a.state) } },
+      data: { review: json({ ...review, approvedFinal: result }) },
+    });
+    if (!saved.count) return changed;
+    revalidatePath(`/teacher/placement/${id}`);
+    return { ok: true };
+  });
+}
+
 /** Итог выбирает учитель. Для ученика он становится точкой A маршрута. */
 export async function finalizePlacement(id: string, level: string, rubric?: number, regrading = false): Promise<R> {
   return wrap(async () => {
     const { a } = await teacherAttempt(id);
     if (stepIdx(level) < 0) return { ok: false, error: "level" };
     if (a.status !== "submitted" && a.status !== "reviewed") return { ok: false, error: "status" };
+    const approval = approvedFinal(a.state, a.review);
+    if (!approval || approval.level !== level) return { ok: false, error: "approval" };
+    if (approval.appliedAt && a.status === "reviewed" && a.level === level) return { ok: true };
     const draft = teacherReview(a);
     if (regrading !== draft.regrading || ((regrading || draft.active.legacyReview) && rubric !== 2)) return changed;
     const missing = regrading && missingReassessment(draft.stored, draft.active);
     if (missing) return { ok: false, error: missing === "writing" ? "Заполните четыре критерия письма по шкале 0–5." : "Заполните четыре критерия говорения по шкале 0–5." };
-    const review = regrading ? { ...draft.active, legacyReview: { ...draft.active.legacyReview, at: new Date().toISOString() } } : a.review;
+    const review = regrading
+      ? { ...draft.active, legacyReview: { ...draft.active.legacyReview, at: new Date().toISOString() } }
+      : (a.review ?? {}) as Record<string, unknown>;
     let checkpointResults: ReturnType<typeof json> | undefined;
     if (a.checkpointId && a.studentId) {
       const st = withManualCredit(a, stateOf(a.state));
@@ -571,7 +585,8 @@ export async function finalizePlacement(id: string, level: string, rubric?: numb
       checkpointResults = json({ skills: Object.fromEntries(Object.entries(skills).filter(([, v]) => v !== undefined)), weak: uniq(wrong).slice(0, 8), strong: uniq(right).slice(0, 4), placement: id, shown: a.showResult });
     }
     const finalized = await db.$transaction(async (tx) => {
-      const update = await tx.placementAttempt.updateMany({ where: revision(a), data: { level, status: "reviewed", reviewedAt: new Date(), ...(regrading ? { review: json(review) } : {}) } });
+      const update = await tx.placementAttempt.updateMany({ where: { ...revision(a), state: { equals: json(a.state) } }, data: { level, status: "reviewed", reviewedAt: new Date(),
+        review: json({ ...review, approvedFinal: { ...approval, source: finalApprovalSource(a.state, review, level), appliedAt: new Date().toISOString() } }) } });
       if (update.count && a.checkpointId && a.studentId && checkpointResults) {
         await tx.checkpoint.update({ where: { id: a.checkpointId }, data: { status: "done", level, takenAt: a.submittedAt ?? new Date(), results: checkpointResults } });
         await tx.student.update({ where: { id: a.studentId }, data: { level } });

@@ -9,7 +9,7 @@ import { PL_LEVELS, STEPS, type Summary } from "@/lib/placement/engine";
 import type { ReviewData } from "@/lib/placement/review";
 import { Icon } from "../Icon";
 import { fmtSec, PlacementAnswers, type ManualCredits } from "./PlacementAnswers";
-import { approvePlacementListening, assignExtraBlock } from "@/lib/placement/actions";
+import { assignExtraBlock } from "@/lib/placement/actions";
 import { useRun } from "../courses/useRun";
 
 type R = [number, number];
@@ -281,21 +281,7 @@ export type InsightsProps = {
   base?: { sub: string; from: "test" | "teacher" } | null; wsWaiting: { writing: boolean; speaking: boolean };
   wsRows: Record<"writing" | "speaking", Record<string, [number, number]>>; // баллы учителя за письмо и говорение по уровням заданий
   status: string; mode: string; children?: React.ReactNode;
-  listeningReview?: { source: string; approved: boolean };
 };
-
-function ListeningApproval({ id, review }: { id: string; review: NonNullable<InsightsProps["listeningReview"]> }) {
-  const { t } = useT();
-  const { run, pending, error } = useRun();
-  return <div className="flex flex-wrap items-center gap-2 noprint">
-    {review.approved
-      ? <span className="pill green"><Icon name="check" size="sm" />{t("pl.listeningApproved")}</span>
-      : <button type="button" className="btn secondary sm" disabled={pending} onClick={() => run(() => approvePlacementListening(id, review.source))}>
-        {t("pl.approveListening")}
-      </button>}
-    {error && <span className="small text-bad" role="alert">{error}</span>}
-  </div>;
-}
 
 export function ReviewInsights(p: InsightsProps) {
   const { t } = useT();
@@ -518,7 +504,6 @@ export function ReviewInsights(p: InsightsProps) {
               {timeBox(k, null, 0)}
             </div>
             <ExtraBlock id={p.id} kind={k} step={step ?? null} status={p.status} mode={p.mode} xs={d.xs ?? []} />
-            {k === "listening" && p.listeningReview && <ListeningApproval id={p.id} review={p.listeningReview} />}
           </Block>
         ))}
 

@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
-import { addSpeakingToLesson, aiScore, assignExtraWS, decidePlacementRubric, deletePlacement, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
+import { addSpeakingToLesson, aiScore, approvePlacementFinal, assignExtraWS, decidePlacementRubric, deletePlacement, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
 import { AnnotatedResponse } from "./AnnotatedResponse";
 import { transcribe } from "../ai/audio";
 import type { PlScore } from "@/lib/ai/tasks";
@@ -34,7 +34,7 @@ export type ReviewProps = {
   manualCredits?: ManualCredits;
   hasStudentCheckpoint?: boolean;
   attemptRevision?: string;
-  listeningReview?: { source: string; approved: boolean };
+  finalApproval?: { level: string; applied: boolean };
   wsReview?: Partial<Record<"writing" | "speaking", WsReviewVersion>>;
   assessment?: { writing: React.ReactNode; speaking: React.ReactNode };
 };
@@ -150,11 +150,16 @@ export function PlacementReview(p: ReviewProps) {
   const wsApproval = (kind: "writing" | "speaking", marks: Marks) => {
     const version = p.wsReview?.[kind];
     if (!version) return null;
-    const complete = RS[kind].every(({ id }) => Number.isInteger(marks[id]));
+    const speech = ai.speaking;
+    const pronunciationMissing = kind === "speaking" && marks.pronunciation === undefined &&
+      speech?.source === p.transcript.source && speech.scores?.pronunciation === null;
+    const complete = RS[kind].every(({ id }) => Number.isInteger(marks[id]) || (id === "pronunciation" && pronunciationMissing));
+    const fields = { marks, comments: kind === "writing" ? wc : sc, note: kind === "writing" ? wNote : sNote };
     return <div className="flex flex-wrap gap-2 items-center noprint">
-      {version.confirmed && <span className="pill green">{t("pl.wsConfirmed")}</span>}
+      {version.confirmed && <span className="pill green"><Icon name="check" size="sm" />{t("pl.wsConfirmed")}</span>}
+      {!version.confirmed && pronunciationMissing && <span className="small muted">{t("pl.wsPronunciationPending")}</span>}
       <button type="button" className="btn secondary sm" disabled={pending || (!version.confirmed && !complete)}
-        onClick={() => afterSaving(() => decidePlacementRubric(p.id, kind, version, version.confirmed ? null : marks))}>
+        onClick={() => afterSaving(() => decidePlacementRubric(p.id, kind, version, version.confirmed ? null : fields))}>
         {t(version.confirmed ? "pl.reopenRubric" : "pl.approveRubric")}
       </button>
     </div>;
@@ -171,11 +176,11 @@ export function PlacementReview(p: ReviewProps) {
   const sHint = sLesson ?? sTask;
   const has = (s: string) => !p.parts || p.parts.includes(s);
   const hint = finalHint([has("core") ? p.sm.coreStep : null, p.sm.vstep, p.sm.readStep, p.sm.listenStep, wHint, sHint]);
-  const [lvl, setLvl] = useState(p.level ?? (hint !== null ? STEPS[hint] : ""));
+  const [lvl, setLvl] = useState(p.finalApproval?.level ?? p.level ?? (hint !== null ? STEPS[hint] : ""));
   const [generated, setGenerated] = useState<{ revision: string; draft: FinalAnalysis } | null>(null);
+  const finalApproved = lvl === p.finalApproval?.level && comment.trim() === (p.review.comment ?? "");
   const analysis = generated?.revision === p.attemptRevision ? generated?.draft : null;
-  const requiresApproval = !!p.listeningReview && !p.listeningReview.approved ||
-    Object.values(p.wsReview ?? {}).some((version) => version && !version.confirmed);
+  const requiresApproval = Object.values(p.wsReview ?? {}).some((version) => version && !version.confirmed);
   const generateAnalysis = () => afterSaving(async () => {
     setGenerated(null);
     const result = await requestPlacementFinalAnalysis(p.id);
@@ -374,7 +379,7 @@ export function PlacementReview(p: ReviewProps) {
       {p.regrading && <p className="alert m-0">{t("pl.regradeHint")}</p>}
       {p.review.legacyReview && <LegacyMarks review={p.review.legacyReview} />}
 
-      <ReviewInsights wsRows={wsRows} status={p.status} mode={p.mode} id={p.id} who={p.who ?? ""} sm={sm} d={p.d} reveal={p.reveal ?? []} manualCredits={p.manualCredits} listeningReview={p.listeningReview} has={has} hint={hint} tm={tm} idle={idle} dates={p.dates} base={p.base}
+      <ReviewInsights wsRows={wsRows} status={p.status} mode={p.mode} id={p.id} who={p.who ?? ""} sm={sm} d={p.d} reveal={p.reveal ?? []} manualCredits={p.manualCredits} has={has} hint={hint} tm={tm} idle={idle} dates={p.dates} base={p.base}
         steps={{ core: has("core") ? sm.coreStep : null, vocab: sm.vstep, reading: sm.readStep, listening: sm.listenStep, writing: wHint, speaking: sHint }}
         wsWaiting={{ writing: !!p.d.writing && wHint === null, speaking: !!p.d.speaking && sHint === null }}>
       {p.d.writing && (
@@ -486,11 +491,24 @@ export function PlacementReview(p: ReviewProps) {
             </div>
             <textarea id="pl-c" className="textarea" rows={comment ? Math.min(16, Math.max(4, comment.split("\n").length + Math.ceil(comment.length / 95))) : 3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t("pl.commentPh")} />
           </div>
+          <div className="flex flex-wrap gap-2 items-center">
+            {finalApproved
+              ? <span className="pill green"><Icon name="check" size="sm" />{t("pl.finalApproved")}</span>
+              : <button type="button" className="btn secondary" disabled={pending || !lvl || requiresApproval}
+                  onClick={() => afterSaving(async () => {
+                    const result = await approvePlacementFinal(p.id, lvl, comment);
+                    return !result.ok && result.error === "approval" ? { ok: false, error: t("pl.finalAiApproval") } : result;
+                  })}>{t("pl.approveFinal")}</button>}
+          </div>
           <div className="prfinalize">
-            <button type="button" className="btn primary" disabled={pending || !lvl} onClick={() => afterSaving(() => finalizePlacement(p.id, lvl, RS.ver, p.regrading))}>
+            <button type="button" className="btn primary" disabled={pending || !finalApproved || p.finalApproval?.applied} onClick={() => afterSaving(async () => {
+              const result = await finalizePlacement(p.id, lvl, RS.ver, p.regrading);
+              return !result.ok && result.error === "approval" ? { ok: false, error: t("pl.finalApprovalHint") } : result;
+            })}>
               <Icon name="check" size="sm" />{t(p.regrading ? (p.showResult ? "pl.applySharedCambridge" : "pl.applyCambridge") : "pl.finalizeAttempt")}
             </button>
             {p.hasStudentCheckpoint && !p.regrading && <span className="small muted">{t("pl.finalizeStudentHint")}</span>}
+            {!finalApproved && <span className="small muted">{t("pl.finalApprovalHint")}</span>}
           </div>
           {p.mode === "student" && (
             <label className="setting"><span>{t("pl.showToStudent")}<span className="small muted block">{p.level ? t("pl.showHint") : t("pl.showNeedLevel")}</span></span>

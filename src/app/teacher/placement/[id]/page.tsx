@@ -12,8 +12,8 @@ import { getBank, RUBRICS, trackOf } from "@/lib/placement/bank";
 import { teacherReview } from "@/lib/placement/teacher-review";
 import { PL_LEVELS, SECTIONS, STEPS, summarize } from "@/lib/placement/engine";
 import { speechTranscript } from "@/lib/placement/speech-transcript";
+import { approvedFinal } from "@/lib/placement/final-analysis";
 import { wsReviewVersion } from "@/lib/placement/ws-review-confirmation";
-import { listeningDecisions, listeningReviewSource } from "@/lib/placement/listening-review";
 import { manualCreditControls, withManualCredit } from "@/lib/placement/manual-credit";
 import { reviewData } from "@/lib/placement/review";
 import { doneOf, partsOf, stateOf } from "@/lib/placement/run";
@@ -88,9 +88,8 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
     }
   }
   const dateGroups = [...byDay.values()].sort((a, b) => b.at - a.at);
+  const final = approvedFinal(a.state, a.review);
   const complete = a.status === "submitted" || a.status === "reviewed";
-  const listeningSource = complete ? listeningReviewSource(st) : null;
-  const listeningReview = listeningSource ? { source: listeningSource, approved: listeningDecisions(a.review).at(-1)?.source === listeningSource } : undefined;
   const base = st.base !== undefined && !partsOf(st).includes("core") ? { sub: STEPS[st.base], from: st.baseFrom ?? "teacher" } : null;
   return (
     <div className="page" style={{ maxWidth: 980 }}>
@@ -132,8 +131,8 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
       <div className="flex flex-col gap-6">
         <ReviewFlags key={id} initial={flags}>
         <PlacementReview key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript} regrading={draft.regrading} reportHref={reportHref} backHref={back}
-          parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal} manualCredits={manualCredits} listeningReview={listeningReview}
-          wsReview={complete ? { writing: wsReviewVersion(st, draft.stored, "writing"), speaking: wsReviewVersion(st, draft.stored, "speaking") } : undefined} attemptRevision={a.updatedAt.toISOString()} hasStudentCheckpoint={!!a.studentId && !!a.checkpointId}
+          parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal} manualCredits={manualCredits}
+          wsReview={complete ? { writing: wsReviewVersion(st, draft.stored, "writing"), speaking: wsReviewVersion(st, draft.stored, "speaking") } : undefined} attemptRevision={a.updatedAt.toISOString()} finalApproval={final ? { level: final.level, applied: !!final.appliedAt } : undefined} hasStudentCheckpoint={!!a.studentId && !!a.checkpointId}
           id={id} teen={st.track === "teen"} lessonQs={lessonQs} mode={a.mode} status={a.status} level={a.level} showResult={a.showResult} tgSent={((a.review ?? {}) as { tgSentAt?: string }).tgSentAt ? new Date(((a.review ?? {}) as { tgSentAt: string }).tgSentAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: me.timezone }) : null} sm={sm} d={d}
           review={{ ...editableReview, report: rep } as never}
           assessment={{
