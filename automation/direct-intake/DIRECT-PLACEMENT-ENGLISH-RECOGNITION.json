@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46288388287
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46288388287,
+      "sha": "1b707e1561aa3d0c8bbbec1f36ad72daaea3a36a"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46289005900,
+      "sha": "7bf793a537ff77c2eb33edc3b0fac444f9301e1a"
+    },
+    "owner_note": "Для владельца: Placement Test — английская расшифровка Speaking строится из целой записи и обновляется при первом открытии.",
+    "review": {
+      "comment": 7259538584,
+      "result": "success",
+      "sha": "1b707e1561aa3d0c8bbbec1f36ad72daaea3a36a"
+    },
+    "site_sha": "7bf793a537ff77c2eb33edc3b0fac444f9301e1a"
+  },
   "source": "direct",
   "version": 1
 }
