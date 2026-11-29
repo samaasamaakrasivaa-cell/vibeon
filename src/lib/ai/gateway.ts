@@ -76,9 +76,12 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx): 
       try {
         out = spec.parse(res.text, input);
       } catch (error) {
-        if (kind !== "plscore") throw error;
+        if (kind !== "plscore" && kind !== "plfinal") throw error;
         await log(kind, ctx, { ok: false, model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
-        res = await chat({ ...request, system: request.system + "\nПроверь формат JSON и каждый критерий. Для каждого балла нужна цитата, дословно скопированная из указанного ответа. Если языковых правок нет, верни edits: []." });
+        const retry = kind === "plscore"
+          ? "Проверь формат JSON, дословные цитаты и ссылки в обеих частях feedback. Если языковых правок нет, верни edits: []."
+          : "Проверь формат JSON, kind у каждого вывода, существующие ID фактов и конкретную практику для каждой зоны роста.";
+        res = await chat({ ...request, system: `${request.system}\n${retry}` });
         out = spec.parse(res.text, input);
       }
       await log(kind, ctx, { model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });

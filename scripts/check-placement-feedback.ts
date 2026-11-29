@@ -21,3 +21,30 @@ assert.equal(manual.marks.pronunciation, 4);
 assert.equal(manual.comments.grammar, "Учитель уточнил");
 assert.equal(manual.comments.pronunciation, "По записи");
 assert.match(applyScore("speaking", "B2", score).comments.grammar, /«I did went»/);
+
+const balancedInput: ScoreInput = {
+  ...input, kind: "writing", lang: "en",
+  answers: ["The article gives a clear recommendation. It links each reason to an example. The ending contain an error."],
+  criteria: input.criteria.slice(0, 1),
+};
+const balancedOutput = {
+  scores: { grammar: 4 }, edits: [], evidence: { grammar: [{ source: "A1S1", comment: "Clear present tense." }] },
+  feedback: {
+    strengths: { overview: "The recommendation is easy to follow.", examples: [
+      { source: "A1S1", quote: "a clear recommendation", comment: "The opening states a purpose." },
+      { source: "A1S2", quote: "links each reason to an example", comment: "Examples support the reasons." },
+    ] },
+    growth: { overview: "Check agreement with singular subjects.", examples: [
+      { source: "A1S3", quote: "ending contain", comment: "Use 'ending contains' with a singular subject." },
+    ] },
+  },
+};
+const balanced = parseScore(balancedOutput, balancedInput, true);
+assert.equal(balanced.feedback?.strengths.examples.length, 2);
+assert.equal(balanced.feedback?.growth.examples[0].quote, "ending contain");
+assert.throws(() => parseScore({ ...balancedOutput, feedback: undefined }, balancedInput, true));
+assert.throws(() => parseScore({
+  ...balancedOutput, feedback: { ...balancedOutput.feedback, growth: {
+    overview: "Check agreement", examples: [{ source: "A1S1", quote: "ending contain", comment: "Wrong passage." }],
+  } },
+}, balancedInput, true));
