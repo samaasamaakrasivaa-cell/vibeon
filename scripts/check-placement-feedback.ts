@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { parseScore, applyScore, teacherPlacementNote, type ScoreInput } from "../src/lib/placement/ai-feedback";
+import { parseFinalAnalysis } from "../src/lib/placement/final-analysis";
 
 const input: ScoreInput = { kind: "speaking", level: "B2", below: "B1", task: "", answers: ["", "I told a clear story. I did went. I did went."],
   criteria: ["grammar", "pronunciation"].map((id) => ({ id, name: id, level: "B2", below: "B1" })) };
@@ -19,6 +20,15 @@ assert.throws(() => parseScore({ ...raw, evidence: { grammar: { ...evidence.gram
 assert.throws(() => parseScore({ ...raw, evidence: { grammar: { ...evidence.grammar, growth: [] } } }, input));
 assert.throws(() => parseScore({ ...raw, evidence: { grammar: { ...evidence.grammar, growth: [{ ...growth, source: "A2S1" }] } } }, input));
 assert.throws(() => parseScore({ ...raw, evidence: { grammar: { ...evidence.grammar, strengths: [{ ...strength, quote: "invented" }] } } }, input));
+const variantInput = { ...input, answers: ["", "I didn’t  go by train. I did went. I did went."] };
+const variantStrength = { ...strength, quote: "I didn't go by train" };
+const variantEvidence = { grammar: {
+  strengths: [{ ...strength, quote: "invented" }, variantStrength], growth,
+} };
+const variant = parseScore({ ...raw, evidence: variantEvidence }, variantInput);
+assert.match(variant.why.grammar, /«I didn’t  go by train»/);
+assert.doesNotMatch(variant.why.grammar, /invented/);
+assert.match(variant.why.grammar, /«I did went»/);
 assert.match(parseScore({ ...raw, scores: { grammar: 5 }, evidence: { grammar: { strengths: [strength], growth: [] } } }, input).why.grammar, /Удачная форма/);
 assert.match(parseScore({ ...raw, scores: { grammar: 0 }, evidence: { grammar: { strengths: [], growth: [growth] } } }, input).why.grammar, /Что улучшить/);
 const manual = applyScore("speaking", "B2", score, { pronunciation: 4 }, { grammar: "Учитель уточнил", pronunciation: "По записи" });
@@ -30,3 +40,17 @@ const legacy = { ...score, feedback: { lang: "en" as const, strengths: { overvie
   growth: { overview: "Old growth.", examples: [] } } };
 assert.equal(teacherPlacementNote("What went well\nOld strengths.\n\nWhat to improve\nOld growth.", legacy), "");
 assert.equal(teacherPlacementNote("Edited teacher note.", legacy), "Edited teacher note.");
+
+const finalInput = { lang: "en" as const, evidence: ["1", "2", "3"].map((id) => ({
+  id, skill: "Grammar", label: "A2", result: "3/4",
+})) };
+const finalPoints = [
+  { kind: "strength", evidence: 1, observation: "Correct past forms." },
+  { kind: "growth", evidence: " 2 ", observation: "Confuses two past tenses.", practice: "Get four out of five contrasts right." },
+  { kind: "strength", evidence: "3", observation: "Uses time markers." },
+];
+const unsupported = { ...finalPoints[0], evidence: 99 };
+const final = { level: "B1", rationale: "Past forms are mostly accurate.", points: [unsupported, ...finalPoints] };
+assert.deepEqual(parseFinalAnalysis(final, finalInput).points.map(({ evidence }) => evidence), ["1", "2", "3"]);
+assert.throws(() => parseFinalAnalysis({ ...final, points: [unsupported, ...finalPoints.slice(1)] }, finalInput));
+assert.throws(() => parseFinalAnalysis({ ...final, points: [...finalPoints.slice(0, 2), finalPoints[0]] }, finalInput));

@@ -26,6 +26,14 @@ export function answerPassages(answers: string[]) {
   });
 }
 
+function originalQuote(passage: string, quote: string) {
+  if (passage.includes(quote)) return quote;
+  // Match punctuation variants and spacing without showing any text that the student did not write.
+  const pattern = quote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/['’‘]/g, "['’‘]").replace(/["“”]/g, '["“”]').replace(/\s+/g, "\\s+");
+  return passage.match(new RegExp(pattern))?.[0];
+}
+
 // The model quotes a numbered answer. Resolve its position against the original, including whitespace and punctuation.
 export function parseScore(raw: unknown, input: ScoreInput): PlacementScore {
   const result = object(raw), scores: PlacementScore["scores"] = {}, why: PlacementScore["why"] = {};
@@ -46,16 +54,21 @@ export function parseScore(raw: unknown, input: ScoreInput): PlacementScore {
     for (const side of ["strengths", "growth"] as const) {
       const rows = evidence[side];
       const required = side === "strengths" ? v > 0 : v < (input.max ?? 5);
-      if (!Array.isArray(rows) || (required && !rows.length)) throw new Error(`Missing ${side} evidence for ${c.id}`);
-      if (!rows.length) continue;
-
-      const examples = rows.slice(0, 2).map((entry) => {
+      const examples: string[] = [];
+      for (const entry of Array.isArray(rows) ? rows : [rows]) {
         const row = object(entry);
         const passage = references.get(short(row.source, 32).toUpperCase());
-        const quote = short(row.quote, 180), comment = short(row.comment, 175);
-        if (!quote || !comment || !passage?.includes(quote)) throw new Error(`Invalid evidence for ${c.id}`);
-        return `«${quote}» — ${comment}`;
-      });
+        const candidate = short(row.quote, 180), comment = short(row.comment, 175);
+        if (!passage || !candidate || !comment) continue;
+        const quote = originalQuote(passage, candidate);
+        if (!quote) continue;
+        examples.push(`«${quote}» — ${comment}`);
+        if (examples.length === 2) break;
+      }
+      if (!examples.length) {
+        if (required) throw new Error(`Missing verified ${side} evidence for ${c.id}`);
+        continue;
+      }
       const heading = side === "strengths"
         ? (input.lang === "en" ? "What earned the mark" : "За что начислены баллы")
         : (input.lang === "en" ? "What to improve" : "Что улучшить");

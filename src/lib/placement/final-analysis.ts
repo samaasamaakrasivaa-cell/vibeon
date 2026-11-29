@@ -89,14 +89,20 @@ export function parseFinalAnalysis(raw: unknown, input: FinalAnalysisInput): Fin
     throw new Error("Invalid Placement level analysis");
   }
   const ids = new Set(input.evidence.map(({ id }) => id));
-  const points = value.points.slice(0, 6).map((point) => {
-    if (!point || !ids.has(point.evidence) || (point.kind !== "strength" && point.kind !== "growth") ||
+  const points: FinalAnalysis["points"] = [];
+  const used = new Set<string>();
+  for (const point of value.points) {
+    const ref: unknown = point?.evidence;
+    const evidence = typeof ref === "string" ? ref.trim() : Number.isSafeInteger(ref) ? String(ref) : "";
+    if (!point || !ids.has(evidence) || used.has(evidence) || (point.kind !== "strength" && point.kind !== "growth") ||
         typeof point.observation !== "string" || !point.observation.trim() ||
-        (point.kind === "growth" && (typeof point.practice !== "string" || !point.practice.trim()))) throw new Error("Invalid Placement evidence reference");
-    return { kind: point.kind, evidence: point.evidence, observation: point.observation.trim().slice(0, 280),
-      practice: point.kind === "growth" ? point.practice.trim().slice(0, 300) : "" };
-  });
-  if (new Set(points.map((point) => point.evidence)).size < Math.min(3, ids.size)) throw new Error("Incomplete Placement analysis");
+        (point.kind === "growth" && (typeof point.practice !== "string" || !point.practice.trim()))) continue;
+    used.add(evidence);
+    points.push({ kind: point.kind, evidence, observation: point.observation.trim().slice(0, 280),
+      practice: point.kind === "growth" ? point.practice.trim().slice(0, 300) : "" });
+    if (points.length === 6) break;
+  }
+  if (points.length < Math.min(3, ids.size)) throw new Error("Incomplete Placement analysis");
   if (typeof value.rationale !== "string" || !value.rationale.trim()) throw new Error("Missing Placement level rationale");
   return { level, rationale: value.rationale.trim().slice(0, 650), points };
 }
