@@ -2665,6 +2665,40 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .prblock-b { display: flex; flex-direction: column; gap: 14px; padding: 2px 16px 16px; }
 .prsub { display: flex; flex-direction: column; gap: 8px; }
 .prsub .prh { margin: 0; }
+.prblock-b > .prsub + .prsub { border-top: 1px solid var(--sep); padding-top: 16px; margin-top: 3px; }
+.prtopic-group { margin: 12px 0 5px; font-size: 15px; font-weight: 700; }
+.prtbl-topics, .prtbl-results { table-layout: fixed; }
+.prtbl-topics :is(th, td):first-child { width: 34%; }
+.prtbl-topics :is(th, td):nth-child(2) { width: 23%; }
+.prtbl-topics :is(th, td):nth-child(3) { width: 16%; }
+.prtbl-results :is(th, td):first-child { width: 42%; }
+.prtbl-topics [data-grammar-topic] strong { display: block; font-size: 15px; font-weight: 700; }
+.prtbl-topics [data-grammar-topic] .muted { font-weight: 400; margin-top: 3px; }
+.prtbl-topics .pill { white-space: normal; }
+.prtbl-results td .prres, .prtbl-topics td .prres { display: inline-grid; grid-template-columns: 5ch minmax(20px, 54px) 4ch; }
+.prspeech-transcript { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.prfinalize { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px; border-radius: 14px; background: var(--accent-bg); }
+.prfinalize .btn { min-height: 44px; }
+.pranswer-line { display: flex; align-items: flex-start; gap: 8px; }
+.pranswer-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+@media screen and (max-width: 600px) {
+  .pranswer-line { flex-wrap: wrap; }
+  .pranswer-line > .grow { flex-basis: 100%; }
+  .pranswer-actions { flex-direction: row; flex-wrap: wrap; align-items: center; }
+}
+@media screen and (max-width: 560px) {
+  .pl-review-fieldset .prtbl-topics { display: block; }
+  .pl-review-fieldset .prtbl-topics thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .pl-review-fieldset .prtbl-topics tbody { display: block; }
+  .pl-review-fieldset .prtbl-topics tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 8px; gap: 6px; }
+  .pl-review-fieldset .prtbl-topics tr + tr { border-top: 1px solid var(--sep); }
+  .pl-review-fieldset .prtbl-topics tbody :is(th, td) { width: auto; border: 0; }
+  .pl-review-fieldset .prtbl-topics tr > :is(:first-child, :last-child) { grid-column: 1 / -1; }
+  .pl-review-fieldset .prtbl-topics td::before { content: attr(data-column); display: block; font-size: 11px; color: var(--text2); margin-bottom: 3px; }
+  .pl-review-fieldset .prtbl-results td .prres { grid-template-columns: max-content max-content; }
+  .pl-review-fieldset .prtbl-results td .prbar { display: none; }
+}
+
 .prfacts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
 .prfacts > li { position: relative; padding-left: 18px; }
 .prfacts > li::before { content: ""; position: absolute; left: 3px; top: .6em; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }

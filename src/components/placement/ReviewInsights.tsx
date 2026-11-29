@@ -2,13 +2,13 @@
 // Разбор placement test для учителя: таблица по навыкам и «Вывод системы» — по блокам (грамматика, лексика, чтение,
 // аудирование, письмо, говорение). В каждом блоке: как тест шёл по уровням, статистика, что это значит, время,
 // ошибки по темам и разбор ответов этого блока (раскрывается). Таблицу и списки ошибок можно скачать в PDF.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { PL_LEVELS, STEPS, type Summary } from "@/lib/placement/engine";
 import type { ReviewData } from "@/lib/placement/review";
 import { Icon } from "../Icon";
-import { fmtSec, PlacementAnswers } from "./PlacementAnswers";
+import { fmtSec, PlacementAnswers, type ManualCredits } from "./PlacementAnswers";
 import { assignExtraBlock } from "@/lib/placement/actions";
 import { useRun } from "../courses/useRun";
 
@@ -35,7 +35,7 @@ function PdfBtn({ target }: { target: React.RefObject<HTMLElement | null> }) {
   return <button type="button" className="btn plain sm noprint" onClick={() => printPart(target.current)}><Icon name="dl" size="sm" />{t("pr.pdf")}</button>;
 }
 
-type Ans = { id: string; d: ReviewData; reveal: string[] };
+type Ans = { id: string; d: ReviewData; reveal: string[]; manualCredits?: ManualCredits };
 /** Имя файла латиницей: браузеры не везде сохраняют файлы с кириллицей в названии, созданные на странице. */
 const TR: Record<string, string> = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sch", ъ: "", ы: "y", ь: "", э: "e", ю: "yu", я: "ya" };
 const fileName = (s: string) => s.split("").map((c) => { const l = c.toLowerCase(), r = TR[l]; return r === undefined ? c : c === l ? r : r.charAt(0).toUpperCase() + r.slice(1); }).join("").replace(/[^A-Za-z0-9 _-]+/g, " ").trim().replace(/\s+/g, "_");
@@ -93,7 +93,7 @@ function AnswersBox({ ans, who, title, only }: { ans: Ans; who: string; title: s
         <button type="button" className="btn plain sm" onClick={() => printPart(boxRef.current)}><Icon name="dl" size="sm" />{t("pr.dlPdf")}</button>
         <button type="button" className="btn plain sm" onClick={() => toWord(boxRef.current, name)}><Icon name="dl" size="sm" />{t("pr.dlWord")}</button>
       </div>
-      <div className="mt-2" ref={boxRef}><div className="printonly"><b>{name}</b></div>{wrongOnly && bad === 0 ? <p className="hint m-0">{t("pr.noWrong")}</p> : <PlacementAnswers id={ans.id} d={ans.d} teacher reveal={ans.reveal} only={only} wrongOnly={wrongOnly} />}</div>
+      <div className="mt-2" ref={boxRef}><div className="printonly"><b>{name}</b></div>{wrongOnly && bad === 0 ? <p className="hint m-0">{t("pr.noWrong")}</p> : <PlacementAnswers id={ans.id} d={ans.d} teacher reveal={ans.reveal} only={only} wrongOnly={wrongOnly} manualCredits={ans.manualCredits} />}</div>
     </details>
   );
 }
@@ -105,25 +105,42 @@ const Facts = ({ list }: { list: (React.ReactNode | null | false | 0 | "")[] }) 
 /** Результат «4/6 · 67%» с полоской. */
 const Res = ({ r }: { r: R }) => <span className="prres"><b>{r[0]}/{r[1]}</b><span className={`prbar ${pct(r) >= 75 ? "ok" : pct(r) >= 50 ? "mid" : "bad"}`}><i style={{ width: `${pct(r)}%` }} /></span><span className="muted">{pct(r)}%</span></span>;
 /** Маленькая таблица: заголовки и строки. */
-const Tbl = ({ head, rows }: { head?: string[]; rows: React.ReactNode[][] }) => rows.length ? (
-  <div className="tblwrap"><table className="prtbl">{head && <thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead>}<tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => (j === 0 ? <th key={j}>{c}</th> : <td key={j}>{c}</td>))}</tr>)}</tbody></table></div>
+const Tbl = ({ head, rows, layout }: { head?: string[]; rows: React.ReactNode[][]; layout?: "topics" | "results" }) => rows.length ? (
+  <div className="tblwrap">
+    <table className={`prtbl ${layout ? `prtbl-${layout}` : ""}`}>
+      {head && <thead><tr>{head.map((h, i) => <th key={i} scope="col">{h}</th>)}</tr></thead>}
+      <tbody>{rows.map((r, i) => <tr key={i}>{r.map((c, j) => j === 0
+        ? <th key={j} scope="row">{c}</th>
+        : <td key={j} data-column={head?.[j]}>{c}</td>)}</tr>)}</tbody>
+    </table>
+  </div>
 ) : null;
 
 /** Лесенка: как тест шёл по уровням — точка на каждую серию заданий одного уровня подряд, цвет — сколько верно. */
 export function Ladder({ stops }: { stops: { level: string; r: R; tag?: string }[] }) {
   const { t } = useT();
-  if (stops.length < 2) return null;
+  const chart = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const visible = stops.length >= 2;
+  useEffect(() => {
+    const element = chart.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [visible]);
+  if (!visible) return null;
   const lv: readonly string[] = PL_LEVELS;
   const used = lv.filter((l) => stops.some((s) => s.level === l));
   const rows = lv.slice(lv.indexOf(used[0]), lv.indexOf(used[used.length - 1]) + 1);
   const W = 52, H = 34, padL = 34, padT = 22;
-  const w = padL + stops.length * W, h = padT + rows.length * H + 4;
+  const w = Math.max(width, padL + stops.length * W), h = padT + rows.length * H + 4;
   const y = (l: string) => padT + (rows.length - 1 - rows.indexOf(l)) * H + H / 2;
-  const x = (i: number) => padL + i * W + W / 2;
+  const x = (i: number) => padL + (i + 0.5) * (w - padL) / stops.length;
   const tone = (r: R) => (pct(r) >= 75 ? "ok" : pct(r) >= 50 ? "mid" : "bad");
   return (
     <figure className="prladder">
-      <div className="prladder-scroll">
+      <div className="prladder-scroll" ref={chart}>
         <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} role="img" aria-label={stops.map((s) => `${s.level} ${s.r[0]}/${s.r[1]}`).join(", ")}>
           {rows.map((l) => <g key={l}><line x1={padL} x2={w} y1={y(l)} y2={y(l)} className="prl-grid" /><text x={4} y={y(l) + 4} className="prl-ax">{l}</text></g>)}
           <polyline points={stops.map((s, i) => `${x(i)},${y(s.level)}`).join(" ")} className="prl-line" />
@@ -178,7 +195,7 @@ const VERD: Record<string, [string, string]> = { own: ["green", "pr.v.own"], par
 function V6Grammar({ v, G, answerRows, extra }: { v: NonNullable<Summary["v6"]>; G: Item[]; answerRows: React.ReactNode[][]; extra: React.ReactNode[][] }) {
   const { t } = useT();
   const topicRow = (x: NonNullable<Summary["v6"]>["topics"][number]) => [
-    <span key="n" data-grammar-topic={x.id}>{x.name}{x.roots.length > 0 && <span className="small muted block">{t("pr.root", { list: x.roots.join(", ") })}</span>}</span>,
+    <span key="n" data-grammar-topic={x.id}><strong>{x.name}</strong>{x.roots.length > 0 && <span className="small muted block">{t("pr.root", { list: x.roots.join(", ") })}</span>}</span>,
     x.n ? <Res key="r" r={[x.c, x.n]} /> : <span key="r" className="muted">—</span>,
     x.verdict ? <span key="v" className={`pill ${VERD[x.verdict][0]}`}>{t(VERD[x.verdict][1] as DictKey)}</span> : <span key="v" className="muted">{t("pr.v.unchecked")}</span>,
     <span key="f" className="prflags">
@@ -231,8 +248,8 @@ function V6Grammar({ v, G, answerRows, extra }: { v: NonNullable<Summary["v6"]>;
             : t("pr.topicsAnswered", { n: v.topics.length })} {t("pr.topicsHint")}</p>
           {byGroup.map((g) => (
             <div key={g} className="prgrp">
-              <div className="small font-semibold">{g}</div>
-              <Tbl head={topicHead} rows={v.topics.filter((x) => x.groupName === g).map(topicRow)} />
+              <h5 className="prtopic-group">{g}</h5>
+              <Tbl layout="topics" head={topicHead} rows={v.topics.filter((x) => x.groupName === g).map(topicRow)} />
             </div>
           ))}
         </Sub>
@@ -240,11 +257,11 @@ function V6Grammar({ v, G, answerRows, extra }: { v: NonNullable<Summary["v6"]>;
       {v.base.length > 0 && (
         <Sub title={t("pr.baseT")}>
           <p className="small muted m-0">{t("pr.baseHint")}</p>
-          <Tbl head={topicHead} rows={v.base.map((x) => [<span key="n" data-grammar-topic={x.id}>{x.name} <span className="pill grey">{x.level}</span></span>, ...topicRow(x).slice(1)])} />
+          <Tbl layout="topics" head={topicHead} rows={v.base.map((x) => [<span key="n" data-grammar-topic={x.id}>{x.name} <span className="pill grey">{x.level}</span></span>, ...topicRow(x).slice(1)])} />
         </Sub>
       )}
       <Sub title={t("pr.analysis")}>
-        <Tbl rows={[...answerRows,
+        <Tbl layout="results" rows={[...answerRows,
           ...(conf.unsureRight ? [[t("pr.c.unsureRight"), String(conf.unsureRight)]] : []),
           ...(conf.sureWrong ? [[t("pr.c.sureWrong"), String(conf.sureWrong)]] : []),
         ]} />
@@ -258,7 +275,7 @@ function V6Grammar({ v, G, answerRows, extra }: { v: NonNullable<Summary["v6"]>;
 function Mean({ text }: { text: string | null }) { const { t } = useT(); return text ? <p className="prmean"><Icon name="spark" size="sm" /> <span><b>{t("pr.outLabel")}: </b>{text}</span></p> : null; }
 
 export type InsightsProps = {
-  id: string; who: string; sm: Summary; d: ReviewData; reveal: string[];
+  id: string; who: string; sm: Summary; d: ReviewData; reveal: string[]; manualCredits?: ManualCredits;
   has: (k: string) => boolean; steps: Record<string, number | null>; hint: number | null;
   tm: Record<string, number>; idle: Record<string, number>; dates?: Record<string, string>;
   base?: { sub: string; from: "test" | "teacher" } | null; wsWaiting: { writing: boolean; speaking: boolean };
@@ -315,7 +332,7 @@ export function ReviewInsights(p: InsightsProps) {
   };
 
   const read = texts(d.reading), listen = texts(d.listening);
-  const ans: Ans = { id: p.id, d, reveal: p.reveal };
+  const ans: Ans = { id: p.id, d, reveal: p.reveal, manualCredits: p.manualCredits };
   const total = Object.values(p.tm).reduce((a, b) => a + b, 0);
   const warmLine = warm.length ? ((r) => <>{t("pr.warmT")}: <b>{r[0]}/{r[1]}</b> — {t(r[0] === r[1] ? "pr.warmM.ok" : pct(r) >= 60 ? "pr.warmM.mid" : "pr.warmM.bad")}</>)(cnt(warm)) : null;
   const sureG = sm.anchors.filter((a) => a.pass && a.c === a.n).map((a) => a.level);
@@ -389,7 +406,7 @@ export function ReviewInsights(p: InsightsProps) {
             {detailRows.length > 0 && <Sub title={t("pr.sec.detail")}><Tbl head={[t("pr.col.level"), t("pr.col.easy"), t("pr.col.hard"), t("pr.col.all")]} rows={detailRows} /></Sub>}
             {(answerRows(G).length > 0 || sm.repeats.length > 0) && (
               <Sub title={t("pr.analysis")}>
-                <Tbl rows={answerRows(G)} />
+                <Tbl layout="results" rows={answerRows(G)} />
                 {sm.repeats.length > 0 && <>
                   <p className="small font-semibold m-0 mt-2">{t("pr.rep.title")}</p>
                   <ul className="prfacts">{[...repYes.map((x) => ({ x, yes: true })), ...repNo.map((x) => ({ x, yes: false }))].map(({ x, yes }) => <li key={x.topic} className={yes ? "bad" : "mid"}><b>{x.topic}</b> — {t(yes ? "pr.rep.yes" : "pr.rep.no")}</li>)}</ul>
@@ -443,12 +460,12 @@ export function ReviewInsights(p: InsightsProps) {
           <Block time={time("vocab")} idle={p.idle.vocab ? fmtSec(p.idle.vocab) : null} title={t("pl.part.vocab")} step={lvName(p.steps.vocab ?? null)}>
             <Sub title={t("pr.path")}>
               <Ladder stops={runs(V)} />
-              <Tbl head={[t("pr.col.level"), t("pr.col.result"), t("pr.col.role")]} rows={[
+              <Tbl layout="results" head={[t("pr.col.level"), t("pr.col.result"), t("pr.col.role")]} rows={[
                 ...vLv.map((x) => [x.level, <Res r={x.r} />, t(x.warm ? "pr.vWarm" : x.level === sm.vlevel ? "pr.vMain" : lvIdx(x.level) > lvIdx(sm.vlevel ?? "A1") ? "pr.vUp" : "pr.vDown")]),
                 ...PL_LEVELS.flatMap((lv) => { const xz = V.filter((x) => x.ph === "vz" && x.level === lv); return xz.length ? [[lv, <Res r={cnt(xz)} />, t("pr.row.extra")]] : []; }),
               ]} />
             </Sub>
-            {answerRows(V).length > 0 && <Sub title={t("pr.analysis")}><Tbl rows={answerRows(V)} /></Sub>}
+            {answerRows(V).length > 0 && <Sub title={t("pr.analysis")}><Tbl layout="results" rows={answerRows(V)} /></Sub>}
             <Mean text={vOut} />
             <div className="prmore">
               <AnswersBox ans={ans} who={p.who} title={t("pl.part.vocab")} only="vocab" />

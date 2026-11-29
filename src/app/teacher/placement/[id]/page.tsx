@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HidePublishedReport } from "@/components/placement/HidePublishedReport";
+import { ReviewFlags } from "@/components/placement/Flag";
 import { PlacementReview } from "@/components/placement/PlacementReview";
 import { WsAssessmentStatus, wsAssessmentView } from "@/components/placement/WsAssessmentStatus";
 import { requireUser } from "@/lib/auth/session";
@@ -11,6 +12,9 @@ import { getBank, RUBRICS, trackOf } from "@/lib/placement/bank";
 import { teacherReview } from "@/lib/placement/teacher-review";
 import { PL_LEVELS, SECTIONS, STEPS, summarize } from "@/lib/placement/engine";
 import { speechTranscript } from "@/lib/placement/speech-transcript";
+import { approvedFinal } from "@/lib/placement/final-analysis";
+import { wsReviewVersion } from "@/lib/placement/ws-review-confirmation";
+import { manualCreditControls, withManualCredit } from "@/lib/placement/manual-credit";
 import { reviewData } from "@/lib/placement/review";
 import { doneOf, partsOf, stateOf } from "@/lib/placement/run";
 import { PlacementParts } from "@/components/placement/AssignParts";
@@ -28,9 +32,15 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
   const a = await db.placementAttempt.findUnique({ where: { id }, include: { student: true } });
   if (!a || a.teacherId !== me.id) notFound();
   const st = stateOf(a.state);
+  const flags = await db.placementFlag.findMany({
+    where: { attemptId: id, userId: me.id, resolvedAt: null },
+    select: { itemId: true, qid: true },
+  });
   const { bank } = await getBank(trackOf(st.track));
-  const sm = summarize(st, bank);
-  const d = reviewData(id, st, true);
+  const scored = withManualCredit(a, st);
+  const sm = summarize(scored, bank);
+  const d = reviewData(id, scored, true);
+  const manualCredits = manualCreditControls({ ...a, state: st, review: (a.review ?? {}) as Record<string, unknown> });
   // говорение на уроке: вопросы уровнем выше и ниже из заданий, которых ученик не видел
   const spLevel = st.speaking ? (st.items[st.speaking.id] as { level?: string })?.level : null;
   const usedSp = new Set([st.speaking?.id, ...(st.wsPrev ?? []).map((x) => x.id)]);
@@ -78,6 +88,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
     }
   }
   const dateGroups = [...byDay.values()].sort((a, b) => b.at - a.at);
+  const final = approvedFinal(a.state, a.review);
   const complete = a.status === "submitted" || a.status === "reviewed";
   const base = st.base !== undefined && !partsOf(st).includes("core") ? { sub: STEPS[st.base], from: st.baseFrom ?? "teacher" } : null;
   return (
@@ -118,8 +129,10 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
       {/* список разделов не нужен — даты выше; остаётся только «Добавить разделы» */}
       {a.mode === "student" && (a.status === "submitted" || a.status === "reviewed") && <div className="mb-5"><PlacementParts id={id} parts={partsOf(st)} done={doneOf(st)} dates={dates} canAdd compact /></div>}
       <div className="flex flex-col gap-6">
+        <ReviewFlags key={id} initial={flags}>
         <PlacementReview key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript} regrading={draft.regrading} reportHref={reportHref} backHref={back}
-          parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal}
+          parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal} manualCredits={manualCredits}
+          wsReview={complete ? { writing: wsReviewVersion(st, draft.stored, "writing"), speaking: wsReviewVersion(st, draft.stored, "speaking") } : undefined} attemptRevision={a.updatedAt.toISOString()} finalApproval={final ? { level: final.level, applied: !!final.appliedAt } : undefined} hasStudentCheckpoint={!!a.studentId && !!a.checkpointId}
           id={id} teen={st.track === "teen"} lessonQs={lessonQs} mode={a.mode} status={a.status} level={a.level} showResult={a.showResult} tgSent={((a.review ?? {}) as { tgSentAt?: string }).tgSentAt ? new Date(((a.review ?? {}) as { tgSentAt: string }).tgSentAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: me.timezone }) : null} sm={sm} d={d}
           review={{ ...editableReview, report: rep } as never}
           assessment={{
@@ -128,6 +141,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
           }}
           howTo={RUBRICS.how_to_decide_ru} sublevels={RUBRICS.sublevels_ru}
         />
+        </ReviewFlags>
       </div>
     </div>
   );

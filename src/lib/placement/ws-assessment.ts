@@ -16,7 +16,7 @@ type Source = {
 type Marks = Record<string, number>;
 type Run = { id: string; sequence: number };
 type Draft = { requestId: string; requestSequence: number; score: PlacementScore; at: string };
-type Confirmation = { marks: Marks; comments?: Record<string, string>; note?: string; teacherId: string; at: string };
+type Confirmation = { marks: Marks; unassessed?: string[]; comments?: Record<string, string>; note?: string; teacherId: string; at: string };
 type ArchivedConfirmation = { source: string | null; generation: number; confirmation: Confirmation; reason: "source-changed" | "reopened" };
 type Block = {
   source: string | null;
@@ -79,9 +79,11 @@ export function readWsAssessment(review: Review, source: Source) {
   };
 }
 
-function validMarks(source: Source, marks: Marks) {
-  return Object.keys(marks).length === source.criteria.length &&
-    source.criteria.every((id) => Number.isInteger(marks[id]) && marks[id] >= 0 && marks[id] <= source.max);
+function validMarks(source: Source, marks: Marks, unassessed: string[] = []) {
+  if (Object.keys(marks).length < 1 || Object.keys(marks).length + unassessed.length !== source.criteria.length) return false;
+  if (new Set(unassessed).size !== unassessed.length || unassessed.some((id) => !source.criteria.includes(id) || id in marks)) return false;
+  return source.criteria.every((id) => unassessed.includes(id) ||
+    (Number.isInteger(marks[id]) && marks[id] >= 0 && marks[id] <= source.max));
 }
 
 /** Apply one skill's transition to a fresh review. Returning the same review means there is no write. */
@@ -104,7 +106,7 @@ export function updateWsAssessment(review: Review, source: Source, change: Chang
   }
   if (!source.hasAnswer || block.confirmation) return review;
   if (change.type === "confirm") {
-    if (!validMarks(source, change.confirmation.marks)) return review;
+    if (!validMarks(source, change.confirmation.marks, change.confirmation.unassessed)) return review;
     return save({ ...block, request: null, confirmation: structuredClone(change.confirmation) });
   }
   const request = block.request;

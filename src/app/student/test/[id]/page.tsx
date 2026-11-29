@@ -8,6 +8,7 @@ import type { Stage } from "@/lib/roadmap/cefr";
 import { itemsFor, publicItems, WRITING_PROMPT } from "@/lib/roadmap/testbank";
 import { PlacementAnswers } from "@/components/placement/PlacementAnswers";
 import { SkillBars } from "@/components/roadmap/RoadmapEditor";
+import { withManualCredit } from "@/lib/placement/manual-credit";
 import { reviewData } from "@/lib/placement/review";
 import { stateOf } from "@/lib/placement/run";
 import { ReportSheet } from "@/components/placement/ReportSheet";
@@ -45,7 +46,7 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
       const legacy = st && await reportData({ ...pa, student: c.student }, st);
       const sheet = publication?.sheet ?? (legacy && { input: legacy.input, writing: legacy.writing, speaking: legacy.speaking, max: legacy.max, date: legacy.date });
       const cfg = publication ?? (legacy && resolve(legacy.input, "student", sentReport.student));
-      const answers = publication?.answers ?? (st && studentAnswers(reviewData(pa.id, st, false)));
+      const answers = publication?.answers ?? (st && studentAnswers(reviewData(pa.id, withManualCredit(pa, st), false)));
       if (!sheet || !cfg || !answers) notFound();
       return (
         <div className="page print" style={{ maxWidth: 900 }}>
@@ -73,7 +74,7 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
         </section>
         <h2 className="mb-1">{t("pl.answers")}</h2>
         <p className="small muted mt-0 mb-3">{t("pl.studentAnswersHint")}</p>
-        <PlacementAnswers id={pa.id} d={reviewData(pa.id, stateOf(pa.state), false)} teacher={false} reveal={[]} />
+        <PlacementAnswers id={pa.id} d={reviewData(pa.id, withManualCredit(pa, stateOf(pa.state)), false)} teacher={false} reveal={[]} />
       </div>
     );
   }

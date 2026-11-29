@@ -2,19 +2,21 @@ import "server-only";
 import { getBank, trackOf } from "./bank";
 import { finalHint, STEPS, summarize, type PLevel, type PState, type V6Topic } from "./engine";
 import { gateKey, rubricOf, stepBy, weakAt } from "./rubric";
+import { withManualCredit } from "./manual-credit";
 import { reviewData } from "./review";
 import type { RInput, RSkill } from "./report";
 import { reportDraft, storedReport } from "./report-publication";
 
-type Attempt = { id: string; mode: string; level: string | null; review: unknown; guestName: string | null; student?: { name: string; lastName?: string | null } | null; submittedAt: Date | null; startedAt: Date | null; createdAt: Date };
+type Attempt = Parameters<typeof withManualCredit>[0] & { mode: string; level: string | null; review: unknown; guestName: string | null; student?: { name: string; lastName?: string | null } | null; submittedAt: Date | null; startedAt: Date | null; createdAt: Date };
 type Marks = Record<string, number>;
 const reportTopic = ({ id, name, nameEn, level, c, n, verdict }: V6Topic) => ({ id, name, nameEn, level, c, n, verdict });
 
 /** Всё, что нужно для отчёта: входные данные для текстов, разбор ответов, оценки письма и говорения. */
 export async function reportData(a: Attempt, st: PState) {
   const { bank } = await getBank(trackOf(st.track));
-  const sm = summarize(st, bank);
-  const d = reviewData(a.id, st, true);
+  const scored = withManualCredit(a, st);
+  const sm = summarize(scored, bank);
+  const d = reviewData(a.id, scored, true);
   const rv = (a.review ?? {}) as { writing?: Marks; speaking?: Marks; comment?: string; lesson?: { level: string; marks: Marks } | null; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string> };
   const set = rubricOf(rv as never), W = set.writing, S = set.speaking, weak = weakAt(set);
   const w = rv.writing ?? {}, s = rv.speaking ?? {};

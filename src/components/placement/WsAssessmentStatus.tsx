@@ -10,7 +10,9 @@ type DatedScore = ScoreDetails & { at: string };
 export function wsAssessmentView(state: PState, review: Record<string, unknown>, kind: Skill) {
   const { draft, confirmation, staleConfirmation, history, request } =
     readWsAssessment(review, wsAssessmentSource(state, kind, RUB_V2));
-  const confirmationDetails = ({ marks, comments, note, at }: DatedScore): DatedScore => ({ marks, comments, note, at });
+  const confirmationDetails = ({ marks, comments, note, at, unassessed }: DatedScore & { unassessed?: string[] }): DatedScore => ({
+    marks: { ...marks, ...Object.fromEntries((unassessed ?? []).map((id) => [id, null])) }, comments, note, at,
+  });
   return {
     draft: draft && { at: draft.at, marks: draft.score.scores, comments: draft.score.why, note: draft.score.summary },
     confirmation: confirmation && confirmationDetails(confirmation),

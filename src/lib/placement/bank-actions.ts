@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { dropBankCache, isOwner, ORIGINAL } from "./bank";
-import { json } from "./run";
+import { json, stateOf } from "./run";
 import type { AnyItem, Q, SpeakItem } from "./engine";
 
 // Правка банка вводного теста — только владелец платформы (OWNER_EMAIL). Уже пройденные тесты не меняются: у них свой снимок.
@@ -92,13 +92,42 @@ export async function resetBankItem(itemId: string, onlyAudio = false): Promise<
   return { ok: true };
 }
 
-/** Пометить вопрос «проверить»: любой учитель — при прохождении теста или на разборе. Владелец банка увидит пометку во вкладке «На проверку». */
-export async function flagItem(itemId: string, note: string, qid?: string | null, attemptId?: string | null): Promise<R> {
+async function ownFlagScope(userId: string, itemId: string, qid: string | null, attemptId: string | null) {
+  if (!ORIGINAL.has(itemId) || !attemptId) return null;
+  const attempt = await db.placementAttempt.findFirst({
+    where: { id: attemptId, teacherId: userId },
+    select: { state: true },
+  });
+  if (!attempt) return null;
+  const item = stateOf(attempt.state).items?.[itemId];
+  if (!item || (qid && (!("questions" in item) || !item.questions.some((q) => "id" in q && q.id === qid)))) return null;
+  return { itemId, qid, attemptId, userId, resolvedAt: null };
+}
+
+async function changeOwnFlag(itemId: string, qid: string | null, attemptId: string | null, note: string | null): Promise<R> {
   const me = await requireUser("TEACHER");
-  if (!ORIGINAL.has(itemId)) return { ok: false, error: "item" };
-  await db.placementFlag.create({ data: { itemId, qid: s(qid ?? "", 60) || null, note: s(note, 1000), userId: me.id, attemptId: s(attemptId ?? "", 60) || null } });
+  const scope = await ownFlagScope(me.id, itemId, s(qid, 60) || null, s(attemptId, 60) || null);
+  if (!scope) return { ok: false, error: "item" };
+  const key = JSON.stringify([scope.attemptId, scope.userId, scope.itemId, scope.qid]);
+  await db.$transaction(async (tx) => {
+    // Serialize changes to the same flag, including requests from different tabs.
+    await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+    if (note === null) {
+      await tx.placementFlag.deleteMany({ where: scope });
+    } else if (!await tx.placementFlag.findFirst({ where: scope, select: { id: true } })) {
+      await tx.placementFlag.create({ data: { ...scope, note } });
+    }
+  });
   revalidatePath("/teacher/placement/bank");
   return { ok: true };
+}
+
+export async function flagItem(itemId: string, note: string, qid?: string | null, attemptId?: string | null): Promise<R> {
+  return changeOwnFlag(itemId, qid ?? null, attemptId ?? null, s(note, 1000));
+}
+
+export async function withdrawFlag(itemId: string, qid: string | null, attemptId: string | null): Promise<R> {
+  return changeOwnFlag(itemId, qid, attemptId, null);
 }
 
 /** Пометка разобрана (или снова открыта). */
