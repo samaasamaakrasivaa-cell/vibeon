@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd",
     "branch": "codex/universal/cd01-scheduled-backup-recovery",
-    "next": "Добавить восстановление до передачи образа через существующую проверяемую суточную копию и покрыть отказные сценарии.",
-    "stage": "implementation"
+    "head_sha": "beb1f1346bb5325969f9196c42dd580b27041d2f",
+    "next": "Проверить CI и сценарий отсутствующей копии в штатном выпуске VibeOn.",
+    "pr": 149,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
