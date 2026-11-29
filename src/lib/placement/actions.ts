@@ -20,6 +20,7 @@ import { checkCore, typoOk, emptyState, EXPECT, pickTask, PlacementCoverageError
 import { addNextText, advance, begin, closeSection, doneOf, ensureTasks, enter, goTo, json, LATER, availOf, openOf, partsOf, publicView, stateOf, touch, type Later, type PView } from "./run";
 import { teacherReview, missingReassessment } from "./teacher-review";
 import { annotationRevision, applyScore, EDIT_CATEGORIES, EDIT_KINDS, missingTeacherExample, parsePlacementEdits, teacherPlacementNote, type AnnotationDecision } from "./ai-feedback";
+import { evaluateWritingPilot, writingPilotMode, WRITING_PILOT_VERSION } from "./writing-pilot";
 import { compareProductionReview, formatProductionFeedback, type ProductionDraft, type SkillTeacherNotes } from "./production-feedback";
 import { speechSource, speechTranscript, transcriptDisplays, type TranscriptDisplay } from "./speech-transcript";
 import { revealedScripts } from "./review";
@@ -1118,7 +1119,7 @@ export async function editSpeechDisplay(id: string, source: string, question: nu
 }
 
 /** ИИ ставит баллы по активной шкале по критериям уровня задания и коротко объясняет; учитель потом правит. transcripts — расшифровки ответов говорения. */
-export async function aiScore(id: string, kind: "writing" | "speaking", transcripts: string[] = [], rubric?: number, regrading = false, source?: string): Promise<R & { ai?: PlScore & { at?: string }; marks?: Record<string, number>; comments?: Record<string, string>; note?: string; teacherNote?: string }> {
+export async function aiScore(id: string, kind: "writing" | "speaking", transcripts: string[] = [], rubric?: number, regrading = false, source?: string): Promise<R & { ai?: PlScore & { at?: string }; issues?: string[]; marks?: Record<string, number>; comments?: Record<string, string>; note?: string; teacherNote?: string }> {
   return wrap(async () => {
     const { me, a } = await teacherAttempt(id);
     // без настоящего ИИ оценка была бы по длине ответа, а расшифровка — шаблонной: честно говорим, что ИИ не подключён
@@ -1153,6 +1154,11 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       const ctx = await aiCtx(me);
       ctx.names = [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName];
       const request = { lang: "ru" as const, level, below, teen: st.track === "teen", task, answers, criteria: crit, max: set.max };
+      const pilotMode = kind === "writing" ? writingPilotMode(me.id, request.teen) : "legacy";
+      if (pilotMode === "manual") return { ok: false, error: "writingPilotManual" };
+      if (pilotMode === "pilot" && provider() === "mock") return { ok: false, error: "off" };
+      const pilotModels: string[] = [];
+      let pilotResult: Awaited<ReturnType<typeof evaluateWritingPilot>> | undefined;
       let feedback: ReturnType<typeof formatProductionFeedback> | null = null;
       let verification: ReturnType<typeof compareProductionReview> | undefined;
       let initial: ProductionDraft | undefined;
@@ -1160,8 +1166,17 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       if (provider() !== "mock") {
         if (kind === "writing") {
           const input = { ...request, kind, points, diagnosisVersion: 2 as const, genre: it.type === "writing" ? it.topic_en : undefined };
-          initial = await run("plwriting", input, ctx);
-          checked = await run("plwritingreview", { ...input, draft: initial }, ctx);
+          if (pilotMode === "pilot") {
+            const options = { singleAttempt: true, onResponse: (model: string) => pilotModels.push(model) };
+            pilotResult = await evaluateWritingPilot(input, it.id, (pilot, first) => first
+              ? run("plwritingreview", { ...input, pilot, draft: first }, ctx, options)
+              : run("plwriting", { ...input, pilot }, ctx, options));
+            initial = pilotResult.initial;
+            checked = pilotResult.checked;
+          } else {
+            initial = await run("plwriting", input, ctx);
+            checked = await run("plwritingreview", { ...input, draft: initial }, ctx);
+          }
           verification = compareProductionReview(input, initial, checked);
           feedback = formatProductionFeedback(input, checked);
         } else {
@@ -1186,6 +1201,18 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       const noteKey = kind === "speaking" ? "sc" : "wc";
       if (JSON.stringify(current.active[kind]) !== JSON.stringify(draft.active[kind]) ||
           JSON.stringify(current.active.ai?.[kind]) !== JSON.stringify(draft.active.ai?.[kind])) return changed;
+      const history: unknown[] = Array.isArray(draft.stored.placementDiagnosticHistory) ? draft.stored.placementDiagnosticHistory : [];
+      const evidenceAudit = pilotResult ? {
+        method: WRITING_PILOT_VERSION, models: pilotModels, taskVersion: wsVersion?.fingerprint,
+        independent: pilotResult.independent, disputes: pilotResult.disputes, problems: pilotResult.problems,
+      } : undefined;
+      if (pilotResult?.problems.length) {
+        const review = { ...draft.stored, placementDiagnosticHistory: [...history, {
+          kind, taskId: it.id, at: new Date().toISOString(), protocol: 3, initial, checked, evidenceAudit,
+        }] };
+        const saved = await db.placementAttempt.updateMany({ where: revision(latest), data: { review: json(review) } });
+        return saved.count ? { ok: false, error: "writingEvidenceIncomplete", issues: pilotResult.problems } : changed;
+      }
       const { marks, comments } = applyScore(kind, level, ai, draft.active[kind], draft.active[noteKey], draft.active.ai?.[kind]);
       if (kind === "speaking" && feedback && marks.pronunciation === undefined && !comments.pronunciation) {
         comments.pronunciation = "Произношение можно оценить после прослушивания записи.";
@@ -1201,9 +1228,8 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       const assessment = draft.edit({ [kind]: marks, [noteKey]: comments, [overviewKey]: note, ai: { ...draft.active.ai, [kind]: {
         ...ai, level, at, ...(verification ? { verification } : {}), ...(kind === "speaking" ? { transcripts: answers, source: speechSource(st) } : {}),
       } } });
-      const history: unknown[] = Array.isArray(draft.stored.placementDiagnosticHistory) ? draft.stored.placementDiagnosticHistory : [];
       const review = feedback && teacherNote !== undefined ? {
-        ...assessment, placementDiagnosticHistory: [...history, { kind, taskId: it.id, at, protocol: 2, initial, checked, verification }],
+        ...assessment, placementDiagnosticHistory: [...history, { kind, taskId: it.id, at, protocol: pilotResult ? 3 : 2, initial, checked, verification, evidenceAudit }],
         [privateKey]: {
           ...draft.stored[privateKey], [it.id]: { text: teacherNote, generated: feedback.teacherNote },
         },

@@ -174,7 +174,13 @@ export function PlacementReview(p: ReviewProps) {
         return;
       }
       const result = await aiScore(p.id, kind, tr, RS.ver, p.regrading, p.transcript.source);
-      if (!result.ok) throw new Error(result.error);
+      if (!result.ok) {
+        if (result.error === "writingEvidenceIncomplete") {
+          setAiErr({ kind, msg: [t("pl.aiErr.writingEvidenceIncomplete"), ...(result.issues ?? [])].join(" ") });
+          return;
+        }
+        throw new Error(result.error);
+      }
       if (!result.ai || !result.marks || !result.comments) throw new Error("fail");
       (kind === "writing" ? setW : setS)(result.marks);
       (kind === "writing" ? setWc : setSc)(result.comments);
@@ -187,7 +193,7 @@ export function PlacementReview(p: ReviewProps) {
       }
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
-      const msg = t(`pl.aiErr.${["off","limit","tariff","emptySpeech"].includes(code) ? code : "fail"}` as DictKey);
+      const msg = t(`pl.aiErr.${["off","limit","tariff","emptySpeech","writingPilotManual"].includes(code) ? code : "fail"}` as DictKey);
       setAiErr({ kind: kind === "writing" ? kind : "speaking", msg: code.startsWith("Проверка изменилась") ? code : msg });
     } finally { setAiBusy(""); }
   };

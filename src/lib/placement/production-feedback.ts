@@ -1,6 +1,7 @@
+import { writingGenreGuidance, type WritingPilot } from "./writing-pilot";
 import { annotationRevision, answerPassages, originalQuote, parsePlacementEdits, type PlacementScore, type ScoreInput } from "./ai-feedback";
 
-export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[]; genre?: string; diagnosisVersion?: 2 };
+export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[]; genre?: string; diagnosisVersion?: 2; pilot?: WritingPilot };
 export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[]; recognition?: { quote: string; confidence: number }[][] };
 type FeedbackInput = WritingFeedbackInput | SpeakingFeedbackInput;
 type Example = { source: string; quote: string; comment: string };
@@ -12,7 +13,9 @@ type CriterionAssessment = {
 };
 export type Coverage = { status: "full" | "partial" | "missing" | "unavailable"; reason: string };
 type LanguageProfile = { accuracy: string; range: string; examples: Example[] };
+export type WritingProof = { source?: string; quote?: string; point?: number; reason: string };
 export type ProductionDraft = {
+  writingEvidence?: { reviewed: string[]; coverage: string[][]; criteria: Record<string, WritingProof>; resolution?: string[] };
   reviewIncomplete?: boolean;
   language?: { vocabulary: LanguageProfile; grammar: LanguageProfile };
   coverage: Coverage[]; criteria: Record<string, CriterionAssessment>; studentSummary: string; edits: unknown[];
@@ -33,7 +36,7 @@ function inputCriteria(input: FeedbackInput) {
 export function writingInput(input: WritingFeedbackInput) {
   return {
     level: input.level, language: input.lang === "en" ? "English" : "Russian", task: input.task,
-    genre: input.genre, points: input.points, criteria: inputCriteria(input),
+    genre: input.genre, ...(input.pilot ? { pilot: { ...input.pilot, guidance: writingGenreGuidance(input.pilot.taskId) } } : {}), points: input.points, criteria: inputCriteria(input),
     passages: answerPassages(input.answers).flat(), response: input.answers[0] ?? "",
   };
 }
@@ -106,7 +109,20 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
   const language = input.kind === "writing" && vocabulary && grammar ? { vocabulary, grammar } : undefined;
   if (final && input.kind === "writing" && input.diagnosisVersion === 2 && !language) throw new Error("Missing Writing language profile");
   if (!studentSummary) throw new Error("Missing placement summary");
-  return { coverage, criteria, studentSummary, edits: data.edits, language };
+  const rawEvidence = obj(data.writingEvidence);
+  const ids = (value: unknown) => Array.isArray(value)
+    ? value.map((id) => clean(id, 32)).filter((id) => references.has(id)) : [];
+  const writingEvidence = input.kind === "writing" && input.pilot ? {
+    reviewed: ids(rawEvidence.reviewed),
+    coverage: Array.isArray(rawEvidence.coverage) ? rawEvidence.coverage.map(ids) : [],
+    criteria: Object.fromEntries(input.criteria.map(({ id }) => {
+      const proof = obj(obj(rawEvidence.criteria)[id]);
+      return [id, { source: clean(proof.source, 32), quote: clean(proof.quote, 300),
+        point: Number.isInteger(proof.point) ? Number(proof.point) : undefined, reason: clean(proof.reason, 1400) }];
+    })),
+    resolution: Array.isArray(rawEvidence.resolution) ? rawEvidence.resolution.map((row) => clean(row, 1400)) : undefined,
+  } : undefined;
+  return { coverage, criteria, studentSummary, edits: data.edits, language, writingEvidence };
 }
 
 export function compareProductionReview(input: FeedbackInput, initial: ProductionDraft, checked: ProductionDraft) {
@@ -186,6 +202,7 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
     return [
       title, ...(id === focus && coverage.length ? [coverageHeading, ...coverage] : []), result.teacher,
       ...(id === "language" ? languageDetails ?? [] : []),
+      draft.writingEvidence?.criteria[id]?.reason ?? "",
       support(en ? "Evidence of strength" : "Подтверждение сильной стороны", result.strengths.slice(0, 1)),
       support(en ? "Evidence of a limitation" : "Пример ограничения", result.growth.slice(0, 1)),
       advice,
