@@ -8,9 +8,10 @@
     "base_sha": "32cdd6742509d002cffdfea01c63d4d3a8f9b64b",
     "branch": "codex/universal/placement-writing-review",
     "head_sha": "93f0f0ba9fd760a075acd14a5ea8481e9f90d088",
-    "next": "Проверить Chromium, контракты и CI PR #174.",
+    "next": "Влить проверенный PR #174 и подтвердить штатную выкладку.",
     "pr": 174,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 46272049358
   },
   "release": null,
   "source": "direct",
