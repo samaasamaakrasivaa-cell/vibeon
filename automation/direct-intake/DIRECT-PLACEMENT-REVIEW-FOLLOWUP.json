@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8",
     "branch": "codex/universal/placement-review-followup",
-    "next": "Исправить верстку разбора, отзыв пометки и доступ к скриптам.",
-    "stage": "implementation"
+    "head_sha": "99ec8180eb5c2f13c2cf3afafac384e55aea9641",
+    "next": "Сверить CI, выполнить штатный выпуск и подтвердить фактическую версию сайта.",
+    "pr": 156,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
