@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 from contextlib import redirect_stdout
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -240,24 +240,70 @@ class CapacityTest(unittest.TestCase):
             write(root / "backup-state.json", {"schema_version": 1, "status": "daily_backup_completed"})
             capacity.check_backup_journal(root)
 
-    def test_normal_release_blocks_before_image_storage_if_daily_pair_is_stale(self):
+    def test_release_checks_backup_before_transferring_image(self):
         target, live = "a"*40, "b"*40
         image = "sha256:" + "c"*64
         state = delivery.State(image, live, live)
-        connection = Mock()
-        connection.preflight.return_value = state
-        connection.capacity.side_effect = delivery.CapacityBlocked("daily_backup_not_fresh", {})
-        with patch.object(delivery, "assert_current_main"), patch.object(delivery, "ensure_commit"), \
-                patch.object(delivery, "committed_file", return_value=b"synthetic"), \
-                patch.object(delivery, "make_plan", return_value=[delivery.Phase(target, live, image)]), \
-                patch.object(delivery, "storage_only_changes", return_value=False), \
-                patch.object(delivery, "command") as command, \
-                patch.object(delivery, "Connection", return_value=connection):
-            report = delivery.deliver(target, {"shared_proxy_image": "synthetic"}, image)
-        self.assertEqual(report["reason"], "daily_backup_not_fresh")
-        connection.capacity.assert_called_once_with(target, 0, 1, fresh_daily=True)
-        for operation in (command, connection.stage, connection.transfer, connection.apply):
-            operation.assert_not_called()
+        ready = {"present_images": [image], "minimum_space_margin_bytes": delivery.CAPACITY_WARNING_MARGIN}
+        image_absent = {**ready, "present_images": []}
+        stale = delivery.CapacityBlocked("daily_backup_not_fresh", {})
+        verified = {"status": "daily_backup_completed"}
+        failed = {"status": "daily_backup_failed", "reason": "database_restore_verification_failed"}
+        interrupted = delivery.CapacityBlocked("daily_backup_interrupted", {})
+        no_space = delivery.CapacityBlocked("insufficient_pretransfer_space", {})
+        scenarios = [
+            ("fresh", [ready] * 4, None, "released"),
+            ("recovered", [stale, ready, image_absent, ready, ready, ready], verified, "released"),
+            ("verified elsewhere", [stale, ready, ready, ready, ready], {"status": "daily_backup_already_completed"}, "released"),
+            ("failed verification", [stale], failed, "database_restore_verification_failed"),
+            ("backup still stale", [stale, stale], verified, "daily_backup_not_fresh"),
+            ("interrupted", [interrupted], None, "daily_backup_interrupted"),
+            ("no space", [no_space], None, "insufficient_pretransfer_space"),
+        ]
+        policy = {"shared_proxy_image": "synthetic"}
+        for name, probes, backup_report, outcome in scenarios:
+            with self.subTest(name=name):
+                connection = Mock()
+                connection.preflight.return_value = state
+                connection.capacity.side_effect = probes
+                connection.apply.return_value = {"status": "released", "sha": target, "image": image}
+                timeline = Mock()
+                timeline.attach_mock(connection, "connection")
+                with (patch.object(delivery, "assert_current_main"),
+                      patch.object(delivery, "ensure_commit"),
+                      patch.object(delivery, "committed_file", return_value=b"synthetic"),
+                      patch.object(delivery, "make_plan", return_value=[delivery.Phase(target, live, image)]),
+                      patch.object(delivery, "storage_only_changes", return_value=False),
+                      patch.object(delivery, "verify_local_image"),
+                      patch.object(delivery, "command"),
+                      patch.object(delivery, "archive_bytes", return_value=42),
+                      patch.object(delivery, "daily_full_backup", return_value=backup_report) as backup,
+                      patch.object(delivery, "job_summary"),
+                      patch.object(delivery, "Connection", return_value=connection),
+                      redirect_stdout(io.StringIO())):
+                    timeline.attach_mock(backup, "backup")
+                    report = delivery.deliver(target, policy, image)
+                self.assertEqual(report.get("reason", report["status"]), outcome)
+                fresh_probe = call.connection.capacity(target, 0, 1, fresh_daily=True)
+                if backup_report is None:
+                    backup.assert_not_called()
+                else:
+                    backup.assert_called_once_with(target, policy)
+                    self.assertLess(timeline.mock_calls.index(fresh_probe), timeline.mock_calls.index(call.backup(target, policy)))
+                if outcome == "released":
+                    connection.stage.assert_called_once_with(target)
+                    connection.apply.assert_called_once()
+                    if backup_report:
+                        self.assertLess(timeline.mock_calls.index(call.backup(target, policy)),
+                                        timeline.mock_calls.index(call.connection.stage(target)))
+                    if name == "recovered":
+                        connection.transfer.assert_called_once()
+                        archive = connection.transfer.call_args.args[0]
+                        self.assertLess(timeline.mock_calls.index(call.backup(target, policy)),
+                                        timeline.mock_calls.index(call.connection.transfer(archive, 42, 1, [image], fresh_daily=True)))
+                else:
+                    for operation in (connection.stage, connection.transfer, connection.apply):
+                        operation.assert_not_called()
 
     def test_daily_backup_executor_uses_current_image_only(self):
         target, live = "a"*40, "b"*40

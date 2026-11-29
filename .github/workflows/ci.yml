@@ -67,7 +67,7 @@ jobs:
   docker:
     needs: [build, delivery]
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 65
     concurrency:
       group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'server' || format('image-{0}', github.run_id) }}
       cancel-in-progress: false
