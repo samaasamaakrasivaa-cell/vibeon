@@ -9,7 +9,7 @@
     "branch": "codex/builder/course-outline-content",
     "head_sha": "8cc2a8863caa7fe447978170ce2ba83a8eb868d1",
     "merge_sha": "43ee2ef5076faff3857b57f29f83d67279120182",
-    "next": "PR #193 и CI прошли. GitHub выполняет выпуск #46296969040.",
+    "next": "Выкладка #46296969040 прошла. SHA подтверждён на сайте. Регрессионный импорт двух разворотов и DOCX проверен.",
     "pr": 193,
     "stage": "publication",
     "test_run": 46296351953
