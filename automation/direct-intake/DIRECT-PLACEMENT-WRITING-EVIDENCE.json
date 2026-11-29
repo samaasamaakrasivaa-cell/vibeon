@@ -1,10 +1,15 @@
 {
   "claim_id": "0e81ab186db342e1b58470b6852f88b6",
   "handoff": null,
-  "issue": null,
+  "issue": 187,
   "key": "DIRECT-PLACEMENT-WRITING-EVIDENCE",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "3f568356c06142d6739922eab1dc18ff502e883d",
+    "branch": "codex/universal/placement-writing-evidence",
+    "next": "Встроить жанровые правила и проверяемые основания пилота Adult Writing.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
