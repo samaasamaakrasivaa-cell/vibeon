@@ -3,9 +3,9 @@ import "server-only";
 // плюс статистика аккаунта (уроки, домашки, время на платформе, срезы). Его читает учитель (блок «Результаты теста»)
 // и ИИ — первым шагом, до анкеты. Имён и контактов внутри нет.
 import { db } from "../db";
-import { getBank, trackOf } from "../placement/bank";
+import { trackOf } from "../placement/bank";
 import { rubricOf } from "../placement/rubric";
-import { summarizeV6 } from "../placement/engine";
+import type { PState, Section } from "../placement/engine";
 import { draftTexts, R_TEXT, type RSaved } from "../placement/report";
 import { reportData } from "../placement/report-data";
 import { stateOf } from "../placement/run";
@@ -14,14 +14,14 @@ type Err = { q: string; given: string; right: string; explain: string };
 export type TestPack = {
   max?: number;
   attemptId: string; date: string; level: string | null; status: string;
-  skills: { key: string; name: string; step: string | null; pct: number | null }[];
-  grammarTopics: { id?: string; name: string; level: string; c: number; n: number; verdict: "own" | "part" | "gap" | null }[]; // v6: темы с итогом
+  skills: { key: string; name: string; step: string | null; pct: number | null; date?: string }[];
+  grammarTopics: { id?: string; name: string; level: string; c: number; n: number; verdict: "own" | "part" | "gap" | null; additional?: { c: number; n: number } }[];
   grammarErrors: { topic: string; level: string; items: Err[] }[];
   vocabErrors: { topic: string; level: string; items: Err[] }[];
   families: { name: string; c: number; n: number }[];
   reading: { level: string; c: number; n: number }[]; listening: { level: string; c: number; n: number }[];
-  writing: { level: string; marks: { name: string; v: number | null; note: string }[]; note: string; text: string } | null;
-  speaking: { level: string; marks: { name: string; v: number | null; note: string }[]; note: string } | null;
+  writing: { level: string; max: number; marks: { name: string; v: number | null; note: string }[]; note: string; text: string } | null;
+  speaking: { level: string; max: number; marks: { name: string; v: number | null; note: string }[]; note: string } | null;
   report: { strong: string; work: string; plan: string; comment: string; level: string; sent: boolean };
 };
 
@@ -37,36 +37,105 @@ export function wsPercent(review: unknown) {
   return { ...(w !== null ? { writing: w } : {}), ...(s !== null ? { speaking: s } : {}) };
 }
 
-/** Комплект по последнему проверенному placement test ученика. */
+const SKILLS = [
+  ["grammar", "core", "Грамматика"], ["vocabulary", "vocab", "Лексика"], ["reading", "reading", "Чтение"],
+  ["listening", "listening", "Аудирование"], ["writing", "writing", "Письмо"], ["speaking", "speaking", "Говорение"],
+] as const;
+
+function hasCompletedEvidence(st: PState, kind: Section) {
+  if (st.sdates && !st.sdates[kind]) return false;
+  switch (kind) {
+    case "core":
+    case "vocab":
+      return st.core.some(({ id }) => st.items[id]?.skill === (kind === "core" ? "grammar" : "vocabulary") && st.answers[id]);
+    case "reading":
+    case "listening":
+      return (kind === "reading" ? st.rdone : st.ldone).length > 0;
+    case "writing":
+      return !!st.writing?.text.trim();
+    case "speaking":
+      return Object.values(st.speaking?.rec ?? {}).some(Boolean);
+  }
+}
+
+/** Берём последний подтверждённый источник для каждого навыка независимо. */
 export async function testPack(studentId: string, teacherId: string): Promise<TestPack | null> {
-  const a = await db.placementAttempt.findFirst({
-    where: { studentId, teacherId, status: { in: ["reviewed", "submitted"] } },
-    orderBy: [{ reviewedAt: "desc" }, { submittedAt: "desc" }], include: { student: true },
+  const attempts = await db.placementAttempt.findMany({
+    where: { studentId, teacherId, status: "reviewed" },
+    orderBy: [{ reviewedAt: { sort: "desc", nulls: "last" } }, { submittedAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],
+    include: { student: true },
   });
-  if (!a) return null;
-  const st = stateOf(a.state);
+  const latest = attempts[0];
+  if (!latest) return null;
+  const track = trackOf(stateOf(latest.state).track);
+  const comparable = attempts.map((attempt) => ({ attempt, state: stateOf(attempt.state) }))
+    .filter(({ state }) => trackOf(state.track) === track);
+  const sources = SKILLS.map(([, kind]) => {
+    // Для нового формата дата раздела важнее даты перепроверки всей попытки.
+    return comparable.filter(({ state }) => hasCompletedEvidence(state, kind))
+      .sort((a, b) => (b.state.sdates?.[kind] ?? b.attempt.submittedAt?.getTime() ?? b.attempt.createdAt.getTime()) -
+        (a.state.sdates?.[kind] ?? a.attempt.submittedAt?.getTime() ?? a.attempt.createdAt.getTime()))[0];
+  });
+  const unique = new Map([latest, ...sources.flatMap((source) => source ? [source.attempt] : [])].map((attempt) => [attempt.id, attempt]));
+  const packs = new Map(await Promise.all([...unique.values()].map(async (attempt) =>
+    [attempt.id, await readTestPack(attempt, stateOf(attempt.state))] as const)));
+  const base = packs.get(latest.id)!;
+  const [grammar, vocabulary, reading, listening, writing, speaking] = sources.map((source) => source && packs.get(source.attempt.id));
+  return {
+    ...base,
+    skills: base.skills.map((skill, i) => {
+      const source = sources[i];
+      const recorded = source && packs.get(source.attempt.id)?.skills[i];
+      return recorded ? { ...recorded, date: recorded.date ?? packs.get(source.attempt.id)?.date } : { ...skill, step: null, pct: null, date: undefined };
+    }),
+    grammarTopics: grammar?.grammarTopics ?? [], grammarErrors: grammar?.grammarErrors ?? [], families: grammar?.families ?? [],
+    vocabErrors: vocabulary?.vocabErrors ?? [], reading: reading?.reading ?? [], listening: listening?.listening ?? [],
+    writing: writing?.writing ?? null, speaking: speaking?.speaking ?? null,
+  };
+}
+
+async function readTestPack(a: Parameters<typeof reportData>[0] & { checkpointId: string | null }, st: PState): Promise<TestPack> {
   const r = await reportData(a, st, "student");
-  const { bank } = await getBank(trackOf(st.track));
   const cp = a.checkpointId ? await db.checkpoint.findUnique({ where: { id: a.checkpointId }, select: { results: true } }) : null;
   const pct: Record<string, number> = { ...(((cp?.results ?? {}) as { skills?: Record<string, number> }).skills ?? {}), ...wsPercent(a.review) };
   const S = r.input.skills;
-  const skills = ([["grammar", "core", "Грамматика"], ["vocabulary", "vocab", "Лексика"], ["reading", "reading", "Чтение"], ["listening", "listening", "Аудирование"], ["writing", "writing", "Письмо"], ["speaking", "speaking", "Говорение"]] as const)
-    .map(([key, rk, name]) => ({ key, name, step: S[rk] ?? null, pct: pct[key] ?? null }));
+  const skills = SKILLS.map(([key, rk, name]) => {
+    const at = st.sdates?.[rk];
+    return { key, name, step: S[rk] ?? null, pct: pct[key] ?? null,
+      date: at && Number.isFinite(new Date(at).getTime()) ? new Date(at).toISOString().slice(0, 10) : undefined };
+  });
   // ошибки по темам: сначала темы, где ошибок больше
   const group = (vocab: boolean) => {
     const m = new Map<string, { topic: string; level: string; items: Err[] }>();
     for (const x of r.d.core) {
-      if (x.ok || x.vocab !== vocab) continue;
-      const g = m.get(x.topic) ?? { topic: x.topic, level: x.level, items: [] };
+      if (!st.answers[x.id] || x.ok || x.vocab !== vocab) continue;
+      const key = `${x.level}:${x.topic}`;
+      const g = m.get(key) ?? { topic: x.topic, level: x.level, items: [] };
       g.items.push({ q: x.q, given: x.dk ? "«Не знаю»" : x.given, right: x.right, explain: x.explain ?? "" });
-      m.set(x.topic, g);
+      m.set(key, g);
     }
     return [...m.values()].sort((p, q) => q.items.length - p.items.length);
   };
-  let grammarTopics: TestPack["grammarTopics"] = [];
-  if (st.ld?.length) {
-    try { grammarTopics = summarizeV6(st, bank).topics.filter((t) => t.n > 0).map((t) => ({ id: t.id, name: t.name, level: t.level, c: t.c, n: t.n, verdict: t.verdict })); } catch { /* старые попытки без v6 */ }
+  // Используем тот же пересчитанный результат, что и разбор ответов.
+  const detail = r.input.grammarDetail;
+  const topics = new Map<string, TestPack["grammarTopics"][number]>();
+  for (const topic of [...(detail?.topics ?? []), ...(detail?.base ?? [])]) topics.set(topic.id, topic);
+  for (const { level, checked, unchecked } of detail?.samples ?? []) {
+    for (const topic of checked) if (!topics.has(topic.id)) topics.set(topic.id, { ...topic, level, verdict: null });
+    for (const { name } of unchecked ?? []) if (![...topics.values()].some((t) => t.name === name && t.level === level)) {
+      topics.set(`${level}:${name}`, { name, level, c: 0, n: 0, verdict: null });
+    }
   }
+  for (const row of r.d.core) {
+    const item = st.items[row.id];
+    if (row.ph !== "z" || !st.answers[row.id] || item?.skill !== "grammar") continue;
+    const topic = topics.get(item.topic_id) ?? { id: item.topic_id, name: row.topic, level: row.level, c: 0, n: 0, verdict: null };
+    const additional = topic.additional ?? { c: 0, n: 0 };
+    additional.n++;
+    additional.c += Number(row.ok);
+    topics.set(item.topic_id, { ...topic, additional });
+  }
+  const grammarTopics = [...topics.values()];
   const text = (kind: "reading" | "listening") => r.d[kind === "reading" ? "reading" : "listening"].map((x) => ({ level: x.level, c: x.questions.filter((q) => q.ok).length, n: x.questions.length }));
   // отчёт: тексты учителя (с правками) поверх черновика системы — вариант «для ученика», русский
   const saved = (r.saved ?? {}) as RSaved;
@@ -79,8 +148,8 @@ export async function testPack(studentId: string, teacherId: string): Promise<Te
     families: r.input.families.map((f) => ({ name: f.name, c: f.c, n: f.n })),
     reading: text("reading"), listening: text("listening"),
     max: r.max,
-    writing: r.writing ? { level: r.writing.level, marks: r.writing.marks.map((x) => ({ name: x.name, v: x.v, note: x.note })), note: r.writing.note, text: (r.writing.text ?? "").slice(0, 2500) } : null,
-    speaking: r.speaking ? { level: r.speaking.level, marks: r.speaking.marks.map((x) => ({ name: x.name, v: x.v, note: x.note })), note: r.speaking.note } : null,
+    writing: r.writing ? { level: r.writing.level, max: r.max, marks: r.writing.marks.map((x) => ({ name: x.name, v: x.v, note: x.note })), note: r.writing.note, text: (r.writing.text ?? "").slice(0, 2500) } : null,
+    speaking: r.speaking ? { level: r.speaking.level, max: r.max, marks: r.speaking.marks.map((x) => ({ name: x.name, v: x.v, note: x.note })), note: r.speaking.note } : null,
     report: { strong: tx.strong ?? "", work: tx.work ?? "", plan: tx.plan ?? "", comment: (tx.comment || r.input.comment || "").trim(), level: tx.level ?? "", sent: !!saved.sent },
   };
 }

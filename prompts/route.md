@@ -4,6 +4,7 @@ INPUT (JSON):
 - insight: your earlier diagnosis of the student, corrected and confirmed by the teacher (summary, blockers, grammar gaps in priority order), plus "teacher_additions" — what the teacher says was missing or wrong. The teacher's corrections and additions override everything else.
 - brief: the teacher's questionnaire — background, goal agreed after the test, the teacher's observations per skill, priorities, character and style, interests, materials the teacher uses (e.g. a coursebook, authentic magazines), must include / exclude, anything else. The teacher's words override generic assumptions.
 - pack: the placement-test review pack (levels per skill, grammar topics with verdicts, mistakes by topic, writing/speaking scores, the teacher's report).
+  Skill evidence can come from different reviewed dates. Use the grammar level for grammar and the vocabulary level for vocabulary. A topic with a null verdict has no established mastery decision. A small sample, additional answers without a verdict, or a missing topic is not evidence of a confirmed gap or mastery. Use these as reasons to check when relevant to the goal.
 - account: platform dynamics (may be almost empty).
 - student: age and the student's questionnaire.
 - route: type, from level, goal level, deadline and weeks_until_deadline (computed by the platform — do not calculate dates yourself), pace.
