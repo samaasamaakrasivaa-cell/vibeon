@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46262450597
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46262450597,
+      "sha": "0daaf9984618292eb1839c6a95dbf3115fcdfffd"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46263056522,
+      "sha": "febafb268dd7979410dc338483667d8526b0db89"
+    },
+    "owner_note": "Для владельца: Placement Test — сильные стороны и зоны роста с примерами в Writing, Speaking, итоговой оценке и инструкциях IELTS.",
+    "review": {
+      "comment": 7255854268,
+      "result": "success",
+      "sha": "0daaf9984618292eb1839c6a95dbf3115fcdfffd"
+    },
+    "site_sha": "febafb268dd7979410dc338483667d8526b0db89"
+  },
   "source": "direct",
   "version": 1
 }
