@@ -1,5 +1,5 @@
 import "server-only";
-import { teacherPlacementNote, type PlacementScore } from "./ai-feedback";
+import { publishedAnnotations, teacherPlacementNote, type PlacementScore } from "./ai-feedback";
 import { approvedFinal } from "./final-analysis";
 import { wsReviewLocked } from "./ws-review-confirmation";
 import type { SkillTeacherNotes } from "./production-feedback";
@@ -11,6 +11,7 @@ import { withManualCredit } from "./manual-credit";
 import { reviewData } from "./review";
 import type { RInput, RSkill } from "./report";
 import { reportDraft, storedReport } from "./report-publication";
+import { speechSource } from "./speech-transcript";
 
 type Attempt = Parameters<typeof withManualCredit>[0] & { mode: string; level: string | null; state?: unknown; review: unknown; guestName: string | null; student?: { name: string; lastName?: string | null } | null; submittedAt: Date | null; startedAt: Date | null; createdAt: Date };
 type Marks = Record<string, number>;
@@ -23,7 +24,7 @@ export async function reportData(a: Attempt, st: PState, audience: "teacher" | "
   const sm = summarize(scored, bank);
   const d = reviewData(a.id, scored, true);
   const approval = audience === "teacher" ? approvedFinal(a.state ?? st, a.review) : null;
-  const rv = (approval ? teacherReview(a).active : a.review ?? {}) as { writing?: Marks; speaking?: Marks; comment?: string; teacherObservation?: string; lesson?: { level: string; marks: Marks } | null; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; ai?: Partial<Record<"writing" | "speaking", PlacementScore>> };
+  const rv = (approval ? teacherReview(a).active : a.review ?? {}) as { writing?: Marks; speaking?: Marks; comment?: string; teacherObservation?: string; lesson?: { level: string; marks: Marks } | null; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; ai?: Partial<Record<"writing" | "speaking", PlacementScore & { source?: string; transcripts?: string[] }>> };
   const notes = a.review as { writingTeacherNotes?: SkillTeacherNotes; speakingTeacherNotes?: SkillTeacherNotes } | null;
   const needsApproval = (kind: "writing" | "speaking", skillNotes: SkillTeacherNotes | undefined) => {
     const task = st[kind];
@@ -64,12 +65,21 @@ export async function reportData(a: Attempt, st: PState, audience: "teacher" | "
     ? (audience === "teacher" ? teacherPlacementNote(rv.wNote, rv.ai?.writing) : rv.wNote ?? "") : "";
   const writing = d.writing && {
     ...d.writing, note: writingNote,
+    ...(audience === "teacher" && wsReviewLocked(st, a.review, "writing") ? {
+      annotations: publishedAnnotations(rv.ai?.writing?.edits, d.writing.text, 0),
+    } : {}),
     marks: W.map((c) => ({ id: c.id, name: c.name_ru, v: typeof w[c.id] === "number" ? w[c.id] : null,
       note: showWritingAssessment ? rv.wc?.[c.id] ?? "" : "" })),
   };
   const speakingLevel = speakingLesson?.level ?? d.speaking?.level;
+  const speech = rv.ai?.speaking;
+  const transcripts = audience === "teacher" && !speakingLesson && speech?.source === speechSource(st) && wsReviewLocked(st, a.review, "speaking")
+    ? d.speaking?.questions.flatMap(({ q }, index) => {
+      const text = speech?.transcripts?.[index];
+      return text?.trim() ? [{ number: index + 1, question: q, text, annotations: publishedAnnotations(speech?.edits, text, index) }] : [];
+    }) : undefined;
   const speaking = speakingLevel && showSpeakingAssessment ? {
-    level: speakingLevel, note: audience === "teacher" ? teacherPlacementNote(rv.sNote, rv.ai?.speaking) : rv.sNote ?? "",
+    level: speakingLevel, ...(transcripts?.length ? { transcripts } : {}), note: audience === "teacher" ? teacherPlacementNote(rv.sNote, rv.ai?.speaking) : rv.sNote ?? "",
     marks: S.map((c) => ({ id: c.id, name: c.name_ru, v: typeof speakingMarks[c.id] === "number" ? speakingMarks[c.id] : null, note: rv.sc?.[c.id] ?? "" })),
   } : null;
   return { input, d, writing, writingNeedsApproval, speaking, speakingNeedsApproval, max: set.max, saved: reportDraft(storedReport(a.review)), finalLevel: a.level, date: (a.submittedAt ?? a.startedAt ?? a.createdAt).toISOString() };

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { parseScore, applyScore, teacherPlacementNote, type ScoreInput } from "../src/lib/placement/ai-feedback";
+import { parseScore, applyScore, teacherPlacementNote, publishedAnnotations, repeatedAnnotationTopics, type ScoreInput } from "../src/lib/placement/ai-feedback";
 import { parseFinalAnalysis } from "../src/lib/placement/final-analysis";
 
 const input: ScoreInput = { kind: "speaking", level: "B2", below: "B1", task: "", answers: ["", "I told a clear story. I did went. I did went."],
@@ -54,3 +54,18 @@ const final = { level: "B1", rationale: "Past forms are mostly accurate.", point
 assert.deepEqual(parseFinalAnalysis(final, finalInput).points.map(({ evidence }) => evidence), ["1", "2", "3"]);
 assert.throws(() => parseFinalAnalysis({ ...final, points: [unsupported, ...finalPoints.slice(1)] }, finalInput));
 assert.throws(() => parseFinalAnalysis({ ...final, points: [...finalPoints.slice(0, 2), finalPoints[0]] }, finalInput));
+
+const overlaps = parseScore({ ...raw, edits: [
+  { ...edit, kind: "error", category: "grammar", topic: "Past Simple", occurrence: 1 },
+  { ...edit, kind: "error", category: "grammar", topic: "Past Simple", occurrence: 2 },
+  { ...edit, kind: "suggestion", category: "range", corrected: "did manage to go" },
+  { ...edit, kind: "uncertain", category: "transcription", corrected: "did when" },
+] }, input).edits!;
+assert.equal(overlaps.length, 4);
+assert.equal(overlaps[0].original, "did went");
+assert.notEqual(overlaps[0].start, overlaps[1].start);
+assert.deepEqual(repeatedAnnotationTopics(overlaps), [{ topic: "Past Simple", occurrences: 2 }]);
+const release = publishedAnnotations(overlaps.map((e, i) => ({ ...e, decision: i === 2 ? "dismissed" : "accepted" })), input.answers[1], 1);
+assert.equal(release.length, 2);
+assert(release.every((e) => !("decision" in e) && e.kind === "error"));
+assert.equal(publishedAnnotations(release, input.answers[1], 1).length, 0);

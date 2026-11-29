@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { yandexPlacementStt } from "../src/lib/ai/providers";
+import { speechKitRecognition, timingForSpan } from "../src/lib/ai/speechkit-transcript";
 
 const requestAudio = Buffer.alloc(32000 * 31, 0x01);
 const nativeFetch = globalThis.fetch;
@@ -29,7 +30,7 @@ globalThis.fetch = async (input, options) => {
 };
 async function verify() {
   try {
-    assert.equal(await yandexPlacementStt(requestAudio), "I go there yesterday.\nWe work in a team.");
+    assert.equal((await yandexPlacementStt(requestAudio)).text, "I go there yesterday.\nWe work in a team.");
     assert.equal(calls, 3);
     console.log("SpeechKit v3 contract passed: complete clip, English language, final sentences, no grammar rewrites.");
   } finally {
@@ -37,3 +38,16 @@ async function verify() {
   }
 }
 void verify();
+
+const recordedWords = speechKitRecognition(JSON.stringify({ result: { final: { alternatives: [{
+  text: "we go home", words: [{ text: "we", startTimeMs: "250", endTimeMs: "460" },
+    { text: "go", startTimeMs: "480", endTimeMs: "620" }, { text: "home", startTimeMs: "680", endTimeMs: "930" }],
+}] } } }));
+assert.equal(recordedWords.text, "We go home.");
+assert.deepEqual(timingForSpan(recordedWords.text, recordedWords.words, 3, 11), { fromMs: 480, toMs: 930 });
+assert.equal(timingForSpan(recordedWords.text, [], 3, 11), undefined);
+const mismatch = speechKitRecognition(JSON.stringify({ result: { final: { alternatives: [{
+  text: "we go home", words: [{ text: "go", startTimeMs: "480", endTimeMs: "620" }],
+}] } } }));
+assert.equal(mismatch.text, "We go home.");
+assert.deepEqual(mismatch.words, []);

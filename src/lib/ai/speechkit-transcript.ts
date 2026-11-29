@@ -1,11 +1,15 @@
-type Alternative = { text?: string };
-type SpeechEvent = {
-  final?: { alternatives?: Alternative[] };
+type Alternative = {
+  text?: string;
+  words?: { text?: string; startTimeMs?: string; endTimeMs?: string }[];
 };
+type SpeechEvent = { final?: { alternatives?: Alternative[] } };
 
-export function speechKitTranscript(body: string): string {
+export type WordTiming = { start: number; end: number; fromMs: number; toMs: number };
+export type RecognizedSpeech = { text: string; words: WordTiming[] };
+
+export function speechKitRecognition(body: string): RecognizedSpeech {
   const input = body.trim();
-  if (!input) return "";
+  if (!input) return { text: "", words: [] };
   let parsed: unknown;
   try {
     parsed = JSON.parse(input);
@@ -14,11 +18,43 @@ export function speechKitTranscript(body: string): string {
     parsed = input.split(/\r?\n(?=\{)/).map((line) => JSON.parse(line));
   }
   const events = Array.isArray(parsed) ? parsed : [parsed];
-  return events.map((event: { result?: SpeechEvent }) => {
-    const result = event.result;
-    const text = result?.final?.alternatives?.[0]?.text;
-    if (typeof text !== "string" || !text.trim()) return "";
-    const phrase = text.trim().replace(/\p{L}/u, (letter) => letter.toUpperCase());
-    return /[.!?…]["'”’)]?$/.test(phrase) ? phrase : `${phrase}.`;
-  }).filter(Boolean).join("\n");
+  let text = "";
+  const words: WordTiming[] = [];
+  for (const event of events as { result?: SpeechEvent }[]) {
+    const alternative = event?.result?.final?.alternatives?.[0];
+    if (typeof alternative?.text !== "string" || !alternative.text.trim()) continue;
+    const phrase = alternative.text.trim().replace(/\p{L}/u, (letter) => letter.toUpperCase());
+    if (text) text += "\n";
+    const offset = text.length;
+    const wordTimings: WordTiming[] = [];
+    let cursor = 0;
+    let valid = true;
+    for (const word of alternative.words ?? []) {
+      const token = word.text;
+      const start = token && phrase.toLowerCase().indexOf(token.toLowerCase(), cursor);
+      const fromMs = Number(word.startTimeMs), toMs = Number(word.endTimeMs);
+      if (!token || typeof start !== "number" || start < 0 || /[\p{L}\p{N}]/u.test(phrase.slice(cursor, start)) ||
+          !Number.isSafeInteger(fromMs) || !Number.isSafeInteger(toMs) || fromMs < 0 || toMs <= fromMs) {
+        valid = false;
+        break;
+      }
+      cursor = start + token.length;
+      wordTimings.push({ start: offset + start, end: offset + cursor, fromMs, toMs });
+    }
+    if (valid && !/[\p{L}\p{N}]/u.test(phrase.slice(cursor))) words.push(...wordTimings);
+    text += /[.!?…]["'”’)]?$/.test(phrase) ? phrase : `${phrase}.`;
+  }
+  return { text, words };
+}
+
+export function timingForSpan(text: string, words: WordTiming[], start: number, end: number) {
+  const covered = words.filter((word) => word.start < end && word.end > start);
+  if (!covered.length) return;
+  let cursor = start;
+  for (const word of covered) {
+    if (/[\p{L}\p{N}]/u.test(text.slice(cursor, Math.max(cursor, word.start)))) return;
+    cursor = Math.max(cursor, word.end);
+  }
+  if (cursor < end && /[\p{L}\p{N}]/u.test(text.slice(cursor, end))) return;
+  return { fromMs: covered[0].fromMs, toMs: covered.at(-1)!.toMs };
 }

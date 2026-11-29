@@ -1,5 +1,6 @@
 "use client";
 import { LogoMark } from "../Logo";
+import { AnnotatedResponse } from "./AnnotatedResponse";
 import { R_SKILL_NAME, R_SKILLS, R_TITLES, type RBlock, type RGrammarTopic, type RLang, type RVariant } from "@/lib/placement/report";
 import type { ReportDataT } from "@/lib/placement/report-data";
 import type { ReportPublication } from "@/lib/placement/report-publication";
@@ -91,7 +92,7 @@ export function ReportSheet(props: SheetProps) {
       {on.writing && r.writing && (
         <section className="rpt-b"><h3>{T.writing} · {r.writing.level}</h3>
           <p className="rpt-q">{r.writing.prompt_en}</p>
-          {r.writing.text ? <div className="rpt-t rpt-quote">{r.writing.text}</div> : <p className="rpt-muted">{ru ? "Ответа нет" : "No answer"}</p>}
+          {r.writing.annotations?.length ? <AnnotatedResponse text={r.writing.text} edits={r.writing.annotations} /> : r.writing.text ? <div className="rpt-t rpt-quote">{r.writing.text}</div> : <p className="rpt-muted">{ru ? "Ответа нет" : "No answer"}</p>}
           {r.writing.marks.some((m) => m.v !== null) && <table className="rpt-tbl"><tbody>{r.writing.marks.map((m) => <tr key={m.id}><td>{ru ? m.name : CRIT_EN[m.id] ?? m.name}{m.note && <div className="rpt-cn">{m.note}</div>}</td><td className="r">{m.v ?? "—"} / {r.max ?? 3}</td></tr>)}</tbody></table>}
           {r.writing.note && <p className="rpt-t rpt-note"><b>{ru ? "Что получилось и что дальше. " : "What went well and what to work on. "}</b>{r.writing.note}</p>}
         </section>
@@ -100,6 +101,11 @@ export function ReportSheet(props: SheetProps) {
         <section className="rpt-b">
           <h3>{ru ? "Говорение" : "Speaking"} · {r.speaking.level}</h3>
           <table className="rpt-tbl"><tbody>{r.speaking.marks.map((m) => <tr key={m.id}><td>{ru ? m.name : CRIT_EN[m.id] ?? m.name}{m.note && <div className="rpt-cn">{m.note}</div>}</td><td className="r">{m.v ?? "—"} / {r.max ?? 3}</td></tr>)}</tbody></table>
+          {r.speaking.transcripts?.map(({ number, question, text, annotations }) => <details key={number} className="rpt-text">
+            <summary>{ru ? "Расшифровка ответа" : "Answer transcript"} · {number}</summary>
+            <p className="rpt-q">{question}</p>
+            <AnnotatedResponse text={text} edits={annotations} />
+          </details>)}
           {r.speaking.note && <p className="rpt-t rpt-note"><b>{ru ? "Что получилось и что дальше. " : "What went well and what to work on. "}</b>{r.speaking.note}</p>}
         </section>
       )}

@@ -31,7 +31,7 @@ function reportContent(r: ReportDataT, cfg?: RCfg) {
   const { name, teen, level, skills, families, grammarDetail } = r.input;
   const { lang, on, texts } = resolve(r.input, "student", cfg);
   const writing = r.writing && on.writing
-    ? { level: r.writing.level, prompt_en: r.writing.prompt_en, text: r.writing.text, marks: r.writing.marks, note: r.writing.note }
+    ? { level: r.writing.level, prompt_en: r.writing.prompt_en, text: r.writing.text, marks: r.writing.marks, note: r.writing.note, ...(r.writing.annotations?.length ? { annotations: r.writing.annotations } : {}) }
     : null;
   const speaking = on.writing ? r.speaking : null;
   return {

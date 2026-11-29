@@ -1,5 +1,5 @@
 import "server-only";
-import { speechKitTranscript } from "./speechkit-transcript";
+import { speechKitRecognition } from "./speechkit-transcript";
 import { randomUUID } from "node:crypto";
 
 // Провайдеры ИИ. Ключи — только в .env на сервере; в браузер ничего не уходит.
@@ -163,7 +163,7 @@ export async function yandexPlacementStt(pcm: Buffer) {
       if (info.error) throw new Error("SpeechKit recognition operation failed");
       const result = await fetch(`${base}/getRecognition?operation_id=${operation}`, { headers, signal: AbortSignal.timeout(12000) });
       if (!result.ok) throw new Error(`SpeechKit result HTTP ${result.status}`);
-      return speechKitTranscript(await result.text());
+      return speechKitRecognition(await result.text());
     }
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }

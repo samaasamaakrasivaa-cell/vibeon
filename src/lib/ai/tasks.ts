@@ -33,7 +33,7 @@ export function extractJson<T>(text: string): T {
 }
 function recoverProductionReview(text: string, input: (WritingFeedbackInput | SpeakingFeedbackInput) & { draft: ProductionDraft }) {
   try {
-    return parseProductionDraft(extractJson(text), input);
+    return { ...parseProductionDraft(extractJson(text), input), reviewIncomplete: true };
   } catch {
     return { ...input.draft, reviewIncomplete: true };
   }
@@ -304,7 +304,7 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
   plwritingreview: {
     strong: true, json: true, maxTokens: 5200, temperature: 0.1,
     system: () => [prompt("placement-writing"), prompt("placement-writing-review")].join("\n\n"),
-    user: (input) => [{ role: "user", text: JSON.stringify({ ...writingInput(input), draft: input.draft }) }],
+    user: (input) => [{ role: "user", text: JSON.stringify(writingInput(input)) }],
     parse: (text, input) => parseProductionDraft(extractJson(text), input, true),
     recover: recoverProductionReview,
     mock: () => { throw new Error("Writing diagnosis requires a configured model"); },
@@ -321,7 +321,7 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
   plspeakingreview: {
     strong: true, json: true, maxTokens: 4600, temperature: 0.1,
     system: () => [prompt("placement-speaking"), prompt("placement-speaking-review")].join("\n\n"),
-    user: (input) => [{ role: "user", text: JSON.stringify({ ...speakingInput(input), draft: input.draft }) }],
+    user: (input) => [{ role: "user", text: JSON.stringify(speakingInput(input)) }],
     parse: (text, input) => parseProductionDraft(extractJson(text), input, true),
     recover: recoverProductionReview,
     mock: () => { throw new Error("Speaking diagnosis requires a configured model"); },

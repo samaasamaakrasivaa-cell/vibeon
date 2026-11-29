@@ -83,7 +83,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx): 
         const retry = speaking
           ? "Return complete JSON with a coverage row for every question, grammar, vocabulary and discourse with both audience fields and recommendations with an English example for every improvement and every criterion below 5, studentSummary, and edits (or [])."
           : writing
-          ? "Return one complete JSON object. Include a coverage row for each task point, all four criterion IDs with both audience fields and recommendations with an English example for every improvement and every criterion below 5, studentSummary, and edits (or [])."
+          ? "Return one complete JSON object. Include a coverage row for each task point, all four criterion IDs, separate vocabulary and grammar profiles under language, both audience fields and recommendations with an English example for every improvement and every criterion below 5, studentSummary, and edits (or [])."
           : kind === "plscore"
           ? "Проверь формат JSON, обе части комментария каждого критерия, дословные цитаты и существующие ссылки. Если языковых правок нет, верни edits: []."
           : "Проверь формат JSON, kind у каждого вывода, существующие ID фактов и конкретную практику для каждой зоны роста.";
@@ -269,10 +269,10 @@ export async function stt(wav: Buffer, lang: "en-US" | "ru-RU", ctx: Ctx, placem
   if (s === "mock") {
     const sec = pcm.length / 32000;
     await log("stt", ctx, { model: "mock", ms: 0 });
-    if (lang === "ru-RU") return "Ученик хорошо говорит, но путает времена. Повторить Present Perfect.";
-    return sec < 4 ? "I think it is a good idea." : "I think learning English is realy useful becouse i can travel and talk with people from other countries. Last year I go to London and i didn't understood everything.";
+    if (lang === "ru-RU") return { text: "Ученик хорошо говорит, но путает времена. Повторить Present Perfect.", words: [] };
+    return { text: sec < 4 ? "I think it is a good idea." : "I think learning English is realy useful becouse i can travel and talk with people from other countries. Last year I go to London and i didn't understood everything.", words: [] };
   }
-  try { const text = placement ? await yandexPlacementStt(pcm) : await yandexStt(pcm, lang); await log("stt", ctx, { model: placement ? "speechkit-v3-english" : "speechkit", ms: Date.now() - t0 }); return text; }
+  try { const result = placement ? await yandexPlacementStt(pcm) : { text: await yandexStt(pcm, lang), words: [] }; await log("stt", ctx, { model: placement ? "speechkit-v3-english" : "speechkit", ms: Date.now() - t0 }); return result; }
   catch (e) { await log("stt", ctx, { ok: false }); console.error("[ai:stt]", e); throw new AiError("fail"); }
 }
 
