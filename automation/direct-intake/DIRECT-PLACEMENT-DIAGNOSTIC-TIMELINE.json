@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46252777734
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46252777734,
+      "sha": "b4feaaf4ab5f27d0558bc1a7d2c6f6025258f97d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46253280222,
+      "sha": "eea4e24b39ec2ed87d6dde7359944bbcac65320c"
+    },
+    "owner_note": "Для владельца: Placement Test — разминка и серии, пересчёт первой таблицы, диктовка наблюдений и утверждение итога перед отчётом.",
+    "review": {
+      "comment": 7254501028,
+      "result": "success",
+      "sha": "b4feaaf4ab5f27d0558bc1a7d2c6f6025258f97d"
+    },
+    "site_sha": "eea4e24b39ec2ed87d6dde7359944bbcac65320c"
+  },
   "source": "direct",
   "version": 1
 }
