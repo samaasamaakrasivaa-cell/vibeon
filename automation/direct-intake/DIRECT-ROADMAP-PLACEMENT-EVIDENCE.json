@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "e16e4b9f2cdf039377091e992b518ffb4c4877d2",
     "branch": "codex/universal/roadmap-placement-evidence",
-    "next": "Сверить пересчитанный балл и исходы диагностики на входе в Roadmap.",
-    "stage": "implementation"
+    "head_sha": "a7cb61250dfc4c83ee547079c7f3c262108faec5",
+    "next": "Проверить CI #170 и штатную публикацию.",
+    "pr": 170,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
