@@ -1,7 +1,7 @@
-import { answerPassages, originalQuote, parsePlacementEdits } from "./ai-feedback";
+import { answerPassages, parsePlacementEdits } from "./ai-feedback";
 import type { ProductionDraft, WritingFeedbackInput } from "./production-feedback";
 
-export const WRITING_PILOT_VERSION = "writing-0.3/genre-1.0/evidence-1";
+export const WRITING_PILOT_VERSION = "writing-0.3/genre-1.0/evidence-2";
 
 export type WritingPilot = {
   taskId: string;
@@ -32,7 +32,7 @@ export function writingEvidenceProblems(draft: ProductionDraft, input: WritingFe
   }
   for (const { id, name } of input.criteria) {
     const row = draft.criteria[id], proof = evidence?.criteria[id];
-    const grounded = proof?.quote && proof.source && originalQuote(reference.get(proof.source) ?? "", proof.quote);
+    const grounded = proof?.sources.some((source) => reference.has(source));
     const point = proof?.point;
     const missing = typeof point === "number" && Number.isInteger(point) && point >= 1 && point <= draft.coverage.length &&
       ["partial", "missing"].includes(draft.coverage[point - 1].status);
@@ -96,12 +96,24 @@ export async function evaluateWritingPilot(
   taskId: string,
   assess: (pilot: WritingPilot, first?: ProductionDraft) => Promise<ProductionDraft>,
 ) {
-  const initial = await assess({ taskId, stage: "first" });
-  const independent = await assess({ taskId, stage: "independent" }, initial);
+  let technicalRetry = false;
+  async function run(pilot: WritingPilot, first?: ProductionDraft) {
+    try {
+      return await assess(pilot, first);
+    } catch (error) {
+      const transient = error instanceof Error && (error.name === "TimeoutError" ||
+        /(?:operation was aborted due to timeout|pilot writing response malformed)/i.test(error.message));
+      if (!transient || technicalRetry) throw error;
+      technicalRetry = true;
+      return assess(pilot, first);
+    }
+  }
+  const initial = await run({ taskId, stage: "first" });
+  const independent = await run({ taskId, stage: "independent" }, initial);
   const disputes = [...new Set([...writingEvidenceProblems(initial, input),
     ...writingEvidenceProblems(independent, input), ...writingDisputes(initial, independent, input)])];
   if (!disputes.length) return { initial, independent, checked: independent, disputes, problems: [] as string[] };
-  const checked = await assess({ taskId, stage: "resolve", disputes, candidates: [initial, independent] }, initial);
+  const checked = await run({ taskId, stage: "resolve", disputes, candidates: [initial, independent] }, initial);
   const problems = writingEvidenceProblems(checked, input);
   for (const { id, name } of input.criteria) {
     if (initial.criteria[id].mark === independent.criteria[id].mark && checked.criteria[id].mark !== independent.criteria[id].mark) {

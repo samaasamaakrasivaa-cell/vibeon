@@ -13,7 +13,7 @@ type CriterionAssessment = {
 };
 export type Coverage = { status: "full" | "partial" | "missing" | "unavailable"; reason: string };
 type LanguageProfile = { accuracy: string; range: string; examples: Example[] };
-export type WritingProof = { source?: string; quote?: string; point?: number; reason: string };
+export type WritingProof = { sources: string[]; quotes: string[]; point?: number; reason: string };
 export type ProductionDraft = {
   writingEvidence?: { reviewed: string[]; coverage: string[][]; criteria: Record<string, WritingProof>; resolution?: string[] };
   reviewIncomplete?: boolean;
@@ -34,9 +34,23 @@ function inputCriteria(input: FeedbackInput) {
 }
 
 export function writingInput(input: WritingFeedbackInput) {
+  const pilot = input.pilot && {
+    taskId: input.pilot.taskId, stage: input.pilot.stage, guidance: writingGenreGuidance(input.pilot.taskId),
+    ...(input.pilot.stage === "resolve" ? {
+      disputes: input.pilot.disputes?.map((reason, index) => ({ id: `D${index + 1}`, reason })),
+      candidates: input.pilot.candidates?.map((draft) => ({
+        coverage: draft.coverage,
+        criteria: Object.fromEntries(Object.entries(draft.criteria).map(([id, criterion]) => [id, {
+          mark: criterion.mark, reason: draft.writingEvidence?.criteria[id]?.reason, sources: draft.writingEvidence?.criteria[id]?.sources ?? [],
+          recommendations: criterion.recommendations,
+        }])),
+        edits: draft.edits,
+      })),
+    } : {}),
+  };
   return {
     level: input.level, language: input.lang === "en" ? "English" : "Russian", task: input.task,
-    genre: input.genre, ...(input.pilot ? { pilot: { ...input.pilot, guidance: writingGenreGuidance(input.pilot.taskId) } } : {}), points: input.points, criteria: inputCriteria(input),
+    genre: input.genre, ...(pilot ? { pilot } : {}), points: input.points, criteria: inputCriteria(input),
     passages: answerPassages(input.answers).flat(), response: input.answers[0] ?? "",
   };
 }
@@ -71,12 +85,13 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
     return { status, reason: detail };
   });
   const references = new Map(answerPassages(input.answers).flat().map(({ id, text }) => [id, text]));
+  const pilot = input.kind === "writing" ? input.pilot : undefined;
   const examples = (value: unknown) => {
     const rows: Example[] = [];
     for (const item of Array.isArray(value) ? value : []) {
       const row = obj(item), source = clean(row.source, 32).toUpperCase();
       const passage = references.get(source), candidate = clean(row.quote, 100), comment = clean(row.comment, 125);
-      const quote = passage && candidate ? originalQuote(passage, candidate) : undefined;
+      const quote = pilot ? passage : passage && candidate ? originalQuote(passage, candidate) : undefined;
       if (quote && comment && !/\[(?:email|имя|телефон)\]/i.test(quote) && !rows.some((entry) => entry.quote === quote)) rows.push({ source, quote, comment });
       if (rows.length === 2) break;
     }
@@ -111,16 +126,17 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
   if (!studentSummary) throw new Error("Missing placement summary");
   const rawEvidence = obj(data.writingEvidence);
   const ids = (value: unknown) => Array.isArray(value)
-    ? value.map((id) => clean(id, 32)).filter((id) => references.has(id)) : [];
+    ? value.map((id) => clean(id, 32).toUpperCase()).filter((id) => references.has(id)) : [];
   const writingEvidence = input.kind === "writing" && input.pilot ? {
     reviewed: ids(rawEvidence.reviewed),
     coverage: Array.isArray(rawEvidence.coverage) ? rawEvidence.coverage.map(ids) : [],
     criteria: Object.fromEntries(input.criteria.map(({ id }) => {
       const proof = obj(obj(rawEvidence.criteria)[id]);
-      return [id, { source: clean(proof.source, 32), quote: clean(proof.quote, 300),
+      const sources = ids(proof.sources);
+      return [id, { sources, quotes: sources.map((source) => references.get(source)!),
         point: Number.isInteger(proof.point) ? Number(proof.point) : undefined, reason: clean(proof.reason, 1400) }];
     })),
-    resolution: Array.isArray(rawEvidence.resolution) ? rawEvidence.resolution.map((row) => clean(row, 1400)) : undefined,
+    resolution: pilot?.stage === "resolve" ? pilot.disputes?.map((_, index) => clean(obj(rawEvidence.resolution)[`D${index + 1}`], 1400)) : undefined,
   } : undefined;
   return { coverage, criteria, studentSummary, edits: data.edits, language, writingEvidence };
 }
@@ -203,6 +219,7 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
       title, ...(id === focus && coverage.length ? [coverageHeading, ...coverage] : []), result.teacher,
       ...(id === "language" ? languageDetails ?? [] : []),
       draft.writingEvidence?.criteria[id]?.reason ?? "",
+      ...(draft.writingEvidence?.criteria[id]?.quotes.map((quote) => `«${quote}»`) ?? []),
       support(en ? "Evidence of strength" : "Подтверждение сильной стороны", result.strengths.slice(0, 1)),
       support(en ? "Evidence of a limitation" : "Пример ограничения", result.growth.slice(0, 1)),
       advice,

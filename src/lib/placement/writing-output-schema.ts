@@ -1,4 +1,4 @@
-import { EDIT_CATEGORIES, EDIT_KINDS } from "./ai-feedback";
+import { EDIT_CATEGORIES, EDIT_KINDS, answerPassages } from "./ai-feedback";
 import type { WritingFeedbackInput } from "./production-feedback";
 
 const string = { type: "string" };
@@ -9,7 +9,8 @@ const fields = (properties: Record<string, object>) => ({ type: "object", proper
 
 export function writingOutputSchema(input: WritingFeedbackInput) {
   if (!input.pilot) return;
-  const evidence = fields({ source: string, quote: string, comment: string });
+  const source = enumeration(answerPassages(input.answers).flat().map(({ id }) => id));
+  const evidence = fields({ source, comment: string });
   const criterion = fields({
     mark: integer, teacher: string, student: string,
     strengths: array(evidence), growth: array(evidence),
@@ -28,9 +29,9 @@ export function writingOutputSchema(input: WritingFeedbackInput) {
       explanation: string,
     })),
     writingEvidence: fields({
-      reviewed: array(string), coverage: array(array(string)),
-      criteria: fields(Object.fromEntries(keys.map((id) => [id, fields({ source: string, quote: string, point: integer, reason: string })]))),
-      ...(input.pilot.stage === "resolve" ? { resolution: array(string) } : {}),
+      reviewed: array(source), coverage: array(array(source)),
+      criteria: fields(Object.fromEntries(keys.map((id) => [id, fields({ sources: array(source), point: integer, reason: string })]))),
+      ...(input.pilot.stage === "resolve" ? { resolution: fields(Object.fromEntries(input.pilot.disputes?.map((_, index) => [`D${index + 1}`, string]) ?? [])) } : {}),
     }),
   });
 }
