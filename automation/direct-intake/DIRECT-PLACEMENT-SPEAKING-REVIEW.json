@@ -1,10 +1,15 @@
 {
   "claim_id": "164c9759fcfa4d06903b06d225b6082c",
   "handoff": null,
-  "issue": null,
+  "issue": 175,
   "key": "DIRECT-PLACEMENT-SPEAKING-REVIEW",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "6f00f58054f771d7853d28206477a8b90d732e9e",
+    "branch": "codex/universal/placement-speaking-review",
+    "next": "Подключить двухшаговую проверку Speaking и проверить утверждение и приватность.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
