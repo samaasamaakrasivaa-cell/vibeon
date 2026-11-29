@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 
 import { PL_LEVELS, STEPS, type PState, type Summary } from "./engine";
+import { manualCreditForFinalApproval } from "./manual-credit";
 import { RUB_V1, RUB_V2 } from "./rubric";
 import { readWsAssessment, wsAssessmentSource } from "./ws-assessment";
 
@@ -101,7 +102,8 @@ export function parseFinalAnalysis(raw: unknown, input: FinalAnalysisInput): Fin
 type ApprovedFinal = { level: string; source: string; approvedAt: string; appliedAt?: string };
 
 export function finalApprovalSource(state: unknown, review: Record<string, unknown>, level: string) {
-  const { writing, speaking, lesson, comment, points, wNote, sNote, wc, sc, wsAssessment, manualCredit, cambridgeDraft, rubric } = review;
+  const { writing, speaking, lesson, comment, points, wNote, sNote, wc, sc, wsAssessment, cambridgeDraft, rubric } = review;
+  const manualCredit = manualCreditForFinalApproval(review);
   return createHash("sha256").update(JSON.stringify([
     state, level, writing, speaking, lesson, comment, points, wNote, sNote, wc, sc, wsAssessment, manualCredit, cambridgeDraft, rubric,
   ])).digest("hex");

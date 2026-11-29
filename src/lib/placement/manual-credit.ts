@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import type { PState } from "./engine";
 import { fixWords, parseFixAnswer } from "./fix-answer";
 
-
 type Attempt = {
   id: string;
   mode: string;
@@ -25,6 +24,7 @@ type CreditEvent = Evidence & {
   teacherId: string;
   reason: string;
   at: string;
+  scoreUnchanged?: true;
 };
 type CreditHistory = { schema: 1; events: CreditEvent[] };
 type Decision = {
@@ -39,6 +39,14 @@ function historyOf(review: Attempt["review"]): CreditHistory | null {
   const value = review.manualCredit as CreditHistory | null | undefined;
   if (value == null) return { schema: 1, events: [] };
   return value.schema === 1 && Array.isArray(value.events) ? value : null;
+}
+
+/** A confirmation of an already-correct response does not invalidate the approved result. */
+export function manualCreditForFinalApproval(review: Attempt["review"]) {
+  const history = historyOf(review);
+  if (!history?.events.some((event) => event?.scoreUnchanged === true)) return review.manualCredit;
+  const events = history.events.filter((event) => event?.scoreUnchanged !== true);
+  return events.length ? { ...history, events } : undefined;
 }
 
 function inReview(attempt: Attempt) {
@@ -62,7 +70,7 @@ export function chosenOption(value: string | number | null | undefined, options:
 export function manualCreditEvidence(attempt: Attempt, itemId: string): Evidence | null {
   const { state } = attempt;
   const answer = state.answers?.[itemId];
-  if (!answer || answer.ok === true || answer.dk || answer.v == null) return null;
+  if (!answer || answer.dk || answer.v == null) return null;
   const item = state.items?.[itemId], value = answer.v;
   if (!item || (item.skill !== "grammar" && item.skill !== "vocabulary") || !state.core?.some((step) => step.id === itemId)) {
     for (const id of [...(state.rdone ?? []), ...(state.ldone ?? [])]) {
@@ -121,7 +129,9 @@ export function withManualCredit(a: Omit<Attempt, "state" | "review"> & { review
   if (!history?.events.length) return state;
   const visibleAt = attempt.review.manualCreditVisibleAt ?? (attempt.review.approvedFinal as { appliedAt?: string } | undefined)?.appliedAt
     ?? attempt.review.shownAt ?? a.reviewedAt?.toISOString();
-  const events = audience === "student" ? history.events.filter((event) => typeof visibleAt === "string" && event.at <= visibleAt) : history.events;
+  const events = history.events.filter((event) =>
+    !event.scoreUnchanged && (audience === "teacher" || (typeof visibleAt === "string" && event.at <= visibleAt)));
+  if (!events.length) return state;
   const answers = { ...state.answers };
   for (const itemId of new Set(events.map((event) => event.itemId))) {
     const evidence = manualCreditEvidence(attempt, itemId);
@@ -149,6 +159,7 @@ export function decideManualCredit(attempt: Attempt, actor: { id: string; role: 
 
   const event: CreditEvent = {
     ...evidence, id: decision.id, proposalId: proposal.id, action: decision.action, teacherId: actor.id, reason, at: now.toISOString(),
+    ...(attempt.state.answers[proposal.itemId]?.ok === true ? { scoreUnchanged: true } : {}),
   };
   return { ...review, manualCredit: { ...history, events: [...history.events, event] } };
 }
