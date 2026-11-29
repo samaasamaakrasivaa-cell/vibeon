@@ -8,9 +8,11 @@
     "base_sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd",
     "branch": "codex/universal/pt06-review-layout",
     "head_sha": "d37e57e6424fc782d237d13b4a377fd434129728",
-    "next": "Проверить CI, затем подтвердить матрицу и PDF на релизной версии.",
+    "merge_sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8",
+    "next": "Совместный выпуск №154, CD‑01 46241025806. Подтвердить точный SHA публичных health/version.",
     "pr": 152,
-    "stage": "review"
+    "stage": "publication",
+    "test_run": 46240111917
   },
   "release": null,
   "source": "direct",
