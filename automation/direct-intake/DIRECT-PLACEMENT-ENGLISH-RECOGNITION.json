@@ -8,9 +8,10 @@
     "base_sha": "3a49ac40becf8f0e0e986bc5e4123cfe2c5ac110",
     "branch": "codex/universal/placement-english-recognition",
     "head_sha": "1b707e1561aa3d0c8bbbec1f36ad72daaea3a36a",
-    "next": "Слить проверенный PR и подтвердить версию на сайте.",
+    "merge_sha": "7bf793a537ff77c2eb33edc3b0fac444f9301e1a",
+    "next": "Дождаться сборки и штатной выкладки, проверить рабочий сайт.",
     "pr": 186,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46288388287
   },
   "release": null,
