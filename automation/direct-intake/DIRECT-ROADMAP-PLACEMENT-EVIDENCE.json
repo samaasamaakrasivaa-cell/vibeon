@@ -1,10 +1,15 @@
 {
   "claim_id": "2e4f24716bdc48ae95324f7de3d703c4",
   "handoff": null,
-  "issue": null,
+  "issue": 169,
   "key": "DIRECT-ROADMAP-PLACEMENT-EVIDENCE",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "e16e4b9f2cdf039377091e992b518ffb4c4877d2",
+    "branch": "codex/universal/roadmap-placement-evidence",
+    "next": "Сверить пересчитанный балл и исходы диагностики на входе в Roadmap.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
