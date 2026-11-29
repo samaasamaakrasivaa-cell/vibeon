@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46286076498
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46286076498,
+      "sha": "03b15ceaa8309836f3ad8598d79480f0ded0d924"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46286708680,
+      "sha": "3a49ac40becf8f0e0e986bc5e4123cfe2c5ac110"
+    },
+    "owner_note": "Для владельца: Placement Test — одно нажатие открывает читаемую расшифровку Speaking с пунктуацией, исходный ответ сохранён для оценки.",
+    "review": {
+      "comment": 7259201929,
+      "result": "success",
+      "sha": "03b15ceaa8309836f3ad8598d79480f0ded0d924"
+    },
+    "site_sha": "3a49ac40becf8f0e0e986bc5e4123cfe2c5ac110"
+  },
   "source": "direct",
   "version": 1
 }
