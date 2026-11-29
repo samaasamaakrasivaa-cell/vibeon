@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "32cdd6742509d002cffdfea01c63d4d3a8f9b64b",
     "branch": "codex/universal/placement-writing-review",
-    "next": "Подключить отдельную проверку Writing и проверить приватность текста преподавателя.",
-    "stage": "implementation"
+    "head_sha": "93f0f0ba9fd760a075acd14a5ea8481e9f90d088",
+    "next": "Проверить Chromium, контракты и CI PR #174.",
+    "pr": 174,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
