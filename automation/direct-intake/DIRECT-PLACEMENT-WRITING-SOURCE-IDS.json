@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46308555126
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46308555126,
+      "sha": "986d0ecefdd0b64b1d6d692902874e630947c78a"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46309172027,
+      "sha": "1cd46197a5d569a8d45fc7e2e0b81a4206eaacfe"
+    },
+    "owner_note": "Для владельца: Placement Test — Writing подставляет цитаты по ID фрагментов и повторяет технически прерванную проверку один раз.",
+    "review": {
+      "comment": 7262374168,
+      "result": "success",
+      "sha": "986d0ecefdd0b64b1d6d692902874e630947c78a"
+    },
+    "site_sha": "1cd46197a5d569a8d45fc7e2e0b81a4206eaacfe"
+  },
   "source": "direct",
   "version": 1
 }
