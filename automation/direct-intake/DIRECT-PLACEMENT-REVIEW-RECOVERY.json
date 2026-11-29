@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "9321a680f93d37a60216b375d52522c9fa2d2e6d",
     "branch": "codex/universal/placement-review-recovery",
-    "next": "Сохранить пригодный разбор при неполном выводе модели.",
-    "stage": "implementation"
+    "head_sha": "2ef25d75f56b43f399494b0281073fb9f363dad8",
+    "next": "Проверить ИИ-проверку в Chromium и CI.",
+    "pr": 182,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
