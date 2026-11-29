@@ -11,15 +11,15 @@ export function speechSource(st: PState) {
 
 export function speechTranscript(st: PState, review: ReturnType<typeof teacherReview>) {
   const source = speechSource(st);
-  const cached = review.stored.speechTranscript as { source?: string; texts?: string[] } | undefined;
-  if (source && cached?.source === source && Array.isArray(cached.texts)) return { source, texts: cached.texts, matched: true };
+  const cached = review.stored.speechTranscript as { source?: string; texts?: string[]; english?: number[] } | undefined;
+  if (source && cached?.source === source && Array.isArray(cached.texts)) return { source, texts: cached.texts, matched: true, english: Array.isArray(cached.english) ? cached.english : [] };
   const item = st.speaking && st.items[st.speaking.id] as SpeakItem | undefined;
   const old = review.active.ai?.speaking ?? review.stored.ai?.speaking ?? review.active.legacyReview?.ai?.speaking;
-  if (source && old?.source === source && Array.isArray(old.transcripts)) return { source, texts: old.transcripts, matched: true };
+  if (source && old?.source === source && Array.isArray(old.transcripts)) return { source, texts: old.transcripts, matched: true, english: [] as number[] };
   // Historical scores may lack recording identity. Keep the original transcript available as an archive.
   const texts = item && !cached && !st.wsExtra?.speaking && old?.level === item.level && Array.isArray(old.transcripts) &&
     old.transcripts.length === item.questions.length ? old.transcripts : [];
-  return { source, texts, matched: false };
+  return { source, texts, matched: false, english: [] as number[] };
 }
 
 export type TranscriptDisplay = { text?: string; suggestions?: { original: string; possible: string }[]; phonetics?: string };

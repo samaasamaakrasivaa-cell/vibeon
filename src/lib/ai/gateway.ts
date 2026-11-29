@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { chat, provider, studioChat, yandexOcr, yandexReady, yandexStt, yandexTts, type ChatRes, type LlmMsg, type LlmOpts } from "./providers";
+import { chat, provider, studioChat, yandexOcr, yandexReady, yandexPlacementStt, yandexStt, yandexTts, type ChatRes, type LlmMsg, type LlmOpts } from "./providers";
 import { mockLlm } from "./mock-llm";
 import { dictionaryOptions, dictionaryPrompt, mockDictionary } from "./dictionary";
 import { mockWordCard, parseWordCard, wordCardPrompt, type WordCardDetails, type WordCardInput } from "./word-card";
@@ -261,7 +261,7 @@ function pcmOf(wav: Buffer) {
   return wav.subarray(44);
 }
 
-export async function stt(wav: Buffer, lang: "en-US" | "ru-RU", ctx: Ctx) {
+export async function stt(wav: Buffer, lang: "en-US" | "ru-RU", ctx: Ctx, placement = false) {
   await guard("stt", ctx);
   const s = speech();
   if (!s) throw new AiError("off");
@@ -272,7 +272,7 @@ export async function stt(wav: Buffer, lang: "en-US" | "ru-RU", ctx: Ctx) {
     if (lang === "ru-RU") return "Ученик хорошо говорит, но путает времена. Повторить Present Perfect.";
     return sec < 4 ? "I think it is a good idea." : "I think learning English is realy useful becouse i can travel and talk with people from other countries. Last year I go to London and i didn't understood everything.";
   }
-  try { const text = await yandexStt(pcm, lang); await log("stt", ctx, { model: "speechkit", ms: Date.now() - t0 }); return text; }
+  try { const text = placement ? await yandexPlacementStt(pcm) : await yandexStt(pcm, lang); await log("stt", ctx, { model: placement ? "speechkit-v3-english" : "speechkit", ms: Date.now() - t0 }); return text; }
   catch (e) { await log("stt", ctx, { ok: false }); console.error("[ai:stt]", e); throw new AiError("fail"); }
 }
 

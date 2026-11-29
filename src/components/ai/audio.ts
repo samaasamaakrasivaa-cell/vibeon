@@ -21,10 +21,11 @@ export async function toWav16k(blob: Blob): Promise<Blob> {
 }
 
 /** Запись → текст. Ошибка — код ИИ-шлюза (limit / tariff / off / fail). */
-export async function transcribe(blob: Blob, lang: "en-US" | "ru-RU" = "en-US"): Promise<string> {
+export async function transcribe(blob: Blob, lang: "en-US" | "ru-RU" = "en-US", scope?: "placement"): Promise<string> {
   const fd = new FormData();
   fd.append("audio", await toWav16k(blob), "speech.wav");
   fd.append("lang", lang);
+  if (scope) fd.append("scope", scope);
   const r = await fetch("/api/ai/stt", { method: "POST", body: fd });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || "fail");

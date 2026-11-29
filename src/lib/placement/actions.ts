@@ -947,7 +947,7 @@ export async function sendReport(id: string, intent: ReportSend): Promise<R> {
 // ───────── ИИ-проверка письма и говорения ─────────
 
 /** Расшифровка принадлежит конкретным записям и доступна до выставления баллов. */
-export async function saveSpeechTranscript(id: string, source: string, texts: string[]): Promise<R & { texts?: string[] }> {
+export async function saveSpeechTranscript(id: string, source: string, texts: string[]): Promise<R & { texts?: string[]; english?: number[] }> {
   return wrap(async () => {
     for (let attempt = 0; attempt < 3; attempt++) {
       const { a } = await teacherAttempt(id), st = stateOf(a.state);
@@ -957,13 +957,18 @@ export async function saveSpeechTranscript(id: string, source: string, texts: st
         typeof v !== "string" || v.length > 20000 || (!st.speaking?.rec?.[String(i + 1)] && v !== ""))) return changed;
       if (!texts.some((v) => v.trim())) return { ok: false, error: "emptySpeech" };
       const previous = speechTranscript(st, teacherReview(a));
+      const english = new Set(previous.english);
+      const questions = { ...transcriptDisplays(a.review, source) };
       const merged = texts.map((text, i) => {
         const existing = previous.matched ? previous.texts[i] : undefined;
-        return existing?.trim() ? existing : text;
+        if (!text.trim() || english.has(i)) return existing ?? "";
+        english.add(i);
+        if (questions[i]) questions[i] = { phonetics: questions[i].phonetics };
+        return text;
       });
-      const review = { ...(a.review as object), speechTranscript: { source, texts: merged } };
+      const review = { ...(a.review as object), speechTranscript: { source, texts: merged, english: [...english] }, speechDisplay: { source, questions } };
       const saved = await db.placementAttempt.updateMany({ where: revision(a), data: { review: json(review) } });
-      if (saved.count) return { ok: true, texts: merged };
+      if (saved.count) return { ok: true, texts: merged, english: [...english] };
     }
     return changed;
   });
@@ -982,11 +987,14 @@ export async function editSpeechDisplay(id: string, source: string, question: nu
       if (!raw?.trim()) return { ok: false, error: "emptySpeech" };
       const cached = transcriptDisplays(a.review, source)[question];
       if (cached?.text) return { ok: true, display: cached };
+      const ctx = await aiCtx(me);
+      const safe = scrub(raw, [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName]);
       try {
-        const ctx = await aiCtx(me);
-        const safe = scrub(raw, [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName]);
         formatted = await run("pltranscript", { text: safe }, ctx);
-      } catch (e) { return { ok: false, error: aiCode(e) }; }
+      } catch (e) {
+        if (!transcript.english.includes(question)) return { ok: false, error: aiCode(e) };
+        formatted = { text: safe, suggestions: [] };
+      }
     }
     for (let attempt = 0; attempt < 3; attempt++) {
       const { a: latest } = await teacherAttempt(id);

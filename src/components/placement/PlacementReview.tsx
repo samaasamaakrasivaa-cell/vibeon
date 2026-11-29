@@ -29,7 +29,7 @@ export type ReviewProps = {
   reportHref: string; backHref: string;
   sm: Summary; d: ReviewData; review: { legacyReview?: LegacyReview; writing?: Record<string, unknown>; speaking?: Record<string, unknown>; points?: boolean[]; comment?: string; teacherObservation?: string; writingTaskId?: string; speakingTaskId?: string; wTeacherNote?: string; sTeacherNote?: string; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; lesson?: { level: string; marks: Record<string, unknown> } | null; report?: { student?: unknown; parent?: unknown; sent?: boolean; sentAt?: string }; ai?: Partial<Record<"writing" | "speaking", PlScore & { level?: string; transcripts?: string[]; source?: string }>> };
   lessonQs: { level: string; questions: string[] }[]; // говорение на уроке: вопросы уровнем выше и ниже
-  transcript: { source: string; texts: string[]; matched: boolean; displays?: Record<string, TranscriptDisplay> }; regrading: boolean; howTo: string; sublevels: string;
+  transcript: { source: string; texts: string[]; matched: boolean; english: number[]; displays?: Record<string, TranscriptDisplay> }; regrading: boolean; howTo: string; sublevels: string;
   parts?: string[]; dates?: Record<string, string>; // разделы теста и даты, когда каждый пройден
   base?: { sub: string; from: "test" | "teacher" } | null; // грамматику не проверяли: от какого уровня шли остальные разделы
   who?: string; reveal?: string[]; // имя ученика (для PDF таблицы и списков) и скрипты, открытые ученику
@@ -71,7 +71,10 @@ export function PlacementReview(p: ReviewProps) {
   const [aiBusy, setAiBusy] = useState<"" | "writing" | "speaking" | "transcript">("");
   const [aiErr, setAiErr] = useState<{ kind: string; msg: string } | null>(null);
   const [texts, setTexts] = useState(p.transcript.matched ? p.transcript.texts : []);
-  const [displays, setDisplays] = useState(p.transcript.displays ?? {});
+  const [english, setEnglish] = useState(p.transcript.english);
+  const [displays, setDisplays] = useState(Object.fromEntries(Object.entries(p.transcript.displays ?? {}).map(([index, display]) => [
+    index, p.transcript.english.includes(Number(index)) ? display : { phonetics: display.phonetics },
+  ])));
   const [displayBusy, setDisplayBusy] = useState<Record<number, boolean>>({});
   const [displayError, setDisplayError] = useState<Record<number, boolean>>({});
   const [phoneticsError, setPhoneticsError] = useState<Record<number, boolean>>({});
@@ -80,18 +83,20 @@ export function PlacementReview(p: ReviewProps) {
   const legacyTexts = p.transcript.matched ? [] : p.transcript.texts;
   const speechQuestions = p.d.speaking?.questions ?? [];
   const recordedSpeech = speechQuestions.filter((q) => q.url).length;
-  const needsTranscript = speechQuestions.some((q, i) => q.url && !texts[i]?.trim());
+  const needsTranscript = speechQuestions.some((q, i) => q.url && (!english.includes(i) || !texts[i]?.trim()));
 
   async function readRecording(url: string) {
     const audio = await fetch(url);
     if (!audio.ok) throw new Error("fail");
-    return transcribe(await audio.blob());
+    return transcribe(await audio.blob(), "en-US", "placement");
   }
 
   async function saveTexts(next: string[]) {
     const saved = await saveSpeechTranscript(p.id, p.transcript.source, next);
-    if (!saved.ok || !saved.texts) throw new Error(saved.ok ? "fail" : saved.error);
-    setTexts((current) => saved.texts!.map((text, i) => text || current[i] || ""));
+    if (!saved.ok || !saved.texts || !saved.english) throw new Error(saved.ok ? "fail" : saved.error);
+    const confirmed = new Set(saved.english);
+    setTexts((current) => saved.texts!.map((text, i) => confirmed.has(i) ? text : current[i] || text));
+    setEnglish((current) => [...new Set([...current, ...confirmed])]);
     return saved.texts;
   }
 
@@ -103,7 +108,7 @@ export function PlacementReview(p: ReviewProps) {
       setDisplayBusy((current) => ({ ...current, [question]: true }));
       setDisplayError((current) => ({ ...current, [question]: false }));
       try {
-        const text = suppliedText || texts[question];
+        const text = suppliedText || (english.includes(question) ? texts[question] : "");
         if (!text?.trim()) {
           const raw = await readRecording(speechQuestions[question].url!);
           if (!raw.trim()) throw new Error("emptySpeech");
@@ -137,7 +142,7 @@ export function PlacementReview(p: ReviewProps) {
   const getTexts = async () => {
     if (!needsTranscript && texts.some((x) => x.trim())) return texts;
     const responses = await Promise.allSettled(speechQuestions.map((q, i) =>
-      !q.url ? "" : texts[i]?.trim() ? texts[i] : readRecording(q.url)));
+      !q.url || english.includes(i) ? "" : readRecording(q.url)));
     const result = responses.map((r) => r.status === "fulfilled" ? r.value : "");
     const saved = result.some((x) => x.trim()) ? await saveTexts(result) : result;
     const failure = responses.find((r) => r.status === "rejected");
@@ -499,8 +504,9 @@ export function PlacementReview(p: ReviewProps) {
           {p.d.speaking.questions.map((q, i) => {
             const text = texts[i] ?? "";
             const speakingAi = ai.speaking;
-            const edits = speakingAi && speakingAi.source === p.transcript.source && speakingAi.transcripts?.[i] === text
-              ? (speakingAi.edits ?? []).filter((e) => e.part === i && text.slice(e.start, e.end) === e.original)
+            const assessedText = speakingAi?.source === p.transcript.source ? speakingAi.transcripts?.[i] ?? text : text;
+            const edits = speakingAi?.source === p.transcript.source
+              ? (speakingAi.edits ?? []).filter((e) => e.part === i && assessedText.slice(e.start, e.end) === e.original)
               : [];
             return <div key={i} className="flex flex-col gap-1">
               <span className="small"><b>{i + 1}.</b> {q.q}{q.rerec > 0 && <span className="muted"> · {t("pl.rerecN", { n: q.rerec })}</span>}{q.peek && <span className="pill orange ml-1">{t("pl.peeked")}</span>}</span>
@@ -513,7 +519,7 @@ export function PlacementReview(p: ReviewProps) {
                   {displayError[i] && <div role="alert" className="small mt-2">
                     {t("pl.transcriptUnavailable")} <button type="button" className="btn plain sm" onClick={() => void prepareSpeechDisplay(i)}>{t("pl.transcriptRetry")}</button>
                   </div>}
-                  {text.trim() ? <div className="flex flex-col gap-2 mt-2">
+                  {(displays[i]?.text || displayError[i]) && text.trim() ? <div className="flex flex-col gap-2 mt-2">
                     <p className="small muted m-0">{t("pl.speechRecognitionNote")}</p>
                     {displays[i]?.text && <div className="tpassage plpassage">{displays[i].text}</div>}
                     {displays[i]?.suggestions?.map(({ original, possible }) =>
@@ -530,11 +536,11 @@ export function PlacementReview(p: ReviewProps) {
                         ...current, pronunciation: [current.pronunciation, displays[i]?.phonetics].filter(Boolean).join("\n\n"),
                       }))}>{t("pl.phoneticToFeedback")}</button>}
                     <details open={!displays[i]?.text || edits.length > 0}>
-                    <summary className="small">{t("pl.rawTranscript")}</summary>
+                    <summary className="small">{t(assessedText !== text && edits.length ? "pl.assessedTranscript" : "pl.rawTranscript")}</summary>
                     {edits.length > 0 ? <>
                       <b>{t("pl.speechImprovements")}</b>
                       <span className="small muted">{t("pl.markHint")}</span>
-                      <AnnotatedResponse key={JSON.stringify(edits)} text={text} criteria={RS.speaking} edits={edits} />
+                      <AnnotatedResponse key={JSON.stringify(edits)} text={assessedText} criteria={RS.speaking} edits={edits} />
                     </> : <div className="tpassage plpassage">{text}</div>}
                     </details>
                   </div> : !displayBusy[i] && !displayError[i] && <p className="small muted mt-2 mb-0">{t("pl.noTranscript")}</p>}
