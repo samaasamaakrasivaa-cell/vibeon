@@ -4,7 +4,12 @@
   "issue": 28,
   "key": "ISSUE-28",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "7bb300a07e6a59f4b01eea6a4af8d4ab0a8e42dd",
+    "branch": "codex/universal/pt09-speaking-transcripts",
+    "next": "Проверить привязку расшифровки и замечаний к записи, а также сценарии без аудио, со старым источником и заменой записи.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
