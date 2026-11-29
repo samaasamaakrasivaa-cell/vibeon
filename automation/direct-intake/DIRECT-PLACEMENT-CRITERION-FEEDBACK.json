@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "febafb268dd7979410dc338483667d8526b0db89",
     "branch": "codex/universal/placement-criterion-feedback",
-    "next": "Собрать проверяемый разбор критериев в редактируемых полях.",
-    "stage": "implementation"
+    "head_sha": "03edfff7b5a7034e44a45c3f140c48b90d844366",
+    "next": "Проверить редактирование и отчёт в Chromium и CI #168.",
+    "pr": 168,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
