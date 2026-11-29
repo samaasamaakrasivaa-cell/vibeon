@@ -23,9 +23,9 @@ type LegacyReview = {
 export type ReviewProps = {
   id: string; mode: string; status: string; level: string | null; showResult: boolean; teen?: boolean; tgSent?: string | null;
   reportHref: string; backHref: string;
-  sm: Summary; d: ReviewData; review: { legacyReview?: LegacyReview; writing?: Record<string, unknown>; speaking?: Record<string, unknown>; points?: boolean[]; comment?: string; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; lesson?: { level: string; marks: Record<string, unknown> } | null; report?: { student?: unknown; parent?: unknown; sent?: boolean; sentAt?: string }; ai?: Partial<Record<"writing" | "speaking", PlScore & { level?: string; transcripts?: string[] }>> };
+  sm: Summary; d: ReviewData; review: { legacyReview?: LegacyReview; writing?: Record<string, unknown>; speaking?: Record<string, unknown>; points?: boolean[]; comment?: string; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; lesson?: { level: string; marks: Record<string, unknown> } | null; report?: { student?: unknown; parent?: unknown; sent?: boolean; sentAt?: string }; ai?: Partial<Record<"writing" | "speaking", PlScore & { level?: string; transcripts?: string[]; source?: string }>> };
   lessonQs: { level: string; questions: string[] }[]; // говорение на уроке: вопросы уровнем выше и ниже
-  transcript: { source: string; texts: string[] }; regrading: boolean; howTo: string; sublevels: string;
+  transcript: { source: string; texts: string[]; matched: boolean }; regrading: boolean; howTo: string; sublevels: string;
   parts?: string[]; dates?: Record<string, string>; // разделы теста и даты, когда каждый пройден
   base?: { sub: string; from: "test" | "teacher" } | null; // грамматику не проверяли: от какого уровня шли остальные разделы
   who?: string; reveal?: string[]; // имя ученика (для PDF таблицы и списков) и скрипты, открытые ученику
@@ -62,15 +62,16 @@ export function PlacementReview(p: ReviewProps) {
   const [ai, setAi] = useState(p.review.ai ?? {});
   const [aiBusy, setAiBusy] = useState<"" | "writing" | "speaking" | "transcript">("");
   const [aiErr, setAiErr] = useState<{ kind: string; msg: string } | null>(null);
-  const [texts, setTexts] = useState(p.transcript.texts);
-  const [showScript, setShowScript] = useState(false);
+  const [texts, setTexts] = useState(p.transcript.matched ? p.transcript.texts : []);
+  const legacyTexts = p.transcript.matched ? [] : p.transcript.texts;
   const speechQuestions = p.d.speaking?.questions ?? [];
   const recordedSpeech = speechQuestions.filter((q) => q.url).length;
   const needsTranscript = speechQuestions.some((q, i) => q.url && !texts[i]?.trim());
   const getTexts = async () => {
     if (!needsTranscript && texts.some((x) => x.trim())) return texts;
     const responses = await Promise.allSettled(speechQuestions.map(async (q, i) => {
-      if (texts[i] || !q.url) return texts[i] ?? "";
+      if (!q.url) return "";
+      if (texts[i]?.trim()) return texts[i];
       const audio = await fetch(q.url);
       if (!audio.ok) throw new Error("fail");
       return transcribe(await audio.blob());
@@ -94,13 +95,13 @@ export function PlacementReview(p: ReviewProps) {
       const saved = await flush(draft);
       if (!saved.ok) throw new Error(saved.error);
       const tr = kind === "writing" ? [] : await getTexts();
-      if (kind === "transcript") { setShowScript(true); return; }
+      if (kind === "transcript") return;
       const result = await aiScore(p.id, kind, tr, RS.ver, p.regrading, p.transcript.source);
       if (!result.ok) throw new Error(result.error);
       if (!result.ai || !result.marks || !result.comments) throw new Error("fail");
       (kind === "writing" ? setW : setS)(result.marks);
       (kind === "writing" ? setWc : setSc)(result.comments);
-      setAi((x) => ({ ...x, [kind]: { ...result.ai!, transcripts: tr } }));
+      setAi((x) => ({ ...x, [kind]: { ...result.ai!, ...(kind === "speaking" ? { transcripts: tr, source: p.transcript.source } : {}) } }));
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
       const msg = t(`pl.aiErr.${["off","limit","tariff","emptySpeech"].includes(code) ? code : "fail"}` as DictKey);
@@ -228,9 +229,8 @@ export function PlacementReview(p: ReviewProps) {
   };
 
   const aiPanel = (kind: "writing" | "speaking") => {
-    const speech = kind === "speaking", result = ai[kind], parts = speech ? texts : [p.d.writing?.text ?? ""];
-    const hasScript = texts.some((x) => x.trim());
-    const available = !speech || hasScript || p.d.speaking?.questions.some((q) => q.url);
+    const speech = kind === "speaking", result = ai[kind], writingText = p.d.writing?.text;
+    const available = !speech || result || recordedSpeech > 0 || legacyTexts.some((x) => x.trim());
     if (!available) return null;
     return <div className="plai">
       <div className="flex flex-wrap items-center gap-2">
@@ -241,18 +241,16 @@ export function PlacementReview(p: ReviewProps) {
       </div>
       <span className="small muted">{t(speech ? "pl.aiHintS" : "pl.aiHintW")}</span>
       {aiErr?.kind === kind && <div role="alert" className="small text-bad">{aiErr.msg}</div>}
-      {speech && hasScript && <details open={showScript} onToggle={(e) => setShowScript(e.currentTarget.open)}>
-        <summary>{t("pl.aiTranscript")}</summary>
-        {parts.map((x, i) => <div key={i}><b className="small">{p.d.speaking?.questions[i]?.q}</b><div className="tpassage plpassage">{x || t(p.d.speaking?.questions[i]?.url ? "pl.noTranscript" : "pl.noAnswer")}</div></div>)}
+      {speech && legacyTexts.some((x) => x.trim()) && <details>
+        <summary className="small">{t("pl.legacyTranscript")}</summary>
+        <p className="small muted">{t("pl.legacyTranscriptNote")}</p>
+        {legacyTexts.map((x, i) => x.trim() && <div key={i} className="tpassage plpassage">{x}</div>)}
       </details>}
-      {result?.edits && <section className="flex flex-col gap-2">
+      {!speech && writingText && result?.edits && <section className="flex flex-col gap-2">
         <b>{t("pl.checkedText")}</b>
         <span className="small muted">{t(result.edits.length ? "pl.markHint" : (result.unplaced ? "pl.unplacedEdits" : "pl.noTextEdits"))}</span>
         {result.edits.length > 0 && !!result.unplaced && <span className="small muted">{t("pl.unplacedEdits")}</span>}
-        {parts.map((x, i) => x && <div key={i}>
-          {speech && <span className="small">{p.d.speaking?.questions[i]?.q}</span>}
-          <AnnotatedResponse key={JSON.stringify(result.edits)} text={x} criteria={RS[kind]} edits={result.edits!.filter((e) => e.part === i && x.slice(e.start, e.end) === e.original)} />
-        </div>)}
+        <AnnotatedResponse key={JSON.stringify(result.edits)} text={writingText} criteria={RS.writing} edits={result.edits.filter((e) => e.part === 0 && writingText.slice(e.start, e.end) === e.original)} />
       </section>}
       {result?.summary && <div className="small"><b>{t("pl.aiSummary")}</b> · {result.summary}</div>}
     </div>;
@@ -369,12 +367,30 @@ export function PlacementReview(p: ReviewProps) {
           {recordedSpeech > 0 && (recordedSpeech < speechQuestions.length || p.d.speaking.noMic) &&
             <p className="small muted m-0">{t("pl.speechRecorded", { n: recordedSpeech, total: speechQuestions.length })}</p>}
           {recordedSpeech > 0 && p.d.speaking.noMic && <p className="small muted m-0">{t("pl.speechMicReported")}</p>}
-          {p.d.speaking.questions.map((q, i) => (
-            <div key={i} className="flex flex-col gap-1">
+          {p.d.speaking.questions.map((q, i) => {
+            const text = texts[i] ?? "";
+            const speakingAi = ai.speaking;
+            const edits = speakingAi && speakingAi.source === p.transcript.source && speakingAi.transcripts?.[i] === text
+              ? (speakingAi.edits ?? []).filter((e) => e.part === i && text.slice(e.start, e.end) === e.original)
+              : [];
+            return <div key={i} className="flex flex-col gap-1">
               <span className="small"><b>{i + 1}.</b> {q.q}{q.rerec > 0 && <span className="muted"> · {t("pl.rerecN", { n: q.rerec })}</span>}{q.peek && <span className="pill orange ml-1">{t("pl.peeked")}</span>}</span>
-              {q.url ? <audio controls preload="none" src={q.url} className="w-full" /> : <span className="small muted">{t("pl.noRec")}</span>}
-            </div>
-          ))}
+              {q.url ? <>
+                <audio controls preload="none" src={q.url} className="w-full" />
+                <details className="mt-1">
+                  <summary className="btn secondary sm w-fit ml-auto">{t("pl.aiTranscript")} · {i + 1}</summary>
+                  {text.trim() ? <div className="flex flex-col gap-2 mt-2">
+                    <p className="small muted m-0">{t("pl.speechRecognitionNote")}</p>
+                    {edits.length > 0 ? <>
+                      <b>{t("pl.speechImprovements")}</b>
+                      <span className="small muted">{t("pl.markHint")}</span>
+                      <AnnotatedResponse key={JSON.stringify(edits)} text={text} criteria={RS.speaking} edits={edits} />
+                    </> : <div className="tpassage plpassage">{text}</div>}
+                  </div> : <p className="small muted mt-2 mb-0">{t("pl.noTranscript")}</p>}
+                </details>
+              </> : <span className="small muted">{t("pl.noRec")}</span>}
+            </div>;
+          })}
           <details><summary className="small">{t("pl.expects")}</summary><ul className="small mt-2">{p.d.speaking.expects.map((e) => <li key={e}>{e}</li>)}</ul></details>
           {p.assessment?.speaking}
           {aiPanel("speaking")}
