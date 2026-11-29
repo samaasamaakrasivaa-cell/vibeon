@@ -1,19 +1,22 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import rejectedOutlines from "./course-outline-records.json";
+import outlineExamples from "./course-outline-records.json";
 import { db } from "../src/lib/db";
-import { verifyCourseOutlineSource } from "../src/lib/ai/course-outline-privacy";
+import { hasCourseOutlineStudentRecords } from "../src/lib/ai/course-outline-privacy";
+import { parseCourseOutline } from "../src/lib/ai/course-outline";
 import { courseOutlineSchema } from "../src/lib/tasks/course-outline";
 import { issueCourseOutlineDraft } from "../src/lib/teacher/course-outline-draft";
 import { appendCourseUnit, orderCourseUnits, saveCourseOutlineUnits, withCourseUnits } from "../src/lib/teacher/course-units";
 
-for (const { rows, error } of rejectedOutlines) {
+for (const { rows, error } of outlineExamples) {
   const source = ["Unit 1 — Travel", "Lesson 2 — Food", ...rows].join("\n");
-  assert.deepEqual(verifyCourseOutlineSource(source), { error }, JSON.stringify(rows));
+  const outline = parseCourseOutline(source);
+  assert.equal(outline.units[0].lessons[0].title, "Lesson 2 — Food", JSON.stringify(rows));
+  assert.equal(hasCourseOutlineStudentRecords(source), error === "studentRecords");
 }
 
-assert.deepEqual(verifyCourseOutlineSource([
+const parsed = parseCourseOutline([
   "Student’s Book",
   "Contents",
   "Unit 1: Jane Austen",
@@ -22,15 +25,24 @@ assert.deepEqual(verifyCourseOutlineSource([
   "Grammar: Past Simple",
   "Skills: compare two reports",
   "Topics: fractions such as 2/3 in recipes",
+  "A second line about recipes",
   "Lesson 11: Film Scene 01",
-].join("\n")), {
-  text: [
-    "Unit 1 — Jane Austen", "Lesson 10 — JuniperArchive", "Topics: A biography of Jane Austen",
-    "Grammar: Past Simple", "Skills: compare two reports", "Topics: fractions such as 2/3 in recipes",
-    "Lesson 11 — Film Scene 01",
-  ].join("\n"),
-});
-assert.deepEqual(verifyCourseOutlineSource("Contents"), { error: "noUnits" });
+  "Чтение: рассказ",
+  "Speaking Goal: tell a story",
+].join("\n"));
+assert.equal(parsed.units[0].title, "Unit 1 — Jane Austen");
+assert.deepEqual(parsed.units[0].lessons, [
+  {
+    title: "Lesson 10 — JuniperArchive",
+    topics: "A biography of Jane Austen\nfractions such as 2/3 in recipes\nA second line about recipes",
+    grammar: "Past Simple", vocabulary: "", skills: "compare two reports",
+  },
+  {
+    title: "Lesson 11 — Film Scene 01",
+    topics: "", grammar: "", vocabulary: "", skills: "Чтение — рассказ\nSpeaking Goal — tell a story",
+  },
+]);
+assert.deepEqual(parseCourseOutline("Contents"), { units: [] });
 
 function draft(teacherId: string, courseId: string, now?: number) {
   const ticket = issueCourseOutlineDraft(teacherId, courseId, now);
@@ -96,8 +108,11 @@ async function main() {
     const mixedPlan = courseOutlineSchema.parse({ units: [{ title: "Travel", lessons: [{
       title: "Transport", topics: "Directions — Анна Синтетическая 84",
     }] }] });
-    assert.equal(await saveCourseOutlineUnits(course, teacher, draft(teacher, course), mixedPlan), "student-records");
     assert.equal(await db.unit.count({ where: { courseId: { in: courseIds } } }), 0);
+    const editedCourse = await createCourse(teacher, "Edited content example");
+    assert.equal(await saveCourseOutlineUnits(editedCourse, teacher, draft(teacher, editedCourse), mixedPlan), "saved");
+    const persisted = await db.unit.findFirstOrThrow({ where: { courseId: editedCourse }, include: { lessons: true } });
+    assert.equal(persisted.lessons[0].outcomes[0], mixedPlan.units[0].lessons[0].topics);
 
     await db.unit.create({ data: { courseId: secondCourse, title: "Unit after a gap", order: 5 } });
     assert.equal((await appendCourseUnit(secondCourse, teacher, ""))?.order, 6);

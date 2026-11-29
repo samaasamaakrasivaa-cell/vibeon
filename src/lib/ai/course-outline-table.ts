@@ -1,5 +1,3 @@
-import { hasCourseOutlineStudentRecords } from "./course-outline-privacy";
-
 type Word = { text: string; left: number; top: number; width: number; height: number; confidence: number; line: string };
 type Line = { words: Word[]; y: number };
 type Field = "Topics" | "Grammar" | "Vocabulary" | "Skills";
@@ -187,28 +185,13 @@ function tableRows(words: Word[], table: Table, units: Map<string, Unit>) {
   return lessons;
 }
 
-export function tableHasStudentRecords(source: string) {
-  // Printed page references can look like a name followed by a bare score after OCR.
-  return hasCourseOutlineStudentRecords(source.replace(/(?<![\p{L}\p{N}])[pр][aа][gд][eе] +\d+(?![\p{L}\p{N}/.,%])/gu, ""));
-}
-
-export function readCourseOutlineTable(words: Word[]): string | "studentRecords" | undefined {
-  const lines = visualLines(words);
-  const tables = findTables(lines);
+export function readCourseOutlineTable(words: Word[]): string | undefined {
+  const tables = findTables(visualLines(words));
   if (!tables.length) return undefined;
-
-  // Check the full recognized page, including text outside the selected cells.
-  const source = lines.map(({ words }) => words.reduce((line, word, index) => {
-    const previous = words[index - 1];
-    const gap = previous && word.left - previous.left - previous.width;
-    return line + (gap > word.height ? "\t" : index ? " " : "") + word.text;
-  }, "")).join("\n");
-  if (tableHasStudentRecords(source) || tableHasStudentRecords(outlineWordLines(words))) return "studentRecords";
 
   const units = new Map<string, Unit>();
   for (const table of tables) {
     if (!tableRows(words, table, units)) return undefined;
   }
-  const text = [...units.values()].map((unit) => [unit.title, ...unit.main, ...unit.extended].join("\n")).join("\n\n");
-  return hasCourseOutlineStudentRecords(text) ? "studentRecords" : text;
+  return [...units.values()].map((unit) => [unit.title, ...unit.main, ...unit.extended].join("\n")).join("\n\n");
 }

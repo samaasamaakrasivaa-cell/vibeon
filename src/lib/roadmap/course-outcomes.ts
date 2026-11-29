@@ -1,3 +1,5 @@
+import { hasCourseOutlineStudentRecords } from "../ai/course-outline-privacy";
+
 const outcomeCount = 6;
 // The previous input allowed six outcome strings of up to 200 characters per unit.
 const outcomeBudget = JSON.stringify(Array<string>(outcomeCount).fill("x".repeat(200))).length;
@@ -59,12 +61,14 @@ export function courseOutcomesForRoute(outcomes: string[]): string[] {
     fragments.push(match ? match[2] : outcome);
     fragmentsByCategory.set(prefix, fragments);
   }
-  const groups = [...fragmentsByCategory.entries()].map(([prefix, fragments], index) => {
-    // The importer breaks each category into rows and separates lesson-level goals with a middle dot.
-    const entries = prefix ? fragments.join(" ").split(/\s*·\s*/).filter(Boolean) : fragments;
+  const groups = [...fragmentsByCategory.entries()].flatMap(([prefix, fragments]) => {
+    // Rejoin broken stored rows before filtering entries for the model.
+    const entries = (prefix ? fragments.join(" ").split(/\s*·\s*/) : fragments)
+      .filter((entry) => entry && (!prefix || !hasCourseOutlineStudentRecords(entry)));
+    if (!entries.length) return [];
     const value = entries.join(separator);
-    return { prefix, entries, value, index, length: encodedLength(value) };
-  });
+    return [{ prefix, entries, value, length: encodedLength(value) }];
+  }).map((group, index) => ({ ...group, index }));
   const result = groups.map(({ prefix }) => prefix);
   let remaining = outcomeBudget - JSON.stringify(result).length;
   // Fit smaller categories in full and redistribute their spare space to the longer ones.

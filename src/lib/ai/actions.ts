@@ -8,13 +8,13 @@ import { getT } from "../i18n/server";
 import { isType, type TaskType } from "../tasks/catalog";
 import { cleanOpts, cleanTitle, MAX_TASKS, type ImpMeta } from "../tasks/import-json";
 import { cleanInfo } from "../tasks/teacher-info";
-import { OUTLINE_SOURCE_LIMIT, type CourseOutline } from "../tasks/course-outline";
+import { courseOutlineSchema, OUTLINE_SOURCE_LIMIT, type CourseOutline } from "../tasks/course-outline";
 import { parse } from "../tasks/parse";
 import { saveTask } from "../teacher/courses";
 import { issueCourseOutlineDraft } from "../teacher/course-outline-draft";
 import { appendCourseUnit } from "../teacher/course-units";
 import { aiCode, aiCtx } from "./ctx";
-import { verifyCourseOutlineSource } from "./course-outline-privacy";
+import { parseCourseOutline } from "./course-outline";
 import { run } from "./gateway";
 import { sameAnswer } from "./lite";
 import type { Check, DraftTask, Turn } from "./tasks";
@@ -170,18 +170,13 @@ export async function planCourseOutline(courseId: string, source: string): Promi
   const text = str(source, OUTLINE_SOURCE_LIMIT + 1);
   if (!text) return { ok: false, error: t("ai.err.empty") };
   if (text.length > OUTLINE_SOURCE_LIMIT) return { ok: false, error: t("crs.outline.sourceLimit") };
-  const verified = verifyCourseOutlineSource(text);
-  if ("error" in verified) return { ok: false, error: t(`crs.outline.${verified.error}`) };
+  const outline = courseOutlineSchema.safeParse(parseCourseOutline(text));
+  if (!outline.success) return { ok: false, error: t("crs.outline.invalid") };
+  if (!outline.data.units.length) return { ok: false, error: t("crs.outline.noUnits") };
 
   const draft = issueCourseOutlineDraft(user.id, courseId);
   if (!draft) return { ok: false, error: t("ai.err.fail") };
-  try {
-    const outline = await run("course-outline", { text: verified.text }, await aiCtx(user));
-    if (!outline.units.length) return { ok: false, error: t("crs.outline.noUnits") };
-    return { ok: true, outline, draft };
-  } catch (error) {
-    return fail(error);
-  }
+  return { ok: true, outline: outline.data, draft };
 }
 
 /** «Из учебника»: файлы с ролями → план курса (юниты, уроки, задания) для проверки урок за уроком. */

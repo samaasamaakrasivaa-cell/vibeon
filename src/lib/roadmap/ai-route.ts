@@ -9,6 +9,7 @@ import { getT } from "../i18n/server";
 import { llmFor } from "../ai/gateway";
 import { modelLabel, modelsFor } from "../ai/models";
 import { prompt } from "../ai/prompts";
+import { hasCourseOutlineStudentRecords } from "../ai/course-outline-privacy";
 import { scrubWithMap } from "../ai/check-core";
 import { SHARE_DEFAULT, type Share, type SelfStudy, cleanSelf, BRIEF_KEYS, cleanArticle, cleanInsight, cleanRecs, cleanRoute, compactStages, REC_LISTS, REC_TEXTS, ROUTE_TYPE, runJson, settleHours, toStages, type Insight, type Point, type PointOk } from "../ai/route-core";
 import { aiCode, aiCtx } from "../ai/ctx";
@@ -104,11 +105,17 @@ async function context(studentId: string, teacherId: string, f: RoadmapForm, bri
   // программа уровня: темы справочника грамматики между точкой A и целью; освоенные по тесту и досье — отдельно
   const mastered = await masteredTopics(studentId, pack);
   const level_syllabus = topicsBetween(p.from, p.gl).map((t) => ({ id: t.id, level: t.level, topic: t.en, core: t.core, mastered: mastered.has(t.id) || (t.aliases ?? []).some((x) => mastered.has(x)) }));
-  const raw = { pack, account, student: { age, form }, route, brief, hours_guide, self_study_budget, level_syllabus, courses: lead ? { leading: lead.title, units: lead.units } : null };
+  const courses = lead ? {
+    leading: lead.title,
+    units: lead.units.map((unit, index) => ({
+      title: hasCourseOutlineStudentRecords(unit.title) ? `Unit ${index + 1}` : unit.title,
+      outcomes: courseOutcomesForRoute(unit.outcomes),
+    })),
+  } : null;
+  const raw = { pack, account, student: { age, form }, route, brief, hours_guide, self_study_budget, level_syllabus, courses };
   // имена ученика не уходят в ИИ
   const names = [s.name, s.lastName].filter(Boolean) as string[];
   const scrubbed: typeof raw = JSON.parse(scrubWithMap(JSON.stringify(raw), names).text);
-  for (const unit of scrubbed.courses?.units ?? []) unit.outcomes = courseOutcomesForRoute(unit.outcomes);
   return { input: scrubbed as Record<string, unknown>, weekly, p: { ...p, pace: `${pc.lessons}:${Math.round((selfH * 60) / 7)}` }, pack, selfMin: Math.round(selfH * 60), mastered };
 }
 

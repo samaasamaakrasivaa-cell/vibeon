@@ -11,7 +11,7 @@ import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 
 const formats = ".jpg,.jpeg,.png,.webp,.pdf,.docx";
-const outlineErrors = ["outlineText", "outlineImage", "outlineImageSize", "outlineBusy", "outlinePdfPages", "studentRecords"] as const;
+const outlineErrors = ["outlineText", "outlineImage", "outlineImageSize", "outlineBusy", "outlinePdfPages"] as const;
 const extractionErrors = ["type", "size", "limit", "tariff", "off"] as const;
 const textFields = [
   ["topics", "crs.outline.topics"],
@@ -121,6 +121,7 @@ export function CourseOutlineImport({ courseId, onClose, onSaved }: {
       setBusy("planning");
       const result = await planCourseOutline(courseId, source);
       if (!result.ok) {
+        setReviewText(source);
         setError(result.error);
         return;
       }
