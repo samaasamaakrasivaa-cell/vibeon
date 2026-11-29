@@ -295,7 +295,7 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
 
   plwriting: {
     strong: true, json: true, maxTokens: 5200, temperature: 0.15,
-    system: () => prompt("placement-writing"),
+    system: (input) => input.pilot ? [prompt("placement-writing"), prompt("placement-writing-pilot")].join("\n\n") : prompt("placement-writing"),
     user: (input) => [{ role: "user", text: JSON.stringify(writingInput(input)) }],
     parse: (text, input) => parseProductionDraft(extractJson(text), input),
     mock: () => { throw new Error("Writing diagnosis requires a configured model"); },
@@ -303,9 +303,10 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
 
   plwritingreview: {
     strong: true, json: true, maxTokens: 5200, temperature: 0.1,
-    system: () => [prompt("placement-writing"), prompt("placement-writing-review")].join("\n\n"),
+    system: (input) => [prompt("placement-writing"), ...(input.pilot?.stage === "resolve" ? [] : [prompt("placement-writing-review")]),
+      ...(input.pilot ? [prompt("placement-writing-pilot")] : [])].join("\n\n"),
     user: (input) => [{ role: "user", text: JSON.stringify(writingInput(input)) }],
-    parse: (text, input) => parseProductionDraft(extractJson(text), input, true),
+    parse: (text, input) => parseProductionDraft(extractJson(text), input, !input.pilot),
     recover: recoverProductionReview,
     mock: () => { throw new Error("Writing diagnosis requires a configured model"); },
   } as Spec<WritingFeedbackInput & { draft: ProductionDraft }, ProductionDraft>,

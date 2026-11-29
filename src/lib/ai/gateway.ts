@@ -48,7 +48,7 @@ export function scrub(text: string, names: (string | null | undefined)[] = []) {
 const log = (kind: string, ctx: Ctx, data: Partial<Prisma.AiCallUncheckedCreateInput>) =>
   db.aiCall.create({ data: { kind, provider: provider(), teacherId: ctx.teacherId, userId: ctx.userId, ...data } }).catch(() => undefined);
 
-export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx): Promise<SpecOut<K>> {
+export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, options?: { singleAttempt?: boolean; onResponse?: (model: string) => void }): Promise<SpecOut<K>> {
   await guard(kind, ctx);
   const spec = SPECS[kind] as unknown as {
     strong?: boolean; json?: boolean; maxTokens?: number; temperature?: number;
@@ -73,9 +73,11 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx): 
         messages: spec.user(input).map((m) => ({ role: m.role, text: scrub(m.text, ctx.names) })),
       };
       let res = await chat(request);
+      options?.onResponse?.(res.model);
       try {
         out = spec.parse(res.text, input);
       } catch (error) {
+        if (options?.singleAttempt) throw error;
         const writing = kind === "plwriting" || kind === "plwritingreview";
         const speaking = kind === "plspeaking" || kind === "plspeakingreview";
         if (kind !== "plscore" && kind !== "plfinal" && !writing && !speaking) throw error;
