@@ -19,3 +19,11 @@
 node --conditions=react-server --import tsx scripts/check-placement-ws-assessment.ts
 node --conditions=react-server --import tsx scripts/check-placement-feedback.ts
 ```
+
+### Два прохода проверки Writing
+
+[Первый промпт](../../prompts/placement-writing.md) проверяет каждый пункт задания, отдельно обосновывает четыре балла по уровню A1–C1 и готовит тексты для преподавателя и ученика. [Второй промпт](../../prompts/placement-writing-review.md) получает исходное задание, работу и черновик, затем сверяет выполнение пунктов, баллы, цитаты и исправления. Если полный результат не прошёл проверку формата после повтора, старый черновик сохраняется.
+
+Поле «Разбор для преподавателя» хранится отдельно в `review.writingTeacherNotes` по ID задания, редактируется независимо от утверждения и не входит в поля отчёта, снимок публикации и анализ итогового уровня. Ученику предназначены `wc` (подтверждённый комментарий к каждому критерию) и `wNote` (сводка Writing). Собственные правки преподавателя сохраняются при повторном запуске ИИ. При назначении другой работы прежний приватный текст остаётся привязан к старому заданию. В ученическом отчёте новая редакция Writing появляется после утверждения критериев и отправки отчёта. Ранее опубликованный снимок остаётся доступным при повторной проверке.
+
+Методические опоры — [CEFR A1](https://www.coe.int/en/web/common-european-framework-reference-languages/cefr-descriptors-search), [A2 Key](https://www.cambridgeenglish.org/Images/600973-teacher-guide-for-writing-a2-key-for-schools.pdf), [B1 Preliminary](https://www.cambridgeenglish.org/Images/231794-cambridge-english-assessing-writing-performance-at-level-b1.pdf), [B2 First](https://www.cambridgeenglish.org/images/600975-teacher-guide-for-writing-b2-first-for-schools.pdf) и [C1 Advanced](https://www.cambridgeenglish.org/images/600976-teacher-guide-for-writing-c1-advanced.pdf). Баллы и поля отчёта используют текущую шкалу VibeOn.

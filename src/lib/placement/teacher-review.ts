@@ -1,6 +1,7 @@
 // Старый результат остаётся источником для кабинета ученика и маршрута до утверждения
 // новой проверки. Открытие учительской страницы ничего не записывает.
 import { RUB_V2, rubricOf } from "./rubric";
+import type { WritingTeacherNotes } from "./writing-feedback";
 import type { PlScore } from "../ai/tasks";
 
 type Marks = Record<string, number>;
@@ -11,7 +12,7 @@ type Assessment = {
   points?: boolean[]; comment?: string; wNote?: string; sNote?: string;
 };
 type LegacyReview = Assessment & { rubric: 1; at?: string; level: string | null };
-type StoredReview = Assessment & Record<string, unknown> & { rubric?: number; cambridgeDraft?: Assessment; legacyReview?: LegacyReview };
+type StoredReview = Assessment & Record<string, unknown> & { rubric?: number; cambridgeDraft?: Assessment; legacyReview?: LegacyReview; writingTeacherNotes?: WritingTeacherNotes };
 type Attempt = { review: unknown; level: string | null; reviewedAt: Date | null };
 
 export function teacherReview(a: Attempt) {

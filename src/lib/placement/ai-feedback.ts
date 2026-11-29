@@ -26,7 +26,7 @@ export function answerPassages(answers: string[]) {
   });
 }
 
-function originalQuote(passage: string, quote: string) {
+export function originalQuote(passage: string, quote: string) {
   if (passage.includes(quote)) return quote;
   // Match punctuation variants and spacing without showing any text that the student did not write.
   const pattern = quote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
@@ -37,7 +37,6 @@ function originalQuote(passage: string, quote: string) {
 // The model quotes a numbered answer. Resolve its position against the original, including whitespace and punctuation.
 export function parseScore(raw: unknown, input: ScoreInput): PlacementScore {
   const result = object(raw), scores: PlacementScore["scores"] = {}, why: PlacementScore["why"] = {};
-  const edits: ResponseEdit[] = [];
   const references = new Map(answerPassages(input.answers).flat().map((p) => [p.id, p.text]));
   const answered = input.answers.some((a) => a.trim());
   for (const c of input.criteria) {
@@ -76,9 +75,14 @@ export function parseScore(raw: unknown, input: ScoreInput): PlacementScore {
     }
     why[c.id] = comments.join("\n\n");
   }
-  if (!Array.isArray(result.edits)) throw new Error("Missing placement corrections");
+  return { scores, why, summary: short(result.summary, 1200), ...parsePlacementEdits(result.edits, input) };
+}
+
+export function parsePlacementEdits(raw: unknown, input: Pick<ScoreInput, "answers" | "criteria" | "kind">) {
+  if (!Array.isArray(raw)) throw new Error("Missing placement corrections");
+  const edits: ResponseEdit[] = [];
   let unplaced = 0;
-  for (const value of result.edits) {
+  for (const value of raw) {
     const row = object(value), part = Number(row.part) - 1, source = input.answers[part];
     const original = short(row.original, 500), corrected = short(row.corrected, 700);
     const criterion = short(row.criterion, 40), explanation = short(row.explanation, 700);
@@ -93,7 +97,7 @@ export function parseScore(raw: unknown, input: ScoreInput): PlacementScore {
     if (start < 0 || edits.some((e) => e.part === part && e.start < end && e.end > start)) { unplaced++; continue; }
     edits.push({ part, start, end, original, corrected, criterion, explanation });
   }
-  return { scores, why, summary: short(result.summary, 1200), edits: edits.sort((a, b) => a.part - b.part || a.start - b.start), unplaced };
+  return { edits: edits.sort((a, b) => a.part - b.part || a.start - b.start), unplaced };
 }
 
 export function mockScore(input: ScoreInput) {
