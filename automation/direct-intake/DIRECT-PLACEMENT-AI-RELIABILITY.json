@@ -1,10 +1,15 @@
 {
   "claim_id": "b003e620802044fca2cb32c5fcfc3e41",
   "handoff": null,
-  "issue": null,
+  "issue": 171,
   "key": "DIRECT-PLACEMENT-AI-RELIABILITY",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "04fa2641731ff118eeee80f4f2ded67de6c094c8",
+    "branch": "codex/universal/placement-ai-reliability",
+    "next": "Воспроизвести отказы и проверить обе кнопки в кабинете.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
