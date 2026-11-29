@@ -1,10 +1,15 @@
 {
   "claim_id": "da9d7f980a194267a1c10358e7d3b9bb",
   "handoff": null,
-  "issue": null,
+  "issue": 159,
   "key": "DIRECT-PLACEMENT-DIAGNOSTIC-TIMELINE",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "1f59deb7ea0569de641b4bd352956182b04989b4",
+    "branch": "codex/universal/placement-diagnostic-timeline",
+    "next": "Сопоставить хронологию выдачи, зачёт ответов, наблюдения и итоговый ИИ.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
