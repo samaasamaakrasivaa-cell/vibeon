@@ -8,9 +8,10 @@
     "base_sha": "9372e840598e2a9a2188fde300fc4bba6ebdf2d3",
     "branch": "codex/universal/placement-actionable-review",
     "head_sha": "6d9a9727554c35efc0e7722090c843a2eecc9bd5",
-    "next": "Влить проверенный PR #180 и подтвердить штатную выкладку.",
+    "merge_sha": "9321a680f93d37a60216b375d52522c9fa2d2e6d",
+    "next": "Дождаться штатной выкладки и сверить версию сайта.",
     "pr": 180,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46279106572
   },
   "release": null,
