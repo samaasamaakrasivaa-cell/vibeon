@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46301858685
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46301858685,
+      "sha": "c370490c3ebf8120769b2eb3d302bfc003303ece"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46302485929,
+      "sha": "5d3227917869ffe2bf02b23ec0be0dafe2d73c2b"
+    },
+    "owner_note": "Для владельца: Placement Test — формат оснований баллов передаётся рабочей модели. Пилот ожидает результата повторного сравнения.",
+    "review": {
+      "comment": 7261420046,
+      "result": "success",
+      "sha": "c370490c3ebf8120769b2eb3d302bfc003303ece"
+    },
+    "site_sha": "5d3227917869ffe2bf02b23ec0be0dafe2d73c2b"
+  },
   "source": "direct",
   "version": 1
 }
