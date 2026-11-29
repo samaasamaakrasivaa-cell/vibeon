@@ -1,10 +1,15 @@
 {
   "claim_id": "e28b077a7d9f48abb5d31a9958148650",
   "handoff": null,
-  "issue": null,
+  "issue": 155,
   "key": "DIRECT-PLACEMENT-REVIEW-FOLLOWUP",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8",
+    "branch": "codex/universal/placement-review-followup",
+    "next": "Исправить верстку разбора, отзыв пометки и доступ к скриптам.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
