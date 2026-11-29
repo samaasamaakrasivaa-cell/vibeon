@@ -8,9 +8,10 @@
     "base_sha": "d2d87caac986cd5a85c6c48f1d40ada92b64b9c8",
     "branch": "codex/universal/placement-review-followup",
     "head_sha": "74589bb1a7fc29429a8f9a038f1256ce569ebfba",
-    "next": "Влить проверенный PR №156 и подтвердить штатную выкладку.",
+    "merge_sha": "2f45e943bf144c53e982046f51c63e13c988bbd8",
+    "next": "CD-01 46245029441. Подтвердить точный SHA публичного сайта и закрыть карточку.",
     "pr": 156,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46244564848
   },
   "release": null,
