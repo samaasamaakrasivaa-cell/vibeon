@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46272049358
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46272049358,
+      "sha": "93f0f0ba9fd760a075acd14a5ea8481e9f90d088"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46272685474,
+      "sha": "6f00f58054f771d7853d28206477a8b90d732e9e"
+    },
+    "owner_note": "Для владельца: Placement Test — Writing проверяется в два прохода. В кабинете отдельный приватный разбор, в отчёте утверждённое объяснение для ученика.",
+    "review": {
+      "comment": 7257199705,
+      "result": "success",
+      "sha": "93f0f0ba9fd760a075acd14a5ea8481e9f90d088"
+    },
+    "site_sha": "6f00f58054f771d7853d28206477a8b90d732e9e"
+  },
   "source": "direct",
   "version": 1
 }
