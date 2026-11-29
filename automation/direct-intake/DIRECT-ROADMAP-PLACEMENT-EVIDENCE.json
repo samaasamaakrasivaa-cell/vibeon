@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46266724235
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46266724235,
+      "sha": "a7cb61250dfc4c83ee547079c7f3c262108faec5"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46267357133,
+      "sha": "04fa2641731ff118eeee80f4f2ded67de6c094c8"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — учитывает подтверждённые данные Placement по каждому навыку, ручной зачёт и даты диагностики.",
+    "review": {
+      "comment": 7256442119,
+      "result": "success",
+      "sha": "a7cb61250dfc4c83ee547079c7f3c262108faec5"
+    },
+    "site_sha": "04fa2641731ff118eeee80f4f2ded67de6c094c8"
+  },
   "source": "direct",
   "version": 1
 }
