@@ -31,17 +31,17 @@ function spread(extraText = "") {
       ${text(40, 24, "Contents")}
       ${cells(57, 86, ["MAIN LESSON", "LANGUAGE FOCUS", "VOCABULARY", "PRONUNCIATION", "SPEAKING GOAL"])}
       ${text(850, 57, "MASTER YOUR SKILLS LESSON")} ${text(1120, 57, "GOAL")} ${text(1300, 57, "FOCUS")}
-      ${text(86, 91, "UNIT 6")} ${text(179, 91, "page 50")}
-      ${main(128, "6A", ["City life", "the passive", "urban spaces", "word stress", "discuss city life"])}
+      ${text(86, 91, "UNIT 5")} ${text(179, 91, "page 50")}
+      ${main(128, "SA", ["City life", "the passive", "urban spaces", "word stress", "discuss city life"])}
       ${text(86, 144, "page 50")} ${text(666, 144, "with a partner")}
-      ${main(177, "6B", ["Getting around", "comparatives", "transport", "connected speech", "plan a route"])}
+      ${main(177, "5B", ["Getting around", "comparatives", "transport", "connected speech", "plan a route"])}
       ${text(86, 193, "page 52")}
       ${text(40, 219, "Check and reflect: Units 5 and 6 page 58")}
       ${text(86, 247, "UNIT 7")} ${text(179, 247, "page 60")}
       ${main(280, "7A", ["Journeys", "determiners", "exploration", "weak forms", "plan a journey"])}
-      ${text(850, 128, "6A Master your writing")} ${text(1120, 128, "write a summary")} ${text(1300, 128, "neutral tone")}
+      ${text(850, 128, "5A Master your writing")} ${text(1120, 128, "write a summary")} ${text(1300, 128, "neutral tone")}
       ${text(850, 143, "page 136")}
-      ${text(850, 177, "6B Master your reading")} ${text(1120, 177, "read an article")} ${text(1300, 177, "word meaning")}
+      ${text(850, 177, "5B Master your reading")} ${text(1120, 177, "read an article")} ${text(1300, 177, "word meaning")}
       ${text(850, 280, "7A Master your listening")} ${text(1120, 280, "follow a debate")} ${text(1300, 280, "recognise digression")}
       ${text(850, 365, extraText)}
     </g>
@@ -92,12 +92,12 @@ async function main() {
   const verified = verifyCourseOutlineSource(table.text);
   assert.ok("text" in verified, table.text);
   assert.deepEqual(verified.text.split("\n"), [
-    "UNIT 6", "6A — City life", "Grammar: the passive", "Vocabulary: urban spaces",
+    "UNIT 5", "5A — City life", "Grammar: the passive", "Vocabulary: urban spaces",
     "Skills: Pronunciation — word stress · Speaking Goal — discuss city life with a partner", "Topics: City life",
-    "6B — Getting around", "Grammar: comparatives", "Vocabulary: transport",
+    "5B — Getting around", "Grammar: comparatives", "Vocabulary: transport",
     "Skills: Pronunciation — connected speech · Speaking Goal — plan a route", "Topics: Getting around",
-    "6A — Master your writing", "Skills: Goal — write a summary · Focus — neutral tone",
-    "6B — Master your reading", "Skills: Goal — read an article · Focus — word meaning",
+    "5A — Master your writing", "Skills: Goal — write a summary · Focus — neutral tone",
+    "5B — Master your reading", "Skills: Goal — read an article · Focus — word meaning",
     "UNIT 7", "7A — Journeys", "Grammar: determiners", "Vocabulary: exploration",
     "Skills: Pronunciation — weak forms · Speaking Goal — plan a journey", "Topics: Journeys",
     "7A — Master your listening", "Skills: Goal — follow a debate · Focus — recognise digression",

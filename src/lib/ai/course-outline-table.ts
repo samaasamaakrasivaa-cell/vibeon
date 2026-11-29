@@ -4,11 +4,12 @@ type Word = { text: string; left: number; top: number; width: number; height: nu
 type Line = { words: Word[]; y: number };
 type Field = "Topics" | "Grammar" | "Vocabulary" | "Skills";
 type Column = { left: number; right: number; field: Field; label: string };
-type Table = { kind: "main" | "extended"; left: number; right: number; bottom: number; columns: Column[] };
+type Table = { kind: "main" | "extended"; headingLeft: number; left: number; right: number; bottom: number; columns: Column[] };
 type Unit = { title: string; main: string[]; extended: string[] };
 
 const unitNumber = /^(?:unit|module|chapter|юнит|модуль|раздел)\s+(\d{1,3})\b/i;
 const lessonCode = /^\|?\s*(\d{1,3})([a-zавс])(?=$|[ |.:–—-])[ |.:–—-]*/iu;
+const badgeLookalike = /^\|?\s*([0-9IOSl]{1,3})([A-Da-dАВСавс])(?=$|[ |.:–—-])[ |.:–—-]*/u;
 const pageNumber = /(?:^|\s+)[pр][aа][gд][eе]\s+\d+\b.*$/iu;
 const publisherNote = /^(?:check and reflect\b|go online\b|(?:language|vocabulary|communication) bank\b)/i;
 const headers = [
@@ -78,14 +79,14 @@ function findTables(lines: Line[]): Table[] {
         return word && word.left > main.left && word.left < divider
           ? [{ label, field, left: word.left - margin / 2, right: Infinity }] : [];
       });
-      if (columns.length >= 2) tables.push({ kind: "main", left: 0, right: divider, bottom, columns });
+      if (columns.length >= 2) tables.push({ kind: "main", headingLeft: main.left, left: 0, right: divider, bottom, columns });
     }
     if (extended && !tables.some((table) => table.kind === "extended")) {
       const goal = heading(words.filter((word) => word.left > extended.left), "Goal");
       const focus = goal && heading(words.filter((word) => word.left > goal.left), "Focus");
       if (goal && focus) {
         tables.push({
-          kind: "extended", left: divider, right: focus.left + (focus.left - goal.left) * 1.2, bottom,
+          kind: "extended", headingLeft: extended.left, left: divider, right: focus.left + (focus.left - goal.left) * 1.2, bottom,
           columns: [
             { label: "Goal", field: "Skills", left: goal.left - margin / 2, right: Infinity },
             { label: "Focus", field: "Skills", left: focus.left - margin / 2, right: Infinity },
@@ -129,7 +130,8 @@ function tableRows(words: Word[], table: Table, units: Map<string, Unit>) {
   const boundaries = left.flatMap((line) => {
     const text = textOf(line.words);
     const unit = unitNumber.exec(text);
-    const lesson = lessonCode.exec(text);
+    const separateBadge = table.kind === "main" && line.words[0].left < table.headingLeft;
+    const lesson = lessonCode.exec(text) ?? (separateBadge ? badgeLookalike.exec(text) : null);
     if (!unit && !lesson && !publisherNote.test(text)) return [];
 
     let y = line.y;
@@ -163,7 +165,9 @@ function tableRows(words: Word[], table: Table, units: Map<string, Unit>) {
       units.set(currentUnit, unit);
     }
     if (!row.lesson) continue;
-    const number = String(Number(row.lesson[1]));
+    // The unit heading confirms digits that OCR can mistake for letters on the badge.
+    const digits = row.lesson[1].replace(/[Il]/g, "1").replace(/O/g, "0").replace(/S/g, "5");
+    const number = String(Number(digits));
     if (table.kind === "main" && number !== currentUnit) continue;
     const unit = units.get(number) ?? { title: "Unit " + number, main: [], extended: [] };
     const end = boundaries[index + 1]?.y ?? Infinity;
@@ -173,7 +177,7 @@ function tableRows(words: Word[], table: Table, units: Map<string, Unit>) {
     });
     if (!row.title || row.words[0].confidence < 35) continue;
     const letter = row.lesson[2].toUpperCase().replace("А", "A").replace("В", "B").replace("С", "C");
-    const code = row.lesson[1] + letter;
+    const code = digits + letter;
     unit[table.kind].push(formatLesson(
       code + " " + row.title, table.kind === "main" ? row.title : "", rowWords, table.columns,
     ));
