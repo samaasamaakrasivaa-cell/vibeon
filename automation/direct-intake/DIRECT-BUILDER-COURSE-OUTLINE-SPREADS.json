@@ -8,9 +8,10 @@
     "base_sha": "7bf793a537ff77c2eb33edc3b0fac444f9301e1a",
     "branch": "codex/builder/course-outline-spreads",
     "head_sha": "aa1d0ea6df921ffde7de57c9421eed7786f7f91e",
-    "next": "CI прошёл. Импорт двух разворотов сохранил 10 юнитов и 70 уроков. Требуется независимое ревью перед выпуском.",
+    "merge_sha": "3f568356c06142d6739922eab1dc18ff502e883d",
+    "next": "Владелец разрешил выпуск без отдельного ревью. PR #190 объединён. Готовится штатная выкладка CI #46294516196.",
     "pr": 190,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 46293545350
   },
   "release": null,
