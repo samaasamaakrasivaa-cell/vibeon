@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46244564848
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46244564848,
+      "sha": "74589bb1a7fc29429a8f9a038f1256ce569ebfba"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46245029441,
+      "sha": "2f45e943bf144c53e982046f51c63e13c988bbd8"
+    },
+    "owner_note": "Для владельца: Placement Test — учитель может открыть скрипт, снять свою отметку, зачесть ответ, утвердить баллы и комментарии Writing и Speaking и отдельно утвердить общий итог.",
+    "review": {
+      "comment": 7253400647,
+      "result": "success",
+      "sha": "74589bb1a7fc29429a8f9a038f1256ce569ebfba"
+    },
+    "site_sha": "2f45e943bf144c53e982046f51c63e13c988bbd8"
+  },
   "source": "direct",
   "version": 1
 }
