@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { formatProductionFeedback, parseProductionDraft, writingInput, skillTeacherText, type WritingFeedbackInput } from "../src/lib/placement/production-feedback";
+import { missingTeacherExample } from "../src/lib/placement/ai-feedback";
 import { describe5, RUB_V2 } from "../src/lib/placement/rubric";
 
 const input: WritingFeedbackInput = {
@@ -48,3 +49,13 @@ const complete = { ...raw, criteria: Object.fromEntries(Object.entries(raw.crite
   ...value, recommendations: [{ problem: "Ученик не предложил новое время.", action: "Добавьте день встречи.", example: "Could we meet on Friday instead?" }],
 }])) };
 assert.match(formatProductionFeedback(input, parseProductionDraft(complete, input, true)).score.why.content, /How to work towards 5\/5[\s\S]*Could we meet on Friday instead/);
+
+const incomplete = formatProductionFeedback(input, parseProductionDraft({
+  ...complete,
+  criteria: { ...complete.criteria, content: { ...complete.criteria.content, recommendations: [] } },
+}, input));
+assert.deepEqual(incomplete.score.needsExamples, ["content"]);
+assert.equal(incomplete.score.scores.content, 4);
+assert.equal(incomplete.score.edits?.[0]?.corrected, "I have");
+assert.equal(missingTeacherExample(incomplete.score, "content", 4, incomplete.score.why.content), true);
+assert.equal(missingTeacherExample(incomplete.score, "content", 4, incomplete.score.why.content + "\nCould we meet on Friday instead?"), false);

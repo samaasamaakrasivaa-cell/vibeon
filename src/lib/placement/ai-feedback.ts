@@ -13,6 +13,7 @@ type BalancedFeedback = { lang: "ru" | "en"; strengths: FeedbackSection; growth:
 
 export type PlacementScore = {
   scores: Record<string, number | null>; why: Record<string, string>; summary: string;
+  needsExamples?: string[]; reviewIncomplete?: boolean;
   feedback?: BalancedFeedback; edits?: ResponseEdit[]; unplaced?: number;
 };
 export type ScoreInput = {
@@ -153,4 +154,11 @@ export function applyScore(kind: ScoreInput["kind"], level: string, result: Plac
     }
   }
   return { marks, comments };
+}
+
+/** A recovered AI criterion with a missing example needs a teacher-supplied line before approval. */
+export function missingTeacherExample(score: PlacementScore | undefined, criterion: string, mark: number | undefined, comment: string) {
+  if (!score?.needsExamples?.includes(criterion) || mark === undefined || mark >= 5) return false;
+  const generated = new Set((score.why[criterion] ?? "").split("\n").map((line) => line.trim()));
+  return !comment.split("\n").some((line) => /[a-z]{2,}/i.test(line) && !generated.has(line.trim()));
 }

@@ -53,7 +53,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx): 
   const spec = SPECS[kind] as unknown as {
     strong?: boolean; json?: boolean; maxTokens?: number; temperature?: number;
     system: (i: SpecIn<K>) => string; user: (i: SpecIn<K>) => { role: "user" | "assistant"; text: string }[];
-    parse: (t: string, i: SpecIn<K>) => SpecOut<K>; mock: (i: SpecIn<K>) => SpecOut<K>;
+    parse: (t: string, i: SpecIn<K>) => SpecOut<K>; recover?: (t: string, i: SpecIn<K>) => SpecOut<K>; mock: (i: SpecIn<K>) => SpecOut<K>;
   };
   const key = CACHED.includes(kind) ? createHash("sha256").update(kind + provider() + JSON.stringify(input)).digest("hex") : null;
   if (key) {
@@ -88,7 +88,12 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx): 
           ? "Проверь формат JSON, обе части комментария каждого критерия, дословные цитаты и существующие ссылки. Если языковых правок нет, верни edits: []."
           : "Проверь формат JSON, kind у каждого вывода, существующие ID фактов и конкретную практику для каждой зоны роста.";
         res = await chat({ ...request, system: `${request.system}\n${retry}` });
-        out = spec.parse(res.text, input);
+        try {
+          out = spec.parse(res.text, input);
+        } catch (retryError) {
+          if (!spec.recover) throw retryError;
+          out = spec.recover(res.text, input);
+        }
       }
       await log(kind, ctx, { model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
     }

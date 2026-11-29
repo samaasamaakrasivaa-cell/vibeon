@@ -7,10 +7,12 @@ type Example = { source: string; quote: string; comment: string };
 type Recommendation = { problem: string; action: string; example: string };
 type CriterionAssessment = {
   recommendations: Recommendation[];
+  needsExample: boolean;
   mark: number; teacher: string; student: string; strengths: Example[]; growth: Example[];
 };
 type Coverage = { status: "full" | "partial" | "missing" | "unavailable"; reason: string };
 export type ProductionDraft = {
+  reviewIncomplete?: boolean;
   coverage: Coverage[]; criteria: Record<string, CriterionAssessment>; studentSummary: string; edits: unknown[];
 };
 
@@ -81,16 +83,14 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
     if (typeof mark !== "number" || !Number.isInteger(mark) || mark < 0 || mark > 5 || !teacher || !student) {
       throw new Error(`Incomplete placement criterion: ${criterion.id}`);
     }
-    const recommendations = (Array.isArray(row.recommendations) ? row.recommendations : []).map((item) => {
+    const rawRecommendations = Array.isArray(row.recommendations) ? row.recommendations : [];
+    const recommendations = rawRecommendations.map((item) => {
       const step = obj(item);
-      const result = { problem: clean(step.problem, 400), action: clean(step.action, 400), example: clean(step.example, 400) };
-      if (final && (!result.problem || !result.action || !/[a-z]{2,}/i.test(result.example))) {
-        throw new Error(`Incomplete example for ${criterion.id}`);
-      }
-      return result;
-    }).filter(({ problem, action, example }) => problem && action && example);
-    if (final && mark < 5 && !recommendations.length) throw new Error(`Missing concrete next step for ${criterion.id}`);
-    criteria[criterion.id] = { mark, teacher, student, strengths: examples(row.strengths), growth: examples(row.growth), recommendations };
+      return { problem: clean(step.problem, 400), action: clean(step.action, 400), example: clean(step.example, 400) };
+    }).filter(({ problem, action, example }) => problem && action && /[a-z]{2,}/i.test(example));
+    const needsExample = mark < 5 && (recommendations.length === 0 || recommendations.length !== rawRecommendations.length);
+    if (final && needsExample) throw new Error(`Missing concrete next step for ${criterion.id}`);
+    criteria[criterion.id] = { mark, teacher, student, strengths: examples(row.strengths), growth: examples(row.growth), recommendations, needsExample };
   }
   const studentSummary = clean(data.studentSummary, 850);
   if (!studentSummary) throw new Error("Missing placement summary");
@@ -150,6 +150,9 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
       advice,
     ].filter(Boolean).join("\n");
   });
+  const needsExamples = assessedCriteria(input).filter(({ id }) => draft.criteria[id].needsExample).map(({ id }) => id);
+  if (needsExamples.length) score.needsExamples = needsExamples;
+  if (draft.reviewIncomplete) score.reviewIncomplete = true;
   return { score, teacherNote: teacher.join("\n\n").slice(0, 6000) };
 }
 
