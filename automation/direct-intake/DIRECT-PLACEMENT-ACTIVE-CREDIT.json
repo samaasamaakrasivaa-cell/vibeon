@@ -1,10 +1,15 @@
 {
   "claim_id": "d272cca3fc9e45b4a6ce2ad2030d40c0",
   "handoff": null,
-  "issue": null,
+  "issue": 163,
   "key": "DIRECT-PLACEMENT-ACTIVE-CREDIT",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "f6915604a705c0cdd82d5ab7487642e7f84936a9",
+    "branch": "codex/universal/placement-active-credit",
+    "next": "Проверить зачёт сохранённых ответов до сдачи текущего раздела.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
