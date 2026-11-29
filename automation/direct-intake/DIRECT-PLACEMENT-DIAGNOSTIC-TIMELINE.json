@@ -8,9 +8,10 @@
     "base_sha": "1f59deb7ea0569de641b4bd352956182b04989b4",
     "branch": "codex/universal/placement-diagnostic-timeline",
     "head_sha": "b4feaaf4ab5f27d0558bc1a7d2c6f6025258f97d",
-    "next": "Влить PR #160 и проверить штатный CD.",
+    "merge_sha": "eea4e24b39ec2ed87d6dde7359944bbcac65320c",
+    "next": "CD-01 46253280222. Проверить версию сайта и завершить карточку.",
     "pr": 160,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46252777734
   },
   "release": null,
