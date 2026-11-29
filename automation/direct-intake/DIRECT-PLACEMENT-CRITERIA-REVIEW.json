@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46248059051
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46248059051,
+      "sha": "c6a2e959e1e7ef74182615ca23561fa17a51082e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46248571851,
+      "sha": "1f59deb7ea0569de641b4bd352956182b04989b4"
+    },
+    "owner_note": "Для владельца: Placement Test — утверждение каждого критерия Writing и Speaking, пересчёт статистики лексики, отображение возврата по уровню и сохранение итога в карточке ученика.",
+    "review": {
+      "comment": 7253857930,
+      "result": "success",
+      "sha": "c6a2e959e1e7ef74182615ca23561fa17a51082e"
+    },
+    "site_sha": "1f59deb7ea0569de641b4bd352956182b04989b4"
+  },
   "source": "direct",
   "version": 1
 }
