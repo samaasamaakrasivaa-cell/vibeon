@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "f6915604a705c0cdd82d5ab7487642e7f84936a9",
     "branch": "codex/universal/placement-active-credit",
-    "next": "Проверить зачёт сохранённых ответов до сдачи текущего раздела.",
-    "stage": "implementation"
+    "head_sha": "94e8a69eacf011273fdc5706cd86b2ac70c18b41",
+    "next": "Проверить активную попытку в Chromium и CI #164.",
+    "pr": 164,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
