@@ -8,9 +8,10 @@
     "base_sha": "a3685ce0d88fcd04e4353b1ba07717a72d9ca739",
     "branch": "codex/universal/placement-balanced-feedback",
     "head_sha": "0daaf9984618292eb1839c6a95dbf3115fcdfffd",
-    "next": "Влить PR #166 и подтвердить штатную выкладку.",
+    "merge_sha": "febafb268dd7979410dc338483667d8526b0db89",
+    "next": "Дождаться штатной выкладки 46263056522 и сверить публичную версию.",
     "pr": 166,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 46262450597
   },
   "release": null,
