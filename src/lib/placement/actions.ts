@@ -439,7 +439,7 @@ export async function closePlacementLink(code: string): Promise<R> {
   return { ok: true };
 }
 
-export type ReviewInput = { regrading?: boolean; rubric?: number; writing: Record<string, number>; speaking: Record<string, number>; points: boolean[]; comment: string; lesson?: { level: string; marks: Record<string, number> } | null; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string> };
+export type ReviewInput = { regrading?: boolean; rubric?: number; writing: Record<string, number>; speaking: Record<string, number>; points: boolean[]; comment: string; teacherObservation?: string; lesson?: { level: string; marks: Record<string, number> } | null; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string> };
 /** Комментарии к критериям: { критерий: текст } — только известные ключи, короткие тексты. */
 const cleanNotes = (m: Record<string, string> | undefined) => Object.fromEntries(Object.entries(m ?? {}).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && typeof v === "string" && v.trim()).map(([k, v]) => [k, v.slice(0, 1500)]));
 const cleanScores = (m: Record<string, number> | undefined, max = 5) => Object.fromEntries(Object.entries(m ?? {}).filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && Number.isInteger(v) && v >= 0 && v <= max));
@@ -464,7 +464,7 @@ export async function saveReview(id: string, r: ReviewInput): Promise<R> {
     const state = stateOf(a.state);
     const writing = wsReviewVersion(state, draft.stored, "writing");
     const speaking = wsReviewVersion(state, draft.stored, "speaking");
-    const review = draft.edit({
+    const edited = draft.edit({
       writing: keepApproved(cleanScores(r.writing), draft.active.writing, writing?.approvedCriteria ?? []),
       speaking: keepApproved(cleanScores(r.speaking), draft.active.speaking, speaking?.approvedCriteria ?? []),
       points: writing?.confirmed ? draft.active.points : points,
@@ -474,6 +474,7 @@ export async function saveReview(id: string, r: ReviewInput): Promise<R> {
       wc: keepApproved(cleanNotes(r.wc), draft.active.wc, writing?.approvedCriteria ?? []),
       sc: keepApproved(cleanNotes(r.sc), draft.active.sc, speaking?.approvedCriteria ?? []),
     });
+    const review = { ...edited, ...(r.teacherObservation !== undefined ? { teacherObservation: str(r.teacherObservation, 3000) } : {}) };
     const saved = await db.placementAttempt.updateMany({ where: revision(a), data: { review: json(review) } });
     if (!saved.count) return changed;
     revalidatePath(`/teacher/placement/${id}`);
@@ -519,7 +520,8 @@ export async function requestPlacementFinalAnalysis(id: string): Promise<R & { a
       return { ok: false, error: "approval" };
     }
     const { bank } = await getBank(trackOf(st.track));
-    const evidence = finalEvidence(summarize(withManualCredit(a, st), bank), st, review);
+    const scored = withManualCredit(a, st);
+    const evidence = finalEvidence(summarize(scored, bank), scored, review);
     if (!evidence.length) return { ok: false, error: "empty" };
     try {
       const ctx = await aiCtx(me);
@@ -532,7 +534,7 @@ export async function requestPlacementFinalAnalysis(id: string): Promise<R & { a
         const fact = evidence.find(({ id }) => id === evidenceId)!;
         return { ...point, evidence: `${fact.skill} · ${fact.label} · ${fact.result}` };
       });
-      return { ok: true, revision: a.updatedAt.toISOString(), analysis: { level: draft.level, points } };
+      return { ok: true, revision: a.updatedAt.toISOString(), analysis: { level: draft.level, rationale: draft.rationale, points } };
     } catch (error) {
       return { ok: false, error: aiCode(error) };
     }
@@ -576,7 +578,7 @@ export async function finalizePlacement(id: string, level: string, rubric?: numb
     const draft = teacherReview(a);
     if (regrading !== draft.regrading || ((regrading || draft.active.legacyReview) && rubric !== 2)) return changed;
     const missing = regrading && missingReassessment(draft.stored, draft.active, wsReviewLocked(stateOf(a.state), a.review, "speaking"));
-    if (missing) return { ok: false, error: missing === "writing" ? "Заполните четыре критерия письма по шкале 0–5." : "Заполните четыре критерия говорения по шкале 0–5." };
+    if (missing) return { ok: false, error: missing === "writing" ? "reviewWriting" : "reviewSpeaking" };
     const review = regrading
       ? { ...draft.active, legacyReview: { ...draft.active.legacyReview, at: new Date().toISOString() } }
       : (a.review ?? {}) as Record<string, unknown>;
@@ -598,7 +600,7 @@ export async function finalizePlacement(id: string, level: string, rubric?: numb
     }
     const finalized = await db.$transaction(async (tx) => {
       const update = await tx.placementAttempt.updateMany({ where: { ...revision(a), state: { equals: json(a.state) } }, data: { level, status: "reviewed", reviewedAt: new Date(),
-        review: json({ ...review, approvedFinal: { ...approval, source: finalApprovalSource(a.state, review, level), appliedAt: new Date().toISOString() } }) } });
+        review: json({ ...review, manualCreditVisibleAt: new Date().toISOString(), approvedFinal: { ...approval, source: finalApprovalSource(a.state, review, level), appliedAt: new Date().toISOString() } }) } });
       if (update.count && studentId && checkpointResults) {
         const data = { status: "done", level, takenAt: a.submittedAt ?? new Date(), results: checkpointResults };
         if (checkpoint) {

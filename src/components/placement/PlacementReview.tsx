@@ -9,10 +9,10 @@ import { BASE, finalHint, PL_LEVELS, STEPS, type PLevel, type Summary } from "@/
 import type { ReviewData } from "@/lib/placement/review";
 import { describe5, gateKey, RUB_V1, RUB_V2, stepBy, type Rubric } from "@/lib/placement/rubric";
 import { useRun } from "../courses/useRun";
+import { Dictate } from "../ai/Dictate";
 import { Icon } from "../Icon";
 import { fmtSec, type ManualCredits } from "./PlacementAnswers";
 import { Block, ReviewInsights } from "./ReviewInsights";
-import { levelNote } from "@/lib/placement/level-notes";
 import type { FinalAnalysis } from "@/lib/placement/final-analysis";
 import type { WsReviewVersion } from "@/lib/placement/ws-review-confirmation";
 import type { DictKey } from "@/lib/i18n/dict";
@@ -25,7 +25,7 @@ type LegacyReview = {
 export type ReviewProps = {
   id: string; mode: string; status: string; level: string | null; showResult: boolean; teen?: boolean; tgSent?: string | null;
   reportHref: string; backHref: string;
-  sm: Summary; d: ReviewData; review: { legacyReview?: LegacyReview; writing?: Record<string, unknown>; speaking?: Record<string, unknown>; points?: boolean[]; comment?: string; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; lesson?: { level: string; marks: Record<string, unknown> } | null; report?: { student?: unknown; parent?: unknown; sent?: boolean; sentAt?: string }; ai?: Partial<Record<"writing" | "speaking", PlScore & { level?: string; transcripts?: string[]; source?: string }>> };
+  sm: Summary; d: ReviewData; review: { legacyReview?: LegacyReview; writing?: Record<string, unknown>; speaking?: Record<string, unknown>; points?: boolean[]; comment?: string; teacherObservation?: string; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; lesson?: { level: string; marks: Record<string, unknown> } | null; report?: { student?: unknown; parent?: unknown; sent?: boolean; sentAt?: string }; ai?: Partial<Record<"writing" | "speaking", PlScore & { level?: string; transcripts?: string[]; source?: string }>> };
   lessonQs: { level: string; questions: string[] }[]; // говорение на уроке: вопросы уровнем выше и ниже
   transcript: { source: string; texts: string[]; matched: boolean }; regrading: boolean; howTo: string; sublevels: string;
   parts?: string[]; dates?: Record<string, string>; // разделы теста и даты, когда каждый пройден
@@ -33,7 +33,6 @@ export type ReviewProps = {
   who?: string; reveal?: string[]; // имя ученика (для PDF таблицы и списков) и скрипты, открытые ученику
   manualCredits?: ManualCredits;
   hasStudentRecord?: boolean;
-  attemptRevision?: string;
   finalApproval?: { level: string; applied: boolean };
   wsReview?: Partial<Record<"writing" | "speaking", WsReviewVersion>>;
   assessment?: { writing: React.ReactNode; speaking: React.ReactNode };
@@ -116,6 +115,8 @@ export function PlacementReview(p: ReviewProps) {
     } finally { setAiBusy(""); }
   };
   const [pts, setPts] = useState<boolean[]>(p.review.points ?? []);
+  const [observation, setObservation] = useState(p.review.teacherObservation ?? "");
+  const [dictating, setDictating] = useState(false);
   const [comment, setComment] = useState(p.review.comment ?? "");
   // почему поставлены такие баллы — ремарка учителя к письму и к говорению
   const [wNote, setWNote] = useState(p.review.wNote ?? "");
@@ -126,8 +127,8 @@ export function PlacementReview(p: ReviewProps) {
   const [lesson, setLesson] = useState<{ level: string; marks: Marks } | null>(p.review.lesson ? { level: p.review.lesson.level, marks: nums(p.review.lesson.marks) } : null);
   const [lessonMsg, setLessonMsg] = useState<string | null>(null);
   // Сначала записываем последние правки, даже если учитель нажал кнопку до автосохранения.
-  const draft = useMemo<ReviewInput>(() => ({ regrading: p.regrading, rubric: RS.ver, writing: w, speaking: s, points: pts, comment, lesson, wNote, sNote, wc, sc }),
-    [p.regrading, RS.ver, w, s, pts, comment, lesson, wNote, sNote, wc, sc]);
+  const draft = useMemo<ReviewInput>(() => ({ regrading: p.regrading, rubric: RS.ver, writing: w, speaking: s, points: pts, comment, teacherObservation: observation, lesson, wNote, sNote, wc, sc }),
+    [p.regrading, RS.ver, w, s, pts, comment, observation, lesson, wNote, sNote, wc, sc]);
   const networkError = t("pl.err.net");
   const lastSaved = useRef(draft);
   const queue = useRef(Promise.resolve<{ ok: true } | { ok: false; error: string }>({ ok: true }));
@@ -160,31 +161,35 @@ export function PlacementReview(p: ReviewProps) {
   const has = (s: string) => !p.parts || p.parts.includes(s);
   const hint = finalHint([has("core") ? p.sm.coreStep : null, p.sm.vstep, p.sm.readStep, p.sm.listenStep, wHint, sHint]);
   const [lvl, setLvl] = useState(p.finalApproval?.level ?? p.level ?? (hint !== null ? STEPS[hint] : ""));
-  const [generated, setGenerated] = useState<{ revision: string; draft: FinalAnalysis } | null>(null);
+  const [generated, setGenerated] = useState<FinalAnalysis | null>(null);
   const finalApproved = lvl === p.finalApproval?.level && comment.trim() === (p.review.comment ?? "");
-  const analysis = generated?.revision === p.attemptRevision ? generated?.draft : null;
-  const requiresApproval = Object.values(p.wsReview ?? {}).some((version) => version && !version.confirmed);
-  const generateAnalysis = () => afterSaving(async () => {
-    setGenerated(null);
-    const result = await requestPlacementFinalAnalysis(p.id);
-    if (!result.ok) {
-      const code = result.error;
-      const error = code === "approval" ? t("pl.finalAiApproval") : code === "off" ? t("pl.aiErr.off")
-        : code === "limit" ? t("pl.aiErr.limit") : code === "tariff" ? t("pl.aiErr.tariff") : t("pl.finalAiFailed");
-      return { ok: false, error };
-    }
-    if (!result.analysis || !result.revision) return { ok: false, error: t("pl.finalAiFailed") };
-    setGenerated({ revision: result.revision, draft: result.analysis });
-    return { ok: true };
-  });
-  const useAnalysis = (value: FinalAnalysis) => {
+  const analysis = generated;
+  const unapproved = (["writing", "speaking"] as const).filter((kind) => p.wsReview?.[kind]?.confirmed === false);
+  const requiresApproval = unapproved.length > 0;
+  const approvalHint = requiresApproval ? t("pl.finalMissingSections", { sections: unapproved.map((kind) => t(`pl.part.${kind}`)).join(", ") }) : null;
+  const generateAnalysis = () => {
     if (comment.trim() && !confirm(t("pl.tplReplace"))) return;
-    setLvl(value.level);
-    setComment(value.points.map(({ observation, practice }) => `${observation} ${practice}`).join("\n\n"));
-    setGenerated(null);
+    afterSaving(async () => {
+      setGenerated(null);
+      const result = await requestPlacementFinalAnalysis(p.id);
+      if (!result.ok) {
+        const code = result.error;
+        const error = code === "approval" ? t("pl.finalAiApproval") : code === "off" ? t("pl.aiErr.off")
+          : code === "limit" ? t("pl.aiErr.limit") : code === "tariff" ? t("pl.aiErr.tariff") : t("pl.finalAiFailed");
+        return { ok: false, error };
+      }
+      if (!result.analysis || !result.revision) return { ok: false, error: t("pl.finalAiFailed") };
+      setGenerated(result.analysis);
+      setLvl(result.analysis.level);
+      setComment([result.analysis.rationale, ...result.analysis.points.map(({ observation, practice }) => `${observation} ${practice}`)].filter(Boolean).join("\n\n").slice(0, 3000));
+      return { ok: true };
+    });
   };
   const L = ["A1", "A2", "B1", "B2", "C1"].filter((l) => p.sm.core[l] || p.sm.reading[l] || p.sm.listening[l]);
   const waiting = p.status === "new" || p.status === "active";
+  const finalizeHint = waiting ? t("pl.finalAwaitStudent") : dictating ? t("pl.finalAwaitDictation") : approvalHint
+    ?? (!lvl ? t("pl.finalChooseLevel") : !finalApproved ? t("pl.finalApprovalHint") : p.finalApproval?.applied ? t("pl.finalAlreadySaved") : null);
+  const canFinalize = finalApproved && !waiting && !dictating && !requiresApproval && !p.finalApproval?.applied;
 
   const sm = p.sm;
   // письмо и говорение в таблице «Результаты по навыкам»: сумма баллов учителя из максимума на уровне задания
@@ -453,6 +458,20 @@ export function PlacementReview(p: ReviewProps) {
 
       {!waiting && (
         <section className="card flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="pl-teacher-observation" className="font-semibold">{t("pl.teacherObservation")}</label>
+            <Dictate lang={lang === "ru" ? "ru-RU" : "en-US"} label={t("rm.dictate")} onBusy={setDictating}
+              describedBy="pl-observation-voice" disabled={pending}
+              onText={(text) => setObservation((value) => [value.trimEnd(), text].filter(Boolean).join(" ").slice(0, 3000))} />
+          </div>
+          <p id="pl-observation-voice" className="small muted m-0">{t("pl.teacherObservationHint")}</p>
+          <textarea id="pl-teacher-observation" className="textarea" rows={3} maxLength={3000} value={observation}
+            onChange={(e) => setObservation(e.target.value)} placeholder={t("pl.commentPh")} />
+        </section>
+      )}
+
+      {!waiting && (
+        <section className="card flex flex-col gap-3" id="pl-final-review">
           <h3 className="m-0">{t("pl.final")}</h3>
           <p className="small muted m-0">{t("pl.finalHint", { h: hint !== null ? STEPS[hint] : "—" })}</p>
           <details><summary className="small">{t("pl.howTo")}</summary><p className="small mt-2">{p.sublevels}</p><p className="small">{p.howTo}</p></details>
@@ -465,10 +484,10 @@ export function PlacementReview(p: ReviewProps) {
           <section className="plai">
             <div className="pr-ai-availability" tabIndex={requiresApproval ? 0 : undefined}
               aria-describedby={requiresApproval ? "pl-ai-approval-hint" : undefined}>
-              <button type="button" className="btn secondary sm" disabled={pending || requiresApproval} onClick={generateAnalysis}>
+              <button type="button" className="btn secondary sm" disabled={pending || requiresApproval || dictating} onClick={generateAnalysis}>
                 <Icon name="spark" size="sm" />{t("pl.finalAi")}
               </button>
-              {requiresApproval && <span id="pl-ai-approval-hint" className="pr-ai-hint" role="tooltip">{t("pl.finalAiApproval")}</span>}
+              {requiresApproval && <span id="pl-ai-approval-hint" className="pr-ai-hint" role="tooltip">{approvalHint}</span>}
             </div>
             {analysis && <div className="flex flex-col gap-2">
               <b>{t("pl.finalAiSuggestion", { level: analysis.level })}</b>
@@ -478,20 +497,17 @@ export function PlacementReview(p: ReviewProps) {
                   <p className="m-0">{point.observation} {point.practice}</p>
                 </li>)}
               </ul>
-              <button type="button" className="btn secondary sm self-start" onClick={() => useAnalysis(analysis)}>{t("pl.finalAiApply")}</button>
+
             </div>}
           </section>
           <div className="field">
-            <div className="flex flex-wrap items-center gap-2"><label htmlFor="pl-c" className="grow">{t("pl.comment")}</label>
-              {/* шаблон по уровню: что умеет, что подтянуть; темы с ошибками — первыми. Учитель правит под ученика */}
-              {lvl && <button type="button" className="btn plain sm" onClick={() => { if (comment.trim() && !confirm(t("pl.tplReplace"))) return; setComment(levelNote(lvl, sm.groups.filter((g) => g.c < g.n).sort((a, b) => (b.n - b.c) - (a.n - a.c)).map((g) => g.name), lang === "en" ? "en" : "ru")); }}><Icon name="spark" size="sm" />{t("pl.tplIns", { l: lvl })}</button>}
-            </div>
-            <textarea id="pl-c" className="textarea" rows={comment ? Math.min(16, Math.max(4, comment.split("\n").length + Math.ceil(comment.length / 95))) : 3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t("pl.commentPh")} />
+            <label htmlFor="pl-c">{t("pl.finalComment")}</label>
+            <textarea id="pl-c" className="textarea" maxLength={3000} rows={comment ? Math.min(16, Math.max(4, comment.split("\n").length + Math.ceil(comment.length / 95))) : 3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t("pl.commentPh")} />
           </div>
           <div className="flex flex-wrap gap-2 items-center">
             {finalApproved
               ? <span className="pill green"><Icon name="check" size="sm" />{t("pl.finalApproved")}</span>
-              : <button type="button" className="btn secondary" disabled={pending || !lvl || requiresApproval}
+              : <button type="button" className="btn secondary" disabled={pending || !lvl || requiresApproval || dictating}
                   onClick={() => afterSaving(async () => {
                     const result = await approvePlacementFinal(p.id, lvl, comment);
                     return !result.ok && result.error === "approval" ? { ok: false, error: t("pl.finalAiApproval") } : result;
@@ -507,8 +523,10 @@ export function PlacementReview(p: ReviewProps) {
               {(() => {
                 const r = p.review.report, has = !!(r && (r.sent || r.student || r.parent));
                 return <>
-                  <a href={p.reportHref} className="btn primary sm"><Icon name={has ? "pencil" : "dl"} size="sm" />{t(has ? "pl.editReport" : "pl.genReport")}</a>
-                  <span className="small muted">{r?.sent ? t("pl.repSent", { d: r.sentAt ? new Date(r.sentAt).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long" }) : "" }) : t(has ? "pl.editReportHint" : "pl.genReportHint")}</span>
+                  {has || (finalApproved && !dictating)
+                    ? <a href={p.reportHref} className="btn primary sm"><Icon name={has ? "pencil" : "dl"} size="sm" />{t(has ? "pl.editReport" : "pl.genReport")}</a>
+                    : <button type="button" className="btn secondary sm" disabled>{t("pl.genReport")}</button>}
+                  <span className="small muted">{!has && !finalApproved ? t("pl.finalApprovalHint") : r?.sent ? t("pl.repSent", { d: r.sentAt ? new Date(r.sentAt).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long" }) : "" }) : t(has ? "pl.editReportHint" : "pl.genReportHint")}</span>
                 </>;
               })()}
             </div>
@@ -519,20 +537,23 @@ export function PlacementReview(p: ReviewProps) {
               <span className="small muted">{p.tgSent ? t("pl.tgSentAt", { d: p.tgSent }) : t("pl.sendTgHint")}</span>
             </div>
           )}
-          {error && <div className="alert">{error}</div>}
         </section>
       )}
       {/* удаление — для пробных и случайных прохождений (например, ссылку открыл не тот человек); у ученика пропадёт и результат в кабинете */}
       <div className="flex flex-wrap items-center justify-end gap-2"><span className="small muted">{t("pl.deleteHint")}</span><button className="btn plain sm" onClick={() => { if (confirm(t("pl.delConfirm"))) run(() => deletePlacement(p.id), () => location.assign(p.backHref), true); }}><Icon name="close" size="sm" />{t("pl.delete")}</button></div>
+      {error && <div className="alert" role="alert">{error}</div>}
       <div className="prfinalize">
-        <button type="button" className="btn primary" disabled={pending || waiting || !finalApproved || p.finalApproval?.applied} onClick={() => afterSaving(async () => {
+        <button type="button" className="btn primary" disabled={pending || !canFinalize} aria-describedby={finalizeHint ? "pl-finalize-hint" : undefined} onClick={() => afterSaving(async () => {
           const result = await finalizePlacement(p.id, lvl, RS.ver, p.regrading);
-          return !result.ok && result.error === "approval" ? { ok: false, error: t("pl.finalApprovalHint") } : result;
+          if (result.ok) return result;
+          const message = result.error === "approval" ? "pl.finalApprovalHint" : result.error === "reviewWriting" ? "pl.finalReviewWriting"
+            : result.error === "reviewSpeaking" ? "pl.finalReviewSpeaking" : null;
+          return message ? { ok: false, error: t(message) } : result;
         })}>
           <Icon name="check" size="sm" />{t("pl.finalizeAttempt")}
         </button>
         {p.hasStudentRecord && <span className="small muted">{t("pl.finalizeStudentHint")}</span>}
-        {!waiting && !finalApproved && <span className="small muted">{t("pl.finalApprovalHint")}</span>}
+        {finalizeHint && <span id="pl-finalize-hint" className="small">{finalizeHint}</span>}
       </div>
     </fieldset>
   );

@@ -43,10 +43,10 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
     // учитель отправил отчёт в кабинет — показываем его (вариант для ученика); разбор ответов — ниже, с той же нумерацией
     if (publication || (sentReport.sent && !last)) {
       const st = publication ? null : stateOf(pa.state);
-      const legacy = st && await reportData({ ...pa, student: c.student }, st);
+      const legacy = st && await reportData({ ...pa, student: c.student }, st, "student");
       const sheet = publication?.sheet ?? (legacy && { input: legacy.input, writing: legacy.writing, speaking: legacy.speaking, max: legacy.max, date: legacy.date });
       const cfg = publication ?? (legacy && resolve(legacy.input, "student", sentReport.student));
-      const answers = publication?.answers ?? (st && studentAnswers(reviewData(pa.id, withManualCredit(pa, st), false)));
+      const answers = publication?.answers ?? (st && studentAnswers(reviewData(pa.id, withManualCredit(pa, st, "student"), false)));
       if (!sheet || !cfg || !answers) notFound();
       return (
         <div className="page print" style={{ maxWidth: 900 }}>
@@ -74,7 +74,7 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
         </section>
         <h2 className="mb-1">{t("pl.answers")}</h2>
         <p className="small muted mt-0 mb-3">{t("pl.studentAnswersHint")}</p>
-        <PlacementAnswers id={pa.id} d={reviewData(pa.id, withManualCredit(pa, stateOf(pa.state)), false)} teacher={false} reveal={[]} />
+        <PlacementAnswers id={pa.id} d={reviewData(pa.id, withManualCredit(pa, stateOf(pa.state), "student"), false)} teacher={false} reveal={[]} />
       </div>
     );
   }

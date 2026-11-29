@@ -1,7 +1,8 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ReportBuilder } from "@/components/placement/ReportBuilder";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { approvedFinal } from "@/lib/placement/final-analysis";
 import { draftTexts } from "@/lib/placement/report";
 import { reportData } from "@/lib/placement/report-data";
 import { lastPublication, publicationStamp, reportPublicationEnabled, reportSource, storedReport } from "@/lib/placement/report-publication";
@@ -19,8 +20,10 @@ export default async function PlacementReportPage({ params, searchParams }: { pa
   const back = attemptHref(id, resultFilter((await searchParams).status));
   const a = await db.placementAttempt.findUnique({ where: { id }, include: { student: true } });
   if (!a || a.teacherId !== me.id) notFound();
-  const r = await reportData(a, stateOf(a.state));
   const stored = storedReport(a.review);
+  if (!stored.sent && !stored.draft?.student && !stored.draft?.parent && !stored.student && !stored.parent &&
+      !approvedFinal(a.state, a.review)) redirect(`${back}#pl-final-review`);
+  const r = await reportData(a, stateOf(a.state));
   const drafts = {
     student: { ru: draftTexts(r.input, "student", "ru"), en: draftTexts(r.input, "student", "en") },
     parent: { ru: draftTexts(r.input, "parent", "ru"), en: draftTexts(r.input, "parent", "en") },

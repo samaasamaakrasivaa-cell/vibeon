@@ -1,4 +1,5 @@
 "use client";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { useT } from "@/lib/i18n/client";
 import { setManualCredit } from "@/lib/placement/manual-credit-actions";
@@ -28,6 +29,7 @@ type Answers = {
 /** only — показать один раздел (разбор под своим блоком в выводе системы), без карточки и заголовка. */
 export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongOnly = false, publicationId, manualCredits }: { id: string; d: Answers; teacher: boolean; reveal: string[]; only?: "core" | "vocab" | "reading" | "listening"; wrongOnly?: boolean; publicationId?: string; manualCredits?: ManualCredits }) {
   const { t } = useT();
+  const router = useRouter();
   const [open, setOpen] = useState<Record<string, string>>({});
   const [rev, setRev] = useState<string[]>(initial);
   const [revealPending, start] = useTransition();
@@ -37,7 +39,8 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
   const credit = (itemId: string, current: ManualCredits[string]) => startCredit(async () => {
     setCreditError(null);
     const result = await setManualCredit(id, itemId, current.source, current.eventId, !current.credited).catch(() => null);
-    if (!result?.ok) setCreditError(itemId);
+    if (result?.ok) router.refresh();
+    else setCreditError(itemId);
   });
   useEffect(() => {
     if (teacher) return;
@@ -62,6 +65,15 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
   for (const part of ["core", "vocab"] as const) for (const l of L) for (const x of d.core) if ((part === "vocab") === !!x.vocab && x.level === l) num.set(x.id, num.size + 1);
   for (const x of [...d.reading, ...d.listening]) for (const q of x.questions) num.set(q.id, num.size + 1);
   const tried = (list: (string | null)[]) => teacher && list.length > 0 && <div className="small muted"><Icon name="pencil" size="sm" /> {t("pl.tried")}: {list.map((v) => v ?? t("pl.dontKnow")).join(" → ")}</div>;
+  const creditButton = (itemId: string) => {
+    const entry = manualCredits?.[itemId];
+    return entry && <>
+      <button type="button" className="plflag prcredit" disabled={creditPending} onClick={() => credit(itemId, entry)}>
+        <Icon name={entry.credited ? "undo" : "check"} size="sm" />{t(entry.credited ? "pl.creditUndo" : "pl.creditAccept")}
+      </button>
+      {creditError === itemId && <span className="small text-bad" role="alert">{t("pl.creditFailed")}</span>}
+    </>;
+  };
   return (
     <div className="flex flex-col gap-4">
       {(["core", "vocab"] as const).filter((part) => !only || only === part).map((part) => { const list = d.core.filter((x) => (part === "vocab") === !!x.vocab && (!wrongOnly || !x.ok)); return list.length > 0 && (
@@ -86,12 +98,7 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
                   </div></div>{teacher && typeof x.ms === "number" && <span className={`plms ${x.ms < 3000 ? "fast" : x.ms > 60000 ? "slow" : ""}`} title={x.ms < 3000 ? t("pl.fastHint") : undefined}>{fmtSec(x.ms)}</span>}
                   {teacher && <div className="pranswer-actions noprint">
                     <Flag itemId={x.id} attempt={id} />
-                    {manualCredits?.[x.id] && <button type="button" className="plflag prcredit" disabled={creditPending}
-                      onClick={() => credit(x.id, manualCredits[x.id])}>
-                      <Icon name={manualCredits[x.id].credited ? "undo" : "check"} size="sm" />
-                      {t(manualCredits[x.id].credited ? "pl.creditUndo" : "pl.creditAccept")}
-                    </button>}
-                    {creditError === x.id && <span className="small text-bad" role="alert">{t("pl.creditFailed")}</span>}
+                    {creditButton(x.id)}
                   </div>}
                   </div>
                 </div>
@@ -124,12 +131,12 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
           {!teacher && open[x.id] && <div className="tpassage plscript"><div className="small mb-1 font-bold"><Icon name="eye" size="sm" /> {t("pl.script")}</div>{open[x.id]}</div>}
           {x.questions.filter((q) => !wrongOnly || !q.ok).map((q) => (
             <div key={q.id} className={`plans ${q.ok ? "ok" : "bad"}`}>
-              <div className="flex items-start gap-2"><span className="plnum">{num.get(q.id)}</span><Icon name={q.ok ? "check" : "close"} size="sm" /><div className="grow">
-                <span>{q.q}</span>{teacher && <span className="ml-2 inline-block align-middle"><Flag itemId={x.id} qid={q.id} attempt={id} small /></span>}
-                <div className="small mt-1">{q.ok ? <b>{q.options[q.answer]}</b> : <>{q.dk ? <span className="pill grey">{t("pl.dontKnow")}</span> : <s className="muted">{q.given === null ? t("pl.noAnswer") : q.options[Number(q.given)]}</s>} → <b>{q.options[q.answer]}</b></>}</div>
+              <div className="pranswer-line"><div className="grow flex min-w-0 items-start gap-2"><span className="plnum">{num.get(q.id)}</span><Icon name={q.ok ? "check" : "close"} size="sm" /><div className="grow">
+                <span>{q.q}</span>
+                <div className="small mt-1">{q.ok ? <b>{q.options[Number(q.given)] ?? String(q.given ?? "")}</b> : <>{q.dk ? <span className="pill grey">{t("pl.dontKnow")}</span> : <s className="muted">{q.given === null ? t("pl.noAnswer") : q.options[Number(q.given)] ?? String(q.given)}</s>} → <b>{q.options[q.answer]}</b></>}</div>
                 {tried(q.tried ?? [])}
                 {q.explain && <div className="small muted">{q.explain}</div>}
-              </div></div>
+              </div></div>{teacher && <div className="pranswer-actions noprint"><Flag itemId={x.id} qid={q.id} attempt={id} />{creditButton(q.id)}</div>}</div>
             </div>
           ))}
         </section>
