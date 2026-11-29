@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 46281294686
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 46281294686,
+      "sha": "2ef25d75f56b43f399494b0281073fb9f363dad8"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 46281889336,
+      "sha": "de7200c796ab04e712284edf4f10b81be1f9818e"
+    },
+    "owner_note": "Для владельца: Placement Test — кнопка ИИ-проверки сохраняет баллы и правки, если модель пропустила пример, и показывает, что дополнить.",
+    "review": {
+      "comment": 7258508810,
+      "result": "success",
+      "sha": "2ef25d75f56b43f399494b0281073fb9f363dad8"
+    },
+    "site_sha": "de7200c796ab04e712284edf4f10b81be1f9818e"
+  },
   "source": "direct",
   "version": 1
 }
