@@ -23,19 +23,63 @@ export function speechTranscript(st: PState, review: ReturnType<typeof teacherRe
   return { source, texts, matched: false, english: [] as number[], timings: [] as WordTiming[][] };
 }
 
-export type TranscriptDisplay = { text?: string; suggestions?: { original: string; possible: string }[]; phonetics?: string };
+/** Bump when the readable transcript rules change, so an old cached display is rebuilt. */
+export const TRANSCRIPT_DISPLAY_VERSION = 2;
+export type TranscriptDisplay = { text?: string; suggestions?: { original: string; possible: string }[]; phonetics?: string; version?: number };
 
 export function transcriptDisplays(review: unknown, source: string) {
   const saved = (review as { speechDisplay?: { source: string; questions: Record<string, TranscriptDisplay> } } | null)?.speechDisplay;
-  return saved?.source === source ? saved.questions : {};
+  if (saved?.source !== source) return {};
+  return Object.fromEntries(Object.entries(saved.questions).map(([key, display]) => [
+    key, display?.version === TRANSCRIPT_DISPLAY_VERSION && display.text ? display : { phonetics: display?.phonetics },
+  ]));
+}
+
+const contractionStem = "i|you|he|she|it|we|they|there|that|what|who|let|can|won|don|didn|isn|wasn|weren|couldn|wouldn|shouldn|hasn|haven|hadn|aren";
+const contractionTail = "m|re|s|ve|d|ll|t";
+
+/** Same spoken words, ignoring punctuation, contraction splits, stutters and ellipses. */
+function spokenWords(text: string) {
+  const joined = text.toLowerCase().replace(/[’‘`]/g, "'")
+    .replace(new RegExp(String.raw`\b(${contractionStem})\s+(${contractionTail})\b`, "g"), "$1'$2");
+  const words = joined.replace(/[^\p{L}\p{N}\s']/gu, " ").split(/\s+/).filter(Boolean).map((word) => word.replace(/'/g, ""));
+  return words.filter((word, i) => word !== words[i - 1]).join(" ");
+}
+
+/** Readable fallback when the model changes a word: contractions, stutters, a capital and a final stop. Grammar stays. */
+export function polishTranscript(raw: string) {
+  let text = raw.replace(/[’‘`]/g, "'").replace(
+    new RegExp(String.raw`\b(${contractionStem})\s+(${contractionTail})\b`, "gi"),
+    (_full, stem: string, tail: string) => `${stem}'${tail.toLowerCase()}`,
+  );
+  text = text.replace(/\b(\p{L}+)(?:\s+\1\b)+/giu, "$1").replace(/^\s*\p{Ll}/u, (letter) => letter.toUpperCase()).trim();
+  return /[.!?…]["'”’)]?$/.test(text) ? text : `${text}.`;
+}
+
+/** A long silence between recognized words becomes an ellipsis the readable copy must keep. */
+export function markLongPauses(text: string, words: WordTiming[], gapMs = 1500) {
+  if (!text || !words?.length) return text;
+  let out = "";
+  let cursor = 0;
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i];
+    const next = words[i + 1];
+    if (word.start < cursor || word.end > text.length || (next && (next.start < word.end || next.start > text.length))) return text;
+    out += text.slice(cursor, word.end);
+    if (!next) { cursor = word.end; break; }
+    const between = text.slice(word.end, next.start);
+    if (next.fromMs - word.toMs >= gapMs && /^\s*$/.test(between) && !/[.!?…]/.test(between)) {
+      out += " … ";
+      cursor = next.start;
+    } else cursor = word.end;
+  }
+  return out + text.slice(cursor);
 }
 
 export function formatTranscript(raw: string, response: { text?: unknown; suggestions?: unknown }): TranscriptDisplay {
-  const letters = (text: string) => text.toLowerCase()
-    .replace(/\b(i|you|he|she|it|we|they|there|that|what|who)\s+(m|re|s|ve|d|ll)\b/g, "$1'$2")
-    .replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim();
-  const text = typeof response.text === "string" && response.text.length <= 22000 && letters(raw) === letters(response.text)
-    ? response.text.trim() : raw;
+  const candidate = typeof response.text === "string" ? response.text.trim() : "";
+  const text = candidate.length > 0 && candidate.length <= 22000 && spokenWords(raw) === spokenWords(candidate)
+    ? candidate : polishTranscript(raw);
   const suggestions = (Array.isArray(response.suggestions) ? response.suggestions : []).flatMap((value) => {
     const { original, possible } = value ?? {};
     return typeof original === "string" && !!original.trim() && original.length <= 120 && raw.includes(original) &&

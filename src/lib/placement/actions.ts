@@ -22,7 +22,7 @@ import { teacherReview, missingReassessment } from "./teacher-review";
 import { annotationRevision, applyScore, EDIT_CATEGORIES, EDIT_KINDS, missingTeacherExample, parsePlacementEdits, teacherPlacementNote, type AnnotationDecision } from "./ai-feedback";
 import { evaluateWritingPilot, writingPilotMode, WRITING_PILOT_VERSION } from "./writing-pilot";
 import { compareProductionReview, formatProductionFeedback, type ProductionDraft, type SkillTeacherNotes } from "./production-feedback";
-import { speechSource, speechTranscript, transcriptDisplays, type TranscriptDisplay } from "./speech-transcript";
+import { markLongPauses, polishTranscript, speechSource, speechTranscript, transcriptDisplays, TRANSCRIPT_DISPLAY_VERSION, type TranscriptDisplay } from "./speech-transcript";
 import { revealedScripts } from "./review";
 import { R_BLOCKS, type RCfg, type RVariant } from "./report";
 import { reportData } from "./report-data";
@@ -1095,14 +1095,15 @@ export async function editSpeechDisplay(id: string, source: string, question: nu
     if (phonetics === undefined) {
       if (!raw?.trim()) return { ok: false, error: "emptySpeech" };
       const cached = transcriptDisplays(a.review, source)[question];
-      if (cached?.text) return { ok: true, display: cached };
+      if (cached?.text && cached.version === TRANSCRIPT_DISPLAY_VERSION) return { ok: true, display: cached };
       const ctx = await aiCtx(me);
-      const safe = scrub(raw, [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName]);
+      const marked = markLongPauses(raw, transcript.timings[question] ?? []);
+      const safe = scrub(marked, [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName]);
       try {
-        formatted = await run("pltranscript", { text: safe }, ctx);
+        formatted = { ...(await run("pltranscript", { text: safe }, ctx)), version: TRANSCRIPT_DISPLAY_VERSION };
       } catch (e) {
         if (!transcript.english.includes(question)) return { ok: false, error: aiCode(e) };
-        formatted = { text: safe, suggestions: [] };
+        formatted = { text: polishTranscript(safe), suggestions: [], version: TRANSCRIPT_DISPLAY_VERSION };
       }
     }
     for (let attempt = 0; attempt < 3; attempt++) {

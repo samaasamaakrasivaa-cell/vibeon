@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { formatProductionFeedback, parseProductionDraft, speakingInput, type SpeakingFeedbackInput } from "../src/lib/placement/production-feedback";
 import { applyScore } from "../src/lib/placement/ai-feedback";
-import { formatTranscript } from "../src/lib/placement/speech-transcript";
+import { formatTranscript, markLongPauses } from "../src/lib/placement/speech-transcript";
 import { RUB_V2 } from "../src/lib/placement/rubric";
 
 const input: SpeakingFeedbackInput = {
@@ -59,7 +59,22 @@ assert.deepEqual(formatTranscript("hello I went to trai", {
   text: "Hello. I went to trai.",
   suggestions: [{ original: "trai", possible: "train" }, { original: "absent", possible: "invented" }],
 }), { text: "Hello. I went to trai.", suggestions: [{ original: "trai", possible: "train" }] });
-assert.equal(formatTranscript("I has a plan", { text: "I have a plan." }).text, "I has a plan");
+assert.equal(formatTranscript("I has a plan", { text: "I have a plan." }).text, "I has a plan.");
 
 assert.equal(formatTranscript("it s time we re ready", { text: "It’s time. We’re ready." }).text, "It’s time. We’re ready.");
-assert.equal(formatTranscript("I take a bus", { text: "I took a bus." }).text, "I take a bus");
+assert.equal(formatTranscript("I take a bus", { text: "I took a bus." }).text, "I take a bus.");
+assert.equal(formatTranscript("So I d like to say that is is really complicated and and there s no def", {
+  text: "So I'd like to say that is really complicated and there's no def.",
+}).text, "So I'd like to say that is really complicated and there's no def.");
+assert.equal(formatTranscript("So I d like and and there s no def", {
+  text: "So I would like and there is no definite.",
+}).text, "So I'd like and there's no def.");
+assert.deepEqual(formatTranscript("we heard jackpot trace", {
+  text: "We heard jackpot trace.",
+  suggestions: [{ original: "jackpot trace", possible: "jack of all trades" }],
+}).suggestions, [{ original: "jackpot trace", possible: "jack of all trades" }]);
+assert.equal(markLongPauses("We go home.", [
+  { start: 0, end: 2, fromMs: 0, toMs: 200 },
+  { start: 3, end: 5, fromMs: 300, toMs: 500 },
+  { start: 6, end: 10, fromMs: 2200, toMs: 2500 },
+]), "We go … home.");
