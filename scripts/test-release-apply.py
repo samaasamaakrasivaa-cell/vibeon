@@ -135,12 +135,12 @@ class ReleaseTest(unittest.TestCase):
         self.assertNotIn("snapshot", self.release.events)
         self.assertNotIn("stop", self.release.events)
 
-    def test_routine_release_stops_before_mutations_without_fresh_daily_copy(self):
+    def test_routine_release_does_not_stop_or_copy_without_a_fresh_daily(self):
         self.release.daily_policy = True
-        with (patch.object(self.release, "fresh_verified_backup", return_value=None),
-              self.assertRaisesRegex(release_apply.ReleaseError, "daily_backup_not_fresh")):
-            self.release.apply()
-        self.assertEqual(self.release.events, ["inspect"])
+        with patch.object(self.release, "fresh_verified_backup", return_value=None):
+            self.assertEqual(self.release.apply()["status"], "released")
+        self.assertNotIn("snapshot", self.release.events)
+        self.assertNotIn("stop", self.release.events)
 
     def test_daily_copy_does_not_overwrite_release_state_or_switch(self):
         before = self.prepare_storage_only()

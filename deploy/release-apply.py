@@ -526,8 +526,8 @@ class Release:
     def apply(self):
         with release_lock(self.root):
             self.inspect()
-            if self.daily_policy and self.fresh_verified_backup() is None:
-                raise ReleaseError("daily_backup_not_fresh")
+            # A release does not create a full copy and does not wait for one.
+            # The newest verified pair stays; another is taken only on request.
             self.retain()
             try:
                 if not self.daily_policy:
