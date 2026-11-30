@@ -11,7 +11,7 @@ import { tgEnabled } from "@/lib/notify/telegram";
 import { LessonQuick } from "./teacher/WeekGrid";
 import { AfterNote } from "./teacher/AfterNote";
 import { StudentAvatar } from "./awards/Medal";
-import { nextBirthday } from "@/lib/birthdays";
+import { birthdayDate, nextBirthday } from "@/lib/birthdays";
 import { getT } from "@/lib/i18n/server";
 import { greetingKey, hourIn } from "@/lib/greeting";
 import { db } from "@/lib/db";
@@ -109,7 +109,7 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
       id: true, movedFrom: true,
       homework: { select: { manual: true, extraTaskIds: true, removedTaskIds: true, wordTraining: true } },
       template: { select: { title: true, subtitle: true, unit: { select: { title: true, course: { select: { title: true } } } } } },
-      student: { select: { id: true, avatar: true, payType: true, birthday: true, packs: { orderBy: { startsAt: "desc" }, take: 1, select: { lessonsLeft: true, lessonsTotal: true } }, invoices: { where: { status: { in: ["SENT", "PROOF_SENT"] } }, select: { id: true, amount: true, status: true, kind: true } }, _count: { select: { lessons: { where: { status: "DONE" } } } } } },
+      student: { select: { id: true, avatar: true, payType: true, birthday: true, form: true, packs: { orderBy: { startsAt: "desc" }, take: 1, select: { lessonsLeft: true, lessonsTotal: true } }, invoices: { where: { status: { in: ["SENT", "PROOF_SENT"] } }, select: { id: true, amount: true, status: true, kind: true } }, _count: { select: { lessons: { where: { status: "DONE" } } } } } },
     },
   })).map((x) => [x.id, x]));
   const canManageHomework = (lesson: LessonInstance) => role === "TEACHER" && lesson.status === "DONE" && !!lesson.studentId;
@@ -181,8 +181,8 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
   const momentStudents = role === "TEACHER" ? (await db.student.findMany({ where: { teacherId: user.id, status: "ACTIVE" }, select: { id: true, name: true, lastName: true }, orderBy: { name: "asc" } })).map((s) => ({ id: s.id, name: [s.name, s.lastName].filter(Boolean).join(" ") })) : [];
   // дни рождения учеников в ближайшие 30 дней (дата — из анкеты)
   const bdays = role === "TEACHER"
-    ? (await db.student.findMany({ where: { teacherId: user.id, status: "ACTIVE", birthday: { not: null } }, select: { id: true, name: true, lastName: true, birthday: true } }))
-        .map((s) => ({ s, b: nextBirthday(s.birthday!, todayIso) })).filter((x) => x.b.days <= 30).sort((a, b) => a.b.days - b.b.days)
+    ? (await db.student.findMany({ where: { teacherId: user.id, status: "ACTIVE", OR: [{ birthday: { not: null } }, { form: { path: ["birthday"], string_contains: "-" } }] }, select: { id: true, name: true, lastName: true, birthday: true, form: true } }))
+        .map((s) => ({ s, b: nextBirthday(birthdayDate(s.birthday, s.form)!, todayIso) })).filter((x) => x.b.days <= 30).sort((a, b) => a.b.days - b.b.days)
     : [];
   const bdWhen = (n: number) => (n === 0 ? t("bd.today") : n === 1 ? t("bd.tomorrow") : t("bd.inDays", { n }));
 
@@ -244,7 +244,8 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
               const nextInvoice = (items: typeof invoices) => items.find((i) => i.status === "PROOF_SENT") ?? items[0];
               const hw = l.slotId ? null : hwBefore(l.studentId, l.startsAt);
               const currentHomework = canManageHomework(l) ? homeworkAction(l) : null;
-              const bday = st?.birthday && isoDay(st.birthday, "UTC").slice(5) === sel.slice(5);
+              const born = st ? birthdayDate(st.birthday, st.form) : null;
+              const bday = !!born && isoDay(born, "UTC").slice(5) === sel.slice(5);
               const first = !!st && !l.isTrial && st._count.lessons === 0;
               const callLink = callLinkOf(
                 l.slotId ? l.group?.callLink : l.student?.callLink,

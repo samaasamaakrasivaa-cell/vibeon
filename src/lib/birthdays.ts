@@ -3,6 +3,13 @@ import { addDaysIso } from "./time";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** Дата из колонки анкеты или, если её ещё не перенесли, из стартовой анкеты ученика. */
+export function birthdayDate(value: Date | null | undefined, form?: unknown): Date | null {
+  if (value) return value;
+  const raw = form && typeof form === "object" && !Array.isArray(form) ? (form as { birthday?: unknown }).birthday : null;
+  return typeof raw === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T12:00:00Z`) : null;
+}
+
 /** today — сегодняшняя дата учителя (YYYY-MM-DD). 29 февраля в невисокосный год — 28 февраля. */
 export function nextBirthday(birthday: Date, today: string) {
   const by = birthday.getUTCFullYear(), bm = birthday.getUTCMonth() + 1, bd = birthday.getUTCDate();

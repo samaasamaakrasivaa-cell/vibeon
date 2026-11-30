@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "../db";
-import { nextBirthday } from "../birthdays";
+import { birthdayDate, nextBirthday } from "../birthdays";
 import { addDaysIso, isoDay } from "../time";
 
 // «События учеников» у учителя: дни рождения, вехи (уроки, время вместе), активность, свои события.
@@ -34,7 +34,7 @@ export async function momentsFor(teacherId: string, tz: string, studentId?: stri
   const today = isoDay(new Date(), tz);
   const students = await db.student.findMany({
     where: { teacherId, status: "ACTIVE", ...(studentId ? { id: studentId } : {}) },
-    select: { id: true, name: true, lastName: true, avatar: true, birthday: true, startedAt: true, createdAt: true, userId: true },
+    select: { id: true, name: true, lastName: true, avatar: true, birthday: true, form: true, startedAt: true, createdAt: true, userId: true },
   });
   if (!students.length) return [];
   const ids = students.map((s) => s.id);
@@ -60,11 +60,13 @@ export async function momentsFor(teacherId: string, tz: string, studentId?: stri
   const top = actAll.length >= 2 && actAll[0].m >= 30 && actAll[0].m > actAll[1].m ? actAll[0] : null;
 
   for (const s of students) {
-    // день рождения: ближайшие 30 дней и прошедшие 3 дня — «поздравили?»
-    if (s.birthday) {
-      const b = nextBirthday(s.birthday, addDaysIso(today, -3));
+    // день рождения: ближайшие 30 дней и прошедшие 3 дня — чтобы успеть подготовиться и поздравить
+    const birthday = birthdayDate(s.birthday, s.form);
+    if (birthday) {
+      const b = nextBirthday(birthday, addDaysIso(today, -3));
       const d = diff(b.iso, today);
       if (d <= 30) out.push({ id: `bd-${s.id}-${b.iso}`, ...base(s), kind: "birthday", day: b.iso, days: d, n: b.age ?? undefined, give: { key: "birthday" }, given: gave(s.id, "birthday") });
+      if (!s.birthday) await db.student.update({ where: { id: s.id }, data: { birthday } }).catch(() => undefined);
     }
     // круглое число уроков: уже было (2 недели) или будет по расписанию (2 недели)
     const done = lessons.filter((l) => l.studentId === s.id);
@@ -97,5 +99,5 @@ export async function momentsFor(teacherId: string, tz: string, studentId?: stri
   // закрытые учителем и те, за которые уже выдана награда, — не показываем
   const hidden = new Set(((await db.teacherProfile.findUnique({ where: { userId: teacherId }, select: { settings: true } }))?.settings as { momentsHidden?: string[] } | null)?.momentsHidden ?? []);
   // сегодня → ближайшие → недавно прошедшие
-  return out.filter((m) => !hidden.has(m.id) && !m.given).sort((a, b) => (a.days < 0 ? 1000 - a.days : a.days) - (b.days < 0 ? 1000 - b.days : b.days));
+  return out.filter((m) => !hidden.has(m.id) && (!m.given || m.kind === "birthday")).sort((a, b) => (a.days < 0 ? 1000 - a.days : a.days) - (b.days < 0 ? 1000 - b.days : b.days));
 }
