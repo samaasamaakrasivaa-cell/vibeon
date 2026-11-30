@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "1cd46197a5d569a8d45fc7e2e0b81a4206eaacfe",
     "branch": "codex/universal/placement-writing-proofreading",
-    "head_sha": "afef21cd5cf0b8e4e26b8db2ee0a1d28ba068ad3",
-    "next": "Независимое ревью актуального коммита. Затем контрольные прогоны Writing на действующей YandexGPT после штатной доставки.",
+    "head_sha": "4b64ef778a31c971c6d50bf2382aada9256b1997",
+    "next": "Независимое ревью актуального коммита. После штатной доставки прогоны core, calibration и pairs на действующей YandexGPT.",
     "pr": 197,
     "stage": "review",
-    "test_run": 46373578507
+    "test_run": 46379485136
   },
   "release": null,
   "source": "direct",
