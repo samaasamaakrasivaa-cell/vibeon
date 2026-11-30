@@ -17,7 +17,11 @@ export default async function TeacherLessonAnalysis({ params }: { params: Promis
   const date = lesson.startsAt.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: teacher.timezone });
   const pending = !!report && analysisPending(report);
   const clock = (value: Date) => value.toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: teacher.timezone });
-  const summary = report?.summary ?? (report ? lessonAnalysisSummary(tasks, observation?.note ?? "", span, teacher.timezone, ru ? "ru" : "en") : "");
+  const storedHasWork = !!report?.tasks.some((task) => task.period !== "homework" && (task.correct + task.incorrect + task.recorded > 0 || task.teacherMarked));
+  const liveHasWork = tasks.some((task) => task.period !== "homework" && (task.correct + task.incorrect + task.recorded > 0 || task.teacherMarked));
+  const summary = report?.summary && (report.state !== "draft" || storedHasWork || !liveHasWork)
+    ? report.summary
+    : lessonAnalysisSummary(tasks, observation?.note ?? "", span, teacher.timezone, ru ? "ru" : "en");
 
   return (
     <div className="page flex flex-col gap-4" style={{ maxWidth: 820 }}>
