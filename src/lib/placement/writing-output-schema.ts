@@ -40,11 +40,14 @@ function assessmentFields(source: object, criteria: string[], requirements: stri
 
 export function writingProofreadSchema(input: WritingFeedbackInput) {
   const ids = writingRequirements(input.points).map(({ id }) => id);
+  const criteria = input.criteria.map(({ id }) => id);
+  const source = sources(input);
   return fields({
     ...(ids.length ? { coverage: keyed(ids, status) } : {}),
-    marks: keyed(input.criteria.map(({ id }) => id), integer),
+    marks: keyed(criteria, integer),
+    basis: keyed([...ids, ...criteria], fields({ reason: string, sources: array(source) })),
     passages: array(fields({
-      source: sources(input),
+      source,
       edits: array(fields({
         original: string, occurrence: integer, corrected: string,
         category: enumeration(Object.keys(WRITING_EDIT_CRITERIA)), kind: enumeration(WRITING_EDIT_KINDS), explanation: string,

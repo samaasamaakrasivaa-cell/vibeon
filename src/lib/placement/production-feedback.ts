@@ -1,4 +1,4 @@
-import { writingGenreGuidance, writingRequirements, type WritingPilot, type WritingRepairInput, type WritingRequirementResult } from "./writing-pilot";
+import { writingGenreGuidance, writingRequirements, type WritingDisagreement, type WritingPilot, type WritingRepairInput, type WritingRequirementResult } from "./writing-pilot";
 import { annotationRevision, answerPassages, originalQuote, parsePlacementEdits, type PlacementScore, type ScoreInput } from "./ai-feedback";
 
 export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[]; genre?: string; diagnosisVersion?: 2; pilot?: WritingPilot };
@@ -37,6 +37,7 @@ function inputCriteria(input: FeedbackInput) {
 export function writingInput(input: WritingFeedbackInput) {
   const pilot = input.pilot && {
     taskId: input.pilot.taskId, stage: input.pilot.stage, guidance: writingGenreGuidance(input.pilot.taskId),
+    retry: input.pilot.retry,
   };
   return {
     level: input.level, language: input.lang === "en" ? "English" : "Russian", task: input.task,
@@ -52,11 +53,11 @@ export function writingRepairInput(input: WritingRepairInput) {
     ...writingInput(input),
     repair: {
       requirements: Object.fromEntries(repair.requirements.map((id) => [id, {
-        assessment: draft.writingRequirements?.[id], independent: proofread.coverage[id],
+        assessment: draft.writingRequirements?.[id], independent: { status: proofread.coverage[id], ...proofread.basis[id] },
       }])),
       criteria: Object.fromEntries(repair.criteria.map((id) => [id, {
-        assessment: draft.criteria[id].mark, independent: proofread.marks[id],
-        finding: draft.writingEvidence?.criteria[id]?.reason,
+        assessment: { mark: draft.criteria[id].mark, ...draft.writingEvidence?.criteria[id] },
+        independent: { mark: proofread.marks[id], ...proofread.basis[id] },
       }])),
       edits: repair.edits,
     },
@@ -148,7 +149,8 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
   return { coverage, criteria, studentSummary, edits: data.edits, language, writingEvidence };
 }
 
-export function compareProductionReview(input: FeedbackInput, initial: ProductionDraft, checked: ProductionDraft) {
+export function compareProductionReview(input: FeedbackInput, initial: ProductionDraft, checked: ProductionDraft,
+  writingDisagreements?: WritingDisagreement[]) {
   const prepared = (draft: ProductionDraft) => parsePlacementEdits(draft.edits, input).edits;
   const first = prepared(initial), second = prepared(checked);
   const key = (edit: (typeof first)[number]) => annotationRevision({ ...edit, explanation: "" });
@@ -160,6 +162,7 @@ export function compareProductionReview(input: FeedbackInput, initial: Productio
     }),
     coverage: initial.coverage.flatMap(({ status }, index) => status === checked.coverage[index].status ? []
       : [{ index, from: status, to: checked.coverage[index].status }]),
+    ...(writingDisagreements?.length ? { writingDisagreements } : {}),
     removed: first.filter((edit) => !after.has(key(edit))),
     added: second.filter((edit) => !before.has(key(edit))),
   };

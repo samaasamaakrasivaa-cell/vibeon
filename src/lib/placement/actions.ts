@@ -1180,7 +1180,7 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
             initial = await run("plwriting", input, ctx);
             checked = await run("plwritingreview", { ...input, draft: initial }, ctx);
           }
-          verification = compareProductionReview(input, initial, checked);
+          verification = compareProductionReview(input, initial, checked, pilotResult?.disagreements);
           feedback = formatProductionFeedback(input, checked);
         } else {
           const timing = speechTranscript(st, current).timings;

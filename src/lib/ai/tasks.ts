@@ -1,7 +1,7 @@
 import "server-only";
 import { formatTranscript, type TranscriptDisplay } from "../placement/speech-transcript";
 import { writingOutputSchema, writingProofreadSchema, writingRepairSchema } from "../placement/writing-output-schema";
-import { parseWritingAssessment, parseWritingProofread, parseWritingRepair, type WritingProofread, type WritingRepairInput } from "../placement/writing-pilot";
+import { parseWritingAssessment, parseWritingProofread, parseWritingRepair, WRITING_FORMAT_ERROR, type WritingProofread, type WritingRepairInput } from "../placement/writing-pilot";
 import { prompt } from "./prompts";
 import { parseProductionDraft, speakingInput, writingInput, writingRepairInput, type ProductionDraft, type SpeakingFeedbackInput, type WritingFeedbackInput } from "../placement/production-feedback";
 import { parseFinalAnalysis, type FinalAnalysis, type FinalAnalysisInput } from "../placement/final-analysis";
@@ -35,8 +35,9 @@ function pilotResponse<I, O>(parse: (raw: unknown, input: I) => O) {
   return (text: string, input: I): O => {
     try {
       return parse(extractJson(text), input);
-    } catch {
-      throw new Error("Pilot Writing response malformed");
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith(`${WRITING_FORMAT_ERROR}: `)) throw error;
+      throw new Error(WRITING_FORMAT_ERROR);
     }
   };
 }

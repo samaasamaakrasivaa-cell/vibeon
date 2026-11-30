@@ -17,7 +17,7 @@ PROMPTS = tuple(f"prompts/placement-writing{name}.md" for name in ("", "-review"
 def main():
     bundle, output = map(Path, sys.argv[1:3])
     suite = sys.argv[3] if len(sys.argv) > 3 else "core"
-    case_count = {"core": 8, "calibration": 4}.get(suite)
+    case_count = {"core": 8, "calibration": 4, "pairs": 8}.get(suite)
     if case_count is None:
         raise SystemExit("Unknown Writing evaluation suite.")
     delivery = runpy.run_path(str(ROOT / "scripts/run-delivery.py"))
@@ -52,22 +52,32 @@ def main():
         if exit_code == 124 and result_lines and not stdout.endswith(b"\n"):
             result_lines.pop()
         rows = [json.loads(line) for line in result_lines if line.startswith("{")]
-        output.write_text(json.dumps({"liveRevision": version, "suite": suite, "exitCode": exit_code, "cases": rows},
-                                     ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"Live revision {version}; completed comparisons: {len(rows)}.")
+        results = []
         for row in rows:
             pilot = row["pilot"]
-            problems = pilot.get("result", {}).get("problems", [])
-            problem_count = len(problems) + len(row["regressions"]) + int("error" in pilot)
+            assessment = pilot.get("result")
+            complete = assessment is not None and not assessment["problems"]
+            passed = complete and not row["regressions"]
+            results.append((complete, passed))
             attempts = ", ".join(
                 f"{attempt['stage']}#{attempt['attempt']} {attempt['ms']}ms"
                 + (" (failed)" if "error" in attempt else "")
                 for attempt in row["attempts"]
             )
-            print(f"{row['task']} #{row['repetition']}: {'review' if problem_count else 'checks passed'} [{attempts}]")
+            variant = f" {row['variant']}" if row.get("variant") else ""
+            print(f"{row['task']}{variant} #{row['repetition']}: {'checks passed' if passed else 'review'} [{attempts}]")
+        contract_count = sum(complete for complete, _ in results)
+        passed_count = sum(passed for _, passed in results)
+        output.write_text(json.dumps({
+            "liveRevision": version, "suite": suite, "exitCode": exit_code,
+            "counts": {"expected": case_count, "emitted": len(rows), "contractPassed": contract_count, "checksPassed": passed_count},
+            "cases": rows,
+        }, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"Live revision {version}; completed comparisons: {len(rows)}.")
+        print(f"Contract: {contract_count}/{case_count}. Contract and regression checks: {passed_count}/{case_count}.")
         if len(rows) != case_count:
             print(f"Expected {case_count} comparisons. Check provider availability and the run timeout.")
-        return 0 if len(rows) == case_count and exit_code == 0 else 1
+        return 0 if len(rows) == passed_count == case_count and exit_code == 0 else 1
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ on:
         description: Writing cases to evaluate
         type: choice
         default: core
-        options: [core, calibration]
+        options: [core, calibration, pairs]
 
 permissions:
   contents: read

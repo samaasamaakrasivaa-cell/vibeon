@@ -426,11 +426,24 @@ export function PlacementReview(p: ReviewProps) {
       <span className="small muted">{t(speech ? "pl.aiHintS" : "pl.aiHintW")}</span>
       {result?.reviewIncomplete && <div role="status" className="small muted">{t("pl.aiReviewIncomplete")}</div>}
       {result?.verification && (result.verification.marks.length || result.verification.coverage.length ||
-        result.verification.removed.length || result.verification.added.length) > 0 && <details className="plnote">
+        result.verification.removed.length || result.verification.added.length || (result.verification.writingDisagreements?.length ?? 0)) > 0 && <details className="plnote">
         <summary className="small">{t("pl.annotationDifferences")}</summary>
         <ul className="small">
-          {result.verification.marks.map(({ id, name, from, to }) => <li key={id}>{name} · {from} → {to}</li>)}
-          {result.verification.coverage.map(({ index, from, to }) => <li key={index}>{t("pl.annotationCoverage", { n: index + 1 })} · {t(`pl.annotationCoverage.${from}`)} → {t(`pl.annotationCoverage.${to}`)}</li>)}
+          {result.verification.writingDisagreements?.map(({ id, label, assessment, proofread, resolved }) => (
+            <li key={id} className="mb-2">
+              <b>{label}</b>
+              <dl className="grid gap-1 my-1">
+                {([["pl.annotationAssessment", assessment], ["pl.annotationProofread", proofread], ["pl.annotationResolved", resolved]] as const).map(([key, finding]) => (
+                  <div key={key}>
+                    <dt className="inline font-semibold">{t(key)} · {typeof finding.value === "number" ? `${finding.value}/5` : t(`pl.annotationCoverage.${finding.value}`)}</dt>
+                    <dd className="inline ml-2">{finding.reason} {finding.quotes.map((quote) => `«${quote}»`).join(" ")}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+          {!result.verification.writingDisagreements?.length && result.verification.marks.map(({ id, name, from, to }) => <li key={id}>{name} · {from} → {to}</li>)}
+          {!result.verification.writingDisagreements?.length && result.verification.coverage.map(({ index, from, to }) => <li key={index}>{t("pl.annotationCoverage", { n: index + 1 })} · {t(`pl.annotationCoverage.${from}`)} → {t(`pl.annotationCoverage.${to}`)}</li>)}
           {result.verification.removed.map((edit, index) => <li key={`removed-${index}`}>{t("pl.annotationOnlyFirst")} · «{edit.original}» → «{edit.corrected}» · {edit.explanation}</li>)}
           {result.verification.added.map((edit, index) => <li key={`added-${index}`}>{t("pl.annotationOnlySecond")} · «{edit.original}» → «{edit.corrected}» · {edit.explanation}</li>)}
         </ul>
