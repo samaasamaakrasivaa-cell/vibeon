@@ -122,17 +122,16 @@ export function lessonAnalysisSummary(tasks: LessonTaskEvidence[], note: string,
 
 async function evidenceFor(client: Client, lesson: { id: string; studentId: string; templateId: string | null; slotId: string | null; teacherId: string | null; live: unknown; startsAt: Date; durationMin: number }) {
   const span = await lessonSpan(client, lesson);
-  const lessonRows = lesson.templateId ? await (async () => {
-    const host = lesson.slotId && await client.lessonInstance.findFirst({ where: { slotId: lesson.slotId, teacherId: lesson.teacherId },
-      orderBy: { id: "asc" }, select: { live: true } });
-    const hidden = (host ? host.live : lesson.live) as { hidden?: string[] } | null;
-    return client.answer.findMany({
-      where: { lessonInstanceId: lesson.id, studentId: lesson.studentId,
-        task: { templateId: lesson.templateId, section: "lesson", hidden: false, ...(Array.isArray(hidden?.hidden) ? { id: { notIn: hidden.hidden } } : {}) } },
-      select: answerSelect,
-      orderBy: [{ task: { order: "asc" } }, { taskId: "asc" }],
-    });
-  })() : [];
+  const templateId = lesson.templateId;
+  const host = lesson.slotId && await client.lessonInstance.findFirst({ where: { slotId: lesson.slotId, teacherId: lesson.teacherId },
+    orderBy: { id: "asc" }, select: { live: true } });
+  const hidden = (host ? host.live : lesson.live) as { hidden?: string[] } | null;
+  const lessonRows = templateId ? await client.answer.findMany({
+    where: { lessonInstanceId: lesson.id, studentId: lesson.studentId,
+      task: { templateId, section: "lesson", hidden: false, ...(Array.isArray(hidden?.hidden) ? { id: { notIn: hidden.hidden } } : {}) } },
+    select: answerSelect,
+    orderBy: [{ task: { order: "asc" } }, { taskId: "asc" }],
+  }) : [];
   const homeworkRows = span.homeworkFrom ? await client.answer.findMany({
     where: {
       studentId: lesson.studentId, hwMs: { gt: 0 }, updatedAt: { gte: span.homeworkFrom, lt: lesson.startsAt },
