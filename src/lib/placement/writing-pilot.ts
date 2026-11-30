@@ -177,16 +177,20 @@ export function parseWritingProofread(raw: unknown, input: WritingFeedbackInput)
         problems.push(`${id}: непригодный формат правки.`);
         continue;
       }
+      const first = answer.indexOf(original);
       let start = answer.indexOf(original, passage.start);
-      for (let i = 1; i < occurrence && start >= 0 && start < passage.end; i++) {
-        start = answer.indexOf(original, start + original.length);
+      const unique = first === start && start >= 0 && answer.indexOf(original, start + 1) < 0;
+      if (!unique) {
+        for (let i = 1; i < occurrence && start >= 0 && start < passage.end; i++) {
+          start = answer.indexOf(original, start + original.length);
+        }
       }
       if (start < 0 || start >= passage.end || /\[(?:email|имя|телефон)\]/i.test(original)) {
         problems.push(`${id}: правка не привязана к исходному фрагменту.`);
         continue;
       }
       let globalOccurrence = 1;
-      let match = answer.indexOf(original);
+      let match = first;
       for (; match >= 0 && match < start; match = answer.indexOf(original, match + original.length)) globalOccurrence++;
       if (match !== start) {
         problems.push(`${id}: неоднозначное вхождение правки.`);
@@ -309,7 +313,7 @@ export async function evaluateWritingPilot(
   const requirements = Object.keys(independent.coverage).filter((id) => independent.coverage[id] !== initial.writingRequirements?.[id]?.status);
   const criteria = input.criteria.map(({ id }) => id).filter((id) =>
     independent.marks[id] !== initial.criteria[id].mark || (id === "content" && requirements.length > 0));
-  const edits = Object.fromEntries(independent.edits.flatMap((edit, index) => edit.kind === "suggestion" ? [] : [[`E${index + 1}`, edit]]));
+  const edits = Object.fromEntries(independent.edits.map((edit, index) => [`E${index + 1}`, edit]));
   const repair: WritingRepair = { requirements, criteria, edits };
   const draft = { ...initial, edits: independent.edits,
     writingEvidence: { ...initial.writingEvidence!, reviewed: independent.reviewed } };

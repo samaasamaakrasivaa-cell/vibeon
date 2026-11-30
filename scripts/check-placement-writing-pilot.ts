@@ -98,6 +98,19 @@ async function localChecks() {
   assert(parseWritingProofread(wrongCase, input).problems.some((problem) => problem.includes("исходному")));
   const omitted = { ...review, passages: review.passages.slice(0, -1) };
   assert(parseWritingProofread(omitted, input).problems.some((problem) => problem.includes("Не подтверждена вычитка")));
+  const single = inputFor(id, "By the way, there is another issue. Other information follows.");
+  const singleReview = { ...review, passages: answerPassages(single.answers).flat().map(({ id, text }) => ({
+    source: id, edits: text.startsWith(finding.original) ? [{ ...finding, occurrence: 2 }] : [],
+  })) };
+  const exact = parseWritingProofread(singleReview, single);
+  assert.deepEqual(exact.problems, []);
+  assert.equal(parsePlacementEdits(exact.edits, single).edits[0].start, 0);
+  const wrongPassage = structuredClone(singleReview);
+  wrongPassage.passages[1].edits = wrongPassage.passages[0].edits.splice(0, 1);
+  assert(parseWritingProofread(wrongPassage, single).problems.some((problem) => problem.includes("исходному")));
+  const abbreviated = structuredClone(singleReview);
+  abbreviated.passages[0].edits[0].original = "By the way...";
+  assert(parseWritingProofread(abbreviated, single).problems.some((problem) => problem.includes("исходному")));
   const repeated = inputFor(id, "Make a research and then make a research and make a research.");
   const repeatedReview = { ...review, passages: [{ source: name, edits: [{
     ...finding, original: "make a research", occurrence: 2, corrected: "conduct research", category: "collocation", kind: "error",
@@ -152,7 +165,7 @@ async function localChecks() {
   const disputed = await evaluateWritingPilot(input, id, {
     assess: async () => draft,
     proofread: async () => ({ ...checked, marks: { ...checked.marks, content: 4 }, coverage: { ...checked.coverage, P2R2: "partial" },
-      edits: checked.edits.map((edit) => ({ ...edit, category: "collocation", criterion: "language" })) }),
+      edits: checked.edits.map((edit) => ({ ...edit, category: "collocation", kind: "suggestion", criterion: "language" })) }),
     resolve: async (request) => {
       assert.deepEqual(request.repair.requirements, ["P2R2"]);
       assert.deepEqual(request.repair.criteria, ["content"]);
@@ -173,6 +186,7 @@ async function localChecks() {
   assert.equal(disputed.checked.criteria.achievement.mark, 3);
   assert.deepEqual(disputed.checked.edits, checked.edits);
   assert.equal(disputed.independent.edits[0].category, "collocation");
+  assert.equal(disputed.independent.edits[0].kind, "suggestion");
   assert.equal(parsePlacementEdits(disputed.checked.edits, input).edits[0].category, "register");
   assert.equal(disputed.checked.writingRequirements!.P2R2.status, "partial");
   let calls = 0;
