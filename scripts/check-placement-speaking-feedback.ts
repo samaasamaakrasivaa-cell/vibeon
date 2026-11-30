@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { formatProductionFeedback, parseProductionDraft, speakingInput, type SpeakingFeedbackInput } from "../src/lib/placement/production-feedback";
 import { applyScore } from "../src/lib/placement/ai-feedback";
-import { formatTranscript, markLongPauses } from "../src/lib/placement/speech-transcript";
+import { flowTranscript, formatTranscript, markLongPauses } from "../src/lib/placement/speech-transcript";
 import { RUB_V2 } from "../src/lib/placement/rubric";
 
 const input: SpeakingFeedbackInput = {
@@ -81,7 +81,10 @@ assert.equal(markLongPauses("We go home.", [
 assert.equal(formatTranscript("in today s world it s it s better and an opportunity an opportunity", {
   text: "in today s world it's it's better and an opportunity an opportunity",
 }).text, "In today's world it's better and an opportunity.");
-assert.equal(formatTranscript(
-  "So i'd like to say that is really complicated and there's no def there's no some definite answer but i have an opinion on it so i said that being a mastery begin an expert in one area is great and it provides you an opportunity to become the best one in it.\nBut i see that i don't i also i don't i also like to admit that uh in today s world it's much better to be to have a wide range of skills because now nowadays literally everything is changing rapidly i can see how ai is ai and other software programs changing to quickly.\nAnd this way it's it's much better to be a jackpot trace and.\nHave an opportunity an opportunity to optimize yourself in every situation in this change of world.",
-  { text: "So i'd like to say that is really complicated and there's no def there's no some definite answer but i have an opinion on it so i said that being a mastery begin an expert in one area is great and it provides you an opportunity to become the best one in it.\nBut i see that i don't i also i don't i also like to admit that uh in today s world it's much better to be to have a wide range of skills because now nowadays literally everything is changing rapidly i can see how ai is ai and other software programs changing to quickly.\nAnd this way it's it's much better to be a jackpot trace and.\nHave an opportunity an opportunity to optimize yourself in every situation in this change of world." },
-).text, "So I'd like to say that is really complicated and there's no def there's no some definite answer. But I have an opinion on it. So I said that being a mastery begin an expert in one area is great. And it provides you an opportunity to become the best one in it.\nBut I see that I don't I also like to admit that uh in today's world it's much better to be to have a wide range of skills. Because now nowadays literally everything is changing rapidly. I can see how AI is AI and other software programs changing to quickly.\nAnd this way it's much better to be a jackpot trace and.\nHave an opportunity to optimize yourself in every situation in this change of world.");
+assert.equal(formatTranscript("I prefer i prefer live by my own because it gives me more it gives me more.\nFreedom in playing in my day or.\nEven if i want to decide what i want to do today i I shouldn t match it with.", {
+  text: "I prefer i prefer live by my own because it gives me more it gives me more.\nFreedom in playing in my day or.\nEven if i want to decide what i want to do today i I shouldn t match it with.",
+}).text, "I prefer live by my own because it gives me more, freedom in playing in my day or, even if I want to decide what I want to do today I shouldn't match it with.");
+assert.equal(flowTranscript("I prefer live by my own.\nFreedom in playing.", [
+  { start: 20, end: 23, fromMs: 800, toMs: 1000 },
+  { start: 25, end: 32, fromMs: 2800, toMs: 3200 },
+]), "I prefer live by my own … freedom in playing");

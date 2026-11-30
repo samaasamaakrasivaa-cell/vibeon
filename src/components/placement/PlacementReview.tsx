@@ -81,7 +81,7 @@ export function PlacementReview(p: ReviewProps) {
   const [displayBusy, setDisplayBusy] = useState<Record<number, boolean>>({});
   const [displayError, setDisplayError] = useState<Record<number, boolean>>({});
   const [phoneticsError, setPhoneticsError] = useState<Record<number, boolean>>({});
-  const preparing = useRef(new Map<number, Promise<void>>());
+  const preparing = useRef(new Map<number, Promise<string | undefined>>());
   const speechDetails = useRef<Record<number, HTMLDetailsElement | null>>({});
   const legacyTexts = p.transcript.matched ? [] : p.transcript.texts;
   const speechQuestions = p.d.speaking?.questions ?? [];
@@ -105,10 +105,12 @@ export function PlacementReview(p: ReviewProps) {
     return saved.texts;
   }
 
-  function prepareSpeechDisplay(question: number, suppliedText?: string) {
+  function prepareSpeechDisplay(question: number, suppliedText?: string): Promise<string | undefined> {
     const pending = preparing.current.get(question);
     if (pending) return pending;
-    if (displays[question]?.text || !speechQuestions[question]?.url) return Promise.resolve();
+    const ready = displays[question];
+    if (ready?.text && ready.version) return Promise.resolve(ready.text);
+    if (!speechQuestions[question]?.url) return Promise.resolve(undefined);
     const operation = (async () => {
       setDisplayBusy((current) => ({ ...current, [question]: true }));
       setDisplayError((current) => ({ ...current, [question]: false }));
@@ -120,10 +122,12 @@ export function PlacementReview(p: ReviewProps) {
           await saveTexts(speechQuestions.map((_, index) => index === question ? raw : null));
         }
         const result = await editSpeechDisplay(p.id, p.transcript.source, question);
-        if (!result.ok || !result.display) throw new Error("fail");
+        if (!result.ok || !result.display?.text) throw new Error("fail");
         setDisplays((current) => ({ ...current, [question]: result.display! }));
+        return result.display.text;
       } catch {
         setDisplayError((current) => ({ ...current, [question]: true }));
+        return undefined;
       } finally {
         preparing.current.delete(question);
         setDisplayBusy((current) => ({ ...current, [question]: false }));
@@ -162,9 +166,9 @@ export function PlacementReview(p: ReviewProps) {
     try {
       const saved = await flush(draft);
       if (!saved.ok) throw new Error(saved.error);
-      const tr = kind === "writing" ? [] : await getTexts();
+      const raw = kind === "writing" ? [] : await getTexts();
       if (kind === "transcript") {
-        await Promise.all(tr.map((text, question) => {
+        await Promise.all(raw.map((text, question) => {
           const details = speechDetails.current[question];
           if (!text || !details) return;
           const prepared = prepareSpeechDisplay(question, text);
@@ -173,7 +177,15 @@ export function PlacementReview(p: ReviewProps) {
         }));
         return;
       }
-      const result = await aiScore(p.id, kind, tr, RS.ver, p.regrading, p.transcript.source);
+      const scoredTexts = kind === "writing" ? [] : await Promise.all(raw.map(async (text, question) => {
+        if (!text?.trim() || !speechQuestions[question]?.url) return "";
+        const details = speechDetails.current[question];
+        if (details) details.open = true;
+        const readable = await prepareSpeechDisplay(question, text);
+        if (!readable?.trim()) throw new Error("emptySpeech");
+        return readable;
+      }));
+      const result = await aiScore(p.id, kind, scoredTexts, RS.ver, p.regrading, p.transcript.source);
       if (!result.ok) {
         if (result.error === "writingEvidenceIncomplete") {
           setAiErr({ kind, msg: [t("pl.aiErr.writingEvidenceIncomplete"), ...(result.issues ?? [])].join(" ") });
@@ -186,11 +198,7 @@ export function PlacementReview(p: ReviewProps) {
       (kind === "writing" ? setWc : setSc)(result.comments);
       if (result.teacherNote !== undefined) (kind === "writing" ? setWTeacherNote : setSTeacherNote)(result.teacherNote);
       if (result.note !== undefined) (kind === "writing" ? setWNote : setSNote)(result.note);
-      setAi((x) => ({ ...x, [kind]: { ...result.ai!, ...(kind === "speaking" ? { transcripts: tr, source: p.transcript.source } : {}) } }));
-      if (kind === "speaking") {
-        void Promise.all(tr.map((text, question) =>
-          text && speechDetails.current[question]?.open ? prepareSpeechDisplay(question, text) : undefined));
-      }
+      setAi((x) => ({ ...x, [kind]: { ...result.ai!, ...(kind === "speaking" ? { transcripts: scoredTexts, source: p.transcript.source } : {}) } }));
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
       const msg = t(`pl.aiErr.${["off","limit","tariff","emptySpeech","writingPilotManual"].includes(code) ? code : "fail"}` as DictKey);
@@ -583,7 +591,11 @@ export function PlacementReview(p: ReviewProps) {
                   </div>}
                   {(displays[i]?.text || displayError[i]) && text.trim() ? <div className="flex flex-col gap-2 mt-2">
                     <p className="small muted m-0">{t("pl.speechRecognitionNote")}</p>
-                    {displays[i]?.text && <div className="tpassage plpassage">{displays[i].text}</div>}
+                    {displays[i]?.text && assessedText === displays[i].text && edits.length > 0 ? <>
+                      <b>{t("pl.speechImprovements")}</b>
+                      <span className="small muted">{t("pl.markHint")}</span>
+                      <AnnotatedResponse review={annotationReview("speaking", i)} text={displays[i].text!} edits={edits} />
+                    </> : displays[i]?.text && <div className="tpassage plpassage">{displays[i].text}</div>}
                     {displays[i]?.suggestions?.map(({ original, possible }) =>
                       <small key={original + possible}>{t("pl.uncertainTranscript")} «{original}» → «{possible}»</small>)}
                     <label className="field">
@@ -610,8 +622,8 @@ export function PlacementReview(p: ReviewProps) {
                       <button type="button" className="btn plain sm self-start" onClick={() => setSc((current) => ({
                         ...current, pronunciation: [current.pronunciation, displays[i]?.phonetics].filter(Boolean).join("\n\n"),
                       }))}>{t("pl.phoneticToFeedback")}</button>}
-                    <details open={!displays[i]?.text || edits.length > 0}>
-                    <summary className="small">{t(assessedText !== text && edits.length ? "pl.assessedTranscript" : "pl.rawTranscript")}</summary>
+                    {assessedText !== displays[i]?.text && edits.length > 0 && <details open>
+                    <summary className="small">{t("pl.assessedTranscript")}</summary>
                     {speakingAi?.at && speakingAi.source === p.transcript.source ? <>
                       <b>{t("pl.speechImprovements")}</b>
                       <span className="small muted">{t("pl.markHint")}</span>
@@ -621,7 +633,7 @@ export function PlacementReview(p: ReviewProps) {
                           return timing ? `${q.url}#t=${timing.fromMs / 1000},${timing.toMs / 1000}` : undefined;
                         }} />
                     </> : <div className="tpassage plpassage">{text}</div>}
-                    </details>
+                    </details>}
                   </div> : !displayBusy[i] && !displayError[i] && <p className="small muted mt-2 mb-0">{t("pl.noTranscript")}</p>}
                 </details>
               </> : <span className="small muted">{t("pl.noRec")}</span>}

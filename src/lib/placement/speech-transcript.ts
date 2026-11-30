@@ -24,7 +24,7 @@ export function speechTranscript(st: PState, review: ReturnType<typeof teacherRe
 }
 
 /** Bump when the readable transcript rules change, so an old cached display is rebuilt. */
-export const TRANSCRIPT_DISPLAY_VERSION = 3;
+export const TRANSCRIPT_DISPLAY_VERSION = 4;
 export type TranscriptDisplay = { text?: string; suggestions?: { original: string; possible: string }[]; phonetics?: string; version?: number };
 
 export function transcriptDisplays(review: unknown, source: string) {
@@ -37,7 +37,6 @@ export function transcriptDisplays(review: unknown, source: string) {
 
 const contractionStem = "i|you|he|she|it|we|they|there|that|what|who|let|can|won|don|didn|isn|wasn|weren|couldn|wouldn|shouldn|hasn|haven|hadn|aren";
 const contractionTail = "m|re|s|ve|d|ll|t";
-const sentenceBreakAt: Record<string, number> = { but: 7, so: 7, because: 7, and: 14 };
 
 function joinClitics(text: string) {
   return text
@@ -91,27 +90,6 @@ function collapseRepeats(tokens: string[]) {
   return next;
 }
 
-function breakLongSentences(tokens: string[]) {
-  const out: string[] = [];
-  let count = 0;
-  const rest = (from: number) => tokens.slice(from).filter((token) => tokenCore(token)).length;
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
-    const word = tokenCore(token);
-    const prev = out[out.length - 1];
-    const closed = !prev || /[.!?…]['"”’)]*$/u.test(prev);
-    const threshold = sentenceBreakAt[word] ?? (isPronounI(word) ? 8 : 0);
-    if (!closed && threshold && count >= threshold && rest(i) >= 3) {
-      out[out.length - 1] = withEnding(prev, ".");
-      count = 0;
-    }
-    out.push(token);
-    if (/[.!?…]['"”’)]*$/u.test(token)) count = 0;
-    else if (word) count++;
-  }
-  return out;
-}
-
 function capitalizeTokens(tokens: string[]) {
   let sentenceStart = true;
   return tokens.map((token) => {
@@ -129,10 +107,54 @@ function capitalizeTokens(tokens: string[]) {
   });
 }
 
-/** Sentences, capitals, contractions and stutters. Spoken words and grammar stay. */
-export function polishTranscript(raw: string) {
-  const paragraphs = joinClitics(raw).split(/\n+/).map((paragraph) => {
-    const tokens = capitalizeTokens(breakLongSentences(collapseRepeats(paragraph.trim().split(/\s+/).filter(Boolean))));
+/** A recognition phrase often starts with a capital only because it is a new audio chunk. */
+function softenPhraseCapitals(text: string) {
+  return text.replace(/([^\n.!?…,])\s+(\p{Lu}\p{Ll}+)\b/gu, (full, previous: string, word: string) => (
+    word === "I" ? full : `${previous}, ${word.toLowerCase()}`
+  ));
+}
+
+/**
+ * SpeechKit stores each recognized chunk on its own line and adds a period.
+ * A messenger transcript keeps those chunks in one breath: a comma, or an ellipsis after a long pause.
+ */
+export function flowTranscript(text: string, words: WordTiming[] = []) {
+  const lines: { start: number; end: number; core: string }[] = [];
+  for (const match of text.matchAll(/[^\n]+/g)) {
+    const leading = match[0].length - match[0].trimStart().length;
+    const trailing = match[0].length - match[0].trimEnd().length;
+    const start = match.index + leading;
+    const end = match.index + match[0].length - trailing;
+    const core = text.slice(start, end).replace(/\.$/, "");
+    if (core.trim()) lines.push({ start, end, core });
+  }
+  if (lines.length < 2) return softenPhraseCapitals(text.trim());
+  const bodies = lines.map((line, index) => {
+    const local = words.flatMap((word) => {
+      if (word.start < line.start || word.end > line.end) return [];
+      const start = word.start - line.start;
+      const end = word.end - line.start;
+      return end <= line.core.length ? [{ ...word, start, end }] : [];
+    });
+    const paused = markLongPauses(line.core, local);
+    return index === 0 ? paused : paused.replace(/^(?!I\b|I['’])(\p{Lu})(?=\p{Ll})/u, (letter) => letter.toLowerCase());
+  });
+  const joined = bodies.map((body, index) => {
+    if (index === 0) return body;
+    const previousBody = bodies[index - 1];
+    const previous = words.filter((word) => word.end <= lines[index - 1].end).at(-1);
+    const next = words.find((word) => word.start >= lines[index].start);
+    const pause = !!previous && !!next && next.fromMs - previous.toMs >= 1500;
+    const separator = /…\s*$/.test(previousBody) ? " " : pause ? " … " : ", ";
+    return `${separator}${body}`;
+  }).join("");
+  return softenPhraseCapitals(joined);
+}
+
+/** One flowing transcript: contractions, stutters, capitals. Spoken words and grammar stay. */
+export function polishTranscript(raw: string, words: WordTiming[] = []) {
+  const paragraphs = joinClitics(flowTranscript(raw, words)).split(/\n+/).map((paragraph) => {
+    const tokens = capitalizeTokens(collapseRepeats(paragraph.trim().split(/\s+/).filter(Boolean)));
     const text = tokens.join(" ").trim();
     if (!text) return "";
     return /[.!?…]['"”’)]*$/u.test(text) ? text : `${text}.`;

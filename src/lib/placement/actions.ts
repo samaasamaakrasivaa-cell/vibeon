@@ -22,7 +22,7 @@ import { teacherReview, missingReassessment } from "./teacher-review";
 import { annotationRevision, applyScore, EDIT_CATEGORIES, EDIT_KINDS, missingTeacherExample, parsePlacementEdits, teacherPlacementNote, type AnnotationDecision } from "./ai-feedback";
 import { evaluateWritingPilot, writingPilotMode, WRITING_PILOT_VERSION } from "./writing-pilot";
 import { compareProductionReview, formatProductionFeedback, type ProductionDraft, type SkillTeacherNotes } from "./production-feedback";
-import { markLongPauses, polishTranscript, speechSource, speechTranscript, transcriptDisplays, TRANSCRIPT_DISPLAY_VERSION, type TranscriptDisplay } from "./speech-transcript";
+import { flowTranscript, polishTranscript, speechSource, speechTranscript, transcriptDisplays, TRANSCRIPT_DISPLAY_VERSION, type TranscriptDisplay } from "./speech-transcript";
 import { revealedScripts } from "./review";
 import { R_BLOCKS, type RCfg, type RVariant } from "./report";
 import { reportData } from "./report-data";
@@ -1083,7 +1083,7 @@ export async function correctPlacementTranscript(id: string, source: string, que
   });
 }
 
-/** The readable copy and teacher's audio observations never replace scoring evidence. */
+/** The readable transcript is what the teacher reads and what a new speaking check marks. */
 export async function editSpeechDisplay(id: string, source: string, question: number, phonetics?: string): Promise<R & { display?: TranscriptDisplay }> {
   return wrap(async () => {
     const { a, me } = await teacherAttempt(id);
@@ -1097,8 +1097,8 @@ export async function editSpeechDisplay(id: string, source: string, question: nu
       const cached = transcriptDisplays(a.review, source)[question];
       if (cached?.text && cached.version === TRANSCRIPT_DISPLAY_VERSION) return { ok: true, display: cached };
       const ctx = await aiCtx(me);
-      const marked = markLongPauses(raw, transcript.timings[question] ?? []);
-      const safe = scrub(marked, [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName]);
+      const flowed = flowTranscript(raw, transcript.timings[question] ?? []);
+      const safe = scrub(flowed, [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName]);
       try {
         formatted = { ...(await run("pltranscript", { text: safe }, ctx)), version: TRANSCRIPT_DISPLAY_VERSION };
       } catch (e) {
@@ -1147,7 +1147,8 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       task = it.intro_en ?? it.intro_ru;
       if (!Array.isArray(transcripts) || transcripts.some((x) => typeof x !== "string" || x.length > 20000)) return changed;
       const currentTranscript = speechTranscript(st, current);
-      answers = qs.map((_, i) => st.speaking?.rec?.[String(i + 1)] ? currentTranscript.texts[i] ?? "" : "");
+      const readable = transcriptDisplays(a.review, speechSource(st));
+      answers = qs.map((_, i) => st.speaking?.rec?.[String(i + 1)] ? readable[i]?.text ?? "" : "");
       if (answers.some((text, index) => text !== (transcripts[index] ?? ""))) return changed;
       if (!answers.some((x) => x.trim()) || answers.some((x, i) => st.speaking?.rec?.[String(i + 1)] && !x.trim())) return { ok: false, error: "emptySpeech" };
     }
@@ -1181,8 +1182,9 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
           verification = compareProductionReview(input, initial, checked);
           feedback = formatProductionFeedback(input, checked);
         } else {
-          const timing = speechTranscript(st, current).timings;
-          const recognition = answers.map((text, index) => recognitionEvidence(text, timing[index] ?? []));
+          const heard = speechTranscript(st, current);
+          const recognition = heard.texts.map((text, index) => recognitionEvidence(text, heard.timings[index] ?? [])
+            .filter((row) => answers[index].toLowerCase().includes(row.quote.toLowerCase())));
           const input = { ...request, kind, points, recognition };
           initial = await run("plspeaking", input, ctx);
           checked = await run("plspeakingreview", { ...input, draft: initial }, ctx);
@@ -1197,7 +1199,8 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       const nextVersion = wsReviewVersion(now, (latest.review ?? {}) as Record<string, unknown>, kind);
       if (nextVersion?.approvedCriteria.length || nextVersion?.generation !== wsVersion?.generation || draft.regrading !== regrading || now[kind]?.id !== it.id ||
           (kind === "speaking" ? speechSource(now) !== speechSource(st) ||
-            JSON.stringify(speechTranscript(now, draft).texts) !== JSON.stringify(speechTranscript(st, current).texts)
+            JSON.stringify(speechTranscript(now, draft).texts) !== JSON.stringify(speechTranscript(st, current).texts) ||
+            JSON.stringify((it as SpeakItem).questions.map((_, i) => now.speaking?.rec?.[String(i + 1)] ? transcriptDisplays(latest.review, speechSource(st))[i]?.text ?? "" : "")) !== JSON.stringify(answers)
           : now.writing?.text !== st.writing?.text)) return changed;
       const noteKey = kind === "speaking" ? "sc" : "wc";
       if (JSON.stringify(current.active[kind]) !== JSON.stringify(draft.active[kind]) ||
