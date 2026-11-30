@@ -6,6 +6,12 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Writing cases to evaluate
+        type: choice
+        default: core
+        options: [core, calibration]
 
 permissions:
   contents: read
@@ -52,7 +58,8 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
-        run: python3 scripts/run-placement-writing-live.py /tmp/vibeon-placement-writing-eval.js writing-eval.json
+          EVAL_SUITE: ${{ inputs.suite || 'core' }}
+        run: python3 scripts/run-placement-writing-live.py /tmp/vibeon-placement-writing-eval.js writing-eval.json "$EVAL_SUITE"
       - uses: actions/upload-artifact@v4
         if: always() && steps.scope.outputs.active == 'true'
         with:

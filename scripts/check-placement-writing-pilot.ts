@@ -27,6 +27,15 @@ const cases = [
   { id: "W-B2-02", answer: "Children should help at home without payment. Regular chores teach responsibility: preparing a meal together, for instance, means everyone has a role. For that reason, I think families should agree on a fair set of duties.", expect: "Recognise the position and ending; no automatic penalty for the lack of a counterargument." },
 ];
 
+const calibrationCases = [
+  { id: "W-A2-02", answer: "Hi Lucy! You could visit the old market. Try our local fish soup. From the station, take bus number 4 to the city centre.",
+    expect: "One place is offered. The second place is missing. British spelling is acceptable.",
+    requirements: { P1R1: "full", P1R2: "missing", P2R1: "full", P3R1: "full" } },
+  { id: "W-B1-03", answer: "Dear Sir or Madam,\nCould you tell me the dates of the weekend course? Should I bring my own apron? I am interested because I want to cook meals for my family.\nKind regards,\nJamie",
+    expect: "Dates, items to bring and reason are covered. The price is missing.",
+    requirements: { P1R1: "full", P1R2: "missing", P2R1: "full", P3R1: "full" } },
+];
+
 async function localChecks() {
   assert.equal(writingPilotMode("id", false, "a,id", "on"), "pilot");
   assert.equal(writingPilotMode("id", false, "id", "paused"), "manual");
@@ -184,8 +193,11 @@ async function main() {
   await localChecks();
   if (process.env.PLACEMENT_WRITING_EVAL !== "1") return;
   if (provider() === "mock") throw new Error("A configured live assessment provider is required.");
+  const suite = process.env.PLACEMENT_WRITING_EVAL_SUITE ?? "core";
+  if (suite !== "core" && suite !== "calibration") throw new Error("Unknown Writing evaluation suite.");
+  const fixtures = suite === "calibration" ? calibrationCases : cases;
   let incompleteCases = 0;
-  const check = async (fixture: (typeof cases)[number]) => {
+  const check = async (fixture: (typeof cases)[number] & { requirements?: Record<string, string> }) => {
     const input = inputFor(fixture.id, fixture.answer);
     for (let repetition = 1; repetition <= 2; repetition++) {
       type Stage = "baseline-assess" | "baseline-review" | WritingAttempt["stage"];
@@ -231,6 +243,9 @@ async function main() {
         } else if (edits.length) {
           regressions.push("False local correction in a text with acceptable English.");
         }
+        for (const [id, status] of Object.entries(fixture.requirements ?? {})) {
+          if (draft.writingRequirements?.[id]?.status !== status) regressions.push(`Requirement ${id} should be ${status}.`);
+        }
         if (fixture.id === "W-C1-01" && draft.writingRequirements?.P3R2?.status !== "missing") {
           regressions.push("The report has no requested headings.");
         }
@@ -243,7 +258,7 @@ async function main() {
         provider: provider(), usage, attempts, baseline, pilot, regressions }));
     }
   };
-  for (let i = 0; i < cases.length; i += 2) await Promise.all(cases.slice(i, i + 2).map(check));
+  for (let i = 0; i < fixtures.length; i += 2) await Promise.all(fixtures.slice(i, i + 2).map(check));
   if (incompleteCases) process.exitCode = 1;
 }
 
