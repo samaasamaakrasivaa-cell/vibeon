@@ -416,10 +416,18 @@ export function PlacementReview(p: ReviewProps) {
     const speech = kind === "speaking", result = ai[kind], writingText = p.d.writing?.text;
     const available = !speech || result || recordedSpeech > 0 || legacyTexts.some((x) => x.trim());
     if (!available) return null;
+    const blocked = aiBusy ? t("pl.aiBlockedBusy")
+      : speech && Object.values(displayBusy).some(Boolean) ? t("pl.aiBlockedTranscript")
+      : p.wsReview?.[kind]?.approvedCriteria.length ? t("pl.aiBlockedConfirmed")
+      : !speech && !writingText?.trim() ? t("pl.aiBlockedEmpty")
+      : "";
     return <div className="plai">
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn secondary sm" disabled={!!aiBusy || (speech && Object.values(displayBusy).some(Boolean)) || !!p.wsReview?.[kind]?.approvedCriteria.length || (!speech && !writingText?.trim())} onClick={() => void runAi(kind)}><Icon name="spark" size="sm" />
-          {aiBusy === kind ? t(speech ? "pl.aiListening" : "pl.aiChecking") : t(result ? "pl.aiAgain" : "pl.aiCheck")}</button>
+        <div className="pr-ai-availability" tabIndex={blocked ? 0 : undefined} aria-describedby={blocked ? `pl-ai-block-${kind}` : undefined}>
+          <button type="button" className="btn secondary sm" disabled={!!blocked} onClick={() => void runAi(kind)}><Icon name="spark" size="sm" />
+            {aiBusy === kind ? t(speech ? "pl.aiListening" : "pl.aiChecking") : t(result ? "pl.aiAgain" : "pl.aiCheck")}</button>
+          {blocked && <span id={`pl-ai-block-${kind}`} className="pr-ai-hint" role="tooltip">{blocked}</span>}
+        </div>
         {speech && needsTranscript && <button type="button" className="btn plain sm" disabled={!!aiBusy || Object.values(displayBusy).some(Boolean)} onClick={() => void runAi("transcript")}>
           {t(aiBusy === "transcript" ? "pl.aiListening" : "pl.getTranscript")}</button>}
       </div>
