@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { addSpeakingToLesson, aiScore, approvePlacementFinal, assignExtraWS, correctPlacementTranscript, decidePlacementAnnotation, decidePlacementRubric, deletePlacement, editSpeechDisplay, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
 import { AnnotatedResponse } from "./AnnotatedResponse";
-import { timingForSpan, type RecognizedSpeech, type WordTiming } from "@/lib/ai/speechkit-transcript";
+import { type RecognizedSpeech, type WordTiming } from "@/lib/ai/speechkit-transcript";
 import { annotationRevision, type AnnotationDecision, type ResponseEdit } from "@/lib/placement/ai-feedback";
 import { transcribePlacement, transcribe } from "../ai/audio";
 import type { PlScore } from "@/lib/ai/tasks";
@@ -74,7 +74,6 @@ export function PlacementReview(p: ReviewProps) {
   const [aiErr, setAiErr] = useState<{ kind: string; msg: string } | null>(null);
   const [texts, setTexts] = useState(p.transcript.matched ? p.transcript.texts : []);
   const [english, setEnglish] = useState(p.transcript.english);
-  const [timings, setTimings] = useState(p.transcript.timings ?? []);
   const [displays, setDisplays] = useState(Object.fromEntries(Object.entries(p.transcript.displays ?? {}).map(([index, display]) => [
     index, p.transcript.english.includes(Number(index)) ? display : { phonetics: display.phonetics },
   ])));
@@ -101,7 +100,6 @@ export function PlacementReview(p: ReviewProps) {
     const confirmed = new Set(saved.english);
     setTexts((current) => saved.texts!.map((text, i) => confirmed.has(i) ? text : current[i] || text));
     setEnglish((current) => [...new Set([...current, ...confirmed])]);
-    if (saved.timings) setTimings(saved.timings);
     return saved.texts;
   }
 
@@ -262,7 +260,6 @@ export function PlacementReview(p: ReviewProps) {
       const saved = await correctPlacementTranscript(p.id, p.transcript.source, index, texts[index], text);
       if (saved.ok && saved.display && saved.text !== undefined) {
         setTexts((previous) => previous.map((value, i) => i === index ? saved.text! : value));
-        setTimings((previous) => previous.map((value, i) => i === index ? [] : value));
         setDisplays((previous) => ({ ...previous, [index]: saved.display! }));
         setAi((previous) => ({ ...previous, speaking: undefined }));
         setS(saved.marks ?? {});
@@ -622,18 +619,6 @@ export function PlacementReview(p: ReviewProps) {
                       <button type="button" className="btn plain sm self-start" onClick={() => setSc((current) => ({
                         ...current, pronunciation: [current.pronunciation, displays[i]?.phonetics].filter(Boolean).join("\n\n"),
                       }))}>{t("pl.phoneticToFeedback")}</button>}
-                    {assessedText !== displays[i]?.text && edits.length > 0 && <details open>
-                    <summary className="small">{t("pl.assessedTranscript")}</summary>
-                    {speakingAi?.at && speakingAi.source === p.transcript.source ? <>
-                      <b>{t("pl.speechImprovements")}</b>
-                      <span className="small muted">{t("pl.markHint")}</span>
-                      <AnnotatedResponse review={annotationReview("speaking", i)} text={assessedText} edits={edits}
-                        audioFragment={(edit) => {
-                          const timing = assessedText === text ? timingForSpan(text, timings[i] ?? [], edit.start, edit.end) : undefined;
-                          return timing ? `${q.url}#t=${timing.fromMs / 1000},${timing.toMs / 1000}` : undefined;
-                        }} />
-                    </> : <div className="tpassage plpassage">{text}</div>}
-                    </details>}
                   </div> : !displayBusy[i] && !displayError[i] && <p className="small muted mt-2 mb-0">{t("pl.noTranscript")}</p>}
                 </details>
               </> : <span className="small muted">{t("pl.noRec")}</span>}
