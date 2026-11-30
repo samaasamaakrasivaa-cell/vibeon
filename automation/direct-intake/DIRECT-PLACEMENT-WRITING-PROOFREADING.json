@@ -4,7 +4,15 @@
   "issue": 187,
   "key": "DIRECT-PLACEMENT-WRITING-PROOFREADING",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "1cd46197a5d569a8d45fc7e2e0b81a4206eaacfe",
+    "branch": "codex/universal/placement-writing-proofreading",
+    "head_sha": "f64666f74b08bcf6d186fbd3c43de9e9f5c96463",
+    "next": "Независимое ревью, CI и контрольные прогоны Writing на действующей YandexGPT после штатной доставки.",
+    "pr": 197,
+    "stage": "review",
+    "test_run": 46365880769
+  },
   "release": null,
   "source": "direct",
   "version": 1
