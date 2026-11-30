@@ -1,4 +1,4 @@
-import { writingGenreGuidance, type WritingPilot } from "./writing-pilot";
+import { writingGenreGuidance, writingRequirements, type WritingPilot, type WritingRepairInput, type WritingRequirementResult } from "./writing-pilot";
 import { annotationRevision, answerPassages, originalQuote, parsePlacementEdits, type PlacementScore, type ScoreInput } from "./ai-feedback";
 
 export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[]; genre?: string; diagnosisVersion?: 2; pilot?: WritingPilot };
@@ -15,7 +15,8 @@ export type Coverage = { status: "full" | "partial" | "missing" | "unavailable";
 type LanguageProfile = { accuracy: string; range: string; examples: Example[] };
 export type WritingProof = { sources: string[]; quotes: string[]; point?: number; reason: string };
 export type ProductionDraft = {
-  writingEvidence?: { reviewed: string[]; coverage: string[][]; criteria: Record<string, WritingProof>; resolution?: string[] };
+  writingRequirements?: Record<string, WritingRequirementResult>;
+  writingEvidence?: { reviewed: string[]; coverage: string[][]; criteria: Record<string, WritingProof>; editReview?: Record<string, { decision: "keep" | "drop"; reason: string }> };
   reviewIncomplete?: boolean;
   language?: { vocabulary: LanguageProfile; grammar: LanguageProfile };
   coverage: Coverage[]; criteria: Record<string, CriterionAssessment>; studentSummary: string; edits: unknown[];
@@ -36,22 +37,29 @@ function inputCriteria(input: FeedbackInput) {
 export function writingInput(input: WritingFeedbackInput) {
   const pilot = input.pilot && {
     taskId: input.pilot.taskId, stage: input.pilot.stage, guidance: writingGenreGuidance(input.pilot.taskId),
-    ...(input.pilot.stage === "resolve" ? {
-      disputes: input.pilot.disputes?.map((reason, index) => ({ id: `D${index + 1}`, reason })),
-      candidates: input.pilot.candidates?.map((draft) => ({
-        coverage: draft.coverage,
-        criteria: Object.fromEntries(Object.entries(draft.criteria).map(([id, criterion]) => [id, {
-          mark: criterion.mark, reason: draft.writingEvidence?.criteria[id]?.reason, sources: draft.writingEvidence?.criteria[id]?.sources ?? [],
-          recommendations: criterion.recommendations,
-        }])),
-        edits: draft.edits,
-      })),
-    } : {}),
   };
   return {
     level: input.level, language: input.lang === "en" ? "English" : "Russian", task: input.task,
-    genre: input.genre, ...(pilot ? { pilot } : {}), points: input.points, criteria: inputCriteria(input),
+    genre: input.genre, ...(pilot ? { pilot, requirements: writingRequirements(input.points) } : {}),
+    points: input.points, criteria: inputCriteria(input),
     passages: answerPassages(input.answers).flat(), response: input.answers[0] ?? "",
+  };
+}
+
+export function writingRepairInput(input: WritingRepairInput) {
+  const { repair, draft, proofread } = input;
+  return {
+    ...writingInput(input),
+    repair: {
+      requirements: Object.fromEntries(repair.requirements.map((id) => [id, {
+        assessment: draft.writingRequirements?.[id], independent: proofread.coverage[id],
+      }])),
+      criteria: Object.fromEntries(repair.criteria.map((id) => [id, {
+        assessment: draft.criteria[id].mark, independent: proofread.marks[id],
+        finding: draft.writingEvidence?.criteria[id]?.reason,
+      }])),
+      edits: repair.edits,
+    },
   };
 }
 
@@ -136,7 +144,6 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
       return [id, { sources, quotes: sources.map((source) => references.get(source)!),
         point: Number.isInteger(proof.point) ? Number(proof.point) : undefined, reason: clean(proof.reason, 1400) }];
     })),
-    resolution: pilot?.stage === "resolve" ? pilot.disputes?.map((_, index) => clean(obj(rawEvidence.resolution)[`D${index + 1}`], 1400)) : undefined,
   } : undefined;
   return { coverage, criteria, studentSummary, edits: data.edits, language, writingEvidence };
 }
@@ -200,28 +207,34 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
     const corrections = (score.edits ?? []).filter((edit) => edit.criterion === id && edit.kind !== "uncertain").map((edit) => {
       const location = speaking ? `${en ? "Question" : "Вопрос"} ${edit.part + 1}. ` : "";
       const replacement = edit.corrected ? `«${edit.corrected}»` : (en ? "remove this fragment" : "убрать фрагмент");
-      return `${location}«${edit.original}» → ${replacement}. ${edit.explanation}`;
+      const prefix = draft.writingRequirements && edit.kind === "suggestion" ? "Возможное улучшение. "
+        : draft.writingRequirements && edit.kind === "context" ? "Замечание по контексту. " : "";
+      return `${prefix}${location}«${edit.original}» → ${replacement}. ${edit.explanation}`;
     });
     const steps = result.recommendations.map(({ problem, action, example }) =>
       [problem, action, `${en ? "Example" : "Пример"} — «${example}»`].join("\n"));
     const advice = steps.length
       ? [result.mark < 5 ? (en ? "How to work towards 5/5" : "Как приблизиться к 5/5") : (en ? "Further practice" : "Дальнейшая практика"), ...steps].join("\n\n")
       : "";
+    const coverageText = id === focus && coverage.length ? [coverageHeading, ...coverage].join("\n") : "";
+    const strengths = support(en ? "What you did well" : "Что получилось", result.strengths);
+    const pilot = Boolean(draft.writingRequirements);
     score.why[id] = [
-      id === focus && coverage.length ? [coverageHeading, ...coverage].join("\n") : "", result.student,
+      ...(pilot ? [result.student, strengths, coverageText] : [coverageText, result.student]),
       ...(id === "language" ? languageDetails ?? [] : []),
-      support(en ? "What you did well" : "Что получилось", result.strengths),
+      pilot ? "" : strengths,
       corrections.length ? [en ? "Corrections in your response" : "Все отмеченные правки", ...corrections].join("\n") : "",
       advice || support(en ? "What to improve" : "Что улучшить", result.growth),
     ].filter(Boolean).join("\n\n");
     const title = `${en ? nameEn ?? name : name} · ${result.mark}/5`;
     return [
-      title, ...(id === focus && coverage.length ? [coverageHeading, ...coverage] : []), result.teacher,
+      title, ...(pilot ? [result.teacher, strengths, coverageText] : [coverageText, result.teacher]),
       ...(id === "language" ? languageDetails ?? [] : []),
       draft.writingEvidence?.criteria[id]?.reason ?? "",
       ...(draft.writingEvidence?.criteria[id]?.quotes.map((quote) => `«${quote}»`) ?? []),
-      support(en ? "Evidence of strength" : "Подтверждение сильной стороны", result.strengths.slice(0, 1)),
+      pilot ? "" : support(en ? "Evidence of strength" : "Подтверждение сильной стороны", result.strengths.slice(0, 1)),
       support(en ? "Evidence of a limitation" : "Пример ограничения", result.growth.slice(0, 1)),
+      ...(pilot ? corrections : []),
       advice,
     ].filter(Boolean).join("\n");
   });

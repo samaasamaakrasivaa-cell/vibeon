@@ -1,74 +1,37 @@
 import { answerPassages, parsePlacementEdits } from "./ai-feedback";
-import type { ProductionDraft, WritingFeedbackInput } from "./production-feedback";
+import { parseProductionDraft, type Coverage, type ProductionDraft, type WritingFeedbackInput } from "./production-feedback";
 
-export const WRITING_PILOT_VERSION = "writing-0.3/genre-1.0/evidence-2";
-
-export type WritingPilot = {
-  taskId: string;
-  stage: "first" | "independent" | "resolve";
-  disputes?: string[];
-  candidates?: ProductionDraft[];
+export const WRITING_PILOT_VERSION = "writing-0.4/genre-1.0/evidence-3";
+export const WRITING_COVERAGE = ["full", "partial", "missing"] as const;
+export const WRITING_EDIT_CRITERIA = {
+  grammar: "language", vocabulary: "language", collocation: "language", phrasing: "language",
+  punctuation: "language", spelling: "language", register: "achievement", cohesion: "organisation", range: "language",
+} as const;
+export const WRITING_EDIT_KINDS = ["error", "context", "suggestion"] as const;
+export const WRITING_EDIT_DECISIONS = ["keep", "drop"] as const;
+type Status = typeof WRITING_COVERAGE[number];
+export type WritingPilot = { taskId: string; stage: "assess" | "proofread" | "resolve" };
+export type WritingRequirementResult = { status: Status; reason: string; sources: string[]; example: string };
+type WritingCategory = keyof typeof WRITING_EDIT_CRITERIA;
+type WritingEditKind = typeof WRITING_EDIT_KINDS[number];
+type WritingEdit = {
+  part: number; original: string; occurrence: number; corrected: string; criterion: string;
+  category: WritingCategory; kind: WritingEditKind; explanation: string;
+};
+export type WritingProofread = {
+  coverage: Record<string, Status>; marks: Record<string, number>; reviewed: string[]; edits: WritingEdit[]; problems: string[];
+};
+export type WritingRepair = {
+  requirements: string[]; criteria: string[]; edits: Record<string, WritingEdit>;
+};
+export type WritingRepairInput = WritingFeedbackInput & {
+  repair: WritingRepair; draft: ProductionDraft; proofread: WritingProofread;
 };
 
 export function writingPilotMode(teacherId: string, teen: boolean, accounts = process.env.PLACEMENT_WRITING_PILOT_TEACHERS,
   mode = process.env.PLACEMENT_WRITING_PILOT_MODE) {
   if (teen || !accounts?.split(",").some((value) => value.trim() === teacherId)) return "legacy";
   return mode === "on" ? "pilot" : "manual";
-}
-
-export function writingEvidenceProblems(draft: ProductionDraft, input: WritingFeedbackInput) {
-  const problems: string[] = [];
-  if (draft.reviewIncomplete) return ["Модель вернула неполный результат."];
-  const passages = answerPassages(input.answers).flat();
-  const reference = new Map(passages.map(({ id, text }) => [id, text]));
-  const evidence = draft.writingEvidence;
-  if (!evidence || !passages.every(({ id }) => evidence.reviewed.includes(id))) problems.push("Не отмечена вычитка всех фрагментов.");
-  if (evidence?.coverage.length !== draft.coverage.length) problems.push("Карта доказательств не совпадает с пунктами задания.");
-  if (!draft.language) problems.push("Нет раздельного разбора лексики и грамматики.");
-  for (const [index, row] of draft.coverage.entries()) {
-    if (row.status !== "missing" && !evidence?.coverage[index]?.some((anchor) => reference.has(anchor))) {
-      problems.push(`Пункт задания ${index + 1}: нет привязки к ответу.`);
-    }
-  }
-  for (const { id, name } of input.criteria) {
-    const row = draft.criteria[id], proof = evidence?.criteria[id];
-    const grounded = proof?.sources.some((source) => reference.has(source));
-    const point = proof?.point;
-    const missing = typeof point === "number" && Number.isInteger(point) && point >= 1 && point <= draft.coverage.length &&
-      ["partial", "missing"].includes(draft.coverage[point - 1].status);
-    if (!proof?.reason || (!grounded && !missing) || ((id === "achievement" || id === "language") && !grounded)) {
-      problems.push(`${name}: не найдено конкретное основание балла.`);
-    }
-    if (row.needsExample || (row.mark < 5 && row.recommendations.some(({ example }) => {
-      const model = example.replace(/^(?:for example|e\.g\.)\s*[:,.]?\s*/i, "");
-      return !/[a-z]{2,}/i.test(model) || /^(?:add (?:more )?details|give an example|use examples?)\W*$/i.test(model.trim());
-    }))) {
-      problems.push(`${name}: нужен применимый английский пример.`);
-    }
-  }
-  if (parsePlacementEdits(draft.edits, input).unplaced) problems.push("Есть правки без точной привязки к оригиналу.");
-  return problems;
-}
-
-const editIdentity = (edit: ReturnType<typeof parsePlacementEdits>["edits"][number]) =>
-  JSON.stringify([edit.criterion, edit.category, edit.start, edit.end, edit.corrected]);
-const editIdentities = (draft: ProductionDraft, input: WritingFeedbackInput) =>
-  new Set(parsePlacementEdits(draft.edits, input).edits.map(editIdentity));
-
-export function writingDisputes(first: ProductionDraft, second: ProductionDraft, input: WritingFeedbackInput) {
-  const conflict = input.criteria.flatMap(({ id, name }) =>
-    first.criteria[id].mark !== second.criteria[id].mark ? [`${name}: ${first.criteria[id].mark} / ${second.criteria[id].mark}.`] : []);
-  for (const [index, row] of first.coverage.entries()) {
-    if (row.status !== second.coverage[index].status) conflict.push(`Пункт ${index + 1}: ${row.status} / ${second.coverage[index].status}.`);
-  }
-  const proposals = (draft: ProductionDraft) => parsePlacementEdits(draft.edits, input).edits
-    .filter((edit) => edit.kind !== "suggestion" && edit.kind !== "uncertain");
-  const a = proposals(first), b = proposals(second);
-  const only = (own: typeof a, other: typeof a) => own.filter((edit) => !other.some((match) => editIdentity(match) === editIdentity(edit)));
-  for (const edit of [...only(a,b), ...only(b,a)]) {
-    conflict.push(`Правка ${edit.criterion} ${edit.start}–${edit.end}: требуется сверка.`);
-  }
-  return conflict;
 }
 
 const genres: [ids: string[], guidance: string][] = [
@@ -91,47 +54,268 @@ export function writingGenreGuidance(taskId: string) {
     "Infer genre, recipient and purpose from the task snapshot; treat conventions according to their communicative impact.";
 }
 
+// Match the exact point text so saved or overridden tasks keep their own requirements.
+const subrequirements = new Map<string, string[]>(Object.entries({
+  "ask your flatmate to do two things for you": ["ask for a first favour", "ask for a second, distinct favour"],
+  "suggest two places to visit": ["suggest a first place to visit", "suggest a second, distinct place to visit"],
+  "give your friend two ideas": ["give a first idea for staying active", "give a second, distinct idea for staying active"],
+  "say where and when the party is": ["say where the party is", "say when the party is"],
+  "say when and where you lost it": ["say when you lost the bag", "say where you lost the bag"],
+  "describe the bag and what is inside": ["describe the bag", "describe what is inside the bag"],
+  "ask about the dates and the price": ["ask about the dates", "ask about the price"],
+  "say what was good and not so good": ["explain what was good", "explain what was not so good"],
+  "support it with reasons and examples": ["give reasons that support the opinion", "give examples that illustrate those reasons"],
+  "discuss at least two points with examples": ["discuss a first point and give its example", "discuss a second, distinct point and give its example"],
+  "use clear sections with headings": ["organise the report into clear sections", "use headings for those sections"],
+  "explain what you would change and why": ["specify the proposed changes", "give a reason for each proposed change"],
+  "show how the changes would benefit different groups": ["explain the benefit for one group", "explain the benefit for a different group and assess the benefit for every additional group mentioned"],
+  "say whether you would recommend it and to whom": ["say whether you would recommend it", "identify who you would recommend it to, if anyone"],
+  "consider productivity, relationships and cities": ["consider the effects on productivity", "consider the effects on relationships at work", "consider the effects on cities"],
+}));
+
+export function writingRequirements(points: string[]) {
+  return points.flatMap((point, index) => (subrequirements.get(point) ?? [point]).map((text, part) => ({
+    id: `P${index + 1}R${part + 1}`, point: index, text,
+  })));
+}
+
+const record = (value: unknown): Record<string, unknown> =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+const note = (value: unknown, max = 1400) => typeof value === "string" ? value.trim().slice(0, max) : "";
+const statusOf = (value: unknown) => WRITING_COVERAGE.find((status) => value === status);
+const validMark = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 5;
+const malformed = () => new Error("Pilot Writing response malformed");
+const inRussian = (value: string) => /\p{Script=Cyrillic}/u.test(value);
+const categoryOf = (value: unknown) => Object.keys(WRITING_EDIT_CRITERIA).find((key) => key === value) as WritingCategory | undefined;
+const kindOf = (value: unknown) => WRITING_EDIT_KINDS.find((key) => key === value);
+function editKind(category: WritingCategory, kind: WritingEditKind): WritingEditKind {
+  if (category === "range" || kind === "suggestion") return "suggestion";
+  return category === "register" || category === "cohesion" ? "context" : kind;
+}
+
+function usableExample(value: string) {
+  const example = value.replace(/^(?:for example|e\.g\.)\s*[:,.]?\s*/i, "");
+  return /[a-z]{2,}/i.test(example) && !inRussian(example) && !/^(?:add (?:more )?details|give an example|use examples?)\W*$/i.test(example);
+}
+
+function parseRequirements(raw: unknown, input: WritingFeedbackInput, selected: string[]) {
+  const source = new Set(answerPassages(input.answers).flat().map(({ id }) => id));
+  return Object.fromEntries(selected.map((id) => {
+    const row = record(record(raw)[id]), status = statusOf(row.status), reason = note(row.reason);
+    if (!status || !inRussian(reason) || !Array.isArray(row.sources)) throw malformed();
+    const sources = [...new Set(row.sources.map((value) => note(value, 32)))];
+    const example = note(row.example, 700);
+    if (sources.some((item) => !source.has(item)) || (status === "missing" ? sources.length > 0 : !sources.length) ||
+        (status !== "full" && !usableExample(example))) throw malformed();
+    return [id, { status, reason, sources, example } satisfies WritingRequirementResult];
+  }));
+}
+
+function withRequirements(draft: ProductionDraft, input: WritingFeedbackInput, requirements: Record<string, WritingRequirementResult>) {
+  const definitions = writingRequirements(input.points);
+  const coverageEvidence: string[][] = [];
+  const coverage = input.points.map((_, index): Coverage => {
+    const rows = definitions.filter(({ point }) => point === index).map(({ id, text }) => ({ ...requirements[id], text }));
+    coverageEvidence.push([...new Set(rows.flatMap(({ sources }) => sources))]);
+    const status = rows.every((row) => row.status === "full") ? "full" : rows.every((row) => row.status === "missing") ? "missing" : "partial";
+    const statusText = { full: "раскрыто", partial: "частично раскрыто", missing: "пропущено" };
+    const reason = rows.map((row) => [
+      rows.length > 1 ? `«${row.text}» — ${statusText[row.status]}. ` : "",
+      row.reason, row.status === "full" ? "" : ` Предложенный текст — «${row.example}».`,
+    ].join("")).join("\n");
+    return { status, reason };
+  });
+  return { ...draft, coverage, writingRequirements: requirements,
+    writingEvidence: { ...draft.writingEvidence!, coverage: coverageEvidence } };
+}
+
+export function parseWritingAssessment(raw: unknown, input: WritingFeedbackInput) {
+  const data = record(raw);
+  const requirements = parseRequirements(data.requirements, input, writingRequirements(input.points).map(({ id }) => id));
+  // The assessment parser supplies rubric fields and resolves quotations from passage IDs.
+  const draft = parseProductionDraft({
+    ...data, coverage: input.points.map(() => ({ status: "missing", reason: "—" })), edits: [],
+  }, input);
+  return withRequirements(draft, input, requirements);
+}
+
+export function parseWritingProofread(raw: unknown, input: WritingFeedbackInput): WritingProofread {
+  const data = record(raw), requirements = writingRequirements(input.points);
+  const coverage = Object.fromEntries(requirements.map(({ id }) => {
+    const status = statusOf(record(data.coverage)[id]);
+    if (!status) throw malformed();
+    return [id, status];
+  }));
+  const marks = Object.fromEntries(input.criteria.map(({ id }) => {
+    const mark = record(data.marks)[id];
+    if (!validMark(mark)) throw malformed();
+    return [id, mark];
+  }));
+  if (!Array.isArray(data.passages)) throw malformed();
+
+  const answer = input.answers[0] ?? "";
+  let previousEnd = 0;
+  const passages = new Map(answerPassages([answer])[0].map(({ id, text }) => {
+    const start = answer.indexOf(text, previousEnd);
+    previousEnd = start + text.length;
+    return [id, { start, end: previousEnd }];
+  }));
+  const edits: WritingEdit[] = [], reviewed = new Set<string>(), problems: string[] = [];
+  for (const rawPassage of data.passages) {
+    const row = record(rawPassage), id = note(row.source, 32), passage = passages.get(id);
+    if (!passage || reviewed.has(id) || !Array.isArray(row.edits)) {
+      problems.push("Неверная или повторная запись о вычитке фрагмента.");
+      continue;
+    }
+    reviewed.add(id);
+    for (const rawEdit of row.edits) {
+      const edit = record(rawEdit), original = note(edit.original, 500), corrected = edit.corrected;
+      const occurrence = edit.occurrence, category = categoryOf(edit.category), kind = kindOf(edit.kind);
+      if (!original || original !== edit.original || typeof corrected !== "string" || !corrected.trim() || corrected.trim() === original ||
+          !category || !kind || !inRussian(note(edit.explanation)) || typeof occurrence !== "number" ||
+          !Number.isInteger(occurrence) || occurrence < 1 || occurrence > passage.end - passage.start) {
+        problems.push(`${id}: непригодный формат правки.`);
+        continue;
+      }
+      let start = answer.indexOf(original, passage.start);
+      for (let i = 1; i < occurrence && start >= 0 && start < passage.end; i++) {
+        start = answer.indexOf(original, start + original.length);
+      }
+      if (start < 0 || start >= passage.end || /\[(?:email|имя|телефон)\]/i.test(original)) {
+        problems.push(`${id}: правка не привязана к исходному фрагменту.`);
+        continue;
+      }
+      let globalOccurrence = 1;
+      let match = answer.indexOf(original);
+      for (; match >= 0 && match < start; match = answer.indexOf(original, match + original.length)) globalOccurrence++;
+      if (match !== start) {
+        problems.push(`${id}: неоднозначное вхождение правки.`);
+        continue;
+      }
+      edits.push({
+        part: 1, original, occurrence: globalOccurrence, corrected, category, criterion: WRITING_EDIT_CRITERIA[category],
+        kind: editKind(category, kind),
+        explanation: note(edit.explanation, 700),
+      });
+    }
+  }
+  const unchecked = [...passages.keys()].filter((id) => !reviewed.has(id));
+  if (unchecked.length) problems.push(`Не подтверждена вычитка: ${unchecked.join(", ")}.`);
+  if (parsePlacementEdits(edits, input).unplaced) problems.push("Вычитка вернула дубликаты или непригодные правки.");
+  return { coverage, marks, reviewed: [...reviewed], edits, problems };
+}
+
+export function parseWritingRepair(raw: unknown, input: WritingRepairInput) {
+  const data = record(raw), { draft, repair } = input;
+  const requirements = { ...draft.writingRequirements, ...parseRequirements(data.requirements, input, repair.requirements) };
+  const criteria = record(data.criteria), evidence = record(record(data.writingEvidence).criteria);
+  if (repair.criteria.some((id) => !Object.hasOwn(criteria, id) || !Object.hasOwn(evidence, id))) throw malformed();
+  const patchedCriteria = Object.fromEntries(repair.criteria.map((id) => [id, criteria[id]]));
+  const patchedEvidence = Object.fromEntries(repair.criteria.map((id) => [id, evidence[id]]));
+  const decisions = record(data.edits);
+  const editReview: Record<string, { decision: "keep" | "drop"; reason: string }> = {};
+  const edits = input.proofread.edits.flatMap((edit, index) => {
+    const id = `E${index + 1}`;
+    if (!repair.edits[id]) return [edit];
+    const row = record(decisions[id]), decision = WRITING_EDIT_DECISIONS.find((value) => value === row.decision);
+    const reason = note(row.reason, 700);
+    if (!decision || !inRussian(reason)) throw malformed();
+    editReview[id] = { decision, reason };
+    if (decision === "drop") return [];
+    const category = categoryOf(row.category), kind = kindOf(row.kind);
+    if (!category || !kind) throw malformed();
+    return [{ ...edit, category, kind: editKind(category, kind), criterion: WRITING_EDIT_CRITERIA[category], explanation: reason }];
+  });
+  const patched = parseProductionDraft({
+    ...draft, edits, criteria: { ...draft.criteria, ...patchedCriteria },
+    writingEvidence: { ...draft.writingEvidence, criteria: { ...draft.writingEvidence?.criteria, ...patchedEvidence } },
+    ...(repair.criteria.includes("language") ? { language: data.language } : {}),
+    studentSummary: repair.criteria.length ? data.studentSummary : draft.studentSummary,
+  }, input);
+  for (const { id } of input.criteria) {
+    if (!repair.criteria.includes(id)) patched.criteria[id] = draft.criteria[id];
+  }
+  return withRequirements({ ...patched, writingEvidence: { ...patched.writingEvidence!, editReview } }, input, requirements);
+}
+
+export function writingEvidenceProblems(draft: ProductionDraft, input: WritingFeedbackInput) {
+  const problems: string[] = [];
+  const passages = answerPassages(input.answers).flat();
+  const reference = new Set(passages.map(({ id }) => id));
+  const evidence = draft.writingEvidence;
+  if (!evidence || !passages.every(({ id }) => evidence.reviewed.includes(id))) problems.push("Не отмечена вычитка всех фрагментов.");
+  if (!draft.language) problems.push("Нет раздельного разбора лексики и грамматики.");
+  for (const { id, name } of input.criteria) {
+    const row = draft.criteria[id], proof = evidence?.criteria[id];
+    const grounded = proof?.sources.some((source) => reference.has(source));
+    const point = proof?.point;
+    const missing = typeof point === "number" && point >= 1 && point <= draft.coverage.length &&
+      ["partial", "missing"].includes(draft.coverage[point - 1].status);
+    if (!proof?.reason || (!grounded && !missing) || ((id === "achievement" || id === "language") && !grounded)) {
+      problems.push(`${name}: не найдено конкретное основание балла.`);
+    }
+    if (!inRussian(row.teacher) || !inRussian(row.student) || !inRussian(proof?.reason ?? "")) {
+      problems.push(`${name}: требуется пояснение по-русски для обеих аудиторий.`);
+    }
+    if (row.mark > 0 && !row.strengths.length) problems.push(`${name}: нужен пример из работы, объясняющий балл.`);
+    if (row.needsExample || row.recommendations.some(({ example }) => !usableExample(example))) {
+      problems.push(`${name}: нужен применимый английский пример.`);
+    }
+  }
+  if (parsePlacementEdits(draft.edits, input).unplaced) problems.push("Есть правки без точной привязки к оригиналу.");
+  return problems;
+}
+
+type WritingCalls = {
+  assess: (input: WritingFeedbackInput) => Promise<ProductionDraft>;
+  proofread: (input: WritingFeedbackInput) => Promise<WritingProofread>;
+  resolve: (input: WritingRepairInput) => Promise<ProductionDraft>;
+};
+export type WritingAttempt = { stage: WritingPilot["stage"]; attempt: number; ms: number; error?: string };
+
 export async function evaluateWritingPilot(
-  input: WritingFeedbackInput,
-  taskId: string,
-  assess: (pilot: WritingPilot, first?: ProductionDraft) => Promise<ProductionDraft>,
+  input: WritingFeedbackInput, taskId: string, calls: WritingCalls, observe?: (attempt: WritingAttempt) => void,
 ) {
   let technicalRetry = false;
-  async function run(pilot: WritingPilot, first?: ProductionDraft) {
+  async function run<T>(stage: WritingPilot["stage"], assess: () => Promise<T>) {
+    const attempt = async (number: number) => {
+      const started = Date.now();
+      try {
+        const result = await assess();
+        observe?.({ stage, attempt: number, ms: Date.now() - started });
+        return result;
+      } catch (error) {
+        observe?.({ stage, attempt: number, ms: Date.now() - started, error: error instanceof Error ? error.message : String(error) });
+        throw error;
+      }
+    };
     try {
-      return await assess(pilot, first);
+      return await attempt(1);
     } catch (error) {
       const transient = error instanceof Error && (error.name === "TimeoutError" ||
         /(?:operation was aborted due to timeout|pilot writing response malformed)/i.test(error.message));
       if (!transient || technicalRetry) throw error;
       technicalRetry = true;
-      return assess(pilot, first);
+      return attempt(2);
     }
   }
-  const initial = await run({ taskId, stage: "first" });
-  const independent = await run({ taskId, stage: "independent" }, initial);
-  const disputes = [...new Set([...writingEvidenceProblems(initial, input),
-    ...writingEvidenceProblems(independent, input), ...writingDisputes(initial, independent, input)])];
-  if (!disputes.length) return { initial, independent, checked: independent, disputes, problems: [] as string[] };
-  const checked = await run({ taskId, stage: "resolve", disputes, candidates: [initial, independent] }, initial);
-  const problems = writingEvidenceProblems(checked, input);
-  for (const { id, name } of input.criteria) {
-    if (initial.criteria[id].mark === independent.criteria[id].mark && checked.criteria[id].mark !== independent.criteria[id].mark) {
-      problems.push(`${name}: при сверке изменился согласованный балл.`);
-    }
-  }
-  for (const [index, row] of independent.coverage.entries()) {
-    if (initial.coverage[index].status === row.status && checked.coverage[index].status !== row.status) {
-      problems.push(`Пункт ${index + 1}: при сверке изменился согласованный статус.`);
-    }
-  }
-  const agreed = editIdentities(independent, input), final = editIdentities(checked, input);
-  if ([...editIdentities(initial, input)].some((id) => agreed.has(id) && !final.has(id))) {
-    problems.push("При сверке исчезло замечание, подтверждённое обоими проходами.");
-  }
-  const decisions = checked.writingEvidence?.resolution;
-  if (decisions?.length !== disputes.length || decisions.some((decision) => !decision.trim())) {
-    problems.push("Не объяснены решения по всем расхождениям.");
-  }
-  return { initial, independent, checked, disputes, problems };
+
+  const initial = await run("assess", () => calls.assess({ ...input, pilot: { taskId, stage: "assess" } }));
+  const independent = await run("proofread", async () => {
+    const review = await calls.proofread({ ...input, pilot: { taskId, stage: "proofread" } });
+    if (review.problems.length && !technicalRetry) throw new Error(`Pilot Writing response malformed: ${review.problems.join(" ")}`);
+    return review;
+  });
+  const requirements = Object.keys(independent.coverage).filter((id) => independent.coverage[id] !== initial.writingRequirements?.[id]?.status);
+  const criteria = input.criteria.map(({ id }) => id).filter((id) =>
+    independent.marks[id] !== initial.criteria[id].mark || (id === "content" && requirements.length > 0));
+  const edits = Object.fromEntries(independent.edits.flatMap((edit, index) => edit.kind === "suggestion" ? [] : [[`E${index + 1}`, edit]]));
+  const repair: WritingRepair = { requirements, criteria, edits };
+  const draft = { ...initial, edits: independent.edits,
+    writingEvidence: { ...initial.writingEvidence!, reviewed: independent.reviewed } };
+  const checked = !independent.problems.length && (criteria.length || requirements.length || Object.keys(edits).length)
+    ? await run("resolve", () => calls.resolve({ ...input, pilot: { taskId, stage: "resolve" }, draft, repair, proofread: independent }))
+    : draft;
+  const problems = [...new Set([...independent.problems, ...writingEvidenceProblems(checked, input)])];
+  return { initial, independent, checked, disputes: { requirements, criteria, edits: Object.keys(edits) }, problems };
 }

@@ -20,7 +20,7 @@ import { checkCore, typoOk, emptyState, EXPECT, pickTask, PlacementCoverageError
 import { addNextText, advance, begin, closeSection, doneOf, ensureTasks, enter, goTo, json, LATER, availOf, openOf, partsOf, publicView, stateOf, touch, type Later, type PView } from "./run";
 import { teacherReview, missingReassessment } from "./teacher-review";
 import { annotationRevision, applyScore, EDIT_CATEGORIES, EDIT_KINDS, missingTeacherExample, parsePlacementEdits, teacherPlacementNote, type AnnotationDecision } from "./ai-feedback";
-import { evaluateWritingPilot, writingPilotMode, WRITING_PILOT_VERSION } from "./writing-pilot";
+import { evaluateWritingPilot, writingPilotMode, WRITING_PILOT_VERSION, type WritingAttempt } from "./writing-pilot";
 import { compareProductionReview, formatProductionFeedback, type ProductionDraft, type SkillTeacherNotes } from "./production-feedback";
 import { speechSource, speechTranscript, transcriptDisplays, type TranscriptDisplay } from "./speech-transcript";
 import { revealedScripts } from "./review";
@@ -1158,6 +1158,7 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       if (pilotMode === "manual") return { ok: false, error: "writingPilotManual" };
       if (pilotMode === "pilot" && provider() === "mock") return { ok: false, error: "off" };
       const pilotModels: string[] = [];
+      const pilotAttempts: WritingAttempt[] = [];
       let pilotResult: Awaited<ReturnType<typeof evaluateWritingPilot>> | undefined;
       let feedback: ReturnType<typeof formatProductionFeedback> | null = null;
       let verification: ReturnType<typeof compareProductionReview> | undefined;
@@ -1168,9 +1169,11 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
           const input = { ...request, kind, points, diagnosisVersion: 2 as const, genre: it.type === "writing" ? it.topic_en : undefined };
           if (pilotMode === "pilot") {
             const options = { singleAttempt: true, onResponse: (model: string) => pilotModels.push(model) };
-            pilotResult = await evaluateWritingPilot(input, it.id, (pilot, first) => first
-              ? run("plwritingreview", { ...input, pilot, draft: first }, ctx, options)
-              : run("plwriting", { ...input, pilot }, ctx, options));
+            pilotResult = await evaluateWritingPilot(input, it.id, {
+              assess: (request) => run("plwriting", request, ctx, options),
+              proofread: (request) => run("plwritingproofread", request, ctx, options),
+              resolve: (request) => run("plwritingresolve", request, ctx, options),
+            }, (attempt) => pilotAttempts.push(attempt));
             initial = pilotResult.initial;
             checked = pilotResult.checked;
           } else {
@@ -1203,12 +1206,12 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
           JSON.stringify(current.active.ai?.[kind]) !== JSON.stringify(draft.active.ai?.[kind])) return changed;
       const history: unknown[] = Array.isArray(draft.stored.placementDiagnosticHistory) ? draft.stored.placementDiagnosticHistory : [];
       const evidenceAudit = pilotResult ? {
-        method: WRITING_PILOT_VERSION, models: pilotModels, taskVersion: wsVersion?.fingerprint,
+        method: WRITING_PILOT_VERSION, models: pilotModels, attempts: pilotAttempts, taskVersion: wsVersion?.fingerprint,
         independent: pilotResult.independent, disputes: pilotResult.disputes, problems: pilotResult.problems,
       } : undefined;
       if (pilotResult?.problems.length) {
         const review = { ...draft.stored, placementDiagnosticHistory: [...history, {
-          kind, taskId: it.id, at: new Date().toISOString(), protocol: 3, initial, checked, evidenceAudit,
+          kind, taskId: it.id, at: new Date().toISOString(), protocol: 4, initial, checked, evidenceAudit,
         }] };
         const saved = await db.placementAttempt.updateMany({ where: revision(latest), data: { review: json(review) } });
         return saved.count ? { ok: false, error: "writingEvidenceIncomplete", issues: pilotResult.problems } : changed;
@@ -1229,7 +1232,7 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
         ...ai, level, at, ...(verification ? { verification } : {}), ...(kind === "speaking" ? { transcripts: answers, source: speechSource(st) } : {}),
       } } });
       const review = feedback && teacherNote !== undefined ? {
-        ...assessment, placementDiagnosticHistory: [...history, { kind, taskId: it.id, at, protocol: pilotResult ? 3 : 2, initial, checked, verification, evidenceAudit }],
+        ...assessment, placementDiagnosticHistory: [...history, { kind, taskId: it.id, at, protocol: pilotResult ? 4 : 2, initial, checked, verification, evidenceAudit }],
         [privateKey]: {
           ...draft.stored[privateKey], [it.id]: { text: teacherNote, generated: feedback.teacherNote },
         },

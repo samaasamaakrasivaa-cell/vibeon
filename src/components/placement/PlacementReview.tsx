@@ -523,7 +523,7 @@ export function PlacementReview(p: ReviewProps) {
     <fieldset disabled={!!aiBusy} className="pl-review-fieldset flex flex-col gap-4">
       {waiting && <div className="alert flex flex-wrap items-center gap-2"><Icon name="hourglass" size="sm" /> <span className="grow">{t(p.mode === "self" ? "pl.inProgressSelf" : "pl.inProgress")}</span>{p.mode === "self" && <a className="btn primary sm" href={`/placement/${p.id}`}>{t("pl.continueSelf")}</a>}</div>}
 
-      {p.review.legacyReview && <LegacyMarks review={p.review.legacyReview} />}
+      {p.review.legacyReview && <LegacyMarks review={p.review.legacyReview} howTo={p.howTo} sublevels={p.sublevels} />}
 
       <ReviewInsights wsRows={wsRows} status={p.status} mode={p.mode} id={p.id} who={p.who ?? ""} sm={sm} d={p.d} reveal={p.reveal ?? []} manualCredits={p.manualCredits} has={has} hint={hint} tm={tm} idle={idle} dates={p.dates} base={p.base}
         steps={{ core: has("core") ? sm.coreStep : null, vocab: sm.vstep, reading: sm.readStep, listening: sm.listenStep, writing: wHint, speaking: sHint }}
@@ -661,7 +661,7 @@ export function PlacementReview(p: ReviewProps) {
         <section className="card flex flex-col gap-3" id="pl-final-review">
           <h3 className="m-0">{t("pl.final")}</h3>
           <p className="small muted m-0">{t("pl.finalHint", { h: hint !== null ? STEPS[hint] : "—" })}</p>
-          <details><summary className="small">{t("pl.howTo")}</summary><p className="small mt-2">{p.sublevels}</p><p className="small">{p.howTo}</p></details>
+          <details><summary className="small">{t("pl.howTo")}</summary><p className="small mt-2">{t("pl.howToV2")}</p></details>
           <div className="flex flex-wrap items-end gap-2">
             <div className="field"><label htmlFor="pl-lvl">{t("pl.finalLevel")}</label>
               <select id="pl-lvl" className="select" value={lvl} onChange={(e) => setLvl(e.target.value)}><option value="">—</option>{STEPS.map((x) => <option key={x}>{x}</option>)}</select>
@@ -750,7 +750,7 @@ export function PlacementReview(p: ReviewProps) {
   );
 }
 
-function LegacyMarks({ review }: { review: LegacyReview }) {
+function LegacyMarks({ review, howTo, sublevels }: { review: LegacyReview; howTo: string; sublevels: string }) {
   const { t, lang } = useT();
   function total(kind: "writing" | "speaking") {
     const scores = RUB_V1[kind].map((c) => review[kind]?.[c.id]);
@@ -775,5 +775,6 @@ function LegacyMarks({ review }: { review: LegacyReview }) {
       {review.ai?.[kind]?.summary && <p className="small">{review.ai[kind]?.summary}</p>}
     </div>)}
     {review.lesson && <><b>{t("pl.lessonT")} · {review.lesson.level}</b><ul>{marks("speaking", review.lesson.marks)}</ul></>}
+    <details><summary className="small">{t("pl.howTo")}</summary><p className="small mt-2">{sublevels}</p><p className="small">{howTo}</p></details>
   </details>;
 }

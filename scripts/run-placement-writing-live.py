@@ -11,7 +11,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent.parent
-PROMPTS = tuple(f"prompts/placement-writing{name}.md" for name in ("", "-review", "-pilot"))
+PROMPTS = tuple(f"prompts/placement-writing{name}.md" for name in ("", "-review", "-pilot", "-proofread", "-resolve"))
 
 
 def main():
@@ -37,22 +37,33 @@ def main():
             "docker", "exec", "-i", "-w", "/app", "-e", "PLACEMENT_WRITING_EVAL=1",
             "vibeon-app-1", "timeout", "900", "node", "-",
         ])
-        result = subprocess.run(connection.ssh_args(remote), input=bundle.read_bytes(),
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=930,
-                                env=delivery["child_environment"]())
-        result_lines = result.stdout.decode().splitlines()
+        try:
+            result = subprocess.run(connection.ssh_args(remote), input=bundle.read_bytes(),
+                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=930,
+                                    env=delivery["child_environment"]())
+            stdout, exit_code = result.stdout, result.returncode
+        except subprocess.TimeoutExpired as error:
+            stdout, exit_code = error.stdout or b"", 124
+        result_lines = stdout.decode(errors="replace").splitlines()
+        if exit_code == 124 and result_lines and not stdout.endswith(b"\n"):
+            result_lines.pop()
         rows = [json.loads(line) for line in result_lines if line.startswith("{")]
-        output.write_text(json.dumps({"liveRevision": version, "exitCode": result.returncode, "cases": rows},
+        output.write_text(json.dumps({"liveRevision": version, "exitCode": exit_code, "cases": rows},
                                      ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"Live revision {version}; completed comparisons: {len(rows)}.")
         for row in rows:
             pilot = row["pilot"]
             problems = pilot.get("result", {}).get("problems", [])
             problem_count = len(problems) + len(row["regressions"]) + int("error" in pilot)
-            print(f"{row['task']} #{row['repetition']}: {'review' if problem_count else 'checks passed'}")
+            attempts = ", ".join(
+                f"{attempt['stage']}#{attempt['attempt']} {attempt['ms']}ms"
+                + (" (failed)" if "error" in attempt else "")
+                for attempt in row["attempts"]
+            )
+            print(f"{row['task']} #{row['repetition']}: {'review' if problem_count else 'checks passed'} [{attempts}]")
         if len(rows) != 8:
             print("The run did not emit all eight comparisons. Check provider availability and the run timeout.")
-        return 0 if len(rows) == 8 and result.returncode == 0 else 1
+        return 0 if len(rows) == 8 and exit_code == 0 else 1
 
 
 if __name__ == "__main__":

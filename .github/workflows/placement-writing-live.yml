@@ -34,7 +34,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = workflow_dispatch ] || ! git diff --quiet HEAD^ HEAD -- prompts/placement-writing-pilot.md src/lib/placement/writing-output-schema.ts scripts/run-placement-writing-live.py .github/workflows/placement-writing-live.yml; then
+          if [ "$EVENT" = workflow_dispatch ] || ! git diff --quiet HEAD^ HEAD -- 'prompts/placement-writing*.md' src/lib/placement/writing-output-schema.ts src/lib/placement/writing-pilot.ts src/lib/placement/production-feedback.ts src/lib/ai/tasks.ts scripts/check-placement-writing-pilot.ts scripts/run-placement-writing-live.py .github/workflows/placement-writing-live.yml; then
             echo active=true >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@v4
