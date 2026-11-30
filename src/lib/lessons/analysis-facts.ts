@@ -123,7 +123,7 @@ export const hasRecordedWork = (task: LessonTaskEvidence) =>
   task.teacherMarked || task.correct + task.incorrect + task.recorded > 0;
 
 /** Saved evidence for this lesson's tasks. The activity estimate is kept separate from completed work. */
-export function lessonTaskEvidence(tasks: TaskRow[], answers: AnswerRow[], options?: { sections?: string[]; countHomeworkTime?: boolean }): LessonTaskEvidence[] {
+export function lessonTaskEvidence(tasks: TaskRow[], answers: AnswerRow[], options?: { sections?: string[]; countHomeworkTime?: boolean; keepHomeworkTime?: boolean }): LessonTaskEvidence[] {
   const sections = options?.sections ?? ["lesson"];
   const byTask = new Map(answers.map((answer) => [answer.taskId, answer]));
   const evidence: LessonTaskEvidence[] = [];
@@ -133,7 +133,7 @@ export function lessonTaskEvidence(tasks: TaskRow[], answers: AnswerRow[], optio
     const optionsForTask = asObject(task.options) as TaskOptions;
     if (!answer || optionsForTask.teacherOnly) continue;
     const payload = asObject(answer.payload);
-    if (!options?.countHomeworkTime && !answer.lessonMs && (answer.hwMs ?? 0) > 0 && payload.worked !== true) continue;
+    if (!options?.countHomeworkTime && !options?.keepHomeworkTime && !answer.lessonMs && (answer.hwMs ?? 0) > 0 && payload.worked !== true) continue;
     const tags = asObject(optionsForTask.tags);
     const topic = typeof tags.topic === "string" ? topicOf(tags.topic) : null;
     const skill = TAG_SKILLS.find((value) => value === tags.skill) ?? null;
@@ -143,7 +143,9 @@ export function lessonTaskEvidence(tasks: TaskRow[], answers: AnswerRow[], optio
     } catch {
       // An old or invalid answer format cannot establish a result against the current task.
     }
-    const activeMs = options?.countHomeworkTime ? (answer.hwMs ?? 0) : answer.lessonMs;
+    const activeMs = options?.countHomeworkTime || (options?.keepHomeworkTime && !answer.lessonMs)
+      ? (answer.hwMs ?? 0)
+      : answer.lessonMs;
     const activityMinutes = Number.isFinite(activeMs) && activeMs >= 60_000 ? Math.round(activeMs / 60_000) : null;
     const itemTopics = taggedResults(steps, tags.items);
     const forms = presentForms({ ...task, type: task.type }, steps, topic?.topic_id ?? null, tags.items);
