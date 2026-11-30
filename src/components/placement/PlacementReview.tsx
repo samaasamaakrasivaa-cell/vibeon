@@ -260,7 +260,6 @@ export function PlacementReview(p: ReviewProps) {
       const saved = await correctPlacementTranscript(p.id, p.transcript.source, index, texts[index], text);
       if (saved.ok && saved.display && saved.text !== undefined) {
         setTexts((previous) => previous.map((value, i) => i === index ? saved.text! : value));
-        setTimings((previous) => previous.map((value, i) => i === index ? [] : value));
         setDisplays((previous) => ({ ...previous, [index]: saved.display! }));
         setAi((previous) => ({ ...previous, speaking: undefined }));
         setS(saved.marks ?? {});
