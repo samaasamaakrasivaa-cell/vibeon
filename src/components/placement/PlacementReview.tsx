@@ -79,7 +79,6 @@ export function PlacementReview(p: ReviewProps) {
   ])));
   const [displayBusy, setDisplayBusy] = useState<Record<number, boolean>>({});
   const [displayError, setDisplayError] = useState<Record<number, boolean>>({});
-  const [phoneticsError, setPhoneticsError] = useState<Record<number, boolean>>({});
   const preparing = useRef(new Map<number, Promise<string | undefined>>());
   const speechDetails = useRef<Record<number, HTMLDetailsElement | null>>({});
   const legacyTexts = p.transcript.matched ? [] : p.transcript.texts;
@@ -135,17 +134,6 @@ export function PlacementReview(p: ReviewProps) {
     return operation;
   }
 
-  async function savePhonetics(question: number, phonetics: string) {
-    setDisplayBusy((current) => ({ ...current, [question]: true }));
-    setPhoneticsError((current) => ({ ...current, [question]: false }));
-    try {
-      const result = await editSpeechDisplay(p.id, p.transcript.source, question, phonetics);
-      if (!result.ok || !result.display) throw new Error("fail");
-      setDisplays((current) => ({ ...current, [question]: result.display! }));
-    } catch { setPhoneticsError((current) => ({ ...current, [question]: true })); }
-    finally { setDisplayBusy((current) => ({ ...current, [question]: false })); }
-  }
-
   const getTexts = async () => {
     if (!needsTranscript && texts.some((x) => x.trim())) return texts;
     const responses = await Promise.allSettled(speechQuestions.map((q, i) =>
@@ -166,23 +154,30 @@ export function PlacementReview(p: ReviewProps) {
       if (!saved.ok) throw new Error(saved.error);
       const raw = kind === "writing" ? [] : await getTexts();
       if (kind === "transcript") {
-        await Promise.all(raw.map((text, question) => {
+        for (let question = 0; question < raw.length; question++) {
+          const text = raw[question];
           const details = speechDetails.current[question];
-          if (!text || !details) return;
-          const prepared = prepareSpeechDisplay(question, text);
+          if (!text || !details) continue;
           details.open = true;
-          return prepared;
-        }));
+          await prepareSpeechDisplay(question, text);
+        }
         return;
       }
-      const scoredTexts = kind === "writing" ? [] : await Promise.all(raw.map(async (text, question) => {
-        if (!text?.trim() || !speechQuestions[question]?.url) return "";
-        const details = speechDetails.current[question];
-        if (details) details.open = true;
-        const readable = await prepareSpeechDisplay(question, text);
-        if (!readable?.trim()) throw new Error("emptySpeech");
-        return readable;
-      }));
+      const scoredTexts: string[] = [];
+      if (kind === "speaking") {
+        for (let question = 0; question < raw.length; question++) {
+          const text = raw[question];
+          if (!text?.trim() || !speechQuestions[question]?.url) {
+            scoredTexts.push("");
+            continue;
+          }
+          const details = speechDetails.current[question];
+          if (details) details.open = true;
+          const readable = await prepareSpeechDisplay(question, text);
+          if (!readable?.trim()) throw new Error("emptySpeech");
+          scoredTexts.push(readable);
+        }
+      }
       const result = await aiScore(p.id, kind, scoredTexts, RS.ver, p.regrading, p.transcript.source);
       if (!result.ok) {
         if (result.error === "writingEvidenceIncomplete") {
@@ -595,12 +590,6 @@ export function PlacementReview(p: ReviewProps) {
                     </> : displays[i]?.text && <div className="tpassage plpassage">{displays[i].text}</div>}
                     {displays[i]?.suggestions?.map(({ original, possible }) =>
                       <small key={original + possible}>{t("pl.uncertainTranscript")} «{original}» → «{possible}»</small>)}
-                    <label className="field">
-                      <span className="small">{t("pl.phoneticNotes")}</span>
-                      <textarea className="textarea" rows={2} maxLength={3000} defaultValue={displays[i]?.phonetics ?? ""}
-                        disabled={!!displayBusy[i]} placeholder={t("pl.phoneticExample")}
-                        onBlur={(event) => { if (event.currentTarget.value !== (displays[i]?.phonetics ?? "")) void savePhonetics(i, event.currentTarget.value); }} />
-                    </label>
                     {!!p.wsReview?.speaking && p.wsReview.speaking.approvedCriteria.length === 0 && english.includes(i) && <details>
                       <summary className="small">{t("pl.annotationEditTranscript")}</summary>
                       <form className="grid gap-2 mt-2" onSubmit={(event) => {
@@ -614,11 +603,6 @@ export function PlacementReview(p: ReviewProps) {
                         <button type="submit" className="btn secondary sm justify-self-start" disabled={pending || !!aiBusy}>{t("pl.annotationSaveTranscript")}</button>
                       </form>
                     </details>}
-                    {phoneticsError[i] && <small role="alert">{t("pl.err.net")}</small>}
-                    {displays[i]?.phonetics && !p.wsReview?.speaking?.approvedCriteria.includes("pronunciation") &&
-                      <button type="button" className="btn plain sm self-start" onClick={() => setSc((current) => ({
-                        ...current, pronunciation: [current.pronunciation, displays[i]?.phonetics].filter(Boolean).join("\n\n"),
-                      }))}>{t("pl.phoneticToFeedback")}</button>}
                   </div> : !displayBusy[i] && !displayError[i] && <p className="small muted mt-2 mb-0">{t("pl.noTranscript")}</p>}
                 </details>
               </> : <span className="small muted">{t("pl.noRec")}</span>}

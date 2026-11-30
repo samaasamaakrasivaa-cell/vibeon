@@ -108,7 +108,7 @@ export function parsePlacementEdits(raw: unknown, input: Pick<ScoreInput, "answe
     // Restore the original capitalization if the model quoted a sentence opener in lowercase.
     const fold = source.toLowerCase();
     const lower = original.toLowerCase();
-    const useFold = input.kind === "writing" && !source.includes(original) && fold.length === source.length && lower.length === original.length;
+    const useFold = !source.includes(original) && fold.length === source.length && lower.length === original.length;
     const haystack = useFold ? fold : source, needle = useFold ? lower : original;
     let start = haystack.indexOf(needle);
     const occurrence = Number(row.occurrence ?? 1);
