@@ -44,19 +44,22 @@ export function NotificationList({ items, teacher = false }: { items: Note[]; te
       </div>
       {dismissError && <p className="alert" role="alert">{t("adm.err.fail")}</p>}
       {list.length === 0 ? <p className="hint m-0">{t("nt.empty")}</p> : (
-        <div className="flex flex-col gap-1">
+        <div className={teacher ? "feed" : "flex flex-col gap-1"}>
           {list.map((n) => (
-            <div key={n.id} className={`nrow ${teacher ? "nrow-dismissible" : ""} ${n.unread ? "unread" : ""} ${n.done ? "done" : ""}`}>
-              <input type="checkbox" className="check" checked={n.done} aria-label={t("nt.done")}
-                onChange={(e) => { const done = e.target.checked; start(async () => { set({ id: n.id, done }); await setNotificationDone(n.id, done); }); }} />
-              <div className="grow"><div className="t font-semibold">{n.title}</div><div className="small muted">{n.when}</div></div>
-              {n.link && (
+            <div key={n.id} className={teacher ? `feed-row ${n.unread ? "unread" : ""} ${n.done ? "done" : ""}` : `nrow ${n.unread ? "unread" : ""} ${n.done ? "done" : ""}`}>
+              <span className={teacher ? "feed-mark" : undefined}>
+                <input type="checkbox" className="check" checked={n.done} aria-label={t("nt.done")}
+                  onChange={(e) => { const done = e.target.checked; start(async () => { set({ id: n.id, done }); await setNotificationDone(n.id, done); }); }} />
+              </span>
+              <div className={teacher ? "feed-text" : "grow"}><div className="t font-semibold">{n.title}</div>{!teacher && <div className="small muted">{n.when}</div>}</div>
+              {teacher && <span className="feed-when">{n.when}</span>}
+              {n.link ? (
                 <Link href={n.link} onClick={() => { const viewOnly = !n.action || n.action === "open_profile" || n.action === "open"; start(async () => { set({ id: n.id, done: viewOnly || n.done }); await openNotification(n.id); }); }}
-                  className={teacher ? "nact btn secondary sm shrink-0" : "nact small inline-flex items-center gap-1 font-semibold whitespace-nowrap text-accent"}>
-                  {t((ACTION[n.action ?? ""] ?? "nt.open") as never)} <Icon name="right" size="sm" />
+                  className={teacher ? "btn secondary sm feed-btn" : "nact small inline-flex items-center gap-1 font-semibold whitespace-nowrap text-accent"}>
+                  {t((ACTION[n.action ?? ""] ?? "nt.open") as never)}{teacher ? "" : " "}{!teacher && <Icon name="right" size="sm" />}
                 </Link>
-              )}
-              {teacher && <button type="button" className="iconbtn ndismiss" title={t("nt.dismiss")} aria-label={`${t("nt.dismiss")}: ${n.title}`} onClick={() => dismiss(n.id)}><Icon name="close" size="sm" /></button>}
+              ) : teacher ? <span className="feed-btn" /> : null}
+              {teacher && <button type="button" className="iconbtn feed-x" title={t("nt.dismiss")} aria-label={`${t("nt.dismiss")}: ${n.title}`} onClick={() => dismiss(n.id)}><Icon name="close" size="sm" /></button>}
             </div>
           ))}
         </div>
