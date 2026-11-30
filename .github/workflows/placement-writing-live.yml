@@ -6,6 +6,12 @@ on:
     types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      suite:
+        description: Writing cases to evaluate
+        type: choice
+        default: core
+        options: [core, calibration, pairs]
 
 permissions:
   contents: read
@@ -34,7 +40,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          if [ "$EVENT" = workflow_dispatch ] || ! git diff --quiet HEAD^ HEAD -- prompts/placement-writing-pilot.md src/lib/placement/writing-output-schema.ts scripts/run-placement-writing-live.py .github/workflows/placement-writing-live.yml; then
+          if [ "$EVENT" = workflow_dispatch ] || ! git diff --quiet HEAD^ HEAD -- 'prompts/placement-writing*.md' src/lib/placement/writing-output-schema.ts src/lib/placement/writing-pilot.ts src/lib/placement/production-feedback.ts src/lib/ai/tasks.ts scripts/check-placement-writing-pilot.ts scripts/run-placement-writing-live.py .github/workflows/placement-writing-live.yml; then
             echo active=true >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-node@v4
@@ -52,7 +58,8 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
-        run: python3 scripts/run-placement-writing-live.py /tmp/vibeon-placement-writing-eval.js writing-eval.json
+          EVAL_SUITE: ${{ inputs.suite || 'core' }}
+        run: python3 scripts/run-placement-writing-live.py /tmp/vibeon-placement-writing-eval.js writing-eval.json "$EVAL_SUITE"
       - uses: actions/upload-artifact@v4
         if: always() && steps.scope.outputs.active == 'true'
         with:

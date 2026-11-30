@@ -1,37 +1,69 @@
-import { EDIT_CATEGORIES, EDIT_KINDS, answerPassages } from "./ai-feedback";
+import { answerPassages } from "./ai-feedback";
 import type { WritingFeedbackInput } from "./production-feedback";
+import { WRITING_COVERAGE, WRITING_EDIT_CRITERIA, WRITING_EDIT_DECISIONS, WRITING_EDIT_KINDS, writingRequirements, type WritingRepairInput } from "./writing-pilot";
 
 const string = { type: "string" };
 const integer = { type: "integer" };
 const array = (items: object) => ({ type: "array", items });
 const enumeration = (values: readonly string[]) => ({ type: "string", enum: values });
 const fields = (properties: Record<string, object>) => ({ type: "object", properties, required: Object.keys(properties) });
+const keyed = (keys: string[], value: object) => fields(Object.fromEntries(keys.map((id) => [id, value])));
+const sources = (input: WritingFeedbackInput) => enumeration(answerPassages(input.answers).flat().map(({ id }) => id));
+const status = enumeration(WRITING_COVERAGE);
 
 export function writingOutputSchema(input: WritingFeedbackInput) {
   if (!input.pilot) return;
-  const source = enumeration(answerPassages(input.answers).flat().map(({ id }) => id));
-  const evidence = fields({ source, comment: string });
+  const source = sources(input);
+  return fields({
+    ...assessmentFields(source, input.criteria.map(({ id }) => id), writingRequirements(input.points).map(({ id }) => id)),
+    studentSummary: string,
+  });
+}
+
+function assessmentFields(source: object, criteria: string[], requirements: string[]) {
+  const example = fields({ source, comment: string });
+  const profile = fields({ accuracy: string, range: string, examples: array(example) });
   const criterion = fields({
     mark: integer, teacher: string, student: string,
-    strengths: array(evidence), growth: array(evidence),
+    strengths: array(example), growth: array(example),
     recommendations: array(fields({ problem: string, action: string, example: string })),
   });
-  const keys = input.criteria.map(({ id }) => id);
-  const profile = fields({ accuracy: string, range: string, examples: array(evidence) });
+  return {
+    ...(requirements.length ? { requirements: keyed(requirements, fields({ status, reason: string, sources: array(source), example: string })) } : {}),
+    ...(criteria.length ? {
+      criteria: keyed(criteria, criterion),
+      writingEvidence: fields({ criteria: keyed(criteria, fields({ sources: array(source), point: integer, reason: string })) }),
+    } : {}),
+    ...(criteria.includes("language") ? { language: fields({ vocabulary: profile, grammar: profile }) } : {}),
+  };
+}
+
+export function writingProofreadSchema(input: WritingFeedbackInput) {
+  const ids = writingRequirements(input.points).map(({ id }) => id);
+  const criteria = input.criteria.map(({ id }) => id);
+  const source = sources(input);
   return fields({
-    coverage: array(fields({ status: enumeration(["full", "partial", "missing"]), reason: string })),
-    criteria: fields(Object.fromEntries(keys.map((id) => [id, criterion]))),
-    language: fields({ vocabulary: profile, grammar: profile }),
-    studentSummary: string,
-    edits: array(fields({
-      part: integer, original: string, occurrence: integer, corrected: string,
-      criterion: enumeration(keys), category: enumeration(EDIT_CATEGORIES), kind: enumeration(EDIT_KINDS),
-      explanation: string,
+    ...(ids.length ? { coverage: keyed(ids, status) } : {}),
+    marks: keyed(criteria, integer),
+    basis: keyed([...ids, ...criteria], fields({ reason: string, sources: array(source) })),
+    passages: array(fields({
+      source,
+      edits: array(fields({
+        original: string, occurrence: integer, corrected: string,
+        category: enumeration(Object.keys(WRITING_EDIT_CRITERIA)), kind: enumeration(WRITING_EDIT_KINDS), explanation: string,
+      })),
     })),
-    writingEvidence: fields({
-      reviewed: array(source), coverage: array(array(source)),
-      criteria: fields(Object.fromEntries(keys.map((id) => [id, fields({ sources: array(source), point: integer, reason: string })]))),
-      ...(input.pilot.stage === "resolve" ? { resolution: fields(Object.fromEntries(input.pilot.disputes?.map((_, index) => [`D${index + 1}`, string]) ?? [])) } : {}),
-    }),
+  });
+}
+
+export function writingRepairSchema(input: WritingRepairInput) {
+  const edits = Object.keys(input.repair.edits);
+  return fields({
+    ...assessmentFields(sources(input), input.repair.criteria, input.repair.requirements),
+    ...(edits.length ? { edits: keyed(edits, fields({
+      decision: enumeration(WRITING_EDIT_DECISIONS),
+      category: enumeration(Object.keys(WRITING_EDIT_CRITERIA)), kind: enumeration(WRITING_EDIT_KINDS), reason: string,
+    })) } : {}),
+    ...(input.repair.criteria.length ? { studentSummary: string } : {}),
   });
 }

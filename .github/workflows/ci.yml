@@ -34,6 +34,8 @@ jobs:
         run: |
           node --conditions=react-server --import tsx scripts/check-course-outline.ts
           node --import tsx scripts/check-roadmap-course-outcomes.ts
+      - name: Check Placement Writing contract
+        run: node --conditions=react-server --import tsx scripts/check-placement-writing-pilot.ts
       - run: npm run typecheck
       - run: npm run build
       - name: Smoke test

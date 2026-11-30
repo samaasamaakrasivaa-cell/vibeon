@@ -434,11 +434,24 @@ export function PlacementReview(p: ReviewProps) {
       <span className="small muted">{t(speech ? "pl.aiHintS" : "pl.aiHintW")}</span>
       {result?.reviewIncomplete && <div role="status" className="small muted">{t("pl.aiReviewIncomplete")}</div>}
       {result?.verification && (result.verification.marks.length || result.verification.coverage.length ||
-        result.verification.removed.length || result.verification.added.length) > 0 && <details className="plnote">
+        result.verification.removed.length || result.verification.added.length || (result.verification.writingDisagreements?.length ?? 0)) > 0 && <details className="plnote">
         <summary className="small">{t("pl.annotationDifferences")}</summary>
         <ul className="small">
-          {result.verification.marks.map(({ id, name, from, to }) => <li key={id}>{name} · {from} → {to}</li>)}
-          {result.verification.coverage.map(({ index, from, to }) => <li key={index}>{t("pl.annotationCoverage", { n: index + 1 })} · {t(`pl.annotationCoverage.${from}`)} → {t(`pl.annotationCoverage.${to}`)}</li>)}
+          {result.verification.writingDisagreements?.map(({ id, label, assessment, proofread, resolved }) => (
+            <li key={id} className="mb-2">
+              <b>{label}</b>
+              <dl className="grid gap-1 my-1">
+                {([["pl.annotationAssessment", assessment], ["pl.annotationProofread", proofread], ["pl.annotationResolved", resolved]] as const).map(([key, finding]) => (
+                  <div key={key}>
+                    <dt className="inline font-semibold">{t(key)} · {typeof finding.value === "number" ? `${finding.value}/5` : t(`pl.annotationCoverage.${finding.value}`)}</dt>
+                    <dd className="inline ml-2">{finding.reason} {finding.quotes.map((quote) => `«${quote}»`).join(" ")}</dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+          {!result.verification.writingDisagreements?.length && result.verification.marks.map(({ id, name, from, to }) => <li key={id}>{name} · {from} → {to}</li>)}
+          {!result.verification.writingDisagreements?.length && result.verification.coverage.map(({ index, from, to }) => <li key={index}>{t("pl.annotationCoverage", { n: index + 1 })} · {t(`pl.annotationCoverage.${from}`)} → {t(`pl.annotationCoverage.${to}`)}</li>)}
           {result.verification.removed.map((edit, index) => <li key={`removed-${index}`}>{t("pl.annotationOnlyFirst")} · «{edit.original}» → «{edit.corrected}» · {edit.explanation}</li>)}
           {result.verification.added.map((edit, index) => <li key={`added-${index}`}>{t("pl.annotationOnlySecond")} · «{edit.original}» → «{edit.corrected}» · {edit.explanation}</li>)}
         </ul>
@@ -531,7 +544,7 @@ export function PlacementReview(p: ReviewProps) {
     <fieldset disabled={!!aiBusy} className="pl-review-fieldset flex flex-col gap-4">
       {waiting && <div className="alert flex flex-wrap items-center gap-2"><Icon name="hourglass" size="sm" /> <span className="grow">{t(p.mode === "self" ? "pl.inProgressSelf" : "pl.inProgress")}</span>{p.mode === "self" && <a className="btn primary sm" href={`/placement/${p.id}`}>{t("pl.continueSelf")}</a>}</div>}
 
-      {p.review.legacyReview && <LegacyMarks review={p.review.legacyReview} />}
+      {p.review.legacyReview && <LegacyMarks review={p.review.legacyReview} howTo={p.howTo} sublevels={p.sublevels} />}
 
       <ReviewInsights wsRows={wsRows} status={p.status} mode={p.mode} id={p.id} who={p.who ?? ""} sm={sm} d={p.d} reveal={p.reveal ?? []} manualCredits={p.manualCredits} has={has} hint={hint} tm={tm} idle={idle} dates={p.dates} base={p.base}
         steps={{ core: has("core") ? sm.coreStep : null, vocab: sm.vstep, reading: sm.readStep, listening: sm.listenStep, writing: wHint, speaking: sHint }}
@@ -650,7 +663,7 @@ export function PlacementReview(p: ReviewProps) {
         <section className="card flex flex-col gap-3" id="pl-final-review">
           <h3 className="m-0">{t("pl.final")}</h3>
           <p className="small muted m-0">{t("pl.finalHint", { h: hint !== null ? STEPS[hint] : "—" })}</p>
-          <details><summary className="small">{t("pl.howTo")}</summary><p className="small mt-2">{p.sublevels}</p><p className="small">{p.howTo}</p></details>
+          <details><summary className="small">{t("pl.howTo")}</summary><p className="small mt-2">{t("pl.howToV2")}</p></details>
           <div className="flex flex-wrap items-end gap-2">
             <div className="field"><label htmlFor="pl-lvl">{t("pl.finalLevel")}</label>
               <select id="pl-lvl" className="select" value={lvl} onChange={(e) => setLvl(e.target.value)}><option value="">—</option>{STEPS.map((x) => <option key={x}>{x}</option>)}</select>
@@ -739,7 +752,7 @@ export function PlacementReview(p: ReviewProps) {
   );
 }
 
-function LegacyMarks({ review }: { review: LegacyReview }) {
+function LegacyMarks({ review, howTo, sublevels }: { review: LegacyReview; howTo: string; sublevels: string }) {
   const { t, lang } = useT();
   function total(kind: "writing" | "speaking") {
     const scores = RUB_V1[kind].map((c) => review[kind]?.[c.id]);
@@ -764,5 +777,6 @@ function LegacyMarks({ review }: { review: LegacyReview }) {
       {review.ai?.[kind]?.summary && <p className="small">{review.ai[kind]?.summary}</p>}
     </div>)}
     {review.lesson && <><b>{t("pl.lessonT")} · {review.lesson.level}</b><ul>{marks("speaking", review.lesson.marks)}</ul></>}
+    <details><summary className="small">{t("pl.howTo")}</summary><p className="small mt-2">{sublevels}</p><p className="small">{howTo}</p></details>
   </details>;
 }
