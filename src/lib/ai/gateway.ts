@@ -7,7 +7,7 @@ import { mockLlm } from "./mock-llm";
 import { dictionaryOptions, dictionaryPrompt, mockDictionary } from "./dictionary";
 import { mockWordCard, parseWordCard, wordCardPrompt, type WordCardDetails, type WordCardInput } from "./word-card";
 import { SPECS, type Kind, type SpecIn, type SpecOut } from "./tasks";
-import { LESSON_ANALYSIS_MODEL, LESSON_ANALYSIS_OUTPUT_TOKENS, lessonAnalysisInput, parseLessonPractice } from "./lesson-analysis-plan";
+import { LESSON_ANALYSIS_MODEL, LESSON_ANALYSIS_OUTPUT_TOKENS, lessonAnalysisInput, parseLessonWriteup } from "./lesson-analysis-plan";
 
 // ИИ-шлюз: все функции платформы обращаются к ИИ только через него.
 // Здесь — лимиты по тарифу, удаление личных данных из текста, кэш общих результатов и учёт вызовов.
@@ -222,13 +222,13 @@ export async function lessonAnalysisChat(input: ReturnType<typeof lessonAnalysis
   const started = Date.now();
   try {
     const res = await studioChat(LESSON_ANALYSIS_MODEL, [...input.messages], {
-      maxTokens: LESSON_ANALYSIS_OUTPUT_TOKENS, timeoutMs: 20_000, reasoning: "none", dataLogging: false,
+      maxTokens: LESSON_ANALYSIS_OUTPUT_TOKENS, timeoutMs: 30_000, reasoning: "none", dataLogging: false,
     });
-    const practice = parseLessonPractice(res.text, input.included);
+    const written = parseLessonWriteup(res.text, input.included);
     await db.aiCall.update({ where: { id: reservationId }, data: {
       ok: true, ms: Date.now() - started, tokensIn: res.tokensIn, tokensOut: res.tokensOut,
     } }).catch(() => undefined);
-    return practice;
+    return written;
   } catch {
     await db.aiCall.update({ where: { id: reservationId }, data: { ms: Date.now() - started } }).catch(() => undefined);
     return null;
