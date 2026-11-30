@@ -25,6 +25,7 @@ const labels = {
     published: "Опубликован для ученика",
     pending: "Готовим анализ…",
     generate: "Сгенерировать анализ",
+    again: "Сгенерировать ещё раз",
     observation: "Наблюдение преподавателя",
     example: "Что получилось, где ученик путался, что учесть в следующий раз.",
     privacy: "Заметка только для вас. Она попадёт в анализ вместе с работой на платформе.",
@@ -39,6 +40,7 @@ const labels = {
     published: "Shared with the student",
     pending: "Preparing the analysis…",
     generate: "Generate analysis",
+    again: "Generate again",
     observation: "Teacher’s observation",
     example: "What went well, where the student got stuck, and what to keep in mind next time.",
     privacy: "Your note stays private. It is included in the analysis with the platform work.",
@@ -67,13 +69,13 @@ export function LessonAnalysisActions({
         </div>
         <fieldset disabled={dictating} className="m-0 flex min-w-0 flex-wrap gap-2 border-0 p-0">
           <Submit className="btn secondary sm">{t.saveObservation}</Submit>
-          {state === null && <Submit className="btn primary sm" formAction={generate}>{t.generate}</Submit>}
+          {state !== "private" && state !== "published" && <Submit className="btn primary sm" formAction={generate}>{state === "draft" ? t.again : t.generate}</Submit>}
         </fieldset>
       </form>
       {state === "draft" && (
         <form action={approvePrivate} className="card flex flex-col gap-3">
           <label htmlFor="lesson-analysis-summary" className="field">{t.summary}
-            <textarea id="lesson-analysis-summary" name="summary" className="textarea" rows={8} maxLength={4000} defaultValue={summary} />
+            <textarea id="lesson-analysis-summary" name="summary" className="textarea" rows={14} maxLength={4000} defaultValue={summary} />
           </label>
           <div className="flex flex-wrap gap-2">
             <Submit className="btn primary sm">{t.approve}</Submit>

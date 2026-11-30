@@ -38,20 +38,19 @@ export default async function TeacherLessonAnalysis({ params }: { params: Promis
       </nav>}
       <section className="card flex flex-col gap-2">
         <h2 className="m-0">{ru ? "Как это работает" : "How this works"}</h2>
-        <p className="m-0">{ru
-          ? "Сначала берётся домашняя работа на платформе: всё, что ученик сделал после прошлого урока и до начала этого."
-          : "First we take the homework done on the platform after the previous lesson and before this one started."}</p>
-        <p className="m-0">{span.homeworkFrom
-          ? (ru ? `Этот период: ${clock(span.homeworkFrom)} — ${clock(span.lessonStart)}.` : `This period: ${clock(span.homeworkFrom)} — ${clock(span.lessonStart)}.`)
-          : (ru ? "Прошлого урока нет, поэтому домашка между уроками не подключается." : "There is no earlier lesson, so homework between lessons is not included.")}</p>
-        <p className="m-0">{ru
-          ? `Потом берётся сам урок по расписанию, ${clock(span.lessonStart)} — ${clock(span.lessonEnd)}: что ученик делал на платформе в это время и где ошибся.`
-          : `Then we take the scheduled lesson, ${clock(span.lessonStart)} — ${clock(span.lessonEnd)}: what the student did on the platform then and where they made mistakes.`}</p>
-        <p className="m-0">{ru
-          ? "Ниже можно записать своё наблюдение и сохранить его. Кнопка «Сгенерировать анализ» соберёт сводку. Текст можно поправить и утвердить. Позже по утверждённым разборам можно будет собирать контрольные задания."
-          : "Write your observation below and save it. Generate analysis prepares the summary. You can edit that text and then approve it. Approved analyses can later be used to build review tasks."}</p>
+        <ol className="m-0 flex flex-col gap-2 pl-5">
+          <li>{span.homeworkFrom
+            ? (ru ? `Домашняя работа между уроками: что ученик сделал на платформе после прошлого занятия и до этого. Период: ${clock(span.homeworkFrom)} — ${clock(span.lessonStart)}.` : `Homework between lessons: platform work after the previous lesson and before this one. Period: ${clock(span.homeworkFrom)} — ${clock(span.lessonStart)}.`)
+            : (ru ? "Домашняя работа между уроками не берётся: прошлого занятия нет." : "Homework between lessons is skipped: there is no earlier lesson.")}</li>
+          <li>{ru
+            ? `Работа на этом уроке, ${clock(span.lessonStart)} — ${clock(span.lessonEnd)}: сохранённые ответы этого занятия и то, что ученик делал на платформе в это время. По каждой теме видно, сколько верно, сколько ошибок и держится ли тема.`
+            : `Work in this lesson, ${clock(span.lessonStart)} — ${clock(span.lessonEnd)}: answers saved on this lesson and platform work during that time. Each topic shows correct answers, mistakes and whether it is holding.`}</li>
+          <li>{ru
+            ? "Ваше наблюдение. «Сгенерировать анализ» собирает темы, динамику и ваши замечания отдельными пунктами. Черновик можно запустить ещё раз. Текст правится и утверждается. Позже по утверждённым разборам собираются контрольные задания."
+            : "Your observation. Generate analysis turns topics, the trend and your remarks into separate points. A draft can be generated again. Edit the text, then approve it. Approved analyses can later build review tasks."}</li>
+        </ol>
       </section>
-      <LessonAnalysisActions key={id} lessonId={id} state={report?.state ?? null} pending={pending}
+      <LessonAnalysisActions key={`${id}:${summary}`} lessonId={id} state={report?.state ?? null} pending={pending}
         observation={observation} observationMax={LESSON_OBSERVATION_MAX} summary={summary} lang={lang}
         saveObservation={saveObservationAction.bind(null, id)} generate={generateAnalysisAction.bind(null, id, view.canCallAi)}
         approvePrivate={approveAnalysisAction.bind(null, id, false)} publish={approveAnalysisAction.bind(null, id, true)} />

@@ -119,11 +119,23 @@ function asObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
+function answerHasContent(payload: Record<string, unknown>) {
+  const skip = new Set(["gnotes", "corr", "corrSent", "worked", "checked", "hist", "tries", "rounds"]);
+  const meaningful = (value: unknown): boolean => {
+    if (typeof value === "string") return !!value.trim();
+    if (typeof value === "number" || typeof value === "boolean") return true;
+    if (Array.isArray(value)) return value.some(meaningful);
+    if (value && typeof value === "object") return Object.values(value as object).some(meaningful);
+    return false;
+  };
+  return Object.entries(payload).some(([key, value]) => !skip.has(key) && meaningful(value));
+}
+
 export const hasRecordedWork = (task: LessonTaskEvidence) =>
   task.teacherMarked || task.correct + task.incorrect + task.recorded > 0;
 
 /** Saved evidence for this lesson's tasks. The activity estimate is kept separate from completed work. */
-export function lessonTaskEvidence(tasks: TaskRow[], answers: AnswerRow[], options?: { sections?: string[]; countHomeworkTime?: boolean; keepHomeworkTime?: boolean }): LessonTaskEvidence[] {
+export function lessonTaskEvidence(tasks: TaskRow[], answers: AnswerRow[], options?: { sections?: string[]; countHomeworkTime?: boolean; keepHomeworkTime?: boolean; keepAnyAnswer?: boolean }): LessonTaskEvidence[] {
   const sections = options?.sections ?? ["lesson"];
   const byTask = new Map(answers.map((answer) => [answer.taskId, answer]));
   const evidence: LessonTaskEvidence[] = [];
@@ -133,7 +145,7 @@ export function lessonTaskEvidence(tasks: TaskRow[], answers: AnswerRow[], optio
     const optionsForTask = asObject(task.options) as TaskOptions;
     if (!answer || optionsForTask.teacherOnly) continue;
     const payload = asObject(answer.payload);
-    if (!options?.countHomeworkTime && !options?.keepHomeworkTime && !answer.lessonMs && (answer.hwMs ?? 0) > 0 && payload.worked !== true) continue;
+    if (!options?.countHomeworkTime && !options?.keepHomeworkTime && !options?.keepAnyAnswer && !answer.lessonMs && (answer.hwMs ?? 0) > 0 && payload.worked !== true) continue;
     const tags = asObject(optionsForTask.tags);
     const topic = typeof tags.topic === "string" ? topicOf(tags.topic) : null;
     const skill = TAG_SKILLS.find((value) => value === tags.skill) ?? null;
@@ -149,8 +161,10 @@ export function lessonTaskEvidence(tasks: TaskRow[], answers: AnswerRow[], optio
     const activityMinutes = Number.isFinite(activeMs) && activeMs >= 60_000 ? Math.round(activeMs / 60_000) : null;
     const itemTopics = taggedResults(steps, tags.items);
     const forms = presentForms({ ...task, type: task.type }, steps, topic?.topic_id ?? null, tags.items);
+    const counts = countSteps(steps);
+    if (!counts.correct && !counts.incorrect && !counts.recorded && answerHasContent(payload)) counts.recorded = 1;
     const row: LessonTaskEvidence = {
-      ...countSteps(steps), type: task.type, title: task.title, teacherMarked: payload.worked === true,
+      ...counts, type: task.type, title: task.title, teacherMarked: payload.worked === true,
       activityMinutes, topicId: topic?.topic_id ?? null,
       topicName: typeof tags.topicName === "string" ? tags.topicName.trim().slice(0, 120) || null : null,
       skill,
