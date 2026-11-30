@@ -36,9 +36,9 @@ export function whenLabel(t: ReturnType<typeof useT>["t"], days: number) {
 export function GiveLink({ m, small }: { m: Moment; small?: boolean }) {
   const { t } = useT();
   if (!m.give) return null;
-  if (m.given) return <span className="pill green">✓ {t("mo.given")}</span>;
+  if (m.given) return <span className={small ? "pill green" : "feed-btn is-done"}>✓ {t("mo.given")}</span>;
   const q = new URLSearchParams({ give: m.give.key, ...(m.give.name ? { gn: m.give.name } : {}) });
-  return <Link href={`/teacher/students/${m.studentId}?${q}#awards`} className={`btn ${small ? "plain" : "secondary"} sm`}>{m.kind === "birthday" ? "🎁 " + t("mo.congrats") : "🏅 " + t("mo.give")}</Link>;
+  return <Link href={`/teacher/students/${m.studentId}?${q}#awards`} className={small ? "btn plain sm" : "btn secondary sm feed-btn"}>{m.kind === "birthday" ? "🎁 " + t("mo.congrats") : "🏅 " + t("mo.give")}</Link>;
 }
 
 /** Главная учителя → «События учеников»: дни рождения, вехи, активность, свои события; «+ Своё событие». */
@@ -51,40 +51,38 @@ export function MomentsCard({ moments, students }: { moments: Moment[]; students
   const close = async (id: string, remove = false) => { await closeStudentEvent(id, remove); router.refresh(); };
   return (
     <section className="card" id="moments">
-      <div className="mb-1 flex flex-wrap items-center gap-2">
-        <h2 className="m-0 grow">{t("mo.title")}</h2>
-        <button type="button" className="btn secondary sm" onClick={() => setAdd(true)}><Icon name="plus" size="sm" />{t("mo.add")}</button>
+      <div className="mb-3">
+        <h2 className="m-0">{t("mo.title")}</h2>
+        <p className="small muted mt-1 mb-0">{t("mo.sub")}</p>
       </div>
-      <p className="small muted mt-0 mb-3">{t("mo.sub")}</p>
       {moments.length === 0 ? <p className="hint m-0">{t("mo.none")}</p> : (
-        <ul className="molist">
+        <ul className="feed">
           {moments.map((m) => {
             const x = text(m);
             return (
-              <li key={m.id} className={`mo-${m.kind} ${m.days === 0 ? "now" : ""}`}>
-                <Link href={`/teacher/students/${m.studentId}`} className="mo-av"><StudentAvatar id={m.studentId} avatar={m.avatar} size={40} /><span className="mo-emoji" aria-hidden="true">{EMOJI[m.kind]}</span></Link>
-                <div className="grow min-w-0">
+              <li key={m.id} className={`feed-row ${m.days === 0 ? "now" : ""}`}>
+                <Link href={`/teacher/students/${m.studentId}`} className="feed-mark mo-av"><StudentAvatar id={m.studentId} avatar={m.avatar} size={40} /><span className="mo-emoji" aria-hidden="true">{EMOJI[m.kind]}</span></Link>
+                <div className="feed-text">
                   <div><Link href={`/teacher/students/${m.studentId}`} className="mo-name">{m.name}</Link> — {x.what}</div>
                   <span className="small muted">{x.hint}</span>
                 </div>
-                <span className={`pill ${m.days === 0 ? "orange" : m.days > 0 && m.days <= 3 ? "violet" : "grey"}`} title={new Date(`${m.day}T12:00:00Z`).toLocaleDateString(loc, { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" })}>{whenLabel(t, m.days)}</span>
-                <div className="mo-act">
-                  {m.kind === "event" && m.eventId ? (
-                    <>
-                      <button type="button" className="btn plain sm" onClick={() => close(m.eventId!)}>✓ {t("mo.done")}</button>
-                      <button type="button" className="iconbtn" aria-label={t("common.delete")} title={t("common.delete")} onClick={() => confirm(t("mo.delQ")) && close(m.eventId!, true)}><Icon name="close" size="sm" /></button>
-                    </>
-                  ) : <>
-                    <GiveLink m={m} />
-                    {/* неактуально — закрыть; после выдачи награды событие уходит само */}
-                    <button type="button" className="iconbtn" aria-label={t("mo.hide")} title={t("mo.hide")} onClick={async () => { await hideMoment(m.id); router.refresh(); }}><Icon name="close" size="sm" /></button>
-                  </>}
+                <span className="feed-when" title={new Date(`${m.day}T12:00:00Z`).toLocaleDateString(loc, { day: "numeric", month: "long", weekday: "long", timeZone: "UTC" })}>{whenLabel(t, m.days)}</span>
+                <div className="feed-act">
+                  {m.kind === "event" && m.eventId
+                    ? <button type="button" className="btn secondary sm feed-btn" onClick={() => close(m.eventId!)}>✓ {t("mo.done")}</button>
+                    : <GiveLink m={m} />}
                 </div>
+                {m.kind === "event" && m.eventId ? (
+                  <button type="button" className="iconbtn feed-x" aria-label={t("common.delete")} title={t("common.delete")} onClick={() => confirm(t("mo.delQ")) && close(m.eventId!, true)}><Icon name="close" size="sm" /></button>
+                ) : (
+                  <button type="button" className="iconbtn feed-x" aria-label={t("mo.hide")} title={t("mo.hide")} onClick={async () => { await hideMoment(m.id); router.refresh(); }}><Icon name="close" size="sm" /></button>
+                )}
               </li>
             );
           })}
         </ul>
       )}
+      <button type="button" className="feed-add" onClick={() => setAdd(true)}><Icon name="plus" size="sm" />{t("mo.add")}</button>
       {add && <AddEvent students={students} onClose={() => setAdd(false)} />}
     </section>
   );

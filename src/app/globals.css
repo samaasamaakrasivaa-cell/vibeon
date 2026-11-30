@@ -2423,6 +2423,33 @@ button.grp-row:hover { background: var(--fill); }
 .mo-act { display: flex; align-items: center; gap: 4px; flex: none; }
 @media (max-width: 640px) { .molist li { flex-wrap: wrap; } .molist li > .grow { flex-basis: calc(100% - 56px); } .mo-act { margin-left: 52px; } }
 
+/* «Что нового» и «События учеников»: одна сетка, даты и кнопки в своих колонках */
+.feed { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.feed-row { --when: 112px; --act: 184px; --x: 32px; display: grid; grid-template-columns: 44px minmax(0, 1fr) var(--when) var(--act) var(--x); align-items: center; column-gap: 12px; row-gap: 6px; padding: 8px 4px; border-radius: 14px; }
+.feed-row.unread { background: var(--accent-bg); }
+.feed-row.now { background: color-mix(in srgb, #ffc93c 18%, transparent); }
+.feed-row.done .t { color: var(--text2); font-weight: 500; }
+.feed-mark { width: 44px; display: flex; align-items: center; justify-content: center; }
+.feed-text { min-width: 0; }
+.feed-text .t { overflow-wrap: anywhere; }
+.feed-when { justify-self: center; font-size: 13px; font-weight: 600; color: var(--text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.feed-row.now .feed-when { color: var(--text); }
+.feed-act { display: flex; }
+.feed-btn { width: var(--act); min-height: 36px; padding-inline: 10px; justify-content: center; }
+span.feed-btn { display: inline-flex; align-items: center; }
+.feed-btn.is-done { border-radius: 16px; background: var(--ok-bg); color: var(--ok-text, var(--ok)); font-size: 13px; font-weight: 600; }
+.feed-x { width: 32px; height: 32px; color: var(--text3); }
+.feed-add { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0; padding: 8px 4px; border: 0; background: none; color: var(--text2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.feed-add:hover { color: var(--accent); }
+@media (max-width: 760px) {
+  .feed-row { grid-template-columns: 44px minmax(0, 1fr) var(--x); }
+  .feed-text { grid-column: 2; }
+  .feed-x { grid-column: 3; grid-row: 1; }
+  .feed-when { grid-column: 2; grid-row: 2; justify-self: start; }
+  .feed-act { grid-column: 2; grid-row: 3; }
+  .feed-btn { width: min(100%, var(--act)); }
+}
+
 /* каталог статусов (владелец) */
 .catlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
 .catitem { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border-radius: 14px; border: 1.5px solid var(--sep); background: var(--surface); text-align: left; cursor: pointer; color: var(--text); font: inherit; }
