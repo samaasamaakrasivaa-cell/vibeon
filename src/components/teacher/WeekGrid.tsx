@@ -55,7 +55,6 @@ export function WeekGrid(props: {
   const cancelled = lessons.filter((l) => l.status === "CANCELLED");
   const [newAt, setNewAt] = useState<LessonTime | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
-  const open = lessons.find((l) => l.id === openId) ?? null;
 
   // ?new=1 из «Пригласить → Поставить пробный урок»
   useEffect(() => {
@@ -111,22 +110,37 @@ export function WeekGrid(props: {
     setPicked({ day: days[d.day], start: hm(a), end: hm(b) });
     setSel(null);
   };
-  // перетаскивание урока мышью: зажали урок и тянем на другое время или день — тень показывает новое место;
-  // отпустили — окно «Перенести» с подставленной датой и временем (одно нажатие — и готово)
   const [ghost, setGhost] = useState<{ id: string; day: number; min: number; dur: number } | null>(null);
-  const [moveTo, setMoveTo] = useState<{ date: string; start: string } | null>(null);
+  const [placed, setPlaced] = useState<Record<string, { day: number; startMin: number; date: string; start: string; end: string }>>({});
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [, startMove] = useTransition();
+  const router = useRouter();
   const lDrag = useRef<{ id: string; x0: number; y0: number; grab: number; dur: number; moved: boolean } | null>(null);
-  const targetOf = (x: number, y: number, grab: number, dur: number) => {
+  const shown = lessons.map((l) => placed[l.id] ? { ...l, ...placed[l.id] } : l);
+  const open = shown.find((l) => l.id === openId) ?? null;
+  useEffect(() => {
+    setPlaced((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const [id, pos] of Object.entries(prev)) {
+        const l = props.lessons.find((x) => x.id === id);
+        if (l && l.day === pos.day && l.startMin === pos.startMin) { delete next[id]; changed = true; }
+      }
+      return changed ? next : prev;
+    });
+  }, [props.lessons]);
+  const targetOf = (x: number, y: number, grab: number) => {
     const cols = [...(wrap.current?.querySelectorAll<HTMLElement>(".daycol") ?? [])];
     const di = cols.findIndex((c) => { const r = c.getBoundingClientRect(); return x >= r.left && x <= r.right; });
     if (di < 0) return null;
     const r = cols[di].getBoundingClientRect();
     const raw = hourFrom * 60 + ((y - r.top) / PX) * 60 - grab;
-    const min = Math.max(hourFrom * 60, Math.min(hourTo * 60 - Math.min(dur, 60), Math.round(raw / 15) * 15));
+    const min = Math.max(hourFrom * 60, Math.min(hourTo * 60 - 15, Math.round(raw / 15) * 15));
     return { day: di, min };
   };
   const onLessonDown = (e: React.PointerEvent<HTMLButtonElement>, l: GridLesson) => {
     if (e.pointerType !== "mouse" || e.button !== 0 || l.status !== "PLANNED") return;
+    e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
     lDrag.current = { id: l.id, x0: e.clientX, y0: e.clientY, grab: ((e.clientY - r.top) / PX) * 60, dur: l.dur, moved: false };
     const move = (ev: PointerEvent) => {
@@ -135,7 +149,7 @@ export function WeekGrid(props: {
       if (!d.moved && Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 6) return;
       d.moved = true;
       document.body.classList.add("lmoving");
-      const tg = targetOf(ev.clientX, ev.clientY, d.grab, d.dur);
+      const tg = targetOf(ev.clientX, ev.clientY, d.grab);
       setGhost(tg ? { id: d.id, ...tg, dur: d.dur } : null);
     };
     const up = (ev: PointerEvent) => {
@@ -146,11 +160,22 @@ export function WeekGrid(props: {
       setGhost(null);
       if (!d?.moved) return;
       justDragged.current = true; setTimeout(() => { justDragged.current = false; }, 0);
-      const tg = targetOf(ev.clientX, ev.clientY, d.grab, d.dur);
-      const l0 = lessons.find((x) => x.id === d.id);
+      const tg = targetOf(ev.clientX, ev.clientY, d.grab);
+      const l0 = shown.find((x) => x.id === d.id);
       if (!tg || !l0 || (tg.day === l0.day && tg.min === l0.startMin)) return;
-      setMoveTo({ date: days[tg.day].iso, start: hm(tg.min) });
-      setOpenId(d.id);
+      const date = days[tg.day].iso, start = hm(tg.min);
+      const pos = { day: tg.day, startMin: tg.min, date, start, end: hm(tg.min + d.dur) };
+      setPlaced((p) => ({ ...p, [d.id]: pos }));
+      setMoveError(null);
+      startMove(async () => {
+        const result = await moveLesson(d.id, date, start, false).catch(() => ({ ok: false as const, error: "Error" }));
+        if (!result.ok) {
+          setPlaced((p) => { const n = { ...p }; delete n[d.id]; return n; });
+          setMoveError(result.error);
+          return;
+        }
+        router.refresh();
+      });
     };
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
   };
@@ -198,14 +223,14 @@ export function WeekGrid(props: {
               {props.nowDay === di && props.nowMin >= hourFrom * 60 && props.nowMin <= hourTo * 60 && (
                 <div className="nowline" style={{ top: ((props.nowMin - hourFrom * 60) / 60) * PX }} />
               )}
-              {lessons.filter((l) => l.day === di && l.status !== "CANCELLED").map((l) => {
+              {shown.filter((l) => l.day === di && l.status !== "CANCELLED").map((l) => {
                 const cls = l.isTrial ? "trial" : l.status === "PLANNED" ? "" : l.status.toLowerCase();
                 const h = Math.max(22, (l.dur / 60) * PX - 3);
                 return (
                   <button
                     key={l.id} data-lesson={l.id} type="button" className={`lesson ${cls} ${ghost?.id === l.id ? "lsrc" : ""}`}
                     style={{ top: ((l.startMin - hourFrom * 60) / 60) * PX + 1.5, height: h }}
-                    onClick={() => { if (justDragged.current) return; setMoveTo(null); setOpenId(l.id); }}
+                    onClick={() => { if (justDragged.current) return; setOpenId(l.id); }}
                     onPointerDown={(e) => onLessonDown(e, l)}
                     title={`${l.start}–${l.end} · ${l.who}${l.note ? "\n" + l.note : ""}${l.status === "PLANNED" ? `\n${t("sch.dragHint")}` : ""}`}
                   >
@@ -224,6 +249,7 @@ export function WeekGrid(props: {
           {days.map((d) => <div key={d.iso} className={`earned ${d.earned ? "has" : ""}`} title={d.tip || undefined}>{d.earned ?? "—"}</div>)}
         </div>
       </div>
+      {moveError && <p className="alert mt-4" role="alert">{moveError}</p>}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <div className="legend">
           <span><i style={{ background: "var(--accent)" }} />{t("sch.st.planned")}</span>
@@ -242,7 +268,7 @@ export function WeekGrid(props: {
           <ul className="mt-2 flex flex-col gap-2">
             {cancelled.map((lesson) => (
               <li key={lesson.id}>
-                <button type="button" className="btn secondary sm flex-wrap" onClick={() => { setMoveTo(null); setOpenId(lesson.id); }}>
+                <button type="button" className="btn secondary sm flex-wrap" onClick={() => setOpenId(lesson.id)}>
                   <span>{lesson.date.split("-").reverse().join(".")} · {lesson.start}–{lesson.end}</span>
                   <b>{lesson.who}</b>
                 </button>
@@ -277,7 +303,7 @@ export function WeekGrid(props: {
         </Dialog>
       )}
       {off && <TimeOffDialog x={off} onClose={() => setOff(null)} />}
-      {open && <LessonDialog l={open} onClose={() => { setOpenId(null); setMoveTo(null); }} initial={moveTo ? "move" : "main"} moveTo={moveTo} />}
+      {open && <LessonDialog l={open} onClose={() => setOpenId(null)} />}
     </>
   );
 }
