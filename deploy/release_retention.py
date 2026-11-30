@@ -13,23 +13,13 @@ from pathlib import Path
 IMAGE = re.compile(r"sha256:[0-9a-f]{64}")
 SHA = re.compile(r"[0-9a-f]{40}")
 BACKUP = re.compile(r"[0-9]{8}T[0-9]{6}Z-([0-9a-f]{12})-[0-9a-f]{8}")
-# Bootstrap, placement reader/writer, and compatible lesson data milestones.
-PINS = frozenset({
-    "765cc4ae9da861edbb7e8b0be01c504ac63a65ca",
-    "01da92f1332056aaacc01ec6a6731f72e1bb45e0",
-    "ea75dffb53749f832d4153857a718a7d0a98ae50",
-    "c2996ff7ffb670449de1886738791cb18c279fab",
-    "85e25701a0b89240f8f17984d8b42fb105a2fc73",
-    "5d51fb5096e96a93d0aed906714c521691692470",
-    "97fa7328aa833b02702a05dc63182148dafdab39",
-    "81d7077b1ed3ae99c4d844c27171d0f2f4485ebb",
-    "437986d954400f8b44ba456f02a68df18b5f0e31",
-    "82473a1199a160651ae2bed2f8365b5e536d7c72",
-})
+# Old milestone receipts used to be kept forever. Full copies are now kept
+# only for the newest verified pair; a new pair is taken only on request.
+PINS = frozenset()
 FULL_FILES = frozenset({"database.dump", "uploads.tar.gz", "verified.json",
                         ".env", "docker-compose.prod.yml", "release-image.json"})
-KEEP_FULL_BACKUPS = 3
-MAX_REMOVE = 3
+KEEP_FULL_BACKUPS = 1
+SWEEP_LIMIT = 24
 TAG_PREFIX = "vibeon-retained:sha256-"
 INSPECT = '{{json .Id}} {{json .RepoTags}} {{json .RepoDigests}} {{json .Config.Labels}}'
 
@@ -269,10 +259,11 @@ def rotate(root, image, sha, protected, *, docker, write_json):
                 if retire_backup(item.path):
                     report["full_backups_removed"] += 1
                     report["full_backups_removed_bytes"] += item.bytes
-                    if report["full_backups_removed"] == MAX_REMOVE:
+                    if report["full_backups_removed"] == SWEEP_LIMIT:
                         break
                 else:
                     report["status"] = "attention"
+                    break
             except OSError:
                 report["status"] = "attention"
                 break
@@ -301,7 +292,7 @@ def rotate(root, image, sha, protected, *, docker, write_json):
             docker("image", "rm", "--no-prune", tag)
             removed.add(digest)
             report["images_removed"] += 1
-            if report["images_removed"] == MAX_REMOVE:
+            if report["images_removed"] == SWEEP_LIMIT:
                 break
     except Exception:
         # A partially completed sweep is observable without reclassifying a

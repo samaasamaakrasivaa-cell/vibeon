@@ -551,6 +551,7 @@ def deliver(target, policy, candidate_image=None):
     import_candidates = []
     before_transfer = None
     last_probe = None
+    reclaimed = None
     with tempfile.TemporaryDirectory(prefix="vibeon-delivery-") as temporary:
         workspace = Path(temporary)
         checker = workspace / "check-release-image.sh"
@@ -577,21 +578,25 @@ def deliver(target, policy, candidate_image=None):
                     report["maintenance_revision"] = target
                     sweep_staging(connection, target, report)
                 return report
-            need_daily = bool(SHA.fullmatch(state.revision))
-            if need_daily:
-                try:
-                    last_probe = connection.capacity(target, 0, len(phases), fresh_daily=True)
-                except CapacityBlocked as error:
-                    if str(error) != "daily_backup_not_fresh":
-                        raise
-                    print("No fresh daily backup. Creating and verifying it before image transfer.", flush=True)
-                    backup = daily_full_backup(target, policy)
-                    job_summary(backup)
-                    if backup["status"] not in DAILY_BACKUP_SUCCESS:
-                        raise DeliveryError(backup.get("reason", "daily_backup_verification_failed"))
-                    if connection.preflight(policy["shared_proxy_image"], target) != state:
-                        raise DeliveryError("current_image_changed_before_release")
-                    last_probe = connection.capacity(target, 0, len(phases), fresh_daily=True)
+            # Drop old full copies before the new image is measured. The running
+            # application is not switched. A full copy is not created here.
+            before_transfer = last_probe = connection.capacity(target, 0, len(phases))
+            assert_current_main(target)
+            connection.stage(target)
+            if connection.preflight(policy["shared_proxy_image"], target) != state:
+                raise DeliveryError("current_image_changed_before_release")
+            assert_current_main(target)
+            live = Phase(state.revision, state.revision, state.image)
+            reclaim = connection.apply(live, state.image, state.image, state.image, policy, storage_only=True)
+            if reclaim["status"] != "storage_maintained":
+                report = {"status": reclaim.get("status", "blocked"),
+                          "reason": reclaim.get("reason", "storage_reclaim_failed"),
+                          "storage_capacity": capacity_metrics(before_transfer),
+                          "storage_capacity_latest": capacity_metrics(last_probe)}
+                if summary := reclaim.get("storage_retention"):
+                    report["storage_retention"] = summary
+                return report
+            reclaimed = reclaim.get("storage_retention")
             built = {}
             if candidate_image:
                 verify_local_image(candidate_image, target, target)
@@ -613,7 +618,7 @@ def deliver(target, policy, candidate_image=None):
                 archive = workspace / "release.tar"
                 command(["docker", "save", "-o", str(archive), *missing], "release_archive_failed", timeout=300)
                 size = archive_bytes(archive)
-                probe = connection.capacity(target, size, len(phases), fresh_daily=need_daily)
+                probe = connection.capacity(target, size, len(phases))
             before_transfer = last_probe = probe
             if probe["minimum_space_margin_bytes"] < CAPACITY_WARNING_MARGIN:
                 print("::warning::VibeOn has less than 1 GiB beyond the calculated release budget. "
@@ -622,9 +627,9 @@ def deliver(target, policy, candidate_image=None):
             connection.stage(target)
             if missing:
                 import_candidates = missing
-                connection.transfer(archive, size, len(phases), missing, fresh_daily=need_daily)
+                connection.transfer(archive, size, len(phases), missing)
             connection.verify_loaded(images)
-            last_probe = connection.capacity(target, 0, len(phases), fresh_daily=need_daily)
+            last_probe = connection.capacity(target, 0, len(phases))
             assert_current_main(target)
             connection.install_tooling(target, policy)
             expected = state.image
@@ -650,7 +655,14 @@ def deliver(target, policy, candidate_image=None):
                       "storage_capacity": capacity_metrics(before_transfer),
                       "storage_capacity_latest": capacity_metrics(last_probe)}
             if retention is not None:
+                if reclaimed:
+                    retention = dict(retention)
+                    for key in ("full_backups_removed", "full_backups_removed_bytes", "images_removed"):
+                        if type(reclaimed.get(key)) is int and type(retention.get(key)) is int:
+                            retention[key] += reclaimed[key]
                 report["storage_retention"] = retention
+            elif reclaimed:
+                report["storage_retention"] = reclaimed
             sweep_staging(connection, target, report)
             return report
         except DeliveryError as error:
@@ -665,6 +677,8 @@ def deliver(target, policy, candidate_image=None):
                 report["completed_phases"] = completed
             if import_candidates:
                 report["storage_import_candidates"] = import_candidates
+            if reclaimed:
+                report["storage_retention"] = reclaimed
             return report
         finally:
             connection.cleanup(target)

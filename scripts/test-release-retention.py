@@ -71,41 +71,51 @@ class RetentionTest(unittest.TestCase):
             self.write(path / "verified.json", marker)
         return path
 
-    def test_removes_only_bounded_number_of_managed_old_images(self):
+    def test_removes_unused_retained_images_but_not_the_running_one(self):
         report = self.rotate()
+        self.assertEqual(self.removed, [tag(r) for r in self.history])
+        self.assertEqual(report["images_removed"], len(self.history))
+        self.assertNotIn(tag(self.current), self.removed)
+
+    def test_image_sweep_stops_at_the_limit(self):
+        with patch.object(retention, "SWEEP_LIMIT", 3):
+            report = self.rotate()
         self.assertEqual(self.removed, [tag(r) for r in self.history[:3]])
         self.assertEqual(report["images_removed"], 3)
 
     def test_keeps_foreign_used_pinned_and_recovery_images(self):
-        pinned = next(iter(retention.PINS))
+        pinned = "765cc4ae9da861edbb7e8b0be01c504ac63a65ca"
         self.history[0]["sha"] = pinned
         self.write(self.root / "release-image-retention.json", self.history)
         self.used.add(row(2)["image"])
         self.foreign.add(row(3)["image"])
         self.bad_digest.add(row(4)["image"])
         self.backup(28, row(5))
-        self.rotate(protected=(row(6)["image"], row(7)["image"]))
+        with patch.object(retention, "PINS", frozenset({pinned})):
+            self.rotate(protected=(row(6)["image"], row(7)["image"]))
         self.assertEqual(self.removed, [tag(row(8))])
         self.assertNotIn(tag(self.current), self.removed)
 
     def test_backup_plan_counts_only_verified_excess_without_deleting(self):
         paths = [self.backup(i, row(i), marked=i != 5) for i in range(1, 6)]
-        pinned = {**row(50), "sha": next(iter(retention.PINS))}
+        pinned_sha = "ab" * 20
+        pinned = {**row(50), "sha": pinned_sha}
         paths.append(self.backup(1, pinned))
-        verified, candidates, _ = retention.full_backup_plan(self.root)
-        self.assertEqual(len(verified), 5)
-        self.assertEqual([backup.bytes for backup in candidates], [11])
-        with self.assertRaises(ValueError):
-            self.rotate()
+        with patch.object(retention, "PINS", frozenset({pinned_sha})):
+            verified, candidates, _ = retention.full_backup_plan(self.root)
+            self.assertEqual(len(verified), 5)
+            self.assertEqual([backup.bytes for backup in candidates], [11, 11, 11])
+            with self.assertRaises(ValueError):
+                self.rotate()
         self.assertTrue(all(path.exists() for path in paths))
 
-    def test_keep_three_newest_and_exclude_future_receipts(self):
+    def test_keeps_only_the_newest_verified_pair(self):
         for hour in (8, 9, 14, 15, 16, 17, 18):
             self.backup(23, row(hour), hour=hour)
         now = datetime.datetime(2026, 11, 23, 18, 2, tzinfo=datetime.timezone.utc)
         verified, old, _ = retention.full_backup_plan(self.root, now=now)
         self.assertEqual(len(verified), 7)
-        self.assertEqual([backup.timestamp.hour for backup in old], [15, 14, 9, 8])
+        self.assertEqual([backup.timestamp.hour for backup in old], [17, 16, 15, 14, 9, 8])
 
     def test_expires_only_old_verified_pairs_with_three_intact_replacements(self):
         old = self.backup(1, row(1))
@@ -131,10 +141,12 @@ class RetentionTest(unittest.TestCase):
         self.assertIsNone(retention.fresh_daily_backup(self.root, "a" * 64, "c" * 64, now))
         self.assertIsNone(retention.fresh_daily_backup(self.root, "a" * 64, "b" * 64, now + datetime.timedelta(hours=13)))
 
-    def test_legacy_restore_digest_proves_three_replacements(self):
+    def test_legacy_restore_digest_of_the_kept_copy_expires_older_pairs(self):
         old = self.backup(1, row(1))
+        kept = []
         for day in (21, 22, 23):
             current = self.backup(day, row(day))
+            kept.append(current)
             with tarfile.open(current / "uploads.tar.gz", "w:gz") as archive:
                 root = tarfile.TarInfo(".")
                 root.type = tarfile.DIRTYPE
@@ -142,8 +154,11 @@ class RetentionTest(unittest.TestCase):
             marker = retention.load_json(current / "verified.json")
             marker["uploads_sha256"] = hashlib.sha256(b"").hexdigest()
             self.write(current / "verified.json", marker)
-        self.assertEqual(self.rotate()["full_backups_removed"], 1)
+        self.assertEqual(self.rotate()["full_backups_removed"], 3)
         self.assertFalse(old.exists())
+        self.assertFalse(kept[0].exists())
+        self.assertFalse(kept[1].exists())
+        self.assertTrue(kept[2].exists())
 
     def test_corrupt_replacement_preserves_every_backup_and_image(self):
         old = self.backup(1, row(1))
@@ -154,14 +169,16 @@ class RetentionTest(unittest.TestCase):
         self.assertTrue(old.exists())
         self.assertEqual(self.removed, [])
 
-    def test_shared_or_mounted_replacement_preserves_old_pair(self):
+    def test_mounted_or_linked_kept_copy_preserves_older_pairs(self):
         old = self.backup(1, row(1))
         latest = [self.backup(i, row(i), checksummed=True) for i in range(21, 24)]
-        for mount in (latest[1], latest[1].parent, latest[1].parent.parent):
+        kept = latest[-1]
+        for mount in (kept, kept.parent, kept.parent.parent):
             with patch.object(retention, "backup_mounts", return_value=[mount]):
                 self.assertEqual(self.rotate()["full_backups_removed"], 0)
+            self.assertTrue(old.exists())
         source = latest[0] / "database.dump"
-        target = latest[1] / "database.dump"
+        target = kept / "database.dump"
         target.unlink()
         os.link(source, target)
         self.assertEqual(self.rotate()["full_backups_removed"], 0)
