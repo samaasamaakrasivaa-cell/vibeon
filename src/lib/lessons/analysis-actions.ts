@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "../auth/session";
+import { getLang } from "../i18n/server";
 import { approveLessonAnalysis, generateLessonAnalysis, saveLessonObservation } from "./analysis";
 
 function observationFrom(form: FormData) {
@@ -18,13 +19,15 @@ export async function saveObservationAction(lessonId: string, form: FormData) {
 
 export async function generateAnalysisAction(lessonId: string, allowAi: boolean, form: FormData) {
   const teacher = await requireUser("TEACHER");
-  await generateLessonAnalysis(lessonId, teacher.id, allowAi === true, form.has("observation") ? observationFrom(form) : undefined);
+  const lang = (await getLang()) === "en" ? "en" : "ru";
+  await generateLessonAnalysis(lessonId, teacher.id, allowAi === true, form.has("observation") ? observationFrom(form) : undefined, lang);
   revalidatePath(`/teacher/lesson-analysis/${lessonId}`);
 }
 
-export async function approveAnalysisAction(lessonId: string, publish: boolean) {
+export async function approveAnalysisAction(lessonId: string, publish: boolean, form: FormData) {
   const teacher = await requireUser("TEACHER");
-  if (!await approveLessonAnalysis(lessonId, teacher.id, publish)) return;
+  const summary = form.get("summary");
+  if (!await approveLessonAnalysis(lessonId, teacher.id, publish, typeof summary === "string" ? summary : undefined)) return;
   revalidatePath(`/teacher/lesson-analysis/${lessonId}`);
   if (publish) {
     revalidatePath("/student/progress");

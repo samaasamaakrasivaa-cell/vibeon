@@ -30,13 +30,13 @@ type ScheduledLesson = Pick<LessonInstance, "startsAt" | "status" | "live" | "ca
 
 function teacherLessonCardStatus(lesson: LessonInstance, host: ScheduledLesson | undefined, now: Date) {
   if (!host || host.status !== lesson.status || +host.startsAt !== +lesson.startsAt) return;
-  if (hasStartedLessonSession(host)) {
-    if (lesson.status === "PLANNED") return "ACTIVE";
-    if (lesson.status === "DONE") return "DONE";
-  }
-  if (lesson.isTrial || lesson.movedFrom || lesson.groupId || lesson.slotId) return;
-  if (lesson.status === "DONE") return "DONE";
-  if (lesson.status === "PLANNED" && lesson.startsAt > now) return "PLANNED";
+  if (lesson.status === "MISSED" || lesson.status === "CANCELLED") return;
+  const start = lesson.startsAt.getTime();
+  const end = start + lesson.durationMin * 60000;
+  const nowMs = now.getTime();
+  if (lesson.status === "DONE" || nowMs >= end) return "DONE";
+  if (hasStartedLessonSession(host) || nowMs >= start) return "ACTIVE";
+  return "PLANNED";
 }
 
 function financeInvoiceHref(invoice: { id: string; status: string }) {
@@ -97,8 +97,6 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
   }
   const statusFor = (lesson: LessonInstance) => {
     if (role !== "TEACHER" || (lesson.slotId && inconsistentSlots.has(lesson.slotId))) return;
-    if (sel < todayIso && lesson.status === "DONE") return "DONE";
-    if (!isToday) return;
     return teacherLessonCardStatus(lesson, lesson.slotId ? hosts.get(lesson.slotId) : lesson, now);
   };
   const countdownId = role === "TEACHER" ? todayLessons.find((lesson) =>
