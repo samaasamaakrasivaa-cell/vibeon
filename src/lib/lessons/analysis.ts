@@ -25,6 +25,7 @@ export type LessonAnalysis = {
   source: "local" | "ai";
   pendingUntil: number | null;
   focus?: ObservationFocus | null;
+  summary?: string;
 };
 
 type Client = Prisma.TransactionClient;
@@ -53,7 +54,7 @@ export const analysisPending = (report: LessonAnalysis) => (report.pendingUntil 
 function teacherLesson(client: Client, id: string, teacherId: string) {
   return client.lessonInstance.findFirst({
     where: { id, teacherId, status: "DONE", student: { teacherId, teacher: { blockedAt: null } } },
-    select: { id: true, teacherId: true, studentId: true, slotId: true, startsAt: true, finishedAt: true, templateId: true, live: true,
+    select: { id: true, teacherId: true, studentId: true, slotId: true, startsAt: true, finishedAt: true, durationMin: true, templateId: true, live: true,
       student: { select: { id: true, name: true, lastName: true } } },
   });
 }
@@ -64,18 +65,88 @@ async function snapshot(client: Client, id: string, studentId: string) {
   });
 }
 
-async function evidenceFor(client: Client, lesson: { id: string; studentId: string; templateId: string | null; slotId: string | null; teacherId: string | null; live: unknown }) {
-  if (!lesson.templateId) return [];
-  const host = lesson.slotId && await client.lessonInstance.findFirst({ where: { slotId: lesson.slotId, teacherId: lesson.teacherId },
-    orderBy: { id: "asc" }, select: { live: true } });
-  const hidden = (host ? host.live : lesson.live) as { hidden?: string[] } | null;
-  const answers = await client.answer.findMany({
-    where: { lessonInstanceId: lesson.id, studentId: lesson.studentId,
-      task: { templateId: lesson.templateId, section: "lesson", hidden: false, ...(Array.isArray(hidden?.hidden) ? { id: { notIn: hidden.hidden } } : {}) } },
-    select: { taskId: true, payload: true, lessonMs: true, hwMs: true, task: { select: { id: true, type: true, title: true, content: true, section: true, options: true } } },
-    orderBy: [{ task: { order: "asc" } }, { taskId: "asc" }],
-  });
-  return lessonTaskEvidence(answers.map((row) => row.task), answers);
+const answerSelect = {
+  taskId: true, payload: true, lessonMs: true, hwMs: true,
+  task: { select: { id: true, type: true, title: true, content: true, section: true, options: true } },
+} as const;
+
+async function lessonSpan(client: Client, lesson: { teacherId: string | null; studentId: string | null; startsAt: Date; durationMin: number }) {
+  const previous = lesson.studentId ? await client.lessonInstance.findFirst({
+    where: { teacherId: lesson.teacherId, studentId: lesson.studentId, startsAt: { lt: lesson.startsAt }, status: { not: "CANCELLED" } },
+    orderBy: { startsAt: "desc" },
+    select: { startsAt: true, finishedAt: true, durationMin: true },
+  }) : null;
+  return {
+    homeworkFrom: previous ? (previous.finishedAt ?? new Date(previous.startsAt.getTime() + previous.durationMin * 60000)) : null,
+    lessonStart: lesson.startsAt,
+    lessonEnd: new Date(lesson.startsAt.getTime() + lesson.durationMin * 60000),
+  };
+}
+
+function clock(date: Date, tz: string, lang: "ru" | "en") {
+  return date.toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz });
+}
+
+export function lessonAnalysisSummary(tasks: LessonTaskEvidence[], note: string, span: { homeworkFrom: Date | null; lessonStart: Date; lessonEnd: Date }, tz: string, lang: "ru" | "en") {
+  const homework = tasks.filter((task) => task.period === "homework");
+  const during = tasks.filter((task) => task.period !== "homework");
+  const line = (rows: LessonTaskEvidence[]) => {
+    const totals = rows.reduce((sum, task) => ({
+      worked: sum.worked + (task.correct + task.incorrect + task.recorded > 0 || task.teacherMarked ? 1 : 0),
+      correct: sum.correct + task.correct, incorrect: sum.incorrect + task.incorrect,
+    }), { worked: 0, correct: 0, incorrect: 0 });
+    const hardest = [...rows].filter((task) => task.incorrect > 0).sort((a, b) => b.incorrect - a.incorrect)[0];
+    return { ...totals, hardest: hardest?.topicName || hardest?.title || "" };
+  };
+  const home = line(homework);
+  const lesson = line(during);
+  const homeWhen = span.homeworkFrom ? `${clock(span.homeworkFrom, tz, lang)} – ${clock(span.lessonStart, tz, lang)}` : "";
+  const lessonWhen = `${clock(span.lessonStart, tz, lang)} – ${clock(span.lessonEnd, tz, lang)}`;
+  if (lang === "en") {
+    return [
+      span.homeworkFrom
+        ? `Homework (${homeWhen}): ${home.worked} tasks, ${home.correct} correct, ${home.incorrect} mistakes.${home.hardest ? ` Most often: ${home.hardest}.` : ""}`
+        : "There is no earlier lesson, so homework between lessons was not included.",
+      `During the lesson (${lessonWhen}): ${lesson.worked} tasks, ${lesson.correct} correct, ${lesson.incorrect} mistakes.${lesson.hardest ? ` Most often: ${lesson.hardest}.` : ""}`,
+      note ? `Teacher’s note: ${note}` : "",
+    ].filter(Boolean).join("\n\n");
+  }
+  return [
+    span.homeworkFrom
+      ? `Домашняя работа (${homeWhen}): ${home.worked} заданий, верно ${home.correct}, ошибки ${home.incorrect}.${home.hardest ? ` Чаще всего: ${home.hardest}.` : ""}`
+      : "Прошлого урока нет, поэтому домашка между уроками не подключалась.",
+    `На уроке (${lessonWhen}): ${lesson.worked} заданий, верно ${lesson.correct}, ошибки ${lesson.incorrect}.${lesson.hardest ? ` Чаще всего: ${lesson.hardest}.` : ""}`,
+    note ? `Наблюдение преподавателя: ${note}` : "",
+  ].filter(Boolean).join("\n\n");
+}
+
+async function evidenceFor(client: Client, lesson: { id: string; studentId: string; templateId: string | null; slotId: string | null; teacherId: string | null; live: unknown; startsAt: Date; durationMin: number }) {
+  const span = await lessonSpan(client, lesson);
+  const lessonRows = lesson.templateId ? await (async () => {
+    const host = lesson.slotId && await client.lessonInstance.findFirst({ where: { slotId: lesson.slotId, teacherId: lesson.teacherId },
+      orderBy: { id: "asc" }, select: { live: true } });
+    const hidden = (host ? host.live : lesson.live) as { hidden?: string[] } | null;
+    return client.answer.findMany({
+      where: { lessonInstanceId: lesson.id, studentId: lesson.studentId,
+        task: { templateId: lesson.templateId, section: "lesson", hidden: false, ...(Array.isArray(hidden?.hidden) ? { id: { notIn: hidden.hidden } } : {}) } },
+      select: answerSelect,
+      orderBy: [{ task: { order: "asc" } }, { taskId: "asc" }],
+    });
+  })() : [];
+  const homeworkRows = span.homeworkFrom ? await client.answer.findMany({
+    where: {
+      studentId: lesson.studentId, hwMs: { gt: 0 }, updatedAt: { gte: span.homeworkFrom, lt: lesson.startsAt },
+      lessonInstance: { teacherId: lesson.teacherId ?? undefined, studentId: lesson.studentId },
+      task: { section: "homework", hidden: false },
+    },
+    select: answerSelect,
+    orderBy: [{ updatedAt: "asc" }, { taskId: "asc" }],
+  }) : [];
+  const tasks = [
+    ...lessonTaskEvidence(homeworkRows.map((row) => row.task), homeworkRows, { sections: ["homework"], countHomeworkTime: true }).map((task) => ({ ...task, period: "homework" as const })),
+    ...lessonTaskEvidence(lessonRows.map((row) => row.task), lessonRows).map((task) => ({ ...task, period: "lesson" as const })),
+  ];
+  return { tasks, span };
 }
 
 export async function teacherLessonAnalysis(id: string, teacherId: string) {
@@ -84,12 +155,13 @@ export async function teacherLessonAnalysis(id: string, teacherId: string) {
   const stored = await snapshot(db, id, lesson.studentId);
   const report = readAnalysis(stored?.notes, lesson);
   const observation = readObservation(stored?.notes, lesson);
-  const tasks = report?.tasks ?? await evidenceFor(db, { ...lesson, studentId: lesson.studentId });
+  const span = await lessonSpan(db, lesson);
+  const tasks = report?.tasks ?? (await evidenceFor(db, { ...lesson, studentId: lesson.studentId })).tasks;
   const participants = lesson.slotId ? await db.lessonInstance.findMany({
     where: { slotId: lesson.slotId, teacherId, status: "DONE", student: { teacherId } },
     select: { id: true, student: { select: { name: true, lastName: true } } }, orderBy: { id: "asc" },
   }) : [];
-  return { lesson, report, observation, tasks, participants, canCallAi: lessonAnalysisAvailable() && lessonModelEvidence(tasks).length > 0 };
+  return { lesson, report, observation, tasks, span, participants, canCallAi: lessonAnalysisAvailable() && lessonModelEvidence(tasks).length > 0 };
 }
 
 async function withTeacherLesson<T>(id: string, teacherId: string, act: (client: Client,
@@ -183,19 +255,22 @@ async function reserve(client: Client, id: string, teacherId: string) {
   return token;
 }
 
-export async function generateLessonAnalysis(id: string, teacherId: string, allowAi: boolean, observation?: ObservationInput) {
+export async function generateLessonAnalysis(id: string, teacherId: string, allowAi: boolean, observation?: ObservationInput, lang: "ru" | "en" = "ru") {
   const attempt = await withTeacherLesson(id, teacherId, async (client, lesson) => {
     const previous = await snapshot(client, id, lesson.studentId);
     if (readAnalysis(previous?.notes, lesson)) return null;
     if (observation) await writeObservation(client, lesson, teacherId, observation);
-    const tasks = await evidenceFor(client, lesson);
+    const { tasks, span } = await evidenceFor(client, lesson);
+    const note = (observation && typeof observation.text === "string" ? observation.text : readObservation(previous?.notes, lesson)?.note) ?? "";
     const focus = observation ? observationFocus(observation.selected) : readObservation(previous?.notes, lesson)?.focus;
-    if (!tasks.length && !focus) return null;
+    if (!tasks.length && !note.trim()) return null;
+    const teacher = await client.user.findUnique({ where: { id: teacherId }, select: { timezone: true } });
     const evidence = lessonModelEvidence(tasks);
     const token = allowAi && evidence.length && lessonAnalysisAvailable() ? await reserve(client, id, teacherId) : null;
     const report: LessonAnalysis = { state: "draft", teacherId, studentId: lesson.studentId,
       startsAt: lesson.startsAt.toISOString(), finishedAt: lesson.finishedAt?.toISOString() ?? null, tasks,
       practice: localPractice(evidence), source: "local", pendingUntil: token ? Date.now() + GENERATION_WINDOW : null,
+      summary: lessonAnalysisSummary(tasks, note.trim().slice(0, LESSON_OBSERVATION_MAX), span, teacher?.timezone || "UTC", lang),
       ...(focus ? { focus } : {}) };
     await saveAnalysis(client, id, report);
     return { token, report, input: lessonAnalysisInput(evidence) };
@@ -212,12 +287,13 @@ export async function generateLessonAnalysis(id: string, teacherId: string, allo
   });
 }
 
-export async function approveLessonAnalysis(id: string, teacherId: string, publish: boolean) {
+export async function approveLessonAnalysis(id: string, teacherId: string, publish: boolean, summary?: string) {
   return withTeacherLesson(id, teacherId, async (client, lesson) => {
     const stored = await snapshot(client, id, lesson.studentId);
     const report = readAnalysis(stored?.notes, lesson);
-    if (!report || report.state === "published" || analysisPending(report)) return false;
-    await saveAnalysis(client, id, { ...report, state: publish ? "published" : "private", pendingUntil: null });
+    if (!report || report.state === "published") return false;
+    const text = typeof summary === "string" ? summary.toWellFormed().replace(/\u0000/g, "").trim().slice(0, 4000).toWellFormed() : "";
+    await saveAnalysis(client, id, { ...report, ...(text ? { summary: text } : {}), state: publish ? "published" : "private", pendingUntil: null });
     return true;
   });
 }

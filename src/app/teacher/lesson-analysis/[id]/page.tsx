@@ -1,29 +1,23 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { LessonAnalysisReport } from "@/components/lessons/LessonAnalysisReport";
 import { LessonAnalysisActions } from "@/components/teacher/LessonAnalysisActions";
-import { LESSON_ANALYSIS_ESTIMATE_RUB, localPractice } from "@/lib/ai/lesson-analysis-plan";
 import { requireUser } from "@/lib/auth/session";
 import { getLang } from "@/lib/i18n/server";
-import { analysisPending, LESSON_OBSERVATION_MAX, teacherLessonAnalysis } from "@/lib/lessons/analysis";
+import { analysisPending, lessonAnalysisSummary, LESSON_OBSERVATION_MAX, teacherLessonAnalysis } from "@/lib/lessons/analysis";
 import { approveAnalysisAction, generateAnalysisAction, saveObservationAction } from "@/lib/lessons/analysis-actions";
-import { lessonModelEvidence } from "@/lib/lessons/analysis-facts";
-import { observationFocus, type ObservationFocus } from "@/lib/lessons/observation-focus";
 
 export default async function TeacherLessonAnalysis({ params }: { params: Promise<{ id: string }> }) {
   const teacher = await requireUser("TEACHER");
   const { id } = await params;
   const [view, lang] = await Promise.all([teacherLessonAnalysis(id, teacher.id), getLang()]);
   if (!view) notFound();
-  const { lesson, tasks, report, observation, participants, canCallAi } = view;
+  const { lesson, tasks, report, observation, span, participants } = view;
   const ru = lang === "ru";
   const locale = ru ? "ru-RU" : "en-GB";
   const date = lesson.startsAt.toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: teacher.timezone });
-  const price = new Intl.NumberFormat(locale, { style: "currency", currency: "RUB" }).format(LESSON_ANALYSIS_ESTIMATE_RUB);
-  const estimate = ru ? `Расход платформы — ориентировочно до ${price} за запрос` : `Estimated platform cost — up to ${price} per request`;
   const pending = !!report && analysisPending(report);
-  const lessonTopics = [...new Set([observation?.focus, ...tasks.flatMap((task) => [task.topicId, ...(task.itemTopics ?? []).map((row) => row.code)]
-    .map((code) => observationFocus(`topic:${code}`)))].filter((value): value is ObservationFocus => !!value?.startsWith("topic:")))];
+  const clock = (value: Date) => value.toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: teacher.timezone });
+  const summary = report?.summary ?? (report ? lessonAnalysisSummary(tasks, observation?.note ?? "", span, teacher.timezone, ru ? "ru" : "en") : "");
 
   return (
     <div className="page flex flex-col gap-4" style={{ maxWidth: 820 }}>
@@ -38,15 +32,24 @@ export default async function TeacherLessonAnalysis({ params }: { params: Promis
           {[row.student?.name, row.student?.lastName].filter(Boolean).join(" ")}
         </Link>)}
       </nav>}
-      <LessonAnalysisReport tasks={tasks} practice={report?.practice ?? localPractice(lessonModelEvidence(tasks))} lang={lang} teacher
-        focus={report ? report.focus : observation?.focus} />
-      {report && !pending && tasks.length > 0 && <p className="small muted m-0">{report.source === "ai"
-        ? (ru ? "Рекомендации подобраны ИИ по результатам урока." : "AI selected the recommendations from the lesson results.")
-        : (ru ? "Рекомендации собраны по сохранённым результатам." : "Recommendations are based on the saved lesson results.")}</p>}
-      <LessonAnalysisActions key={id} lessonId={id} state={report?.state ?? null} hasEvidence={tasks.length > 0} canGenerate={canCallAi}
-        estimate={estimate} lang={lang} pending={pending} observation={observation} observationMax={LESSON_OBSERVATION_MAX}
-        lessonTopics={lessonTopics}
-        saveObservation={saveObservationAction.bind(null, id)} generate={generateAnalysisAction.bind(null, id, canCallAi)}
+      <section className="card flex flex-col gap-2">
+        <h2 className="m-0">{ru ? "Как это работает" : "How this works"}</h2>
+        <p className="m-0">{ru
+          ? "Сначала берётся домашняя работа на платформе: всё, что ученик сделал после прошлого урока и до начала этого."
+          : "First we take the homework done on the platform after the previous lesson and before this one started."}</p>
+        <p className="m-0">{span.homeworkFrom
+          ? (ru ? `Этот период: ${clock(span.homeworkFrom)} — ${clock(span.lessonStart)}.` : `This period: ${clock(span.homeworkFrom)} — ${clock(span.lessonStart)}.`)
+          : (ru ? "Прошлого урока нет, поэтому домашка между уроками не подключается." : "There is no earlier lesson, so homework between lessons is not included.")}</p>
+        <p className="m-0">{ru
+          ? `Потом берётся сам урок по расписанию, ${clock(span.lessonStart)} — ${clock(span.lessonEnd)}: что ученик делал на платформе в это время и где ошибся.`
+          : `Then we take the scheduled lesson, ${clock(span.lessonStart)} — ${clock(span.lessonEnd)}: what the student did on the platform then and where they made mistakes.`}</p>
+        <p className="m-0">{ru
+          ? "Ниже можно записать своё наблюдение и сохранить его. Кнопка «Сгенерировать анализ» соберёт сводку. Текст можно поправить и утвердить. Позже по утверждённым разборам можно будет собирать контрольные задания."
+          : "Write your observation below and save it. Generate analysis prepares the summary. You can edit that text and then approve it. Approved analyses can later be used to build review tasks."}</p>
+      </section>
+      <LessonAnalysisActions key={id} lessonId={id} state={report?.state ?? null} pending={pending}
+        observation={observation} observationMax={LESSON_OBSERVATION_MAX} summary={summary} lang={lang}
+        saveObservation={saveObservationAction.bind(null, id)} generate={generateAnalysisAction.bind(null, id, view.canCallAi)}
         approvePrivate={approveAnalysisAction.bind(null, id, false)} publish={approveAnalysisAction.bind(null, id, true)} />
       {pending && <Link href={`/teacher/lesson-analysis/${id}`} prefetch={false} className="small">{ru ? "Обновить отчёт" : "Refresh report"}</Link>}
     </div>
