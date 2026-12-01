@@ -286,14 +286,6 @@ export function PlacementReview(p: ReviewProps) {
       <textarea id={id} className="textarea" rows={3} value={v} readOnly={locked} onChange={(e) => set(e.target.value)} placeholder={t("pl.scoreNotePh")} /></div>
   );
 
-  const teacherNoteBox = (id: string, value: string, set: (next: string) => void) => (
-    <div className="field plnote">
-      <label htmlFor={id}>{t("pl.skillTeacherNote")}</label>
-      <p className="small muted m-0">{t("pl.skillTeacherNoteHint")}</p>
-      <textarea id={id} className="textarea" rows={7} maxLength={60000} value={value} onChange={(e) => set(e.target.value)} />
-    </div>
-  );
-
   const wHint = p.d.writing ? stepBy(RS, RS.writing.map((c) => w[c.id]), p.d.writing.level as PLevel, w[GATE]) : null;
   const sTask = p.d.speaking ? stepBy(RS, RS.speaking.map((c) => s[c.id]), p.d.speaking.level as PLevel) : null;
   // оценка говорения на уроке (вопросы уровнем выше/ниже) — самая свежая, поэтому идёт в итог, если заполнена полностью
@@ -619,7 +611,6 @@ export function PlacementReview(p: ReviewProps) {
           <details><summary className="small">{t("pl.expects")}</summary><ul className="small mt-2">{p.d.speaking.expects.map((e) => <li key={e}>{e}</li>)}</ul></details>
           {p.assessment?.speaking}
           {aiPanel("speaking")}
-          {teacherNoteBox("pl-speaking-teacher-note", sTeacherNote, setSTeacherNote)}
           <fieldset className="pl-review-fieldset flex flex-col gap-3">
           {rubric(t("pl.part.speaking"), RS.speaking, s, setS, sTask, p.d.speaking.level, "speaking")}
           </fieldset>

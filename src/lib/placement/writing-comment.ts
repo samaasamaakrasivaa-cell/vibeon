@@ -1,6 +1,5 @@
 import type { ResponseEdit } from "./ai-feedback";
 import type { Coverage, ProductionDraft, WritingFeedbackInput } from "./production-feedback";
-import { describe5, RUB_V2 } from "./rubric";
 import { pointThin } from "./writing-standard";
 
 // Текст для ученика: балл и критерий экзаменатора, разные приёмы с примерами,
@@ -10,16 +9,11 @@ const say = (input: WritingFeedbackInput, ru: string, eng: string) => input.lang
 const strong = (text: string) => `**${text.replace(/\*/g, "")}**`;
 const em = (text: string) => `*${text.replace(/\*/g, "")}*`;
 
-function band(input: WritingFeedbackInput, id: string, mark: number) {
-  const rubric = RUB_V2.writing.find((item) => item.id === id);
-  return rubric ? describe5(rubric, input.level, mark) : "";
-}
-
 function sentences(text: string) {
   return text.split(/(?<=[.!?])\s+/).map((item) => item.trim()).filter(Boolean);
 }
 
-function take(matches: string[], limit = 2) {
+function take(matches: string[], limit = 20) {
   return [...new Set(matches.map((item) => item.trim()).filter(Boolean))].slice(0, limit);
 }
 
@@ -61,9 +55,8 @@ function patterns(input: WritingFeedbackInput, id: string, draft: ProductionDraf
   for (const item of draft.criteria[id]?.strengths ?? []) {
     if (!item.quote || !text.includes(item.quote) || seen.has(item.quote)) continue;
     found.push({ title: item.comment, quotes: [item.quote] });
-    if (found.length >= 4) break;
   }
-  return found.slice(0, 4);
+  return found;
 }
 
 function rewrites(point: string, noun: string) {
@@ -107,7 +100,24 @@ function repeated(text: string) {
   const stop = new Set("which there their about would could should these those because while where after before quite really something someone through another".split(" "));
   const counts = new Map<string, number>();
   for (const word of text.toLowerCase().match(/[a-z]{5,}/g) ?? []) if (!stop.has(word)) counts.set(word, (counts.get(word) ?? 0) + 1);
-  return [...counts.entries()].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([word]) => word);
+  return [...counts.entries()].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).map(([word]) => word);
+}
+
+function pointWord(n: number, en: boolean) {
+  if (en) return n === 1 ? "point" : "points";
+  const mod10 = n % 10, mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return "пункт";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "пункта";
+  return "пунктов";
+}
+
+function listed(items: { title: string; quotes: string[] }[], heading: string, example: string) {
+  if (!items.length) return "";
+  return [heading, ...items.flatMap((item, index) => [
+    `${index + 1}. ${item.title}`,
+    example,
+    ...item.quotes.map((quote) => `«${quote}»`),
+  ])].join("\n");
 }
 
 export function writingCriterionText(input: WritingFeedbackInput, draft: ProductionDraft, id: string, edits: ResponseEdit[]) {
@@ -116,80 +126,104 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
   const noun = nounOf(text);
   const counts = { full: 0, partial: 0, missing: 0 };
   draft.coverage.forEach((item) => { if (item.status === "full" || item.status === "partial" || item.status === "missing") counts[item.status]++; });
-  const thesis = id === "content"
-    ? say(input, `Для содержания проверяется ответ на каждый пункт задания. Полностью раскрыто ${counts.full}, частично ${counts.partial}, пропущено ${counts.missing}.`,
-      `Content checks whether each task point is answered. Fully covered: ${counts.full}, partly covered: ${counts.partial}, missing: ${counts.missing}.`)
+  const total = counts.full + counts.partial + counts.missing;
+  const task = `${input.genre ?? ""}\n${input.task}`.toLowerCase();
+  const expectsClose = !/email to (a |your )?friend|message to|note to|story|diary|chat |blog/.test(task) && /proposal|essay|article|report|review|letter|council/.test(task);
+  const hasClose = /\b(in conclusion|to sum up|to conclude|i recommend|i would be grateful)\b/i.test(text);
+  const style = edits.filter((edit) => edit.category === "register");
+  const grammar = edits.filter((edit) => edit.category === "grammar");
+  const words = edits.filter((edit) => edit.category === "vocabulary");
+  const checks = id === "content"
+    ? say(input, "В этом аспекте проверяется ответ на каждый пункт задания.", "This aspect checks whether each task point is answered.")
     : id === "achievement"
-      ? say(input, "Для коммуникативной задачи проверяются формат, адресат и уместность тона.", "Communicative achievement checks the format, the reader and whether the tone fits.")
+      ? say(input, "В этом блоке проверяются формат задания, адресат, уместность тона и удержание внимания читателя.", "This aspect checks the task format, the reader, the tone and whether the writing holds the reader's attention.")
       : id === "organisation"
-        ? say(input, "Для организации проверяются порядок идей, разные средства связи и завершение.", "Organisation checks the order of ideas, a range of links and a closing move.")
-        : say(input, "Для языка проверяются разные грамматические структуры, точность и уместная лексика, а не повтор одних и тех же слов.", "Language checks a range of structures, accuracy and precise vocabulary, not the same words repeated.");
-  const opening = [say(input, `Балл ${row.mark} из 5. ${band(input, id, row.mark)}`, `Mark ${row.mark} out of 5.`), thesis].filter(Boolean).join(" ");
+        ? say(input, "В этом блоке проверяются порядок идей, разные средства связи и завершение текста.", "This aspect checks the order of ideas, a range of links and a closing move.")
+        : say(input, "В этом блоке проверяются грамматические формы, точность лексики и разнообразие слов.", "This aspect checks grammatical forms, precise vocabulary and a range of words.");
+  const effect = id === "content"
+    ? (row.mark >= 5
+      ? say(input, "В твоей работе видно, что ты раскрыл пункты задания. Для максимального балла этого достаточно.", "Your answer covers the task points. That is enough for the top mark.")
+      : counts.partial === total && total > 0
+        ? say(input, `В твоей работе видно, что ты затронул все части задания и постарался упомянуть их в тексте, однако на снижение балла повлияло то, что ${counts.partial} ${pointWord(counts.partial, false)} из ${total} раскрыты не полностью, а частично.`,
+          `Your answer touches every task point, but the mark is lower because ${counts.partial} of ${total} are only partly covered.`)
+        : say(input, `В твоей работе полностью раскрыто ${counts.full}, частично ${counts.partial}, пропущено ${counts.missing}. На снижение балла повлияли неполные и пропущенные пункты.`,
+          `You covered ${counts.full} fully, ${counts.partial} partly and missed ${counts.missing}. The incomplete and missing points keep the mark below the top.`))
+    : id === "achievement"
+      ? (row.mark >= 5
+        ? say(input, "Тебе удалось удержать формат и тон. Для максимального балла этого достаточно.", "You kept the format and the tone. That is enough for the top mark.")
+        : style.length
+          ? say(input, "Тебе удалось следовать формату задания, однако для максимального балла не хватило уместности тона и удержания внимания читателя.", "You followed the task format, but the top mark also needs an appropriate tone and the reader's attention.")
+          : say(input, "Для максимального балла не хватило полного соответствия формату, адресату и тону.", "The top mark needs a fuller match to the format, the reader and the tone."))
+      : id === "organisation"
+        ? (row.mark >= 5
+          ? say(input, "У тебя есть порядок идей и завершение. Для максимального балла этого достаточно.", "The ideas are ordered and the text closes. That is enough for the top mark.")
+          : expectsClose && text.trim().split(/\s+/).length >= 80 && !hasClose
+            ? say(input, "У тебя есть порядок идей, однако для максимального балла не хватило завершающего хода к адресату.", "The ideas are ordered, but the top mark also needs a closing move to the reader.")
+            : say(input, "Для максимального балла не хватило более разнообразных средств связи между идеями.", "The top mark needs a wider range of links between ideas."))
+        : (row.mark >= 5
+          ? say(input, "Тебе удалось удержать формы и лексику. Для максимального балла этого достаточно.", "The forms and vocabulary hold. That is enough for the top mark.")
+          : say(input, "Тебе удалось использовать часть нужных форм, однако для максимального балла помешали грамматические и лексические ошибки.", "You used some of the forms this level needs, but grammar and vocabulary errors keep the mark below the top."));
   const plus = patterns(input, id, draft);
-  const plusBlock = plus.length ? [say(input, "Тебе удалось", "You managed"), ...plus.map((item, index) =>
-    `${index + 1}. ${item.title} ${say(input, "Например:", "For example:")} ${item.quotes.map((quote) => `«${quote}»`).join(", ")}.`),
-  ].join("\n") : "";
+  const plusBlock = listed(plus, say(input, "Тебе удалось", "You managed"), say(input, "Например:", "For example:"));
   const problems: string[] = [];
   if (id === "content") {
     const given = (row.recommendations ?? []).map((item) => item.example).filter((example) => /[a-z]{2,}/i.test(example));
-    for (const item of weakRows(input, draft.coverage)) {
-      const status = item.row.status === "missing" ? say(input, "пропущено", "missing") : say(input, "частично раскрыто", "partly covered");
+    if (weakRows(input, draft.coverage).length) problems.push(say(input, "Части задания раскрыты не полностью.", "Some task points are not fully covered."));
+    for (const [index, item] of weakRows(input, draft.coverage).entries()) {
+      const status = item.row.status === "missing" ? say(input, "пропущено", "missing") : say(input, "раскрыто частично", "partly covered");
       const examples = [...new Set([...given, ...rewrites(item.point, noun)])].slice(0, 3);
       problems.push([
-        `${item.point} — ${status}.`,
+        `${index + 1}. ${item.point} — ${status}.`,
         item.row.reason,
         item.row.quote ? `«${item.row.quote}»` : "",
         say(input, "Так можно написать:", "One way to write it:"),
         ...examples.map((example) => em(example)),
       ].filter(Boolean).join("\n"));
     }
-  } else if (id === "achievement") {
-    const style = edits.filter((edit) => edit.category === "register");
-    if (style.length) problems.push([
+  } else if (id === "achievement" && style.length) {
+    problems.push([
       say(input, "Тон слишком разговорный или оценочный для этого адресата.", "The tone is too conversational or judgemental for this reader."),
-      ...style.slice(0, 3).map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}. ${edit.explanation}`),
+      ...style.map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}. ${edit.explanation}`),
       say(input, "Так можно написать:", "One way to write it:"),
       em(`The ${noun} is currently poorly maintained, so I would like to propose the following changes.`),
       em("I recommend these changes because families and older residents would use the area more safely."),
     ].join("\n"));
-  } else if (id === "organisation" && row.mark < 5) {
-    const task = `${input.genre ?? ""}\n${input.task}`.toLowerCase();
-    const expectsClose = !/email to (a |your )?friend|message to|note to|story|diary|chat |blog/.test(task) && /proposal|essay|article|report|review|letter|council/.test(task);
-    const hasClose = /\b(in conclusion|to sum up|to conclude|i recommend|i would be grateful)\b/i.test(text);
-    if (expectsClose && text.trim().split(/\s+/).length >= 80 && !hasClose) {
-      const closing = sentences(text).at(-1);
-      problems.push([
-        say(input, "Нет завершающего хода к адресату.", "There is no closing move to the reader."),
-        closing ? `«${closing}»` : "",
-        say(input, "Так можно закончить:", "The text could end like this:"),
-        em("In conclusion, I recommend these changes because they would help both families and older residents."),
-        em("I would be grateful if the council considered this proposal."),
-      ].filter(Boolean).join("\n"));
-    }
+  } else if (id === "organisation" && row.mark < 5 && expectsClose && text.trim().split(/\s+/).length >= 80 && !hasClose) {
+    const closing = sentences(text).at(-1);
+    problems.push([
+      say(input, "Нет завершающего хода к адресату.", "There is no closing move to the reader."),
+      closing ? `«${closing}»` : "",
+      say(input, "Так можно закончить:", "The text could end like this:"),
+      em("In conclusion, I recommend these changes because they would help both families and older residents."),
+      em("I would be grateful if the council considered this proposal."),
+    ].filter(Boolean).join("\n"));
   } else if (id === "language") {
-    const grammar = edits.filter((edit) => edit.category === "grammar").slice(0, 2);
-    const words = edits.filter((edit) => edit.category === "vocabulary" || edit.category === "register").slice(0, 3);
     const again = repeated(text);
-    if (grammar.length) problems.push([say(input, "Грамматическая ошибка.", "Grammar."), ...grammar.map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}. ${edit.explanation}`)].join("\n"));
-    if (words.length) problems.push([say(input, "Слово или тон нужно заменить.", "A word or the tone needs a more precise choice."), ...words.map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}.`)].join("\n"));
+    if (grammar.length) problems.push([say(input, "Грамматические ошибки.", "Grammar."), ...grammar.map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}. ${edit.explanation}`)].join("\n"));
+    if (words.length || style.length) problems.push([say(input, "Лексику или тон нужно заменить.", "A word or the tone needs a more precise choice."), ...[...words, ...style].map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}.`)].join("\n"));
     if (again.length) problems.push([
       say(input, `Повторяются слова: ${again.join(", ")}.`, `These words are repeated: ${again.join(", ")}.`),
       say(input, "Их можно заменить синонимами этого уровня.", "They can be replaced with synonyms at this level."),
       ...again.map((word) => `${word} — ${(SYNONYMS[word] ?? ["a more precise word"]).join(", ")}`),
     ].join("\n"));
   }
-  const however = problems.length ? [say(input, "Однако", "However"), ...problems].join("\n\n") : "";
+  for (const item of row.growth ?? []) {
+    if (!item.quote || !text.includes(item.quote) || problems.some((problem) => problem.includes(item.quote))) continue;
+    problems.push([item.comment, `«${item.quote}»`].filter(Boolean).join("\n"));
+  }
+  const however = problems.length ? [say(input, "Однако", "However"), ...problems].join("\n") : "";
   const practiceBody = row.mark >= 5
-    ? say(input, "Продолжайте удерживать эти приёмы.", "Keep using these patterns.")
+    ? say(input, "Продолжай удерживать эти приёмы.", "Keep using these patterns.")
     : id === "content"
-      ? say(input, "Отвечайте на каждый пункт задания конкретной деталью, а не общей оценкой.", "Answer every required point with one concrete detail, not a general judgement.")
+      ? say(input, "Отвечай на каждый пункт глубже и смотри в суть: добавляй конкретные детали, кто что получает и почему. Избегай общих и субъективных оценок.", "Answer each point in more depth: add the concrete detail of who gains what and why. Avoid general and subjective judgements.")
       : id === "achievement"
-        ? say(input, "Официальный регистр обращения: без разговорных вставок и субъективных оценок.", "Use the formal register, without conversational asides or subjective judgements.")
+        ? say(input, "Следи за регистром обращения. Старайся избегать разговорных вставок и субъективных оценок: для этого адресата нужен спокойный официальный тон.", "Watch the register. Avoid conversational asides and subjective judgements: this reader needs a calm formal tone.")
         : id === "organisation"
-          ? say(input, "Завершайте текст выводом и просьбой к адресату.", "End the text with a conclusion and a request.")
-          : say(input, "Повторите согласование подлежащего и сказуемого и берите точное слово вместо общей оценки и повтора.", "Revise subject-verb agreement and choose a precise word instead of a vague judgement or a repetition.");
+          ? say(input, "Заканчивай текст выводом и обращением к адресату. Не обрывай последнюю мысль на новой детали.", "End with a conclusion and a word to the reader. Do not stop the last idea on a new detail.")
+          : say(input, "Повтори согласование подлежащего и сказуемого. Вместо общей оценки и повтора одного слова бери более точное.", "Revise subject-verb agreement. Replace a vague judgement or a repeated word with a more precise one.");
   const practice = [say(input, "Рекомендации", "Recommendations"), practiceBody].join("\n");
-  return [opening, plusBlock, however, practice].filter(Boolean).join("\n\n");
+  const detail = [plusBlock, however].filter(Boolean).join("\n");
+  return [checks, effect, say(input, "Подробный разбор", "Detailed review"), detail, practice].filter(Boolean).join("\n\n");
 }
 
 export function writingSummary(input: WritingFeedbackInput, draft: ProductionDraft, edits: ResponseEdit[]) {

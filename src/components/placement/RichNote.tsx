@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 const HEADINGS = new Set([
-  "Тебе удалось", "Однако", "Рекомендации", "Уже получается", "Точки роста", "Что сделать",
-  "You managed", "However", "Recommendations", "Already working", "Growth", "What to do",
+  "Тебе удалось", "Однако", "Рекомендации", "Подробный разбор", "Например:", "Уже получается", "Точки роста", "Что сделать",
+  "You managed", "However", "Recommendations", "Detailed review", "For example:", "Already working", "Growth", "What to do",
 ]);
 
 /** Жирный **так**, курсив *так*. Текст ученика не исполняется как HTML. */
