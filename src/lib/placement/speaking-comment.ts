@@ -127,6 +127,10 @@ export function speakingCriterionText(input: SpeakingInput, draft: Draft, id: st
   }
   const continued = answers.some((answer) => /(?:…|\.{3})\s+\S/.test(answer));
   if (id === "discourse" && continued) plus.push({ title: say(input, "После паузы мысль продолжилась. Многоточие здесь не ошибка пунктуации.", "The idea continues after the pause. The ellipsis is not a punctuation mistake."), quotes: [] });
+  if (!plus.length) {
+    const answer = answers.map((item) => item.trim()).find(Boolean);
+    if (answer) addPlus(say(input, "Есть фраза, от которой можно оттолкнуться.", "There is a phrase to build on."), [answer.split(/\s+/).slice(0, 18).join(" ")]);
+  }
   const plusBlock = plus.length ? [say(input, "Тебе удалось", "You managed"), ...plus.flatMap((item, index) => [
     `${index + 1}. ${item.title}`,
     ...(item.quotes.length ? [say(input, "Например:", "For example:"), ...item.quotes.map((quote) => `«${quote}»`)] : []),
@@ -167,6 +171,23 @@ export function speakingCriterionText(input: SpeakingInput, draft: Draft, id: st
   for (const item of row.growth ?? []) {
     if (!item.quote || problems.some((problem) => problem.includes(item.quote))) continue;
     problems.push([item.comment, `«${item.quote}»`].filter(Boolean).join("\n"));
+  }
+  if (!problems.length && row.mark < 5) {
+    const sample = answers.map((item) => item.trim()).find(Boolean) ?? "";
+    const quote = sample ? `«${sample.split(/\s+/).slice(0, 16).join(" ")}»` : "";
+    problems.push([
+      say(input, id === "grammar"
+        ? "Для максимального балла рядом с простой фразой нужна более сложная конструкция."
+        : id === "vocabulary"
+          ? "Для максимального балла к этим словам нужно ещё два-три более точных."
+          : "Для максимального балла ответ нужно договорить: мнение, причина и пример.",
+      id === "grammar"
+        ? "The top mark needs a more complex structure next to the simple phrase."
+        : id === "vocabulary"
+          ? "The top mark needs two or three more precise words next to these."
+          : "The top mark needs the answer finished: a view, a reason and an example."),
+      quote,
+    ].filter(Boolean).join("\n"));
   }
   const however = problems.length ? [say(input, "Однако", "However"), ...problems].join("\n") : "";
   const practiceBody = row.mark >= 5

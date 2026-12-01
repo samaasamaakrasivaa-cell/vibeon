@@ -210,16 +210,24 @@ export function teacherPlacementNote(note: string | undefined, score?: Placement
   return note?.trim() === legacyFeedbackNote(score) ? "" : note ?? "";
 }
 
-/** Заменяем прежнюю подсказку ИИ или шаблон шкалы; текст, написанный учителем, сохраняем. */
+const MACHINE_REVIEW = /Подробный разбор|Detailed review|В этом аспекте проверя|В этом блоке проверя|This aspect checks|устойчивого контроля|Часть форм тебе удалась|Тебе удалось|You managed|За что начислены баллы|Что улучшить|Что получается|Что повторить|What to improve|Для содержания проверяется/;
+
+function sameText(left: string, right: string) {
+  return left.replace(/\s+/g, " ").trim() === right.replace(/\s+/g, " ").trim();
+}
+
+/** Заменяем прежнюю подсказку ИИ или шаблон шкалы; текст, написанный учителем своими словами, сохраняем. */
 export function applyScore(kind: ScoreInput["kind"], level: string, result: PlacementScore,
   current: Record<string, number> = {}, notes: Record<string, string> = {}, previous?: PlacementScore) {
   const marks = { ...current }, comments = { ...notes };
   for (const c of RUB_V2[kind]) {
     const score = result.scores[c.id];
     if (typeof score !== "number") continue;
-    const old = current[c.id], note = notes[c.id]?.trim();
+    const old = current[c.id], note = notes[c.id]?.trim() ?? "", earlier = previous?.why[c.id]?.trim() ?? "";
+    const earlierLines = new Set(earlier.split("\n").map((line) => line.trim()).filter(Boolean));
+    const unchangedLines = !!note && note.split("\n").map((line) => line.trim()).filter(Boolean).every((line) => earlierLines.has(line));
     marks[c.id] = score;
-    if (result.why[c.id] && (!note || note === previous?.why[c.id] || (typeof old === "number" && note === describe5(c, level, old)))) {
+    if (result.why[c.id] && (!note || sameText(note, earlier) || unchangedLines || MACHINE_REVIEW.test(note) || (typeof old === "number" && note === describe5(c, level, old)))) {
       comments[c.id] = result.why[c.id];
     }
   }
