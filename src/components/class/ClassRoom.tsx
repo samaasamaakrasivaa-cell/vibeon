@@ -190,16 +190,19 @@ export function ClassRoom({ d }: { d: ClassData }) {
     return () => document.removeEventListener("mousedown", h);
   }, [panel]);
   useEffect(() => {
-    let block: HTMLElement | null = null;
-    let kept: Range | null = null;
-    let anchor: { node: Node; offset: number } | null = null;
-    const wordRange = (node: Node, offset: number) => {
-      if (node.nodeType !== Node.TEXT_NODE) return null;
+    let origin: HTMLElement | null = null;
+    let saved: Range | null = null;
+    let dragged = false;
+    const wordAt = (event: PointerEvent, root: HTMLElement) => {
+      const doc = document as Document & { caretRangeFromPoint?: (x: number, y: number) => Range | null };
+      const caret = doc.caretRangeFromPoint?.(event.clientX, event.clientY);
+      const node = caret?.startContainer;
+      if (!caret || !node || node.nodeType !== Node.TEXT_NODE || !root.contains(node)) return null;
       const text = node.textContent ?? "";
-      let a = Math.max(0, Math.min(offset, text.length));
+      let a = Math.max(0, Math.min(caret.startOffset, text.length));
       let b = a;
-      while (a > 0 && /[^\s]/.test(text[a - 1] ?? "")) a -= 1;
-      while (b < text.length && /[^\s]/.test(text[b] ?? "")) b += 1;
+      while (a > 0 && /\S/.test(text[a - 1] ?? "")) a -= 1;
+      while (b < text.length && /\S/.test(text[b] ?? "")) b += 1;
       if (a === b) return null;
       const range = document.createRange();
       range.setStart(node, a);
@@ -207,38 +210,46 @@ export function ClassRoom({ d }: { d: ClassData }) {
       return range;
     };
     const down = (event: PointerEvent) => {
+      saved = null;
+      dragged = false;
       const el = event.target instanceof Element ? event.target : (event.target as Node).parentElement;
-      kept = null;
-      anchor = null;
-      if (!el || el.closest("button, a, input, textarea, [data-word-pop]")) { block = null; return; }
-      block = el.closest<HTMLElement>("p, li, h3, .tk-title");
-      const doc = document as Document & {
-        caretRangeFromPoint?: (x: number, y: number) => Range | null;
-        caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-      };
-      const caret = doc.caretRangeFromPoint?.(event.clientX, event.clientY);
-      const pos = caret ? null : doc.caretPositionFromPoint?.(event.clientX, event.clientY);
-      anchor = caret ? { node: caret.startContainer, offset: caret.startOffset } : pos ? { node: pos.offsetNode, offset: pos.offset } : null;
+      if (!el || el.closest("button, a, input, textarea, [data-word-pop]")) { origin = null; return; }
+      origin = el.closest<HTMLElement>("p, li, h3, .tk-title");
+      if (origin) saved = wordAt(event, origin);
     };
-    const clamp = () => {
-      if (!block) return;
+    const move = (event: PointerEvent) => {
+      if (!origin || event.buttons === 0) return;
+      dragged = true;
       const sel = document.getSelection();
-      if (!sel || sel.rangeCount !== 1 || sel.isCollapsed) return;
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return;
       const range = sel.getRangeAt(0);
-      if (block.contains(range.startContainer) && block.contains(range.endContainer)) { kept = range.cloneRange(); return; }
-      const back = kept ?? (anchor ? wordRange(anchor.node, anchor.offset) : null);
-      if (!back || !block.contains(back.startContainer)) return;
-      sel.removeAllRanges();
-      sel.addRange(back);
+      if (origin.contains(range.startContainer) && origin.contains(range.endContainer)) saved = range.cloneRange();
     };
-    const up = () => { block = null; kept = null; anchor = null; };
+    const apply = (root: HTMLElement, keep: Range) => {
+      const sel = document.getSelection();
+      const range = sel && sel.rangeCount && !sel.isCollapsed ? sel.getRangeAt(0) : null;
+      if (range && root.contains(range.startContainer) && root.contains(range.endContainer)) return;
+      sel?.removeAllRanges();
+      try { sel?.addRange(keep); } catch { /* узел уже заменён */ }
+    };
+    const up = () => {
+      const root = origin;
+      const keep = saved?.cloneRange() ?? null;
+      const moved = dragged;
+      origin = null;
+      saved = null;
+      dragged = false;
+      if (!moved || !root || !keep) return;
+      apply(root, keep);
+      requestAnimationFrame(() => apply(root, keep));
+    };
     document.addEventListener("pointerdown", down);
-    document.addEventListener("pointermove", clamp);
+    document.addEventListener("pointermove", move);
     document.addEventListener("pointerup", up);
     document.addEventListener("pointercancel", up);
     return () => {
       document.removeEventListener("pointerdown", down);
-      document.removeEventListener("pointermove", clamp);
+      document.removeEventListener("pointermove", move);
       document.removeEventListener("pointerup", up);
       document.removeEventListener("pointercancel", up);
     };

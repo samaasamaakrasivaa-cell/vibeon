@@ -629,9 +629,9 @@ details.how[open] summary { margin-bottom: 6px; }
 .bld-sec small, .bs-row .bs-count, .bs-row .ln { flex: none; }
 .bld-acts { display: inline-flex; align-items: center; gap: 0; flex-wrap: wrap; user-select: none; }
 .tk-lay { position: relative; }
-.tk-lay > .tk-body, .tk-lay > .tk-body .tk-rich, .tk-lay > .tk-body .tk-rich *, .tk-title, .tk-lines, .tk-lines li, .tk-note {
-  user-select: text;
+.tk-lay > .tk-body, .tk-rich, .tk-rich p, .tk-title, .tk-lines > li, .tk-note {
   -webkit-user-select: text;
+  user-select: text;
 }
 .tk-lay > .tk-actions {
   position: absolute;
@@ -642,11 +642,13 @@ details.how[open] summary { margin-bottom: 6px; }
   flex-wrap: wrap;
   justify-content: flex-end;
   max-width: min(280px, 58%);
+  pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
 }
+.tk-lay > .tk-actions * { pointer-events: auto; }
 .tk-lay > .tk-head { padding-right: min(280px, 58%); }
-.bplus, .hwgrip { user-select: none; -webkit-user-select: none; }
+.bplus, .hwgrip, .tasktime { user-select: none; -webkit-user-select: none; }
 .bld-acts .iconbtn { width: 30px; height: 30px; font-size: 14px; }
 .bplus { display: flex; justify-content: center; margin: 6px 0; opacity: .35; transition: opacity .15s; }
 .bplus:hover, .bplus:focus-within { opacity: 1; }
