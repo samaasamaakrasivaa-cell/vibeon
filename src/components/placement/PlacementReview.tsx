@@ -198,7 +198,7 @@ export function PlacementReview(p: ReviewProps) {
       setAiErr({ kind: kind === "writing" ? kind : "speaking", msg: code.startsWith("Проверка изменилась") ? code : msg });
     } finally { setAiBusy(""); }
   };
-  const [pts, setPts] = useState<boolean[]>(p.review.points ?? []);
+  const [pts] = useState<boolean[]>(p.review.points ?? []);
   const [observation, setObservation] = useState(p.review.teacherObservation ?? "");
   const [dictating, setDictating] = useState(false);
   const [comment, setComment] = useState(p.review.comment ?? "");
@@ -544,15 +544,8 @@ export function PlacementReview(p: ReviewProps) {
           <div className="tpassage plpassage">{p.d.writing.text || <span className="muted">{t("pl.noAnswer")}</span>}</div>
           {p.assessment?.writing}
           {aiPanel("writing")}
-          {teacherNoteBox("pl-writing-teacher-note", wTeacherNote, setWTeacherNote)}
           <div className="small muted">{t("pl.wordsOf", { n: p.d.writing.text.trim() ? p.d.writing.text.trim().split(/\s+/).length : 0, a: p.d.writing.min, b: p.d.writing.max })}</div>
           <fieldset className="pl-review-fieldset flex flex-col gap-3">
-          {p.d.writing.points.length > 0 && (
-            <div className="plrub"><b className="small">{t("pl.pointsTitle")}</b>
-              {p.d.writing.points.map((x, i) => <label key={i} className="flex items-center gap-2"><input type="checkbox" disabled={p.wsReview?.writing?.confirmed} checked={!!pts[i]} onChange={(e) => setPts(p.d.writing!.points.map((_, j) => (j === i ? e.target.checked : !!pts[j])))} />{x}</label>)}
-              <span className="small muted">{t("pl.pointsN", { a: pts.filter(Boolean).length, b: p.d.writing.points.length })}</span>
-            </div>
-          )}
           <details><summary className="small">{t("pl.expects")}</summary><ul className="small mt-2">{p.d.writing.expects.map((e) => <li key={e}>{e}</li>)}</ul></details>
           {rubric(t("pl.part.writing"), RS.writing, w, setW, wHint, p.d.writing.level, "writing")}
           </fieldset>

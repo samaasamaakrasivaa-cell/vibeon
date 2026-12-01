@@ -124,7 +124,8 @@ export function AnnotatedResponse({ text, edits, review, audioFragment }: {
     edit.start >= 0 && edit.end > edit.start && text.slice(edit.start, edit.end) === edit.original);
   const categories = [...new Set(indexed.map(({ edit }) => category(edit, kind)))];
   const visible = indexed.filter(({ edit }) => !filter || category(edit, kind) === filter);
-  const active = visible.filter(({ index }) => selected.includes(index));
+  const active = visible.filter(({ index }) => selected.includes(index))
+    .sort((a, b) => (a.edit.end - a.edit.start) - (b.edit.end - b.edit.start) || a.index - b.index);
   const repetitions = repeatedAnnotationTopics(visible.map(({ edit }) => edit));
   const bounds = [...new Set([0, text.length, ...visible.flatMap(({ edit }) => [edit.start, edit.end])])].sort((a, b) => a - b);
   const corrections = indexed.map(({ edit }) => edit).filter((edit) =>
@@ -143,7 +144,8 @@ export function AnnotatedResponse({ text, edits, review, audioFragment }: {
       {bounds.slice(0, -1).map((start, i) => {
         const end = bounds[i + 1];
         const fragment = text.slice(start, end);
-        const covering = visible.filter(({ edit }) => edit.start < end && edit.end > start);
+        const covering = visible.filter(({ edit }) => edit.start < end && edit.end > start)
+          .sort((a, b) => (a.edit.end - a.edit.start) - (b.edit.end - b.edit.start) || a.index - b.index);
         if (!covering.length) return <span key={start}>{fragment}</span>;
         const ids = covering.map(({ index }) => index);
         const open = () => select(ids);

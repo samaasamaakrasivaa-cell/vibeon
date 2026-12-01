@@ -61,7 +61,7 @@ function pointAsks(point: string) {
   };
 }
 
-function pointThin(point: string, row: Coverage) {
+export function pointThin(point: string, row: Coverage) {
   if (!row || row.status === "missing" || row.status === "unavailable") return false;
   const quote = (row.quote ?? "").toLowerCase();
   const asks = pointAsks(point);
@@ -110,15 +110,6 @@ function contentCap(input: WritingFeedbackInput, coverage: Coverage[]) {
   return 5;
 }
 
-function alreadyFixed(edits: unknown[], needle: string, replacement: string) {
-  return edits.some((item) => {
-    const row = item && typeof item === "object" ? item as { original?: unknown; corrected?: unknown } : {};
-    const original = String(row.original ?? "").toLowerCase();
-    const corrected = String(row.corrected ?? "").toLowerCase();
-    return original.includes(needle) && corrected.includes(replacement);
-  });
-}
-
 function addSpan(text: string, edits: unknown[], spans: Span[], pattern: RegExp, span: Omit<Span, "part" | "original" | "occurrence">) {
   const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
   const expression = new RegExp(pattern.source, flags);
@@ -141,7 +132,8 @@ function addSpan(text: string, edits: unknown[], spans: Span[], pattern: RegExp,
 function supplementEdits(input: WritingFeedbackInput, edits: unknown[]) {
   const text = input.answers[0] ?? "";
   const spans: Span[] = [];
-  if (!alreadyFixed(edits, "make", "makes")) {
+  const alreadyMake = edits.some((item) => String((item as { original?: unknown })?.original ?? "").toLowerCase() === "make");
+  if (!alreadyMake) {
     const pattern = /amount of [^.]{0,90}?\bmake\b/gi;
     let match: RegExpExecArray | null;
     while ((match = pattern.exec(text))) {
@@ -182,8 +174,8 @@ function supplementEdits(input: WritingFeedbackInput, edits: unknown[]) {
     corrected: "In addition",
   });
   addSpan(text, edits, spans, /\bawful and dirty\b/gi, {
-    corrected: "neglected", criterion: "language", category: "vocabulary",
-    explanation: say(input, "Awful and dirty — общая оценка. Точнее: neglected.", "Awful and dirty is vague. Neglected is more precise."),
+    corrected: "neglected", criterion: "achievement", category: "register",
+    explanation: say(input, "Awful and dirty — оценочный стиль, не ошибка значения. В официальном тексте точнее: neglected.", "Awful and dirty is a style judgement, not the wrong meaning. In a formal text, neglected is more precise."),
   });
   addSpan(text, edits, spans, /\bgonna\b/gi, {
     ...register(say(input, "Gonna не подходит официальному тексту.", "Gonna is too informal for this text.")),

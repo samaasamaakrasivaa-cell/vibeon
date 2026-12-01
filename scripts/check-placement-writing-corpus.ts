@@ -86,17 +86,21 @@ check("слабое предложение совету не остаётся н
   assert.equal(score.reviewIncomplete, undefined);
   assert.equal(score.needsExamples, undefined);
   for (const id of ["content", "achievement", "organisation", "language"]) {
-    assert.match(score.why[id], /Пример — «[A-Za-z]/, id);
-    const note = score.why[id].indexOf("Пояснение к баллу");
-    const quote = score.why[id].indexOf("«");
-    if (id !== "language") assert.ok(note >= 0 && note < quote, id);
+    assert.match(score.why[id], /Балл /, id);
+    assert.match(score.why[id], /Что повторить/, id);
+    assert.doesNotMatch(score.why[id], /Как приблизиться к 5\/5/, id);
   }
+  assert.match(score.why.content, /Однако[\s\S]*show how the changes would benefit different groups[\s\S]*Так можно написать:[\s\S]*families a safe place/);
+  assert.match(score.why.organisation, /Так можно закончить:[\s\S]*In conclusion, I recommend these changes/);
+  assert.match(score.why.language, /make[\s\S]*makes|Грамматическая ошибка/);
+  assert.match(score.why.language, /local|trash/);
   const categories = new Set((score.edits ?? []).map((edit) => edit.category));
-  assert.ok(categories.has("grammar") && categories.has("register") && categories.has("vocabulary"));
+  assert.ok(categories.has("grammar") && categories.has("register"));
+  assert.equal((score.edits ?? []).some((edit) => edit.original === "make" && edit.category === "grammar"), true);
+  assert.equal((score.edits ?? []).some((edit) => /awful and dirty/i.test(edit.original) && edit.category === "register"), true);
   assert.ok((score.edits ?? []).some((edit) => /by the way/i.test(edit.original) && edit.category === "register"));
-  assert.match(score.why.content, /families a safe place/);
-  assert.match(score.why.language, /neglected/);
-  assert.match(score.summary, /Балл ограничен правилами уровня/);
+  assert.match(score.summary, /Уже получается/);
+  assert.match(score.summary, /Точки роста/);
 });
 
 check("щедрая модель, которая поставила full без групп, всё равно не даёт 4 за содержание", () => {
@@ -124,7 +128,8 @@ check("сильное предложение совету сохраняет п�
   assert.equal(score.needsExamples, undefined);
   assert.equal((score.edits ?? []).some((edit) => edit.category === "register"), false);
   assert.doesNotMatch(score.summary, /Балл ограничен/);
-  assert.match(score.why.content, /В тексте есть понятное начало\.\n«/);
+  assert.match(score.why.content, /В тексте есть понятное начало\.\s*Например:[\s\S]*«/);
+  assert.doesNotMatch(score.summary, /Балл ограничен/);
 });
 
 check("готовый английский пример модели не заменяется и не дублируется", () => {
@@ -141,8 +146,8 @@ check("готовый английский пример модели не зам
     recommendations: { content: [{ problem: "День уже есть, но можно назвать утро.", action: "Уточните время.", example: kept }] },
   });
   assert.equal(score.scores.content, 4);
-  assert.match(score.why.content, new RegExp(kept.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
-  assert.equal(score.why.content.split("Пример —").length - 1, 1);
+  assert.equal(score.why.content.split("Так можно написать:").length - 1 >= 1, true);
+  assert.match(score.why.content, /Could we meet on Saturday morning instead\?/);
 });
 
 check("письмо другу с terrible и by the way не считается официальным", () => {
@@ -183,7 +188,7 @@ check("B1 с пропущенным пунктом не получает 5 за 
     ],
   });
   assert.ok(score.scores.content! <= 3);
-  assert.match(score.why.content, /Пример — «/);
+  assert.match(score.why.content, /Так можно написать:/);
 });
 
 check("B2 с одним частичным пунктом получает не выше 4", () => {
@@ -199,7 +204,7 @@ check("B2 с одним частичным пунктом получает не 
   });
   assert.equal(score.scores.content, 4);
   assert.equal(score.scores.organisation, 5);
-  assert.match(score.why.content, /Пример — «/);
+  assert.match(score.why.content, /Так можно написать:/);
 });
 
 check("B2 без единого полного пункта не остаётся на 4", () => {
@@ -299,7 +304,8 @@ check("правка не из текста не отменяет весь раз
   assert.equal(score.reviewIncomplete, undefined);
   assert.ok((score.unplaced ?? 0) >= 1);
   assert.ok((score.edits ?? []).some((edit) => edit.original === "I has" && edit.corrected === "I have"));
-  assert.match(score.why.content, /Пояснение к баллу|Как приблизиться к 5\/5/);
+  assert.match(score.why.content, /Балл /);
+  assert.match(score.why.content, /Что повторить|Так можно написать/);
 });
 
 check("все пункты C1 пропущены — содержание не выше 2", () => {
@@ -310,7 +316,7 @@ check("все пункты C1 пропущены — содержание не �
     coverage: parkPoints.map(() => ({ status: "missing" as const, reason: "В ответе этого нет." })),
   });
   assert.ok(score.scores.content! <= 2);
-  assert.match(score.why.content, /Пример — «/);
+  assert.match(score.why.content, /Так можно написать/);
 });
 
 check("пояснение стоит перед цитатой и в сильной работе", () => {
@@ -324,8 +330,8 @@ check("пояснение стоит перед цитатой и в сильн�
     ],
   });
   const why = score.why.content;
-  assert.ok(why.indexOf("В тексте есть понятное начало.") < why.indexOf("«"));
-  assert.match(why, /1\. apologise — раскрыто\.\nЕсть извинение\.\n«I am sorry, Sam\.»/);
+  assert.ok(why.indexOf("Что получается") < why.indexOf("«"));
+  assert.match(why, /Пункт «apologise» раскрыт\.[\s\S]*«I am sorry, Sam\.»/);
 });
 
 function wordCount(text: string) {

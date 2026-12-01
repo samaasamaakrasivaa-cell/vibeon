@@ -1,6 +1,7 @@
 import { writingGenreGuidance, type WritingPilot } from "./writing-pilot";
 import { annotationRevision, answerPassages, originalQuote, parsePlacementEdits, type PlacementScore, type ScoreInput } from "./ai-feedback";
 import { standardizeWritingDraft } from "./writing-standard";
+import { writingCriterionText, writingSummary } from "./writing-comment";
 
 export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[]; genre?: string; diagnosisVersion?: 2; pilot?: WritingPilot };
 export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[]; recognition?: { quote: string; confidence: number }[][] };
@@ -230,21 +231,12 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
     const limit = !speaking && result.limitNote
       ? [result.limitNote, result.limitQuote ? `«${result.limitQuote}»` : ""].filter(Boolean).join("\n")
       : "";
-    score.why[id] = (speaking ? [
+    score.why[id] = speaking ? [
       id === focus && coverage.length ? [coverageHeading, ...coverage].join("\n") : "", result.student,
       lined(en ? "What you did well" : "Что получилось", result.strengths),
       correctionBlock,
       advice || lined(en ? "What to improve" : "Что улучшить", result.growth),
-    ] : [
-      limit,
-      lined(en ? "What you did well" : "Что получилось", result.strengths),
-      id === focus && coverage.length ? [coverageHeading, ...coverage].join("\n") : "",
-      ...(id === "language" ? languageDetails ?? [] : []),
-      lined(en ? "What limited the mark" : "Что не дотянуло до 5", result.growth),
-      correctionBlock,
-      advice,
-      result.student,
-    ]).filter(Boolean).join("\n\n");
+    ].filter(Boolean).join("\n\n") : writingCriterionText(input as WritingFeedbackInput, draft, id, score.edits ?? []);
     const title = `${en ? nameEn ?? name : name} · ${result.mark}/5`;
     const strengthHeading = en ? (speaking ? "Evidence of strength" : "What you did well") : (speaking ? "Подтверждение сильной стороны" : "Что получилось");
     const limitHeading = en ? (speaking ? "Evidence of a limitation" : "What limited the mark") : (speaking ? "Пример ограничения" : "Что не дотянуло до 5");
@@ -265,6 +257,7 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
   });
   const needsExamples = assessedCriteria(input).filter(({ id }) => draft.criteria[id].needsExample).map(({ id }) => id);
   if (needsExamples.length) score.needsExamples = needsExamples;
+  if (!speaking) score.summary = writingSummary(input as WritingFeedbackInput, draft, score.edits ?? []);
   if (draft.reviewIncomplete) score.reviewIncomplete = true;
   return { score, teacherNote: teacher.join("\n\n").slice(0, 60000) };
 }
