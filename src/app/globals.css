@@ -628,12 +628,12 @@ details.how[open] summary { margin-bottom: 6px; }
 .bld-sec .grow { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
 .bld-sec small, .bs-row .bs-count, .bs-row .ln { flex: none; }
 .bld-acts { display: inline-flex; align-items: center; gap: 0; flex-wrap: wrap; user-select: none; }
-.tk-lay { position: relative; }
-.tk-read, .tk-read .tk-body, .tk-read .tk-rich, .tk-read .tk-rich p, .tk-read .tk-title, .tk-read .tk-lines > li, .tk-read .tk-note {
-  -webkit-user-select: text;
-  user-select: text;
+.tk-frame { position: relative; }
+.tk-read, .tk-read * {
+  -webkit-user-select: text !important;
+  user-select: text !important;
 }
-.tk-lay > .tk-actions {
+.tk-frame > .tk-actions {
   position: absolute;
   z-index: 2;
   top: 16px;
@@ -646,8 +646,8 @@ details.how[open] summary { margin-bottom: 6px; }
   -webkit-user-select: none;
   user-select: none;
 }
-.tk-lay > .tk-actions * { pointer-events: auto; }
-.tk-lay .tk-head { padding-right: min(280px, 58%); }
+.tk-frame > .tk-actions * { pointer-events: auto; }
+.tk-frame .tk-head { padding-right: min(280px, 58%); }
 .bplus, .hwgrip, .tasktime { user-select: none; -webkit-user-select: none; }
 .bld-acts .iconbtn { width: 30px; height: 30px; font-size: 14px; }
 .bplus { display: flex; justify-content: center; margin: 6px 0; opacity: .35; transition: opacity .15s; }

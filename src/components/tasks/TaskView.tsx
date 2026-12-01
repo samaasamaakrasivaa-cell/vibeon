@@ -1250,16 +1250,18 @@ function TeacherKey({ task }: { task: TaskData }) {
   );
 }
 
-/** Карточка задания. Кнопки лежат вне текста: иначе жест через них стирает выделение и фразу нельзя скопировать. */
+/** Кнопки вне карточки: жест по тексту не должен захватывать их, иначе браузер стирает выделение. */
 function TaskShell({ className, head, actions, children }: { className?: string; head?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <article className={`tk tk-lay ${className ?? ""}`}>
-      <div className="tk-read">
-        {head}
-        <div className="tk-body">{children}</div>
-      </div>
+    <div className="tk-frame">
+      <article className={`tk ${className ?? ""}`}>
+        <div className="tk-read">
+          {head}
+          <div className="tk-body">{children}</div>
+        </div>
+      </article>
       {actions ? <div className="tk-actions">{actions}</div> : null}
-    </article>
+    </div>
   );
 }
 

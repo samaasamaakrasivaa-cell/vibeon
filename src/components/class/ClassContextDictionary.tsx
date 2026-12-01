@@ -9,7 +9,7 @@ import { Icon } from "../Icon";
 import type { SavedWord } from "./ClassDictionary";
 import styles from "./ClassRoom.module.css";
 
-type Selection = { taskId: string; query: string; sentence: string };
+type Selection = { taskId: string; query: string; sentence: string; raw: string };
 type Suggestion = { translation: string; example: string };
 type Place = { top: number; left: number; above: boolean };
 const sentences = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("en", { granularity: "sentence" }) : null;
@@ -37,6 +37,7 @@ function getLessonSelection(): Selection | null {
   const selectedText = renderedText(range);
   const query = phraseOf(selectedText);
   if (!query || query.length > 80) return null;
+  const raw = compact(selectedText);
   const block = start?.closest("p, li, h3, .tk-line, .tk-opt, .tk-clue, .tk-note, .tk-rich") ?? container;
   const full = document.createRange();
   full.selectNodeContents(block);
@@ -52,7 +53,7 @@ function getLessonSelection(): Selection | null {
     break;
   }
   if (!sentence.toLowerCase().includes(query.toLowerCase())) sentence = query;
-  return { taskId: container.dataset.lessonContext, query, sentence };
+  return { taskId: container.dataset.lessonContext, query, sentence, raw };
 }
 
 function placeFor(range: Range): Place {
@@ -173,6 +174,7 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
       <div className={styles.wordHead}>
         <button type="button" className="iconbtn" aria-label={t("tk.listen")} onClick={() => speak(selected.query)}><Icon name="sound" size="sm" /></button>
         <b lang="en">{selected.query}</b>
+        <button type="button" className="iconbtn" aria-label={t("cls.copyPhrase")} title={t("cls.copyPhrase")} onClick={() => { void navigator.clipboard?.writeText(selected.raw); }}><Icon name="copy" size="sm" /></button>
         <span className={styles.hintWrap}>
           <button type="button" className={styles.hint} aria-label={t("cls.dictAmbiguous")}>?</button>
           <span className={styles.hintTip} role="tooltip">{t("cls.dictAmbiguous")} {phrase && <a href={`https://dictionary.cambridge.org/dictionary/english-russian/${encodeURIComponent(phrase)}`} target="_blank" rel="noreferrer">{t("cls.dictLook")}</a>}</span>
