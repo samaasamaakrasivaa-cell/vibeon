@@ -1341,10 +1341,11 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 .plai { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: var(--violet-bg); }
 .pl-review-fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .pl-annotated { display: grid; gap: .5rem; }
-.pl-annotated [data-category] { --edit-color: #d14b64; }
+.pl-annotated [data-category] { --edit-color: #c23b56; }
 .pl-annotated :is([data-category="vocabulary"], [data-category="collocation"]) { --edit-color: #b96b14; }
-.pl-annotated :is([data-category="punctuation"], [data-category="spelling"]) { --edit-color: #717783; }
-.pl-annotated [data-category="register"] { --edit-color: #8b5ccc; }
+.pl-annotated [data-category="punctuation"] { --edit-color: #1a7a4c; }
+.pl-annotated [data-category="spelling"] { --edit-color: #717783; }
+.pl-annotated [data-category="register"] { --edit-color: #7a4db8; }
 .pl-annotated [data-category="phrasing"] { --edit-color: #998016; }
 .pl-annotated [data-category="range"] { --edit-color: #288c82; }
 .pl-annotated [data-category="pronunciation"] { --edit-color: #ae4a89; }
@@ -1353,12 +1354,13 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 .pl-edit-filter { width: 100%; min-width: 0; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: .75rem; background: transparent; color: inherit; font: inherit; }
 .pl-annotated [data-category="cohesion"] { --edit-color: #4776c1; }
 .pl-edit-legend { display: flex; flex-wrap: wrap; gap: .4rem; font-size: .8rem; }
-.pl-edit-legend span, .pl-error-mark { background: color-mix(in srgb, var(--edit-color, #d14b64) 17%, transparent); border-radius: 3px; }
-.pl-edit-legend span { padding: .1rem .45rem; }
-.pl-error-mark { display: inline; color: inherit; font: inherit; border: 0; padding: .05em .12em; cursor: pointer; text-decoration: underline color-mix(in srgb, var(--edit-color, #d14b64) 80%, transparent); text-underline-offset: .16em; }
-.pl-error-mark:is(:hover, [aria-pressed="true"]) { background: color-mix(in srgb, var(--edit-color, #d14b64) 32%, transparent); }
-.pl-error-mark:focus-visible { outline: 2px solid var(--edit-color, #d14b64); outline-offset: 1px; }
-.pl-correction { display: grid; gap: .3rem; border-inline-start: 3px solid var(--edit-color, #d14b64); padding: .4rem .75rem; overflow-wrap: anywhere; }
+.pl-edit-legend span, .pl-error-mark { background: color-mix(in srgb, var(--edit-color, #c23b56) 17%, transparent); border-radius: 3px; }
+.pl-edit-legend span { padding: .1rem .45rem; color: var(--edit-color, #c23b56); }
+.pl-error-mark { display: inline; color: var(--edit-color, #c23b56); font: inherit; font-weight: 600; border: 0; padding: .05em .12em; cursor: pointer; text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: var(--edit-color, #c23b56); text-underline-offset: .16em; }
+.pl-error-mark:is(:hover, [aria-pressed="true"]) { background: color-mix(in srgb, var(--edit-color, #c23b56) 32%, transparent); }
+.pl-error-mark:focus-visible { outline: 2px solid var(--edit-color, #c23b56); outline-offset: 1px; }
+.pl-correction { display: grid; gap: .3rem; border-inline-start: 3px solid var(--edit-color, #c23b56); padding: .4rem .75rem; overflow-wrap: anywhere; }
+.pl-correction strong { color: var(--edit-color, #c23b56); }
 .plscale { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .plscrow { display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 6px 8px; border-radius: 8px; font-size: 13px; line-height: 1.4; color: var(--text2); }
 .plscrow b { flex-shrink: 0; width: 18px; text-align: center; }

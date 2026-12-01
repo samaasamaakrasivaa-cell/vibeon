@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { formatProductionFeedback, parseProductionDraft, writingInput, skillTeacherText, type WritingFeedbackInput } from "../src/lib/placement/production-feedback";
-import { missingTeacherExample } from "../src/lib/placement/ai-feedback";
+import { missingTeacherExample, parsePlacementEdits } from "../src/lib/placement/ai-feedback";
 import { describe5, RUB_V2 } from "../src/lib/placement/rubric";
 
 const input: WritingFeedbackInput = {
@@ -31,8 +31,12 @@ const draft = parseProductionDraft(raw, input);
 const { score, teacherNote } = formatProductionFeedback(input, draft);
 assert.deepEqual(writingInput(input).points, input.points);
 assert.equal(score.scores.content, 4);
-assert.match(score.why.content, /^Task requirements: 2 covered, 0 partly covered, 1 missing\./);
-assert.match(score.why.content, /«a doctor’s appointment»/);
+const contentWhy = score.why.content;
+const quoteAt = contentWhy.indexOf("«a doctor’s appointment»");
+const taskAt = contentWhy.indexOf("Task requirements: 2 covered, 0 partly covered, 1 missing.");
+const findingAt = contentWhy.indexOf("You gave a clear reason");
+assert.ok(quoteAt >= 0 && taskAt > quoteAt && findingAt > taskAt);
+assert.match(contentWhy, /«a doctor’s appointment»\nGives a clear reason\./);
 assert.doesNotMatch(JSON.stringify(score), /Private diagnosis|Fabricated text/);
 assert.match(teacherNote, /Content · 4\/5[\s\S]+offer another time — missing[\s\S]+Private diagnosis/);
 assert.equal(score.edits?.[0]?.original, "I has");
@@ -59,3 +63,22 @@ assert.equal(incomplete.score.scores.content, 4);
 assert.equal(incomplete.score.edits?.[0]?.corrected, "I have");
 assert.equal(missingTeacherExample(incomplete.score, "content", 4, incomplete.score.why.content), true);
 assert.equal(missingTeacherExample(incomplete.score, "content", 4, incomplete.score.why.content + "\nCould we meet on Friday instead?"), false);
+
+const quoted = parseProductionDraft({
+  ...raw,
+  coverage: [
+    { status: "full", reason: "The writer apologises.", source: "A1S1", quote: "Sorry, Sam." },
+    raw.coverage[1],
+    raw.coverage[2],
+  ],
+}, input);
+assert.match(formatProductionFeedback(input, quoted).score.why.content, /1\. apologise — covered\.\n«Sorry, Sam\.»\nThe writer apologises\./);
+const marked = parsePlacementEdits([
+  { part: 1, original: "Sorry", corrected: "I apologise", criterion: "achievement", explanation: "Слишком формально для записки другу." },
+  { part: 1, original: "Sam.", corrected: "Sam,", criterion: "language", category: "grammar", explanation: "Запятая в обращении." },
+  { part: 1, original: "I has", corrected: "I have", criterion: "language", explanation: "Согласование подлежащего." },
+  { part: 1, original: "appointment", corrected: "visit", criterion: "language", category: "vocabulary", explanation: "Слишком общее слово." },
+], input);
+assert.deepEqual(marked.edits.map((edit) => [edit.original, edit.category]), [
+  ["Sorry", "register"], ["Sam.", "punctuation"], ["I has", "grammar"], ["appointment", "vocabulary"],
+]);

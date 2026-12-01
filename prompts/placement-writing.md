@@ -72,3 +72,10 @@ DIAGNOSTIC GUIDANCE FROM THE VIBEON WRITING REGULATIONS (0.2)
 - Each annotation has "kind": "error" for a language norm, "context" for contextual fit and "suggestion" for a valid alternative. Use "collocation", "phrasing" or "range" where appropriate in addition to the six categories above. For an important optional alternative, annotate the exact occurrence and explain its benefit. Several genuinely different observations may share a span. Never combine different observations into an inaccurate single replacement and never duplicate the same observation. Coverage omissions remain anchored to the requirement.
 
 For each annotation add "topic" (a short Russian diagnostic topic and English terminology if useful), "severity": "minor" or "material", and "confidence": "low", "medium" or "high". Give repeated instances of the same problem the same topic label. Do not use a list of errors as a numerical scoring formula.
+
+DISPLAY CONTRACT
+The application shows the learner's own words before the explanation. Keep the quotation only in quote or source fields, and write the Russian explanation separately.
+For every coverage row with status full or partial, add source (a passage id) and quote (an exact substring that shows the requirement is met). For missing, do not invent a quote: leave source and quote as empty strings.
+strengths and growth may contain up to six items. Use a different aspect in each: one requirement, the opening, a reason, a paragraph, or the closing. comment is one Russian sentence that follows the quote.
+Every recommendation below 5 still needs problem, the exact change, and a short English phrase the learner could write in this answer.
+Every edit must set category to grammar, vocabulary, collocation, punctuation, spelling, register or cohesion. Word choice is vocabulary, not grammar. A comma, full stop or apostrophe is punctuation, not grammar. A tone mismatch is register, not grammar.

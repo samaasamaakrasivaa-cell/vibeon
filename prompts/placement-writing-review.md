@@ -11,3 +11,6 @@ Assess the original independently. You do not receive the initial assessment. Re
 Validate each recommendations item before returning. Below 5, show where the issue was, what to change, and a concrete English example for each recommendation. Confirm that every definite wording issue discussed in any comment has its own exact local edit with its replacement and category, including when you also discuss it in prose. Keep all confirmed edits, not only illustrative examples.
 
 Apply the VibeOn 0.2 guidance before assigning the final marks. Return separate, evidenced vocabulary and grammar profiles with accuracy and range. Verify genre by its function and explicit task instructions. Reconcile the category and kind of each annotation. Distinct observations with overlapping spans can each be returned; delete duplicate observations and verify each proposed replacement independently.
+
+Keep each edit category exact: grammar, vocabulary, collocation, punctuation, spelling, register or cohesion. Do not label word choice or punctuation as grammar. For every full or partial coverage row include a verified source and an exact quote. A missing point has no invented quote. strengths and growth may use up to six different aspects of this answer, each with the quote kept out of the Russian comment.
+

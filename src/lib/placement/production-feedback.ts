@@ -11,7 +11,7 @@ type CriterionAssessment = {
   needsExample: boolean;
   mark: number; teacher: string; student: string; strengths: Example[]; growth: Example[];
 };
-export type Coverage = { status: "full" | "partial" | "missing" | "unavailable"; reason: string };
+export type Coverage = { status: "full" | "partial" | "missing" | "unavailable"; reason: string; quote?: string };
 type LanguageProfile = { accuracy: string; range: string; examples: Example[] };
 export type WritingProof = { sources: string[]; quotes: string[]; point?: number; reason: string };
 export type ProductionDraft = {
@@ -76,24 +76,28 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
   if (!Array.isArray(rawCoverage) || rawCoverage.length !== input.points.length || !Array.isArray(data.edits)) {
     throw new Error("Incomplete placement assessment");
   }
+  const references = new Map(answerPassages(input.answers).flat().map(({ id, text }) => [id, text]));
+  const pilot = input.kind === "writing" ? input.pilot : undefined;
   // Bind each diagnosis to the matching point supplied by the task. The model does not supply the requirement text.
   const coverage = input.points.map((_, index): Coverage => {
     if (input.kind === "speaking" && !input.answers[index]?.trim()) return { status: "unavailable", reason: "" };
-    const { status, reason } = obj(rawCoverage[index]);
+    const row = obj(rawCoverage[index]);
+    const { status, reason } = row;
     const detail = clean(reason, 1200);
     if ((status !== "full" && status !== "partial" && status !== "missing") || !detail) throw new Error("Invalid placement task coverage");
-    return { status, reason: detail };
+    const passage = references.get(clean(row.source, 32).toUpperCase());
+    const candidate = clean(row.quote, 220);
+    const quote = passage && candidate ? originalQuote(passage, candidate) : undefined;
+    return { status, reason: detail, ...(quote ? { quote } : {}) };
   });
-  const references = new Map(answerPassages(input.answers).flat().map(({ id, text }) => [id, text]));
-  const pilot = input.kind === "writing" ? input.pilot : undefined;
   const examples = (value: unknown) => {
     const rows: Example[] = [];
     for (const item of Array.isArray(value) ? value : []) {
       const row = obj(item), source = clean(row.source, 32).toUpperCase();
-      const passage = references.get(source), candidate = clean(row.quote, 100), comment = clean(row.comment, 125);
+      const passage = references.get(source), candidate = clean(row.quote, 220), comment = clean(row.comment, 400);
       const quote = pilot ? passage : passage && candidate ? originalQuote(passage, candidate) : undefined;
       if (quote && comment && !/\[(?:email|имя|телефон)\]/i.test(quote) && !rows.some((entry) => entry.quote === quote)) rows.push({ source, quote, comment });
-      if (rows.length === 2) break;
+      if (rows.length === 6) break;
     }
     return rows;
   };
@@ -138,6 +142,14 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
     })),
     resolution: pilot?.stage === "resolve" ? pilot.disputes?.map((_, index) => clean(obj(rawEvidence.resolution)[`D${index + 1}`], 1400)) : undefined,
   } : undefined;
+  if (writingEvidence) {
+    writingEvidence.coverage.forEach((ids, index) => {
+      const row = coverage[index];
+      if (!row || row.quote || row.status === "missing" || row.status === "unavailable") return;
+      const text = ids.map((id) => references.get(id)).find((value) => value && value.length <= 220);
+      if (text) row.quote = text;
+    });
+  }
   return { coverage, criteria, studentSummary, edits: data.edits, language, writingEvidence };
 }
 
@@ -168,7 +180,11 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
   };
   const counts = { full: 0, partial: 0, missing: 0, unavailable: 0 };
   draft.coverage.forEach(({ status }) => { counts[status]++; });
-  const coverage = draft.coverage.map(({ status: state, reason }, i) => `${i + 1}. ${input.points[i]} — ${status[state]}.${reason ? ` ${reason}` : ""}`);
+  const coverage = draft.coverage.map(({ status: state, reason, quote }, i) => {
+    const line = `${i + 1}. ${input.points[i]} — ${status[state]}.`;
+    if (speaking || !quote) return `${line}${reason ? ` ${reason}` : ""}`;
+    return [line, `«${quote}»`, reason].filter(Boolean).join("\n");
+  });
   const coverageSummary = en
     ? `Task requirements: ${counts.full} covered, ${counts.partial} partly covered, ${counts.missing} missing.`
     : `По пунктам задания: выполнено полностью — ${counts.full}, частично — ${counts.partial}, пропущено — ${counts.missing}.`;
@@ -183,18 +199,18 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
       label,
       `${en ? "Accuracy" : "Точность"} · ${accuracy}`,
       `${en ? "Range" : "Диапазон"} · ${range}`,
-      ...examples.map(({ quote, comment }) => `«${quote}» — ${comment}`),
+      ...examples.map(({ quote, comment }) => `«${quote}»\n${comment}`),
     ].join("\n");
   });
   const score: PlacementScore = { scores: speaking ? { pronunciation: null } : {}, why: {}, summary: draft.studentSummary, ...parsePlacementEdits(draft.edits, input) };
   const teacher = assessedCriteria(input).map(({ id, en: nameEn, name }) => {
     const result = draft.criteria[id];
     score.scores[id] = result.mark;
-    const support = (heading: string, examples: Example[]) => examples.length
+    const lined = (heading: string, examples: Example[]) => examples.length
       ? [heading, ...examples.map(({ source, quote, comment }) => {
         const number = source.match(/^A(\d+)S/)?.[1];
         const label = speaking && number ? `${en ? "Question" : "Вопрос"} ${number}. ` : "";
-        return `${label}«${quote}» — ${comment}`;
+        return speaking ? `${label}«${quote}» — ${comment}` : `«${quote}»\n${comment}`;
       })].join("\n")
       : "";
     const corrections = (score.edits ?? []).filter((edit) => edit.criterion === id && edit.kind !== "uncertain").map((edit) => {
@@ -207,21 +223,35 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
     const advice = steps.length
       ? [result.mark < 5 ? (en ? "How to work towards 5/5" : "Как приблизиться к 5/5") : (en ? "Further practice" : "Дальнейшая практика"), ...steps].join("\n\n")
       : "";
-    score.why[id] = [
+    const correctionBlock = corrections.length ? [en ? "Corrections in your response" : "Все отмеченные правки", ...corrections].join("\n") : "";
+    score.why[id] = (speaking ? [
       id === focus && coverage.length ? [coverageHeading, ...coverage].join("\n") : "", result.student,
+      lined(en ? "What you did well" : "Что получилось", result.strengths),
+      correctionBlock,
+      advice || lined(en ? "What to improve" : "Что улучшить", result.growth),
+    ] : [
+      lined(en ? "What you did well" : "Что получилось", result.strengths),
+      id === focus && coverage.length ? [coverageHeading, ...coverage].join("\n") : "",
       ...(id === "language" ? languageDetails ?? [] : []),
-      support(en ? "What you did well" : "Что получилось", result.strengths),
-      corrections.length ? [en ? "Corrections in your response" : "Все отмеченные правки", ...corrections].join("\n") : "",
-      advice || support(en ? "What to improve" : "Что улучшить", result.growth),
-    ].filter(Boolean).join("\n\n");
+      lined(en ? "What limited the mark" : "Что не дотянуло до 5", result.growth),
+      correctionBlock,
+      advice,
+      result.student,
+    ]).filter(Boolean).join("\n\n");
     const title = `${en ? nameEn ?? name : name} · ${result.mark}/5`;
+    const strengthHeading = en ? (speaking ? "Evidence of strength" : "What you did well") : (speaking ? "Подтверждение сильной стороны" : "Что получилось");
+    const limitHeading = en ? (speaking ? "Evidence of a limitation" : "What limited the mark") : (speaking ? "Пример ограничения" : "Что не дотянуло до 5");
     return [
-      title, ...(id === focus && coverage.length ? [coverageHeading, ...coverage] : []), result.teacher,
+      title,
+      ...(!speaking ? [lined(strengthHeading, result.strengths)] : []),
+      ...(id === focus && coverage.length ? [coverageHeading, ...coverage] : []), result.teacher,
       ...(id === "language" ? languageDetails ?? [] : []),
       draft.writingEvidence?.criteria[id]?.reason ?? "",
       ...(draft.writingEvidence?.criteria[id]?.quotes.map((quote) => `«${quote}»`) ?? []),
-      support(en ? "Evidence of strength" : "Подтверждение сильной стороны", result.strengths.slice(0, 1)),
-      support(en ? "Evidence of a limitation" : "Пример ограничения", result.growth.slice(0, 1)),
+      ...(speaking ? [
+        lined(strengthHeading, result.strengths.slice(0, 1)),
+        lined(limitHeading, result.growth.slice(0, 1)),
+      ] : [lined(limitHeading, result.growth)]),
       advice,
     ].filter(Boolean).join("\n");
   });

@@ -32,6 +32,32 @@ export type ScoreInput = {
   kind: "writing" | "speaking"; lang?: "ru" | "en"; level: string; below: string; teen?: boolean; task: string;
   answers: string[]; criteria: { id: string; name: string; en?: string; level: string; below: string; bands?: string[] }[]; max?: number;
 };
+const lettersOf = (value: string) => value.replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** Запятая, точка или апостроф — не грамматика. Смена только регистра букв — орфография. */
+export function surfaceEditCategory(original: string, corrected: string): EditCategory | undefined {
+  if (!corrected.trim() || original === corrected) return;
+  const before = lettersOf(original), after = lettersOf(corrected);
+  if (!before || before.toLowerCase() !== after.toLowerCase()) return;
+  return before === after ? "punctuation" : "spelling";
+}
+
+/** Если модель не подписала тип, берём его из критерия и из формулировки замечания. */
+export function inferEditCategory(kind: "writing" | "speaking", criterion: string, explanation: string, original: string, corrected: string): EditCategory | undefined {
+  const surface = kind === "writing" ? surfaceEditCategory(original, corrected) : undefined;
+  if (surface) return surface;
+  if (criterion === "achievement") return "register";
+  if (criterion === "organisation" || criterion === "discourse") return "cohesion";
+  if (criterion === "vocabulary") return "vocabulary";
+  const text = explanation.toLowerCase();
+  if (kind === "writing" && /пунктуац|запят|апостроф|punctuation|comma|full stop|apostrophe/.test(text)) return "punctuation";
+  if (kind === "writing" && /орфограф|spell|заглавн|прописн/.test(text)) return "spelling";
+  if (/регистр|стил|вежлив|формальн|неформальн|register|formal|informal/.test(text)) return "register";
+  if (/сочета|collocat|лексик|word choice|vocabulary|выбор слов|не то слово/.test(text)) return "vocabulary";
+  if (/связк|связн|линкер|cohesion|linker|переход/.test(text)) return "cohesion";
+  if (criterion === "language" || criterion === "grammar") return "grammar";
+  return;
+}
 const object = (x: unknown): Record<string, unknown> => x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
 const short = (x: unknown, max: number) => typeof x === "string" ? x.trim().slice(0, max) : "";
 
@@ -116,7 +142,10 @@ export function parsePlacementEdits(raw: unknown, input: Pick<ScoreInput, "answe
         (row.occurrence == null && haystack.indexOf(needle, start + needle.length) >= 0)) { unplaced++; continue; }
     for (let n = 1; n < occurrence && start >= 0; n++) start = haystack.indexOf(needle, start + needle.length);
     const end = start + original.length;
-    const category = EDIT_CATEGORIES.find((c) => c === row.category);
+    const named = EDIT_CATEGORIES.find((c) => c === row.category);
+    const surface = input.kind === "writing" ? surfaceEditCategory(original, corrected) : undefined;
+    const category = (surface && (named == null || named === "grammar") ? surface : named)
+      ?? inferEditCategory(input.kind, criterion, explanation, original, corrected);
     const kind = EDIT_KINDS.find((k) => k === row.kind);
     if (start < 0 || category === "pronunciation" ||
         (input.kind === "speaking" && (category === "spelling" || category === "punctuation")) ||

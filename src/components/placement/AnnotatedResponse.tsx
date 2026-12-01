@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { applyEdits } from "@/lib/ai/check-core";
-import { repeatedAnnotationTopics, type AnnotationDecision, type EditCategory, type ResponseEdit } from "@/lib/placement/ai-feedback";
+import { inferEditCategory, repeatedAnnotationTopics, surfaceEditCategory, type AnnotationDecision, type EditCategory, type ResponseEdit } from "@/lib/placement/ai-feedback";
 import { useT } from "@/lib/i18n/client";
 import type { Rubric } from "@/lib/placement/rubric";
 
@@ -15,7 +15,13 @@ const labels: Record<EditCategory, [string, string]> = {
 const legacyCategories: Partial<Record<string, EditCategory>> = {
   achievement: "register", organisation: "cohesion", discourse: "cohesion", vocabulary: "vocabulary", language: "grammar", grammar: "grammar",
 };
-const category = (edit: ResponseEdit) => edit.category && labels[edit.category] ? edit.category : legacyCategories[edit.criterion] ?? "grammar";
+const category = (edit: ResponseEdit, kind: "writing" | "speaking" = "writing") => {
+  const surface = kind === "writing" ? surfaceEditCategory(edit.original, edit.corrected) : undefined;
+  if (surface && (!edit.category || edit.category === "grammar")) return surface;
+  if (edit.category && labels[edit.category]) return edit.category;
+  return inferEditCategory(kind, edit.criterion, edit.explanation, edit.original, edit.corrected)
+    ?? legacyCategories[edit.criterion] ?? "grammar";
+};
 
 type ReviewControls = {
   kind: "writing" | "speaking";
@@ -93,7 +99,7 @@ function AnnotationControls({ edit, review }: { edit: ResponseEdit; review: Revi
       setEditing(false);
     }}>
       <label className="field">{t("pl.annotationFilter")}
-        <select className="pl-edit-filter" name="category" defaultValue={category(edit)}>{options.map((value) =>
+        <select className="pl-edit-filter" name="category" defaultValue={category(edit, review.kind)}>{options.map((value) =>
           <option key={value} value={value}>{labels[value][lang === "en" ? 1 : 0]}</option>)}</select>
       </label>
       <label className="field">{t("pl.annotationProposed")}
@@ -113,15 +119,16 @@ export function AnnotatedResponse({ text, edits, review, audioFragment }: {
   const { t, lang } = useT();
   const [filter, setFilter] = useState("");
   const [selected, select] = useState<number[]>([]);
+  const kind = review?.kind ?? "writing";
   const indexed = edits.map((edit, index) => ({ edit, index })).filter(({ edit }) =>
     edit.start >= 0 && edit.end > edit.start && text.slice(edit.start, edit.end) === edit.original);
-  const categories = [...new Set(indexed.map(({ edit }) => category(edit)))];
-  const visible = indexed.filter(({ edit }) => !filter || category(edit) === filter);
+  const categories = [...new Set(indexed.map(({ edit }) => category(edit, kind)))];
+  const visible = indexed.filter(({ edit }) => !filter || category(edit, kind) === filter);
   const active = visible.filter(({ index }) => selected.includes(index));
   const repetitions = repeatedAnnotationTopics(visible.map(({ edit }) => edit));
   const bounds = [...new Set([0, text.length, ...visible.flatMap(({ edit }) => [edit.start, edit.end])])].sort((a, b) => a - b);
   const corrections = indexed.map(({ edit }) => edit).filter((edit) =>
-    edit.decision !== "dismissed" && (edit.kind === "error" || (!edit.kind && category(edit) !== "register" && category(edit) !== "cohesion")));
+    edit.decision !== "dismissed" && (edit.kind === "error" || (!edit.kind && category(edit, kind) !== "register" && category(edit, kind) !== "cohesion")));
   const overlapping = corrections.some((edit, index) => corrections.slice(0, index).some((previous) =>
     previous.start < edit.end && edit.start < previous.end));
   const label = (key: EditCategory) => labels[key][lang === "en" ? 1 : 0];
@@ -140,22 +147,22 @@ export function AnnotatedResponse({ text, edits, review, audioFragment }: {
         if (!covering.length) return <span key={start}>{fragment}</span>;
         const ids = covering.map(({ index }) => index);
         const open = () => select(ids);
-        return <button key={start} type="button" className="pl-error-mark" data-category={category(covering[0].edit)}
+        return <button key={start} type="button" className="pl-error-mark" data-category={category(covering[0].edit, kind)}
           aria-pressed={ids.length === selected.length && ids.every((id) => selected.includes(id))}
           onPointerEnter={open} onFocus={open} onClick={open}
-          aria-label={`${fragment} · ${[...new Set(covering.map(({ edit }) => label(category(edit))))].join(", ")}`}>
+          aria-label={`${fragment} · ${[...new Set(covering.map(({ edit }) => label(category(edit, kind))))].join(", ")}`}>
           {fragment}
         </button>;
       })}
     </div>
     {!!categories.length && <div className="pl-edit-legend">{categories.map((key) => <span key={key} data-category={key}>{label(key)}</span>)}</div>}
     <div aria-live="polite">{active.map(({ edit, index }) => {
-      const key = category(edit);
-      const kind = edit.kind ?? (key === "register" || key === "cohesion" ? "context" : "error");
+      const key = category(edit, kind);
+      const noteKind = edit.kind ?? (key === "register" || key === "cohesion" ? "context" : "error");
       const audio = audioFragment?.(edit);
       return <div key={index} className="pl-correction" data-category={key}>
         <strong>{label(key)}</strong>
-        <span className="small muted">{t(`pl.annotationKind.${kind}`)}</span>
+        <span className="small muted">{t(`pl.annotationKind.${noteKind}`)}</span>
         <span className="small muted">{t("pl.annotationOriginal")}</span>
         <span>{edit.original}</span>
         <span className="small muted">{t("pl.annotationProposed")}</span>
