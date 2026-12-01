@@ -17,24 +17,33 @@ function questionOf(source: string) {
   return Number(source.match(/^A(\d+)S/)?.[1] ?? 0);
 }
 
-function spokenRewrites(question: string) {
-  const text = question.toLowerCase();
-  if (/\bwhy\b|reason/.test(text)) return [
-    "I travelled by train because the ticket was cheap, and the journey took two hours.",
-    "I chose the train because it was cheaper than the bus.",
+function spokenRewrites(question: string, quote?: string) {
+  const own = quote?.replace(/\s*[.…]+\s*$/, "").trim();
+  if (own && /[a-z]{4,}/i.test(own)) return [
+    `${own}, and I would add one reason why this matters.`,
+    `I can develop this idea: ${own}, for example with one detail from my own experience.`,
   ];
-  if (/again|would you/.test(text)) return [
-    "Yes, I would go again, because the trip was easy.",
-    "I would go back next summer and stay a little longer.",
-  ];
-  if (/where|what/.test(text)) return [
-    "I went to the city last summer and stayed with my family.",
-    "I travelled to the coast and spent three days there.",
-  ];
+  const topic = question.replace(/\s+/g, " ").trim().slice(0, 80);
   return [
-    "I would say what happened, then add one reason.",
-    "I can give one concrete detail and explain why it mattered.",
+    `I would answer “${topic}” with my view and one reason.`,
+    "I can add a concrete example after my opinion.",
   ];
+}
+
+function clauses(answers: string[]) {
+  return answers.flatMap((answer, index) => answer.split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.split(/\s+/).length >= 4)
+    .map((sentence) => ({ index, sentence })));
+}
+
+const META = /^(vague|unclear|wrong|error|unknown|better|word|phrase|n\/a)$/i;
+function usable(edit: ResponseEdit) {
+  return /[a-z]{3,}/i.test(edit.corrected) && !META.test(edit.corrected.trim());
+}
+
+function sentenceWith(answers: string[], original: string) {
+  return clauses(answers).find((item) => item.sentence.includes(original))?.sentence ?? "";
 }
 
 export function speakingCriterionText(input: SpeakingInput, draft: Draft, id: string, edits: ResponseEdit[]) {
@@ -54,19 +63,67 @@ export function speakingCriterionText(input: SpeakingInput, draft: Draft, id: st
         `This aspect checks the grammatical forms you actually said. ${caveat}`)
       : say(input, `В этом аспекте проверяется, хватает ли разных слов по теме. ${caveat}`,
         `This aspect checks whether you have a range of words for the topic. ${caveat}`);
-  const spokenEdits = spoken(edits).filter((edit) => edit.criterion === id || (id === "grammar" && edit.category === "grammar") || (id === "vocabulary" && (edit.category === "vocabulary" || edit.category === "register")));
+  const spokenEdits = spoken(edits).filter((edit) => usable(edit) && (edit.criterion === id || (id === "grammar" && edit.category === "grammar") || (id === "vocabulary" && (edit.category === "vocabulary" || edit.category === "register"))));
+  const banned = new Set(spokenEdits.map((edit) => edit.original.toLowerCase()));
   const effect = row.mark >= 5
     ? say(input, "Для максимального балла этого достаточно.", "That is enough for the top mark.")
     : id === "discourse"
-      ? say(input, "В твоих ответах есть часть нужных мыслей, однако для максимального балла не хватило более полного ответа на каждый вопрос.", "Some of the ideas are there, but the top mark also needs a fuller answer to each question.")
+      ? say(input, counts.full
+        ? `У тебя раскрыто ${counts.full} ${counts.full === 1 ? "вопрос" : "вопроса"}, однако для максимального балла не хватило более полного ответа на ${counts.partial + counts.missing || "каждый"} ${counts.partial + counts.missing === 1 ? "вопрос" : "вопроса"}.`
+        : "Для максимального балла не хватило полного ответа на вопросы.",
+        counts.full
+          ? `You covered ${counts.full}, but the top mark also needs a fuller answer to the remaining questions.`
+          : "The top mark needs a fuller answer to the questions.")
       : id === "grammar"
-        ? say(input, "Часть форм тебе удалась, однако для максимального балла не хватило устойчивого контроля грамматики в речи.", "Some forms worked, but the top mark also needs steadier grammar while you speak.")
-        : say(input, "Часть слов по теме есть, однако для максимального балла не хватило более точной и разнообразной лексики.", "Some topic words are there, but the top mark also needs more precise and varied vocabulary.");
+        ? say(input, spokenEdits.length
+          ? `Часть фраз тебе удалась, однако на снижение балла повлияла форма «${spokenEdits[0].original}»: точнее «${spokenEdits[0].corrected}».`
+          : "Часть фраз тебе удалась, однако для максимального балла не хватило более сложных форм, а не только простых.",
+          spokenEdits.length
+            ? `Some sentences hold, but «${spokenEdits[0].original}» should be «${spokenEdits[0].corrected}».`
+            : "Some sentences hold, but the top mark also needs more complex forms, not only simple ones.")
+        : say(input, spokenEdits.length
+          ? `Часть слов по теме есть, однако на снижение балла повлияло «${spokenEdits[0].original}»: точнее «${spokenEdits[0].corrected}».`
+          : "Часть слов по теме есть, однако для максимального балла не хватило более точной лексики.",
+          spokenEdits.length
+            ? `Some topic words work, but «${spokenEdits[0].original}» is better as «${spokenEdits[0].corrected}».`
+            : "Some topic words work, but the top mark needs more precise vocabulary.");
   const plus: { title: string; quotes: string[] }[] = [];
+  const seen = new Set<string>();
+  const addPlus = (title: string, quotes: string[]) => {
+    const clean = quotes.filter((quote) => quote && !seen.has(quote));
+    if (!title || !clean.length) return;
+    clean.forEach((quote) => seen.add(quote));
+    plus.push({ title, quotes: clean });
+  };
+  if (id === "discourse") {
+    input.points.forEach((point, index) => {
+      const coverage = draft.coverage[index];
+      const answer = (answers[index] ?? "").trim();
+      if (!coverage || (coverage.status !== "full" && coverage.status !== "partial") || !answer) return;
+      const quote = coverage.quote && answer.includes(coverage.quote) ? coverage.quote : answer.split(/(?<=[.!?])\s+/)[0];
+      addPlus(say(input,
+        coverage.status === "full" ? `Вопрос ${index + 1} раскрыт.` : `Вопрос ${index + 1}. Есть начало ответа.`,
+        coverage.status === "full" ? `Question ${index + 1} is covered.` : `Question ${index + 1}. The answer has started.`), [quote]);
+    });
+  } else if (id === "grammar") {
+    for (const item of clauses(answers)) {
+      if ([...banned].some((word) => item.sentence.toLowerCase().includes(word))) continue;
+      addPlus(say(input, `Вопрос ${item.index + 1}. Форма удержана.`, `Question ${item.index + 1}. The form holds.`), [item.sentence]);
+      if (plus.length >= 3) break;
+    }
+  } else {
+    const stop = new Set("which there their about would could should these those because while where after before really something someone through another think people other".split(" "));
+    for (const item of clauses(answers)) {
+      const word = (item.sentence.toLowerCase().match(/[a-z]{5,}/g) ?? []).find((token) => !stop.has(token) && ![...banned].some((bad) => item.sentence.toLowerCase().includes(bad)));
+      if (!word) continue;
+      addPlus(say(input, `Вопрос ${item.index + 1}. Есть слово по теме: ${word}.`, `Question ${item.index + 1}. A topic word is used: ${word}.`), [item.sentence]);
+      if (plus.length >= 3) break;
+    }
+  }
   for (const item of row.strengths) {
     const number = questionOf(item.source);
     const label = number ? say(input, `Вопрос ${number}. `, `Question ${number}. `) : "";
-    if (item.quote && item.comment) plus.push({ title: `${label}${item.comment}`, quotes: [item.quote] });
+    if (item.quote && item.comment) addPlus(`${label}${item.comment}`, [item.quote]);
   }
   const continued = answers.some((answer) => /(?:…|\.{3})\s+\S/.test(answer));
   if (id === "discourse" && continued) plus.push({ title: say(input, "После паузы мысль продолжилась. Многоточие здесь не ошибка пунктуации.", "The idea continues after the pause. The ellipsis is not a punctuation mistake."), quotes: [] });
@@ -84,20 +141,27 @@ export function speakingCriterionText(input: SpeakingInput, draft: Draft, id: st
         : coverage.status === "missing" ? say(input, "не по теме", "off topic") : say(input, "частично", "partly covered");
       const broken = /(?:…|\.{3})\s*$/.test((answers[index] ?? "").trim());
       problems.push([
-        `${index + 1}. ${say(input, "Вопрос", "Question")} ${index + 1}. ${point} — ${status}.`,
+        `${say(input, "Вопрос", "Question")} ${index + 1}. ${point} — ${status}.`,
         coverage.reason,
         coverage.quote ? `«${coverage.quote}»` : "",
         broken ? say(input, "Ответ обрывается на паузе. Договаривай мысль.", "The answer stops on a pause. Finish the idea.") : "",
         say(input, "Так можно сказать:", "One way to say it:"),
-        ...spokenRewrites(point).map((example) => em(example)),
+        ...spokenRewrites(point, coverage.quote).map((example) => em(example)),
       ].filter(Boolean).join("\n"));
     });
   } else if (spokenEdits.length) {
     problems.push([
-      say(input, id === "grammar" ? "Грамматические формы." : "Слово можно выбрать точнее.", id === "grammar" ? "Grammatical forms." : "A more precise word is possible."),
-      ...spokenEdits.map((edit) => `${say(input, "Вопрос", "Question")} ${edit.part + 1}. ${strong(edit.original)} → ${strong(edit.corrected)}. ${edit.explanation}`),
-      say(input, "Так можно сказать:", "One way to say it:"),
-      em(id === "grammar" ? "It took two hours." : "I would use a more precise word for this topic."),
+      say(input, id === "grammar" ? "Грамматическая форма не удержана." : "Слово можно выбрать точнее.", id === "grammar" ? "A grammatical form is not controlled." : "A more precise word is possible."),
+      ...spokenEdits.map((edit) => {
+        const sentence = sentenceWith(answers, edit.original);
+        const rewritten = sentence ? sentence.replace(edit.original, edit.corrected) : edit.corrected;
+        return [
+          `${say(input, "Вопрос", "Question")} ${edit.part + 1}. ${strong(edit.original)} → ${strong(edit.corrected)}. ${edit.explanation}`,
+          sentence ? `«${sentence}»` : "",
+          say(input, "Так можно сказать:", "One way to say it:"),
+          em(rewritten),
+        ].filter(Boolean).join("\n");
+      }),
     ].join("\n"));
   }
   for (const item of row.growth ?? []) {
@@ -108,10 +172,20 @@ export function speakingCriterionText(input: SpeakingInput, draft: Draft, id: st
   const practiceBody = row.mark >= 5
     ? say(input, "Продолжай удерживать эти приёмы в устной речи.", "Keep using these patterns when you speak.")
     : id === "discourse"
-      ? say(input, "Отвечай на каждый вопрос и после паузы договаривай мысль. Добавляй разные связки, не только and.", "Answer each question and finish the idea after a pause. Add different linkers, not only and.")
+      ? say(input, "Отвечай на каждый вопрос до конца: мнение, причина и один пример из опыта. После паузы договаривай мысль.", "Finish each answer: your view, a reason and one example. After a pause, complete the idea.")
       : id === "grammar"
-        ? say(input, "Повтори форму, которая сорвалась в речи. Запятые в расшифровке учить не нужно.", "Revise the form that slipped while you were speaking. Do not study the transcript's commas.")
-        : say(input, "Возьми два-три более точных слова по теме вместо одного и того же.", "Learn two or three more precise words for this topic instead of repeating one.");
+        ? say(input, spokenEdits.length
+          ? `Повтори форму «${spokenEdits[0].original}» и говори её как «${spokenEdits[0].corrected}» в полной фразе. Запятые расшифровки учить не нужно.`
+          : "Добавляй к простым фразам сложные: although, which, if. Запятые расшифровки учить не нужно.",
+          spokenEdits.length
+            ? `Practise «${spokenEdits[0].original}» as «${spokenEdits[0].corrected}» in a full sentence. Do not study the transcript's commas.`
+            : "Add complex forms such as although, which and if to the simple ones. Do not study the transcript's commas.")
+        : say(input, spokenEdits.length
+          ? `Вместо «${spokenEdits[0].original}» бери «${spokenEdits[0].corrected}» и употреби это слово в полном ответе на вопрос.`
+          : "К словам, которые уже получаются, добавь два более точных слова по теме и употреби их в полном ответе.",
+          spokenEdits.length
+            ? `Use «${spokenEdits[0].corrected}» instead of «${spokenEdits[0].original}» in a full answer.`
+            : "Add two more precise topic words to the ones you already use, and put them in a full answer.");
   const detail = [plusBlock, however].filter(Boolean).join("\n");
   return [checks, effect, say(input, "Подробный разбор", "Detailed review"), detail, [say(input, "Рекомендации", "Recommendations"), practiceBody].join("\n")].filter(Boolean).join("\n\n");
 }

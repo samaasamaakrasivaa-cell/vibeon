@@ -162,8 +162,22 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
             : say(input, "Для максимального балла не хватило более разнообразных средств связи между идеями.", "The top mark needs a wider range of links between ideas."))
         : (row.mark >= 5
           ? say(input, "Тебе удалось удержать формы и лексику. Для максимального балла этого достаточно.", "The forms and vocabulary hold. That is enough for the top mark.")
-          : say(input, "Тебе удалось использовать часть нужных форм, однако для максимального балла помешали грамматические и лексические ошибки.", "You used some of the forms this level needs, but grammar and vocabulary errors keep the mark below the top."));
+          : grammar[0]
+            ? say(input, `Тебе удалось удержать часть фраз, однако на снижение балла повлияла форма «${grammar[0].original}»: точнее «${grammar[0].corrected}».`,
+              `Some sentences hold, but «${grammar[0].original}» should be «${grammar[0].corrected}».`)
+            : (words[0] ?? style[0])
+              ? say(input, `Тебе удалось удержать часть слов, однако на снижение балла повлияло «${(words[0] ?? style[0]).original}»: точнее «${(words[0] ?? style[0]).corrected}».`,
+                `Some words hold, but «${(words[0] ?? style[0]).original}» is better as «${(words[0] ?? style[0]).corrected}».`)
+              : say(input, "Тебе удалось использовать часть нужных форм, однако для максимального балла не хватило более точных слов и более сложных форм.", "You used some of the forms this level needs, but the top mark also needs more precise words and more complex forms."));
   const plus = patterns(input, id, draft);
+  if (id === "language") {
+    const clean = sentences(text).find((sentence) => sentence.split(/\s+/).length >= 8
+      && ![...grammar, ...words, ...style].some((edit) => sentence.includes(edit.original)));
+    if (clean && !plus.some((item) => item.quotes.includes(clean))) plus.unshift({
+      title: say(input, "Фраза держится и по грамматике, и по лексике.", "This sentence holds in both grammar and vocabulary."),
+      quotes: [clean],
+    });
+  }
   const plusBlock = listed(plus, say(input, "Тебе удалось", "You managed"), say(input, "Например:", "For example:"));
   const problems: string[] = [];
   if (id === "content") {
@@ -220,7 +234,13 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
         ? say(input, "Следи за регистром обращения. Старайся избегать разговорных вставок и субъективных оценок: для этого адресата нужен спокойный официальный тон.", "Watch the register. Avoid conversational asides and subjective judgements: this reader needs a calm formal tone.")
         : id === "organisation"
           ? say(input, "Заканчивай текст выводом и обращением к адресату. Не обрывай последнюю мысль на новой детали.", "End with a conclusion and a word to the reader. Do not stop the last idea on a new detail.")
-          : say(input, "Повтори согласование подлежащего и сказуемого. Вместо общей оценки и повтора одного слова бери более точное.", "Revise subject-verb agreement. Replace a vague judgement or a repeated word with a more precise one.");
+          : grammar[0]
+            ? say(input, `Повтори форму «${grammar[0].original}» и пиши её как «${grammar[0].corrected}». ${(words[0] ?? style[0]) ? `Слово «${(words[0] ?? style[0]).original}» замени на «${(words[0] ?? style[0]).corrected}».` : "Вместо общей оценки бери более точное слово."}`,
+              `Write «${grammar[0].corrected}» instead of «${grammar[0].original}». ${(words[0] ?? style[0]) ? `Replace «${(words[0] ?? style[0]).original}» with «${(words[0] ?? style[0]).corrected}».` : "Use a precise word instead of a vague judgement."}`)
+            : (words[0] ?? style[0])
+              ? say(input, `Слово «${(words[0] ?? style[0]).original}» замени на «${(words[0] ?? style[0]).corrected}» и не повторяй общую оценку.`,
+                `Replace «${(words[0] ?? style[0]).original}» with «${(words[0] ?? style[0]).corrected}» and avoid repeating a vague judgement.`)
+              : say(input, "Повтори согласование подлежащего и сказуемого. Вместо общей оценки и повтора одного слова бери более точное.", "Revise subject-verb agreement. Replace a vague judgement or a repeated word with a more precise one.");
   const practice = [say(input, "Рекомендации", "Recommendations"), practiceBody].join("\n");
   const detail = [plusBlock, however].filter(Boolean).join("\n");
   return [checks, effect, say(input, "Подробный разбор", "Detailed review"), detail, practice].filter(Boolean).join("\n\n");

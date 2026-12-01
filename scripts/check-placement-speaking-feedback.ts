@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { formatProductionFeedback, parseProductionDraft, speakingInput, type SpeakingFeedbackInput } from "../src/lib/placement/production-feedback";
+import { speakingCriterionText } from "../src/lib/placement/speaking-comment";
 import { applyScore } from "../src/lib/placement/ai-feedback";
 import { flowTranscript, formatTranscript, markLongPauses } from "../src/lib/placement/speech-transcript";
 import { RUB_V2 } from "../src/lib/placement/rubric";
@@ -97,3 +98,22 @@ assert.equal(flowTranscript("I prefer live by my own.\nFreedom in playing.", [
   { start: 20, end: 23, fromMs: 800, toMs: 1000 },
   { start: 25, end: 32, fromMs: 2800, toMs: 3200 },
 ]), "I prefer live by my own … freedom in playing");
+const nostalgia = {
+  lang: "ru", level: "C1", points: ["Some people think nostalgia holds us back, while others think it helps us. What is your view?"],
+  answers: ["I think nostalgia helps us because it connects us with our past."],
+};
+const nostalgiaDraft = {
+  coverage: [{ status: "partial" as const, reason: "Мнение есть, аргумент короткий.", quote: "I think nostalgia helps us" }],
+  criteria: { discourse: { mark: 4, strengths: [], growth: [] }, grammar: { mark: 4, strengths: [], growth: [] }, vocabulary: { mark: 3, strengths: [], growth: [] } },
+};
+const discourse = speakingCriterionText(nostalgia, nostalgiaDraft, "discourse", []);
+assert.match(discourse, /Тебе удалось|Однако/);
+assert.match(discourse, /nostalgia/);
+assert.doesNotMatch(discourse, /I went to the city/);
+const grammar = speakingCriterionText(nostalgia, nostalgiaDraft, "grammar", []);
+assert.match(grammar, /Тебе удалось[\s\S]*I think nostalgia helps us because it connects us with our past/);
+const vocabulary = speakingCriterionText(nostalgia, nostalgiaDraft, "vocabulary", [
+  { part: 0, start: 0, end: 8, original: "squatted", corrected: "vague", criterion: "vocabulary", category: "vocabulary", explanation: "bad", kind: "fix" },
+]);
+assert.doesNotMatch(vocabulary, /\*\*vague\*\*/);
+assert.match(vocabulary, /Тебе удалось/);

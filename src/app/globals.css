@@ -2607,6 +2607,11 @@ body.lmoving, body.lmoving * { cursor: grabbing !important; user-select: none; }
 .critnote { margin-top: 10px; width: 100%; font-size: 14px; min-height: 40px; max-height: 34rem; resize: none; overflow-y: auto; line-height: 1.45; padding: 9px 12px; background: var(--surface); border-radius: 12px; box-shadow: inset 0 0 0 1px var(--sep); }
 .critnote:focus { outline: none; box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-bg); }
 .critnote-view { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.critnote-edit { cursor: text; min-height: 8rem; }
+.critnote-edit:focus { outline: none; box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-bg); }
+.critnote-edit div { margin: 0 0 .35rem; }
+.critnote-edit .rich-note-h { font-weight: 700; margin-top: .2rem; }
+.critnote-edit:empty::before { content: attr(data-placeholder); color: var(--text3); }
 .rich-note { display: flex; flex-direction: column; gap: .35rem; }
 .rich-note p { margin: 0; }
 .rich-note-h { font-weight: 700; margin-top: .2rem; }

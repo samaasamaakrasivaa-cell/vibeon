@@ -53,19 +53,61 @@ const cell = (r?: [number, number]) => (r && r[1] ? <><b>{pct(r)}%</b> <span cla
 const EXAM: Record<string, string> = { A1: "шкала CEFR A1", A2: "A2 Key", B1: "B1 Preliminary", B2: "B2 First", C1: "C1 Advanced" };
 const EXAM_TEEN: Record<string, string> = { A1: "A1 Movers", A2: "A2 Key for Schools", B1: "B1 Preliminary for Schools", B2: "B2 First for Schools", C1: "C1 Advanced" };
 
-/** Комментарий к критерию: поле всегда под шкалой 0–3. Заполнил — уйдёт в отчёт; пусто — ничего не выводится. */
+const NOTE_HEADINGS = new Set(["Тебе удалось", "Однако", "Рекомендации", "Подробный разбор", "Например:", "You managed", "However", "Recommendations", "Detailed review", "For example:"]);
+
+function fillNote(root: HTMLElement, text: string) {
+  const pattern = /\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+  for (const line of text.split("\n")) {
+    const row = document.createElement("div");
+    if (NOTE_HEADINGS.has(line.trim())) row.className = "rich-note-h";
+    if (!line) row.append(document.createElement("br"));
+    let cursor = 0;
+    for (const match of line.matchAll(pattern)) {
+      const start = match.index ?? 0;
+      if (start > cursor) row.append(line.slice(cursor, start));
+      const mark = document.createElement(match[1] != null ? "strong" : "em");
+      mark.textContent = match[1] ?? match[2] ?? "";
+      row.append(mark);
+      cursor = start + match[0].length;
+    }
+    if (cursor < line.length) row.append(line.slice(cursor));
+    root.append(row);
+  }
+}
+
+function readNote(root: HTMLElement) {
+  const lines = [...root.childNodes].map((node) => {
+    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+    if (!(node instanceof HTMLElement)) return "";
+    const walk = (current: Node): string => {
+      if (current.nodeType === Node.TEXT_NODE) return current.textContent ?? "";
+      if (!(current instanceof HTMLElement)) return "";
+      if (current.tagName === "BR") return "";
+      const inner = [...current.childNodes].map(walk).join("");
+      if (current.tagName === "STRONG" || current.tagName === "B") return `**${inner}**`;
+      if (current.tagName === "EM" || current.tagName === "I") return `*${inner}*`;
+      return inner;
+    };
+    return walk(node);
+  });
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "");
+}
+
+/** Комментарий к критерию: учитель читает его и сразу правит, без отдельной кнопки. */
 function CritNote({ v, onChange, locked }: { v: string; onChange: (v: string) => void; locked: boolean }) {
   const { t } = useT();
-  const [editing, setEditing] = useState(false);
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const el = ref.current; if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }, [v, editing]);
-  if (!locked && editing) {
-    return <textarea ref={ref} className="textarea critnote" rows={1} value={v} autoFocus onChange={(e) => onChange(e.target.value)} onBlur={() => setEditing(false)} placeholder={t("pl.skillStudentReason")} aria-label={t("pl.skillStudentReason")} />;
-  }
-  return <div className="critnote critnote-view">
-    {v ? <RichNote text={v} /> : <span className="muted">{t("pl.skillStudentReason")}</span>}
-    {!locked && <button type="button" className="btn plain sm" onClick={() => setEditing(true)}>{t("pl.editStudentReason")}</button>}
-  </div>;
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || locked) return;
+    if (readNote(el) === v && el.childNodes.length) return;
+    el.replaceChildren();
+    if (v) fillNote(el, v);
+  }, [v, locked]);
+  if (locked) return <div className="critnote critnote-view">{v ? <RichNote text={v} /> : null}</div>;
+  return <div ref={ref} className="critnote critnote-edit" contentEditable role="textbox" aria-multiline="true" spellCheck
+    data-placeholder={t("pl.skillStudentReason")} aria-label={t("pl.skillStudentReason")} suppressContentEditableWarning
+    onInput={(event) => { const next = readNote(event.currentTarget); if (next !== v) onChange(next); }} />;
 }
 
 export function PlacementReview(p: ReviewProps) {
