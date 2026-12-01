@@ -934,19 +934,9 @@ export function inlineHtml(text: string) {
 export function Inl({ text }: { text: string }) {
   return /[*_={]/.test(text) ? <span dangerouslySetInnerHTML={{ __html: inlineHtml(text) }} /> : <>{text}</>;
 }
-function Rich({ text, copyable }: { text: string; copyable?: boolean }) {
+function Rich({ text }: { text: string }) {
   const html = inlineHtml(text).split(/\n\s*\n/).map((p) => `<p>${p.replace(/\n/g, "<br/>")}</p>`).join("");
-  return <div className="tk-rich" contentEditable={copyable || undefined} suppressContentEditableWarning spellCheck={false}
-    onBeforeInput={copyable ? (e) => e.preventDefault() : undefined}
-    onPaste={copyable ? (e) => e.preventDefault() : undefined}
-    onDrop={copyable ? (e) => e.preventDefault() : undefined}
-    onKeyDown={copyable ? (e) => {
-      const k = e.key.toLowerCase();
-      if ((e.metaKey || e.ctrlKey) && (k === "c" || k === "a" || k === "insert")) return;
-      if (k === "shift" || k.startsWith("arrow") || k === "home" || k === "end" || k === "pageup" || k === "pagedown") return;
-      e.preventDefault();
-    } : undefined}
-    dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div className="tk-rich" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 /** Картинка: размер (s — поменьше, l — во всю ширину), по нажатию — увеличить на весь экран. */
@@ -1287,7 +1277,7 @@ export function TaskCard({ task, index, actions }: { task: TaskData; index: numb
   if (task.type === "info")
     return (
       <TaskShell className="tk-info" actions={actions} head={task.title.trim() ? <header className="tk-head"><h3 className="tk-title tk-info-t"><TitleText text={task.title} /></h3></header> : undefined}>
-        <Rich text={task.content} copyable />
+        <Rich text={task.content} />
         <TeacherKey task={task} />
       </TaskShell>
     );
