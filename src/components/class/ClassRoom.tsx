@@ -636,7 +636,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const sendFor = (type: string, x: Record<string, unknown> = {}) => rawSend(type, { ...x, studentId: sid });
         return (
         <div key={task.id} id={`task-${task.id}`}
-          data-lesson-context={!inHw && task.section === "lesson" && task.type === "text" && !task.hidden && !task.options?.teacherOnly && !hidden.has(task.id) ? task.id : undefined}
+          data-lesson-context={!inHw && task.section === "lesson" && (task.type === "text" || task.type === "info") && !task.hidden && !task.options?.teacherOnly && !hidden.has(task.id) ? task.id : undefined}
           {...(inHw && teacher ? {
             draggable: dragHw === task.id,
             onDragStart: (e: React.DragEvent) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", task.id); },
@@ -768,7 +768,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
 
           <main className={`cls-main ${styles.main}`}>
             {!d.preview && tab === "lesson" && translationEnabled && (
-              <ClassContextDictionary lessonId={d.id} />
+              <ClassContextDictionary
+                lessonId={d.id}
+                canSave={gTeacher ? !!viewMember : !!d.student}
+                save={(word, translation, confirmation) => send("word", { op: "add", word, tr: translation, dictionary: true, confirmation })}
+              />
             )}
            <KeyCtx.Provider value={teacher && showKeys}>
             {gTeacher && tab === "words" && (

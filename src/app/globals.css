@@ -627,7 +627,10 @@ details.how[open] summary { margin-bottom: 6px; }
 .bld-sec.on .ln { background: var(--accent); color: #fff; }
 .bld-sec .grow { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
 .bld-sec small, .bs-row .bs-count, .bs-row .ln { flex: none; }
-.bld-acts { display: inline-flex; align-items: center; gap: 0; flex-wrap: wrap; }
+.bld-acts { display: inline-flex; align-items: center; gap: 0; flex-wrap: wrap; user-select: none; }
+[data-lesson-context] .tk-title,
+[data-lesson-context] .tk-rich,
+[data-lesson-context] .tk-rich * { user-select: text; -webkit-user-select: text; }
 .bld-acts .iconbtn { width: 30px; height: 30px; font-size: 14px; }
 .bplus { display: flex; justify-content: center; margin: 6px 0; opacity: .35; transition: opacity .15s; }
 .bplus:hover, .bplus:focus-within { opacity: 1; }
