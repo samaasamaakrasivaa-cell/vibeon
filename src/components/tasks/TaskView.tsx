@@ -1250,38 +1250,44 @@ function TeacherKey({ task }: { task: TaskData }) {
   );
 }
 
-/** Карточка задания: номер + формулировка + содержимое. */
+/** Карточка задания: номер + формулировка + содержимое.
+ *  Кнопки идут в разметке после текста, а визуально остаются справа в шапке.
+ *  Иначе выделение фразы захватывает шапку и пропадает, когда мышь отпускают. */
+function TaskShell({ className, head, actions, children }: { className?: string; head?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <article className={`tk tk-lay ${className ?? ""}`}>
+      {head}
+      <div className="tk-body">{children}</div>
+      {actions ? <div className="tk-actions">{actions}</div> : null}
+    </article>
+  );
+}
+
 export function TaskCard({ task, index, actions }: { task: TaskData; index: number; actions?: React.ReactNode }) {
   if (task.type === "divider") return <hr className="tk-hr" />;
-  // рамка Useful vocabulary: без номера, заголовок — внутри рамки
   if (task.type === "vocab")
     return (
-      <article className="tk tk-vocab">
-        <header className="tk-head"><h3 className="tk-title tk-vocab-t"><Inl text={task.title || "Useful vocabulary"} /></h3>{actions}</header>
+      <TaskShell className="tk-vocab" actions={actions} head={<header className="tk-head"><h3 className="tk-title tk-vocab-t"><Inl text={task.title || "Useful vocabulary"} /></h3></header>}>
         <TaskBody task={task} />
         <TeacherKey task={task} />
-      </article>
+      </TaskShell>
     );
-  // пояснение посреди урока: мягкий фон, без номера, заголовок — по желанию
   if (task.type === "info")
     return (
-      <article className="tk tk-info">
-        {(task.title.trim() || actions) && <header className="tk-head"><h3 className="tk-title tk-info-t"><TitleText text={task.title} /></h3>{actions}</header>}
+      <TaskShell className="tk-info" actions={actions} head={task.title.trim() ? <header className="tk-head"><h3 className="tk-title tk-info-t"><TitleText text={task.title} /></h3></header> : undefined}>
         <Rich text={task.content} />
         <TeacherKey task={task} />
-      </article>
+      </TaskShell>
     );
-  const head = !!task.title.trim() || !!actions; // нет формулировки — нет ни номера, ни пустой шапки
+  const showHead = !!task.title.trim() || (index >= 0 && numbered(task));
   return (
-    <article className="tk">
-      {head && <header className="tk-head">
-        {index >= 0 && numbered(task) && <span className="tk-num">{index + 1}</span>}
-        <h3 className="tk-title"><TitleText text={task.title} /></h3>
-        {actions}
-      </header>}
+    <TaskShell actions={actions} head={showHead ? <header className="tk-head">
+      {index >= 0 && numbered(task) && <span className="tk-num">{index + 1}</span>}
+      <h3 className="tk-title"><TitleText text={task.title} /></h3>
+    </header> : undefined}>
       <HelpPhrases task={task} />
       <TaskBody task={task} />
       <TeacherKey task={task} />
-    </article>
+    </TaskShell>
   );
 }

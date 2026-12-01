@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { dictionaryQuery } from "@/lib/ai/dictionary";
 import { useT } from "@/lib/i18n/client";
 import type { WordConfirmation } from "@/lib/student/save-personal-word";
+import { Icon } from "../Icon";
 import type { SavedWord } from "./ClassDictionary";
 import styles from "./ClassRoom.module.css";
 
@@ -19,6 +20,10 @@ function renderedText(range: Range) {
   return contents.textContent ?? "";
 }
 
+function phraseOf(raw: string) {
+  return compact(raw).replace(/^\d+(?:\.\d+)*\s+/, "").replace(/^[^a-zA-Z]+/, "").replace(/[^a-zA-Z'’ -]+$/g, "");
+}
+
 function getLessonSelection(): Selection | null {
   const selected = document.getSelection();
   if (!selected || selected.isCollapsed || selected.rangeCount !== 1) return null;
@@ -26,18 +31,18 @@ function getLessonSelection(): Selection | null {
   const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
   const end = range.endContainer instanceof Element ? range.endContainer : range.endContainer.parentElement;
   const container = start?.closest<HTMLElement>("[data-lesson-context]");
-  if (!container?.dataset.lessonContext || !end || !container.contains(end) || start?.closest("button, a, .bld-acts")) return null;
+  if (!container?.dataset.lessonContext || !end || !container.contains(end) || start?.closest("button, a, input, textarea, .tk-actions")) return null;
 
   const selectedText = renderedText(range);
-  const query = compact(selectedText).replace(/^\d+(?:\.\d+)*\s+/, "");
+  const query = phraseOf(selectedText);
   if (!query || query.length > 80) return null;
-  const block = start?.closest(".tk-rich p, .tk-title, li") ?? container;
+  const block = start?.closest("p, li, h3, .tk-line, .tk-opt, .tk-clue, .tk-note, .tk-rich") ?? container;
   const full = document.createRange();
   full.selectNodeContents(block);
   const before = full.cloneRange();
   before.setEnd(range.startContainer, range.startOffset);
-  const offset = renderedText(before).length;
   const plain = renderedText(full);
+  const offset = renderedText(before).length;
   let sentence = compact(plain).slice(0, 320);
   for (const { segment, index } of sentences?.segment(plain) ?? []) {
     if (offset < index || offset + selectedText.length > index + segment.length) continue;
@@ -51,10 +56,19 @@ function getLessonSelection(): Selection | null {
 
 function placeFor(range: Range): Place {
   const rect = range.getBoundingClientRect();
-  const width = Math.min(340, window.innerWidth - 16);
+  const width = Math.min(260, window.innerWidth - 16);
   const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-  const above = rect.bottom + 180 > window.innerHeight && rect.top > 180;
+  const above = rect.bottom + 168 > window.innerHeight && rect.top > 168;
   return { top: above ? rect.top - 8 : rect.bottom + 8, left, above };
+}
+
+function speak(word: string) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const utterance = new SpeechSynthesisUtterance(word);
+  utterance.lang = "en-GB";
+  utterance.rate = 0.9;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utterance);
 }
 
 export function ClassContextDictionary({ lessonId, canSave, save }: {
@@ -72,6 +86,8 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<SavedWord | null>(null);
+  const [own, setOwn] = useState(false);
+  const [custom, setCustom] = useState("");
 
   useEffect(() => {
     const down = (event: PointerEvent) => {
@@ -80,14 +96,15 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
     };
     const up = (event: PointerEvent) => {
       if (popup.current?.contains(event.target as Node)) return;
+      const next = getLessonSelection();
+      const range = document.getSelection()?.rangeCount ? document.getSelection()?.getRangeAt(0) : null;
+      const box = next && range ? placeFor(range) : null;
       requestAnimationFrame(() => {
-        const next = getLessonSelection();
         const key = next ? `${next.taskId}:${next.query}` : "";
-        const range = document.getSelection()?.rangeCount ? document.getSelection()?.getRangeAt(0) : null;
-        if (key !== shown.current) setSaved(null);
+        if (key !== shown.current) { setSaved(null); setOwn(false); setCustom(""); }
         shown.current = key;
         setSelected((current) => current && next && `${current.taskId}:${current.query}` === key ? current : next);
-        setPlace(next && range ? placeFor(range) : null);
+        setPlace(box);
       });
     };
     document.addEventListener("pointerdown", down);
@@ -110,7 +127,7 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
     }).then(async (response) => {
       if (!response.ok) throw new Error("dictionary");
       const result: { suggestions: Suggestion[] } = await response.json();
-      if (!controller.signal.aborted) setSuggestions(result.suggestions);
+      if (!controller.signal.aborted) setSuggestions(result.suggestions ?? []);
     }).catch(() => {
       if (!controller.signal.aborted) setError(true);
     }).finally(() => {
@@ -120,50 +137,57 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
   }, [lessonId, selected]);
 
   const add = async (translation: string, confirmation?: WordConfirmation) => {
-    if (!selected || saving) return;
+    if (!selected || !translation.trim() || saving) return;
     setSaving(true);
-    try { setSaved(await save(selected.query, translation, confirmation)); } catch { setSaved({ ok: false }); }
+    try { setSaved(await save(selected.query, translation.trim(), confirmation)); } catch { setSaved({ ok: false }); }
     finally { setSaving(false); }
   };
 
   if (!selected || !place) return null;
   const phrase = dictionaryQuery(selected.query);
   const confirmation = saved?.ok && saved.status === "confirm" ? saved : null;
+  const done = saved?.ok && (saved.status === "added" || saved.status === "updated" || saved.status === "existing");
   return (
-    <div ref={popup} className={styles.selectionPop} role="dialog" aria-label={selected.query}
+    <div ref={popup} className={styles.wordPop} data-word-pop role="dialog" aria-label={selected.query}
       style={{ top: place.top, left: place.left, transform: place.above ? "translateY(-100%)" : undefined }}
-      onPointerDown={(event) => event.preventDefault()}>
-      <b lang="en">{selected.query}</b>
-      {!phrase && <p className="small muted m-0 mt-1">{t("cls.dictInput")}</p>}
-      {loading && <p className="small m-0 mt-1" role="status">{t("cls.dictLoading")}</p>}
-      {!loading && phrase && !error && !suggestions.length && <p className="small muted m-0 mt-1" role="status">{t("cls.contextNoResult")}</p>}
-      {error && <p className="small m-0 mt-1" role="status">{t("cls.dictUnavailable")}</p>}
-      {saved?.ok && (saved.status === "added" || saved.status === "updated") && <p className="small text-ok m-0 mt-1">{t("cls.dictSaved", { word: selected.query, translation: saved.translation ?? "" })}</p>}
-      {saved && !saved.ok && <p className="small text-bad m-0 mt-1">{t("cls.dictSaveFailed")}</p>}
+      onPointerDown={(event) => { if (!(event.target as HTMLElement).closest("input, textarea, a")) event.preventDefault(); }}>
+      <div className={styles.wordHead}>
+        <button type="button" className="iconbtn" aria-label={t("tk.listen")} onClick={() => speak(selected.query)}><Icon name="sound" size="sm" /></button>
+        <b lang="en">{selected.query}</b>
+        <span className={styles.hintWrap}>
+          <button type="button" className={styles.hint} aria-label={t("cls.dictAmbiguous")}>?</button>
+          <span className={styles.hintTip} role="tooltip">{t("cls.dictAmbiguous")} {phrase && <a href={`https://dictionary.cambridge.org/dictionary/english-russian/${encodeURIComponent(phrase)}`} target="_blank" rel="noreferrer">Cambridge</a>}</span>
+        </span>
+      </div>
+      {loading && <p className="small muted m-0" role="status">{t("cls.dictLoading")}</p>}
+      {!loading && phrase && error && <p className="small m-0" role="status">{t("cls.dictUnavailable")}</p>}
+      {!loading && phrase && !error && !suggestions.length && <p className="small muted m-0" role="status">{t("cls.contextNoResult")}</p>}
+      {!phrase && <p className="small muted m-0">{t("cls.dictInput")}</p>}
+      {done && saved?.ok && "translation" in saved && <p className="small text-ok m-0">{t("cls.dictSaved", { word: selected.query, translation: saved.translation ?? "" })}</p>}
+      {saved && !saved.ok && <p className="small text-bad m-0">{t("cls.dictSaveFailed")}</p>}
       {confirmation && (
-        <div className="mt-2">
-          <p className="small m-0">{t("wd.addTranslation", { word: confirmation.existing.word, value: confirmation.value })}</p>
-          <button type="button" className="btn primary sm mt-2" disabled={saving}
-            onClick={() => void add(confirmation.value, { id: confirmation.existing.id, translation: confirmation.existing.translation })}>
-            {t("wd.updateTranslation")}
-          </button>
-        </div>
+        <button type="button" className={styles.wordRow} disabled={saving}
+          onClick={() => void add(confirmation.value, { id: confirmation.existing.id, translation: confirmation.existing.translation })}>
+          <Icon name="plus" size="sm" />{t("wd.updateTranslation")}
+        </button>
       )}
-      <ul>
-        {suggestions.map((suggestion) => (
-          <li className="row" key={suggestion.translation}>
-            <div className="grow">
-              <b>{suggestion.translation}</b>
-              <div className="small muted">{t("cls.contextExample")} <span lang="en">{suggestion.example}</span></div>
-            </div>
-            {canSave && phrase && (
-              <button type="button" className="btn secondary sm" disabled={saving} onClick={() => void add(suggestion.translation)}>
-                {t("cls.addWord")}
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
+      {suggestions.map((suggestion) => canSave ? (
+        <button type="button" className={styles.wordRow} key={suggestion.translation} disabled={saving || !!done} onClick={() => void add(suggestion.translation)}>
+          <Icon name="plus" size="sm" /><span>{suggestion.translation}</span>
+        </button>
+      ) : (
+        <div className={styles.wordRow} key={suggestion.translation}><span>{suggestion.translation}</span></div>
+      ))}
+      {canSave && phrase && !done && (own ? (
+        <form onSubmit={(event) => { event.preventDefault(); void add(custom); }}>
+          <input className={styles.wordOwn} value={custom} maxLength={200} autoFocus placeholder={t("cls.dictOwn")} aria-label={t("cls.dictOwn")}
+            onChange={(event) => setCustom(event.target.value)} />
+        </form>
+      ) : (
+        <button type="button" className={styles.wordRow} onClick={() => setOwn(true)}>
+          <Icon name="pencil" size="sm" /><span className="muted">{t("cls.dictOwn")}</span>
+        </button>
+      ))}
     </div>
   );
 }

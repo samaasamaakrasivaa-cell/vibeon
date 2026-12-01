@@ -189,6 +189,23 @@ export function ClassRoom({ d }: { d: ClassData }) {
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, [panel]);
+  useEffect(() => {
+    const lock = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest("button, a, input, textarea, [data-word-pop]")) return;
+      const card = target?.closest("[data-lesson-context]");
+      document.querySelectorAll("[data-lesson-context]").forEach((el) => el.classList.toggle("sel-lock", !!card && el !== card));
+    };
+    const unlock = () => requestAnimationFrame(() => document.querySelectorAll(".sel-lock").forEach((el) => el.classList.remove("sel-lock")));
+    document.addEventListener("pointerdown", lock);
+    document.addEventListener("pointerup", unlock);
+    document.addEventListener("pointercancel", unlock);
+    return () => {
+      document.removeEventListener("pointerdown", lock);
+      document.removeEventListener("pointerup", unlock);
+      document.removeEventListener("pointercancel", unlock);
+    };
+  }, []);
 
   // «Показать ученику» (указка): ученика переносит туда, где задание, — вкладка, секция, прокрутка; задание мигает зелёным 3 раза
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -636,7 +653,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const sendFor = (type: string, x: Record<string, unknown> = {}) => rawSend(type, { ...x, studentId: sid });
         return (
         <div key={task.id} id={`task-${task.id}`}
-          data-lesson-context={!inHw && task.section === "lesson" && (task.type === "text" || task.type === "info") && !task.hidden && !task.options?.teacherOnly && !hidden.has(task.id) ? task.id : undefined}
+          data-lesson-context={task.type !== "divider" ? task.id : undefined}
           {...(inHw && teacher ? {
             draggable: dragHw === task.id,
             onDragStart: (e: React.DragEvent) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", task.id); },
@@ -767,7 +784,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </nav>
 
           <main className={`cls-main ${styles.main}`}>
-            {!d.preview && tab === "lesson" && translationEnabled && (
+            {!d.preview && (tab === "lesson" || tab === "homework") && (teacher || translationEnabled) && (
               <ClassContextDictionary
                 lessonId={d.id}
                 canSave={gTeacher ? !!viewMember : !!d.student}
