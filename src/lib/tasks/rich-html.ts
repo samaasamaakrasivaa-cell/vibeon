@@ -39,9 +39,10 @@ function splitHtmlLines(html: string) {
 }
 
 /** Каждая жёсткая строка — отдельный блок. Один абзац с <br> захватывал соседние строки. */
-export function richHtml(text: string) {
+export function richHtml(text: string, flow = false) {
   return inlineHtml(text.replace(/\r\n/g, "\n")).split(/\n\s*\n/).map((para) => {
-    const lines = splitHtmlLines(para).map((line) => `<div class="tk-line">${line || "<br>"}</div>`).join("");
-    return `<div class="tk-para">${lines}</div>`;
+    const lines = splitHtmlLines(para);
+    if (flow) return `<p>${lines.join("<br>") || "<br>"}</p>`;
+    return `<div class="tk-para">${lines.map((line) => `<div class="tk-line">${line || "<br>"}</div>`).join("")}</div>`;
   }).join("");
 }

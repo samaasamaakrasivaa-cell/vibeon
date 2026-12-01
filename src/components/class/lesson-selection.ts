@@ -36,6 +36,10 @@ function lineOf(node: Node | null): Element | null {
   return elementOf(node)?.closest(".tk-line, li, p, h3") ?? elementOf(node)?.closest(".tk-read") ?? null;
 }
 
+function nativeText(node: Node | null): boolean {
+  return !!elementOf(node)?.closest("[data-native-select]");
+}
+
 function interactive(el: Element | null): boolean {
   return !!el?.closest("button, input, textarea, select");
 }
@@ -94,6 +98,8 @@ export function installLessonSelection(options: {
     const target = event.target as Node | null;
     if (options.inPopup(target)) return;
     const el = elementOf(target);
+    // Заметка: словарь выключен, жест не переписываем. Текст выделяется и копируется как обычно.
+    if (nativeText(target)) { armed = false; snap = null; options.onOutside(); return; }
     if (interactive(el)) { armed = false; snap = null; return; }
     if (el?.closest(".tk-read, article.tk")) { armed = true; snap = null; return; }
     armed = false;
@@ -133,7 +139,7 @@ export function installLessonSelection(options: {
 
   const dragStart = (event: DragEvent) => {
     const el = elementOf(event.target as Node);
-    if (!el?.closest(".tk-read") || el.closest("[draggable='true']")) return;
+    if (nativeText(event.target as Node) || !el?.closest(".tk-read") || el.closest("[draggable='true']")) return;
     event.preventDefault();
   };
 

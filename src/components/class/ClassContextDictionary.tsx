@@ -33,7 +33,7 @@ function getLessonSelection(): Selection | null {
   const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement;
   const end = range.endContainer instanceof Element ? range.endContainer : range.endContainer.parentElement;
   const container = start?.closest<HTMLElement>("[data-lesson-context]");
-  if (!container?.dataset.lessonContext || !end || !container.contains(end) || start?.closest("button, a, input, textarea, .tk-actions")) return null;
+  if (!container?.dataset.lessonContext || !end || !container.contains(end) || start?.closest("button, a, input, textarea, .tk-actions, [data-native-select]")) return null;
 
   const selectedText = renderedText(range);
   const raw = compact(selectedText);

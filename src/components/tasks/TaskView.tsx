@@ -926,8 +926,8 @@ function CrosswordView({ task }: { task: TaskData }) {
 export function Inl({ text }: { text: string }) {
   return /[*_={]/.test(text) ? <span dangerouslySetInnerHTML={{ __html: inlineHtml(text) }} /> : <>{text}</>;
 }
-function Rich({ text }: { text: string }) {
-  return <div className="tk-rich" dangerouslySetInnerHTML={{ __html: richHtml(text) }} />;
+export function Rich({ text, flow = false }: { text: string; flow?: boolean }) {
+  return <div className="tk-rich" dangerouslySetInnerHTML={{ __html: richHtml(text, flow) }} />;
 }
 
 /** Картинка: размер (s — поменьше, l — во всю ширину), по нажатию — увеличить на весь экран. */
@@ -1061,8 +1061,8 @@ export function TaskBody({ task }: { task: TaskData }) {
     case "audio":
       return <div>{o.src ? <audio controls src={o.src} className="w-full" /> : <div className="tk-empty"><Icon name="sound" />{t("tk.noAudio")}</div>}<Script o={o} /></div>;
     case "text": return <div>{o.images?.[0] && <Pic im={o.images[0]} cls="mb-3" />}{o.markable ? <MarkWords task={task} /> : <Rich text={task.content} />}</div>;
-    case "info": return <Rich text={task.content} />;
-    case "note": return <div className="tk-note"><Rich text={task.content} /></div>;
+    case "info": return <Rich text={task.content} flow />;
+    case "note": return <div className="tk-note"><Rich text={task.content} flow /></div>;
     case "vocab": return p.kind === "lines" ? <div className="tk-vocab-items">{p.items.map((w, i) => <span key={i} className="tk-vocab-w"><Inl text={w} /></span>)}</div> : null;
     case "link": return o.url ? <a href={o.url} target="_blank" rel="noreferrer" className="btn tinted"><Icon name="link" size="sm" />{o.label || o.url}</a> : <div className="tk-empty"><Icon name="link" />{t("tk.noLink")}</div>;
     case "divider": return <hr className="tk-hr" />;
@@ -1242,10 +1242,10 @@ function TeacherKey({ task }: { task: TaskData }) {
 }
 
 /** Кнопки вне карточки: жест по тексту не должен захватывать их, иначе браузер стирает выделение. */
-function TaskShell({ className, head, actions, children }: { className?: string; head?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
+function TaskShell({ className, head, actions, children, native = false }: { className?: string; head?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; native?: boolean }) {
   return (
     <div className="tk-frame">
-      <article className={`tk ${className ?? ""}`}>
+      <article className={`tk ${className ?? ""}`} {...(native ? { "data-native-select": "" } : {})}>
         <div className="tk-read">
           {head}
           <div className="tk-body">{children}</div>
@@ -1267,14 +1267,14 @@ export function TaskCard({ task, index, actions }: { task: TaskData; index: numb
     );
   if (task.type === "info")
     return (
-      <TaskShell className="tk-info" actions={actions} head={task.title.trim() ? <header className="tk-head"><h3 className="tk-title tk-info-t"><TitleText text={task.title} /></h3></header> : undefined}>
-        <Rich text={task.content} />
+      <TaskShell className="tk-info" native actions={actions} head={task.title.trim() ? <header className="tk-head"><h3 className="tk-title tk-info-t"><TitleText text={task.title} /></h3></header> : undefined}>
+        <Rich text={task.content} flow />
         <TeacherKey task={task} />
       </TaskShell>
     );
   const showHead = !!task.title.trim() || (index >= 0 && numbered(task));
   return (
-    <TaskShell actions={actions} head={showHead ? <header className="tk-head">
+    <TaskShell native={task.type === "note"} actions={actions} head={showHead ? <header className="tk-head">
       {index >= 0 && numbered(task) && <span className="tk-num">{index + 1}</span>}
       <h3 className="tk-title"><TitleText text={task.title} /></h3>
     </header> : undefined}>
