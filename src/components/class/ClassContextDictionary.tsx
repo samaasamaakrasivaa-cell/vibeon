@@ -35,9 +35,9 @@ function getLessonSelection(): Selection | null {
   if (!container?.dataset.lessonContext || !end || !container.contains(end) || start?.closest("button, a, input, textarea, .tk-actions")) return null;
 
   const selectedText = renderedText(range);
-  const query = phraseOf(selectedText);
-  if (!query || query.length > 80) return null;
   const raw = compact(selectedText);
+  if (!raw || !/[a-z]/i.test(raw) || raw.length > 400) return null;
+  const query = (phraseOf(raw) || raw).slice(0, 80);
   const block = start?.closest("p, li, h3, .tk-line, .tk-opt, .tk-clue, .tk-note, .tk-rich") ?? container;
   const full = document.createRange();
   full.selectNodeContents(block);
@@ -92,30 +92,48 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
   const [custom, setCustom] = useState("");
 
   useEffect(() => {
+    let arm = false;
+    let snap: { next: Selection; place: Place } | null = null;
+    const remember = () => {
+      if (!arm) return;
+      const next = getLessonSelection();
+      const range = document.getSelection()?.rangeCount ? document.getSelection()?.getRangeAt(0) : null;
+      if (!next || !range) return;
+      snap = { next, place: placeFor(range) };
+    };
     const down = (event: PointerEvent) => {
       const target = event.target as Node;
       if (popup.current?.contains(target)) return;
       const el = target instanceof Element ? target : target.parentElement;
-      if (el?.closest("[data-lesson-context], [data-word-pop]")) return;
+      if (el?.closest(".tk-read")) { arm = true; snap = null; return; }
+      arm = false;
+      snap = null;
+      if (el?.closest("[data-word-pop]")) return;
       document.getSelection()?.removeAllRanges();
       setSelected(null);
       setPlace(null);
     };
     const up = (event: PointerEvent) => {
       if (popup.current?.contains(event.target as Node)) return;
-      const next = getLessonSelection();
+      const live = getLessonSelection();
       const range = document.getSelection()?.rangeCount ? document.getSelection()?.getRangeAt(0) : null;
-      const box = next && range ? placeFor(range) : null;
-      const key = next ? `${next.taskId}:${next.query}` : "";
+      const next = live ?? (arm ? snap?.next ?? null : null);
+      const box = live && range ? placeFor(range) : snap?.place ?? null;
+      const armed = arm;
+      arm = false;
+      if (!next || !box) { if (armed) { setSelected(null); setPlace(null); } return; }
+      const key = `${next.taskId}:${next.raw}`;
       if (key !== shown.current) { setSaved(null); setOwn(false); setCustom(""); }
       shown.current = key;
-      setSelected((current) => current && next && `${current.taskId}:${current.query}` === key ? current : next);
+      setSelected(next);
       setPlace(box);
     };
     document.addEventListener("pointerdown", down);
+    document.addEventListener("selectionchange", remember);
     document.addEventListener("pointerup", up);
     return () => {
       document.removeEventListener("pointerdown", down);
+      document.removeEventListener("selectionchange", remember);
       document.removeEventListener("pointerup", up);
     };
   }, []);
@@ -170,16 +188,18 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
   return createPortal(
     <div ref={popup} className={styles.wordPop} data-word-pop role="dialog" aria-label={selected.query}
       style={{ top: place.top, left: place.left, transform: place.above ? "translateY(-100%)" : undefined }}
-      onPointerDown={(event) => { if (!(event.target as HTMLElement).closest("input, textarea, a")) event.preventDefault(); }}>
+      onPointerDown={(event) => { if (!(event.target as HTMLElement).closest("input, textarea, a, button")) event.preventDefault(); }}>
       <div className={styles.wordHead}>
         <button type="button" className="iconbtn" aria-label={t("tk.listen")} onClick={() => speak(selected.query)}><Icon name="sound" size="sm" /></button>
-        <b lang="en">{selected.query}</b>
-        <button type="button" className="iconbtn" aria-label={t("cls.copyPhrase")} title={t("cls.copyPhrase")} onClick={() => { void navigator.clipboard?.writeText(selected.raw); }}><Icon name="copy" size="sm" /></button>
+        <b lang="en">{selected.raw}</b>
         <span className={styles.hintWrap}>
           <button type="button" className={styles.hint} aria-label={t("cls.dictAmbiguous")}>?</button>
           <span className={styles.hintTip} role="tooltip">{t("cls.dictAmbiguous")} {phrase && <a href={`https://dictionary.cambridge.org/dictionary/english-russian/${encodeURIComponent(phrase)}`} target="_blank" rel="noreferrer">{t("cls.dictLook")}</a>}</span>
         </span>
       </div>
+      <button type="button" className={styles.wordRow} onClick={() => { void navigator.clipboard?.writeText(selected.raw); }}>
+        <Icon name="copy" size="sm" />{t("cls.copyPhrase")}
+      </button>
       {loading && <p className="small muted m-0" role="status">{t("cls.dictLoading")}</p>}
       {!loading && phrase && error && <p className="small m-0" role="status">{t("cls.dictUnavailable")}</p>}
       {!loading && phrase && !error && !suggestions.length && <p className="small muted m-0" role="status">{t("cls.contextNoResult")}</p>}

@@ -189,54 +189,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
     document.addEventListener("mousedown", h);
     return () => document.removeEventListener("mousedown", h);
   }, [panel]);
-  // Браузер стирает выделение, если жест задел кнопку карточки. Возвращаем фразу после отпускания мыши, не подменяя её.
-  useEffect(() => {
-    let drag = false;
-    let saved: Range | null = null;
-    let token = 0;
-    const readRoot = (node: Node | null) => (node instanceof Element ? node : node?.parentElement)?.closest(".tk-read") ?? null;
-    const down = (event: PointerEvent) => {
-      token += 1;
-      saved = null;
-      const el = event.target instanceof Element ? event.target : (event.target as Node).parentElement;
-      drag = !!el?.closest(".tk-read");
-    };
-    const remember = () => {
-      if (!drag) return;
-      const sel = document.getSelection();
-      if (!sel || sel.isCollapsed || sel.rangeCount !== 1) return;
-      const range = sel.getRangeAt(0);
-      if (!readRoot(range.startContainer) || !readRoot(range.endContainer)) return;
-      saved = range.cloneRange();
-    };
-    const up = () => {
-      const keep = drag ? saved?.cloneRange() ?? null : null;
-      const id = token;
-      drag = false;
-      saved = null;
-      if (!keep) return;
-      const restore = () => {
-        if (id !== token) return;
-        const sel = document.getSelection();
-        if (sel && !sel.isCollapsed) return;
-        try { sel?.removeAllRanges(); sel?.addRange(keep); } catch { /* узел уже заменён */ }
-      };
-      restore();
-      requestAnimationFrame(restore);
-      setTimeout(restore, 40);
-    };
-    document.addEventListener("pointerdown", down);
-    document.addEventListener("selectionchange", remember);
-    document.addEventListener("pointerup", up);
-    document.addEventListener("pointercancel", up);
-    return () => {
-      token += 1;
-      document.removeEventListener("pointerdown", down);
-      document.removeEventListener("selectionchange", remember);
-      document.removeEventListener("pointerup", up);
-      document.removeEventListener("pointercancel", up);
-    };
-  }, []);
 
   // «Показать ученику» (указка): ученика переносит туда, где задание, — вкладка, секция, прокрутка; задание мигает зелёным 3 раза
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
