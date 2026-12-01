@@ -56,6 +56,47 @@ function getLessonSelection(): Selection | null {
   return { taskId: container.dataset.lessonContext, query, sentence, raw };
 }
 
+function caretAt(x: number, y: number): Range | null {
+  const doc = document as Document & {
+    caretRangeFromPoint?: (x: number, y: number) => Range | null;
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+  };
+  const range = doc.caretRangeFromPoint?.(x, y);
+  if (range) return range;
+  const pos = doc.caretPositionFromPoint?.(x, y);
+  if (!pos) return null;
+  const next = document.createRange();
+  next.setStart(pos.offsetNode, pos.offset);
+  next.collapse(true);
+  return next;
+}
+
+function pointInSelection(x: number, y: number) {
+  const selected = document.getSelection();
+  if (!selected || selected.isCollapsed || selected.rangeCount !== 1) return false;
+  const caret = caretAt(x, y);
+  if (!caret) return false;
+  try { return selected.getRangeAt(0).isPointInRange(caret.startContainer, caret.startOffset); }
+  catch { return false; }
+}
+
+function selectBetween(anchor: Range, caret: Range) {
+  const selected = document.getSelection();
+  if (!selected) return;
+  const range = document.createRange();
+  try {
+    if (caret.compareBoundaryPoints(Range.START_TO_START, anchor) < 0) {
+      range.setStart(caret.startContainer, caret.startOffset);
+      range.setEnd(anchor.startContainer, anchor.startOffset);
+    } else {
+      range.setStart(anchor.startContainer, anchor.startOffset);
+      range.setEnd(caret.startContainer, caret.startOffset);
+    }
+  } catch { return; }
+  selected.removeAllRanges();
+  if (!range.collapsed) selected.addRange(range);
+}
+
 function placeFor(range: Range): Place {
   const rect = range.getBoundingClientRect();
   const width = Math.min(260, window.innerWidth - 16);
@@ -94,6 +135,7 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
   useEffect(() => {
     let arm = false;
     let snap: { next: Selection; place: Place } | null = null;
+    let anchor: Range | null = null;
     const remember = () => {
       if (!arm) return;
       const next = getLessonSelection();
@@ -113,7 +155,31 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
       setSelected(null);
       setPlace(null);
     };
+    const restart = (event: MouseEvent) => {
+      if (event.button !== 0 || event.shiftKey || event.detail > 1) return;
+      const node = event.target;
+      const el = node instanceof Element ? node : node instanceof Node ? node.parentElement : null;
+      if (!el?.closest(".tk-read") || el.closest("input, textarea, select, button, a, [contenteditable='true']")) return;
+      if (!pointInSelection(event.clientX, event.clientY)) { anchor = null; return; }
+      const caret = caretAt(event.clientX, event.clientY);
+      if (!caret) return;
+      event.preventDefault();
+      anchor = caret.cloneRange();
+      const selected = document.getSelection();
+      selected?.removeAllRanges();
+      selected?.addRange(anchor.cloneRange());
+    };
+    const extend = (event: MouseEvent) => {
+      if (!anchor || !(event.buttons & 1)) return;
+      const caret = caretAt(event.clientX, event.clientY);
+      if (caret) selectBetween(anchor, caret);
+    };
     const up = (event: PointerEvent) => {
+      if (anchor) {
+        const caret = caretAt(event.clientX, event.clientY);
+        if (caret) selectBetween(anchor, caret);
+        anchor = null;
+      }
       if (popup.current?.contains(event.target as Node)) return;
       const live = getLessonSelection();
       const range = document.getSelection()?.rangeCount ? document.getSelection()?.getRangeAt(0) : null;
@@ -129,10 +195,14 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
       setPlace(box);
     };
     document.addEventListener("pointerdown", down);
+    document.addEventListener("mousedown", restart, true);
+    document.addEventListener("mousemove", extend);
     document.addEventListener("selectionchange", remember);
     document.addEventListener("pointerup", up);
     return () => {
       document.removeEventListener("pointerdown", down);
+      document.removeEventListener("mousedown", restart, true);
+      document.removeEventListener("mousemove", extend);
       document.removeEventListener("selectionchange", remember);
       document.removeEventListener("pointerup", up);
     };

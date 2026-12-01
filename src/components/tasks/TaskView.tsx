@@ -13,6 +13,8 @@ import { AiCheckView, type AiCheck } from "../ai/AiCheckView";
 import { transcribe } from "../ai/audio";
 import { fixSpeech } from "@/lib/ai/actions";
 import { wordDiff } from "@/lib/ai/diff";
+import { inlineHtml, richHtml } from "@/lib/tasks/rich-html";
+export { inlineHtml };
 
 export type TaskData = { id: string; type: TaskType; title: string; content: string; options: TaskOptions };
 type Mark = "ok" | "bad" | "spell" | undefined;
@@ -920,23 +922,12 @@ function CrosswordView({ task }: { task: TaskData }) {
   );
 }
 
-// ───────── Материалы и открытые ответы ─────────
-/** Строчное оформление: **жирный**, *курсив*, __подчёркнутый__, ==маркер==, {blue}цвет{/} (blue, red, green, purple, orange). */
-const COLORS = ["blue", "red", "green", "purple", "orange"];
-export function inlineHtml(text: string) {
-  return text
-    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/__(.+?)__/g, "<u>$1</u>")
-    .replace(/==(.+?)==/g, '<mark class="tk-mark">$1</mark>')
-    .replace(/\{(\w+)\}([\s\S]+?)\{\/\w*\}/g, (m, c: string, x: string) => (COLORS.includes(c) ? `<span class="tk-c-${c}">${x}</span>` : m));
-}
 /** Короткий текст с оформлением (вопрос, утверждение, строка задания). */
 export function Inl({ text }: { text: string }) {
   return /[*_={]/.test(text) ? <span dangerouslySetInnerHTML={{ __html: inlineHtml(text) }} /> : <>{text}</>;
 }
 function Rich({ text }: { text: string }) {
-  const html = inlineHtml(text).split(/\n\s*\n/).map((p) => `<p>${p.replace(/\n/g, "<br/>")}</p>`).join("");
-  return <div className="tk-rich" dangerouslySetInnerHTML={{ __html: html }} />;
+  return <div className="tk-rich" dangerouslySetInnerHTML={{ __html: richHtml(text) }} />;
 }
 
 /** Картинка: размер (s — поменьше, l — во всю ширину), по нажатию — увеличить на весь экран. */
