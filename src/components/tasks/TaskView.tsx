@@ -1250,14 +1250,14 @@ function TeacherKey({ task }: { task: TaskData }) {
   );
 }
 
-/** Карточка задания: номер + формулировка + содержимое.
- *  Кнопки идут в разметке после текста, а визуально остаются справа в шапке.
- *  Иначе выделение фразы захватывает шапку и пропадает, когда мышь отпускают. */
+/** Карточка задания. Кнопки лежат вне текста: иначе жест через них стирает выделение и фразу нельзя скопировать. */
 function TaskShell({ className, head, actions, children }: { className?: string; head?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <article className={`tk tk-lay ${className ?? ""}`}>
-      {head}
-      <div className="tk-body">{children}</div>
+      <div className="tk-read">
+        {head}
+        <div className="tk-body">{children}</div>
+      </div>
       {actions ? <div className="tk-actions">{actions}</div> : null}
     </article>
   );

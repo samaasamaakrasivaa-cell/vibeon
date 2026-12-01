@@ -95,7 +95,7 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
       const target = event.target as Node;
       if (popup.current?.contains(target)) return;
       const el = target instanceof Element ? target : target.parentElement;
-      if (el?.closest("[data-lesson-context] .tk-body, [data-lesson-context] .tk-title, [data-lesson-context] .tk-rich, [data-lesson-context] .tk-lines")) return;
+      if (el?.closest("[data-lesson-context], [data-word-pop]")) return;
       document.getSelection()?.removeAllRanges();
       setSelected(null);
       setPlace(null);
