@@ -190,20 +190,57 @@ export function ClassRoom({ d }: { d: ClassData }) {
     return () => document.removeEventListener("mousedown", h);
   }, [panel]);
   useEffect(() => {
-    const lock = (event: PointerEvent) => {
-      const target = event.target as Element | null;
-      if (target?.closest("button, a, input, textarea, [data-word-pop]")) return;
-      const card = target?.closest("[data-lesson-context]");
-      document.querySelectorAll("[data-lesson-context]").forEach((el) => el.classList.toggle("sel-lock", !!card && el !== card));
+    let block: HTMLElement | null = null;
+    let kept: Range | null = null;
+    let anchor: { node: Node; offset: number } | null = null;
+    const wordRange = (node: Node, offset: number) => {
+      if (node.nodeType !== Node.TEXT_NODE) return null;
+      const text = node.textContent ?? "";
+      let a = Math.max(0, Math.min(offset, text.length));
+      let b = a;
+      while (a > 0 && /[^\s]/.test(text[a - 1] ?? "")) a -= 1;
+      while (b < text.length && /[^\s]/.test(text[b] ?? "")) b += 1;
+      if (a === b) return null;
+      const range = document.createRange();
+      range.setStart(node, a);
+      range.setEnd(node, b);
+      return range;
     };
-    const unlock = () => requestAnimationFrame(() => document.querySelectorAll(".sel-lock").forEach((el) => el.classList.remove("sel-lock")));
-    document.addEventListener("pointerdown", lock);
-    document.addEventListener("pointerup", unlock);
-    document.addEventListener("pointercancel", unlock);
+    const down = (event: PointerEvent) => {
+      const el = event.target instanceof Element ? event.target : (event.target as Node).parentElement;
+      kept = null;
+      anchor = null;
+      if (!el || el.closest("button, a, input, textarea, [data-word-pop]")) { block = null; return; }
+      block = el.closest<HTMLElement>("p, li, h3, .tk-title");
+      const doc = document as Document & {
+        caretRangeFromPoint?: (x: number, y: number) => Range | null;
+        caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+      };
+      const caret = doc.caretRangeFromPoint?.(event.clientX, event.clientY);
+      const pos = caret ? null : doc.caretPositionFromPoint?.(event.clientX, event.clientY);
+      anchor = caret ? { node: caret.startContainer, offset: caret.startOffset } : pos ? { node: pos.offsetNode, offset: pos.offset } : null;
+    };
+    const clamp = () => {
+      if (!block) return;
+      const sel = document.getSelection();
+      if (!sel || sel.rangeCount !== 1 || sel.isCollapsed) return;
+      const range = sel.getRangeAt(0);
+      if (block.contains(range.startContainer) && block.contains(range.endContainer)) { kept = range.cloneRange(); return; }
+      const back = kept ?? (anchor ? wordRange(anchor.node, anchor.offset) : null);
+      if (!back || !block.contains(back.startContainer)) return;
+      sel.removeAllRanges();
+      sel.addRange(back);
+    };
+    const up = () => { block = null; kept = null; anchor = null; };
+    document.addEventListener("pointerdown", down);
+    document.addEventListener("pointermove", clamp);
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
     return () => {
-      document.removeEventListener("pointerdown", lock);
-      document.removeEventListener("pointerup", unlock);
-      document.removeEventListener("pointercancel", unlock);
+      document.removeEventListener("pointerdown", down);
+      document.removeEventListener("pointermove", clamp);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
     };
   }, []);
 

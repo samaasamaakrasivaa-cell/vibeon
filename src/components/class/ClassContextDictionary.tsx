@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { dictionaryQuery } from "@/lib/ai/dictionary";
 import { useT } from "@/lib/i18n/client";
 import type { WordConfirmation } from "@/lib/student/save-personal-word";
@@ -91,21 +92,24 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
 
   useEffect(() => {
     const down = (event: PointerEvent) => {
-      if (popup.current?.contains(event.target as Node)) return;
+      const target = event.target as Node;
+      if (popup.current?.contains(target)) return;
+      const el = target instanceof Element ? target : target.parentElement;
+      if (el?.closest("[data-lesson-context] .tk-body, [data-lesson-context] .tk-title, [data-lesson-context] .tk-rich, [data-lesson-context] .tk-lines")) return;
+      document.getSelection()?.removeAllRanges();
       setSelected(null);
+      setPlace(null);
     };
     const up = (event: PointerEvent) => {
       if (popup.current?.contains(event.target as Node)) return;
       const next = getLessonSelection();
       const range = document.getSelection()?.rangeCount ? document.getSelection()?.getRangeAt(0) : null;
       const box = next && range ? placeFor(range) : null;
-      requestAnimationFrame(() => {
-        const key = next ? `${next.taskId}:${next.query}` : "";
-        if (key !== shown.current) { setSaved(null); setOwn(false); setCustom(""); }
-        shown.current = key;
-        setSelected((current) => current && next && `${current.taskId}:${current.query}` === key ? current : next);
-        setPlace(box);
-      });
+      const key = next ? `${next.taskId}:${next.query}` : "";
+      if (key !== shown.current) { setSaved(null); setOwn(false); setCustom(""); }
+      shown.current = key;
+      setSelected((current) => current && next && `${current.taskId}:${current.query}` === key ? current : next);
+      setPlace(box);
     };
     document.addEventListener("pointerdown", down);
     document.addEventListener("pointerup", up);
@@ -136,6 +140,21 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
     return () => controller.abort();
   }, [lessonId, selected]);
 
+  useEffect(() => {
+    if (!selected) return;
+    const follow = () => {
+      const sel = document.getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+      setPlace(placeFor(sel.getRangeAt(0)));
+    };
+    document.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    return () => {
+      document.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+    };
+  }, [selected]);
+
   const add = async (translation: string, confirmation?: WordConfirmation) => {
     if (!selected || !translation.trim() || saving) return;
     setSaving(true);
@@ -143,11 +162,11 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
     finally { setSaving(false); }
   };
 
-  if (!selected || !place) return null;
+  if (!selected || !place || typeof document === "undefined") return null;
   const phrase = dictionaryQuery(selected.query);
   const confirmation = saved?.ok && saved.status === "confirm" ? saved : null;
   const done = saved?.ok && (saved.status === "added" || saved.status === "updated" || saved.status === "existing");
-  return (
+  return createPortal(
     <div ref={popup} className={styles.wordPop} data-word-pop role="dialog" aria-label={selected.query}
       style={{ top: place.top, left: place.left, transform: place.above ? "translateY(-100%)" : undefined }}
       onPointerDown={(event) => { if (!(event.target as HTMLElement).closest("input, textarea, a")) event.preventDefault(); }}>
@@ -156,7 +175,7 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
         <b lang="en">{selected.query}</b>
         <span className={styles.hintWrap}>
           <button type="button" className={styles.hint} aria-label={t("cls.dictAmbiguous")}>?</button>
-          <span className={styles.hintTip} role="tooltip">{t("cls.dictAmbiguous")} {phrase && <a href={`https://dictionary.cambridge.org/dictionary/english-russian/${encodeURIComponent(phrase)}`} target="_blank" rel="noreferrer">Cambridge</a>}</span>
+          <span className={styles.hintTip} role="tooltip">{t("cls.dictAmbiguous")} {phrase && <a href={`https://dictionary.cambridge.org/dictionary/english-russian/${encodeURIComponent(phrase)}`} target="_blank" rel="noreferrer">{t("cls.dictLook")}</a>}</span>
         </span>
       </div>
       {loading && <p className="small muted m-0" role="status">{t("cls.dictLoading")}</p>}
@@ -188,6 +207,7 @@ export function ClassContextDictionary({ lessonId, canSave, save }: {
           <Icon name="pencil" size="sm" /><span className="muted">{t("cls.dictOwn")}</span>
         </button>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }
