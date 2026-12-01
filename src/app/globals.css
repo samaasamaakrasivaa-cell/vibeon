@@ -631,9 +631,15 @@ details.how[open] summary { margin-bottom: 6px; }
 .bld-sec small, .bs-row .bs-count, .bs-row .ln { flex: none; }
 .bld-acts { display: inline-flex; align-items: center; gap: 0; flex-wrap: wrap; user-select: none; }
 .tk-frame { position: relative; }
+/* Поле карточки входит в зону текста: жест с голубого края не начинается на обёртке с кнопками. */
+.tk-read { display: flow-root; margin: -18px -20px; padding: 18px 20px; }
 .tk-read, .tk-read * {
   -webkit-user-select: text !important;
   user-select: text !important;
+}
+.tk-read button {
+  -webkit-user-select: none !important;
+  user-select: none !important;
 }
 .tk-frame > .tk-actions {
   position: absolute;
