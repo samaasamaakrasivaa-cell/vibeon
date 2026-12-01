@@ -7,17 +7,19 @@ function readingRoot(node: Node | null): HTMLElement | null {
   return elementOf(node)?.closest<HTMLElement>(".tk-read") ?? null;
 }
 
-/** Выделение годится, только если оба края внутри текста карточки и в него не попала кнопка. */
+const DIRTY = "button, textarea, input, select, .tk-actions, .bplus, .tasktime, .hwgrip";
+
+/** Оба края в тексте одной карточки, и в диапазон не попала кнопка или поле ввода. */
 export function rangeStaysInReadingText(range: Range): boolean {
   const startRoot = readingRoot(range.startContainer);
   const endRoot = readingRoot(range.endContainer);
   if (!startRoot || startRoot !== endRoot) return false;
-  if (!startRoot.contains(range.startContainer) || !startRoot.contains(range.endContainer)) return false;
   try {
-    return !range.cloneContents().querySelector("button, .tk-actions, .bplus, .tasktime, .hwgrip");
+    if (range.cloneContents().querySelector(DIRTY)) return false;
   } catch {
-    return false;
+    // копия не собралась — само выделение не трогаем
   }
+  return true;
 }
 
 function pointInSelection(x: number, y: number): boolean {
@@ -30,35 +32,46 @@ function pointInSelection(x: number, y: number): boolean {
   return false;
 }
 
-function blockOf(node: Node | null): Element | null {
-  return elementOf(node)?.closest(".tk-line, h3, p, li") ?? null;
-}
-
-function pointerBlock(x: number, y: number): Element | null {
-  const hit = document.elementFromPoint(x, y);
-  return hit?.closest(".tk-line, h3, p, li") ?? null;
+function lineOf(node: Node | null): Element | null {
+  return elementOf(node)?.closest(".tk-line, li, p, h3") ?? elementOf(node)?.closest(".tk-read") ?? null;
 }
 
 function interactive(el: Element | null): boolean {
   return !!el?.closest("button, input, textarea, select");
 }
 
-/** Фокус выделения уехал на другую строку, хотя курсор ещё на своей. Так браузер захватывает соседей. */
-function jumpedAway(x: number, y: number): boolean {
-  const selected = document.getSelection();
-  if (!selected || selected.isCollapsed) return false;
-  const under = pointerBlock(x, y);
-  const focus = blockOf(selected.focusNode);
-  if (!under || !focus || !under.closest(".tk-read")) return false;
-  return under !== focus;
+/** Каретка в той же строке, куда попал клик. Чужая строка не подходит: из-за неё фраза прыгала. */
+function caretIn(x: number, y: number, line: Element): Range | null {
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  let best: { node: Text; offset: number; dist: number } | null = null;
+  let current = walker.nextNode() as Text | null;
+  while (current) {
+    const probe = document.createRange();
+    const stride = current.length > 120 ? Math.ceil(current.length / 120) : 1;
+    for (let i = 0; i <= current.length; i += stride) {
+      probe.setStart(current, Math.min(i, current.length));
+      probe.collapse(true);
+      const rect = probe.getClientRects()[0];
+      if (!rect) continue;
+      const dx = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+      const dy = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+      const dist = dx * dx + dy * dy;
+      if (!best || dist < best.dist) best = { node: current, offset: Math.min(i, current.length), dist };
+    }
+    current = walker.nextNode() as Text | null;
+  }
+  if (!best || best.dist > 40 * 40) return null;
+  const range = document.createRange();
+  range.setStart(best.node, best.offset);
+  range.collapse(true);
+  return range;
 }
 
 /**
- * Браузер сам ведёт жест. Мы не переписываем диапазон по координатам:
- * такая подмена захватывала строку выше и ниже.
- * Если отпустить мышь на кнопке, браузер либо растягивает фразу до кнопки, либо стирает её.
- * Тогда возвращаем последний диапазон, который целиком лежал в тексте.
- * Повторный жест внутри уже выделенного снимает старое выделение и отдаёт новое браузеру.
+ * Жест ведёт браузер, в том числе с абзаца на абзац.
+ * Откатывать такое выделение нельзя: после первого отката следующий жест тоже сбрасывался.
+ * Фразу возвращаем только если браузер стёр её или затянул на кнопку либо поле.
+ * Повторный жест внутри уже выделенного ставит каретку в ту же строку и не оставляет пустоту.
  */
 export function installLessonSelection(options: {
   inPopup: (node: Node | null) => boolean;
@@ -67,16 +80,11 @@ export function installLessonSelection(options: {
 }): () => void {
   let armed = false;
   let snap: Range | null = null;
-  let x = 0;
-  let y = 0;
-
-  const track = (event: MouseEvent) => { x = event.clientX; y = event.clientY; };
 
   const remember = () => {
     if (!armed) return;
     const selected = document.getSelection();
     if (!selected || selected.isCollapsed || selected.rangeCount !== 1) return;
-    if (jumpedAway(x, y)) return;
     const range = selected.getRangeAt(0);
     if (!rangeStaysInReadingText(range)) return;
     snap = range.cloneRange();
@@ -87,7 +95,7 @@ export function installLessonSelection(options: {
     if (options.inPopup(target)) return;
     const el = elementOf(target);
     if (interactive(el)) { armed = false; snap = null; return; }
-    if (el?.closest(".tk-read, article.tk")) { armed = true; snap = null; x = event.clientX; y = event.clientY; return; }
+    if (el?.closest(".tk-read, article.tk")) { armed = true; snap = null; return; }
     armed = false;
     snap = null;
     document.getSelection()?.removeAllRanges();
@@ -99,20 +107,23 @@ export function installLessonSelection(options: {
     const el = elementOf(event.target as Node);
     if (!el?.closest(".tk-read") || interactive(el)) return;
     if (!pointInSelection(event.clientX, event.clientY)) return;
-    document.getSelection()?.removeAllRanges();
+    const line = lineOf(event.target as Node);
+    const caret = line ? caretIn(event.clientX, event.clientY, line) : null;
+    if (!caret) return;
+    const selected = document.getSelection();
+    if (!selected) return;
+    selected.removeAllRanges();
+    try { selected.addRange(caret); } catch { /* жест остаётся у браузера */ }
   };
 
   const finish = (event: PointerEvent) => {
-    x = event.clientX;
-    y = event.clientY;
     const wasArmed = armed;
     const saved = snap?.cloneRange() ?? null;
     armed = false;
     requestAnimationFrame(() => {
       const selected = document.getSelection();
       const live = selected && !selected.isCollapsed && selected.rangeCount === 1 ? selected.getRangeAt(0) : null;
-      const jumped = jumpedAway(x, y);
-      if (wasArmed && saved && (!live || !rangeStaysInReadingText(live) || jumped)) {
+      if (wasArmed && saved && (!live || !rangeStaysInReadingText(live))) {
         selected?.removeAllRanges();
         try { selected?.addRange(saved); } catch { /* узел уже размонтирован */ }
       }
@@ -120,16 +131,22 @@ export function installLessonSelection(options: {
     });
   };
 
+  const dragStart = (event: DragEvent) => {
+    const el = elementOf(event.target as Node);
+    if (!el?.closest(".tk-read") || el.closest("[draggable='true']")) return;
+    event.preventDefault();
+  };
+
   document.addEventListener("pointerdown", down);
   document.addEventListener("mousedown", reselect, true);
-  document.addEventListener("pointermove", track);
   document.addEventListener("selectionchange", remember);
   document.addEventListener("pointerup", finish);
+  document.addEventListener("dragstart", dragStart, true);
   return () => {
     document.removeEventListener("pointerdown", down);
     document.removeEventListener("mousedown", reselect, true);
-    document.removeEventListener("pointermove", track);
     document.removeEventListener("selectionchange", remember);
     document.removeEventListener("pointerup", finish);
+    document.removeEventListener("dragstart", dragStart, true);
   };
 }
