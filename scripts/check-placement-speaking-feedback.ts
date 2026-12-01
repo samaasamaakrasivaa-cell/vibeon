@@ -113,7 +113,7 @@ assert.doesNotMatch(discourse, /I went to the city/);
 const grammar = speakingCriterionText(nostalgia, nostalgiaDraft, "grammar", []);
 assert.match(grammar, /Тебе удалось[\s\S]*I think nostalgia helps us because it connects us with our past/);
 const vocabulary = speakingCriterionText(nostalgia, nostalgiaDraft, "vocabulary", [
-  { part: 0, start: 0, end: 8, original: "squatted", corrected: "vague", criterion: "vocabulary", category: "vocabulary", explanation: "bad", kind: "fix" },
+  { part: 0, start: 0, end: 8, original: "squatted", corrected: "vague", criterion: "vocabulary", category: "vocabulary", explanation: "bad", kind: "error" },
 ]);
 assert.doesNotMatch(vocabulary, /\*\*vague\*\*/);
 assert.match(vocabulary, /Тебе удалось/);
