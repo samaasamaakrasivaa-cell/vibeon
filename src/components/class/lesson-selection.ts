@@ -98,8 +98,8 @@ export function installLessonSelection(options: {
     const target = event.target as Node | null;
     if (options.inPopup(target)) return;
     const el = elementOf(target);
-    // Заметка: словарь выключен, жест не переписываем. Текст выделяется и копируется как обычно.
-    if (nativeText(target)) { armed = false; snap = null; options.onOutside(); return; }
+    // Заметка: словарь не открываем. Запоминаем фразу только чтобы вернуть её, если браузер сотрёт.
+    if (nativeText(target)) { armed = true; snap = null; options.onOutside(); return; }
     if (interactive(el)) { armed = false; snap = null; return; }
     if (el?.closest(".tk-read, article.tk")) { armed = true; snap = null; return; }
     armed = false;
@@ -124,11 +124,20 @@ export function installLessonSelection(options: {
 
   const finish = (event: PointerEvent) => {
     const wasArmed = armed;
+    const inNote = nativeText(event.target as Node);
     const saved = snap?.cloneRange() ?? null;
     armed = false;
+    snap = null;
     requestAnimationFrame(() => {
       const selected = document.getSelection();
       const live = selected && !selected.isCollapsed && selected.rangeCount === 1 ? selected.getRangeAt(0) : null;
+      if (inNote) {
+        if (wasArmed && saved && !live) {
+          selected?.removeAllRanges();
+          try { selected?.addRange(saved); } catch { /* узел уже размонтирован */ }
+        }
+        return;
+      }
       if (wasArmed && saved && (!live || !rangeStaysInReadingText(live))) {
         selected?.removeAllRanges();
         try { selected?.addRange(saved); } catch { /* узел уже размонтирован */ }
@@ -139,7 +148,7 @@ export function installLessonSelection(options: {
 
   const dragStart = (event: DragEvent) => {
     const el = elementOf(event.target as Node);
-    if (nativeText(event.target as Node) || !el?.closest(".tk-read") || el.closest("[draggable='true']")) return;
+    if (!el?.closest(".tk-read") || el.closest("[draggable='true']")) return;
     event.preventDefault();
   };
 
