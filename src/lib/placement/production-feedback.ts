@@ -2,6 +2,7 @@ import { writingGenreGuidance, type WritingPilot } from "./writing-pilot";
 import { annotationRevision, answerPassages, originalQuote, parsePlacementEdits, type PlacementScore, type ScoreInput } from "./ai-feedback";
 import { standardizeWritingDraft } from "./writing-standard";
 import { writingCriterionText, writingSummary } from "./writing-comment";
+import { speakingCriterionText, speakingSummary } from "./speaking-comment";
 
 export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[]; genre?: string; diagnosisVersion?: 2; pilot?: WritingPilot };
 export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[]; recognition?: { quote: string; confidence: number }[][] };
@@ -192,10 +193,10 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
   const coverageSummary = en
     ? `Task requirements: ${counts.full} covered, ${counts.partial} partly covered, ${counts.missing} missing.`
     : `По пунктам задания: выполнено полностью — ${counts.full}, частично — ${counts.partial}, пропущено — ${counts.missing}.`;
-  const speakingSummary = en
+  const questionSummary = en
     ? `Questions: ${counts.full} covered, ${counts.partial} partly covered, ${counts.missing} off topic, ${counts.unavailable} without a transcript.`
     : `По вопросам: раскрыто — ${counts.full}, частично — ${counts.partial}, без ответа по теме — ${counts.missing}, без расшифровки — ${counts.unavailable}.`;
-  const coverageHeading = speaking ? speakingSummary : coverageSummary;
+  const coverageHeading = speaking ? questionSummary : coverageSummary;
   const languageDetails = draft.language && (["vocabulary", "grammar"] as const).map((key) => {
     const label = key === "grammar" ? (en ? "Grammar" : "Грамматика") : (en ? "Vocabulary" : "Лексика");
     const { accuracy, range, examples } = draft.language![key];
@@ -217,26 +218,17 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
         return speaking ? `${label}«${quote}» — ${comment}` : `${comment}\n«${quote}»`;
       })].join("\n")
       : "";
-    const corrections = (score.edits ?? []).filter((edit) => edit.criterion === id && edit.kind !== "uncertain").map((edit) => {
-      const location = speaking ? `${en ? "Question" : "Вопрос"} ${edit.part + 1}. ` : "";
-      const replacement = edit.corrected ? `«${edit.corrected}»` : (en ? "remove this fragment" : "убрать фрагмент");
-      return `${location}«${edit.original}» → ${replacement}. ${edit.explanation}`;
-    });
     const steps = result.recommendations.map(({ problem, action, example }) =>
       [problem, action, `${en ? "Example" : "Пример"} — «${example}»`].join("\n"));
     const advice = steps.length
       ? [result.mark < 5 ? (en ? "How to work towards 5/5" : "Как приблизиться к 5/5") : (en ? "Further practice" : "Дальнейшая практика"), ...steps].join("\n\n")
       : "";
-    const correctionBlock = corrections.length ? [en ? "Corrections in your response" : "Все отмеченные правки", ...corrections].join("\n") : "";
     const limit = !speaking && result.limitNote
       ? [result.limitNote, result.limitQuote ? `«${result.limitQuote}»` : ""].filter(Boolean).join("\n")
       : "";
-    score.why[id] = speaking ? [
-      id === focus && coverage.length ? [coverageHeading, ...coverage].join("\n") : "", result.student,
-      lined(en ? "What you did well" : "Что получилось", result.strengths),
-      correctionBlock,
-      advice || lined(en ? "What to improve" : "Что улучшить", result.growth),
-    ].filter(Boolean).join("\n\n") : writingCriterionText(input as WritingFeedbackInput, draft, id, score.edits ?? []);
+    score.why[id] = speaking
+      ? speakingCriterionText(input as SpeakingFeedbackInput, draft, id, score.edits ?? [])
+      : writingCriterionText(input as WritingFeedbackInput, draft, id, score.edits ?? []);
     const title = `${en ? nameEn ?? name : name} · ${result.mark}/5`;
     const strengthHeading = en ? (speaking ? "Evidence of strength" : "What you did well") : (speaking ? "Подтверждение сильной стороны" : "Что получилось");
     const limitHeading = en ? (speaking ? "Evidence of a limitation" : "What limited the mark") : (speaking ? "Пример ограничения" : "Что не дотянуло до 5");
@@ -257,7 +249,8 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
   });
   const needsExamples = assessedCriteria(input).filter(({ id }) => draft.criteria[id].needsExample).map(({ id }) => id);
   if (needsExamples.length) score.needsExamples = needsExamples;
-  if (!speaking) score.summary = writingSummary(input as WritingFeedbackInput, draft, score.edits ?? []);
+  if (input.kind === "writing") score.summary = writingSummary(input, draft, score.edits ?? []);
+  if (input.kind === "speaking") score.summary = speakingSummary(input, draft, score.edits ?? []);
   if (draft.reviewIncomplete) score.reviewIncomplete = true;
   return { score, teacherNote: teacher.join("\n\n").slice(0, 60000) };
 }

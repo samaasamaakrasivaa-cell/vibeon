@@ -45,7 +45,10 @@ const manual = applyScore("speaking", "B1", score, { pronunciation: 3 }, { pronu
 assert.equal(manual.marks.pronunciation, 3);
 assert.equal(manual.comments.pronunciation, "Teacher listened to the recording.");
 assert.match(score.why.discourse, /2 covered, 0 partly covered, 0 off topic, 1 without a transcript/);
-assert.match(score.why.grammar, /Question 2\. «The ticket was cheap»/);
+assert.match(score.why.grammar, /You managed[\s\S]*Question 2[\s\S]*The ticket was cheap/);
+assert.match(score.why.grammar, /\*\*take\*\* → \*\*took\*\*/);
+assert.match(score.why.grammar, /Transcript punctuation is not assessed/);
+assert.doesNotMatch(score.why.grammar + score.why.vocabulary + score.why.discourse, /comma error|поставьте запятую/);
 assert.doesNotMatch(JSON.stringify(score), /Private:|Wrong question number|Unsupported claim/);
 assert.match(teacherNote, /Where did you go\? — no transcribed answer\./);
 assert.equal(score.edits?.length, 1);
@@ -78,6 +81,12 @@ assert.equal(markLongPauses("We go home.", [
   { start: 3, end: 5, fromMs: 300, toMs: 500 },
   { start: 6, end: 10, fromMs: 2200, toMs: 2500 },
 ]), "We go … home.");
+const paused = formatProductionFeedback({
+  ...input,
+  answers: ["", "The ticket was cheap … and it was easy.", "Yes, I would go back."],
+}, parseProductionDraft(raw, input));
+assert.match(paused.score.why.discourse, /ellipsis is not a punctuation mistake/);
+assert.doesNotMatch(paused.score.why.discourse, /comma error/);
 assert.equal(formatTranscript("in today s world it s it s better and an opportunity an opportunity", {
   text: "in today s world it's it's better and an opportunity an opportunity",
 }).text, "In today's world it's better and an opportunity.");

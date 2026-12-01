@@ -1,4 +1,5 @@
 import { translate, type LangCode } from "@/lib/i18n/dict";
+import { RichNote } from "./RichNote";
 import type { PState } from "@/lib/placement/engine";
 import { RUB_V1, RUB_V2 } from "@/lib/placement/rubric";
 import { readWsAssessment, wsAssessmentSource } from "@/lib/placement/ws-assessment";
@@ -44,11 +45,11 @@ export function WsAssessmentStatus({ kind, view, lang, timeZone }: {
         {Object.entries(marks).map(([id, value]) => (
           <div key={id}>
             <dt className="inline">{labels.get(id) ?? id}</dt>
-            <dd className="inline m-0"> · <b>{value ?? "—"}</b>{comments?.[id] && <p className="m-0 whitespace-pre-line">{comments[id]}</p>}</dd>
+            <dd className="inline m-0"> · <b>{value ?? "—"}</b>{comments?.[id] && <div className="m-0"><RichNote text={comments[id]} /></div>}</dd>
           </div>
         ))}
       </dl>
-      {note && <p className="small m-0 whitespace-pre-line">{note}</p>}
+      {note && <div className="small m-0"><RichNote text={note} /></div>}
     </>
   );
 

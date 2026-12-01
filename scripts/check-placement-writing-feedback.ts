@@ -33,7 +33,7 @@ assert.deepEqual(writingInput(input).points, input.points);
 assert.equal(score.scores.content, 4);
 const contentWhy = score.why.content;
 assert.match(contentWhy, /Mark 4 out of 5/);
-assert.match(contentWhy, /What is already working[\s\S]*Gives a clear reason\.[\s\S]*«a doctor’s appointment»/);
+assert.match(contentWhy, /You managed[\s\S]*1\. Gives a clear reason\.[\s\S]*«a doctor’s appointment»/);
 assert.match(contentWhy, /offer another time — missing\.[\s\S]*Could we meet on Friday instead\?/);
 assert.doesNotMatch(contentWhy, /How to work towards 5\/5|Private diagnosis|Fabricated text/);
 assert.doesNotMatch(JSON.stringify(score), /Private diagnosis|Fabricated text/);
@@ -51,7 +51,7 @@ assert.throws(() => parseProductionDraft(raw, input, true), /Missing concrete ne
 const complete = { ...raw, criteria: Object.fromEntries(Object.entries(raw.criteria).map(([id, value]) => [id, {
   ...value, recommendations: [{ problem: "Ученик не предложил новое время.", action: "Добавьте день встречи.", example: "Could we meet on Friday instead?" }],
 }])) };
-assert.match(formatProductionFeedback(input, parseProductionDraft(complete, input, true)).score.why.content, /What is not working yet[\s\S]*Could we meet on Friday instead/);
+assert.match(formatProductionFeedback(input, parseProductionDraft(complete, input, true)).score.why.content, /However[\s\S]*Could we meet on Friday instead/);
 
 const incomplete = formatProductionFeedback(input, parseProductionDraft({
   ...complete,

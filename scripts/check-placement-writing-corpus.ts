@@ -87,7 +87,7 @@ check("слабое предложение совету не остаётся н
   assert.equal(score.needsExamples, undefined);
   for (const id of ["content", "achievement", "organisation", "language"]) {
     assert.match(score.why[id], /Балл /, id);
-    assert.match(score.why[id], /Что повторить/, id);
+    assert.match(score.why[id], /Рекомендации/, id);
     assert.doesNotMatch(score.why[id], /Как приблизиться к 5\/5/, id);
   }
   assert.match(score.why.content, /Однако[\s\S]*show how the changes would benefit different groups[\s\S]*Так можно написать:[\s\S]*families a safe place/);
@@ -128,7 +128,7 @@ check("сильное предложение совету сохраняет п�
   assert.equal(score.needsExamples, undefined);
   assert.equal((score.edits ?? []).some((edit) => edit.category === "register"), false);
   assert.doesNotMatch(score.summary, /Балл ограничен/);
-  assert.match(score.why.content, /В тексте есть понятное начало\.\s*Например:[\s\S]*«/);
+  assert.match(score.why.content, /Тебе удалось[\s\S]*В тексте есть понятное начало\.\s*Например:[\s\S]*«/);
   assert.doesNotMatch(score.summary, /Балл ограничен/);
 });
 
@@ -305,7 +305,7 @@ check("правка не из текста не отменяет весь раз
   assert.ok((score.unplaced ?? 0) >= 1);
   assert.ok((score.edits ?? []).some((edit) => edit.original === "I has" && edit.corrected === "I have"));
   assert.match(score.why.content, /Балл /);
-  assert.match(score.why.content, /Что повторить|Так можно написать/);
+  assert.match(score.why.content, /Рекомендации|Так можно написать/);
 });
 
 check("все пункты C1 пропущены — содержание не выше 2", () => {
@@ -330,7 +330,7 @@ check("пояснение стоит перед цитатой и в сильн�
     ],
   });
   const why = score.why.content;
-  assert.ok(why.indexOf("Что получается") < why.indexOf("«"));
+  assert.ok(why.indexOf("Тебе удалось") < why.indexOf("«"));
   assert.match(why, /Пункт «apologise» раскрыт\.[\s\S]*«I am sorry, Sam\.»/);
 });
 

@@ -4,9 +4,11 @@ import { describe5, RUB_V2 } from "./rubric";
 import { pointThin } from "./writing-standard";
 
 // Текст для ученика: балл и критерий экзаменатора, разные приёмы с примерами,
-// затем ошибка с его фразой и несколькими вариантами, в конце что повторить.
+// затем ошибка с его фразой и несколькими вариантами, в конце рекомендации.
 
 const say = (input: WritingFeedbackInput, ru: string, eng: string) => input.lang === "en" ? eng : ru;
+const strong = (text: string) => `**${text.replace(/\*/g, "")}**`;
+const em = (text: string) => `*${text.replace(/\*/g, "")}*`;
 
 function band(input: WritingFeedbackInput, id: string, mark: number) {
   const rubric = RUB_V2.writing.find((item) => item.id === id);
@@ -124,8 +126,8 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
         : say(input, "Для языка проверяются разные грамматические структуры, точность и уместная лексика, а не повтор одних и тех же слов.", "Language checks a range of structures, accuracy and precise vocabulary, not the same words repeated.");
   const opening = [say(input, `Балл ${row.mark} из 5. ${band(input, id, row.mark)}`, `Mark ${row.mark} out of 5.`), thesis].filter(Boolean).join(" ");
   const plus = patterns(input, id, draft);
-  const plusBlock = plus.length ? [say(input, "Что получается", "What is already working"), ...plus.map((item) =>
-    `${item.title} ${say(input, "Например:", "For example:")} ${item.quotes.map((quote) => `«${quote}»`).join(", ")}.`),
+  const plusBlock = plus.length ? [say(input, "Тебе удалось", "You managed"), ...plus.map((item, index) =>
+    `${index + 1}. ${item.title} ${say(input, "Например:", "For example:")} ${item.quotes.map((quote) => `«${quote}»`).join(", ")}.`),
   ].join("\n") : "";
   const problems: string[] = [];
   if (id === "content") {
@@ -138,17 +140,17 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
         item.row.reason,
         item.row.quote ? `«${item.row.quote}»` : "",
         say(input, "Так можно написать:", "One way to write it:"),
-        ...examples.map((example) => `«${example}»`),
+        ...examples.map((example) => em(example)),
       ].filter(Boolean).join("\n"));
     }
   } else if (id === "achievement") {
     const style = edits.filter((edit) => edit.category === "register");
     if (style.length) problems.push([
       say(input, "Тон слишком разговорный или оценочный для этого адресата.", "The tone is too conversational or judgemental for this reader."),
-      ...style.slice(0, 3).map((edit) => `«${edit.original}» → «${edit.corrected}». ${edit.explanation}`),
+      ...style.slice(0, 3).map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}. ${edit.explanation}`),
       say(input, "Так можно написать:", "One way to write it:"),
-      `«The ${noun} is currently poorly maintained, so I would like to propose the following changes.»`,
-      "«I recommend these changes because families and older residents would use the area more safely.»",
+      em(`The ${noun} is currently poorly maintained, so I would like to propose the following changes.`),
+      em("I recommend these changes because families and older residents would use the area more safely."),
     ].join("\n"));
   } else if (id === "organisation" && row.mark < 5) {
     const task = `${input.genre ?? ""}\n${input.task}`.toLowerCase();
@@ -160,32 +162,33 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
         say(input, "Нет завершающего хода к адресату.", "There is no closing move to the reader."),
         closing ? `«${closing}»` : "",
         say(input, "Так можно закончить:", "The text could end like this:"),
-        "«In conclusion, I recommend these changes because they would help both families and older residents.»",
-        "«I would be grateful if the council considered this proposal.»",
+        em("In conclusion, I recommend these changes because they would help both families and older residents."),
+        em("I would be grateful if the council considered this proposal."),
       ].filter(Boolean).join("\n"));
     }
   } else if (id === "language") {
     const grammar = edits.filter((edit) => edit.category === "grammar").slice(0, 2);
     const words = edits.filter((edit) => edit.category === "vocabulary" || edit.category === "register").slice(0, 3);
     const again = repeated(text);
-    if (grammar.length) problems.push([say(input, "Грамматическая ошибка.", "Grammar."), ...grammar.map((edit) => `«${edit.original}» → «${edit.corrected}». ${edit.explanation}`)].join("\n"));
-    if (words.length) problems.push([say(input, "Слово или тон нужно заменить.", "A word or the tone needs a more precise choice."), ...words.map((edit) => `«${edit.original}» → «${edit.corrected}».`)].join("\n"));
+    if (grammar.length) problems.push([say(input, "Грамматическая ошибка.", "Grammar."), ...grammar.map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}. ${edit.explanation}`)].join("\n"));
+    if (words.length) problems.push([say(input, "Слово или тон нужно заменить.", "A word or the tone needs a more precise choice."), ...words.map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}.`)].join("\n"));
     if (again.length) problems.push([
       say(input, `Повторяются слова: ${again.join(", ")}.`, `These words are repeated: ${again.join(", ")}.`),
       say(input, "Их можно заменить синонимами этого уровня.", "They can be replaced with synonyms at this level."),
       ...again.map((word) => `${word} — ${(SYNONYMS[word] ?? ["a more precise word"]).join(", ")}`),
     ].join("\n"));
   }
-  const however = problems.length ? [say(input, "Однако", "What is not working yet"), ...problems].join("\n\n") : "";
-  const practice = row.mark >= 5
-    ? say(input, "Что повторить: продолжайте удерживать эти приёмы.", "What to practise: keep using these patterns.")
+  const however = problems.length ? [say(input, "Однако", "However"), ...problems].join("\n\n") : "";
+  const practiceBody = row.mark >= 5
+    ? say(input, "Продолжайте удерживать эти приёмы.", "Keep using these patterns.")
     : id === "content"
-      ? say(input, "Что повторить: отвечайте на каждый пункт задания конкретной деталью, а не общей оценкой.", "What to practise: answer every required point with one concrete detail, not a general judgement.")
+      ? say(input, "Отвечайте на каждый пункт задания конкретной деталью, а не общей оценкой.", "Answer every required point with one concrete detail, not a general judgement.")
       : id === "achievement"
-        ? say(input, "Что повторить: официальный регистр обращения, без разговорных вставок и субъективных оценок.", "What to practise: the formal register, without conversational asides or subjective judgements.")
+        ? say(input, "Официальный регистр обращения: без разговорных вставок и субъективных оценок.", "Use the formal register, without conversational asides or subjective judgements.")
         : id === "organisation"
-          ? say(input, "Что повторить: завершение текста. Вывод и просьба к адресату.", "What to practise: ending the text with a conclusion and a request.")
-          : say(input, "Что повторить: согласование подлежащего и сказуемого, а также точную лексику вместо общих оценок и повторов.", "What to practise: subject-verb agreement and precise words instead of vague judgements and repetition.");
+          ? say(input, "Завершайте текст выводом и просьбой к адресату.", "End the text with a conclusion and a request.")
+          : say(input, "Повторите согласование подлежащего и сказуемого и берите точное слово вместо общей оценки и повтора.", "Revise subject-verb agreement and choose a precise word instead of a vague judgement or a repetition.");
+  const practice = [say(input, "Рекомендации", "Recommendations"), practiceBody].join("\n");
   return [opening, plusBlock, however, practice].filter(Boolean).join("\n\n");
 }
 
@@ -200,7 +203,7 @@ export function writingSummary(input: WritingFeedbackInput, draft: ProductionDra
   });
   const steps = (["grammar", "punctuation", "register", "vocabulary"] as const).flatMap((key) => {
     const edit = edits.find((item) => item.category === key);
-    return edit ? [`«${edit.original}» → «${edit.corrected}»`] : [];
+    return edit ? [`${strong(edit.original)} → ${strong(edit.corrected)}`] : [];
   }).slice(0, 3);
   return [
     say(input, good.length ? `Уже получается: ${good.join(" ")} Это стоит продолжать.` : "Уже получается: отдельного устойчивого приёма, который поднимает балл, пока нет.",

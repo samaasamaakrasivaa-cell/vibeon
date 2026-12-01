@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { addSpeakingToLesson, aiScore, approvePlacementFinal, assignExtraWS, correctPlacementTranscript, decidePlacementAnnotation, decidePlacementRubric, deletePlacement, editSpeechDisplay, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
 import { AnnotatedResponse } from "./AnnotatedResponse";
+import { RichNote } from "./RichNote";
 import { type RecognizedSpeech, type WordTiming } from "@/lib/ai/speechkit-transcript";
 import { annotationRevision, type AnnotationDecision, type ResponseEdit } from "@/lib/placement/ai-feedback";
 import { transcribePlacement, transcribe } from "../ai/audio";
@@ -55,10 +56,16 @@ const EXAM_TEEN: Record<string, string> = { A1: "A1 Movers", A2: "A2 Key for Sch
 /** Комментарий к критерию: поле всегда под шкалой 0–3. Заполнил — уйдёт в отчёт; пусто — ничего не выводится. */
 function CritNote({ v, onChange, locked }: { v: string; onChange: (v: string) => void; locked: boolean }) {
   const { t } = useT();
+  const [editing, setEditing] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
-  // высота по тексту: сохранённый комментарий виден целиком
-  useEffect(() => { const el = ref.current; if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }, [v]);
-  return <textarea ref={ref} className="textarea critnote" rows={1} value={v} readOnly={locked} onChange={(e) => onChange(e.target.value)} placeholder={t("pl.skillStudentReason")} aria-label={t("pl.skillStudentReason")} />;
+  useEffect(() => { const el = ref.current; if (el) { el.style.height = "auto"; el.style.height = `${el.scrollHeight}px`; } }, [v, editing]);
+  if (!locked && editing) {
+    return <textarea ref={ref} className="textarea critnote" rows={1} value={v} autoFocus onChange={(e) => onChange(e.target.value)} onBlur={() => setEditing(false)} placeholder={t("pl.skillStudentReason")} aria-label={t("pl.skillStudentReason")} />;
+  }
+  return <div className="critnote critnote-view">
+    {v ? <RichNote text={v} /> : <span className="muted">{t("pl.skillStudentReason")}</span>}
+    {!locked && <button type="button" className="btn plain sm" onClick={() => setEditing(true)}>{t("pl.editStudentReason")}</button>}
+  </div>;
 }
 
 export function PlacementReview(p: ReviewProps) {
