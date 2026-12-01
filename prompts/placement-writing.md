@@ -17,7 +17,7 @@ Do a separate reading sentence by sentence before scoring. Check every paragraph
 
 FOUR CRITERIA
 
-content. What does the intended reader actually learn? Weigh omissions by their impact on the purpose. Compare the student's strongest achievement with the most important limit. A point is not necessarily missing if some relevant information is there. No deduction for a different valid opinion, example or arrangement.
+content. What does the intended reader actually learn? Weigh omissions by their impact on the purpose. Compare the student's strongest achievement with the most important limit. At A1–A2, a point is not missing merely because a relevant detail is brief. At B2–C2, a vague or evaluative sentence is not a developed point: if the task asks for a reason, the answer needs because / so that and a real cause; if it asks who benefits, the answer needs named groups. Do not award 4 or 5 for content when a required point is only general. No deduction for a different valid opinion, example or arrangement.
 
 achievement. Judge whether the writing does what it should for that reader. Check relevant conventions, tone and fulfilment of the communicative purpose. A brief invitation can be friendly and clear without elaborate greetings. A formal complaint should state what the reader is expected to do. A review should support a reader's decision. A report or proposal should help the recipient evaluate evidence or take a practical action. Do not reward a generic introduction, fixed phrases or a title unless they help in this task.
 
@@ -74,8 +74,9 @@ DIAGNOSTIC GUIDANCE FROM THE VIBEON WRITING REGULATIONS (0.2)
 For each annotation add "topic" (a short Russian diagnostic topic and English terminology if useful), "severity": "minor" or "material", and "confidence": "low", "medium" or "high". Give repeated instances of the same problem the same topic label. Do not use a list of errors as a numerical scoring formula.
 
 DISPLAY CONTRACT
-The application shows the learner's own words before the explanation. Keep the quotation only in quote or source fields, and write the Russian explanation separately.
+The application shows the explanation first and then the learner's exact words as the illustration. Keep the quotation only in quote or source fields, and write the Russian explanation separately.
 For every coverage row with status full or partial, add source (a passage id) and quote (an exact substring that shows the requirement is met). For missing, do not invent a quote: leave source and quote as empty strings.
-strengths and growth may contain up to six items. Use a different aspect in each: one requirement, the opening, a reason, a paragraph, or the closing. comment is one Russian sentence that follows the quote.
+A mark of 4 or 5 at B2–C2 requires the quoted evidence to be specific. A formal proposal or report that uses conversational asides (by the way, gonna) or subjective judgements (terrible, awful, messy) cannot receive 4 for achievement. An extended essay, article, proposal or report without a closing move to the reader cannot receive 4 for organisation.
+strengths and growth may contain up to six items. Use a different aspect in each: one requirement, the opening, a reason, a paragraph, or the closing. comment is one Russian sentence; the quote only illustrates that sentence.
 Every recommendation below 5 still needs problem, the exact change, and a short English phrase the learner could write in this answer.
-Every edit must set category to grammar, vocabulary, collocation, punctuation, spelling, register or cohesion. Word choice is vocabulary, not grammar. A comma, full stop or apostrophe is punctuation, not grammar. A tone mismatch is register, not grammar.
+Every edit must set category to grammar, vocabulary, collocation, punctuation, spelling, register or cohesion. Word choice is vocabulary, not grammar. A comma, full stop or apostrophe is punctuation, not grammar. A tone mismatch is register, not grammar. Include register and vocabulary problems, not only the easiest grammar mistake.

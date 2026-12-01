@@ -1176,8 +1176,10 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
             initial = pilotResult.initial;
             checked = pilotResult.checked;
           } else {
+            // Второй полный проход часто бракуется из‑за пустого примера и тогда учителю остаётся слабый черновик.
+            // Один ответ модели дальше проходит через правила уровня: потолок балла, пример и пояснение перед цитатой.
             initial = await run("plwriting", input, ctx);
-            checked = await run("plwritingreview", { ...input, draft: initial }, ctx);
+            checked = initial;
           }
           verification = compareProductionReview(input, initial, checked);
           feedback = formatProductionFeedback(input, checked);

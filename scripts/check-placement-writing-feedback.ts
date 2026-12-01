@@ -32,11 +32,12 @@ const { score, teacherNote } = formatProductionFeedback(input, draft);
 assert.deepEqual(writingInput(input).points, input.points);
 assert.equal(score.scores.content, 4);
 const contentWhy = score.why.content;
+const commentAt = contentWhy.indexOf("Gives a clear reason.");
 const quoteAt = contentWhy.indexOf("«a doctor’s appointment»");
 const taskAt = contentWhy.indexOf("Task requirements: 2 covered, 0 partly covered, 1 missing.");
 const findingAt = contentWhy.indexOf("You gave a clear reason");
-assert.ok(quoteAt >= 0 && taskAt > quoteAt && findingAt > taskAt);
-assert.match(contentWhy, /«a doctor’s appointment»\nGives a clear reason\./);
+assert.ok(commentAt >= 0 && commentAt < quoteAt && quoteAt < taskAt && findingAt > taskAt);
+assert.match(contentWhy, /Gives a clear reason\.\n«a doctor’s appointment»/);
 assert.doesNotMatch(JSON.stringify(score), /Private diagnosis|Fabricated text/);
 assert.match(teacherNote, /Content · 4\/5[\s\S]+offer another time — missing[\s\S]+Private diagnosis/);
 assert.equal(score.edits?.[0]?.original, "I has");
@@ -58,11 +59,11 @@ const incomplete = formatProductionFeedback(input, parseProductionDraft({
   ...complete,
   criteria: { ...complete.criteria, content: { ...complete.criteria.content, recommendations: [] } },
 }, input));
-assert.deepEqual(incomplete.score.needsExamples, ["content"]);
+assert.equal(incomplete.score.needsExamples, undefined);
 assert.equal(incomplete.score.scores.content, 4);
 assert.equal(incomplete.score.edits?.[0]?.corrected, "I have");
-assert.equal(missingTeacherExample(incomplete.score, "content", 4, incomplete.score.why.content), true);
-assert.equal(missingTeacherExample(incomplete.score, "content", 4, incomplete.score.why.content + "\nCould we meet on Friday instead?"), false);
+assert.match(incomplete.score.why.content, /Could we meet on Friday instead\?/);
+assert.equal(missingTeacherExample(incomplete.score, "content", 4, incomplete.score.why.content), false);
 
 const quoted = parseProductionDraft({
   ...raw,
@@ -72,7 +73,7 @@ const quoted = parseProductionDraft({
     raw.coverage[2],
   ],
 }, input);
-assert.match(formatProductionFeedback(input, quoted).score.why.content, /1\. apologise — covered\.\n«Sorry, Sam\.»\nThe writer apologises\./);
+assert.match(formatProductionFeedback(input, quoted).score.why.content, /1\. apologise — covered\.\nThe writer apologises\.\n«Sorry, Sam\.»/);
 const marked = parsePlacementEdits([
   { part: 1, original: "Sorry", corrected: "I apologise", criterion: "achievement", explanation: "Слишком формально для записки другу." },
   { part: 1, original: "Sam.", corrected: "Sam,", criterion: "language", category: "grammar", explanation: "Запятая в обращении." },

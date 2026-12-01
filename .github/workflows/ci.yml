@@ -34,6 +34,9 @@ jobs:
         run: |
           node --conditions=react-server --import tsx scripts/check-course-outline.ts
           node --import tsx scripts/check-roadmap-course-outcomes.ts
+          node --conditions=react-server --import tsx scripts/check-placement-writing-feedback.ts
+          node --conditions=react-server --import tsx scripts/check-placement-writing-corpus.ts
+          node --conditions=react-server --import tsx scripts/check-placement-speaking-feedback.ts
       - run: npm run typecheck
       - run: npm run build
       - name: Smoke test
