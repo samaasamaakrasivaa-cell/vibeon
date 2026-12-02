@@ -129,7 +129,7 @@ export function ReportBuilder({ id, r, drafts, canSend, back, source, publicatio
               <label className="flex items-center gap-2"><input type="checkbox" checked={on[b]} onChange={(e) => set({ on: { ...c.on, [b]: e.target.checked } })} /><b className="small">{t(`rp.b.${b}` as DictKey)}</b></label>
               {R_TEXT.includes(b) && on[b] && (
                 <>
-                  <textarea className="input" rows={b === "level" || b === "plan" ? 5 : 4} value={texts[b]} placeholder={b === "comment" ? t("rp.commentPh") : undefined} onChange={(e) => setText(b, e.target.value)} />
+                  <textarea className="input" rows={b === "comment" ? 16 : b === "level" || b === "plan" ? 5 : 4} value={texts[b]} placeholder={b === "comment" ? t("rp.commentPh") : undefined} onChange={(e) => setText(b, e.target.value)} />
                   {c.texts[`${lang}:${b}`] !== undefined && b !== "comment" && <button type="button" className="btn plain sm self-start" onClick={() => resetText(b)}>{t("rp.reset")}</button>}
                 </>
               )}

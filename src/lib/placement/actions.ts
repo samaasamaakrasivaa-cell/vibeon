@@ -1,5 +1,5 @@
 "use server";
-import { approvedFinal, finalApprovalSource, finalEvidence, type FinalAnalysis } from "./final-analysis";
+import { approvedFinal, finalApprovalSource, finalBrief, type FinalSummary } from "./final-analysis";
 import { applyWsCriterionDecision, wsReviewLocked, wsReviewVersion, type WsReviewFields, type WsReviewVersion } from "./ws-review-confirmation";
 import { withManualCredit } from "./manual-credit";
 import { revalidatePath } from "next/cache";
@@ -471,7 +471,7 @@ export async function saveReview(id: string, r: ReviewInput): Promise<R> {
       writing: keepApproved(cleanScores(r.writing), draft.active.writing, writing?.approvedCriteria ?? []),
       speaking: keepApproved(cleanScores(r.speaking), draft.active.speaking, speaking?.approvedCriteria ?? []),
       points: writing?.confirmed ? draft.active.points : points,
-      comment: str(r.comment, 3000), lesson,
+      comment: str(r.comment, 8000), lesson,
       wNote: writing?.confirmed ? draft.active.wNote : str(r.wNote ?? "", 3000),
       sNote: speaking?.confirmed ? draft.active.sNote : str(r.sNote ?? "", 3000),
       wc: keepApproved(cleanNotes(r.wc), draft.active.wc, writing?.approvedCriteria ?? []),
@@ -613,34 +613,28 @@ export async function decidePlacementRubric(id: string, kind: "writing" | "speak
   });
 }
 
-export async function requestPlacementFinalAnalysis(id: string): Promise<R & { analysis?: FinalAnalysis; revision?: string }> {
+export async function requestPlacementFinalAnalysis(id: string): Promise<R & { analysis?: FinalSummary; revision?: string }> {
   return wrap(async () => {
     const { a, me } = await teacherAttempt(id);
     if (a.status !== "submitted" && a.status !== "reviewed") return changed;
     if (provider() === "mock") return { ok: false, error: "off" };
     const st = stateOf(a.state);
-    const review = (a.review ?? {}) as Record<string, unknown>;
-    if ((["writing", "speaking"] as const).some((kind) => wsReviewVersion(st, review, kind)?.confirmed === false)) {
+    const stored = (a.review ?? {}) as Record<string, unknown>;
+    if ((["writing", "speaking"] as const).some((kind) => wsReviewVersion(st, stored, kind)?.confirmed === false)) {
       return { ok: false, error: "approval" };
     }
     const { bank } = await getBank(trackOf(st.track));
-    const scored = withManualCredit(a, st);
-    const evidence = finalEvidence(summarize(scored, bank), scored, review);
-    if (!evidence.length) return { ok: false, error: "empty" };
+    const lang = await getLang();
+    const briefOf = (attempt: typeof a) => finalBrief(summarize(withManualCredit(attempt, stateOf(attempt.state)), bank), stateOf(attempt.state), teacherReview(attempt).active, lang);
+    const brief = briefOf(a);
+    if (!brief.level || !brief.skills.length) return { ok: false, error: "empty" };
     try {
       const ctx = await aiCtx(me);
       ctx.names = [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName];
-      const draft = await run("plfinal", { lang: await getLang(), evidence }, ctx);
+      const draft = await run("plfinal", { lang, brief }, ctx);
       const { a: latest } = await teacherAttempt(id);
-      const latestState = stateOf(latest.state);
-      const latestReview = (latest.review ?? {}) as Record<string, unknown>;
-      const latestEvidence = finalEvidence(summarize(withManualCredit(latest, latestState), bank), latestState, latestReview);
-      if (latest.status !== a.status || JSON.stringify(latestEvidence) !== JSON.stringify(evidence)) return changed;
-      const points = draft.points.map(({ evidence: evidenceId, ...point }) => {
-        const fact = evidence.find(({ id }) => id === evidenceId)!;
-        return { ...point, evidence: `${fact.skill} · ${fact.label} · ${fact.result}` };
-      });
-      return { ok: true, revision: a.updatedAt.toISOString(), analysis: { level: draft.level, rationale: draft.rationale, points } };
+      if (latest.status !== a.status || JSON.stringify(briefOf(latest)) !== JSON.stringify(brief)) return changed;
+      return { ok: true, revision: a.updatedAt.toISOString(), analysis: draft };
     } catch (error) {
       return { ok: false, error: aiCode(error) };
     }
@@ -652,7 +646,7 @@ export async function approvePlacementFinal(id: string, level: string, comment: 
     const { a } = await teacherAttempt(id);
     if (stepIdx(level) < 0 || (a.status !== "submitted" && a.status !== "reviewed")) return changed;
     const view = teacherReview(a);
-    if ((view.active.comment ?? "") !== str(comment, 3000)) return changed;
+    if ((view.active.comment ?? "") !== str(comment, 8000)) return changed;
     const state = stateOf(a.state);
     const review = (a.review ?? {}) as Record<string, unknown>;
     if ((["writing", "speaking"] as const).some((kind) => wsReviewVersion(state, review, kind)?.confirmed === false)) return { ok: false, error: "approval" };

@@ -17,7 +17,7 @@ import { Dictate } from "../ai/Dictate";
 import { Icon } from "../Icon";
 import { fmtSec, type ManualCredits } from "./PlacementAnswers";
 import { Block, ReviewInsights } from "./ReviewInsights";
-import type { FinalAnalysis } from "@/lib/placement/final-analysis";
+import type { FinalSummary } from "@/lib/placement/final-analysis";
 import { missingTeacherExample, teacherPlacementNote } from "@/lib/placement/ai-feedback";
 import type { WsReviewVersion } from "@/lib/placement/ws-review-confirmation";
 import type { DictKey } from "@/lib/i18n/dict";
@@ -345,7 +345,7 @@ export function PlacementReview(p: ReviewProps) {
   const has = (s: string) => !p.parts || p.parts.includes(s);
   const hint = finalHint([has("core") ? p.sm.coreStep : null, p.sm.vstep, p.sm.readStep, p.sm.listenStep, wHint, sHint]);
   const [lvl, setLvl] = useState(p.finalApproval?.level ?? p.level ?? (hint !== null ? STEPS[hint] : ""));
-  const [generated, setGenerated] = useState<FinalAnalysis | null>(null);
+  const [generated, setGenerated] = useState<FinalSummary | null>(null);
   const finalApproved = lvl === p.finalApproval?.level && comment.trim() === (p.review.comment ?? "");
   const analysis = generated;
   const unapproved = (["writing", "speaking"] as const).filter((kind) => p.wsReview?.[kind]?.confirmed === false);
@@ -368,12 +368,7 @@ export function PlacementReview(p: ReviewProps) {
       const draft = result.analysis;
       setGenerated(draft);
       setLvl(draft.level);
-      const groups = (["strength", "growth"] as const).flatMap((kind) => {
-        const points = draft.points.filter((point) => point.kind === kind).slice(0, 2);
-        return points.length ? [[t(kind === "strength" ? "pl.feedbackStrengths" : "pl.feedbackGrowth"),
-          ...points.map(({ observation, practice }) => [observation, practice].filter(Boolean).join(" "))].join("\n")] : [];
-      });
-      setComment([draft.rationale, ...groups].join("\n\n"));
+      setComment(draft.comment);
       return { ok: true };
     });
   };
@@ -721,22 +716,12 @@ export function PlacementReview(p: ReviewProps) {
             </div>
             {analysis && <div className="flex flex-col gap-2">
               <b>{t("pl.finalAiSuggestion", { level: analysis.level })}</b>
-              <p className="m-0">{analysis.rationale}</p>
-              {(["strength", "growth"] as const).map((kind) => {
-                const points = analysis.points.filter((point) => point.kind === kind);
-                return points.length > 0 && <section key={kind} className="flex flex-col gap-1">
-                  <b>{t(kind === "strength" ? "pl.feedbackStrengths" : "pl.feedbackGrowth")}</b>
-                  <ul className="m-0 ps-4">{points.map((point, index) => <li key={index}>
-                    <span className="small muted block">{point.evidence}</span>
-                    <p className="m-0">{point.observation} {point.practice}</p>
-                  </li>)}</ul>
-                </section>;
-              })}
+              <p className="aitext m-0">{analysis.comment}</p>
             </div>}
           </section>
           <div className="field">
             <label htmlFor="pl-c">{t("pl.finalComment")}</label>
-            <textarea id="pl-c" className="textarea" maxLength={3000} rows={comment ? Math.min(16, Math.max(4, comment.split("\n").length + Math.ceil(comment.length / 95))) : 3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t("pl.commentPh")} />
+            <textarea id="pl-c" className="textarea" maxLength={8000} rows={comment ? Math.min(28, Math.max(6, comment.split("\n").length + 1)) : 4} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t("pl.commentPh")} />
           </div>
           <div className="flex flex-wrap gap-2 items-center">
             {finalApproved

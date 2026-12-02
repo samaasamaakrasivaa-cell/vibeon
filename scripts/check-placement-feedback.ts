@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { parseScore, applyScore, acceptOpenAnnotations, teacherPlacementNote, publishedAnnotations, repeatedAnnotationTopics, type ScoreInput } from "../src/lib/placement/ai-feedback";
-import { finalEvidence, parseFinalAnalysis, parseFinalModelAnswer } from "../src/lib/placement/final-analysis";
+import { briefForModel, composeFinalComment, finalBrief, finalEvidence, parseFinalAnalysis, parseFinalModelAnswer, parseFinalSummary } from "../src/lib/placement/final-analysis";
 import { wsAssessmentSource } from "../src/lib/placement/ws-assessment";
 import { RUB_V2 } from "../src/lib/placement/rubric";
 import type { PState, Summary } from "../src/lib/placement/engine";
@@ -118,3 +118,86 @@ const approved = finalEvidence({ core: {}, reading: {}, listening: {} } as Summa
 });
 assert.equal(approved.filter((row) => row.skill === "Writing").length, RUB_V2.writing.length);
 assert.equal(finalEvidence({ core: {}, reading: {}, listening: {} } as Summary, writingState, {}).length, 0);
+
+const profileState = {
+  v: 1, section: "done",
+  items: {
+    w1: { id: "w1", type: "writing", skill: "writing", level: "B2", band: 1, topic_en: "email", topic_ru: "письмо",
+      prompt_en: "Write", prompt_ru: "Напишите", min_words: 50, max_words: 120, time_min: 20, expects: [], points: ["one"] },
+    s1: { id: "s1", type: "speaking", skill: "speaking", level: "B2", band: 1, topic_en: "travel", topic_ru: "путешествие",
+      intro_ru: "Ответьте", expects: [], questions: [{ q: "Where did you go?", prep_sec: 10, speak_sec: 60 }] },
+  },
+  core: [], answers: {}, reading: [], listening: [], rdone: [], ldone: [], plays: {},
+  writing: { id: "w1", text: "I agree because it helps." },
+  speaking: { id: "s1", rec: { "1": "clip" } },
+} as unknown as PState;
+const confirmed = (source: string, marks: Record<string, number>, comments: Record<string, string>) => ({
+  source, generation: 1, request: null, draft: null,
+  confirmation: { marks, comments, teacherId: "t", at: "2026-01-01T00:00:00.000Z" }, history: [],
+});
+const writingMarks = { content: 5, achievement: 5, organisation: 4, language: 4 };
+const speakingMarks = { grammar: 5, vocabulary: 5, discourse: 4, pronunciation: 4 };
+const writingProfile = wsAssessmentSource(profileState, "writing", RUB_V2);
+const speakingProfile = wsAssessmentSource(profileState, "speaking", RUB_V2);
+const profileSummary = {
+  core: { B1: { grammar: [32, 37], vocabulary: [0, 0] } },
+  coreStep: 7, vstep: 8, readStep: 8, listenStep: 8,
+  reading: { B1: [12, 12], C1: [6, 8] }, listening: { B1: [10, 12], C1: [5, 8] },
+  v6: { topics: [
+    { id: "iq", name: "Косвенные вопросы", nameEn: "Indirect questions", level: "B1", verdict: "gap", n: 2, c: 0 },
+    { id: "cmp", name: "Сравнения", nameEn: "Comparisons", level: "B2", verdict: "part", n: 2, c: 1 },
+    { id: "cond", name: "Условные", nameEn: "Conditionals", level: "B2", verdict: "own", n: 2, c: 2 },
+  ], base: [] },
+  vweak: ["Фразовые глаголы"],
+} as unknown as Summary;
+const profileReview = {
+  writingTeacherNotes: { w1: "секрет учителя" },
+  speakingTeacherNotes: { s1: "личная заметка" },
+  wsAssessment: {
+    schema: 1,
+    writing: confirmed(writingProfile.fingerprint!, writingMarks, { content: "Пункты письма раскрыты." }),
+    speaking: confirmed(speakingProfile.fingerprint!, speakingMarks, { grammar: "Формы в речи держатся." }),
+  },
+};
+const brief = finalBrief(profileSummary, profileState, profileReview, "ru");
+assert.equal(brief.level, "B2+");
+assert.deepEqual(brief.skills.map(({ id, level }) => [id, level]), [
+  ["grammar", "B2+"], ["vocabulary", "C1"], ["reading", "C1"], ["listening", "C1"], ["writing", "B2"], ["speaking", "B2"],
+]);
+assert.deepEqual(brief.grammar.review, ["Косвенные вопросы · B1", "Сравнения · B2"]);
+assert.deepEqual(brief.grammar.strong, ["Условные · B2"]);
+assert.deepEqual(brief.vocabularyReview, ["Фразовые глаголы"]);
+const payload = JSON.stringify(briefForModel(brief, "ru"));
+assert.doesNotMatch(payload, /32\/37|секрет учителя|личная заметка/);
+assert.match(payload, /Пункты письма раскрыты/);
+const prose = {
+  unevenness: "Модель ошибочно пишет B1, но пассив уже собран.",
+  grammarStrengths: "Условные предложения держатся.",
+  grammarWeaknesses: "Косвенные вопросы и сравнения ещё не устойчивы.",
+  grammarRecommendation: "Восполни пробелы по косвенным вопросам и сравнениям.",
+  vocabulary: "Запас широкий, но пассивный.",
+  vocabularyRecommendation: "Выводи фразовые глаголы в речь.",
+  reading: "Тексты высокого уровня читаются уверенно.",
+  readingRecommendation: "Продолжай читать тексты этого уровня и пересказывать их.",
+  listening: "На слух держится высокий уровень.",
+  listeningRecommendation: "Слушай развёрнутые интервью и пересказывай их вслух.",
+  writingWorks: "Содержание и задача раскрыты.",
+  writingNext: "Свяжи абзацы явными переходами.",
+  speakingWorks: "Грамматика в речи устойчивая.",
+  speakingNext: "Тренируй связки между идеями.",
+  overall: "Начни с косвенных вопросов и вывода пассива в письмо и речь.",
+};
+const summary = parseFinalSummary(JSON.stringify({ ...prose, level: "B1" }), { lang: "ru", brief });
+assert.equal(summary.level, "B2+");
+assert.match(summary.comment, /Сводка\nТвой уровень — B2\+\./);
+assert.match(summary.comment, /Грамматика — B2\+/);
+assert.match(summary.comment, /Чтение — C1/);
+assert.match(summary.comment, /Чтение и аудирование выше письма и говорения/);
+assert.match(summary.comment, /Косвенные вопросы · B1/);
+assert.match(summary.comment, /Содержание 5\/5 — Пункты письма раскрыты/);
+assert.match(summary.comment, /Грамматика 5\/5 — Формы в речи держатся/);
+assert.match(summary.comment, /Общая рекомендация/);
+assert.doesNotMatch(summary.comment, /32\/37|12\/12|секрет учителя/);
+assert.equal(composeFinalComment(brief, prose, "ru"), summary.comment);
+assert.throws(() => parseFinalSummary(JSON.stringify({ ...prose, overall: "" }), { lang: "ru", brief }));
+

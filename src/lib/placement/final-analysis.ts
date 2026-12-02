@@ -1,9 +1,9 @@
 import "server-only";
 import { createHash } from "node:crypto";
 
-import { PL_LEVELS, STEPS, type PState, type Summary } from "./engine";
+import { PL_LEVELS, STEPS, finalHint, type PLevel, type PState, type Summary, type V6Topic } from "./engine";
 import { manualCreditForFinalApproval } from "./manual-credit";
-import { RUB_V1, RUB_V2 } from "./rubric";
+import { RUB_V1, RUB_V2, gateKey, stepBy } from "./rubric";
 import { readWsAssessment, wsAssessmentSource } from "./ws-assessment";
 
 export type FinalEvidence = { id: string; skill: string; label: string; result: string };
@@ -190,6 +190,278 @@ export function finalOutputSchema(input: FinalAnalysisInput) {
     },
     required: ["level", "rationale", "points"],
   };
+}
+
+export type SkillId = "grammar" | "vocabulary" | "reading" | "listening" | "writing" | "speaking";
+export type FinalCriterion = { name: string; mark: number; comment: string };
+export type FinalBrief = {
+  level: string;
+  skills: { id: SkillId; level: string }[];
+  grammar: { strong: string[]; review: string[] };
+  vocabularyReview: string[];
+  readingBands: string;
+  listeningBands: string;
+  writing: FinalCriterion[] | null;
+  speaking: FinalCriterion[] | null;
+};
+export type FinalProse = {
+  unevenness: string;
+  grammarStrengths: string;
+  grammarWeaknesses: string;
+  grammarRecommendation: string;
+  vocabulary: string;
+  vocabularyRecommendation: string;
+  reading: string;
+  readingRecommendation: string;
+  listening: string;
+  listeningRecommendation: string;
+  writingWorks: string;
+  writingNext: string;
+  speakingWorks: string;
+  speakingNext: string;
+  overall: string;
+};
+export type FinalSummary = { level: string; comment: string };
+export type FinalSummaryInput = { lang: "ru" | "en"; brief: FinalBrief };
+
+const SKILL_NAME: Record<"ru" | "en", Record<SkillId, string>> = {
+  ru: { grammar: "Грамматика", vocabulary: "Лексика", reading: "Чтение", listening: "Аудирование", writing: "Письмо", speaking: "Говорение" },
+  en: { grammar: "Grammar", vocabulary: "Vocabulary", reading: "Reading", listening: "Listening", writing: "Writing", speaking: "Speaking" },
+};
+const PROSE_KEYS = ["unevenness", "grammarStrengths", "grammarWeaknesses", "grammarRecommendation", "vocabulary", "vocabularyRecommendation", "reading", "readingRecommendation", "listening", "listeningRecommendation", "writingWorks", "writingNext", "speakingWorks", "speakingNext", "overall"] as const;
+const stepLabel = (step: number | null | undefined) => (typeof step === "number" && step >= 0 && step < STEPS.length ? STEPS[step] : null);
+const linesOf = (rows: Record<string, [number, number]> | undefined) => PL_LEVELS.filter((level) => rows?.[level]?.[1]).map((level) => `${level} ${rows![level][0]}/${rows![level][1]}`).join(", ");
+const unique = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+
+function topicLines(state: PState, skill: "grammar" | "vocabulary", lang: "ru" | "en") {
+  const map = new Map<string, { name: string; level: string; right: number; n: number }>();
+  for (const { id } of state.core ?? []) {
+    const item = state.items?.[id], answer = state.answers?.[id];
+    if (!item || !("skill" in item) || item.skill !== skill || !answer) continue;
+    const key = ("topic_id" in item ? item.topic_id : "") || item.topic_ru || item.id;
+    const name = (lang === "en" ? item.topic_en || item.topic_ru : item.topic_ru || item.topic_en) || key;
+    const row = map.get(key) ?? { name, level: item.level, right: 0, n: 0 };
+    row.n += 1;
+    if (answer.ok) row.right += 1;
+    map.set(key, row);
+  }
+  const all = [...map.values()];
+  const line = (topic: { name: string; level: string }) => `${topic.name} · ${topic.level}`;
+  return {
+    strong: unique(all.filter((topic) => topic.n > 0 && topic.right === topic.n).map(line)).slice(0, 8),
+    weak: unique(all.filter((topic) => topic.right < topic.n).sort((a, b) => (b.n - b.right) - (a.n - a.right)).map(line)).slice(0, 20),
+  };
+}
+
+function grammarLists(summary: Summary, state: PState, lang: "ru" | "en") {
+  const v6 = summary.v6;
+  if (v6 && (v6.topics.length || v6.base.length)) {
+    const all = [...v6.topics, ...v6.base];
+    const line = (topic: V6Topic) => `${(lang === "en" ? topic.nameEn : topic.name) || topic.name} · ${topic.level}`;
+    const ranked = [...all].filter((topic) => topic.verdict === "gap" || topic.verdict === "part")
+      .sort((a, b) => Number(b.verdict === "gap") - Number(a.verdict === "gap") || a.c / Math.max(1, a.n) - b.c / Math.max(1, b.n));
+    return {
+      strong: unique(all.filter((topic) => topic.verdict === "own").map(line)).slice(0, 8),
+      review: unique(ranked.map(line)).slice(0, 20),
+    };
+  }
+  const counted = topicLines(state, "grammar", lang);
+  if (counted.strong.length || counted.weak.length) return { strong: counted.strong, review: counted.weak };
+  const groups = summary.groups ?? [];
+  return {
+    strong: unique(groups.filter((group) => group.kind === "grammar" && group.n >= 2 && group.c / group.n >= 0.8).map((group) => `${group.name} · ${group.level}`)).slice(0, 8),
+    review: unique(groups.filter((group) => group.kind === "grammar" && group.n > 0 && group.c / group.n < 0.8).map((group) => `${group.name} · ${group.level}`)).slice(0, 20),
+  };
+}
+
+function criterionName(criterion: { name_ru: string; en?: string }, lang: "ru" | "en") {
+  return lang === "en" && criterion.en ? criterion.en : criterion.name_ru;
+}
+
+function approvedCriteria(state: PState, review: Record<string, unknown>, kind: "writing" | "speaking", lang: "ru" | "en") {
+  const task = state.items?.[state[kind]?.id ?? ""];
+  if (!task || task.type !== kind || !PL_LEVELS.includes(task.level)) return null;
+  const source = wsAssessmentSource(state, kind, RUB_V2);
+  const { confirmation } = readWsAssessment(review, source);
+  if (!source.hasAnswer || !confirmation) return null;
+  const notes = (review[kind === "writing" ? "wc" : "sc"] ?? {}) as Record<string, string>;
+  const criteria = RUB_V2[kind].flatMap((criterion) => {
+    const mark = confirmation.marks[criterion.id];
+    if (!Number.isInteger(mark)) return [];
+    const comment = (confirmation.comments?.[criterion.id] || notes[criterion.id] || "").replace(/\s+/g, " ").trim().slice(0, 400);
+    return [{ name: criterionName(criterion, lang), mark, comment }];
+  });
+  const step = stepBy(RUB_V2, RUB_V2[kind].map((criterion) => confirmation.marks[criterion.id]), task.level, kind === "writing" ? confirmation.marks[gateKey(RUB_V2)] : undefined);
+  return { step, criteria };
+}
+
+/** Уровни навыков и списки тем уже посчитаны платформой. Модель их не выбирает. */
+export function finalBrief(summary: Summary, state: PState, review: Record<string, unknown>, lang: "ru" | "en" = "ru"): FinalBrief {
+  const parts = new Set(state.parts ?? ["core", "vocab", "reading", "listening", "writing", "speaking"]);
+  const grammar = parts.has("core") && Object.values(summary.core ?? {}).some((row) => row?.grammar?.[1]) ? stepLabel(summary.coreStep) : null;
+  const vocabulary = parts.has("vocab") ? stepLabel(summary.vstep) : null;
+  const reading = parts.has("reading") ? stepLabel(summary.readStep) : null;
+  const listening = parts.has("listening") ? stepLabel(summary.listenStep) : null;
+  const writing = parts.has("writing") ? approvedCriteria(state, review, "writing", lang) : null;
+  const speakingTask = parts.has("speaking") ? approvedCriteria(state, review, "speaking", lang) : null;
+  const lesson = review.lesson as { level?: string; marks?: Record<string, number> } | null | undefined;
+  const lessonStep = lesson && PL_LEVELS.includes(lesson.level as never) && lesson.marks
+    ? stepBy(RUB_V2, RUB_V2.speaking.map((criterion) => lesson.marks?.[criterion.id]), lesson.level as PLevel) : null;
+  const speakingStep = lessonStep ?? speakingTask?.step ?? null;
+  const skills = ([
+    ["grammar", grammar], ["vocabulary", vocabulary], ["reading", reading], ["listening", listening],
+    ["writing", stepLabel(writing?.step)], ["speaking", stepLabel(speakingStep)],
+  ] as const).flatMap(([id, level]) => level ? [{ id, level }] : []);
+  const hint = finalHint(skills.map((skill) => STEPS.indexOf(skill.level as never)));
+  const vocabularyReview = topicLines(state, "vocabulary", lang).weak;
+  return {
+    level: stepLabel(hint) ?? "",
+    skills,
+    grammar: grammarLists(summary, state, lang),
+    vocabularyReview: unique(vocabularyReview.length ? vocabularyReview : summary.vweak ?? []).slice(0, 12),
+    readingBands: linesOf(summary.reading),
+    listeningBands: linesOf(summary.listening),
+    writing: writing?.criteria.length ? writing.criteria : null,
+    speaking: speakingTask?.criteria.length ? speakingTask.criteria : lessonStep !== null && lesson?.marks
+      ? RUB_V2.speaking.flatMap((criterion) => Number.isInteger(lesson.marks?.[criterion.id]) ? [{ name: criterionName(criterion, lang), mark: lesson.marks![criterion.id], comment: "" }] : [])
+      : null,
+  };
+}
+
+export function briefForModel(brief: FinalBrief, lang: "ru" | "en") {
+  const name = SKILL_NAME[lang];
+  return {
+    overall: brief.level,
+    skills: brief.skills.map((skill) => ({ skill: name[skill.id], level: skill.level })),
+    grammarStrong: brief.grammar.strong,
+    grammarReview: brief.grammar.review,
+    vocabularyReview: brief.vocabularyReview,
+    readingPassedBands: brief.readingBands,
+    listeningPassedBands: brief.listeningBands,
+    writingCriteria: brief.writing?.map(({ name: criterion, mark, comment }) => ({ name: criterion, mark: `${mark}/${RUB_V2.max}`, comment })) ?? [],
+    speakingCriteria: brief.speaking?.map(({ name: criterion, mark, comment }) => ({ name: criterion, mark: `${mark}/${RUB_V2.max}`, comment })) ?? [],
+  };
+}
+
+function balanceLine(brief: FinalBrief, lang: "ru" | "en") {
+  const at = (id: SkillId) => STEPS.indexOf((brief.skills.find((skill) => skill.id === id)?.level ?? "") as never);
+  const passive = [at("reading"), at("listening")].filter((step) => step >= 0);
+  const active = [at("writing"), at("speaking")].filter((step) => step >= 0);
+  if (!passive.length || !active.length) return "";
+  const passiveLevel = Math.min(...passive), activeLevel = Math.max(...active);
+  if (lang === "en") {
+    if (passiveLevel >= activeLevel + 1) return "Reading and listening are ahead of writing and speaking: the passive reserve needs to move into active use.";
+    if (activeLevel >= passiveLevel + 1) return "Writing and speaking are ahead of reading and listening.";
+    return "The skills sit close together.";
+  }
+  if (passiveLevel >= activeLevel + 1) return "Чтение и аудирование выше письма и говорения: пассивный запас есть, его нужно выводить в речь и письмо.";
+  if (activeLevel >= passiveLevel + 1) return "Письмо и говорение выше чтения и аудирования.";
+  return "Навыки близки по уровню.";
+}
+
+function bullets(title: string, items: string[]) {
+  return items.length ? `${title}\n${items.map((item) => `• ${item}`).join("\n")}` : "";
+}
+
+/** Текст итога: таблица уровней и списки тем — из расчёта, формулировки — из ответа модели. */
+export function composeFinalComment(brief: FinalBrief, prose: FinalProse, lang: "ru" | "en") {
+  const ru = lang !== "en";
+  const name = SKILL_NAME[ru ? "ru" : "en"];
+  const levelOf = (id: SkillId) => brief.skills.find((skill) => skill.id === id)?.level;
+  const head = (id: SkillId) => { const level = levelOf(id); return level ? `${name[id]} — ${level}` : name[id]; };
+  const blocks: string[] = [];
+  blocks.push([
+    ru ? "Сводка" : "Summary",
+    ru ? `Твой уровень — ${brief.level}.` : `Your level is ${brief.level}.`,
+    brief.skills.map((skill) => `${name[skill.id]} — ${skill.level}`).join("\n"),
+  ].filter(Boolean).join("\n"));
+  const profile = [balanceLine(brief, ru ? "ru" : "en"), prose.unevenness].filter(Boolean).join("\n\n");
+  if (profile) blocks.push(profile);
+  if (levelOf("grammar") || brief.grammar.strong.length || brief.grammar.review.length) {
+    blocks.push([
+      head("grammar"),
+      prose.grammarStrengths && (ru ? `Сильные стороны: ${prose.grammarStrengths}` : `Strengths: ${prose.grammarStrengths}`),
+      bullets(ru ? "Устойчивые темы:" : "Stable topics:", brief.grammar.strong),
+      prose.grammarWeaknesses && (ru ? `Слабые стороны: ${prose.grammarWeaknesses}` : `Weaknesses: ${prose.grammarWeaknesses}`),
+      bullets(ru ? "Темы для повторения:" : "Topics to review:", brief.grammar.review),
+      prose.grammarRecommendation && (ru ? `Рекомендация: ${prose.grammarRecommendation}` : `Recommendation: ${prose.grammarRecommendation}`),
+    ].filter(Boolean).join("\n"));
+  }
+  const concise = (id: "vocabulary" | "reading" | "listening", body: string, recommendation: string, review: string[]) => {
+    if (!levelOf(id) && !review.length && !body) return;
+    blocks.push([
+      head(id), body,
+      bullets(ru ? "Повторить:" : "Review:", review),
+      recommendation && (ru ? `Рекомендация: ${recommendation}` : `Recommendation: ${recommendation}`),
+    ].filter(Boolean).join("\n"));
+  };
+  concise("vocabulary", prose.vocabulary, prose.vocabularyRecommendation, brief.vocabularyReview);
+  concise("reading", prose.reading, prose.readingRecommendation, []);
+  concise("listening", prose.listening, prose.listeningRecommendation, []);
+  const productive = (id: "writing" | "speaking", criteria: FinalCriterion[] | null, works: string, next: string) => {
+    if (!levelOf(id) && !criteria?.length) return;
+    const lines = criteria?.map((criterion) => {
+      const score = `${criterion.name} ${criterion.mark}/${RUB_V2.max}`;
+      return criterion.comment ? `${score} — ${criterion.comment}` : score;
+    }) ?? [];
+    blocks.push([
+      head(id),
+      works && (ru ? `Что получается: ${works}` : `What is working: ${works}`),
+      next && (ru ? `Над чем работать: ${next}` : `What to practise: ${next}`),
+      lines.length ? (ru ? `Критерии:\n${lines.join("\n")}` : `Criteria:\n${lines.join("\n")}`) : "",
+    ].filter(Boolean).join("\n"));
+  };
+  productive("writing", brief.writing, prose.writingWorks, prose.writingNext);
+  productive("speaking", brief.speaking, prose.speakingWorks, prose.speakingNext);
+  if (prose.overall) blocks.push((ru ? "Общая рекомендация\n" : "Overall recommendation\n") + prose.overall);
+  return blocks.filter(Boolean).join("\n\n").slice(0, 8000);
+}
+
+export function parseFinalProse(raw: unknown, brief: FinalBrief): FinalProse {
+  const value = (raw ?? {}) as Record<string, unknown>;
+  const prose = Object.fromEntries(PROSE_KEYS.map((key) => {
+    const text = value[key];
+    return [key, typeof text === "string" ? text.trim().slice(0, 700) : ""];
+  })) as FinalProse;
+  const has = (id: SkillId) => brief.skills.some((skill) => skill.id === id);
+  if (!prose.unevenness || !prose.overall) throw new Error("Incomplete Placement analysis");
+  if (has("grammar") && brief.grammar.strong.length && !prose.grammarStrengths) throw new Error("Incomplete Placement analysis");
+  if (has("grammar") && brief.grammar.review.length && (!prose.grammarWeaknesses || !prose.grammarRecommendation)) throw new Error("Incomplete Placement analysis");
+  if (has("vocabulary") && (!prose.vocabulary || !prose.vocabularyRecommendation)) throw new Error("Incomplete Placement analysis");
+  if (has("reading") && (!prose.reading || !prose.readingRecommendation)) throw new Error("Incomplete Placement analysis");
+  if (has("listening") && (!prose.listening || !prose.listeningRecommendation)) throw new Error("Incomplete Placement analysis");
+  if (brief.writing?.length && (!prose.writingWorks || !prose.writingNext)) throw new Error("Incomplete Placement analysis");
+  if (brief.speaking?.length && (!prose.speakingWorks || !prose.speakingNext)) throw new Error("Incomplete Placement analysis");
+  return prose;
+}
+
+export function finalSummarySchema() {
+  const text = { type: "string" };
+  return {
+    type: "object",
+    properties: Object.fromEntries(PROSE_KEYS.map((key) => [key, text])),
+    required: [...PROSE_KEYS],
+  };
+}
+
+export function parseFinalSummary(text: string, input: FinalSummaryInput): FinalSummary {
+  if (!input.brief.level) throw new Error("Incomplete Placement analysis");
+  const prose = parseFinalProse(readModelJson(text), input.brief);
+  return { level: input.brief.level, comment: composeFinalComment(input.brief, prose, input.lang) };
+}
+
+function readModelJson(text: string): unknown {
+  const cleaned = text.replace(/^\uFEFF/, "").replace(/```(?:json)?/gi, "");
+  const start = cleaned.search(/[[{]/);
+  const end = Math.max(cleaned.lastIndexOf("}"), cleaned.lastIndexOf("]"));
+  if (start < 0 || end < start) throw new Error("AI: no JSON in answer");
+  const slice = cleaned.slice(start, end + 1).replace(/,\s*([}\]])/g, "$1");
+  try {
+    return JSON.parse(slice);
+  } catch (error) {
+    if (error instanceof SyntaxError) return JSON.parse(repairTruncatedJson(slice));
+    throw error;
+  }
 }
 
 type ApprovedFinal = { level: string; source: string; approvedAt: string; appliedAt?: string };
