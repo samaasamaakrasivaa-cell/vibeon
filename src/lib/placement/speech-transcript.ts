@@ -24,7 +24,7 @@ export function speechTranscript(st: PState, review: ReturnType<typeof teacherRe
 }
 
 /** Bump when the readable transcript rules change, so an old cached display is rebuilt. */
-export const TRANSCRIPT_DISPLAY_VERSION = 4;
+export const TRANSCRIPT_DISPLAY_VERSION = 5;
 export type TranscriptDisplay = { text?: string; suggestions?: { original: string; possible: string }[]; phonetics?: string; version?: number };
 
 export function transcriptDisplays(review: unknown, source: string) {
@@ -40,12 +40,12 @@ const contractionTail = "m|re|s|ve|d|ll|t";
 
 function joinClitics(text: string) {
   return text
-    .replace(new RegExp(String.raw`\b(${contractionStem})\s+(${contractionTail})\b`, "gi"), (_full, stem: string, tail: string) => `${stem}'${tail.toLowerCase()}`)
-    .replace(/\b(\p{L}{2,})\s+s\b/giu, (_full, word: string) => `${word}'s`);
+    .replace(new RegExp(String.raw`\\b(${contractionStem})\\s+(${contractionTail})\\b`, "gi"), (_full, stem: string, tail: string) => `${stem}'${tail.toLowerCase()}`)
+    .replace(/\\b(\\p{L}{2,})\\s+s\\b/giu, (_full, word: string) => `${word}'s`);
 }
 
 function tokenCore(token: string) {
-  return token.toLowerCase().replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, "");
+  return token.toLowerCase().replace(/^[^\\p{L}\\p{N}']+|[^\\p{L}\\p{N}']+$/gu, "");
 }
 
 function isPronounI(word: string) {
@@ -68,7 +68,7 @@ function collapseRepeats(tokens: string[]) {
       const prevCore = prev ? tokenCore(prev) : "";
       const core = tokenCore(token);
       if (prev && prevCore && prevCore === core) {
-        folded[folded.length - 1] = withEnding(prev, token.match(/[.!?…,;:]+['"”’)]*$/u)?.[0] ?? "");
+        folded[folded.length - 1] = withEnding(prev, token.match(/[.!?…,;:]+['\"”’)]*$/u)?.[0] ?? "");
         removed = true;
       } else folded.push(token);
     }
@@ -78,7 +78,7 @@ function collapseRepeats(tokens: string[]) {
       for (let i = 0; i + size * 2 <= next.length; i++) {
         const same = Array.from({ length: size }, (_, k) => tokenCore(next[i + k]) && tokenCore(next[i + k]) === tokenCore(next[i + size + k])).every(Boolean);
         if (!same) continue;
-        const ending = next[i + size * 2 - 1].match(/[.!?…,;:]+['"”’)]*$/u)?.[0] ?? "";
+        const ending = next[i + size * 2 - 1].match(/[.!?…,;:]+['\"”’)]*$/u)?.[0] ?? "";
         next[i + size - 1] = withEnding(next[i + size - 1], ending);
         next.splice(i + size, size);
         phrase = true;
@@ -94,41 +94,69 @@ function capitalizeTokens(tokens: string[]) {
   let sentenceStart = true;
   return tokens.map((token) => {
     if (!tokenCore(token)) {
-      if (/[.!?]/.test(token)) sentenceStart = true;
+      if (/[.!?…]/.test(token)) sentenceStart = true;
       return token;
     }
     let next = token;
     const word = tokenCore(next);
     if (isPronounI(word)) next = next.replace(/^i/i, "I");
     else if (word === "ai") next = next.replace(/^ai/i, "AI");
-    if (sentenceStart) next = next.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
-    sentenceStart = /[.!?]['"”’)]*$/u.test(next);
+    if (sentenceStart) next = next.replace(/^\\p{Ll}/u, (letter) => letter.toUpperCase());
+    sentenceStart = /[.!?…]['\"”’)]*$/u.test(next);
     return next;
   });
 }
 
 /** A recognition phrase often starts with a capital only because it is a new audio chunk. */
 function softenPhraseCapitals(text: string) {
-  return text.replace(/([^\n.!?…,])\s+(\p{Lu}\p{Ll}+)\b/gu, (full, previous: string, word: string) => (
+  return text.replace(/([^\\n.!?…,])\\s+(\\p{Lu}\\p{Ll}+)\\b/gu, (full, previous: string, word: string) => (
     word === "I" ? full : `${previous}, ${word.toLowerCase()}`
   ));
 }
 
+/** Normalize spacing around punctuation and ensure sentences end properly. */
+function finalizeReadable(text: string): string {
+  let out = text
+    .replace(/\\s+/g, " ")
+    .replace(/\\s*…\\s*/g, " … ")
+    .replace(/\\s*([,.!?;:])\\s*/g, "$1 ")
+    .replace(/\\s+([.!?])/g, "$1")
+    .replace(/([.!?])\\s*…/g, "$1 …")
+    .replace(/…\\s*([.!?])/g, "…")
+    .trim();
+
+  // Capitalize after sentence-ending punctuation
+  out = out.replace(/([.!?…]\\s+)(\\p{Ll})/gu, (_, punct, letter) => punct + letter.toUpperCase());
+
+  // Ensure the whole text ends with a period unless it already has terminal punctuation
+  if (out && !/[.!?…]['\"”’)]*$/.test(out)) {
+    out += ".";
+  }
+
+  // Clean double spaces and trailing spaces before punctuation
+  out = out.replace(/\\s{2,}/g, " ").replace(/\\s+([.!?…])/g, "$1").trim();
+
+  return out;
+}
+
 /**
  * SpeechKit stores each recognized chunk on its own line and adds a period.
- * A messenger transcript keeps those chunks in one breath: a comma, or an ellipsis after a long pause.
+ * A messenger-style transcript joins them into one flowing text:
+ * short continuation → comma, medium pause or new sentence → period,
+ * long pause → ellipsis.
  */
 export function flowTranscript(text: string, words: WordTiming[] = []) {
   const lines: { start: number; end: number; core: string }[] = [];
-  for (const match of text.matchAll(/[^\n]+/g)) {
+  for (const match of text.matchAll(/[^\\n]+/g)) {
     const leading = match[0].length - match[0].trimStart().length;
     const trailing = match[0].length - match[0].trimEnd().length;
     const start = match.index + leading;
     const end = match.index + match[0].length - trailing;
-    const core = text.slice(start, end).replace(/\.$/, "");
+    const core = text.slice(start, end).replace(/\\.$/, "");
     if (core.trim()) lines.push({ start, end, core });
   }
   if (lines.length < 2) return softenPhraseCapitals(text.trim());
+
   const bodies = lines.map((line, index) => {
     const local = words.flatMap((word) => {
       if (word.start < line.start || word.end > line.end) return [];
@@ -136,41 +164,56 @@ export function flowTranscript(text: string, words: WordTiming[] = []) {
       const end = word.end - line.start;
       return end <= line.core.length ? [{ ...word, start, end }] : [];
     });
-    const paused = markLongPauses(line.core, local);
-    return index === 0 ? paused : paused.replace(/^(?!I\b|I['’])(\p{Lu})(?=\p{Ll})/u, (letter) => letter.toLowerCase());
+    const paused = markLongPauses(line.core, local, 1200);
+    return index === 0 ? paused : paused.replace(/^(?!I\\b|I['’])(\\p{Lu})(?=\\p{Ll})/u, (letter) => letter.toLowerCase());
   });
+
   const joined = bodies.map((body, index) => {
     if (index === 0) return body;
     const previousBody = bodies[index - 1];
     const previous = words.filter((word) => word.end <= lines[index - 1].end).at(-1);
     const next = words.find((word) => word.start >= lines[index].start);
-    const pause = !!previous && !!next && next.fromMs - previous.toMs >= 1500;
-    const separator = /…\s*$/.test(previousBody) ? " " : pause ? " … " : ", ";
+    const gap = previous && next ? next.fromMs - previous.toMs : 0;
+    const longPause = gap >= 1200;
+    const mediumPause = gap >= 700;
+    const nextStartsNew = /^\\p{Lu}/u.test(body.trim());
+
+    let separator = ", ";
+    if (/…\\s*$/.test(previousBody)) {
+      separator = " ";
+    } else if (longPause) {
+      separator = " … ";
+    } else if (mediumPause || nextStartsNew) {
+      separator = ". ";
+    }
+
     return `${separator}${body}`;
   }).join("");
+
   return softenPhraseCapitals(joined);
 }
 
-/** One flowing transcript: contractions, stutters, capitals. Spoken words and grammar stay. */
+/** One flowing, readable transcript: contractions, stutters, capitals, punctuation. Spoken words stay. */
 export function polishTranscript(raw: string, words: WordTiming[] = []) {
-  const paragraphs = joinClitics(flowTranscript(raw, words)).split(/\n+/).map((paragraph) => {
-    const tokens = capitalizeTokens(collapseRepeats(paragraph.trim().split(/\s+/).filter(Boolean)));
+  const flowed = joinClitics(flowTranscript(raw, words));
+  const paragraphs = flowed.split(/\\n+/).map((paragraph) => {
+    const tokens = capitalizeTokens(collapseRepeats(paragraph.trim().split(/\\s+/).filter(Boolean)));
     const text = tokens.join(" ").trim();
     if (!text) return "";
-    return /[.!?…]['"”’)]*$/u.test(text) ? text : `${text}.`;
+    return finalizeReadable(text);
   }).filter(Boolean);
-  return paragraphs.join("\n");
+  return paragraphs.join("\\n");
 }
 
 /** Same spoken words, ignoring punctuation, contraction splits, stutters and ellipses. */
 function spokenWords(text: string) {
   const joined = joinClitics(text.toLowerCase().replace(/[’‘`]/g, "'"));
-  const words = joined.replace(/[^\p{L}\p{N}\s']/gu, " ").split(/\s+/).filter(Boolean).map((word) => word.replace(/'/g, ""));
+  const words = joined.replace(/[^\\p{L}\\p{N}\\s']/gu, " ").split(/\\s+/).filter(Boolean).map((word) => word.replace(/'/g, ""));
   return collapseRepeats(words).join(" ");
 }
 
 /** A long silence between recognized words becomes an ellipsis the readable copy must keep. */
-export function markLongPauses(text: string, words: WordTiming[], gapMs = 1500) {
+export function markLongPauses(text: string, words: WordTiming[], gapMs = 1200) {
   if (!text || !words?.length) return text;
   let out = "";
   let cursor = 0;
@@ -181,7 +224,7 @@ export function markLongPauses(text: string, words: WordTiming[], gapMs = 1500) 
     out += text.slice(cursor, word.end);
     if (!next) { cursor = word.end; break; }
     const between = text.slice(word.end, next.start);
-    if (next.fromMs - word.toMs >= gapMs && /^\s*$/.test(between) && !/[.!?…]/.test(between)) {
+    if (next.fromMs - word.toMs >= gapMs && /^\\s*$/.test(between) && !/[.!?…]/.test(between)) {
       out += " … ";
       cursor = next.start;
     } else cursor = word.end;
