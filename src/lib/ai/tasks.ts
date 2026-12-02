@@ -294,7 +294,7 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
 
   plwriting: {
     strong: true, json: true, maxTokens: 5200, temperature: 0.15,
-    system: (input) => prompt(input.pilot ? "placement-writing-pilot" : "placement-writing"),
+    system: (input) => `${prompt(input.pilot ? "placement-writing-pilot" : "placement-writing")}\n\nREQUEST ISOLATION. The user message is one task and one learner response. Do not use places, errors, quotations or example sentences from any other learner, script or earlier turn. If a detail is not in this response or this task, do not put it in an example.`,
     outputSchema: writingOutputSchema,
     user: (input) => [{ role: "user", text: JSON.stringify(writingInput(input)) }],
     parse: parseWritingResponse,
@@ -303,8 +303,8 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
 
   plwritingreview: {
     strong: true, json: true, maxTokens: 5200, temperature: 0.1,
-    system: (input) => input.pilot ? prompt("placement-writing-pilot")
-      : [prompt("placement-writing"), prompt("placement-writing-review")].join("\n\n"),
+    system: (input) => `${input.pilot ? prompt("placement-writing-pilot")
+      : [prompt("placement-writing"), prompt("placement-writing-review")].join("\n\n")}\n\nREQUEST ISOLATION. Judge only the response in this user message. A previous assessment is not included and must not be guessed. Reject any example that names a place, institution or problem absent from this task and this response.`,
     outputSchema: writingOutputSchema,
     user: (input) => [{ role: "user", text: JSON.stringify(writingInput(input)) }],
     parse: (text, input) => parseWritingResponse(text, input, true),

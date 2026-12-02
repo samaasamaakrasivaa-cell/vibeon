@@ -53,6 +53,7 @@ export function writingInput(input: WritingFeedbackInput) {
     } : {}),
   };
   return {
+    scope: "this-response-only",
     level: input.level, language: input.lang === "en" ? "English" : "Russian", task: input.task,
     genre: input.genre, ...(pilot ? { pilot } : {}), points: input.points, criteria: inputCriteria(input),
     passages: answerPassages(input.answers).flat(), response: input.answers[0] ?? "",

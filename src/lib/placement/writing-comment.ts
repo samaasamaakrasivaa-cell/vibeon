@@ -1,6 +1,6 @@
 import type { ResponseEdit } from "./ai-feedback";
 import type { Coverage, ProductionDraft, WritingFeedbackInput } from "./production-feedback";
-import { pointThin } from "./writing-standard";
+import { closingExamples, exampleBelongs, isFormalTask, learnerExamples, pointThin } from "./writing-standard";
 
 // Текст для ученика: балл и критерий экзаменатора, разные приёмы с примерами,
 // затем ошибка с его фразой и несколькими вариантами, в конце рекомендации.
@@ -59,29 +59,8 @@ function patterns(input: WritingFeedbackInput, id: string, draft: ProductionDraf
   return found;
 }
 
-function rewrites(point: string, noun: string) {
-  const text = point.toLowerCase();
-  if (/time|when|meet|another day/.test(text)) return ["Could we meet on Friday instead?", "I am free on Saturday morning if that is better for you."];
-  if (/benefit|group|people|audience/.test(text)) return [
-    `These changes would give families a safe place to spend time in the ${noun} and older residents somewhere quiet to sit.`,
-    `Children could play on a safe path, and older residents would have benches in the shade.`,
-  ];
-  if (/\bwhy\b|reason|because/.test(text)) return [
-    `This matters because the ${noun} is currently unsafe for children in the evening.`,
-    `The lighting should be repaired so that residents can use the path after work.`,
-  ];
-  if (/describ|space|condition|current/.test(text)) return [
-    `At the moment the ${noun} is littered and the benches are broken.`,
-    `The paths are dark in the evening, and there are no seats for older residents.`,
-  ];
-  return [
-    `I would add one precise sentence: the ${noun} needs a clear change and a reason.`,
-    `The council should repair the ${noun} because families and older residents use it every day.`,
-  ];
-}
-
 function nounOf(text: string) {
-  return text.toLowerCase().match(/\b(park|square|library|school|path|street|town|office|area)\b/)?.[1] ?? "place";
+  return text.toLowerCase().match(/\b(park|square|library|school|path|street|town|office|area|hotel|island|museum|market|beach)\b/)?.[1] ?? "place";
 }
 
 function weakRows(input: WritingFeedbackInput, coverage: Coverage[]) {
@@ -94,13 +73,39 @@ function weakRows(input: WritingFeedbackInput, coverage: Coverage[]) {
 const SYNONYMS: Record<string, string[]> = {
   park: ["green space", "public garden"], trash: ["litter", "rubbish"], local: ["nearby", "in the area"],
   place: ["area", "site"], people: ["residents", "visitors"], business: ["shop", "company"],
+  good: ["pleasant", "enjoyable"], nice: ["pleasant", "welcoming"], great: ["excellent", "outstanding"],
+  amazing: ["excellent", "remarkable"], bad: ["poor", "disappointing"], beautiful: ["attractive", "striking"],
+  interesting: ["engaging", "unusual"],
 };
 
 function repeated(text: string) {
   const stop = new Set("which there their about would could should these those because while where after before quite really something someone through another".split(" "));
+  const proper = new Set((text.match(/\b[A-Z][a-z]{3,}\b/g) ?? []).map((word) => word.toLowerCase()));
   const counts = new Map<string, number>();
-  for (const word of text.toLowerCase().match(/[a-z]{5,}/g) ?? []) if (!stop.has(word)) counts.set(word, (counts.get(word) ?? 0) + 1);
-  return [...counts.entries()].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]).map(([word]) => word);
+  for (const word of text.toLowerCase().match(/[a-z]{5,}/g) ?? []) if (!stop.has(word) && !proper.has(word)) counts.set(word, (counts.get(word) ?? 0) + 1);
+  return [...counts.entries()].filter(([word, n]) => n >= 3 && SYNONYMS[word]).sort((a, b) => b[1] - a[1]).map(([word]) => word);
+}
+
+function exampleKind(example: string) {
+  const text = example.toLowerCase();
+  if (/could we meet|i am free|on friday|on saturday|i am sorry/.test(text)) return "time";
+  if (/\brecommend\b|suits|who it suits|for people who|anyone who/.test(text)) return "who";
+  if (/\bbecause\b|so that|this matters|this mattered/.test(text)) return "why";
+  if (/\bbut\b|however|could be|did not|not so|drawback/.test(text)) return "evaluate";
+  if (/at the moment|is easy to picture|concrete detail|visitor|littered|benches|paths are/.test(text)) return "describe";
+  if (/try this yourself|invite/.test(text)) return "invite";
+  return "other";
+}
+
+function pointKind(point: string) {
+  const text = point.toLowerCase();
+  if (/time|when|meet|another day|apolog/.test(text)) return "time";
+  if (/recommend|\bwho\b|audience|benefit|group|people/.test(text)) return "who";
+  if (/\bwhy\b|reason|because/.test(text)) return "why";
+  if (/good|not so good|advantage|disadvantage|opinion|plus|minus|\bbad\b/.test(text)) return "evaluate";
+  if (/describ|space|condition|current|\bplace\b/.test(text)) return "describe";
+  if (/invite/.test(text)) return "invite";
+  return "other";
 }
 
 function pointWord(n: number, en: boolean) {
@@ -131,8 +136,8 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
   const expectsClose = !/email to (a |your )?friend|message to|note to|story|diary|chat |blog/.test(task) && /proposal|essay|article|report|review|letter|council/.test(task);
   const hasClose = /\b(in conclusion|to sum up|to conclude|i recommend|i would be grateful)\b/i.test(text);
   const style = edits.filter((edit) => edit.category === "register");
-  const grammar = edits.filter((edit) => edit.category === "grammar");
-  const words = edits.filter((edit) => edit.category === "vocabulary");
+  const grammar = edits.filter((edit) => edit.category === "grammar" || edit.category === "punctuation");
+  const words = edits.filter((edit) => edit.category === "vocabulary" || edit.category === "collocation" || edit.category === "spelling");
   const checks = id === "content"
     ? say(input, "В этом аспекте проверяется ответ на каждый пункт задания.", "This aspect checks whether each task point is answered.")
     : id === "achievement"
@@ -181,16 +186,21 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
   const plusBlock = listed(plus, say(input, "Тебе удалось", "You managed"), say(input, "Например:", "For example:"));
   const problems: string[] = [];
   if (id === "content") {
-    const given = (row.recommendations ?? []).map((item) => item.example).filter((example) => /[a-z]{2,}/i.test(example));
-    if (weakRows(input, draft.coverage).length) problems.push(say(input, "Части задания раскрыты не полностью.", "Some task points are not fully covered."));
-    for (const [index, item] of weakRows(input, draft.coverage).entries()) {
+    const given = (row.recommendations ?? []).map((item) => item.example).filter((example) => exampleBelongs(example, input) && /[a-z]{2,}/i.test(example));
+    const used = new Set<string>();
+    const rows = weakRows(input, draft.coverage);
+    if (rows.length) problems.push(say(input, "Части задания раскрыты не полностью.", "Some task points are not fully covered."));
+    for (const [index, item] of rows.entries()) {
       const status = item.row.status === "missing" ? say(input, "пропущено", "missing") : say(input, "раскрыто частично", "partly covered");
-      const examples = [...new Set([...given, ...rewrites(item.point, noun)])].slice(0, 3);
+      const kind = pointKind(item.point);
+      const matched = given.filter((example) => !used.has(example) && exampleKind(example) === kind);
+      const examples = (matched.length ? matched : learnerExamples(item.point, input).filter((example) => exampleBelongs(example, input) && !used.has(example))).slice(0, 2);
+      examples.forEach((example) => used.add(example));
       problems.push([
         `${index + 1}. ${item.point} — ${status}.`,
         item.row.reason,
         item.row.quote ? `«${item.row.quote}»` : "",
-        say(input, "Так можно написать:", "One way to write it:"),
+        examples.length ? say(input, "Так можно написать:", "One way to write it:") : "",
         ...examples.map((example) => em(example)),
       ].filter(Boolean).join("\n"));
     }
@@ -208,17 +218,16 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
       say(input, "Нет завершающего хода к адресату.", "There is no closing move to the reader."),
       closing ? `«${closing}»` : "",
       say(input, "Так можно закончить:", "The text could end like this:"),
-      em("In conclusion, I recommend these changes because they would help both families and older residents."),
-      em("I would be grateful if the council considered this proposal."),
+      ...closingExamples(input).map((example) => em(example)),
     ].filter(Boolean).join("\n"));
   } else if (id === "language") {
     const again = repeated(text);
     if (grammar.length) problems.push([say(input, "Грамматические ошибки.", "Grammar."), ...grammar.map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}. ${edit.explanation}`)].join("\n"));
-    if (words.length || style.length) problems.push([say(input, "Лексику или тон нужно заменить.", "A word or the tone needs a more precise choice."), ...[...words, ...style].map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}.`)].join("\n"));
+    if (words.length || style.length) problems.push([say(input, "Лексику, сочетаемость или орфографию нужно поправить.", "A word, a collocation or the spelling needs a more precise choice."), ...[...words, ...style].map((edit) => `${strong(edit.original)} → ${strong(edit.corrected)}. ${edit.explanation}`)].join("\n"));
     if (again.length) problems.push([
       say(input, `Повторяются слова: ${again.join(", ")}.`, `These words are repeated: ${again.join(", ")}.`),
       say(input, "Их можно заменить синонимами этого уровня.", "They can be replaced with synonyms at this level."),
-      ...again.map((word) => `${word} — ${(SYNONYMS[word] ?? ["a more precise word"]).join(", ")}`),
+      ...again.map((word) => `${word} — ${SYNONYMS[word].join(", ")}`),
     ].join("\n"));
   }
   for (const item of row.growth ?? []) {
@@ -231,7 +240,11 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
     : id === "content"
       ? say(input, "Отвечай на каждый пункт глубже и смотри в суть: добавляй конкретные детали, кто что получает и почему. Избегай общих и субъективных оценок.", "Answer each point in more depth: add the concrete detail of who gains what and why. Avoid general and subjective judgements.")
       : id === "achievement"
-        ? say(input, "Следи за регистром обращения. Старайся избегать разговорных вставок и субъективных оценок: для этого адресата нужен спокойный официальный тон.", "Watch the register. Avoid conversational asides and subjective judgements: this reader needs a calm formal tone.")
+        ? (isFormalTask(input)
+          ? say(input, "Следи за регистром обращения. Старайся избегать разговорных вставок и субъективных оценок: для этого адресата нужен спокойный официальный тон.", "Watch the register. Avoid conversational asides and subjective judgements: this reader needs a calm formal tone.")
+          : /\breview\b/i.test(task)
+            ? say(input, "Для отзыва напиши, кому это место подойдёт и почему. Разговорный тон здесь нормален, если рядом есть факт, а не общая оценка.", "For a review, say who the place suits and why. A conversational tone is fine when a fact sits next to it.")
+            : say(input, "Держи тон этого адресата: другу можно проще, читателю статьи нужно яснее. Не подменяй текст письмом в официальную службу.", "Keep the tone this reader expects. Do not turn the text into a letter to an official body."))
         : id === "organisation"
           ? say(input, "Заканчивай текст выводом и обращением к адресату. Не обрывай последнюю мысль на новой детали.", "End with a conclusion and a word to the reader. Do not stop the last idea on a new detail.")
           : grammar[0]

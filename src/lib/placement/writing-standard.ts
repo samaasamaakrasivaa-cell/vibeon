@@ -1,5 +1,6 @@
 import type { EditCategory } from "./ai-feedback";
 import type { Coverage, ProductionDraft, WritingFeedbackInput } from "./production-feedback";
+import { surfaceLanguageSpans } from "./writing-surface";
 
 // Один ответ модели часто завышает балл и не даёт английский пример.
 // Здесь балл ограничивается по уровню задания, а пустой совет заменяется фразой,
@@ -161,7 +162,7 @@ function supplementEdits(input: WritingFeedbackInput, edits: unknown[]) {
       explanation: say(input, "После he, she и it нужна форма has.", "Use has after he, she or it."),
     });
   }
-  if (!isFormalTask(input)) return spans;
+  if (!isFormalTask(input)) return attachSurface(input, text, edits, spans);
   const register = (explanation: string): Omit<Span, "part" | "original" | "occurrence"> => ({
     corrected: "", criterion: "achievement", category: "register", explanation,
   });
@@ -189,18 +190,134 @@ function supplementEdits(input: WritingFeedbackInput, edits: unknown[]) {
     ...register(say(input, "Terrible — субъективная оценка. В официальном тексте лучше назвать факт.", "Terrible is a subjective judgement. Name the fact instead.")),
     corrected: "poorly maintained",
   });
+  return attachSurface(input, text, edits, spans);
+}
+
+function attachSurface(input: WritingFeedbackInput, text: string, edits: unknown[], spans: Span[]) {
+  for (const item of surfaceLanguageSpans(input)) {
+    const start = text.toLowerCase().indexOf(item.original.toLowerCase());
+    const end = start + item.original.length;
+    const taken = start < 0 || spans.some((span) => {
+      const at = text.toLowerCase().indexOf(span.original.toLowerCase());
+      return at >= 0 && at < end && at + span.original.length > start;
+    }) || edits.some((row) => {
+      const original = String((row as { original?: unknown })?.original ?? "").toLowerCase();
+      const current = item.original.toLowerCase();
+      return !!original && (original === current || current.includes(original) || original.includes(current));
+    }) || spans.some((span) => span.original.toLowerCase() === item.original.toLowerCase());
+    if (!taken) spans.push({
+      part: 1, original: item.original, corrected: item.corrected, occurrence: item.occurrence,
+      criterion: item.criterion, category: item.category, explanation: item.explanation,
+    });
+  }
   return spans;
 }
 
-function exampleForPoint(point: string, noun: string) {
+function focusPhrase(text: string) {
+  const named = text.match(/\bKoh\s+\p{Lu}\p{Ll}+(?:\s+Island)?/u)
+    ?? text.match(/\b(\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){0,2})\s+(?:Island|Hotel|Museum|Market|Beach)\b/u);
+  if (named) return named[0];
+  const common = text.toLowerCase().match(/\b(hotel|café|cafe|museum|market|island|beach|restaurant|city|park|library|school)\b/);
+  if (common) return `the ${common[1] === "cafe" ? "café" : common[1]}`;
+  return `the ${placeNoun(text)}`;
+}
+
+function reviewExamples(point: string, answer: string, place: string) {
   const text = point.toLowerCase();
-  if (/time|when|meet|reschedul|another day/.test(text)) return "Could we meet on Friday instead?";
-  if (/apolog/.test(text)) return "I am sorry about the change.";
-  if (/benefit|group|people|audience/.test(text)) return `These changes would give families a safe place to spend time in the ${noun} and older residents somewhere quiet to sit.`;
-  if (/\bwhy\b|reason|because/.test(text)) return `This matters because the ${noun} is currently unsafe for children in the evening.`;
-  if (/describ|as it is|current|space|condition/.test(text)) return `At the moment the ${noun} is littered and poorly maintained.`;
-  if (/change|improv|solution|suggest|recommend/.test(text)) return `I would ask the council to remove the litter every morning and to install lighting along the main path.`;
-  return `I would add one precise sentence here: the ${noun} needs a clear change and a reason.`;
+  const sea = /sea|beach/i.test(answer);
+  const food = /food/i.test(answer);
+  const pool = /pool/i.test(answer);
+  const weather = /rain|season|weather/i.test(answer);
+  if (/recommend|\bwho\b|audience|suit/.test(text)) {
+    return [`I would recommend ${place} to people who want ${sea ? "a quiet holiday by the sea" : "a short visit"}.`];
+  }
+  if (/good|not so good|advantage|disadvantage|opinion|plus|minus|\bbad\b/.test(text)) {
+    const plus = food ? "The food was excellent" : pool ? "The pools were pleasant" : `${place} was worth seeing`;
+    const minus = weather ? "but rain in the low season can spoil the trip" : "but one practical drawback still needs to be named";
+    return [`${plus}, ${minus}.`];
+  }
+  if (/describ|\bplace\b|where|what/.test(text)) {
+    if (pool) return [`${place} has private houses and swimming pools, so a visitor can picture it.`];
+    if (sea) return [`${place} is by the sea, and a visitor notices that before anything else.`];
+    return [`${place} needs one concrete detail: what a visitor sees first.`];
+  }
+  return [`I would add one precise sentence about ${place}: what a visitor should expect and who it suits.`];
+}
+
+/** Примеры только этого задания. Парк, litter и council — лишь для официального текста про общественное пространство. */
+export function learnerExamples(point: string, input: WritingFeedbackInput) {
+  const answer = input.answers[0] ?? "";
+  const text = point.toLowerCase();
+  const noun = placeNoun(answer);
+  const place = focusPhrase(answer);
+  if (/time|when|meet|reschedul|another day/.test(text)) {
+    return ["Could we meet on Friday instead?", "I am free on Saturday morning if that is better for you."];
+  }
+  if (/apolog/.test(text)) return ["I am sorry about the change."];
+  if (isFormalTask(input)) {
+    if (/benefit|group|people|audience|\bwho\b/.test(text)) {
+      return [
+        `These changes would give families a safe place to spend time in the ${noun} and older residents somewhere quiet to sit.`,
+        `Children could play on a safe path, and older residents would have benches in the shade.`,
+      ];
+    }
+    if (/\bwhy\b|reason|because/.test(text)) {
+      return [
+        `This matters because the ${noun} is currently unsafe for children in the evening.`,
+        `The lighting should be repaired so that residents can use the path after work.`,
+      ];
+    }
+    if (/describ|as it is|current|space|condition/.test(text)) {
+      return [
+        `At the moment the ${noun} is littered and the benches are broken.`,
+        `The paths are dark in the evening, and there are no seats for older residents.`,
+      ];
+    }
+    if (/change|improv|solution|suggest|recommend/.test(text)) {
+      return [`I would ask the council to remove the litter every morning and to install lighting along the main path.`];
+    }
+    return [
+      `I would add one precise sentence: the ${noun} needs a clear change and a reason.`,
+      `The council should repair the ${noun} because families and older residents use it every day.`,
+    ];
+  }
+  if (/\breview\b/i.test(taskText(input))) return reviewExamples(point, answer, place);
+  if (/recommend|\bwho\b|audience|benefit|group/.test(text)) return [`I would say who ${place} suits and why.`];
+  if (/\bwhy\b|reason|because/.test(text)) return ["I would add the reason in one sentence: this mattered because it changed the day."];
+  if (/describ/.test(text)) return [`${place} needs one concrete detail: what a visitor sees first.`];
+  if (/invite/.test(text)) return ["You should try this yourself next weekend."];
+  if (/good|not so good|advantage|disadvantage|opinion/.test(text)) return [`One thing about ${place} worked well, but one thing did not.`];
+  return [`I would answer this point in one precise sentence about ${place}.`];
+}
+
+const FOREIGN = ["council", "litter", "benches", "older residents", "riverside", "cctv", "playground"];
+
+export function exampleBelongs(example: string, input: WritingFeedbackInput) {
+  if (isFormalTask(input)) return true;
+  const blob = `${input.genre ?? ""}\n${input.task}\n${input.answers[0] ?? ""}`.toLowerCase();
+  const lower = example.toLowerCase();
+  return FOREIGN.every((word) => !lower.includes(word) || blob.includes(word));
+}
+
+export function closingExamples(input: WritingFeedbackInput) {
+  const place = focusPhrase(input.answers[0] ?? "");
+  if (isFormalTask(input)) {
+    return [
+      "In conclusion, I recommend these changes because they would help both families and older residents.",
+      "I would be grateful if the council considered this proposal.",
+    ];
+  }
+  if (/\breview\b/i.test(taskText(input))) {
+    return [
+      `I would recommend ${place} to anyone who wants a quiet holiday.`,
+      `Overall, I would go back to ${place}, and I would say who it suits.`,
+    ];
+  }
+  return ["In conclusion, I would tell the reader what I decided and why."];
+}
+
+function exampleForPoint(point: string, input: WritingFeedbackInput) {
+  return learnerExamples(point, input)[0] ?? "I would add one precise sentence that answers this point.";
 }
 
 function adviceFor(input: WritingFeedbackInput, id: string, coverage: Coverage[], edits: unknown[]) {
@@ -211,7 +328,7 @@ function adviceFor(input: WritingFeedbackInput, id: string, coverage: Coverage[]
     return {
       problem: say(input, `Пункт «${point}» ещё не раскрыт конкретно.`, `The point “${point}” is not developed specifically enough.`),
       action: say(input, "Добавьте одну точную фразу: кто получит пользу или почему это нужно.", "Add one precise sentence: who benefits, or why the change is needed."),
-      example: exampleForPoint(point, noun),
+      example: exampleForPoint(point, input),
     };
   }
   if (id === "achievement") {
@@ -236,7 +353,11 @@ function adviceFor(input: WritingFeedbackInput, id: string, coverage: Coverage[]
       repeats.length ? `Повторяются слова: ${repeats.join(", ")}.` : "Формулировки слишком общие для этого уровня.",
       repeats.length ? `These words are repeated: ${repeats.join(", ")}.` : "The wording is too general for this level."),
     action: say(input, "Замените повтор или общую оценку более точным словом.", "Replace the repetition or the vague judgement with a more precise word."),
-    example: repeats.length || !correction ? `The amount of litter in the ${noun} makes the area look neglected.` : String(correction.corrected),
+    example: isFormalTask(input)
+      ? `The amount of litter in the ${noun} makes the area look neglected.`
+      : (typeof correction?.corrected === "string" && correction.corrected.split(/\s+/).length > 3
+        ? correction.corrected
+        : `Name one precise detail instead of repeating a general word.`),
   };
 }
 

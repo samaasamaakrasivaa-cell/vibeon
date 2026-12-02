@@ -287,6 +287,58 @@ check("He have исправляется и не помечается как ре
   assert.equal(edit?.category, "grammar");
 });
 
+const REVIEW = "Last month, my mom and I were on Koh Samui Island. Koh Samui is a small island in the south of Thailand, usually, the high season there lasts from May to October. However, even though we were there at the beginning of the low season, which means a rainy season, the weather was amazing and very suitable for non-hot persone like me. We have stayed at a hotel which located on the first line near the sea. The hotel had 10 private houses with 3 common swimming pools, one of them had a sea view and was pretty popular among guests. My mom was so excited and inspired during our vacation that I decided to bring her to Koh Samui again. Also, I want to mark such an incredible level of hospitality and quality of food.";
+const reviewPoints = ["describe the place", "say what was good and not so good", "say who you would recommend it to"];
+
+check("отзыв об острове не склеивается с прошлым текстом про парк", () => {
+  const input = paper("B2", "A travel website is asking readers to review a place they have recently visited, such as a café, a hotel, a market or a museum. Write a review.", reviewPoints, REVIEW);
+  const score = scoreOf(input, REVIEW, {
+    marks: { content: 2, achievement: 4, organisation: 4, language: 4 },
+    coverage: [
+      { status: "partial", reason: "Место названо, но мало деталей об отеле.", quote: "We have stayed at a hotel which located on the first line near the sea." },
+      { status: "partial", reason: "Есть плюсы, нет того, что было не так.", quote: "Also, I want to mark such an incredible level of hospitality and quality of food." },
+      { status: "missing", reason: "Нет рекомендации, кому ехать." },
+    ],
+    recommendations: {
+      content: [
+        { problem: "нет минуса", action: "добавь минус", example: "However, the service could be faster and the rooms need better cleaning." },
+        { problem: "нет кому", action: "назови кому", example: "I would recommend this hotel to families and couples looking for a relaxing vacation." },
+        { problem: "чужой парк", action: "не переносить", example: "At the moment the place is littered and the benches are broken." },
+        { problem: "чужой совет", action: "не переносить", example: "I would be grateful if the council considered this proposal." },
+      ],
+    },
+    edits: [{ part: 1, original: "which located", corrected: "which is located", occurrence: 1, criterion: "language", category: "grammar", explanation: "Нужна форма is." }],
+  });
+  const blob = `${score.why.content}\n${score.why.organisation}\n${score.why.achievement}\n${score.why.language}`;
+  assert.doesNotMatch(blob, /litter|council|benches|older residents|a more precise word/i);
+  assert.equal(score.why.content.split("the rooms need better cleaning").length - 1, 1);
+  assert.equal(score.why.content.split("I would recommend this hotel").length - 1, 1);
+  assert.match(score.why.content, /describe the place[\s\S]*Koh Samui/);
+  assert.match(score.why.organisation, /I would recommend/);
+  assert.doesNotMatch(score.why.achievement, /официальный тон/);
+  const originals = (score.edits ?? []).map((edit) => edit.original.toLowerCase());
+  for (const bit of ["non-hot persone", "which located", "we have stayed", "on the first line", "i want to mark", "bring her to", ", usually,", "means a rainy season"]) {
+    assert.ok(originals.some((original) => original.includes(bit)), bit);
+  }
+});
+
+check("письмо другу не получает litter, даже если модель прислала чужой пример", () => {
+  const answer = "The party was terrible. By the way, I left early because the music was too loud. I would tell you more about it next time.";
+  const input = paper("B1", "Write an email to your friend about a party.", ["describe the party", "explain why you left"], answer);
+  const score = scoreOf(input, answer, {
+    marks: { content: 4, achievement: 4, organisation: 4, language: 4 },
+    coverage: [
+      { status: "partial", reason: "Вечеринка названа слишком обще.", quote: "The party was terrible." },
+      { status: "full", reason: "Причина есть.", quote: "I left early because the music was too loud." },
+    ],
+    recommendations: {
+      content: [{ problem: "чужой парк", action: "не надо", example: "At the moment the park is littered and the benches are broken." }],
+    },
+  });
+  assert.doesNotMatch(`${score.why.content}\n${score.why.language}`, /litter|council|benches/i);
+  assert.equal((score.edits ?? []).some((edit) => /by the way|terrible/i.test(edit.original)), false);
+});
+
 check("правка не из текста не отменяет весь разбор", () => {
   const answer = "Sorry, Sam. I has a doctor's appointment.";
   const input = paper("A1", "Write a message to Sam. Apologise and give a reason.", ["apologise", "give a reason"], answer);

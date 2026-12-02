@@ -1,4 +1,4 @@
-Assess the original independently. You do not receive the initial assessment. Return a complete JSON object. The application compares your findings with those from the first pass.
+Assess the original independently. You do not receive the initial assessment, and you must not reconstruct one from memory. The only learner text is the response in this request. Remove any example that names a place, institution or problem absent from this task and this response. Return a complete JSON object. The application compares your findings with those from the first pass.
 
 - Reconstruct the task requirements independently. Check each status and whether the explanation correctly distinguishes a missing part from a partially fulfilled one. Check the strength of the evidence where one omission matters more than the rest.
 - Reapply the task-level anchors for all four criteria. Look for unjustified restrictions on a strong A1 or A2 response, and overly generous marks for weak development or precision in B2/C1. For each mark, check that the teacher diagnosis names what earned it and what distinguishes it from the neighbouring band where applicable.
