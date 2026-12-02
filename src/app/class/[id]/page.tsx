@@ -15,6 +15,7 @@ import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { homeworkFor } from "@/lib/homework";
 import { currentHomeworkAnswers } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
+import { alignHomeworkWithTemplate } from "@/lib/class/apply-homework-template";
 import { carriedAnswers, isEmptyPayload } from "@/lib/class/carry";
 import { hadWrongTry, isFinal, progressOf } from "@/lib/tasks/progress";
 import type { TaskOptions, TaskType } from "@/lib/tasks/catalog";
@@ -47,6 +48,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       await db.lessonInstance.updateMany({ where: { id: { in: slot.map((x) => x.id) } }, data: { templateId } });
     }
   }
+  await alignHomeworkWithTemplate(slot.map((x) => x.id), templateId);
   const data = templateId ? await loadLesson(templateId) : null;
   // групповое занятие: учитель видит уроки всех учеников, ученик — только свой
   const ids = role === "teacher" ? slot.map((x) => x.id) : [lesson.id];
@@ -59,7 +61,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     group && (host.groupId ?? lesson.groupId) ? db.group.findUnique({ where: { id: (host.groupId ?? lesson.groupId)! }, select: { title: true, callLink: true, messages: { orderBy: { createdAt: "desc" }, take: 60 } } }) : null,
     group && role === "teacher" ? db.homework.findMany({
       where: { lessonInstanceId: { in: ids.filter((lessonId) => lessonId !== lesson.id) } },
-      select: { lessonInstanceId: true, manual: true, extraTaskIds: true, removedTaskIds: true },
+      select: { lessonInstanceId: true, manual: true, extraTaskIds: true, taskIds: true, removedTaskIds: true },
     }) : [],
   ]);
   // продолжаем тот же урок, что и на прошлом занятии: ответы по заданиям урока — с прошлого занятия, пока здесь их нет
@@ -121,7 +123,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const assignment = homeworkByLesson.get(m.instanceId);
     return assignment ? [[m.sid, assignment] as const] : [];
   })) : undefined;
-  const homeworkAssignment = { extraTaskIds: hw?.extraTaskIds ?? [], wordTraining: hw?.wordTraining ?? [], teacherComment: hw?.teacherComment ?? null, taskOrder: hw?.taskOrder ?? [], removedTaskIds: hw?.removedTaskIds ?? [], manual: hw ? hw.manual : true };
+  const homeworkAssignment = { extraTaskIds: hw?.extraTaskIds ?? [], taskIds: hw?.taskIds ?? [], wordTraining: hw?.wordTraining ?? [], teacherComment: hw?.teacherComment ?? null, taskOrder: hw?.taskOrder ?? [], removedTaskIds: hw?.removedTaskIds ?? [], manual: hw ? hw.manual : true };
   const tasks = data?.tasks ?? [];
   const assigned = new Set(assignedHomeworkTasks(tasks, homeworkAssignment).map((task) => task.id));
   const visibleTasks = role === "teacher" ? tasks : tasks.filter((task) =>

@@ -13,14 +13,15 @@ type HomeworkTask = {
 export type HomeworkReviewAssignment = {
   manual?: boolean;
   extraTaskIds: string[];
+  taskIds?: string[];
   removedTaskIds?: string[];
 };
 
 export function isAssignedHomeworkTask(task: HomeworkTask, hw: HomeworkReviewAssignment) {
   const options = task.options as TaskOptions | null;
   if (options?.teacherOnly || hw.removedTaskIds?.includes(task.id)) return false;
-  const extra = hw.extraTaskIds.includes(task.id);
-  return hw.manual !== false ? extra && !task.hidden : extra || (task.section === "homework" && !task.hidden);
+  const listed = hw.extraTaskIds.includes(task.id) || !!hw.taskIds?.includes(task.id);
+  return hw.manual !== false ? listed && !task.hidden : listed || (task.section === "homework" && !task.hidden);
 }
 
 export function canReviewHomeworkTask(type: string) {

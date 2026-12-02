@@ -54,7 +54,7 @@ export type ClassData = {
   tgLinked?: boolean | null; // ученик: подключён ли Telegram-бот (кнопка под сообщением «подключите бот»)
   carriedFrom?: string | null; // тот же урок продолжаем с прошлого занятия — ответы оттуда
   prevHw?: { id: string; date: string; done: number; total: number; errors: number } | null; // домашка прошлого урока (разобрать ошибки)
-  board: BObj[][]; homework: { extraTaskIds: string[]; wordTraining: string[]; teacherComment: string | null; taskOrder?: string[]; removedTaskIds?: string[]; manual?: boolean };
+  board: BObj[][]; homework: { extraTaskIds: string[]; taskIds?: string[]; wordTraining: string[]; teacherComment: string | null; taskOrder?: string[]; removedTaskIds?: string[]; manual?: boolean };
   lessonWords: { word: string; tr: string; ex: string }[]; words: Word[]; messages: Msg[];
   note: string | null; studentNote: string | null; callLink: string | null; callOwn?: boolean; when: string; durationMin: number; status: string; goal: string | null;
   templates: { id: string; label: string }[]; homeHref: string;
@@ -147,6 +147,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [translationFailed, setTranslationFailed] = useState(false);
   const translationEnabled = live.contextTranslation !== false;
   const [hw, setHw] = useState(d.homework);
+  if (lessonStampSeen !== lessonStamp) setHw(d.homework);
   useEffect(() => setHw(d.homework), [d.homework]);
   const [assignmentPending, setAssignmentPending] = useState(false);
   const [assignmentFailed, setAssignmentFailed] = useState(false);
