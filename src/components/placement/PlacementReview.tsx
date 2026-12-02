@@ -2,11 +2,11 @@
 import type { TranscriptDisplay } from "@/lib/placement/speech-transcript";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
-import { addSpeakingToLesson, aiScore, approvePlacementFinal, assignExtraWS, correctPlacementTranscript, decidePlacementAnnotation, decidePlacementRubric, deletePlacement, editSpeechDisplay, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
+import { addSpeakingToLesson, acceptAllWritingAnnotations, aiScore, approvePlacementFinal, assignExtraWS, correctPlacementTranscript, decidePlacementAnnotation, decidePlacementRubric, deletePlacement, editSpeechDisplay, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
 import { AnnotatedResponse } from "./AnnotatedResponse";
 import { RichNote } from "./RichNote";
 import { type RecognizedSpeech, type WordTiming } from "@/lib/ai/speechkit-transcript";
-import { annotationRevision, type AnnotationDecision, type ResponseEdit } from "@/lib/placement/ai-feedback";
+import { acceptOpenAnnotations, annotationRevision, type AnnotationDecision, type ResponseEdit } from "@/lib/placement/ai-feedback";
 import { transcribePlacement, transcribe } from "../ai/audio";
 import type { PlScore } from "@/lib/ai/tasks";
 import { BASE, finalHint, PL_LEVELS, STEPS, type PLevel, type Summary } from "@/lib/placement/engine";
@@ -299,6 +299,15 @@ export function PlacementReview(p: ReviewProps) {
       return saved;
     });
   }
+  function acceptAllWriting() {
+    const result = ai.writing;
+    if (!result?.at) return;
+    afterSaving(async () => {
+      const saved = await acceptAllWritingAnnotations(p.id, result.at!);
+      if (saved.ok && saved.edits) setAi((current) => ({ ...current, writing: { ...result, edits: saved.edits } }));
+      return saved;
+    });
+  }
   function correctTranscript(index: number, text: string) {
     afterSaving(async () => {
       const saved = await correctPlacementTranscript(p.id, p.transcript.source, index, texts[index], text);
@@ -492,12 +501,22 @@ export function PlacementReview(p: ReviewProps) {
         <p className="small muted">{t("pl.legacyTranscriptNote")}</p>
         {legacyTexts.map((x, i) => x.trim() && <div key={i} className="tpassage plpassage">{x}</div>)}
       </details>}
-      {!speech && writingText && result?.edits && <section className="flex flex-col gap-2">
-        <b>{t("pl.checkedText")}</b>
+      {!speech && writingText && result?.edits && (() => {
+        const locked = p.wsReview?.writing?.approvedCriteria ?? [];
+        const open = p.wsReview?.writing ? acceptOpenAnnotations(result.edits, writingText, locked)
+          .filter((edit, index) => edit.decision === "accepted" && result.edits?.[index]?.decision !== "accepted").length : 0;
+        return <section className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <b className="grow">{t("pl.checkedText")}</b>
+          {!!p.wsReview?.writing && <button type="button" className="btn secondary sm" disabled={pending || !open} onClick={acceptAllWriting}>
+            {t(open ? "pl.annotationAcceptAll" : "pl.annotationAcceptAllDone")}</button>}
+        </div>
+        {!!open && <span className="small muted">{t("pl.annotationAcceptAllHint")}</span>}
         <span className="small muted">{t(result.edits.length ? "pl.markHint" : (result.unplaced ? "pl.unplacedEdits" : "pl.noTextEdits"))}</span>
         {result.edits.length > 0 && !!result.unplaced && <span className="small muted">{t("pl.unplacedEdits")}</span>}
         <AnnotatedResponse review={annotationReview("writing")} text={writingText} edits={result.edits.filter((e) => e.part === 0 && writingText.slice(e.start, e.end) === e.original)} />
-      </section>}
+      </section>;
+      })()}
     </div>;
   };
 

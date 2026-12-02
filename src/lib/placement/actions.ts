@@ -19,7 +19,7 @@ import { describe5, RUB_V2, rubricOf } from "./rubric";
 import { checkCore, typoOk, emptyState, EXPECT, pickTask, PlacementCoverageError, PL_LEVELS, SECTIONS, STEPS, stepIdx, type Section, summarize, words, type CoreItem, type Expect, type ListenItem, type ReadItem, type SpeakItem, type WriteItem } from "./engine";
 import { addNextText, advance, begin, closeSection, doneOf, ensureTasks, enter, goTo, json, LATER, availOf, openOf, partsOf, publicView, stateOf, touch, type Later, type PView } from "./run";
 import { teacherReview, missingReassessment } from "./teacher-review";
-import { annotationRevision, applyScore, EDIT_CATEGORIES, EDIT_KINDS, missingTeacherExample, parsePlacementEdits, teacherPlacementNote, type AnnotationDecision } from "./ai-feedback";
+import { acceptOpenAnnotations, annotationRevision, applyScore, EDIT_CATEGORIES, EDIT_KINDS, missingTeacherExample, parsePlacementEdits, teacherPlacementNote, type AnnotationDecision } from "./ai-feedback";
 import { evaluateWritingPilot, writingPilotMode, WRITING_PILOT_VERSION } from "./writing-pilot";
 import { compareProductionReview, formatProductionFeedback, type ProductionDraft, type SkillTeacherNotes } from "./production-feedback";
 import { flowTranscript, polishTranscript, speechSource, speechTranscript, transcriptDisplays, TRANSCRIPT_DISPLAY_VERSION, type TranscriptDisplay } from "./speech-transcript";
@@ -556,6 +556,31 @@ export async function decidePlacementAnnotation(id: string, kind: "writing" | "s
     if (!saved.count) return changed;
     revalidatePath(`/teacher/placement/${id}`);
     return { ok: true, edits, comments: notes, note, ...(needsExplanation ? { reviewCriterion: annotation.criterion } : {}) };
+  });
+}
+
+export async function acceptAllWritingAnnotations(id: string, expected: string): Promise<R & { edits?: PlScore["edits"]; accepted?: number }> {
+  return wrap(async () => {
+    const { a, me } = await teacherAttempt(id);
+    const state = stateOf(a.state);
+    const draft = teacherReview(a);
+    const result = draft.active.ai?.writing;
+    const version = wsReviewVersion(state, draft.stored, "writing");
+    const text = state.writing?.text ?? "";
+    if (!result?.at || result.at !== expected || !version || !text) return changed;
+    const before = result.edits ?? [];
+    const edits = acceptOpenAnnotations(before, text, version.approvedCriteria);
+    const accepted = edits.filter((edit, index) => edit.decision === "accepted" && before[index]?.decision !== "accepted").length;
+    if (!accepted) return { ok: true, edits, accepted: 0 };
+    const assessment = draft.edit({ ai: { ...draft.active.ai, writing: { ...result, edits } } });
+    const history: unknown[] = Array.isArray(draft.stored.placementAnnotationEvents) ? draft.stored.placementAnnotationEvents : [];
+    const review = { ...assessment, placementAnnotationEvents: [...history, {
+      at: new Date().toISOString(), actor: me.id, kind: "writing", expected, taskId: state.writing?.id, action: "accept-all", accepted,
+    }] };
+    const saved = await db.placementAttempt.updateMany({ where: { ...revision(a), state: { equals: json(a.state) } }, data: { review: json(review) } });
+    if (!saved.count) return changed;
+    revalidatePath(`/teacher/placement/${id}`);
+    return { ok: true, edits, accepted };
   });
 }
 

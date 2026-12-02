@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { parseScore, applyScore, teacherPlacementNote, publishedAnnotations, repeatedAnnotationTopics, type ScoreInput } from "../src/lib/placement/ai-feedback";
+import { parseScore, applyScore, acceptOpenAnnotations, teacherPlacementNote, publishedAnnotations, repeatedAnnotationTopics, type ScoreInput } from "../src/lib/placement/ai-feedback";
 import { finalEvidence, parseFinalAnalysis, parseFinalModelAnswer } from "../src/lib/placement/final-analysis";
 import { wsAssessmentSource } from "../src/lib/placement/ws-assessment";
 import { RUB_V2 } from "../src/lib/placement/rubric";
@@ -96,6 +96,13 @@ const release = publishedAnnotations(overlaps.map((e, i) => ({ ...e, decision: i
 assert.equal(release.length, 2);
 assert(release.every((e) => !("decision" in e) && e.kind === "error"));
 assert.equal(publishedAnnotations(release, input.answers[1], 1).length, 0);
+const opened = acceptOpenAnnotations(overlaps, input.answers[1], ["language"]);
+assert.equal(opened.filter((edit) => edit.decision === "accepted").length, 3);
+assert.equal(opened[2].decision, "accepted");
+assert.equal(opened[3].decision, undefined);
+assert.equal(opened.filter((edit) => edit.criterion === "language" && edit.decision === "accepted").length, 0);
+const again = acceptOpenAnnotations(opened, input.answers[1], []);
+assert.equal(again.filter((edit, index) => edit.decision === "accepted" && opened[index].decision !== "accepted").length, 0);
 
 const writingState = {
   v: 1, section: "done", items: { w1: { id: "w1", type: "writing", skill: "writing", level: "B2", band: 1, topic_en: "email", topic_ru: "письмо",

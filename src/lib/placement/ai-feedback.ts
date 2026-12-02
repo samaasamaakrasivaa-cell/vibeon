@@ -168,6 +168,18 @@ export function publishedAnnotations(edits: ResponseEdit[] | undefined, text: st
       ? [{ part: source, start, end, original, corrected, criterion, explanation, category, kind, topic }] : []);
 }
 
+/** Принимает ещё не решённые замечания. Отклонённые, неуверенные и уже принятые не трогает. */
+export function acceptOpenAnnotations(edits: ResponseEdit[] | undefined, text: string, locked: readonly string[]): ResponseEdit[] {
+  const blocked = new Set(locked);
+  return (edits ?? []).map((edit) => {
+    if (edit.decision === "accepted" || edit.decision === "dismissed") return edit;
+    if (edit.kind === "uncertain" || edit.category === "transcription" || edit.category === "pronunciation") return edit;
+    if (!edit.explanation || edit.corrected === edit.original || blocked.has(edit.criterion)) return edit;
+    if (edit.start < 0 || edit.end <= edit.start || text.slice(edit.start, edit.end) !== edit.original) return edit;
+    return { ...edit, decision: "accepted", kind: edit.category === "range" ? "suggestion" : edit.kind };
+  });
+}
+
 export function repeatedAnnotationTopics(edits: ResponseEdit[]) {
   const byTopic = new Map<string, ResponseEdit[]>();
   for (const edit of edits) {
