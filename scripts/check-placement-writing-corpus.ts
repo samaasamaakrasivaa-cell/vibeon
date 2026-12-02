@@ -320,6 +320,9 @@ check("отзыв об острове не склеивается с прошл�
   for (const bit of ["non-hot persone", "which located", "we have stayed", "on the first line", "i want to mark", "bring her to", ", usually,", "means a rainy season"]) {
     assert.ok(originals.some((original) => original.includes(bit)), bit);
   }
+  assert.match(score.why.language, /Грамматика[\s\S]*Точность[\s\S]*We have stayed[\s\S]*Диапазон/);
+  assert.match(score.why.language, /Лексика[\s\S]*Точность[\s\S]*non-hot persone[\s\S]*Диапазон[\s\S]*amazing → very pleasant/);
+  assert.doesNotMatch(score.why.language, /Однозначных грамматических ошибок в этом ответе нет/);
 });
 
 check("письмо другу не получает litter, даже если модель прислала чужой пример", () => {

@@ -1,6 +1,6 @@
 import type { EditCategory } from "./ai-feedback";
 import type { Coverage, ProductionDraft, WritingFeedbackInput } from "./production-feedback";
-import { surfaceLanguageSpans } from "./writing-surface";
+import { languageProfile, surfaceLanguageSpans } from "./writing-surface";
 
 // Один ответ модели часто завышает балл и не даёт английский пример.
 // Здесь балл ограничивается по уровню задания, а пустой совет заменяется фразой,
@@ -413,5 +413,17 @@ export function standardizeWritingDraft(input: WritingFeedbackInput, draft: Prod
     "Балл ограничен правилами уровня: часть пунктов или оформление не дотягивают до уровня задания.",
     "The mark is capped by the level rules: part of the task or the tone does not reach the task level.");
   const studentSummary = lowered.length && !draft.studentSummary.includes(extra) ? `${draft.studentSummary}\n\n${extra}` : draft.studentSummary;
-  return { ...draft, criteria, edits, studentSummary };
+  const built = languageProfile(input, edits);
+  const language = {
+    grammar: keepLanguageSide(input, draft.language?.grammar, built.grammar),
+    vocabulary: keepLanguageSide(input, draft.language?.vocabulary, built.vocabulary),
+  };
+  return { ...draft, criteria, edits, studentSummary, language };
+}
+
+function keepLanguageSide<T extends { accuracy: string; range: string }>(input: WritingFeedbackInput, current: T | undefined, built: T) {
+  const accuracy = current?.accuracy.trim() ?? "";
+  const range = current?.range.trim() ?? "";
+  if (accuracy.length >= 40 && range.length >= 40 && exampleBelongs(`${accuracy}\n${range}`, input)) return current!;
+  return built;
 }

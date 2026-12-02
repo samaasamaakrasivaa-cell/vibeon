@@ -256,7 +256,16 @@ export function writingCriterionText(input: WritingFeedbackInput, draft: Product
               : say(input, "Повтори согласование подлежащего и сказуемого. Вместо общей оценки и повтора одного слова бери более точное.", "Revise subject-verb agreement. Replace a vague judgement or a repeated word with a more precise one.");
   const practice = [say(input, "Рекомендации", "Recommendations"), practiceBody].join("\n");
   const detail = [plusBlock, however].filter(Boolean).join("\n");
-  return [checks, effect, say(input, "Подробный разбор", "Detailed review"), detail, practice].filter(Boolean).join("\n\n");
+  const languageBox = id === "language" && draft.language ? (["grammar", "vocabulary"] as const).map((key) => {
+    const label = key === "grammar" ? say(input, "Грамматика", "Grammar") : say(input, "Лексика", "Vocabulary");
+    const row = draft.language![key];
+    return [
+      label,
+      `${say(input, "Точность", "Accuracy")} · ${row.accuracy}`,
+      `${say(input, "Диапазон", "Range")} · ${row.range}`,
+    ].join("\n");
+  }).join("\n\n") : "";
+  return [checks, effect, languageBox, say(input, "Подробный разбор", "Detailed review"), detail, practice].filter(Boolean).join("\n\n");
 }
 
 export function writingSummary(input: WritingFeedbackInput, draft: ProductionDraft, edits: ResponseEdit[]) {

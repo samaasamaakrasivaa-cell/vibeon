@@ -153,3 +153,66 @@ export function surfaceLanguageSpans(input: WritingFeedbackInput): SurfaceSpan[]
     explanation: hit.explanation,
   }));
 }
+
+export type LanguageSide = { accuracy: string; range: string; examples: [] };
+
+const VAGUE: Record<string, string> = {
+  amazing: "very pleasant", incredible: "excellent", pretty: "quite", great: "very good",
+  nice: "pleasant", good: "enjoyable", bad: "poor", beautiful: "attractive",
+};
+
+function side(edits: { original: string; corrected: string; explanation: string }[], empty: string) {
+  if (!edits.length) return empty;
+  return edits.slice(0, 8).map((edit) => `«${edit.original}» → «${edit.corrected}». ${edit.explanation}`).join(" ");
+}
+
+/** Заполняет блок лексики и грамматики, даже если модель его не прислала. Только по этому ответу. */
+export function languageProfile(input: WritingFeedbackInput, raw: unknown[]): { vocabulary: LanguageSide; grammar: LanguageSide } {
+  const text = input.answers[0] ?? "";
+  const edits = raw.flatMap((item) => {
+    const row = item && typeof item === "object" ? item as { original?: unknown; corrected?: unknown; category?: unknown; explanation?: unknown } : {};
+    const original = typeof row.original === "string" ? row.original : "";
+    const corrected = typeof row.corrected === "string" ? row.corrected : "";
+    const explanation = typeof row.explanation === "string" ? row.explanation : "";
+    const category = typeof row.category === "string" ? row.category : "";
+    return original && corrected && original !== corrected && text.includes(original)
+      ? [{ original, corrected, explanation, category }] : [];
+  });
+  const grammarEdits = edits.filter((edit) => edit.category === "grammar" || edit.category === "punctuation");
+  const wordEdits = edits.filter((edit) => edit.category === "vocabulary" || edit.category === "collocation" || edit.category === "spelling");
+  const forms = [
+    /\beven though\b|\balthough\b|\bhowever\b/i.test(text) ? (input.lang === "en" ? "concession with even though or however" : "уступка: even though или however") : "",
+    /\bwhich\b|\bwho\b|\bthat\b/i.test(text) ? (input.lang === "en" ? "a relative clause" : "придаточное с which, who или that") : "",
+    /\bbecause\b|\bso that\b/i.test(text) ? (input.lang === "en" ? "a reason clause" : "причина с because или so that") : "",
+    /\b(was|were|stayed|had|decided)\b/i.test(text) ? (input.lang === "en" ? "past simple" : "Past Simple") : "",
+  ].filter(Boolean);
+  const contentWords = [...new Set((text.match(/\b[a-z]{6,}\b/gi) ?? []).map((word) => word.toLowerCase()))]
+    .filter((word) => !edits.some((edit) => edit.original.toLowerCase().includes(word))
+      && !/which|there|their|about|would|could|should|because|through|another|during|really|something|usually|however|season/.test(word))
+    .slice(0, 6);
+  const vague = Object.entries(VAGUE).filter(([word]) => new RegExp(`\\b${word}\\b`, "i").test(text));
+  const grammarRange = say(input,
+    forms.length ? `В тексте уже есть ${forms.join("; ")}. Диапазон ограничен там, где формы из точности не удерживаются.` : "Сложных форм мало: диапазон пока держится на простых предложениях.",
+    forms.length ? `The text already uses ${forms.join("; ")}. Range is limited where the accuracy notes are not controlled.` : "There are few complex forms: the range stays with simple sentences.");
+  const vocabularyRange = say(input,
+    [
+      contentWords.length ? `Уже работают конкретные слова: ${contentWords.join(", ")}.` : "Конкретных слов уровня пока мало.",
+      vague.length ? `Общие оценки можно сузить: ${vague.map(([word, next]) => `${word} → ${next}`).join("; ")}.` : "",
+    ].filter(Boolean).join(" "),
+    [
+      contentWords.length ? `Precise words already in the text: ${contentWords.join(", ")}.` : "There are still few precise words.",
+      vague.length ? `General judgements can be narrower: ${vague.map(([word, next]) => `${word} → ${next}`).join("; ")}.` : "",
+    ].filter(Boolean).join(" "));
+  return {
+    grammar: {
+      accuracy: side(grammarEdits, say(input, "Однозначных грамматических ошибок в этом ответе нет.", "There is no definite grammar error in this response.")),
+      range: grammarRange,
+      examples: [],
+    },
+    vocabulary: {
+      accuracy: side(wordEdits, say(input, "Однозначных лексических и орфографических ошибок в этом ответе нет.", "There is no definite vocabulary or spelling error in this response.")),
+      range: vocabularyRange,
+      examples: [],
+    },
+  };
+}
