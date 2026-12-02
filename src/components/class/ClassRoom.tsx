@@ -11,6 +11,7 @@ import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
 import { ErrOnlyCtx, KeyCtx, MarkCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps } from "@/lib/class/lesson-answers";
+import { hadWrongTry, isFinal, progressOf, summary, type Step } from "@/lib/tasks/progress";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { canReviewHomeworkTask, countsAsAutoCheckedHomework, isAssignedHomeworkTask, needsHomeworkReview, type HomeworkReviewAssignment } from "@/lib/homework-review";
 import { AnswerProvider, type Answers } from "../tasks/store";
