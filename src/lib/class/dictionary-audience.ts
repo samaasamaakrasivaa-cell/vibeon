@@ -4,7 +4,7 @@
 export type DictionaryTarget = { studentId: string; lessonId: string };
 export type DictionaryConfirmation = { studentId: string; id: string; translation: string | null };
 export type DictionaryCard = { id: string; word: string; translation: string | null; example: string | null; level: number };
-type DictionarySaveResult =
+export type DictionarySaveResult =
   | { status: "added" | "existing" | "updated"; saved: DictionaryCard }
   | { status: "confirm"; existing: { id: string; word: string; translation: string | null }; value: string }
   | { status: "changed" | "empty" };
