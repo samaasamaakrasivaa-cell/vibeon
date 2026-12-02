@@ -40,12 +40,12 @@ const contractionTail = "m|re|s|ve|d|ll|t";
 
 function joinClitics(text: string) {
   return text
-    .replace(new RegExp(String.raw`\\b(${contractionStem})\\s+(${contractionTail})\\b`, "gi"), (_full, stem: string, tail: string) => `${stem}'${tail.toLowerCase()}`)
-    .replace(/\\b(\\p{L}{2,})\\s+s\\b/giu, (_full, word: string) => `${word}'s`);
+    .replace(new RegExp(String.raw`\b(${contractionStem})\s+(${contractionTail})\b`, "gi"), (_full, stem: string, tail: string) => `${stem}'${tail.toLowerCase()}`)
+    .replace(/\b(\p{L}{2,})\s+s\b/giu, (_full, word: string) => `${word}'s`);
 }
 
 function tokenCore(token: string) {
-  return token.toLowerCase().replace(/^[^\\p{L}\\p{N}']+|[^\\p{L}\\p{N}']+$/gu, "");
+  return token.toLowerCase().replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, "");
 }
 
 function isPronounI(word: string) {
@@ -101,7 +101,7 @@ function capitalizeTokens(tokens: string[]) {
     const word = tokenCore(next);
     if (isPronounI(word)) next = next.replace(/^i/i, "I");
     else if (word === "ai") next = next.replace(/^ai/i, "AI");
-    if (sentenceStart) next = next.replace(/^\\p{Ll}/u, (letter) => letter.toUpperCase());
+    if (sentenceStart) next = next.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
     sentenceStart = /[.!?…]['\"”’)]*$/u.test(next);
     return next;
   });
@@ -109,7 +109,7 @@ function capitalizeTokens(tokens: string[]) {
 
 /** A recognition phrase often starts with a capital only because it is a new audio chunk. */
 function softenPhraseCapitals(text: string) {
-  return text.replace(/([^\\n.!?…,])\\s+(\\p{Lu}\\p{Ll}+)\\b/gu, (full, previous: string, word: string) => (
+  return text.replace(/([^\n.!?…,])\s+(\p{Lu}\p{Ll}+)\b/gu, (full, previous: string, word: string) => (
     word === "I" ? full : `${previous}, ${word.toLowerCase()}`
   ));
 }
@@ -117,16 +117,16 @@ function softenPhraseCapitals(text: string) {
 /** Normalize spacing around punctuation and ensure sentences end properly. */
 function finalizeReadable(text: string): string {
   let out = text
-    .replace(/\\s+/g, " ")
-    .replace(/\\s*…\\s*/g, " … ")
-    .replace(/\\s*([,.!?;:])\\s*/g, "$1 ")
-    .replace(/\\s+([.!?])/g, "$1")
-    .replace(/([.!?])\\s*…/g, "$1 …")
-    .replace(/…\\s*([.!?])/g, "…")
+    .replace(/\s+/g, " ")
+    .replace(/\s*…\s*/g, " … ")
+    .replace(/\s*([,.!?;:])\s*/g, "$1 ")
+    .replace(/\s+([.!?])/g, "$1")
+    .replace(/([.!?])\s*…/g, "$1 …")
+    .replace(/…\s*([.!?])/g, "…")
     .trim();
 
   // Capitalize after sentence-ending punctuation
-  out = out.replace(/([.!?…]\\s+)(\\p{Ll})/gu, (_, punct, letter) => punct + letter.toUpperCase());
+  out = out.replace(/([.!?…]\s+)(\p{Ll})/gu, (_, punct, letter) => punct + letter.toUpperCase());
 
   // Ensure the whole text ends with a period unless it already has terminal punctuation
   if (out && !/[.!?…]['\"”’)]*$/.test(out)) {
@@ -134,7 +134,7 @@ function finalizeReadable(text: string): string {
   }
 
   // Clean double spaces and trailing spaces before punctuation
-  out = out.replace(/\\s{2,}/g, " ").replace(/\\s+([.!?…])/g, "$1").trim();
+  out = out.replace(/\s{2,}/g, " ").replace(/\s+([.!?…])/g, "$1").trim();
 
   return out;
 }
@@ -147,12 +147,12 @@ function finalizeReadable(text: string): string {
  */
 export function flowTranscript(text: string, words: WordTiming[] = []) {
   const lines: { start: number; end: number; core: string }[] = [];
-  for (const match of text.matchAll(/[^\\n]+/g)) {
+  for (const match of text.matchAll(/[^\n]+/g)) {
     const leading = match[0].length - match[0].trimStart().length;
     const trailing = match[0].length - match[0].trimEnd().length;
     const start = match.index + leading;
     const end = match.index + match[0].length - trailing;
-    const core = text.slice(start, end).replace(/\\.$/, "");
+    const core = text.slice(start, end).replace(/\.$/, "");
     if (core.trim()) lines.push({ start, end, core });
   }
   if (lines.length < 2) return softenPhraseCapitals(text.trim());
@@ -165,7 +165,7 @@ export function flowTranscript(text: string, words: WordTiming[] = []) {
       return end <= line.core.length ? [{ ...word, start, end }] : [];
     });
     const paused = markLongPauses(line.core, local, 1200);
-    return index === 0 ? paused : paused.replace(/^(?!I\\b|I['’])(\\p{Lu})(?=\\p{Ll})/u, (letter) => letter.toLowerCase());
+    return index === 0 ? paused : paused.replace(/^(?!I\b|I['’])(\p{Lu})(?=\p{Ll})/u, (letter) => letter.toLowerCase());
   });
 
   const joined = bodies.map((body, index) => {
@@ -176,10 +176,10 @@ export function flowTranscript(text: string, words: WordTiming[] = []) {
     const gap = previous && next ? next.fromMs - previous.toMs : 0;
     const longPause = gap >= 1200;
     const mediumPause = gap >= 700;
-    const nextStartsNew = /^\\p{Lu}/u.test(body.trim());
+    const nextStartsNew = /^\p{Lu}/u.test(body.trim());
 
     let separator = ", ";
-    if (/…\\s*$/.test(previousBody)) {
+    if (/…\s*$/.test(previousBody)) {
       separator = " ";
     } else if (longPause) {
       separator = " … ";
@@ -196,19 +196,19 @@ export function flowTranscript(text: string, words: WordTiming[] = []) {
 /** One flowing, readable transcript: contractions, stutters, capitals, punctuation. Spoken words stay. */
 export function polishTranscript(raw: string, words: WordTiming[] = []) {
   const flowed = joinClitics(flowTranscript(raw, words));
-  const paragraphs = flowed.split(/\\n+/).map((paragraph) => {
-    const tokens = capitalizeTokens(collapseRepeats(paragraph.trim().split(/\\s+/).filter(Boolean)));
+  const paragraphs = flowed.split(/\n+/).map((paragraph) => {
+    const tokens = capitalizeTokens(collapseRepeats(paragraph.trim().split(/\s+/).filter(Boolean)));
     const text = tokens.join(" ").trim();
     if (!text) return "";
     return finalizeReadable(text);
   }).filter(Boolean);
-  return paragraphs.join("\\n");
+  return paragraphs.join("\n");
 }
 
 /** Same spoken words, ignoring punctuation, contraction splits, stutters and ellipses. */
 function spokenWords(text: string) {
   const joined = joinClitics(text.toLowerCase().replace(/[’‘`]/g, "'"));
-  const words = joined.replace(/[^\\p{L}\\p{N}\\s']/gu, " ").split(/\\s+/).filter(Boolean).map((word) => word.replace(/'/g, ""));
+  const words = joined.replace(/[^\p{L}\p{N}\s']/gu, " ").split(/\s+/).filter(Boolean).map((word) => word.replace(/'/g, ""));
   return collapseRepeats(words).join(" ");
 }
 
@@ -224,7 +224,7 @@ export function markLongPauses(text: string, words: WordTiming[], gapMs = 1200) 
     out += text.slice(cursor, word.end);
     if (!next) { cursor = word.end; break; }
     const between = text.slice(word.end, next.start);
-    if (next.fromMs - word.toMs >= gapMs && /^\\s*$/.test(between) && !/[.!?…]/.test(between)) {
+    if (next.fromMs - word.toMs >= gapMs && /^\s*$/.test(between) && !/[.!?…]/.test(between)) {
       out += " … ";
       cursor = next.start;
     } else cursor = word.end;
