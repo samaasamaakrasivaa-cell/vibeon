@@ -495,7 +495,6 @@ model Homework {
   taskOrder        String[] @default([]) // порядок заданий домашки этого урока (учитель переставил); пусто — как в уроке
   removedTaskIds   String[] @default([]) // задания раздела «Домашка», которые учитель убрал из домашки этого урока
   manual           Boolean  @default(true) // задания раздела «Домашка» — заготовки: у ученика только то, что учитель задал (в порядке, как задавал)
-  byTemplate       Json     @default("{}") // домашка каждого закреплённого урока: при смене урока текущая уходит сюда и возвращается вместе с уроком
   lessonInstance   LessonInstance @relation(fields: [lessonInstanceId], references: [id], onDelete: Cascade)
 }
 
