@@ -566,7 +566,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </>
         ); })()}
         <button data-keep-panel className={`iconbtn ${live.timer?.taskId === task.id && timerLeft > 0 ? "bd-on" : ""}`} title={t("cls.taskTimer")} aria-label={t("cls.taskTimer")} onClick={() => { setTimerTask(task.id); setPanel("timer"); }}><Icon name="clock" size="sm" /></button>
-        <button className={`iconbtn ${live.spotlight?.taskId === task.id ? "bd-on" : ""}`} title={t("cls.show")} aria-label={t("cls.show")} onClick={() => { patchLive({ spotlight: { taskId: task.id, at: Date.now() }, ...(inHw ? { tab: "homework" } : { rubricId: cur?.id ?? null, tab: "lesson" }) }); setFlash(null); requestAnimationFrame(() => setFlash(task.id)); setTimeout(() => setFlash(null), 3600); }}><Icon name="pointer" size="sm" /></button>
+        <button className={`iconbtn ${flash === task.id ? "bd-on" : ""}`} title={t("cls.show")} aria-label={t("cls.show")} onClick={() => { patchLive({ spotlight: { taskId: task.id, at: Date.now() }, ...(inHw ? { tab: "homework" } : { rubricId: cur?.id ?? null, tab: "lesson" }) }); setFlash(null); if (flashTimer.current) clearTimeout(flashTimer.current); requestAnimationFrame(() => setFlash(task.id)); flashTimer.current = setTimeout(() => setFlash(null), 3600); }}><Icon name="pointer" size="sm" /></button>
         {!inHw && homeworkHouse(task)}
         {isHidden && <span className="pill violet">{t("bld.notSeen")}</span>}
         {/* глазик: открыт — ученик видит; закрыт — скрыто от ученика (для учителя задание остаётся обычным, не полупрозрачным) */}
@@ -599,9 +599,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const hasErr = (task: CTask, a: Record<string, unknown> | undefined) => { if (!STUDENT_KEYS(a)) return false; if (hadWrongTry(task, a)) return true; if (!isFinal(task, a)) return false; const st = progressOf(task, a); return !!st && st.some((x) => x === "bad" || x === "todo"); };
   const ansOf = (task: CTask) => ((gTeacher ? ansBy[sidFor(task) ?? ""] : answers)?.[task.id]) as Record<string, unknown> | undefined;
   const errTasks = new Set(hwTasks.filter((x) => hasErr(x, ansOf(x))).map((x) => x.id));
-  // Проработанные на уроке задания — мягкий зелёный фон: сделано целиком, ученик что-то отвечал или учитель отметил «Проработали»
-  // (для текста, видео, обсуждения — там отвечать нечего). Пропущенные — без подсветки.
-  const workedA = (a: Record<string, unknown> | undefined) => !!a && (a.worked === true || STUDENT_KEYS(a));
+  // Проработанные на уроке — зелёный фон, когда заполнены все пункты, а не первый пропуск.
+  // Текст, видео и обсуждение ответов не имеют: их отмечает учитель кнопкой «Проработали».
+  const workedA = (a: Record<string, unknown> | undefined) => !!a && a.worked === true;
   const isWorked = (task: CTask) => gTeacher ? Object.values(ansBy).some((a) => workedA(a[task.id] as Record<string, unknown> | undefined)) : workedA(answers[task.id] as Record<string, unknown> | undefined);
   const markedWorked = (task: CTask) => gTeacher ? Object.values(ansBy).some((a) => (a[task.id] as Record<string, unknown> | undefined)?.worked === true) : (answers[task.id] as Record<string, unknown> | undefined)?.worked === true;
   const toggleWorked = (task: CTask) => {
