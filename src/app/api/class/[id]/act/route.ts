@@ -438,6 +438,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (owner && prev && host.templateId && host.templateId !== t.id)
         await db.lessonProgress.upsert({ where: { owner_templateId: { owner, templateId: host.templateId } }, create: { owner, templateId: host.templateId, state: prev }, update: { state: prev } });
       if (owner) await db.lessonProgress.deleteMany({ where: { owner, templateId: t.id, state: "paused" } });
+      // Ответы учеников остаются на занятии. Смена шаблона их не удаляет: при возврате к уроку они снова видны.
       await db.lessonInstance.updateMany({ where: { id: { in: slotIds } }, data: { templateId: t.id } });
       publish(ch, "reload", {});
       return NextResponse.json({ ok: true });

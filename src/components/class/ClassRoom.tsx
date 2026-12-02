@@ -10,7 +10,7 @@ import { LangSwitch } from "../LangSwitch";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
 import { ErrOnlyCtx, KeyCtx, MarkCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
-import { hadWrongTry, isFinal, progressOf, summary, type Step } from "@/lib/tasks/progress";
+import { mergeAnswerMaps } from "@/lib/class/lesson-answers";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { canReviewHomeworkTask, countsAsAutoCheckedHomework, isAssignedHomeworkTask, needsHomeworkReview, type HomeworkReviewAssignment } from "@/lib/homework-review";
 import { AnswerProvider, type Answers } from "../tasks/store";
@@ -115,8 +115,18 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const viewRef = useRef(viewSid); viewRef.current = viewSid;
   const [ansBy, setAnsBy] = useState<Record<string, Answers>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers }));
   const [revBy, setRevBy] = useState<Record<string, Record<string, Review>>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.reviews])) : { [own]: d.reviews }));
+  // Смена урока обновляет страницу, но не сбрасывает память экрана. Подхватываем сохранённые ответы,
+  // иначе после возврата к прошлому уроку видна пустая проба, хотя ответы учеников на месте.
+  const lessonStamp = `${d.id}:${d.templateId ?? ""}`;
+  const [lessonStampSeen, setLessonStampSeen] = useState(lessonStamp);
+  if (lessonStampSeen !== lessonStamp) {
+    setLessonStampSeen(lessonStamp);
+    const server = gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers };
+    setAnsBy((local) => Object.fromEntries([...new Set([...Object.keys(local), ...Object.keys(server)])].map((sid) => [sid, mergeAnswerMaps(local[sid], server[sid])])));
+    setRevBy(gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.reviews])) : { [own]: d.reviews });
+  }
   const [previousTasks, setPreviousTasks] = useState(d.tasks);
-  if (!teacher && previousTasks !== d.tasks) {
+  if (!teacher && lessonStampSeen === lessonStamp && previousTasks !== d.tasks) {
     setPreviousTasks(d.tasks);
     const previousIds = new Set(previousTasks.map((task) => task.id));
     const newlyVisible = d.tasks.filter((task) => task.section === "homework" && !previousIds.has(task.id)).map((task) => task.id);
@@ -181,7 +191,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [noteSid, setNoteSid] = useState<string>(d.group && teacher ? d.group.members[0]?.sid ?? "_" : d.student?.id ?? "_");
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
-  const pending = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const queuedAnswers = useRef<Record<string, { timer: ReturnType<typeof setTimeout>; run: () => Promise<unknown> }>>({});
+  const answerWrites = useRef<Promise<unknown>[]>([]);
   // таймер, чат, словарь: клик в любом месте урока вне панели — панель закрывается
   useEffect(() => {
     if (!panel) return;
@@ -317,6 +328,18 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [studentView, setStudentView] = useState(false);
   const homeworkWrites = useRef(new Set<ReturnType<typeof liveSend>>());
   // учитель в группе действует за выбранного ученика: ответы, проверка, слова, отзыв
+  const queueAnswer = useCallback((key: string, delay: number, run: () => Promise<unknown> | unknown) => {
+    const prev = queuedAnswers.current[key];
+    if (prev) clearTimeout(prev.timer);
+    const fire = () => {
+      delete queuedAnswers.current[key];
+      const job = Promise.resolve().then(run);
+      answerWrites.current.push(job);
+      void job.finally(() => { answerWrites.current = answerWrites.current.filter((item) => item !== job); });
+      return job;
+    };
+    queuedAnswers.current[key] = { timer: setTimeout(() => void fire(), delay), run: fire };
+  }, []);
   const send = useCallback((type: string, data: Record<string, unknown> = {}) => {
     const request = rawSend(type, gTeacher ? { studentId: viewRef.current, ...data } : data);
     if (teacher && dashboardChanges.has(type)) {
@@ -326,6 +349,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }
     return request;
   }, [rawSend, gTeacher, teacher]);
+  const flushAnswers = useCallback(async () => {
+    const waiting = Object.values(queuedAnswers.current);
+    queuedAnswers.current = {};
+    for (const item of waiting) clearTimeout(item.timer);
+    await Promise.allSettled([...answerWrites.current, ...waiting.map((item) => item.run())]);
+  }, []);
   const returnToCabinet = async () => {
     await Promise.allSettled(homeworkWrites.current);
     try {
@@ -338,7 +367,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     event.preventDefault();
     void returnToCabinet().catch(() => {});
   } : undefined;
-  // групповой урок: над каждым заданием — чьи ответы смотрим (по умолчанию первый ученик)
+  // групповой урок: по умолчанию ответы ученика, чей урок открыт; повторное нажатие на него — пустая проба
   const [taskView, setTaskView] = useState<Record<string, string>>({});
   // новая секция прямо на уроке: сохраняется в урок, у всех обновляется
   const [addSec, setAddSec] = useState(false);
@@ -357,14 +386,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
   );
   const sidFor = (task: CTask): string | null => {
     if (!gTeacher) return viewSid;
-    // При переходе к реальной проверке показываем ответ ученика из открытой домашки.
-    // В остальных заданиях по-прежнему сохраняется безопасный режим пробы учителя.
+    // Домашка на проверке и обычный урок открываются на ответах ученика, чей урок открыт.
+    // Пустая проба — только если учитель явно снял выбор на карточке.
     const openingReview = tab === "homework" && needsHomeworkReview(
       task, reviewAssignmentFor(viewSid), ansBy[viewSid]?.[task.id], d.homeworkReviewStatuses?.[viewSid]?.[task.id],
       !!d.byStudent?.[viewSid]?.reviews[task.id],
     );
-    const defaultSid = openingReview ? viewSid : "";
-    return (taskView[task.id] ?? defaultSid) || null;
+    if (openingReview) return viewSid;
+    const picked = taskView[task.id];
+    if (picked === "") return null;
+    return picked || viewSid;
   };
   // учитель в группе без выбранного ученика пробует задание сам — его ответы никуда не сохраняются
   const [sandbox, setSandbox] = useState<Answers>({});
@@ -372,10 +403,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [resetTick, setResetTick] = useState<Record<string, number>>({});
   const setAnswerFor = useCallback((sid: string, taskId: string, key: string, value: unknown) => {
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
-    const k = sid + taskId + key;
-    clearTimeout(pending.current[k]);
-    pending.current[k] = setTimeout(() => rawSend("answer", { taskId, key, value, studentId: sid }), key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0);
-  }, [rawSend]);
+    queueAnswer(sid + taskId + key, key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0, () => rawSend("answer", { taskId, key, value, studentId: sid }));
+  }, [rawSend, queueAnswer]);
 
   // Активное время ученика над заданиями (внимание, а не только ввод):
   //  • ученик что-то делает — ввод, нажатие, выбор, прокрутка, мышь, касание; без этого 45 с — время не идёт (ушёл);
@@ -421,10 +450,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const setAnswer = useCallback((taskId: string, key: string, value: unknown) => {
     const sid = viewRef.current;
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
-    const k = sid + taskId + key;
-    clearTimeout(pending.current[k]);
-    pending.current[k] = setTimeout(() => send("answer", { taskId, key, value }), key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0);
-  }, [send]);
+    queueAnswer(sid + taskId + key, key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0, () => send("answer", { taskId, key, value }));
+  }, [send, queueAnswer]);
 
   const patchLive = (p: LiveState) => { setLive((l) => ({ ...l, ...p })); send("live", { patch: p }); };
   const toggleTranslation = async () => {
@@ -556,7 +583,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       <span className="bld-acts">
         {!inHw && !d.preview && <button type="button" className={`iconbtn ${markedWorked(task) ? "bd-on" : ""}`} title={markedWorked(task) ? t("cls.workedOff") : t("cls.workedOn")} aria-label={markedWorked(task) ? t("cls.workedOff") : t("cls.workedOn")} aria-pressed={markedWorked(task)} onClick={() => toggleWorked(task)}><Icon name="check" size="sm" /></button>}
         {/* групповой урок: чьи ответы смотреть — компактно, рядом с инструментами; повторное нажатие — снять выбор */}
-        {gTeacher && <StudentChips task={task} members={d.group!.members} ansBy={ansBy} sel={sid} online={online} onPick={(x) => setTaskView((v) => ({ ...v, [task.id]: v[task.id] === x ? "" : x }))} />}
+        {gTeacher && <StudentChips task={task} members={d.group!.members} ansBy={ansBy} sel={sid} online={online} onPick={(x) => setTaskView((v) => ({ ...v, [task.id]: (v[task.id] ?? viewSid) === x ? "" : x }))} />}
         {inHw && <span className={`pill ${statuses[task.id] === "NEEDS_REVIEW" && !reviews[task.id] ? "orange" : "grey"}`}>{statusLabel(statuses[task.id], !!reviews[task.id], t)}</span>}
         {inHw && (() => { const i = hwTasks.findIndex((x) => x.id === task.id); return (
           <>
@@ -952,7 +979,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               setSaving(false); setEditing(null); await send("reload"); router.refresh();
             }} />
         )}
-        <ClassDialogs which={dlg === "cheer" ? null : dlg} close={() => setDlg(null)} d={d} hwComment={hw.teacherComment} hwInfo={{ given: hwTasks.length, prepared: unassignedPrepared }} send={send} onFinished={() => { void returnToCabinet().catch(() => {}); }} onCheer={() => setDlg("cheer")}
+        <ClassDialogs which={dlg === "cheer" ? null : dlg} close={() => setDlg(null)} d={d} hwComment={hw.teacherComment} hwInfo={{ given: hwTasks.length, prepared: unassignedPrepared }} send={send} beforePick={flushAnswers} onFinished={() => { void returnToCabinet().catch(() => {}); }} onCheer={() => setDlg("cheer")}
           contextTranslation={{ enabled: translationEnabled, pending: translationPending, failed: translationFailed, toggle: toggleTranslation }} />
         {dlg === "cheer" && (
           <LessonCheer catalog={d.cheers ?? []} onClose={() => setDlg(null)} onGiven={(awardId) => rawSend("cheer", { awardId })}
@@ -1307,7 +1334,7 @@ function Words({ teacher, lessonWords, words, training, send, setHw }: {
 /** Ссылка на созвон из урока: сохраняется в анкету ученика (или в настройки группы) — и сразу действует во всех его уроках. */
 /** «Другой урок»: сначала уроки курса, по которому идём (по разделам, с картинками); «← Курсы» — курсы этого ученика (группы)
  *  и все остальные. Выбрали урок — «Закрепить»: урок становится текущим и останется на следующих занятиях, пока не закрепите другой. */
-function LessonPicker({ d, send, close }: { d: ClassData; send: (type: string, x?: Record<string, unknown>) => Promise<unknown>; close: () => void }) {
+function LessonPicker({ d, send, close, beforePick }: { d: ClassData; send: (type: string, x?: Record<string, unknown>) => Promise<unknown>; close: () => void; beforePick?: () => Promise<void> }) {
   const { t } = useT();
   const courses = d.picker?.courses ?? [];
   const curCourse = courses.find((c) => c.units.some((u) => u.lessons.some((l) => l.id === d.templateId)))?.id ?? d.picker?.used[0] ?? null;
@@ -1324,7 +1351,11 @@ function LessonPicker({ d, send, close }: { d: ClassData; send: (type: string, x
   const curTitle = courses.flatMap((c) => c.units.flatMap((u) => u.lessons)).find((l) => l.id === d.templateId)?.title ?? d.title ?? "";
   const pin = async (id: string, prev?: "done" | "paused") => {
     if (d.templateId && d.templateId !== id && !prev) { setAsk(id); return; }
-    setBusy(true); await send("template", { templateId: id, ...(prev ? { prev } : {}) }); setBusy(false); close();
+    setBusy(true);
+    await beforePick?.();
+    await send("template", { templateId: id, ...(prev ? { prev } : {}) });
+    setBusy(false);
+    close();
   };
   // незаконченные уроки — вернуться в один клик (и в списке курсов, и в курсе)
   const pausedBlock = (list: typeof paused) => list.length > 0 && (
@@ -1590,13 +1621,14 @@ function NoteBox({ title, value, onSave }: { title: string; value: string; onSav
   );
 }
 
-function ClassDialogs({ which, close, d, hwComment, hwInfo, send, onFinished, onCheer, contextTranslation }: {
+function ClassDialogs({ which, close, d, hwComment, hwInfo, send, beforePick, onFinished, onCheer, contextTranslation }: {
   which: string | null;
   close: () => void;
   d: ClassData;
   hwComment: string | null;
   hwInfo: { given: number; prepared: number };
   send: (type: string, x?: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  beforePick?: () => Promise<void>;
   onFinished: () => void;
   onCheer: () => void;
   contextTranslation: { enabled: boolean; pending: boolean; failed: boolean; toggle: () => Promise<void> };
@@ -1633,7 +1665,7 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, onFinished, on
         {contextTranslation.failed && <p className="small text-bad" role="alert">{t("cls.contextToggleError")}</p>}
       </Dialog>
     );
-  if (which === "pick") return <LessonPicker d={d} send={send} close={close} />;
+  if (which === "pick") return <LessonPicker d={d} send={send} close={close} beforePick={beforePick} />;
   if (which === "finish")
     return (
       <Dialog open onClose={close} title={t("cls.finishQ")}>
