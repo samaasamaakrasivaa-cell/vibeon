@@ -110,6 +110,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
   // открыли урок конкретного ученика (например, из «Домашки») — сразу его ответы
   const openedSid = gTeacher ? (d.group!.members.find((m) => m.instanceId === d.id) ?? d.group!.members[0])?.sid ?? "_" : own;
   const [viewSid, setViewSid] = useState(openedSid);
+  // Словарь группы: по умолчанию слово добавляется всем ученикам занятия, а не тому, чьи ответы открыты.
+  const [dictWho, setDictWho] = useState("all");
   const reviewAssignmentFor = useCallback((sid: string) =>
     sid === openedSid ? d.homework : d.groupReviewAssignments?.[sid],
   [openedSid, d.homework, d.groupReviewAssignments]);
@@ -329,7 +331,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const rawSend = useMemo(() => (d.preview ? (async () => ({ ok: true })) as typeof liveSend : liveSend), [d.preview, liveSend]);
   const [studentView, setStudentView] = useState(false);
   const homeworkWrites = useRef(new Set<ReturnType<typeof liveSend>>());
-  // учитель в группе действует за выбранного ученика: ответы, проверка, слова, отзыв
+  // учитель в группе действует за выбранного ученика: ответы, проверка, отзыв. Словарь выбирает получателя сам.
   const queueAnswer = useCallback((key: string, delay: number, run: () => Promise<unknown> | unknown) => {
     const prev = queuedAnswers.current[key];
     if (prev) clearTimeout(prev.timer);
@@ -773,12 +775,32 @@ export function ClassRoom({ d }: { d: ClassData }) {
               {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={{ [d.teacher.id]: d.teacher.name, ...(d.chatNames ?? {}), ...(d.student?.userId ? { [d.student.userId]: d.student.name } : {}) }} />}
               {panel === "dict" && (
                 <ClassDictionary
-                  key={`${d.id}:${viewSid}`}
+                  key={d.id}
                   lessonId={d.id}
                   preview={!!d.preview}
-                  canSave={gTeacher ? !!viewMember : !!d.student}
-                  recipient={gTeacher ? viewMember?.name : undefined}
-                  save={(word, translation, confirmation) => send("word", { op: "add", word, tr: translation, dictionary: true, confirmation })}
+                  canSave={gTeacher ? d.group!.members.length > 0 : !!d.student}
+                  audience={gTeacher ? d.group!.members.map((m) => ({ id: m.sid, name: m.name })) : undefined}
+                  who={gTeacher ? (dictWho !== "all" && d.group!.members.some((m) => m.sid === dictWho) ? dictWho : "all") : "all"}
+                  onWho={setDictWho}
+                  recipient={gTeacher && dictWho !== "all" ? d.group!.members.find((m) => m.sid === dictWho)?.name : undefined}
+                  save={async (word, translation, confirmation) => {
+                    const everyone = gTeacher && (dictWho === "all" || !d.group!.members.some((m) => m.sid === dictWho));
+                    const result = await send("word", {
+                      op: "add", word, tr: translation, dictionary: true,
+                      ...(everyone
+                        ? { everyone: true, ...(Array.isArray(confirmation) ? { confirmations: confirmation } : {}) }
+                        : { ...(gTeacher ? { studentId: dictWho } : {}), ...(!Array.isArray(confirmation) && confirmation ? { confirmation } : {}) }),
+                    });
+                    if (result?.ok && result.status === "confirm" && Array.isArray(result.pending)) {
+                      const pending = result.pending.map((item: { studentId: string; existing: { id: string; word: string; translation: string | null }; value: string }) => ({
+                        ...item, name: d.group?.members.find((m) => m.sid === item.studentId)?.name ?? "",
+                      }));
+                      return pending.length
+                        ? { ok: true as const, status: "confirm" as const, value: String(result.value ?? translation), existing: pending[0].existing, pending, savedCount: result.savedCount, everyone: true }
+                        : { ok: false as const };
+                    }
+                    return result;
+                  }}
                 />
               )}
               {panel === "timer" && <Timer left={live.timer ? timerLeft : 0} paused={timerPaused} task={timerTask ? lessonTasks.concat(hwTasks).find((x) => x.id === timerTask)?.title || t("cls.thisTask") : null}

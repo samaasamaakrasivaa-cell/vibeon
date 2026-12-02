@@ -8,19 +8,29 @@ import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 
 type Lookup = { translations: string[] } | { error: string };
+export type DictPending = {
+  studentId: string;
+  name: string;
+  existing: WordConfirmation & { word: string };
+  value: string;
+};
 export type SavedWord =
-  | { ok: true; status: "added" | "updated" | "existing"; translation: string | null }
-  | { ok: true; status: "confirm"; existing: WordConfirmation & { word: string }; value: string }
+  | { ok: true; status: "added" | "updated" | "existing"; translation: string | null; everyone?: boolean; kept?: string }
+  | { ok: true; status: "confirm"; existing: WordConfirmation & { word: string }; value: string; pending?: DictPending[]; savedCount?: number }
   | { ok: false };
+type DictConfirmation = { studentId: string; id: string; translation: string | null };
 type Props = {
   lessonId: string;
   preview: boolean;
   canSave: boolean;
   recipient?: string;
-  save: (word: string, translation: string, confirmation?: WordConfirmation) => Promise<SavedWord>;
+  audience?: { id: string; name: string }[];
+  who?: "all" | string;
+  onWho?: (who: "all" | string) => void;
+  save: (word: string, translation: string, confirmation?: WordConfirmation | DictConfirmation[]) => Promise<SavedWord>;
 };
 
-export function ClassDictionary({ lessonId, preview, canSave, recipient, save }: Props) {
+export function ClassDictionary({ lessonId, preview, canSave, recipient, audience, who = "all", onWho, save }: Props) {
   const { t } = useT();
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState<Lookup | null>(null);
@@ -67,7 +77,7 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, save }:
     }
   };
 
-  const add = async (candidate: string, expected?: WordConfirmation) => {
+  const add = async (candidate: string, expected?: WordConfirmation | DictConfirmation[]) => {
     if (!word || !candidate.trim() || preview || !canSave || saving || success) return;
     setSaving(true);
     setSaved(null);
@@ -97,15 +107,46 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, save }:
           }} />
         <button type="submit" className="btn primary sm" disabled={!word || preview || loading || saving}>{t("cls.dictSearch")}</button>
       </form>
-      {recipient && <p className="hint mt-2">{t("cls.dictRecipient", { name: recipient })}</p>}
+      {audience && audience.length > 0 && (
+        <div className="cls-who mt-2" role="group" aria-label={t("cls.dictWho")}>
+          <span className="cls-who-l">{t("cls.dictWho")}</span>
+          <button type="button" aria-pressed={who === "all"} onClick={() => { onWho?.("all"); setSaved(null); }}>{t("cls.dictAll")}</button>
+          {audience.map((member) => (
+            <button key={member.id} type="button" aria-pressed={who === member.id} onClick={() => { onWho?.(member.id); setSaved(null); }}>{member.name}</button>
+          ))}
+        </div>
+      )}
+      {audience && audience.length > 0
+        ? <p className="hint mt-2">{who === "all" ? t("cls.dictRecipientAll") : t("cls.dictRecipient", { name: recipient ?? "" })}</p>
+        : recipient && <p className="hint mt-2">{t("cls.dictRecipient", { name: recipient })}</p>}
       <div role="status" className="small mt-2">
         {loading && t("cls.dictLoading")}
         {lookupMessage}
-        {success && <span className="text-ok">{t(success.status === "updated" ? "cls.dictUpdated" : "cls.dictSaved", { word, translation: wordTranslations(success.translation).join("; ") || "—" })}</span>}
-        {saved?.ok && saved.status === "existing" && <span>{t("wd.wordExists")}</span>}
+        {success && <span className="text-ok">{success.kept
+          ? t("cls.dictKept", { names: success.kept })
+          : t(success.everyone ? (success.status === "updated" ? "cls.dictUpdatedAll" : "cls.dictSavedAll") : success.status === "updated" ? "cls.dictUpdated" : "cls.dictSaved", { word, translation: wordTranslations(success.translation).join("; ") || "—" })}</span>}
+        {saved?.ok && saved.status === "existing" && <span>{t(saved.everyone ? "cls.dictExistsAll" : "wd.wordExists")}</span>}
         {saved && !saved.ok && <span className="text-bad">{t("cls.dictSaveFailed")}</span>}
       </div>
-      {confirmation && (
+      {confirmation?.pending?.length ? (
+        <Dialog open title={t("wd.updateTranslation")} onClose={() => {
+          if (saving) return;
+          if ((confirmation.savedCount ?? 0) > 0) setSaved({ ok: true, status: "added", translation: confirmation.value, everyone: true, kept: confirmation.pending!.map((item) => item.name).filter(Boolean).join(", ") });
+          else setSaved(null);
+        }}>
+          <p className="m-0 break-words">{t("cls.dictConfirmAll", { names: confirmation.pending.map((item) => item.name).filter(Boolean).join(", ") })}</p>
+          <div className="actions">
+            <button type="button" className="btn secondary" disabled={saving} onClick={() => {
+              if ((confirmation.savedCount ?? 0) > 0) setSaved({ ok: true, status: "added", translation: confirmation.value, everyone: true, kept: confirmation.pending!.map((item) => item.name).filter(Boolean).join(", ") });
+              else setSaved(null);
+            }}>{t("common.cancel")}</button>
+            <button type="button" className="btn primary" disabled={saving}
+              onClick={() => void add(confirmation.value, confirmation.pending!.map((item) => ({ studentId: item.studentId, id: item.existing.id, translation: item.existing.translation })))}>
+              {t("wd.updateTranslation")}
+            </button>
+          </div>
+        </Dialog>
+      ) : confirmation && (
         <Dialog open title={t("wd.updateTranslation")} onClose={() => { if (!saving) setSaved(null); }}>
           <p className="m-0 break-words">{t("wd.addTranslation", { word: confirmation.existing.word, value: confirmation.value })}</p>
           {current && <p className="small muted mt-2 mb-0 break-words">{t("wd.currentTranslation", { value: current })}</p>}
@@ -124,7 +165,7 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, save }:
             <li key={option} className="flex items-center justify-between gap-2">
               <span><b>{word}</b> — {option}</span>
               {canSave && !preview && (
-                <button type="button" className="iconbtn wplus" disabled={saving || !!success}
+                <button type="button" className="iconbtn wplus" disabled={saving || !!success || !!confirmation}
                   aria-label={t("cls.dictAdd", { translation: option })} onClick={() => void add(option)}>
                   <Icon name="plus" size="sm" />
                 </button>

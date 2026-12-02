@@ -9,6 +9,7 @@ import { classAccess, type LiveState } from "@/lib/live/access";
 import { publish, withLock } from "@/lib/live/bus";
 import { startLessonSession, withLessonLifecycleLock, type LessonFinishedEvent } from "@/lib/live/lesson-session";
 import { inLessonNow } from "@/lib/student/in-lesson";
+import { saveDictionaryForStudents, type DictionaryConfirmation } from "@/lib/class/dictionary-audience";
 import { savePersonalWord, withPersonalWordTransaction } from "@/lib/student/save-personal-word";
 import { rateLimit } from "@/lib/rate-limit";
 import { isAssignedHomeworkTask } from "@/lib/homework-review";
@@ -363,6 +364,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     // ── слова урока у ученика
     case "word": {
+      // В группе словарь по умолчанию пишет слово каждому ученику этого занятия, не тому, чьи ответы открыты.
+      if (body.op === "add" && body.everyone === true) {
+        if (!teacher || !group) return bad();
+        const word = str(body.word, 120).trim();
+        const inputTranslation = str(body.tr, 200).trim();
+        if (!word || !inputTranslation) return bad();
+        const raw = body.confirmations;
+        if (raw !== undefined && !Array.isArray(raw)) return bad();
+        const confirmations: DictionaryConfirmation[] = [];
+        for (const item of (Array.isArray(raw) ? raw : []).slice(0, 40)) {
+          if (!item || typeof item !== "object") return bad();
+          const studentId = str((item as { studentId?: unknown }).studentId, 60);
+          const id = str((item as { id?: unknown }).id, 100);
+          const translation = (item as { translation?: unknown }).translation;
+          if (!studentId || !id || (typeof translation !== "string" && translation !== null) || (typeof translation === "string" && translation.length > 4000)) return bad();
+          if (!slot.some((lesson) => lesson.studentId === studentId)) return bad();
+          confirmations.push({ studentId, id, translation: typeof translation === "string" ? translation : null });
+        }
+        const targets = slot.filter((lesson) => lesson.studentId).map((lesson) => ({ studentId: lesson.studentId!, lessonId: lesson.id }));
+        const result = await saveDictionaryForStudents(targets, {
+          word, translation: inputTranslation, example: str(body.ex, 400), confirmations,
+        }, (studentId, input) => savePersonalWord(studentId, input), (studentId, saved) => {
+          publish(ch, "word", { op: "add", word: saved, sid: studentId });
+        });
+        if (!result.ok) return bad("empty");
+        return NextResponse.json(result);
+      }
       if (!tg?.studentId) return bad();
       const studentId = tg.studentId;
       if (body.op === "add") {
