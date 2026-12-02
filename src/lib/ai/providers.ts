@@ -31,20 +31,31 @@ async function fetchJson(url: string, init: RequestInit, timeoutMs = 60000) {
 
 // ───────── Текст ─────────
 
-async function yandexChat(q: ChatReq): Promise<ChatRes> {
+async function yandexCompletion(q: ChatReq, schema: boolean): Promise<ChatRes> {
   const model = q.strong ? process.env.AI_MODEL_STRONG || "yandexgpt/latest" : process.env.AI_MODEL_FAST || "yandexgpt-lite/latest";
   const j = await fetchJson("https://llm.api.cloud.yandex.net/foundationModels/v1/completion", {
     method: "POST",
     headers: { ...yHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify({
       modelUri: `gpt://${Y().folder}/${model}`,
-      ...(q.outputSchema ? { jsonSchema: { schema: q.outputSchema } } : {}),
+      ...(schema && q.outputSchema ? { jsonSchema: { schema: q.outputSchema } } : {}),
       completionOptions: { stream: false, temperature: q.temperature ?? 0.3, maxTokens: String(q.maxTokens ?? 2000) },
       messages: [{ role: "system", text: q.system }, ...q.messages.map((m) => ({ role: m.role, text: m.text }))],
     }),
   });
   const u = j.result?.usage ?? {};
   return { text: j.result?.alternatives?.[0]?.message?.text ?? "", model, tokensIn: Number(u.inputTextTokens ?? 0), tokensOut: Number(u.completionTokens ?? 0) };
+}
+
+async function yandexChat(q: ChatReq): Promise<ChatRes> {
+  if (!q.outputSchema) return yandexCompletion(q, false);
+  try {
+    return await yandexCompletion(q, true);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (!/jsonSchema|json_schema|schema/i.test(message)) throw error;
+    return yandexCompletion(q, false);
+  }
 }
 
 let giga: { token: string; until: number } | null = null;

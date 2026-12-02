@@ -82,29 +82,114 @@ export function finalEvidence(summary: Summary, state: PState, review: Record<st
   return result;
 }
 
+export function finalEvidenceId(ref: unknown, evidence: FinalEvidence[]): string {
+  const ids = new Set(evidence.map(({ id }) => id));
+  const source = ref && typeof ref === "object" && "id" in ref ? (ref as { id: unknown }).id : ref;
+  const raw = typeof source === "number" && Number.isSafeInteger(source) ? String(source)
+    : typeof source === "string" ? source.trim() : "";
+  if (ids.has(raw)) return raw;
+  const leading = raw.match(/^(?:id|#)?\s*(\d+)\b/i);
+  if (leading && ids.has(leading[1])) return leading[1];
+  const norm = raw.toLowerCase().replace(/\s+/g, " ");
+  if (!norm) return "";
+  const hits = evidence.filter((fact) => {
+    const skill = fact.skill.toLowerCase();
+    const label = fact.label.toLowerCase();
+    const full = `${skill} · ${label}`;
+    return norm === full || norm === `${skill}: ${label}` || norm === `${skill} - ${label}`
+      || (norm === label && evidence.filter((item) => item.label.toLowerCase() === label).length === 1);
+  });
+  return hits.length === 1 ? hits[0].id : "";
+}
+
+function finalLevel(value: unknown) {
+  if (typeof value !== "string") return undefined;
+  const compact = value.trim().toUpperCase().replace(/\s+/g, "").replace("PLUS", "+").replace("ПЛЮС", "+");
+  return STEPS.find((step) => step.toUpperCase() === compact);
+}
+
+function finalKind(value: unknown): FinalAnalysis["points"][number]["kind"] | "" {
+  const raw = typeof value === "string" ? value.trim().toLowerCase() : "";
+  if (raw === "strength" || raw === "strengths" || raw === "strong" || raw.startsWith("сильн")) return "strength";
+  if (raw === "growth" || raw === "improve" || raw === "improvement" || raw === "priority" || raw.startsWith("зон") || raw.startsWith("рост")) return "growth";
+  return "";
+}
+
+const textOf = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
 export function parseFinalAnalysis(raw: unknown, input: FinalAnalysisInput): FinalAnalysis {
-  const value = raw as Partial<FinalAnalysis> | null;
-  const level = STEPS.find((candidate) => candidate === value?.level);
-  if (!level || !Array.isArray(value?.points)) {
+  const value = raw as { level?: unknown; rationale?: unknown; summary?: unknown; points?: unknown; items?: unknown } | null;
+  const level = finalLevel(value?.level);
+  const listed = Array.isArray(value?.points) ? value.points : Array.isArray(value?.items) ? value.items : null;
+  if (!level || !listed) {
     throw new Error("Invalid Placement level analysis");
   }
-  const ids = new Set(input.evidence.map(({ id }) => id));
   const points: FinalAnalysis["points"] = [];
   const used = new Set<string>();
-  for (const point of value.points) {
-    const ref: unknown = point?.evidence;
-    const evidence = typeof ref === "string" ? ref.trim() : Number.isSafeInteger(ref) ? String(ref) : "";
-    if (!point || !ids.has(evidence) || used.has(evidence) || (point.kind !== "strength" && point.kind !== "growth") ||
-        typeof point.observation !== "string" || !point.observation.trim() ||
-        (point.kind === "growth" && (typeof point.practice !== "string" || !point.practice.trim()))) continue;
+  for (const point of listed) {
+    if (!point || typeof point !== "object") continue;
+    const row = point as Record<string, unknown>;
+    const evidence = finalEvidenceId(row.evidence, input.evidence);
+    const kind = finalKind(row.kind);
+    const observation = textOf(row.observation ?? row.text);
+    const practice = textOf(row.practice ?? row.exercise ?? row.action);
+    if (!evidence || used.has(evidence) || !kind || !observation || (kind === "growth" && !practice)) continue;
     used.add(evidence);
-    points.push({ kind: point.kind, evidence, observation: point.observation.trim().slice(0, 280),
-      practice: point.kind === "growth" ? point.practice.trim().slice(0, 300) : "" });
+    points.push({ kind, evidence, observation: observation.slice(0, 280),
+      practice: kind === "growth" ? practice.slice(0, 300) : "" });
     if (points.length === 6) break;
   }
-  if (points.length < Math.min(3, ids.size)) throw new Error("Incomplete Placement analysis");
-  if (typeof value.rationale !== "string" || !value.rationale.trim()) throw new Error("Missing Placement level rationale");
-  return { level, rationale: value.rationale.trim().slice(0, 650), points };
+  if (points.length < Math.min(3, input.evidence.length)) throw new Error("Incomplete Placement analysis");
+  const rationale = textOf(value?.rationale ?? value?.summary);
+  if (!rationale) throw new Error("Missing Placement level rationale");
+  return { level, rationale: rationale.slice(0, 650), points };
+}
+
+function repairTruncatedJson(slice: string) {
+  let body = slice.replace(/,\s*"(?:[^"\\]|\\.)*$/, "");
+  body = body.replace(/,\s*\{[^\]}]*$/, "");
+  body = body.replace(/,\s*$/, "");
+  const braces = (body.match(/\{/g)?.length ?? 0) - (body.match(/\}/g)?.length ?? 0);
+  const brackets = (body.match(/\[/g)?.length ?? 0) - (body.match(/\]/g)?.length ?? 0);
+  if (braces < 0 || brackets < 0 || braces + brackets > 8) throw new Error("AI: no JSON in answer");
+  return body + "]".repeat(brackets) + "}".repeat(braces);
+}
+
+/** Read a model answer that may include a fence, a trailing comma, or a cut-off ending. */
+export function parseFinalModelAnswer(text: string, input: FinalAnalysisInput): FinalAnalysis {
+  const cleaned = text.replace(/^\uFEFF/, "").replace(/```(?:json)?/gi, "");
+  const start = cleaned.search(/[[{]/);
+  const end = Math.max(cleaned.lastIndexOf("}"), cleaned.lastIndexOf("]"));
+  if (start < 0 || end < start) throw new Error("AI: no JSON in answer");
+  const slice = cleaned.slice(start, end + 1).replace(/,\s*([}\]])/g, "$1");
+  try {
+    return parseFinalAnalysis(JSON.parse(slice), input);
+  } catch (error) {
+    if (error instanceof SyntaxError) return parseFinalAnalysis(JSON.parse(repairTruncatedJson(slice)), input);
+    throw error;
+  }
+}
+
+export function finalOutputSchema(input: FinalAnalysisInput) {
+  const point = {
+    type: "object",
+    properties: {
+      kind: { type: "string", enum: ["strength", "growth"] },
+      evidence: { type: "string", enum: input.evidence.map(({ id }) => id) },
+      observation: { type: "string" },
+      practice: { type: "string" },
+    },
+    required: ["kind", "evidence", "observation", "practice"],
+  };
+  return {
+    type: "object",
+    properties: {
+      level: { type: "string", enum: [...STEPS] },
+      rationale: { type: "string" },
+      points: { type: "array", items: point },
+    },
+    required: ["level", "rationale", "points"],
+  };
 }
 
 type ApprovedFinal = { level: string; source: string; approvedAt: string; appliedAt?: string };

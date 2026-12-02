@@ -348,9 +348,11 @@ export function PlacementReview(p: ReviewProps) {
       setGenerated(null);
       const result = await requestPlacementFinalAnalysis(p.id);
       if (!result.ok) {
-        const code = result.error;
+        const code = result.error ?? "";
         const error = code === "approval" ? t("pl.finalAiApproval") : code === "off" ? t("pl.aiErr.off")
-          : code === "limit" ? t("pl.aiErr.limit") : code === "tariff" ? t("pl.aiErr.tariff") : t("pl.finalAiFailed");
+          : code === "limit" ? t("pl.aiErr.limit") : code === "tariff" ? t("pl.aiErr.tariff")
+          : code === "empty" ? t("pl.finalAiEmpty")
+          : code.startsWith("Проверка изменилась") ? code : t("pl.finalAiFailed");
         return { ok: false, error };
       }
       if (!result.analysis || !result.revision) return { ok: false, error: t("pl.finalAiFailed") };

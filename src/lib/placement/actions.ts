@@ -607,8 +607,10 @@ export async function requestPlacementFinalAnalysis(id: string): Promise<R & { a
       ctx.names = [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName];
       const draft = await run("plfinal", { lang: await getLang(), evidence }, ctx);
       const { a: latest } = await teacherAttempt(id);
-      if (latest.updatedAt.getTime() !== a.updatedAt.getTime() || latest.status !== a.status ||
-          JSON.stringify(latest.review) !== JSON.stringify(a.review) || JSON.stringify(latest.state) !== JSON.stringify(a.state)) return changed;
+      const latestState = stateOf(latest.state);
+      const latestReview = (latest.review ?? {}) as Record<string, unknown>;
+      const latestEvidence = finalEvidence(summarize(withManualCredit(latest, latestState), bank), latestState, latestReview);
+      if (latest.status !== a.status || JSON.stringify(latestEvidence) !== JSON.stringify(evidence)) return changed;
       const points = draft.points.map(({ evidence: evidenceId, ...point }) => {
         const fact = evidence.find(({ id }) => id === evidenceId)!;
         return { ...point, evidence: `${fact.skill} · ${fact.label} · ${fact.result}` };

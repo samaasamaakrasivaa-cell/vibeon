@@ -89,7 +89,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
           ? "Return one complete JSON object. Include a coverage row for each task point, all four criterion IDs, separate vocabulary and grammar profiles under language, both audience fields and recommendations with an English example for every improvement and every criterion below 5, studentSummary, and edits (or [])."
           : kind === "plscore"
           ? "Проверь формат JSON, обе части комментария каждого критерия, дословные цитаты и существующие ссылки. Если языковых правок нет, верни edits: []."
-          : "Проверь формат JSON, kind у каждого вывода, существующие ID фактов и конкретную практику для каждой зоны роста.";
+          : `Ответ отклонён (${error instanceof Error ? error.message : "format"}). Верни один JSON-объект. kind — только strength или growth. evidence — только id факта из сообщения учителя, строкой, например "1". Не пиши слово ID и не подставляй название темы. Для growth поле practice обязательно. Для strength practice — пустая строка. level — один из A1, A1+, A2, A2+, B1, B1+, B2, B2+, C1.`;
         res = await chat({ ...request, system: `${request.system}\n${retry}` });
         try {
           out = spec.parse(res.text, input);

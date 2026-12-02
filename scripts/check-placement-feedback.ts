@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { parseScore, applyScore, teacherPlacementNote, publishedAnnotations, repeatedAnnotationTopics, type ScoreInput } from "../src/lib/placement/ai-feedback";
-import { parseFinalAnalysis } from "../src/lib/placement/final-analysis";
+import { finalEvidence, parseFinalAnalysis, parseFinalModelAnswer } from "../src/lib/placement/final-analysis";
+import { wsAssessmentSource } from "../src/lib/placement/ws-assessment";
+import { RUB_V2 } from "../src/lib/placement/rubric";
+import type { PState, Summary } from "../src/lib/placement/engine";
 
 const input: ScoreInput = { kind: "speaking", level: "B2", below: "B1", task: "", answers: ["", "I told a clear story. I did went. I did went."],
   criteria: ["grammar", "pronunciation"].map((id) => ({ id, name: id, level: "B2", below: "B1" })) };
@@ -54,6 +57,30 @@ const final = { level: "B1", rationale: "Past forms are mostly accurate.", point
 assert.deepEqual(parseFinalAnalysis(final, finalInput).points.map(({ evidence }) => evidence), ["1", "2", "3"]);
 assert.throws(() => parseFinalAnalysis({ ...final, points: [unsupported, ...finalPoints.slice(1)] }, finalInput));
 assert.throws(() => parseFinalAnalysis({ ...final, points: [...finalPoints.slice(0, 2), finalPoints[0]] }, finalInput));
+assert.throws(() => parseFinalAnalysis({
+  level: "B1", rationale: "Copied example.",
+  points: [1, 2, 3].map((id) => ({ kind: "strength или growth", evidence: "ID", observation: `Point ${id}`, practice: "Practice." })),
+}, finalInput));
+const rich = { lang: "ru" as const, evidence: [
+  { id: "1", skill: "Grammar", label: "Reported speech · B2", result: "1/3" },
+  { id: "2", skill: "Writing", label: "B2 · Язык", result: "3/5" },
+  { id: "3", skill: "Speaking", label: "B2 · Беглость", result: "4/5" },
+] };
+const accepted = parseFinalAnalysis({
+  level: "B2 +", summary: "Граница B2.",
+  points: [
+    { kind: "Strength", evidence: "Grammar · Reported speech · B2", observation: "Выбор устойчивый." },
+    { kind: "growth", evidence: { id: 2 }, observation: "Письмо ограничивает.", action: "Шесть фраз с верной формой в пяти." },
+    { kind: "strength", evidence: "3.", text: "Говорение держит уровень." },
+  ],
+}, rich);
+assert.equal(accepted.level, "B2+");
+assert.deepEqual(accepted.points.map(({ evidence, kind, practice }) => [evidence, kind, practice]), [
+  ["1", "strength", ""], ["2", "growth", "Шесть фраз с верной формой в пяти."], ["3", "strength", ""],
+]);
+const body = JSON.stringify({ level: "B1", rationale: "Past forms are mostly accurate.", points: finalPoints });
+const fenced = "```json\n" + body.slice(0, -1) + ",}\n```";
+assert.equal(parseFinalModelAnswer(fenced, finalInput).level, "B1");
 
 const overlaps = parseScore({ ...raw, edits: [
   { ...edit, kind: "error", category: "grammar", topic: "Past Simple", occurrence: 1 },
@@ -69,3 +96,18 @@ const release = publishedAnnotations(overlaps.map((e, i) => ({ ...e, decision: i
 assert.equal(release.length, 2);
 assert(release.every((e) => !("decision" in e) && e.kind === "error"));
 assert.equal(publishedAnnotations(release, input.answers[1], 1).length, 0);
+
+const writingState = {
+  v: 1, section: "done", items: { w1: { id: "w1", type: "writing", skill: "writing", level: "B2", band: 1, topic_en: "email", topic_ru: "письмо",
+    prompt_en: "Write", prompt_ru: "Напишите", min_words: 50, max_words: 120, time_min: 20, expects: [], points: ["one"] } },
+  core: [], answers: {}, reading: [], listening: [], rdone: [], ldone: [], plays: {},
+  writing: { id: "w1", text: "I agree because it helps." },
+} as unknown as PState;
+const writingSource = wsAssessmentSource(writingState, "writing", RUB_V2);
+const marks = Object.fromEntries(RUB_V2.writing.map((criterion) => [criterion.id, 4]));
+const approved = finalEvidence({ core: {}, reading: {}, listening: {} } as Summary, writingState, {
+  wsAssessment: { schema: 1, writing: { source: writingSource.fingerprint, generation: 1, request: null, draft: null,
+    confirmation: { marks, teacherId: "t", at: "2026-01-01T00:00:00.000Z" }, history: [] } },
+});
+assert.equal(approved.filter((row) => row.skill === "Writing").length, RUB_V2.writing.length);
+assert.equal(finalEvidence({ core: {}, reading: {}, listening: {} } as Summary, writingState, {}).length, 0);
