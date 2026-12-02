@@ -754,7 +754,8 @@ details.how[open] summary { margin-bottom: 6px; }
 .cls-main { background: var(--surface); border-radius: 22px; padding: 26px 28px; min-height: 60vh; min-width: 0; }
 .cls-call { background: var(--ok); color: #fff; border-radius: 14px; min-height: 46px; }
 .cls-call.off { background: var(--fill); color: var(--text3); cursor: default; }
-.cls-flash > .tk { animation: flash 1.1s ease-in-out 3; } /* указка учителя: задание мигает зелёным 3 раза */
+.cls-flash > .tk,
+.cls-flash > .tk-frame > .tk { animation: flash 1.1s ease-in-out 3; } /* указка: карточка мигает зелёным 3 раза */
 @keyframes flash { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px var(--ok), 0 0 24px color-mix(in srgb, var(--ok) 45%, transparent); background: color-mix(in srgb, var(--ok-bg) 70%, var(--surface)); } }
 .cls-review { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; padding: 10px; border-radius: 14px; background: var(--warn-bg); }
 .cls-review .input { flex: 1; min-width: 200px; background: var(--surface); }
