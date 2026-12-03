@@ -117,18 +117,22 @@ export function WeekGrid(props: {
   const router = useRouter();
   const lDrag = useRef<{ id: string; x0: number; y0: number; grab: number; dur: number; moved: boolean } | null>(null);
   const shown = lessons.map((l) => placed[l.id] ? { ...l, ...placed[l.id] } : l);
-  const simultaneous = new Map<string, GridLesson[]>();
-  for (const lesson of shown) {
-    if (lesson.status === "CANCELLED") continue;
-    const time = `${lesson.day}:${lesson.startMin}`;
-    const atTime = simultaneous.get(time) ?? [];
-    atTime.push(lesson);
-    simultaneous.set(time, atTime);
+  const overlappingById = new Map<string, GridLesson[]>();
+  const ordered = shown.filter((lesson) => lesson.status !== "CANCELLED")
+    .sort((a, b) => a.day - b.day || a.startMin - b.startMin || a.id.localeCompare(b.id));
+  let overlap: GridLesson[] = [];
+  let overlapEnd = 0;
+  for (const lesson of ordered) {
+    if (lesson.day !== overlap[0]?.day || lesson.startMin >= overlapEnd) {
+      overlap = [];
+      overlapEnd = 0;
+    }
+    overlap.push(lesson);
+    overlapEnd = Math.max(overlapEnd, lesson.startMin + lesson.dur);
+    overlappingById.set(lesson.id, overlap);
   }
-  const simultaneousById = new Map([...simultaneous.values()].filter((lessons) => lessons.length > 1)
-    .flatMap((lessons) => lessons.map((lesson) => [lesson.id, lessons] as const)));
   const [chooseAt, setChooseAt] = useState<string | null>(null);
-  const choices = chooseAt ? simultaneous.get(chooseAt) : undefined;
+  const choices = chooseAt ? overlappingById.get(chooseAt) : undefined;
 
   const open = shown.find((l) => l.id === openId) ?? null;
   useEffect(() => {
@@ -237,29 +241,31 @@ export function WeekGrid(props: {
                 <div className="nowline" style={{ top: ((props.nowMin - hourFrom * 60) / 60) * PX }} />
               )}
               {shown.filter((l) => l.day === di && l.status !== "CANCELLED").map((l) => {
-                const sameTime = simultaneousById.get(l.id);
-                if (sameTime && sameTime[0].id !== l.id) return null;
+                const overlap = overlappingById.get(l.id) ?? [l];
+                if (overlap[0].id !== l.id) return null;
+                const multiple = overlap.length > 1;
+                const end = Math.max(...overlap.map((lesson) => lesson.startMin + lesson.dur));
                 const cls = l.isTrial ? "trial" : l.status === "PLANNED" ? "" : l.status.toLowerCase();
-                const h = Math.max(22, (l.dur / 60) * PX - 3);
+                const h = Math.max(22, ((end - l.startMin) / 60) * PX - 3);
                 return (
                   <button
                     key={l.id} data-lesson={l.id} type="button" className={`lesson ${cls} ${ghost?.id === l.id ? "lsrc" : ""}`}
                     style={{ top: ((l.startMin - hourFrom * 60) / 60) * PX + 1.5, height: h }}
                     onClick={() => {
                       if (justDragged.current) return;
-                      if (sameTime) setChooseAt(`${l.day}:${l.startMin}`);
+                      if (multiple) setChooseAt(l.id);
                       else setOpenId(l.id);
                     }}
                     onPointerDown={(event) => {
-                      if (sameTime) event.stopPropagation();
+                      if (multiple) event.stopPropagation();
                       else onLessonDown(event, l);
                     }}
-                    title={`${l.start}–${l.end} · ${l.who}${l.note ? "\n" + l.note : ""}${l.status === "PLANNED" ? `\n${t("sch.dragHint")}` : ""}`}
+                    title={multiple ? t("sch.chooseSameTime") : `${l.start}–${l.end} · ${l.who}${l.note ? "\n" + l.note : ""}${l.status === "PLANNED" ? `\n${t("sch.dragHint")}` : ""}`}
                   >
                     <span className="nm">
                       <span className={`sdot ${cls}`} />
                       {l.isGroup && <Icon name="group" size="sm" />}
-                      {sameTime ? t("sch.sameTimeCount", { n: sameTime.length }) : (l.short ?? l.who.split(" ")[0])}
+                      {multiple ? t("sch.sameTimeCount", { n: overlap.length }) : (l.short ?? l.who.split(" ")[0])}
                     </span>
                     {h > 34 && <span className="tm">{l.start}</span>}
                   </button>
