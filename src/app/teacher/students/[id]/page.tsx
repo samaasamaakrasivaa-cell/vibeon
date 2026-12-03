@@ -228,7 +228,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
                 id: s.id, payType: s.payType, billRule: s.billRule ?? "", remindEveryDays: s.remindEveryDays, price: s.price,
                 packPrices: (s.packPrices as { n: number; price: number }[]) ?? [], payerName: s.payerName ?? "", payerContact: s.payerContact ?? "",
                 pack: s.packs[0] ? {
-                  left: s.packs[0].lessonsLeft, total: s.packs[0].lessonsTotal, price: s.packs[0].price, since: dateFmt(s.packs[0].startsAt, { day: "numeric", month: "short" }),
+                  id: s.packs[0].id, left: s.packs[0].lessonsLeft, total: s.packs[0].lessonsTotal, price: s.packs[0].price, since: dateFmt(s.packs[0].startsAt, { day: "numeric", month: "short" }),
                   frozen: s.packs[0].frozenUntil && s.packs[0].frozenUntil > now ? dateFmt(s.packs[0].frozenUntil, { day: "numeric", month: "short" }) : null,
                   ends: await packEndsAt(s.id, s.packs[0].lessonsLeft, s.packs[0].frozenUntil).then((d) => (d ? dateFmt(d, { day: "numeric", month: "short" }) : null)),
                   // списанные уроки этого абонемента — последние по дате

@@ -129,7 +129,7 @@ export function PrivateNote({ id, initial, notes = {} }: { id: string; initial: 
 export type PaymentData = {
   id: string; payType: "PACK" | "POSTPAID"; billRule: string; remindEveryDays: number | null; price: number | null;
   packPrices: { n: number; price: number; main?: boolean }[]; payerName: string; payerContact: string;
-  pack: { left: number; total: number; price: number; since?: string; ends?: string | null; frozen?: string | null; used?: { id: string; date: string; missed: boolean }[] } | null;
+  pack: { id: string; left: number; total: number; price: number; since?: string; ends?: string | null; frozen?: string | null; used?: { id: string; date: string; missed: boolean }[] } | null;
   today?: string;
   payerLinked?: boolean; studentName?: string; teacherName?: string;
   lessonsPay?: { id: string; date: string; price: number; pay: { state: "paid" | "billed" | "pack" | "unpaid"; invId: string | null; quick: boolean } }[];
@@ -220,7 +220,7 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
 
       {payType === "PACK" && (p.pack ? (
         <>
-          <PackTicket studentId={p.id} today={p.today ?? ""} pack={{ left: p.pack.left, total: p.pack.total, since: p.pack.since, ends: p.pack.ends ?? null, frozen: p.pack.frozen ?? null, used: used.slice(0, 3).map((u) => u.date) }} />
+          <PackTicket studentId={p.id} packId={p.pack.id} today={p.today ?? ""} pack={{ left: p.pack.left, total: p.pack.total, since: p.pack.since, ends: p.pack.ends ?? null, frozen: p.pack.frozen ?? null, used: used.slice(0, 3).map((u) => u.date) }} />
           <div className="mt-3 flex flex-wrap gap-2">
             <button className={`btn ${p.pack.left <= 1 ? "primary" : "secondary"} sm`} onClick={openNew}><Icon name="plus" size="sm" />{t("prof.newPack")}</button>
           </div>

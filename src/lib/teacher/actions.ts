@@ -6,7 +6,7 @@ import { Prisma, type LessonStatus, type PayType } from "@prisma/client";
 import { callLinkOf } from "../lessons/call-link";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
-import { fromZoned, hhmm, isoDay, parseIsoDay } from "../time";
+import { addDaysIso, fromZoned, hhmm, isoDay, parseIsoDay } from "../time";
 import { getT } from "../i18n/server";
 import { invalidateLessonSessions, withLessonLifecycleLock } from "../live/lesson-session";
 import { notify, notifyPayer } from "../notify";
@@ -531,31 +531,78 @@ export async function packFreeze(studentId: string, until: string | null): Promi
   return { ok: true };
 }
 
-/** Списать урок из абонемента вручную: урок этого дня (если в расписании его нет — добавляется проведённый урок на эту дату). */
-export async function packDeduct(studentId: string, date: string, start: string): Promise<Result> {
+function packLessonDay(date: string, timezone: string) {
+  const from = parseWhen(date, "00:00", timezone);
+  if (!from || isoDay(from, timezone) !== date || date > isoDay(new Date(), timezone)) return null;
+  const to = parseWhen(addDaysIso(date, 1), "00:00", timezone);
+  return to ? { gte: from, lt: to } : null;
+}
+
+export async function packLessonsForDate(studentId: string, date: string) {
+  const teacher = await me();
+  await ownStudent(studentId, teacher.id);
+  const startsAt = packLessonDay(date, teacher.timezone);
+  if (!startsAt) return [];
+  const lessons = await db.lessonInstance.findMany({
+    where: { teacherId: teacher.id, studentId, startsAt, isTrial: false, status: { in: ["PLANNED", "DONE", "MISSED"] } },
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+    select: { id: true, startsAt: true, price: true, status: true },
+  });
+  return lessons.map(({ id, startsAt, price, status }) => ({ id, time: hhmm(startsAt, teacher.timezone), price, status }));
+}
+
+export async function packDeduct(studentId: string, packId: string, date: string, selection: { lessonId: string } | { start: string }): Promise<Result> {
   const { t } = await getT();
   const teacher = await me();
-  const s = await ownStudent(studentId, teacher.id);
-  const from = parseWhen(date, "00:00", teacher.timezone);
-  const at = parseWhen(date, start || "12:00", teacher.timezone);
-  if (!from || !at) return { ok: false, error: t("sch.err.time") };
+  const student = await ownStudent(studentId, teacher.id);
+  const startsAt = packLessonDay(date, teacher.timezone);
+  const outsideAt = "start" in selection ? parseWhen(date, selection.start, teacher.timezone) : null;
+  if (!startsAt || ("start" in selection && (!outsideAt || outsideAt > new Date()))) {
+    return { ok: false, error: t("sch.err.time") };
+  }
   const error = await inTeacherSchedule(teacher.id, async (tx) => {
-    const pack = await tx.pack.findFirst({ where: { studentId, lessonsLeft: { gt: 0 } }, orderBy: { startsAt: "asc" } });
-    if (!pack) return "prof.packEmpty" as const;
-    const lesson = await tx.lessonInstance.findFirst({ where: {
-      studentId, isTrial: false, deductedAt: null, status: { not: "CANCELLED" },
-      startsAt: { gte: from, lt: new Date(from.getTime() + 864e5) },
-    }, orderBy: { startsAt: "asc" } });
-    const fallback = { teacherId: teacher.id, studentId, startsAt: at, durationMin: 60, price: s.price ?? null };
-    if (!lesson && await hasStudentOverlap(tx, teacher.id, [fallback])) return "sch.studentOverlap" as const;
-    const deductedAt = new Date();
-    const status = at < deductedAt ? "DONE" : "PLANNED";
+    const pack = await tx.pack.findUnique({ where: { id: packId, studentId } });
+    if (!pack) return "prof.noPack" as const;
+    const deductionTime = new Date();
+    if (pack.startsAt > deductionTime) return "prof.packDeductUnavailable" as const;
+
+    if ("lessonId" in selection) {
+      const lesson = await tx.lessonInstance.findFirst({
+        where: { id: selection.lessonId, teacherId: teacher.id, studentId, startsAt, isTrial: false, status: { in: ["PLANNED", "DONE", "MISSED"] } },
+      });
+      if (!lesson || (lesson.status === "PLANNED" && lesson.startsAt > deductionTime)) {
+        return "prof.packDeductUnavailable" as const;
+      }
+      const invoice = await tx.invoice.findFirst({
+        where: { studentId, lessonIds: { has: lesson.id }, status: { not: "CANCELLED" } },
+        select: { id: true },
+      });
+      if (invoice) return "sch.correctionInvoice" as const;
+      if (lesson.deductedAt) {
+        if (pack.lessonsLeft < pack.lessonsTotal) return "prof.packAlreadyDeducted" as const;
+        // Legacy rows recorded the moment of deduction but did not identify the pack.
+        // Debit only when no pack available at that moment has consumed a lesson.
+        const possibleDebit = await tx.pack.findMany({
+          where: { studentId, startsAt: { lte: lesson.deductedAt } },
+          select: { lessonsLeft: true, lessonsTotal: true },
+        });
+        if (possibleDebit.some((row) => row.lessonsLeft < row.lessonsTotal)) {
+          return "sch.correctionPack" as const;
+        }
+      }
+      if (pack.lessonsLeft <= 0) return "prof.packEmpty" as const;
+      await tx.lessonInstance.update({
+        where: { id: lesson.id },
+        data: { deductedAt: deductionTime, charged: true, ...(lesson.status === "PLANNED" ? { status: "DONE" } : {}) },
+      });
+    } else {
+      if (!outsideAt) return "sch.err.time" as const;
+      const fallback = { teacherId: teacher.id, studentId, startsAt: outsideAt, durationMin: 60, price: student.price ?? null };
+      if (await hasStudentOverlap(tx, teacher.id, [fallback])) return "prof.packChooseScheduled" as const;
+      if (pack.lessonsLeft <= 0) return "prof.packEmpty" as const;
+      await tx.lessonInstance.create({ data: { ...fallback, deductedAt: deductionTime, status: "DONE" } });
+    }
     await tx.pack.update({ where: { id: pack.id }, data: { lessonsLeft: { decrement: 1 } } });
-    if (lesson) await tx.lessonInstance.update({
-      where: { id: lesson.id },
-      data: { deductedAt, charged: true, ...(lesson.status === "PLANNED" && status === "DONE" ? { status } : {}) },
-    });
-    else await tx.lessonInstance.create({ data: { ...fallback, deductedAt, status } });
     return null;
   });
   if (error) return { ok: false, error: t(error) };

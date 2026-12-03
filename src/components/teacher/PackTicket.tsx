@@ -1,19 +1,34 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
-import { packDeduct, packFreeze } from "@/lib/teacher/actions";
+import { packDeduct, packFreeze, packLessonsForDate } from "@/lib/teacher/actions";
 import { useRun } from "../courses/useRun";
 
 export type PackInfo = { left: number; total: number; since?: string; ends?: string | null; used?: string[]; frozen?: string | null }; // used — даты списанных уроков; frozen — заморожен до
 
 /** Абонемент карточкой-«билетом»: сколько занятий из скольких осталось (кружки), когда куплен, когда примерно закончится
  *  по расписанию; «Списать занятие» — вручную по дате (например, абонемент оформили позже урока). */
-export function PackTicket({ studentId, pack, today, compact = false }: { studentId: string; pack: PackInfo; today: string; compact?: boolean }) {
-  const { t } = useT();
-  const { pending, error, run } = useRun();
-  const [ask, setAsk] = useState<{ date: string; start: string } | null>(null);
+export function PackTicket({ studentId, pack, today, packId, compact = false }: { studentId: string; pack: PackInfo; today: string; packId?: string; compact?: boolean }) {
+  const { t, lang } = useT();
+  const { pending, error, run, setError } = useRun();
+  const [ask, setAsk] = useState<{ date: string; start: string; choice: string } | null>(null);
+  const [dayLessons, setDayLessons] = useState<{
+    date: string; lessons?: Awaited<ReturnType<typeof packLessonsForDate>>;
+  } | null>(null);
+  const date = ask?.date;
+  useEffect(() => {
+    if (!date) return;
+    let active = true;
+    packLessonsForDate(studentId, date).then(
+      (lessons) => { if (active) setDayLessons({ date, lessons }); },
+      () => { if (active) setDayLessons({ date }); },
+    );
+    return () => { active = false; };
+  }, [date, studentId]);
+  const choices = date && dayLessons?.date === date ? dayLessons.lessons : undefined;
+  const price = new Intl.NumberFormat(lang === "ru" ? "ru-RU" : "en-GB");
   const [freeze, setFreeze] = useState<string | null>(null);
   const used = pack.total - pack.left;
   return (
@@ -40,10 +55,10 @@ export function PackTicket({ studentId, pack, today, compact = false }: { studen
         <span>{pack.left === 0 ? t("pt.over") : pack.ends ? t("pt.ends", { d: pack.ends }) : t("pt.endsUnknown")}</span>
       </div>
       {/* обычно не нужно: проведённые по расписанию уроки списываются сами; вручную — если урока не было в расписании */}
-      <div className="flex flex-wrap gap-x-4 gap-y-1">
-        {pack.left > 0 && !compact && <button type="button" className="pt-manual" disabled={pending} onClick={() => setAsk({ date: today, start: "" })}>{t("pt.deductManual")}</button>}
+      <div className="pt-actions">
+        {pack.left > 0 && packId && !compact && <button type="button" className="pt-manual" disabled={pending} onClick={() => { setError(null); setDayLessons(null); setAsk({ date: today, start: "", choice: "" }); }}>{t("pt.deductManual")}</button>}
         {!compact && (pack.frozen ? <button type="button" className="pt-manual" disabled={pending} onClick={() => run(() => packFreeze(studentId, null))}>{t("pt.unfreeze")}</button>
-          : pack.left > 0 && <button type="button" className="pt-manual" disabled={pending} onClick={() => setFreeze(today)}>{t("pt.freeze")}</button>)}
+          : pack.left > 0 && <button type="button" className="pt-manual" disabled={pending} onClick={() => { setError(null); setFreeze(today); }}>{t("pt.freeze")}</button>)}
       </div>
       <Dialog open={freeze !== null} onClose={() => setFreeze(null)} title={t("pt.freeze")}>
         {freeze !== null && (
@@ -59,17 +74,40 @@ export function PackTicket({ studentId, pack, today, compact = false }: { studen
         )}
       </Dialog>
       <Dialog open={!!ask} onClose={() => setAsk(null)} title={t("prof.packDeduct")}>
-        {ask && (
+        {ask && packId && (
           <>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="field"><label htmlFor={`pt-d-${studentId}`}>{t("prof.packDeductDate")}</label><input id={`pt-d-${studentId}`} type="date" className="input" value={ask.date} max={today} onChange={(e) => setAsk({ ...ask, date: e.target.value })} /></div>
-              <div className="field"><label htmlFor={`pt-t-${studentId}`}>{t("prof.packDeductTime")}</label><input id={`pt-t-${studentId}`} type="time" className="input" value={ask.start} onChange={(e) => setAsk({ ...ask, start: e.target.value })} /></div>
+            <div className="pt-deduct-fields">
+              <div className="field">
+                <label htmlFor={`pt-d-${studentId}`}>{t("prof.packDeductDate")}</label>
+                <input id={`pt-d-${studentId}`} type="date" className="input" value={ask.date} max={today} onChange={(e) => {
+                  setError(null);
+                  setDayLessons(null);
+                  setAsk({ date: e.target.value, choice: "", start: "" });
+                }} />
+              </div>
+              <div className="field">
+                <label htmlFor={`pt-l-${studentId}`}>{t("prof.packLesson")}</label>
+                <select id={`pt-l-${studentId}`} className="input" disabled={!choices || pending} value={ask.choice}
+                  onChange={(e) => { setError(null); setAsk({ ...ask, choice: e.target.value }); }}>
+                  <option value="">{t(choices ? "prof.packSelectLesson" : "prof.packLoadingLessons")}</option>
+                  {choices?.map((lesson) => <option key={lesson.id} value={lesson.id}>
+                    {lesson.time} · {t(lesson.status === "DONE" ? "sch.st.done" : lesson.status === "MISSED" ? "sch.st.missed" : "sch.st.planned")}{lesson.price === null ? "" : ` · ${price.format(lesson.price)} ₽`}
+                  </option>)}
+                  {choices && <option value="outside">{t("prof.packOutside")}</option>}
+                </select>
+              </div>
+              {ask.choice === "outside" && <div className="field">
+                <label htmlFor={`pt-t-${studentId}`}>{t("prof.packDeductTime")}</label>
+                <input id={`pt-t-${studentId}`} type="time" className="input" value={ask.start} onChange={(e) => setAsk({ ...ask, start: e.target.value })} />
+              </div>}
             </div>
-            <p className="hint mt-3 mb-0">{t("prof.packDeductHint")}</p>
-            {error && <div className="alert mt-2">{error}</div>}
+            {ask.choice === "outside" && <p className="hint mt-3 mb-0">{t("prof.packDeductHint")}</p>}
+            {dayLessons?.date === date && dayLessons && !dayLessons.lessons && <div className="alert mt-2" role="alert">{t("prof.packLoadError")}</div>}
+            {error && <div className="alert mt-2" role="alert">{error}</div>}
             <div className="actions">
               <button className="btn secondary" onClick={() => setAsk(null)}>{t("common.cancel")}</button>
-              <button className="btn primary" disabled={pending || !ask.date} onClick={() => run(() => packDeduct(studentId, ask.date, ask.start), () => setAsk(null))}>{t("prof.packDeductBtn")}</button>
+              <button className="btn primary" disabled={pending || !choices || !ask.choice || (ask.choice === "outside" && !ask.start)}
+                onClick={() => run(() => packDeduct(studentId, packId, ask.date, ask.choice === "outside" ? { start: ask.start } : { lessonId: ask.choice }), () => setAsk(null))}>{t("prof.packDeductBtn")}</button>
             </div>
           </>
         )}
