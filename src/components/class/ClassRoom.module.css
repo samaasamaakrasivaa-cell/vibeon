@@ -93,9 +93,8 @@
 .classPresence {
   justify-self: center;
   inline-size: max-content;
-  max-inline-size: calc(100% - 12px);
+  max-inline-size: 100%;
   min-inline-size: 0;
-  margin-inline-start: 12px;
 }
 
 .presence {
@@ -103,10 +102,30 @@
   min-inline-size: 0;
 }
 
-.connection {
+.onlineFlame {
   position: absolute;
-  inset-inline-start: -12px;
-  inset-block-start: calc(50% - 3px);
+  inset-inline-end: -3px;
+  inset-block-end: -2px;
+  display: grid;
+  place-items: center;
+  inline-size: 16px;
+  block-size: 16px;
+  border: 1px solid var(--surface);
+  border-radius: 50%;
+  color: var(--warn);
+  background: var(--surface);
+  pointer-events: none;
+}
+
+.inlineFlame {
+  color: var(--warn);
+}
+
+.onlineFlame svg,
+.inlineFlame svg {
+  inline-size: 12px;
+  block-size: 12px;
+  fill: currentColor;
 }
 
 .presence :global(.cls-people) {

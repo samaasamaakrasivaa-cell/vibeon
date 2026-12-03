@@ -1,5 +1,5 @@
 import "server-only";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomToken } from "./auth/crypto";
 
@@ -12,11 +12,13 @@ const ALLOWED = /^(image\/(png|jpe?g|gif|webp|svg\+xml|heic)|audio\/(mpeg|mp3|mp
 
 export const allowedMime = (m: string) => ALLOWED.test(m);
 
-export async function saveFile(buf: Buffer, mime: string) {
+export async function saveFile(buf: Buffer, mime: string, directory?: string) {
   const ext = mime.split("/")[1].replace("svg+xml", "svg").replace("jpeg", "jpg").replace("quicktime", "mov").replace("mpeg", "mp3").replace("x-m4a", "m4a");
   const d = new Date();
-  const key = `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${randomToken(18)}.${ext}`;
+  const folder = directory ?? `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  const key = `${folder}/${randomToken(18)}.${ext}`;
   const full = path.join(ROOT, key);
+  if (!full.startsWith(ROOT + path.sep)) throw new Error("Invalid storage directory");
   await mkdir(path.dirname(full), { recursive: true });
   await writeFile(full, buf);
   return key;
@@ -31,6 +33,11 @@ export async function readStored(key: string) {
   } catch {
     return null;
   }
+}
+
+export async function removeStored(key: string) {
+  const full = path.resolve(ROOT, key);
+  if (full.startsWith(ROOT + path.sep)) await rm(full, { force: true });
 }
 
 export const fileUrl = (key: string) => `/api/files/${key}`;

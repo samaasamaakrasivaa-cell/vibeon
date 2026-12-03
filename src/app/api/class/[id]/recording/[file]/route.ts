@@ -1,0 +1,90 @@
+import { Prisma } from "@prisma/client";
+import { NextResponse, type NextRequest } from "next/server";
+import { getSessionUser } from "@/lib/auth/session";
+import { classTaskCanBeUsed } from "@/lib/class/apply-homework-template";
+import { db } from "@/lib/db";
+import { classAccess } from "@/lib/live/access";
+import { publish, withLock } from "@/lib/live/bus";
+import { rateLimit } from "@/lib/rate-limit";
+import { MAX_UPLOAD, readStored, removeStored, saveFile } from "@/lib/storage";
+import type { TaskOptions } from "@/lib/tasks/catalog";
+
+type Route = { params: Promise<{ id: string; file: string }> };
+const privateDirectory = (lessonId: string) => `private/class-recordings/${lessonId}`;
+const mimeByExtension = new Map([
+  ["webm", "audio/webm"], ["ogg", "audio/ogg"], ["mp4", "audio/mp4"], ["wav", "audio/wav"],
+]);
+const failure = (status: number) => NextResponse.json({ ok: false }, { status });
+
+export async function POST(req: NextRequest, { params }: Route) {
+  const { id, file: taskId } = await params;
+  const user = await getSessionUser();
+  if (!user) return failure(401);
+  const access = await classAccess(id, user);
+  if (access?.role !== "student" || !access.own.studentId) return failure(403);
+  const lesson = access.own;
+  const sid = access.own.studentId;
+  if (!(await rateLimit(`class-recording:${user.id}`, 30))) return failure(429);
+  const task = await db.task.findUnique({ where: { id: taskId } });
+  if (!task || !["record", "speak"].includes(task.type) ||
+      (task.options as TaskOptions | null)?.teacherOnly ||
+      (task.type === "speak" && (task.options as TaskOptions | null)?.aiTalk)) return failure(404);
+  if (!await classTaskCanBeUsed(task, lesson.id, false)) return failure(403);
+  const upload = (await req.formData().catch(() => null))?.get("file");
+  if (!(upload instanceof File) || !upload.size) return failure(400);
+  if (upload.size > MAX_UPLOAD) return failure(413);
+  const mime = upload.type.split(";")[0].trim().toLowerCase();
+  if (![...mimeByExtension.values()].includes(mime)) return failure(415);
+
+  return withLock(`answer:${lesson.id}:${taskId}`, async () => {
+    if (!await classTaskCanBeUsed(task, lesson.id, false)) return failure(403);
+    const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: lesson.id, taskId, studentId: sid } };
+    const previous = await db.answer.findUnique({ where, select: { payload: true, status: true } });
+    // These private files deliberately have no Upload row and cannot be served by /api/files.
+    const key = await saveFile(Buffer.from(await upload.arrayBuffer()), mime, privateDirectory(lesson.id));
+    const recording = `/api/class/${lesson.id}/recording/${key.split("/").at(-1)}`;
+    const earlier = (previous?.payload ?? {}) as Prisma.JsonObject;
+    // A replacement recording has its own transcript. Keep text-only legacy responses until they are replaced.
+    const payload = { ...earlier, rec: null, recording };
+    const status = previous?.status === "REVIEWED" ? "REVIEWED" : task.type === "record" ? "NEEDS_REVIEW" : "SUBMITTED";
+    try {
+      await db.answer.upsert({ where, create: { lessonInstanceId: lesson.id, taskId, studentId: sid, payload, status }, update: { payload, status } });
+    } catch (error) {
+      await removeStored(key).catch(() => undefined);
+      throw error;
+    }
+    const channel = `class:${access.host.id}`;
+    publish(channel, "answer", { taskId, key: "rec", value: null, by: user.id, sid, persisted: true });
+    publish(channel, "answer", { taskId, key: "recording", value: recording, by: user.id, sid, persisted: true });
+    return NextResponse.json({ ok: true, recording });
+  });
+}
+
+export async function GET(req: NextRequest, { params }: Route) {
+  const { id, file } = await params;
+  const user = await getSessionUser();
+  if (!user) return failure(401);
+  const access = await classAccess(id, user);
+  if (!access || (access.role === "student" && access.own.id !== id)) return failure(403);
+  const match = /^[\w-]{24}\.(webm|ogg|mp4|wav)$/.exec(file);
+  if (!match) return failure(404);
+  const recording = await readStored(`${privateDirectory(id)}/${file}`);
+  if (!recording) return failure(404);
+
+  const headers = {
+    "Content-Type": mimeByExtension.get(match[1])!,
+    "Cache-Control": "private, no-store",
+    "Accept-Ranges": "bytes",
+    "X-Content-Type-Options": "nosniff",
+  };
+  const range = req.headers.get("range");
+  if (!range) return new NextResponse(new Uint8Array(recording.buf), { headers: { ...headers, "Content-Length": String(recording.size) } });
+  const part = /^bytes=(\d*)-(\d*)$/.exec(range);
+  const start = part?.[1] ? Number(part[1]) : Math.max(0, recording.size - Number(part?.[2]));
+  const end = part?.[1] && part[2] ? Math.min(Number(part[2]), recording.size - 1) : recording.size - 1;
+  if (!part || !(start <= end)) return new NextResponse(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${recording.size}` } });
+  return new NextResponse(new Uint8Array(recording.buf.subarray(start, end + 1)), {
+    status: 206,
+    headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${recording.size}`, "Content-Length": String(end - start + 1) },
+  });
+}

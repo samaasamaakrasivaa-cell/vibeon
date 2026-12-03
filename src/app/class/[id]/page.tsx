@@ -150,7 +150,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const board = (host.board as { pages?: BObj[][] })?.pages ?? [[]];
   return (
     <>
-    {role === "student" && !preview && <ActivityPing cls />}
+    {role === "student" && !preview && <ActivityPing cls presence />}
     <ClassRoom
       d={{
         id, templateId: templateId, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),

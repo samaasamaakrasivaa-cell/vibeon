@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
 import { classAccess } from "@/lib/live/access";
 import { join, leave, online, publish, subscribe } from "@/lib/live/bus";
 import type { LessonFinishedEvent } from "@/lib/live/lesson-session";
@@ -34,14 +35,27 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         }
         ctrl.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       };
+      const members = acc.role === "teacher" ? acc.slot.flatMap((lesson) => lesson.student?.userId ? [lesson.student.userId] : []) : [];
+      let done = false;
+      const sendPlatformPresence = async () => {
+        if (!members.length) return;
+        try {
+          const users = await db.user.findMany({
+            where: { id: { in: members }, role: "STUDENT", lastSeenAt: { gt: new Date(Date.now() - 70_000) } },
+            select: { id: true },
+          });
+          if (!done) send("platformPresence", { online: users.map(({ id }) => id) });
+        } catch { /* следующий пинг обновит статус */ }
+      };
+
       const unsub = subscribe(ch, send);
       join(ch, user.id, conn);
       publish(ch, "presence", { online: online(ch) });
+      void sendPlatformPresence();
       // раз в 20 секунд — пинг; заодно напоминаем всем, кто в классе (если чьё-то событие о входе потерялось)
       const ping = setInterval(() => {
-        try { ctrl.enqueue(enc.encode(": ping\n\n")); send("presence", { online: online(ch) }); } catch { cleanup(); }
+        try { ctrl.enqueue(enc.encode(": ping\n\n")); send("presence", { online: online(ch) }); void sendPlatformPresence(); } catch { cleanup(); }
       }, 20000);
-      let done = false;
       // закрыть соединение — один раз (обрыв и отмена потока приходят оба)
       cleanup = () => { if (done) return; done = true; clearInterval(ping); unsub(); leave(ch, user.id, conn); publish(ch, "presence", { online: online(ch) }); };
       req.signal.addEventListener("abort", () => { cleanup(); try { ctrl.close(); } catch { /* уже закрыто */ } });

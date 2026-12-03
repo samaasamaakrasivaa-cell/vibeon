@@ -7,7 +7,7 @@ import type { DictKey } from "@/lib/i18n/dict";
 import { numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, videoEmbed, type Seg } from "@/lib/tasks/parse";
 import { Icon } from "../Icon";
-import { useSlot, useTaskRole } from "./store";
+import { useRecordingLesson, useSlot, useTaskRole } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { AiCheckView, type AiCheck } from "../ai/AiCheckView";
 import { transcribe } from "../ai/audio";
@@ -976,24 +976,76 @@ function Script({ o }: { o: TaskOptions }) {
 
 function Recorder({ task }: { task: TaskData }) {
   const { t } = useT();
+  const role = useTaskRole();
+  const lessonId = useRecordingLesson();
+  const [starting, setStarting] = useState(false);
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [saved, setSaved] = useSlot<{ transcript?: string; check?: AiCheck } | null>(task.id, "rec", null);
+  const [uploading, setUploading] = useState(false);
+  const [uploaded, setUploaded] = useState<string | null>(null);
+  const [listen, setListen] = useState(false);
+  const streamRef = useRef<MediaStream | null>(null);
+  const mounted = useRef(false);
+  const [saved, setSaved] = useSlot<{ transcript?: string; check?: AiCheck; recording?: string } | null>(task.id, "rec", null);
+  const [recording] = useSlot<string | null>(task.id, "recording", null);
+  const savedUrl = recording && /^\/api\/class\/[\w-]+\/recording\/[\w-]{24}\.(webm|ogg|mp4|wav)$/.test(recording) ? recording : null;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; streamRef.current?.getTracks().forEach((track) => track.stop()); };
+  }, []);
+  useEffect(() => {
+    if (!blob) { setPreviewUrl(null); return; }
+    const url = URL.createObjectURL(blob);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [blob]);
+
+  const uploadAudio = async (audio: Blob) => {
+    if (!lessonId) return;
+    setUploading(true);
+    setErr(null);
+    const data = new FormData();
+    data.append("file", audio, "recording");
+    try {
+      const response = await fetch(`/api/class/${encodeURIComponent(lessonId)}/recording/${encodeURIComponent(task.id)}`, { method: "POST", body: data });
+      const result = await response.json();
+      if (!response.ok || typeof result.recording !== "string") throw new Error("recording");
+      setUploaded(result.recording);
+    } catch { setErr(t("tk.recordSaveError")); }
+    finally { setUploading(false); }
+  };
+
   const start = async () => {
+    setStarting(true);
     setErr(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!mounted.current) { stream.getTracks().forEach((track) => track.stop()); return; }
+      streamRef.current = stream;
       const r = new MediaRecorder(stream);
       const chunks: Blob[] = [];
-      r.ondataavailable = (e) => chunks.push(e.data);
-      r.onstop = () => { const b = new Blob(chunks, { type: r.mimeType }); setBlob(b); setUrl(URL.createObjectURL(b)); stream.getTracks().forEach((x) => x.stop()); };
+      r.ondataavailable = (event) => chunks.push(event.data);
+      r.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+        if (!mounted.current) return;
+        const audio = new Blob(chunks, { type: r.mimeType });
+        setRec(null);
+        if (!audio.size) { setErr(t("ai.notHeard")); return; }
+        setBlob(audio); setUploaded(null);
+        void uploadAudio(audio);
+      };
       r.start(); setRec(r);
-    } catch { setErr(t("tk.micError")); }
+    } catch {
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      setErr(t("tk.micError"));
+    } finally { setStarting(false); }
   };
-  // расшифровка → исправленная версия
   const decode = async () => {
     if (!blob) return;
     setBusy(true); setErr(null);
@@ -1001,23 +1053,34 @@ function Recorder({ task }: { task: TaskData }) {
       const transcript = (await transcribe(blob)).trim();
       if (!transcript) { setErr(t("ai.notHeard")); return; }
       const r = await fixSpeech(task.id, transcript).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
-      setSaved({ transcript, check: r.ok ? { ...r.check, source: transcript } : undefined });
+      setSaved({ transcript, check: r.ok ? { ...r.check, source: transcript } : undefined, ...(uploaded ? { recording: uploaded } : {}) });
       if (!r.ok) setErr(r.error);
     } catch (e) { const c = String((e as Error).message); setErr(["limit", "tariff", "off", "fail"].includes(c) ? t(`ai.err.${c}` as "ai.err.fail") : c); }
     finally { setBusy(false); }
   };
+
+  const url = previewUrl ?? uploaded ?? savedUrl;
   return (
     <div className="flex flex-col gap-2">
-      {rec ? (
-        <button type="button" className="btn danger lg w-full" onClick={() => { rec.stop(); setRec(null); }}><span className="dot" style={{ background: "var(--bad)" }} />{t("tk.stop")}</button>
-      ) : (
-        <button type="button" className="btn primary lg w-full" onClick={start}><Icon name="mic" />{url ? t("tk.recordAgain") : t("tk.record")}</button>
-      )}
-      {url && <audio controls src={url} className="w-full" />}
-      {blob && !rec && <button type="button" className="btn tinted sm self-start" disabled={busy} onClick={decode}><Icon name="spark" size="sm" />{busy ? t("ai.thinking") : t("tk.transcript")}</button>}
+      {role === "teacher" ? savedUrl && <>
+        <button type="button" className="btn tinted sm self-start" aria-expanded={listen} onClick={() => setListen((open) => !open)}>
+          <Icon name="sound" size="sm" />{t(listen ? "tk.hidePlayer" : "tk.listenAnswer")}
+        </button>
+        {listen && <audio key={savedUrl} controls autoPlay preload="metadata" src={savedUrl} className="w-full" aria-label={t("tk.listenAnswer")} onError={() => setErr(t("tk.recordPlayError"))} />}
+      </> : <>
+        {rec ? (
+          <button type="button" className="btn danger lg w-full" onClick={() => { if (rec.state === "recording") rec.stop(); }}><span className="dot" style={{ background: "var(--bad)" }} />{t("tk.stop")}</button>
+        ) : (
+          <button type="button" className="btn primary lg w-full" disabled={starting || uploading || busy} onClick={start}><Icon name="mic" />{url ? t("tk.recordAgain") : t("tk.record")}</button>
+        )}
+        {url && <audio key={url} controls src={url} className="w-full" />}
+        {uploading && <span className="small muted" role="status">{t("tk.recordSaving")}</span>}
+        {blob && lessonId && !uploaded && !uploading && !rec && <button type="button" className="btn secondary sm self-start" onClick={() => void uploadAudio(blob)}>{t("tk.recordRetrySave")}</button>}
+        {blob && !rec && (!lessonId || uploaded) && <button type="button" className="btn tinted sm self-start" disabled={busy} onClick={decode}><Icon name="spark" size="sm" />{busy ? t("ai.thinking") : t("tk.transcript")}</button>}
+      </>}
       {saved?.transcript && <div className="small"><b>{t("ai.transcript")}:</b> {saved.transcript}</div>}
       {saved?.check && <AiCheckView check={saved.check} />}
-      {err && <span className="small text-bad">{err}</span>}
+      {err && <span className="small text-bad" role="alert">{err}</span>}
     </div>
   );
 }

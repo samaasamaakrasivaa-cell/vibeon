@@ -55,13 +55,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // ответа здесь ещё нет, а на прошлом занятии того же урока был — продолжаем с него (копия в это занятие)
       const carried = task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
       const prev = carried ? { ...(prev0 ?? {}), payload: carried.payload, status: carried.status } as NonNullable<typeof prev0> : prev0;
-      const payload = { ...((prev?.payload as object) ?? {}), [key]: body.value ?? null };
+      const previousPayload = (prev?.payload ?? {}) as Prisma.JsonObject;
+      if (key === "rec" && typeof previousPayload.recording === "string" && body.value?.recording !== previousPayload.recording) return bad("stale recording");
+      const payload = { ...previousPayload, [key]: body.value ?? null };
       const teacherCheck = ["essay", "open", "record", "transform", "translate"].includes(task.type);
       // комментарии учителя к полям (gnotes) — не ответ ученика: статус не меняется
       // комментарии и исправленная версия от учителя (gnotes, corr, corrSent) — не ответ ученика; ученик их не пишет
       // «проработали» (worked) — отметка учителя в уроке, тоже не ответ ученика
       if (["gnotes", "corr", "corrSent", "worked"].includes(key) && !teacher) return bad("teacher only");
-      if (key === "rounds") return bad("rounds");
+      if (key === "rounds" || key === "recording") return bad(key);
       const status = ["gnotes", "corr", "corrSent", "worked"].includes(key) ? prev?.status ?? "DRAFT" : key === "checked" && body.value ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED";
       await db.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
       publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid });
