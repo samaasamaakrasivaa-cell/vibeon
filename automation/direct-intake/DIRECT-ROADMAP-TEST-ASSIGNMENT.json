@@ -1,10 +1,15 @@
 {
   "claim_id": "4cc4bf7aba944465bba94659095f8776",
   "handoff": null,
-  "issue": null,
+  "issue": 219,
   "key": "DIRECT-ROADMAP-TEST-ASSIGNMENT",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
+    "branch": "codex/roadmap/test-assignment-controls",
+    "next": "Проверить подтверждение, безопасную отмену открытого назначения и первую точку карты.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
