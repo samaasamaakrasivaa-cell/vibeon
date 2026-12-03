@@ -110,9 +110,9 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   ])) : undefined;
   const homeworkByLesson = new Map(otherHomework.map((assignment) => [assignment.lessonInstanceId, assignment]));
   const groupReviewAssignments = group && role === "teacher" ? Object.fromEntries(slot.flatMap((member) =>
-    member.studentId ? [[member.studentId, classroomHomework(homeworkByLesson.get(member.id) ?? null, member.live, templateId)] as const] : [],
+    member.studentId ? [[member.studentId, classroomHomework(homeworkByLesson.get(member.id) ?? null, member.live, member.templateId)] as const] : [],
   )) : undefined;
-  const homeworkAssignment = classroomHomework(hw, lesson.live, templateId);
+  const homeworkAssignment = classroomHomework(hw, lesson.live, lesson.templateId);
   const currentTasks = data?.tasks ?? [];
   const currentIds = new Set(currentTasks.map((task) => task.id));
   const historicalIds = [...new Set([homeworkAssignment, ...Object.values(groupReviewAssignments ?? {})].flatMap(homeworkTaskIds))]

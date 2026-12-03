@@ -12,7 +12,7 @@ import { inLessonNow } from "@/lib/student/in-lesson";
 import { saveDictionaryForStudents, type DictionaryConfirmation } from "@/lib/class/dictionary-audience";
 import { savePersonalWord, withPersonalWordTransaction } from "@/lib/student/save-personal-word";
 import { rateLimit } from "@/lib/rate-limit";
-import { canUseAssignedTask, classTaskCanBeUsed, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
+import { canUseAssignedTask, classTaskCanBeUsed, loadClassTaskAssignment, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
 import { setHomeworkAssignment } from "@/lib/tasks/homework-selection";
 import { completeNotes, notify, notifyPayer } from "@/lib/notify";
 
@@ -101,8 +101,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!ids.length) return NextResponse.json({ ok: true });
       const [tasks, current] = await Promise.all([
         db.task.findMany({ where: { id: { in: ids }, template: { unit: { course: { teacherId: tg.teacherId ?? "" } } } } }),
-        db.lessonInstance.findUniqueOrThrow({ where: { id: tg.id }, include: { homework: true } }),
+        loadClassTaskAssignment(tg.id),
       ]);
+      if (!current) return NextResponse.json({ ok: true });
       const allowed = await Promise.all(tasks.map(async (task) => await canUseAssignedTask(task, current, false) ? task.id : null));
       const ok = new Set(allowed);
       const lessonNow = await inLessonNow([tg.studentId]);

@@ -20,28 +20,35 @@ export async function restoreArchivedHomework(tx: Prisma.TransactionClient, less
   }
 }
 
-export async function classTaskCanBeUsed(
-  task: Task,
-  lessonId: string,
-  teacher: boolean,
-) {
-  const current = await db.lessonInstance.findUnique({
+export async function loadClassTaskAssignment(lessonId: string) {
+  const lesson = await db.lessonInstance.findUnique({
     where: { id: lessonId },
-    select: { teacherId: true, templateId: true, live: true, homework: true },
+    select: { slotId: true, teacherId: true, templateId: true, live: true, homework: true },
   });
-  return !!current && canUseAssignedTask(task, current, teacher);
+  if (!lesson) return null;
+  const host = lesson.slotId ? await db.lessonInstance.findFirst({
+    where: { slotId: lesson.slotId, teacherId: lesson.teacherId },
+    orderBy: { id: "asc" },
+    select: { templateId: true },
+  }) : lesson;
+  return { ...lesson, classTemplateId: host?.templateId ?? null };
+}
+
+export async function classTaskCanBeUsed(task: Task, lessonId: string, teacher: boolean) {
+  const assignment = await loadClassTaskAssignment(lessonId);
+  return !!assignment && canUseAssignedTask(task, assignment, teacher);
 }
 
 export async function canUseAssignedTask(
   task: Task,
-  lesson: { templateId: string | null; live: unknown; teacherId: string | null; homework: Parameters<typeof classroomHomework>[0] },
+  lesson: NonNullable<Awaited<ReturnType<typeof loadClassTaskAssignment>>>,
   teacher: boolean,
 ) {
-  if (task.templateId === lesson.templateId && (teacher || task.section !== "homework")) return true;
+  if (task.templateId === lesson.classTemplateId && (teacher || task.section !== "homework")) return true;
   if (!lesson.homework) return false;
   const homework = classroomHomework(lesson.homework, lesson.live, lesson.templateId);
   if (!isAssignedHomeworkTask(task, homework)) return false;
-  if (task.templateId === lesson.templateId) return true;
+  if (task.templateId === lesson.classTemplateId) return true;
   return homeworkTaskIds(homework).includes(task.id) && !!lesson.teacherId &&
     !!await db.task.count({ where: { id: task.id, template: { unit: { course: { teacherId: lesson.teacherId } } } } });
 }
