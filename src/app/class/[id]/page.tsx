@@ -15,7 +15,7 @@ import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { homeworkFor } from "@/lib/homework";
 import { currentHomeworkAnswers } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
-import { alignHomeworkWithTemplate } from "@/lib/class/apply-homework-template";
+import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
 import { carriedAnswers, isEmptyPayload } from "@/lib/class/carry";
 import { hadWrongTry, isFinal, progressOf } from "@/lib/tasks/progress";
 import type { TaskOptions, TaskType } from "@/lib/tasks/catalog";
@@ -34,7 +34,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const preview = acc.role === "teacher" && (await searchParams).preview === "student";
   const { lesson, host, slot, group } = acc;
   const role: "teacher" | "student" = preview ? "student" : acc.role;
-  const { lessonSession: _lessonSession, ...live } = (host.live ?? {}) as LiveState & { lessonSession?: unknown };
+  const { lessonSession: _lessonSession, hwByTemplate: _hwByTemplate, hwHistoryRestored: _restored, ...live } = (host.live ?? {}) as LiveState & { lessonSession?: unknown; hwByTemplate?: unknown; hwHistoryRestored?: unknown };
   const teacherUser = await db.user.findUnique({ where: { id: lesson.teacherId ?? "" }, include: { teacherProfile: true } });
   if (!teacherUser) notFound();
   // урок не выбран — остаётся закреплённый в прошлый раз у этого ученика (у группы — у группы); учитель сменит его кнопкой «Другой урок»
@@ -48,7 +48,6 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       await db.lessonInstance.updateMany({ where: { id: { in: slot.map((x) => x.id) } }, data: { templateId } });
     }
   }
-  await alignHomeworkWithTemplate(slot.map((x) => x.id), templateId);
   const data = templateId ? await loadLesson(templateId) : null;
   // групповое занятие: учитель видит уроки всех учеников, ученик — только свой
   const ids = role === "teacher" ? slot.map((x) => x.id) : [lesson.id];
@@ -61,7 +60,6 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     group && (host.groupId ?? lesson.groupId) ? db.group.findUnique({ where: { id: (host.groupId ?? lesson.groupId)! }, select: { title: true, callLink: true, messages: { orderBy: { createdAt: "desc" }, take: 60 } } }) : null,
     group && role === "teacher" ? db.homework.findMany({
       where: { lessonInstanceId: { in: ids.filter((lessonId) => lessonId !== lesson.id) } },
-      select: { lessonInstanceId: true, manual: true, extraTaskIds: true, taskIds: true, removedTaskIds: true },
     }) : [],
   ]);
   // продолжаем тот же урок, что и на прошлом занятии: ответы по заданиям урока — с прошлого занятия, пока здесь их нет
@@ -85,8 +83,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const items = (await homeworkFor({ studentId: lesson.studentId! })).filter((h) => h.lesson.id !== lesson.id && h.lesson.startsAt < lesson.startsAt);
     const h = items.sort((a, b) => +b.lesson.startsAt - +a.lesson.startsAt)[0];
     if (!h) return null;
-    const ids = new Set([...h.lesson.homework!.taskIds, ...h.lesson.homework!.extraTaskIds]);
-    const errors = (h.lesson.template?.tasks ?? []).filter((tk) => ids.has(tk.id)).filter((tk) => {
+    const errors = h.assignedTasks.filter((tk) => {
       const a = h.lesson.answers.find((x) => x.taskId === tk.id)?.payload as Record<string, unknown> | undefined;
       if (!a) return false;
       if (hadWrongTry(tk, a)) return true; // ошибался по пути (красные точки), даже если потом исправил
@@ -118,13 +115,22 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       .filter((answer) => !isEmptyPayload(answer.payload))
       .map((answer) => [answer.taskId, answer.status])),
   ])) : undefined;
-  const homeworkByLesson = new Map(otherHomework.map(({ lessonInstanceId, ...assignment }) => [lessonInstanceId, assignment]));
-  const groupReviewAssignments = group && role === "teacher" ? Object.fromEntries(members.flatMap((m) => {
-    const assignment = homeworkByLesson.get(m.instanceId);
-    return assignment ? [[m.sid, assignment] as const] : [];
-  })) : undefined;
-  const homeworkAssignment = { extraTaskIds: hw?.extraTaskIds ?? [], taskIds: hw?.taskIds ?? [], wordTraining: hw?.wordTraining ?? [], teacherComment: hw?.teacherComment ?? null, taskOrder: hw?.taskOrder ?? [], removedTaskIds: hw?.removedTaskIds ?? [], manual: hw ? hw.manual : true };
-  const tasks = data?.tasks ?? [];
+  const homeworkByLesson = new Map(otherHomework.map((assignment) => [assignment.lessonInstanceId, assignment]));
+  const groupReviewAssignments = group && role === "teacher" ? Object.fromEntries(slot.flatMap((member) =>
+    member.studentId ? [[member.studentId, classroomHomework(homeworkByLesson.get(member.id) ?? null, member.live, templateId)] as const] : [],
+  )) : undefined;
+  const homeworkAssignment = classroomHomework(hw, lesson.live, templateId);
+  const currentTasks = data?.tasks ?? [];
+  const currentIds = new Set(currentTasks.map((task) => task.id));
+  const historicalIds = [...new Set([homeworkAssignment, ...Object.values(groupReviewAssignments ?? {})].flatMap(homeworkTaskIds))]
+    .filter((taskId) => !currentIds.has(taskId));
+  const historical = historicalIds.length ? await db.task.findMany({
+    where: { id: { in: historicalIds }, template: { unit: { course: { teacherId: teacherUser.id } } } },
+  }) : [];
+  const tasks = [...currentTasks, ...historical.map((task) => ({
+    id: task.id, type: task.type as TaskType, title: task.title, content: task.content, options: (task.options ?? {}) as TaskOptions,
+    section: "homework" as const, rubricId: null, hidden: task.hidden, homeworkOnly: true,
+  }))];
   const assigned = new Set(assignedHomeworkTasks(tasks, homeworkAssignment).map((task) => task.id));
   const visibleTasks = role === "teacher" ? tasks : tasks.filter((task) =>
     !task.options?.teacherOnly && (task.section !== "homework" || assigned.has(task.id)),
@@ -141,7 +147,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const reviews = Object.fromEntries(answersRows.filter((a) => a.teacherReview).map((a) => [a.taskId, a.teacherReview as Review]));
   // черновики проверки ИИ видит только учитель
   const aiDrafts = role === "teacher" ? Object.fromEntries(answersRows.filter((a) => a.aiDraft).map((a) => [a.taskId, a.aiDraft as AiCheck])) : {};
-  const lessonWords = visibleTasks.filter((x) => x.type === "wordset").flatMap((x) => { const p = parse("wordset", x.content); return p.kind === "wordset" ? p.items : []; });
+  const lessonWords = visibleTasks.filter((x) => x.type === "wordset" && !("homeworkOnly" in x)).flatMap((x) => { const p = parse("wordset", x.content); return p.kind === "wordset" ? p.items : []; });
   const tz = user.timezone;
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
   const now = new Date();
