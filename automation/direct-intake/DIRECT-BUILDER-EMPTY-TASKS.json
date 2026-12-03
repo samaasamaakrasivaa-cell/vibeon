@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "22baaf1745b8eb38386669c05b0f6b992d75532d",
     "branch": "codex/builder/empty-task-fields",
-    "head_sha": "da70835ffa3ac6f987c928cfc2bf4a161126aac8",
-    "next": "Chromium: 30 типов каталога, режим перетаскивания, пустые поля и сохранение своего текста. После CI и очереди — штатный выпуск.",
+    "head_sha": "7b81dee13ec72ee9c612b482f008bbac72b26203",
+    "next": "Все 30 типов каталога и режим перетаскивания прошли повторный Chromium-прогон. После CI и очереди — штатный выпуск.",
     "pr": 231,
     "stage": "review",
-    "test_run": 47198479505
+    "test_run": 47199020588
   },
   "release": null,
   "source": "direct",
