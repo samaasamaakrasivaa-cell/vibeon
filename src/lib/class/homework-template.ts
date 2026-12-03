@@ -1,6 +1,3 @@
-// Домашка записана на занятие, а не на урок. При смене урока чужие задания убираем в память урока,
-// а при возврате достаём домашку именно этого урока.
-
 export type HwFields = {
   taskIds: string[];
   extraTaskIds: string[];
@@ -10,72 +7,47 @@ export type HwFields = {
   teacherComment: string | null;
 };
 
-export type HwBook = Record<string, HwFields>;
+const empty: HwFields = {
+  taskIds: [], extraTaskIds: [], removedTaskIds: [], taskOrder: [], wordTraining: [], teacherComment: null,
+};
 
-const empty = (): HwFields => ({ taskIds: [], extraTaskIds: [], removedTaskIds: [], taskOrder: [], wordTraining: [], teacherComment: null });
+const record = (value: unknown) =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 
-const uniq = (ids: string[]) => [...new Set(ids)];
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
 
-function cleanFields(value: Partial<HwFields> | null | undefined): HwFields {
-  const row = value ?? {};
+const unique = (ids: string[]) => [...new Set(ids)];
+
+export function homeworkHistoryRestored(live: unknown) {
+  return record(live).hwHistoryRestored === true;
+}
+
+/** Older releases moved assignments out of the row while a different template was open. */
+export function homeworkWithHistory<T extends HwFields>(row: T, live: unknown, templateId: string | null): T {
+  if (homeworkHistoryRestored(live)) return row;
+  const saved = Object.entries(record(record(live).hwByTemplate))
+    // The row is authoritative for the active template, including assignments just removed there.
+    .filter(([id]) => id !== templateId)
+    .map(([, value]) => record(value));
+  if (!saved.length) return row;
   return {
-    taskIds: uniq((row.taskIds ?? []).filter((id) => typeof id === "string")),
-    extraTaskIds: uniq((row.extraTaskIds ?? []).filter((id) => typeof id === "string")),
-    removedTaskIds: uniq((row.removedTaskIds ?? []).filter((id) => typeof id === "string")),
-    taskOrder: uniq((row.taskOrder ?? []).filter((id) => typeof id === "string")),
-    wordTraining: uniq((row.wordTraining ?? []).filter((id) => typeof id === "string")),
-    teacherComment: typeof row.teacherComment === "string" ? row.teacherComment : null,
+    ...row,
+    taskIds: unique([...row.taskIds, ...saved.flatMap((entry) => strings(entry.taskIds))]),
+    extraTaskIds: unique([...row.extraTaskIds, ...saved.flatMap((entry) => strings(entry.extraTaskIds))]),
+    removedTaskIds: unique([...row.removedTaskIds, ...saved.flatMap((entry) => strings(entry.removedTaskIds))]),
+    taskOrder: unique([...row.taskOrder, ...saved.flatMap((entry) => strings(entry.taskOrder))]),
+    wordTraining: unique([...row.wordTraining, ...saved.flatMap((entry) => strings(entry.wordTraining))]),
   };
 }
 
-export function readHomeworkBook(value: unknown): HwBook {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
-  return Object.fromEntries(Object.entries(value as Record<string, Partial<HwFields>>).map(([id, row]) => [id, cleanFields(row)]));
+export function classroomHomework(row: HwFields & { manual: boolean } | null, live: unknown, templateId: string | null) {
+  const { taskIds, extraTaskIds, removedTaskIds, taskOrder, wordTraining, teacherComment, manual } =
+    homeworkWithHistory(row ?? { ...empty, manual: true }, live, templateId);
+  return { taskIds, extraTaskIds, removedTaskIds, taskOrder, wordTraining, teacherComment, manual };
 }
 
-function unionFields(saved: HwFields, incoming: HwFields): HwFields {
-  return {
-    taskIds: uniq([...saved.taskIds, ...incoming.taskIds]),
-    extraTaskIds: uniq([...saved.extraTaskIds, ...incoming.extraTaskIds]),
-    removedTaskIds: uniq([...saved.removedTaskIds, ...incoming.removedTaskIds]),
-    taskOrder: uniq([...saved.taskOrder, ...incoming.taskOrder]),
-    wordTraining: saved.wordTraining.length ? saved.wordTraining : incoming.wordTraining,
-    teacherComment: saved.teacherComment ?? incoming.teacherComment,
-  };
-}
-
-const sameFields = (a: HwFields, b: HwFields) => JSON.stringify(cleanFields(a)) === JSON.stringify(cleanFields(b));
-
-/** Оставляет в занятии домашку текущего урока, а задания других уроков прячет по их урокам. */
-export function projectHomework(
-  hw: HwFields & { byTemplate?: unknown },
-  current: string,
-  ownerOf: (taskId: string) => string | null,
-): { active: HwFields; byTemplate: HwBook; changed: boolean } {
-  const book = readHomeworkBook(hw.byTemplate);
-  const buckets = new Map<string, HwFields>();
-  const bucket = (templateId: string) => {
-    const row = buckets.get(templateId) ?? empty();
-    buckets.set(templateId, row);
-    return row;
-  };
-  const place = (taskId: string, key: "taskIds" | "extraTaskIds" | "removedTaskIds" | "taskOrder") => {
-    bucket(ownerOf(taskId) ?? current)[key].push(taskId);
-  };
-  for (const id of hw.taskIds) place(id, "taskIds");
-  for (const id of hw.extraTaskIds) place(id, "extraTaskIds");
-  for (const id of hw.removedTaskIds) place(id, "removedTaskIds");
-  for (const id of hw.taskOrder) place(id, "taskOrder");
-
-  const owners = new Set([...hw.taskIds, ...hw.extraTaskIds, ...hw.removedTaskIds, ...hw.taskOrder].map((id) => ownerOf(id)).filter((id): id is string => !!id));
-  const noteOwner = owners.size === 1 && !owners.has(current) ? [...owners][0] : current;
-  const notes = bucket(noteOwner);
-  notes.wordTraining = hw.wordTraining;
-  notes.teacherComment = hw.teacherComment;
-
-  for (const [templateId, part] of buckets) book[templateId] = book[templateId] ? unionFields(book[templateId], cleanFields(part)) : cleanFields(part);
-  const active = book[current] ? { ...book[current] } : empty();
-  const before = readHomeworkBook(hw.byTemplate);
-  const changed = !sameFields(cleanFields(hw), active) || JSON.stringify(before) !== JSON.stringify(book);
-  return { active, byTemplate: book, changed };
+export function homeworkTaskIds(homework: Pick<HwFields, "taskIds" | "extraTaskIds" | "removedTaskIds">) {
+  const removed = new Set(homework.removedTaskIds);
+  return unique([...homework.extraTaskIds, ...homework.taskIds]).filter((id) => !removed.has(id));
 }

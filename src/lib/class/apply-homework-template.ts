@@ -1,30 +1,54 @@
 import "server-only";
-import { Prisma } from "@prisma/client";
+import { Prisma, type Task } from "@prisma/client";
+import { classroomHomework, homeworkHistoryRestored, homeworkTaskIds, homeworkWithHistory } from "./homework-template";
 import { db } from "../db";
-import { projectHomework, type HwFields } from "./homework-template";
+import { isAssignedHomeworkTask } from "../homework-review";
 
-const bookOf = (live: unknown) => (live && typeof live === "object" && !Array.isArray(live) ? (live as { hwByTemplate?: unknown }).hwByTemplate : {});
-
-/** Подгоняет домашку каждого ученика занятия под открытый урок и не теряет домашку остальных уроков. */
-export async function alignHomeworkWithTemplate(lessonIds: string[], templateId: string | null) {
-  if (!templateId || !lessonIds.length) return;
-  const lessons = await db.lessonInstance.findMany({ where: { id: { in: lessonIds } }, include: { homework: true } });
-  const ids = [...new Set(lessons.flatMap((lesson) => lesson.homework ? [...lesson.homework.taskIds, ...lesson.homework.extraTaskIds, ...lesson.homework.removedTaskIds, ...lesson.homework.taskOrder] : []))];
-  const owners = new Map((ids.length ? await db.task.findMany({ where: { id: { in: ids } }, select: { id: true, templateId: true } }) : []).map((task) => [task.id, task.templateId]));
+export async function restoreArchivedHomework(tx: Prisma.TransactionClient, lessonIds: string[]) {
+  // Lock in a consistent order, also used to serialize assignment changes and live metadata edits.
+  const lessons = await tx.$queryRaw<{ id: string; templateId: string | null; live: Prisma.JsonObject }[]>`
+    SELECT "id", "templateId", "live" FROM "LessonInstance" WHERE "id" IN (${Prisma.join(lessonIds)}) ORDER BY "id" FOR UPDATE
+  `;
+  const homework = await tx.homework.findMany({ where: { lessonInstanceId: { in: lessonIds } } });
+  const byLesson = new Map(homework.map((row) => [row.lessonInstanceId, row]));
   for (const lesson of lessons) {
-    const row = lesson.homework;
-    if (!row) continue;
-    const fields: HwFields = {
-      taskIds: row.taskIds, extraTaskIds: row.extraTaskIds, removedTaskIds: row.removedTaskIds,
-      taskOrder: row.taskOrder, wordTraining: row.wordTraining, teacherComment: row.teacherComment,
-    };
-    const next = projectHomework({ ...fields, byTemplate: bookOf(lesson.live) }, templateId, (id) => owners.get(id) ?? null);
-    if (!next.changed) continue;
-    await db.$transaction(async (tx) => {
-      const [fresh] = await tx.$queryRaw<{ live: Prisma.JsonValue }[]>`SELECT "live" FROM "LessonInstance" WHERE "id" = ${lesson.id} FOR UPDATE`;
-      const live = { ...((fresh?.live && typeof fresh.live === "object" && !Array.isArray(fresh.live) ? fresh.live : {}) as object), hwByTemplate: next.byTemplate };
-      await tx.homework.update({ where: { id: row.id }, data: next.active });
-      await tx.lessonInstance.update({ where: { id: lesson.id }, data: { live: live as Prisma.InputJsonValue } });
-    });
+    const row = byLesson.get(lesson.id);
+    if (!row || !lesson.live?.hwByTemplate || homeworkHistoryRestored(lesson.live)) continue;
+    const { taskIds, extraTaskIds, removedTaskIds, taskOrder, wordTraining } = homeworkWithHistory(row, lesson.live, lesson.templateId);
+    await tx.homework.update({ where: { id: row.id }, data: { taskIds, extraTaskIds, removedTaskIds, taskOrder, wordTraining } });
+    await tx.lessonInstance.update({ where: { id: lesson.id }, data: { live: { ...lesson.live, hwHistoryRestored: true } } });
   }
+}
+
+export async function loadClassTaskAssignment(lessonId: string) {
+  const lesson = await db.lessonInstance.findUnique({
+    where: { id: lessonId },
+    select: { slotId: true, teacherId: true, templateId: true, live: true, homework: true },
+  });
+  if (!lesson) return null;
+  const host = lesson.slotId ? await db.lessonInstance.findFirst({
+    where: { slotId: lesson.slotId, teacherId: lesson.teacherId },
+    orderBy: { id: "asc" },
+    select: { templateId: true },
+  }) : lesson;
+  return { ...lesson, classTemplateId: host?.templateId ?? null };
+}
+
+export async function classTaskCanBeUsed(task: Task, lessonId: string, teacher: boolean) {
+  const assignment = await loadClassTaskAssignment(lessonId);
+  return !!assignment && canUseAssignedTask(task, assignment, teacher);
+}
+
+export async function canUseAssignedTask(
+  task: Task,
+  lesson: NonNullable<Awaited<ReturnType<typeof loadClassTaskAssignment>>>,
+  teacher: boolean,
+) {
+  if (task.templateId === lesson.classTemplateId && (teacher || task.section !== "homework")) return true;
+  if (!lesson.homework) return false;
+  const homework = classroomHomework(lesson.homework, lesson.live, lesson.templateId);
+  if (!isAssignedHomeworkTask(task, homework)) return false;
+  if (task.templateId === lesson.classTemplateId) return true;
+  return homeworkTaskIds(homework).includes(task.id) && !!lesson.teacherId &&
+    !!await db.task.count({ where: { id: task.id, template: { unit: { course: { teacherId: lesson.teacherId } } } } });
 }

@@ -14,7 +14,7 @@ import { mergeAnswerMaps, recoverAnswerMap } from "@/lib/class/lesson-answers";
 import { loadTeacherAnswers } from "@/lib/class/teacher-answers";
 import { hadWrongTry, isFinal, progressOf, summary, type Step } from "@/lib/tasks/progress";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
-import { canReviewHomeworkTask, countsAsAutoCheckedHomework, isAssignedHomeworkTask, needsHomeworkReview, type HomeworkReviewAssignment } from "@/lib/homework-review";
+import { canReviewHomeworkTask, countsAsAutoCheckedHomework, isAssignedHomeworkTask, needsHomeworkReview } from "@/lib/homework-review";
 import { AnswerProvider, type Answers } from "../tasks/store";
 import { Catalog } from "../builder/Catalog";
 import { TaskEditor } from "../builder/TaskEditor";
@@ -37,7 +37,7 @@ import { LessonCheer } from "../awards/LessonCheer";
 import type { CatalogItem } from "@/lib/awards/catalog";
 import { CelebrateAwards, type NewAward } from "../awards/StudentAwards";
 
-type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean };
+type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean };
 const dashboardChanges = new Set(["hw", "hwRemove", "hwRestore", "training", "finish"]);
 type Word = { id: string; word: string; translation: string | null; example: string | null; level: number };
 type Msg = { id: string; text: string; by: string; at: string; replyTo?: string | null; edited?: boolean; deleted?: boolean };
@@ -51,7 +51,7 @@ export type ClassData = {
   canChooseLessonWords?: boolean;
   completionNext?: { startsAt: number; initialNow: number; when: string };
   homeworkReviewStatuses?: Record<string, Record<string, string>>;
-  groupReviewAssignments?: Record<string, HomeworkReviewAssignment>;
+  groupReviewAssignments?: Record<string, ClassData["homework"]>;
   times?: Record<string, [number, number]>; // активное время над заданием: [на уроке, вне урока (домашка)], мс
   tgLinked?: boolean | null; // ученик: подключён ли Telegram-бот (кнопка под сообщением «подключите бот»)
   carriedFrom?: string | null; // тот же урок продолжаем с прошлого занятия — ответы оттуда
@@ -535,10 +535,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
   // домашка: задания раздела «Домашка» + отправленные с урока; порядок — как переставил учитель (новые — в конце)
   // новые домашки (manual): задания раздела «Домашка» — заготовки, ученик их не видит; у ученика — только заданное учителем,
   // в том порядке, как учитель задавал (первым задал — первым в списке). Старые домашки — как раньше: раздел «Домашка» + отправленные с урока
-  const manual = hw.manual !== false;
-  const hwBase = assignedHomeworkTasks(d.tasks, hw).filter((task) => !task.options?.teacherOnly);
+  const selectedHomework = gTeacher && viewSid !== openedSid ? d.groupReviewAssignments?.[viewSid] ?? hw : hw;
+  const manual = selectedHomework.manual !== false;
+  const hwBase = assignedHomeworkTasks(d.tasks, selectedHomework).filter((task) => !task.options?.teacherOnly);
   const assignedHwIds = new Set(hwBase.map((task) => task.id));
-  const prepared = teacher ? d.tasks.filter((task) => task.section === "homework") : [];
+  const prepared = teacher ? d.tasks.filter((task) => task.section === "homework" && !task.homeworkOnly) : [];
   const unassignedPrepared = manual ? prepared.filter((task) => !task.hidden && !task.options?.teacherOnly && !assignedHwIds.has(task.id)).length : 0;
   const changeHomework = async (task: CTask, on: boolean) => {
     if (assignmentPending) return;
@@ -561,7 +562,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (!assigned && (task.hidden || task.options?.teacherOnly)) return null;
     return <button type="button" className={`iconbtn ${assigned ? "bd-on" : ""}`} aria-pressed={assigned} title={label} aria-label={label} disabled={assignmentPending} onClick={() => changeHomework(task, !assigned)}><Icon name="home" size="sm" /></button>;
   };
-  const hwOrder = hw.taskOrder ?? [];
+  const hwOrder = selectedHomework.taskOrder ?? [];
   const hwTasks = [...hwBase].sort((a, b) => { const ia = hwOrder.indexOf(a.id), ib = hwOrder.indexOf(b.id); return (ia < 0 ? 1e6 + hwBase.indexOf(a) : ia) - (ib < 0 ? 1e6 + hwBase.indexOf(b) : ib); });
   const setHwOrder = (ids: string[]) => { setHw((h) => ({ ...h, taskOrder: ids })); void send("hwOrder", { order: ids }); };
   /** переставить задание домашки: на позицию to (или на шаг вверх/вниз) */

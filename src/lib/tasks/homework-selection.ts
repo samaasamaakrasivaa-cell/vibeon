@@ -2,7 +2,7 @@ type HomeworkSelection = { manual?: boolean; extraTaskIds: string[]; taskIds?: s
 
 const assignedIds = (homework: HomeworkSelection) => [...homework.extraTaskIds, ...(homework.taskIds ?? [])];
 
-export function assignedHomeworkTasks<T extends { id: string; section: string; hidden: boolean }>(tasks: T[], homework: HomeworkSelection) {
+export function assignedHomeworkTasks<T extends { id: string; section: string; hidden: boolean; homeworkOnly?: boolean }>(tasks: T[], homework: HomeworkSelection) {
   const removed = new Set(homework.removedTaskIds);
   if (homework.manual !== false) {
     const byId = new Map(tasks.map((task) => [task.id, task]));
@@ -16,7 +16,7 @@ export function assignedHomeworkTasks<T extends { id: string; section: string; h
   }
 
   const extra = new Set(assignedIds(homework));
-  const ordinary = tasks.filter((task) => task.section === "homework" && !task.hidden && !removed.has(task.id));
+  const ordinary = tasks.filter((task) => task.section === "homework" && !task.homeworkOnly && !task.hidden && !removed.has(task.id));
   const existing = new Set(ordinary.map((task) => task.id));
   return [...ordinary, ...tasks.filter((task) => extra.has(task.id) && !existing.has(task.id) && !removed.has(task.id))];
 }

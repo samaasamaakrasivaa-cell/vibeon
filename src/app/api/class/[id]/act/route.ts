@@ -12,7 +12,7 @@ import { inLessonNow } from "@/lib/student/in-lesson";
 import { saveDictionaryForStudents, type DictionaryConfirmation } from "@/lib/class/dictionary-audience";
 import { savePersonalWord, withPersonalWordTransaction } from "@/lib/student/save-personal-word";
 import { rateLimit } from "@/lib/rate-limit";
-import { isAssignedHomeworkTask } from "@/lib/homework-review";
+import { canUseAssignedTask, classTaskCanBeUsed, loadClassTaskAssignment, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
 import { setHomeworkAssignment } from "@/lib/tasks/homework-selection";
 import { completeNotes, notify, notifyPayer } from "@/lib/notify";
 
@@ -47,16 +47,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const taskId = str(body.taskId, 60), key = str(body.key, 40);
       if (!taskId || !key || JSON.stringify(body.value ?? null).length > 20000) return bad();
       const task = await db.task.findUnique({ where: { id: taskId } });
-      if (!task || task.templateId !== host.templateId) return bad("task");
-      if (!teacher && task.section === "homework") {
-        const homework = await db.homework.findUnique({ where: { lessonInstanceId: tg.id } });
-        if (!homework || !isAssignedHomeworkTask(task, homework)) return bad("homework");
-      }
+      if (!task) return bad("task");
+      if (!await classTaskCanBeUsed(task, tg.id, teacher)) return bad("homework");
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
       return withLock(`answer:${tg.id}:${taskId}`, async () => {
       const prev0 = await db.answer.findUnique({ where });
       // ответа здесь ещё нет, а на прошлом занятии того же урока был — продолжаем с него (копия в это занятие)
-      const carried = !prev0 || isEmptyPayload(prev0.payload) ? await carriedOne(tg.id, sid, taskId) : null;
+      const carried = task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
       const prev = carried ? { ...(prev0 ?? {}), payload: carried.payload, status: carried.status } as NonNullable<typeof prev0> : prev0;
       const payload = { ...((prev?.payload as object) ?? {}), [key]: body.value ?? null };
       const teacherCheck = ["essay", "open", "record", "transform", "translate"].includes(task.type);
@@ -102,7 +99,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const items = (body.items && typeof body.items === "object" ? body.items : {}) as Record<string, unknown>;
       const ids = Object.keys(items).slice(0, 30);
       if (!ids.length) return NextResponse.json({ ok: true });
-      const ok = new Set((await db.task.findMany({ where: { id: { in: ids }, templateId: host.templateId ?? "" }, select: { id: true } })).map((x) => x.id));
+      const [tasks, current] = await Promise.all([
+        db.task.findMany({ where: { id: { in: ids }, template: { unit: { course: { teacherId: tg.teacherId ?? "" } } } } }),
+        loadClassTaskAssignment(tg.id),
+      ]);
+      if (!current) return NextResponse.json({ ok: true });
+      const allowed = await Promise.all(tasks.map(async (task) => await canUseAssignedTask(task, current, false) ? task.id : null));
+      const ok = new Set(allowed);
       const lessonNow = await inLessonNow([tg.studentId]);
       for (const taskId of ids) {
         const ms = Math.round(Number(items[taskId]));
@@ -120,10 +123,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!tg || !sid) return bad("no student");
       const taskId = str(body.taskId, 60);
       if (!taskId) return bad();
+      const task = await db.task.findUnique({ where: { id: taskId } });
+      if (!task || !await classTaskCanBeUsed(task, tg.id, teacher)) return bad("task");
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
       return withLock(`answer:${tg.id}:${taskId}`, async () => {
         const prev0 = await db.answer.findUnique({ where });
-        const carried = !prev0 || isEmptyPayload(prev0.payload) ? await carriedOne(tg.id, sid, taskId) : null;
+        const carried = task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
         const prev = carried ? { payload: carried.payload } : prev0;
         const p = ((prev?.payload as Record<string, unknown>) ?? {});
         const KEEP = ["rounds", "gnotes", "corr", "corrSent"];
@@ -171,11 +176,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const on = body.type === "hw" && body.on === true;
       return withLessonLifecycleLock(user.id, host, async () => {
         const assignment = await db.$transaction(async (tx) => {
+          await restoreArchivedHomework(tx, slotIds);
           const [fresh] = await tx.$queryRaw<{ templateId: string | null }[]>`
             SELECT "templateId" FROM "LessonInstance" WHERE "id" = ${host.id} AND "teacherId" = ${user.id} FOR UPDATE
           `;
-          if (!fresh?.templateId) return null;
-          const tasks = await tx.task.findMany({ where: { templateId: fresh.templateId, id: { in: list } } });
+          if (!fresh) return null;
+          const previous = await tx.homework.findMany({ where: { lessonInstanceId: { in: slotIds } } });
+          const assigned = new Set(previous.flatMap((row) => [...row.taskIds, ...row.extraTaskIds]));
+          const tasks = (await tx.task.findMany({
+            where: { id: { in: list }, template: { unit: { course: { teacherId: user.id } } } },
+          })).filter((task) => task.templateId === fresh.templateId || (!on && assigned.has(task.id)));
           const byId = new Map(tasks.map((task) => [task.id, task]));
           if (tasks.length !== list.length || (on && tasks.some((t) => t.hidden || (t.options as { teacherOnly?: boolean } | null)?.teacherOnly))) return null;
           const ordered = list.map((taskId) => byId.get(taskId)!);
@@ -184,7 +194,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             const hw = await tx.homework.upsert({ where: { lessonInstanceId: lid }, create: { lessonInstanceId: lid, taskIds: [] }, update: {} });
             const data = setHomeworkAssignment(hw, ordered, on);
             await tx.homework.update({ where: { id: hw.id }, data });
-            if (lid === lesson.id) current = { extraTaskIds: data.extraTaskIds, removedTaskIds: data.removedTaskIds };
+            if (lid === lesson.id) current = { taskIds: data.taskIds, extraTaskIds: data.extraTaskIds, removedTaskIds: data.removedTaskIds };
           }
           return current;
         });
@@ -196,10 +206,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     case "hwRestore": {
       if (!teacher) return bad("teacher only");
-      for (const lid of slotIds) {
-        const hw = await db.homework.upsert({ where: { lessonInstanceId: lid }, create: { lessonInstanceId: lid, taskIds: [] }, update: {} });
-        await db.homework.update({ where: { id: hw.id }, data: { removedTaskIds: [], taskIds: hw.taskIds.length ? [...new Set([...hw.taskIds, ...hw.removedTaskIds])] : hw.taskIds } });
-      }
+      await withLessonLifecycleLock(user.id, host, () => db.$transaction(async (tx) => {
+        await restoreArchivedHomework(tx, slotIds);
+        for (const lid of slotIds) {
+          const hw = await tx.homework.upsert({ where: { lessonInstanceId: lid }, create: { lessonInstanceId: lid, taskIds: [] }, update: {} });
+          await tx.homework.update({ where: { id: hw.id }, data: { removedTaskIds: [], taskIds: hw.taskIds.length ? [...new Set([...hw.taskIds, ...hw.removedTaskIds])] : hw.taskIds } });
+        }
+      }));
       publish(ch, "reload", {});
       return NextResponse.json({ ok: true });
     }
@@ -214,13 +227,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     case "training": {
       if (!teacher) return bad("teacher only");
       const kind = body.kind === "review" ? "review" : "new";
-      let wt: string[] = [];
-      for (const lid of slotIds) {
-        const hw = await db.homework.upsert({ where: { lessonInstanceId: lid }, create: { lessonInstanceId: lid, taskIds: [] }, update: {} });
-        wt = body.on ? [...new Set([...hw.wordTraining, kind])] : hw.wordTraining.filter((x) => x !== kind);
-        await db.homework.update({ where: { id: hw.id }, data: { wordTraining: wt } });
-      }
-      publish(ch, "hw", { wordTraining: wt });
+      await withLessonLifecycleLock(user.id, host, () => db.$transaction(async (tx) => {
+        await restoreArchivedHomework(tx, slotIds);
+        for (const lid of slotIds) {
+          const hw = await tx.homework.upsert({ where: { lessonInstanceId: lid }, create: { lessonInstanceId: lid, taskIds: [] }, update: {} });
+          const wordTraining = body.on ? [...new Set([...hw.wordTraining, kind])] : hw.wordTraining.filter((x) => x !== kind);
+          await tx.homework.update({ where: { id: hw.id }, data: { wordTraining } });
+        }
+      }));
+      publish(ch, "reload", {});
       return NextResponse.json({ ok: true });
     }
     case "hwComment": {
@@ -333,6 +348,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     case "review": {
       if (!teacher || !tg?.studentId) return bad();
       const taskId = str(body.taskId, 60);
+      const task = await db.task.findUnique({ where: { id: taskId } });
+      if (!task || !await classTaskCanBeUsed(task, tg.id, true)) return bad("task");
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: tg.studentId } };
       // исправления ИИ (после правки учителем) показываются ученику вместе с отзывом
       const a = body.ai && typeof body.ai === "object" ? body.ai : null;
@@ -465,11 +482,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // что с прежним уроком: «пройден» или «не закончен — вернёмся»; выбранный урок — снова в работе
       const owner = host.groupId ? `g:${host.groupId}` : host.studentId ? `s:${host.studentId}` : null;
       const prev = body.prev === "done" || body.prev === "paused" ? body.prev : null;
-      if (owner && prev && host.templateId && host.templateId !== t.id)
-        await db.lessonProgress.upsert({ where: { owner_templateId: { owner, templateId: host.templateId } }, create: { owner, templateId: host.templateId, state: prev }, update: { state: prev } });
-      if (owner) await db.lessonProgress.deleteMany({ where: { owner, templateId: t.id, state: "paused" } });
-      // Ответы учеников остаются на занятии. Смена шаблона их не удаляет: при возврате к уроку они снова видны.
-      await db.lessonInstance.updateMany({ where: { id: { in: slotIds } }, data: { templateId: t.id } });
+      await withLessonLifecycleLock(user.id, host, () => db.$transaction(async (tx) => {
+        await restoreArchivedHomework(tx, slotIds);
+        const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true } });
+        if (owner && prev && current.templateId && current.templateId !== t.id) {
+          await tx.lessonProgress.upsert({ where: { owner_templateId: { owner, templateId: current.templateId } }, create: { owner, templateId: current.templateId, state: prev }, update: { state: prev } });
+        }
+        if (owner) await tx.lessonProgress.deleteMany({ where: { owner, templateId: t.id, state: "paused" } });
+        await tx.lessonInstance.updateMany({ where: { id: { in: slotIds } }, data: { templateId: t.id } });
+      }));
       publish(ch, "reload", {});
       return NextResponse.json({ ok: true });
     }
@@ -488,7 +509,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           orderBy: { id: "asc" },
         });
         if (!participants.length) return null;
-        const tpl = host.templateId ? await db.lessonTemplate.findUnique({ where: { id: host.templateId }, include: { tasks: true } }) : null;
+        await db.$transaction((tx) => restoreArchivedHomework(tx, participants.map((l) => l.id)));
+        const current = await db.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true } });
+        const tpl = current.templateId ? await db.lessonTemplate.findUnique({ where: { id: current.templateId }, include: { tasks: true } }) : null;
         const hwTasks = tpl?.tasks.filter((t) => t.section === "homework" && !t.hidden && !(t.options as { teacherOnly?: boolean } | null)?.teacherOnly).sort((a, b) => a.order - b.order).map((t) => t.id) ?? [];
         const outcomes: { lesson: (typeof participants)[number]; hasHw: boolean }[] = [];
         for (const l of participants) {
@@ -498,7 +521,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           const hw = manual
             ? await db.homework.upsert({ where: { lessonInstanceId: l.id }, create: { lessonInstanceId: l.id, taskIds: [], extraTaskIds: body.prepared ? hwTasks : [] },
                 update: body.prepared ? { extraTaskIds: [...new Set([...(prev?.extraTaskIds ?? []), ...hwTasks.filter((x) => !(prev?.removedTaskIds ?? []).includes(x))])] } : {} })
-            : await db.homework.upsert({ where: { lessonInstanceId: l.id }, create: { lessonInstanceId: l.id, taskIds: hwTasks }, update: { taskIds: hwTasks } });
+            : await db.homework.upsert({ where: { lessonInstanceId: l.id }, create: { lessonInstanceId: l.id, taskIds: hwTasks }, update: { taskIds: [...new Set([...(prev?.taskIds ?? []), ...hwTasks])] } });
           const hasHw = hw.taskIds.length + hw.extraTaskIds.length + hw.wordTraining.length > 0;
           await db.lessonInstance.update({ where: { id: l.id }, data: { status: "DONE", finishedAt: new Date() } });
           outcomes.push({ lesson: l, hasHw });

@@ -5,6 +5,7 @@ import { useT } from "@/lib/i18n/client";
 import { addSpeakingToLesson, acceptAllWritingAnnotations, aiScore, approvePlacementFinal, assignExtraWS, correctPlacementTranscript, decidePlacementAnnotation, decidePlacementRubric, deletePlacement, editSpeechDisplay, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
 import { AnnotatedResponse } from "./AnnotatedResponse";
 import { RichNote } from "./RichNote";
+import { ReviewNoteEditor } from "./ReviewNoteEditor";
 import { type RecognizedSpeech, type WordTiming } from "@/lib/ai/speechkit-transcript";
 import { acceptOpenAnnotations, annotationRevision, type AnnotationDecision, type ResponseEdit } from "@/lib/placement/ai-feedback";
 import { transcribePlacement, transcribe } from "../ai/audio";
@@ -52,63 +53,6 @@ const cell = (r?: [number, number]) => (r && r[1] ? <><b>{pct(r)}%</b> <span cla
 // На какой экзамен Cambridge опираются критерии уровня задания (для A1 у взрослых экзамена нет — шкала CEFR)
 const EXAM: Record<string, string> = { A1: "шкала CEFR A1", A2: "A2 Key", B1: "B1 Preliminary", B2: "B2 First", C1: "C1 Advanced" };
 const EXAM_TEEN: Record<string, string> = { A1: "A1 Movers", A2: "A2 Key for Schools", B1: "B1 Preliminary for Schools", B2: "B2 First for Schools", C1: "C1 Advanced" };
-
-const NOTE_HEADINGS = new Set(["Тебе удалось", "Однако", "Рекомендации", "Подробный разбор", "Например:", "You managed", "However", "Recommendations", "Detailed review", "For example:"]);
-
-function fillNote(root: HTMLElement, text: string) {
-  const pattern = /\*\*([^*]+)\*\*|\*([^*]+)\*/g;
-  for (const line of text.split("\n")) {
-    const row = document.createElement("div");
-    if (NOTE_HEADINGS.has(line.trim())) row.className = "rich-note-h";
-    if (!line) row.append(document.createElement("br"));
-    let cursor = 0;
-    for (const match of line.matchAll(pattern)) {
-      const start = match.index ?? 0;
-      if (start > cursor) row.append(line.slice(cursor, start));
-      const mark = document.createElement(match[1] != null ? "strong" : "em");
-      mark.textContent = match[1] ?? match[2] ?? "";
-      row.append(mark);
-      cursor = start + match[0].length;
-    }
-    if (cursor < line.length) row.append(line.slice(cursor));
-    root.append(row);
-  }
-}
-
-function readNote(root: HTMLElement) {
-  const lines = [...root.childNodes].map((node) => {
-    if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
-    if (!(node instanceof HTMLElement)) return "";
-    const walk = (current: Node): string => {
-      if (current.nodeType === Node.TEXT_NODE) return current.textContent ?? "";
-      if (!(current instanceof HTMLElement)) return "";
-      if (current.tagName === "BR") return "";
-      const inner = [...current.childNodes].map(walk).join("");
-      if (current.tagName === "STRONG" || current.tagName === "B") return `**${inner}**`;
-      if (current.tagName === "EM" || current.tagName === "I") return `*${inner}*`;
-      return inner;
-    };
-    return walk(node);
-  });
-  return lines.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "");
-}
-
-/** Комментарий к критерию: учитель читает его и сразу правит, без отдельной кнопки. */
-function CritNote({ v, onChange, locked }: { v: string; onChange: (v: string) => void; locked: boolean }) {
-  const { t } = useT();
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || locked) return;
-    if (readNote(el) === v && el.childNodes.length) return;
-    el.replaceChildren();
-    if (v) fillNote(el, v);
-  }, [v, locked]);
-  if (locked) return <div className="critnote critnote-view">{v ? <RichNote text={v} /> : null}</div>;
-  return <div ref={ref} className="critnote critnote-edit" contentEditable role="textbox" aria-multiline="true" spellCheck
-    data-placeholder={t("pl.skillStudentReason")} aria-label={t("pl.skillStudentReason")} suppressContentEditableWarning
-    onInput={(event) => { const next = readNote(event.currentTarget); if (next !== v) onChange(next); }} />;
-}
 
 export function PlacementReview(p: ReviewProps) {
   const RS = RUB_V2, MAX = RS.max, GATE = gateKey(RS);
@@ -334,7 +278,7 @@ export function PlacementReview(p: ReviewProps) {
   }
   const noteBox = (id: string, v: string, set: (x: string) => void, locked?: boolean, label = t("pl.scoreNote")) => (
     <div className="field plnote"><label htmlFor={id}>{label}</label>
-      <textarea id={id} className="textarea" rows={3} value={v} readOnly={locked} onChange={(e) => set(e.target.value)} placeholder={t("pl.scoreNotePh")} /></div>
+      <ReviewNoteEditor id={id} value={v} label={label} locked={locked} onChange={set} placeholder={t("pl.scoreNotePh")} maxLength={3000} /></div>
   );
 
   const wHint = p.d.writing ? stepBy(RS, RS.writing.map((c) => w[c.id]), p.d.writing.level as PLevel, w[GATE]) : null;
@@ -432,7 +376,7 @@ export function PlacementReview(p: ReviewProps) {
               </div>
             </div>
             {aiKind && <span className="small font-semibold">{t("pl.skillStudentReason")}</span>}
-            {aiKind && <CritNote v={comment} locked={locked} onChange={(v) => (aiKind === "writing" ? setWc : setSc)((x) => ({ ...x, [c.id]: v }))} />}
+            {aiKind && <ReviewNoteEditor value={comment} locked={locked} label={t("pl.skillStudentReason")} placeholder={t("pl.skillStudentReason")} maxLength={60000} onChange={(v) => (aiKind === "writing" ? setWc : setSc)((x) => ({ ...x, [c.id]: v }))} />}
             {aiKind && version && <div className="flex flex-wrap gap-2 items-center noprint">
               {locked && <span className="pill green"><Icon name="check" size="sm" />{t("pl.wsConfirmed")}</span>}
               {!locked && aiKind === "speaking" && c.id === "pronunciation" && mark !== undefined && mark < MAX &&
@@ -716,12 +660,12 @@ export function PlacementReview(p: ReviewProps) {
             </div>
             {analysis && <div className="flex flex-col gap-2">
               <b>{t("pl.finalAiSuggestion", { level: analysis.level })}</b>
-              <p className="aitext m-0">{analysis.comment}</p>
+              <RichNote text={analysis.comment} />
             </div>}
           </section>
           <div className="field">
             <label htmlFor="pl-c">{t("pl.finalComment")}</label>
-            <textarea id="pl-c" className="textarea" maxLength={8000} rows={comment ? Math.min(28, Math.max(6, comment.split("\n").length + 1)) : 4} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={t("pl.commentPh")} />
+            <ReviewNoteEditor id="pl-c" value={comment} label={t("pl.finalComment")} maxLength={8000} onChange={setComment} placeholder={t("pl.commentPh")} />
           </div>
           <div className="flex flex-wrap gap-2 items-center">
             {finalApproved
