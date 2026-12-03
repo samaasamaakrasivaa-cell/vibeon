@@ -1,10 +1,15 @@
 {
   "claim_id": "107eb461587a4989b28bb3041dc6814c",
   "handoff": null,
-  "issue": null,
+  "issue": 211,
   "key": "DIRECT-CLASSROOM-LIVE-STUDENT-ANSWERS",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
+    "branch": "codex/live-classroom/live-student-answers",
+    "next": "Проверить синхронизацию выбора ответа при переподключении.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
