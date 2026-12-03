@@ -274,7 +274,16 @@ export async function moveLesson(id: string, date: string, start: string, fix = 
     } });
     const ids = lessons.map((lesson) => lesson.id);
     const rescheduled = lessons.filter((lesson) => !(fix && past && lesson.status === "CANCELLED"));
-    if (await hasStudentOverlap(tx, teacher.id, rescheduled.map((lesson) => ({ ...lesson, startsAt })), ids)) return null;
+    if (await hasStudentOverlap(tx, teacher.id, rescheduled.map((lesson) => ({ ...lesson, startsAt })), ids)) return "sch.studentOverlap" as const;
+    if (!past) {
+      const deductedIds = lessons.filter((lesson) => lesson.deductedAt).map((lesson) => lesson.id);
+      if (deductedIds.length && await tx.invoice.findFirst({
+        where: { lessonIds: { hasSome: deductedIds }, status: { not: "CANCELLED" } },
+      })) return "sch.correctionInvoice" as const;
+      const returns = await correctionPackReturns(tx, lessons);
+      if (!returns) return "sch.correctionPack" as const;
+      await returnCorrectionPacks(tx, returns);
+    }
     for (const lesson of lessons) {
       await tx.lessonInstance.update({
         where: { id: lesson.id },
@@ -282,19 +291,14 @@ export async function moveLesson(id: string, date: string, start: string, fix = 
       });
     }
     await invalidateLessonSessions(tx, ids);
-    return lessons;
-  }));
-  if (!moved) return { ok: false, error: t("sch.studentOverlap") };
-  if (!past) for (const lesson of moved) await restorePackLesson(lesson);
+    return null;
+  })).catch((failure) => {
+    if (failure instanceof ScheduleCorrectionConflict) return failure.label;
+    throw failure;
+  });
+  if (moved) return { ok: false, error: t(moved) };
   refresh(l.studentId);
   return { ok: true };
-}
-
-/** Урок уже списан из абонемента, а его удалили или перенесли в будущее — вернуть урок в абонемент. */
-async function restorePackLesson(l: { studentId: string | null; deductedAt: Date | null }) {
-  if (!l.studentId || !l.deductedAt) return;
-  const pack = await db.pack.findFirst({ where: { studentId: l.studentId }, orderBy: { startsAt: "desc" } });
-  if (pack && pack.lessonsLeft < pack.lessonsTotal) await db.pack.update({ where: { id: pack.id }, data: { lessonsLeft: { increment: 1 } } });
 }
 
 // Older deductions are attached to a lesson, but do not record a pack ID. Only return unambiguous uses.
@@ -562,11 +566,24 @@ export async function packDeduct(studentId: string, date: string, start: string)
 /** Вернуть урок в абонемент (списан по ошибке, например урок был до покупки абонемента): больше не списывается автоматически. */
 export async function packReturn(lessonId: string): Promise<Result> {
   const teacher = await me();
-  const l = await ownLesson(lessonId, teacher.id);
-  if (!l.deductedAt) return { ok: true };
-  await db.lessonInstance.update({ where: { id: l.id }, data: { deductedAt: null, charged: false } });
-  await restorePackLesson(l);
-  refresh(l.studentId);
+  const error = await inTeacherSchedule(teacher.id, async (tx) => {
+    const lesson = await tx.lessonInstance.findUnique({ where: { id: lessonId, teacherId: teacher.id } });
+    if (!lesson?.deductedAt) return null;
+    const invoice = await tx.invoice.findFirst({
+      where: { lessonIds: { has: lesson.id }, status: { not: "CANCELLED" } },
+    });
+    if (invoice) return "sch.correctionInvoice" as const;
+    const returns = await correctionPackReturns(tx, [lesson]);
+    if (!returns) return "sch.correctionPack" as const;
+    await returnCorrectionPacks(tx, returns);
+    await tx.lessonInstance.update({ where: { id: lesson.id }, data: { deductedAt: null, charged: false } });
+    return null;
+  }).catch((failure) => {
+    if (failure instanceof ScheduleCorrectionConflict) return failure.label;
+    throw failure;
+  });
+  if (error) return { ok: false, error: (await getT()).t(error) };
+  refresh();
   return { ok: true };
 }
 
