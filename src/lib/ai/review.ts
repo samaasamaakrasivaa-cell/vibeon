@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
+import { classTaskCanBeUsed } from "../class/apply-homework-template";
 import { requireUser } from "../auth/session";
 import { getT } from "../i18n/server";
 import { parse } from "../tasks/parse";
@@ -27,10 +28,13 @@ const TYPE_OF: Record<string, CheckTaskType> = { essay: "essay", open: "open_ans
 /** Урок, задание и ответ ученика — только своему учителю. */
 async function load(lessonInstanceId: string, taskId: string) {
   const user = await requireUser("TEACHER");
-  const lesson = await db.lessonInstance.findUnique({ where: { id: lessonInstanceId }, include: { student: true, template: { select: { teacherInfo: true, tasks: { where: { type: "vocab" }, select: { content: true } } } } } });
+  const lesson = await db.lessonInstance.findUnique({ where: { id: lessonInstanceId }, include: { student: true } });
   if (!lesson || lesson.teacherId !== user.id || !lesson.studentId || !lesson.student) throw new Error("not found");
-  const task = await db.task.findUnique({ where: { id: taskId } });
-  if (!task || task.templateId !== lesson.templateId) throw new Error("not found");
+  const task = await db.task.findUnique({
+    where: { id: taskId },
+    include: { template: { select: { teacherInfo: true, tasks: { where: { type: "vocab" }, select: { content: true } } } } },
+  });
+  if (!task || !await classTaskCanBeUsed(task, lessonInstanceId, true)) throw new Error("not found");
   const taskType = TYPE_OF[task.type];
   if (!taskType) throw new Error("type");
   const ans = await db.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: { lessonInstanceId, taskId, studentId: lesson.studentId } } });
@@ -80,14 +84,14 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
   const { t } = await getT();
   let c;
   try { c = await load(lessonInstanceId, taskId); } catch { return { ok: false, error: t("ai.err.fail") }; }
-  const { user, lesson, student, taskType, text, taskPrompt } = c;
+  const { user, lesson, student, task, taskType, text, taskPrompt } = c;
   if (!text.replace(/[\d)\s—-]/g, "")) return { ok: false, error: t("ai.err.noAnswer") };
   const exam: Exam = (EXAMS as readonly string[]).includes(opts.exam ?? "") ? (opts.exam as Exam) : await guessExam(student.id, taskType);
   const crit = await teacherCriteria(user.id);
   const criteria = exam === "oge" ? crit.oge ?? "" : exam === "ege" ? crit.ege ?? "" : "";
   // в фокусе урока — слова и грамматика урока (цели из конструктора, рамки Useful vocabulary)
-  const aims = cleanInfo(lesson.template?.teacherInfo).aims;
-  const focus = [aims?.vocabulary && `Vocabulary: ${aims.vocabulary}`, aims?.grammar && `Grammar: ${aims.grammar}`, ...(lesson.template?.tasks ?? []).map((x) => `Useful vocabulary: ${x.content.replace(/\n+/g, "; ")}`)].filter(Boolean).join("\n").slice(0, 2000);
+  const aims = cleanInfo(task.template.teacherInfo).aims;
+  const focus = [aims?.vocabulary && `Vocabulary: ${aims.vocabulary}`, aims?.grammar && `Grammar: ${aims.grammar}`, ...task.template.tasks.map((x) => `Useful vocabulary: ${x.content.replace(/\n+/g, "; ")}`)].filter(Boolean).join("\n").slice(0, 2000);
   const notes = Object.values((student.privateNotes ?? {}) as Record<string, string>).filter((x) => typeof x === "string" && x.trim()).join("\n").slice(0, 1500);
   // личные данные — заменяем; позиции правок потом возвращаются к исходному тексту
   const names = [student.name, student.lastName, user.name, user.lastName];

@@ -1,4 +1,5 @@
 "use server";
+import { classTaskCanBeUsed } from "@/lib/class/apply-homework-template";
 import { revalidatePath } from "next/cache";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
@@ -320,7 +321,7 @@ export async function checkAnswer(lessonInstanceId: string, taskId: string): Pro
   const lesson = await db.lessonInstance.findUnique({ where: { id: lessonInstanceId }, include: { student: true } });
   if (!lesson || lesson.teacherId !== user.id || !lesson.studentId) return { ok: false, error: "not found" };
   const task = await db.task.findUnique({ where: { id: taskId } });
-  if (!task || task.templateId !== lesson.templateId) return { ok: false, error: "not found" };
+  if (!task || !await classTaskCanBeUsed(task, lessonInstanceId, true)) return { ok: false, error: "not found" };
   const ans = await db.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: { lessonInstanceId, taskId, studentId: lesson.studentId } } });
   const payload = (ans?.payload ?? {}) as Record<string, unknown>;
   const a = answerText(task.type, `${task.title}\n${task.content}`, payload);

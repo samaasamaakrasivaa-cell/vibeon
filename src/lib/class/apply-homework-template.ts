@@ -1,5 +1,5 @@
 import "server-only";
-import { Prisma } from "@prisma/client";
+import { Prisma, type Task } from "@prisma/client";
 import { classroomHomework, homeworkHistoryRestored, homeworkTaskIds, homeworkWithHistory } from "./homework-template";
 import { db } from "../db";
 import { isAssignedHomeworkTask } from "../homework-review";
@@ -21,19 +21,19 @@ export async function restoreArchivedHomework(tx: Prisma.TransactionClient, less
 }
 
 export async function classTaskCanBeUsed(
-  task: { id: string; templateId: string; type: string; content: string; options: unknown; section: string; hidden: boolean },
-  lesson: { id: string; templateId: string | null; live: unknown; teacherId: string | null },
+  task: Task,
+  lessonId: string,
   teacher: boolean,
 ) {
   const current = await db.lessonInstance.findUnique({
-    where: { id: lesson.id },
+    where: { id: lessonId },
     select: { teacherId: true, templateId: true, live: true, homework: true },
   });
   return !!current && canUseAssignedTask(task, current, teacher);
 }
 
 export async function canUseAssignedTask(
-  task: Parameters<typeof classTaskCanBeUsed>[0],
+  task: Task,
   lesson: { templateId: string | null; live: unknown; teacherId: string | null; homework: Parameters<typeof classroomHomework>[0] },
   teacher: boolean,
 ) {
