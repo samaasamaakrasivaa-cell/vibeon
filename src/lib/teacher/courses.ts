@@ -1,4 +1,6 @@
 "use server";
+import { restoreArchivedHomework } from "../class/apply-homework-template";
+import { withLessonLifecycleLock } from "../live/lesson-session";
 import { cleanTitle } from "../tasks/import-json";
 import { cleanTags } from "../tasks/tags";
 import { revalidatePath } from "next/cache";
@@ -248,13 +250,14 @@ export async function assignLesson(templateId: string, studentId: string, lesson
   const s = await db.student.findUnique({ where: { id: studentId } });
   if (!s || s.teacherId !== teacher.id) return { ok: false, error: "not found" };
   const inst = lessonInstanceId
-    ? await db.lessonInstance.findFirst({ where: { id: lessonInstanceId, studentId } })
-    : await db.lessonInstance.findFirst({ where: { studentId, status: "PLANNED", startsAt: { gt: new Date(Date.now() - 3600e3) } }, orderBy: { startsAt: "asc" } });
+    ? await db.lessonInstance.findFirst({ where: { id: lessonInstanceId, studentId, teacherId: teacher.id } })
+    : await db.lessonInstance.findFirst({ where: { studentId, teacherId: teacher.id, status: "PLANNED", startsAt: { gt: new Date(Date.now() - 3600e3) } }, orderBy: { startsAt: "asc" } });
   if (!inst) return { ok: false, error: t("crs.err.noLesson") };
-  await db.$transaction([
-    db.lessonInstance.update({ where: { id: inst.id }, data: { templateId } }),
-    db.student.update({ where: { id: studentId }, data: { courseId: l.unit.courseId, course: l.unit.course.title } }),
-  ]);
+  await withLessonLifecycleLock(teacher.id, inst, () => db.$transaction(async (tx) => {
+    await restoreArchivedHomework(tx, [inst.id]);
+    await tx.lessonInstance.update({ where: { id: inst.id }, data: { templateId } });
+    await tx.student.update({ where: { id: studentId }, data: { courseId: l.unit.courseId, course: l.unit.course.title } });
+  }));
   revalidatePath("/teacher", "layout");
   return { ok: true, id: inst.id };
 }
