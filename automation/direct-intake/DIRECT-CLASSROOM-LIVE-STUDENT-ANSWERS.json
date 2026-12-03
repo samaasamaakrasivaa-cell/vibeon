@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47191970912
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47191970912,
+      "sha": "4fcb04e50852bdbaceaf611f567622f2d4cf12de"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47193235292,
+      "sha": "69c5a94dbdc1b2319a2eb77421180cf235c374fa"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — после восстановления связи выбранные учеником ответы появляются в открытом уроке преподавателя без перезагрузки.",
+    "review": {
+      "comment": 7390736142,
+      "result": "success",
+      "sha": "4fcb04e50852bdbaceaf611f567622f2d4cf12de"
+    },
+    "site_sha": "69c5a94dbdc1b2319a2eb77421180cf235c374fa"
+  },
   "source": "direct",
   "version": 1
 }
