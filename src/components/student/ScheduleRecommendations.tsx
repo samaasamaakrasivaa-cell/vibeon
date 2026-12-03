@@ -90,7 +90,7 @@ export function ScheduleRecommendations({ plan, days }: { plan: StudyRecommendat
       {!draft && error && <p className="text-bad small mb-0" role="alert">{error}</p>}
       {saved && <p className="text-ok small mb-0" role="status">{t("st.draftSaved")}</p>}
       {draft && (
-        <Dialog open onClose={close} title={t("st.distributeWeek")}>
+        <Dialog open wide onClose={close} title={t("st.distributeWeek")}>
           <p className="muted mt-0">{t(draft.slots.length ? "st.draftLead" : draft.missed ? "st.draftNoSpace" : "st.draftEmpty")}</p>
           {draft.missed > 0 && draft.slots.length > 0 && <p className="small muted">{t("st.draftMissed", { n: draft.missed })}</p>}
           <div className="flex flex-col gap-3">
