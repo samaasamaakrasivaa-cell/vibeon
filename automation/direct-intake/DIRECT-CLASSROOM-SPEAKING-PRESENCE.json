@@ -5,12 +5,13 @@
   "key": "DIRECT-CLASSROOM-SPEAKING-PRESENCE",
   "owner": "live-classroom",
   "progress": {
-    "base_sha": "29484443638fa0fa4ec1c47ee13e3d161a0805d7",
+    "base_sha": "d80b552fe10a1ce157b8dee65e07702fe3d2cb51",
     "branch": "codex/live-classroom/speaking-presence",
     "head_sha": "ec61a87d23e91e340d3aa6228e6a6c850165ced2",
-    "next": "Завершить Chromium и независимое ревью; проверить CI.",
+    "merge_sha": "957487ca20611849dc2278daadf340dedc65b8f7",
+    "next": "Подтвердить штатный выпуск 47209673359 и SHA на сайте.",
     "pr": 242,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47207336768
   },
   "release": null,
