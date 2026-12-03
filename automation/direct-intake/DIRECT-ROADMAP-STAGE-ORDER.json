@@ -1,10 +1,15 @@
 {
   "claim_id": "5ca21f8bec6a419691cbc0d91a232c3a",
   "handoff": null,
-  "issue": null,
+  "issue": 234,
   "key": "DIRECT-ROADMAP-STAGE-ORDER",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "3a09c2f9fde1952e7d42686f82c99f33ef9b4dda",
+    "branch": "codex/roadmap/stage-order",
+    "next": "Проверить отказ на неверном порядке и штатный выпуск.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
