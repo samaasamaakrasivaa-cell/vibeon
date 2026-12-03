@@ -8,9 +8,10 @@
     "base_sha": "3a09c2f9fde1952e7d42686f82c99f33ef9b4dda",
     "branch": "codex/teacher/pack-lesson-reconcile",
     "head_sha": "e6a0fd5709909eb9cde93f264d0aaa4ec9922127",
-    "next": "Подтвердить CI и штатный автоматический выпуск.",
+    "merge_sha": "0133295419142f5ef39fda849dd356ff87bd0a0c",
+    "next": "Проверить публикацию в CI 47205024428 и версию на сайте, затем авторизованный сценарий.",
     "pr": 235,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47203755718
   },
   "release": null,
