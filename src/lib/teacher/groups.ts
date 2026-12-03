@@ -1,6 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { db } from "../db";
+import { hasStudentOverlap, inTeacherSchedule } from "./schedule-conflicts";
 import { requireUser } from "../auth/session";
 import { getT } from "../i18n/server";
 import { repriceLessons } from "../billing/engine";
@@ -62,38 +63,39 @@ export async function updateGroup(id: string, input: Input): Promise<R> {
   const price = cleanPrice(input.price);
   if (input.callLink?.trim() && !extra(input).callLink) return { ok: false, error: t("grp.err.link") };
   const now = new Date();
-  const was = new Set(g.members.map((m) => m.studentId));
-  const next = new Set(members.map((s) => s.id));
-  const added = members.filter((s) => !was.has(s.id));
-  const removed = [...was].filter((x) => !next.has(x));
+  const next = new Set(members.map((student) => student.id));
 
-  await db.$transaction(async (tx) => {
+  const updated = await inTeacherSchedule(teacher.id, async (tx) => {
+    const current = await tx.group.findUnique({ where: { id, teacherId: teacher.id }, include: { members: true } });
+    if (!current) return false;
+    const was = new Set(current.members.map((member) => member.studentId));
+    const added = members.filter((student) => !was.has(student.id));
+    const removed = [...was].filter((studentId) => !next.has(studentId));
+    const future = added.length ? await tx.lessonInstance.findMany({
+      where: { groupId: id, status: "PLANNED", startsAt: { gt: now }, slotId: { not: null } }, orderBy: { id: "desc" },
+    }) : [];
+    const slots = new Map(future.map((lesson) => [lesson.slotId!, lesson]));
+    const rows = [...slots.values()].flatMap((lesson) => added.map((student) => ({
+      teacherId: teacher.id, studentId: student.id, groupId: id, slotId: lesson.slotId, seriesId: lesson.seriesId,
+      templateId: lesson.templateId, startsAt: lesson.startsAt, durationMin: lesson.durationMin,
+      price: price ?? student.price ?? null, callLink: lesson.callLink,
+    })));
+    if (await hasStudentOverlap(tx, teacher.id, rows)) return false;
+
     await tx.group.update({ where: { id }, data: { title, price, ...extra(input) } });
     if (removed.length) {
       await tx.groupMember.deleteMany({ where: { groupId: id, studentId: { in: removed } } });
       await tx.lessonInstance.deleteMany({ where: { groupId: id, studentId: { in: removed }, status: "PLANNED", startsAt: { gt: now } } });
     }
-    if (added.length) {
-      await tx.groupMember.createMany({ data: added.map((s) => ({ groupId: id, studentId: s.id })), skipDuplicates: true });
-      // будущие занятия группы: по одному уроку на занятие (slotId) — копия для нового участника
-      const future = await tx.lessonInstance.findMany({ where: { groupId: id, status: "PLANNED", startsAt: { gt: now }, slotId: { not: null } }, orderBy: { id: "asc" } });
-      const slots = new Map<string, (typeof future)[number]>();
-      for (const l of future) if (!slots.has(l.slotId!)) slots.set(l.slotId!, l);
-      if (slots.size)
-        await tx.lessonInstance.createMany({
-          data: [...slots.values()].flatMap((l) => added.map((s) => ({
-            teacherId: teacher.id, studentId: s.id, groupId: id, slotId: l.slotId, seriesId: l.seriesId, templateId: l.templateId,
-            startsAt: l.startsAt, durationMin: l.durationMin, price: price ?? s.price ?? null, callLink: l.callLink,
-          }))),
-        });
+    if (added.length) await tx.groupMember.createMany({ data: added.map((student) => ({ groupId: id, studentId: student.id })), skipDuplicates: true });
+    if (rows.length) await tx.lessonInstance.createMany({ data: rows });
+    if (price !== current.price) {
+      for (const student of members)
+        await tx.lessonInstance.updateMany({ where: { groupId: id, studentId: student.id, status: "PLANNED", startsAt: { gt: now } }, data: { price: price ?? student.price ?? null } });
     }
-    // цена группы поменялась — будущие занятия по новой цене
-    if (price !== g.price) {
-      const all = await tx.student.findMany({ where: { id: { in: [...next] } }, select: { id: true, price: true } });
-      for (const s of all)
-        await tx.lessonInstance.updateMany({ where: { groupId: id, studentId: s.id, status: "PLANNED", startsAt: { gt: now } }, data: { price: price ?? s.price ?? null } });
-    }
+    return true;
   });
+  if (!updated) return { ok: false, error: t("sch.studentOverlap") };
   // цена группы поменялась — и в проведённых, но ещё не оплаченных групповых занятиях, и в неоплаченных счетах
   if (price !== g.price) for (const sid of next) await repriceLessons(sid);
   refresh();

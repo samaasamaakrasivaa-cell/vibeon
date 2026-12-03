@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { db } from "../db";
+import { hasStudentOverlap, inTeacherSchedule } from "./schedule-conflicts";
 
 /** Прошедшие запланированные уроки считаем проведёнными; учитель может поменять на «пропуск» или «отмену». */
 export async function autoCompletePast(teacherId: string) {
@@ -13,36 +14,44 @@ export async function autoCompletePast(teacherId: string) {
 /** Еженедельные серии продлеваются сами, когда до их конца остаётся меньше 8 недель. */
 export async function extendSeries(teacherId: string) {
   const horizon = new Date(Date.now() + 8 * 7 * 864e5);
-  const series = await db.lessonInstance.groupBy({
-    by: ["seriesId"],
-    where: { teacherId, seriesId: { not: null } },
-    _max: { startsAt: true },
-  });
-  for (const s of series) {
-    if (!s.seriesId || !s._max.startsAt || s._max.startsAt > horizon) continue;
-    const last = await db.lessonInstance.findFirst({ where: { seriesId: s.seriesId, startsAt: s._max.startsAt } });
-    if (!last) continue;
-    // группа: продлеваем на её нынешний состав, у каждой недели — своё общее занятие (slotId)
-    if (last.groupId && last.slotId) {
-      const g = await db.group.findUnique({ where: { id: last.groupId }, include: { members: { include: { student: true } } } });
-      const members = (g?.members ?? []).map((m) => m.student).filter((x) => x.status === "ACTIVE" || x.status === "INVITED");
-      if (!g || !members.length) continue;
-      await db.lessonInstance.createMany({
-        data: Array.from({ length: 26 }, (_, i) => {
-          const slotId = randomUUID();
-          return members.map((m) => ({ teacherId, studentId: m.id, groupId: g.id, slotId, durationMin: last.durationMin, price: g.price ?? m.price ?? null, seriesId: s.seriesId, startsAt: new Date(last.startsAt.getTime() + (i + 1) * 7 * 864e5) }));
-        }).flat(),
-      });
-      continue;
-    }
-    if (last.studentId && !(await db.student.findFirst({ where: { id: last.studentId, status: "ACTIVE" } }))) continue;
-    await db.lessonInstance.createMany({
-      data: Array.from({ length: 26 }, (_, i) => ({
-        teacherId, studentId: last.studentId, groupId: last.groupId, durationMin: last.durationMin, price: last.price,
-        seriesId: s.seriesId, startsAt: new Date(last.startsAt.getTime() + (i + 1) * 7 * 864e5),
-      })),
+  await inTeacherSchedule(teacherId, async (tx) => {
+    const series = await tx.lessonInstance.groupBy({
+      by: ["seriesId"],
+      where: { teacherId, seriesId: { not: null } },
+      _max: { startsAt: true },
     });
-  }
+    for (const entry of series) {
+      if (!entry.seriesId || !entry._max.startsAt || entry._max.startsAt > horizon) continue;
+      const last = await tx.lessonInstance.findFirst({
+        where: { teacherId, seriesId: entry.seriesId, startsAt: entry._max.startsAt },
+      });
+      if (!last) continue;
+      const group = last.groupId && last.slotId ? await tx.group.findUnique({
+        where: { id: last.groupId, teacherId }, include: { members: { include: { student: true } } },
+      }) : null;
+      const members = group?.members.map((member) => member.student).filter((student) => student.status !== "ARCHIVED") ?? [];
+      if (last.slotId && !members.length) continue;
+      if (!last.slotId && last.studentId && !(await tx.student.findFirst({ where: { id: last.studentId, status: "ACTIVE" } }))) continue;
+      const weeks = Array.from({ length: 26 }, (_, index) => {
+        const base = {
+          teacherId, groupId: last.groupId, durationMin: last.durationMin, seriesId: entry.seriesId,
+          startsAt: new Date(last.startsAt.getTime() + (index + 1) * 7 * 864e5),
+        };
+        if (!group) return [{ ...base, studentId: last.studentId, price: last.price }];
+        const slotId = randomUUID();
+        return members.map((student) => ({ ...base, slotId, studentId: student.id, price: group.price ?? student.price ?? null }));
+      });
+      const rows = weeks.flat();
+      if (!(await hasStudentOverlap(tx, teacherId, rows))) {
+        await tx.lessonInstance.createMany({ data: rows });
+        continue;
+      }
+      // An occupied week must not produce either a duplicate or a partial group lesson.
+      for (const week of weeks) {
+        if (!(await hasStudentOverlap(tx, teacherId, week))) await tx.lessonInstance.createMany({ data: week });
+      }
+    }
+  });
 }
 
 export async function syncSchedule(teacherId: string) {
