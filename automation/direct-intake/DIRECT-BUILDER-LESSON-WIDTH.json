@@ -9,7 +9,7 @@
     "branch": "codex/builder/lesson-width",
     "head_sha": "5e5aaf01602370ee2b0b216eebef1709d7db3f64",
     "merge_sha": "584fc870fe7c7a129649b8f74c900acdfe89e90a",
-    "next": "PR #217 слит после проверок. Штатный CD 47195044921 проверяет публикацию. Проверка Chromium повторяется на точном merge-SHA.",
+    "next": "CD 47195044921 завершился released, публичный health подтвердил SHA 584fc87. Проверка Chromium на том же SHA прошла. Итог в #216, комментарий 7391421201.",
     "pr": 217,
     "stage": "publication",
     "test_run": 47193791193
