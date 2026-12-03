@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47195827866
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47195827866,
+      "sha": "3004d5729382b4e93f3406901d3e3478b368c72a"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47199347484,
+      "sha": "647c92d6d60ca043dad48afa1fe0f69eaa553517"
+    },
+    "owner_note": "Для владельца: Словарь и тренировки — после сохранения слова на 3,2 секунды появляется карточка «Добавлено в словарь».",
+    "review": {
+      "comment": 7391224027,
+      "result": "success",
+      "sha": "3004d5729382b4e93f3406901d3e3478b368c72a"
+    },
+    "site_sha": "647c92d6d60ca043dad48afa1fe0f69eaa553517"
+  },
   "source": "direct",
   "version": 1
 }
