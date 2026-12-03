@@ -1,27 +1,31 @@
 import assert from "node:assert/strict";
-import { projectHomework, type HwFields } from "../src/lib/class/homework-template";
+import { classroomHomework, homeworkTaskIds, homeworkWithHistory } from "../src/lib/class/homework-template";
+import { assignedHomeworkTasks, setHomeworkAssignment } from "../src/lib/tasks/homework-selection";
 
-const blank = (): HwFields => ({ taskIds: [], extraTaskIds: [], removedTaskIds: [], taskOrder: [], wordTraining: [], teacherComment: null });
-const owner = (id: string) => (id === "task-a" ? "lesson-a" : id === "task-b" ? "lesson-b" : null);
+const fields = { taskIds: [], extraTaskIds: ["b1"], removedTaskIds: ["a-removed"], taskOrder: ["b1"], wordTraining: [],
+  teacherComment: "Review B", manual: true };
+const live = { hwByTemplate: {
+  a: { taskIds: ["a1"], extraTaskIds: ["a2", "a-removed"], taskOrder: ["a2", "a1"], wordTraining: ["new"] },
+  b: { extraTaskIds: ["b-previously-removed"] },
+} };
+const restored = homeworkWithHistory(fields, live, "b");
+assert.deepEqual(homeworkTaskIds(restored), ["b1", "a2", "a1"]);
+assert.deepEqual(restored.taskOrder, ["b1", "a2", "a1"]);
+assert.deepEqual(restored.wordTraining, ["new"]);
+assert.equal(restored.teacherComment, "Review B");
+assert.deepEqual(homeworkTaskIds(classroomHomework(null, {}, "b")), []);
+assert.deepEqual(fields.extraTaskIds, ["b1"]);
 
-const saved = projectHomework({ ...blank(), extraTaskIds: ["task-a"], teacherComment: "про пропуски", byTemplate: {} }, "lesson-a", owner);
-assert.deepEqual(saved.active.extraTaskIds, ["task-a"]);
-assert.equal(saved.active.teacherComment, "про пропуски");
+const afterSwitch = { ...live, hwHistoryRestored: true };
+assert.deepEqual(homeworkWithHistory(restored, afterSwitch, "a"), restored);
+const removed = { ...restored, ...setHomeworkAssignment(restored, [{ id: "a1", section: "homework" }], false) };
+assert.deepEqual(homeworkTaskIds(homeworkWithHistory(removed, afterSwitch, "a")), ["b1", "a2"]);
+const tasks = [
+  { id: "a1", section: "homework", hidden: false, homeworkOnly: true },
+  { id: "a2", section: "homework", hidden: false, homeworkOnly: true },
+  { id: "b-legacy", section: "homework", hidden: false },
+];
+assert.deepEqual(assignedHomeworkTasks(tasks, { ...removed, manual: false }).map(({ id }) => id), ["b-legacy", "a2"]);
+assert.deepEqual(homeworkWithHistory(fields, { hwByTemplate: { a: { extraTaskIds: 123 } } }, "b"), fields);
 
-const other = projectHomework({ ...saved.active, byTemplate: saved.byTemplate }, "lesson-b", owner);
-assert.deepEqual(other.active.extraTaskIds, []);
-assert.equal(other.active.teacherComment, null);
-assert.deepEqual(other.byTemplate["lesson-a"].extraTaskIds, ["task-a"]);
-assert.equal(other.byTemplate["lesson-a"].teacherComment, "про пропуски");
-
-const withB = projectHomework({ ...other.active, extraTaskIds: ["task-b"], wordTraining: ["new"], byTemplate: other.byTemplate }, "lesson-b", owner);
-assert.deepEqual(withB.active.extraTaskIds, ["task-b"]);
-assert.deepEqual(withB.byTemplate["lesson-a"].extraTaskIds, ["task-a"]);
-
-const back = projectHomework({ ...withB.active, byTemplate: withB.byTemplate }, "lesson-a", owner);
-assert.deepEqual(back.active.extraTaskIds, ["task-a"]);
-assert.equal(back.active.teacherComment, "про пропуски");
-assert.deepEqual(back.byTemplate["lesson-b"].extraTaskIds, ["task-b"]);
-assert.deepEqual(back.byTemplate["lesson-b"].wordTraining, ["new"]);
-
-console.log("homework template: ok");
+console.log("Homework history, retained removals and template switching: passed");

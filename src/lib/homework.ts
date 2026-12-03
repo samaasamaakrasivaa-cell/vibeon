@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "./db";
+import { homeworkTaskIds, homeworkWithHistory } from "./class/homework-template";
 import { currentHomeworkAnswers, homeworkTaskDone, isAssignedHomeworkTask, needsHomeworkReview } from "./homework-review";
 
 export type HwState = "review" | "partial" | "notdone" | "checked";
@@ -19,19 +20,37 @@ export async function homeworkFor(where: { teacherId?: string; studentId?: strin
     orderBy: { finishedAt: "desc" },
     take: lessonIds?.length ?? 200,
   });
-  return lessons.map((l) => {
-    const hw = l.homework!;
+  const work = lessons.map((lesson) => {
+    const hw = homeworkWithHistory(lesson.homework!, lesson.live, lesson.templateId);
+    return { lesson, hw, ids: homeworkTaskIds(hw) };
+  });
+  const historicalIds = [...new Set(work.flatMap(({ lesson, ids }) => {
+    const current = new Set(lesson.template?.tasks.map((task) => task.id));
+    return ids.filter((id) => !current.has(id));
+  }))];
+  const historical = historicalIds.length ? await db.task.findMany({
+    where: { id: { in: historicalIds } },
+    select: { id: true, type: true, title: true, content: true, options: true, section: true, hidden: true,
+      template: { select: { unit: { select: { course: { select: { teacherId: true } } } } } } },
+  }) : [];
+  const historicalById = new Map(historical.map((task) => [task.id, task]));
+  return work.map(({ lesson: l, hw, ids }) => {
     const templateTasks = l.template?.tasks ?? [];
-    const assigned = lessonIds
-      ? templateTasks.filter((task) => isAssignedHomeworkTask(task, hw))
-      : templateTasks.filter((task) => (hw.taskIds.includes(task.id) || hw.extraTaskIds.includes(task.id)) && !hw.removedTaskIds.includes(task.id));
+    const currentIds = new Set(templateTasks.map((task) => task.id));
+    const listed = new Set(ids);
+    const assigned = templateTasks.filter((task) => (lessonIds || listed.has(task.id)) && isAssignedHomeworkTask(task, hw));
+    for (const id of ids) {
+      if (currentIds.has(id)) continue;
+      const task = historicalById.get(id);
+      if (task && task.template.unit.course.teacherId === l.teacherId && isAssignedHomeworkTask(task, hw)) assigned.push(task);
+    }
     const materials = !!lessonIds && assigned.length > 0;
     const byTask = new Map(currentHomeworkAnswers(l.answers, l.id, l.studentId).map((a) => [a.taskId, a]));
     // задания, в которых есть что делать; сделано — когда заполнено целиком (комментарии и исправления учителя не в счёт)
     const tasks = assigned.map((t) => ({ t, done: homeworkTaskDone(t, byTask.get(t.id)?.payload) })).filter((x) => x.done !== null);
     const doneTasks = tasks.filter((x) => x.done);
     const started = tasks.filter((x) => { const p = byTask.get(x.t.id)?.payload as Record<string, unknown> | undefined; return !!p && Object.keys(p).some((k) => !["gnotes", "corr", "corrSent", "hist", "tries", "checked", "rounds"].includes(k)); });
-    const needs = (l.template?.tasks ?? []).filter((task) => {
+    const needs = assigned.filter((task) => {
       const answer = byTask.get(task.id);
       return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview);
     }).length;
@@ -43,11 +62,11 @@ export async function homeworkFor(where: { teacherId?: string; studentId?: strin
       const answer = byTask.get(task.id);
       return answer?.status === "REVIEWED" && (answer.teacherReview as { ok?: boolean } | null)?.ok === false && isAssignedHomeworkTask(task, hw);
     });
-    const ids = new Set(lessonIds ? assigned.map((task) => task.id) : [...hw.taskIds, ...hw.extraTaskIds].filter((id) => !hw.removedTaskIds.includes(id)));
-    const ans = l.answers.filter((a) => ids.has(a.taskId));
+    const assignedIds = new Set(assigned.map((task) => task.id));
+    const ans = [...byTask.values()].filter((a) => assignedIds.has(a.taskId));
     const last = ans.reduce<Date | null>((m, a) => (!m || a.updatedAt > m ? a.updatedAt : m), null);
     // активное время над домашкой — вне урока по расписанию
     const timeMs = ans.reduce((a2, x) => a2 + x.hwMs, 0);
-    return { lesson: l, title: l.template?.title ?? "—", total, done, needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision };
+    return { lesson: l, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision };
   }).filter((h) => h.total > 0 || h.words > 0 || h.materials);
 }
