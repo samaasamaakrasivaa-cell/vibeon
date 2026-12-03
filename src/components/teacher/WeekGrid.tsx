@@ -117,6 +117,23 @@ export function WeekGrid(props: {
   const router = useRouter();
   const lDrag = useRef<{ id: string; x0: number; y0: number; grab: number; dur: number; moved: boolean } | null>(null);
   const shown = lessons.map((l) => placed[l.id] ? { ...l, ...placed[l.id] } : l);
+  const overlappingById = new Map<string, GridLesson[]>();
+  const ordered = shown.filter((lesson) => lesson.status !== "CANCELLED")
+    .sort((a, b) => a.day - b.day || a.startMin - b.startMin || a.id.localeCompare(b.id));
+  let overlap: GridLesson[] = [];
+  let overlapEnd = 0;
+  for (const lesson of ordered) {
+    if (lesson.day !== overlap[0]?.day || lesson.startMin >= overlapEnd) {
+      overlap = [];
+      overlapEnd = 0;
+    }
+    overlap.push(lesson);
+    overlapEnd = Math.max(overlapEnd, lesson.startMin + lesson.dur);
+    overlappingById.set(lesson.id, overlap);
+  }
+  const [chooseAt, setChooseAt] = useState<string | null>(null);
+  const choices = chooseAt ? overlappingById.get(chooseAt) : undefined;
+
   const open = shown.find((l) => l.id === openId) ?? null;
   useEffect(() => {
     setPlaced((prev) => {
@@ -224,20 +241,31 @@ export function WeekGrid(props: {
                 <div className="nowline" style={{ top: ((props.nowMin - hourFrom * 60) / 60) * PX }} />
               )}
               {shown.filter((l) => l.day === di && l.status !== "CANCELLED").map((l) => {
+                const overlap = overlappingById.get(l.id) ?? [l];
+                if (overlap[0].id !== l.id) return null;
+                const multiple = overlap.length > 1;
+                const end = Math.max(...overlap.map((lesson) => lesson.startMin + lesson.dur));
                 const cls = l.isTrial ? "trial" : l.status === "PLANNED" ? "" : l.status.toLowerCase();
-                const h = Math.max(22, (l.dur / 60) * PX - 3);
+                const h = Math.max(22, ((end - l.startMin) / 60) * PX - 3);
                 return (
                   <button
                     key={l.id} data-lesson={l.id} type="button" className={`lesson ${cls} ${ghost?.id === l.id ? "lsrc" : ""}`}
                     style={{ top: ((l.startMin - hourFrom * 60) / 60) * PX + 1.5, height: h }}
-                    onClick={() => { if (justDragged.current) return; setOpenId(l.id); }}
-                    onPointerDown={(e) => onLessonDown(e, l)}
-                    title={`${l.start}–${l.end} · ${l.who}${l.note ? "\n" + l.note : ""}${l.status === "PLANNED" ? `\n${t("sch.dragHint")}` : ""}`}
+                    onClick={() => {
+                      if (justDragged.current) return;
+                      if (multiple) setChooseAt(l.id);
+                      else setOpenId(l.id);
+                    }}
+                    onPointerDown={(event) => {
+                      if (multiple) event.stopPropagation();
+                      else onLessonDown(event, l);
+                    }}
+                    title={multiple ? t("sch.chooseSameTime") : `${l.start}–${l.end} · ${l.who}${l.note ? "\n" + l.note : ""}${l.status === "PLANNED" ? `\n${t("sch.dragHint")}` : ""}`}
                   >
                     <span className="nm">
                       <span className={`sdot ${cls}`} />
                       {l.isGroup && <Icon name="group" size="sm" />}
-                      {l.short ?? l.who.split(" ")[0]}
+                      {multiple ? t("sch.sameTimeCount", { n: overlap.length }) : (l.short ?? l.who.split(" ")[0])}
                     </span>
                     {h > 34 && <span className="tm">{l.start}</span>}
                   </button>
@@ -303,6 +331,15 @@ export function WeekGrid(props: {
         </Dialog>
       )}
       {off && <TimeOffDialog x={off} onClose={() => setOff(null)} />}
+      {choices && <Dialog open onClose={() => setChooseAt(null)} title={t("sch.chooseSameTime")}>
+        <div className="grid gap-2">
+          {choices.map((lesson) => <button key={lesson.id} type="button" className="btn secondary flex-wrap justify-between"
+            onClick={() => { setOpenId(lesson.id); setChooseAt(null); }}>
+            <span>{lesson.who} · {lesson.start}–{lesson.end}</span>
+            <span>{lessonPrice(lesson.price, lang)}</span>
+          </button>)}
+        </div>
+      </Dialog>}
       {open && <LessonDialog l={open} onClose={() => setOpenId(null)} />}
     </>
   );
@@ -565,12 +602,16 @@ function CallRow({ l }: { l: GridLesson }) {
 }
 
 /** Стоимость урока: у группового — по каждому ученику и сумма. Цену можно поправить, пока урок не оплачен. */
+function lessonPrice(price: number, lang: string) {
+  return `${new Intl.NumberFormat(lang === "ru" ? "ru-RU" : "en-GB").format(price).replace(/,/g, " ")} ₽`;
+}
+
 function Prices({ l }: { l: GridLesson }) {
   const { t, lang } = useT();
   const { pending, error, run } = useRun();
   const [edit, setEdit] = useState<string | null>(null);
   const [val, setVal] = useState("");
-  const fmt = (n: number) => new Intl.NumberFormat(lang === "ru" ? "ru-RU" : "en-GB").format(n).replace(/,/g, " ") + " ₽";
+  const fmt = (n: number) => lessonPrice(n, lang);
   const ps = l.prices ?? [];
   const total = ps.filter((p) => p.counts).reduce((a, p) => a + p.price, 0);
   return (
@@ -612,7 +653,7 @@ function Prices({ l }: { l: GridLesson }) {
 }
 
 function LessonDialog({ l, onClose, initial = "main", moveTo }: { l: GridLesson; onClose: () => void; initial?: "main" | "move" | "cancel"; moveTo?: { date: string; start: string } | null }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const { pending, error, run } = useRun();
   const [mode, setMode] = useState<"main" | "move" | "miss" | "cancel" | "del">(initial);
   const [fix, setFix] = useState(false); // исправление ошибки — не считать переносом
@@ -664,6 +705,7 @@ function LessonDialog({ l, onClose, initial = "main", moveTo }: { l: GridLesson;
         {head}
         <h3 className="mb-2">{t("sch.chargeQ")}</h3>
         <p className="muted m-0">{t("sch.chargeHint")}</p>
+        {error && <div role="alert" className="alert mt-3">{error}</div>}
         <div className="actions">
           <button className="btn secondary" disabled={pending} onClick={() => setStatus("MISSED", false, true)}>{t("sch.noCharge")}</button>
           <button className="btn primary" disabled={pending} onClick={() => setStatus("MISSED", true, true)}>{t("sch.charge")}</button>
@@ -676,6 +718,7 @@ function LessonDialog({ l, onClose, initial = "main", moveTo }: { l: GridLesson;
         {head}
         <h3 className="mb-2">{t("sch.cancelQ")}</h3>
         <p className="muted m-0">{t("sch.cancelHint")}</p>
+        {error && <div role="alert" className="alert mt-3">{error}</div>}
         <div className="actions">
           <button className="btn secondary" onClick={() => setMode("main")}>{t("common.back")}</button>
           <button className="btn danger" disabled={pending} onClick={() => setStatus("CANCELLED", undefined, true)}>{t("sch.cancelLesson")}</button>
@@ -688,10 +731,12 @@ function LessonDialog({ l, onClose, initial = "main", moveTo }: { l: GridLesson;
         {head}
         <h3 className="mb-2">{t("sch.delQ")}</h3>
         <p className="muted m-0">{t("sch.delHint")}</p>
+        <p className="mt-2 mb-0"><b>{lessonPrice(l.price, lang)}</b></p>
+        {error && <div role="alert" className="alert mt-3">{error}</div>}
         <div className="actions">
           <button className="btn secondary" onClick={() => setMode("main")}>{t("common.back")}</button>
-          {l.weekly && <button className="btn danger" disabled={pending} onClick={() => run(() => deleteLesson(l.id, "following"), onClose)}>{t("sch.delFollowing")}</button>}
-          <button className="btn danger" disabled={pending} onClick={() => run(() => deleteLesson(l.id, "one"), onClose)}>{l.weekly ? t("sch.delOne") : t("common.delete")}</button>
+          {l.weekly && !l.past && <button className="btn danger" disabled={pending} onClick={() => run(() => deleteLesson(l.id, "following"), onClose)}>{t("sch.delFollowing")}</button>}
+          <button className="btn danger" disabled={pending} onClick={() => run(() => deleteLesson(l.id, "one"), onClose)}>{l.weekly && !l.past ? t("sch.delOne") : t("common.delete")}</button>
         </div>
       </Dialog>
     );
@@ -705,7 +750,7 @@ function LessonDialog({ l, onClose, initial = "main", moveTo }: { l: GridLesson;
         {l.status === "PLANNED" && <Link href={`/class/${l.id}?pick=1`} className="btn secondary sm"><Icon name="book" size="sm" />{t("today.changeLesson")}</Link>}
         {(l.status === "PLANNED" || l.past) && <button className="btn secondary sm" onClick={() => { setFix(l.past); setMode("move"); }}><Icon name="move" size="sm" />{l.past ? t("sch.editTime") : t("sch.move")}</button>}
         {!l.past && l.status === "PLANNED" && <button className="btn secondary sm" onClick={() => setMode("cancel")}><Icon name="calx" size="sm" />{t("sch.cancelLesson")}</button>}
-        <button className="btn danger sm" onClick={() => setMode("del")}>{t("common.delete")}</button>
+        <button className="btn danger sm" onClick={() => setMode("del")}>{t(l.past ? "sch.deleteMistake" : "common.delete")}</button>
         {!l.weekly && !l.isTrial && !l.past && <button className="btn plain sm" disabled={pending} onClick={() => run(() => makeWeekly(l.id))}>{t("sch.makeWeekly")}</button>}
       </div>
       {l.callLink !== undefined && <CallRow l={l} />}
@@ -721,7 +766,7 @@ function LessonDialog({ l, onClose, initial = "main", moveTo }: { l: GridLesson;
           <span className="flabel">{t("sch.whatHappened")}</span>
           <div className="seg mt-2">
             <button aria-pressed={l.status === "DONE"} onClick={() => setStatus("DONE")}>{t("sch.st.done")}</button>
-            <button aria-pressed={l.status === "MISSED"} onClick={() => setMode("miss")}>{t("sch.st.missed")}</button>
+            <button aria-pressed={l.status === "MISSED"} onClick={() => setMode("miss")}>{t("sch.markNotHeld")}</button>
             <button onClick={() => setMode("cancel")}>{t("sch.st.cancelled")}</button>
           </div>
         </div>

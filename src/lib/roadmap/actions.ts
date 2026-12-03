@@ -30,14 +30,56 @@ const refresh = (sid: string) => { revalidatePath(`/teacher/students/${sid}`); r
 // ───────── Тесты ─────────
 
 /** «Назначить входной тест» / «Назначить срез»: ученик получает уведомление и проходит тест в кабинете. */
-export async function assignTest(studentId: string, kind: "entry" | "slice" | "final", stage?: number): Promise<R> {
-  const { s } = await own(studentId);
-  const r = await db.roadmap.findFirst({ where: { studentId }, orderBy: { createdAt: "desc" } });
-  await db.checkpoint.deleteMany({ where: { studentId, status: "assigned", kind } }); // один открытый тест одного вида
-  const c = await db.checkpoint.create({ data: { studentId, roadmapId: r?.id ?? null, kind, stage: stage ?? null } });
+export async function assignTest(studentId: string, kind: "entry" | "slice" | "final", stage?: number, expectedRoadmapId?: string): Promise<R> {
+  const { s, me } = await own(studentId);
+  const { t } = await getT();
+  const c = await db.$transaction(async (tx) => {
+    const [student] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${me.id} FOR UPDATE`;
+    if (!student) return null;
+    const r = await tx.roadmap.findFirst({ where: { studentId }, orderBy: { createdAt: "desc" } });
+    if (expectedRoadmapId !== undefined && (r?.id !== expectedRoadmapId || stage === undefined || !Array.isArray(r.stages) || !r.stages[stage])) return null;
+    if (await tx.checkpoint.findFirst({ where: { studentId, status: { in: ["assigned", "review"] }, kind } })) return null;
+    return tx.checkpoint.create({ data: { studentId, roadmapId: r?.id ?? null, kind, stage: stage ?? null } });
+  });
+  if (!c) return { ok: false, error: t("rm.assignConflict") };
   if (s.userId) await notify({ userId: s.userId, kind: "test", title: kind === "entry" ? "Преподаватель назначил placement test" : "Преподаватель назначил контрольный срез", action: "decide", link: `/student/test/${c.id}` });
   refresh(studentId);
   return { ok: true, id: c.id };
+}
+
+/** Withdraw an unused assignment. Submitted assessments remain in the learner's history. */
+export async function cancelTestAssignment(id: string): Promise<R> {
+  const teacher = await requireUser("TEACHER");
+  const { t } = await getT();
+  const studentId = await db.$transaction(async (tx) => {
+    const [c] = await tx.$queryRaw<{ studentId: string; userId: string | null; kind: string; source: string }[]>`
+      SELECT c."studentId", s."userId", c.kind, c.source FROM "Checkpoint" c
+      JOIN "Student" s ON s.id = c."studentId"
+      WHERE c.id = ${id} AND s."teacherId" = ${teacher.id} AND c.status = 'assigned' AND c."takenAt" IS NULL
+        AND c.answers = '{}'::jsonb AND c.results = '{}'::jsonb
+      FOR UPDATE OF c
+    `;
+    if (!c) return null;
+    const attempt = await tx.placementAttempt.findUnique({ where: { checkpointId: id }, select: { id: true } });
+    if (attempt || c.source === "placement") {
+      if (!attempt || c.kind !== "entry") return null;
+      const { count } = await tx.placementAttempt.deleteMany({ where: {
+        id: attempt.id, teacherId: teacher.id, studentId: c.studentId, mode: "student", status: "new",
+        startedAt: null, submittedAt: null, reviewedAt: null,
+      } });
+      if (!count) return null;
+    } else if (c.source !== "test" || (c.kind !== "slice" && c.kind !== "final")) return null;
+    await tx.checkpoint.delete({ where: { id } });
+    if (c.userId) {
+      const now = new Date();
+      await tx.notification.updateMany({ where: { userId: c.userId, kind: "test", link: `/student/test/${id}`, doneAt: null }, data: { readAt: now, doneAt: now } });
+    }
+    return c.studentId;
+  });
+  if (!studentId) return { ok: false, error: t("rm.cancelUnavailable") };
+  refresh(studentId);
+  revalidatePath("/teacher/placement");
+  return { ok: true };
 }
 
 /** Результаты внешнего теста — вручную. */
@@ -68,6 +110,7 @@ export async function submitTest(id: string, answers: Record<string, number>, wr
   const c = await db.checkpoint.findUnique({ where: { id }, include: { student: true, roadmap: true } });
   if (!c || c.student.userId !== user.id) return { ok: false, error: "not found" };
   if (c.status === "done") return { ok: true, level: c.level ?? undefined };
+  if (c.status !== "assigned") return { ok: false, error: "not found" };
   const stages = (c.roadmap?.stages as Stage[] | undefined) ?? [];
   const items = itemsFor(c.kind as "entry", c.kind === "entry" ? null : stages[c.stage ?? 0]?.lvl);
   let wScore: number | null = null, wCheck: unknown = null;
@@ -82,7 +125,11 @@ export async function submitTest(id: string, answers: Record<string, number>, wr
     } catch { wScore = null; }
   }
   const res = grade(items, answers, wScore);
-  await db.checkpoint.update({ where: { id }, data: { status: "done", level: res.level, results: json({ ...res, writingCheck: wCheck }), answers: json({ answers, writing: text }), takenAt: new Date() } });
+  const { count } = await db.checkpoint.updateMany({ where: { id, status: "assigned" }, data: { status: "done", level: res.level, results: json({ ...res, writingCheck: wCheck }), answers: json({ answers, writing: text }), takenAt: new Date() } });
+  if (!count) {
+    const current = await db.checkpoint.findUnique({ where: { id }, select: { status: true, level: true } });
+    return current?.status === "done" ? { ok: true, level: current.level ?? undefined } : { ok: false, error: "not found" };
+  }
   // срез этапа: от 70% — этап пройден, маршрут идёт дальше
   if (c.roadmap && c.kind !== "entry" && c.stage !== null && stages[c.stage] && res.score >= 70) {
     stages[c.stage] = { ...stages[c.stage], passed: { score: res.score, at: new Date().toISOString() } };
