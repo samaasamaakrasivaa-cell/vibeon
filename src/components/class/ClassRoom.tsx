@@ -21,6 +21,7 @@ import { TaskEditor } from "../builder/TaskEditor";
 import { Board, type BObj } from "./Board";
 import { useLive } from "./useLive";
 import { ClassContextDictionary } from "./ClassContextDictionary";
+import { WordSavedNotice, useWordSavedNotice } from "../WordSavedNotice";
 import { ClassDictionary } from "./ClassDictionary";
 import { LessonWordPicker, type LessonWord } from "./LessonWordPicker";
 import { parse } from "@/lib/tasks/parse";
@@ -79,6 +80,7 @@ function restoreVisibleHomework<T>(current: Record<string, T>, saved: Record<str
 
 export function ClassRoom({ d }: { d: ClassData }) {
   const { t, lang } = useT();
+  const { notice: wordSavedNotice, showWordSaved } = useWordSavedNotice();
   const router = useRouter();
   const teacher = d.role === "teacher";
   const headerRef = useRef<HTMLDivElement>(null);
@@ -357,8 +359,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
       const forget = () => { homeworkWrites.current.delete(request); };
       void request.then(forget, forget);
     }
+    const word = data.word;
+    if (type === "word" && data.op === "add" && typeof word === "string") {
+      void request.then((result) => {
+        if (!result?.ok) return;
+        const kind = result.status === "confirm" ? result.savedChange : result.status;
+        if (kind === "added" || kind === "updated") showWordSaved({ word: word.trim().replace(/\s+/g, " "), kind });
+      });
+    }
     return request;
-  }, [rawSend, gTeacher, teacher]);
+  }, [rawSend, gTeacher, teacher, showWordSaved]);
   const flushAnswers = useCallback(async () => {
     const waiting = Object.values(queuedAnswers.current);
     queuedAnswers.current = {};
@@ -725,6 +735,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     <AnswerProvider answers={answers} onSet={setAnswer} role={d.role}>
      <MarkCtx.Provider value={marks}>
       <div ref={roomRef} className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
+        <WordSavedNotice notice={wordSavedNotice} />
         {teacher && pointBy && <div className="cls-toast" role="status"><Icon name="pointer" size="sm" />{t("cls.pointedBy", { name: pointBy.name })}</div>}
         {teacher && studentView && (
           <div className="cls-preview" role="dialog" aria-label={t("cls.asStudent")}>
