@@ -8,8 +8,8 @@
     "base_sha": "29484443638fa0fa4ec1c47ee13e3d161a0805d7",
     "branch": "codex/student/schedule-slot-picker",
     "head_sha": "d7220b2e7c3ec90f231f2b554d7ccef7eeddbf31",
-    "merge_sha": "d80b552fe10a1ce157b8dee65e07702fe3d2cb51",
-    "next": "Первый CD остановлен сменой main. #239 входит в d80b552, текущий CD 47209117800. Повторить Chromium и подтвердить публичный SHA.",
+    "merge_sha": "957487ca20611849dc2278daadf340dedc65b8f7",
+    "next": "Новый main содержит #239, #240 и #242. Проверить точный CD 47209673359 и сценарий расписания в этой версии.",
     "pr": 239,
     "stage": "publication",
     "test_run": 47206683637
