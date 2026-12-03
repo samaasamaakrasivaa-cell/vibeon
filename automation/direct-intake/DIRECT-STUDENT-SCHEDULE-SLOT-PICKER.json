@@ -5,10 +5,13 @@
   "key": "DIRECT-STUDENT-SCHEDULE-SLOT-PICKER",
   "owner": "student",
   "progress": {
-    "base_sha": "bca9d4510f6f6ca364286bb48f8d4c68485d297a",
+    "base_sha": "29484443638fa0fa4ec1c47ee13e3d161a0805d7",
     "branch": "codex/student/schedule-slot-picker",
-    "next": "Проверить и улучшить ручное и автоматическое планирование на синтетике.",
-    "stage": "implementation"
+    "head_sha": "e675a548973be0db21f49d81b900864d2580ae4e",
+    "next": "Сборка готова, Chromium на синтетике и независимое ревью PR #239 идут. Перед выпуском сверить main и текущий CD.",
+    "pr": 239,
+    "stage": "review",
+    "test_run": 47206209349
   },
   "release": null,
   "source": "direct",
