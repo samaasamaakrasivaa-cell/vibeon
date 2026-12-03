@@ -63,7 +63,7 @@ export function ScheduleRecommendations({ plan, days }: { plan: StudyRecommendat
     startMin < 0 || durMin < 5 || durMin > 240 || startMin % 5 !== 0 || durMin % 5 !== 0 || startMin + durMin > 1440);
 
   return (
-    <div id="study-recommendations" className="mt-5 pt-4 border-t border-sep scroll-mt-24">
+    <section id="study-recommendations" className="card mt-5 scroll-mt-24">
       <div className="flex flex-wrap gap-2 justify-between items-baseline">
         <h3 className="m-0">{t("st.routeRecommendations")}</h3>
         <b>{t("st.weekTime", { amount: fmtHM(plan.minutes / 60, lang) })}</b>
@@ -83,11 +83,14 @@ export function ScheduleRecommendations({ plan, days }: { plan: StudyRecommendat
           );
         })}
       </ul>
-      {canSuggest && <button type="button" className="btn tinted" onClick={propose} disabled={pending}><Icon name="cal" size="sm" />{t("st.distributeWeek")}</button>}
+      <div className="flex flex-wrap items-center gap-3">
+        {canSuggest && <button type="button" className="btn primary" onClick={propose} disabled={pending}><Icon name="cal" size="sm" />{t("st.distributeWeek")}</button>}
+        <Link href="/student/route" className="alink small">{t("tips.routeGo")}</Link>
+      </div>
       {!draft && error && <p className="text-bad small mb-0" role="alert">{error}</p>}
       {saved && <p className="text-ok small mb-0" role="status">{t("st.draftSaved")}</p>}
       {draft && (
-        <Dialog open onClose={close} title={t("st.distributeWeek")}>
+        <Dialog open wide onClose={close} title={t("st.distributeWeek")}>
           <p className="muted mt-0">{t(draft.slots.length ? "st.draftLead" : draft.missed ? "st.draftNoSpace" : "st.draftEmpty")}</p>
           {draft.missed > 0 && draft.slots.length > 0 && <p className="small muted">{t("st.draftMissed", { n: draft.missed })}</p>}
           <div className="flex flex-col gap-3">
@@ -122,6 +125,6 @@ export function ScheduleRecommendations({ plan, days }: { plan: StudyRecommendat
           </div>
         </Dialog>
       )}
-    </div>
+    </section>
   );
 }

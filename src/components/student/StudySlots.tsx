@@ -44,7 +44,7 @@ export function SlotBlocks({ occ, day, hourFrom, px, busyRanges, onOpen }: { occ
 }
 
 /** Окно нового слота или правки: вид, название, день (каждую неделю или дата), время, длительность, напоминание. */
-export function SlotForm({ init, days, onClose, studentId, slotId, words, teacher, onAskLesson }: { init: Partial<SlotInput> & { kind: StudyKind }; days: DayInfo[]; onClose: () => void; studentId?: string; slotId?: string; words?: StudyProps["words"]; teacher?: boolean; onAskLesson?: () => void }) {
+export function SlotForm({ init, days, onClose, studentId, slotId, words, teacher, keepDuration, onAskLesson }: { init: Partial<SlotInput> & { kind: StudyKind }; days: DayInfo[]; onClose: () => void; studentId?: string; slotId?: string; words?: StudyProps["words"]; teacher?: boolean; keepDuration?: boolean; onAskLesson?: () => void }) {
   const { t } = useT();
   const router = useRouter();
   const [f, setF] = useState<SlotInput>({ title: "", repeat: true, weekday: 0, startMin: 19 * 60, durMin: KIND[init.kind].dur, remind: true, ...init, kind: init.kind } as SlotInput);
@@ -53,9 +53,13 @@ export function SlotForm({ init, days, onClose, studentId, slotId, words, teache
   const set = (p: Partial<SlotInput>) => setF((x) => ({ ...x, ...p }));
   const save = () => start(async () => {
     setErr(null);
-    const r = slotId ? await updateSlot(slotId, f, studentId) : await addSlot(f, studentId);
-    if (!r.ok) { setErr(t("st.err")); return; }
-    router.refresh(); onClose();
+    try {
+      const r = slotId ? await updateSlot(slotId, f, studentId) : await addSlot(f, studentId);
+      if (!r.ok) { setErr(t("st.err")); return; }
+      router.refresh(); onClose();
+    } catch {
+      setErr(t("st.err"));
+    }
   });
   return (
     <Dialog open onClose={onClose} title={slotId ? t("st.edit") : teacher ? t("st.addFor") : t("st.add")}>
@@ -63,7 +67,7 @@ export function SlotForm({ init, days, onClose, studentId, slotId, words, teache
         <div className="stkinds" role="radiogroup" aria-label={t("st.kind")}>
           {ADDABLE.map((k) => (
             <button key={k} type="button" role="radio" aria-checked={f.kind === k} className={`stkind ${f.kind === k ? "on" : ""}`} style={{ ["--k" as string]: KIND[k].color }}
-              onClick={() => set({ kind: k, durMin: f.kind === k ? f.durMin : KIND[k].dur })}><Icon name={KIND[k].icon} size="sm" />{t(`st.k.${k}` as DictKey)}</button>
+              onClick={() => set({ kind: k, durMin: keepDuration || f.kind === k ? f.durMin : KIND[k].dur })}><Icon name={KIND[k].icon} size="sm" />{t(`st.k.${k}` as DictKey)}</button>
           ))}
         </div>
         {words && <p className="small muted m-0"><Icon name="cards" size="sm" /> {t("st.wordsNote", { at: words.at, n: words.goal })}</p>}
@@ -85,7 +89,7 @@ export function SlotForm({ init, days, onClose, studentId, slotId, words, teache
         </div>
         <label className="setting"><span>{t("st.remind")}<span className="small muted block">{t("st.remindHint")}</span></span>
           <span className="switch"><input type="checkbox" checked={f.remind} onChange={(e) => set({ remind: e.target.checked })} /><span /></span></label>
-        {err && <div className="alert">{err}</div>}
+        {err && <div className="alert" role="alert">{err}</div>}
         {onAskLesson && <button type="button" className="alink small self-start" onClick={onAskLesson}>{t("st.askLesson")}</button>}
       </div>
       <div className="actions"><button className="btn secondary" onClick={onClose}>{t("common.cancel")}</button><button className="btn primary" disabled={pending || (f.kind === "other" && !f.title?.trim())} onClick={save}>{t("common.save")}</button></div>
