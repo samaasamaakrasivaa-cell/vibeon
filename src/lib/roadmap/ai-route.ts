@@ -15,6 +15,7 @@ import { SHARE_DEFAULT, type Share, type SelfStudy, cleanSelf, BRIEF_KEYS, clean
 import { aiCode, aiCtx } from "../ai/ctx";
 import { goalLevel, hoursTo, LEVELS, ROUTE_TYPES, type Stage } from "./cefr";
 import { courseOutcomesForRoute } from "./course-outcomes";
+import { cleanRoadmapDraft, RoadmapStageOrderError } from "./draft-order";
 import { paceKey, PACES, parsePace, selfBudget } from "./math";
 import { lessonMinOf } from "./progress";
 import { accountStats, testPack } from "./pack";
@@ -216,7 +217,7 @@ export async function buildRoadmap(studentId: string, f: RoadmapForm, brief: Bri
   const ins = r0.insight as InsightSaved | null;
   if (ins) input.insight = { summary: ins.summary, blockers: ins.blockers, strengths: ins.strengths, gaps: ins.gaps, skills: ins.skills, dynamics: ins.dynamics, confirmed_by_teacher: !!ins.confirmed, teacher_additions: ins.extra ?? "" };
   try {
-    const run = await runJson(llmFor("route", await aiCtx(me)), modelsFor("route"), prompt("route"), input, (j) => cleanRoute(j, selfMin), { tag: "route", maxTokens: 10000, timeoutMs: 280000 });
+    const run = await runJson(llmFor("route", await aiCtx(me)), modelsFor("route"), prompt("route"), input, (j) => cleanRoadmapDraft(j, selfMin), { tag: "route", maxTokens: 10000, timeoutMs: 280000 });
     fillSyllabus(run.data, mastered);
     const courseIds = (await db.course.findMany({ where: { teacherId: me.id, id: { in: f.courseIds ?? [] } }, select: { id: true } })).map((c) => c.id);
     const lead = f.leadCourseId && courseIds.includes(f.leadCourseId) ? f.leadCourseId : null;
@@ -230,7 +231,10 @@ export async function buildRoadmap(studentId: string, f: RoadmapForm, brief: Bri
     await db.checkpoint.updateMany({ where: { studentId, roadmapId: null }, data: { roadmapId: r0.id } });
     refresh(studentId);
     return { ok: true, id: r0.id };
-  } catch (e) { console.error("[ai:route]", e); return { ok: false, error: t(`ai.err.${aiCode(e)}`) }; }
+  } catch (e) {
+    console.error("[ai:route]", e);
+    return { ok: false, error: e instanceof RoadmapStageOrderError ? t("rm2.stageOrderError") : t(`ai.err.${aiCode(e)}`) };
+  }
 }
 
 /** Диалог под черновиком: учитель просит изменить — ИИ обновляет маршрут и пишет, что изменил. Прежняя версия сохраняется. */
@@ -248,15 +252,16 @@ export async function refineRoadmap(roadmapId: string, text: string, files: { na
   const ins = r.insight as InsightSaved | null;
   if (ins) input.insight = { summary: ins.summary, blockers: ins.blockers, gaps: ins.gaps, teacher_additions: ins.extra ?? "" };
   const chat = (r.chat as ChatMsg[]) ?? [];
-  input.current_route = compactStages((r.stages as Stage[]) ?? []);
+  const previous = (r.stages as Stage[]) ?? [];
+  input.current_route = compactStages(previous);
   input.dialog = chat.slice(-8).map((m) => ({ role: m.role, text: m.text.slice(0, 800) }));
   input.teacher_request = msg;
   if (att.length) input.attachments = att;
   const names = att.length ? { files: att.map((x) => x.name) } : {};
   const now = new Date().toISOString();
   try {
-    const run = await runJson(llmFor("route", await aiCtx(me)), modelsFor("route"), prompt("route"), input, (j) => cleanRoute(j, selfMin), { tag: "route-refine", maxTokens: 10000, timeoutMs: 280000 });
-    const d = await saveDraft(r.id, run, weekly, p.gl, (r.stages as Stage[]) ?? [], {
+    const run = await runJson(llmFor("route", await aiCtx(me)), modelsFor("route"), prompt("route"), input, (j) => cleanRoadmapDraft(j, selfMin, previous), { tag: "route-refine", maxTokens: 10000, timeoutMs: 280000 });
+    const d = await saveDraft(r.id, run, weekly, p.gl, previous, {
       versions: json(pushVersion(r.versions, r, msg.slice(0, 120))),
       chat: json([...chat, { role: "teacher", text: msg, at: now, ...names }, { role: "ai", text: run.data.changes || t("rm2.updated"), at: new Date().toISOString() }].slice(-60)),
     });
@@ -264,6 +269,7 @@ export async function refineRoadmap(roadmapId: string, text: string, files: { na
     return { ok: true, note: d.changes };
   } catch (e) {
     console.error("[ai:route-refine]", e);
+    if (e instanceof RoadmapStageOrderError) return { ok: false, error: t("rm2.stageOrderError") };
     await db.roadmap.update({ where: { id: r.id }, data: { chat: json([...chat, { role: "teacher", text: msg, at: now, ...names }].slice(-60)) } });
     return { ok: false, error: t(`ai.err.${aiCode(e)}`) };
   }
