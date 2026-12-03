@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "584fc870fe7c7a129649b8f74c900acdfe89e90a",
     "branch": "codex/vocabulary-training/word-saved-toast",
-    "next": "Добавить краткое подтверждение успешной записи в уроке и личном словаре",
-    "stage": "implementation"
+    "head_sha": "3004d5729382b4e93f3406901d3e3478b368c72a",
+    "next": "Проверить два места добавления на синтетике, пройти ревью и CI",
+    "pr": 226,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
