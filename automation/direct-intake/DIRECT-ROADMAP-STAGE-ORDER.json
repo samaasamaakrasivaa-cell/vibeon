@@ -8,9 +8,10 @@
     "base_sha": "bca9d4510f6f6ca364286bb48f8d4c68485d297a",
     "branch": "codex/roadmap/stage-order",
     "head_sha": "af57378fe8431a2d73174779a72b54e60d0021dd",
-    "next": "Проверить CI и провести штатную выкладку с проверкой SHA на сайте.",
+    "merge_sha": "29484443638fa0fa4ec1c47ee13e3d161a0805d7",
+    "next": "Дождаться штатной выкладки и сверить версию сайта.",
     "pr": 236,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47203994692
   },
   "release": null,
