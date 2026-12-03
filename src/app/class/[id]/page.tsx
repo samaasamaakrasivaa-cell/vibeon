@@ -15,6 +15,7 @@ import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { homeworkFor } from "@/lib/homework";
 import { currentHomeworkAnswers } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
+import { restoreArchivedHomework } from "@/lib/class/apply-homework-template";
 import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
 import { isEmptyPayload } from "@/lib/class/carry";
 import { loadClassAnswers } from "@/lib/class/load-answers";
@@ -44,9 +45,16 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const who = host.groupId ? { groupId: host.groupId } : { studentId: host.studentId, groupId: null };
     const prev = (await db.lessonInstance.findFirst({ where: { ...who, templateId: { not: null }, startsAt: { lte: host.startsAt } }, orderBy: { startsAt: "desc" }, select: { templateId: true } }))
       ?? (await db.lessonInstance.findFirst({ where: { ...who, templateId: { not: null } }, orderBy: { startsAt: "desc" }, select: { templateId: true } }));
-    if (prev?.templateId) {
-      templateId = prev.templateId;
-      await db.lessonInstance.updateMany({ where: { id: { in: slot.map((x) => x.id) } }, data: { templateId } });
+    const inherited = prev?.templateId;
+    if (inherited) {
+      const slotIds = slot.map((x) => x.id);
+      templateId = await db.$transaction(async (tx) => {
+        await restoreArchivedHomework(tx, slotIds);
+        const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true } });
+        if (current.templateId) return current.templateId;
+        await tx.lessonInstance.updateMany({ where: { id: { in: slotIds } }, data: { templateId: inherited } });
+        return inherited;
+      });
     }
   }
   const data = templateId ? await loadLesson(templateId) : null;
