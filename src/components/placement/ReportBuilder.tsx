@@ -9,6 +9,7 @@ import type { ReportDataT } from "@/lib/placement/report-data";
 import type { PublicationStamp } from "@/lib/placement/report-publication";
 import { Icon } from "../Icon";
 import { ReportSheet } from "./ReportSheet";
+import { ReviewNoteEditor } from "./ReviewNoteEditor";
 
 type Drafts = Record<RVariant, Record<RLang, Record<string, string>>>;
 
@@ -129,7 +130,8 @@ export function ReportBuilder({ id, r, drafts, canSend, back, source, publicatio
               <label className="flex items-center gap-2"><input type="checkbox" checked={on[b]} onChange={(e) => set({ on: { ...c.on, [b]: e.target.checked } })} /><b className="small">{t(`rp.b.${b}` as DictKey)}</b></label>
               {R_TEXT.includes(b) && on[b] && (
                 <>
-                  <textarea className="input" rows={b === "comment" ? 16 : b === "level" || b === "plan" ? 5 : 4} value={texts[b]} placeholder={b === "comment" ? t("rp.commentPh") : undefined} onChange={(e) => setText(b, e.target.value)} />
+                  {b === "comment" ? <ReviewNoteEditor value={texts[b]} label={t("pl.finalComment")} maxLength={5000} onChange={(value) => setText(b, value)} placeholder={t("rp.commentPh")} />
+                    : <textarea className="input" rows={b === "level" || b === "plan" ? 5 : 4} value={texts[b]} onChange={(e) => setText(b, e.target.value)} />}
                   {c.texts[`${lang}:${b}`] !== undefined && b !== "comment" && <button type="button" className="btn plain sm self-start" onClick={() => resetText(b)}>{t("rp.reset")}</button>}
                 </>
               )}
