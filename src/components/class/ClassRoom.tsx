@@ -368,13 +368,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
       const forget = () => { homeworkWrites.current.delete(request); };
       void request.then(forget, forget);
     }
-    const { word, tr } = data;
+    const word = data.word;
     if (type === "word" && data.op === "add" && typeof word === "string") {
       void request.then((result) => {
         if (!result?.ok) return;
         const kind = result.status === "confirm" ? result.savedChange : result.status;
         if (kind === "added" || kind === "updated") {
-          showWordSaved({ word: word.trim().replace(/\s+/g, " "), translation: typeof tr === "string" ? tr : "", kind });
+          showWordSaved({ word: word.trim().replace(/\s+/g, " "), translation: result.savedTranslation ?? null, kind });
         }
       });
     }

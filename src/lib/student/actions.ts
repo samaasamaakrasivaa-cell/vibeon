@@ -136,7 +136,10 @@ export async function lookupMyWord(query: string) {
 export async function addMyWord(word: string, tr: string, ex: string, options?: { confirmation?: WordConfirmation; definition?: string }) {
   const { s } = await myStudent();
   const result = await savePersonalWord(s.id, { word, translation: tr, example: ex, confirmation: options?.confirmation, definition: options?.definition });
-  if (result.status === "added" || result.status === "updated") revalidatePath("/student/words");
+  if (result.status === "added" || result.status === "updated") {
+    revalidatePath("/student/words");
+    return { status: result.status, savedTranslation: result.savedTranslation };
+  }
   return result.status === "confirm" ? result : { status: result.status };
 }
 

@@ -5,7 +5,8 @@ export type DictionaryTarget = { studentId: string; lessonId: string };
 export type DictionaryConfirmation = { studentId: string; id: string; translation: string | null };
 export type DictionaryCard = { id: string; word: string; translation: string | null; example: string | null; level: number };
 export type DictionarySaveResult =
-  | { status: "added" | "existing" | "updated"; saved: DictionaryCard }
+  | { status: "added" | "updated"; saved: DictionaryCard; savedTranslation: string | null }
+  | { status: "existing"; saved: DictionaryCard }
   | { status: "confirm"; existing: { id: string; word: string; translation: string | null }; value: string }
   | { status: "changed" | "empty" };
 
@@ -16,8 +17,8 @@ export type DictionaryPending = {
 };
 
 export type DictionaryFanout =
-  | { ok: true; status: "added" | "updated" | "existing"; translation: string | null; everyone: true }
-  | { ok: true; status: "confirm"; everyone: true; value: string; savedCount: number; savedChange?: "added" | "updated"; pending: DictionaryPending[] }
+  | { ok: true; status: "added" | "updated" | "existing"; translation: string | null; savedTranslation?: string | null; everyone: true }
+  | { ok: true; status: "confirm"; everyone: true; value: string; savedCount: number; savedChange?: "added" | "updated"; savedTranslation?: string | null; pending: DictionaryPending[] }
   | { ok: false };
 
 export async function saveDictionaryForStudents(
@@ -35,6 +36,7 @@ export async function saveDictionaryForStudents(
   let added = false;
   let updated = false;
   let savedCount = 0;
+  let savedTranslation: string | null | undefined;
   const pending: DictionaryPending[] = [];
   for (const target of targets) {
     const confirmation = input.confirmations.find((item) => item.studentId === target.studentId);
@@ -50,12 +52,13 @@ export async function saveDictionaryForStudents(
     savedCount += 1;
     if (result.status === "added") added = true;
     else if (result.status === "updated") updated = true;
+    if ("savedTranslation" in result) savedTranslation = result.savedTranslation;
     await onSaved(target.studentId, result.saved);
   }
   if (pending.length) {
     const savedChange = added ? "added" : updated ? "updated" : undefined;
-    return { ok: true, status: "confirm", everyone: true, value: translation, savedCount, savedChange, pending };
+    return { ok: true, status: "confirm", everyone: true, value: translation, savedCount, savedChange, savedTranslation, pending };
   }
   if (!savedCount) return { ok: false };
-  return { ok: true, status: added ? "added" : updated ? "updated" : "existing", translation, everyone: true };
+  return { ok: true, status: added ? "added" : updated ? "updated" : "existing", translation, savedTranslation, everyone: true };
 }

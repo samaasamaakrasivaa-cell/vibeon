@@ -328,7 +328,7 @@ function WordList({ words, accent }: { words: W[]; accent: string }) {
         setConfirmation(null);
         if (result.status === "existing") setNotice("wd.wordExists");
         if (result.status === "added" || result.status === "updated") {
-          showWordSaved({ word: word.trim().replace(/\s+/g, " "), translation, kind: result.status });
+          showWordSaved({ word: word.trim().replace(/\s+/g, " "), translation: result.savedTranslation, kind: result.status });
         }
         if (result.status === "empty" || result.status === "changed") setNotice("wd.wordSaveError");
         if (!preserveDraft && (result.status === "added" || result.status === "updated")) {
