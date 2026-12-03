@@ -8,9 +8,10 @@
     "base_sha": "22baaf1745b8eb38386669c05b0f6b992d75532d",
     "branch": "codex/builder/empty-task-fields",
     "head_sha": "36946d09482f2b89ecbbf57729f59ca88b6abe48",
-    "next": "30 типов каталога, перетаскивание и общая форма Live Classroom прошли проверку на новой базе. После CI и очереди — штатный выпуск.",
+    "merge_sha": "bca9d4510f6f6ca364286bb48f8d4c68485d297a",
+    "next": "Проследить CI/CD 47203727189 и подтвердить итоговый SHA на сайте.",
     "pr": 231,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47200038936
   },
   "release": null,
