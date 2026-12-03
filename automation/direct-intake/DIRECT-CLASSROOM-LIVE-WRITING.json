@@ -1,10 +1,17 @@
 {
   "claim_id": "1dcdb9635fc24be0a6dbe62d45a33101",
   "handoff": null,
-  "issue": null,
+  "issue": 227,
   "key": "DIRECT-CLASSROOM-LIVE-WRITING",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "c1d2b889d8725cd74ea4eb0dc64e2caa04a9435f",
+    "branch": "codex/live-classroom/live-writing",
+    "head_sha": "2e99eb59500242214e14c551d25f4764d26bc50c",
+    "next": "Подтвердить локальный прогон, ревью, CI и штатный выпуск.",
+    "pr": 228,
+    "stage": "review"
+  },
   "release": null,
   "source": "direct",
   "version": 1
