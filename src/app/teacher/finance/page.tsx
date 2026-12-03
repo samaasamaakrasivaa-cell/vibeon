@@ -17,20 +17,26 @@ export const dynamic = "force-dynamic";
 
 const TABS = ["updates", "income", "students", "check"] as const;
 
-export default async function Finance({ searchParams }: { searchParams: Promise<{ tab?: string; r?: string; c?: string; hl?: string }> }) {
+export default async function Finance({ searchParams }: { searchParams: Promise<{ tab?: string; r?: string; m?: string; c?: string; hl?: string }> }) {
   const { t, lang } = await getT();
   const me = await requireUser("TEACHER");
   const sp = await searchParams;
   const tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? sp.tab! : "updates";
   const range: Range = sp.r === "week" || sp.r === "all" ? sp.r : "month";
-  const d = await financeData(me.id, me.timezone, range);
-  const week = tab === "updates" ? await weekReport(me.id, me.timezone) : null;
+  const d = await financeData(me.id, me.timezone, range, sp.m);
+  const week = tab === "updates" && !d.historical ? await weekReport(me.id, me.timezone) : null;
   const prof = await db.teacherProfile.findUnique({ where: { userId: me.id } });
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
   const R = (n: number) => rub(n, lang);
   const pct = (n: number) => (d.total ? Math.round((n / d.total) * 100) : 0);
-  const title = range === "month" ? ((m) => m.charAt(0).toUpperCase() + m.slice(1))(new Date().toLocaleDateString(loc, { month: "long", year: "numeric", timeZone: me.timezone }).replace(/\s*г\.$/, "")) : range === "week" ? t("fin.thisWeek") : t("fin.allTime");
-  const q = (p: Record<string, string>) => `?${new URLSearchParams({ tab, r: range, ...p })}`;
+  const monthName = new Date(`${d.month}-01T00:00:00Z`).toLocaleDateString(loc, { month: "long", year: "numeric", timeZone: "UTC" }).replace(/\s*г\.$/, "");
+  const monthTitle = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+  const title = range === "week" ? t("fin.thisWeek") : t("fin.allTime");
+  const q = (p: Record<string, string>) => {
+    const params = new URLSearchParams({ tab, r: range, m: d.month, ...p });
+    if (params.get("r") !== "month" || params.get("m") === d.currentMonth) params.delete("m");
+    return `?${params}`;
+  };
   const checkTab = sp.c === "toCheck" || sp.c === "auto" ? sp.c : "waiting";
   const rows = d.check[checkTab as keyof typeof d.check];
   const waitingTotal = d.check.waiting.reduce((sum, i) => sum + i.amount, d.unbilledSum);
@@ -71,25 +77,36 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
         <h1>{t("nav.finance")}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <PayDetails initial={((prof?.settings as { payDetails?: string })?.payDetails) ?? ""} />
-          <div className="seg nowrap">{(["week", "month", "all"] as const).map((r) => <Link key={r} href={q({ r })} aria-current={range === r ? "page" : undefined}>{t(`fin.r.${r}`)}</Link>)}</div>
+          {tab !== "check" && <div className="seg nowrap">{(["week", "month", "all"] as const).map((r) => <Link key={r} href={q({ r })} aria-current={range === r ? "page" : undefined}>{t(`fin.r.${r}`)}</Link>)}</div>}
         </div>
       </div>
       <nav className="tabsbar mb-6">
         {TABS.map((k) => <Link key={k} href={q({ tab: k })} aria-current={tab === k ? "page" : undefined}>{t(`fin.tab.${k}`)}{k === "check" && toPay > 0 && <span className="tabcnt">{toPay}</span>}</Link>)}
       </nav>
 
+      {range === "month" && tab !== "check" && (
+        <nav className="mb-4 flex flex-wrap items-center gap-2" aria-label={t("fin.r.month")}>
+          {d.previousMonth && <Link href={q({ m: d.previousMonth })} className="btn secondary sm" aria-label={t("fin.prevMonth")}><Icon name="chevl" size="sm" /></Link>}
+          <h2 className="m-0">{monthTitle}</h2>
+          {d.nextMonth
+            ? <Link href={q({ m: d.nextMonth })} className="btn secondary sm" aria-label={t("fin.nextMonth")}><Icon name="right" size="sm" /></Link>
+            : <button type="button" className="btn secondary sm" aria-label={t("fin.nextMonth")} disabled><Icon name="right" size="sm" /></button>}
+          {d.historical && <Link href={q({ m: d.currentMonth })} className="btn plain sm">{t("fin.currentMonth")}</Link>}
+        </nav>
+      )}
+
       {tab === "updates" && (
         <>
-          <h2 className="mb-4">{title}</h2>
-          <FinTiles tiles={tiles} />
+          {range !== "month" && <h2 className="mb-4">{title}</h2>}
+          <FinTiles tiles={d.historical ? tiles.filter((tile) => tile.key !== "waiting" && tile.key !== "prepaid") : tiles} />
           <WeekCard r={week} lang={lang} />
-          {d.check.toCheck.length > 0 && (
+          {!d.historical && d.check.toCheck.length > 0 && (
             <div className="alert mt-5 flex flex-wrap items-center gap-3" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}>
               <Icon name="alert" size="sm" /><span className="grow">{daysSince > 0 ? t("fin.notChecked", { n: daysSince }) : t("fin.toCheckNow", { n: d.check.toCheck.length })}</span>
               <Link href={q({ tab: "check", c: "toCheck" })} className="btn primary sm">{t("fin.checkNow")}</Link>
             </div>
           )}
-          {d.insights.length > 0 && (
+          {!d.historical && d.insights.length > 0 && (
             <section className="card mt-5" style={{ background: "linear-gradient(135deg, var(--violet-bg), var(--surface))" }}>
               <div className="mb-2 flex items-center gap-1.5 font-semibold text-violet"><Icon name="spark" size="sm" />{t("fin.worth")}</div>
               {d.insights.map((x, i) => <div key={i} className="row" style={{ minHeight: 44 }}><input type="checkbox" className="check" aria-label="done" /><span>{insightText[x.kind](x.vars)}</span></div>)}
@@ -123,7 +140,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
 
       {tab === "students" && (
         <section className="card">
-          <h2 className="mb-4">{title}</h2>
+          {range !== "month" && <h2 className="mb-4">{title}</h2>}
           <div className="flex flex-col gap-2">
             {d.perStudent.map((p, i) => (
               <div key={p.s.id} className="finrow">
@@ -132,11 +149,11 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                 <span className="fr-bar hwbar"><i style={{ width: `${(p.earned / maxS) * 100}%` }} /></span>
                 <b className="fr-sum text-right">{R(p.earned)}</b>
                 <span className="fr-cnt text-right small muted">{t("fin.lessonsN", { n: p.lessons })}</span>
-                <div className="fr-debt text-right small">
+                {!d.historical && <div className="fr-debt text-right small">
                   {p.debt > 0 && <span className="text-bad font-semibold debt-tip" tabIndex={0} data-tip={ [p.debtLessons.length ? t("fin.det.unpaidLessons", { d: p.debtLessons.map(dtt).join("; ") }) : "", ...p.debtInvoices.map((i) => (i.dates.length ? t("fin.det.invLessons", { sum: R(i.amount), d: i.dates.map(dtt).join("; ") }) : t("fin.det.invSum", { title: i.title, sum: R(i.amount) })))].filter(Boolean).join("\n")}>{t("fin.debt", { sum: R(p.debt) })}</span>}
                   {p.packDue > 0 && <span className="block text-text3">{t("fin.packDue", { sum: R(p.packDue) })}</span>}
                   {!p.debt && !p.packDue && <span className="text-text3">—</span>}
-                </div>
+                </div>}
               </div>
             ))}
             {d.perStudent.length === 0 && <p className="hint m-0">{t("inviteT.none")}</p>}
