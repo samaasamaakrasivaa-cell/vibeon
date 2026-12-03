@@ -1,10 +1,18 @@
 {
   "claim_id": "d714f4e859b84c3b8d283e67e136de92",
   "handoff": null,
-  "issue": null,
+  "issue": 214,
   "key": "DIRECT-FINANCE-MONTH-HISTORY",
   "owner": "finance-admin",
-  "progress": null,
+  "progress": {
+    "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
+    "branch": "codex/finance-admin/month-history",
+    "head_sha": "3ee0d26ea94547a3cdee0c6c3cc461e9d7c24d3f",
+    "next": "Синтетическая проверка, независимые Teacher и Platform & Access, CI",
+    "pr": 218,
+    "stage": "review",
+    "test_run": 47192607381
+  },
   "release": null,
   "source": "direct",
   "version": 1
