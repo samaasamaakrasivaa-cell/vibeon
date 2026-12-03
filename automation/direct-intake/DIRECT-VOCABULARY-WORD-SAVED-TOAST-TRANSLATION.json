@@ -1,10 +1,15 @@
 {
   "claim_id": "ee507c6314324454a0eb83cdb1c73fc9",
   "handoff": null,
-  "issue": null,
+  "issue": 238,
   "key": "DIRECT-VOCABULARY-WORD-SAVED-TOAST-TRANSLATION",
   "owner": "vocabulary-training",
-  "progress": null,
+  "progress": {
+    "base_sha": "29484443638fa0fa4ec1c47ee13e3d161a0805d7",
+    "branch": "codex/vocabulary-training/word-saved-toast-translation",
+    "next": "Добавить выбранный перевод в существующее уведомление.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
