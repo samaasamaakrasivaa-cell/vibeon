@@ -338,7 +338,8 @@ async function returnCorrectionPacks(
 
 export async function deleteLesson(id: string, scope: "one" | "following" = "one"): Promise<Result> {
   const teacher = await me();
-  const l = await ownLesson(id, teacher.id);
+  const l = await db.lessonInstance.findUnique({ where: { id, teacherId: teacher.id } });
+  if (!l) return { ok: true };
   const error = await withLessonLifecycleLock(teacher.id, l, () => inTeacherSchedule(teacher.id, async (tx) => {
     const current = await tx.lessonInstance.findUnique({ where: { id, teacherId: teacher.id } });
     if (!current) return null;

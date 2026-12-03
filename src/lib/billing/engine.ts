@@ -1,7 +1,7 @@
 import { weeklyMoments } from "../teacher/moment-digest";
 import "server-only";
 import { backfillTelegram } from "../notify/bot";
-import type { Invoice, Student } from "@prisma/client";
+import type { Invoice, Prisma, Student } from "@prisma/client";
 import { db } from "../db";
 import { mailInvoice } from "../mail";
 import { env } from "../env";
@@ -110,24 +110,27 @@ export async function notifyInvoice(s: Student, inv: Invoice, reminder: boolean)
 /** Принять оплату: счёт оплачен; для абонемента — новый абонемент. */
 export async function acceptInvoice(inv: Invoice, auto: boolean) {
   const student = await db.student.findUniqueOrThrow({ where: { id: inv.studentId }, select: { teacherId: true } });
-  await inTeacherSchedule(student.teacherId, async (tx) => {
-    const changed = await tx.invoice.updateMany({
-      where: { id: inv.id, status: { in: ["SENT", "PROOF_SENT"] } },
-      data: { status: "PAID", paidAt: new Date(), autoAccepted: auto, closedAt: auto ? null : new Date() },
-    });
-    if (!changed.count) return;
-    if (inv.kind === "pack" && inv.packLessons && !(await tx.pack.findUnique({ where: { invoiceId: inv.id } }))) {
-      await tx.pack.create({ data: { studentId: inv.studentId, lessonsTotal: inv.packLessons, lessonsLeft: inv.packLessons, price: inv.amount, invoiceId: inv.id } });
-      // уроки, проведённые «в долг» после окончания прошлого абонемента, списываются из нового
-      // урок, который учитель «вернул» в абонемент (charged = false), повторно не списывается
-      const owed = await tx.lessonInstance.findMany({ where: { studentId: inv.studentId, deductedAt: null, isTrial: false, charged: true, status: { in: ["DONE", "MISSED"] } }, orderBy: { startsAt: "asc" }, take: inv.packLessons });
-      if (owed.length) {
-        const p = await tx.pack.findUnique({ where: { invoiceId: inv.id } });
-        await tx.pack.update({ where: { id: p!.id }, data: { lessonsLeft: { decrement: owed.length } } });
-        await tx.lessonInstance.updateMany({ where: { id: { in: owed.map((l) => l.id) } }, data: { deductedAt: new Date() } });
-      }
-    }
+  return inTeacherSchedule(student.teacherId, (tx) => acceptInvoiceInSchedule(tx, inv, auto));
+}
+
+export async function acceptInvoiceInSchedule(tx: Prisma.TransactionClient, inv: Invoice, auto: boolean) {
+  const changed = await tx.invoice.updateMany({
+    where: { id: inv.id, amount: inv.amount, status: { in: ["SENT", "PROOF_SENT"] } },
+    data: { status: "PAID", paidAt: new Date(), autoAccepted: auto, closedAt: auto ? null : new Date() },
   });
+  if (!changed.count) return false;
+  if (inv.kind === "pack" && inv.packLessons && !(await tx.pack.findUnique({ where: { invoiceId: inv.id } }))) {
+    await tx.pack.create({ data: { studentId: inv.studentId, lessonsTotal: inv.packLessons, lessonsLeft: inv.packLessons, price: inv.amount, invoiceId: inv.id } });
+    // уроки, проведённые «в долг» после окончания прошлого абонемента, списываются из нового
+    // урок, который учитель «вернул» в абонемент (charged = false), повторно не списывается
+    const owed = await tx.lessonInstance.findMany({ where: { studentId: inv.studentId, deductedAt: null, isTrial: false, charged: true, status: { in: ["DONE", "MISSED"] } }, orderBy: { startsAt: "asc" }, take: inv.packLessons });
+    if (owed.length) {
+      const p = await tx.pack.findUnique({ where: { invoiceId: inv.id } });
+      await tx.pack.update({ where: { id: p!.id }, data: { lessonsLeft: { decrement: owed.length } } });
+      await tx.lessonInstance.updateMany({ where: { id: { in: owed.map((l) => l.id) } }, data: { deductedAt: new Date() } });
+    }
+  }
+  return true;
 }
 
 /** Отменить приём оплаты (кнопка «Отменить» у автоприёма): счёт снова ждёт проверки. */
@@ -158,14 +161,14 @@ export async function submitProof(inv: Invoice, proof: { text?: string; file?: s
       }
     } catch { read.failed = true; }
   }
-  const matches = read.matches;
+  let matches = read.matches;
   const updated = await db.invoice.updateMany({
     where: { id: inv.id, amount: inv.amount, status: { in: ["SENT", "PROOF_SENT"] } },
     data: { status: "PROOF_SENT", proofKind: proof.file ? "screenshot" : "text", proofFile: proof.file ?? null, proofText: text, proofAt: new Date(), aiRead: read },
   });
   if (!updated.count) return null;
   const fresh = await db.invoice.findUniqueOrThrow({ where: { id: inv.id }, include: { student: true } });
-  if (matches) await acceptInvoice(fresh, true);
+  if (matches) matches = await acceptInvoice(fresh, true);
   await notify({
       userId: fresh.student.teacherId, kind: "payment",
       title: `${fresh.student.name} ${matches ? "оплатил(а)" : "прислал(а) подтверждение оплаты"}: ${new Intl.NumberFormat("ru-RU").format(inv.amount)} ₽`,

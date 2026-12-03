@@ -4,13 +4,14 @@ import type { Invoice } from "@prisma/client";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { getT } from "../i18n/server";
-import { acceptInvoice, createInvoice, notifyInvoice, packOptions, submitProof, undoAccept } from "./engine";
+import { acceptInvoice, acceptInvoiceInSchedule, createInvoice, notifyInvoice, packOptions, submitProof, undoAccept } from "./engine";
 import { sendMessage } from "../student/actions";
 import { completeNotes, notify, notifyPayer } from "../notify";
 import { buildMessage } from "../invite";
 import { shortCode } from "../auth/crypto";
 import { tgEnabled, botUsername } from "../notify/telegram";
 import { payable } from "./lesson-pay";
+import { inTeacherSchedule } from "../teacher/schedule-conflicts";
 import { pluralForm } from "@/lib/i18n/dict";
 
 const zan = (n: number) => `${n} ${pluralForm("ru", n, ["занятие", "занятия", "занятий"])}`;
@@ -45,35 +46,41 @@ async function me() {
 export async function confirmLessonPaid(lessonId: string, amount?: number): Promise<R> {
   const { t } = await getT();
   const u = await requireUser("TEACHER");
-  const l = await db.lessonInstance.findUnique({ where: { id: lessonId }, include: { student: true } });
-  if (!l || l.teacherId !== u.id || !l.student) return { ok: false, error: t("pay.err.notFound") };
-  if (!payable(l)) return { ok: false, error: t("pay.err.notPayable") };
-  const sum = Math.round(amount && amount > 0 ? amount : l.price ?? l.student.price ?? 0);
-  if (!(sum > 0 && sum < 10_000_000)) return { ok: false, error: t("pay.err.noPrice") };
-  const invs = await db.invoice.findMany({ where: { studentId: l.student.id, lessonIds: { has: l.id }, status: { not: "CANCELLED" } } });
-  if (invs.some((i) => i.status === "PAID")) return { ok: true }; // уже оплачен
-  const open = invs[0];
-  if (open && open.lessonIds.length === 1) {
-    if (amount && amount > 0 && amount !== open.amount) await db.invoice.update({ where: { id: open.id }, data: { amount: sum } });
-    await acceptInvoice({ ...open, amount: sum }, false);
-  } else {
-    if (open) {
-      // урок выходит из общего счёта: в нём остаются другие уроки, сумма — без этого урока
-      const left = open.lessonIds.filter((x) => x !== l.id);
-      await db.invoice.update({ where: { id: open.id }, data: { lessonIds: left, amount: Math.max(0, open.amount - (l.price ?? l.student.price ?? 0)), title: left.length === 1 ? open.title : `Уроки: ${left.length}` } });
+  const result = await inTeacherSchedule(u.id, async (tx) => {
+    const l = await tx.lessonInstance.findUnique({ where: { id: lessonId }, include: { student: true } });
+    if (!l || l.teacherId !== u.id || !l.student) return { ok: false as const, error: t("pay.err.notFound") };
+    if (!payable(l)) return { ok: false as const, error: t("pay.err.notPayable") };
+    const sum = Math.round(amount && amount > 0 ? amount : l.price ?? l.student.price ?? 0);
+    if (!(sum > 0 && sum < 10_000_000)) return { ok: false as const, error: t("pay.err.noPrice") };
+    const invs = await tx.invoice.findMany({ where: { studentId: l.student.id, lessonIds: { has: l.id }, status: { not: "CANCELLED" } } });
+    if (invs.some((i) => i.status === "PAID")) return { ok: true as const, notified: true as const }; // уже оплачен
+    const open = invs[0];
+    if (open && open.lessonIds.length === 1) {
+      if (amount && amount > 0 && amount !== open.amount) await tx.invoice.update({ where: { id: open.id }, data: { amount: sum } });
+      if (!(await acceptInvoiceInSchedule(tx, { ...open, amount: amount && amount > 0 ? sum : open.amount }, false)))
+        return { ok: false as const, error: t("pay.err.invoiceChanged") };
+    } else {
+      if (open) {
+        // урок выходит из общего счёта: в нём остаются другие уроки, сумма — без этого урока
+        const left = open.lessonIds.filter((x) => x !== l.id);
+        await tx.invoice.update({ where: { id: open.id }, data: { lessonIds: left, amount: Math.max(0, open.amount - (l.price ?? l.student.price ?? 0)), title: left.length === 1 ? open.title : `Уроки: ${left.length}` } });
+      }
+      const when = l.startsAt.toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: l.student.timezone });
+      const now = new Date();
+      await tx.invoice.create({ data: { studentId: l.student.id, amount: sum, kind: "lessons", title: `Урок ${when}`, lessonIds: [l.id], status: "PAID", paidAt: now, closedAt: now, proofKind: "teacher", payerName: l.student.payerName, payerContact: l.student.payerContact } });
+      // абонемент: урок оплачен отдельно — из абонемента не списывается
+      await tx.lessonInstance.update({ where: { id: l.id }, data: { billedAt: l.billedAt ?? now, ...(l.student.payType === "PACK" && !l.deductedAt ? { deductedAt: now } : {}) } });
     }
-    const when = l.startsAt.toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: l.student.timezone });
-    const now = new Date();
-    await db.invoice.create({ data: { studentId: l.student.id, amount: sum, kind: "lessons", title: `Урок ${when}`, lessonIds: [l.id], status: "PAID", paidAt: now, closedAt: now, proofKind: "teacher", payerName: l.student.payerName, payerContact: l.student.payerContact } });
-    // абонемент: урок оплачен отдельно — из абонемента не списывается
-    await db.lessonInstance.update({ where: { id: l.id }, data: { billedAt: l.billedAt ?? now, ...(l.student.payType === "PACK" && !l.deductedAt ? { deductedAt: now } : {}) } });
-  }
-  if (l.price === null || (amount && amount > 0 && amount !== l.price)) await db.lessonInstance.update({ where: { id: l.id }, data: { price: sum } });
+    if (l.price === null || (amount && amount > 0 && amount !== l.price)) await tx.lessonInstance.update({ where: { id: l.id }, data: { price: sum } });
+    return { ok: true as const, notified: false as const, sum, startsAt: l.startsAt, student: l.student };
+  });
+  if (!result.ok || result.notified) return result;
+  const { student, startsAt, sum } = result;
   await checksDone(u.id);
   // ученику — в «Что нового»: преподаватель отметил урок оплаченным
-  if (l.student.userId) {
-    const day = l.startsAt.toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: l.student.timezone });
-    await notify({ userId: l.student.userId, kind: "paid", title: `Преподаватель отметил оплату урока ${day}: ${new Intl.NumberFormat("ru-RU").format(sum)} ₽. Спасибо!`, link: "/student/payments?tab=bills" }).catch(() => null);
+  if (student.userId) {
+    const day = startsAt.toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: student.timezone });
+    await notify({ userId: student.userId, kind: "paid", title: `Преподаватель отметил оплату урока ${day}: ${new Intl.NumberFormat("ru-RU").format(sum)} ₽. Спасибо!`, link: "/student/payments?tab=bills" }).catch(() => null);
   }
   refresh();
   return { ok: true };
@@ -132,9 +139,10 @@ async function checksDone(teacherId: string) {
 }
 
 export async function markPaid(id: string): Promise<R> {
+  const { t } = await getT();
   const inv = await teacherInvoice(id);
   if (inv.status === "PAID") return { ok: true };
-  await acceptInvoice(inv, false);
+  if (!(await acceptInvoice(inv, false))) return { ok: false, error: t("pay.err.invoiceChanged") };
   await checksDone(inv.student.teacherId);
   await notifyPayer(inv.studentId, `Оплата ${new Intl.NumberFormat("ru-RU").format(inv.amount)} ₽ за занятия английским (${inv.student.name}) получена. Спасибо!`);
   if (inv.student.userId) await notify({ userId: inv.student.userId, kind: "paid", title: `Оплата получена: ${new Intl.NumberFormat("ru-RU").format(inv.amount)} ₽. Спасибо!`, link: "/student/payments?tab=bills" });

@@ -705,6 +705,7 @@ function LessonDialog({ l, onClose, initial = "main", moveTo }: { l: GridLesson;
         {head}
         <h3 className="mb-2">{t("sch.chargeQ")}</h3>
         <p className="muted m-0">{t("sch.chargeHint")}</p>
+        {error && <div role="alert" className="alert mt-3">{error}</div>}
         <div className="actions">
           <button className="btn secondary" disabled={pending} onClick={() => setStatus("MISSED", false, true)}>{t("sch.noCharge")}</button>
           <button className="btn primary" disabled={pending} onClick={() => setStatus("MISSED", true, true)}>{t("sch.charge")}</button>
@@ -717,6 +718,7 @@ function LessonDialog({ l, onClose, initial = "main", moveTo }: { l: GridLesson;
         {head}
         <h3 className="mb-2">{t("sch.cancelQ")}</h3>
         <p className="muted m-0">{t("sch.cancelHint")}</p>
+        {error && <div role="alert" className="alert mt-3">{error}</div>}
         <div className="actions">
           <button className="btn secondary" onClick={() => setMode("main")}>{t("common.back")}</button>
           <button className="btn danger" disabled={pending} onClick={() => setStatus("CANCELLED", undefined, true)}>{t("sch.cancelLesson")}</button>
@@ -730,6 +732,7 @@ function LessonDialog({ l, onClose, initial = "main", moveTo }: { l: GridLesson;
         <h3 className="mb-2">{t("sch.delQ")}</h3>
         <p className="muted m-0">{t("sch.delHint")}</p>
         <p className="mt-2 mb-0"><b>{lessonPrice(l.price, lang)}</b></p>
+        {error && <div role="alert" className="alert mt-3">{error}</div>}
         <div className="actions">
           <button className="btn secondary" onClick={() => setMode("main")}>{t("common.back")}</button>
           {l.weekly && !l.past && <button className="btn danger" disabled={pending} onClick={() => run(() => deleteLesson(l.id, "following"), onClose)}>{t("sch.delFollowing")}</button>}
