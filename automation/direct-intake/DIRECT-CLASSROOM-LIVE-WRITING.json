@@ -5,12 +5,13 @@
   "key": "DIRECT-CLASSROOM-LIVE-WRITING",
   "owner": "live-classroom",
   "progress": {
-    "base_sha": "c1d2b889d8725cd74ea4eb0dc64e2caa04a9435f",
+    "base_sha": "edbe4ed62450df6123eeaafbad771492aac8e713",
     "branch": "codex/live-classroom/live-writing",
-    "head_sha": "2e99eb59500242214e14c551d25f4764d26bc50c",
-    "next": "Подтвердить локальный прогон, ревью, CI и штатный выпуск.",
+    "head_sha": "6b80e9346d1cbb4c8443996a36cceed55fcc3e9a",
+    "next": "Проверить ревью и CI на актуальном кандидате, затем подтвердить штатный выпуск.",
     "pr": 228,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 47198816499
   },
   "release": null,
   "source": "direct",
