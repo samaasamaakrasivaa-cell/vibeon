@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47206683637
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47206683637,
+      "sha": "d7220b2e7c3ec90f231f2b554d7ccef7eeddbf31"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47209673359,
+      "sha": "957487ca20611849dc2278daadf340dedc65b8f7"
+    },
+    "owner_note": "Для владельца: Кабинет ученика — свои занятия можно добавить сверху или выбрать время в сетке. Рекомендации можно автоматически распределить по неделе.",
+    "review": {
+      "comment": 7392876054,
+      "result": "success",
+      "sha": "d7220b2e7c3ec90f231f2b554d7ccef7eeddbf31"
+    },
+    "site_sha": "957487ca20611849dc2278daadf340dedc65b8f7"
+  },
   "source": "direct",
   "version": 1
 }
