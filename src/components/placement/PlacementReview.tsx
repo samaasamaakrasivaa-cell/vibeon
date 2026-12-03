@@ -629,7 +629,7 @@ export function PlacementReview(p: ReviewProps) {
         <section className="card flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="pl-teacher-observation" className="font-semibold">{t("pl.teacherObservation")}</label>
-            <Dictate lang={lang === "ru" ? "ru-RU" : "en-US"} label={t("rm.dictate")} onBusy={setDictating}
+            <Dictate lang="ru-RU" punctuate={lang === "ru"} label={t("rm.dictate")} onBusy={setDictating}
               describedBy="pl-observation-voice" disabled={pending}
               onText={(text) => setObservation((value) => [value.trimEnd(), text].filter(Boolean).join(" ").slice(0, 3000))} />
           </div>
