@@ -8,9 +8,10 @@
     "base_sha": "29484443638fa0fa4ec1c47ee13e3d161a0805d7",
     "branch": "codex/student/schedule-slot-picker",
     "head_sha": "d7220b2e7c3ec90f231f2b554d7ccef7eeddbf31",
-    "next": "Chromium на актуальном SHA прошёл. Подтвердить точные CI и ревью PR #239, сверить очередь выпуска.",
+    "merge_sha": "27e22bb165515fdfa77560ab62c51a118aecee92",
+    "next": "PR #239 в main. Дерево совпало с проверенным, идёт CD #47207924914. Подтвердить версию на сайте.",
     "pr": 239,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47206683637
   },
   "release": null,
