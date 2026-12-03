@@ -1,10 +1,15 @@
 {
   "claim_id": "bacdaee84c5841e8b9b8d2ce24f62190",
   "handoff": null,
-  "issue": null,
+  "issue": 241,
   "key": "DIRECT-CLASSROOM-SPEAKING-PRESENCE",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "29484443638fa0fa4ec1c47ee13e3d161a0805d7",
+    "branch": "codex/live-classroom/speaking-presence",
+    "next": "Реализовать защищённое сохранение аудио и статус присутствия.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
