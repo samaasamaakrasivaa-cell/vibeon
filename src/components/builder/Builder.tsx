@@ -28,7 +28,7 @@ import { Catalog } from "./Catalog";
 import { BookDialog, ImportDialog } from "../ai/BookImport";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
-import { GROUPS, numbered, PRESET, RTIPS, RUBRICS, SAMPLE, TYPES, rubricKey, type Rubric, type TaskType } from "@/lib/tasks/catalog";
+import { emptyTaskFields, GROUPS, numbered, RTIPS, RUBRICS, TYPES, rubricKey, type Rubric, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
 import { assignLesson, deleteTask, placeTasks, resetShare, saveTask, setFavourites, setRubrics, setShare, toggleStudentSees, updateLessonMeta, updateTeacherInfo } from "@/lib/teacher/courses";
 import { TeacherInfo } from "../lesson/TeacherInfo";
@@ -86,7 +86,7 @@ export function Builder({ d }: { d: BuilderData }) {
 
   const saveRubrics = (next: Rubric[]) => { setRub(next); go(() => setRubrics(d.id, next)); };
   const newTask = (type: TaskType, index: number) =>
-    setEditing({ index, task: { id: "new", type, title: PRESET[type]?.[0] ?? "", content: SAMPLE[type] ?? "", options: type === "drag" ? { mode: "drag" } : type === "note" ? { teacherOnly: true } : {}, /* заметка — по умолчанию только учителю */ section: part, rubricId: part === "lesson" ? active : null, hidden: false } });
+    setEditing({ index, task: { id: "new", ...emptyTaskFields(type), section: part, rubricId: part === "lesson" ? active : null, hidden: false } });
   const move = (i: number, dir: -1 | 1) => {
     const ids = list.map((x) => x.id);
     const j = i + dir;

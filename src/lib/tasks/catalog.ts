@@ -51,6 +51,13 @@ export const TYPES: Record<TaskType, Def> = {
   crossword: { g: "extra", en: "Crossword", ru: "Кроссворд", checkable: true },
 };
 export const ALL_TYPES = Object.keys(TYPES) as TaskType[];
+
+export function emptyTaskFields(type: TaskType) {
+  const options: TaskOptions = {};
+  if (type === "drag") options.mode = "drag";
+  if (type === "note") options.teacherOnly = true;
+  return { type, title: "", content: "", options };
+}
 export const isType = (t: string): t is TaskType => t in TYPES;
 /** Есть ли у задания номер: только у заданий с формулировкой; без номера — разделитель, рамка Useful vocabulary и пояснение. */
 export const numbered = (x: { type: string; title?: string | null; options?: { nonum?: boolean } | null }) =>
@@ -146,7 +153,7 @@ export const HELP: Partial<Record<TaskType, [string, string]>> = {
   open: ["one question per line", "один вопрос на строку"],
 };
 
-/** Пример содержания — подставляется в новое задание. */
+/** Примеры разметки для подсказок в редакторе и демонстрации. */
 export const SAMPLE: Partial<Record<TaskType, string>> = {
   info: "Now you are going to read about four people who changed their jobs. Think: would you do the same?",
   vocab: "I'd rather…\nIn my opinion,\nOn the other hand,\nto be honest",
