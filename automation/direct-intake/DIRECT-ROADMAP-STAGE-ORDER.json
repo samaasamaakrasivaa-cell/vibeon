@@ -5,10 +5,13 @@
   "key": "DIRECT-ROADMAP-STAGE-ORDER",
   "owner": "roadmap-progress",
   "progress": {
-    "base_sha": "3a09c2f9fde1952e7d42686f82c99f33ef9b4dda",
+    "base_sha": "bca9d4510f6f6ca364286bb48f8d4c68485d297a",
     "branch": "codex/roadmap/stage-order",
-    "next": "Проверить отказ на неверном порядке и штатный выпуск.",
-    "stage": "implementation"
+    "head_sha": "af57378fe8431a2d73174779a72b54e60d0021dd",
+    "next": "Проверить CI и провести штатную выкладку с проверкой SHA на сайте.",
+    "pr": 236,
+    "stage": "review",
+    "test_run": 47203994692
   },
   "release": null,
   "source": "direct",
