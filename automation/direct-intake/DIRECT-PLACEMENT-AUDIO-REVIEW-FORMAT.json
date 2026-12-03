@@ -5,13 +5,14 @@
   "key": "DIRECT-PLACEMENT-AUDIO-REVIEW-FORMAT",
   "owner": "placement-test",
   "progress": {
-    "base_sha": "584fc870fe7c7a129649b8f74c900acdfe89e90a",
+    "base_sha": "edbe4ed62450df6123eeaafbad771492aac8e713",
     "branch": "codex/placement/audio-review-format",
-    "head_sha": "ca432ad970e2dcc13f0d824573f978e0f1b989c6",
-    "next": "Профильное ревью Platform и AI & Quality, допуск Tech Lead и штатный выпуск с проверкой сайта.",
+    "head_sha": "a00631f497bdeeb8d59100bb7dd0aab81df1f87d",
+    "merge_sha": "2cbd7bdee339b9c432388a9bb64acd4116e30559",
+    "next": "Штатный CD 47198926641. Подтвердить публичную версию и предметный сценарий.",
     "pr": 225,
-    "stage": "review",
-    "test_run": 47195651152
+    "stage": "publication",
+    "test_run": 47197189213
   },
   "release": null,
   "source": "direct",
