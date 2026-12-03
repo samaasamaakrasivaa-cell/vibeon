@@ -8,9 +8,10 @@
     "base_sha": "29484443638fa0fa4ec1c47ee13e3d161a0805d7",
     "branch": "codex/vocabulary-training/word-saved-toast-translation",
     "head_sha": "daa1b044cf727a4a241716c89761376cc282c645",
-    "next": "Ревью и CI зелёные. Сверить браузерный сценарий на итоговом дереве после обновления календаря.",
+    "merge_sha": "d80b552fe10a1ce157b8dee65e07702fe3d2cb51",
+    "next": "PR объединён, дерево совпадает с проверяемой сборкой. Ожидается подтверждение штатной выкладки.",
     "pr": 240,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47207006457
   },
   "release": null,
