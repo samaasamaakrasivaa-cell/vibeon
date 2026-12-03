@@ -16,7 +16,8 @@ import { homeworkFor } from "@/lib/homework";
 import { currentHomeworkAnswers } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
-import { carriedAnswers, isEmptyPayload } from "@/lib/class/carry";
+import { isEmptyPayload } from "@/lib/class/carry";
+import { loadClassAnswers } from "@/lib/class/load-answers";
 import { hadWrongTry, isFinal, progressOf } from "@/lib/tasks/progress";
 import type { TaskOptions, TaskType } from "@/lib/tasks/catalog";
 
@@ -51,8 +52,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const data = templateId ? await loadLesson(templateId) : null;
   // групповое занятие: учитель видит уроки всех учеников, ученик — только свой
   const ids = role === "teacher" ? slot.map((x) => x.id) : [lesson.id];
-  const [rows0, hw, allWords, messages, templates, grp, otherHomework] = await Promise.all([
-    db.answer.findMany({ where: { lessonInstanceId: { in: ids } } }),
+  const [{ rows: rows0, allRows, carriedFrom }, hw, allWords, messages, templates, grp, otherHomework] = await Promise.all([
+    loadClassAnswers(slot, ids, templateId, host.startsAt),
     db.homework.findUnique({ where: { lessonInstanceId: lesson.id } }),
     db.word.findMany({ where: { sourceLessonId: { in: ids } }, orderBy: { createdAt: "asc" } }),
     lesson.studentId && !group ? db.message.findMany({ where: { studentId: lesson.studentId }, orderBy: { createdAt: "desc" }, take: 50 }) : [],
@@ -62,22 +63,6 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       where: { lessonInstanceId: { in: ids.filter((lessonId) => lessonId !== lesson.id) } },
     }) : [],
   ]);
-  // продолжаем тот же урок, что и на прошлом занятии: ответы по заданиям урока — с прошлого занятия, пока здесь их нет
-  let carriedFrom: Date | null = null;
-  const allRows = [...rows0];
-  if (templateId) {
-    for (const m of slot.filter((x) => ids.includes(x.id) && x.studentId)) {
-      const base = await carriedAnswers({ lessonIds: slot.map((x) => x.id), studentId: m.studentId!, templateId, before: host.startsAt });
-      for (const [taskId, b] of base) {
-        const i = allRows.findIndex((a) => a.lessonInstanceId === m.id && a.taskId === taskId && a.studentId === m.studentId);
-        if (i >= 0 && !isEmptyPayload(allRows[i].payload)) continue;
-        const cur = i >= 0 ? allRows[i] : null;
-        const row = { ...(cur ?? { id: `carry-${taskId}`, lessonInstanceId: m.id, taskId, studentId: m.studentId!, lessonMs: 0, hwMs: 0, aiDraft: null, shownToStudent: false, createdAt: b.startsAt, updatedAt: b.startsAt }), payload: b.payload, status: b.status, teacherReview: b.teacherReview } as (typeof rows0)[number];
-        if (i >= 0) allRows[i] = row; else allRows.push(row);
-        if (!carriedFrom || b.startsAt > carriedFrom) carriedFrom = b.startsAt;
-      }
-    }
-  }
   // домашка прошлого урока этого ученика — чтобы на этом уроке разобрать ошибки (индивидуальные уроки)
   const prevHw = !group && lesson.studentId ? await (async () => {
     const items = (await homeworkFor({ studentId: lesson.studentId! })).filter((h) => h.lesson.id !== lesson.id && h.lesson.startsAt < lesson.startsAt);
@@ -177,7 +162,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         } } : {}),
         prevHw,
         tgLinked: role === "student" ? !!user.telegramChatId : null,
-        carriedFrom: carriedFrom ? (carriedFrom as Date).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }) : null,
+        carriedFrom: carriedFrom ? carriedFrom.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }) : null,
         homework: homeworkAssignment,
         lessonWords, words: words.map((w) => ({ id: w.id, word: w.word, translation: w.translation, example: w.example, level: w.level })),
         messages: (group ? [...(grp?.messages ?? [])] : messages).reverse().map((m) => ({ id: m.id, text: m.deletedAt ? "" : m.text, by: m.senderId, at: m.createdAt.toISOString(), replyTo: m.replyTo, edited: !!m.editedAt, deleted: !!m.deletedAt })),
