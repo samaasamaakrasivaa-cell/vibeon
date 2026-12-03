@@ -1,10 +1,15 @@
 {
   "claim_id": "8ef8212193fc4632bc8548be80774710",
   "handoff": null,
-  "issue": null,
+  "issue": 230,
   "key": "DIRECT-BUILDER-EMPTY-TASKS",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "22baaf1745b8eb38386669c05b0f6b992d75532d",
+    "branch": "codex/builder/empty-task-fields",
+    "next": "Сделать поля новых заданий пустыми и проверить все типы каталога в Chromium.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
