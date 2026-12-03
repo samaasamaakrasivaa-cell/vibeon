@@ -1,10 +1,15 @@
 {
   "claim_id": "a585108c65a14814bc61124b1819edc7",
   "handoff": null,
-  "issue": null,
+  "issue": 213,
   "key": "DIRECT-TEACHER-LESSON-CORRECTION",
   "owner": "teacher",
-  "progress": null,
+  "progress": {
+    "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
+    "branch": "codex/teacher/lesson-correction",
+    "next": "Подготовить защиту расписания и согласовать корректировку списания с Finance.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
