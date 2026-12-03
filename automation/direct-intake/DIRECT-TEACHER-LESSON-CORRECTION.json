@@ -5,13 +5,13 @@
   "key": "DIRECT-TEACHER-LESSON-CORRECTION",
   "owner": "teacher",
   "progress": {
-    "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
+    "base_sha": "584fc870fe7c7a129649b8f74c900acdfe89e90a",
     "branch": "codex/teacher/lesson-correction",
-    "head_sha": "7494509b3617bb25fd223350c38fbb901207bcbc",
-    "next": "Проверить синтетический прогон, CI и независимое ревью Finance, Live Classroom, Student и Tech Lead.",
+    "head_sha": "d7a8ffdf484ad4c4f66122251a214391906955dc",
+    "next": "Подтвердить повторные тесты, CI и штатный автоматический выпуск. Выпуск напрямую разрешён владельцем.",
     "pr": 221,
     "stage": "review",
-    "test_run": 47194940193
+    "test_run": 47195990053
   },
   "release": null,
   "source": "direct",
