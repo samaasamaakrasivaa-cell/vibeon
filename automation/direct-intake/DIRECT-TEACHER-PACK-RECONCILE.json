@@ -1,10 +1,15 @@
 {
   "claim_id": "226d6d931ab54532add32bc5d98b9429",
   "handoff": null,
-  "issue": null,
+  "issue": 233,
   "key": "DIRECT-TEACHER-PACK-RECONCILE",
   "owner": "teacher",
-  "progress": null,
+  "progress": {
+    "base_sha": "3a09c2f9fde1952e7d42686f82c99f33ef9b4dda",
+    "branch": "codex/teacher/pack-lesson-reconcile",
+    "next": "Проверить выбор конкретного урока и согласование остатка.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
