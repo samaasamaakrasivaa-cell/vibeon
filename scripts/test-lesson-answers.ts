@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { answerScore, mergeAnswerMaps, recoverAnswerMap } from "../src/lib/class/lesson-answers";
+import { liveWriteDelay } from "../src/lib/class/live-write";
 
 const saved = { val: { "0:0": "cheaper", "0:1": "than" } };
 const typed = { val: { "0:0": "cheaper", "0:1": "than", "1:0": "the most expensive" } };
@@ -30,5 +31,10 @@ assert.deepEqual(recoverAnswerMap(liveEdit, beforeReconnect, savedAfterReconnect
   ans: { 0: [0] }, gnotes: { 0: "new note" },
 });
 assert.deepEqual(recoverAnswerMap({}, beforeReconnect, savedAfterReconnect, ["choice"]), {});
+
+assert.equal(liveWriteDelay(0, 0, 350), 350);
+assert.equal(liveWriteDelay(0, 800, 350), 50);
+assert.equal(liveWriteDelay(0, 950, 500), 0);
+assert.equal(liveWriteDelay(0, 0, 0), 0);
 
 console.log("lesson answers: ok");

@@ -12,6 +12,7 @@ import { LogoMark } from "../Logo";
 import { ErrOnlyCtx, KeyCtx, MarkCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap } from "@/lib/class/lesson-answers";
 import { loadTeacherAnswers } from "@/lib/class/teacher-answers";
+import { liveWriteDelay } from "@/lib/class/live-write";
 import { hadWrongTry, isFinal, progressOf, summary, type Step } from "@/lib/tasks/progress";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { canReviewHomeworkTask, countsAsAutoCheckedHomework, isAssignedHomeworkTask, needsHomeworkReview } from "@/lib/homework-review";
@@ -203,8 +204,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [noteSid, setNoteSid] = useState<string>(d.group && teacher ? d.group.members[0]?.sid ?? "_" : d.student?.id ?? "_");
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
-  const queuedAnswers = useRef<Record<string, { timer: ReturnType<typeof setTimeout>; run: () => Promise<unknown> }>>({});
+  const queuedAnswers = useRef<Record<string, { firstEditAt: number; timer: ReturnType<typeof setTimeout>; run: (keepalive?: boolean) => Promise<unknown> }>>({});
   const answerWrites = useRef<Promise<unknown>[]>([]);
+  const latestAnswerWrites = useRef(new Map<string, { job: Promise<unknown>; retryOnExit?: () => unknown }>());
+  const flushNotesOnExit = useRef<((phase: "pending" | "retry") => void) | null>(null);
   // таймер, чат, словарь: клик в любом месте урока вне панели — панель закрывается
   useEffect(() => {
     if (!panel) return;
@@ -340,20 +343,26 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [studentView, setStudentView] = useState(false);
   const homeworkWrites = useRef(new Set<ReturnType<typeof liveSend>>());
   // учитель в группе действует за выбранного ученика: ответы, проверка, отзыв. Словарь выбирает получателя сам.
-  const queueAnswer = useCallback((key: string, delay: number, run: () => Promise<unknown> | unknown) => {
+  const queueAnswer = useCallback((key: string, delay: number, run: (keepalive: boolean) => Promise<unknown>) => {
     const prev = queuedAnswers.current[key];
     if (prev) clearTimeout(prev.timer);
-    const fire = () => {
+    const now = performance.now();
+    const firstEditAt = prev?.firstEditAt ?? now;
+    const fire = (keepalive = false) => {
       delete queuedAnswers.current[key];
-      const job = Promise.resolve().then(run);
+      const job = run(keepalive);
       answerWrites.current.push(job);
-      void job.finally(() => { answerWrites.current = answerWrites.current.filter((item) => item !== job); });
+      latestAnswerWrites.current.set(key, { job, retryOnExit: keepalive ? undefined : () => run(true) });
+      void job.finally(() => {
+        answerWrites.current = answerWrites.current.filter((item) => item !== job);
+        if (latestAnswerWrites.current.get(key)?.job === job) latestAnswerWrites.current.delete(key);
+      });
       return job;
     };
-    queuedAnswers.current[key] = { timer: setTimeout(() => void fire(), delay), run: fire };
+    queuedAnswers.current[key] = { firstEditAt, timer: setTimeout(() => void fire(), liveWriteDelay(firstEditAt, now, delay)), run: fire };
   }, []);
-  const send = useCallback((type: string, data: Record<string, unknown> = {}) => {
-    const request = rawSend(type, gTeacher ? { studentId: viewRef.current, ...data } : data);
+  const send = useCallback((type: string, data: Record<string, unknown> = {}, keepalive = false) => {
+    const request = rawSend(type, gTeacher ? { studentId: viewRef.current, ...data } : data, keepalive);
     if (teacher && dashboardChanges.has(type)) {
       homeworkWrites.current.add(request);
       const forget = () => { homeworkWrites.current.delete(request); };
@@ -369,12 +378,33 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }
     return request;
   }, [rawSend, gTeacher, teacher, showWordSaved]);
-  const flushAnswers = useCallback(async () => {
-    const waiting = Object.values(queuedAnswers.current);
+  const flushAnswers = useCallback(async (keepalive = false, retryActive = keepalive) => {
+    const queued = queuedAnswers.current;
+    const waiting = Object.values(queued);
     queuedAnswers.current = {};
     for (const item of waiting) clearTimeout(item.timer);
-    await Promise.allSettled([...answerWrites.current, ...waiting.map((item) => item.run())]);
+    const activeWrites = [...answerWrites.current, ...waiting.map((item) => item.run(keepalive))];
+    if (keepalive) flushNotesOnExit.current?.("pending");
+    if (retryActive) {
+      for (const [key, active] of latestAnswerWrites.current) {
+        if (!queued[key]) active.retryOnExit?.();
+        active.retryOnExit = undefined;
+      }
+      flushNotesOnExit.current?.("retry");
+    }
+    await Promise.allSettled(activeWrites);
   }, []);
+  useEffect(() => {
+    const flush = () => { void flushAnswers(true); };
+    const onVisibilityChange = () => { if (document.visibilityState === "hidden") void flushAnswers(true, false); };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      void flushAnswers();
+    };
+  }, [d.id, flushAnswers]);
   async function recoverTeacherAnswers() {
     const request = ++answerRecovery.current;
     const before = answersRef.current;
@@ -438,7 +468,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [resetTick, setResetTick] = useState<Record<string, number>>({});
   const setAnswerFor = useCallback((sid: string, taskId: string, key: string, value: unknown) => {
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
-    queueAnswer(sid + taskId + key, key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0, () => rawSend("answer", { taskId, key, value, studentId: sid }));
+    queueAnswer(sid + taskId + key, key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0, (keepalive) => rawSend("answer", { taskId, key, value, studentId: sid }, keepalive));
   }, [rawSend, queueAnswer]);
 
   // Активное время ученика над заданиями (внимание, а не только ввод):
@@ -485,7 +515,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const setAnswer = useCallback((taskId: string, key: string, value: unknown) => {
     const sid = viewRef.current;
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
-    queueAnswer(sid + taskId + key, key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0, () => send("answer", { taskId, key, value }));
+    queueAnswer(sid + taskId + key, key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0, (keepalive) => send("answer", { taskId, key, value }, keepalive));
   }, [send, queueAnswer]);
 
   const patchLive = (p: LiveState) => { setLive((l) => ({ ...l, ...p })); send("live", { patch: p }); };
@@ -943,7 +973,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <SharedNotes
                 key={noteSid}
                 value={snotes[noteSid] ?? ""}
-                onChange={(v) => { setSnotes((n) => ({ ...n, [noteSid]: v })); return rawSend("snote", { text: v, ...(gTeacher ? { studentId: noteSid } : {}) }); }}
+                flushOnExit={flushNotesOnExit}
+                onChange={(v, keepalive) => { setSnotes((n) => ({ ...n, [noteSid]: v })); return rawSend("snote", { text: v, ...(gTeacher ? { studentId: noteSid } : {}) }, keepalive); }}
                 who={gTeacher ? <div className="flex flex-wrap gap-1">
                   {/* «Все» — заметки всех учеников друг под другом; имя — заметка одного ученика, её можно править */}
                   <button type="button" className={`pchip ${noteSid === "*" ? "on" : ""}`} aria-pressed={noteSid === "*"} onClick={() => setNoteSid("*")}>{t("cls.snoteAll")}</button>
@@ -1613,41 +1644,66 @@ function Timer({ left, paused, task, onSet, onClearTask }: { left: number; pause
 }
 
 /** Заметки урока ученика: пишут и ученик, и учитель, сохраняется на ходу и сразу видно у другого. */
-function SharedNotes({ value, onChange, who, hint, all, onPick, flash, point }: { value: string; onChange: (v: string) => Promise<unknown>; who: React.ReactNode; hint: string; all?: { sid: string; name: string; text: string }[]; onPick?: (sid: string) => void; flash?: boolean; point?: { label: string; go: () => void } }) {
+function SharedNotes({ value, onChange, flushOnExit, who, hint, all, onPick, flash, point }: { value: string; onChange: (v: string, keepalive?: boolean) => Promise<{ ok?: boolean }>; flushOnExit: React.RefObject<((phase: "pending" | "retry") => void) | null>; who: React.ReactNode; hint: string; all?: { sid: string; name: string; text: string }[]; onPick?: (sid: string) => void; flash?: boolean; point?: { label: string; go: () => void } }) {
   const [sent, setSent] = useState(false);
   const { t } = useT();
   const [v, setV] = useState(value);
-  const [state, setState] = useState<"" | "saving" | "saved">("");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [state, setState] = useState<"" | "saving" | "saved" | "error">("");
+  const pending = useRef<{ firstEditAt: number; timer: ReturnType<typeof setTimeout>; save: (keepalive?: boolean) => void } | null>(null);
+  const retryOnExit = useRef<(() => void) | null>(null);
   // Правки ученика не перетираем: пока есть несохранённый текст или сохранение ещё в пути, пришедшее с сервера
   // (оно могло быть снято до нашего сохранения) не подставляем. Когда своё сохранено и правок нет — показываем чужие изменения.
   const seq = useRef(0); // номер последней правки
   const savedSeq = useRef(0); // номер правки, сохранение которой подтвердилось
   const typedAt = useRef(0);
-  const latest = useRef(value);
   const busy = () => seq.current !== savedSeq.current || Date.now() - typedAt.current < 1500;
   useEffect(() => {
-    latest.current = value;
     if (busy()) return;
     setV(value);
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  useEffect(() => {
+    const savePending = (keepalive: boolean) => {
+      if (!pending.current) return;
+      clearTimeout(pending.current.timer);
+      pending.current.save(keepalive);
+    };
+    const flush = (phase: "pending" | "retry") => {
+      if (phase === "pending") savePending(true);
+      else {
+        const retry = retryOnExit.current;
+        retryOnExit.current = null;
+        retry?.();
+      }
+    };
+    flushOnExit.current = flush;
+    return () => {
+      if (flushOnExit.current === flush) flushOnExit.current = null;
+      savePending(false);
+    };
+  }, [flushOnExit]);
   const change = (x: string) => {
     const n = ++seq.current;
     typedAt.current = Date.now();
     setV(x); setState("saving");
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      void onChange(x).then(() => {
+    const now = performance.now();
+    const firstEditAt = pending.current?.firstEditAt ?? now;
+    if (pending.current) clearTimeout(pending.current.timer);
+    const save = (keepalive = false) => {
+      pending.current = null;
+      retryOnExit.current = keepalive ? null : () => save(true);
+      void onChange(x, keepalive).then((result) => {
         if (seq.current !== n) return; // за время сохранения напечатали ещё — ждём следующее сохранение
+        retryOnExit.current = null;
+        if (!result.ok) { setState("error"); return; }
         savedSeq.current = n; setState("saved");
       });
-    }, 500);
+    };
+    pending.current = { firstEditAt, timer: setTimeout(() => save(), liveWriteDelay(firstEditAt, now, 500)), save };
   };
   return (
     <div id="cls-snote" className={`cls-snote ${flash ? "cls-flash" : ""}`}>
       <div className="flex items-center justify-between gap-2"><b className="small">{t("cls.snote")}</b>
-        <span className="flex items-center gap-1.5"><span className="small muted">{state === "saving" ? "…" : state === "saved" ? "✓" : ""}</span>
+        <span className="flex items-center gap-1.5"><span className="small muted" role="status">{state === "saving" ? "…" : state === "saved" ? "✓" : state === "error" ? t("cls.snoteSaveFailed") : ""}</span>
           {point && <button type="button" className={`iconbtn ${sent ? "bd-on" : ""}`} title={point.label} aria-label={point.label} onClick={() => { point.go(); setSent(true); setTimeout(() => setSent(false), 1500); }}><Icon name="pointer" size="sm" /></button>}</span></div>
       {who}
       {all ? (

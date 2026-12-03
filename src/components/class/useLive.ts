@@ -10,6 +10,7 @@ export function useLive(lessonId: string, onEvent: Handler, onConnect?: () => vo
   const handler = useRef(onEvent);
   handler.current = onEvent;
   const connectedHandler = useRef(onConnect);
+  const keepaliveBytes = useRef(0);
   connectedHandler.current = onConnect;
   useEffect(() => {
     let es: EventSource | null = null;
@@ -27,8 +28,18 @@ export function useLive(lessonId: string, onEvent: Handler, onConnect?: () => vo
     open();
     return () => { stop = true; clearTimeout(retry); es?.close(); };
   }, [lessonId]);
-  const send = (type: string, data: Record<string, unknown> = {}) =>
-    fetch(`/api/class/${lessonId}/act`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, ...data }) })
-      .then((r) => r.json()).catch(() => ({ ok: false }));
+  const send = (type: string, data: Record<string, unknown> = {}, keepalive = false) => {
+    const body = JSON.stringify({ type, ...data });
+    const size = keepalive ? new TextEncoder().encode(body).byteLength : 0;
+    // Leave room for smaller lifecycle requests such as the activity ping.
+    const reserved = size && keepaliveBytes.current + size <= 60 * 1024 ? size : 0;
+    keepaliveBytes.current += reserved;
+    return fetch(`/api/class/${lessonId}/act`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body, keepalive: reserved > 0,
+    })
+      .then((r) => r.json()).catch(() => ({ ok: false }))
+      .finally(() => { keepaliveBytes.current -= reserved; });
+  };
   return { connected, send };
 }
