@@ -29,3 +29,28 @@ export function mergeAnswerMaps(local: AnswerMap | undefined, server: AnswerMap 
   }
   return out;
 }
+
+/** Reconcile the saved state without replacing edits or events that arrived during the read. */
+export function recoverAnswerMap(
+  current: AnswerMap, before: AnswerMap, saved: AnswerMap, taskIds: string[],
+): AnswerMap {
+  const recovered = { ...current };
+  for (const id of taskIds) {
+    const now = current[id];
+    const previous = before[id];
+    const stored = saved[id];
+    if (now === previous) {
+      if (stored) recovered[id] = stored;
+      else delete recovered[id];
+    } else if (now) {
+      const answer = { ...now };
+      for (const key of new Set([...Object.keys(previous ?? {}), ...Object.keys(stored ?? {})])) {
+        if (now[key] !== previous?.[key]) continue;
+        if (stored && Object.hasOwn(stored, key)) answer[key] = stored[key];
+        else delete answer[key];
+      }
+      recovered[id] = answer;
+    }
+  }
+  return recovered;
+}
