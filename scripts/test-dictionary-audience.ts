@@ -51,6 +51,11 @@ const needsConfirm = await run({ b: card("card-b", "яблоня") });
 assert.equal(needsConfirm.first.ok && needsConfirm.first.status, "confirm");
 if (!needsConfirm.first.ok || needsConfirm.first.status !== "confirm") throw new Error("confirm");
 assert.equal(needsConfirm.first.savedCount, 1);
+assert.equal(needsConfirm.first.savedChange, "added");
+const unchangedWithPending = await run({ a: card("card-a", "яблоко"), b: card("card-b", "яблоня") });
+assert.equal(unchangedWithPending.first.ok && unchangedWithPending.first.status, "confirm");
+if (!unchangedWithPending.first.ok || unchangedWithPending.first.status !== "confirm") throw new Error("confirm");
+assert.equal(unchangedWithPending.first.savedChange, undefined);
 assert.deepEqual(needsConfirm.first.pending.map((item) => item.studentId), ["b"]);
 assert.equal(needsConfirm.known.b && needsConfirm.known.b !== "other" && needsConfirm.known.b.translation, "яблоня");
 
