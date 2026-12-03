@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
     "branch": "codex/teacher/lesson-correction",
-    "next": "Подготовить защиту расписания и согласовать корректировку списания с Finance.",
-    "stage": "implementation"
+    "head_sha": "a3a28290add808c0a92b63e56730db83977232a6",
+    "next": "Проверить синтетический прогон, CI и независимое ревью Finance, Live Classroom, Student и Tech Lead.",
+    "pr": 221,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
