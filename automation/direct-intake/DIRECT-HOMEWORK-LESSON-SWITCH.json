@@ -5,13 +5,13 @@
   "key": "DIRECT-HOMEWORK-LESSON-SWITCH",
   "owner": "homework",
   "progress": {
-    "base_sha": "69c5a94dbdc1b2319a2eb77421180cf235c374fa",
+    "base_sha": "584fc870fe7c7a129649b8f74c900acdfe89e90a",
     "branch": "codex/homework/lesson-switch-history",
-    "head_sha": "ee30096650f138ff40160ca24647646f027316d1",
-    "next": "Получить повторное ревью Classroom и AI, итог CI и агрегированный аудит Platform, затем подтвердить штатный выпуск.",
+    "head_sha": "205508814cd9f6dade7301e68ad7d91fa34ba29e",
+    "next": "Дождаться проверок кандидата, слить штатным PR и подтвердить выпуск точного SHA на сайте.",
     "pr": 220,
-    "stage": "review",
-    "test_run": 47194362776
+    "stage": "integration",
+    "test_run": 47196503890
   },
   "release": null,
   "source": "direct",
