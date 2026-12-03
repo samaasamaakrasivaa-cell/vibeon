@@ -207,6 +207,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const queuedAnswers = useRef<Record<string, { firstEditAt: number; timer: ReturnType<typeof setTimeout>; run: (keepalive?: boolean) => Promise<unknown> }>>({});
   const answerWrites = useRef<Promise<unknown>[]>([]);
   const latestAnswerWrites = useRef(new Map<string, { job: Promise<unknown>; retryOnExit?: () => unknown }>());
+  const flushNotesOnExit = useRef<((phase: "pending" | "retry") => void) | null>(null);
   // таймер, чат, словарь: клик в любом месте урока вне панели — панель закрывается
   useEffect(() => {
     if (!panel) return;
@@ -377,28 +378,31 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }
     return request;
   }, [rawSend, gTeacher, teacher, showWordSaved]);
-  const flushAnswers = useCallback(async (keepalive = false) => {
+  const flushAnswers = useCallback(async (keepalive = false, retryActive = keepalive) => {
     const queued = queuedAnswers.current;
     const waiting = Object.values(queued);
     queuedAnswers.current = {};
-    if (keepalive) {
+    for (const item of waiting) clearTimeout(item.timer);
+    const activeWrites = [...answerWrites.current, ...waiting.map((item) => item.run(keepalive))];
+    if (keepalive) flushNotesOnExit.current?.("pending");
+    if (retryActive) {
       for (const [key, active] of latestAnswerWrites.current) {
         if (!queued[key]) active.retryOnExit?.();
         active.retryOnExit = undefined;
       }
+      flushNotesOnExit.current?.("retry");
     }
-    for (const item of waiting) clearTimeout(item.timer);
-    await Promise.allSettled([...answerWrites.current, ...waiting.map((item) => item.run(keepalive))]);
+    await Promise.allSettled(activeWrites);
   }, []);
   useEffect(() => {
     const flush = () => { void flushAnswers(true); };
-    const onVisibilityChange = () => { if (document.visibilityState === "hidden") flush(); };
+    const onVisibilityChange = () => { if (document.visibilityState === "hidden") void flushAnswers(true, false); };
     window.addEventListener("pagehide", flush);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      flush();
+      void flushAnswers();
     };
   }, [d.id, flushAnswers]);
   async function recoverTeacherAnswers() {
@@ -968,6 +972,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <SharedNotes
                 key={noteSid}
                 value={snotes[noteSid] ?? ""}
+                flushOnExit={flushNotesOnExit}
                 onChange={(v, keepalive) => { setSnotes((n) => ({ ...n, [noteSid]: v })); return rawSend("snote", { text: v, ...(gTeacher ? { studentId: noteSid } : {}) }, keepalive); }}
                 who={gTeacher ? <div className="flex flex-wrap gap-1">
                   {/* «Все» — заметки всех учеников друг под другом; имя — заметка одного ученика, её можно править */}
@@ -1638,7 +1643,7 @@ function Timer({ left, paused, task, onSet, onClearTask }: { left: number; pause
 }
 
 /** Заметки урока ученика: пишут и ученик, и учитель, сохраняется на ходу и сразу видно у другого. */
-function SharedNotes({ value, onChange, who, hint, all, onPick, flash, point }: { value: string; onChange: (v: string, keepalive?: boolean) => Promise<{ ok?: boolean }>; who: React.ReactNode; hint: string; all?: { sid: string; name: string; text: string }[]; onPick?: (sid: string) => void; flash?: boolean; point?: { label: string; go: () => void } }) {
+function SharedNotes({ value, onChange, flushOnExit, who, hint, all, onPick, flash, point }: { value: string; onChange: (v: string, keepalive?: boolean) => Promise<{ ok?: boolean }>; flushOnExit: React.RefObject<((phase: "pending" | "retry") => void) | null>; who: React.ReactNode; hint: string; all?: { sid: string; name: string; text: string }[]; onPick?: (sid: string) => void; flash?: boolean; point?: { label: string; go: () => void } }) {
   const [sent, setSent] = useState(false);
   const { t } = useT();
   const [v, setV] = useState(value);
@@ -1656,25 +1661,25 @@ function SharedNotes({ value, onChange, who, hint, all, onPick, flash, point }: 
     setV(value);
   }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const flush = () => {
-      if (pending.current) {
-        clearTimeout(pending.current.timer);
-        pending.current.save(true);
-      } else {
+    const savePending = (keepalive: boolean) => {
+      if (!pending.current) return;
+      clearTimeout(pending.current.timer);
+      pending.current.save(keepalive);
+    };
+    const flush = (phase: "pending" | "retry") => {
+      if (phase === "pending") savePending(true);
+      else {
         const retry = retryOnExit.current;
         retryOnExit.current = null;
         retry?.();
       }
     };
-    const onVisibilityChange = () => { if (document.visibilityState === "hidden") flush(); };
-    window.addEventListener("pagehide", flush);
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    flushOnExit.current = flush;
     return () => {
-      window.removeEventListener("pagehide", flush);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      flush();
+      if (flushOnExit.current === flush) flushOnExit.current = null;
+      savePending(false);
     };
-  }, []);
+  }, [flushOnExit]);
   const change = (x: string) => {
     const n = ++seq.current;
     typedAt.current = Date.now();
