@@ -15,11 +15,11 @@ export async function POST(req: NextRequest) {
   if (!(file instanceof File) || file.size > 10 * 1024 * 1024) return NextResponse.json({ error: "file" }, { status: 400 });
   const lang = form?.get("lang") === "ru-RU" ? "ru-RU" : "en-US";
   const placement = form?.get("scope") === "placement" && lang === "en-US" && user.role === "TEACHER";
+  const punctuate = lang === "ru-RU" && user.role === "TEACHER" && form?.get("format") !== "raw";
   try {
     const ctx = await aiCtx(user);
     const { text, words } = await stt(Buffer.from(await file.arrayBuffer()), lang, ctx, placement);
-    // русская диктовка учителя: английские термины — латиницей (у учеников английская речь не трогается)
-    return NextResponse.json({ text: lang === "ru-RU" && user.role === "TEACHER" ? await sttFix(text, ctx) : text, ...(placement && words.length ? { words } : {}) });
+    return NextResponse.json({ text: punctuate ? await sttFix(text, ctx) : text, ...(placement && words.length ? { words } : {}) });
   } catch (e) {
     return NextResponse.json({ error: aiCode(e) }, { status: 502 });
   }
