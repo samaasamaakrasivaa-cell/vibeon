@@ -1,10 +1,15 @@
 {
   "claim_id": "e08134dd4f7140faaba8b9bff239d6ed",
   "handoff": null,
-  "issue": null,
+  "issue": 237,
   "key": "DIRECT-STUDENT-SCHEDULE-SLOT-PICKER",
   "owner": "student",
-  "progress": null,
+  "progress": {
+    "base_sha": "bca9d4510f6f6ca364286bb48f8d4c68485d297a",
+    "branch": "codex/student/schedule-slot-picker",
+    "next": "Проверить и улучшить ручное и автоматическое планирование на синтетике.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
