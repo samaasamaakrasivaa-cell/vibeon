@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47207006457
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47207006457,
+      "sha": "daa1b044cf727a4a241716c89761376cc282c645"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47209673359,
+      "sha": "957487ca20611849dc2278daadf340dedc65b8f7"
+    },
+    "owner_note": "Для владельца: Словарь и тренировки — под словом во всплывающей карточке теперь виден сохранённый перевод.",
+    "review": {
+      "comment": 7392736663,
+      "result": "success",
+      "sha": "daa1b044cf727a4a241716c89761376cc282c645"
+    },
+    "site_sha": "957487ca20611849dc2278daadf340dedc65b8f7"
+  },
   "source": "direct",
   "version": 1
 }
