@@ -23,7 +23,8 @@ export function countKnownTeacherTerms(text: string) {
 }
 
 function capitalize(text: string) {
-  return text.replace(/^(\s*[«"„“(]*)([а-яё])/iu, (_, prefix, letter) => prefix + letter.toUpperCase());
+  return text.replace(/^(\s*[«"„“(]*)([а-яё]+)(?![\p{L}\p{N}])/u, (_, prefix, word: string) =>
+    prefix + word[0].toUpperCase() + word.slice(1));
 }
 
 /** Format only the new recording. A missing fragment separates runs of recognized text. */

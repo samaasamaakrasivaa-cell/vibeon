@@ -18,6 +18,7 @@ for (const [parts, expected] of examples) assert.equal(formatTeacherDictation(pa
 assert.equal(formatTeacherDictation(["да", null, "ещё раз"]), "Да.\nЕщё раз.");
 assert.equal(formatTeacherDictation(["тема презент", null, "перфект"]), "Тема презент.\nПерфект.");
 assert.equal(formatTeacherDictation([null]), "");
+assert.equal(formatTeacherDictation(["мВт 5"]), "мВт 5.");
 
 const safe = [
   ["утверждения получаются а вопросы пока нет", "Утверждения получаются, а вопросы пока нет."],
@@ -43,6 +44,7 @@ const unsafe = [
   ["слово без дефиса", "Слово без-дефиса."],
   ["всё понял", "Все понял."],
   ["мощность 5 mW", "Мощность 5 MW."],
+  ["мощность 5 мВт", "Мощность 5 МВт."],
   ["задал 3a", "Задал 3A."],
 ];
 for (const [source, candidate] of unsafe) assert.equal(preservesSpeech(source, candidate), false, candidate);
