@@ -8,8 +8,8 @@
     "base_sha": "584fc870fe7c7a129649b8f74c900acdfe89e90a",
     "branch": "codex/vocabulary-training/word-saved-toast",
     "head_sha": "3004d5729382b4e93f3406901d3e3478b368c72a",
-    "merge_sha": "c1d2b889d8725cd74ea4eb0dc64e2caa04a9435f",
-    "next": "PR объединён, ожидается подтверждение штатной выкладки.",
+    "merge_sha": "647c92d6d60ca043dad48afa1fe0f69eaa553517",
+    "next": "Подтверждена выкладка последующего коммита с PR №226, повторный браузерный сценарий прошёл.",
     "pr": 226,
     "stage": "publication",
     "test_run": 47195827866
