@@ -7,10 +7,12 @@
   "progress": {
     "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
     "branch": "codex/roadmap/test-assignment-controls",
-    "head_sha": "aff3624d350fc2df0206c7cdb4bb1fffdef6c50f",
-    "next": "Независимое ревью Placement/Roadmap и Tech Lead, CI и штатный выпуск.",
+    "head_sha": "fa1e6c12120387b2d681976ab66a26dd1fbcd683",
+    "merge_sha": "edbe4ed62450df6123eeaafbad771492aac8e713",
+    "next": "Дождаться штатного CD, сверить публичный health и проверить отмену назначения на сайте.",
     "pr": 223,
-    "stage": "review"
+    "stage": "publication",
+    "test_run": 47196711252
   },
   "release": null,
   "source": "direct",
