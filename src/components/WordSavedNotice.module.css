@@ -29,10 +29,20 @@
   font-weight: 650;
 }
 
-.card strong {
+.entry {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.entry strong {
   font-size: 18px;
   line-height: 1.25;
-  overflow-wrap: anywhere;
+}
+
+.translation {
+  font-size: 14px;
+  line-height: 1.35;
 }
 
 @keyframes enter {

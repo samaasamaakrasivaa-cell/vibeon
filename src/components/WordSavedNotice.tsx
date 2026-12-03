@@ -5,7 +5,7 @@ import { useT } from "@/lib/i18n/client";
 import { Icon } from "./Icon";
 import styles from "./WordSavedNotice.module.css";
 
-type Notice = { word: string; kind: "added" | "updated" };
+type Notice = { word: string; translation: string; kind: "added" | "updated" };
 
 export function useWordSavedNotice() {
   const [notice, showWordSaved] = useState<Notice | null>(null);
@@ -20,6 +20,7 @@ export function useWordSavedNotice() {
 
 export function WordSavedNotice({ notice }: { notice: Notice | null }) {
   const { t } = useT();
+  const translation = notice?.translation.trim();
   return (
     <div className={styles.position} role="status" aria-atomic="true">
       {notice && (
@@ -28,7 +29,10 @@ export function WordSavedNotice({ notice }: { notice: Notice | null }) {
             <Icon name="check" size="sm" />
             <span>{t(notice.kind === "added" ? "wd.wordAddedToast" : "wd.translationUpdated")}</span>
           </div>
-          <strong lang="en">{notice.word}</strong>
+          <div className={styles.entry}>
+            <strong lang="en">{notice.word}</strong>
+            {translation && <span className={styles.translation}>{translation}</span>}
+          </div>
         </div>
       )}
     </div>
