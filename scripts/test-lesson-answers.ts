@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { answerScore, mergeAnswerMaps } from "../src/lib/class/lesson-answers";
+import { answerScore, mergeAnswerMaps, recoverAnswerMap } from "../src/lib/class/lesson-answers";
 
 const saved = { val: { "0:0": "cheaper", "0:1": "than" } };
 const typed = { val: { "0:0": "cheaper", "0:1": "than", "1:0": "the most expensive" } };
@@ -20,5 +20,15 @@ assert.deepEqual(mergeAnswerMaps({ taskA: typed }, { taskA: saved }).taskA, type
 const mixed = mergeAnswerMaps({ taskA: saved }, { taskB: { text: "hello" } });
 assert.deepEqual(mixed.taskA, saved);
 assert.equal(mixed.taskB.text, "hello");
+
+const beforeReconnect = { choice: { ans: { 0: [1] }, gnotes: { 0: "note" } }, reset: { text: "old" } };
+const savedAfterReconnect = { choice: { ans: { 0: [0] }, gnotes: { 0: "note" } } };
+assert.deepEqual(recoverAnswerMap(beforeReconnect, beforeReconnect, savedAfterReconnect, ["choice", "reset"]), savedAfterReconnect);
+
+const liveEdit = { ...beforeReconnect, choice: { ...beforeReconnect.choice, gnotes: { 0: "new note" } } };
+assert.deepEqual(recoverAnswerMap(liveEdit, beforeReconnect, savedAfterReconnect, ["choice"]).choice, {
+  ans: { 0: [0] }, gnotes: { 0: "new note" },
+});
+assert.deepEqual(recoverAnswerMap({}, beforeReconnect, savedAfterReconnect, ["choice"]), {});
 
 console.log("lesson answers: ok");

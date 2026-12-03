@@ -10,7 +10,8 @@ import { LangSwitch } from "../LangSwitch";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
 import { ErrOnlyCtx, KeyCtx, MarkCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
-import { mergeAnswerMaps } from "@/lib/class/lesson-answers";
+import { mergeAnswerMaps, recoverAnswerMap } from "@/lib/class/lesson-answers";
+import { loadTeacherAnswers } from "@/lib/class/teacher-answers";
 import { hadWrongTry, isFinal, progressOf, summary, type Step } from "@/lib/tasks/progress";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { canReviewHomeworkTask, countsAsAutoCheckedHomework, isAssignedHomeworkTask, needsHomeworkReview, type HomeworkReviewAssignment } from "@/lib/homework-review";
@@ -117,10 +118,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
   [openedSid, d.homework, d.groupReviewAssignments]);
   const viewRef = useRef(viewSid); viewRef.current = viewSid;
   const [ansBy, setAnsBy] = useState<Record<string, Answers>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers }));
+  const answersRef = useRef(ansBy);
+  answersRef.current = ansBy;
   const [revBy, setRevBy] = useState<Record<string, Record<string, Review>>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.reviews])) : { [own]: d.reviews }));
   // Смена урока обновляет страницу, но не сбрасывает память экрана. Подхватываем сохранённые ответы,
   // иначе после возврата к прошлому уроку видна пустая проба, хотя ответы учеников на месте.
   const lessonStamp = `${d.id}:${d.templateId ?? ""}`;
+  const lessonStampRef = useRef(lessonStamp);
+  lessonStampRef.current = lessonStamp;
+  const answerRecovery = useRef(0);
   const [lessonStampSeen, setLessonStampSeen] = useState(lessonStamp);
   if (lessonStampSeen !== lessonStamp) {
     setLessonStampSeen(lessonStamp);
@@ -326,7 +332,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
   }, [d.me.id, d.preview, d.tasks, d.homeworkReviewStatuses, tab, reviewAssignmentFor, teacher, router, own, spotlight]);
-  const { connected, send: liveSend } = useLive(d.id, onEvent);
+  const { connected, send: liveSend } = useLive(d.id, onEvent, teacher ? () => { void recoverTeacherAnswers(); } : undefined);
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
   const rawSend = useMemo(() => (d.preview ? (async () => ({ ok: true })) as typeof liveSend : liveSend), [d.preview, liveSend]);
   const [studentView, setStudentView] = useState(false);
@@ -359,6 +365,21 @@ export function ClassRoom({ d }: { d: ClassData }) {
     for (const item of waiting) clearTimeout(item.timer);
     await Promise.allSettled([...answerWrites.current, ...waiting.map((item) => item.run())]);
   }, []);
+  async function recoverTeacherAnswers() {
+    const request = ++answerRecovery.current;
+    await flushAnswers();
+    const before = answersRef.current;
+    const saved = await loadTeacherAnswers(d.id, d.templateId).catch(() => null);
+    if (!saved || request !== answerRecovery.current || lessonStamp !== lessonStampRef.current) return;
+    const taskIds = d.tasks.map(({ id }) => id);
+    setAnsBy((current) => {
+      const next = { ...current };
+      for (const [sid, answers] of Object.entries(saved)) {
+        next[sid] = recoverAnswerMap(current[sid] ?? {}, before[sid] ?? {}, answers, taskIds);
+      }
+      return next;
+    });
+  }
   const returnToCabinet = async () => {
     await Promise.allSettled(homeworkWrites.current);
     try {
