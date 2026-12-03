@@ -45,6 +45,7 @@ const unsafe = [
   ["всё понял", "Все понял."],
   ["мощность 5 mW", "Мощность 5 MW."],
   ["мощность 5 мВт", "Мощность 5 МВт."],
+  ["мВт: 5", "МВт: 5."],
   ["задал 3a", "Задал 3A."],
 ];
 for (const [source, candidate] of unsafe) assert.equal(preservesSpeech(source, candidate), false, candidate);

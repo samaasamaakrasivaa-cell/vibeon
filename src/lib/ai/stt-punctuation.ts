@@ -18,7 +18,7 @@ export function preservesSpeech(source: string, result: string) {
     const proposed = after[i];
     const followsNumber = i > 0 && /\p{N}$/u.test(before[i - 1][0]);
     if (original[0] !== proposed[0] && (
-      followsNumber || !/^[а-яё]+$/iu.test(original[0]) || original[0].toLowerCase() !== proposed[0].toLowerCase()
+      followsNumber || !/^[а-яё]+$/u.test(original[0]) || proposed[0] !== original[0][0].toUpperCase() + original[0].slice(1)
     )) return false;
     const oldSeparator = source.slice(beforeEnd, original.index);
     const newSeparator = result.slice(afterEnd, proposed.index);
