@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
     "branch": "codex/builder/lesson-width",
-    "next": "Сопоставить ширину редактора с Live Classroom и проверить адаптивную сетку в Chromium.",
-    "stage": "implementation"
+    "head_sha": "2f7044ca1af37e9456c6c6fc14c91e5874ba6837",
+    "next": "В Chromium ширина Builder совпала с Live Classroom на девяти размерах окна. Ожидается CI и допуск Tech Lead в PR #217.",
+    "pr": 217,
+    "stage": "review",
+    "test_run": 47192531439
   },
   "release": null,
   "source": "direct",
