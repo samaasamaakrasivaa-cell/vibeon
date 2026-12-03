@@ -5,10 +5,13 @@
   "key": "DIRECT-AI-DICTATION-QUALITY",
   "owner": "ai-quality",
   "progress": {
-    "base_sha": "22baaf1745b8eb38386669c05b0f6b992d75532d",
+    "base_sha": "647c92d6d60ca043dad48afa1fe0f69eaa553517",
     "branch": "codex/ai-quality/teacher-dictation-quality",
-    "next": "Реализация диктовки и проверка русского и английского сценариев на синтетике.",
-    "stage": "implementation"
+    "head_sha": "049f060820bea1aefe848603f6d21f98d708a13b",
+    "next": "Дождаться успешного CI на точной голове и интегрировать PR после независимого ревью.",
+    "pr": 232,
+    "stage": "review",
+    "test_run": 47200237059
   },
   "release": null,
   "source": "direct",
