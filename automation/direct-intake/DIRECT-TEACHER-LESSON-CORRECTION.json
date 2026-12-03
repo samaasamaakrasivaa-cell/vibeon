@@ -8,9 +8,10 @@
     "base_sha": "584fc870fe7c7a129649b8f74c900acdfe89e90a",
     "branch": "codex/teacher/lesson-correction",
     "head_sha": "d7a8ffdf484ad4c4f66122251a214391906955dc",
-    "next": "Подтвердить повторные тесты, CI и штатный автоматический выпуск. Выпуск напрямую разрешён владельцем.",
+    "merge_sha": "22baaf1745b8eb38386669c05b0f6b992d75532d",
+    "next": "Проверить штатную выкладку CI 47197288181, публичную версию и сценарий в разрешённом кабинете.",
     "pr": 221,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47195990053
   },
   "release": null,
