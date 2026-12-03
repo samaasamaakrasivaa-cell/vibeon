@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "69c5a94dbdc1b2319a2eb77421180cf235c374fa",
     "branch": "codex/homework/lesson-switch-history",
-    "head_sha": "711db5e0f53679cc7c26a036d1f449bd0ec270ca",
-    "next": "Получить ревью Classroom и итог CI, затем проверить штатный выпуск и агрегированный аудит всех проведённых занятий.",
+    "head_sha": "ee30096650f138ff40160ca24647646f027316d1",
+    "next": "Получить повторное ревью Classroom и AI, итог CI и агрегированный аудит Platform, затем подтвердить штатный выпуск.",
     "pr": 220,
     "stage": "review",
-    "test_run": 47193501189
+    "test_run": 47194362776
   },
   "release": null,
   "source": "direct",
