@@ -11,11 +11,12 @@ import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { StudentPicker, type GridStudent } from "../teacher/WeekGrid";
 import { PlacementAbout } from "./PlacementAbout";
+import { cancelTestAssignment } from "@/lib/roadmap/actions";
 import { useAssignParts } from "./AssignParts";
 
 type PlRow = {
   id: string; who: string; mode: string; status: string; level: string | null; track: string;
-  createdAt: number; submittedAt?: number; reviewedAt?: number;
+  createdAt: number; submittedAt?: number; reviewedAt?: number; checkpointId?: string | null;
 };
 const resultFilters = {
   assigned: "pl.listAssigned",
@@ -82,7 +83,9 @@ export function PlacementPanel({ students, rows, links, origin, owner, teen, tim
             </div>
             <div className="ml-auto flex items-center gap-2">
               <Link href={selfUnfinished ? `/placement/${row.id}` : attemptHref(row.id, currentFilter)} className="alink small" aria-label={`${action}: ${who}`}>{action}</Link>
-              <button type="button" className="iconbtn" title={t("pl.delete")} aria-label={`${t("pl.delete")}: ${who}`} disabled={pending} onClick={() => confirm(t("pl.delConfirm")) && run(() => deletePlacement(row.id))}><Icon name="close" size="sm" /></button>
+              {row.mode === "student" && row.status === "new" && row.checkpointId ? (
+                <button type="button" className="btn plain sm" disabled={pending} onClick={() => confirm(t("rm.cancelAssignmentPrompt")) && run(() => cancelTestAssignment(row.checkpointId!))}>{t("rm.cancelAssignment")}</button>
+              ) : <button type="button" className="iconbtn" title={t("pl.delete")} aria-label={`${t("pl.delete")}: ${who}`} disabled={pending} onClick={() => confirm(t("pl.delConfirm")) && run(() => deletePlacement(row.id))}><Icon name="close" size="sm" /></button>}
             </div>
           </li>
         );
@@ -159,6 +162,8 @@ export function PlacementPanel({ students, rows, links, origin, owner, teen, tim
         {teen && !ap.useInto && <TrackField value={track} onChange={setTrack} age={sid ? ages[sid] : null} />}
         {!ap.useInto && <ExpectField value={exp} onChange={setExp} teen={track === "teen"} need={ap.needLevel} />}
         <Steps keys={["pl.assignS1", "pl.assignS2", "pl.assignS3", "pl.assignS4"]} tip="pl.assignTip" />
+        {sid && ap.summary(teen ? track : "adult")}
+        {error && <p className="alert" role="alert">{error}</p>}
         <div className="actions"><button className="btn secondary" onClick={() => setAssign(false)}>{t("common.cancel")}</button>
           <button className="btn primary" disabled={pending || !sid || ap.blocked(exp)} onClick={() => run(() => ap.submit(exp, track), () => { setAssign(false); setSid(null); setExp(""); setTrack("adult"); ap.reset(); })}>{ap.useInto ? t("pl.partsAddDo") : t("pl.assignDo")}</button></div>
       </Dialog>

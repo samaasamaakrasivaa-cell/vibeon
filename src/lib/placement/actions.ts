@@ -12,7 +12,7 @@ import { env, secureCookies } from "../env";
 import { tgEnabled, tgSend } from "../notify/telegram";
 import { notify } from "../notify";
 import { rateLimit } from "../rate-limit";
-import { getLang } from "../i18n/server";
+import { getLang, getT } from "../i18n/server";
 import { attemptFor, ptCookie } from "./access";
 import { coreInstruction, getBank, isOwner, TEEN_READY, trackOf, type Track } from "./bank";
 import { describe5, RUB_V2, rubricOf } from "./rubric";
@@ -335,7 +335,7 @@ export async function selfPlacement(fresh = false, trackIn?: Track): Promise<R> 
   return { ok: true, id: a.id };
 }
 
-/** Назначить вводный тест ученику (из «Курсы → Тесты» или из анкеты). Старый незавершённый тест заменяется. */
+/** Назначить вводный тест ученику (из «Курсы → Тесты» или из анкеты). */
 /** Задания из прошлых прохождений — при новом тесте их берём в последнюю очередь. */
 async function seenBy(where: { studentId?: string; teacherId?: string; mode?: string; track?: string }) {
   const prev = await db.placementAttempt.findMany({ where, select: { state: true }, orderBy: { createdAt: "desc" }, take: 5 });
@@ -402,15 +402,16 @@ export async function assignPlacement(studentId: string, expected?: string | nul
     else if (e) base = { base: stepOfExpect(e, track), baseFrom: "teacher" };
     else return { ok: false, error: "level" };
   }
-  const old = await db.checkpoint.findMany({ where: { studentId, kind: "entry", status: "assigned" }, select: { id: true } });
-  if (old.length) {
-    await db.placementAttempt.deleteMany({ where: { checkpointId: { in: old.map((x) => x.id) }, status: { in: ["new", "active"] } } });
-    await db.checkpoint.deleteMany({ where: { id: { in: old.map((x) => x.id) } } });
-  }
-  const r = await db.roadmap.findFirst({ where: { studentId }, orderBy: { createdAt: "desc" } });
-  const c = await db.checkpoint.create({ data: { studentId, roadmapId: r?.id ?? null, kind: "entry", source: "placement" } });
   const seen = await seenBy({ studentId, track });
-  await db.placementAttempt.create({ data: { teacherId: me.id, studentId, checkpointId: c.id, mode: "student", track, token: randomToken(24), state: json({ ...withSeen(emptyState(expectOf(expected), track), seen), ...(parts ? { parts } : {}), ...(base ?? {}) }) } });
+  const c = await db.$transaction(async (tx) => {
+    const [student] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${me.id} FOR UPDATE`;
+    if (!student || await tx.checkpoint.findFirst({ where: { studentId, kind: "entry", status: { in: ["assigned", "review"] } } })) return null;
+    const r = await tx.roadmap.findFirst({ where: { studentId }, orderBy: { createdAt: "desc" } });
+    const checkpoint = await tx.checkpoint.create({ data: { studentId, roadmapId: r?.id ?? null, kind: "entry", source: "placement" } });
+    await tx.placementAttempt.create({ data: { teacherId: me.id, studentId, checkpointId: checkpoint.id, mode: "student", track, token: randomToken(24), state: json({ ...withSeen(emptyState(expectOf(expected), track), seen), ...(parts ? { parts } : {}), ...(base ?? {}) }) } });
+    return checkpoint;
+  });
+  if (!c) return { ok: false, error: (await getT()).t("rm.assignConflict") };
   if (s.userId) await notify({ userId: s.userId, kind: "test", title: track === "teen" ? "Учитель назначил тебе Placement test Teens — нажми, чтобы начать" : "Преподаватель назначил вам placement test — можно начинать", action: "take", link: `/student/test/${c.id}` });
   // и в «Обновления» учителя — что тест назначен (сразу отмечено сделанным: уйдёт из списка через сутки)
   const mine = await notify({ userId: me.id, kind: "test", title: `${[s.name, s.lastName].filter(Boolean).join(" ")}: назначен ${track === "teen" ? "Placement test Teens" : "placement test"}${s.userId ? "" : " (ученик ещё не вошёл на платформу — увидит после входа)"}`, link: `/teacher/students/${studentId}?tab=roadmap` });
