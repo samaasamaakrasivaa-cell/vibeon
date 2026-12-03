@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { WordSavedNotice, useWordSavedNotice } from "../WordSavedNotice";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
@@ -276,6 +277,7 @@ function PersonalWordCard({ word, accent, level, onDelete, onAddSynonym }: {
 
 function WordList({ words, accent }: { words: W[]; accent: string }) {
   const { t } = useT();
+  const { notice: wordSavedNotice, showWordSaved } = useWordSavedNotice();
   const router = useRouter();
   const [q, setQ] = useState("");
   const [showDefinition, setShowDefinition] = useState(false);
@@ -283,7 +285,7 @@ function WordList({ words, accent }: { words: W[]; accent: string }) {
   const [lookup, setLookup] = useState<Awaited<ReturnType<typeof lookupMyWord>> | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
   const lookupRequest = useRef(0);
-  const [notice, setNotice] = useState<"wd.wordExists" | "wd.translationUpdated" | "wd.wordSaveError" | null>(null);
+  const [notice, setNotice] = useState<"wd.wordExists" | "wd.wordSaveError" | null>(null);
   const [confirmation, setConfirmation] = useState<(Extract<Awaited<ReturnType<typeof addMyWord>>, { status: "confirm" }> & { preserveDraft: boolean }) | null>(null);
   const [pending, start] = useTransition();
   const levels = [t("cls.lv0"), t("cls.lv1"), t("cls.lv2"), t("cls.lv3"), t("cls.lv4")];
@@ -325,7 +327,9 @@ function WordList({ words, accent }: { words: W[]; accent: string }) {
         }
         setConfirmation(null);
         if (result.status === "existing") setNotice("wd.wordExists");
-        if (result.status === "updated") setNotice("wd.translationUpdated");
+        if (result.status === "added" || result.status === "updated") {
+          showWordSaved({ word: word.trim().replace(/\s+/g, " "), kind: result.status });
+        }
         if (result.status === "empty" || result.status === "changed") setNotice("wd.wordSaveError");
         if (!preserveDraft && (result.status === "added" || result.status === "updated")) {
           setQ("");
@@ -342,6 +346,7 @@ function WordList({ words, accent }: { words: W[]; accent: string }) {
   const current = confirmation ? wordTranslations(confirmation.existing.translation).join("; ") : "";
   return (
     <div className={styles.layout}>
+      <WordSavedNotice notice={wordSavedNotice} />
       <section className="card">
         <form className="flex flex-col gap-2" onSubmit={(e) => {
           e.preventDefault();
