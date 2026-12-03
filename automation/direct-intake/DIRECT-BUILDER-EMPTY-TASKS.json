@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "22baaf1745b8eb38386669c05b0f6b992d75532d",
     "branch": "codex/builder/empty-task-fields",
-    "next": "Сделать поля новых заданий пустыми и проверить все типы каталога в Chromium.",
-    "stage": "implementation"
+    "head_sha": "da70835ffa3ac6f987c928cfc2bf4a161126aac8",
+    "next": "Chromium: 30 типов каталога, режим перетаскивания, пустые поля и сохранение своего текста. После CI и очереди — штатный выпуск.",
+    "pr": 231,
+    "stage": "review",
+    "test_run": 47198479505
   },
   "release": null,
   "source": "direct",
