@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
     "branch": "codex/live-classroom/live-student-answers",
-    "head_sha": "322a20480aa83a5ee55b90df9f9123aea9fb445f",
-    "next": "Сверить независимое ревью и CI на проверенном SHA, затем подтвердить штатный выпуск.",
+    "head_sha": "4fcb04e50852bdbaceaf611f567622f2d4cf12de",
+    "next": "Независимое ревью и Chromium пройдены, дождаться CI и штатного CD.",
     "pr": 212,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 47191970912
   },
   "release": null,
   "source": "direct",
