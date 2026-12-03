@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "29484443638fa0fa4ec1c47ee13e3d161a0805d7",
     "branch": "codex/vocabulary-training/word-saved-toast-translation",
-    "head_sha": "a18d5e26b0c772e455cd10527382b6f1fbc2c0f9",
-    "next": "PR открыт, проверить выбранный перевод в уроке и личном словаре перед выпуском.",
+    "head_sha": "daa1b044cf727a4a241716c89761376cc282c645",
+    "next": "После замечания показано нормализованное сервером значение, требуется повторное ревью и CI.",
     "pr": 240,
     "stage": "review"
   },
