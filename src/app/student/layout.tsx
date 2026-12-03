@@ -37,7 +37,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
 
   return (
     <>
-      <ActivityPing />
+      <ActivityPing presence />
       <AppHeader subtitle={t("ws.student")} user={{ ...user, avatar: me ? { id: me.id, avatar: me.avatar, crown: me.awards.length > 0 } : undefined }} homeHref="/student" profileHref="/student/profile" cabinet="student" />
       <div className="shell">
         <Sidebar groups={groups} ariaLabel={t("ws.student")} bottom={help ? [{ href: "/student/help", label: t("nav.help"), icon: "info" as const }] : []} />

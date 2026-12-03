@@ -3,12 +3,14 @@ import { createContext, useCallback, useContext, useRef, useState } from "react"
 
 /** Общее хранилище ответов. В конструкторе его нет (состояние локальное), в классе — синхронизируется с сервером. */
 export type Answers = Record<string, Record<string, unknown>>;
-type Store = { answers: Answers; set: (taskId: string, key: string, value: unknown) => void; role: "teacher" | "student" | "guest" };
+type Store = { recordingLessonId?: string; answers: Answers; set: (taskId: string, key: string, value: unknown) => void; role: "teacher" | "student" | "guest" };
 const Ctx = createContext<Store | null>(null);
 
-export function AnswerProvider({ answers, onSet, role, children }: { answers: Answers; onSet: (taskId: string, key: string, value: unknown) => void; role: Store["role"]; children: React.ReactNode }) {
-  return <Ctx.Provider value={{ answers, set: onSet, role }}>{children}</Ctx.Provider>;
+export function AnswerProvider({ answers, onSet, role, recordingLessonId, children }: { recordingLessonId?: string; answers: Answers; onSet: (taskId: string, key: string, value: unknown) => void; role: Store["role"]; children: React.ReactNode }) {
+  return <Ctx.Provider value={{ answers, set: onSet, role, recordingLessonId }}>{children}</Ctx.Provider>;
 }
+
+export const useRecordingLesson = () => useContext(Ctx)?.recordingLessonId;
 
 export const useTaskRole = () => useContext(Ctx)?.role ?? "guest";
 

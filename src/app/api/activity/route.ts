@@ -9,8 +9,16 @@ import { inLessonNow } from "@/lib/student/in-lesson";
 export async function POST(req: NextRequest) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ ok: false }, { status: 401 });
-  const body = (await req.json().catch(() => ({}))) as { cls?: boolean };
+  const body = (await req.json().catch(() => ({}))) as { cls?: boolean; presence?: boolean };
   const now = new Date();
+  if (body.presence === true) {
+    if (user.role !== "STUDENT") return NextResponse.json({ ok: false }, { status: 403 });
+    await db.user.updateMany({
+      where: { id: user.id, OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: new Date(now.getTime() - 10_000) } }] },
+      data: { lastSeenAt: now },
+    });
+    return NextResponse.json({ ok: true });
+  }
   const day = isoDay(now, user.timezone);
   const row = await db.activityDay.findUnique({ where: { userId_day: { userId: user.id, day } } });
   // не чаще минуты: повторный сигнал раньше — только «в сети»

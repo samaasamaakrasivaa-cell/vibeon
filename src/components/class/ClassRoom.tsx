@@ -171,6 +171,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const homeworkReviewRefresh = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(homeworkReviewRefresh.current), []);
   const [online, setOnline] = useState<string[]>([]);
+  const [platformOnline, setPlatformOnline] = useState<string[]>([]);
   const [panel, setPanel] = useState<"chat" | "dict" | "timer" | null>(null);
   const [unread, setUnread] = useState(0);
   const [finished, setFinished] = useState(false);
@@ -246,7 +247,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const mineOnly = !teacher && x.sid !== undefined && x.sid !== own;
     if (ev === "answer") {
       const taskId = x.taskId as string, key = x.key as string;
-      if (x.by !== d.me.id && !mineOnly) setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: x.value } } }; });
+      if ((x.by !== d.me.id || x.persisted === true) && !mineOnly) setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: x.value } } }; });
       const assignment = reviewAssignmentFor(sid);
       if (teacher && tab === "homework" && assignment && !["gnotes", "corr", "corrSent", "worked"].includes(key) &&
           d.homeworkReviewStatuses?.[sid]?.[taskId] !== "NEEDS_REVIEW" &&
@@ -330,6 +331,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       });
     }
     else if (ev === "presence") setOnline(x.online as string[]);
+    else if (ev === "platformPresence") setPlatformOnline(x.online as string[]);
     else if (ev === "reload") router.refresh();
     else if (ev === "finished" && !teacher) {
       setFinished(true);
@@ -764,7 +766,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   );
 
   return (
-    <AnswerProvider answers={answers} onSet={setAnswer} role={d.role}>
+    <AnswerProvider answers={answers} onSet={setAnswer} role={d.role} recordingLessonId={d.role === "student" && !d.preview ? d.id : undefined}>
      <MarkCtx.Provider value={marks}>
       <div ref={roomRef} className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
         <WordSavedNotice notice={wordSavedNotice} />
@@ -807,13 +809,21 @@ export function ClassRoom({ d }: { d: ClassData }) {
                   </button>
                 )}
                 <div className={styles.presence}>
-                  <span className={`dot ${styles.connection}`} title={connected ? t("cls.online") : t("cls.offline")} style={{ background: connected ? "var(--ok)" : "var(--warn)" }} />
                   <span className="cls-people" aria-label={t("cls.whoIn")}>
-                    {people.map((x) => (
-                      <span key={x.id} className={`cls-person ${online.includes(x.id) || x.id === d.me.id ? "on" : ""}`} title={`${x.name}${x.id === d.me.id ? ` (${t("cls.you")})` : ""} — ${online.includes(x.id) || x.id === d.me.id ? t("cls.isOnline") : t("cls.isOffline")}`}>
-                        {x.name.slice(0, 1).toUpperCase()}<i />
-                      </span>
-                    ))}
+                    {people.map((person) => {
+                      const self = person.id === d.me.id;
+                      const inClass = connected && online.includes(person.id);
+                      const onPlatform = connected && platformOnline.includes(person.id);
+                      const status = self || inClass ? t("cls.isOnline") : !connected && !d.preview ? t("cls.offline")
+                        : onPlatform ? t("cls.platformOnline") : teacher ? t("cls.platformOffline") : t("cls.isOffline");
+                      const label = `${person.name}${self ? ` (${t("cls.you")})` : ""} — ${status}`;
+                      return (
+                        <span key={person.id} className={`cls-person ${self || inClass || onPlatform ? "on" : ""}`} title={label} role="img" aria-label={label}>
+                          {person.name.slice(0, 1).toUpperCase()}
+                          {!self && (inClass || onPlatform) && <span className={styles.onlineFlame} aria-hidden="true"><Icon name="flame" size="sm" /></span>}
+                        </span>
+                      );
+                    })}
                   </span>
                 </div>
               </div>
@@ -895,11 +905,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <div className="cls-who" role="group" aria-label={t("grp.answersOf")}>
                 <span className="cls-who-l"><Icon name="group" size="sm" />{d.group!.title}</span>
                 <span className="small muted">{t("grp.answersOf")}:</span>
-                {d.group!.members.map((m) => (
-                  <button key={m.sid} type="button" aria-pressed={viewSid === m.sid} onClick={() => setViewSid(m.sid)} title={m.userId && online.includes(m.userId) ? t("grp.inClass") : t("grp.notInClass")}>
-                    <i className="dot" style={{ background: m.userId && online.includes(m.userId) ? "var(--ok)" : "var(--grey)" }} />{m.name}
-                  </button>
-                ))}
+                {d.group!.members.map((m) => {
+                  const inClass = connected && !!m.userId && online.includes(m.userId);
+                  const onPlatform = connected && !!m.userId && platformOnline.includes(m.userId);
+                  const status = !connected ? t("cls.offline") : inClass ? t("cls.isOnline") : onPlatform ? t("cls.platformOnline") : t("cls.platformOffline");
+                  return (
+                    <button key={m.sid} type="button" aria-pressed={viewSid === m.sid} onClick={() => setViewSid(m.sid)} title={status} aria-label={`${m.name} — ${status}`}>
+                      {m.name}{(inClass || onPlatform) && <span className={styles.inlineFlame} aria-hidden="true"><Icon name="flame" size="sm" /></span>}
+                    </button>
+                  );
+                })}
               </div>
             )}
             {teacher && addHwTip && tab === "lesson" && (
