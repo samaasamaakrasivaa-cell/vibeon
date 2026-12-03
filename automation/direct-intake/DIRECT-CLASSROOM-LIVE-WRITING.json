@@ -8,13 +8,31 @@
     "base_sha": "647c92d6d60ca043dad48afa1fe0f69eaa553517",
     "branch": "codex/live-classroom/live-writing",
     "head_sha": "6b80e9346d1cbb4c8443996a36cceed55fcc3e9a",
-    "merge_sha": "fbb5261f7d0b044e69ca19a90ea2032a2e98308a",
-    "next": "Дождаться штатного выпуска 47200765061 и подтвердить SHA на сайте.",
+    "merge_sha": "3a09c2f9fde1952e7d42686f82c99f33ef9b4dda",
+    "next": "Исправление из fbb5261 опубликовано в составе 3a09c2f. Штатный выпуск и Chromium на синтетических уроках прошли.",
     "pr": 228,
     "stage": "publication",
     "test_run": 47198816499
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47198816499,
+      "sha": "6b80e9346d1cbb4c8443996a36cceed55fcc3e9a"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47202081505,
+      "sha": "3a09c2f9fde1952e7d42686f82c99f33ef9b4dda"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — набираемый текст виден во время урока, а последние правки сохраняются при выходе.",
+    "review": {
+      "comment": 7391713845,
+      "result": "success",
+      "sha": "6b80e9346d1cbb4c8443996a36cceed55fcc3e9a"
+    },
+    "site_sha": "3a09c2f9fde1952e7d42686f82c99f33ef9b4dda"
+  },
   "source": "direct",
   "version": 1
 }
