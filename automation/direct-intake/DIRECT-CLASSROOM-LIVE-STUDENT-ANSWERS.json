@@ -8,9 +8,10 @@
     "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
     "branch": "codex/live-classroom/live-student-answers",
     "head_sha": "4fcb04e50852bdbaceaf611f567622f2d4cf12de",
-    "next": "Независимое ревью и Chromium пройдены, дождаться CI и штатного CD.",
+    "merge_sha": "69c5a94dbdc1b2319a2eb77421180cf235c374fa",
+    "next": "Проверить публикацию итогового SHA и внести результат в №211.",
     "pr": 212,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47191970912
   },
   "release": null,
