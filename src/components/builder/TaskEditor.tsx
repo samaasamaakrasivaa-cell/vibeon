@@ -7,7 +7,7 @@ import { Icon } from "../Icon";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
-import { HELP, HOWTO, PRESET, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
+import { HELP, HOWTO, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
 import { fileToTask, helpTask } from "@/lib/ai/actions";
 import { getBuilderPrefs, saveMyTitle } from "@/lib/teacher/courses";
@@ -222,7 +222,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error 
             <div className="field mt-4">
               <span className="flabel">{t("bld.content")}</span>
               <div className="tedbox">
-                <textarea ref={ta} className="tedta" value={task.content} onFocus={() => (lastField.current = "content")} onChange={(e) => setTask({ ...task, content: e.target.value })} spellCheck={false} aria-label={t("bld.content")} />
+                <textarea ref={ta} className="tedta" value={task.content} onFocus={() => (lastField.current = "content")} onChange={(e) => setTask({ ...task, content: e.target.value })} spellCheck={false} placeholder={SAMPLE[type] ?? (L(HELP[type]) || t("bld.contentPh"))} aria-label={t("bld.content")} />
                 <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
                   {(isGap || type === "dropdown" || type === "errors") && <button type="button" className="pchip" onClick={() => wrap("gap")} title={t("bld.mkGap")}>[ ]</button>}
                   {(type === "dropdown" || type === "test" || type === "errors") && <button type="button" className="pchip" onClick={() => wrap("star")} title={t("bld.mkRight")}>✓</button>}
@@ -405,7 +405,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error 
                 {isGap && (
                   <>
                     <label className="setting"><span>{t("bld.split")}</span><span className="switch"><input type="checkbox" checked={!!o.split} onChange={(e) => setO({ split: e.target.checked })} /><span /></span></label>
-                    {o.split && <div className="setting"><span className="small muted">{t("bld.seriesSize")}</span><input className="input" style={{ width: 90 }} inputMode="numeric" value={o.seriesSize ?? 5} onChange={(e) => setO({ seriesSize: Number(e.target.value.replace(/\D/g, "")) || undefined })} /></div>}
+                    {o.split && <div className="setting"><span className="small muted">{t("bld.seriesSize")}</span><input className="input" style={{ width: 90 }} inputMode="numeric" value={o.seriesSize ?? ""} placeholder="5" onChange={(e) => setO({ seriesSize: Number(e.target.value.replace(/\D/g, "")) || undefined })} /></div>}
                   </>
                 )}
                 {type === "tf" && <label className="setting"><span>{t("bld.ns")}</span><span className="switch"><input type="checkbox" checked={!!o.ns} onChange={(e) => setO({ ns: e.target.checked })} /><span /></span></label>}

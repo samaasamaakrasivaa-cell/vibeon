@@ -9,7 +9,7 @@ import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { randomToken } from "../auth/crypto";
 import { getT } from "../i18n/server";
-import { COURSE_CATEGORIES, isType, PRESET, SAMPLE, type Rubric, type TaskOptions, type TaskType } from "../tasks/catalog";
+import { COURSE_CATEGORIES, emptyTaskFields, isType, type Rubric, type TaskOptions, type TaskType } from "../tasks/catalog";
 import { cleanInfo, type TInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema } from "../tasks/course-outline";
 import { appendCourseUnit, orderCourseUnits, saveCourseOutlineUnits, withCourseUnits } from "./course-units";
@@ -372,9 +372,9 @@ export async function placeTasks(lessonId: string, section: "lesson" | "homework
   return { ok: true };
 }
 
-/** Новое задание выбранного типа с готовой формулировкой и примером содержания. */
+/** Новое пустое задание выбранного типа. */
 export async function addTaskOfType(lessonId: string, section: "lesson" | "homework" | "words", rubricId: string | null, type: TaskType, index?: number): Promise<R> {
-  return saveTask(lessonId, null, { section, rubricId, type, title: PRESET[type]?.[0] ?? "", content: SAMPLE[type] ?? "", options: type === "drag" ? { mode: "drag" } : {} }, index);
+  return saveTask(lessonId, null, { section, rubricId, ...emptyTaskFields(type) }, index);
 }
 
 // ───────── Поделиться ─────────

@@ -30,7 +30,7 @@ import { AiReviewPanel, StudentCheck, type AiPick, type StudentCheckData } from 
 import { askAi, checkAnswer } from "@/lib/ai/actions";
 import { refreshTeacherDashboard, setCallLink } from "@/lib/teacher/actions";
 import { useT } from "@/lib/i18n/client";
-import { numbered, PRESET, RUBRICS, SAMPLE, TYPES, type Rubric, type TaskType } from "@/lib/tasks/catalog";
+import { emptyTaskFields, numbered, RUBRICS, TYPES, type Rubric, type TaskType } from "@/lib/tasks/catalog";
 import { saveTask, setRubrics } from "@/lib/teacher/courses";
 import type { LiveState } from "@/lib/live/access";
 import { LessonCheer } from "../awards/LessonCheer";
@@ -1021,7 +1021,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           )}
         </div>
 
-        {catalog && <Catalog fav={[]} onClose={() => setCatalog(null)} onPick={(ty: TaskType) => { const idx = catalog.index; setCatalog(null); setEditing({ index: idx, task: { id: "new", type: ty, title: PRESET[ty]?.[0] ?? "", content: SAMPLE[ty] ?? "", options: ty === "note" ? { teacherOnly: true } : {}, section: "lesson", rubricId: cur?.id ?? null, hidden: false } }); }} />}
+        {catalog && <Catalog fav={[]} onClose={() => setCatalog(null)} onPick={(ty: TaskType) => { const idx = catalog.index; setCatalog(null); setEditing({ index: idx, task: { id: "new", ...emptyTaskFields(ty), section: "lesson", rubricId: cur?.id ?? null, hidden: false } }); }} />}
         {editing && (
           <TaskEditor lessonId={templateOf(d)} initial={editing.task} pending={saving} error={null} onClose={() => setEditing(null)}
             onSave={async (task) => {
