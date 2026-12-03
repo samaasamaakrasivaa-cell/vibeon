@@ -1,0 +1,45 @@
+.position {
+  position: fixed;
+  inset-inline-start: max(16px, env(safe-area-inset-left));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 85;
+  width: min(300px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.card {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--sep);
+  border-inline-start: 3px solid var(--ok-text);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 16%);
+  animation: enter 160ms ease-out;
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ok-text);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.card strong {
+  font-size: 18px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+@keyframes enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card { animation: none; }
+}

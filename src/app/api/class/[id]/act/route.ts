@@ -416,20 +416,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         }
 
         const translation = inputTranslation || null;
-        const saved = await withPersonalWordTransaction(studentId, async (tx) => {
+        const { saved, status } = await withPersonalWordTransaction(studentId, async (tx) => {
           const select = { id: true, word: true, translation: true, example: true, level: true };
           const existing = await tx.word.findFirst({
             where: { studentId, word: { equals: word, mode: "insensitive" } },
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
             select,
           });
-          return existing ?? await tx.word.create({
+          if (existing) return { saved: existing, status: "existing" };
+          const saved = await tx.word.create({
             data: { studentId, word, translation, example: str(body.ex, 400) || null, sourceLessonId: tg.id },
             select,
           });
+          return { saved, status: "added" };
         });
         publish(ch, "word", { op: "add", word: saved, sid: studentId });
-        return NextResponse.json({ ok: true });
+        return NextResponse.json({ ok: true, status });
       } else if (body.op === "del" && teacher) {
         const w = await db.word.findUnique({ where: { id: str(body.wid, 60) } });
         if (w?.studentId !== tg.studentId) return bad();

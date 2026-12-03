@@ -17,7 +17,7 @@ export type DictionaryPending = {
 
 export type DictionaryFanout =
   | { ok: true; status: "added" | "updated" | "existing"; translation: string | null; everyone: true }
-  | { ok: true; status: "confirm"; everyone: true; value: string; savedCount: number; pending: DictionaryPending[] }
+  | { ok: true; status: "confirm"; everyone: true; value: string; savedCount: number; savedChange?: "added" | "updated"; pending: DictionaryPending[] }
   | { ok: false };
 
 export async function saveDictionaryForStudents(
@@ -52,7 +52,10 @@ export async function saveDictionaryForStudents(
     else if (result.status === "updated") updated = true;
     await onSaved(target.studentId, result.saved);
   }
-  if (pending.length) return { ok: true, status: "confirm", everyone: true, value: translation, savedCount, pending };
+  if (pending.length) {
+    const savedChange = added ? "added" : updated ? "updated" : undefined;
+    return { ok: true, status: "confirm", everyone: true, value: translation, savedCount, savedChange, pending };
+  }
   if (!savedCount) return { ok: false };
   return { ok: true, status: added ? "added" : updated ? "updated" : "existing", translation, everyone: true };
 }
