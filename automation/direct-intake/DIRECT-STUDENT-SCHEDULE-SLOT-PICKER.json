@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "29484443638fa0fa4ec1c47ee13e3d161a0805d7",
     "branch": "codex/student/schedule-slot-picker",
-    "head_sha": "e675a548973be0db21f49d81b900864d2580ae4e",
-    "next": "Сборка готова, Chromium на синтетике и независимое ревью PR #239 идут. Перед выпуском сверить main и текущий CD.",
+    "head_sha": "d7220b2e7c3ec90f231f2b554d7ccef7eeddbf31",
+    "next": "Chromium на актуальном SHA прошёл. Подтвердить точные CI и ревью PR #239, сверить очередь выпуска.",
     "pr": 239,
     "stage": "review",
-    "test_run": 47206209349
+    "test_run": 47206683637
   },
   "release": null,
   "source": "direct",
