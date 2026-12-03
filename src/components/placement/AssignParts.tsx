@@ -61,7 +61,13 @@ export function useAssignParts(sid: string | null) {
   const submit = (exp: string, track: "adult" | "teen") =>
     useInto ? addSections(last!.id, parts) : assignPlacement(sid!, exp || null, track, all ? null : parts);
   const blocked = (exp: string) => parts.length === 0 || (needLevel && !exp);
-  return { ui, submit, parts, needLevel, blocked, useInto, reset: () => { setParts([...PL_PARTS]); setInto(true); } };
+  const summary = (track: "adult" | "teen") => !useInto && parts.length > 0 && (
+    <div className="hint mt-3">
+      <b>{t("pl.assignReview")}</b><br />
+      {t("pl.assignSummary", { track: t(track === "teen" ? "pl.trackTeen" : "pl.trackAdult"), sections: all ? t("pl.partsAll") : parts.map(name).join(", ") })}
+    </div>
+  );
+  return { ui, submit, summary, parts, needLevel, blocked, useInto, reset: () => { setParts([...PL_PARTS]); setInto(true); } };
 }
 
 /** Результат теста: какие разделы входили, когда пройден каждый, и «Добавить разделы» в этот же тест. */
