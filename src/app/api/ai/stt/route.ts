@@ -14,12 +14,15 @@ export async function POST(req: NextRequest) {
   const file = form?.get("audio");
   if (!(file instanceof File) || file.size > 10 * 1024 * 1024) return NextResponse.json({ error: "file" }, { status: 400 });
   const lang = form?.get("lang") === "ru-RU" ? "ru-RU" : "en-US";
-  const placement = form?.get("scope") === "placement" && lang === "en-US" && user.role === "TEACHER";
+  const requestedScope = form?.get("scope");
+  const scope = user.role !== "TEACHER" ? undefined
+    : requestedScope === "placement" && lang === "en-US" ? "placement"
+    : requestedScope === "teacher-dictation" && lang === "ru-RU" ? "teacher-dictation" : undefined;
   const punctuate = lang === "ru-RU" && user.role === "TEACHER" && form?.get("format") !== "raw";
   try {
     const ctx = await aiCtx(user);
-    const { text, words } = await stt(Buffer.from(await file.arrayBuffer()), lang, ctx, placement);
-    return NextResponse.json({ text: punctuate ? await sttFix(text, ctx) : text, ...(placement && words.length ? { words } : {}) });
+    const { text, words } = await stt(Buffer.from(await file.arrayBuffer()), lang, ctx, scope);
+    return NextResponse.json({ text: punctuate ? await sttFix(text, ctx) : text, ...(scope === "placement" && words.length ? { words } : {}) });
   } catch (e) {
     return NextResponse.json({ error: aiCode(e) }, { status: 502 });
   }

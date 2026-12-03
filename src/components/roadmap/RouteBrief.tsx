@@ -163,7 +163,7 @@ export function InsightCard({ studentId, f, brief, insight, hasPack }: { student
 
 // ───────── Анкета ─────────
 
-type RubricKey = "background" | "goal" | "skills" | "priorities" | "character" | "interests" | "materials" | "include" | "other";
+export type RubricKey = "background" | "goal" | "skills" | "priorities" | "character" | "interests" | "materials" | "include" | "other";
 const RUBRICS: RubricKey[] = ["background", "goal", "skills", "priorities", "character", "interests", "materials", "include", "other"];
 
 export function useBrief(studentId: string, f: RoadmapForm, initial: Brief) {
@@ -180,7 +180,10 @@ export function useBrief(studentId: string, f: RoadmapForm, initial: Brief) {
   return { brief, setBrief, saved };
 }
 
-export function BriefForm({ brief, setBrief, saved }: { brief: Brief; setBrief: (fn: (b: Brief) => Brief) => void; saved: boolean }) {
+export function BriefForm({ brief, setBrief, saved, dictating, setDictating }: {
+  brief: Brief; setBrief: (fn: (b: Brief) => Brief) => void; saved: boolean;
+  dictating: RubricKey | null; setDictating: React.Dispatch<React.SetStateAction<RubricKey | null>>;
+}) {
   const { t, lang } = useT();
   const set = (k: RubricKey, v: string) => setBrief((b) => ({ ...b, [k]: v }));
   const filled = RUBRICS.filter((k) => (brief[k] ?? "").trim() || (k === "skills" && Object.keys(brief.marks ?? {}).length) || (k === "priorities" && (brief.order ?? []).length)).length;
@@ -222,7 +225,9 @@ export function BriefForm({ brief, setBrief, saved }: { brief: Brief; setBrief: 
               {k === "other" && <input className="input" value={brief.breaks ?? ""} placeholder={t("rm2.breaksPh")} aria-label={t("rm2.breaks")} onChange={(e) => setBrief((b) => ({ ...b, breaks: e.target.value }))} />}
               <div className="dictbox">
                 <textarea className="textarea" rows={3} value={v} aria-label={t(`rm2.r.${k}`)} placeholder={t("rm2.typeOr")} onChange={(e) => set(k, e.target.value)} />
-                <Dictate round onText={(x) => setBrief((b) => ({ ...b, [k]: add(b[k], x) }))} />
+                <Dictate round disabled={dictating !== null && dictating !== k}
+                  onBusy={(busy) => setDictating((current) => busy ? k : current === k ? null : current)}
+                  onText={(x) => setBrief((b) => ({ ...b, [k]: add(b[k], x) }))} />
               </div>
             </div>
           </details>

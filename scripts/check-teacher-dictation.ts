@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { appendDictation, formatTeacherDictation } from "../src/lib/ai/teacher-dictation";
 import { preservesSpeech } from "../src/lib/ai/stt-punctuation";
+import { hasDictationSignal, DICTATION_CHUNK_SAMPLES, DICTATION_MIN_SAMPLES, DICTATION_MAX_SAMPLES } from "../src/lib/ai/teacher-dictation-audio";
 
 const examples: [string[], string][] = [
   [["пока не различает презент симпл и презент пёрфект"], "Пока не различает Present Simple и Present Perfect."],
@@ -41,6 +42,8 @@ const unsafe = [
   ["в презент перфект путается", "В презент, перфект путается."],
   ["слово без дефиса", "Слово без-дефиса."],
   ["всё понял", "Все понял."],
+  ["мощность 5 mW", "Мощность 5 MW."],
+  ["задал 3a", "Задал 3A."],
 ];
 for (const [source, candidate] of unsafe) assert.equal(preservesSpeech(source, candidate), false, candidate);
 
@@ -50,4 +53,10 @@ assert.deepEqual(appendDictation("Край", "длинное и.", 8), { text: "
 assert.deepEqual(appendDictation("Край ", "🙂.", 7), { text: "Край ", truncated: true });
 assert.deepEqual(appendDictation("x".repeat(599), "Т.", 600), { text: "x".repeat(599), truncated: true });
 assert.deepEqual(appendDictation("x".repeat(590), "по-русски.", 600), { text: "x".repeat(590), truncated: true });
+assert.deepEqual(appendDictation("x".repeat(597), "1 000 учеников.", 600), { text: "x".repeat(597), truncated: true });
+assert.deepEqual(appendDictation("x".repeat(595), "«−1 000» учеников.", 600), { text: "x".repeat(595), truncated: true });
+assert.deepEqual(appendDictation("x".repeat(594), "1 000 учеников.", 600), { text: "x".repeat(594) + " 1 000", truncated: true });
+assert.equal(hasDictationSignal([0, 0.3, ...new Array(6400).fill(0)]), false);
+assert.equal(hasDictationSignal(new Array(6400).fill(0.01)), true);
+assert.equal(DICTATION_MAX_SAMPLES, DICTATION_CHUNK_SAMPLES + DICTATION_MIN_SAMPLES);
 console.log("Teacher dictation terms, gap handling, punctuation safety, and word-safe length checks passed.");

@@ -8,7 +8,7 @@ import { approveRoadmap, assignTest, cancelTestAssignment, deleteCheckpoint, edi
 import { buildRoadmap, markStage, saveCheckpoint, saveDraftFields, saveMeta, savePace, saveSelf, type Brief, type ChatMsg, type InsightSaved, type RoadmapMeta } from "@/lib/roadmap/ai-route";
 import { SHARE_DEFAULT, type Checkpoint, type Share } from "@/lib/ai/route-core";
 import type { Point } from "@/lib/ai/route-core";
-import { BriefForm, InsightCard, PointCard, Rich, RouteChat, StepHead, toItems, useBrief } from "./RouteBrief";
+import { BriefForm, InsightCard, PointCard, Rich, RouteChat, StepHead, toItems, useBrief, type RubricKey } from "./RouteBrief";
 import { segName, LEVELS, ROUTE_TYPES, SKILL_COLOR, SKILL_NAME, SKILLS, txt, type Skill } from "@/lib/roadmap/cefr";
 import { etaRange, fmtHM, PACES, paceKey, paceLabel, parsePace } from "@/lib/roadmap/math";
 import { useRun } from "../courses/useRun";
@@ -310,6 +310,7 @@ export function RoadmapEditor({ d, oralFocus }: { d: EditorData; oralFocus?: Rea
   const goal = goals.includes(f.goal) ? f.goal : goals[Math.min(goals.length - 1, f.type === "ge" ? 5 : 0)];
   const [sel, setSel] = useState<number | undefined>(undefined);
   const [pt, setPt] = useState<string | null>(null);
+  const [briefDictating, setBriefDictating] = useState<RubricKey | null>(null);
   const { brief, setBrief, saved } = useBrief(d.studentId, { ...f, goal }, r?.brief ?? {});
   const allPoints = (r?.stages ?? []).flatMap((s) => s.points);
   const point = pt ? allPoints.find((p) => p.id === pt) ?? null : null;
@@ -367,11 +368,11 @@ export function RoadmapEditor({ d, oralFocus }: { d: EditorData; oralFocus?: Rea
             <div className="field"><span className="flabel">{t("rm.mood")}</span><div className="seg">{(["plan", "more", "slack"] as const).map((k) => <button key={k} type="button" aria-pressed={f.mood === k} onClick={() => setF({ ...f, mood: k })}>{t(`rm.mood.${k}`)}</button>)}</div></div>
           </div>
         </section>
-        <BriefForm brief={brief} setBrief={setBrief} saved={saved} />
+        <BriefForm brief={brief} setBrief={setBrief} saved={saved} dictating={briefDictating} setDictating={setBriefDictating} />
         <section className="card flex flex-col gap-2">
           <StepHead n={6} title={t("rm2.buildT")} sub={t("rm2.buildSub")} />
           {error && <div className="alert">{error}</div>}
-          <button className="btn primary lg w-full" disabled={pending} onClick={() => run(() => buildRoadmap(d.studentId, { ...f, goal }, brief))}><Icon name="spark" />{pending ? t("rm2.building") : r?.built ? t("rm.rebuild") : t("rm2.build")}</button>
+          <button className="btn primary lg w-full" disabled={pending || briefDictating !== null} onClick={() => run(() => buildRoadmap(d.studentId, { ...f, goal }, brief))}><Icon name="spark" />{pending ? t("rm2.building") : r?.built ? t("rm.rebuild") : t("rm2.build")}</button>
           {pending && <span className="hint text-center">{t("rm2.buildWait")}</span>}
         </section>
       </div>

@@ -264,7 +264,7 @@ function pcmOf(wav: Buffer) {
   return wav.subarray(44);
 }
 
-export async function stt(wav: Buffer, lang: "en-US" | "ru-RU", ctx: Ctx, placement = false) {
+export async function stt(wav: Buffer, lang: "en-US" | "ru-RU", ctx: Ctx, scope?: "placement" | "teacher-dictation") {
   await guard("stt", ctx);
   const s = speech();
   if (!s) throw new AiError("off");
@@ -275,7 +275,12 @@ export async function stt(wav: Buffer, lang: "en-US" | "ru-RU", ctx: Ctx, placem
     if (lang === "ru-RU") return { text: "Ученик хорошо говорит, но путает времена. Повторить Present Perfect.", words: [] };
     return { text: sec < 4 ? "I think it is a good idea." : "I think learning English is realy useful becouse i can travel and talk with people from other countries. Last year I go to London and i didn't understood everything.", words: [] };
   }
-  try { const result = placement ? await yandexPlacementStt(pcm) : { text: await yandexStt(pcm, lang), words: [] }; await log("stt", ctx, { model: placement ? "speechkit-v3-english" : "speechkit", ms: Date.now() - t0 }); return result; }
+  try {
+    const placement = scope === "placement";
+    const result = placement ? await yandexPlacementStt(pcm) : { text: await yandexStt(pcm, lang, scope === "teacher-dictation"), words: [] };
+    await log("stt", ctx, { model: placement ? "speechkit-v3-english" : "speechkit", ms: Date.now() - t0 });
+    return result;
+  }
   catch (e) { await log("stt", ctx, { ok: false }); console.error("[ai:stt]", e); throw new AiError("fail"); }
 }
 

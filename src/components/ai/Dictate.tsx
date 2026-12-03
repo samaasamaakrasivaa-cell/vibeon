@@ -2,14 +2,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { formatTeacherDictation } from "@/lib/ai/teacher-dictation";
+import { DICTATION_RATE as RATE, DICTATION_MIN_SAMPLES, DICTATION_CHUNK_SAMPLES, hasDictationSignal } from "@/lib/ai/teacher-dictation-audio";
 import { Icon } from "../Icon";
 
-const RATE = 16000;
 const MIN_CHUNK = 20 * RATE;
-const MAX_CHUNK = 28 * RATE;
 const PAUSE = RATE / 4;
 const QUIET = 0.012;
-const SIGNAL = 0.002;
 
 function wav(pcm: Int16Array) {
   const buf = new ArrayBuffer(44 + pcm.length * 2), v = new DataView(buf);
@@ -26,6 +24,7 @@ type Language = "ru-RU" | "en-US";
 async function recognize(pcm: Int16Array, lang: Language, punctuate: boolean, signal: AbortSignal) {
   const fd = new FormData();
   fd.append("audio", wav(pcm), "speech.wav"); fd.append("lang", lang);
+  if (lang === "ru-RU") fd.append("scope", "teacher-dictation");
   if (!punctuate) fd.append("format", "raw");
   const r = await fetch("/api/ai/stt", { method: "POST", body: fd, signal });
   const j = await r.json().catch(() => ({}));
@@ -35,7 +34,7 @@ async function recognize(pcm: Int16Array, lang: Language, punctuate: boolean, si
 
 type St = "idle" | "starting" | "rec" | "busy";
 type Capture = {
-  ctx: AudioContext; stream: MediaStream; node: ScriptProcessorNode; buf: number[]; quiet: number; t0: number; timer: number;
+  ctx: AudioContext; stream: MediaStream; node: ScriptProcessorNode; buf: number[]; pending: number[] | null; quiet: number; t0: number; timer: number;
 };
 type Attempt = {
   lang: Language; punctuate: boolean; controller: AbortController; capture: Capture | null; queue: Promise<void>;
@@ -85,7 +84,7 @@ export function Dictate({ onText, lang = "ru-RU", punctuate = true, label, class
   useEffect(() => { busyCb.current?.(st !== "idle"); }, [st]);
 
   const send = (x: Attempt, samples: number[]) => {
-    if (r.current !== x || !samples.some((sample) => Math.abs(sample) >= SIGNAL)) return;
+    if (r.current !== x || samples.length < DICTATION_MIN_SAMPLES || !hasDictationSignal(samples)) return;
     const pcm = Int16Array.from(samples, (sample) => Math.max(-1, Math.min(1, sample)) * 0x7fff);
     x.queue = x.queue.then(async () => {
       if (r.current !== x) return;
@@ -117,7 +116,7 @@ export function Dictate({ onText, lang = "ru-RU", punctuate = true, label, class
       const src = ctx.createMediaStreamSource(stream);
       const node = ctx.createScriptProcessor(4096, 1, 1);
       const ratio = ctx.sampleRate / RATE;
-      const capture: Capture = { ctx, stream, node, buf: [], quiet: 0, t0: Date.now(), timer: 0 };
+      const capture: Capture = { ctx, stream, node, buf: [], pending: null, quiet: 0, t0: Date.now(), timer: 0 };
       x.capture = capture;
       node.onaudioprocess = (e) => {
         if (r.current !== x || x.capture !== capture) return;
@@ -134,8 +133,14 @@ export function Dictate({ onText, lang = "ru-RU", punctuate = true, label, class
           capture.buf.push(b > a ? s / (b - a) : inp[a]);
         }
         capture.quiet = rms < QUIET ? capture.quiet + capture.buf.length - previous : 0;
-        if (capture.buf.length >= MAX_CHUNK || (capture.buf.length >= MIN_CHUNK && capture.quiet >= PAUSE)) {
-          send(x, capture.buf.splice(0, MAX_CHUNK));
+        if (capture.pending && capture.buf.length >= DICTATION_MIN_SAMPLES) {
+          send(x, capture.pending);
+          capture.pending = null;
+        }
+        if (capture.buf.length >= DICTATION_CHUNK_SAMPLES || (capture.buf.length >= MIN_CHUNK && capture.quiet >= PAUSE)) {
+          const chunk = capture.buf.splice(0, DICTATION_CHUNK_SAMPLES);
+          if (x.lang === "ru-RU") capture.pending = chunk;
+          else send(x, chunk);
           capture.quiet = Math.min(capture.quiet, capture.buf.length);
         }
       };
@@ -162,7 +167,14 @@ export function Dictate({ onText, lang = "ru-RU", punctuate = true, label, class
     x.capture = null;
     setSt("busy");
     releaseCapture(capture);
-    send(x, capture.buf);
+    const tooShort = !capture.pending && capture.buf.length < DICTATION_MIN_SAMPLES;
+    if (capture.pending && capture.buf.length < DICTATION_MIN_SAMPLES) {
+      // Keep a brief tail in the same SpeechKit request and billing interval.
+      send(x, capture.pending.concat(capture.buf));
+    } else {
+      if (capture.pending) send(x, capture.pending);
+      send(x, capture.buf);
+    }
     await x.queue;
     if (r.current !== x) return;
     const text = x.lang === "ru-RU" ? formatTeacherDictation(x.results) : x.results.filter(Boolean).join(" ");
@@ -171,7 +183,9 @@ export function Dictate({ onText, lang = "ru-RU", punctuate = true, label, class
       if (x.results.includes(null)) setErr(t("dict.incomplete"));
     } else {
       const code = x.error ?? "";
-      setErr(["limit", "tariff", "off", "fail"].includes(code) ? t(`ai.err.${code}` as "ai.err.fail") : t("ai.notHeard"));
+      setErr(["limit", "tariff", "off", "fail"].includes(code)
+        ? t(`ai.err.${code}` as "ai.err.fail")
+        : t(tooShort && x.results.length === 0 && hasDictationSignal(capture.buf) ? "dict.tooShort" : "ai.notHeard"));
     }
     r.current = null; setLvl(0); setSt("idle");
   };

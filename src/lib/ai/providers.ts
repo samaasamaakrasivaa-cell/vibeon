@@ -1,5 +1,6 @@
 import "server-only";
 import { speechKitRecognition } from "./speechkit-transcript";
+import { DICTATION_CHUNK_SAMPLES, DICTATION_MAX_SAMPLES } from "./teacher-dictation-audio";
 import { randomUUID } from "node:crypto";
 
 // Провайдеры ИИ. Ключи — только в .env на сервере; в браузер ничего не уходит.
@@ -138,12 +139,13 @@ export async function chat(q: ChatReq): Promise<ChatRes> {
 // ───────── Речь и распознавание (Yandex SpeechKit, Vision OCR) ─────────
 
 /** Распознавание речи. На входе — WAV 16 кГц моно (браузер готовит его сам). SpeechKit v1 берёт до 30 с за раз — режем на куски. */
-export async function yandexStt(pcm: Buffer, lang: string) {
-  const CHUNK = 16000 * 2 * 28;
+export async function yandexStt(pcm: Buffer, lang: string, teacherDictation = false) {
+  const ordinaryChunk = DICTATION_CHUNK_SAMPLES * 2;
+  const chunk = teacherDictation && pcm.length <= DICTATION_MAX_SAMPLES * 2 ? DICTATION_MAX_SAMPLES * 2 : ordinaryChunk;
   const parts: string[] = [];
-  for (let i = 0; i < pcm.length; i += CHUNK) {
+  for (let i = 0; i < pcm.length; i += chunk) {
     const j = await fetchJson(`https://stt.api.cloud.yandex.net/speech/v1/stt:recognize?folderId=${Y().folder}&lang=${lang}&format=lpcm&sampleRateHertz=16000`, {
-      method: "POST", headers: { Authorization: `Api-Key ${Y().key}` }, body: new Uint8Array(pcm.subarray(i, i + CHUNK)),
+      method: "POST", headers: { Authorization: `Api-Key ${Y().key}` }, body: new Uint8Array(pcm.subarray(i, i + chunk)),
     });
     if (j.result) parts.push(j.result);
   }

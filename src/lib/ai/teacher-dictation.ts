@@ -23,7 +23,7 @@ export function countKnownTeacherTerms(text: string) {
 }
 
 function capitalize(text: string) {
-  return text.replace(/^(\s*[«"„“(]*)(\p{L})/u, (_, prefix, letter) => prefix + letter.toUpperCase());
+  return text.replace(/^(\s*[«"„“(]*)([а-яё])/iu, (_, prefix, letter) => prefix + letter.toUpperCase());
 }
 
 /** Format only the new recording. A missing fragment separates runs of recognized text. */
@@ -52,7 +52,9 @@ export function appendDictation(original: string, transcript: string, limit: num
   const available = Math.max(0, limit - original.length - separator.length);
   if (transcript.length <= available) return { text: original + separator + transcript, truncated: false };
   let end = 0;
-  for (const word of transcript.matchAll(/\S+/gu)) {
+  // Grouped digits are one value even when SpeechKit uses spaces as thousands separators.
+  const chunks = /[«"„“(]*[+−-]?\p{N}{1,3}(?:[   ]\p{N}{3})+(?!\p{N})\S*|\S+/gu;
+  for (const word of transcript.matchAll(chunks)) {
     const next = word.index + word[0].length;
     if (next > available) break;
     end = next;
