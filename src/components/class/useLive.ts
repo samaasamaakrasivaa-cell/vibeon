@@ -28,7 +28,10 @@ export function useLive(lessonId: string, onEvent: Handler, onConnect?: () => vo
     return () => { stop = true; clearTimeout(retry); es?.close(); };
   }, [lessonId]);
   const send = (type: string, data: Record<string, unknown> = {}) =>
-    fetch(`/api/class/${lessonId}/act`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, ...data }) })
+    fetch(`/api/class/${lessonId}/act`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type, ...data }), keepalive: type === "answer" || type === "snote",
+    })
       .then((r) => r.json()).catch(() => ({ ok: false }));
   return { connected, send };
 }
