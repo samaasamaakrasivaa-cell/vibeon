@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47207336768
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47207336768,
+      "sha": "ec61a87d23e91e340d3aa6228e6a6c850165ced2"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47209673359,
+      "sha": "957487ca20611849dc2278daadf340dedc65b8f7"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — преподаватель может прослушать записанный ответ Speaking и видит огонёк у ученика, который находится на платформе.",
+    "review": {
+      "comment": 7393008467,
+      "result": "success",
+      "sha": "ec61a87d23e91e340d3aa6228e6a6c850165ced2"
+    },
+    "site_sha": "957487ca20611849dc2278daadf340dedc65b8f7"
+  },
   "source": "direct",
   "version": 1
 }
