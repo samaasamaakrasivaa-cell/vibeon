@@ -11,6 +11,7 @@ import { ocr } from "../ai/gateway";
 import { weeklyReports } from "../roadmap/jobs";
 import { notify, notifyPayer } from "../notify";
 import { packEndsAt } from "../teacher/pack";
+import { inTeacherSchedule } from "../teacher/schedule-conflicts";
 import { translate } from "@/lib/i18n/dict";
 
 // ───────── Цены ─────────
@@ -69,15 +70,24 @@ export async function createInvoice(s: Student, data: { amount: number; kind: "l
     studentId: s.id, amount: Math.round(data.amount), kind: data.kind, title: data.title, period: data.period ?? null,
     lessonIds: data.lessonIds ?? [], packLessons: data.packLessons ?? null, payerName: s.payerName, payerContact: s.payerContact,
   };
-  const inv = data.kind === "pack" ? await db.$transaction(async (tx) => {
-    const student = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${s.id} AND "teacherId" = ${s.teacherId} FOR UPDATE`;
-    if (!student.length || await tx.invoice.findFirst({
-      where: { studentId: s.id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } }, select: { id: true },
-    })) return null;
+  const inv = await inTeacherSchedule(s.teacherId, async (tx) => {
+    if (data.kind === "pack") {
+      const student = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${s.id} AND "teacherId" = ${s.teacherId} FOR UPDATE`;
+      if (!student.length || await tx.invoice.findFirst({
+        where: { studentId: s.id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } }, select: { id: true },
+      })) return null;
+    }
+    if (invoice.lessonIds.length) {
+      const lessons = await tx.lessonInstance.findMany({ where: {
+        id: { in: invoice.lessonIds }, studentId: s.id, billedAt: null,
+        OR: [{ status: "DONE" }, { status: "MISSED", charged: true }],
+      }, select: { id: true, price: true } });
+      if (lessons.length !== invoice.lessonIds.length || lessons.reduce((sum, lesson) => sum + (lesson.price ?? s.price ?? 0), 0) !== invoice.amount) return null;
+      await tx.lessonInstance.updateMany({ where: { id: { in: invoice.lessonIds } }, data: { billedAt: new Date() } });
+    }
     return tx.invoice.create({ data: invoice });
-  }) : await db.invoice.create({ data: invoice });
+  });
   if (!inv) return null;
-  if (data.lessonIds?.length) await db.lessonInstance.updateMany({ where: { id: { in: data.lessonIds } }, data: { billedAt: new Date() } });
   await notifyInvoice(s, inv, false);
   return inv;
 }
@@ -99,8 +109,13 @@ export async function notifyInvoice(s: Student, inv: Invoice, reminder: boolean)
 
 /** Принять оплату: счёт оплачен; для абонемента — новый абонемент. */
 export async function acceptInvoice(inv: Invoice, auto: boolean) {
-  await db.$transaction(async (tx) => {
-    await tx.invoice.update({ where: { id: inv.id }, data: { status: "PAID", paidAt: new Date(), autoAccepted: auto, closedAt: auto ? null : new Date() } });
+  const student = await db.student.findUniqueOrThrow({ where: { id: inv.studentId }, select: { teacherId: true } });
+  await inTeacherSchedule(student.teacherId, async (tx) => {
+    const changed = await tx.invoice.updateMany({
+      where: { id: inv.id, status: { in: ["SENT", "PROOF_SENT"] } },
+      data: { status: "PAID", paidAt: new Date(), autoAccepted: auto, closedAt: auto ? null : new Date() },
+    });
+    if (!changed.count) return;
     if (inv.kind === "pack" && inv.packLessons && !(await tx.pack.findUnique({ where: { invoiceId: inv.id } }))) {
       await tx.pack.create({ data: { studentId: inv.studentId, lessonsTotal: inv.packLessons, lessonsLeft: inv.packLessons, price: inv.amount, invoiceId: inv.id } });
       // уроки, проведённые «в долг» после окончания прошлого абонемента, списываются из нового
@@ -144,10 +159,11 @@ export async function submitProof(inv: Invoice, proof: { text?: string; file?: s
     } catch { read.failed = true; }
   }
   const matches = read.matches;
-  await db.invoice.update({
-    where: { id: inv.id },
+  const updated = await db.invoice.updateMany({
+    where: { id: inv.id, amount: inv.amount, status: { in: ["SENT", "PROOF_SENT"] } },
     data: { status: "PROOF_SENT", proofKind: proof.file ? "screenshot" : "text", proofFile: proof.file ?? null, proofText: text, proofAt: new Date(), aiRead: read },
   });
+  if (!updated.count) return null;
   const fresh = await db.invoice.findUniqueOrThrow({ where: { id: inv.id }, include: { student: true } });
   if (matches) await acceptInvoice(fresh, true);
   await notify({
@@ -166,14 +182,24 @@ async function deductPacks() {
     where: { deductedAt: null, isTrial: false, student: { payType: "PACK" }, charged: true, status: { in: ["DONE", "MISSED"] } },
     orderBy: { startsAt: "asc" },
     take: 500,
+    include: { student: { select: { teacherId: true } } },
   });
   for (const l of lessons) {
-    const pack = await db.pack.findFirst({ where: { studentId: l.studentId!, lessonsLeft: { gt: 0 }, OR: [{ frozenUntil: null }, { frozenUntil: { lt: l.startsAt } }] }, orderBy: { startsAt: "asc" } });
-    if (!pack) continue; // абонемент закончился — урок спишется из следующего
-    await db.$transaction([
-      db.pack.update({ where: { id: pack.id }, data: { lessonsLeft: { decrement: 1 } } }),
-      db.lessonInstance.update({ where: { id: l.id }, data: { deductedAt: new Date() } }),
-    ]);
+    if (!l.student || !l.studentId) continue;
+    const studentId = l.studentId;
+    await inTeacherSchedule(l.student.teacherId, async (tx) => {
+      const lesson = await tx.lessonInstance.findFirst({ where: {
+        id: l.id, studentId, deductedAt: null, isTrial: false, charged: true,
+        student: { payType: "PACK" }, status: { in: ["DONE", "MISSED"] },
+      } });
+      if (!lesson) return;
+      const pack = await tx.pack.findFirst({ where: {
+        studentId, lessonsLeft: { gt: 0 }, OR: [{ frozenUntil: null }, { frozenUntil: { lt: lesson.startsAt } }],
+      }, orderBy: { startsAt: "asc" } });
+      if (!pack) return;
+      await tx.pack.update({ where: { id: pack.id }, data: { lessonsLeft: { decrement: 1 } } });
+      await tx.lessonInstance.update({ where: { id: lesson.id }, data: { deductedAt: new Date() } });
+    });
   }
 }
 

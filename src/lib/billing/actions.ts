@@ -220,7 +220,8 @@ export async function billNow(studentId: string): Promise<R> {
        OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, orderBy: { startsAt: "asc" } });
   if (!lessons.length) return { ok: false, error: t("pay.err.nothingToBill") };
   const amount = lessons.reduce((a, l) => a + (l.price ?? s.price ?? 0), 0);
-  await createInvoice(s, { amount, kind: "lessons", lessonIds: lessons.map((l) => l.id), title: lessons.length === 1 ? "Урок" : `Уроки: ${lessons.length}` });
+  const invoice = await createInvoice(s, { amount, kind: "lessons", lessonIds: lessons.map((l) => l.id), title: lessons.length === 1 ? "Урок" : `Уроки: ${lessons.length}` });
+  if (!invoice) return { ok: false, error: t("pay.err.invoiceChanged") };
   refresh();
   return { ok: true };
 }
@@ -278,6 +279,7 @@ export async function iPaid(id: string, proof: { text?: string; file?: string })
   if (!proof.text?.trim() && !proof.file) return { ok: false, error: t("pay.err.proof") };
   if (proof.file && !proof.file.startsWith("/api/files/")) return { ok: false, error: "file" };
   const auto = await submitProof(inv, proof);
+  if (auto === null) return { ok: false, error: t("pay.err.invoiceChanged") };
   // Без revalidatePath: он обновил бы и эту страницу, и карточка счёта исчезла бы вместе с сообщением «Оплата принята».
   // Страницу ученика обновляет окно после закрытия; страницы учителя динамические и покажут новое при открытии.
   return { ok: true, auto };
