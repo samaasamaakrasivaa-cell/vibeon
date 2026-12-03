@@ -9,7 +9,7 @@
     "branch": "codex/builder/empty-task-fields",
     "head_sha": "36946d09482f2b89ecbbf57729f59ca88b6abe48",
     "merge_sha": "bca9d4510f6f6ca364286bb48f8d4c68485d297a",
-    "next": "Проследить CI/CD 47203727189 и подтвердить итоговый SHA на сайте.",
+    "next": "Выложено: 29484443638fa0fa4ec1c47ee13e3d161a0805d7, CD 47205205070, подтверждено публичным health, доказательства в #230.",
     "pr": 231,
     "stage": "publication",
     "test_run": 47200038936
