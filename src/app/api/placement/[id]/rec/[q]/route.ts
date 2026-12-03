@@ -4,6 +4,7 @@ import { attemptFor } from "@/lib/placement/access";
 import { json, stateOf } from "@/lib/placement/run";
 import type { SpeakItem } from "@/lib/placement/engine";
 import { readStored, saveFile } from "@/lib/storage";
+import { recordingRange } from "@/lib/placement/recording-range";
 import { rateLimit } from "@/lib/rate-limit";
 
 // Записи ответов на говорение. Не попадают в общие файлы (/api/files): слушать может только сам ученик и его учитель.
@@ -34,7 +35,7 @@ export async function POST(req: NextRequest, { params }: P) {
   return NextResponse.json({ ok: true });
 }
 
-export async function GET(_req: NextRequest, { params }: P) {
+export async function GET(req: NextRequest, { params }: P) {
   const { id, q } = await params;
   const acc = await attemptFor(id);
   if (!acc) return new NextResponse("Not found", { status: 404 });
@@ -46,5 +47,16 @@ export async function GET(_req: NextRequest, { params }: P) {
   const [key, mime] = rec.split("|");
   const f = await readStored(key);
   if (!f) return new NextResponse("Not found", { status: 404 });
-  return new NextResponse(new Uint8Array(f.buf), { headers: { "Content-Type": mime || "audio/webm", "Content-Length": String(f.size), "Cache-Control": "private, no-store" } });
+  const headers = { "Content-Type": mime || "audio/webm", "Cache-Control": "private, no-store", "Accept-Ranges": "bytes" };
+  const range = recordingRange(req.headers.get("range"), f.buf.length);
+  if (range === false) return new NextResponse(null, {
+    status: 416, headers: { ...headers, "Content-Range": `bytes */${f.buf.length}` },
+  });
+  if (range) {
+    const { start, end } = range;
+    return new NextResponse(new Uint8Array(f.buf.subarray(start, end + 1)), {
+      status: 206, headers: { ...headers, "Content-Range": `bytes ${start}-${end}/${f.buf.length}`, "Content-Length": String(end - start + 1) },
+    });
+  }
+  return new NextResponse(new Uint8Array(f.buf), { headers: { ...headers, "Content-Length": String(f.buf.length) } });
 }

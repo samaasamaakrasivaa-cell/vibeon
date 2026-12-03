@@ -1,3 +1,4 @@
+import { plainReviewNote } from "./review-format";
 import { liteCorrect } from "../ai/lite";
 import { describe5, RUB_V2 } from "./rubric";
 
@@ -249,6 +250,6 @@ export function applyScore(kind: ScoreInput["kind"], level: string, result: Plac
 /** A recovered AI criterion with a missing example needs a teacher-supplied line before approval. */
 export function missingTeacherExample(score: PlacementScore | undefined, criterion: string, mark: number | undefined, comment: string) {
   if (!score?.needsExamples?.includes(criterion) || mark === undefined || mark >= 5) return false;
-  const generated = new Set((score.why[criterion] ?? "").split("\n").map((line) => line.trim()));
-  return !comment.split("\n").some((line) => /[a-z]{2,}/i.test(line) && !generated.has(line.trim()));
+  const generated = new Set(plainReviewNote(score.why[criterion] ?? "").split("\n").map((line) => line.trim()));
+  return !plainReviewNote(comment).split("\n").some((line) => /[a-z]{2,}/i.test(line) && !generated.has(line.trim()));
 }

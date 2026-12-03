@@ -3432,3 +3432,7 @@ svg.i { pointer-events: none; }
 .pr-path-stages { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 6px; }
 .pr-path-stages li { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--surface); border-radius: 8px; font-size: 13px; }
 .pr-path-stages li > b { flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
+.placement-note-editor { min-width: 0; }
+.placement-note-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.placement-note-editor .critnote { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
