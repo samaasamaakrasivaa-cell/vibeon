@@ -1,7 +1,7 @@
 "use client";
 import { LogoMark } from "../Logo";
 import { AnnotatedResponse } from "./AnnotatedResponse";
-import { RichNote } from "./RichNote";
+import { RichNote, RichNoteInline } from "./RichNote";
 import { R_SKILL_NAME, R_SKILLS, R_TITLES, type RBlock, type RGrammarTopic, type RLang, type RVariant } from "@/lib/placement/report";
 import type { ReportDataT } from "@/lib/placement/report-data";
 import type { ReportPublication } from "@/lib/placement/report-publication";
@@ -44,7 +44,7 @@ export function ReportSheet(props: SheetProps) {
   const grammar = x.grammarDetail;
   const topicCount = grammar?.topics.filter((topic) => topic.n > 0).length ?? 0;
   const coverage = grammar?.coverageKnown ? `${topicCount} ${ru ? "из" : "of"} ${grammar.topics.length}` : String(topicCount);
-  const txt = (b: RBlock) => on[b] && texts[b]?.trim() && <section className="rpt-b"><h3>{T[b]}</h3><div className="rpt-t">{texts[b]}</div></section>;
+  const txt = (b: RBlock) => on[b] && texts[b]?.trim() && <section className="rpt-b"><h3>{T[b]}</h3><div className="rpt-t">{b === "comment" && texts[b].includes("[[fmt:") ? <RichNote text={texts[b]} legacy={false} /> : texts[b]}</div></section>;
   return (
     <article className="rpt-sheet">
       <header className="rpt-head">
@@ -95,7 +95,7 @@ export function ReportSheet(props: SheetProps) {
           <p className="rpt-q">{r.writing.prompt_en}</p>
           {r.writing.annotations?.length ? <AnnotatedResponse text={r.writing.text} edits={r.writing.annotations} /> : r.writing.text ? <div className="rpt-t rpt-quote">{r.writing.text}</div> : <p className="rpt-muted">{ru ? "Ответа нет" : "No answer"}</p>}
           {r.writing.marks.some((m) => m.v !== null) && <table className="rpt-tbl"><tbody>{r.writing.marks.map((m) => <tr key={m.id}><td>{ru ? m.name : CRIT_EN[m.id] ?? m.name}{m.note && <div className="rpt-cn"><RichNote text={m.note} /></div>}</td><td className="r">{m.v ?? "—"} / {r.max ?? 3}</td></tr>)}</tbody></table>}
-          {r.writing.note && <p className="rpt-t rpt-note"><b>{ru ? "Что получилось и что дальше. " : "What went well and what to work on. "}</b>{r.writing.note}</p>}
+          {r.writing.note && <p className="rpt-t rpt-note"><b>{ru ? "Что получилось и что дальше. " : "What went well and what to work on. "}</b><RichNoteInline text={r.writing.note} legacy={false} /></p>}
         </section>
       )}
       {on.writing && r.speaking && r.speaking.marks.some((m) => m.v !== null) && (
@@ -107,7 +107,7 @@ export function ReportSheet(props: SheetProps) {
             <p className="rpt-q">{question}</p>
             <AnnotatedResponse text={text} edits={annotations} />
           </details>)}
-          {r.speaking.note && <p className="rpt-t rpt-note"><b>{ru ? "Что получилось и что дальше. " : "What went well and what to work on. "}</b>{r.speaking.note}</p>}
+          {r.speaking.note && <p className="rpt-t rpt-note"><b>{ru ? "Что получилось и что дальше. " : "What went well and what to work on. "}</b><RichNoteInline text={r.speaking.note} legacy={false} /></p>}
         </section>
       )}
       {txt("plan")}

@@ -66,7 +66,13 @@ export function Mountain({ stages, done, start, ini, label, units = [], ci, sel,
   useEffect(() => { if (!big) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") setBig(false); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [big]);
   // участки красят саму дорогу: пробелы / закрепление / новый уровень; пройденное — зелёным поверх
   const starts = [0, ...marks.flags.slice(0, -1)];
-  const hpos = hp ? at(hp.f) : null;
+  const points = marks.pts.map((mark, index) => {
+    const [x, y] = at(mark.f);
+    const near = index === 0 ? [ROAD[0], me].filter(([mx, my]) => Math.hypot(x - mx, y - my) < 38) : [];
+    return { x, y: near.length ? Math.min(y, ...near.map(([, my]) => my)) - 40 : y, anchorY: y };
+  });
+  const hover = hov === null ? null : points[hov];
+  const hpos = hover ? [hover.x, hover.y] : null;
   return (
     <div className={big ? "mtnfull" : undefined} onClick={big ? (e) => { if (e.target === e.currentTarget) setBig(false); } : undefined}>
     <div className={`mtnbox ${big ? "big" : ""}`}>
@@ -104,13 +110,14 @@ export function Mountain({ stages, done, start, ini, label, units = [], ci, sel,
         })}
         {/* мини-точки: темы участков */}
         {marks.pts.map((m, k) => {
-          const [x, y] = at(m.f);
+          const { x, y, anchorY } = points[k];
           const has = !!m.p.ok && Object.keys(m.p.ok).length > 0;
           const cls = `mp ${m.end <= frac + 1e-6 ? "done" : ""} ${has ? "has" : ""} ${selPoint === m.p.id ? "sel" : ""} ${onPoint ? "click" : ""}`;
           return (
             <g key={m.p.id} className={cls} transform={`translate(${x},${y})`} role={onPoint ? "button" : undefined} tabIndex={onPoint ? 0 : undefined} aria-label={m.p.title}
               onMouseEnter={() => setHov(k)} onMouseLeave={() => setHov((h) => (h === k ? null : h))} onFocus={() => setHov(k)} onBlur={() => setHov(null)}
               onClick={onPoint ? () => onPoint(m.p.id) : undefined} onKeyDown={onPoint ? (e) => { if (e.key === "Enter" || e.key === " ") onPoint(m.p.id); } : undefined}>
+              {y !== anchorY && <path d={`M0,7 V${anchorY - y}`} stroke="currentColor" strokeOpacity=".45" pointerEvents="none" />}
               <circle r="14" fill="transparent" /><circle r="6.5" className="mpd" />
             </g>
           );

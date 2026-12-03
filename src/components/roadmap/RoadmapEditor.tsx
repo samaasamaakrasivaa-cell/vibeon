@@ -4,7 +4,7 @@ import { useT } from "@/lib/i18n/client";
 import { useAssignParts } from "../placement/AssignParts";
 import { ExpectField, Steps, TrackField, trackForAge, type PlTrack } from "../placement/PlacementPanel";
 import type { RouteAi } from "@/lib/roadmap/progress";
-import { approveRoadmap, assignTest, deleteCheckpoint, editStage, manualResults, type RoadmapForm } from "@/lib/roadmap/actions";
+import { approveRoadmap, assignTest, cancelTestAssignment, deleteCheckpoint, editStage, manualResults, type RoadmapForm } from "@/lib/roadmap/actions";
 import { buildRoadmap, markStage, saveCheckpoint, saveDraftFields, saveMeta, savePace, saveSelf, type Brief, type ChatMsg, type InsightSaved, type RoadmapMeta } from "@/lib/roadmap/ai-route";
 import { SHARE_DEFAULT, type Checkpoint, type Share } from "@/lib/ai/route-core";
 import type { Point } from "@/lib/ai/route-core";
@@ -29,6 +29,7 @@ export type EditorData = {
   pack?: TestPack | null; stats?: AccountStats; schedPerWeek?: number | null;
   dossier?: { threshold: number; topics: DossierTopic[]; summaries: SummaryView[]; words: string[] }; noSummary?: { id: string; date: string; title: string }[];
   checkpoints: CP[];
+  sliceFormat: { count: number; skills: Skill[] };
   roadmap: null | {
     id: string; type: string; goal: string; fromLevel: string | null; deadline: string | null; showDate: boolean; pace: string; mood: string; note: string;
     courseIds: string[]; leadCourseId: string | null; approved: boolean; built: boolean; summary: string | null; ai: RouteAi | null;
@@ -58,7 +59,7 @@ export function SkillBars({ skills, prev }: { skills: Partial<Record<Skill, numb
 
 function Checkpoints({ d, oralFocus }: { d: EditorData; oralFocus?: React.ReactNode }) {
   const { t, lang } = useT();
-  const { run, pending } = useRun();
+  const { run, pending, error } = useRun();
   const doneList = d.checkpoints.filter((c) => c.status === "done");
   const [i, setI] = useState(doneList.length - 1);
   const [manual, setManual] = useState(false);
@@ -67,7 +68,10 @@ function Checkpoints({ d, oralFocus }: { d: EditorData; oralFocus?: React.ReactN
   const [exp, setExp] = useState("");
   const [track, setTrack] = useState<PlTrack>(d.teenAvail ? trackForAge(d.age) : "adult");
   const [m, setM] = useState<{ level: string; skills: Record<string, string> }>({ level: d.level ?? "B1", skills: {} });
-  const open = d.checkpoints.find((c) => c.status === "assigned" || c.status === "review");
+  const [sliceConfirm, setSliceConfirm] = useState(false);
+  const open = d.checkpoints.filter((c) => c.status === "assigned" || c.status === "review");
+  const sliceRoute = d.roadmap;
+  const sliceStage = sliceRoute?.stages[sliceRoute.ci];
   const c = doneList[Math.max(0, Math.min(i, doneList.length - 1))];
   const prev = doneList[doneList.indexOf(c) - 1];
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
@@ -85,26 +89,45 @@ function Checkpoints({ d, oralFocus }: { d: EditorData; oralFocus?: React.ReactN
           {c.weak.length > 0 && <div className="mt-3 small"><b>{t("rm.weak")}:</b> {c.weak.map((w) => txt(w, lang)).join(", ")}</div>}
         </>
       ) : <p className="hint mt-0">{t("rm.noTest")}</p>}
-      {open && (
-        <div className="alert calm mt-3 flex flex-wrap items-center gap-2"><Icon name="hourglass" size="sm" />
+      {open.map((open) => (
+        <div key={open.id} className="alert calm mt-3 flex flex-wrap items-center gap-2"><Icon name="hourglass" size="sm" />
           <span className="grow">{open.status === "review" ? t("pl.toReview") : open.pstatus === "active" ? t("pl.studentTaking") : open.kind === "entry" ? t("rm.entryAssigned") : t("rm.sliceAssigned")}</span>
+          <time className="small muted" dateTime={open.assignedAt}>{new Date(open.assignedAt).toLocaleDateString(loc, { day: "numeric", month: "long" })}</time>
+          {open.status === "assigned" && (open.kind === "entry" ? open.pstatus === "new" : open.source === "test") && (
+            <button type="button" className="btn plain sm" disabled={pending} onClick={() => {
+              if (confirm(t("rm.cancelAssignmentPrompt"))) run(() => cancelTestAssignment(open.id));
+            }}>{t("rm.cancelAssignment")}</button>
+          )}
           {open.placement && open.status === "review" && <a className="btn primary sm" href={`/teacher/placement/${open.placement}`}>{t("pl.review")}</a>}
         </div>
-      )}
+      ))}
+      {error && <p className="alert mt-3" role="alert">{error}</p>}
       {c?.placement && <a className="small alink mt-2 inline-block" href={`/teacher/placement/${c.placement}`}>{t("pl.openResult")}</a>}
       {oralFocus}
       <div className="mt-4 flex flex-wrap gap-2">
         {/* placement test можно назначить и после первого — по разделам: добавить новые или повторить для сравнения */}
         <button className={`btn ${doneList.length ? "secondary" : "primary"} sm`} disabled={pending} onClick={() => setAsg(true)}>{t("rm.assignEntry")}</button>
-        {doneList.length > 0 && <button className="btn secondary sm" disabled={pending} onClick={() => run(() => assignTest(d.studentId, "slice", d.roadmap?.ci ?? 0))}>{t("rm.assignSlice")}</button>}
+        {doneList.length > 0 && <button className="btn secondary sm" disabled={pending || open.some((test) => test.kind === "slice")} onClick={() => setSliceConfirm(true)}>{t("rm.assignSlice")}</button>}
         <button className="btn plain sm" onClick={() => setManual(true)}>{t("rm.enterManual")}</button>
         {c && <button className="btn plain sm" onClick={() => { if (confirm(t("rm.delTest"))) run(() => deleteCheckpoint(c.id)); }}>{t("common.delete")}</button>}
       </div>
+      <Dialog open={sliceConfirm} onClose={() => setSliceConfirm(false)} title={t("rm.assignSlice")}>
+        {sliceRoute && sliceStage && <p className="mt-0 font-semibold">{t("rm.sliceStage", { n: sliceRoute.ci + 1, title: sliceStage.title, level: sliceStage.lvl })}</p>}
+        <p>{t("rm.sliceFormat", { n: d.sliceFormat.count })} {d.sliceFormat.skills.map((skill) => txt(SKILL_NAME[skill], lang)).join(", ")}.</p>
+        <p className="muted">{t("rm.sliceConfirmBody")}</p>
+        {error && <p className="alert" role="alert">{error}</p>}
+        <div className="actions">
+          <button type="button" className="btn secondary" disabled={pending} onClick={() => setSliceConfirm(false)}>{t("common.cancel")}</button>
+          <button type="button" className="btn primary" disabled={pending} onClick={() => run(() => assignTest(d.studentId, "slice", sliceStage ? sliceRoute?.ci : undefined, sliceStage ? sliceRoute?.id : undefined), () => setSliceConfirm(false))}>{t("rm.assignSlice")}</button>
+        </div>
+      </Dialog>
       <Dialog open={asg} onClose={() => setAsg(false)} title={t("rm.assignEntry")}>
         {ap.ui}
         {d.teenAvail && !ap.useInto && <TrackField value={track} onChange={setTrack} age={d.age} />}
         {!ap.useInto && <ExpectField value={exp} onChange={setExp} teen={track === "teen"} need={ap.needLevel} />}
         <Steps keys={["pl.assignS2", "pl.assignS3", "pl.assignS4"]} tip="pl.assignTip" />
+        {ap.summary(d.teenAvail ? track : "adult")}
+        {error && <p className="alert" role="alert">{error}</p>}
         <div className="actions"><button className="btn secondary" onClick={() => setAsg(false)}>{t("common.cancel")}</button>
           <button className="btn primary" disabled={pending || ap.blocked(exp)} onClick={() => run(() => ap.submit(exp, track), () => { setAsg(false); ap.reset(); })}>{ap.useInto ? t("pl.partsAddDo") : t("pl.assignDo")}</button></div>
       </Dialog>

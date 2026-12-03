@@ -25,7 +25,7 @@ export default async function PlacementPage() {
       where: { teacherId: teacher.id },
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       select: {
-        id: true, mode: true, status: true, level: true, track: true, guestName: true,
+        id: true, checkpointId: true, mode: true, status: true, level: true, track: true, guestName: true,
         createdAt: true, submittedAt: true, reviewedAt: true,
         student: { select: { name: true, lastName: true } },
       },
@@ -43,7 +43,7 @@ export default async function PlacementPage() {
         ages={Object.fromEntries(students.map((student) => [student.id, ageOf(student.birthday)]))}
         students={students.map((student) => ({ id: student.id, name: [student.name, student.lastName].filter(Boolean).join(" "), initials: initials(student.name, student.lastName) }))}
         rows={attempts.map((attempt) => ({
-          id: attempt.id, mode: attempt.mode, status: attempt.status, level: attempt.level, track: attempt.track,
+          id: attempt.id, checkpointId: attempt.checkpointId, mode: attempt.mode, status: attempt.status, level: attempt.level, track: attempt.track,
           who: attempt.mode === "student" ? [attempt.student?.name, attempt.student?.lastName].filter(Boolean).join(" ") : attempt.mode === "self" ? t("pl.you") : attempt.guestName ?? "",
           createdAt: attempt.createdAt.getTime(), submittedAt: attempt.submittedAt?.getTime(), reviewedAt: attempt.reviewedAt?.getTime(),
         }))}

@@ -8,6 +8,7 @@ import { addDaysIso, dayStart, isoDay, mondayOf } from "../time";
 import { parsePace, perWeek, routeState, etaDate, type Pace } from "./math";
 import { selfStudyMinutes } from "../study/data";
 import type { Stage } from "./cefr";
+import { itemsFor } from "./testbank";
 
 // Сколько ученик позанимался: уроки (по длительности), домашка (≈ 6 мин на задание), слова (≈ 30 с на слово).
 const HW_MIN = 6, WORD_MIN = 0.5;
@@ -91,6 +92,8 @@ export async function editorData(studentId: string, teacherId: string, tz: strin
   const courses = await db.course.findMany({ where: { teacherId }, orderBy: { order: "asc" }, include: { _count: { select: { units: true } } } });
   const T = (x: unknown) => (typeof x === "string" ? x : Array.isArray(x) ? String(lang === "en" ? x[0] : x[1]) : "");
   const r = v.r;
+  const stage = r ? v.stages[v.st.ci] : undefined;
+  const sliceItems = itemsFor("slice", stage?.lvl);
   const pas = await db.placementAttempt.findMany({ where: { studentId, checkpointId: { not: null } }, select: { id: true, checkpointId: true, status: true, review: true } });
   const paOf = new Map(pas.map((p) => [p.checkpointId!, p]));
   return {
@@ -105,6 +108,7 @@ export async function editorData(studentId: string, teacherId: string, tz: strin
     noSummary: (await lessonsWithoutSummary(studentId)).map((l) => ({ id: l.id, date: l.startsAt.toISOString(), title: l.template?.title ?? "" })),
     pack: await testPack(studentId, teacherId).catch((e) => { console.error("[roadmap:pack]", e); return null; }),
     stats: await accountStats(studentId),
+    sliceFormat: { count: sliceItems.length, skills: [...new Set(sliceItems.map((item) => item.skill)), "writing" as const] },
     checkpoints: v.checkpoints.map((c) => {
       const res = (c.results ?? {}) as { skills?: Record<string, number>; weak?: [string, string][] };
       // письмо и говорение — из оценок учителя по критериям (раньше в маршрут не попадали)
