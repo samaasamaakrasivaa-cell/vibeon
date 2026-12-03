@@ -8,9 +8,10 @@
     "base_sha": "69c5a94dbdc1b2319a2eb77421180cf235c374fa",
     "branch": "codex/finance-admin/month-history",
     "head_sha": "1ef6383023897aca41d2669b3f1313103a25cb50",
-    "next": "Сверить ревью и CI на новом SHA после завершения выпуска PR №212",
+    "merge_sha": "2735391439958c87f6268334e1d7f17840d72ca5",
+    "next": "Подтвердить CD №47195044921 для итогового main, в который также вошёл PR №217, и фактическую версию сайта",
     "pr": 218,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47193525237
   },
   "release": null,
