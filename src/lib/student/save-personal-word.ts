@@ -7,7 +7,8 @@ const selection = { id: true, word: true, translation: true, example: true, leve
 type SavedWord = { id: string; word: string; translation: string | null; example: string | null; level: number };
 export type WordConfirmation = Pick<SavedWord, "id" | "translation">;
 type SaveResult =
-  | { status: "added" | "existing" | "updated"; saved: SavedWord }
+  | { status: "added" | "updated"; saved: SavedWord; savedTranslation: string | null }
+  | { status: "existing"; saved: SavedWord }
   | { status: "confirm"; existing: Pick<SavedWord, "id" | "word" | "translation">; value: string }
   | { status: "changed" | "empty" };
 
@@ -52,7 +53,7 @@ export async function savePersonalWord(studentId: string, input: {
         },
         select: selection,
       });
-      return { status: "added", saved };
+      return { status: "added", saved, savedTranslation: saved.translation };
     }
 
     const normalized = translation.toLowerCase();
@@ -67,6 +68,6 @@ export async function savePersonalWord(studentId: string, input: {
       where: { id: existing.id, studentId, translation: existing.translation },
       data: { translation: next },
     });
-    return count ? { status: "updated", saved: { ...existing, translation: next } } : { status: "changed" };
+    return count ? { status: "updated", saved: { ...existing, translation: next }, savedTranslation: translation } : { status: "changed" };
   });
 }

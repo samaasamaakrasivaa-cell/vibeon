@@ -429,7 +429,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           if (!("saved" in result)) return bad(result.status);
 
           publish(ch, "word", { op: "add", word: result.saved, sid: studentId });
-          return NextResponse.json({ ok: true, status: result.status, translation: result.saved.translation });
+          return NextResponse.json({
+            ok: true, status: result.status, translation: result.saved.translation,
+            savedTranslation: "savedTranslation" in result ? result.savedTranslation : undefined,
+          });
         }
 
         const translation = inputTranslation || null;
@@ -448,7 +451,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           return { saved, status: "added" };
         });
         publish(ch, "word", { op: "add", word: saved, sid: studentId });
-        return NextResponse.json({ ok: true, status });
+        return NextResponse.json({ ok: true, status, savedTranslation: status === "added" ? saved.translation : undefined });
       } else if (body.op === "del" && teacher) {
         const w = await db.word.findUnique({ where: { id: str(body.wid, 60) } });
         if (w?.studentId !== tg.studentId) return bad();

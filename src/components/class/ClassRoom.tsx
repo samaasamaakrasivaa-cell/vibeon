@@ -373,7 +373,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
       void request.then((result) => {
         if (!result?.ok) return;
         const kind = result.status === "confirm" ? result.savedChange : result.status;
-        if (kind === "added" || kind === "updated") showWordSaved({ word: word.trim().replace(/\s+/g, " "), kind });
+        if (kind === "added" || kind === "updated") {
+          showWordSaved({ word: word.trim().replace(/\s+/g, " "), translation: result.savedTranslation ?? null, kind });
+        }
       });
     }
     return request;
