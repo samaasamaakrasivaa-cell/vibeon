@@ -5,13 +5,14 @@
   "key": "DIRECT-HOMEWORK-LESSON-SWITCH",
   "owner": "homework",
   "progress": {
-    "base_sha": "584fc870fe7c7a129649b8f74c900acdfe89e90a",
+    "base_sha": "2cbd7bdee339b9c432388a9bb64acd4116e30559",
     "branch": "codex/homework/lesson-switch-history",
-    "head_sha": "205508814cd9f6dade7301e68ad7d91fa34ba29e",
-    "next": "Дождаться проверок кандидата, слить штатным PR и подтвердить выпуск точного SHA на сайте.",
+    "head_sha": "f976add6a5d942ef93971dd3605ac5d6f6058d30",
+    "merge_sha": "647c92d6d60ca043dad48afa1fe0f69eaa553517",
+    "next": "Подтвердить штатную выкладку и полный SHA сайта по запуску 47199347484.",
     "pr": 220,
-    "stage": "integration",
-    "test_run": 47196503890
+    "stage": "publication",
+    "test_run": 47198028084
   },
   "release": null,
   "source": "direct",
