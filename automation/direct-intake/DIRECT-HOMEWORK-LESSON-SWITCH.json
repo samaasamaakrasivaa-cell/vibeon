@@ -1,10 +1,15 @@
 {
   "claim_id": "94776ce6521b41acb85e446bbafcf8de",
   "handoff": null,
-  "issue": null,
+  "issue": 215,
   "key": "DIRECT-HOMEWORK-LESSON-SWITCH",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
+    "branch": "codex/homework/lesson-switch-history",
+    "next": "Проверить сохранение домашки и результатов при смене шаблона и учёт в истории проведённых занятий.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
