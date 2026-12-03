@@ -57,6 +57,8 @@ assert.deepEqual(appendDictation("x".repeat(599), "Т.", 600), { text: "x".repea
 assert.deepEqual(appendDictation("x".repeat(590), "по-русски.", 600), { text: "x".repeat(590), truncated: true });
 assert.deepEqual(appendDictation("x".repeat(597), "1 000 учеников.", 600), { text: "x".repeat(597), truncated: true });
 assert.deepEqual(appendDictation("x".repeat(595), "«−1 000» учеников.", 600), { text: "x".repeat(595), truncated: true });
+assert.deepEqual(appendDictation("x".repeat(597), "₽1 000.", 600), { text: "x".repeat(597), truncated: true });
+assert.deepEqual(appendDictation("x".repeat(595), "USD1 000.", 600), { text: "x".repeat(595), truncated: true });
 assert.deepEqual(appendDictation("x".repeat(594), "1 000 учеников.", 600), { text: "x".repeat(594) + " 1 000", truncated: true });
 assert.equal(hasDictationSignal([0, 0.3, ...new Array(6400).fill(0)]), false);
 assert.equal(hasDictationSignal(new Array(6400).fill(0.01)), true);

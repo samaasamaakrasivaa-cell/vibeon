@@ -54,7 +54,7 @@ export function appendDictation(original: string, transcript: string, limit: num
   if (transcript.length <= available) return { text: original + separator + transcript, truncated: false };
   let end = 0;
   // Grouped digits are one value even when SpeechKit uses spaces as thousands separators.
-  const chunks = /[«"„“(]*[+−-]?\p{N}{1,3}(?:[   ]\p{N}{3})+(?!\p{N})\S*|\S+/gu;
+  const chunks = /\S*?\p{N}{1,3}(?:[ \u00a0\u202f]\p{N}{3})+(?!\p{N})\S*|\S+/gu;
   for (const word of transcript.matchAll(chunks)) {
     const next = word.index + word[0].length;
     if (next > available) break;
