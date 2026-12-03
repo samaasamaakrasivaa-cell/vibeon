@@ -5,10 +5,13 @@
   "key": "DIRECT-HOMEWORK-LESSON-SWITCH",
   "owner": "homework",
   "progress": {
-    "base_sha": "de36ca7100e324cdb1d5582ba15e613c69655cd4",
+    "base_sha": "69c5a94dbdc1b2319a2eb77421180cf235c374fa",
     "branch": "codex/homework/lesson-switch-history",
-    "next": "Проверить сохранение домашки и результатов при смене шаблона и учёт в истории проведённых занятий.",
-    "stage": "implementation"
+    "head_sha": "711db5e0f53679cc7c26a036d1f449bd0ec270ca",
+    "next": "Получить ревью Classroom и итог CI, затем проверить штатный выпуск и агрегированный аудит всех проведённых занятий.",
+    "pr": 220,
+    "stage": "review",
+    "test_run": 47193501189
   },
   "release": null,
   "source": "direct",
