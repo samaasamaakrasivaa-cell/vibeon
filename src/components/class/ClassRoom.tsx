@@ -367,8 +367,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
   }, []);
   async function recoverTeacherAnswers() {
     const request = ++answerRecovery.current;
-    await flushAnswers();
     const before = answersRef.current;
+    await flushAnswers();
     const saved = await loadTeacherAnswers(d.id, d.templateId).catch(() => null);
     if (!saved || request !== answerRecovery.current || lessonStamp !== lessonStampRef.current) return;
     const taskIds = d.tasks.map(({ id }) => id);
