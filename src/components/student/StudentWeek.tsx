@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
@@ -10,26 +10,76 @@ import { ScheduleRecommendations } from "./ScheduleRecommendations";
 import type { Occ } from "@/lib/study/data";
 import type { StudyKind } from "@/lib/study/kinds";
 import type { SlotInput } from "@/lib/study/actions";
+import { addDaysIso, isoDay, minutesOfDay } from "@/lib/time";
 
 export type SLesson = { id: string; day: number; startMin: number; dur: number; title: string; status: string; start: string; end: string; date: string; moved: boolean; past: boolean };
 type Day = { iso: string; dow: string; num: number; today: boolean; past: boolean; long: string };
 const PX = 44;
 
-export function StudentWeek({ days, lessons, hourFrom, hourTo, nowDay, nowMin, title, nav, study }: { days: Day[]; lessons: SLesson[]; hourFrom: number; hourTo: number; nowDay: number; nowMin: number; title: string; nav: React.ReactNode; study?: StudyProps }) {
+export function StudentWeek({ days, lessons, hourFrom, hourTo, nowDay, nowMin, title, nav, study, studentTimezone }: { days: Day[]; lessons: SLesson[]; hourFrom: number; hourTo: number; nowDay: number; nowMin: number; title: string; nav: React.ReactNode; study?: StudyProps; studentTimezone?: string }) {
   const { t } = useT();
   const [req, setReq] = useState<string | null>(null);
   const [open, setOpen] = useState<SLesson | null>(null);
   // свои слоты (самостоятельная работа): новый / правка / открытый
   const [form, setForm] = useState<{ init: Partial<SlotInput> & { kind: StudyKind }; slotId?: string; ask?: string } | null>(null);
   const [slot, setSlot] = useState<Occ | null>(null);
+  const [range, setRange] = useState<{ day: Day; anchor: number; end: number } | null>(null);
+  const dragging = useRef<{ day: Day; anchor: number; x: number; y: number } | null>(null);
+  const skipClick = useRef(false);
+  const [selectionError, setSelectionError] = useState(false);
   const teacher = !!study?.teacher;
   const hours = Array.from({ length: hourTo - hourFrom + 1 }, (_, i) => hourFrom + i);
   const height = (hourTo - hourFrom) * PX;
-  const addStudy = (kind: StudyKind = "homework", title = "") => setForm({
-    init: { kind, title, repeat: true, weekday: Math.max(0, days.findIndex((d) => !d.past)), startMin: 19 * 60 },
-  });
+  const earliest = (d: Day) => d.today ? Math.ceil((nowMin + 1) / 5) * 5 : 0;
+  const liveEarliest = (d: Day) => {
+    if (!studentTimezone) return earliest(d);
+    const now = new Date();
+    const today = isoDay(now, studentTimezone);
+    if (d.iso < today) return 1440;
+    return d.iso === today ? minutesOfDay(now, studentTimezone) + 1 : 0;
+  };
+  const firstDay = days.find((d) => !d.past && earliest(d) <= 23 * 60);
+  const addStudy = (kind: StudyKind = "homework", title = "") => {
+    if (teacher) {
+      setForm({ init: { kind, title, repeat: true, weekday: Math.max(0, days.findIndex((d) => !d.past)), startMin: 19 * 60 } });
+    } else {
+      const day = days.find((d) => liveEarliest(d) <= 23 * 60);
+      if (!day) { setSelectionError(true); return; }
+      setSelectionError(false);
+      setForm({ init: { kind, title, repeat: false, date: day.iso, weekday: days.indexOf(day), startMin: Math.max(19 * 60, Math.ceil(liveEarliest(day) / 5) * 5) } });
+    }
+  };
+  const minuteAt = (element: HTMLDivElement, clientY: number) => {
+    const offset = (clientY - element.getBoundingClientRect().top) / PX * 60;
+    return Math.max(hourFrom * 60, Math.min(hourTo * 60, hourFrom * 60 + Math.floor(offset / 15) * 15));
+  };
+  const free = (target: EventTarget | null) => target instanceof Element && !target.closest(".lesson, .sslot");
+  const bounds = (anchor: number, end: number) => end < anchor
+    ? [Math.max(end, anchor - 240), anchor]
+    : [anchor, Math.min(anchor + 240, Math.max(anchor + 15, end))];
+  const selectStudy = (d: Day, from: number, to: number) => {
+    const weekday = days.indexOf(d);
+    const startMin = from;
+    const end = Math.min(to, hourTo * 60, 1440);
+    const overlaps = (start: number, dur: number) => start < end && start + dur > startMin;
+    if (startMin < liveEarliest(d) || end - startMin < 5
+      || lessons.some((l) => l.day === weekday && l.status !== "CANCELLED" && overlaps(l.startMin, l.dur))
+      || study?.occ.some((o) => o.day === weekday && overlaps(o.startMin, o.dur))) {
+      setSelectionError(true);
+      return;
+    }
+    setSelectionError(false);
+    const time = `${String(Math.floor(startMin / 60)).padStart(2, "0")}:${String(startMin % 60).padStart(2, "0")}`;
+    setForm({ init: { kind: "homework", repeat: false, date: d.iso, weekday, startMin, durMin: end - startMin }, ask: t("sts.reqText", { day: d.long, time }) });
+  };
   const pick = (e: React.MouseEvent<HTMLDivElement>, d: Day) => {
-    if ((e.target as HTMLElement).closest(".lesson, .sslot") || d.past) return;
+    if (skipClick.current) { skipClick.current = false; return; }
+    if (!free(e.target) || d.past) return;
+    if (study && !teacher) {
+      const min = minuteAt(e.currentTarget, e.clientY);
+      selectStudy(d, min, min + 15);
+      return;
+    }
     const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
     const min = Math.round(((y / PX) * 60) / 30) * 30 + hourFrom * 60;
     // пустое место: запланировать своё занятие (попросить урок у преподавателя — ссылкой в этом окне)
@@ -53,25 +103,61 @@ export function StudentWeek({ days, lessons, hourFrom, hourTo, nowDay, nowMin, t
             <h2 className="m-0">{t("sts.studyTitle")}</h2>
             <p className="muted mt-2 mb-4">{t("sts.lead")}</p>
             {study && <div className="study-actions flex flex-wrap gap-2">
-              <button className="btn primary" onClick={() => addStudy()}><Icon name="plus" size="sm" />{t("sts.planStudy")}</button>
+              {firstDay ? <button type="button" className="btn primary" onClick={() => addStudy()}><Icon name="plus" size="sm" />{t("sts.planStudy")}</button>
+                : days.some((d) => d.today)
+                  ? <Link className="btn primary" href={`?w=${addDaysIso(days[0].iso, 7)}`}>{t("sch.next")}</Link>
+                  : <Link className="btn primary" href="/student/schedule">{t("sts.currentWeek")}</Link>}
               <button className="btn secondary" onClick={() => setReq(t("sts.reqTextAny"))}><Icon name="plus" size="sm" />{t("sts.extra")}</button>
+              {study.recommendation && <a className="btn tinted" href="#study-recommendations">{t("st.openRecommendations")} <Icon name="chevd" size="sm" /></a>}
             </div>}
-            {study?.recommendation && <ScheduleRecommendations key={days[0].iso} plan={study.recommendation} days={days} />}
           </section>
           <h2 className="mt-6 mb-2">{title}</h2>
           <div className="mb-3">{nav}</div>
         </>
       )}
       <section className="card" style={{ padding: "20px 20px 18px" }}>
+        {!!study && !teacher && <p className="small muted mt-0 mb-3">{t("sts.pickRange")}</p>}
+        {selectionError && <p className="small text-bad mt-0 mb-3" role="alert">{t("sts.rangeUnavailable")}</p>}
         <div className="weekwrap">
           <div className="week">
             <div />
             {days.map((d) => <div key={d.iso} className={`dh ${d.today ? "today" : ""}`}><span>{d.dow}<b>{d.num}</b></span></div>)}
             <div className="hours" style={{ height }}>{hours.map((h) => <div key={h} style={{ top: (h - hourFrom) * PX }}>{String(h).padStart(2, "0")}:00</div>)}</div>
             {days.map((d, di) => (
-              <div key={d.iso} className={`daycol ${d.past ? "past" : ""}`} style={{ height, cursor: d.past ? "default" : "cell" }} onClick={(e) => pick(e, d)} title={d.past ? undefined : t("sts.clickFree")}>
+              <div key={d.iso} className={`daycol ${d.past ? "past" : ""}`} style={{ height, cursor: d.past ? "default" : "cell", userSelect: study && !teacher ? "none" : undefined }} onClick={(e) => pick(e, d)}
+                title={d.past ? undefined : t(study ? "sts.planStudy" : "sts.clickFree")}
+                onPointerDown={(e) => {
+                  skipClick.current = false;
+                  if (!study || teacher || d.past || e.pointerType !== "mouse" || e.button !== 0 || !free(e.target)) return;
+                  dragging.current = { day: d, anchor: minuteAt(e.currentTarget, e.clientY), x: e.clientX, y: e.clientY };
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                }}
+                onPointerMove={(e) => {
+                  const start = dragging.current;
+                  if (!start || Math.abs(start.y - e.clientY) < 6) { setRange(null); return; }
+                  setRange({ day: start.day, anchor: start.anchor, end: minuteAt(e.currentTarget, e.clientY) });
+                }}
+                onPointerCancel={() => { dragging.current = null; setRange(null); }}
+                onPointerUp={(e) => {
+                  const start = dragging.current;
+                  dragging.current = null;
+                  setRange(null);
+                  if (!start) return;
+                  const vertical = Math.abs(start.y - e.clientY);
+                  if (vertical < 6 && Math.abs(start.x - e.clientX) < 6) return;
+                  skipClick.current = true;
+                  const { left, right } = e.currentTarget.getBoundingClientRect();
+                  if (vertical < 6 || e.clientX < left || e.clientX >= right) return;
+                  const [from, to] = bounds(start.anchor, minuteAt(e.currentTarget, e.clientY));
+                  selectStudy(d, from, to);
+                }}>
                 {hours.slice(1).map((h) => <div key={h} className="hl" style={{ top: (h - hourFrom) * PX }} />)}
                 {nowDay === di && <div className="nowline" style={{ top: ((nowMin - hourFrom * 60) / 60) * PX }} />}
+                {range?.day.iso === d.iso && (() => {
+                  const [from, to] = bounds(range.anchor, range.end);
+                  return <div aria-hidden className="pointer-events-none absolute inset-x-0 rounded-lg border border-accent bg-accent/20"
+                    style={{ top: (from / 60 - hourFrom) * PX, height: (Math.min(to, hourTo * 60) - from) / 60 * PX }} />;
+                })()}
                 {study && <SlotBlocks occ={study.occ} day={di} hourFrom={hourFrom} px={PX} busyRanges={lessons.filter((l) => l.day === di).map((l) => [l.startMin, l.startMin + l.dur])} onOpen={setSlot} />}
                 {lessons.filter((l) => l.day === di).map((l) => {
                   const cls = l.status === "PLANNED" ? "" : l.status.toLowerCase();
@@ -92,7 +178,8 @@ export function StudentWeek({ days, lessons, hourFrom, hourTo, nowDay, nowMin, t
         </div>
       </section>
       {study && <StudyPlan p={study} onAdd={(kind, title) => addStudy(kind, title ?? "")} />}
-      {form && study && <SlotForm init={form.init} slotId={form.slotId} days={days} studentId={study.studentId} words={form.slotId ? null : study.words} teacher={teacher} onClose={() => setForm(null)} onAskLesson={form.ask ? () => { const a = form.ask!; setForm(null); setReq(a); } : undefined} />}
+      {!teacher && study?.recommendation && <ScheduleRecommendations key={days[0].iso} plan={study.recommendation} days={days} />}
+      {form && study && <SlotForm init={form.init} slotId={form.slotId} days={days} studentId={study.studentId} words={form.slotId ? null : study.words} teacher={teacher} keepDuration={!!form.ask} onClose={() => setForm(null)} onAskLesson={form.ask ? () => { const a = form.ask!; setForm(null); setReq(a); } : undefined} />}
       {slot && study && <SlotDialog o={slot} days={days} p={study} onClose={() => setSlot(null)} onEdit={() => { const o = slot; setSlot(null); setForm({ slotId: o.slotId!, init: { kind: o.kind, title: o.title ?? "", repeat: o.repeat, weekday: o.repeat ? o.day : undefined, date: o.repeat ? undefined : o.iso, startMin: o.startMin, durMin: o.dur, remind: o.remind } }); }} />}
       {req !== null && <RequestDialog text={req} onClose={() => setReq(null)} />}
       {open && (
