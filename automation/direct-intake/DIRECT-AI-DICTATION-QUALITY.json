@@ -1,10 +1,15 @@
 {
   "claim_id": "3b4221802bd74a358f2299b70208ce78",
   "handoff": null,
-  "issue": null,
+  "issue": 229,
   "key": "DIRECT-AI-DICTATION-QUALITY",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "22baaf1745b8eb38386669c05b0f6b992d75532d",
+    "branch": "codex/ai-quality/teacher-dictation-quality",
+    "next": "Реализация диктовки и проверка русского и английского сценариев на синтетике.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
