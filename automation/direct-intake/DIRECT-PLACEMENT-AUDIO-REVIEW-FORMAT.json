@@ -1,10 +1,18 @@
 {
   "claim_id": "b6a0e94e4fa14bed9a38571c4068e213",
   "handoff": null,
-  "issue": null,
+  "issue": 222,
   "key": "DIRECT-PLACEMENT-AUDIO-REVIEW-FORMAT",
   "owner": "placement-test",
-  "progress": null,
+  "progress": {
+    "base_sha": "584fc870fe7c7a129649b8f74c900acdfe89e90a",
+    "branch": "codex/placement/audio-review-format",
+    "head_sha": "ca432ad970e2dcc13f0d824573f978e0f1b989c6",
+    "next": "Профильное ревью Platform и AI & Quality, допуск Tech Lead и штатный выпуск с проверкой сайта.",
+    "pr": 225,
+    "stage": "review",
+    "test_run": 47195651152
+  },
   "release": null,
   "source": "direct",
   "version": 1
