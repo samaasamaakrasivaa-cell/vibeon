@@ -7,7 +7,7 @@ import { Icon } from "../Icon";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
-import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, exerciseKeyIsValid, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
+import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, exerciseKeyIsValid, testQuestionsNeedingKeys, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
 import { HELP, HOWTO, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
 import { fileToTask, helpTask } from "@/lib/ai/actions";
@@ -79,8 +79,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error,
   const invalidAttachmentKey = attachmentAnswers !== undefined && !exerciseKeyIsValid(type, task.content);
   const missingSource = invalidAttachmentKey && task.content.includes(EXERCISE_UNREADABLE);
   const oversizedAttachment = attachmentAnswers !== undefined && task.content.length > EXERCISE_TEXT_LIMIT;
-  const missingChoiceKeys = invalidAttachmentKey && type === "test" ? task.content.trim().split(/\n\s*\n/u).flatMap((block, i) =>
-    block.split("\n").slice(1).some((option) => /[*✓]\s*$/u.test(option)) ? [] : [i + 1]) : [];
+  const missingChoiceKeys = invalidAttachmentKey && type === "test" ? testQuestionsNeedingKeys(task.content) : [];
 
   /** Панель разметки: [ ] — пропуск, ✓ — верный вариант, 1. — нумерация строк. */
   // оформление выделенного текста: **жирный**, *курсив*, __подчёркнутый__, ==маркер==, {blue}цвет{/}

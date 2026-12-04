@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { draftAttachedExercise } from "@/lib/ai/actions";
 import { useT } from "@/lib/i18n/client";
 import { TYPES } from "@/lib/tasks/catalog";
@@ -18,7 +18,7 @@ export function ExerciseAttachment({ lessonId, onClose, onPick, format, onInsert
   const chooser = useRef<HTMLInputElement>(null);
   const lifetime = useRef<AbortController | null>(null);
   const jsonOperation = useRef<"read" | "save" | null>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     return () => controller.abort();

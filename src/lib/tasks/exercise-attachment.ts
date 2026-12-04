@@ -27,20 +27,23 @@ const suffixKey = /[*✓]\s*$/u;
 const emphasis = /\*\*[^*\n]+\*\*|(?<!\*)\*[^*\n]+\*(?!\*)/gu;
 
 function normalizeJsonTest(content: string) {
-  let ambiguous = false;
-  const normalized = content.trim().replace(/\r\n?/g, "\n").split(/(\n[ \t]*\n(?:[ \t]*\n)*)/u).map((block, index) => {
+  return content.trim().replace(/\r\n?/g, "\n").split(/(\n[ \t]*\n(?:[ \t]*\n)*)/u).map((block, index) => {
     if (index % 2 !== 0) return block;
     const [question, ...options] = block.split("\n");
     const prefixes = options.filter((option) => prefixKey.test(option)).length;
-    const suffixes = options.filter((option) => suffixKey.test(option));
-    if (prefixes > 1 || (prefixes > 0 && suffixes.length > 0)
-      || suffixes.some((option) => !suffixKey.test(option.replace(emphasis, "")))) {
-      ambiguous = true;
-      return block;
-    }
+    if (prefixes !== 1 || options.some((option) => suffixKey.test(option))) return block;
     return [question, ...options.map((option) => option.replace(prefixKey, "$1$2*"))].join("\n");
   }).join("");
-  return { content: normalized, ambiguous };
+}
+
+export function testQuestionsNeedingKeys(content: string) {
+  return content.trim().split(/\n\s*\n/u).flatMap((block, i) => {
+    const options = block.split("\n").slice(1);
+    const marked = options.filter((option) => suffixKey.test(option));
+    const conflicting = options.some((option) => prefixKey.test(option))
+      || marked.some((option) => !suffixKey.test(option.replace(emphasis, "")));
+    return marked.length && !conflicting ? [] : [i + 1];
+  });
 }
 
 function hasReadyContent(type: TaskType, content: string) {
@@ -63,8 +66,8 @@ export function parseAttachedJson(raw: string) {
   if (tasks.length > MAX_TASKS) return null;
   const drafts = tasks.map((task): AttachedExercise => {
     const { type, title, teacherOnly, options } = task;
-    const { content, ambiguous } = type === "test" ? normalizeJsonTest(task.content) : { content: task.content, ambiguous: false };
-    const ready = !ambiguous && hasReadyContent(type, content);
+    const content = type === "test" ? normalizeJsonTest(task.content) : task.content;
+    const ready = hasReadyContent(type, content);
     return {
       type, title, content, options: { ...options, ...(teacherOnly ? { teacherOnly: true } : {}) },
       answers: !ready ? "review" : TYPES[type].checkable ? "source" : "none",
@@ -81,10 +84,8 @@ export function exerciseKeyIsValid(type: TaskType, content: string) {
   if (!content.trim()) return false;
   const parsed = parse(type, content);
   if (parsed.kind === "test") {
-    const blocks = content.trim().split(/\n\s*\n/);
-    return parsed.qs.every(({ q, options }, i) => q && options.length >= 2 && options.every(Boolean)
-      && new Set(options.map(norm)).size === options.length
-      && blocks[i].trim().split(/\n/).slice(1).some((option) => /[*✓]\s*$/.test(option)));
+    return !testQuestionsNeedingKeys(content).length && parsed.qs.every(({ q, options }) => q && options.length >= 2
+      && options.every(Boolean) && new Set(options.map(norm)).size === options.length);
   }
   if (parsed.kind === "gaps") {
     const gaps = parsed.lines.flat().filter((segment) => segment.t === "gap");

@@ -73,7 +73,8 @@ export function Builder({ d }: { d: BuilderData }) {
   const [startOpen, setStartOpen] = useState(false);
   const [imp, setImp] = useState<"file" | "book" | null>(null);
   const [attachment, setAttachment] = useState<{
-    format: "json" | "source"; section: Part; rubricId: string | null; position: { index: number; before?: string; after?: string };
+    lessonId: string; format: "json" | "source"; section: Part; rubricId: string | null;
+    position: { index: number; before?: string; after?: string };
   } | null>(null);
   const router = useRouter();
   const [saved, setSaved] = useState(true);
@@ -103,7 +104,7 @@ export function Builder({ d }: { d: BuilderData }) {
   );
   const attachHere = (format: "json" | "source", index: number) => {
     setAttachment({
-      format, section: part, rubricId: part === "lesson" ? active : null,
+      lessonId: d.id, format, section: part, rubricId: part === "lesson" ? active : null,
       position: { index, before: list[index]?.id, after: list[index - 1]?.id },
     });
     setCatalog(null);
@@ -306,9 +307,9 @@ export function Builder({ d }: { d: BuilderData }) {
       {catalog && <Catalog fav={d.fav} onImport={() => attachHere("source", catalog.index)}
         onImportJson={() => attachHere("json", catalog.index)} onClose={() => setCatalog(null)}
         onPick={(ty) => { const idx = catalog.index; setCatalog(null); newTask(ty, idx); }} />}
-      {attachment && <ExerciseAttachment lessonId={d.id} format={attachment.format} onClose={() => setAttachment(null)}
+      {attachment?.lessonId === d.id && <ExerciseAttachment lessonId={attachment.lessonId} format={attachment.format} onClose={() => setAttachment(null)}
         onInsert={async (draft) => {
-          const result = await saveTask(d.id, null, {
+          const result = await saveTask(attachment.lessonId, null, {
             section: attachment.section, rubricId: attachment.rubricId,
             type: draft.type, title: draft.title, content: draft.content, options: draft.options ?? {},
           }, attachment.position, true);
