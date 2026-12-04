@@ -8,9 +8,10 @@
     "base_sha": "dcca058df0bae3e727d8f47576a66576feff483d",
     "branch": "codex/builder/catalog-layout",
     "head_sha": "54c25980cc07158b3006dca24d89a9cfdab0d62d",
-    "next": "Проверить итоговый визуал, ревью и CI перед слиянием.",
+    "merge_sha": "c65c28f84d2779c80f8dea6b9537f412fef9a4fd",
+    "next": "Проследить CI/CD 47332530946 и подтвердить итоговый SHA на сайте.",
     "pr": 260,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47331287102
   },
   "release": null,
