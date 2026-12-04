@@ -8,9 +8,10 @@
     "base_sha": "957487ca20611849dc2278daadf340dedc65b8f7",
     "branch": "codex/live-classroom/task-toolbar-presence",
     "head_sha": "4c213986b6145e80ad41659f3fda6320a3819d6c",
-    "next": "Дождаться независимого ревью и CI на проверенном SHA.",
+    "merge_sha": "692788047f5fd857611122874b4b780b76a19cb1",
+    "next": "Подтвердить штатный выпуск 47291428393 и SHA на сайте.",
     "pr": 245,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47290549831
   },
   "release": null,
