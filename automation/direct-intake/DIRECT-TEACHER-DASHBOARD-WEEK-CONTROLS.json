@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "ca87ee8eaa9dffbc472050d03edccc6a9fe04b87",
     "branch": "codex/teacher/dashboard-week-controls",
-    "next": "Проверить обзор недели в двух кабинетах.",
-    "stage": "implementation"
+    "head_sha": "5534672a0b9f1bf933b3e9c2873232f61369ccf2",
+    "next": "Подтвердить локальную проверку двух ролей и CI.",
+    "pr": 250,
+    "stage": "review",
+    "test_run": 47293516010
   },
   "release": null,
   "source": "direct",
