@@ -5,6 +5,7 @@ const letters = "ABCDEFGH";
 const keySection = /^[ \t]*(?:answer[ \t]+key|ключ|ответы)[ \t]*[:.][ \t]*([^\n]*(?:\n[ \t]*(?:\d{1,3}[ \t]*[.):–—-]?[ \t]*[a-h]\b[ ,;.\t]*)+\s*(?=\n|$))*)/gimu;
 const numbered = /^[ \t]*(\d{1,3})[.)][ \t]+/gmu;
 const option = /(?:^|[ \t])[‘’_—–]*([A-H])[.)][ \t]*/giu;
+const choiceInstruction = /(?:\b(?:choose|pick|select|circle)\s+(?:the\s+)?(?:best|correct)\s+(?:answers?|options?|choices?)\b|(?:выберите|отметьте)\s+(?:правильн|верн)\p{L}*\s+(?:ответ|вариант)\p{L}*)/iu;
 export const EXERCISE_QUESTION_LIMIT = 120;
 
 type Choice = { number: number; question: string; options: string[]; key?: string; review?: true };
@@ -88,7 +89,7 @@ export function readExerciseChoices(source: string): Choices | null {
       (!!key && (letters.indexOf(key) >= options.length || (!!printed && key !== printed)));
     items.push({ number, question, options, ...(conflicted ? { review: true } : { key: key ?? printed }) });
   }
-  if (likely < Math.max(1, Math.ceil(starts.length * 0.75))) return null;
+  if (likely < Math.max(1, Math.ceil(starts.length * 0.75)) && !(likely >= 2 && choiceInstruction.test(intro))) return null;
   const lengths = new Map<number, number>();
   for (const item of items) if (!item.review) lengths.set(item.options.length, (lengths.get(item.options.length) ?? 0) + 1);
   const dominant = [...lengths].find(([length, appearances]) => length >= 3 && appearances >= Math.max(3, items.length * 0.8))?.[0];
@@ -123,7 +124,7 @@ export function minimumChoiceQuestions(source: string) {
   if (starts.length < 2) return 0;
   const count = starts.filter((start, index) =>
     /^[ \t]*[A-H][.)]/imu.test(clean.slice(start.index, starts[index + 1]?.index ?? clean.length))).length;
-  if (count < starts.length * 0.75) return count;
+  if (count < starts.length * 0.75 && !(count >= 2 && choiceInstruction.test(clean.slice(0, starts[0].index)))) return count;
   const numbers = starts.map((hit) => Number(hit[1]));
   const increasing = numbers.every((number, i) => !i || number > numbers[i - 1]);
   const span = numbers.at(-1)! - numbers[0] + 1;

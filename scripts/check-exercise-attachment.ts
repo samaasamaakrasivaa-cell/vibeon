@@ -106,6 +106,11 @@ function choiceChecks() {
     { type: "text", title: "Notes", content: "An incomplete result", answers: "none" },
   ] }), { text: sample(1, 4) });
   assert.deepEqual(mixedDrafts, { exercises: [], partial: true });
+  const lastWithoutChoices = "Choose the correct answer.\n" + sample(1, 2) + "\n3. Where did Anna go?";
+  const retained = readExerciseChoices(lastWithoutChoices)!;
+  assert.equal(retained.items.length, 3);
+  assert.deepEqual(retained.missing, [3]);
+  assert.ok(choiceExerciseDraft(retained, "Review me")!.content.includes(EXERCISE_UNREADABLE));
   const twoKeys = readExerciseChoices(sample(1, 1) + "\nAnswer key: 1 B\n\n" + sample(1, 1) + "\nAnswer key: 1 C")!;
   assert.deepEqual(twoKeys.items.map((item) => item.key), ["B", "C"]);
   assert.equal(choiceExerciseDraft(twoKeys, "Keyed")?.answers, "source");
