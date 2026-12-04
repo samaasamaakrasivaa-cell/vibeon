@@ -1,10 +1,15 @@
 {
   "claim_id": "50fa9ddcf8dfef2797725c7f67a9cfa1",
   "handoff": null,
-  "issue": null,
+  "issue": 247,
   "key": "DIRECT-BUILDER-EXERCISE-ATTACHMENT",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "692788047f5fd857611122874b4b780b76a19cb1",
+    "branch": "codex/builder/exercise-attachment",
+    "next": "Распознавание страницы, черновик упражнения и сквозные проверки.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
