@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47331237573
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47331237573,
+      "sha": "60a2ce65f067b053602688c3d4b280497d63f229"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47333844276,
+      "sha": "52100934555b2684e9bdfa82806d661aa0baefe1"
+    },
+    "owner_note": "Для владельца: Домашние задания — очередь показывает все сданные работы и сохраняет старые тесты и вопросы до проверки.",
+    "review": {
+      "comment": 7410998147,
+      "result": "success",
+      "sha": "60a2ce65f067b053602688c3d4b280497d63f229"
+    },
+    "site_sha": "52100934555b2684e9bdfa82806d661aa0baefe1"
+  },
   "source": "direct",
   "version": 1
 }
