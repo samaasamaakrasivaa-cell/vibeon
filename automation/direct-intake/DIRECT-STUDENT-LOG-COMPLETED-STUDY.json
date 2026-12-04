@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47292135962
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47292135962,
+      "sha": "983960eabbddbebb0fedff2ecec5a992d275e56f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47293027822,
+      "sha": "ca87ee8eaa9dffbc472050d03edccc6a9fe04b87"
+    },
+    "owner_note": "Для владельца: Кабинет ученика — занятие за прошедшее свободное время можно записать сразу как выполненное, и минуты войдут в статистику.",
+    "review": {
+      "comment": 7405146880,
+      "result": "success",
+      "sha": "983960eabbddbebb0fedff2ecec5a992d275e56f"
+    },
+    "site_sha": "ca87ee8eaa9dffbc472050d03edccc6a9fe04b87"
+  },
   "source": "direct",
   "version": 1
 }
