@@ -8,8 +8,8 @@
     "base_sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d",
     "branch": "codex/finance/manual-confirmation",
     "head_sha": "6129288ee2bc295d61b6c5acbaf718883e217681",
-    "merge_sha": "f636a13f31ed1b6d60045f38201357133605c7de",
-    "next": "Подтвердить выкладку по публичному SHA и проверить страницы.",
+    "merge_sha": "dcca058df0bae3e727d8f47576a66576feff483d",
+    "next": "Подтверждена публикация в составе актуальной основной ветки.",
     "pr": 254,
     "stage": "publication",
     "test_run": 47311543911
