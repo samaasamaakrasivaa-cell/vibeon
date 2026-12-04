@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d",
     "branch": "codex/builder/live-exercise-attachment",
-    "next": "Подключить диалог к каталогу класса и проверить обновление у ученика.",
-    "stage": "implementation"
+    "head_sha": "0b86b51e884e1613925c507c91530c32d5e7c136",
+    "next": "Проверить синхронизацию класса, актуальное ревью и CI перед слиянием.",
+    "pr": 256,
+    "stage": "review",
+    "test_run": 47312380437
   },
   "release": null,
   "source": "direct",
