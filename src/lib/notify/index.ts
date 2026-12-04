@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "../db";
+import { currentLessonReminder } from "../billing/reminders";
 import { env } from "../env";
 import { mailNotice } from "../mail";
 import { catOf, settingsOf } from "./settings";
@@ -22,6 +23,7 @@ function notBefore(now: Date, tz: string, quiet: [number, number] | null) {
 }
 
 export async function notify(n: Notice) {
+  if (!(await currentLessonReminder(n.dedupe, n.userId))) return null;
   if (n.dedupe && (await db.notification.findUnique({ where: { dedupe: n.dedupe } }))) return null;
   const user = await db.user.findUnique({ where: { id: n.userId } });
   if (!user) return null;
@@ -48,9 +50,13 @@ export async function deliverPending(now = new Date()) {
   if (busy) return;
   busy = true;
   try {
-    const list = await db.delivery.findMany({ where: { status: "pending", notBefore: { lte: now }, attempts: { lt: 5 } }, orderBy: { createdAt: "asc" }, take: 50 });
+    const list = await db.delivery.findMany({ where: { status: "pending", notBefore: { lte: now }, attempts: { lt: 5 } }, orderBy: { createdAt: "asc" }, take: 50, include: { notification: { select: { dedupe: true } } } });
     for (const d of list) {
       try {
+        if (!(await currentLessonReminder(d.notification?.dedupe, d.userId))) {
+          await db.delivery.update({ where: { id: d.id }, data: { status: "cancelled" } });
+          continue;
+        }
         if (d.channel === "telegram") await tgSend(d.to, d.text, d.link ?? undefined);
         else {
           const u = await db.user.findUnique({ where: { id: d.userId }, select: { lang: true, role: true } });

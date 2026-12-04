@@ -27,7 +27,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
   const [rows, students, hws, groups, offRows] = await Promise.all([
     db.lessonInstance.findMany({
       where: { teacherId: me.id, startsAt: { gte: from, lt: to } },
-      include: { ...lessonInclude, student: { select: { ...lessonInclude.student.select, teacherId: true } } },
+      include: { ...lessonInclude, student: { select: { ...lessonInclude.student.select, teacherId: true, payType: true } } },
       orderBy: { startsAt: "asc" },
     }),
     db.student.findMany({ where: { teacherId: me.id, status: { in: ["ACTIVE", "INVITED"] } }, orderBy: [{ status: "asc" }, { name: "asc" }] }),
@@ -51,11 +51,11 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     return [{ id: o.id, day, date: dayIso, startMin, endMin, start: fmt(startMin), end: fmt(endMin), weekly: o.weekly, note: o.note }];
   });
   const groupOf = new Map(groups.map((g) => [g.id, g]));
-  // уроки в счетах, которые уже оплачены или ждут подтверждения оплаты, — цену не меняем
+  // Paid invoices keep their received amount when lesson prices change.
   const invs = await db.invoice.findMany({ where: { lessonIds: { hasSome: rows.map((l) => l.id) } }, select: { id: true, status: true, lessonIds: true, proofKind: true } });
-  const locked = new Set(invs.filter((i) => i.status === "PROOF_SENT" || i.status === "PAID").flatMap((i) => i.lessonIds));
+  const locked = new Set(invs.filter((i) => i.status === "PAID").flatMap((i) => i.lessonIds));
   // оплата урока: оплачен / счёт ждёт оплаты / списан из абонемента / не оплачен — «Оплачено» можно отметить всегда
-  const priceRow = (l: (typeof rows)[number]) => ({ id: l.id, name: l.student ? [l.student.name, l.student.lastName].filter(Boolean).join(" ") : (l.trialName ?? "—"), price: l.price ?? 0, locked: locked.has(l.id), counts: earnedOf(l) > 0, pay: l.studentId ? payStateOf(l, invs) : null });
+  const priceRow = (l: (typeof rows)[number]) => ({ id: l.id, name: l.student ? [l.student.name, l.student.lastName].filter(Boolean).join(" ") : (l.trialName ?? "—"), price: l.price ?? 0, locked: locked.has(l.id), counts: earnedOf(l) > 0, later: !!l.payLaterAt, pay: l.student?.payType === "POSTPAID" || l.deductedAt ? payStateOf(l, invs) : null });
   // групповое занятие — одним блоком; у кого из группы урок — по урокам этого занятия
   const slotMembers = new Map<string, string[]>();
   const slotAnalysis = new Map<string, string>();

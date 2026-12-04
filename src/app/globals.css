@@ -3458,3 +3458,10 @@ svg.i { pointer-events: none; }
 .placement-note-editor { min-width: 0; }
 .placement-note-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 .placement-note-editor .critnote { margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.lesson-price-edit { display: grid; flex: 1 1 100%; gap: 12px; min-width: 0; padding: 8px 0; }
+.lesson-price-scope { display: grid; gap: 8px; margin: 0; padding: 12px; border: 0; border-radius: 12px; background: var(--surface); }
+.lesson-price-scope label { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.lesson-price-scope input { accent-color: var(--accent); }
+.lprice:has(.lesson-price-edit), .lprice:has(.btn) { flex-wrap: wrap; }
+.payrow-act { flex-wrap: wrap; }

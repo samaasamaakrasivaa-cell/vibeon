@@ -10,10 +10,10 @@ export async function weekReport(teacherId: string, tz: string, now = new Date()
   const mon = addDaysIso(thisMon, -7), prevMon = addDaysIso(thisMon, -14);
   const [from, to, pFrom] = [dayStart(mon, tz), dayStart(thisMon, tz), dayStart(prevMon, tz)];
   const [lessons, paid, open, unbilled] = await Promise.all([
-    db.lessonInstance.findMany({ where: { teacherId, startsAt: { gte: pFrom, lt: to } }, select: { startsAt: true, status: true, charged: true, isTrial: true, price: true, movedFrom: true, groupId: true, slotId: true } }),
+    db.lessonInstance.findMany({ where: { teacherId, OR: [{ startsAt: { gte: pFrom, lt: to } }, { movedFrom: { gte: pFrom, lt: to } }] }, select: { startsAt: true, status: true, charged: true, isTrial: true, price: true, movedFrom: true, groupId: true, slotId: true } }),
     db.invoice.findMany({ where: { student: { teacherId }, status: "PAID", paidAt: { gte: pFrom, lt: to } }, select: { amount: true, paidAt: true } }),
     db.invoice.findMany({ where: { student: { teacherId, status: "ACTIVE" }, status: { in: ["SENT", "PROOF_SENT"] } }, select: { amount: true, student: { select: { id: true, name: true, lastName: true } } } }),
-    db.lessonInstance.findMany({ where: { teacherId, billedAt: null, deductedAt: null, payLaterAt: null, startsAt: { lt: now }, studentId: { not: null }, student: { status: "ACTIVE" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, select: { price: true, isTrial: true, student: { select: { id: true, name: true, lastName: true, price: true } } } }),
+    db.lessonInstance.findMany({ where: { teacherId, billedAt: null, deductedAt: null, startsAt: { lt: now }, studentId: { not: null }, student: { status: "ACTIVE", payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, select: { price: true, isTrial: true, student: { select: { id: true, name: true, lastName: true, price: true } } } }),
   ]);
   const inWeek = (d: Date, a: Date, b: Date) => d >= a && d < b;
   const stat = (a: Date, b: Date) => {
@@ -25,7 +25,7 @@ export async function weekReport(teacherId: string, tz: string, now = new Date()
       received: paid.filter((p) => p.paidAt && inWeek(p.paidAt, a, b)).reduce((s, p) => s + p.amount, 0),
       done: units.filter((l) => l.status === "DONE").length,
       cancelled: units.filter((l) => l.status === "CANCELLED").length,
-      moved: units.filter((l) => l.movedFrom).length,
+      moved: oneScheduledSlot(lessons.filter((l) => l.movedFrom && inWeek(l.movedFrom, a, b))).length,
     };
   };
   const cur = stat(from, to), prev = stat(pFrom, from);

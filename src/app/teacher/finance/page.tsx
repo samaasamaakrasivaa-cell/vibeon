@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { FinTiles, type FinTile } from "@/components/finance/FinTiles";
 import { StudentAvatar } from "@/components/awards/Medal";
-import { CheckActions, InvoiceEdit, LessonPaidBtn, PayLaterBtn, UndoPaidBtn, PayDetails, ReceiptButton, ResendLink } from "@/components/finance/FinanceParts";
+import { CheckActions, InvoiceEdit, LessonPaidBtn, PayLaterBtn, UndoPaidBtn, PayDetails, ResendLink } from "@/components/finance/FinanceParts";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
@@ -210,27 +210,23 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
           <div className="flex flex-col gap-2">
             {rows.length === 0 && !(checkTab === "waiting" && (d.unbilled.length || d.later.length)) && <div className="card"><p className="hint m-0">{t("fin.c.empty")}</p></div>}
             {rows.map((i) => {
-              const ai = i.aiRead as { amounts?: number[]; matches?: boolean; source?: string } | null;
               return (
                 <div key={i.id} id={`inv-${i.id}`} className={`chkrow ${checkTab === "auto" ? "auto" : ""} ${sp.hl === i.id ? "hl" : ""}`}>
                   <span className="avatar lg">{initials(i.student.name, i.student.lastName)}</span>
                   <div className="w-56 min-w-0"><b className="block truncate">{i.student.name} {i.student.lastName}</b><span className="small">{i.title}</span>{i.payerName && <span className="small muted block">{t("fin.payer", { name: i.payerName })}</span>}</div>
                   <div className="grow min-w-[200px] flex-1">
-                    {!i.proofAt ? (
-                      <><span className="small text-text3 block">{t("fin.nothingSent")}{i.remindCount ? ` · ${t("fin.reminded", { n: i.remindCount })}` : ""}</span><ResendLink id={i.id} /></>
+                    {i.status === "SENT" ? (
+                      <><span className="small text-text3 block">{t("fin.waitingManual")}{i.remindCount ? ` · ${t("fin.reminded", { n: i.remindCount })}` : ""}</span><ResendLink id={i.id} /></>
                     ) : (
-                      <div className="flex flex-col items-start gap-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {i.proofKind === "declared" && <span className="pill orange">{t("pay.reportedByStudent")}</span>}
                         {i.proofFile && <a href={i.proofFile} target="_blank" rel="noreferrer" className="pill blue"><Icon name="image" size="sm" />{t("fin.screenshot")}</a>}
-                        {i.proofText && <span className="small"><Icon name="msg" size="sm" /> {i.proofText}</span>}
-                        {ai?.source === "text" && <span className={`pill ${ai.matches ? "green" : "red"}`}>{ai.matches ? t("fin.matches") : t("fin.noMatch")}</span>}
-                        {ai?.source === "screenshot" && (ai.matches
-                          ? <span className="pill green"><Icon name="spark" size="sm" />{t("fin.aiRead", { sum: R(i.amount) })}</span>
-                          : <span className="pill orange"><Icon name="spark" size="sm" />{ai.amounts?.length ? t("fin.aiOther", { sum: ai.amounts.map(R).join(", ") }) : t("fin.aiNone")}</span>)}
+                        {i.proofText && <span className="small">{i.proofText}</span>}
                       </div>
                     )}
                   </div>
                   <span className="amt">{R(i.amount)}</span>
-                  <InvoiceEdit id={i.id} />
+                  {(i.status !== "PAID" || i.lessonIds.length > 0) && <InvoiceEdit id={i.id} />}
                   <CheckActions id={i.id} kind={checkTab as "waiting" | "toCheck" | "auto"} />
                 </div>
               );
@@ -255,9 +251,8 @@ async function RecentPaid({ teacherId, R, loc, tz, t }: { teacherId: string; R: 
           <span className="pill green">✓</span>
           <div className="grow"><b className="block">{i.student.name} {i.student.lastName}</b><span className="small muted">{i.title} · {i.paidAt?.toLocaleDateString(loc, { day: "numeric", month: "short", timeZone: tz })}</span></div>
           <b>{R(i.amount)}</b>
-          <InvoiceEdit id={i.id} />
+          {i.lessonIds.length > 0 && <InvoiceEdit id={i.id} />}
           {i.receiptFile && <a className="pill blue" href={i.receiptFile} target="_blank" rel="noreferrer">{t("pay.receipt" as never)}</a>}
-          <ReceiptButton id={i.id} has={!!i.receiptFile} />
           {/* подтвердили по ошибке — сутки можно отменить прямо здесь */}
           {!i.autoAccepted && i.paidAt && Date.now() - i.paidAt.getTime() < 864e5 && <UndoPaidBtn id={i.id} />}
         </div>
