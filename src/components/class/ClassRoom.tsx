@@ -626,7 +626,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const timerPaused = live.timer?.left !== undefined;
   const fmtT = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   const [timerTask, setTimerTask] = useState<string | null>(null); // таймер к заданию: панель открыта для него
-  const [catalog, setCatalog] = useState<{ index: number } | null>(null);
+  const [catalog, setCatalog] = useState<{ index: number; target: AttachmentTarget | null } | null>(null);
   const [attachment, setAttachment] = useState<AttachmentTarget | null>(null);
   const [editing, setEditing] = useState<{
     task: CTask; index: number; attachment?: AttachmentTarget & { answers: ExerciseDraft["answers"] };
@@ -637,6 +637,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
   // пришли по «Сменить урок» (главная, расписание) — сразу открыть выбор урока
   useEffect(() => { if (teacher && !d.preview && new URLSearchParams(window.location.search).get("pick") === "1") setDlg("pick"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const templateId = !!d.templateId;
+  const openTaskCatalog = (index: number) => setCatalog({
+    index,
+    target: d.templateId ? {
+      lessonId: d.templateId, rubricId: cur?.id ?? null,
+      position: { index, before: inRubric[index]?.id, after: inRubric[index - 1]?.id },
+    } : null,
+  });
   const closeTaskEditor = () => { setEditing(null); setTaskSaveError(null); };
   const saveEditedTask = async (task: TaskData) => {
     if (!editing || !d.templateId || saving) return;
@@ -771,7 +778,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   }
   const renderTasks = (list: CTask[], inHw = false, errOnly = false) => (
     <>
-      {teacher && !inHw && <Plus onClick={() => setCatalog({ index: 0 })} />}
+      {teacher && !inHw && <Plus onClick={() => openTaskCatalog(0)} />}
       {list.length === 0 && <div className="tk-empty"><Icon name="book" />{inHw ? t("cls.noHw") : t("bld.emptyStudent")}</div>}
       {list.map((task, i) => {
         const actions = taskActions(task, inHw);
@@ -817,7 +824,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {inHw && teacher && (!gTeacher || sid) && canReviewHomeworkTask(task.type) && <ReviewBox key={sid ?? "_"} lessonId={m?.instanceId ?? d.id} task={task} review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]} answered={!!(ansBy[sid ?? own] ?? {})[task.id]} send={gTeacher ? sendFor : send} />}
           {inHw && !teacher && reviews[task.id] && <div className={`alert mt-2 ${reviews[task.id].ok ? "ok" : ""}`}>{reviews[task.id].ok ? "✓ " : ""}{t("cls.teacherSays")}: {reviews[task.id].comment || (reviews[task.id].ok ? t("cls.reviewedOk") : "—")}</div>}
           {inHw && !teacher && reviews[task.id]?.ai2 ? <div className="mt-2"><StudentCheck check={reviews[task.id].ai2!} /></div> : inHw && !teacher && reviews[task.id]?.ai && <div className="mt-2"><AiCheckView check={reviews[task.id].ai!} /></div>}
-          {teacher && !inHw && <Plus onClick={() => setCatalog({ index: i + 1 })} />}
+          {teacher && !inHw && <Plus onClick={() => openTaskCatalog(i + 1)} />}
         </div>
         );
       })}
@@ -1130,15 +1137,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         </div>
 
         {catalog && <Catalog fav={[]} onClose={() => setCatalog(null)}
-          onImport={d.templateId ? () => {
-            if (!d.templateId) return;
-            const index = catalog.index;
-            setAttachment({
-              lessonId: d.templateId, rubricId: cur?.id ?? null,
-              position: { index, before: inRubric[index]?.id, after: inRubric[index - 1]?.id },
-            });
-            setCatalog(null);
-          } : undefined}
+          onImport={catalog.target ? () => { setAttachment(catalog.target); setCatalog(null); } : undefined}
           onPick={(ty: TaskType) => {
             setCatalog(null);
             setEditing({ index: catalog.index, task: { id: "new", ...emptyTaskFields(ty), section: "lesson", rubricId: cur?.id ?? null, hidden: false } });
