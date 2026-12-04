@@ -8,9 +8,9 @@
     "base_sha": "ecb069015d85c2b1de91210d667dc1a4f4819d6d",
     "branch": "codex/platform/button-feedback-mobile",
     "head_sha": "47b1e45b9bbe5ffbd3632fcdda0acfd479553dd5",
-    "next": "Проверить браузерные сценарии и CI перед объединением PR.",
+    "next": "Объединить проверенный PR и подтвердить выпуск на сайте.",
     "pr": 268,
-    "stage": "review",
+    "stage": "integration",
     "test_run": 47373568247
   },
   "release": null,
