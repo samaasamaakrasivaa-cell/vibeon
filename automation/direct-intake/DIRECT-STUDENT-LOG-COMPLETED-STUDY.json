@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "692788047f5fd857611122874b4b780b76a19cb1",
     "branch": "codex/student/log-completed-study",
-    "head_sha": "5823e64259f14efbddf389bc9224790c0cdff46a",
-    "next": "Последняя сборка и CI идут. Проверить запись и статистику браузером, дождаться ревью и актуальной выкладки базы.",
+    "head_sha": "d34ce2a44a4ec28a6434dacf1c64eb9cd980efca",
+    "next": "Функциональный Chromium пройден до оформления подсказки. Идут точные CI и ревью. Дождаться CD базы 6927880.",
     "pr": 246,
     "stage": "review",
-    "test_run": 47291487223
+    "test_run": 47291882902
   },
   "release": null,
   "source": "direct",
