@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "957487ca20611849dc2278daadf340dedc65b8f7",
     "branch": "codex/live-classroom/task-toolbar-presence",
-    "next": "Проверить размещение инструментов, времени и зелёный статус в Chromium.",
-    "stage": "implementation"
+    "head_sha": "4c213986b6145e80ad41659f3fda6320a3819d6c",
+    "next": "Дождаться независимого ревью и CI на проверенном SHA.",
+    "pr": 245,
+    "stage": "review",
+    "test_run": 47290549831
   },
   "release": null,
   "source": "direct",
