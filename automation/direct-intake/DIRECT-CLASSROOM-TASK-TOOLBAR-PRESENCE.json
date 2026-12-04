@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47290549831
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47290549831,
+      "sha": "4c213986b6145e80ad41659f3fda6320a3819d6c"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47291428393,
+      "sha": "692788047f5fd857611122874b4b780b76a19cb1"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — зелёная подсветка показывает онлайн, время выполнения перенесено вниз, а кнопки сброса и редактирования остаются рядом.",
+    "review": {
+      "comment": 7404898165,
+      "result": "success",
+      "sha": "4c213986b6145e80ad41659f3fda6320a3819d6c"
+    },
+    "site_sha": "692788047f5fd857611122874b4b780b76a19cb1"
+  },
   "source": "direct",
   "version": 1
 }
