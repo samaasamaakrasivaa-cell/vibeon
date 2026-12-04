@@ -97,9 +97,9 @@ export async function draftAttachedExercise(lessonId: string, raw: string): Prom
   try {
     const ctx = await aiCtx(user);
     ctx.names = [...(ctx.names ?? []), ...students.flatMap(({ name, lastName }) => [name, lastName])];
-    const { exercises } = await run("exercise", { text, ...(choices ? { choices, title } : {}) }, ctx, { singleAttempt: true });
+    const { exercises, partial } = await run("exercise", { text, ...(choices ? { choices, title } : {}) }, ctx, { singleAttempt: true });
     if (exercises.length) return { ok: true, exercises };
-    return uncheckedDraft ? { ok: true, exercises: [uncheckedDraft] } : { ok: false, error: t("ai.exerciseNoDraft") };
+    return uncheckedDraft ? { ok: true, exercises: [uncheckedDraft] } : { ok: false, error: t(partial ? "ai.exercisePartial" : "ai.exerciseNoDraft") };
   } catch (e) {
     return uncheckedDraft ? { ok: true, exercises: [uncheckedDraft] } : fail(e);
   }

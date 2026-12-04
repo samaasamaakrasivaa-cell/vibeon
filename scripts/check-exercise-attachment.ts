@@ -98,6 +98,19 @@ function choiceChecks() {
   assert.equal(result.qs.reduce((sum, q) => sum + (q.q.match(/___/gu)?.length ?? 0), 0), 200);
   assert.equal(readExerciseChoices(sample(1, 121))?.tooLarge, true);
   assert.equal(readExerciseChoices(sample(1, 4) + "\n\n" + sample(1, 4))?.items.length, 8);
+  const shortened = SPECS.exercise.parse(JSON.stringify({ exercises: [{ type: "test", title: "Short",
+    content: "Question?\nYes*\nNo", answers: "suggested" }] }), { text: sample(1, 4) });
+  assert.deepEqual(shortened, { exercises: [], partial: true });
+  const twoKeys = readExerciseChoices(sample(1, 1) + "\nAnswer key: 1 B\n\n" + sample(1, 1) + "\nAnswer key: 1 C")!;
+  assert.deepEqual(twoKeys.items.map((item) => item.key), ["B", "C"]);
+  assert.equal(choiceExerciseDraft(twoKeys, "Keyed")?.answers, "source");
+  const ambiguous = readExerciseChoices(sample(1, 1) + "\n\n" + sample(1, 1) + "\nAnswer key: 1 C")!;
+  assert.ok(ambiguous.items.every((item) => item.review && !item.key));
+  const conflict = readExerciseChoices(sample(1, 1).replace("D) the / the", "D) the / the ✓") + "\nAnswer key: 1 C")!;
+  assert.equal(conflict.items[0].review, true);
+  assert.equal(choiceExerciseDraft(conflict, "Conflict", { answers: [{ number: 1, key: "C" }] })?.answers, "review");
+  assert.equal(exerciseKeyIsValid("open", "Say what [?] means."), false);
+  assert.equal(parseExerciseDrafts({ exercises: [{ type: "open", title: "Open", content: "Say what [?] means." }] }, true)[0].answers, "review");
   const limited = readExerciseChoices(sample(1, 4) + "\n\n" + sample(6, 8))!;
   const incomplete = choiceExerciseDraft(limited, "Review me")!;
   assert.equal(limited.items.length, 8);

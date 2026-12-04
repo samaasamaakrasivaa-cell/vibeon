@@ -13,23 +13,24 @@ type Choices = { items: Choice[]; intro: string; missing: number[]; tooLarge: bo
 const noArticle = (label: string) => label.split("/").map((part) => part.trim() === "*" ? "(no article)" : part.trim()).join(" / ");
 const marker = /\s*✓\s*$/u;
 
-function sourceKeys(source: string) {
-  const sections = [...source.matchAll(keySection)];
-  if (sections.length !== 1) return new Map<number, string>();
-  const rest = sections[0][1].trim();
+function sourceKeys(section: string) {
+  const rest = section.trim();
   const matches = [...rest.matchAll(/(\d{1,3})\s*[.):–—-]?\s*([a-h])\b/gi)];
-  if (rest.replace(/\d{1,3}\s*[.):–—-]?\s*[a-h]\b/gi, "").match(/[^\s,;.]/u) ||
-    new Set(matches.map(([, number]) => Number(number))).size !== matches.length) return new Map<number, string>();
+  if (!matches.length || rest.replace(/\d{1,3}\s*[.):–—-]?\s*[a-h]\b/gi, "").match(/[^\s,;.]/u) ||
+    new Set(matches.map(([, number]) => Number(number))).size !== matches.length) return null;
   return new Map(matches.map(([, number, key]) => [Number(number), key.toUpperCase()]));
 }
 
 export function readExerciseChoices(source: string): Choices | null {
-  const raw = source.replace(/\r/g, "").replace(keySection, "");
+  const normalized = source.replace(/\r/g, "");
+  const sections = [...normalized.matchAll(keySection)].map((match) => ({
+    start: match.index, end: match.index + match[0].length, keys: sourceKeys(match[1]),
+  }));
+  const raw = normalized.replace(keySection, (match) => match.replace(/[^\n]/gu, " "));
   const starts = [...raw.matchAll(numbered)];
   if (!starts.length) return null;
   const intro = raw.slice(0, starts[0].index).trim();
   const ordered = starts.every((match, index) => !index || Number(match[1]) > Number(starts[index - 1][1]));
-  const keys = ordered ? sourceKeys(source) : new Map<number, string>();
   const items: Choice[] = [];
   const missing: number[] = [];
   let likely = 0;
@@ -76,9 +77,16 @@ export function readExerciseChoices(source: string): Choices | null {
       continue;
     }
     const marks = variants.filter(({ text }) => marker.test(text));
-    const key = keys.get(number);
+    const sectionIndex = sections.findIndex((section) => section.start > match.index);
+    const section = sections[sectionIndex];
+    const originalNumber = Number(match[1]);
+    const key = section?.keys?.get(originalNumber);
     const printed = marks.length === 1 ? marks[0].label : undefined;
-    items.push({ number, question, options, key: key && letters.indexOf(key) < options.length ? key : printed });
+    const duplicate = !!key && starts.some((other) => other !== match && Number(other[1]) === originalNumber &&
+      other.index >= (sections[sectionIndex - 1]?.end ?? 0) && other.index < section.start);
+    const conflicted = marks.length > 1 || duplicate || (section && section.keys === null) ||
+      (!!key && (letters.indexOf(key) >= options.length || (!!printed && key !== printed)));
+    items.push({ number, question, options, ...(conflicted ? { review: true } : { key: key ?? printed }) });
   }
   if (likely < Math.max(1, Math.ceil(starts.length * 0.75))) return null;
   const lengths = new Map<number, number>();
@@ -108,6 +116,16 @@ export function readExerciseChoices(source: string): Choices | null {
     tooLarge: starts.length > EXERCISE_QUESTION_LIMIT };
 }
 
+/** The fallback model must not turn a numbered test into a shorter, apparently complete test. */
+export function minimumChoiceQuestions(source: string) {
+  const clean = source.replace(keySection, "");
+  const numbers = [...clean.matchAll(numbered)].map((hit) => Number(hit[1]));
+  if (numbers.length < 2 || !/^[ \t]*[A-H][.)]/imu.test(clean)) return 0;
+  const increasing = numbers.every((number, i) => !i || number > numbers[i - 1]);
+  const span = numbers.at(-1)! - numbers[0] + 1;
+  return increasing && span <= EXERCISE_QUESTION_LIMIT ? span : numbers.length;
+}
+
 export function choiceExerciseDraft(choices: Choices, title: string, raw?: unknown): ExerciseDraft | null {
   if (choices.tooLarge || !choices.items.length) return null;
   const instruction = choices.intro ? [choices.intro, title].join("\n\n") : title;
@@ -121,8 +139,8 @@ export function choiceExerciseDraft(choices: Choices, title: string, raw?: unkno
     suggested.set(answer.number, typeof answer.key === "string" ? answer.key.toUpperCase() : "");
   }
   let incomplete = 0, fromSource = 0;
-  const content = choices.items.map(({ number, question, options, key }) => {
-    const answer = key ?? (!duplicates.has(number) && !choices.missing.includes(number) ? suggested.get(number) : undefined);
+  const content = choices.items.map(({ number, question, options, key, review }) => {
+    const answer = key ?? (!duplicates.has(number) && !review ? suggested.get(number) : undefined);
     const correct = answer && answer.length === 1 ? letters.indexOf(answer) : -1;
     const valid = correct >= 0 && correct < options.length;
     if (!valid) incomplete++;

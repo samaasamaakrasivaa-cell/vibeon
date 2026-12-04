@@ -18,8 +18,9 @@ export type ExerciseDraft = {
 };
 
 export function exerciseKeyIsValid(type: TaskType, content: string) {
+  if (content.includes(EXERCISE_UNREADABLE)) return false;
   if (!TYPES[type].checkable) return true;
-  if (!content.trim() || content.includes(EXERCISE_UNREADABLE)) return false;
+  if (!content.trim()) return false;
   const parsed = parse(type, content);
   if (parsed.kind === "test") {
     const blocks = content.trim().split(/\n\s*\n/);
@@ -44,6 +45,7 @@ export function exerciseKeyIsValid(type: TaskType, content: string) {
 }
 
 function exerciseCanBeReviewed(type: TaskType, content: string) {
+  if (!TYPES[type].checkable) return content.includes(EXERCISE_UNREADABLE);
   const parsed = parse(type, content);
   if (parsed.kind === "test") return parsed.qs.length > 0 && parsed.qs.every(({ q, options }) =>
     q && options.length >= 2 && options.every(Boolean) && new Set(options.map(norm)).size === options.length);
@@ -62,7 +64,7 @@ export function parseExerciseDrafts(raw: unknown, allowReview = false): Exercise
     if (!title || !content) return [];
     const valid = exerciseKeyIsValid(type, content);
     if (!valid && (!allowReview || !exerciseCanBeReviewed(type, content))) return [];
-    const answers = !TYPES[type].checkable ? "none" : !valid || record.answers === "review" ? "review"
+    const answers = !valid || record.answers === "review" ? "review" : !TYPES[type].checkable ? "none"
       : record.answers === "source" ? "source" : "suggested";
     return [{ type, title, content, answers }];
   });

@@ -5,7 +5,8 @@ import { prompt } from "./prompts";
 import { parseProductionDraft, speakingInput, writingInput, type ProductionDraft, type SpeakingFeedbackInput, type WritingFeedbackInput } from "../placement/production-feedback";
 import { briefForModel, finalSummarySchema, parseFinalSummary, type FinalSummary, type FinalSummaryInput } from "../placement/final-analysis";
 import { HOWTO, PRESET, SAMPLE, TYPES, isType, type TaskType } from "../tasks/catalog";
-import { choiceExerciseDraft, type readExerciseChoices } from "../tasks/exercise-choices";
+import { parse } from "../tasks/parse";
+import { choiceExerciseDraft, minimumChoiceQuestions, type readExerciseChoices } from "../tasks/exercise-choices";
 import { applyExerciseSourceKey, EXERCISE_TYPES, parseExerciseDrafts, type ExerciseDraft } from "../tasks/exercise-attachment";
 import { liteCorrect, type Note } from "./lite";
 import { goalLevel, ROUTE_TYPES, templateCriteria, templateStages, type L2, type Stage } from "../roadmap/cefr";
@@ -196,7 +197,14 @@ ${EXERCISE_TYPES.map((type) => `- ${type}: ${howto(type)}`).join("\n")}`,
       }
       const parsed = extractJson<{ exercises?: unknown[] }>(raw);
       const drafts = parseExerciseDrafts(parsed, true);
-      if (Array.isArray(parsed.exercises) && parsed.exercises.length !== drafts.length) return { exercises: [] };
+      if (Array.isArray(parsed.exercises) && parsed.exercises.length !== drafts.length) return { exercises: [], partial: true };
+      if (drafts.length && drafts.every((draft) => draft.type === "test")) {
+        const count = drafts.reduce((total, draft) => {
+          const formatted = parse("test", draft.content);
+          return total + (formatted.kind === "test" ? formatted.qs.length : 0);
+        }, 0);
+        if (count < minimumChoiceQuestions(text)) return { exercises: [], partial: true };
+      }
       return { exercises: applyExerciseSourceKey(drafts, text) };
     },
     mock: ({ text, choices, title }) => {
@@ -208,7 +216,7 @@ ${EXERCISE_TYPES.map((type) => `- ${type}: ${howto(type)}`).join("\n")}`,
         exercises: mockSplit(text).map((draft) => ({ ...draft, title: draft.title || "Read the text", answers: "suggested" })),
       }, true) };
     },
-  } as Spec<{ text: string; choices?: NonNullable<ReturnType<typeof readExerciseChoices>>; title?: string }, { exercises: ExerciseDraft[] }>,
+  } as Spec<{ text: string; choices?: NonNullable<ReturnType<typeof readExerciseChoices>>; title?: string }, { exercises: ExerciseDraft[]; partial?: boolean }>,
 
   split: {
     json: true, maxTokens: 6000,

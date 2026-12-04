@@ -41,11 +41,11 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
     if (!input) return;
     setError(""); setDrafts([]); setPicked(0); setUncertain(false);
     if (inputs.reduce((total, file) => total + file.size, 0) > EXERCISE_FILE_LIMIT) { setError(t("ai.err.size")); return; }
-    setBusy("read");
     if (inputs.length > 2 || (inputs.length === 2 && inputs.some((item) => !/\.(?:png|jpe?g|webp)$/iu.test(item.name)))) {
       setError(t("ai.exerciseTwoFiles"));
       return;
     }
+    setBusy("read");
     if (/\.json$/i.test(input.name)) {
       try {
         const plan = parseImport(await input.text());

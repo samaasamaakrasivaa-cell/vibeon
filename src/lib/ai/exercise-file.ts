@@ -54,7 +54,7 @@ async function desktopPage(png: Buffer, width: number, height: number) {
     .normalise().sharpen().png().toBuffer();
 }
 
-async function recognize(bitmap: Buffer, run: typeof local) {
+async function recognize(bitmap: Buffer, run: typeof local, deadline: number) {
   const image = sharp(bitmap, { limitInputPixels: 48_000_000, failOn: "error" });
   const { autoOrient, format, pages } = await image.metadata();
   if (!["png", "jpeg", "webp"].includes(format ?? "") || (pages ?? 1) !== 1) return null;
@@ -68,7 +68,7 @@ async function recognize(bitmap: Buffer, run: typeof local) {
     const args = ["stdin", "stdout", "-l", "eng+rus", "--psm", mode, "--dpi", "300", "tsv"];
     const words = readOutlineWords((await run("tesseract", args, input, 12_000, 2_000_000)).toString());
     const reliable = words.filter((word) => word.confidence >= 55).length;
-    return { text: await exerciseImageText(input, words), words, score: reliable, uncertain: !words.length || reliable / words.length < 0.85 };
+    return { text: await exerciseImageText(input, words, deadline), words, score: reliable, uncertain: !words.length || reliable / words.length < 0.85 };
   };
   const working = crop ?? prepared.data;
   const width = crop ? (await sharp(crop).metadata()).width : prepared.info.width;
@@ -115,7 +115,7 @@ export async function readExerciseFile(input: Buffer, page: number, options?: { 
       source = new TextDecoder("utf-8", { fatal: true }).decode(input);
       if (/[\u0000-\u0008\u000e-\u001f]/u.test(source)) return { error: "type" };
     } else if (image) {
-      const scan = await recognize(input, run);
+      const scan = await recognize(input, run, deadline);
       source = scan?.text ?? "";
       ocr = true;
       uncertain = scan?.uncertain ?? true;
@@ -134,7 +134,7 @@ export async function readExerciseFile(input: Buffer, page: number, options?: { 
         if (readable(text) && !raster) text = separateExerciseTextColumns(text);
         else {
           const bitmap = await run("pdftoppm", [...range, "-scale-to", "3000", "-gray", "-singlefile", "-png", "-"], input, 10_000, 30_000_000);
-          const scan = await recognize(bitmap, run).catch(() => null);
+          const scan = await recognize(bitmap, run, deadline).catch(() => null);
           if (scan && readable(scan.text) && (!readable(text) || scan.text.length >= text.length * 0.8)) {
             text = scan.text;
             ocr = true;
