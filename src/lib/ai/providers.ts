@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 
 export type Provider = "mock" | "yandex" | "gigachat" | "anthropic_gateway";
 export type ChatMsg = { role: "user" | "assistant"; text: string };
-export type ChatReq = { system: string; messages: ChatMsg[]; strong?: boolean; json?: boolean; outputSchema?: object; maxTokens?: number; temperature?: number };
+export type ChatReq = { system: string; messages: ChatMsg[]; strong?: boolean; json?: boolean; outputSchema?: object; maxTokens?: number; temperature?: number; dataLogging?: false };
 export type ChatRes = { text: string; model: string; tokensIn: number; tokensOut: number };
 
 export const provider = (): Provider => {
@@ -36,7 +36,7 @@ async function yandexCompletion(q: ChatReq, schema: boolean): Promise<ChatRes> {
   const model = q.strong ? process.env.AI_MODEL_STRONG || "yandexgpt/latest" : process.env.AI_MODEL_FAST || "yandexgpt-lite/latest";
   const j = await fetchJson("https://llm.api.cloud.yandex.net/foundationModels/v1/completion", {
     method: "POST",
-    headers: { ...yHeaders(), "Content-Type": "application/json" },
+    headers: { ...yHeaders(), "Content-Type": "application/json", ...(q.dataLogging === false ? { "x-data-logging-enabled": "false" } : {}) },
     body: JSON.stringify({
       modelUri: `gpt://${Y().folder}/${model}`,
       ...(schema && q.outputSchema ? { jsonSchema: { schema: q.outputSchema } } : {}),

@@ -24,6 +24,8 @@ function TagLessonButton({ lessonId }: { lessonId: string }) {
   );
 }
 import { TaskEditor } from "./TaskEditor";
+import { ExerciseAttachment } from "./ExerciseAttachment";
+import type { ExerciseDraft } from "@/lib/tasks/exercise-attachment";
 import { Catalog } from "./Catalog";
 import { BookDialog, ImportDialog } from "../ai/BookImport";
 import { useRouter } from "next/navigation";
@@ -66,11 +68,13 @@ export function Builder({ d }: { d: BuilderData }) {
   useEffect(() => { if (firstShow.current) { firstShow.current = false; return; } window.scrollTo({ top: 0 }); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const [studentView, setStudentView] = useState(false);
   const [catalog, setCatalog] = useState<{ index: number } | null>(null);
-  const [editing, setEditing] = useState<{ task: BTask; index?: number } | null>(null);
+  const [editing, setEditing] = useState<{ task: BTask; index?: number; position?: { index: number; before?: string; after?: string }; attachmentAnswers?: ExerciseDraft["answers"] } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
   const [imp, setImp] = useState<"file" | "book" | null>(null);
-  const [impAt, setImpAt] = useState<number | undefined>(undefined); // «+» → «Прикрепить упражнение»: место вставки
+  const [attachment, setAttachment] = useState<{
+    section: Part; rubricId: string | null; position: { index: number; before?: string; after?: string };
+  } | null>(null);
   const router = useRouter();
   const [saved, setSaved] = useState(true);
   useEffect(() => { if (!pending) setSaved(true); }, [pending, d]);
@@ -292,18 +296,36 @@ export function Builder({ d }: { d: BuilderData }) {
         </aside>
       </div>
 
-      {catalog && <Catalog fav={d.fav} onImport={() => { setImpAt(catalog.index); setCatalog(null); setImp("file"); }} onClose={() => setCatalog(null)} onPick={(ty) => { const idx = catalog.index; setCatalog(null); newTask(ty, idx); }} />}
+      {catalog && <Catalog fav={d.fav} onImport={() => {
+        const index = catalog.index;
+        setAttachment({
+          section: part, rubricId: part === "lesson" ? active : null,
+          position: { index, before: list[index]?.id, after: list[index - 1]?.id },
+        });
+        setCatalog(null);
+      }} onClose={() => setCatalog(null)} onPick={(ty) => { const idx = catalog.index; setCatalog(null); newTask(ty, idx); }} />}
+      {attachment && <ExerciseAttachment lessonId={d.id} onClose={() => setAttachment(null)} onPick={(draft) => {
+        setEditing({
+          position: attachment.position, attachmentAnswers: draft.answers,
+          task: {
+            id: "new", type: draft.type, title: draft.title, content: draft.content, options: draft.options ?? {},
+            section: attachment.section, rubricId: attachment.rubricId, hidden: false,
+          },
+        });
+        setAttachment(null);
+      }} />}
       {editing && (
         <TaskEditor
           lessonId={d.id}
           initial={editing.task}
           pending={pending}
           error={error}
+          attachmentAnswers={editing.attachmentAnswers}
           onClose={() => { setEditing(null); setError(null); }}
-          onSave={(task) => go(() => saveTask(d.id, editing.task.id === "new" ? null : editing.task.id, { section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, editing.index), () => setEditing(null))}
+          onSave={(task) => go(() => saveTask(d.id, editing.task.id === "new" ? null : editing.task.id, { section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, editing.position ?? editing.index), () => setEditing(null))}
         />
       )}
-      {imp === "file" && <ImportDialog hasTasks={d.tasks.length > 0} at={impAt} lessonId={d.id} section={part} rubricId={part === "lesson" ? active : null} onClose={() => { setImp(null); setImpAt(undefined); }} onDone={() => setTimeout(() => router.refresh(), 0)} />}
+      {imp === "file" && <ImportDialog hasTasks={d.tasks.length > 0} lessonId={d.id} section={part} rubricId={part === "lesson" ? active : null} onClose={() => setImp(null)} onDone={() => setTimeout(() => router.refresh(), 0)} />}
       {imp === "book" && <BookDialog courseId={d.course.id} onClose={() => setImp(null)} />}
       {shareOpen && <ShareDialog d={d} onClose={() => setShareOpen(false)} />}
       {startOpen && (

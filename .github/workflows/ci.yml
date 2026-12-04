@@ -25,11 +25,12 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx prisma migrate deploy
-      - name: Check local course outline image recognition
+      - name: Check local recognition for course outlines and exercise attachments
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus poppler-utils fonts-dejavu-core
           node --conditions=react-server --import tsx scripts/check-course-outline-ocr.ts
+          node --conditions=react-server --import tsx scripts/check-exercise-attachment.ts
       - name: Check course outline import on PostgreSQL
         run: |
           node --conditions=react-server --import tsx scripts/check-course-outline.ts
