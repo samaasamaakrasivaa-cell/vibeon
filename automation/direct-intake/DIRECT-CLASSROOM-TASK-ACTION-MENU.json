@@ -8,13 +8,31 @@
     "base_sha": "4ec5721adaf56ec5721b0df2acb660073d5a8111",
     "branch": "codex/live-classroom/task-action-menu",
     "head_sha": "f7c069ec0318009a4562b06a24f3d266f7c6ee02",
-    "merge_sha": "db98e3c30e71f45d8470c72e8ddbfdcaf9c71c37",
-    "next": "Подтвердить штатный выпуск 47295182658 и SHA на сайте.",
+    "merge_sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d",
+    "next": "Исправление из db98e3c включено в 4b6470a, браузерный сценарий повторён. Проверить выпуск 47295625371.",
     "pr": 252,
     "stage": "publication",
     "test_run": 47294327357
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47294327357,
+      "sha": "f7c069ec0318009a4562b06a24f3d266f7c6ee02"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47295625371,
+      "sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — главные инструменты видны сразу, остальные собраны в меню «⋯». Из карточек домашки убраны «Не начато», таймер и переключатель видимости.",
+    "review": {
+      "comment": 7405497242,
+      "result": "success",
+      "sha": "f7c069ec0318009a4562b06a24f3d266f7c6ee02"
+    },
+    "site_sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d"
+  },
   "source": "direct",
   "version": 1
 }
