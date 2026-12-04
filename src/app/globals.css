@@ -783,6 +783,8 @@ details.how[open] summary { margin-bottom: 6px; }
   outline-offset: 2px;
 }
 .catempty { margin: 0; padding: 18px 4px; color: var(--text2); }
+.catimports { display: flex; flex-wrap: wrap; gap: 8px; }
+.catimports .aiattach { flex: 1 1 15rem; }
 .aiattach {
   display: flex;
   align-items: center;
@@ -794,6 +796,7 @@ details.how[open] summary { margin-bottom: 6px; }
   color: #fff;
   text-align: left;
 }
+.aiattach.jsonattach { background: var(--accent-bg); color: var(--text); }
 .aiattach svg { flex: none; }
 .aiattach:hover { filter: brightness(1.09); }
 .aiattach b { display: block; margin-bottom: 3px; line-height: 1.35; }

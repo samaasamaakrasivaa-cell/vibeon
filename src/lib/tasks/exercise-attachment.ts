@@ -1,4 +1,5 @@
-import { TYPES, type TaskType } from "./catalog";
+import { TYPES, type TaskOptions, type TaskType } from "./catalog";
+import { MAX_TASKS, parseImport } from "./import-json";
 import { norm, parse } from "./parse";
 
 export const EXERCISE_TEXT_LIMIT = 24_000;
@@ -17,6 +18,62 @@ export type ExerciseDraft = {
   content: string;
   answers: "source" | "suggested" | "review" | "none";
 };
+
+export type AttachedExercise = ExerciseDraft & { options?: TaskOptions };
+
+// A leading star from an exported test is an answer marker only on a plain option line.
+const prefixKey = /^([ \t]*(?:(?:\d+[.)]|[a-zа-я]\))[ \t]+)?)\*[ \t]*([^*\s][^*✓\r\n]*?)[ \t]*$/iu;
+const suffixKey = /[*✓]\s*$/u;
+const emphasis = /\*\*[^*\n]+\*\*|(?<!\*)\*[^*\n]+\*(?!\*)/gu;
+
+function normalizeJsonTest(content: string) {
+  let ambiguous = false;
+  const normalized = content.trim().replace(/\r\n?/g, "\n").split(/(\n[ \t]*\n(?:[ \t]*\n)*)/u).map((block, index) => {
+    if (index % 2 !== 0) return block;
+    const [question, ...options] = block.split("\n");
+    const prefixes = options.filter((option) => prefixKey.test(option)).length;
+    const suffixes = options.filter((option) => suffixKey.test(option));
+    if (prefixes > 1 || (prefixes > 0 && suffixes.length > 0)
+      || suffixes.some((option) => !suffixKey.test(option.replace(emphasis, "")))) {
+      ambiguous = true;
+      return block;
+    }
+    return [question, ...options.map((option) => option.replace(prefixKey, "$1$2*"))].join("\n");
+  }).join("");
+  return { content: normalized, ambiguous };
+}
+
+function hasReadyContent(type: TaskType, content: string) {
+  if (!content.trim() || !exerciseKeyIsValid(type, content)) return false;
+  if (["image", "audio", "video", "link", "picture"].includes(type)) return false;
+  const parsed = parse(type, content);
+  const lineCount = content.split("\n").filter((line) => line.trim()).length;
+  if (parsed.kind === "pairs") return parsed.pairs.length === lineCount && parsed.pairs.every(([left, right]) => left && right);
+  if (parsed.kind === "columns") return parsed.cols.length === lineCount && parsed.cols.every(({ name }) => name);
+  if (parsed.kind === "words") return parsed.items.length === lineCount && parsed.items.every(({ word, hint }) => word && (type !== "crossword" || hint));
+  if (parsed.kind === "sentences") return parsed.items.length > 0 && parsed.items.every((words) => words.length >= 2);
+  if (parsed.kind === "lines") return parsed.items.length >= (type === "textorder" ? 2 : 1);
+  return true;
+}
+
+export function parseAttachedJson(raw: string) {
+  const plan = parseImport(raw);
+  if (!plan) return null;
+  const tasks = plan.units.flatMap((unit) => unit.lessons.flatMap((lesson) => lesson.tasks));
+  if (tasks.length > MAX_TASKS) return null;
+  const drafts = tasks.map((task): AttachedExercise => {
+    const { type, title, teacherOnly, options } = task;
+    const { content, ambiguous } = type === "test" ? normalizeJsonTest(task.content) : { content: task.content, ambiguous: false };
+    const ready = !ambiguous && hasReadyContent(type, content);
+    return {
+      type, title, content, options: { ...options, ...(teacherOnly ? { teacherOnly: true } : {}) },
+      answers: !ready ? "review" : TYPES[type].checkable ? "source" : "none",
+    };
+  });
+  const draft = drafts.length === 1 && !plan.issues?.length && drafts[0].answers !== "review"
+    && drafts[0].content.length <= EXERCISE_TEXT_LIMIT ? drafts[0] : null;
+  return { drafts, draft, skipped: plan.issues?.length ?? 0 };
+}
 
 export function exerciseKeyIsValid(type: TaskType, content: string) {
   if (content.includes(EXERCISE_UNREADABLE)) return false;

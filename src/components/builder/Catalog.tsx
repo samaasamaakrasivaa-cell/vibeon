@@ -11,7 +11,10 @@ import { Icon } from "../Icon";
 let FAV: string[] | null = null;
 
 /** Каталог типов заданий с картинками-превью: добавление задания и «Сменить тип задания» (mark — подходит без потери содержания, current — текущий тип). */
-export function Catalog({ fav: initialFav, onPick, onClose, onImport, title, mark, current, hint }: { fav: string[]; onPick: (t: TaskType) => void; onClose: () => void; onImport?: () => void; title?: string; mark?: (t: TaskType) => boolean; current?: TaskType; hint?: string }) {
+export function Catalog({ fav: initialFav, onPick, onClose, onImport, onImportJson, title, mark, current, hint }: {
+  fav: string[]; onPick: (t: TaskType) => void; onClose: () => void; onImport?: () => void; onImportJson?: () => void;
+  title?: string; mark?: (t: TaskType) => boolean; current?: TaskType; hint?: string;
+}) {
   const { t, lang } = useT();
   const sectionId = useId();
   const search = useRef<HTMLInputElement>(null);
@@ -55,9 +58,14 @@ export function Catalog({ fav: initialFav, onPick, onClose, onImport, title, mar
       <div className="taskcatalog">
         <div className="catcontrols">
           {hint && <p className="small muted m-0">{hint}</p>}
-          {onImport && <button type="button" className="aiattach" onClick={onImport}>
-            <Icon name="spark" /><span><b>{t("bld.attach")}</b><small>{t("bld.attachSub")}</small></span>
-          </button>}
+          {(onImportJson || onImport) && <div className="catimports">
+            {onImportJson && <button type="button" className="aiattach jsonattach" onClick={onImportJson}>
+              <Icon name="clip" /><span><b>{t("bld.importExerciseJson")}</b><small>{t("bld.importExerciseJsonSub")}</small></span>
+            </button>}
+            {onImport && <button type="button" className="aiattach" onClick={onImport}>
+              <Icon name="spark" /><span><b>{t(onImportJson ? "bld.attachSource" : "bld.attach")}</b><small>{t("bld.attachSub")}</small></span>
+            </button>}
+          </div>}
           <label className="searchbox catsearch">
             <Icon name="search" size="sm" />
             <input ref={search} className="input w-full" aria-label={t("bld.searchTasks")} placeholder={t("bld.searchTasks")}

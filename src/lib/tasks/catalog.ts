@@ -58,7 +58,7 @@ export function emptyTaskFields(type: TaskType) {
   if (type === "note") options.teacherOnly = true;
   return { type, title: "", content: "", options };
 }
-export const isType = (t: string): t is TaskType => t in TYPES;
+export const isType = (t: string): t is TaskType => Object.hasOwn(TYPES, t);
 /** Есть ли у задания номер: только у заданий с формулировкой; без номера — разделитель, рамка Useful vocabulary и пояснение. */
 export const numbered = (x: { type: string; title?: string | null; options?: { nonum?: boolean } | null }) =>
   x.type !== "divider" && x.type !== "vocab" && x.type !== "info" && !!x.title?.trim();
@@ -110,7 +110,7 @@ export const HOWTO: Partial<Record<TaskType, [string, string]>> = {
   sentence: ["Write correct sentences, one per line. The student gets the words mixed up. Glue words that go together with _: look_after.", "Пишите правильные предложения, по одному на строку. Ученик получит слова вперемешку. Слова, которые идут вместе, склейте через _: look_after."],
   textorder: ["Write the lines in the right order. The student gets them mixed up.", "Пишите строки в правильном порядке. Ученик получит их вперемешку."],
   letters: ["word — hint: patient — able to wait calmly", "слово — подсказка: patient — able to wait calmly"],
-  test: ["Question on one line, options below it, one per line. Mark the right one with *. Leave an empty line between questions.", "Вопрос на одной строке, ниже варианты, по одному на строку. Верный отметьте *. Между вопросами — пустая строка."],
+  test: ["Question on one line, options below it, one per line. Put * at the end of each correct option (example: an*). Leave an empty line between questions.", "Вопрос на одной строке, ниже варианты, по одному на строку. В конце каждого верного варианта поставьте * (например, an*). Между вопросами — пустая строка."],
   mark: ["Write or paste the text. The student taps any words to highlight them for themselves and taps again to remove the highlight. There is no right or wrong answer and nothing is checked.", "Напишите или вставьте текст. Ученик нажимает на любые слова — они выделяются для него; повторное нажатие снимает выделение. Правильных и неправильных ответов нет, ничего не проверяется."],
   errors: ["Put both forms in square brackets with / and mark the right one with *: She [don’t / doesn’t*] like coffee. The student sees the wrong form in the sentence.", "Обе формы — в квадратных скобках через /, верную отметьте *: She [don’t / doesn’t*] like coffee. Ученик увидит в предложении неверную форму."],
   transform: ["Sentence | KEY WORD → answer. Several right answers: split them with /.", "Предложение | КЛЮЧЕВОЕ СЛОВО → ответ. Несколько верных ответов — через /."],

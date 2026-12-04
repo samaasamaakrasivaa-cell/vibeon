@@ -73,7 +73,7 @@ export function Builder({ d }: { d: BuilderData }) {
   const [startOpen, setStartOpen] = useState(false);
   const [imp, setImp] = useState<"file" | "book" | null>(null);
   const [attachment, setAttachment] = useState<{
-    section: Part; rubricId: string | null; position: { index: number; before?: string; after?: string };
+    format: "json" | "source"; section: Part; rubricId: string | null; position: { index: number; before?: string; after?: string };
   } | null>(null);
   const router = useRouter();
   const [saved, setSaved] = useState(true);
@@ -101,6 +101,13 @@ export function Builder({ d }: { d: BuilderData }) {
   const plus = (index: number) => !studentView && (
     <div className="bplus"><button type="button" onClick={() => setCatalog({ index })} aria-label={t("bld.addTask")} title={t("bld.addTask")}>+</button></div>
   );
+  const attachHere = (format: "json" | "source", index: number) => {
+    setAttachment({
+      format, section: part, rubricId: part === "lesson" ? active : null,
+      position: { index, before: list[index]?.id, after: list[index - 1]?.id },
+    });
+    setCatalog(null);
+  };
   const title = part === "lesson" ? (cur?.title ?? "") : part === "homework" ? t("nav.homework") : t("bld.newWords");
 
   return (
@@ -296,24 +303,28 @@ export function Builder({ d }: { d: BuilderData }) {
         </aside>
       </div>
 
-      {catalog && <Catalog fav={d.fav} onImport={() => {
-        const index = catalog.index;
-        setAttachment({
-          section: part, rubricId: part === "lesson" ? active : null,
-          position: { index, before: list[index]?.id, after: list[index - 1]?.id },
-        });
-        setCatalog(null);
-      }} onClose={() => setCatalog(null)} onPick={(ty) => { const idx = catalog.index; setCatalog(null); newTask(ty, idx); }} />}
-      {attachment && <ExerciseAttachment lessonId={d.id} onClose={() => setAttachment(null)} onPick={(draft) => {
-        setEditing({
-          position: attachment.position, attachmentAnswers: draft.answers,
-          task: {
-            id: "new", type: draft.type, title: draft.title, content: draft.content, options: draft.options ?? {},
-            section: attachment.section, rubricId: attachment.rubricId, hidden: false,
-          },
-        });
-        setAttachment(null);
-      }} />}
+      {catalog && <Catalog fav={d.fav} onImport={() => attachHere("source", catalog.index)}
+        onImportJson={() => attachHere("json", catalog.index)} onClose={() => setCatalog(null)}
+        onPick={(ty) => { const idx = catalog.index; setCatalog(null); newTask(ty, idx); }} />}
+      {attachment && <ExerciseAttachment lessonId={d.id} format={attachment.format} onClose={() => setAttachment(null)}
+        onInsert={async (draft) => {
+          const result = await saveTask(d.id, null, {
+            section: attachment.section, rubricId: attachment.rubricId,
+            type: draft.type, title: draft.title, content: draft.content, options: draft.options ?? {},
+          }, attachment.position, true);
+          if (result.ok) setTimeout(() => router.refresh(), 0);
+          return result;
+        }}
+        onPick={(draft) => {
+          setEditing({
+            position: attachment.position, attachmentAnswers: draft.answers,
+            task: {
+              id: "new", type: draft.type, title: draft.title, content: draft.content, options: draft.options ?? {},
+              section: attachment.section, rubricId: attachment.rubricId, hidden: false,
+            },
+          });
+          setAttachment(null);
+        }} />}
       {editing && (
         <TaskEditor
           lessonId={d.id}
