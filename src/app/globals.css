@@ -697,16 +697,122 @@ details.how[open] summary { margin-bottom: 6px; }
 .pchip.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent-text); }
 .pchip.add { border-style: dashed; color: var(--accent); border-color: var(--accent); }
 .pchip.ai { color: var(--violet); border-color: var(--violet); }
-.catcard { position: relative; border: 1px solid var(--sep); background: var(--surface); border-radius: 16px; padding: 12px; text-align: left; display: flex; flex-direction: column; gap: 8px; color: var(--accent); }
-.catcard:hover { border-color: var(--accent); box-shadow: var(--shadow); }
-.catcard b { color: var(--text); font-size: 14px; }
-.catcard .heart { position: absolute; top: 8px; right: 10px; color: var(--bad); font-size: 15px; cursor: pointer; }
+.dlg.wide:has(.taskcatalog) {
+  width: min(776px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+}
+.dlg:has(.taskcatalog) .dlgin {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+  padding: clamp(16px, 3.2vw, 28px);
+}
+.dlg:has(.taskcatalog) h2 { flex: none; line-height: 1.24; margin-bottom: 20px; }
+.taskcatalog { display: flex; flex-direction: column; min-height: 0; gap: 20px; }
+.catcontrols { display: grid; flex: none; gap: 14px; }
+.catsearch { display: block; }
+.catsearch .input { min-width: 0; min-height: 44px; }
+.catscroll {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 3px 6px 6px 3px;
+  margin: -3px -6px -6px -3px;
+}
+.catgroup { flex: none; }
+.catgroup + .catgroup { border-top: 1px solid var(--sep); padding-top: 22px; }
+.catgroup .cardtitle { margin: 0 0 14px; font-size: 13px; line-height: 1.4; }
+.catgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.taskcatalog-item { position: relative; display: flex; min-width: 0; }
+.catcard {
+  width: 100%;
+  min-width: 0;
+  min-height: 112px;
+  border: 1px solid var(--sep);
+  border-radius: 16px;
+  padding: 14px;
+  background: var(--surface);
+  color: var(--accent);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.catcard:hover { border-color: var(--accent); background: var(--surface2); }
+.catcard b {
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.catcard .thumbw {
+  display: grid;
+  place-items: center;
+  width: min(84px, calc(100% - 32px));
+  min-width: 42px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--accent-bg);
+}
 .thumbw svg.thumb, .ted-thumb svg.thumb { width: 80px; height: 42px; display: block; margin: 0 auto; }
-.catgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.catscroll { max-height: 56vh; overflow-y: auto; padding-right: 4px; }
-.aiattach { display: flex; align-items: center; gap: 12px; color: #fff; border-radius: 16px; padding: 14px 18px; background: linear-gradient(110deg, #5E5CE6, #A55CF5 70%, #C86BFA); cursor: pointer; }
-.aiattach:hover { filter: brightness(1.06); }
-.aiattach b { display: block; } .aiattach small { opacity: .9; }
+.catcard .thumbw svg.thumb { width: min(72px, 100%); height: 36px; }
+.taskcatalog-item .heart {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: var(--text2);
+  font-size: 21px;
+  line-height: 1;
+}
+.taskcatalog-item .heart[aria-pressed="true"] { color: var(--bad); }
+.taskcatalog-item .heart:hover { background: var(--fill); }
+.taskcatalog-item .heart:focus-visible, .catcard:focus-visible, .aiattach:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.catempty { margin: 0; padding: 18px 4px; color: var(--text2); }
+.aiattach {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(110deg, #4c41b1, #7a35ad);
+  color: #fff;
+  text-align: left;
+}
+.aiattach svg { flex: none; }
+.aiattach:hover { filter: brightness(1.09); }
+.aiattach b { display: block; margin-bottom: 3px; line-height: 1.35; }
+.aiattach small { display: block; line-height: 1.4; }
+@media (max-width: 600px) {
+  .taskcatalog { gap: 16px; }
+  .catcontrols { gap: 12px; }
+  .catgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .catcard { min-height: 106px; padding: 12px; }
+  .catscroll { gap: 18px; }
+  .catgroup + .catgroup { padding-top: 18px; }
+}
+@media (max-width: 350px) {
+  .catgrid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-height: 340px) {
+  .dlg:has(.taskcatalog) .dlgin { max-height: none; }
+  .catscroll { overflow: visible; scrollbar-gutter: auto; }
+}
 .dlg.wide:has(.ted) { width: min(1100px, calc(100vw - 24px)); }
 .ted { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
 .ted-l { min-width: 0; }
@@ -1663,10 +1769,9 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 .impmode label { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--sep); cursor: pointer; }
 .impmode label:has(input:checked) { border-color: var(--accent); background: var(--accent-bg); }
 .impmode input { margin-top: 3px; }
-.catcard { position: relative; }
 .catcard.cur { outline: 2px solid var(--accent); }
 .catcard.fit .thumbw { box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 50%, transparent); border-radius: 10px; }
-.catfit { position: absolute; left: 8px; top: 6px; width: 20px; height: 20px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
+.catfit { position: absolute; left: 5px; top: 5px; width: 20px; height: 20px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 12px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; }
 .vclip-player { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; background: #000; }
 .vclip-now { position: absolute; top: 6px; width: 2px; height: 16px; background: var(--bad); border-radius: 1px; pointer-events: none; transform: translateX(-1px); }
 .impsum { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--fill); margin-bottom: 10px; font-size: 14px; }

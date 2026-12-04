@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { GROUPS, TYPES, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
@@ -13,6 +13,8 @@ let FAV: string[] | null = null;
 /** Каталог типов заданий с картинками-превью: добавление задания и «Сменить тип задания» (mark — подходит без потери содержания, current — текущий тип). */
 export function Catalog({ fav: initialFav, onPick, onClose, onImport, title, mark, current, hint }: { fav: string[]; onPick: (t: TaskType) => void; onClose: () => void; onImport?: () => void; title?: string; mark?: (t: TaskType) => boolean; current?: TaskType; hint?: string }) {
   const { t, lang } = useT();
+  const sectionId = useId();
+  const search = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState("");
   const [fav, setFav] = useState<string[]>(FAV ?? initialFav);
   const touched = useRef(false); // успели нажать сердечко до ответа сервера — не перетираем
@@ -21,26 +23,53 @@ export function Catalog({ fav: initialFav, onPick, onClose, onImport, title, mar
   const all = (Object.keys(TYPES) as TaskType[]).filter((k) => TYPES[k].g !== "tech" || k === "divider");
   const match = useMemo(() => all.filter((k) => !q || name(k).toLowerCase().includes(q.toLowerCase()) || TYPES[k].en.toLowerCase().includes(q.toLowerCase())), [q, lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggle = (k: string) => { const n = fav.includes(k) ? fav.filter((x) => x !== k) : [...fav, k]; touched.current = true; FAV = n; setFav(n); void setFavourites(n); };
-  const card = (k: TaskType) => (
-    <button key={k} type="button" className={`catcard ${k === current ? "cur" : ""} ${mark?.(k) ? "fit" : ""}`} onClick={() => onPick(k)} aria-current={k === current || undefined}>
-      {mark?.(k) && <span className="catfit" title={t("bld.retypeFit")}>✓</span>}
-      <span className="heart" role="button" aria-label={t("bld.fav")} onClick={(e) => { e.stopPropagation(); toggle(k); }}>{fav.includes(k) ? "♥" : "♡"}</span>
-      <span className="thumbw" dangerouslySetInnerHTML={{ __html: thumbSvg(k) }} />
-      <b>{name(k)}</b>
-    </button>
-  );
+  const card = (k: TaskType, inFavourites: boolean) => {
+    const label = name(k);
+    const isFavourite = fav.includes(k);
+    const fits = mark?.(k);
+    return (
+      <div key={k} className="taskcatalog-item">
+        <button type="button" className={`catcard ${k === current ? "cur" : ""} ${fits ? "fit" : ""}`}
+          onClick={() => onPick(k)} aria-current={k === current || undefined}>
+          {fits && <span className="catfit" title={t("bld.retypeFit")}>✓</span>}
+          <span className="thumbw" aria-hidden="true" dangerouslySetInnerHTML={{ __html: thumbSvg(k === "vocab" ? "info" : k) }} />
+          <b>{label}</b>
+        </button>
+        <button type="button" className="heart" aria-label={`${t("bld.fav")}: ${label}`} aria-pressed={isFavourite}
+          title={t("bld.fav")} onClick={(event) => {
+            if (inFavourites && isFavourite && event.detail === 0) search.current?.focus();
+            toggle(k);
+          }}>{isFavourite ? "♥" : "♡"}</button>
+      </div>
+    );
+  };
+  const group = (id: string, label: string, items: TaskType[]) => items.length ? (
+    <section key={id} className="catgroup" aria-labelledby={`${sectionId}-${id}`}>
+      <h3 id={`${sectionId}-${id}`} className="cardtitle">{label}</h3>
+      <div className="catgrid">{items.map((k) => card(k, id === "favourites"))}</div>
+    </section>
+  ) : null;
+  const favourites = !q ? fav.filter((k): k is TaskType => Object.hasOwn(TYPES, k)) : [];
   return (
     <Dialog open onClose={onClose} title={title ?? t("bld.createTask")} wide>
-      {hint && <p className="small muted mt-0">{hint}</p>}
-      {onImport && <button type="button" className="aiattach w-full text-left" onClick={onImport}><Icon name="spark" /><span className="grow"><b>{t("bld.attach")}</b><small>{t("bld.attachSub")}</small></span></button>}
-      <label className="searchbox my-4 block"><Icon name="search" size="sm" /><input className="input w-full" placeholder={t("bld.searchTasks")} value={q} onChange={(e) => setQ(e.target.value)} autoFocus /></label>
-      <div className="catscroll">
-        {!q && fav.length > 0 && <><div className="cardtitle">♡ {t("bld.favourites")}</div><div className="catgrid">{fav.filter((k) => k in TYPES).map((k) => card(k as TaskType))}</div></>}
-        {GROUPS.map(([g, en, ru]) => {
-          const items = match.filter((k) => TYPES[k].g === g);
-          return items.length ? <div key={g}><div className="cardtitle mt-4">{lang === "en" ? en : ru}</div><div className="catgrid">{items.map(card)}</div></div> : null;
-        })}
-        {match.includes("divider") && <div><div className="cardtitle mt-4">{t("bld.other")}</div><div className="catgrid">{card("divider")}</div></div>}
+      <div className="taskcatalog">
+        <div className="catcontrols">
+          {hint && <p className="small muted m-0">{hint}</p>}
+          {onImport && <button type="button" className="aiattach" onClick={onImport}>
+            <Icon name="spark" /><span><b>{t("bld.attach")}</b><small>{t("bld.attachSub")}</small></span>
+          </button>}
+          <label className="searchbox catsearch">
+            <Icon name="search" size="sm" />
+            <input ref={search} className="input w-full" aria-label={t("bld.searchTasks")} placeholder={t("bld.searchTasks")}
+              value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          </label>
+        </div>
+        <div className="catscroll">
+          {group("favourites", t("bld.favourites"), favourites)}
+          {GROUPS.map(([id, en, ru]) => group(id, lang === "en" ? en : ru, match.filter((k) => TYPES[k].g === id)))}
+          {group("other", t("bld.other"), match.includes("divider") ? ["divider"] : [])}
+          {!match.length && <p className="catempty" role="status">{t("bld.noTaskResults")}</p>}
+        </div>
       </div>
     </Dialog>
   );
