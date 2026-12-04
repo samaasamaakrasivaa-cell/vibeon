@@ -2,50 +2,80 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
-import { replySupport, sendSupport } from "@/lib/admin/actions";
+import { loadSupportHistory, markSupportRead, replySupport, sendSupport } from "@/lib/admin/actions";
+import { MESSAGE_LIMIT, type ChatPage, type SupportMessage } from "@/lib/chat/messages";
+import { ChatHistoryControls } from "../chat/ChatHistoryControls";
+import { useChatHistory, useVisibleReads } from "../chat/useChatHistory";
 import { Icon } from "../Icon";
 
-export type SMsg = { id: string; mine: boolean; text: string; when: string; who?: string };
-
-/** Переписка с поддержкой: сообщения пузырями и поле ввода. Новые ответы подтягиваются сами (раз в 20 с). */
-export function SupportChat({ msgs, to, empty, hadUnread = false }: { msgs: SMsg[]; to: string | null; empty: string; hadUnread?: boolean }) {
-  const { t } = useT();
+export function SupportChat({ initial, to, empty, timezone, correspondent }: {
+  initial: ChatPage<SupportMessage>; to: string | null; empty: string; timezone: string; correspondent: string;
+}) {
+  const { t, lang } = useT();
   const router = useRouter();
+  const history = useChatHistory(initial, (before) => loadSupportHistory(to, before));
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [msgs.length]);
-  useEffect(() => { const i = setInterval(() => router.refresh(), 20000); return () => clearInterval(i); }, [router]);
-  // непрочитанное отмечено на сервере — обновим счётчик в меню
-  useEffect(() => { if (hadUnread) router.refresh(); }, [hadUnread, router]);
+  const draft = useRef<{ id: string; text: string } | null>(null);
+  const sending = useRef(false);
+  const long = text.trim().length > MESSAGE_LIMIT;
+  const mine = (message: SupportMessage) => message.fromAdmin === !!to;
+  const date = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "ru-RU", {
+    day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: timezone,
+  });
+  useVisibleReads(history.list, history.messages, (ids) => markSupportRead(to, ids), () => router.refresh());
+  useEffect(() => {
+    const interval = setInterval(() => router.refresh(), 20_000);
+    return () => clearInterval(interval);
+  }, [router]);
+
   const send = async () => {
-    if (!text.trim()) return;
-    setBusy(true); setErr(false);
-    const r = to ? await replySupport(to, text) : await sendSupport(text);
-    setBusy(false);
-    if (!r.ok) return setErr(true);
-    setText(""); router.refresh();
+    if (!text.trim() || long || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setErr(false);
+    try {
+      if (draft.current?.text !== text) draft.current = { text, id: crypto.randomUUID() };
+      const result = to ? await replySupport(to, text, draft.current.id) : await sendSupport(text, draft.current.id);
+      if (!result.ok) { setErr(true); return; }
+      draft.current = null;
+      setText("");
+      router.refresh();
+    } catch {
+      setErr(true);
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
   };
+
   return (
     <div className="spchat">
-      <div className="spmsgs">
-        {msgs.length === 0 && <p className="hint m-0 text-center">{empty}</p>}
-        {msgs.map((m) => (
-          <div key={m.id} className={`spmsg ${m.mine ? "mine" : ""}`}>
-            {m.who && <span className="small font-semibold">{m.who}</span>}
-            <div className="spbubble">{m.text}</div>
-            <span className="small muted">{m.when}</span>
+      <ChatHistoryControls before={history.before} loading={history.loading} loadError={history.loadError} loadOlder={history.loadOlder} />
+      <div className="spmsgs" ref={history.list} onScroll={history.onScroll}>
+        {history.messages.length === 0 && <p className="hint m-0 text-center">{empty}</p>}
+        {history.messages.map((message) => (
+          <div key={message.id} className={`spmsg ${mine(message) ? "mine" : ""}`} data-unread-id={!mine(message) && !message.read ? message.id : undefined}>
+            {!mine(message) && <span className="small font-semibold">{correspondent}</span>}
+            <div className="spbubble">{message.text}</div>
+            <span className="small muted">{date.format(new Date(message.at))}</span>
           </div>
         ))}
-        <div ref={end} />
       </div>
-      <div className="spinput">
-        <textarea className="textarea" rows={3} value={text} maxLength={4000} placeholder={t("sp.ph")} aria-label={t("sp.ph")} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send(); }} />
-        <button type="button" className="btn primary" disabled={busy || !text.trim()} onClick={send}><Icon name="send" size="sm" />{t("sp.send")}</button>
-      </div>
-      {err && <div className="alert mt-2">{t("adm.err.fail")}</div>}
+      <form className="spinput" onSubmit={(event) => { event.preventDefault(); void send(); }}>
+        <textarea className="textarea" rows={3} value={text} readOnly={busy} placeholder={t("sp.ph")} aria-label={t("sp.ph")}
+          aria-invalid={long || undefined} onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }} />
+        <button className="btn primary" disabled={busy || !text.trim() || long}><Icon name="send" size="sm" />{t("sp.send")}</button>
+      </form>
+      {long && <p className="small text-bad" role="alert">{t("msg.limit", { n: MESSAGE_LIMIT })}</p>}
+      {err && <p className="alert mt-2" role="alert">{t("msg.err")}</p>}
     </div>
   );
 }

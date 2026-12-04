@@ -14,7 +14,7 @@ export default async function StudentLayout({ children }: { children: React.Reac
   const user = await requireUser("STUDENT");
   const [unread, msgs, answers, bills, me, help] = await Promise.all([
     db.notification.count({ where: { userId: user.id, readAt: null } }),
-    db.message.count({ where: { student: { userId: user.id }, senderId: { not: user.id }, readAt: null } }),
+    db.message.count({ where: { student: { userId: user.id }, senderId: { not: user.id }, readAt: null, deletedAt: null } }),
     db.notification.count({ where: { userId: user.id, kind: "answer", readAt: null } }),
     db.invoice.count({ where: { student: { userId: user.id }, status: "SENT" } }),
     db.student.findUnique({ where: { userId: user.id }, select: { id: true, avatar: true, awards: { where: { kind: "title", pinned: true, onMain: true, OR: [{ until: null }, { until: { gt: new Date() } }] }, select: { id: true }, take: 1 } } }),

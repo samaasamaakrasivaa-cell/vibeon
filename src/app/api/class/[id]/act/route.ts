@@ -1,3 +1,4 @@
+import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
 import { cleanFinal, compareEdits, type CheckResult } from "@/lib/ai/check-core";
 import { buildLessonSummary } from "@/lib/lessons/summary";
 import { NextResponse, type NextRequest } from "next/server";
@@ -277,29 +278,50 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const gid = group ? host.groupId ?? lesson.groupId : null;
       if (group && !gid) return bad("no group");
       if (!group && !lesson.studentId) return bad("no student");
-      const out = (m: { id: string; text: string; senderId: string; createdAt: Date; replyTo: string | null; editedAt: Date | null; deletedAt: Date | null }) => {
-        const x = { id: m.id, text: m.deletedAt ? "" : m.text, by: m.senderId, at: m.createdAt, replyTo: m.replyTo, edited: !!m.editedAt, deleted: !!m.deletedAt };
-        publish(ch, "chat", x);
-        if (!group) publish(`chat:${lesson.studentId}`, "chat", x);
+      const channel = group ? ch : `chat:${lesson.studentId}`;
+      const out = (row: Parameters<typeof personalMessage>[0]) => {
+        const message = personalMessage(row);
+        publish(channel, "chat", message);
+        return NextResponse.json({ ok: true, message });
       };
       if (body.type === "chat") {
-        const text = str(body.text, 4000).trim();
-        if (!text) return bad();
+        const value = messageBody(body.text);
+        if (!value.ok) return bad(value.error);
         const rid = str(body.replyTo, 40);
-        const reply = rid && (group ? await db.groupMessage.findFirst({ where: { id: rid, groupId: gid! } }) : await db.message.findFirst({ where: { id: rid, studentId: lesson.studentId! } })) ? rid : null;
-        const m = group ? await db.groupMessage.create({ data: { groupId: gid!, senderId: user.id, text, replyTo: reply } }) : await db.message.create({ data: { studentId: lesson.studentId!, senderId: user.id, text, replyTo: reply } });
-        out(m);
-        return NextResponse.json({ ok: true });
+        const target = rid ? (group
+          ? await db.groupMessage.findFirst({ where: { id: rid, groupId: gid! } })
+          : await db.message.findFirst({ where: { id: rid, studentId: lesson.studentId! } })) : null;
+        const id = messageRequestId(body.requestId);
+        const common = { senderId: user.id, text: value.text, replyTo: target?.id, ...(id ? { id } : {}) };
+        if (group) {
+          const data = { ...common, groupId: gid! };
+          if (!id) return out(await db.groupMessage.create({ data }));
+          await db.groupMessage.createMany({ data, skipDuplicates: true });
+          const message = await db.groupMessage.findFirst({ where: { id, groupId: gid!, senderId: user.id } });
+          return message ? out(message) : bad("message");
+        }
+        const data = { ...common, studentId: lesson.studentId! };
+        if (!id) return out(await db.message.create({ data }));
+        await db.message.createMany({ data, skipDuplicates: true });
+        const message = await db.message.findFirst({ where: { id, studentId: lesson.studentId!, senderId: user.id } });
+        return message ? out(message) : bad("message");
       }
       const id = str(body.id, 40);
-      const own = group ? await db.groupMessage.findFirst({ where: { id, groupId: gid!, senderId: user.id } }) : await db.message.findFirst({ where: { id, studentId: lesson.studentId!, senderId: user.id } });
-      if (!own) return bad("not yours");
-      const text = str(body.text, 4000).trim();
-      if (body.type === "chatEdit" && !text) return bad();
-      const data = body.type === "chatEdit" ? { text, editedAt: new Date() } : { deletedAt: new Date() };
-      const m = group ? await db.groupMessage.update({ where: { id }, data }) : await db.message.update({ where: { id }, data });
-      out(m);
-      return NextResponse.json({ ok: true });
+      const where = { id, senderId: user.id, deletedAt: null };
+      const value = messageBody(body.text);
+      if (body.type === "chatEdit" && !value.ok) return bad(value.error);
+      const data = body.type === "chatDel" ? { deletedAt: new Date() }
+        : value.ok ? { text: value.text, editedAt: new Date() } : {};
+      if (group) {
+        const scope = { id, senderId: user.id, groupId: gid! };
+        await db.groupMessage.updateMany({ where: { ...where, groupId: gid! }, data });
+        const row = await db.groupMessage.findFirst({ where: scope });
+        return row && (body.type === "chatDel" || !row.deletedAt) ? out(row) : bad("message");
+      }
+      const scope = { id, senderId: user.id, studentId: lesson.studentId! };
+      await db.message.updateMany({ where: { ...where, studentId: lesson.studentId! }, data });
+      const row = await db.message.findFirst({ where: scope });
+      return row && (body.type === "chatDel" || !row.deletedAt) ? out(row) : bad("message");
     }
     case "note": {
       const text = str(body.text, 4000);
@@ -332,18 +354,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     case "question": {
       if (teacher || !lesson.studentId) return bad();
-      const text = str(body.text, 2000).trim();
+      const value = messageBody(body.text, 2000);
+      if (!value.ok) return bad(value.error);
+      const text = value.text;
       const taskId = str(body.taskId, 60) || null;
-      if (!text) return bad();
-      // вопрос, на который уже ответил ИИ, — тот же вопрос, теперь и преподавателю
       const qid = str(body.qid, 60);
-      const prev = qid ? await db.question.findUnique({ where: { id: qid } }) : null;
-      const q = prev && prev.studentId === lesson.studentId
-        ? await db.question.update({ where: { id: prev.id }, data: { askedTeacher: true } })
-        : await db.question.create({ data: { studentId: lesson.studentId, taskId, text, askedTeacher: true, context: str(body.context, 300) || null } });
-      if (lesson.teacherId)
-        await notify({ userId: lesson.teacherId, kind: "question", title: `${user.name}: ${text.slice(0, 120)}`, action: "reply", link: `/class/${id}` });
-      publish(ch, "question", { id: q.id, taskId, text, by });
+      const prev = qid ? await db.question.findFirst({ where: { id: qid, studentId: lesson.studentId } }) : null;
+      const reqId = messageRequestId(body.requestId);
+      const data = { studentId: lesson.studentId, taskId, text, askedTeacher: true, context: str(body.context, 300) || null };
+      let questionId: string;
+      if (prev) {
+        const { count } = await db.question.updateMany({ where: { id: prev.id, askedTeacher: false }, data: { askedTeacher: true } });
+        if (!count) return NextResponse.json({ ok: true });
+        questionId = prev.id;
+      } else if (reqId) {
+        const { count } = await db.question.createMany({ data: { id: reqId, ...data }, skipDuplicates: true });
+        if (!count) {
+          const exists = await db.question.findFirst({ where: { id: reqId, studentId: lesson.studentId, askedTeacher: true } });
+          return exists ? NextResponse.json({ ok: true }) : bad("question");
+        }
+        questionId = reqId;
+      } else {
+        questionId = (await db.question.create({ data })).id;
+      }
+      if (lesson.teacherId) {
+        await notify({ userId: lesson.teacherId, kind: "question", title: `${user.name}: ${text.slice(0, 120)}`, action: "reply", link: `/class/${id}` }).catch(() => undefined);
+      }
+      publish(ch, "question", { id: questionId, taskId, text, by });
       return NextResponse.json({ ok: true });
     }
     // ── проверка учителем

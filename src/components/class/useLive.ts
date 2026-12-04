@@ -38,7 +38,10 @@ export function useLive(lessonId: string, onEvent: Handler, onConnect?: () => vo
       method: "POST", headers: { "Content-Type": "application/json" },
       body, keepalive: reserved > 0,
     })
-      .then((r) => r.json()).catch(() => ({ ok: false }))
+      .then(async (response) => {
+        const result = await response.json();
+        return response.ok ? result : { ...result, ok: false };
+      }).catch(() => ({ ok: false }))
       .finally(() => { keepaliveBytes.current -= reserved; });
   };
   return { connected, send };

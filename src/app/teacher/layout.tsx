@@ -16,7 +16,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
   const user = await requireUser("TEACHER");
   const [unread, chat, toReview, toCheck, prof, supportNew] = await Promise.all([
     db.notification.count({ where: { userId: user.id, readAt: null } }),
-    db.message.count({ where: { student: { teacherId: user.id }, senderId: { not: user.id }, readAt: null } }),
+    db.message.count({ where: { student: { teacherId: user.id }, senderId: { not: user.id }, readAt: null, deletedAt: null } }),
     // «На проверку»: домашка, тесты и вопросы — тем же подсчётом, что и в разделе
     reviewCounts(user.id).then((r) => r.total),
     // «Финансы»: прислали чек — проверить; проведённые за месяц уроки без счёта — подтвердить оплату

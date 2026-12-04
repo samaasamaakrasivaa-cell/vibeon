@@ -9,6 +9,8 @@ import { verifyPassword } from "../auth/password";
 import { mailTeacherInvite } from "../mail";
 import { FEATURE_KEYS, KB_TOPICS, NEWS_TAGS } from "./features";
 import { notify } from "../notify";
+import { readSupport, supportHistory } from "../chat/history";
+import { messageBody, messageRequestId } from "../chat/messages";
 import { isOwner } from "../placement/bank";
 import { isAdmin } from "./access";
 import { shortCode } from "../auth/crypto";
@@ -248,30 +250,72 @@ async function adminIds() {
   return list.filter((u) => u.isAdmin || isOwner(u.email)).map((u) => u.id);
 }
 
-/** Вопрос в поддержку от учителя (или ученика): в переписку и уведомление администраторам. */
-export async function sendSupport(text: string): Promise<R> {
+async function supportAccess(to: string | null) {
+  if (to) {
+    await admin();
+    return { userId: to, fromAdmin: false };
+  }
+  const user = await requireUser("TEACHER");
+  return { userId: user.id, fromAdmin: true };
+}
+
+export async function loadSupportHistory(to: string | null, before: string) {
+  const { userId } = await supportAccess(to);
+  return { ok: true as const, ...(await supportHistory(userId, before)) };
+}
+
+export async function markSupportRead(to: string | null, ids: string[]) {
+  const { userId, fromAdmin } = await supportAccess(to);
+  const { count } = await readSupport(userId, fromAdmin, ids);
+  return { ok: true as const, changed: count };
+}
+
+/** A reply never marks unseen messages as read. */
+export async function sendSupport(text: string, requestId?: string): Promise<R> {
   const me = await requireUser();
-  const body = text.trim().slice(0, 4000);
-  if (!body) return { ok: false, error: "empty" };
-  await db.supportMessage.create({ data: { userId: me.id, text: body } });
+  const body = messageBody(text);
+  if (!body.ok) return body;
+  const id = messageRequestId(requestId);
+  const data = { userId: me.id, text: body.text };
+  if (id) {
+    const { count } = await db.supportMessage.createMany({ data: { id, ...data }, skipDuplicates: true });
+    if (!count) {
+      return (await db.supportMessage.findFirst({ where: { id, userId: me.id, fromAdmin: false } }))
+        ? { ok: true } : { ok: false, error: "message" };
+    }
+  } else {
+    await db.supportMessage.create({ data });
+  }
   const who = [me.name, me.lastName].filter(Boolean).join(" ");
-  for (const id of await adminIds()) if (id !== me.id) await notify({ userId: id, kind: "message", title: `Поддержка — ${who}: ${body.slice(0, 120)}`, link: `/admin/support/${me.id}` });
+  try {
+    for (const recipient of await adminIds()) {
+      if (recipient !== me.id) await notify({ userId: recipient, kind: "message", title: `Поддержка — ${who}: ${body.text.slice(0, 120)}`, link: `/admin/support/${me.id}` });
+    }
+  } catch (error) {
+    console.error("[support] notification failed", error instanceof Error ? error.name : "");
+  }
   revalidatePath("/teacher/support"); revalidatePath("/admin/support");
   return { ok: true };
 }
 
-/** Ответ администратора: в переписку и уведомление учителю (в кабинет и Telegram по его настройкам). */
-export async function replySupport(userId: string, text: string): Promise<R> {
+export async function replySupport(userId: string, text: string, requestId?: string): Promise<R> {
   const me = await admin();
-  const body = text.trim().slice(0, 4000);
-  if (!body) return { ok: false, error: "empty" };
+  const body = messageBody(text);
+  if (!body.ok) return body;
   const u = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
   if (!u) return { ok: false, error: "nf" };
-  await db.$transaction([
-    db.supportMessage.create({ data: { userId, fromAdmin: true, authorId: me.id, text: body } }),
-    db.supportMessage.updateMany({ where: { userId, fromAdmin: false, readAt: null }, data: { readAt: new Date() } }),
-  ]);
-  await notify({ userId, kind: "reply", title: `Поддержка VibeOn: ${body.slice(0, 160)}`, link: u.role === "TEACHER" ? "/teacher/support" : "/student" });
+  const id = messageRequestId(requestId);
+  const data = { userId, fromAdmin: true, authorId: me.id, text: body.text };
+  if (id) {
+    const { count } = await db.supportMessage.createMany({ data: { id, ...data }, skipDuplicates: true });
+    if (!count) {
+      return (await db.supportMessage.findFirst({ where: { id, userId, fromAdmin: true, authorId: me.id } }))
+        ? { ok: true } : { ok: false, error: "message" };
+    }
+  } else {
+    await db.supportMessage.create({ data });
+  }
+  await notify({ userId, kind: "reply", title: `Поддержка VibeOn: ${body.text.slice(0, 160)}`, link: u.role === "TEACHER" ? "/teacher/support" : "/student" }).catch(() => undefined);
   revalidatePath(`/admin/support/${userId}`); revalidatePath("/admin/support");
   return { ok: true };
 }
