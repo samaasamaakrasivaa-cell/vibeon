@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "692788047f5fd857611122874b4b780b76a19cb1",
     "branch": "codex/builder/exercise-attachment",
-    "next": "Распознавание страницы, черновик упражнения и сквозные проверки.",
-    "stage": "implementation"
+    "head_sha": "b528a31c9c9c70790e6065006d236c16177d505d",
+    "next": "Проследить CI, независимое ревью и сквозной сценарий перед слиянием.",
+    "pr": 248,
+    "stage": "review",
+    "test_run": 47293120877
   },
   "release": null,
   "source": "direct",
