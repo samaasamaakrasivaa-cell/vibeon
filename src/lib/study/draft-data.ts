@@ -24,7 +24,7 @@ export async function schedulePlan(studentId: string, client: CalendarClient = d
 }
 
 /** Use real lesson instants, and interpret each personal slot in the student's time zone. */
-export async function draftCalendar(student: WordSettings, monday: string, tz: string, client: CalendarClient = db) {
+export async function draftCalendar(student: WordSettings, monday: string, tz: string, client: CalendarClient = db, excludeSlotId?: string) {
   const studentId = student.id;
   const previous = addDaysIso(monday, -1);
   const last = addDaysIso(monday, 6);
@@ -33,7 +33,7 @@ export async function draftCalendar(student: WordSettings, monday: string, tz: s
       where: { studentId, status: { notIn: ["CANCELLED", "MISSED"] }, startsAt: { gte: dayStart(previous, tz), lt: dayStart(addDaysIso(monday, 7), tz) } },
       select: { startsAt: true, durationMin: true },
     }),
-    client.studySlot.findMany({ where: { studentId, OR: [
+    client.studySlot.findMany({ where: { studentId, id: excludeSlotId ? { not: excludeSlotId } : undefined, OR: [
       { repeat: true, from: { lte: last }, OR: [{ until: null }, { until: { gt: previous } }] },
       { repeat: false, date: { gte: previous, lte: last } },
     ] } }),

@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
-import { addDaysIso, dayStart, isoDay, minutesOfDay } from "../time";
+import { addDaysIso, dayStart, isoDay, minutesOfDay, mondayOf } from "../time";
 import { notify } from "../notify";
 import { isKind } from "./kinds";
 import { draftCalendar, schedulePlan } from "./draft-data";
@@ -127,6 +127,65 @@ export async function addSlot(x: SlotInput, studentId?: string): Promise<R> {
   return { ok: true };
 }
 
+/** Record an independent session and its completed minutes together. */
+export async function recordCompletedSlot(x: SlotInput, slotId?: string, studentId?: string): Promise<R> {
+  const owner = slotId ? await who(studentId) : null;
+  const user = owner?.me ?? await requireUser("STUDENT");
+  const tz = owner?.teacher ? owner.s.timezone : user.timezone;
+  if (!x || (x.title !== undefined && typeof x.title !== "string")) return { ok: false, error: "bad" };
+  const date = x.date;
+  const { startMin, durMin } = x;
+  if (x.repeat !== false || !date || !isoOk(date) || addDaysIso(date, 0) !== date ||
+      !Number.isInteger(startMin) || startMin < 0 || startMin % 5 !== 0 ||
+      !Number.isInteger(durMin) || durMin < 5 || durMin > 240 || durMin % 5 !== 0 ||
+      startMin + durMin > 1440) return { ok: false, error: "bad" };
+  const data = clean(x, tz);
+  if (!data) return { ok: false, error: "bad" };
+  const interval = localInterval(date, startMin, durMin, tz);
+  if (minutesOfDay(new Date(interval.start), tz) !== startMin ||
+      interval.end > dayStart(addDaysIso(date, 1), tz).getTime()) return { ok: false, error: "bad" };
+  if (interval.end > Date.now()) return { ok: false, error: "future" };
+
+  try {
+    const saved = await db.$transaction(async (tx) => {
+      const student = await tx.student.findUnique({
+        where: owner?.teacher ? { id: owner.s.id, teacherId: user.id } : { userId: user.id }, select: draftStudent,
+      });
+      if (!student) return null;
+      const existing = slotId ? await tx.studySlot.findFirst({
+        where: { id: slotId, studentId: student.id, repeat: false },
+        select: { date: true, startMin: true, durMin: true, remind: true,
+          logs: { where: { status: "done", studentId: student.id, day: date }, select: { id: true }, take: 1 } },
+      }) : null;
+      const completedLog = existing?.logs[0];
+      if (slotId && (existing?.date !== date || !completedLog)) return null;
+      if (existing?.startMin !== startMin || existing.durMin !== durMin) {
+        const { busy } = await draftCalendar(student, mondayOf(date), tz, tx, slotId);
+        if (busy.some((block) => overlaps(interval, block))) return null;
+      }
+      const fields = { ...data, startMin, durMin, remind: existing?.remind ?? false };
+      if (slotId && completedLog) {
+        await tx.studySlot.update({ where: { id: slotId }, data: {
+          ...fields, logs: { update: { where: { id: completedLog.id }, data: { minutes: durMin } } },
+        } });
+      } else {
+        await tx.studySlot.create({ data: {
+          ...fields, studentId: student.id, logs: { create: { studentId: student.id, day: date, status: "done", minutes: durMin } },
+        } });
+      }
+      return student.id;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (!saved) return { ok: false, error: "overlap" };
+    done(saved);
+    revalidatePath("/student/route");
+    revalidatePath("/student/progress");
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return { ok: false, error: "overlap" };
+    throw error;
+  }
+}
+
 
 /** Изменить слот целиком (для повторяющихся — всю серию с сегодняшнего дня: прошлые недели не трогаем). */
 export async function updateSlot(id: string, x: SlotInput, studentId?: string): Promise<R> {
@@ -142,7 +201,13 @@ export async function updateSlot(id: string, x: SlotInput, studentId?: string): 
       db.studySlot.update({ where: { id }, data: { until: today } }),
       db.studySlot.create({ data: { ...d, studentId: s.id, byTeacher: sl.byTeacher, from: today } }),
     ]);
-  } else await db.studySlot.update({ where: { id }, data: { ...d, from: d.repeat ? (sl.repeat ? sl.from : today) : d.date! } });
+  } else {
+    const updated = await db.studySlot.updateMany({
+      where: { id, studentId: s.id, logs: sl.date && !sl.repeat ? { none: { day: sl.date, status: "done" } } : undefined },
+      data: { ...d, from: d.repeat ? (sl.repeat ? sl.from : today) : d.date! },
+    });
+    if (!updated.count) return { ok: false, error: "completed" };
+  }
   done(s.id);
   return { ok: true };
 }
