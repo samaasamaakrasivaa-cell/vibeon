@@ -1,18 +1,32 @@
 import "server-only";
+import { cache } from "react";
+import type { Prisma } from "@prisma/client";
 import { db } from "./db";
-import { homeworkFor } from "./homework";
+import { homeworkPendingReview } from "./homework";
 
-/** «На проверку»: сколько ждёт учителя — по тем же правилам, что и в самом разделе (число в меню = число в разделе).
- *  Домашка: последняя домашка каждого ученика, сданная на проверку. Тесты: пройденные учениками placement test.
- *  Вопросы: «Мне непонятно», на которые учитель ещё не ответил.  Тесты — только активных учеников (как в разделе). */
-export async function reviewCounts(teacherId: string) {
-  const [items, tests, questions] = await Promise.all([
-    homeworkFor({ teacherId }),
-    db.placementAttempt.count({ where: { teacherId, mode: "student", status: "submitted", studentId: { not: null }, student: { status: "ACTIVE" } } }),
-    db.question.count({ where: { student: { teacherId }, askedTeacher: true, answeredAt: null } }),
-  ]);
-  const latest = new Map<string, (typeof items)[number]>();
-  for (const h of items) if (h.lesson.studentId && !latest.has(h.lesson.studentId)) latest.set(h.lesson.studentId, h);
-  const hw = [...latest.values()].filter((h) => h.state === "review").length;
-  return { hw, tests, questions, total: hw + tests + questions };
+export type ReviewTestTab = "review" | "assigned" | "checked";
+export type ReviewQuestionTab = "new" | "answered" | "ai";
+
+export function reviewTestWhere(teacherId: string, tab: ReviewTestTab): Prisma.PlacementAttemptWhereInput {
+  const status = { review: ["submitted"], assigned: ["new", "active"], checked: ["reviewed"] }[tab];
+  return { teacherId, mode: "student", studentId: { not: null }, student: { status: "ACTIVE" }, status: { in: status } };
 }
+
+export function reviewQuestionWhere(teacherId: string, tab: ReviewQuestionTab): Prisma.QuestionWhereInput {
+  const filters = {
+    new: { askedTeacher: true, answeredAt: null },
+    answered: { answeredAt: { not: null } },
+    ai: { askedTeacher: false, answeredAt: null },
+  };
+  return { student: { teacherId }, ...filters[tab] };
+}
+
+/** The menu and the review page use the same predicates and homework state. */
+export const reviewCounts = cache(async (teacherId: string) => {
+  const [homework, tests, questions] = await Promise.all([
+    homeworkPendingReview(teacherId),
+    db.placementAttempt.count({ where: reviewTestWhere(teacherId, "review") }),
+    db.question.count({ where: reviewQuestionWhere(teacherId, "new") }),
+  ]);
+  return { hw: homework.length, tests, questions, total: homework.length + tests + questions };
+});
