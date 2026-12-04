@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "916986d502e39f7a918cb26a689c0810b476f468",
     "branch": "codex/ai-quality/builder-json-direct",
-    "head_sha": "1d87ed375cb63057d101a8300ea75468a807ae6a",
-    "next": "Завершить проверку в Chromium и независимое ревью точного SHA",
+    "head_sha": "504751cbf1c3710cb6980ed977c5c88761447ea0",
+    "next": "Подтвердить повторное ревью и результаты Chromium и CI",
     "pr": 266,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 47370781700
   },
   "release": null,
   "source": "direct",
