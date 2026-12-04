@@ -5,10 +5,13 @@
   "key": "DIRECT-STUDENT-LOG-COMPLETED-STUDY",
   "owner": "student",
   "progress": {
-    "base_sha": "957487ca20611849dc2278daadf340dedc65b8f7",
+    "base_sha": "692788047f5fd857611122874b4b780b76a19cb1",
     "branch": "codex/student/log-completed-study",
-    "next": "Добавить запись завершённых интервалов и проверить статистику на синтетике.",
-    "stage": "implementation"
+    "head_sha": "5823e64259f14efbddf389bc9224790c0cdff46a",
+    "next": "Последняя сборка и CI идут. Проверить запись и статистику браузером, дождаться ревью и актуальной выкладки базы.",
+    "pr": 246,
+    "stage": "review",
+    "test_run": 47291487223
   },
   "release": null,
   "source": "direct",
