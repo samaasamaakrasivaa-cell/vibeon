@@ -22,7 +22,7 @@ export function CabinetSwitch({ items, linked, asStudent }: { items: Cabinet[]; 
   const go = async () => { setBusy(true); const r = await switchCabinet(); if (r.ok) window.location.href = r.href; else setBusy(false); };
   return (
     <details className="cabsw" ref={ref}>
-      <summary className="hsub" title={t("cab.switch")}>{cur?.label}<Icon name="chevd" size="sm" /></summary>
+      <summary className="hsub" title={t("cab.switch")}><span>{cur?.label}</span><Icon name="chevd" size="sm" /></summary>
       <div className="pop">
         <span className="small muted cabsw-h">{t("cab.switch")}</span>
         {items.map((x) => (

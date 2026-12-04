@@ -2442,6 +2442,20 @@ button.grp-row:hover { background: var(--fill); }
 .cabsw .pop a:hover, .cabsw .pop button:hover { background: var(--surface2); }
 .cabsw .pop a[aria-current="page"] { color: var(--accent); font-weight: 600; }
 .cabsw-h { padding: 6px 12px 4px; }
+@media (max-width: 760px) {
+  .apptop-admin { gap: 12px; }
+  .apptop-admin .atbrand { flex: none; }
+  .apptop-admin .atbrand .hbrand { display: none; }
+  .apptop-admin .atbar { flex: 1; padding: 0; }
+  .apptop-admin .atin { gap: 8px; }
+  .apptop-admin .atr { flex: none; gap: 6px; }
+  .apptop-admin .atr .seg { flex-wrap: nowrap; }
+  .apptop-admin .cabsw { position: static; }
+  .apptop-admin .cabsw > summary { max-width: 100%; }
+  .apptop-admin .cabsw > summary span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .apptop-admin .cabsw .pop { left: 12px; top: calc(100% + 4px); max-width: calc(100% - 24px); }
+}
+
 .umenu .pop .umcab { color: var(--accent); font-weight: 600; }
 @media (min-width: 761px) { .umenu .pop .umcab { display: none; } }
 
