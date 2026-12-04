@@ -112,13 +112,13 @@
   block-size: 16px;
   border: 1px solid var(--surface);
   border-radius: 50%;
-  color: var(--warn);
+  color: var(--ok-text);
   background: var(--surface);
   pointer-events: none;
 }
 
 .inlineFlame {
-  color: var(--warn);
+  color: var(--ok-text);
 }
 
 .onlineFlame svg,
@@ -573,4 +573,54 @@
   .sideSetup {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Своё место для инструментов и времени внутри карточки преподавателя. */
+.main :global(.tk-in-flow .tk-toolbar) {
+  display: flex;
+  justify-content: flex-end;
+  padding-block-end: 8px;
+  user-select: none;
+}
+
+.main :global(.tk-toolbar .bld-acts) {
+  justify-content: flex-end;
+  row-gap: 4px;
+  min-inline-size: 0;
+}
+
+.main :global(.tk-toolbar .schips) {
+  flex-wrap: wrap;
+  max-inline-size: 100%;
+  margin-inline-end: 0;
+}
+
+.main :global(.tk-in-flow .tk-read) {
+  margin-block-start: 0;
+  padding-block-start: 0;
+}
+
+.main :global(.tk-in-flow .tk-head) {
+  padding-inline-end: 0;
+}
+
+.main :global(.tk-in-flow .tk-read:has(+ .tk-footer)) {
+  margin-block-end: 0;
+  padding-block-end: 0;
+}
+
+.main :global(.tk-footer) {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-start: 12px;
+  user-select: none;
+}
+
+.main :global(.tk-footer .tasktime) {
+  margin: 0;
+}
+
+.editActions {
+  display: inline-flex;
+  flex: none;
 }

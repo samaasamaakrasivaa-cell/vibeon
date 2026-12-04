@@ -668,8 +668,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
         {isHidden && <span className="pill violet">{t("bld.notSeen")}</span>}
         {/* глазик: открыт — ученик видит; закрыт — скрыто от ученика (для учителя задание остаётся обычным, не полупрозрачным) */}
         <button className={`iconbtn ${isHidden ? "text-violet" : ""}`} title={isHidden ? t("bld.eyeOff") : t("bld.eyeOn")} aria-label={isHidden ? t("bld.eyeOff") : t("bld.eyeOn")} aria-pressed={isHidden} onClick={() => patchLive({ hidden: isHidden ? [...hidden].filter((x) => x !== task.id) : [...hidden, task.id] })}><Icon name={isHidden ? "eyeoff" : "eye"} size="sm" /></button>
-        {hasAnswer && <button type="button" className="iconbtn" title={gTeacher && !sid ? t("cls.resetAll") : t("cls.reset")} aria-label={gTeacher && !sid ? t("cls.resetAll") : t("cls.reset")} onClick={reset}><Icon name="undo" size="sm" /></button>}
-        <button type="button" className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} onClick={() => setEditing({ task, index: -1 })}><Icon name="pencil" size="sm" /></button>
+        <span className={styles.editActions}>
+          {hasAnswer && <button type="button" className="iconbtn" title={gTeacher && !sid ? t("cls.resetAll") : t("cls.reset")} aria-label={gTeacher && !sid ? t("cls.resetAll") : t("cls.reset")} onClick={reset}><Icon name="undo" size="sm" /></button>}
+          <button type="button" className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} onClick={() => setEditing({ task, index: -1 })}><Icon name="pencil" size="sm" /></button>
+        </span>
       </span>
     );
   };
@@ -724,7 +726,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
       {teacher && !inHw && <Plus onClick={() => setCatalog({ index: 0 })} />}
       {list.length === 0 && <div className="tk-empty"><Icon name="book" />{inHw ? t("cls.noHw") : t("bld.emptyStudent")}</div>}
       {list.map((task, i) => {
-        const card0 = <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1} actions={inHw && teacher ? <>{hwTimeChip(task)}{taskActions(task, inHw)}</> : taskActions(task, inHw)} />;
+        const actions = taskActions(task, inHw);
+        const [lessonMs, homeworkMs] = teacher ? timesOf(task) ?? [0, 0] : [0, 0];
+        const timeParts = [
+          homeworkMs >= 30_000 && `${t("cls.timeHw")} ${fmtMin(homeworkMs)}`,
+          lessonMs >= 30_000 && `${t("cls.timeLesson")} ${fmtMin(lessonMs)}`,
+        ].filter(Boolean);
+        const footer = !teacher ? null : inHw ? hwTimeChip(task) : timeParts.length > 0
+          ? <span className="tasktime small muted"><Icon name="clock" size="sm" />{t("cls.timeTask")}: {timeParts.join(" · ")}</span>
+          : null;
+        const card0 = <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
+          actions={teacher ? undefined : actions} toolbar={teacher ? actions : undefined} footer={footer} />;
         const card = errOnly ? <ErrCard key={`e${resetTick[task.id] ?? 0}`}>{card0}</ErrCard> : card0;
         // групповой урок: выбран ученик — его ответы; учитель может подставить ответ, если у ученика не получается,
         // и ученик сразу видит это у себя. Никто не выбран — учитель пробует задание сам, это никуда не сохраняется
@@ -754,7 +766,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t("grp.viewing", { name: m?.name ?? "" })}</div>}
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={ansOf(task)} />}
-          {teacher && !inHw && ((tm) => tm && (tm[0] + tm[1]) >= 30_000 ? <div className="tasktime small muted"><Icon name="clock" size="sm" />{t("cls.timeTask")}: {tm[1] >= 30_000 ? `${t("cls.timeHw")} ${fmtMin(tm[1])}` : ""}{tm[1] >= 30_000 && tm[0] >= 30_000 ? " · " : ""}{tm[0] >= 30_000 ? `${t("cls.timeLesson")} ${fmtMin(tm[0])}` : ""}</div> : null)(timesOf(task))}
           {inHw && teacher && (!gTeacher || sid) && canReviewHomeworkTask(task.type) && <ReviewBox key={sid ?? "_"} lessonId={m?.instanceId ?? d.id} task={task} review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]} answered={!!(ansBy[sid ?? own] ?? {})[task.id]} send={gTeacher ? sendFor : send} />}
           {inHw && !teacher && reviews[task.id] && <div className={`alert mt-2 ${reviews[task.id].ok ? "ok" : ""}`}>{reviews[task.id].ok ? "✓ " : ""}{t("cls.teacherSays")}: {reviews[task.id].comment || (reviews[task.id].ok ? t("cls.reviewedOk") : "—")}</div>}
           {inHw && !teacher && reviews[task.id]?.ai2 ? <div className="mt-2"><StudentCheck check={reviews[task.id].ai2!} /></div> : inHw && !teacher && reviews[task.id]?.ai && <div className="mt-2"><AiCheckView check={reviews[task.id].ai!} /></div>}

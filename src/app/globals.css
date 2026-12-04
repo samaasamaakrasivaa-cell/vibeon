@@ -1875,7 +1875,7 @@ button.grp-row:hover { background: var(--fill); }
 .cls-people { display: inline-flex; align-items: center; }
 .cls-person { position: relative; width: 30px; height: 30px; margin-left: 6px; border-radius: 50%; background: var(--fill); color: var(--text3); font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 0 0 2px var(--bar, var(--surface)); }
 .cls-person:first-child { margin-left: 0; }
-.cls-person.on { background: var(--accent-bg); color: var(--accent); }
+.cls-person.on { background: var(--ok-bg); color: var(--ok-text); }
 /* кроссворд: текущее слово и вопросы */
 .tk-cell.inword input { background: color-mix(in srgb, var(--accent-bg) 55%, var(--surface)); }
 .tk-cell.inword input:focus { background: var(--accent-bg); }
