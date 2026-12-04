@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47370781700
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47370781700,
+      "sha": "504751cbf1c3710cb6980ed977c5c88761447ea0"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47372055375,
+      "sha": "ecb069015d85c2b1de91210d667dc1a4f4819d6d"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — готовый JSON из меню «+» сразу добавляет упражнение в выбранное место. PDF и скриншоты доступны через отдельную кнопку.",
+    "review": {
+      "comment": 6192207919,
+      "result": "success",
+      "sha": "504751cbf1c3710cb6980ed977c5c88761447ea0"
+    },
+    "site_sha": "ecb069015d85c2b1de91210d667dc1a4f4819d6d"
+  },
   "source": "direct",
   "version": 1
 }
