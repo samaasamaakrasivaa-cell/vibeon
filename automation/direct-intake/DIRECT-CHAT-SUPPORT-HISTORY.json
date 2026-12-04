@@ -8,9 +8,10 @@
     "base_sha": "52100934555b2684e9bdfa82806d661aa0baefe1",
     "branch": "codex/student/chat-support-history",
     "head_sha": "3f851540b11c5d7b747a7c01d0f083a4ad861f63",
-    "next": "Объединить проверенный PR и подтвердить выпуск на сайте.",
+    "merge_sha": "916986d502e39f7a918cb26a689c0810b476f468",
+    "next": "Подтвердить выкладку по публичному SHA и проверить вход в чат и поддержку.",
     "pr": 264,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47367496316
   },
   "release": null,
