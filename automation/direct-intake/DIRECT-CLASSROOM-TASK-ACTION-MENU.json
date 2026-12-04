@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "ca87ee8eaa9dffbc472050d03edccc6a9fe04b87",
     "branch": "codex/live-classroom/task-action-menu",
-    "next": "Проверить меню урока и домашки в Chromium и выпустить.",
-    "stage": "implementation"
+    "head_sha": "f7c069ec0318009a4562b06a24f3d266f7c6ee02",
+    "next": "Дождаться независимого обзора и CI, затем проверить выпуск.",
+    "pr": 252,
+    "stage": "review",
+    "test_run": 47294327357
   },
   "release": null,
   "source": "direct",
