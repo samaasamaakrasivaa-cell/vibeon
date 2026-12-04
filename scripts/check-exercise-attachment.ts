@@ -101,6 +101,11 @@ function choiceChecks() {
   const shortened = SPECS.exercise.parse(JSON.stringify({ exercises: [{ type: "test", title: "Short",
     content: "Question?\nYes*\nNo", answers: "suggested" }] }), { text: sample(1, 4) });
   assert.deepEqual(shortened, { exercises: [], partial: true });
+  const mixedDrafts = SPECS.exercise.parse(JSON.stringify({ exercises: [
+    { type: "test", title: "Short", content: "Question?\nYes*\nNo", answers: "suggested" },
+    { type: "text", title: "Notes", content: "An incomplete result", answers: "none" },
+  ] }), { text: sample(1, 4) });
+  assert.deepEqual(mixedDrafts, { exercises: [], partial: true });
   const twoKeys = readExerciseChoices(sample(1, 1) + "\nAnswer key: 1 B\n\n" + sample(1, 1) + "\nAnswer key: 1 C")!;
   assert.deepEqual(twoKeys.items.map((item) => item.key), ["B", "C"]);
   assert.equal(choiceExerciseDraft(twoKeys, "Keyed")?.answers, "source");

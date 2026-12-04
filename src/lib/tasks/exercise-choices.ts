@@ -119,11 +119,15 @@ export function readExerciseChoices(source: string): Choices | null {
 /** The fallback model must not turn a numbered test into a shorter, apparently complete test. */
 export function minimumChoiceQuestions(source: string) {
   const clean = source.replace(keySection, "");
-  const numbers = [...clean.matchAll(numbered)].map((hit) => Number(hit[1]));
-  if (numbers.length < 2 || !/^[ \t]*[A-H][.)]/imu.test(clean)) return 0;
+  const starts = [...clean.matchAll(numbered)];
+  if (starts.length < 2) return 0;
+  const count = starts.filter((start, index) =>
+    /^[ \t]*[A-H][.)]/imu.test(clean.slice(start.index, starts[index + 1]?.index ?? clean.length))).length;
+  if (count < starts.length * 0.75) return count;
+  const numbers = starts.map((hit) => Number(hit[1]));
   const increasing = numbers.every((number, i) => !i || number > numbers[i - 1]);
   const span = numbers.at(-1)! - numbers[0] + 1;
-  return increasing && span <= EXERCISE_QUESTION_LIMIT ? span : numbers.length;
+  return increasing && span <= EXERCISE_QUESTION_LIMIT ? span : starts.length;
 }
 
 export function choiceExerciseDraft(choices: Choices, title: string, raw?: unknown): ExerciseDraft | null {

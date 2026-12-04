@@ -198,12 +198,13 @@ ${EXERCISE_TYPES.map((type) => `- ${type}: ${howto(type)}`).join("\n")}`,
       const parsed = extractJson<{ exercises?: unknown[] }>(raw);
       const drafts = parseExerciseDrafts(parsed, true);
       if (Array.isArray(parsed.exercises) && parsed.exercises.length !== drafts.length) return { exercises: [], partial: true };
-      if (drafts.length && drafts.every((draft) => draft.type === "test")) {
-        const count = drafts.reduce((total, draft) => {
+      const expected = minimumChoiceQuestions(text);
+      if (expected > 0) {
+        const count = drafts.filter((draft) => draft.type === "test").reduce((total, draft) => {
           const formatted = parse("test", draft.content);
           return total + (formatted.kind === "test" ? formatted.qs.length : 0);
         }, 0);
-        if (count < minimumChoiceQuestions(text)) return { exercises: [], partial: true };
+        if (count < expected) return { exercises: [], partial: true };
       }
       return { exercises: applyExerciseSourceKey(drafts, text) };
     },
