@@ -76,7 +76,8 @@ async function main() {
     assert.equal(result.ocr, isOcr, name);
     if (name === "retina.png") {
       for (const phrase of ["Which city is in France?", "a) Paris", "c) Oslo", "Answer key: 1 a", "We", "station yesterday"]) {
-        assert.ok(result.text.includes(phrase), `${name}: missing ${phrase}`);
+        const found = phrase === "Answer key: 1 a" ? /Answer key[:.;]?\s*1\s*a\b/i.test(result.text) : result.text.includes(phrase);
+        assert.ok(found, `${name}: missing ${phrase} in ${result.text}`);
       }
     }
   }

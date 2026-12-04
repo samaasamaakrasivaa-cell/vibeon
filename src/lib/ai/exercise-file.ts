@@ -24,24 +24,53 @@ function readable(text: string) {
   return (text.match(/[\p{L}\p{N}]{2,}/gu)?.length ?? 0) >= 3;
 }
 
+/** Isolate a white PDF page from the surrounding dark desktop when the margins are clear. */
+async function desktopPage(png: Buffer, width: number, height: number) {
+  const size = 96;
+  const pixels = await sharp(png).resize(size, size, { fit: "fill" }).toColourspace("b-w").raw().toBuffer();
+  const bright = (x: number, y: number) => pixels[y * size + x] > 215;
+  const lightColumns = Array.from({ length: size }, (_, x) => {
+    let light = 0;
+    for (let y = 0; y < size; y++) if (bright(x, y)) light++;
+    return light >= size * 0.6;
+  });
+  const first = lightColumns.indexOf(true), last = lightColumns.lastIndexOf(true);
+  if (first < 3 || last >= size - 3 || last - first < size * 0.28 ||
+    lightColumns.slice(first, last + 1).some((column) => !column)) return null;
+  let top = size, bottom = -1;
+  for (let y = 0; y < size; y++) {
+    let light = 0;
+    for (let x = first; x <= last; x++) if (bright(x, y)) light++;
+    if (light >= (last - first + 1) * 0.8) { top = Math.min(top, y); bottom = y; }
+  }
+  if (bottom - top < size * 0.65) return null;
+  const left = Math.floor((first - 2) * width / size);
+  const right = Math.min(width, Math.ceil((last + 3) * width / size));
+  const y = Math.floor(Math.max(0, top - 2) * height / size);
+  const end = Math.min(height, Math.ceil((bottom + 3) * height / size));
+  return sharp(png).extract({ left, top: y, width: right - left, height: end - y })
+    .normalise().sharpen().png().toBuffer();
+}
+
 async function recognize(bitmap: Buffer) {
   const image = sharp(bitmap, { limitInputPixels: 48_000_000, failOn: "error" });
   const { autoOrient, format, pages } = await image.metadata();
   if (!["png", "jpeg", "webp"].includes(format ?? "") || (pages ?? 1) !== 1) return null;
   const edge = Math.max(autoOrient.width, autoOrient.height);
   const target = Math.min(4200, Math.max(edge, Math.min(2200, edge * 2)));
-  const prepared = image.rotate().flatten({ background: "white" }).resize({
+  const prepared = await image.rotate().flatten({ background: "white" }).resize({
     width: target, height: target, fit: "inside",
-  }).greyscale();
+  }).greyscale().png().toBuffer({ resolveWithObject: true });
+  const crop = await desktopPage(prepared.data, prepared.info.width, prepared.info.height);
   const read = async (input: Buffer, mode: string) => {
     const args = ["stdin", "stdout", "-l", "eng+rus", "--psm", mode, "--dpi", "300", "tsv"];
     const words = readOutlineWords((await local("tesseract", args, input, 14_000, 2_000_000)).toString());
     const reliable = words.filter((word) => word.confidence >= 55).length;
     return { text: outlineWordLines(words), score: reliable, uncertain: !words.length || reliable / words.length < 0.85 };
   };
-  const first = await read(await prepared.clone().png().toBuffer(), "3");
+  const first = await read(crop ?? prepared.data, crop ? "6" : "3");
   if (readable(first.text) && first.score >= 12 && !first.uncertain) return first;
-  const second = await read(await prepared.normalise().sharpen().png().toBuffer(), "11").catch(() => null);
+  const second = await read(await sharp(prepared.data).normalise().sharpen().png().toBuffer(), "11").catch(() => null);
   return second && second.score > first.score && readable(second.text) ? second : first;
 }
 
