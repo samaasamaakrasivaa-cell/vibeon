@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "dcca058df0bae3e727d8f47576a66576feff483d",
     "branch": "codex/builder/catalog-layout",
-    "next": "Подстроить ритм каталога и проверить адаптивность и действия.",
-    "stage": "implementation"
+    "head_sha": "54c25980cc07158b3006dca24d89a9cfdab0d62d",
+    "next": "Проверить итоговый визуал, ревью и CI перед слиянием.",
+    "pr": 260,
+    "stage": "review",
+    "test_run": 47331287102
   },
   "release": null,
   "source": "direct",
