@@ -11,7 +11,7 @@ function local(command: string, args: string[], input: Buffer, timeout: number, 
   return new Promise((resolve, reject) => {
     const child = execFile(command, args, {
       encoding: "buffer", timeout, maxBuffer, killSignal: "SIGKILL",
-      env: { PATH: process.env.PATH, LC_ALL: "C", OMP_THREAD_LIMIT: "1" },
+      env: { PATH: process.env.PATH, NODE_ENV: process.env.NODE_ENV, LC_ALL: "C", OMP_THREAD_LIMIT: "1" },
     }, (error, stdout) => error ? reject(error) : resolve(stdout));
     child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
       if (error.code !== "EPIPE") reject(error);

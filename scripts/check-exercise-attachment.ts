@@ -23,7 +23,7 @@ function page(lines: string[], width = 2880, height = 1800) {
   </svg>`));
 }
 
-function pdf(pages: { lines?: string[]; jpeg?: Buffer }[]) {
+function pdf(pages: { lines?: string[]; jpeg?: Buffer }[], padding = 0) {
   const objects: Buffer[] = [
     Buffer.from("<< /Type /Catalog /Pages 2 0 R >>"),
     Buffer.from(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 3} 0 R`).join(" ")}] >>`),
@@ -42,6 +42,7 @@ function pdf(pages: { lines?: string[]; jpeg?: Buffer }[]) {
       ]) : Buffer.from("null"),
     );
   }
+  if (padding) objects.push(Buffer.from(`<< /Length ${padding} >>\nstream\n${" ".repeat(padding)}\nendstream`));
   let output = Buffer.from("%PDF-1.4\n");
   const xref = objects.map((object, i) => {
     const offset = output.length;
@@ -120,6 +121,7 @@ async function main() {
   if (dest) {
     await mkdir(dest, { recursive: true });
     await Promise.all(Object.entries({ "desktop.png": png, "scan.pdf": scanned, "text.pdf": digital, "private.png": withRecord,
+      "large.pdf": pdf([{ lines: testLines }, { lines: choiceLines }], 12 * 1024 * 1024),
       "responses.json": JSON.stringify({ exercises: drafts }) }).map(([name, data]) => writeFile(join(dest, name), data)));
   }
   console.log("Exercise attachment: OCR, PDF pages, privacy rejection and interactive keys passed");

@@ -332,7 +332,9 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
       SELECT sections FROM "LessonTemplate" WHERE id = ${lessonId} FOR UPDATE
     `;
     const rubrics = ((template.sections as Rubric[]) ?? []).filter((r) => r?.id);
-    const firstRubric = section === "lesson" && data.rubricId === rubrics[0]?.id;
+    const anchored = typeof position === "object" && position !== null;
+    if (anchored && section === "lesson" && data.rubricId && !rubrics.some(({ id }) => id === data.rubricId)) return null;
+    const firstRubric = anchored && section === "lesson" && data.rubricId === rubrics[0]?.id;
     const siblings = await tx.task.findMany({
       where: {
         templateId: lessonId, section,
@@ -341,8 +343,8 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
       orderBy: [{ order: "asc" }, { id: "asc" }], select: { id: true, order: true },
     });
     const index = typeof position === "number" ? position : position?.index;
-    const before = typeof position === "object" && position ? siblings.findIndex((s) => s.id === position.before) : -1;
-    const after = typeof position === "object" && position ? siblings.findIndex((s) => s.id === position.after) : -1;
+    const before = anchored ? siblings.findIndex((s) => s.id === position.before) : -1;
+    const after = anchored ? siblings.findIndex((s) => s.id === position.after) : -1;
     const at = before >= 0 ? before : after >= 0 ? after + 1
       : index !== undefined && Number.isSafeInteger(index) && index >= 0 && index <= siblings.length ? index : siblings.length;
     const task = await tx.task.create({ data: { ...data, templateId: lessonId, order: at } });
@@ -352,6 +354,10 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
     }
     return task;
   });
+  if (!created) {
+    const { t } = await getT();
+    return { ok: false, error: t("ai.exerciseRubricGone") };
+  }
   refreshBuilder(lessonId);
   return { ok: true, id: created.id };
 }
