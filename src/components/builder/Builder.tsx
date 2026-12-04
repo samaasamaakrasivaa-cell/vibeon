@@ -322,7 +322,7 @@ export function Builder({ d }: { d: BuilderData }) {
           error={error}
           attachmentAnswers={editing.attachmentAnswers}
           onClose={() => { setEditing(null); setError(null); }}
-          onSave={(task) => go(() => saveTask(d.id, editing.task.id === "new" ? null : editing.task.id, { section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, editing.position ?? editing.index), () => setEditing(null))}
+          onSave={(task) => go(() => saveTask(d.id, editing.task.id === "new" ? null : editing.task.id, { section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, editing.position ?? editing.index, editing.attachmentAnswers !== undefined ? true : undefined), () => setEditing(null))}
         />
       )}
       {imp === "file" && <ImportDialog hasTasks={d.tasks.length > 0} lessonId={d.id} section={part} rubricId={part === "lesson" ? active : null} onClose={() => setImp(null)} onDone={() => setTimeout(() => router.refresh(), 0)} />}

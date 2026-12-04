@@ -7,7 +7,7 @@ import { Icon } from "../Icon";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
-import { exerciseKeyIsValid, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
+import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, exerciseKeyIsValid, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
 import { HELP, HOWTO, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
 import { fileToTask, helpTask } from "@/lib/ai/actions";
@@ -77,6 +77,10 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error,
   };
   const isGap = type === "gap" || type === "drag";
   const invalidAttachmentKey = attachmentAnswers !== undefined && !exerciseKeyIsValid(type, task.content);
+  const missingSource = invalidAttachmentKey && task.content.includes(EXERCISE_UNREADABLE);
+  const oversizedAttachment = attachmentAnswers !== undefined && task.content.length > EXERCISE_TEXT_LIMIT;
+  const missingChoiceKeys = invalidAttachmentKey && type === "test" ? task.content.trim().split(/\n\s*\n/u).flatMap((block, i) =>
+    block.split("\n").slice(1).some((option) => /[*✓]\s*$/u.test(option)) ? [] : [i + 1]) : [];
 
   /** Панель разметки: [ ] — пропуск, ✓ — верный вариант, 1. — нумерация строк. */
   // оформление выделенного текста: **жирный**, *курсив*, __подчёркнутый__, ==маркер==, {blue}цвет{/}
@@ -436,18 +440,23 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error,
 
         <div className="ted-r">
           {/* как увидит ученик (без ответов) и как учитель (с подсказками правильных ответов) */}
+          {invalidAttachmentKey ? <p className="hint">{t("ai.exercisePreviewReview")}</p> : <>
           <div className="seg mb-2" role="group" aria-label={t("bld.previewAs")}>
             <button type="button" aria-pressed={!asTeacher} onClick={() => setAsTeacher(false)}>{t("bld.studentSees")}</button>
             <button type="button" aria-pressed={asTeacher} onClick={() => setAsTeacher(true)}>{t("bld.teacherSees")}</button>
           </div>
           <div className="ted-prev"><KeyCtx.Provider value={asTeacher}><TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} /></KeyCtx.Provider></div>
+          </>}
         </div>
       </div>
       {error && <div className="alert mt-3">{error}</div>}
       <div className="actions">
         <button className="btn secondary" onClick={onClose}>{t("common.cancel")}</button>
-        {invalidAttachmentKey && <p className="small text-bad" role="status">{t("ai.exerciseKeyInvalid")}</p>}
-        <button className="btn primary" disabled={pending || uploading || invalidAttachmentKey} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
+        {missingSource && <p className="small text-bad" role="status">{t("ai.exerciseSourceMissing")}</p>}
+        {invalidAttachmentKey && <p className="small text-bad" role="status">{missingChoiceKeys.length
+          ? t("ai.exerciseQuestionsNeedKey", { numbers: missingChoiceKeys.slice(0, 15).join(", ") }) : t("ai.exerciseKeyInvalid")}</p>}
+        {oversizedAttachment && <p className="small text-bad" role="status">{t("ai.exerciseTextSize")}</p>}
+        <button className="btn primary" disabled={pending || uploading || invalidAttachmentKey || oversizedAttachment} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
       </div>
     </Dialog>
     </>

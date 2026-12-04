@@ -12,7 +12,9 @@ const recordText = /(?:^|\s)(?:gradebook|class roster|student roster|report card
 export function safeExerciseSource(raw: unknown, identities: StudentIdentity[]) {
   if (typeof raw !== "string" || raw.length > EXERCISE_TEXT_LIMIT) return null;
   const text = raw.normalize("NFKC").replace(/[\p{Cf}\u0000-\u0008\u000B\u000C\u000E-\u001F]/gu, "").trim();
-  if (!text || text.length > EXERCISE_TEXT_LIMIT || contact.test(text) || recordLabel.test(text) || recordText.test(text) || gradeLabel.test(text) || gradeRow.test(text) || text.split(/\n/).some((line) => !/^\s*(?:[a-h][.)]|\d+[.)])\s/i.test(line) && gradeFraction.test(line))) return null;
+  // Published worksheet headings use an exercise number in the same position as a grade.
+  const textWithoutWorksheetHeading = text.replace(/^[ \t]*(?:(?:pre[- ]intermediate|upper[- ]intermediate|intermediate|elementary|beginner|advanced)[ \t]+)?(?:test|quiz|worksheet)[ \t]*[-–—][ \t]*\d{1,3}[ \t]*$/gimu, "");
+  if (!text || text.length > EXERCISE_TEXT_LIMIT || contact.test(text) || recordLabel.test(text) || recordText.test(text) || gradeLabel.test(text) || gradeRow.test(textWithoutWorksheetHeading) || text.split(/\n/).some((line) => !/^\s*(?:[a-h][.)]|\d+[.)])\s/i.test(line) && gradeFraction.test(line))) return null;
   const flattened = text.toLowerCase().replace(/\s+/g, " ");
   for (const { name, lastName, email, telegram } of identities) {
     const first = name.trim().toLowerCase(), last = lastName?.trim().toLowerCase();
