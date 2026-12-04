@@ -620,7 +620,58 @@
   margin: 0;
 }
 
-.editActions {
-  display: inline-flex;
+.taskActionMenu {
+  position: relative;
   flex: none;
+}
+
+.taskActionMenu > button > span {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.taskActionList {
+  position: absolute;
+  z-index: 20;
+  inset-inline-end: 0;
+  inset-block-start: calc(100% + 4px);
+  display: grid;
+  inline-size: min(230px, calc(100vw - 32px));
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--sep);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .14);
+}
+
+.taskActionList[data-above="true"] {
+  inset-block-start: auto;
+  inset-block-end: calc(100% + 4px);
+}
+
+.taskActionList button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: start;
+  line-height: 1.3;
+}
+
+.taskActionList button:hover:not(:disabled),
+.taskActionList button:focus-visible,
+.taskActionList button[aria-pressed="true"] {
+  background: var(--fill);
+}
+
+.taskActionList button > :first-child {
+  flex: none;
+  inline-size: 16px;
+  text-align: center;
 }
