@@ -5,10 +5,13 @@
   "key": "DIRECT-BUTTONS-MOBILE",
   "owner": "universal-developer",
   "progress": {
-    "base_sha": "916986d502e39f7a918cb26a689c0810b476f468",
+    "base_sha": "ecb069015d85c2b1de91210d667dc1a4f4819d6d",
     "branch": "codex/platform/button-feedback-mobile",
-    "next": "Implement and verify feedback and mobile teacher table",
-    "stage": "implementation"
+    "head_sha": "0796f93bdc499e92339879dd68744466237e10e5",
+    "next": "Проверить браузерные сценарии и CI перед объединением PR.",
+    "pr": 268,
+    "stage": "review",
+    "test_run": 47372738338
   },
   "release": null,
   "source": "direct",
