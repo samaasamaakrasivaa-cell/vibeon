@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d",
     "branch": "codex/finance/manual-confirmation",
-    "next": "Реализовать ручную постоплату, пересчёт цен и регрессионные проверки.",
-    "stage": "implementation"
+    "head_sha": "2e5a9bad524d228a6f4d04750b2b407b34e82a92",
+    "next": "Подтвердить GitHub CI и проверить результат публикации.",
+    "pr": 254,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
