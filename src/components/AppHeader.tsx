@@ -38,7 +38,7 @@ export async function AppHeader({
   }
   const multi = items.length > 1 || !!linked;
   return (
-    <header className="apptop">
+    <header className={cabinet === "admin" ? "apptop apptop-admin" : "apptop"}>
       {/* слева — логотип над меню, справа — подпись и действия ровно по краям центрального блока */}
       <Link href={homeHref} className="atbrand" aria-label="VibeOn">
         <LogoMark />

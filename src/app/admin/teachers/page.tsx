@@ -31,12 +31,12 @@ export default async function AdminTeachers({ searchParams }: { searchParams: Pr
       </div>
       <TeacherInvites list={invites.map((x) => ({ id: x.id, name: [x.name, x.lastName].filter(Boolean).join(" "), link: `${env.appUrl}/ti/${x.code}`, until: d(x.expiresAt) }))} />
       <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="seg nowrap">{FILTERS.map((k) => <Link key={k} href={`?s=${k}${q ? `&q=${encodeURIComponent(q)}` : ""}`} aria-current={f === k ? "page" : undefined}>{t(`adm.f.${k}` as "adm.f.all")} <span className="muted">{k === "all" ? all.length : all.filter((r) => r.state === k).length}</span></Link>)}</div>
+        <div className="seg admin-teacher-filters">{FILTERS.map((k) => <Link key={k} href={`?s=${k}${q ? `&q=${encodeURIComponent(q)}` : ""}`} aria-current={f === k ? "page" : undefined}>{t(`adm.f.${k}` as "adm.f.all")} <span className="muted">{k === "all" ? all.length : all.filter((r) => r.state === k).length}</span></Link>)}</div>
         <form className="grow" style={{ minWidth: 200, maxWidth: 320 }}><input type="hidden" name="s" value={f} /><input className="input" name="q" defaultValue={sp.q ?? ""} placeholder={t("adm.search")} aria-label={t("adm.search")} /></form>
       </div>
-      <section className="card p-0">
+      <section className="card p-0 min-w-0">
         {rows.length === 0 ? <p className="hint m-0 p-5">{t("adm.noTeachers")}</p> : (
-          <div className="tblwrap">
+          <div className="tblwrap admin-teacher-scroll" tabIndex={0} role="region" aria-label={t("adm.nav.teachers")}>
             <table className="admtbl">
               <thead><tr><th>{t("adm.c.teacher")}</th><th>{t("adm.c.access")}</th><th>{t("adm.c.plan")}</th><th className="num">{t("adm.c.students")}</th><th className="num">{t("adm.c.lessons30")}</th><th>{t("adm.c.seen")}</th><th className="num">{t("adm.c.paid")}</th></tr></thead>
               <tbody>
