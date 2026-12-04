@@ -24,7 +24,8 @@ export type AttachedExercise = ExerciseDraft & { options?: TaskOptions };
 // A leading star from an exported test is an answer marker only on a plain option line.
 const prefixKey = /^([ \t]*(?:(?:\d+[.)]|[a-zа-я]\))[ \t]+)?)\*[ \t]*([^*\s][^*✓\r\n]*?)[ \t]*$/iu;
 const suffixKey = /[*✓]\s*$/u;
-const emphasis = /\*\*[^*\n]+\*\*|(?<!\*)\*[^*\n]+\*(?!\*)/gu;
+const leadingMarker = /^[ \t]*(?:(?:\d+[.)]|[a-zа-я][.):])[ \t]*)?\*(?!\*)/iu;
+const emphasis = /\*\*[^*\n]+\*\*|(?<!\*)\*(?![\s*])[^*\n]+?(?<!\s)\*(?![\p{L}\p{N}])/gu;
 
 function normalizeJsonTest(content: string) {
   return content.trim().replace(/\r\n?/g, "\n").split(/(\n[ \t]*\n(?:[ \t]*\n)*)/u).map((block, index) => {
@@ -40,8 +41,10 @@ export function testQuestionsNeedingKeys(content: string) {
   return content.trim().split(/\n\s*\n/u).flatMap((block, i) => {
     const options = block.split("\n").slice(1);
     const marked = options.filter((option) => suffixKey.test(option));
-    const conflicting = options.some((option) => prefixKey.test(option))
-      || marked.some((option) => !suffixKey.test(option.replace(emphasis, "")));
+    const conflicting = options.some((option) => {
+      const bare = option.replace(emphasis, " ");
+      return leadingMarker.test(bare.replace(suffixKey, "")) || (suffixKey.test(option) && !suffixKey.test(bare));
+    });
     return marked.length && !conflicting ? [] : [i + 1];
   });
 }
