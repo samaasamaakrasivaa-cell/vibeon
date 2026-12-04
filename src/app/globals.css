@@ -727,7 +727,7 @@ details.how[open] summary { margin-bottom: 6px; }
 .catgroup + .catgroup { border-top: 1px solid var(--sep); padding-top: 22px; }
 .catgroup .cardtitle { margin: 0 0 14px; font-size: 13px; line-height: 1.4; }
 .catgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.catitem { position: relative; display: flex; min-width: 0; }
+.taskcatalog-item { position: relative; display: flex; min-width: 0; }
 .catcard {
   width: 100%;
   min-width: 0;
@@ -763,7 +763,7 @@ details.how[open] summary { margin-bottom: 6px; }
 }
 .thumbw svg.thumb, .ted-thumb svg.thumb { width: 80px; height: 42px; display: block; margin: 0 auto; }
 .catcard .thumbw svg.thumb { width: min(72px, 100%); height: 36px; }
-.catitem .heart {
+.taskcatalog-item .heart {
   position: absolute;
   top: 5px;
   right: 5px;
@@ -776,9 +776,9 @@ details.how[open] summary { margin-bottom: 6px; }
   font-size: 21px;
   line-height: 1;
 }
-.catitem .heart[aria-pressed="true"] { color: var(--bad); }
-.catitem .heart:hover { background: var(--fill); }
-.catitem .heart:focus-visible, .catcard:focus-visible, .aiattach:focus-visible {
+.taskcatalog-item .heart[aria-pressed="true"] { color: var(--bad); }
+.taskcatalog-item .heart:hover { background: var(--fill); }
+.taskcatalog-item .heart:focus-visible, .catcard:focus-visible, .aiattach:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }

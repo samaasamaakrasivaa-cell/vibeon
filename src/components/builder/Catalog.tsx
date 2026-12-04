@@ -28,11 +28,11 @@ export function Catalog({ fav: initialFav, onPick, onClose, onImport, title, mar
     const isFavourite = fav.includes(k);
     const fits = mark?.(k);
     return (
-      <div key={k} className="catitem">
+      <div key={k} className="taskcatalog-item">
         <button type="button" className={`catcard ${k === current ? "cur" : ""} ${fits ? "fit" : ""}`}
           onClick={() => onPick(k)} aria-current={k === current || undefined}>
           {fits && <span className="catfit" title={t("bld.retypeFit")}>✓</span>}
-          <span className="thumbw" aria-hidden="true" dangerouslySetInnerHTML={{ __html: thumbSvg(k) }} />
+          <span className="thumbw" aria-hidden="true" dangerouslySetInnerHTML={{ __html: thumbSvg(k === "vocab" ? "info" : k) }} />
           <b>{label}</b>
         </button>
         <button type="button" className="heart" aria-label={`${t("bld.fav")}: ${label}`} aria-pressed={isFavourite}
