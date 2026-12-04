@@ -8,8 +8,8 @@
     "base_sha": "dcca058df0bae3e727d8f47576a66576feff483d",
     "branch": "codex/homework/review-queue",
     "head_sha": "60a2ce65f067b053602688c3d4b280497d63f229",
-    "merge_sha": "4b30a7c8bdebc3868e09a4a48527ebb9cf3b1b95",
-    "next": "Подтвердить выкладку по публичному SHA и проверить вход в раздел.",
+    "merge_sha": "52100934555b2684e9bdfa82806d661aa0baefe1",
+    "next": "Подтверждена публикация в составе актуальной основной ветки.",
     "pr": 261,
     "stage": "publication",
     "test_run": 47331237573
