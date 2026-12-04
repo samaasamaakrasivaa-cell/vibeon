@@ -19,6 +19,8 @@ import { canReviewHomeworkTask, countsAsAutoCheckedHomework, isAssignedHomeworkT
 import { AnswerProvider, type Answers } from "../tasks/store";
 import { Catalog } from "../builder/Catalog";
 import { TaskEditor } from "../builder/TaskEditor";
+import { ExerciseAttachment } from "../builder/ExerciseAttachment";
+import type { ExerciseDraft } from "@/lib/tasks/exercise-attachment";
 import { Board, type BObj } from "./Board";
 import { useLive } from "./useLive";
 import { ClassContextDictionary } from "./ClassContextDictionary";
@@ -38,6 +40,11 @@ import { LessonCheer } from "../awards/LessonCheer";
 import type { CatalogItem } from "@/lib/awards/catalog";
 import { CelebrateAwards, type NewAward } from "../awards/StudentAwards";
 
+type AttachmentTarget = {
+  lessonId: string;
+  rubricId: string | null;
+  position: { index: number; before?: string; after?: string };
+};
 type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean };
 const dashboardChanges = new Set(["hw", "hwRemove", "hwRestore", "training", "finish"]);
 type Word = { id: string; word: string; translation: string | null; example: string | null; level: number };
@@ -620,12 +627,49 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const fmtT = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   const [timerTask, setTimerTask] = useState<string | null>(null); // таймер к заданию: панель открыта для него
   const [catalog, setCatalog] = useState<{ index: number } | null>(null);
-  const [editing, setEditing] = useState<{ task: CTask; index: number } | null>(null);
+  const [attachment, setAttachment] = useState<AttachmentTarget | null>(null);
+  const [editing, setEditing] = useState<{
+    task: CTask; index: number; attachment?: AttachmentTarget & { answers: ExerciseDraft["answers"] };
+  } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [taskSaveError, setTaskSaveError] = useState<string | null>(null);
   const [dlg, setDlg] = useState<"class" | "hwc" | "fb" | "finish" | "pick" | "cheer" | null>(null);
   // пришли по «Сменить урок» (главная, расписание) — сразу открыть выбор урока
   useEffect(() => { if (teacher && !d.preview && new URLSearchParams(window.location.search).get("pick") === "1") setDlg("pick"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const templateId = !!d.templateId;
+  const closeTaskEditor = () => { setEditing(null); setTaskSaveError(null); };
+  const saveEditedTask = async (task: TaskData) => {
+    if (!editing || !d.templateId || saving) return;
+    const target = editing.attachment;
+    if (target && target.lessonId !== d.templateId) {
+      setTaskSaveError(t("cls.attachmentLessonChanged"));
+      return;
+    }
+    const taskId = editing.task.id === "new" ? null : editing.task.id;
+    const nextTask = inRubric[editing.index];
+    const index = d.tasks.filter((item) => item.section === "lesson" && item.rubricId === editing.task.rubricId)
+      .findIndex((item) => item.id === nextTask?.id);
+    setTaskSaveError(null);
+    setSaving(true);
+    try {
+      const result = await saveTask(d.templateId, taskId, {
+        section: editing.task.section, rubricId: editing.task.rubricId,
+        type: task.type, title: task.title, content: task.content, options: task.options,
+      }, target?.position ?? (index < 0 ? undefined : index));
+      if (!result.ok) {
+        setTaskSaveError(result.error);
+        return;
+      }
+    } catch {
+      setTaskSaveError(t("cls.taskSaveFailed"));
+      return;
+    } finally {
+      setSaving(false);
+    }
+    closeTaskEditor();
+    await send("reload");
+    router.refresh();
+  };
 
   const taskActions = (task: CTask, inHw: boolean) => {
     if (!teacher) return (
@@ -1085,20 +1129,35 @@ export function ClassRoom({ d }: { d: ClassData }) {
           )}
         </div>
 
-        {catalog && <Catalog fav={[]} onClose={() => setCatalog(null)} onPick={(ty: TaskType) => { const idx = catalog.index; setCatalog(null); setEditing({ index: idx, task: { id: "new", ...emptyTaskFields(ty), section: "lesson", rubricId: cur?.id ?? null, hidden: false } }); }} />}
-        {editing && (
-          <TaskEditor lessonId={templateOf(d)} initial={editing.task} pending={saving} error={null} onClose={() => setEditing(null)}
-            onSave={async (task) => {
-              setSaving(true);
-              if (editing.task.id !== "new") // правка задания прямо на уроке: ученики увидят изменения сразу
-                await saveTask(templateOf(d), editing.task.id, { section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options });
-              else {
-                const index = d.tasks.filter((x) => x.section === "lesson" && x.rubricId === editing.task.rubricId).findIndex((x) => x.id === inRubric[editing.index]?.id);
-                await saveTask(templateOf(d), null, { section: "lesson", rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, index < 0 ? undefined : index);
-              }
-              setSaving(false); setEditing(null); await send("reload"); router.refresh();
-            }} />
-        )}
+        {catalog && <Catalog fav={[]} onClose={() => setCatalog(null)}
+          onImport={d.templateId ? () => {
+            if (!d.templateId) return;
+            const index = catalog.index;
+            setAttachment({
+              lessonId: d.templateId, rubricId: cur?.id ?? null,
+              position: { index, before: inRubric[index]?.id, after: inRubric[index - 1]?.id },
+            });
+            setCatalog(null);
+          } : undefined}
+          onPick={(ty: TaskType) => {
+            setCatalog(null);
+            setEditing({ index: catalog.index, task: { id: "new", ...emptyTaskFields(ty), section: "lesson", rubricId: cur?.id ?? null, hidden: false } });
+          }}
+        />}
+        {attachment && <ExerciseAttachment lessonId={attachment.lessonId} onClose={() => setAttachment(null)} onPick={(draft) => {
+          setEditing({
+            index: attachment.position.index, attachment: { ...attachment, answers: draft.answers },
+            task: {
+              id: "new", type: draft.type, title: draft.title, content: draft.content, options: draft.options ?? {},
+              section: "lesson", rubricId: attachment.rubricId, hidden: false,
+            },
+          });
+          setAttachment(null);
+        }} />}
+        {editing && <TaskEditor lessonId={editing.attachment?.lessonId ?? templateOf(d)} initial={editing.task}
+          attachmentAnswers={editing.attachment?.answers} pending={saving} error={taskSaveError}
+          onClose={closeTaskEditor} onSave={saveEditedTask}
+        />}
         <ClassDialogs which={dlg === "cheer" ? null : dlg} close={() => setDlg(null)} d={d} hwComment={hw.teacherComment} hwInfo={{ given: hwTasks.length, prepared: unassignedPrepared }} send={send} beforePick={flushAnswers} onFinished={() => { void returnToCabinet().catch(() => {}); }} onCheer={() => setDlg("cheer")}
           contextTranslation={{ enabled: translationEnabled, pending: translationPending, failed: translationFailed, toggle: toggleTranslation }} />
         {dlg === "cheer" && (
