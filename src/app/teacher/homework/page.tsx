@@ -5,17 +5,21 @@ import { AnswerBox } from "@/components/teacher/AnswerBox";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
-import { homeworkFor } from "@/lib/homework";
+import { homeworkHistoryForReview, homeworkPendingReview } from "@/lib/homework";
+import { reviewCounts, reviewQuestionWhere, reviewTestWhere, type ReviewQuestionTab, type ReviewTestTab } from "@/lib/review-counts";
 import { initials } from "@/lib/invite";
 
 export const metadata = { title: "На проверку" };
 export const dynamic = "force-dynamic";
 
 type Kind = "hw" | "tests" | "questions";
+const PAGE_SIZE = 24;
+const testTabs: ReviewTestTab[] = ["review", "assigned", "checked"];
+const questionTabs: ReviewQuestionTab[] = ["new", "answered", "ai"];
 
 /** «На проверку»: всё, что ждёт взгляда учителя, — три раздела (домашка, тесты, вопросы учеников).
  *  У каждого раздела свои статусы; поиск — по ученикам внутри открытого раздела. */
-export default async function ToReview({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; kind?: string }> }) {
+export default async function ToReview({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; kind?: string; page?: string }> }) {
   const { t, lang } = await getT();
   const me = await requireUser("TEACHER");
   const sp = await searchParams;
@@ -27,45 +31,82 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
   const nameOf = (s?: { name: string; lastName: string | null } | null) => [s?.name, s?.lastName].filter(Boolean).join(" ");
   const match = (s?: { name: string; lastName: string | null } | null) => !q || nameOf(s).toLowerCase().includes(q);
 
-  // ── домашка: у каждого ученика — последняя
-  const items = await homeworkFor({ teacherId: me.id });
-  const latest = new Map<string, (typeof items)[number]>();
-  for (const h of items) if (h.lesson.studentId && !latest.has(h.lesson.studentId)) latest.set(h.lesson.studentId, h);
-  const students = await db.student.findMany({ where: { teacherId: me.id, status: "ACTIVE" }, orderBy: { name: "asc" } });
-  const noHw = students.filter((s) => !latest.has(s.id));
-  const lastDone = new Map((await db.lessonInstance.findMany({ where: { teacherId: me.id, status: "DONE", studentId: { in: noHw.map((s) => s.id) } }, orderBy: { startsAt: "desc" }, select: { id: true, studentId: true, startsAt: true, template: { select: { title: true } } } }))
-    .reverse().map((l) => [l.studentId!, l]));
-  const hwList = [...latest.values()];
-  const hw = { review: hwList.filter((h) => h.state === "review"), notdone: hwList.filter((h) => h.state === "notdone" || h.state === "partial"), checked: hwList.filter((h) => h.state === "checked") };
-  // ── тесты учеников
-  const tests = await db.placementAttempt.findMany({ where: { teacherId: me.id, mode: "student", studentId: { not: null }, student: { status: "ACTIVE" } }, include: { student: true }, orderBy: { createdAt: "desc" }, take: 80 });
-  const ts = { review: tests.filter((x) => x.status === "submitted"), assigned: tests.filter((x) => x.status === "new" || x.status === "active"), checked: tests.filter((x) => x.status === "reviewed").slice(0, 20) };
-  // ── вопросы учеников с уроков («Мне непонятно»)
-  const qs = await db.question.findMany({ where: { student: { teacherId: me.id } }, include: { student: true, task: { select: { title: true } } }, orderBy: { createdAt: "desc" }, take: 300 });
-  const qg = { new: qs.filter((x) => x.askedTeacher && !x.answeredAt), answered: qs.filter((x) => x.answeredAt), ai: qs.filter((x) => !x.askedTeacher) };
-
-  const waiting = { hw: hw.review.length, tests: ts.review.length, questions: qg.new.length };
+  const counts = await reviewCounts(me.id);
+  const tab = kind === "tests" ? testTabs.find((key) => key === sp.tab) ?? "review"
+    : kind === "questions" ? questionTabs.find((key) => key === sp.tab) ?? "new"
+      : ["notdone", "checked", "none"].includes(sp.tab ?? "") ? sp.tab! : "review";
+  const search = q && kind !== "hw" ? {
+    studentId: { in: (await db.student.findMany({
+      where: { teacherId: me.id }, select: { id: true, name: true, lastName: true },
+    })).filter(match).map((student) => student.id) },
+  } : {};
+  const [history, pending, students, assigned, checked, answered, ai] = await Promise.all([
+    kind === "hw" ? homeworkHistoryForReview(me.id) : [],
+    kind === "hw" ? homeworkPendingReview(me.id) : [],
+    kind === "hw" ? db.student.findMany({ where: { teacherId: me.id, status: "ACTIVE" }, orderBy: { name: "asc" } }) : [],
+    kind === "tests" ? db.placementAttempt.count({ where: reviewTestWhere(me.id, "assigned") }) : 0,
+    kind === "tests" ? db.placementAttempt.count({ where: reviewTestWhere(me.id, "checked") }) : 0,
+    kind === "questions" ? db.question.count({ where: reviewQuestionWhere(me.id, "answered") }) : 0,
+    kind === "questions" ? db.question.count({ where: reviewQuestionWhere(me.id, "ai") }) : 0,
+  ]);
+  const hasHomework = new Set(history.map((h) => h.lesson.studentId));
+  const noHw = students.filter((s) => !hasHomework.has(s.id));
+  const incomplete = history.filter((h) => h.state === "notdone" || h.state === "partial");
+  const checkedHomework = history.filter((h) => h.state === "checked");
+  const hw = { review: pending, notdone: incomplete, checked: checkedHomework };
   const filters: Record<Kind, [string, string, number][]> = {
-    hw: [["review", t("rv.f.sent"), hw.review.length], ["notdone", t("hwT.notdone"), hw.notdone.length], ["checked", t("hwT.checked"), hw.checked.length], ["none", t("hwT.none"), noHw.length]],
-    tests: [["review", t("rv.f.passed"), ts.review.length], ["assigned", t("rv.f.assigned"), ts.assigned.length], ["checked", t("hwT.checked"), ts.checked.length]],
-    questions: [["new", t("qs.new"), qg.new.length], ["answered", t("qs.answered"), qg.answered.length], ["ai", t("qs.askedAi"), qg.ai.length]],
+    hw: [["review", t("rv.f.sent"), counts.hw], ["notdone", t("hwT.notdone"), incomplete.length], ["checked", t("hwT.checked"), checkedHomework.length], ["none", t("hwT.none"), noHw.length]],
+    tests: [["review", t("rv.f.passed"), counts.tests], ["assigned", t("rv.f.assigned"), assigned], ["checked", t("hwT.checked"), checked]],
+    questions: [["new", t("qs.new"), counts.questions], ["answered", t("qs.answered"), answered], ["ai", t("qs.askedAi"), ai]],
   };
-  const tab = filters[kind].some(([k]) => k === sp.tab) ? sp.tab! : filters[kind][0][0];
-  const href = (k: Kind, tb?: string) => `?${new URLSearchParams({ kind: k, ...(tb ? { tab: tb } : {}), ...(q && !tb ? { q } : {}) }).toString()}`;
+  const testWhere = kind === "tests" ? { ...reviewTestWhere(me.id, tab as ReviewTestTab), ...search } : undefined;
+  const questionWhere = kind === "questions" ? { ...reviewQuestionWhere(me.id, tab as ReviewQuestionTab), ...search } : undefined;
+  const hwList = (hw[tab as keyof typeof hw] ?? pending).filter((h) => match(h.lesson.student));
+  const noHwMatches = noHw.filter(match);
+  const unfiltered = filters[kind].find(([key]) => key === tab)?.[2] ?? 0;
+  const totalRows = kind === "hw" ? (tab === "none" ? noHwMatches.length : hwList.length)
+    : !q ? unfiltered
+      : testWhere ? await db.placementAttempt.count({ where: testWhere }) : await db.question.count({ where: questionWhere });
+  const pages = Math.max(1, Math.ceil(totalRows / PAGE_SIZE));
+  const requested = Number(sp.page);
+  const page = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, pages) : 1;
+  const offset = (page - 1) * PAGE_SIZE;
+  const noHwPage = noHwMatches.slice(offset, offset + PAGE_SIZE);
+  const [tests, questions, lastLessons] = await Promise.all([
+    testWhere ? db.placementAttempt.findMany({
+      where: testWhere, skip: offset, take: PAGE_SIZE, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { id: true, status: true, track: true, submittedAt: true, createdAt: true, level: true, studentId: true, student: { select: { name: true, lastName: true } } },
+    }) : [],
+    questionWhere ? db.question.findMany({
+      where: questionWhere, skip: offset, take: PAGE_SIZE, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      include: { student: { select: { name: true, lastName: true } }, task: { select: { title: true } } },
+    }) : [],
+    kind === "hw" && tab === "none" && noHwPage.length ? db.student.findMany({
+      where: { id: { in: noHwPage.map((s) => s.id) }, teacherId: me.id },
+      select: { id: true, lessons: {
+        where: { teacherId: me.id, status: "DONE" }, take: 1, orderBy: [{ startsAt: "desc" }, { id: "desc" }],
+        select: { id: true, startsAt: true, template: { select: { title: true } } },
+      } },
+    }) : [],
+  ]);
+  const lastDone = new Map(lastLessons.map((s) => [s.id, s.lessons[0]]));
+  const waiting: Record<Kind, number> = { hw: counts.hw, tests: counts.tests, questions: counts.questions };
+  const href = (k: Kind, tb?: string, n?: number) => `?${new URLSearchParams({
+    kind: k, ...(tb ? { tab: tb } : {}), ...(q ? { q } : {}), ...(n && n > 1 ? { page: String(n) } : {}),
+  }).toString()}`;
   const sections: [Kind, Parameters<typeof Icon>[0]["name"], string, string][] = [
     ["hw", "inbox", t("nav.homework"), t("rv.hwSub")],
     ["tests", "target", t("hwT.tests"), t("rv.testsSub")],
     ["questions", "qmark", t("nav.questions"), t("rv.qSub")],
   ];
-  const total = waiting.hw + waiting.tests + waiting.questions;
 
-  const empty = (msg: string) => <div className="rv-empty"><span><Icon name="check" /></span><b>{msg}</b></div>;
+  const empty = (msg: string) => <div className="rv-empty"><span><Icon name={q ? "search" : "check"} /></span><b>{q ? t("rv.noMatches") : msg}</b></div>;
 
   return (
     <div className="page">
       <div className="mb-5">
         <h1>{t("nav.toReview")}</h1>
-        <p className="muted mt-1 mb-0">{total ? t("rv.lead", { n: total }) : t("rv.leadDone")}</p>
+        <p className="muted mt-1 mb-0">{counts.total ? t("rv.lead", { n: counts.total }) : t("rv.leadDone")}</p>
       </div>
 
       {/* три раздела — крупные карточки, как в «Финансах»: что внутри и сколько ждёт */}
@@ -83,16 +124,16 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
       <div className="rv-bar">
         <nav className="seg" aria-label={sections.find((s) => s[0] === kind)![2]}>
           {filters[kind].map(([k, label, n]) => (
-            <Link key={k} href={`?${new URLSearchParams({ kind, tab: k, ...(q ? { q } : {}) }).toString()}`} aria-current={tab === k ? "page" : undefined} title={`${label} · ${n}`}>{label}<span className="rv-n">{n}</span></Link>
+            <Link key={k} href={href(kind, k)} aria-current={tab === k ? "page" : undefined} title={`${label} · ${n}`}>{label}<span className="rv-n">{n}</span></Link>
           ))}
         </nav>
-        <StudentsSearch placeholder={t("rv.search")} />
+        <StudentsSearch placeholder={t("rv.search")} resetPage />
       </div>
 
       {kind === "hw" && (tab === "none" ? (
-        noHw.filter(match).length === 0 ? empty(t("rv.allHaveHw")) : (
+        noHwPage.length === 0 ? empty(t("rv.allHaveHw")) : (
           <div className="grid-3">
-            {noHw.filter(match).map((s) => {
+            {noHwPage.map((s) => {
               const last = lastDone.get(s.id);
               return (
                 <div key={s.id} className="scard">
@@ -105,14 +146,20 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
           </div>
         )
       ) : (() => {
-        const list = (hw[tab as keyof typeof hw] ?? hw.review).filter((h) => match(h.lesson.student));
+        const list = hwList.slice(offset, offset + PAGE_SIZE);
         return list.length === 0 ? empty(tab === "review" ? t("rv.hwNone") : t("hwT.empty")) : (
           <div className="grid-3">
             {list.map((h) => (
               <div key={h.lesson.id} className="hwcard">
                 <div className="flex gap-3">
                   <span className="avatar lg">{initials(h.lesson.student?.name, h.lesson.student?.lastName)}</span>
-                  <div className="min-w-0"><b className="block">{nameOf(h.lesson.student)}</b><span className="small muted">{h.title} · {h.state === "partial" && h.lastAt ? t("hwT.lastAns", { d: when(h.lastAt) }) : h.lastAt && h.state !== "notdone" ? t("hwT.sent", { d: when(h.lastAt) }) : t("hwT.given", { d: when(h.lesson.finishedAt) })}</span></div>
+                  <div className="min-w-0">
+                    <b className="block">{nameOf(h.lesson.student)}</b>
+                    <span className="small muted block">{h.title} · {when(h.lesson.startsAt)}</span>
+                    {h.lastAt && <span className="small text-text3 block">
+                      {t(h.state === "partial" ? "hwT.lastAns" : "hwT.sent", { d: when(h.lastAt) })}
+                    </span>}
+                  </div>
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="hwbar"><i style={{ width: `${h.total ? (h.done / h.total) * 100 : 0}%` }} /></span>
@@ -129,7 +176,7 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
       })())}
 
       {kind === "tests" && (() => {
-        const list = (ts[tab as keyof typeof ts] ?? ts.review).filter((x) => match(x.student));
+        const list = tests;
         return list.length === 0 ? empty(tab === "review" ? t("rv.testsNone") : t("hwT.empty")) : (
           <div className="grid-3">
             {list.map((x) => (
@@ -149,7 +196,7 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
       })()}
 
       {kind === "questions" && (() => {
-        const list = (qg[tab as keyof typeof qg] ?? qg.new).filter((x) => match(x.student));
+        const list = questions;
         return list.length === 0 ? empty(tab === "new" ? t("rv.qNone") : t("qs.none")) : (
           <section className="list">
             {list.map((x) => (
@@ -168,6 +215,13 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
           </section>
         );
       })()}
+      {pages > 1 && (
+        <nav className="flex flex-wrap items-center justify-center gap-3 mt-5" aria-label={t("rv.pages")}>
+          {page > 1 && <Link className="btn secondary sm" href={href(kind, tab, page - 1)}>{t("common.back")}</Link>}
+          <span className="small muted">{t("rv.page", { page, pages })}</span>
+          {page < pages && <Link className="btn secondary sm" href={href(kind, tab, page + 1)}>{t("rv.nextPage")}</Link>}
+        </nav>
+      )}
     </div>
   );
 }

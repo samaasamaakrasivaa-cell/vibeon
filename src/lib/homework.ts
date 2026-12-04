@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { db } from "./db";
 import { homeworkTaskIds, homeworkWithHistory } from "./class/homework-template";
 import { currentHomeworkAnswers, homeworkTaskDone, isAssignedHomeworkTask, needsHomeworkReview } from "./homework-review";
@@ -8,17 +9,40 @@ export type HwState = "review" | "partial" | "notdone" | "checked";
 /** Домашки по занятиям: сколько заданий сделано, что ждёт проверки.
  *  «Сдано» (review) — задания сделаны целиком и хотя бы одно ждёт ручной проверки;
  *  «В процессе» (partial) — начал, но сделал не всё; «Не сделано» — ни одного ответа. */
-export async function homeworkFor(where: { teacherId?: string; studentId?: string }, lessonIds?: string[]) {
+type HomeworkOwner = { teacherId?: string; studentId?: string };
+
+export async function homeworkFor(where: HomeworkOwner, lessonIds?: string[]) {
+  return homeworkRows(where, lessonIds, "recent");
+}
+
+/** Candidate filtering is in SQL. Validate the assignment and current learner's answer with the standard rules. */
+export const homeworkPendingReview = cache(async (teacherId: string) =>
+  (await homeworkRows({ teacherId }, undefined, "pending")).filter((homework) => homework.state === "review"),
+);
+
+export async function homeworkHistoryForReview(teacherId: string) {
+  return homeworkRows({ teacherId }, undefined, "history");
+}
+
+async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefined, scope: "recent" | "pending" | "history") {
   if (lessonIds?.length === 0) return [];
   const lessons = await db.lessonInstance.findMany({
     where: {
       ...where,
       ...(lessonIds ? { id: { in: lessonIds }, status: { in: ["DONE", "PLANNED"] } } : { status: "DONE" }),
       homework: { isNot: null },
+      ...(scope !== "recent" ? { studentId: { not: null } } : {}),
+      ...(scope === "pending" ? { answers: { some: { status: "NEEDS_REVIEW" } } } : {}),
     },
-    include: { homework: true, template: { include: { tasks: { select: { id: true, type: true, title: true, content: true, options: true, section: true, hidden: true } } } }, student: true, answers: true },
-    orderBy: { finishedAt: "desc" },
-    take: lessonIds?.length ?? 200,
+    select: {
+      id: true, startsAt: true, finishedAt: true, studentId: true, teacherId: true, live: true, templateId: true,
+      homework: true,
+      template: { select: { title: true, tasks: { select: { id: true, type: true, title: true, content: true, options: true, section: true, hidden: true } } } },
+      student: { select: { id: true, name: true, lastName: true } },
+      answers: { select: { lessonInstanceId: true, studentId: true, taskId: true, status: true, payload: true, teacherReview: true, updatedAt: true, hwMs: true } },
+    },
+    orderBy: scope === "recent" ? { finishedAt: "desc" } : [{ startsAt: "desc" }, { id: "desc" }],
+    ...(scope === "recent" ? { take: lessonIds?.length ?? 200 } : {}),
   });
   const work = lessons.map((lesson) => {
     const hw = homeworkWithHistory(lesson.homework!, lesson.live, lesson.templateId);
