@@ -5,7 +5,7 @@ import sharp from "sharp";
 import { readExerciseFile } from "../src/lib/ai/exercise-file";
 import { choiceExerciseDraft, readExerciseChoices } from "../src/lib/tasks/exercise-choices";
 import { SPECS } from "../src/lib/ai/tasks";
-import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE } from "../src/lib/tasks/exercise-attachment";
+import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, parseAttachedJson } from "../src/lib/tasks/exercise-attachment";
 import { safeExerciseSource } from "../src/lib/ai/exercise-privacy";
 import { applyExerciseSourceKey, exerciseKeyIsValid, parseExerciseDrafts } from "../src/lib/tasks/exercise-attachment";
 import { parse } from "../src/lib/tasks/parse";
@@ -14,6 +14,42 @@ const testLines = ["Choose the correct answer.", "1. Which city is in France?", 
 const gapLines = ["Put the verbs in the past simple.", "1. We _____ (go) to the station yesterday.", "2. I _____ (see) a ship last week."];
 const choiceLines = ["Choose the correct word.", "1. The train (arrive / arrives) at noon."];
 const record = "Нина Учебная — 87/100";
+
+const quiz = { type: "test", title: "Choose an article", content: "She is ___ chef.\r\nan\r\n* a\r\nthe\r\n—\r\n\r\nIt was ___ last train.\r\na\r\nB) the*\r\n—" };
+const importedQuiz = parseAttachedJson(JSON.stringify({ tasks: [quiz] }))?.draft;
+assert.ok(importedQuiz);
+const parsedQuiz = parse(importedQuiz.type, importedQuiz.content);
+assert.equal(parsedQuiz.kind, "test");
+if (parsedQuiz.kind === "test") {
+  assert.deepEqual(parsedQuiz.qs.map(({ correct }) => correct), [[1], [1]]);
+  assert.deepEqual(parsedQuiz.qs[0].options, ["an", "a", "the", "—"]);
+}
+const jsonDraft = (content: string) => parseAttachedJson(JSON.stringify({ ...quiz, content }));
+assert.equal(jsonDraft("*Read* and choose.\n*red\nblue")?.draft?.content, "*Read* and choose.\nred*\nblue");
+assert.equal(jsonDraft("Pick a colour.\nred\nblue")?.draft, null);
+assert.equal(jsonDraft("Pick a colour.\n*red\nblue*")?.draft, null);
+assert.equal(jsonDraft("Pick a colour.\n* red\n* blue")?.draft, null);
+assert.equal(jsonDraft("Pick a colour.\n**red**\nblue")?.draft, null);
+assert.equal(jsonDraft("Pick a colour.\n*red*\nblue")?.draft, null);
+assert.equal(exerciseKeyIsValid("test", "Pick a colour.\n*red*\nblue"), false);
+assert.equal(exerciseKeyIsValid("test", "Pick a colour.\n*red\nblue*"), false);
+assert.equal(exerciseKeyIsValid("test", "Pick a colour.\nA. *red\nB. blue*"), false);
+assert.equal(exerciseKeyIsValid("test", "Pick a colour.\n* blue with *bold* accents\ngreen*"), false);
+assert.equal(exerciseKeyIsValid("test", "Pick a colour.\nred\n**blue** *"), true);
+assert.equal(exerciseKeyIsValid("test", "Pick a colour.\nred\n*blue**"), true);
+assert.equal(exerciseKeyIsValid("test", "Pick a colour.\nred\nblue*"), true);
+assert.equal(jsonDraft("Pick a colour.\nred*\nblue*\ngreen")?.draft?.content, "Pick a colour.\nred*\nblue*\ngreen");
+assert.equal(jsonDraft("Pick a colour.\nred\nB) *blue")?.draft?.content, "Pick a colour.\nred\nB) blue*");
+assert.equal(parseAttachedJson(JSON.stringify({ ...quiz, type: "toString" })), null);
+const partial = parseAttachedJson(JSON.stringify({ tasks: [quiz, { type: "unknown", content: "noise" }] }));
+assert.equal(partial?.skipped, 1);
+assert.equal(partial?.draft, null);
+assert.equal(parseAttachedJson(JSON.stringify([quiz, quiz]))?.draft, null);
+const gap = parseAttachedJson(JSON.stringify({ type: "gap", content: "He [has] a ticket.", teacherOnly: true, teacherKey: "has" }))?.draft;
+assert.equal(gap?.type, "gap");
+assert.deepEqual(gap?.options, { teacherOnly: true, teacherKey: "has" });
+assert.equal(parseAttachedJson(JSON.stringify({ type: "gap", content: "He ____ a ticket." }))?.draft, null);
+assert.equal(parseAttachedJson(JSON.stringify({ type: "text", content: "x".repeat(EXERCISE_TEXT_LIMIT + 1) }))?.draft, null);
 
 function page(lines: string[], width = 2880, height = 1800) {
   const block = lines.map((line, i) => `<text x="750" y="${260 + i * 58}">${line}</text>`).join("");

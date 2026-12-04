@@ -1,28 +1,33 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { draftAttachedExercise } from "@/lib/ai/actions";
 import { useT } from "@/lib/i18n/client";
-import { TYPES, type TaskOptions } from "@/lib/tasks/catalog";
-import { EXERCISE_FILE_LIMIT, EXERCISE_TEXT_LIMIT, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
-import { parseImport } from "@/lib/tasks/import-json";
+import { TYPES } from "@/lib/tasks/catalog";
+import { EXERCISE_FILE_LIMIT, EXERCISE_TEXT_LIMIT, parseAttachedJson, type AttachedExercise } from "@/lib/tasks/exercise-attachment";
+import type { R } from "@/lib/teacher/courses";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 
-export type AttachedExercise = ExerciseDraft & { options?: TaskOptions };
-const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt,.json,application/pdf,image/png,image/jpeg,image/webp";
+const SOURCE_FILES = ".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt,application/pdf,image/png,image/jpeg,image/webp";
 
-export function ExerciseAttachment({ lessonId, onClose, onPick }: {
+export function ExerciseAttachment({ lessonId, onClose, onPick, format, onInsert }: {
   lessonId: string; onClose: () => void; onPick: (draft: AttachedExercise) => void;
+  format?: "json" | "source"; onInsert?: (draft: AttachedExercise) => Promise<R>;
 }) {
   const { t, lang } = useT();
   const chooser = useRef<HTMLInputElement>(null);
   const lifetime = useRef<AbortController | null>(null);
-  useEffect(() => {
+  const jsonOperation = useRef<"read" | "save" | null>(null);
+  useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     return () => controller.abort();
   }, []);
-  const close = () => { lifetime.current?.abort(); onClose(); };
+  const close = () => {
+    if (jsonOperation.current === "save") return;
+    lifetime.current?.abort();
+    onClose();
+  };
   const [files, setFiles] = useState<File[]>([]);
   const file = files[0] ?? null;
   const [pageCount, setPageCount] = useState("2");
@@ -32,33 +37,56 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
   const [uncertain, setUncertain] = useState(false);
   const [drafts, setDrafts] = useState<AttachedExercise[]>([]);
   const [picked, setPicked] = useState(0);
-  const [busy, setBusy] = useState<"read" | "analyse" | null>(null);
+  const [busy, setBusy] = useState<"read" | "analyse" | "save" | null>(null);
   const [error, setError] = useState("");
+  const [skipped, setSkipped] = useState(0);
   const isPdf = (input: File | null) => !!input && (input.type === "application/pdf" || /\.pdf$/i.test(input.name));
+
+  const readJson = async (input: File) => {
+    const signal = lifetime.current?.signal;
+    jsonOperation.current = "read";
+    setBusy("read");
+    try {
+      const imported = parseAttachedJson(await input.text());
+      if (signal?.aborted) return;
+      if (!imported?.drafts.length) { setError(t("ai.jsonBad")); return; }
+      if (!imported.draft || !onInsert) {
+        setSkipped(imported.skipped);
+        if (format === "json" && imported.drafts.length === 1 && !imported.skipped) onPick(imported.drafts[0]);
+        else setDrafts(imported.drafts);
+        return;
+      }
+      jsonOperation.current = "save";
+      setBusy("save");
+      const result = await onInsert(imported.draft);
+      if (signal?.aborted) return;
+      if (result.ok) onClose();
+      else setError(result.error);
+    } catch {
+      if (!signal?.aborted) setError(t(jsonOperation.current === "save" ? "bld.jsonSaveFailed" : "ai.jsonBad"));
+    } finally {
+      jsonOperation.current = null;
+      if (!signal?.aborted) setBusy(null);
+    }
+  };
 
   const read = async (inputs: File[], number = "1", count = "2") => {
     const input = inputs[0];
-    if (!input) return;
-    setError(""); setDrafts([]); setPicked(0); setUncertain(false);
+    if (!input || jsonOperation.current) return;
+    setError(""); setDrafts([]); setPicked(0); setUncertain(false); setSkipped(0);
     if (inputs.reduce((total, file) => total + file.size, 0) > EXERCISE_FILE_LIMIT) { setError(t("ai.err.size")); return; }
+    const json = /\.json$/i.test(input.name);
+    if (format === "json" && (!json || inputs.length !== 1)) { setError(t("bld.jsonFileType")); return; }
+    if (format === "source" && inputs.some((item) => /\.json$/i.test(item.name))) {
+      setError(t("bld.jsonUseImport"));
+      return;
+    }
     if (inputs.length > 2 || (inputs.length === 2 && inputs.some((item) => !/\.(?:png|jpe?g|webp)$/iu.test(item.name)))) {
       setError(t("ai.exerciseTwoFiles"));
       return;
     }
+    if (json) { await readJson(input); return; }
     setBusy("read");
-    if (/\.json$/i.test(input.name)) {
-      try {
-        const plan = parseImport(await input.text());
-        const options = plan?.units.flatMap((unit) => unit.lessons.flatMap((lesson) => lesson.tasks)) ?? [];
-        if (!options.length) { setError(t("ai.jsonBad")); return; }
-        setDrafts(options.map(({ type, title, content, teacherOnly, options }) => ({
-          type, title, content, options: { ...options, ...(teacherOnly ? { teacherOnly: true } : {}) },
-          answers: TYPES[type].checkable ? "source" : "none",
-        })));
-      } catch { setError(t("ai.jsonBad")); }
-      finally { setBusy(null); }
-      return;
-    }
     try {
       const body = new FormData();
       for (const file of inputs) body.append("file", file);
@@ -96,10 +124,11 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
   };
 
   return (
-    <Dialog open onClose={close} title={t("bld.attach")} wide>
+    <Dialog open onClose={close} locked={busy === "save"} title={t(format === "json" ? "bld.importExerciseJson" : format === "source" ? "bld.attachSource" : "bld.attach")} wide>
       {drafts.length ? (
         <>
           <p className="muted mt-0">{t("ai.exerciseChooseOne")}</p>
+          {skipped > 0 && <p className="small text-bad" role="status">{t("bld.jsonSkipped", { count: skipped })}</p>}
           <div className="pick max-h-80" role="radiogroup" aria-label={t("ai.exerciseChooseOne")}>
             {drafts.map((draft, index) => (
               <label className="drafttask" key={index}>
@@ -119,54 +148,63 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
         </>
       ) : (
         <>
-          <p className="muted mt-0">{t("ai.exerciseLead")}</p>
+          <p className="muted mt-0">{t(format === "json" ? "bld.jsonLead" : "ai.exerciseLead")}</p>
           <div className="flex items-center flex-wrap gap-2">
-            <button type="button" className="btn secondary" disabled={!!busy} onClick={() => chooser.current?.click()}><Icon name="clip" />{t("ai.chooseFile")}</button>
-            <input ref={chooser} type="file" hidden multiple accept={ACCEPT} onChange={(event) => {
-              const selected = Array.from(event.target.files ?? []);
-              event.target.value = "";
-              if (!selected.length) return;
-              setText(""); setFiles(selected); setReading(null); setPage("1"); setPageCount("2"); void read(selected);
-            }} />
+            <button type="button" className="btn secondary" disabled={!!busy} onClick={() => chooser.current?.click()}><Icon name="clip" />{t(format === "json" ? "bld.jsonChooseFile" : "ai.chooseFile")}</button>
+            <input ref={chooser} type="file" hidden disabled={!!busy} multiple={format !== "json"}
+              accept={format === "json" ? ".json,application/json" : format === "source" ? SOURCE_FILES : SOURCE_FILES + ",.json"}
+              onChange={(event) => {
+                const selected = Array.from(event.target.files ?? []);
+                event.target.value = "";
+                if (!selected.length) return;
+                setText(""); setFiles(selected); setReading(null); setPage("1"); setPageCount("2"); void read(selected);
+              }} />
             {file && <span className="small break-all">{files.map((item) => item.name).join(" · ")}</span>}
           </div>
-          {isPdf(file) && (
-            <div className="flex items-end gap-2 mt-3">
-              <div className="field">
-                <label htmlFor="ex-page">{t("ai.exercisePdfPage")}</label>
-                <input id="ex-page" className="input w-24" type="number" min={1} max={10000} step={1} value={page}
-                  disabled={!!busy} onChange={(event) => setPage(event.target.value)} />
+          {format === "json" ? (
+            <>
+              {busy && <p className="small muted" role="status">{t(busy === "save" ? "common.saving" : "ai.reading")}</p>}
+              {error && <div className="alert mt-3" role="alert">{error}</div>}
+            </>
+          ) : <>
+            {isPdf(file) && (
+              <div className="flex items-end gap-2 mt-3">
+                <div className="field">
+                  <label htmlFor="ex-page">{t("ai.exercisePdfPage")}</label>
+                  <input id="ex-page" className="input w-24" type="number" min={1} max={10000} step={1} value={page}
+                    disabled={!!busy} onChange={(event) => setPage(event.target.value)} />
+                </div>
+                <div className="field">
+                  <label htmlFor="ex-page-count">{t("ai.exercisePageCount")}</label>
+                  <select id="ex-page-count" className="select" value={pageCount} disabled={!!busy} onChange={(event) => setPageCount(event.target.value)}>
+                    <option value="1">1</option><option value="2">2</option>
+                  </select>
+                </div>
+                <button type="button" className="btn secondary" disabled={!!busy || !/^[1-9]\d{0,3}$|^10000$/.test(page)}
+                  onClick={() => void read(files, page, pageCount)}>{t("ai.exerciseReadPage")}</button>
               </div>
-              <div className="field">
-                <label htmlFor="ex-page-count">{t("ai.exercisePageCount")}</label>
-                <select id="ex-page-count" className="select" value={pageCount} disabled={!!busy} onChange={(event) => setPageCount(event.target.value)}>
-                  <option value="1">1</option><option value="2">2</option>
-                </select>
-              </div>
-              <button type="button" className="btn secondary" disabled={!!busy || !/^[1-9]\d{0,3}$|^10000$/.test(page)}
-                onClick={() => void read(files, page, pageCount)}>{t("ai.exerciseReadPage")}</button>
+            )}
+            {reading && (reading.totalPages || reading.pagesRead === 2) && (
+              <p className="small muted" role="status">{reading.totalPages
+                ? t("ai.exerciseReadRange", { start: reading.page, end: reading.page + reading.pagesRead - 1, total: reading.totalPages })
+                : t("ai.exerciseReadTwo")}</p>
+            )}
+            <div className="field mt-3">
+              <label htmlFor="ex-source">{t("ai.exerciseSource")}</label>
+              <textarea id="ex-source" className="textarea min-h-44" value={text} readOnly={!!busy}
+                onChange={(event) => setText(event.target.value)} />
+              <span className="hint">{t(uncertain ? "ai.exerciseUncertain" : "ai.exerciseReviewSource")}</span>
             </div>
-          )}
-          {reading && (reading.totalPages || reading.pagesRead === 2) && (
-            <p className="small muted" role="status">{reading.totalPages
-              ? t("ai.exerciseReadRange", { start: reading.page, end: reading.page + reading.pagesRead - 1, total: reading.totalPages })
-              : t("ai.exerciseReadTwo")}</p>
-          )}
-          <div className="field mt-3">
-            <label htmlFor="ex-source">{t("ai.exerciseSource")}</label>
-            <textarea id="ex-source" className="textarea min-h-44" value={text} readOnly={!!busy}
-              onChange={(event) => setText(event.target.value)} />
-            <span className="hint">{t(uncertain ? "ai.exerciseUncertain" : "ai.exerciseReviewSource")}</span>
-          </div>
-          {(error || text.length > EXERCISE_TEXT_LIMIT) && (
-            <div className="alert mt-3" role="alert">{text.length > EXERCISE_TEXT_LIMIT ? t("ai.exerciseTextSize") : error}</div>
-          )}
-          <div className="actions">
-            <button type="button" className="btn secondary" onClick={close}>{t("common.cancel")}</button>
-            <button type="button" className="btn primary" disabled={!text.trim() || !!busy || text.length > EXERCISE_TEXT_LIMIT} onClick={analyse}>
-              <Icon name="spark" size="sm" />{busy === "read" ? t("ai.reading") : busy ? t("ai.splitting") : t("ai.exerciseRecognize")}
-            </button>
-          </div>
+            {(error || text.length > EXERCISE_TEXT_LIMIT) && (
+              <div className="alert mt-3" role="alert">{text.length > EXERCISE_TEXT_LIMIT ? t("ai.exerciseTextSize") : error}</div>
+            )}
+            <div className="actions">
+              <button type="button" className="btn secondary" onClick={close}>{t("common.cancel")}</button>
+              <button type="button" className="btn primary" disabled={!text.trim() || !!busy || text.length > EXERCISE_TEXT_LIMIT} onClick={analyse}>
+                <Icon name="spark" size="sm" />{busy === "read" ? t("ai.reading") : busy ? t("ai.splitting") : t("ai.exerciseRecognize")}
+              </button>
+            </div>
+          </>}
         </>
       )}
     </Dialog>
