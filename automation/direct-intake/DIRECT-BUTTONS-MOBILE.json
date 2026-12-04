@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47373568247
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47373568247,
+      "sha": "47b1e45b9bbe5ffbd3632fcdda0acfd479553dd5"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47374882257,
+      "sha": "9c728500867c0019b70cddf5c875e06393ebdd31"
+    },
+    "owner_note": "Для владельца: Стабильность и безопасность — исправлено копирование в Placement и повтор загрузки изображений, мобильный список преподавателей и шапка админки помещаются на узком экране.",
+    "review": {
+      "comment": 7417113992,
+      "result": "success",
+      "sha": "47b1e45b9bbe5ffbd3632fcdda0acfd479553dd5"
+    },
+    "site_sha": "9c728500867c0019b70cddf5c875e06393ebdd31"
+  },
   "source": "direct",
   "version": 1
 }
