@@ -8,9 +8,9 @@
     "base_sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d",
     "branch": "codex/finance/manual-confirmation",
     "head_sha": "6129288ee2bc295d61b6c5acbaf718883e217681",
-    "next": "Подтвердить GitHub CI и проверить результат публикации.",
+    "next": "Объединить проверенный PR и подтвердить выпуск на сайте.",
     "pr": 254,
-    "stage": "review",
+    "stage": "integration",
     "test_run": 47311543911
   },
   "release": null,
