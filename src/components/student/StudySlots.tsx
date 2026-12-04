@@ -56,7 +56,8 @@ export function SlotForm({ init, days, onClose, studentId, slotId, words, teache
     try {
       const r = completed ? await recordCompletedSlot(f, slotId, studentId) : slotId ? await updateSlot(slotId, f, studentId) : await addSlot(f, studentId);
       if (!r.ok) {
-        setErr(t(r.error === "future" ? "st.completedFuture" : r.error === "overlap" ? "sts.rangeUnavailable" : "st.err"));
+        setErr(t(r.error === "future" ? "st.completedFuture" : r.error === "overlap" ? "sts.rangeUnavailable" :
+          r.error === "completed" ? "st.completedChanged" : "st.err"));
         return;
       }
       router.refresh(); onClose();

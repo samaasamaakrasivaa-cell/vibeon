@@ -154,13 +154,16 @@ export async function recordCompletedSlot(x: SlotInput, slotId?: string, student
       if (!student) return null;
       const existing = slotId ? await tx.studySlot.findFirst({
         where: { id: slotId, studentId: student.id, repeat: false },
-        select: { date: true, logs: { where: { status: "done", studentId: student.id, day: date }, select: { id: true }, take: 1 } },
+        select: { date: true, startMin: true, durMin: true, remind: true,
+          logs: { where: { status: "done", studentId: student.id, day: date }, select: { id: true }, take: 1 } },
       }) : null;
       const completedLog = existing?.logs[0];
       if (slotId && (existing?.date !== date || !completedLog)) return null;
-      const { busy } = await draftCalendar(student, mondayOf(date), tz, tx, slotId);
-      if (busy.some((block) => overlaps(interval, block))) return null;
-      const fields = { ...data, startMin, durMin, remind: false };
+      if (existing?.startMin !== startMin || existing.durMin !== durMin) {
+        const { busy } = await draftCalendar(student, mondayOf(date), tz, tx, slotId);
+        if (busy.some((block) => overlaps(interval, block))) return null;
+      }
+      const fields = { ...data, startMin, durMin, remind: existing?.remind ?? false };
       if (slotId && completedLog) {
         await tx.studySlot.update({ where: { id: slotId }, data: {
           ...fields, logs: { update: { where: { id: completedLog.id }, data: { minutes: durMin } } },
@@ -198,7 +201,13 @@ export async function updateSlot(id: string, x: SlotInput, studentId?: string): 
       db.studySlot.update({ where: { id }, data: { until: today } }),
       db.studySlot.create({ data: { ...d, studentId: s.id, byTeacher: sl.byTeacher, from: today } }),
     ]);
-  } else await db.studySlot.update({ where: { id }, data: { ...d, from: d.repeat ? (sl.repeat ? sl.from : today) : d.date! } });
+  } else {
+    const updated = await db.studySlot.updateMany({
+      where: { id, studentId: s.id, logs: sl.repeat ? undefined : { none: { status: "done" } } },
+      data: { ...d, from: d.repeat ? (sl.repeat ? sl.from : today) : d.date! },
+    });
+    if (!updated.count) return { ok: false, error: "completed" };
+  }
   done(s.id);
   return { ok: true };
 }
