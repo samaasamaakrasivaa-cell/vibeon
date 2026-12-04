@@ -7,7 +7,7 @@ import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { KIND, STUDY_KINDS, type StudyKind } from "@/lib/study/kinds";
-import { addSlot, markSlot, moveSlot, removeSlot, setWordsTime, updateSlot, type SlotInput } from "@/lib/study/actions";
+import { addSlot, markSlot, moveSlot, recordCompletedSlot, removeSlot, setWordsTime, updateSlot, type SlotInput } from "@/lib/study/actions";
 import type { Occ } from "@/lib/study/data";
 import type { StudyRecommendation } from "@/lib/study/weekly-plan";
 
@@ -44,7 +44,7 @@ export function SlotBlocks({ occ, day, hourFrom, px, busyRanges, onOpen }: { occ
 }
 
 /** Окно нового слота или правки: вид, название, день (каждую неделю или дата), время, длительность, напоминание. */
-export function SlotForm({ init, days, onClose, studentId, slotId, words, teacher, keepDuration, onAskLesson }: { init: Partial<SlotInput> & { kind: StudyKind }; days: DayInfo[]; onClose: () => void; studentId?: string; slotId?: string; words?: StudyProps["words"]; teacher?: boolean; keepDuration?: boolean; onAskLesson?: () => void }) {
+export function SlotForm({ init, days, onClose, studentId, slotId, words, teacher, completed, keepDuration, onAskLesson }: { init: Partial<SlotInput> & { kind: StudyKind }; days: DayInfo[]; onClose: () => void; studentId?: string; slotId?: string; words?: StudyProps["words"]; teacher?: boolean; completed?: boolean; keepDuration?: boolean; onAskLesson?: () => void }) {
   const { t } = useT();
   const router = useRouter();
   const [f, setF] = useState<SlotInput>({ title: "", repeat: true, weekday: 0, startMin: 19 * 60, durMin: KIND[init.kind].dur, remind: true, ...init, kind: init.kind } as SlotInput);
@@ -54,16 +54,20 @@ export function SlotForm({ init, days, onClose, studentId, slotId, words, teache
   const save = () => start(async () => {
     setErr(null);
     try {
-      const r = slotId ? await updateSlot(slotId, f, studentId) : await addSlot(f, studentId);
-      if (!r.ok) { setErr(t("st.err")); return; }
+      const r = completed ? await recordCompletedSlot(f, slotId, studentId) : slotId ? await updateSlot(slotId, f, studentId) : await addSlot(f, studentId);
+      if (!r.ok) {
+        setErr(t(r.error === "future" ? "st.completedFuture" : r.error === "overlap" ? "sts.rangeUnavailable" : "st.err"));
+        return;
+      }
       router.refresh(); onClose();
     } catch {
       setErr(t("st.err"));
     }
   });
   return (
-    <Dialog open onClose={onClose} title={slotId ? t("st.edit") : teacher ? t("st.addFor") : t("st.add")}>
+    <Dialog open onClose={onClose} title={slotId ? t("st.edit") : completed ? t("st.recordCompleted") : teacher ? t("st.addFor") : t("st.add")}>
       <div className="flex flex-col gap-4">
+        {completed && <p className="alert m-0">{t("st.completedLead")}</p>}
         <div className="stkinds" role="radiogroup" aria-label={t("st.kind")}>
           {ADDABLE.map((k) => (
             <button key={k} type="button" role="radio" aria-checked={f.kind === k} className={`stkind ${f.kind === k ? "on" : ""}`} style={{ ["--k" as string]: KIND[k].color }}
@@ -72,27 +76,27 @@ export function SlotForm({ init, days, onClose, studentId, slotId, words, teache
         </div>
         {words && <p className="small muted m-0"><Icon name="cards" size="sm" /> {t("st.wordsNote", { at: words.at, n: words.goal })}</p>}
         <label className="field"><span className="flabel">{t(f.kind === "other" ? "st.otherTitle" : "st.title")}</span><input className="input" value={f.title ?? ""} required={f.kind === "other"} maxLength={80} placeholder={t(`st.ph.${f.kind}` as DictKey)} onChange={(e) => set({ title: e.target.value })} /></label>
-        <div className="seg w-full" role="group" aria-label={t("st.repeat")}>
+        {!completed && <div className="seg w-full" role="group" aria-label={t("st.repeat")}>
           <button type="button" className="grow" aria-pressed={f.repeat} onClick={() => set({ repeat: true })}>{t("st.weekly")}</button>
           <button type="button" className="grow" aria-pressed={!f.repeat} onClick={() => set({ repeat: false, date: f.date ?? (f.weekday !== undefined && days[f.weekday] && !days[f.weekday].past ? days[f.weekday].iso : days.find((d) => !d.past)?.iso ?? days[0].iso) })}>{t("st.once")}</button>
-        </div>
+        </div>}
         <div className="grid gap-3 sm:grid-cols-3">
           {f.repeat ? (
             <label className="field"><span className="flabel">{t("st.day")}</span>
               <select className="select" value={f.weekday ?? 0} onChange={(e) => set({ weekday: +e.target.value })}>{days.map((d, i) => <option key={d.iso} value={i}>{d.long.split(",")[0]}</option>)}</select></label>
           ) : (
-            <label className="field"><span className="flabel">{t("st.date")}</span><input type="date" className="input" value={f.date ?? ""} onChange={(e) => set({ date: e.target.value })} /></label>
+            <label className="field"><span className="flabel">{t("st.date")}</span><input type="date" className="input" readOnly={completed} value={f.date ?? ""} onChange={(e) => set({ date: e.target.value })} /></label>
           )}
           <label className="field"><span className="flabel">{t("st.time")}</span><input type="time" className="input" step={300} value={hm(f.startMin)} onChange={(e) => set({ startMin: toMin(e.target.value) })} /></label>
           <label className="field"><span className="flabel">{t("st.dur")}</span>
             <select className="select" value={f.durMin} onChange={(e) => set({ durMin: +e.target.value })}>{[...new Set([...DURS, f.durMin])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m} {t("dash.min")}</option>)}</select></label>
         </div>
-        <label className="setting"><span>{t("st.remind")}<span className="small muted block">{t("st.remindHint")}</span></span>
-          <span className="switch"><input type="checkbox" checked={f.remind} onChange={(e) => set({ remind: e.target.checked })} /><span /></span></label>
+        {!completed && <label className="setting"><span>{t("st.remind")}<span className="small muted block">{t("st.remindHint")}</span></span>
+          <span className="switch"><input type="checkbox" checked={f.remind} onChange={(e) => set({ remind: e.target.checked })} /><span /></span></label>}
         {err && <div className="alert" role="alert">{err}</div>}
         {onAskLesson && <button type="button" className="alink small self-start" onClick={onAskLesson}>{t("st.askLesson")}</button>}
       </div>
-      <div className="actions"><button className="btn secondary" onClick={onClose}>{t("common.cancel")}</button><button className="btn primary" disabled={pending || (f.kind === "other" && !f.title?.trim())} onClick={save}>{t("common.save")}</button></div>
+      <div className="actions"><button className="btn secondary" onClick={onClose}>{t("common.cancel")}</button><button className="btn primary" disabled={pending || (f.kind === "other" && !f.title?.trim())} onClick={save}>{t(completed && !slotId ? "st.saveCompleted" : "common.save")}</button></div>
     </Dialog>
   );
 }
