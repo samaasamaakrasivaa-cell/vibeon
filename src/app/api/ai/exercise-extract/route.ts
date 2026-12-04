@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/rate-limit";
 import { isExerciseImage, readExerciseFile } from "@/lib/ai/exercise-file";
-import { EXERCISE_FILE_LIMIT, EXERCISE_TEXT_LIMIT } from "@/lib/tasks/exercise-attachment";
+import { EXERCISE_FILE_LIMIT, EXERCISE_PREVIEW_LIMIT } from "@/lib/tasks/exercise-attachment";
 
 const maxBody = EXERCISE_FILE_LIMIT + 64 * 1024;
 
@@ -58,6 +58,6 @@ export async function POST(req: NextRequest) {
     uncertain ||= result.uncertain;
   }
   const text = texts.join("\n\n");
-  if (text.length > EXERCISE_TEXT_LIMIT) return NextResponse.json({ error: "exerciseTextSize" }, { status: 422 });
+  if (text.length > EXERCISE_PREVIEW_LIMIT) return NextResponse.json({ error: "exercisePreviewSize" }, { status: 422 });
   return NextResponse.json({ text, ocr, uncertain, pagesRead: texts.length });
 }

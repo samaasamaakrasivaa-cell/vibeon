@@ -2,6 +2,7 @@ import { TYPES, type TaskType } from "./catalog";
 import { norm, parse } from "./parse";
 
 export const EXERCISE_TEXT_LIMIT = 24_000;
+export const EXERCISE_PREVIEW_LIMIT = 96_000;
 export const EXERCISE_UNREADABLE = "[?]";
 export const EXERCISE_FILE_LIMIT = 30 * 1024 * 1024;
 

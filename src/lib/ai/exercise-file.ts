@@ -4,9 +4,9 @@ import sharp from "sharp";
 import { readOutlineWords } from "./course-outline-table";
 import { exerciseColumnDivider, exerciseImageText, separateExerciseTextColumns } from "./exercise-image-layout";
 import { extractExerciseDocx } from "./extract";
-import { EXERCISE_TEXT_LIMIT } from "../tasks/exercise-attachment";
+import { EXERCISE_PREVIEW_LIMIT } from "../tasks/exercise-attachment";
 
-type ReadResult = { text: string; ocr: boolean; uncertain: boolean; pagesRead: number; totalPages?: number } | { error: "type" | "exerciseRead" | "exercisePage" | "exerciseBusy" | "exerciseTextSize" };
+type ReadResult = { text: string; ocr: boolean; uncertain: boolean; pagesRead: number; totalPages?: number } | { error: "type" | "exerciseRead" | "exercisePage" | "exerciseBusy" | "exercisePreviewSize" };
 let activeReaders = 0;
 
 function local(command: string, args: string[], input: Buffer, timeout: number, maxBuffer: number): Promise<Buffer> {
@@ -148,7 +148,7 @@ export async function readExerciseFile(input: Buffer, page: number, options?: { 
     }
     if (!readable(source)) return { error: "exerciseRead" };
     const text = source.trim();
-    if (text.length > EXERCISE_TEXT_LIMIT) return { error: "exerciseTextSize" };
+    if (text.length > EXERCISE_PREVIEW_LIMIT) return { error: "exercisePreviewSize" };
     return { text, ocr, uncertain, pagesRead, ...(totalPages !== undefined ? { totalPages } : {}) };
   } catch {
     return { error: "exerciseRead" };

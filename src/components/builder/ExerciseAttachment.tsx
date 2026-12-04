@@ -70,7 +70,7 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
         const code = result?.error;
         const messages = {
           type: t("ai.exerciseType"), exerciseRead: t("ai.exerciseRead"), exerciseBusy: t("ai.exerciseBusy"),
-          exercisePage: t("ai.exercisePage"), exerciseTextSize: t("ai.exerciseTextSize"),
+          exercisePage: t("ai.exercisePage"), exercisePreviewSize: t("ai.exercisePreviewSize"),
         };
         setError(response.status === 413 ? t("ai.err.size") : response.status === 429 ? t("ai.exerciseBusy")
           : typeof code === "string" && Object.hasOwn(messages, code) ? messages[code as keyof typeof messages] : t("ai.exerciseRead"));

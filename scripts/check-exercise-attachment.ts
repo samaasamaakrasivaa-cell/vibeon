@@ -164,10 +164,13 @@ async function main() {
   assert.deepEqual(await readExerciseFile(digital, 1, { count: 3 }), { error: "exercisePage" });
   const textFile = await readExerciseFile(Buffer.from(testLines.join("\n")), 1, { name: "test.txt" });
   assert.ok("text" in textFile && textFile.text.includes("Answer key: 1 a"));
+  const longer = "Keep all text. ".repeat(1700).trim();
+  const longFile = await readExerciseFile(Buffer.from(longer), 1, { name: "long.txt" });
+  assert.ok("text" in longFile && longFile.text === longer && safeExerciseSource(longFile.text, []) === null);
   const word = docx('<w:document><w:p><w:r><w:t>Fill the </w:t></w:r><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t xml:space="preserve">    </w:t></w:r><w:r><w:t> with an article.</w:t></w:r></w:p></w:document>');
   const wordFile = await readExerciseFile(word, 1, { name: "test.docx" });
   assert.ok("text" in wordFile && wordFile.text === "Fill the ___ with an article.");
-  assert.deepEqual(await readExerciseFile(Buffer.from("Choose the word. ".repeat(EXERCISE_TEXT_LIMIT)), 1, { name: "long.txt" }), { error: "exerciseTextSize" });
+  assert.deepEqual(await readExerciseFile(Buffer.from("Choose the word. ".repeat(EXERCISE_TEXT_LIMIT)), 1, { name: "long.txt" }), { error: "exercisePreviewSize" });
   assert.deepEqual(await readExerciseFile(docx("<w:drawing/>"), 1, { name: "image.docx" }), { error: "exerciseRead" });
   choiceChecks();
   assert.deepEqual(await readExerciseFile(digital, 3), { error: "exercisePage" });
