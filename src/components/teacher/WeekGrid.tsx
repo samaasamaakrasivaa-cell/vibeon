@@ -2,13 +2,14 @@
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { PayLaterBtn } from "../finance/FinanceParts";
 import { Dialog } from "../Dialog";
 import { confirmLessonPaid, undoLessonPaid } from "@/lib/billing/actions";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
 import { scheduleRangeMinutes } from "@/lib/teacher/schedule-range";
 import {
-  createLesson, createTimeOff, deleteLesson, deleteTimeOff, makeWeekly, moveLesson, saveLessonNote, setCallLink, setLessonPrice, setLessonStatus, updateTimeOff, type Result,
+  createLesson, createTimeOff, deleteLesson, deleteTimeOff, makeWeekly, moveLesson, lessonPriceScope, saveLessonNote, setCallLink, setLessonPrice, setLessonStatus, updateTimeOff, type Result,
 } from "@/lib/teacher/actions";
 
 export type GridLesson = {
@@ -18,7 +19,7 @@ export type GridLesson = {
   group?: { id: string; members: string[] } | null; // групповое занятие: состав
   hw: "review" | "partial" | "notdone" | "checked" | null;
   analysisLessonId?: string;
-  prices?: { id: string; name: string; price: number; locked: boolean; counts: boolean; pay?: { state: "paid" | "billed" | "pack" | "unpaid"; invId: string | null; quick: boolean } | null }[]; // цена и оплата урока; у группового — по ученикам
+  prices?: { id: string; name: string; price: number; locked: boolean; later: boolean; counts: boolean; pay?: { state: "paid" | "billed" | "pack" | "unpaid"; invId: string | null; quick: boolean } | null }[]; // цена и оплата урока; у группового — по ученикам
   callLink?: string | null; // ссылка на созвон (одна на ученика / группу)
   short?: string; // имя в сетке: «Анна», а если Ань несколько — «Анна К.»
 };
@@ -611,6 +612,16 @@ function Prices({ l }: { l: GridLesson }) {
   const { pending, error, run } = useRun();
   const [edit, setEdit] = useState<string | null>(null);
   const [val, setVal] = useState("");
+  const [scope, setScope] = useState<Awaited<ReturnType<typeof lessonPriceScope>>>(null);
+  const [fromLesson, setFromLesson] = useState(false);
+  const [loadingScope, setLoadingScope] = useState(false);
+  const [scopeError, setScopeError] = useState(false);
+  const open = async (id: string, price: number) => {
+    setEdit(id); setVal(String(price)); setScope(null); setFromLesson(false); setScopeError(false); setLoadingScope(true);
+    try { setScope(await lessonPriceScope(id)); }
+    catch { setScopeError(true); }
+    finally { setLoadingScope(false); }
+  };
   const fmt = (n: number) => lessonPrice(n, lang);
   const ps = l.prices ?? [];
   const total = ps.filter((p) => p.counts).reduce((a, p) => a + p.price, 0);
@@ -621,22 +632,43 @@ function Prices({ l }: { l: GridLesson }) {
         <div key={p.id} className="lprice">
           {ps.length > 1 && <span className="grow truncate">{p.name}</span>}
           {edit === p.id ? (
-            <>
-              <input className="input" style={{ width: 110 }} inputMode="numeric" value={val} autoFocus aria-label={t("sch.price")} onChange={(e) => setVal(e.target.value.replace(/\D/g, "").slice(0, 6))} onKeyDown={(e) => { if (e.key === "Enter") run(() => setLessonPrice(p.id, Number(val)), () => setEdit(null)); }} />
-              <button type="button" className="btn primary sm" disabled={pending || !val} onClick={() => run(() => setLessonPrice(p.id, Number(val)), () => setEdit(null))}>{t("common.save")}</button>
-              <button type="button" className="btn plain sm" onClick={() => setEdit(null)}>{t("common.cancel")}</button>
-            </>
+            <form className="lesson-price-edit" onSubmit={(event) => {
+              event.preventDefault();
+              if (!pending && !loadingScope && val) run(() => setLessonPrice(p.id, Number(val), fromLesson), () => setEdit(null));
+            }}>
+              <label className="field">
+                <span className="small font-semibold">{t("sch.price")}</span>
+                <input className="input" inputMode="numeric" value={val} autoFocus onChange={(e) => setVal(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+              </label>
+              {p.locked && <p className="small muted m-0">{t("sch.pricePaidQ")}</p>}
+              {scopeError && <p role="alert" className="small text-bad m-0">{t("sch.priceScopeErr")}</p>}
+              {scope && (
+                <fieldset className="lesson-price-scope">
+                  <label><input type="radio" name="price-scope" checked={!fromLesson} onChange={() => setFromLesson(false)} />{t("sch.priceOnly")}</label>
+                  <label><input type="radio" name="price-scope" checked={fromLesson} onChange={() => setFromLesson(true)} />{t("sch.priceFrom")}</label>
+                  <p className="small muted m-0">{t("sch.priceFromHelp", {
+                    date: new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: scope.timezone }).format(new Date(scope.startsAt)),
+                    past: scope.past, planned: scope.planned,
+                  })}</p>
+                </fieldset>
+              )}
+              <div className="flex flex-wrap justify-end gap-2">
+                <button type="button" className="btn secondary sm" disabled={pending || loadingScope} onClick={() => setEdit(null)}>{t("common.cancel")}</button>
+                <button type="submit" className="btn primary sm" disabled={pending || loadingScope || !val}>{t("common.save")}</button>
+              </div>
+            </form>
           ) : (
             <>
               <b className={p.counts ? "" : "text-text3"}>{fmt(p.price)}</b>
-              <button type="button" className="iconbtn" aria-label={t("sch.priceEdit")} title={t("sch.priceEdit")} onClick={() => { if (p.locked && !confirm(t("sch.pricePaidQ"))) return; setEdit(p.id); setVal(String(p.price || "")); }}><Icon name="pencil" size="sm" /></button>
+              <button type="button" className="iconbtn" aria-label={t("sch.priceEdit")} title={t("sch.priceEdit")} disabled={loadingScope || pending} onClick={() => void open(p.id, p.price)}><Icon name="pencil" size="sm" /></button>
               {/* оплата этого урока: подтвердить можно всегда, даже если счёт ещё не выставлен */}
               {p.pay && <span className="grow" />}
               {p.pay?.state === "paid" && <span className="pill green">✓ {t("lp.paid")}</span>}
               {p.pay?.state === "paid" && p.pay.quick && <button type="button" className="btn plain sm" disabled={pending} onClick={() => confirm(t("lp.undoQ")) && run(() => undoLessonPaid(p.id))}>{t("lp.undo")}</button>}
               {p.pay?.state === "pack" && <span className="pill grey">{t("lp.pack")}</span>}
               {(p.pay?.state === "billed" || p.pay?.state === "unpaid") && <>
-                <span className={`pill ${p.pay.state === "billed" ? "orange" : "red"}`}>{t(p.pay.state === "billed" ? "lp.billed" : "lp.unpaid")}</span>
+                <span className={`pill ${p.pay.state === "billed" ? "orange" : "red"}`}>{t(p.later ? "lp.laterTitle" : p.pay.state === "billed" ? "lp.billed" : "lp.unpaid")}</span>
+                <PayLaterBtn id={p.id} back={p.later} />
                 <button type="button" className="btn primary sm" disabled={pending} onClick={() => {
                   let sum: number | undefined;
                   if (!p.price) { const v = Number((prompt(t("lp.askSum")) ?? "").replace(/\D/g, "")); if (!v) return; sum = v; }

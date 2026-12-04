@@ -37,8 +37,8 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
     db.student.findMany({ where: { teacherId, ...(historical ? { lessons: { some: { teacherId, ...lessonPeriod } } } : { status: "ACTIVE" }) }, include: { packs: { where: { lessonsLeft: { gt: 0 } } } }, orderBy: { name: "asc" } }),
     // проведённые уроки без счёта и без списания из абонемента — тоже долг ученика («Ждём оплаты»), пока учитель не отметит «Оплачено»
     db.lessonInstance.findMany({
-      where: { teacherId, billedAt: null, deductedAt: null, startsAt: { lte: now }, studentId: { not: null }, student: { status: "ACTIVE" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] },
-      include: { student: { select: { id: true, name: true, lastName: true, price: true, avatar: true } } }, orderBy: { startsAt: "desc" }, take: 300,
+      where: { teacherId, billedAt: null, deductedAt: null, startsAt: { lte: now }, studentId: { not: null }, student: { status: "ACTIVE", payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] },
+      include: { student: { select: { id: true, name: true, lastName: true, price: true, avatar: true } } }, orderBy: { startsAt: "desc" },
     }),
   ]);
   const owed = unbilledRaw.filter((l) => !l.isTrial || (l.price ?? 0) > 0).map((l) => ({ id: l.id, startsAt: l.startsAt, student: l.student!, amount: l.price ?? l.student!.price ?? 0, later: l.payLaterAt })).filter((l) => l.amount > 0);

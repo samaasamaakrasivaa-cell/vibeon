@@ -10,7 +10,8 @@ import { addDaysIso, fromZoned, hhmm, isoDay, parseIsoDay } from "../time";
 import { getT } from "../i18n/server";
 import { invalidateLessonSessions, withLessonLifecycleLock } from "../live/lesson-session";
 import { notify, notifyPayer } from "../notify";
-import { repriceLessons } from "../billing/engine";
+import { detachOpenLessons } from "../billing/payment-state";
+import { nextPricedLessons, validLessonPrice, writeLessonPrices } from "../billing/prices";
 import { scheduleRangeMinutes } from "./schedule-range";
 import { hasStudentOverlap, inTeacherSchedule } from "./schedule-conflicts";
 import { patchStudentForm } from "../student/form";
@@ -151,22 +152,47 @@ export async function afterLessonNote(id: string, note: string): Promise<Result 
   return { ok: true, date: next.startsAt.toISOString() };
 }
 
-/** Цена одного урока (у группового занятия — урока одного ученика); сумма счёта с этим уроком пересчитывается. */
-export async function setLessonPrice(id: string, price: number): Promise<Result> {
+/** Show the scope before changing the student's standard price from this lesson onwards. */
+export async function lessonPriceScope(id: string) {
+  const teacher = await me();
+  const lesson = await ownLesson(id, teacher.id);
+  if (!lesson.studentId || lesson.isTrial || lesson.groupId) return null;
+  const [past, planned] = await Promise.all(["DONE", "PLANNED"].map((status) =>
+    db.lessonInstance.count({
+      where: { ...nextPricedLessons({ ...lesson, studentId: lesson.studentId!, teacherId: teacher.id }),
+        status: status === "DONE" ? { in: ["DONE", "MISSED"] } : "PLANNED" },
+    }),
+  ));
+  return { past, planned, startsAt: lesson.startsAt.toISOString(), timezone: teacher.timezone };
+}
+
+export async function setLessonPrice(id: string, price: number, fromLesson = false): Promise<Result> {
   const { t } = await getT();
   const teacher = await me();
-  const l = await ownLesson(id, teacher.id);
-  const p = Math.round(Number(price));
-  if (!Number.isFinite(p) || p < 0 || p >= 1_000_000) return { ok: false, error: t("sch.priceBad") };
-  // и в оплаченном счёте: если при отметке оплаты сумму не сверили — цена урока и сумма счёта исправляются вместе
-  const inv = await db.invoice.findFirst({ where: { lessonIds: { has: id }, status: { not: "CANCELLED" } }, orderBy: { createdAt: "desc" } });
-  await db.lessonInstance.update({ where: { id }, data: { price: p } });
-  if (inv) {
-    const ls = await db.lessonInstance.findMany({ where: { id: { in: inv.lessonIds } }, select: { price: true } });
-    const amount = ls.reduce((a, x) => a + (x.price ?? 0), 0);
-    if (amount > 0) await db.invoice.update({ where: { id: inv.id }, data: { amount } });
-  }
-  refresh(l.studentId);
+  if (!validLessonPrice(price)) return { ok: false, error: t("sch.priceBad") };
+  const changed = await inTeacherSchedule(teacher.id, async (tx) => {
+    const lesson = await tx.lessonInstance.findFirst({
+      where: { id, teacherId: teacher.id }, include: { student: { select: { id: true, price: true } } },
+    });
+    if (!lesson) return "pay.err.notFound" as const;
+    if (!lesson.student) {
+      if (fromLesson) return "sch.priceBad" as const;
+      await tx.lessonInstance.update({ where: { id }, data: { price } });
+      return null;
+    }
+    const student = lesson.student;
+    if (fromLesson && (lesson.isTrial || lesson.groupId)) return "sch.priceBad" as const;
+    const later = fromLesson ? await tx.lessonInstance.findMany({
+      where: nextPricedLessons({ ...lesson, studentId: student.id, teacherId: teacher.id }), select: { id: true },
+    }) : [];
+    const prices = new Map([id, ...later.map((entry) => entry.id)].map((key) => [key, price] as const));
+    if (!(await writeLessonPrices(tx, student.id, student.price ?? 0, prices))) return "sch.priceBad" as const;
+    if (fromLesson) await tx.student.update({ where: { id: student.id }, data: { price } });
+    return null;
+  });
+  if (changed) return { ok: false, error: t(changed) };
+  refresh();
+  revalidatePath("/student", "layout");
   return { ok: true };
 }
 
@@ -237,12 +263,15 @@ export async function setLessonStatus(id: string, status: LessonStatus, charged 
     }
     const willCharge = status === "MISSED" ? charged : status === "DONE";
     if (status === "CANCELLED" || (status === "MISSED" && !charged)) {
-      const invoice = await tx.invoice.findFirst({ where: { lessonIds: { hasSome: ids }, status: { not: "CANCELLED" } } });
-      if (invoice) return "sch.correctionInvoice" as const;
+      const invoices = await tx.invoice.findMany({
+        where: { student: { teacherId: teacher.id }, lessonIds: { hasSome: ids }, status: { in: ["SENT", "PROOF_SENT"] } },
+        include: { student: { select: { price: true } } },
+      });
       const lessons = await tx.lessonInstance.findMany({ where: { id: { in: ids } }, select: { studentId: true, deductedAt: true } });
       const returns = await correctionPackReturns(tx, lessons);
       if (!returns) return "sch.correctionPack" as const;
       await returnCorrectionPacks(tx, returns);
+      for (const invoice of invoices) await detachOpenLessons(tx, invoice, ids, invoice.student.price ?? 0);
     }
     await tx.lessonInstance.updateMany({ where: { id: { in: ids } }, data: {
       status, charged: willCharge,
@@ -256,6 +285,7 @@ export async function setLessonStatus(id: string, status: LessonStatus, charged 
   });
   if (changed !== true) return { ok: false, error: (await getT()).t(changed || "sch.restoreConflict") };
   refresh(l.studentId);
+  revalidatePath("/student", "layout");
   return { ok: true };
 }
 
@@ -273,6 +303,10 @@ export async function moveLesson(id: string, date: string, start: string, fix = 
       teacherId: teacher.id, ...(l.slotId ? { slotId: l.slotId } : { id: l.id }),
     } });
     const ids = lessons.map((lesson) => lesson.id);
+    if (startsAt.getTime() === l.startsAt.getTime()) {
+      if (fix) await tx.lessonInstance.updateMany({ where: { id: { in: ids } }, data: { movedFrom: null } });
+      return null;
+    }
     const rescheduled = lessons.filter((lesson) => !(fix && past && lesson.status === "CANCELLED"));
     if (await hasStudentOverlap(tx, teacher.id, rescheduled.map((lesson) => ({ ...lesson, startsAt })), ids)) return "sch.studentOverlap" as const;
     if (!past) {
@@ -284,10 +318,17 @@ export async function moveLesson(id: string, date: string, start: string, fix = 
       if (!returns) return "sch.correctionPack" as const;
       await returnCorrectionPacks(tx, returns);
     }
+    if (!fix || !past) {
+      const invoices = await tx.invoice.findMany({
+        where: { student: { teacherId: teacher.id }, lessonIds: { hasSome: ids }, status: { in: ["SENT", "PROOF_SENT"] } },
+        include: { student: { select: { price: true } } },
+      });
+      for (const invoice of invoices) await detachOpenLessons(tx, invoice, ids, invoice.student.price ?? 0);
+    }
     for (const lesson of lessons) {
       await tx.lessonInstance.update({
         where: { id: lesson.id },
-        data: { startsAt, movedFrom: fix ? lesson.movedFrom : lesson.movedFrom ?? lesson.startsAt, seriesId: null, status: fix && past ? lesson.status : "PLANNED", ...(!past ? { deductedAt: null } : {}) },
+        data: { startsAt, movedFrom: fix ? null : lesson.movedFrom ?? lesson.startsAt, seriesId: null, status: fix && past ? lesson.status : "PLANNED", ...(!past ? { deductedAt: null } : {}) },
       });
     }
     await invalidateLessonSessions(tx, ids);
@@ -298,6 +339,7 @@ export async function moveLesson(id: string, date: string, start: string, fix = 
   });
   if (moved) return { ok: false, error: t(moved) };
   refresh(l.studentId);
+  revalidatePath("/student", "layout");
   return { ok: true };
 }
 
@@ -480,28 +522,31 @@ export async function savePayment(
   p: { payType: PayType; billRule: string; remindEveryDays: number | null; price: number | null; packPrices: { n: number; price: number; main?: boolean }[]; payerOn: boolean; payerName: string; payerContact: string },
 ): Promise<Result> {
   const teacher = await me();
-  await ownStudent(id, teacher.id);
   const price = p.price && p.price > 0 && p.price < 1_000_000 ? Math.round(p.price) : null;
   const packPrices = (p.packPrices ?? []).filter((x) => Number.isInteger(x.n) && x.n >= 1 && x.n <= 60 && x.price > 0 && x.price < 10_000_000).map((x) => ({ n: x.n, price: Math.round(x.price), ...(x.main ? { main: true } : {}) }));
-  // последняя цена урока — подставится новым ученикам (можно поправить)
-  if (price) {
-    const prof = await db.teacherProfile.findUnique({ where: { userId: teacher.id }, select: { settings: true } });
-    await db.teacherProfile.update({ where: { userId: teacher.id }, data: { settings: { ...((prof?.settings as object) ?? {}), lastPrice: price } } });
-  }
-  await db.student.update({
-    where: { id },
-    data: {
-      payType: p.payType === "PACK" ? "PACK" : "POSTPAID",
-      billRule: clean(p.billRule, 40),
-      remindEveryDays: [1, 3, 7].includes(p.remindEveryDays ?? 0) ? p.remindEveryDays : null,
-      price,
-      packPrices,
-      payerName: p.payerOn ? clean(p.payerName, 120) : null,
-      payerContact: p.payerOn ? clean(p.payerContact, 200) : null,
-    },
+  await inTeacherSchedule(teacher.id, async (tx) => {
+    const student = await tx.student.findFirstOrThrow({ where: { id, teacherId: teacher.id }, select: { price: true } });
+    if (price && price !== student.price) {
+      const profile = await tx.teacherProfile.findUnique({ where: { userId: teacher.id }, select: { settings: true } });
+      await tx.teacherProfile.update({ where: { userId: teacher.id }, data: { settings: { ...((profile?.settings as object) ?? {}), lastPrice: price } } });
+      await tx.lessonInstance.updateMany({
+        where: { ...nextPricedLessons({ studentId: id, teacherId: teacher.id, startsAt: new Date() }), status: "PLANNED" },
+        data: { price },
+      });
+    }
+    await tx.student.update({
+      where: { id },
+      data: {
+        payType: p.payType === "PACK" ? "PACK" : "POSTPAID",
+        billRule: clean(p.billRule, 40),
+        remindEveryDays: [1, 3, 7].includes(p.remindEveryDays ?? 0) ? p.remindEveryDays : null,
+        price, packPrices,
+        payerName: p.payerOn ? clean(p.payerName, 120) : null,
+        payerContact: p.payerOn ? clean(p.payerContact, 200) : null,
+      },
+    });
   });
-  // Новая цена — во все ещё не оплаченные уроки: будущие, проведённые без счёта и в неоплаченных счетах (их суммы пересчитываются)
-  if (price) await repriceLessons(id);
+  revalidatePath("/student", "layout");
   refresh(id);
   return { ok: true };
 }

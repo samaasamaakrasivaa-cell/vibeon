@@ -3,16 +3,16 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "../Icon";
 import { Dialog } from "../Dialog";
-import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
-import { attachReceipt, cancelInvoice, closeInvoice, confirmLessonPaid, payLater, undoPaid, invoiceDetails, markPaid, updateInvoice, rejectProof, resendInvoice, savePayDetails, undoAuto } from "@/lib/billing/actions";
+import { cancelInvoice, closeInvoice, confirmLessonPaid, payLater, undoPaid, invoiceDetails, markPaid, updateInvoice, rejectProof, resendInvoice, savePayDetails, undoAuto } from "@/lib/billing/actions";
 
 type Res = { ok: boolean; error?: string };
 function useAct() {
+  const { t } = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
-  const act = (fn: () => Promise<Res>) => start(async () => { setErr(null); const r = await fn(); if (!r.ok) setErr(r.error ?? "Error"); setTimeout(() => router.refresh(), 0); });
+  const act = (fn: () => Promise<Res>) => start(async () => { setErr(null); const r = await fn().catch(() => ({ ok: false as const, error: t("pl.err.net") })); if (!r.ok) setErr(r.error ?? "Error"); setTimeout(() => router.refresh(), 0); });
   return { pending, err, act };
 }
 
@@ -74,7 +74,7 @@ export function CheckActions({ id, kind }: { id: string; kind: "waiting" | "toCh
       ) : (
         <>
           <button className="btn primary sm" disabled={pending} onClick={() => act(() => markPaid(id))}><Icon name="check" size="sm" />{t("pay.markPaid")}</button>
-          {kind === "toCheck" && <button className="btn secondary sm" disabled={pending} onClick={() => act(() => rejectProof(id, ""))}>{t("pay.notFound")}</button>}
+          {kind === "toCheck" && <button className="btn secondary sm" disabled={pending} onClick={() => act(() => rejectProof(id))}>{t("pay.notFound")}</button>}
           <button className="iconbtn" title={t("pay.cancelInvoice")} aria-label={t("pay.cancelInvoice")} disabled={pending} onClick={() => confirm(t("pay.cancelQ")) && act(() => cancelInvoice(id))}>✕</button>
         </>
       )}
@@ -85,20 +85,16 @@ export function CheckActions({ id, kind }: { id: string; kind: "waiting" | "toCh
 
 export function ResendLink({ id }: { id: string }) {
   const { t } = useT();
-  const { pending, act } = useAct();
+  const { pending, err, act } = useAct();
   const [done, setDone] = useState(false);
-  return <button className="btn plain sm" style={{ paddingLeft: 0 }} disabled={pending || done} onClick={() => { act(() => resendInvoice(id)); setDone(true); }}><Icon name="msg" size="sm" />{done ? t("pay.resent") : t("pay.resend")}</button>;
-}
-
-export function ReceiptButton({ id, has }: { id: string; has: boolean }) {
-  const { t } = useT();
-  const { pending, act } = useAct();
-  return (
-    <label className="btn plain sm" style={{ cursor: "pointer" }}>
-      <Icon name="clip" size="sm" />{has ? t("pay.receiptReplace") : t("pay.attachReceipt")}
-      <input type="file" accept="image/*,application/pdf" hidden disabled={pending} onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const r = await upload(f); act(() => attachReceipt(id, r.url)); }} />
-    </label>
-  );
+  return <>
+    <button type="button" className="btn plain sm" disabled={pending || done} onClick={() => act(async () => {
+      const result = await resendInvoice(id);
+      if (result.ok) setDone(true);
+      return result;
+    })}><Icon name="bell" size="sm" />{t(done ? "pay.resent" : "pay.remindManual")}</button>
+    {err && <span role="alert" className="small text-bad">{err}</span>}
+  </>;
 }
 
 export function PayDetails({ initial }: { initial: string }) {
@@ -135,8 +131,13 @@ export function LessonPaidBtn({ id, soft }: { id: string; soft?: boolean }) {
 /** «Оплатит позже» — урок уходит из «без счёта» в список «Оплатит позже»; back — вернуть обратно. */
 export function PayLaterBtn({ id, back }: { id: string; back?: boolean }) {
   const { t } = useT();
-  const { pending, act } = useAct();
-  return <button type="button" className="btn plain sm paylater" disabled={pending} onClick={() => act(() => payLater(id, back))}>{back ? t("lp.laterBack") : <><Icon name="clock" size="sm" />{t("lp.later")}</>}</button>;
+  const { pending, err, act } = useAct();
+  return <>
+    <button type="button" className="btn secondary sm" disabled={pending} onClick={() => act(() => payLater(id, back))}>
+      <Icon name={back ? "undo" : "clock"} size="sm" />{t(back ? "lp.laterBack" : "lp.later")}
+    </button>
+    {err && <span role="alert" className="small text-bad">{err}</span>}
+  </>;
 }
 
 /** «Отменить оплату» — сутки после подтверждения (если нажали «Оплачено» по ошибке). */

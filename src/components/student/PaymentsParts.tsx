@@ -3,39 +3,26 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
-import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
-import { iPaid, payMessage, requestPackFromTeacher } from "@/lib/billing/actions";
+import { reportLessonPayment, payMessage, requestPackFromTeacher } from "@/lib/billing/actions";
 
-export function PaidButton({ id, amount }: { id: string; amount: string }) {
+export function PaidButton({ id }: { id: string }) {
   const { t } = useT();
   const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
-  const [file, setFile] = useState<string | null>(null);
-  const [fname, setFname] = useState("");
-  const [res, setRes] = useState<null | "auto" | "sent">(null);
   const [err, setErr] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
-    <>
-      <button className="btn light lg" onClick={() => { setOpen(true); setRes(null); }}>{t("pay.iPaid")}</button>
-      <Dialog open={open} onClose={() => { setOpen(false); if (res) router.refresh(); }} title={t("pay.iPaid")}>
-        {res ? <p className={`alert ${res === "auto" ? "ok" : ""}`} style={res === "sent" ? { background: "var(--accent-bg)", color: "var(--accent-text)" } : undefined}>{res === "auto" ? `✓ ${t("pay.autoOk", { amount })}` : t("pay.sentToCheck")}</p> : (
-          <div className="flex flex-col gap-3">
-            <p className="muted m-0">{t("pay.proofLead")}</p>
-            <label className="upl">
-              <Icon name="image" />{fname || t("pay.attachScreenshot")}
-              <input type="file" accept="image/*,application/pdf" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; setFname(f.name); try { setFile((await upload(f)).url); } catch { setErr(t("bld.uploadErr")); } }} />
-            </label>
-            <div className="field"><label htmlFor="pt">{t("pay.orText")}</label><textarea id="pt" className="textarea" value={text} onChange={(e) => setText(e.target.value)} placeholder={t("pay.textPh", { amount })} /></div>
-            {err && <div className="alert">{err}</div>}
-            <div className="actions"><button className="btn secondary" onClick={() => setOpen(false)}>{t("common.cancel")}</button>
-              <button className="btn primary" disabled={pending || (!text.trim() && !file)} onClick={() => start(async () => { const r = await iPaid(id, { text, file: file ?? undefined }); if (!r.ok) setErr(r.error); else setRes(r.auto ? "auto" : "sent"); })}>{t("cls.send")}</button></div>
-          </div>
-        )}
-      </Dialog>
-    </>
+    <div className="flex flex-col items-start gap-2">
+      <button type="button" className="btn light sm" disabled={pending} onClick={() => start(async () => {
+        setErr(null);
+        const result = await reportLessonPayment(id).catch(() => ({ ok: false as const, error: t("pl.err.net") }));
+        if (result.ok) router.refresh();
+        else setErr(result.error);
+      })}>
+        <Icon name="check" size="sm" />{t("pay.iPaid")}
+      </button>
+      {err && <span role="alert" className="small">{err}</span>}
+    </div>
   );
 }
 
