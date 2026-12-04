@@ -4,6 +4,7 @@ import Link from "next/link";
 import styles from "./ClassRoom.module.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { MESSAGE_LIMIT, mergeMessages, mergePersonal, type PersonalMessage } from "@/lib/chat/messages";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
@@ -48,7 +49,7 @@ type AttachmentTarget = {
 type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean };
 const dashboardChanges = new Set(["hw", "hwRemove", "hwRestore", "training", "finish"]);
 type Word = { id: string; word: string; translation: string | null; example: string | null; level: number };
-type Msg = { id: string; text: string; by: string; at: string; replyTo?: string | null; edited?: boolean; deleted?: boolean };
+type Msg = PersonalMessage;
 export type Review = { ok: boolean; comment: string | null; ai?: AiCheck; ai2?: StudentCheckData };
 export type { AiCheck };
 export type ClassData = {
@@ -172,6 +173,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [board, setBoard] = useState<BObj[][]>(d.board.length ? d.board : [[]]);
   const [page, setPage] = useState(d.live?.page ?? 0);
   const [msgs, setMsgs] = useState<Msg[]>(d.messages);
+  useEffect(() => { setMsgs((items) => mergeMessages(items, d.messages, mergePersonal)); }, [d.messages]);
   const msgsRef = useRef(msgs); msgsRef.current = msgs;
   const [wordsBy, setWordsBy] = useState<Record<string, Word[]>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.words])) : { [own]: d.words }));
   const words = wordsBy[viewSid] ?? [];
@@ -302,10 +304,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
     } else if (ev === "point") {
       if (teacher && x.by !== d.me.id) { spotlight(x.taskId as string, x.where as string | undefined); setPointBy({ name: String(x.name ?? ""), at: Date.now() }); setTimeout(() => setPointBy(null), 5000); }
     } else if (ev === "chat") {
-      // правка и удаление приходят тем же событием — заменяем сообщение по id
-      const isNew = !msgsRef.current.some((y) => y.id === x.id);
-      setMsgs((m) => (m.some((y) => y.id === x.id) ? m.map((y) => (y.id === x.id ? (x as unknown as Msg) : y)) : [...m, x as unknown as Msg]));
-      if (isNew && x.by !== d.me.id) setUnread((u) => u + 1);
+      const message = x as unknown as Msg;
+      const isNew = !msgsRef.current.some((item) => item.id === message.id);
+      if (isNew && (message.edited || message.deleted)) return;
+      setMsgs((items) => mergeMessages(items, [message], mergePersonal));
+      if (isNew && message.by !== d.me.id) setUnread((n) => n + 1);
     }
     else if (ev === "note") { if (x.who === "teacher") setNotes((n) => ({ ...n, teacher: x.text as string })); }
     else if (ev === "snote") { if (x.by !== d.me.id && (teacher || x.sid === own)) setSnotes((n) => ({ ...n, [x.sid as string]: x.text as string })); }
@@ -346,7 +349,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
   }, [d.me.id, d.preview, d.tasks, d.homeworkReviewStatuses, tab, reviewAssignmentFor, teacher, router, own, spotlight]);
-  const { connected, send: liveSend } = useLive(d.id, onEvent, teacher ? () => { void recoverTeacherAnswers(); } : undefined);
+  const lastChatConnection = useRef<string | null>(null);
+  const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
+    if (teacher) void recoverTeacherAnswers();
+    if (lastChatConnection.current === d.id) router.refresh();
+    lastChatConnection.current = d.id;
+  });
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
   const rawSend = useMemo(() => (d.preview ? (async () => ({ ok: true })) as typeof liveSend : liveSend), [d.preview, liveSend]);
   const [studentView, setStudentView] = useState(false);
@@ -376,6 +384,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
       homeworkWrites.current.add(request);
       const forget = () => { homeworkWrites.current.delete(request); };
       void request.then(forget, forget);
+    }
+    if (type === "chat" || type === "chatEdit" || type === "chatDel") {
+      void request.then((result) => {
+        if (result?.ok && result.message) setMsgs((items) => mergeMessages(items, [result.message], mergePersonal));
+      }, () => {});
     }
     const word = data.word;
     if (type === "word" && data.op === "add" && typeof word === "string") {
@@ -1262,34 +1275,57 @@ function AskButton({ task, send, context }: { task: TaskData; send: (type: strin
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
-  const reset = () => { setAi(null); setSent(false); setErr(null); setText(""); };
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState(false);
+  const sendLock = useRef(false);
+  const request = useRef<{ text: string; id: string } | null>(null);
+  const long = text.trim().length > 2000;
+  const reset = () => { setAi(null); setSent(false); setErr(null); setSendError(false); setText(""); request.current = null; };
   const ask = async () => {
     setBusy(true); setErr(null);
     const r = await askAi(text, `${context} · ${task.title}`, task.id).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
     setBusy(false);
     if (r.ok) setAi({ id: r.id, answer: r.answer }); else setErr(r.error);
   };
-  const toTeacher = async () => { await send("question", { taskId: task.id, text, context: `${context} · ${task.title}`, qid: ai?.id }); setSent(true); };
+  const toTeacher = async () => {
+    if (!text.trim() || long || sendLock.current) return;
+    if (request.current?.text !== text) request.current = { text, id: crypto.randomUUID() };
+    sendLock.current = true;
+    setSending(true);
+    setSendError(false);
+    try {
+      const result = await send("question", { taskId: task.id, text, context: `${context} · ${task.title}`, qid: ai?.id, requestId: request.current.id });
+      if (result.ok) setSent(true);
+      else setSendError(true);
+    } catch {
+      setSendError(true);
+    } finally {
+      sendLock.current = false;
+      setSending(false);
+    }
+  };
   return (
     <>
       <button className="btn secondary sm" onClick={() => { setOpen(true); reset(); }}><Icon name="qmark" size="sm" />{t("cls.unclear")}</button>
-      <Dialog open={open} onClose={() => setOpen(false)} title={t("cls.unclear")}>
+      <Dialog open={open} onClose={() => { if (!sending) setOpen(false); }} title={t("cls.unclear")}>
+        {sendError && <p className="alert" role="alert">{t("msg.err")}</p>}
         {sent ? <p className="alert ok">{t("cls.askSent")}</p> : ai ? (
           <>
             <div className="aianswer"><span className="tk-aiico"><Icon name="spark" size="sm" /></span><div><b className="small">{t("ai.says")}</b><p className="m-0 mt-1">{ai.answer}</p></div></div>
             <div className="actions">
-              <button className="btn secondary" onClick={toTeacher}>{t("cls.askTeacher")}</button>
-              <button className="btn primary" onClick={() => setOpen(false)}>{t("ai.clear")}</button>
+              <button className="btn secondary" disabled={sending} onClick={toTeacher}>{t("cls.askTeacher")}</button>
+              <button className="btn primary" disabled={sending} onClick={() => setOpen(false)}>{t("ai.clear")}</button>
             </div>
           </>
         ) : (
           <>
-            <div className="field"><label htmlFor={`q-${task.id}`}>{t("cls.describe")}</label><textarea id={`q-${task.id}`} className="textarea" value={text} onChange={(e) => setText(e.target.value)} autoFocus /></div>
+            <div className="field"><label htmlFor={`q-${task.id}`}>{t("cls.describe")}</label><textarea id={`q-${task.id}`} className="textarea" value={text} readOnly={sending || busy} onChange={(e) => setText(e.target.value)} autoFocus /></div>
             <p className="hint">{t("cls.aiFirst")}</p>
             {err && <div className="alert">{err}</div>}
+            {long && <p className="alert" role="alert">{t("msg.limit", { n: 2000 })}</p>}
             <div className="actions">
-              {err && <button className="btn secondary" disabled={!text.trim()} onClick={toTeacher}>{t("cls.askTeacher")}</button>}
-              <button className="btn primary" disabled={!text.trim() || busy} onClick={ask}><Icon name="spark" size="sm" />{busy ? t("ai.thinking") : t("ai.ask")}</button>
+              {err && <button className="btn secondary" disabled={!text.trim() || long || sending || busy} onClick={toTeacher}>{t("cls.askTeacher")}</button>}
+              <button className="btn primary" disabled={!text.trim() || long || busy || sending} onClick={ask}><Icon name="spark" size="sm" />{busy ? t("ai.thinking") : t("ai.ask")}</button>
             </div>
           </>
         )}
@@ -1685,41 +1721,68 @@ function CallLinkEdit({ lessonId, value, group, hasLink }: { lessonId: string; v
 }
 
 /** Чат урока / группы: подписи кто пишет; у сообщения — «Ответить» (с цитатой), свои — «Изменить» и «Удалить». */
-function Chat({ msgs, me, send, names, tgLinked }: { msgs: Msg[]; me: string; send: (type: string, d: Record<string, unknown>) => Promise<unknown>; names: Record<string, string>; tgLinked?: boolean | null }) {
+function Chat({ msgs, me, send, names, tgLinked }: { msgs: Msg[]; me: string; send: (type: string, d: Record<string, unknown>) => Promise<{ ok: boolean }>; names: Record<string, string>; tgLinked?: boolean | null }) {
   const { t } = useT();
   const [v, setV] = useState("");
   const [reply, setReply] = useState<Msg | null>(null);
   const [editing, setEditing] = useState<Msg | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(false);
+  const submitting = useRef(false);
+  const draft = useRef<{ text: string; replyTo?: string; id: string } | null>(null);
+  const long = v.trim().length > MESSAGE_LIMIT;
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs.length]);
   const byId = new Map(msgs.map((m) => [m.id, m]));
+  const perform = async (type: string, data: Record<string, unknown>, onSuccess?: () => void) => {
+    if (submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setErr(false);
+    try {
+      const result = await send(type, data);
+      if (result.ok) onSuccess?.();
+      else setErr(true);
+    } catch {
+      setErr(true);
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  };
   const submit = () => {
     const text = v.trim();
-    if (!text) return;
-    if (editing) void send("chatEdit", { id: editing.id, text });
-    else void send("chat", { text, ...(reply ? { replyTo: reply.id } : {}) });
-    setV(""); setReply(null); setEditing(null);
+    if (!text || long || submitting.current) return;
+    const replyTo = reply?.id;
+    if (draft.current?.text !== text || draft.current.replyTo !== replyTo) draft.current = { text, replyTo, id: crypto.randomUUID() };
+    void perform(editing ? "chatEdit" : "chat", editing ? { id: editing.id, text } : { text, replyTo, requestId: draft.current.id }, () => {
+      draft.current = null;
+      setV(""); setReply(null); setEditing(null);
+    });
   };
-  const quote = (id: string) => { const q = byId.get(id); return q ? (q.deleted ? t("cls.msgDeleted") : q.text) : ""; };
+  const quote = (id: string) => {
+    const message = byId.get(id);
+    return message?.deleted ? t("cls.msgDeleted") : message?.text ?? "";
+  };
   return (
     <div className="flex h-full flex-col">
       <h3 className="mb-2">{t("nav.chat")}</h3>
       <div className="cls-chat">
         {msgs.length === 0 && <p className="hint">{t("cls.chatEmpty")}</p>}
         {msgs.map((m) => (
-          <div key={m.id} className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`} onClick={() => !m.deleted && setMenu(menu === m.id ? null : m.id)}>
+          <div key={m.id} className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`} onClick={() => !busy && !m.deleted && setMenu(menu === m.id ? null : m.id)}>
             <small>{names[m.by] ?? ""}</small>
             {m.replyTo && <span className="bq"><b>{names[byId.get(m.replyTo)?.by ?? ""] ?? ""}</b>{quote(m.replyTo)}</span>}
             {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
             {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
             {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}
-            {menu === m.id && (
+            {menu === m.id && !m.deleted && (
               <span className="bmenu" onClick={(e) => e.stopPropagation()}>
                 <button type="button" onClick={() => { setReply(m); setEditing(null); setMenu(null); input.current?.focus(); }}>{t("cls.msgReply")}</button>
                 {m.by === me && <button type="button" onClick={() => { setEditing(m); setReply(null); setV(m.text); setMenu(null); input.current?.focus(); }}>{t("cls.msgEdit")}</button>}
-                {m.by === me && <button type="button" className="bad" onClick={() => { if (confirm(t("cls.msgDelQ"))) void send("chatDel", { id: m.id }); setMenu(null); }}>{t("common.delete")}</button>}
+                {m.by === me && <button type="button" className="bad" onClick={() => { if (confirm(t("cls.msgDelQ"))) void perform("chatDel", { id: m.id }, () => { if (editing?.id === m.id) { setEditing(null); setV(""); } }); setMenu(null); }}>{t("common.delete")}</button>}
               </span>
             )}
           </div>
@@ -1728,14 +1791,16 @@ function Chat({ msgs, me, send, names, tgLinked }: { msgs: Msg[]; me: string; se
       </div>
       {(reply || editing) && (
         <div className="chat-ctx">
-          <span className="grow truncate"><b>{editing ? t("cls.msgEditing") : t("cls.msgReplyTo", { name: names[reply!.by] ?? "" })}</b> {(editing ?? reply)!.text}</span>
-          <button type="button" className="iconbtn" aria-label={t("common.cancel")} onClick={() => { setReply(null); if (editing) setV(""); setEditing(null); }}><Icon name="close" size="sm" /></button>
+          <span className="grow truncate"><b>{editing ? t("cls.msgEditing") : t("cls.msgReplyTo", { name: names[reply!.by] ?? "" })}</b> {quote((editing ?? reply)!.id)}</span>
+          <button type="button" className="iconbtn" disabled={busy} aria-label={t("common.cancel")} onClick={() => { setReply(null); if (editing) setV(""); setEditing(null); }}><Icon name="close" size="sm" /></button>
         </div>
       )}
       <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <input ref={input} className="input" value={v} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { setReply(null); setEditing(null); } }} placeholder={t("cls.message")} aria-label={t("cls.message")} />
-        <button className="btn primary sm" disabled={!v.trim()} aria-label={editing ? t("common.save") : t("cls.send")}><Icon name={editing ? "check" : "send"} size="sm" /></button>
+        <input ref={input} className="input" value={v} readOnly={busy} aria-invalid={long || undefined} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (!busy && e.key === "Escape") { setReply(null); setEditing(null); } }} placeholder={t("cls.message")} aria-label={t("cls.message")} />
+        <button className="btn primary sm" disabled={busy || long || !v.trim()} aria-label={editing ? t("common.save") : t("cls.send")}><Icon name={editing ? "check" : "send"} size="sm" /></button>
       </form>
+      {long && <p role="alert" className="small text-bad">{t("msg.limit", { n: MESSAGE_LIMIT })}</p>}
+      {err && <p role="alert" className="small text-bad">{t("msg.err")}</p>}
     </div>
   );
 }

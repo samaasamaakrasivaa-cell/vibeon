@@ -3570,3 +3570,6 @@ svg.i { pointer-events: none; }
 .lesson-price-scope input { accent-color: var(--accent); }
 .lprice:has(.lesson-price-edit), .lprice:has(.btn) { flex-wrap: wrap; }
 .payrow-act { flex-wrap: wrap; }
+
+.thread-list > *, .spmsgs > *, .cls-chat > * { flex-shrink: 0; }
+.spbubble, .thread-list .bubble, .cls-chat .bubble { overflow-wrap: anywhere; }

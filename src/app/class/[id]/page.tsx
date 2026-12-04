@@ -1,4 +1,5 @@
 import { getCatalog } from "@/lib/awards/catalog-db";
+import { personalMessage } from "@/lib/chat/messages";
 import { ActivityPing } from "@/components/ActivityPing";
 import { notFound } from "next/navigation";
 import { ClassRoom, type AiCheck, type Review } from "@/components/class/ClassRoom";
@@ -64,7 +65,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     loadClassAnswers(slot, ids, templateId, host.startsAt),
     db.homework.findUnique({ where: { lessonInstanceId: lesson.id } }),
     db.word.findMany({ where: { sourceLessonId: { in: ids } }, orderBy: { createdAt: "asc" } }),
-    lesson.studentId && !group ? db.message.findMany({ where: { studentId: lesson.studentId }, orderBy: { createdAt: "desc" }, take: 50 }) : [],
+    lesson.studentId && !group ? db.message.findMany({ where: { studentId: lesson.studentId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 }) : [],
     role === "teacher" ? db.lessonTemplate.findMany({ where: { unit: { course: { teacherId: teacherUser.id } } }, include: { unit: { include: { course: true } } }, orderBy: [{ unit: { course: { order: "asc" } } }, { unit: { order: "asc" } }, { order: "asc" }] }) : [],
     group && (host.groupId ?? lesson.groupId) ? db.group.findUnique({ where: { id: (host.groupId ?? lesson.groupId)! }, select: { title: true, callLink: true, messages: { orderBy: { createdAt: "desc" }, take: 60 } } }) : null,
     group && role === "teacher" ? db.homework.findMany({
@@ -173,7 +174,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         carriedFrom: carriedFrom ? carriedFrom.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }) : null,
         homework: homeworkAssignment,
         lessonWords, words: words.map((w) => ({ id: w.id, word: w.word, translation: w.translation, example: w.example, level: w.level })),
-        messages: (group ? [...(grp?.messages ?? [])] : messages).reverse().map((m) => ({ id: m.id, text: m.deletedAt ? "" : m.text, by: m.senderId, at: m.createdAt.toISOString(), replyTo: m.replyTo, edited: !!m.editedAt, deleted: !!m.deletedAt })),
+        messages: (group ? [...(grp?.messages ?? [])] : messages).reverse().map(personalMessage),
         ...(group ? { chatNames } : {}),
         note: host.note, studentNote: role === "student" ? lesson.studentNote : group ? null : lesson.studentNote,
         // одна ссылка на созвон: из анкеты ученика (у группы — из настроек группы); ссылка урока — если в анкете пусто

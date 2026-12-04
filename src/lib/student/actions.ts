@@ -4,7 +4,10 @@ import { loginOf } from "../auth/cabinet";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { chatAccess } from "./access";
+import { personalHistory, readPersonal } from "../chat/history";
+import { messageBody, messageRequestId, personalMessage, type PersonalMessage } from "../chat/messages";
 import { getT } from "../i18n/server";
+import { translate } from "../i18n/dict";
 import { searchDictionary } from "../ai/dictionary-lookup";
 import { AiError, lookupWordCard, scrub } from "../ai/gateway";
 import { wordCardInput } from "../ai/word-card";
@@ -28,29 +31,46 @@ async function myStudent() {
 }
 
 /** Сообщение в переписке учитель ↔ ученик. */
-export async function sendMessage(studentId: string, text: string): Promise<R> {
+export async function sendMessage(studentId: string, text: string, requestId?: string): Promise<{ ok: true; message: PersonalMessage } | { ok: false; error: string }> {
   const acc = await chatAccess(studentId);
   if (!acc) return { ok: false, error: "forbidden" };
-  const body = str(text, 4000);
-  if (!body) return { ok: false, error: "empty" };
-  const m = await db.message.create({ data: { studentId, senderId: acc.u.id, text: body } });
-  publish(`chat:${studentId}`, "chat", { id: m.id, text: body, by: acc.u.id, at: m.createdAt });
-  await completeNotes(acc.u.id, { kind: ["message"], link: acc.u.role === "TEACHER" ? `/teacher/chat?s=${studentId}` : "/student/messages" });
-  const to = acc.u.role === "TEACHER" ? acc.s.userId : acc.s.teacherId;
-  if (to) {
-    const last = await db.notification.findFirst({ where: { userId: to, kind: "message", readAt: null }, orderBy: { createdAt: "desc" } });
-    // одно непрочитанное уведомление на переписку, а не на каждое сообщение
-    if (!last || !last.link?.includes(studentId))
-      await notify({ userId: to, kind: "message", title: `${acc.u.name}: ${body.slice(0, 100)}`, action: "reply", link: acc.u.role === "TEACHER" ? "/student/messages" : `/teacher/chat?s=${studentId}` });
+  const body = messageBody(text);
+  if (!body.ok) return body;
+  const id = messageRequestId(requestId);
+  const scope = { studentId, senderId: acc.u.id };
+  const data = { ...scope, text: body.text, ...(id ? { id } : {}) };
+  const inserted = id ? (await db.message.createMany({ data, skipDuplicates: true })).count > 0 : true;
+  const row = id ? await db.message.findFirst({ where: { id, ...scope } }) : await db.message.create({ data });
+  if (!row) return { ok: false, error: "message" };
+  const message = personalMessage(row);
+  if (!inserted) return { ok: true, message };
+  publish(`chat:${studentId}`, "chat", message);
+  const incomingLink = acc.u.role === "TEACHER" ? `/teacher/chat?s=${studentId}` : "/student/messages";
+  const outgoingLink = acc.u.role === "TEACHER" ? "/student/messages" : `/teacher/chat?s=${studentId}`;
+  // Delivery failures do not undo a message already stored in the conversation.
+  try {
+    await completeNotes(acc.u.id, { kind: ["message"], link: incomingLink });
+    const to = acc.u.role === "TEACHER" ? acc.s.userId : acc.s.teacherId;
+    if (to && !await db.notification.findFirst({ where: { userId: to, kind: "message", link: outgoingLink, readAt: null } })) {
+      const recipient = await db.user.findUnique({ where: { id: to }, select: { lang: true } });
+      await notify({ userId: to, kind: "message", title: translate(recipient?.lang === "EN" ? "en" : "ru", "msg.newNotice", { name: acc.u.name }), action: "reply", link: outgoingLink });
+    }
+  } catch (error) {
+    console.error("[chat] message notification failed", error instanceof Error ? error.name : "");
   }
-  return { ok: true };
+  return { ok: true, message };
 }
 
-export async function markThreadRead(studentId: string): Promise<R> {
+export async function loadThreadHistory(studentId: string, before?: string) {
+  if (!await chatAccess(studentId)) return { ok: false as const };
+  return { ok: true as const, ...(await personalHistory(studentId, before)) };
+}
+
+export async function markThreadRead(studentId: string, ids: string[]) {
   const acc = await chatAccess(studentId);
-  if (!acc) return { ok: false, error: "forbidden" };
-  await db.message.updateMany({ where: { studentId, senderId: { not: acc.u.id }, readAt: null }, data: { readAt: new Date() } });
-  return { ok: true };
+  if (!acc) return { ok: false as const };
+  const { count } = await readPersonal(studentId, acc.u.id, ids);
+  return { ok: true as const, changed: count };
 }
 
 /** Запрос дополнительного урока или переноса — готовое сообщение учителю. */
