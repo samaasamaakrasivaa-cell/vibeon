@@ -8,9 +8,10 @@
     "base_sha": "dcca058df0bae3e727d8f47576a66576feff483d",
     "branch": "codex/ai-quality/exercise-two-pages",
     "head_sha": "65c5e787af4a3a4c360c7f38d2e306823de42a8c",
-    "next": "Ревью, Chromium и CI прошли. Интегрировать PR и проверить штатный выпуск.",
+    "merge_sha": "52100934555b2684e9bdfa82806d661aa0baefe1",
+    "next": "PR в main. Дождаться CI/CD объединённого SHA и подтверждения health сайта.",
     "pr": 262,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47332794087
   },
   "release": null,
