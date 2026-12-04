@@ -9,7 +9,7 @@
     "branch": "codex/teacher/dashboard-week-controls",
     "head_sha": "5534672a0b9f1bf933b3e9c2873232f61369ccf2",
     "merge_sha": "4ec5721adaf56ec5721b0df2acb660073d5a8111",
-    "next": "Подтвердить штатную выкладку CI 47294413500 и версию на сайте.",
+    "next": "Сайт подтверждён на 4b6470a5d9d12c23990879f0ea3b2d4ac976607d через CI 47295625371. Обе роли проверены на синтетических данных.",
     "pr": 250,
     "stage": "publication",
     "test_run": 47293516010
