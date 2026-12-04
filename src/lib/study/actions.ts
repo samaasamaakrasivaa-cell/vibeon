@@ -203,7 +203,7 @@ export async function updateSlot(id: string, x: SlotInput, studentId?: string): 
     ]);
   } else {
     const updated = await db.studySlot.updateMany({
-      where: { id, studentId: s.id, logs: sl.repeat ? undefined : { none: { status: "done" } } },
+      where: { id, studentId: s.id, logs: sl.date && !sl.repeat ? { none: { day: sl.date, status: "done" } } : undefined },
       data: { ...d, from: d.repeat ? (sl.repeat ? sl.from : today) : d.date! },
     });
     if (!updated.count) return { ok: false, error: "completed" };
