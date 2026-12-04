@@ -8,9 +8,10 @@
     "base_sha": "ca87ee8eaa9dffbc472050d03edccc6a9fe04b87",
     "branch": "codex/teacher/dashboard-week-controls",
     "head_sha": "5534672a0b9f1bf933b3e9c2873232f61369ccf2",
-    "next": "Подтвердить локальную проверку двух ролей и CI.",
+    "merge_sha": "4ec5721adaf56ec5721b0df2acb660073d5a8111",
+    "next": "Подтвердить штатную выкладку CI 47294413500 и версию на сайте.",
     "pr": 250,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47293516010
   },
   "release": null,
