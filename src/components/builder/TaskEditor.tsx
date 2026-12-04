@@ -7,6 +7,7 @@ import { Icon } from "../Icon";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
+import { exerciseKeyIsValid, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
 import { HELP, HOWTO, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
 import { fileToTask, helpTask } from "@/lib/ai/actions";
@@ -32,8 +33,8 @@ let MY_TITLES: Record<string, string[]> | null = null; // свои формул�
 /** Useful phrases — у заданий, где ученик работает с текстом, пишет или говорит (не у медиа, заметок и разделителей). */
 const HELP_TYPES = (x: TaskType) => !["divider", "vocab", "info", "note", "image", "audio", "video", "link", "wordset", "picture"].includes(x);
 
-export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error }: {
-  lessonId: string; initial: TaskData; onSave: (t: TaskData) => void; onClose: () => void; pending: boolean; error: string | null;
+export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error, attachmentAnswers }: {
+  lessonId: string; initial: TaskData; onSave: (t: TaskData) => void; onClose: () => void; pending: boolean; error: string | null; attachmentAnswers?: ExerciseDraft["answers"];
 }) {
   const { t, lang } = useT();
   const L = (x?: [string, string]) => (x ? (lang === "en" ? x[0] : x[1]) : "");
@@ -75,6 +76,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error 
     setRetype(false);
   };
   const isGap = type === "gap" || type === "drag";
+  const invalidAttachmentKey = attachmentAnswers !== undefined && !exerciseKeyIsValid(type, task.content);
 
   /** Панель разметки: [ ] — пропуск, ✓ — верный вариант, 1. — нумерация строк. */
   // оформление выделенного текста: **жирный**, *курсив*, __подчёркнутый__, ==маркер==, {blue}цвет{/}
@@ -190,6 +192,9 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error 
             {type !== "divider" && <button type="button" className="btn secondary sm" onClick={() => setRetype(true)} title={t("bld.retypeHint")}><Icon name="move" size="sm" />{t("bld.retype")}</button>}
           </div>
 
+          {attachmentAnswers === "suggested" && <p className="hint">{t("ai.exerciseSuggested")}</p>}
+          {attachmentAnswers === "source" && <p className="hint">{t("ai.exerciseSourceKey")}</p>}
+          {attachmentAnswers === "review" && <p className="hint">{t("ai.exerciseReviewKey")}</p>}
           {type !== "divider" && (
             <div className="field">
               <span className="flabel">{t("bld.instruction")}</span>
@@ -441,7 +446,8 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error 
       {error && <div className="alert mt-3">{error}</div>}
       <div className="actions">
         <button className="btn secondary" onClick={onClose}>{t("common.cancel")}</button>
-        <button className="btn primary" disabled={pending || uploading} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
+        {invalidAttachmentKey && <p className="small text-bad" role="status">{t("ai.exerciseKeyInvalid")}</p>}
+        <button className="btn primary" disabled={pending || uploading || invalidAttachmentKey} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
       </div>
     </Dialog>
     </>

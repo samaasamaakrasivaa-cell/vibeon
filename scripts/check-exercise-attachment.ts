@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import sharp from "sharp";
+import { readExerciseFile } from "../src/lib/ai/exercise-file";
+import { safeExerciseSource } from "../src/lib/ai/exercise-privacy";
+import { applyExerciseSourceKey, exerciseKeyIsValid, parseExerciseDrafts } from "../src/lib/tasks/exercise-attachment";
+import { parse } from "../src/lib/tasks/parse";
+
+const testLines = ["Choose the correct answer.", "1. Which city is in France?", "a) Paris", "b) Dublin", "c) Oslo", "Answer key: 1 a"];
+const gapLines = ["Put the verbs in the past simple.", "1. We _____ (go) to the station yesterday.", "2. I _____ (see) a ship last week."];
+const choiceLines = ["Choose the correct word.", "1. The train (arrive / arrives) at noon."];
+const record = "Нина Учебная — 87/100";
+
+function page(lines: string[], width = 2880, height = 1800) {
+  const block = lines.map((line, i) => `<text x="750" y="${260 + i * 58}">${line}</text>`).join("");
+  return sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">
+    <rect width="100%" height="100%" fill="#303541"/>
+    <rect width="100%" height="80" fill="#222630"/>
+    <rect x="650" y="126" width="1580" height="${height - 160}" fill="white"/>
+    <text font-family="DejaVu Sans" x="85" y="54" font-size="24" fill="#f3f5ff">English workbook.pdf</text>
+    <g font-family="DejaVu Sans" font-size="31" fill="#25324d">${block}</g>
+  </svg>`));
+}
+
+function pdf(pages: { lines?: string[]; jpeg?: Buffer }[], padding = 0) {
+  const objects: Buffer[] = [
+    Buffer.from("<< /Type /Catalog /Pages 2 0 R >>"),
+    Buffer.from(`<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((_, i) => `${4 + i * 3} 0 R`).join(" ")}] >>`),
+    Buffer.from("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"),
+  ];
+  for (const [index, input] of pages.entries()) {
+    const n = 4 + index * 3;
+    const commands = (input.jpeg ? "q 576 0 0 360 0 0 cm /I Do Q\n" : "") + (input.lines ?? []).map((line, i) =>
+      `BT /F 14 Tf 40 ${325 - i * 22} Td (${line.replace(/[()\\]/g, "\\$&")}) Tj ET`).join("\n");
+    objects.push(
+      Buffer.from(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 576 360] /Resources << /Font << /F 3 0 R >> ${input.jpeg ? `/XObject << /I ${n + 2} 0 R >>` : ""} >> /Contents ${n + 1} 0 R >>`),
+      Buffer.from(`<< /Length ${Buffer.byteLength(commands)} >>\nstream\n${commands}\nendstream`),
+      input.jpeg ? Buffer.concat([
+        Buffer.from(`<< /Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Width 2880 /Height 1800 /Filter /DCTDecode /Length ${input.jpeg.length} >>\nstream\n`),
+        input.jpeg, Buffer.from("\nendstream"),
+      ]) : Buffer.from("null"),
+    );
+  }
+  if (padding) objects.push(Buffer.from(`<< /Length ${padding} >>\nstream\n${" ".repeat(padding)}\nendstream`));
+  let output = Buffer.from("%PDF-1.4\n");
+  const xref = objects.map((object, i) => {
+    const offset = output.length;
+    output = Buffer.concat([output, Buffer.from(`${i + 1} 0 obj\n`), object, Buffer.from("\nendobj\n")]);
+    return String(offset).padStart(10, "0") + " 00000 n \n";
+  });
+  return Buffer.concat([output, Buffer.from(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${xref.join("")}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${output.length}\n%%EOF\n`)]);
+}
+
+async function main() {
+  const jpeg = await page([...testLines, ...gapLines]).jpeg({ quality: 63 }).toBuffer();
+  const retina = await page([...testLines, ...gapLines], 4096, 2304).png().toBuffer();
+  const png = await page(testLines).png().toBuffer();
+  const rotated = await page(gapLines).rotate(90).withMetadata({ orientation: 8 }).jpeg({ quality: 80 }).toBuffer();
+  const webp = await page(choiceLines).resize({ width: 1440 }).webp({ quality: 67 }).toBuffer();
+  const scanned = pdf([{ jpeg }]);
+  const mixed = pdf([{ jpeg, lines: ["Worksheet title only"] }]);
+  const digital = pdf([{ lines: testLines }, { lines: choiceLines }]);
+  for (const [name, input, number, expected, isOcr] of [
+    ["desktop.png", png, 1, "Which city is in France?", true],
+    ["retina.png", retina, 1, "a ship last week.", true],
+    ["rotated.jpg", rotated, 1, "go) to the station", true],
+    ["smaller.webp", webp, 1, "arrives", true],
+    ["scan.pdf", scanned, 1, "Put the verbs in the past simple.", true],
+    ["mixed.pdf", mixed, 1, "Which city is in France?", true],
+    ["text.pdf", digital, 2, "arrives", false],
+  ] as const) {
+    const result = await readExerciseFile(input, number);
+    assert.ok("text" in result, `${name}: ${JSON.stringify(result)}`);
+    assert.ok(result.text.includes(expected), `${name}: ${result.text}`);
+    assert.equal(result.ocr, isOcr, name);
+    if (name === "retina.png") {
+      for (const phrase of ["Which city is in France?", "a) Paris", "c) Oslo", "Answer key: 1 a", "We", "station yesterday"]) {
+        const found = phrase === "Answer key: 1 a" ? /Answer key[:.;]?\s*1\s*a\b/i.test(result.text) : result.text.includes(phrase);
+        assert.ok(found, `${name}: missing ${phrase} in ${result.text}`);
+      }
+    }
+  }
+  assert.deepEqual(await readExerciseFile(digital, 3), { error: "exercisePage" });
+  assert.deepEqual(await readExerciseFile(Buffer.from("not a supported file"), 1), { error: "type" });
+  assert.deepEqual(await readExerciseFile(Buffer.from("%PDF-1.4 damaged"), 1), { error: "exerciseRead" });
+  assert.deepEqual(await readExerciseFile(await page([]).extract({ left: 700, top: 200, width: 800, height: 900 }).png().toBuffer(), 1), { error: "exerciseRead" });
+
+  const withRecord = await page([...testLines, record]).png().toBuffer();
+  const recognized = await readExerciseFile(withRecord, 1);
+  assert.ok("text" in recognized && recognized.text.includes("87/100"), JSON.stringify(recognized));
+  for (const privateText of [recognized.text, "Student name: Sample Person", "someone@example.org", "Sample Person | grade: 4", "Anna Example (B1) - 87/100", "anna example — score: 87/100", "Anna Example — 87/100 (retake planned)", "Анна Примерова | Grammar | 87/100", "Алексей — 5", "Student: Sample Person\nScore: 4"]) {
+    assert.equal(safeExerciseSource(privateText, []), null, privateText);
+  }
+  assert.equal(safeExerciseSource("Exercise: Ask Nina Example about trains.", [{ name: "Nina", lastName: "Example", email: null, telegram: null }]), null);
+  assert.equal(safeExerciseSource(testLines.join("\n"), []), testLines.join("\n"));
+  assert.equal(safeExerciseSource("Choose the proportion:\na) 25%\nb) 50%", []), "Choose the proportion:\na) 25%\nb) 50%");
+
+  const worksheet = { exercises: [
+    { type: "test", title: testLines[0], content: "Which city is in France?\nParis*\nDublin\nOslo", answers: "source" },
+    { type: "gap", title: gapLines[0], content: "We [went](go) to the station yesterday.\nI [saw](see) a ship last week.", answers: "suggested" },
+    { type: "dropdown", title: choiceLines[0], content: "The train [arrive/arrives*] at noon.", answers: "suggested" },
+    { type: "test", title: "Bad key", content: "What?\nFirst\nSecond", answers: "source" },
+    { type: "dropdown", title: "Bad key", content: "The train [arrive/arrives] at noon.", answers: "source" },
+    { type: "gap", title: "Missing key", content: "The train _____ (arrive) at noon.", answers: "source" },
+  ] };
+  const drafts = parseExerciseDrafts(worksheet);
+  assert.deepEqual(drafts.map(({ type, answers }) => [type, answers]), [["test", "source"], ["gap", "suggested"], ["dropdown", "suggested"]]);
+  const test = parse("test", drafts[0].content), gap = parse("gap", drafts[1].content), choice = parse("dropdown", drafts[2].content);
+  assert.ok(test.kind === "test" && test.qs[0].correct[0] === 0);
+  assert.ok(gap.kind === "gaps" && gap.bank.join(",") === "went,saw");
+  assert.ok(choice.kind === "gaps" && choice.bank.join(",") === "arrives");
+  const wrongKey = { ...drafts[0], content: "Which city is in France?\nParis\nDublin*\nOslo" };
+  assert.deepEqual(applyExerciseSourceKey([wrongKey], testLines.join("\n")), [drafts[0]]);
+  assert.equal(applyExerciseSourceKey([wrongKey], testLines.slice(0, -1).join("\n"))[0].answers, "review");
+  assert.equal(applyExerciseSourceKey([wrongKey], [...testLines.slice(0, -1), "Answer key: 1 a,c"].join("\n"))[0].answers, "review");
+  const repeated = [testLines[0], ...testLines.slice(1, -1), "2. Which city is in France?", "a) Lyon", "b) Berlin", "Answer key: 1 a, 2 a"].join("\n");
+  assert.deepEqual(applyExerciseSourceKey([wrongKey], repeated), [drafts[0]]);
+  assert.equal(exerciseKeyIsValid("test", "Which city is in France?\nParis\nDublin*\nOslo"), true);
+
+  const dest = process.argv[2];
+  if (dest) {
+    await mkdir(dest, { recursive: true });
+    await Promise.all(Object.entries({ "desktop.png": png, "scan.pdf": scanned, "text.pdf": digital, "private.png": withRecord,
+      "large.pdf": pdf([{ lines: testLines }, { lines: choiceLines }], 12 * 1024 * 1024),
+      "responses.json": JSON.stringify({ exercises: drafts }) }).map(([name, data]) => writeFile(join(dest, name), data)));
+  }
+  console.log("Exercise attachment: OCR, PDF pages, privacy rejection and interactive keys passed");
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });

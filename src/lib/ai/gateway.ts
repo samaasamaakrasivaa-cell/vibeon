@@ -70,6 +70,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
       await log(kind, ctx, { model: "mock", ms: Date.now() - t0 });
     } else {
       const request = {
+        ...(kind === "exercise" ? { dataLogging: false as const } : {}),
         system: spec.system(input), outputSchema: spec.outputSchema?.(input), strong: spec.strong, json: spec.json, maxTokens: spec.maxTokens, temperature: spec.temperature,
         messages: spec.user(input).map((m) => ({ role: m.role, text: scrub(m.text, ctx.names) })),
       };
@@ -102,7 +103,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
     }
   } catch (e) {
     await log(kind, ctx, { ok: false, ms: Date.now() - t0 });
-    console.error(`[ai:${kind}]`, e);
+    if (kind !== "exercise") console.error(`[ai:${kind}]`, e);
     throw e instanceof AiError ? e : new AiError("fail", String((e as Error).message));
   }
   if (key) await db.aiCache.upsert({ where: { key }, create: { key, value: out as Prisma.InputJsonValue }, update: { value: out as Prisma.InputJsonValue } }).catch(() => undefined);

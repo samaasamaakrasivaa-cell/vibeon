@@ -11,6 +11,9 @@ import { cleanOpts, cleanTitle, MAX_TASKS, type ImpMeta } from "../tasks/import-
 import { cleanInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema, OUTLINE_SOURCE_LIMIT, type CourseOutline } from "../tasks/course-outline";
 import { parse } from "../tasks/parse";
+import { EXERCISE_TEXT_LIMIT, type ExerciseDraft } from "../tasks/exercise-attachment";
+import { rateLimit } from "../rate-limit";
+import { safeExerciseSource } from "./exercise-privacy";
 import { saveTask } from "../teacher/courses";
 import { issueCourseOutlineDraft } from "../teacher/course-outline-draft";
 import { appendCourseUnit } from "../teacher/course-units";
@@ -66,6 +69,29 @@ export async function fileToTask(type: string, text: string): Promise<Ok<{ conte
   if (!text.trim()) { const { t } = await getT(); return { ok: false, error: t("ai.err.empty") }; }
   try { return { ok: true, ...(await run("file", { type: type as TaskType, text: text.slice(0, 30000) }, await aiCtx(user))) }; }
   catch (e) { return fail(e); }
+}
+
+/** Local attachment: the model only sees source text the teacher reviewed. */
+export async function draftAttachedExercise(lessonId: string, raw: string): Promise<Ok<{ exercises: ExerciseDraft[] }>> {
+  const user = await requireUser("TEACHER");
+  const { t } = await getT();
+  const lesson = await db.lessonTemplate.findFirst({
+    where: { id: lessonId, unit: { course: { teacherId: user.id } } }, select: { id: true },
+  });
+  if (!lesson) return { ok: false, error: t("ai.exerciseFail") };
+  if (typeof raw !== "string" || !raw.trim() || raw.length > EXERCISE_TEXT_LIMIT) return { ok: false, error: t("ai.exerciseTextSize") };
+  if (!(await rateLimit("exercise-draft:" + user.id, 12))) return { ok: false, error: t("ai.exerciseBusy") };
+  const students = await db.student.findMany({
+    where: { teacherId: user.id }, select: { name: true, lastName: true, email: true, telegram: true },
+  });
+  const text = safeExerciseSource(raw, students);
+  if (!text) return { ok: false, error: t("ai.exercisePrivate") };
+  try {
+    const ctx = await aiCtx(user);
+    ctx.names = [...(ctx.names ?? []), ...students.flatMap(({ name, lastName }) => [name, lastName])];
+    const { exercises } = await run("exercise", { text }, ctx);
+    return exercises.length ? { ok: true, exercises } : { ok: false, error: t("ai.exerciseNoDraft") };
+  } catch (e) { return fail(e); }
 }
 
 /** «Импорт»: текст из файла → несколько заданий (черновик, учитель выбирает, что добавить). */

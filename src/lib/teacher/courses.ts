@@ -308,7 +308,9 @@ function sanitizeOptions(o: TaskOptions): Prisma.InputJsonObject {
   }));
 }
 
-export async function saveTask(lessonId: string, taskId: string | null, input: TaskInput, index?: number): Promise<R> {
+type TaskInsertion = number | { index: number; before?: string; after?: string };
+
+export async function saveTask(lessonId: string, taskId: string | null, input: TaskInput, position?: TaskInsertion): Promise<R> {
   const teacher = await me();
   await ownLesson(lessonId, teacher.id);
   if (!isType(input.type)) return { ok: false, error: "type" };
@@ -325,13 +327,37 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
     refreshBuilder(lessonId);
     return { ok: true, id: taskId };
   }
-  // вставка на позицию index внутри своей секции/рубрики
-  const siblings = await db.task.findMany({ where: { templateId: lessonId, section, rubricId: data.rubricId }, orderBy: { order: "asc" }, select: { id: true } });
-  const at = index === undefined || index < 0 || index > siblings.length ? siblings.length : index;
-  const created = await db.task.create({ data: { ...data, templateId: lessonId, order: at } });
-  const ids = [...siblings.map((s) => s.id)];
-  ids.splice(at, 0, created.id);
-  await db.$transaction(ids.map((id, i) => db.task.update({ where: { id }, data: { order: i } })));
+  const created = await db.$transaction(async (tx) => {
+    const [template] = await tx.$queryRaw<{ sections: Prisma.JsonValue }[]>`
+      SELECT sections FROM "LessonTemplate" WHERE id = ${lessonId} FOR UPDATE
+    `;
+    const rubrics = ((template.sections as Rubric[]) ?? []).filter((r) => r?.id);
+    const anchored = typeof position === "object" && position !== null;
+    if (anchored && section === "lesson" && data.rubricId && !rubrics.some(({ id }) => id === data.rubricId)) return null;
+    const firstRubric = anchored && section === "lesson" && data.rubricId === rubrics[0]?.id;
+    const siblings = await tx.task.findMany({
+      where: {
+        templateId: lessonId, section,
+        ...(firstRubric ? { OR: [{ rubricId: data.rubricId }, { rubricId: null }] } : { rubricId: data.rubricId }),
+      },
+      orderBy: [{ order: "asc" }, { id: "asc" }], select: { id: true, order: true },
+    });
+    const index = typeof position === "number" ? position : position?.index;
+    const before = anchored ? siblings.findIndex((s) => s.id === position.before) : -1;
+    const after = anchored ? siblings.findIndex((s) => s.id === position.after) : -1;
+    const at = before >= 0 ? before : after >= 0 ? after + 1
+      : index !== undefined && Number.isSafeInteger(index) && index >= 0 && index <= siblings.length ? index : siblings.length;
+    const task = await tx.task.create({ data: { ...data, templateId: lessonId, order: at } });
+    for (const [i, sibling] of siblings.entries()) {
+      const order = i >= at ? i + 1 : i;
+      if (sibling.order !== order) await tx.task.update({ where: { id: sibling.id }, data: { order } });
+    }
+    return task;
+  });
+  if (!created) {
+    const { t } = await getT();
+    return { ok: false, error: t("ai.exerciseRubricGone") };
+  }
   refreshBuilder(lessonId);
   return { ok: true, id: created.id };
 }
