@@ -1,10 +1,15 @@
 {
   "claim_id": "8608146622e64a2cb58e6239ee1ebe86",
   "handoff": null,
-  "issue": null,
+  "issue": 267,
   "key": "DIRECT-BUTTONS-MOBILE",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "916986d502e39f7a918cb26a689c0810b476f468",
+    "branch": "codex/platform/button-feedback-mobile",
+    "next": "Implement and verify feedback and mobile teacher table",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
