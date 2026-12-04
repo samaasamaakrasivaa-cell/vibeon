@@ -1,10 +1,15 @@
 {
   "claim_id": "1c3c08ad6207e4533a67d3d79b6e73f5",
   "handoff": null,
-  "issue": null,
+  "issue": 255,
   "key": "DIRECT-LIVE-EXERCISE-ATTACHMENT",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d",
+    "branch": "codex/builder/live-exercise-attachment",
+    "next": "Подключить диалог к каталогу класса и проверить обновление у ученика.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
