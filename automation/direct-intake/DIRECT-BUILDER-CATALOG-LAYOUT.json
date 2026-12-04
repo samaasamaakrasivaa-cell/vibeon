@@ -8,13 +8,31 @@
     "base_sha": "dcca058df0bae3e727d8f47576a66576feff483d",
     "branch": "codex/builder/catalog-layout",
     "head_sha": "54c25980cc07158b3006dca24d89a9cfdab0d62d",
-    "merge_sha": "c65c28f84d2779c80f8dea6b9537f412fef9a4fd",
-    "next": "Проследить CI/CD 47332530946 и подтвердить итоговый SHA на сайте.",
+    "merge_sha": "52100934555b2684e9bdfa82806d661aa0baefe1",
+    "next": "Каталог подтверждён в объединённом выпуске 47333844276. Исходное слияние и доказательства в #259.",
     "pr": 260,
     "stage": "publication",
     "test_run": 47331287102
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47331287102,
+      "sha": "54c25980cc07158b3006dca24d89a9cfdab0d62d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47333844276,
+      "sha": "52100934555b2684e9bdfa82806d661aa0baefe1"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — каталог по «+» легче просматривать благодаря отступам, разделителям и адаптивным колонкам.",
+    "review": {
+      "comment": 6188630437,
+      "result": "success",
+      "sha": "54c25980cc07158b3006dca24d89a9cfdab0d62d"
+    },
+    "site_sha": "52100934555b2684e9bdfa82806d661aa0baefe1"
+  },
   "source": "direct",
   "version": 1
 }
