@@ -649,30 +649,34 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (gTeacher && !who) void rawSend("reset", { taskId: task.id });
       else void rawSend("retry", { taskId: task.id, ...(who ? { studentId: who } : {}) });
     };
+    const status = statuses[task.id];
+    const reviewed = !!reviews[task.id];
+    const homeworkStatus = inHw ? statusLabel(status, reviewed, t) : null;
+    const hwIndex = inHw ? hwTasks.findIndex((x) => x.id === task.id) : -1;
     return (
-      <span className="bld-acts">
-        {!inHw && !d.preview && <button type="button" className={`iconbtn ${markedWorked(task) ? "bd-on" : ""}`} title={markedWorked(task) ? t("cls.workedOff") : t("cls.workedOn")} aria-label={markedWorked(task) ? t("cls.workedOff") : t("cls.workedOn")} aria-pressed={markedWorked(task)} onClick={() => toggleWorked(task)}><Icon name="check" size="sm" /></button>}
-        {/* групповой урок: чьи ответы смотреть — компактно, рядом с инструментами; повторное нажатие — снять выбор */}
+      <div className="bld-acts">
+        {/* Выбор ученика остаётся рядом с его ответом. */}
         {gTeacher && <StudentChips task={task} members={d.group!.members} ansBy={ansBy} sel={sid} online={online} onPick={(x) => setTaskView((v) => ({ ...v, [task.id]: (v[task.id] ?? viewSid) === x ? "" : x }))} />}
-        {inHw && <span className={`pill ${statuses[task.id] === "NEEDS_REVIEW" && !reviews[task.id] ? "orange" : "grey"}`}>{statusLabel(statuses[task.id], !!reviews[task.id], t)}</span>}
-        {inHw && (() => { const i = hwTasks.findIndex((x) => x.id === task.id); return (
-          <>
-            <button type="button" className="iconbtn" title={t("cls.hwUp")} aria-label={t("cls.hwUp")} disabled={i <= 0} onClick={() => moveHw(task.id, i - 1)}>↑</button>
-            <button type="button" className="iconbtn" title={t("cls.hwDown")} aria-label={t("cls.hwDown")} disabled={i < 0 || i >= hwTasks.length - 1} onClick={() => moveHw(task.id, i + 1)}>↓</button>
-            <button type="button" className="iconbtn" title={t("cls.hwRemove")} aria-label={t("cls.hwRemove")} disabled={assignmentPending} onClick={() => removeHw(task)}><Icon name="close" size="sm" /></button>
-          </>
-        ); })()}
-        <button data-keep-panel className={`iconbtn ${live.timer?.taskId === task.id && timerLeft > 0 ? "bd-on" : ""}`} title={t("cls.taskTimer")} aria-label={t("cls.taskTimer")} onClick={() => { setTimerTask(task.id); setPanel("timer"); }}><Icon name="clock" size="sm" /></button>
-        <button className={`iconbtn ${flash === task.id ? "bd-on" : ""}`} title={t("cls.show")} aria-label={t("cls.show")} onClick={() => { patchLive({ spotlight: { taskId: task.id, at: Date.now() }, ...(inHw ? { tab: "homework" } : { rubricId: cur?.id ?? null, tab: "lesson" }) }); setFlash(null); if (flashTimer.current) clearTimeout(flashTimer.current); requestAnimationFrame(() => setFlash(task.id)); flashTimer.current = setTimeout(() => setFlash(null), 3600); }}><Icon name="pointer" size="sm" /></button>
-        {!inHw && homeworkHouse(task)}
-        {isHidden && <span className="pill violet">{t("bld.notSeen")}</span>}
-        {/* глазик: открыт — ученик видит; закрыт — скрыто от ученика (для учителя задание остаётся обычным, не полупрозрачным) */}
-        <button className={`iconbtn ${isHidden ? "text-violet" : ""}`} title={isHidden ? t("bld.eyeOff") : t("bld.eyeOn")} aria-label={isHidden ? t("bld.eyeOff") : t("bld.eyeOn")} aria-pressed={isHidden} onClick={() => patchLive({ hidden: isHidden ? [...hidden].filter((x) => x !== task.id) : [...hidden, task.id] })}><Icon name={isHidden ? "eyeoff" : "eye"} size="sm" /></button>
-        <span className={styles.editActions}>
-          {hasAnswer && <button type="button" className="iconbtn" title={gTeacher && !sid ? t("cls.resetAll") : t("cls.reset")} aria-label={gTeacher && !sid ? t("cls.resetAll") : t("cls.reset")} onClick={reset}><Icon name="undo" size="sm" /></button>}
-          <button type="button" className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} onClick={() => setEditing({ task, index: -1 })}><Icon name="pencil" size="sm" /></button>
-        </span>
-      </span>
+        {homeworkStatus && <span className={`pill ${status === "NEEDS_REVIEW" && !reviewed ? "orange" : "grey"}`}>{homeworkStatus}</span>}
+        <button type="button" className={`iconbtn ${flash === task.id ? "bd-on" : ""}`} title={t("cls.show")} aria-label={t("cls.show")} onClick={() => { patchLive({ spotlight: { taskId: task.id, at: Date.now() }, ...(inHw ? { tab: "homework" } : { rubricId: cur?.id ?? null, tab: "lesson" }) }); setFlash(null); if (flashTimer.current) clearTimeout(flashTimer.current); requestAnimationFrame(() => setFlash(task.id)); flashTimer.current = setTimeout(() => setFlash(null), 3600); }}><Icon name="pointer" size="sm" /></button>
+        {!inHw && <>
+          {homeworkHouse(task)}
+          {isHidden && <span className="pill violet">{t("bld.notSeen")}</span>}
+          <button type="button" className={`iconbtn ${isHidden ? "text-violet" : ""}`} title={t(isHidden ? "bld.eyeOff" : "bld.eyeOn")} aria-label={t(isHidden ? "bld.eyeOff" : "bld.eyeOn")} aria-pressed={isHidden} onClick={() => patchLive({ hidden: isHidden ? [...hidden].filter((x) => x !== task.id) : [...hidden, task.id] })}><Icon name={isHidden ? "eyeoff" : "eye"} size="sm" /></button>
+        </>}
+        <TaskActionMenu>
+          {inHw ? <>
+            <button type="button" disabled={hwIndex <= 0} onClick={() => moveHw(task.id, hwIndex - 1)}><span aria-hidden="true">↑</span>{t("cls.hwUp")}</button>
+            <button type="button" disabled={hwIndex < 0 || hwIndex >= hwTasks.length - 1} onClick={() => moveHw(task.id, hwIndex + 1)}><span aria-hidden="true">↓</span>{t("cls.hwDown")}</button>
+            <button type="button" disabled={assignmentPending} onClick={() => removeHw(task)}><Icon name="close" size="sm" />{t("cls.hwRemove")}</button>
+          </> : <>
+            <button type="button" data-keep-panel aria-pressed={live.timer?.taskId === task.id && timerLeft > 0} onClick={() => { setTimerTask(task.id); setPanel("timer"); }}><Icon name="clock" size="sm" />{t("cls.taskTimer")}</button>
+            {!d.preview && <button type="button" aria-pressed={markedWorked(task)} onClick={() => toggleWorked(task)}><Icon name="check" size="sm" />{t(markedWorked(task) ? "cls.workedOff" : "cls.workedOn")}</button>}
+          </>}
+          {hasAnswer && <button type="button" onClick={reset}><Icon name="undo" size="sm" />{t(gTeacher && !sid ? "cls.resetAll" : "cls.reset")}</button>}
+          <button type="button" onClick={() => setEditing({ task, index: -1 })}><Icon name="pencil" size="sm" />{t("bld.editTask")}</button>
+        </TaskActionMenu>
+      </div>
     );
   };
 
@@ -1131,12 +1135,61 @@ export function ClassRoom({ d }: { d: ClassData }) {
 
 const templateOf = (d: ClassData) => d.templateId ?? "";
 
-function statusLabel(s: string | undefined, reviewed: boolean, t: (k: never) => string) {
-  if (reviewed) return t("cls.st.reviewed" as never);
-  if (s === "NEEDS_REVIEW") return t("cls.st.needs" as never);
-  if (s === "AUTO_CHECKED") return t("cls.st.auto" as never);
-  if (s === "SUBMITTED") return t("cls.st.started" as never);
-  return t("cls.st.none" as never);
+function statusLabel(s: string | undefined, reviewed: boolean, t: ReturnType<typeof useT>["t"]) {
+  if (reviewed) return t("cls.st.reviewed");
+  if (s === "NEEDS_REVIEW") return t("cls.st.needs");
+  if (s === "AUTO_CHECKED") return t("cls.st.auto");
+  if (s === "SUBMITTED") return t("cls.st.started");
+  return null;
+}
+
+function TaskActionMenu({ children }: { children: React.ReactNode }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const fit = () => {
+      if (!trigger.current || !panel.current) return;
+      const rect = trigger.current.getBoundingClientRect();
+      const below = window.innerHeight - rect.bottom - 12;
+      const above = rect.top - 12;
+      const openAbove = below < panel.current.scrollHeight && above > below;
+      panel.current.dataset.above = String(openAbove);
+      panel.current.style.maxBlockSize = `${Math.max(0, openAbove ? above : below)}px`;
+    };
+    const closeOutside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    window.addEventListener("scroll", fit);
+    document.addEventListener("pointerdown", closeOutside);
+    return () => {
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("scroll", fit);
+      document.removeEventListener("pointerdown", closeOutside);
+    };
+  }, [open]);
+
+  const closeWithFocus = () => { trigger.current?.focus(); setOpen(false); };
+  return (
+    <div ref={root} className={styles.taskActionMenu}
+      onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={(event) => { if (open && event.key === "Escape") { event.stopPropagation(); closeWithFocus(); } }}>
+      <button ref={trigger} type="button" className="iconbtn" data-keep-panel
+        aria-label={t("cls.moreTaskActions")} title={t("cls.moreTaskActions")} aria-expanded={open} onClick={() => setOpen((shown) => !shown)}>
+        <span aria-hidden="true">⋯</span>
+      </button>
+      {open && <div ref={panel} className={styles.taskActionList} role="group" aria-label={t("cls.moreTaskActions")}
+        onClick={(event) => { if ((event.target as Element).closest("button")) closeWithFocus(); }}>
+        {children}
+      </div>}
+    </div>
+  );
 }
 
 function Plus({ onClick }: { onClick: () => void }) {
