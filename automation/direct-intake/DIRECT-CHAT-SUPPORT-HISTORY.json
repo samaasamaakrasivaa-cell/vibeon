@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47367496316
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47367496316,
+      "sha": "3f851540b11c5d7b747a7c01d0f083a4ad861f63"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47368780049,
+      "sha": "916986d502e39f7a918cb26a689c0810b476f468"
+    },
+    "owner_note": "Для владельца: Кабинет ученика — личный чат и поддержка открывают последние сообщения, сохраняют черновик при сбое и подгружают историю.",
+    "review": {
+      "comment": 7416242700,
+      "result": "success",
+      "sha": "3f851540b11c5d7b747a7c01d0f083a4ad861f63"
+    },
+    "site_sha": "916986d502e39f7a918cb26a689c0810b476f468"
+  },
   "source": "direct",
   "version": 1
 }
