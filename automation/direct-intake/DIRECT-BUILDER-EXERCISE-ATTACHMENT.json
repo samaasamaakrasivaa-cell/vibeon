@@ -8,9 +8,10 @@
     "base_sha": "692788047f5fd857611122874b4b780b76a19cb1",
     "branch": "codex/builder/exercise-attachment",
     "head_sha": "3051861f3af5f4bce9aca99d8499dc71007e0ad1",
-    "next": "Браузер и ревью прошли. Дождаться CI контейнера и актуальной очереди перед слиянием.",
+    "merge_sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d",
+    "next": "Проследить CI/CD 47295625371 и подтвердить итоговый SHA на сайте.",
     "pr": 248,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47293467477
   },
   "release": null,
