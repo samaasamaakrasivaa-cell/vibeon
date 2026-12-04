@@ -68,7 +68,7 @@ export function SlotForm({ init, days, onClose, studentId, slotId, words, teache
   return (
     <Dialog open onClose={onClose} title={slotId ? t("st.edit") : completed ? t("st.recordCompleted") : teacher ? t("st.addFor") : t("st.add")}>
       <div className="flex flex-col gap-4">
-        {completed && <p className="alert m-0">{t("st.completedLead")}</p>}
+        {completed && <p className="alert calm m-0">{t("st.completedLead")}</p>}
         <div className="stkinds" role="radiogroup" aria-label={t("st.kind")}>
           {ADDABLE.map((k) => (
             <button key={k} type="button" role="radio" aria-checked={f.kind === k} className={`stkind ${f.kind === k ? "on" : ""}`} style={{ ["--k" as string]: KIND[k].color }}
