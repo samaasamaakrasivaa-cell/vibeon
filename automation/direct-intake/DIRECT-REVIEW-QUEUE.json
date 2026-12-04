@@ -8,9 +8,10 @@
     "base_sha": "dcca058df0bae3e727d8f47576a66576feff483d",
     "branch": "codex/homework/review-queue",
     "head_sha": "60a2ce65f067b053602688c3d4b280497d63f229",
-    "next": "Объединить проверенный PR и подтвердить выпуск на сайте.",
+    "merge_sha": "4b30a7c8bdebc3868e09a4a48527ebb9cf3b1b95",
+    "next": "Подтвердить выкладку по публичному SHA и проверить вход в раздел.",
     "pr": 261,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47331237573
   },
   "release": null,
