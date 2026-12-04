@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47311543911
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47311543911,
+      "sha": "6129288ee2bc295d61b6c5acbaf718883e217681"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47313364488,
+      "sha": "dcca058df0bae3e727d8f47576a66576feff483d"
+    },
+    "owner_note": "Для владельца: Финансы — постоплату подтверждает преподаватель, напоминания проверяют состояние урока, а изменение цены сразу отражается в расписании и финансах.",
+    "review": {
+      "comment": 7408084304,
+      "result": "success",
+      "sha": "6129288ee2bc295d61b6c5acbaf718883e217681"
+    },
+    "site_sha": "dcca058df0bae3e727d8f47576a66576feff483d"
+  },
   "source": "direct",
   "version": 1
 }
