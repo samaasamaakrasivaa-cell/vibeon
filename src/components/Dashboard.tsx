@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { DashboardGreeting } from "./DashboardGreeting";
+import { DashboardWeek } from "./DashboardWeek";
+import { dashboardWeekWindow } from "@/lib/dashboard-week";
 import { GroupAvatar } from "./teacher/Groups";
 import { Icon } from "./Icon";
 import { NotificationList } from "./NotificationList";
@@ -15,7 +17,7 @@ import { birthdayDate, nextBirthday } from "@/lib/birthdays";
 import { getT } from "@/lib/i18n/server";
 import { greetingKey, hourIn } from "@/lib/greeting";
 import { db } from "@/lib/db";
-import { addDaysIso, dayStart, hhmm, isoDay, mondayOf, parseIsoDay, weekRange } from "@/lib/time";
+import { addDaysIso, dayStart, hhmm, isoDay, mondayOf, weekRange } from "@/lib/time";
 import { lessonInclude, lessonWho, oneSlot, rub, syncSchedule } from "@/lib/teacher/data";
 import { initials } from "@/lib/invite";
 import { homeworkFor, type HwState } from "@/lib/homework";
@@ -49,11 +51,9 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
   const tz = user.timezone;
   const now = new Date();
   const todayIso = isoDay(now, tz);
-  const sel = day && parseIsoDay(day) && addDaysIso(day, 0) === day && day < addDaysIso(todayIso, 7)
-      && (role === "TEACHER" || day >= todayIso) ? day : todayIso;
+  const { selected: sel, start: windowStart } = dashboardWeekWindow(todayIso, role === "STUDENT" && day && day < todayIso ? undefined : day);
   const isToday = sel === todayIso;
-  const daysBack = (Date.parse(todayIso) - Date.parse(sel)) / 864e5;
-  const windowStart = daysBack > 0 ? addDaysIso(todayIso, -7 * Math.ceil(daysBack / 7)) : todayIso;
+  const browsingPast = windowStart < todayIso;
   const from = dayStart(windowStart, tz);
   const to = dayStart(addDaysIso(windowStart, 7), tz);
   const dayHref = (iso: string) => iso === todayIso ? "?" : `?d=${iso}`;
@@ -319,24 +319,22 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
           </div>
         )}
 
-        <div className="mt-7 mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h3 className="m-0">{windowStart === todayIso ? t("dash.week") : weekRange(windowStart, tz, loc)}</h3>
-          <div className="flex flex-wrap items-center gap-2">
-            {role === "TEACHER" && <nav className="weeknav" aria-label={t("dash.week")}>
-              <Link href={dayHref(addDaysIso(windowStart, -1))} scroll={false} aria-label={t("sch.prev")}><Icon name="chevl" size="sm" /></Link>
-              {windowStart < todayIso && <Link href={dayHref(addDaysIso(windowStart, 7))} scroll={false} aria-label={t("sch.next")}><Icon name="right" size="sm" /></Link>}
-            </nav>}
-            {windowStart < todayIso && <Link href={dayHref(todayIso)} scroll={false} className="btn secondary sm">{t("dash.today")}</Link>}
-            <Link href={`${scheduleHref}?w=${mondayOf(sel)}`} className="alink small whitespace-nowrap">{t("nav.schedule")} →</Link>
-          </div>
-        </div>
-        <div className="grid grid-cols-7 gap-1 max-[760px]:flex max-[760px]:overflow-x-auto">
-          {days.map((d) => (
-            <Link key={d.iso} href={dayHref(d.iso)} scroll={false} aria-current={d.iso === sel ? "true" : undefined} className={`daytile ${d.iso === sel ? "on" : ""}`}>
-              <span className={`text-[12px] ${d.iso === sel ? "font-semibold" : "text-text3"}`}>{d.iso === todayIso ? t("dash.today") : d.label}</span>
-              <span className="text-[15px] font-semibold">{lessonsWord(d.n)}</span>
-            </Link>
-          ))}
+        <div className="mt-7 min-w-0">
+          <DashboardWeek
+            titleId="teacher-week-title"
+            title={browsingPast ? weekRange(windowStart, tz, loc) : t("dash.week")}
+            scheduleHref={`${scheduleHref}?w=${mondayOf(sel)}`}
+            previousHref={role === "TEACHER" ? dayHref(addDaysIso(windowStart, -1)) : undefined}
+            nextHref={browsingPast ? dayHref(addDaysIso(windowStart, 7)) : undefined}
+            todayHref={browsingPast ? dayHref(todayIso) : undefined}
+          >
+            {days.map((d) => (
+              <Link key={d.iso} href={dayHref(d.iso)} scroll={false} aria-current={d.iso === sel ? "date" : undefined} className={`daytile ${d.iso === sel ? "on" : ""}`}>
+                <span className={`text-[12px] ${d.iso === sel ? "font-semibold" : "text-text3"}`}>{d.iso === todayIso ? t("dash.today") : d.label}</span>
+                <span className="text-[15px] font-semibold">{lessonsWord(d.n)}</span>
+              </Link>
+            ))}
+          </DashboardWeek>
         </div>
       </section>
 

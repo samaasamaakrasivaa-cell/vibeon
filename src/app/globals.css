@@ -443,6 +443,14 @@ details.how[open] summary { margin-bottom: 6px; }
 .daytile:hover { background: var(--surface2); }
 .daytile.on { background: var(--accent); color: #fff; }
 .daytile.on:hover { background: var(--accent); }
+.dashboard-week { display: flex; align-items: stretch; gap: 6px; min-width: 0; }
+.dashboard-week-days { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(7, minmax(76px, 1fr)); gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.dashboard-week-days .daytile { min-width: 0; justify-content: center; text-align: center; }
+.dashboard-week-arrow { flex: 0 0 36px; display: grid; place-items: center; border-radius: 14px; background: var(--fill); color: var(--text2); }
+.dashboard-week-arrow:hover { background: var(--accent-bg); color: var(--accent); }
+.dashboard-week :is(.dashboard-week-arrow, .daytile):focus-visible { outline-offset: -3px; border-radius: 14px; }
+.dashboard-week .daytile.on:focus-visible { outline-color: var(--on-accent); }
+
 .nrow { display: flex; align-items: center; gap: 12px; border-radius: 16px; padding: 12px 14px; }
 .nrow.unread { background: var(--accent-bg); }
 .nrow .grow { flex: 1; min-width: 0; }
