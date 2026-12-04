@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "52100934555b2684e9bdfa82806d661aa0baefe1",
     "branch": "codex/student/chat-support-history",
-    "next": "История и прочтение, синхронизация, обработка отправки и проверки ролей.",
-    "stage": "implementation"
+    "head_sha": "3f851540b11c5d7b747a7c01d0f083a4ad861f63",
+    "next": "Подтвердить CI, включить в основную ветку и проверить сайт.",
+    "pr": 264,
+    "stage": "review",
+    "test_run": 47367496316
   },
   "release": null,
   "source": "direct",
