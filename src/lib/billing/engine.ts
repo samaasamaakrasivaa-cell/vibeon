@@ -232,14 +232,18 @@ export async function billPostpaid(now: Date) {
       due = unbilled.filter((l) => (l.finishedAt?.getTime() ?? l.startsAt.getTime() + l.durationMin * 60000) + delay <= now.getTime());
     }
     if (!due.length) continue;
-    const amount = due.reduce((a, l) => a + (l.price ?? s.price ?? 0), 0);
-    if (amount <= 0) continue;
+    const sets = rule === "every_4_weeks" ? [due] : due.map((lesson) => [lesson]);
     const fmt = (d: Date) => d.toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: s.timezone });
-    await createInvoice(s, {
-      amount, kind: "lessons", automatic: true, lessonIds: due.map((l) => l.id),
-      title: due.length === 1 ? (due[0].group ? `Групповое занятие «${due[0].group.title}», ${fmt(due[0].startsAt)}` : `Урок ${fmt(due[0].startsAt)}`) : `Уроки: ${due.length}`,
-      period: due.length > 1 ? `${fmt(due[0].startsAt)} – ${fmt(due[due.length - 1].startsAt)}` : undefined,
-    });
+    for (const lessons of sets) {
+      const amount = lessons.reduce((sum, lesson) => sum + (lesson.price ?? s.price ?? 0), 0);
+      if (amount <= 0) continue;
+      const first = lessons[0];
+      await createInvoice(s, {
+        amount, kind: "lessons", automatic: true, lessonIds: lessons.map((lesson) => lesson.id),
+        title: lessons.length === 1 ? (first.group ? `Групповое занятие «${first.group.title}», ${fmt(first.startsAt)}` : `Урок ${fmt(first.startsAt)}`) : `Уроки: ${lessons.length}`,
+        period: lessons.length > 1 ? `${fmt(first.startsAt)} – ${fmt(lessons[lessons.length - 1].startsAt)}` : undefined,
+      });
+    }
   }
 }
 

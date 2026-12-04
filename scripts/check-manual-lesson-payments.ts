@@ -88,6 +88,7 @@ async function main() {
 
   const batch = await Promise.all(Array.from({ length: 11 }, (_, i) => add(-2000 - i * 65)));
   const bill = await db.invoice.create({ data: { studentId: student.id, kind: "lessons", amount: 27500, lessonIds: batch.map((item) => item.id) } });
+  await db.lessonInstance.updateMany({ where: { id: { in: bill.lessonIds } }, data: { billedAt: now } });
   assert.equal((await billing.updateInvoice(bill.id, { lessons: batch.map(({ id }) => ({ id, price: 950000 })) })).ok, false);
   assert.equal((await invoice(bill.id)).amount, 27500);
   assert.equal(await db.lessonInstance.count({ where: { id: { in: bill.lessonIds }, price: 2500 } }), 11);
@@ -120,6 +121,11 @@ async function main() {
   assert.equal(await db.notification.count({ where: { userId: learner.id, dedupe: { startsWith: `lesson-invoice:${due.id}:` } } }), 1);
   assert.equal(await reminderFor(paidEarly.id), null);
   assert.equal(await reminderFor(deferredEarly.id), null);
+  assert.deepEqual(due.lessonIds, [soon.id]);
+  assert.equal((await billing.undoLessonPaid(paidEarly.id)).ok, true);
+  assert.equal((await billing.undoLessonPaid(paidEarly.id)).ok, true);
+  assert.equal((await lesson(paidEarly.id)).billedAt, null);
+  assert.equal((await lesson(paidEarly.id)).noBill, true);
 
   await db.student.update({ where: { id: student.id }, data: { payType: "PACK" } });
   assert.equal((await billing.confirmLessonPaid(later.id)).ok, false);

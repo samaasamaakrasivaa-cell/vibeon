@@ -105,10 +105,19 @@ export async function payLater(lessonId: string, back = false): Promise<R> {
  *  Счёт за абонемент — обратно в ожидание оплаты (абонемент, если ещё не начат, снимается). */
 async function reopenPaid(inv: Invoice) {
   if (inv.kind === "pack" || !inv.lessonIds.length) return undoAccept(inv);
-  await db.$transaction([
-    inv.proofKind === "teacher" ? db.invoice.delete({ where: { id: inv.id } }) : db.invoice.update({ where: { id: inv.id }, data: { status: "CANCELLED", paidAt: null, closedAt: null, autoAccepted: false } }),
-    db.lessonInstance.updateMany({ where: { id: { in: inv.lessonIds } }, data: { billedAt: null, deductedAt: null, payLaterAt: null, noBill: true } }),
-  ]);
+  const student = await db.student.findUniqueOrThrow({ where: { id: inv.studentId }, select: { teacherId: true } });
+  await inTeacherSchedule(student.teacherId, async (tx) => {
+    const current = await tx.invoice.findFirst({ where: { id: inv.id, status: "PAID" } });
+    if (!current) return;
+    if (current.proofKind === "teacher") await tx.invoice.delete({ where: { id: current.id } });
+    else await tx.invoice.update({
+      where: { id: current.id }, data: { status: "CANCELLED", paidAt: null, closedAt: null, autoAccepted: false },
+    });
+    await tx.lessonInstance.updateMany({
+      where: { studentId: current.studentId, id: { in: current.lessonIds } },
+      data: { billedAt: null, deductedAt: null, payLaterAt: null, noBill: true },
+    });
+  });
 }
 
 /** Отменить подтверждение оплаты (нажали по ошибке) — сутки после подтверждения, в «Финансах» → «Недавние оплаты». */
@@ -231,9 +240,12 @@ export async function resendInvoice(id: string): Promise<R> {
 export async function cancelInvoice(id: string): Promise<R> {
   const inv = await teacherInvoice(id);
   await inTeacherSchedule(inv.student.teacherId, async (tx) => {
-    const changed = await tx.invoice.updateMany({ where: { id, status: { in: ["SENT", "PROOF_SENT"] } }, data: { status: "CANCELLED" } });
-    if (!changed.count) return;
-    if (inv.lessonIds.length) await tx.lessonInstance.updateMany({ where: { id: { in: inv.lessonIds } }, data: { billedAt: null } });
+    const current = await tx.invoice.findFirst({ where: { id, status: { in: ["SENT", "PROOF_SENT"] } } });
+    if (!current) return;
+    await tx.invoice.update({ where: { id }, data: { status: "CANCELLED" } });
+    if (current.lessonIds.length) {
+      await tx.lessonInstance.updateMany({ where: { id: { in: current.lessonIds }, studentId: current.studentId }, data: { billedAt: null } });
+    }
     await resolvePaymentReport(tx, id);
   });
   await checksDone(inv.student.teacherId);
