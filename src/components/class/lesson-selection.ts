@@ -7,7 +7,7 @@ function readingRoot(node: Node | null): HTMLElement | null {
   return elementOf(node)?.closest<HTMLElement>(".tk-read") ?? null;
 }
 
-const DIRTY = "button, textarea, input, select, .tk-actions, .bplus, .tasktime, .hwgrip";
+const DIRTY = "button, textarea, input, select, .tk-actions, .tk-footer, .bplus, .tasktime, .hwgrip";
 
 /** Оба края в тексте одной карточки, и в диапазон не попала кнопка или поле ввода. */
 export function rangeStaysInReadingText(range: Range): boolean {

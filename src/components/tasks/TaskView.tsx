@@ -1304,40 +1304,50 @@ function TeacherKey({ task }: { task: TaskData }) {
   );
 }
 
-/** Кнопки вне карточки: жест по тексту не должен захватывать их, иначе браузер стирает выделение. */
-function TaskShell({ className, head, actions, children, native = false }: { className?: string; head?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; native?: boolean }) {
+type TaskControls = {
+  actions?: React.ReactNode;
+  toolbar?: React.ReactNode;
+  footer?: React.ReactNode;
+};
+
+/** Инструменты отделены от области выделения текста. */
+function TaskShell({ className, head, actions, toolbar, footer, children, native = false }: TaskControls & {
+  className?: string; head?: React.ReactNode; children: React.ReactNode; native?: boolean;
+}) {
   return (
-    <div className="tk-frame">
+    <div className={`tk-frame ${toolbar ? "tk-in-flow" : ""}`}>
       <article className={`tk ${className ?? ""}`} {...(native ? { "data-native-select": "" } : {})}>
+        {toolbar && <div className="tk-actions tk-toolbar">{toolbar}</div>}
         <div className="tk-read">
           {head}
           <div className="tk-body">{children}</div>
         </div>
+        {footer && <div className="tk-footer">{footer}</div>}
       </article>
-      {actions ? <div className="tk-actions">{actions}</div> : null}
+      {actions && <div className="tk-actions">{actions}</div>}
     </div>
   );
 }
 
-export function TaskCard({ task, index, actions }: { task: TaskData; index: number; actions?: React.ReactNode }) {
+export function TaskCard({ task, index, ...controls }: TaskControls & { task: TaskData; index: number }) {
   if (task.type === "divider") return <hr className="tk-hr" />;
   if (task.type === "vocab")
     return (
-      <TaskShell className="tk-vocab" actions={actions} head={<header className="tk-head"><h3 className="tk-title tk-vocab-t"><Inl text={task.title || "Useful vocabulary"} /></h3></header>}>
+      <TaskShell className="tk-vocab" {...controls} head={<header className="tk-head"><h3 className="tk-title tk-vocab-t"><Inl text={task.title || "Useful vocabulary"} /></h3></header>}>
         <TaskBody task={task} />
         <TeacherKey task={task} />
       </TaskShell>
     );
   if (task.type === "info")
     return (
-      <TaskShell className="tk-info" native actions={actions} head={task.title.trim() ? <header className="tk-head"><h3 className="tk-title tk-info-t"><TitleText text={task.title} /></h3></header> : undefined}>
+      <TaskShell className="tk-info" native {...controls} head={task.title.trim() ? <header className="tk-head"><h3 className="tk-title tk-info-t"><TitleText text={task.title} /></h3></header> : undefined}>
         <Rich text={task.content} flow />
         <TeacherKey task={task} />
       </TaskShell>
     );
   const showHead = !!task.title.trim() || (index >= 0 && numbered(task));
   return (
-    <TaskShell native={task.type === "note"} actions={actions} head={showHead ? <header className="tk-head">
+    <TaskShell native={task.type === "note"} {...controls} head={showHead ? <header className="tk-head">
       {index >= 0 && numbered(task) && <span className="tk-num">{index + 1}</span>}
       <h3 className="tk-title"><TitleText text={task.title} /></h3>
     </header> : undefined}>
