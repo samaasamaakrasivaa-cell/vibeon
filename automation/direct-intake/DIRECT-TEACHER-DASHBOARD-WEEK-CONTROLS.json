@@ -1,10 +1,15 @@
 {
   "claim_id": "f15d7dc0fa3b4605bfc05ff3c2e69240",
   "handoff": null,
-  "issue": null,
+  "issue": 249,
   "key": "DIRECT-TEACHER-DASHBOARD-WEEK-CONTROLS",
   "owner": "teacher",
-  "progress": null,
+  "progress": {
+    "base_sha": "ca87ee8eaa9dffbc472050d03edccc6a9fe04b87",
+    "branch": "codex/teacher/dashboard-week-controls",
+    "next": "Проверить обзор недели в двух кабинетах.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
