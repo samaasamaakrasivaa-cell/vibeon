@@ -1,10 +1,15 @@
 {
   "claim_id": "61f5179a0e23458fb9b83f73ce43a8f5",
   "handoff": null,
-  "issue": null,
+  "issue": 253,
   "key": "DIRECT-FINANCE-MANUAL-CONFIRMATION",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d",
+    "branch": "codex/finance/manual-confirmation",
+    "next": "Реализовать ручную постоплату, пересчёт цен и регрессионные проверки.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
