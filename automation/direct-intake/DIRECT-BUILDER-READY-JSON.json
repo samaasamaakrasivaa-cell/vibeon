@@ -1,10 +1,15 @@
 {
   "claim_id": "84bfa985a4454349ad61e9588783f12c",
   "handoff": null,
-  "issue": null,
+  "issue": 265,
   "key": "DIRECT-BUILDER-READY-JSON",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "916986d502e39f7a918cb26a689c0810b476f468",
+    "branch": "codex/ai-quality/builder-json-direct",
+    "next": "Проверить ключи JSON и вставку через плюс в выбранной секции",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
