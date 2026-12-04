@@ -1,10 +1,10 @@
 "use client";
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { AUDIENCE, SPECS, aboutFilled, yearsOf, type TeacherAbout } from "@/lib/teacher/about-data";
 import { saveTeacherAbout } from "@/lib/teacher/about";
-import { upload } from "../courses/CourseView";
+import { useImageUpload } from "../courses/useImageUpload";
 import { Icon } from "../Icon";
 
 const initials = (n: string) => n.split(" ").map((x) => x[0] ?? "").join("").slice(0, 2).toUpperCase();
@@ -64,8 +64,8 @@ export function TeacherAboutForm({ name, init }: { name: string; init: TeacherAb
   const [msg, setMsg] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [pending, start] = useTransition();
-  const fileRef = useRef<HTMLInputElement>(null);
   const set = (p: Partial<TeacherAbout>) => { setA((x) => ({ ...x, ...p })); setMsg(null); };
+  const photoUpload = useImageUpload((url) => set({ photo: url }));
   const toggle = (k: "specs" | "audience", v: string) => set({ [k]: (a[k] ?? []).includes(v) ? (a[k] ?? []).filter((x) => x !== v) : [...(a[k] ?? []), v] });
   const addCert = () => { const v = cert.trim(); if (v && !(a.certs ?? []).includes(v)) set({ certs: [...(a.certs ?? []), v] }); setCert(""); };
   const save = () => start(async () => { const r = await saveTeacherAbout(a).catch(() => null); setMsg(r?.ok ? `✓ ${t("common.saved")}` : t("pl.err.net")); });
@@ -89,11 +89,12 @@ export function TeacherAboutForm({ name, init }: { name: string; init: TeacherAb
           <div className="ta-photo">
             {a.photo ? <img src={a.photo} alt="" className="tcard-ph" /> : <span className="tcard-ph tcard-ini">{initials(name)}</span>}
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn secondary sm" onClick={() => fileRef.current?.click()}><Icon name="image" size="sm" />{a.photo ? t("ta.photoChange") : t("ta.photoAdd")}</button>
-              {a.photo && <button type="button" className="btn plain sm" onClick={() => set({ photo: undefined })}>{t("common.delete")}</button>}
-              <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (!f) return; const r = await upload(f).catch(() => null); if (r?.url) set({ photo: r.url }); }} />
+              <button type="button" className="btn secondary sm" disabled={photoUpload.busy || pending} onClick={() => photoUpload.inputRef.current?.click()}><Icon name="image" size="sm" />{a.photo ? t("ta.photoChange") : t("ta.photoAdd")}</button>
+              {a.photo && <button type="button" className="btn plain sm" disabled={photoUpload.busy || pending} onClick={() => { photoUpload.clearError(); set({ photo: undefined }); }}>{t("common.delete")}</button>}
+              <input ref={photoUpload.inputRef} type="file" accept="image/*" hidden onChange={photoUpload.onChange} />
             </div>
           </div>
+          {photoUpload.feedback}
           {line("headline", "ta.f.headline", "ta.ph.headline", 140)}
           {text("bio", "ta.f.bio", "ta.ph.bio", 4)}
           <div className="grid gap-3 sm:grid-cols-3">
@@ -129,7 +130,7 @@ export function TeacherAboutForm({ name, init }: { name: string; init: TeacherAb
       )}
       <div className="actions">
         {msg && <span className="small muted mr-auto">{msg}</span>}
-        <button type="button" className="btn primary" disabled={pending} onClick={save}>{t("common.save")}</button>
+        <button type="button" className="btn primary" disabled={pending || photoUpload.busy} onClick={save}>{t("common.save")}</button>
       </div>
     </section>
   );

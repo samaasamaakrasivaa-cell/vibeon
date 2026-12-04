@@ -11,6 +11,7 @@ import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { StudentPicker, type GridStudent } from "../teacher/WeekGrid";
 import { PlacementAbout } from "./PlacementAbout";
+import { PlacementCopy } from "./PlacementCopy";
 import { cancelTestAssignment } from "@/lib/roadmap/actions";
 import { useAssignParts } from "./AssignParts";
 
@@ -51,7 +52,6 @@ export function PlacementPanel({ students, rows, links, origin, owner, teen, tim
   const [linkTrack, setLinkTrack] = useState<PlTrack>("adult");
   const [selfTrack, setSelfTrack] = useState<PlTrack>("adult");
   const link = links[linkTrack] ?? null;
-  const [copied, setCopied] = useState(false);
   const filter = resultFilter(useSearchParams().get("status"));
   const date = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", { dateStyle: "medium", timeStyle: "short", timeZone });
   const assigned = rows.filter((row) => row.mode === "student");
@@ -98,7 +98,6 @@ export function PlacementPanel({ students, rows, links, origin, owner, teen, tim
   const [selfAsk, setSelfAsk] = useState(false);
   const startSelf = (fresh: boolean) => run(() => selfPlacement(fresh, selfTrack), (r) => router.push(`/placement/${r.id}`), true);
   const url = link ? `${origin}/t/${link.code}` : "";
-  const copy = async () => { await navigator.clipboard.writeText(url).catch(() => null); setCopied(true); setTimeout(() => setCopied(false), 1800); };
   return (
     <div className="flex flex-col gap-6">
       <section className="plhero3">
@@ -173,7 +172,7 @@ export function PlacementPanel({ students, rows, links, origin, owner, teen, tim
         <Steps keys={["pl.linkS1", "pl.linkS2", "pl.linkS3", "pl.linkS4"]} tip="pl.linkTip" />
         {link ? (
           <>
-            <div className="flex gap-2"><input className="input grow" readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={t("pl.linkNew")} /><button className="btn primary" onClick={copy}><Icon name="copy" size="sm" />{copied ? t("pl.copied") : t("pl.copy")}</button></div>
+            <PlacementCopy key={url} text={url} link />
             <label className="setting mt-3"><span>{t("pl.linkShow")}<span className="small muted block">{t("pl.linkShowHint")}</span></span>
               <span className="switch"><input type="checkbox" checked={link.showResult} disabled={pending} onChange={(e) => run(() => setLinkShowResult(link.code, e.target.checked))} /><span /></span></label>
             <div className="actions"><button className="btn plain" disabled={pending} onClick={() => { if (confirm(t("pl.linkCloseConfirm"))) run(() => closePlacementLink(link.code)); }}>{t("pl.linkClose")}</button>

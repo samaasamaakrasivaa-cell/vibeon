@@ -5,6 +5,7 @@ import { useT } from "@/lib/i18n/client";
 import { addSpeakingToLesson, acceptAllWritingAnnotations, aiScore, approvePlacementFinal, assignExtraWS, correctPlacementTranscript, decidePlacementAnnotation, decidePlacementRubric, deletePlacement, editSpeechDisplay, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
 import { AnnotatedResponse } from "./AnnotatedResponse";
 import { RichNote } from "./RichNote";
+import { PlacementCopy } from "./PlacementCopy";
 import { ReviewNoteEditor } from "./ReviewNoteEditor";
 import { type RecognizedSpeech, type WordTiming } from "@/lib/ai/speechkit-transcript";
 import { acceptOpenAnnotations, annotationRevision, type AnnotationDecision, type ResponseEdit } from "@/lib/placement/ai-feedback";
@@ -517,7 +518,7 @@ export function PlacementReview(p: ReviewProps) {
             <div className="small flex flex-col gap-1">{g.questions.map((q, i) => <div key={q}><b>{i + 1}.</b> {q}</div>)}</div>
             <div className="flex flex-wrap gap-2">
               {p.mode === "student" && <button type="button" className="btn secondary sm" disabled={pending} onClick={() => void addLesson(g)}><Icon name="plus" size="sm" />{t("pl.lessonAdd")}</button>}
-              <button type="button" className="btn plain sm" onClick={() => { void navigator.clipboard?.writeText(g.questions.map((q, i) => `${i + 1}. ${q}`).join("\n")); setLessonMsg(t("pl.copied")); }}><Icon name="copy" size="sm" />{t("pl.copy")}</button>
+              <PlacementCopy text={g.questions.map((q, i) => `${i + 1}. ${q}`).join("\n")} />
               <button type="button" className={`btn sm ${lesson?.level === g.level ? "primary" : "plain"}`} onClick={() => setLesson(lesson?.level === g.level ? null : { level: g.level, marks: {} })}>{t("pl.lessonRate")}</button>
             </div>
           </div>

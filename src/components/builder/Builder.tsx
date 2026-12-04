@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { upload } from "../courses/CourseView";
+import { useImageUpload } from "../courses/useImageUpload";
 import { randomId } from "./rid";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
@@ -53,7 +53,6 @@ export function Builder({ d }: { d: BuilderData }) {
   useEffect(() => { setRub(d.rubrics); }, [d.rubrics]);
   const [active, setActive] = useState(d.rubrics[0]?.id ?? null);
   const [addSec, setAddSec] = useState(false); // «Новая секция»: своё название или готовое
-  const coverRef = useRef<HTMLInputElement>(null);
   const [secName, setSecName] = useState("");
   // «Переместить в другой раздел»: этапы урока, домашка, новые слова
   const [moving, setMoving] = useState<string | null>(null);
@@ -77,6 +76,11 @@ export function Builder({ d }: { d: BuilderData }) {
     position: { index: number; before?: string; after?: string };
   } | null>(null);
   const router = useRouter();
+  const coverUpload = useImageUpload(async (url) => {
+    const result = await updateLessonMeta(d.id, { cover: url });
+    if (!result.ok) throw new Error(result.error);
+    router.refresh();
+  });
   const [saved, setSaved] = useState(true);
   useEffect(() => { if (!pending) setSaved(true); }, [pending, d]);
 
@@ -230,12 +234,13 @@ export function Builder({ d }: { d: BuilderData }) {
               {!d.cover && !d.course.cover && <Icon name="image" size="lg" />}
               {!studentView && (
                 <span className="bs-cover-acts">
-                  <button type="button" className="bs-cover-btn" onClick={() => coverRef.current?.click()} title={t("bld.coverSet")} aria-label={t("bld.coverSet")}><Icon name="image" size="sm" />{d.cover ? t("bld.coverChange") : t("bld.coverAdd")}</button>
-                  {d.cover && <button type="button" className="bs-cover-btn" onClick={() => go(() => updateLessonMeta(d.id, { cover: null }))} aria-label={t("bld.coverDel")} title={t("bld.coverDel")}><Icon name="close" size="sm" /></button>}
+                  <button type="button" className="bs-cover-btn" disabled={coverUpload.busy || pending} onClick={() => coverUpload.inputRef.current?.click()} title={t("bld.coverSet")} aria-label={t("bld.coverSet")}><Icon name="image" size="sm" />{d.cover ? t("bld.coverChange") : t("bld.coverAdd")}</button>
+                  {d.cover && <button type="button" className="bs-cover-btn" disabled={coverUpload.busy || pending} onClick={() => { coverUpload.clearError(); go(() => updateLessonMeta(d.id, { cover: null })); }} aria-label={t("bld.coverDel")} title={t("bld.coverDel")}><Icon name="close" size="sm" /></button>}
                 </span>
               )}
-              <input ref={coverRef} type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { const r = await upload(f).catch(() => null); if (r) go(() => updateLessonMeta(d.id, { cover: r.url })); } }} />
+              <input ref={coverUpload.inputRef} type="file" accept="image/*" hidden onChange={coverUpload.onChange} />
             </div>
+            {!studentView && coverUpload.feedback}
           </div>
 
           {/* секции урока: список, перетаскивание, добавление своей или готовой */}
