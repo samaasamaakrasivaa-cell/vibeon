@@ -8,9 +8,9 @@
     "base_sha": "916986d502e39f7a918cb26a689c0810b476f468",
     "branch": "codex/ai-quality/builder-json-direct",
     "head_sha": "504751cbf1c3710cb6980ed977c5c88761447ea0",
-    "next": "Подтвердить повторное ревью и результаты Chromium и CI",
+    "next": "Подтвердить публикацию ревизии на сайте через штатный CI",
     "pr": 266,
-    "stage": "review",
+    "stage": "integration",
     "test_run": 47370781700
   },
   "release": null,
