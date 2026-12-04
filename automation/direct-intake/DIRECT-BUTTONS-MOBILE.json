@@ -8,9 +8,10 @@
     "base_sha": "ecb069015d85c2b1de91210d667dc1a4f4819d6d",
     "branch": "codex/platform/button-feedback-mobile",
     "head_sha": "47b1e45b9bbe5ffbd3632fcdda0acfd479553dd5",
-    "next": "Объединить проверенный PR и подтвердить выпуск на сайте.",
+    "merge_sha": "9c728500867c0019b70cddf5c875e06393ebdd31",
+    "next": "Подтвердить публикацию версии и доступность сайта после CI на main.",
     "pr": 268,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47373568247
   },
   "release": null,
