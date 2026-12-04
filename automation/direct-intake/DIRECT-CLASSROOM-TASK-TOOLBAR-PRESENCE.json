@@ -1,10 +1,15 @@
 {
   "claim_id": "0359da018b94415c9826bc0c38107aad",
   "handoff": null,
-  "issue": null,
+  "issue": 243,
   "key": "DIRECT-CLASSROOM-TASK-TOOLBAR-PRESENCE",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "957487ca20611849dc2278daadf340dedc65b8f7",
+    "branch": "codex/live-classroom/task-toolbar-presence",
+    "next": "Проверить размещение инструментов, времени и зелёный статус в Chromium.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
