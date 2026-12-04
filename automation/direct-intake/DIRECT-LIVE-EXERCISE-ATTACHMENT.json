@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47312380437
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47312380437,
+      "sha": "0b86b51e884e1613925c507c91530c32d5e7c136"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47313364488,
+      "sha": "dcca058df0bae3e727d8f47576a66576feff483d"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — преподаватель может прикрепить упражнение к уроку через «+», а открытый класс обновится после сохранения.",
+    "review": {
+      "comment": 6187032426,
+      "result": "success",
+      "sha": "0b86b51e884e1613925c507c91530c32d5e7c136"
+    },
+    "site_sha": "dcca058df0bae3e727d8f47576a66576feff483d"
+  },
   "source": "direct",
   "version": 1
 }
