@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47293467477
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47293467477,
+      "sha": "3051861f3af5f4bce9aca99d8499dc71007e0ad1"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47295625371,
+      "sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — преподаватель может прикрепить PDF или скриншот через «+», проверить автоматически выбранный тип и ответы и сохранить одно упражнение на месте.",
+    "review": {
+      "comment": 6185419503,
+      "result": "success",
+      "sha": "3051861f3af5f4bce9aca99d8499dc71007e0ad1"
+    },
+    "site_sha": "4b6470a5d9d12c23990879f0ea3b2d4ac976607d"
+  },
   "source": "direct",
   "version": 1
 }
