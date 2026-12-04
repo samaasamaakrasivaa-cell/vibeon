@@ -1,10 +1,15 @@
 {
   "claim_id": "ab4ee6b7da6b4395a986ff3234fab91e",
   "handoff": null,
-  "issue": null,
+  "issue": 244,
   "key": "DIRECT-STUDENT-LOG-COMPLETED-STUDY",
   "owner": "student",
-  "progress": null,
+  "progress": {
+    "base_sha": "957487ca20611849dc2278daadf340dedc65b8f7",
+    "branch": "codex/student/log-completed-study",
+    "next": "Добавить запись завершённых интервалов и проверить статистику на синтетике.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
