@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "916986d502e39f7a918cb26a689c0810b476f468",
     "branch": "codex/ai-quality/builder-json-direct",
-    "next": "Проверить ключи JSON и вставку через плюс в выбранной секции",
-    "stage": "implementation"
+    "head_sha": "1d87ed375cb63057d101a8300ea75468a807ae6a",
+    "next": "Завершить проверку в Chromium и независимое ревью точного SHA",
+    "pr": 266,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
