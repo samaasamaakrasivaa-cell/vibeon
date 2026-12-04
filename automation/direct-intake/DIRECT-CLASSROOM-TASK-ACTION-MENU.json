@@ -5,12 +5,13 @@
   "key": "DIRECT-CLASSROOM-TASK-ACTION-MENU",
   "owner": "live-classroom",
   "progress": {
-    "base_sha": "ca87ee8eaa9dffbc472050d03edccc6a9fe04b87",
+    "base_sha": "4ec5721adaf56ec5721b0df2acb660073d5a8111",
     "branch": "codex/live-classroom/task-action-menu",
     "head_sha": "f7c069ec0318009a4562b06a24f3d266f7c6ee02",
-    "next": "Дождаться независимого обзора и CI, затем проверить выпуск.",
+    "merge_sha": "db98e3c30e71f45d8470c72e8ddbfdcaf9c71c37",
+    "next": "Подтвердить штатный выпуск 47295182658 и SHA на сайте.",
     "pr": 252,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47294327357
   },
   "release": null,
