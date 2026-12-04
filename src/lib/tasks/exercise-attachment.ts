@@ -2,6 +2,7 @@ import { TYPES, type TaskType } from "./catalog";
 import { norm, parse } from "./parse";
 
 export const EXERCISE_TEXT_LIMIT = 24_000;
+export const EXERCISE_UNREADABLE = "[?]";
 export const EXERCISE_FILE_LIMIT = 30 * 1024 * 1024;
 
 export const EXERCISE_TYPES = [
@@ -18,7 +19,7 @@ export type ExerciseDraft = {
 
 export function exerciseKeyIsValid(type: TaskType, content: string) {
   if (!TYPES[type].checkable) return true;
-  if (!content.trim()) return false;
+  if (!content.trim() || content.includes(EXERCISE_UNREADABLE)) return false;
   const parsed = parse(type, content);
   if (parsed.kind === "test") {
     const blocks = content.trim().split(/\n\s*\n/);
@@ -42,15 +43,28 @@ export function exerciseKeyIsValid(type: TaskType, content: string) {
   return true;
 }
 
-export function parseExerciseDrafts(raw: unknown): ExerciseDraft[] {
-  if (!raw || typeof raw !== "object" || !("exercises" in raw) || !Array.isArray(raw.exercises)) return [];
-  return raw.exercises.slice(0, 12).flatMap((record): ExerciseDraft[] => {
+function exerciseCanBeReviewed(type: TaskType, content: string) {
+  const parsed = parse(type, content);
+  if (parsed.kind === "test") return parsed.qs.length > 0 && parsed.qs.every(({ q, options }) =>
+    q && options.length >= 2 && options.every(Boolean) && new Set(options.map(norm)).size === options.length);
+  if (parsed.kind === "gaps") return parsed.lines.length > 0;
+  if (parsed.kind === "tf") return content.trim().length > 0;
+  return false;
+}
+
+export function parseExerciseDrafts(raw: unknown, allowReview = false): ExerciseDraft[] {
+  if (!raw || typeof raw !== "object" || !("exercises" in raw) || !Array.isArray(raw.exercises) || raw.exercises.length > 12) return [];
+  return raw.exercises.flatMap((record): ExerciseDraft[] => {
     if (!record || !EXERCISE_TYPES.includes(record.type) || typeof record.title !== "string" ||
       typeof record.content !== "string" || record.title.length > 300 || record.content.length > EXERCISE_TEXT_LIMIT) return [];
     const type = record.type as TaskType;
     const title = record.title.trim(), content = record.content.trim();
-    if (!title || !content || !exerciseKeyIsValid(type, content)) return [];
-    return [{ type, title, content, answers: TYPES[type].checkable ? record.answers === "source" ? "source" : "suggested" : "none" }];
+    if (!title || !content) return [];
+    const valid = exerciseKeyIsValid(type, content);
+    if (!valid && (!allowReview || !exerciseCanBeReviewed(type, content))) return [];
+    const answers = !TYPES[type].checkable ? "none" : !valid || record.answers === "review" ? "review"
+      : record.answers === "source" ? "source" : "suggested";
+    return [{ type, title, content, answers }];
   });
 }
 

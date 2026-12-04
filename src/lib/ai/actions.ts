@@ -11,6 +11,7 @@ import { cleanOpts, cleanTitle, MAX_TASKS, type ImpMeta } from "../tasks/import-
 import { cleanInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema, OUTLINE_SOURCE_LIMIT, type CourseOutline } from "../tasks/course-outline";
 import { parse } from "../tasks/parse";
+import { choiceExerciseDraft, EXERCISE_QUESTION_LIMIT, readExerciseChoices } from "../tasks/exercise-choices";
 import { EXERCISE_TEXT_LIMIT, type ExerciseDraft } from "../tasks/exercise-attachment";
 import { rateLimit } from "../rate-limit";
 import { safeExerciseSource } from "./exercise-privacy";
@@ -86,12 +87,22 @@ export async function draftAttachedExercise(lessonId: string, raw: string): Prom
   });
   const text = safeExerciseSource(raw, students);
   if (!text) return { ok: false, error: t("ai.exercisePrivate") };
+  const choices = readExerciseChoices(text);
+  if (choices?.tooLarge) return { ok: false, error: t("ai.exerciseQuestionLimit", { count: EXERCISE_QUESTION_LIMIT }) };
+  const title = t("ai.exerciseChoiceTitle");
+  if (choices && choices.intro.length + title.length + 2 > 1500) return { ok: false, error: t("ai.exerciseContextLimit") };
+  const uncheckedDraft = choices ? choiceExerciseDraft(choices, title) : null;
+  if (choices && !uncheckedDraft) return { ok: false, error: t("ai.exerciseTextSize") };
+  if (uncheckedDraft && choices?.items.every((item) => item.key || item.review)) return { ok: true, exercises: [uncheckedDraft] };
   try {
     const ctx = await aiCtx(user);
     ctx.names = [...(ctx.names ?? []), ...students.flatMap(({ name, lastName }) => [name, lastName])];
-    const { exercises } = await run("exercise", { text }, ctx);
-    return exercises.length ? { ok: true, exercises } : { ok: false, error: t("ai.exerciseNoDraft") };
-  } catch (e) { return fail(e); }
+    const { exercises } = await run("exercise", { text, ...(choices ? { choices, title } : {}) }, ctx, { singleAttempt: true });
+    if (exercises.length) return { ok: true, exercises };
+    return uncheckedDraft ? { ok: true, exercises: [uncheckedDraft] } : { ok: false, error: t("ai.exerciseNoDraft") };
+  } catch (e) {
+    return uncheckedDraft ? { ok: true, exercises: [uncheckedDraft] } : fail(e);
+  }
 }
 
 /** «Импорт»: текст из файла → несколько заданий (черновик, учитель выбирает, что добавить). */

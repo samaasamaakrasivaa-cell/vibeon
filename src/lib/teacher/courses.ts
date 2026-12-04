@@ -1,6 +1,7 @@
 "use server";
 import { restoreArchivedHomework } from "../class/apply-homework-template";
 import { withLessonLifecycleLock } from "../live/lesson-session";
+import { EXERCISE_TEXT_LIMIT, exerciseKeyIsValid } from "../tasks/exercise-attachment";
 import { cleanTitle } from "../tasks/import-json";
 import { cleanTags } from "../tasks/tags";
 import { revalidatePath } from "next/cache";
@@ -310,10 +311,15 @@ function sanitizeOptions(o: TaskOptions): Prisma.InputJsonObject {
 
 type TaskInsertion = number | { index: number; before?: string; after?: string };
 
-export async function saveTask(lessonId: string, taskId: string | null, input: TaskInput, position?: TaskInsertion): Promise<R> {
+export async function saveTask(lessonId: string, taskId: string | null, input: TaskInput, position?: TaskInsertion, attachment?: true): Promise<R> {
   const teacher = await me();
   await ownLesson(lessonId, teacher.id);
   if (!isType(input.type)) return { ok: false, error: "type" };
+  if (attachment) {
+    const { t } = await getT();
+    if (typeof input.content !== "string" || input.content.length > EXERCISE_TEXT_LIMIT) return { ok: false, error: t("ai.exerciseTextSize") };
+    if (!exerciseKeyIsValid(input.type, input.content)) return { ok: false, error: t("ai.exerciseKeyInvalid") };
+  }
   const section = ["lesson", "homework", "words"].includes(input.section) ? input.section : "lesson";
   const data = {
     type: input.type, title: cleanTitle(String(input.title ?? "")), content: typeof input.content === "string" ? input.content.slice(0, 50000) : "",

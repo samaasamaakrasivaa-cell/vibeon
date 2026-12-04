@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/rate-limit";
-import { readExerciseFile } from "@/lib/ai/exercise-file";
-import { EXERCISE_FILE_LIMIT } from "@/lib/tasks/exercise-attachment";
+import { isExerciseImage, readExerciseFile } from "@/lib/ai/exercise-file";
+import { EXERCISE_FILE_LIMIT, EXERCISE_TEXT_LIMIT } from "@/lib/tasks/exercise-attachment";
 
 const maxBody = EXERCISE_FILE_LIMIT + 64 * 1024;
 
@@ -30,15 +30,34 @@ export async function POST(req: NextRequest) {
     },
   }));
   const form = await new Response(bounded, { headers: { "content-type": contentType } }).formData().catch(() => null);
-  const file = form?.get("file");
-  if (oversized || (file instanceof File && file.size > EXERCISE_FILE_LIMIT)) {
+  const files = form?.getAll("file") ?? [];
+  if (oversized || files.reduce((total, file) => total + (file instanceof File ? file.size : 0), 0) > EXERCISE_FILE_LIMIT) {
     return NextResponse.json({ error: "size" }, { status: 413 });
   }
-  if (!(file instanceof File)) return NextResponse.json({ error: "type" }, { status: 415 });
-  const result = await readExerciseFile(Buffer.from(await file.arrayBuffer()), Number(form?.get("page") ?? 1));
-  if ("error" in result) {
-    const status = result.error === "type" ? 415 : result.error === "exerciseBusy" ? 429 : 422;
-    return NextResponse.json(result, { status });
+  if (!files.length || files.length > 2 || !files.every((file) => file instanceof File)) {
+    return NextResponse.json({ error: "type" }, { status: 415 });
   }
-  return NextResponse.json(result);
+  const page = Number(form?.get("page") ?? 1);
+  const count = Number(form?.get("count") ?? 1);
+  const deadline = Date.now() + 45_000;
+  const texts: string[] = [];
+  let ocr = false, uncertain = false;
+  for (const file of files) {
+    const input = Buffer.from(await file.arrayBuffer());
+    if (files.length === 2 && !isExerciseImage(input)) {
+      return NextResponse.json({ error: "type" }, { status: 415 });
+    }
+    const result = await readExerciseFile(input, page, { count, name: file.name, deadline });
+    if ("error" in result) {
+      const status = result.error === "type" ? 415 : result.error === "exerciseBusy" ? 429 : 422;
+      return NextResponse.json(result, { status });
+    }
+    if (files.length === 1) return NextResponse.json(result);
+    texts.push(result.text);
+    ocr ||= result.ocr;
+    uncertain ||= result.uncertain;
+  }
+  const text = texts.join("\n\n");
+  if (text.length > EXERCISE_TEXT_LIMIT) return NextResponse.json({ error: "exerciseTextSize" }, { status: 422 });
+  return NextResponse.json({ text, ocr, uncertain, pagesRead: texts.length });
 }

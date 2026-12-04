@@ -9,7 +9,7 @@ import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 
 export type AttachedExercise = ExerciseDraft & { options?: TaskOptions };
-const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.json,application/pdf,image/png,image/jpeg,image/webp";
+const ACCEPT = ".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt,.json,application/pdf,image/png,image/jpeg,image/webp";
 
 export function ExerciseAttachment({ lessonId, onClose, onPick }: {
   lessonId: string; onClose: () => void; onPick: (draft: AttachedExercise) => void;
@@ -23,7 +23,10 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
     return () => controller.abort();
   }, []);
   const close = () => { lifetime.current?.abort(); onClose(); };
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const file = files[0] ?? null;
+  const [pageCount, setPageCount] = useState("2");
+  const [reading, setReading] = useState<{ page: number; pagesRead: number; totalPages?: number } | null>(null);
   const [page, setPage] = useState("1");
   const [text, setText] = useState("");
   const [uncertain, setUncertain] = useState(false);
@@ -33,10 +36,16 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
   const [error, setError] = useState("");
   const isPdf = (input: File | null) => !!input && (input.type === "application/pdf" || /\.pdf$/i.test(input.name));
 
-  const read = async (input: File, number = "1") => {
+  const read = async (inputs: File[], number = "1", count = "2") => {
+    const input = inputs[0];
+    if (!input) return;
     setError(""); setDrafts([]); setPicked(0); setUncertain(false);
-    if (input.size > EXERCISE_FILE_LIMIT) { setError(t("ai.err.size")); return; }
+    if (inputs.reduce((total, file) => total + file.size, 0) > EXERCISE_FILE_LIMIT) { setError(t("ai.err.size")); return; }
     setBusy("read");
+    if (inputs.length > 2 || (inputs.length === 2 && inputs.some((item) => !/\.(?:png|jpe?g|webp)$/iu.test(item.name)))) {
+      setError(t("ai.exerciseTwoFiles"));
+      return;
+    }
     if (/\.json$/i.test(input.name)) {
       try {
         const plan = parseImport(await input.text());
@@ -52,8 +61,9 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
     }
     try {
       const body = new FormData();
-      body.set("file", input);
+      for (const file of inputs) body.append("file", file);
       body.set("page", isPdf(input) ? number : "1");
+      body.set("count", isPdf(input) ? count : "1");
       const response = await fetch("/api/ai/exercise-extract", { method: "POST", body, signal: lifetime.current?.signal });
       const result = await response.json().catch(() => null);
       if (!response.ok || typeof result?.text !== "string") {
@@ -67,6 +77,7 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
         return;
       }
       setText(result.text); setUncertain(result.uncertain === true);
+      setReading({ page: isPdf(input) ? Number(number) : 1, pagesRead: result.pagesRead ?? 1, totalPages: result.totalPages });
     } catch { setError(t("ai.exerciseRead")); }
     finally { setBusy(null); }
   };
@@ -111,13 +122,13 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
           <p className="muted mt-0">{t("ai.exerciseLead")}</p>
           <div className="flex items-center flex-wrap gap-2">
             <button type="button" className="btn secondary" disabled={!!busy} onClick={() => chooser.current?.click()}><Icon name="clip" />{t("ai.chooseFile")}</button>
-            <input ref={chooser} type="file" hidden accept={ACCEPT} onChange={(event) => {
-              const input = event.target.files?.[0];
+            <input ref={chooser} type="file" hidden multiple accept={ACCEPT} onChange={(event) => {
+              const selected = Array.from(event.target.files ?? []);
               event.target.value = "";
-              if (!input) return;
-              setText(""); setFile(input); setPage("1"); void read(input);
+              if (!selected.length) return;
+              setText(""); setFiles(selected); setReading(null); setPage("1"); setPageCount("2"); void read(selected);
             }} />
-            {file && <span className="small break-all">{file.name}</span>}
+            {file && <span className="small break-all">{files.map((item) => item.name).join(" · ")}</span>}
           </div>
           {isPdf(file) && (
             <div className="flex items-end gap-2 mt-3">
@@ -126,20 +137,33 @@ export function ExerciseAttachment({ lessonId, onClose, onPick }: {
                 <input id="ex-page" className="input w-24" type="number" min={1} max={10000} step={1} value={page}
                   disabled={!!busy} onChange={(event) => setPage(event.target.value)} />
               </div>
+              <div className="field">
+                <label htmlFor="ex-page-count">{t("ai.exercisePageCount")}</label>
+                <select id="ex-page-count" className="select" value={pageCount} disabled={!!busy} onChange={(event) => setPageCount(event.target.value)}>
+                  <option value="1">1</option><option value="2">2</option>
+                </select>
+              </div>
               <button type="button" className="btn secondary" disabled={!!busy || !/^[1-9]\d{0,3}$|^10000$/.test(page)}
-                onClick={() => { setText(""); if (file) void read(file, page); }}>{t("ai.exerciseReadPage")}</button>
+                onClick={() => void read(files, page, pageCount)}>{t("ai.exerciseReadPage")}</button>
             </div>
+          )}
+          {reading && (reading.totalPages || reading.pagesRead === 2) && (
+            <p className="small muted" role="status">{reading.totalPages
+              ? t("ai.exerciseReadRange", { start: reading.page, end: reading.page + reading.pagesRead - 1, total: reading.totalPages })
+              : t("ai.exerciseReadTwo")}</p>
           )}
           <div className="field mt-3">
             <label htmlFor="ex-source">{t("ai.exerciseSource")}</label>
-            <textarea id="ex-source" className="textarea min-h-44" value={text} readOnly={!!busy} maxLength={EXERCISE_TEXT_LIMIT}
+            <textarea id="ex-source" className="textarea min-h-44" value={text} readOnly={!!busy}
               onChange={(event) => setText(event.target.value)} />
             <span className="hint">{t(uncertain ? "ai.exerciseUncertain" : "ai.exerciseReviewSource")}</span>
           </div>
-          {error && <div className="alert mt-3" role="alert">{error}</div>}
+          {(error || text.length > EXERCISE_TEXT_LIMIT) && (
+            <div className="alert mt-3" role="alert">{text.length > EXERCISE_TEXT_LIMIT ? t("ai.exerciseTextSize") : error}</div>
+          )}
           <div className="actions">
             <button type="button" className="btn secondary" onClick={close}>{t("common.cancel")}</button>
-            <button type="button" className="btn primary" disabled={!text.trim() || !!busy} onClick={analyse}>
+            <button type="button" className="btn primary" disabled={!text.trim() || !!busy || text.length > EXERCISE_TEXT_LIMIT} onClick={analyse}>
               <Icon name="spark" size="sm" />{busy === "read" ? t("ai.reading") : busy ? t("ai.splitting") : t("ai.exerciseRecognize")}
             </button>
           </div>
