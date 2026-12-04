@@ -1,10 +1,15 @@
 {
   "claim_id": "5499e19f084848ba97f60cbcbc928dd6",
   "handoff": null,
-  "issue": null,
+  "issue": 263,
   "key": "DIRECT-CHAT-SUPPORT-HISTORY",
   "owner": "universal-developer",
-  "progress": null,
+  "progress": {
+    "base_sha": "52100934555b2684e9bdfa82806d661aa0baefe1",
+    "branch": "codex/student/chat-support-history",
+    "next": "История и прочтение, синхронизация, обработка отправки и проверки ролей.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
