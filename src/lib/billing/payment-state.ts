@@ -2,6 +2,7 @@ import type { Invoice, Prisma } from "@prisma/client";
 
 export const paymentReportKey = (id: string) => `payment-report:${id}`;
 export const invoiceReminderPrefix = "lesson-invoice:";
+export const packRenewalInvoicePrefix = "pack-renewal-invoice:";
 
 export async function resolvePaymentReport(tx: Prisma.TransactionClient, id: string) {
   const now = new Date();

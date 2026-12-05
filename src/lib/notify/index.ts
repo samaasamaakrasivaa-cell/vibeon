@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "../db";
-import { currentLessonReminder } from "../billing/reminders";
+import { currentPaymentReminder } from "../billing/reminders";
 import { env } from "../env";
 import { mailNotice } from "../mail";
 import { catOf, settingsOf } from "./settings";
@@ -23,7 +23,7 @@ function notBefore(now: Date, tz: string, quiet: [number, number] | null) {
 }
 
 export async function notify(n: Notice) {
-  if (!(await currentLessonReminder(n.dedupe, n.userId))) return null;
+  if (!(await currentPaymentReminder(n.dedupe, n.userId))) return null;
   if (n.dedupe && (await db.notification.findUnique({ where: { dedupe: n.dedupe } }))) return null;
   const user = await db.user.findUnique({ where: { id: n.userId } });
   if (!user) return null;
@@ -53,7 +53,7 @@ export async function deliverPending(now = new Date()) {
     const list = await db.delivery.findMany({ where: { status: "pending", notBefore: { lte: now }, attempts: { lt: 5 } }, orderBy: { createdAt: "asc" }, take: 50, include: { notification: { select: { dedupe: true } } } });
     for (const d of list) {
       try {
-        if (!(await currentLessonReminder(d.notification?.dedupe, d.userId))) {
+        if (!(await currentPaymentReminder(d.notification?.dedupe, d.userId))) {
           await db.delivery.update({ where: { id: d.id }, data: { status: "cancelled" } });
           continue;
         }

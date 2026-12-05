@@ -2,11 +2,12 @@ import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { FinTiles, type FinTile } from "@/components/finance/FinTiles";
 import { StudentAvatar } from "@/components/awards/Medal";
-import { CheckActions, InvoiceEdit, LessonPaidBtn, PayLaterBtn, UndoPaidBtn, PayDetails, ResendLink } from "@/components/finance/FinanceParts";
+import { CheckActions, InvoiceEdit, LessonPaidBtn, PayLaterBtn, PackRenewalActions, UndoPaidBtn, PayDetails, ResendLink } from "@/components/finance/FinanceParts";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { financeData, type Range } from "@/lib/billing/finance";
+import { packRenewalOffers } from "@/lib/billing/pack-renewals";
 import { weekReport } from "@/lib/billing/weekly";
 import { WeekCard } from "@/components/finance/WeekCard";
 import { initials } from "@/lib/invite";
@@ -23,7 +24,12 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
   const sp = await searchParams;
   const tab = (TABS as readonly string[]).includes(sp.tab ?? "") ? sp.tab! : "updates";
   const range: Range = sp.r === "week" || sp.r === "all" ? sp.r : "month";
-  const d = await financeData(me.id, me.timezone, range, sp.m);
+  const checkTab = sp.c === "toCheck" || sp.c === "auto" ? sp.c : "waiting";
+  const showPaymentQueue = tab === "check" && checkTab === "waiting";
+  const [d, renewals] = await Promise.all([
+    financeData(me.id, me.timezone, range, sp.m, showPaymentQueue),
+    showPaymentQueue ? packRenewalOffers(db, me.id) : [],
+  ]);
   const week = tab === "updates" && !d.historical ? await weekReport(me.id, me.timezone) : null;
   const prof = await db.teacherProfile.findUnique({ where: { userId: me.id } });
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
@@ -37,8 +43,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
     if (params.get("r") !== "month" || params.get("m") === d.currentMonth) params.delete("m");
     return `?${params}`;
   };
-  const checkTab = sp.c === "toCheck" || sp.c === "auto" ? sp.c : "waiting";
-  const rows = d.check[checkTab as keyof typeof d.check];
+  const rows = d.check[checkTab];
   const waitingTotal = d.check.waiting.reduce((sum, i) => sum + i.amount, d.unbilledSum);
   const waitingPackDue = d.check.waiting.filter((i) => i.kind === "pack").reduce((sum, i) => sum + i.amount, 0);
   const daysSince = d.oldestProof ? Math.floor((Date.now() - d.oldestProof.getTime()) / 864e5) : 0;
@@ -168,30 +173,28 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
             <Link href={q({ c: "toCheck" })} className={`chkpill ${checkTab === "toCheck" ? "on" : ""}`}><span className="si" style={{ background: "var(--warn)" }}><Icon name="hourglass" size="sm" /></span><span className="small muted">{t("fin.c.toCheck")}</span><b>{d.check.toCheck.length}</b>{d.check.toCheck.length > 0 && <span className="tabcnt">{d.check.toCheck.length}</span>}</Link>
             <Link href={q({ c: "auto" })} className={`chkpill ${checkTab === "auto" ? "on" : ""}`}><span className="si" style={{ background: "var(--ok)" }}><Icon name="check" size="sm" /></span><span className="small muted">{t("fin.c.auto")}</span><b>{d.check.auto.length}</b></Link>
           </div>
-          {checkTab === "waiting" && waitingPackDue > 0 && (
-            <p className="small muted mt-0 mb-4">
-              {t("fin.waitingBreakdown", { other: R(waitingTotal - waitingPackDue), packs: R(waitingPackDue) })}
-            </p>
-          )}
-          {/* проведённые уроки, за которые счёт ещё не выставлен: оплату можно подтвердить сразу */}
-          {checkTab === "waiting" && d.unbilled.length > 0 && (
+          {showPaymentQueue && (
             <section className="card mb-4">
-              <div className="flex items-baseline gap-2"><h3 className="m-0">{t("lp.noInvTitle")}</h3><span className="tabcnt">{d.unbilled.length}</span></div>
-              <p className="small muted mt-1">{t("lp.noInvHint2")}</p>
-              <div className="paylist">
-                {d.unbilled.map((l) => (
-                  <div key={l.id} className="payrow">
-                    <StudentAvatar id={l.student.id} avatar={l.student.avatar} size={36} />
-                    <span className="grow min-w-0"><b className="block truncate">{l.student.name} {l.student.lastName ?? ""}</b><span className="small muted">{dtt(l.startsAt)}</span></span>
-                    <span className="payamt">{R(l.amount)}</span>
-                    <span className="payrow-act"><PayLaterBtn id={l.id} /><LessonPaidBtn id={l.id} soft /></span>
-                  </div>
-                ))}
-              </div>
+              <div className="flex items-baseline gap-2"><h3 className="m-0">{t("fin.completedLessons")}</h3>{d.reviewLessons.length > 0 && <span className="tabcnt">{d.reviewLessons.length}</span>}</div>
+              {d.reviewLessons.length === 0 ? <p className="small muted mb-0">{t("fin.completedLessonsEmpty")}</p> : (
+                <div className="paylist">
+                  {d.reviewLessons.map((l) => (
+                    <div key={l.id} className="payrow">
+                      <StudentAvatar id={l.student.id} avatar={l.student.avatar} size={36} />
+                      <span className="grow min-w-0">
+                        <b className="block truncate">{l.student.name} {l.student.lastName ?? ""}</b>
+                        <span className="small muted">{l.group ? `${l.group.title} · ` : ""}{dtt(l.startsAt)}</span>
+                      </span>
+                      <span className="payamt">{R(l.amount)}</span>
+                      <span className="payrow-act"><PayLaterBtn id={l.id} invoiceId={l.invoiceId} /><LessonPaidBtn id={l.id} invoiceId={l.invoiceId} soft /></span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
           )}
           {/* «Оплатит позже»: копятся до оплаты (постоплата за неделю/месяц) — это недополученные деньги */
-          checkTab === "waiting" && d.later.length > 0 && (
+          showPaymentQueue && d.later.length > 0 && (
             <section className="card mb-4">
               <div className="flex flex-wrap items-baseline gap-2"><h3 className="m-0 grow">{t("lp.laterTitle")}</h3><span className="small muted">{t("lp.laterSum")}</span><b className="text-bad">{R(d.laterSum)}</b></div>
               <p className="small muted mt-1">{t("lp.laterHint")}</p>
@@ -201,14 +204,40 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                     <StudentAvatar id={l.student.id} avatar={l.student.avatar} size={36} />
                     <span className="grow min-w-0"><b className="block truncate">{l.student.name} {l.student.lastName ?? ""}</b><span className="small muted">{dtt(l.startsAt)}</span></span>
                     <span className="payamt">{R(l.amount)}</span>
-                    <span className="payrow-act"><PayLaterBtn id={l.id} back /><LessonPaidBtn id={l.id} soft /></span>
+                    <span className="payrow-act"><PayLaterBtn id={l.id} invoiceId={null} back /><LessonPaidBtn id={l.id} invoiceId={null} soft /></span>
                   </div>
                 ))}
               </div>
             </section>
           )}
+          {renewals.length > 0 && (
+            <section className="card mb-4">
+              <h3 className="m-0">{t("fin.finishedPacks")}</h3>
+              <p className="small muted mt-1">{t("fin.finishedPacksHint")}</p>
+              <div className="paylist">
+                {renewals.map(({ student, packId, lessons, amount, valid }) => (
+                  <div key={student.id} className="payrow">
+                    <StudentAvatar id={student.id} avatar={student.avatar} size={36} />
+                    <span className="grow min-w-0">
+                      <Link href={`/teacher/students/${student.id}`} className="block truncate font-semibold">{student.name} {student.lastName ?? ""}</Link>
+                      <span className="small muted">{valid ? t("fin.renewalLessons", { n: lessons }) : t("fin.renewalSetPrice")}</span>
+                    </span>
+                    {valid && <>
+                      <span className="payamt">{R(amount)}</span>
+                      <span className="payrow-act"><PackRenewalActions studentId={student.id} packId={packId} lessons={lessons} amount={amount} /></span>
+                    </>}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          {showPaymentQueue && waitingPackDue > 0 && (
+            <p className="small muted mt-0 mb-4">
+              {t("fin.waitingBreakdown", { other: R(waitingTotal - waitingPackDue), packs: R(waitingPackDue) })}
+            </p>
+          )}
           <div className="flex flex-col gap-2">
-            {rows.length === 0 && !(checkTab === "waiting" && (d.unbilled.length || d.later.length)) && <div className="card"><p className="hint m-0">{t("fin.c.empty")}</p></div>}
+            {rows.length === 0 && !showPaymentQueue && <div className="card"><p className="hint m-0">{t("fin.c.empty")}</p></div>}
             {rows.map((i) => {
               return (
                 <div key={i.id} id={`inv-${i.id}`} className={`chkrow ${checkTab === "auto" ? "auto" : ""} ${sp.hl === i.id ? "hl" : ""}`}>
@@ -227,7 +256,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                   </div>
                   <span className="amt">{R(i.amount)}</span>
                   {(i.status !== "PAID" || i.lessonIds.length > 0) && <InvoiceEdit id={i.id} />}
-                  <CheckActions id={i.id} kind={checkTab as "waiting" | "toCheck" | "auto"} />
+                  <CheckActions id={i.id} kind={checkTab} />
                 </div>
               );
             })}
@@ -254,7 +283,7 @@ async function RecentPaid({ teacherId, R, loc, tz, t }: { teacherId: string; R: 
           {i.lessonIds.length > 0 && <InvoiceEdit id={i.id} />}
           {i.receiptFile && <a className="pill blue" href={i.receiptFile} target="_blank" rel="noreferrer">{t("pay.receipt" as never)}</a>}
           {/* подтвердили по ошибке — сутки можно отменить прямо здесь */}
-          {!i.autoAccepted && i.paidAt && Date.now() - i.paidAt.getTime() < 864e5 && <UndoPaidBtn id={i.id} />}
+          {i.kind !== "pack" && !i.autoAccepted && i.paidAt && Date.now() - i.paidAt.getTime() < 864e5 && <UndoPaidBtn id={i.id} />}
         </div>
       ))}
     </section>

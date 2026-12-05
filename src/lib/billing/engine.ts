@@ -9,7 +9,7 @@ import { publish } from "../live/bus";
 import { weeklyReports } from "../roadmap/jobs";
 import { notify, notifyPayer } from "../notify";
 import { packEndsAt } from "../teacher/pack";
-import { invoiceReminderPrefix, resolvePaymentReport } from "./payment-state";
+import { invoiceReminderPrefix, packRenewalInvoicePrefix, resolvePaymentReport } from "./payment-state";
 import { inTeacherSchedule } from "../teacher/schedule-conflicts";
 import { translate } from "@/lib/i18n/dict";
 
@@ -86,7 +86,7 @@ export async function createInvoice(s: Student, data: { amount: number; kind: "l
 }
 
 /** Уведомление о счёте ученику (и плательщику, если счёт выставляется другому лицу и указана почта). */
-export async function notifyInvoice(s: Student, inv: Invoice, reminder: boolean) {
+export async function notifyInvoice(s: Student, inv: Invoice, reminder: boolean, packRenewal = false) {
   const rub = new Intl.NumberFormat("ru-RU").format(inv.amount) + " ₽";
   if (inv.kind === "lessons" && s.payType === "POSTPAID") {
     if (s.userId) {
@@ -101,7 +101,14 @@ export async function notifyInvoice(s: Student, inv: Invoice, reminder: boolean)
     publish(`student:${s.id}`, "invoice", { id: inv.id });
     return;
   }
-  if (s.userId)
+  if (packRenewal && s.userId) {
+    const language = (await db.user.findUnique({ where: { id: s.userId }, select: { lang: true } }))?.lang === "EN" ? "en" : "ru";
+    await notify({
+      userId: s.userId, kind: "invoice", title: translate(language, "pay.packRenewalInvoice", { amount: rub }),
+      action: "decide", link: `/student/payments?tab=bills#inv-${inv.id}`,
+      dedupe: `${packRenewalInvoicePrefix}${inv.id}:${inv.amount}`,
+    });
+  } else if (s.userId)
     await notify({ userId: s.userId, kind: "invoice", title: `${reminder ? `Напоминание: счёт на ${rub} ждёт оплаты` : `Новый счёт на оплату: ${rub}`}${inv.kind === "lessons" && inv.title ? ` — ${inv.title}` : ""}`, action: "decide", link: "/student/payments?tab=bills" });
   if (s.payerContact && /@.+\./.test(s.payerContact) && !s.payerContact.startsWith("@"))
     await mailInvoice(s.payerContact, s.payerName ?? "", `${s.name} ${s.lastName ?? ""}`.trim(), inv.title ?? "", rub, `${env.appUrl}/login`, reminder);
@@ -140,12 +147,22 @@ export async function acceptInvoiceInSchedule(tx: Prisma.TransactionClient, inv:
   return true;
 }
 
-/** Отменить приём оплаты (кнопка «Отменить» у автоприёма): счёт снова ждёт проверки. */
-export async function undoAccept(inv: Invoice) {
-  await db.$transaction(async (tx) => {
-    const p = await tx.pack.findUnique({ where: { invoiceId: inv.id } });
-    if (p && p.lessonsLeft === p.lessonsTotal) await tx.pack.delete({ where: { id: p.id } });
-    await tx.invoice.update({ where: { id: inv.id }, data: { status: inv.proofAt ? "PROOF_SENT" : "SENT", paidAt: null, autoAccepted: false, closedAt: null } });
+/** Отменяет подтверждение в актуальной записи и возвращает состояние счёта. */
+export async function undoAccept(inv: Invoice, teacherId: string, mode: "manual" | "auto") {
+  return inTeacherSchedule(teacherId, async (tx) => {
+    const current = await tx.invoice.findFirst({
+      where: { id: inv.id, student: { teacherId }, status: "PAID", paidAt: inv.paidAt },
+    });
+    if (!current || (mode === "auto" ? !current.autoAccepted || current.closedAt : current.autoAccepted || !current.closedAt))
+      return "pay.err.invoiceChanged" as const;
+    if (mode === "manual" && (!current.paidAt || Date.now() - current.paidAt.getTime() >= 864e5))
+      return "fin.undoExpired" as const;
+    if (current.kind === "pack") return "fin.renewalUsageUnknown" as const;
+    await tx.invoice.update({
+      where: { id: current.id },
+      data: { status: current.proofAt ? "PROOF_SENT" : "SENT", paidAt: null, autoAccepted: false, closedAt: null },
+    });
+    return null;
   });
 }
 
