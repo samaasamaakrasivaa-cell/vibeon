@@ -81,7 +81,9 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
       return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview);
     });
     const needs = pending.length;
-    const pendingWritingTaskId = pending.find((task) => writtenTask(task.type) && writingPrompts(task).length > 0)?.id;
+    const writingOrder = new Map((hw.taskOrder.length ? hw.taskOrder : ids).map((id, index) => [id, index]));
+    const pendingWritingTaskId = pending.filter((task) => writtenTask(task.type) && writingPrompts(task).length > 0)
+      .sort((a, b) => (writingOrder.get(a.id) ?? Infinity) - (writingOrder.get(b.id) ?? Infinity))[0]?.id;
     const total = tasks.length;
     const done = doneTasks.length;
     const all = total > 0 && done >= total;

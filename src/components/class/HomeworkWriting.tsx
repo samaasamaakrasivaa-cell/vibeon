@@ -146,11 +146,11 @@ function FieldEditor({ field, update, label, filter, color }: {
             </select>
           </label>
           <label>Вариант исправления
-            <input className="input w-full" maxLength={500} value={editor.replacement} onChange={(event) => setEditor({ ...editor, replacement: event.target.value })} />
+            <input className="input w-full" maxLength={500} autoFocus value={editor.replacement} onChange={(event) => setEditor({ ...editor, replacement: event.target.value })} />
           </label>
         </>}
         <label>Комментарий
-          <textarea className="textarea w-full" rows={3} required={editor.kind === "comment"} maxLength={800}
+          <textarea className="textarea w-full" rows={3} required={editor.kind === "comment"} autoFocus={editor.kind === "comment"} maxLength={800}
             value={editor.note} onChange={(event) => setEditor({ ...editor, note: event.target.value })} />
         </label>
         <div className={styles.actions}>
