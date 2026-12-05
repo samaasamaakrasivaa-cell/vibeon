@@ -4,6 +4,8 @@ import { db } from "./db";
 import { homeworkTaskIds, homeworkWithHistory } from "./class/homework-template";
 import { currentHomeworkAnswers, homeworkTaskDone, isAssignedHomeworkTask, needsHomeworkReview } from "./homework-review";
 
+import { readWritingWork, writingPrompts, writtenTask } from "./homework-writing";
+
 export type HwState = "review" | "partial" | "notdone" | "checked";
 
 /** Домашки по занятиям: сколько заданий сделано, что ждёт проверки.
@@ -81,7 +83,11 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const total = tasks.length;
     const done = doneTasks.length;
     const all = total > 0 && done >= total;
-    const state: HwState = all ? (needs > 0 ? "review" : "checked") : done > 0 || started.length > 0 ? "partial" : "notdone";
+    const writing = readWritingWork(l.live);
+    const revisionSubmitted = assigned.some((task) => writing.exercises[task.id]?.state === "submitted" &&
+      needsHomeworkReview(task, hw, byTask.get(task.id)?.payload, byTask.get(task.id)?.status, !!byTask.get(task.id)?.teacherReview));
+    const hasWriting = assigned.some((task) => writtenTask(task.type) && writingPrompts(task).length > 0);
+    const state: HwState = revisionSubmitted ? "review" : all ? (needs > 0 ? "review" : "checked") : done > 0 || started.length > 0 ? "partial" : "notdone";
     const needsRevision = assigned.some((task) => {
       const answer = byTask.get(task.id);
       return answer?.status === "REVIEWED" && (answer.teacherReview as { ok?: boolean } | null)?.ok === false && isAssignedHomeworkTask(task, hw);
@@ -91,6 +97,6 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const last = ans.reduce<Date | null>((m, a) => (!m || a.updatedAt > m ? a.updatedAt : m), null);
     // активное время над домашкой — вне урока по расписанию
     const timeMs = ans.reduce((a2, x) => a2 + x.hwMs, 0);
-    return { lesson: l, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision };
+    return { lesson: l, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision, hasWriting };
   }).filter((h) => h.total > 0 || h.words > 0 || h.materials);
 }

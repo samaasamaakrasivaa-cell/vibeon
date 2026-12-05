@@ -41,7 +41,9 @@ jobs:
       - name: Check chat and support history on PostgreSQL
         run: node --conditions=react-server --import tsx scripts/check-chat-history.ts
       - name: Check the teacher review queue on PostgreSQL
-        run: node --conditions=react-server --import tsx scripts/check-teacher-review-queue.ts
+        run: |
+          node --conditions=react-server --import tsx scripts/check-teacher-review-queue.ts
+          node --conditions=react-server --import tsx scripts/check-homework-writing.ts
       - name: Check manual lesson payments on PostgreSQL
         run: BILLING_SCHEDULER=off TELEGRAM_BOT_TOKEN="" SMTP_HOST="" node --conditions=react-server --import tsx scripts/check-manual-lesson-payments.ts
       - run: npm run typecheck

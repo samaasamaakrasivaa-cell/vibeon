@@ -14,6 +14,7 @@ import { parse } from "@/lib/tasks/parse";
 import { hhmm } from "@/lib/time";
 import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { homeworkFor } from "@/lib/homework";
+import { readWritingWork, writingLiveKey } from "@/lib/homework-writing";
 import { currentHomeworkAnswers } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { restoreArchivedHomework } from "@/lib/class/apply-homework-template";
@@ -37,7 +38,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const preview = acc.role === "teacher" && (await searchParams).preview === "student";
   const { lesson, host, slot, group } = acc;
   const role: "teacher" | "student" = preview ? "student" : acc.role;
-  const { lessonSession: _lessonSession, hwByTemplate: _hwByTemplate, hwHistoryRestored: _restored, ...live } = (host.live ?? {}) as LiveState & { lessonSession?: unknown; hwByTemplate?: unknown; hwHistoryRestored?: unknown };
+  const { lessonSession: _lessonSession, hwByTemplate: _hwByTemplate, hwHistoryRestored: _restored, [writingLiveKey]: _writing, ...live } = (host.live ?? {}) as LiveState & { lessonSession?: unknown; hwByTemplate?: unknown; hwHistoryRestored?: unknown; homeworkWritingV1?: unknown };
   const teacherUser = await db.user.findUnique({ where: { id: lesson.teacherId ?? "" }, include: { teacherProfile: true } });
   if (!teacherUser) notFound();
   // урок не выбран — остаётся закреплённый в прошлый раз у этого ученика (у группы — у группы); учитель сменит его кнопкой «Другой урок»
@@ -114,6 +115,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     member.studentId ? [[member.studentId, classroomHomework(homeworkByLesson.get(member.id) ?? null, member.live, member.templateId)] as const] : [],
   )) : undefined;
   const homeworkAssignment = classroomHomework(hw, lesson.live, lesson.templateId);
+  const writingExercises = role === "student" && !preview ? readWritingWork(lesson.live).exercises : {};
   const currentTasks = data?.tasks ?? [];
   const currentIds = new Set(currentTasks.map((task) => task.id));
   const historicalIds = [...new Set([homeworkAssignment, ...Object.values(groupReviewAssignments ?? {})].flatMap(homeworkTaskIds))]
@@ -163,7 +165,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         crumbs: data ? `${data.l.unit.course.title} · Unit ${data.unitNo} · Lesson ${data.lessonNo}` : null,
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
-        live, board,
+        live, board, homeworkLessonId: lesson.id,
+        managedWriting: Object.entries(writingExercises).filter(([, exercise]) => !!exercise.state).map(([taskId]) => taskId),
         canChooseLessonWords: role === "student" && !preview && lesson.status === "DONE",
         ...(nextLesson ? { completionNext: {
           startsAt: nextLesson.startsAt.getTime(), initialNow: now.getTime(),

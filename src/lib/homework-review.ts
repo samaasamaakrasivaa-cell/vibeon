@@ -1,3 +1,4 @@
+import { writingComplete, writingPrompts, writingValues, writtenTask } from "./homework-writing";
 import { TYPES, type TaskOptions, type TaskType } from "./tasks/catalog";
 import { progressOf, summary } from "./tasks/progress";
 
@@ -34,6 +35,7 @@ export function countsAsAutoCheckedHomework(type: string, status: string | undef
 }
 
 export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "content" | "options">, payload: unknown) {
+  if (writtenTask(task.type) && writingPrompts(task).length) return writingComplete(writingValues(task, payload));
   const answer = payload && typeof payload === "object" ? payload as Record<string, unknown> : undefined;
   const steps = progressOf({ ...task, type: task.type as TaskType, options: (task.options ?? {}) as TaskOptions }, answer);
   return steps ? summary(steps).done : null;
