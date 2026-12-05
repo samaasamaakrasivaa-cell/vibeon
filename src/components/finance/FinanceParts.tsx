@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "../Icon";
 import { Dialog } from "../Dialog";
 import { useT } from "@/lib/i18n/client";
-import { cancelInvoice, closeInvoice, confirmLessonPaid, payLater, undoPaid, invoiceDetails, markPaid, updateInvoice, rejectProof, resendInvoice, savePayDetails, undoAuto } from "@/lib/billing/actions";
+import { cancelInvoice, closeInvoice, confirmLessonPaid, payLater, undoPaid, invoiceDetails, markPaid, updateInvoice, rejectProof, resendInvoice, savePayDetails, undoAuto, renewFinishedPack } from "@/lib/billing/actions";
 
 type Res = { ok: boolean; error?: string };
 function useAct() {
@@ -140,10 +140,28 @@ export function PayLaterBtn({ id, back }: { id: string; back?: boolean }) {
   </>;
 }
 
-/** «Отменить оплату» — сутки после подтверждения (если нажали «Оплачено» по ошибке). */
+export function PackRenewalActions({ studentId, packId, lessons, amount }: { studentId: string; packId: string; lessons: number; amount: number }) {
+  const { t } = useT();
+  const { pending, err, act } = useAct();
+  return <>
+    <button type="button" className="btn tinted sm" disabled={pending} onClick={() => {
+      if (confirm(t("fin.renewalPaidConfirm"))) act(() => renewFinishedPack(studentId, packId, lessons, amount, "paid"));
+    }}><Icon name="check" size="sm" />{t("fin.renewalPaid")}</button>
+    <button type="button" className="btn secondary sm" disabled={pending} onClick={() => act(() => renewFinishedPack(studentId, packId, lessons, amount, "invoice"))}>
+      {t("prof.requestPay")}
+    </button>
+    {err && <span role="alert" className="small text-bad">{err}</span>}
+  </>;
+}
+
+/** «Отменить оплату» — сутки после подтверждения. */
 export function UndoPaidBtn({ id }: { id: string }) {
   const { t } = useT();
-  const router = useRouter();
-  const [pending, start] = useTransition();
-  return <button type="button" className="btn plain sm text-bad" disabled={pending} title={t("pd.undoHint")} onClick={() => { if (confirm(t("pd.undoQ"))) start(async () => { await undoPaid(id); router.refresh(); }); }}><Icon name="undo" size="sm" />{t("pd.undo")}</button>;
+  const { pending, err, act } = useAct();
+  return <>
+    <button type="button" className="btn plain sm text-bad" disabled={pending} title={t("pd.undoHint")} onClick={() => {
+      if (confirm(t("pd.undoQ"))) act(() => undoPaid(id));
+    }}><Icon name="undo" size="sm" />{t("pd.undo")}</button>
+    {err && <span role="alert" className="small text-bad">{err}</span>}
+  </>;
 }

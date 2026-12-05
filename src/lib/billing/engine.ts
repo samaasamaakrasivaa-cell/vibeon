@@ -86,7 +86,7 @@ export async function createInvoice(s: Student, data: { amount: number; kind: "l
 }
 
 /** Уведомление о счёте ученику (и плательщику, если счёт выставляется другому лицу и указана почта). */
-export async function notifyInvoice(s: Student, inv: Invoice, reminder: boolean) {
+export async function notifyInvoice(s: Student, inv: Invoice, reminder: boolean, packRenewal = false) {
   const rub = new Intl.NumberFormat("ru-RU").format(inv.amount) + " ₽";
   if (inv.kind === "lessons" && s.payType === "POSTPAID") {
     if (s.userId) {
@@ -101,7 +101,13 @@ export async function notifyInvoice(s: Student, inv: Invoice, reminder: boolean)
     publish(`student:${s.id}`, "invoice", { id: inv.id });
     return;
   }
-  if (s.userId)
+  if (packRenewal && s.userId) {
+    const language = (await db.user.findUnique({ where: { id: s.userId }, select: { lang: true } }))?.lang === "EN" ? "en" : "ru";
+    await notify({
+      userId: s.userId, kind: "invoice", title: translate(language, "pay.packRenewalInvoice", { amount: rub }),
+      action: "decide", link: `/student/payments?tab=bills#inv-${inv.id}`,
+    });
+  } else if (s.userId)
     await notify({ userId: s.userId, kind: "invoice", title: `${reminder ? `Напоминание: счёт на ${rub} ждёт оплаты` : `Новый счёт на оплату: ${rub}`}${inv.kind === "lessons" && inv.title ? ` — ${inv.title}` : ""}`, action: "decide", link: "/student/payments?tab=bills" });
   if (s.payerContact && /@.+\./.test(s.payerContact) && !s.payerContact.startsWith("@"))
     await mailInvoice(s.payerContact, s.payerName ?? "", `${s.name} ${s.lastName ?? ""}`.trim(), inv.title ?? "", rub, `${env.appUrl}/login`, reminder);

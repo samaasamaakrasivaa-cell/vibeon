@@ -14,6 +14,7 @@ import { payable } from "./lesson-pay";
 import { detachOpenLessons, paymentReportKey, resolvePaymentReport } from "./payment-state";
 import { validInvoiceAmount, validLessonPrice, writeLessonPrices } from "./prices";
 import { inTeacherSchedule } from "../teacher/schedule-conflicts";
+import { packRenewalOffers } from "./pack-renewals";
 import { pluralForm } from "@/lib/i18n/dict";
 
 const zan = (n: number) => `${n} ${pluralForm("ru", n, ["занятие", "занятия", "занятий"])}`;
@@ -122,9 +123,31 @@ async function reopenPaid(inv: Invoice) {
 
 /** Отменить подтверждение оплаты (нажали по ошибке) — сутки после подтверждения, в «Финансах» → «Недавние оплаты». */
 export async function undoPaid(invoiceId: string): Promise<R> {
+  const { t } = await getT();
   const inv = await teacherInvoice(invoiceId);
   if (inv.status !== "PAID") return { ok: true };
-  await reopenPaid(inv);
+  if (!inv.paidAt || Date.now() - inv.paidAt.getTime() >= 864e5) return { ok: false, error: t("fin.undoExpired") };
+  if (inv.kind === "pack" && inv.proofKind === "teacher") {
+    const cancelled = await inTeacherSchedule(inv.student.teacherId, async (tx) => {
+      const current = await tx.invoice.findFirst({ where: { id: inv.id, status: "PAID", paidAt: inv.paidAt } });
+      if (!current) return true;
+      const pack = await tx.pack.findUnique({ where: { invoiceId: current.id } });
+      if (pack) {
+        const used = pack.lessonsLeft !== pack.lessonsTotal || await tx.lessonInstance.findFirst({
+          where: { studentId: current.studentId, deductedAt: { gte: pack.startsAt } }, select: { id: true },
+        });
+        if (used) return false;
+        await tx.pack.delete({ where: { id: pack.id } });
+      }
+      await tx.invoice.update({
+        where: { id: current.id }, data: { status: "CANCELLED", paidAt: null, closedAt: null },
+      });
+      return true;
+    });
+    if (!cancelled) return { ok: false, error: t("fin.renewalUsed") };
+  } else {
+    await reopenPaid(inv);
+  }
   refresh();
   return { ok: true };
 }
@@ -277,6 +300,34 @@ export async function requestPackPayment(studentId: string, lessons: number, amo
   }
   const inv = await createInvoice(s, { amount, kind: "pack", title: `Абонемент, ${zan(lessons)}`, packLessons: lessons });
   if (!inv) return { ok: false, error: t("pay.err.openPack") };
+  refresh();
+  return { ok: true };
+}
+
+/** Преподаватель принимает предложение о продлении из очереди оплат. */
+export async function renewFinishedPack(
+  studentId: string, packId: string, lessons: number, amount: number, mode: "invoice" | "paid",
+): Promise<R> {
+  const { t } = await getT();
+  const teacher = await requireUser("TEACHER");
+  if (typeof studentId !== "string" || typeof packId !== "string" || (mode !== "invoice" && mode !== "paid"))
+    return { ok: false, error: t("fin.renewalChanged") };
+  const result = await inTeacherSchedule(teacher.id, async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${teacher.id} FOR UPDATE`;
+    if (!locked.length) return null;
+    const [offer] = await packRenewalOffers(tx, teacher.id, studentId);
+    if (!offer?.valid || offer.packId !== packId || offer.lessons !== lessons || offer.amount !== amount) return null;
+    const student = await tx.student.findUniqueOrThrow({ where: { id: studentId } });
+    const invoice = await tx.invoice.create({ data: {
+      studentId, kind: "pack", title: `Абонемент, ${zan(lessons)}`, packLessons: lessons, amount,
+      payerName: student.payerName, payerContact: student.payerContact,
+      proofKind: mode === "paid" ? "teacher" : null,
+    } });
+    if (mode === "paid" && !(await acceptInvoiceInSchedule(tx, invoice, false))) throw new Error("Unable to record pack payment");
+    return { student, invoice };
+  });
+  if (!result) return { ok: false, error: t("fin.renewalChanged") };
+  if (mode === "invoice") await notifyInvoice(result.student, result.invoice, false, true);
   refresh();
   return { ok: true };
 }

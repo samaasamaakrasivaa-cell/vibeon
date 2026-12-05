@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "../db";
 import { earnedOf, oneScheduledSlot } from "../teacher/data";
 import { addDaysIso, dayStart, isoDay, mondayOf } from "../time";
+import { payable } from "./lesson-pay";
 
 export type Range = "week" | "month" | "all";
 
@@ -12,7 +13,7 @@ function shiftMonth(month: string, offset: number) {
   return new Date(Date.UTC(year, number - 1 + offset, 1)).toISOString().slice(0, 7);
 }
 
-export async function financeData(teacherId: string, tz: string, range: Range, requestedMonth?: string) {
+export async function financeData(teacherId: string, tz: string, range: Range, requestedMonth?: string, includePaymentQueue = false) {
   const now = new Date();
   const today = isoDay(now, tz);
   const currentMonth = today.slice(0, 7);
@@ -31,6 +32,8 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
   const period = { gte: from, lt: periodEnd };
   const lessonPeriod = { OR: [{ startsAt: period }, { movedFrom: period }] };
 
+  const paymentStudent = { select: { id: true, name: true, lastName: true, price: true, avatar: true } } as const;
+  const paymentGroup = { select: { title: true } } as const;
   const [lessons, invoices, students, unbilledRaw] = await Promise.all([
     db.lessonInstance.findMany({ where: { teacherId, ...lessonPeriod }, select: { id: true, status: true, charged: true, isTrial: true, price: true, startsAt: true, movedFrom: true, studentId: true, slotId: true, groupId: true, student: { select: { name: true, lastName: true } }, group: { select: { title: true } } } }),
     db.invoice.findMany({ where: { student: { teacherId } }, include: { student: true }, orderBy: { createdAt: "desc" } }),
@@ -38,10 +41,10 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
     // проведённые уроки без счёта и без списания из абонемента — тоже долг ученика («Ждём оплаты»), пока учитель не отметит «Оплачено»
     db.lessonInstance.findMany({
       where: { teacherId, billedAt: null, deductedAt: null, startsAt: { lte: now }, studentId: { not: null }, student: { status: "ACTIVE", payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] },
-      include: { student: { select: { id: true, name: true, lastName: true, price: true, avatar: true } } }, orderBy: { startsAt: "desc" },
+      include: { student: paymentStudent, group: paymentGroup }, orderBy: { startsAt: "desc" },
     }),
   ]);
-  const owed = unbilledRaw.filter((l) => !l.isTrial || (l.price ?? 0) > 0).map((l) => ({ id: l.id, startsAt: l.startsAt, student: l.student!, amount: l.price ?? l.student!.price ?? 0, later: l.payLaterAt })).filter((l) => l.amount > 0);
+  const owed = unbilledRaw.filter((l) => !l.isTrial || (l.price ?? 0) > 0).map((l) => ({ id: l.id, startsAt: l.startsAt, student: l.student!, group: l.group, amount: l.price ?? l.student!.price ?? 0, later: l.payLaterAt })).filter((l) => l.amount > 0);
   // «Оплатит позже» — отдельным списком: не висят в «без счёта», но долг остаётся
   const unbilled = owed.filter((l) => !l.later), later = owed.filter((l) => l.later);
   const unbilledSum = owed.reduce((a, l) => a + l.amount, 0);
@@ -130,6 +133,35 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
     toCheck: invoices.filter((i) => i.status === "PROOF_SENT"),
     auto: invoices.filter((i) => i.status === "PAID" && i.autoAccepted && !i.closedAt),
   };
+  const reviewLessons = includePaymentQueue ? await (async () => {
+    const linked = new Map<string, (typeof invoices)[number]>();
+    for (const invoice of invoices) {
+      if (invoice.kind !== "lessons" || invoice.status === "CANCELLED") continue;
+      for (const id of invoice.lessonIds) {
+        const key = `${invoice.studentId}:${id}`;
+        if (!linked.has(key) || invoice.status !== "SENT") linked.set(key, invoice);
+      }
+    }
+    const waitingIds = check.waiting.filter((invoice) => invoice.kind === "lessons").flatMap((invoice) => invoice.lessonIds);
+    const billed = waitingIds.length ? await db.lessonInstance.findMany({
+      where: {
+        id: { in: waitingIds }, teacherId, deductedAt: null, payLaterAt: null, startsAt: { lte: now },
+        student: { status: "ACTIVE", payType: "POSTPAID" },
+        OR: [{ status: "DONE" }, { status: "MISSED", charged: true }],
+      },
+      include: { student: paymentStudent, group: paymentGroup },
+    }) : [];
+    const ready = unbilled.filter((lesson) => !linked.has(`${lesson.student.id}:${lesson.id}`));
+    for (const lesson of billed) {
+      if (!lesson.student || !payable(lesson)) continue;
+      const invoice = linked.get(`${lesson.student.id}:${lesson.id}`);
+      const price = lesson.price ?? lesson.student.price ?? 0;
+      if (invoice?.status !== "SENT" || price <= 0) continue;
+      const amount = invoice.lessonIds.length === 1 ? invoice.amount : price;
+      if (amount > 0) ready.push({ id: lesson.id, startsAt: lesson.startsAt, student: lesson.student, group: lesson.group, amount, later: null });
+    }
+    return ready.sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
+  })() : [];
   const oldestProof = check.toCheck.reduce<Date | null>((mn, i) => (!mn || (i.proofAt && i.proofAt < mn) ? i.proofAt : mn), null);
 
   // «Стоит взглянуть» — по последним 30 дням, а не по выбранному периоду: вывод по одному-двум урокам недели ничего не значит.
@@ -164,5 +196,5 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
   const ending = perStudent.filter((p) => p.left !== null && p.left <= 1).map((p) => p.s.name);
   if (ending.length) insights.push({ kind: "ending", vars: { names: ending.join(", ") } });
 
-  return { month, currentMonth, previousMonth, nextMonth, historical, unbilled, later, laterSum, unbilledSum, receivedBy, waitingBy, prepaidBy, cancelledList, movedList, earned, received, waiting, prepaid, total, cancelled, moved, months, perStudent, check, oldestProof, insights };
+  return { month, currentMonth, previousMonth, nextMonth, historical, unbilled, reviewLessons, later, laterSum, unbilledSum, receivedBy, waitingBy, prepaidBy, cancelledList, movedList, earned, received, waiting, prepaid, total, cancelled, moved, months, perStudent, check, oldestProof, insights };
 }
