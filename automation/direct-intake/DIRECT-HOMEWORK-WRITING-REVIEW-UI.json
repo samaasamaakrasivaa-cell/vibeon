@@ -8,9 +8,10 @@
     "base_sha": "dec2728be0df3f80ee625458b0114a016b2deba1",
     "branch": "codex/homework/writing-review-ui",
     "head_sha": "815c673176b87102e7be84700a470505e40bdae6",
-    "next": "Завершить CI точного SHA, затем подтвердить штатную выкладку.",
+    "merge_sha": "39a99366b08c664773297d3adf2c5fa7f44aabc4",
+    "next": "Подтвердить образ и публичный SHA после выкладки.",
     "pr": 276,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47532475751
   },
   "release": null,
