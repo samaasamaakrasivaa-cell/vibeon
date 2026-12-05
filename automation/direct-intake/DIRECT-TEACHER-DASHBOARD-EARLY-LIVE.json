@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "9c728500867c0019b70cddf5c875e06393ebdd31",
     "branch": "codex/teacher/dashboard-early-live",
-    "next": "Проверить время и выпуск.",
-    "stage": "implementation"
+    "head_sha": "22eb8d5cd71c948fb04e48d55722d4a7ab64a237",
+    "next": "Подтвердить сценарий в браузере и CI.",
+    "pr": 270,
+    "stage": "review",
+    "test_run": 47488099327
   },
   "release": null,
   "source": "direct",
