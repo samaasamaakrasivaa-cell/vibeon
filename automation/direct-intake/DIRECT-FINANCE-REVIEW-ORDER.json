@@ -9,7 +9,7 @@
     "branch": "codex/finance-admin/payment-review-order",
     "head_sha": "3f12c7b039faee96a26f2216a08320392460dc95",
     "merge_sha": "7039ae46dcc376fb18d8ffd09bbf500ce3af79c5",
-    "next": "Подтвердить штатную выкладку №47508733439 и публичную версию сайта",
+    "next": "Выпуск №47508733439 и SHA 7039ae46dcc376fb18d8ffd09bbf500ce3af79c5 подтверждены; ожидается подтверждение страницы в авторизованном кабинете для закрытия карточки",
     "pr": 272,
     "stage": "publication",
     "test_run": 47508077878
