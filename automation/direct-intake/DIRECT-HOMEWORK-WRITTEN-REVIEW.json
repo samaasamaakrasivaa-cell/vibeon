@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "7039ae46dcc376fb18d8ffd09bbf500ce3af79c5",
     "branch": "codex/homework/written-review",
-    "head_sha": "4022852418e0253f6bf6fd06d104e7f9fec8d45e",
+    "head_sha": "8abe0cfaea45b20dca8964a1395025c2ff459c0b",
     "next": "Завершить CI точного SHA и сопровождать автоматический выпуск.",
     "pr": 274,
     "stage": "review",
-    "test_run": 47527813355
+    "test_run": 47528008628
   },
   "release": null,
   "source": "direct",
