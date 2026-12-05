@@ -1,3 +1,4 @@
+import { readWritingWork, writtenTask } from "@/lib/homework-writing";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
 import { cleanFinal, compareEdits, type CheckResult } from "@/lib/ai/check-core";
 import { buildLessonSummary } from "@/lib/lessons/summary";
@@ -16,6 +17,25 @@ import { rateLimit } from "@/lib/rate-limit";
 import { canUseAssignedTask, classTaskCanBeUsed, loadClassTaskAssignment, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
 import { setHomeworkAssignment } from "@/lib/tasks/homework-selection";
 import { completeNotes, notify, notifyPayer } from "@/lib/notify";
+
+async function withLegacyAnswer(
+  lessonId: string, task: { id: string; type: string },
+  run: (client: Prisma.TransactionClient, afterCommit: (effect: () => void | Promise<void>) => void) => Promise<NextResponse>,
+) {
+  const effects: (() => void | Promise<void>)[] = [];
+  const defer = (effect: () => void | Promise<void>) => { effects.push(effect); };
+  const transaction = async (tx: Prisma.TransactionClient) => {
+    const [row] = await tx.$queryRaw<{ live: Prisma.JsonValue }[]>`
+      SELECT "live" FROM "LessonInstance" WHERE id = ${lessonId} FOR UPDATE
+    `;
+    if (readWritingWork(row?.live).exercises[task.id]?.state)
+      return NextResponse.json({ ok: false, error: "homework revision" }, { status: 409 });
+    return run(tx, defer);
+  };
+  const response = writtenTask(task.type) ? await db.$transaction(transaction) : await run(db, defer);
+  for (const effect of effects) await effect();
+  return response;
+}
 
 type Board = { pages: Record<string, unknown>[][] };
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
@@ -51,8 +71,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!task) return bad("task");
       if (!await classTaskCanBeUsed(task, tg.id, teacher)) return bad("homework");
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
-      return withLock(`answer:${tg.id}:${taskId}`, async () => {
-      const prev0 = await db.answer.findUnique({ where });
+      return withLock(`answer:${tg.id}:${taskId}`, () => withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
+      const prev0 = await client.answer.findUnique({ where });
       // ответа здесь ещё нет, а на прошлом занятии того же урока был — продолжаем с него (копия в это занятие)
       const carried = task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
       const prev = carried ? { ...(prev0 ?? {}), payload: carried.payload, status: carried.status } as NonNullable<typeof prev0> : prev0;
@@ -66,15 +86,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (["gnotes", "corr", "corrSent", "worked"].includes(key) && !teacher) return bad("teacher only");
       if (key === "rounds" || key === "recording") return bad(key);
       const status = ["gnotes", "corr", "corrSent", "worked"].includes(key) ? prev?.status ?? "DRAFT" : key === "checked" && body.value ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED";
-      await db.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
-      publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid });
+      await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
+      afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid }));
       // учитель отправил исправленную версию — ученику уведомление (один раз на задание)
-      if (key === "corrSent" && teacher && tg.student?.userId) {
-        const su = await db.user.findUnique({ where: { id: tg.student.userId }, select: { lang: true } });
-        await notify({ userId: tg.student.userId, kind: "feedback", title: su?.lang === "EN" ? "Your teacher has checked your work" : "Преподаватель проверил твою работу", action: "review", link: `/class/${tg.id}`, dedupe: `corr:${tg.id}:${taskId}` });
-      }
-      return NextResponse.json({ ok: true });
+      const studentUserId = tg.student?.userId;
+      if (key === "corrSent" && teacher && studentUserId) afterCommit(async () => {
+        const su = await db.user.findUnique({ where: { id: studentUserId }, select: { lang: true } });
+        await notify({ userId: studentUserId, kind: "feedback", title: su?.lang === "EN" ? "Your teacher has checked your work" : "Преподаватель проверил твою работу", action: "review", link: `/class/${tg.id}`, dedupe: `corr:${tg.id}:${taskId}` });
       });
+      return NextResponse.json({ ok: true });
+      }));
     }
     // ── общие заметки урока ученика: пишут и ученик, и учитель; у каждого ученика группы — свои
     case "snote": {
@@ -92,7 +113,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const who = str(body.studentId, 60) || null;
       const ids = who ? slot.filter((x) => x.studentId === who).map((x) => x.id) : slotIds;
       if (!ids.length) return bad("student");
-      await db.answer.deleteMany({ where: { lessonInstanceId: { in: ids }, taskId } });
+      const reset = await db.$transaction(async (tx) => {
+        const rows = await tx.$queryRaw<{ live: Prisma.JsonValue }[]>`
+          SELECT "live" FROM "LessonInstance" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE
+        `;
+        if (rows.some(({ live }) => readWritingWork(live).exercises[taskId]?.state)) return false;
+        await tx.answer.deleteMany({ where: { lessonInstanceId: { in: ids }, taskId } });
+        return true;
+      });
+      if (!reset) return NextResponse.json({ ok: false, error: "homework revision" }, { status: 409 });
       publish(ch, "reset", { taskId, sid: who ?? (group ? null : lesson.studentId) });
       return NextResponse.json({ ok: true });
     }
@@ -129,8 +158,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const task = await db.task.findUnique({ where: { id: taskId } });
       if (!task || !await classTaskCanBeUsed(task, tg.id, teacher)) return bad("task");
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
-      return withLock(`answer:${tg.id}:${taskId}`, async () => {
-        const prev0 = await db.answer.findUnique({ where });
+      return withLock(`answer:${tg.id}:${taskId}`, () => withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
+        const prev0 = await client.answer.findUnique({ where });
         const carried = task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
         const prev = carried ? { payload: carried.payload } : prev0;
         const p = ((prev?.payload as Record<string, unknown>) ?? {});
@@ -139,10 +168,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!prev || !Object.keys(snap).length) return NextResponse.json({ ok: true });
         const rounds = [...((p.rounds as unknown[]) ?? []), { at: new Date().toISOString(), by: teacher ? "teacher" : "student", p: snap }].slice(-10);
         const payload = { ...Object.fromEntries(Object.entries(p).filter(([k]) => KEEP.includes(k) && k !== "rounds")), rounds };
-        await db.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status: "DRAFT" }, update: { payload: json(payload), status: "DRAFT", teacherReview: Prisma.DbNull, shownToStudent: false } });
-        publish(ch, "retry", { taskId, sid, payload, by });
+        await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status: "DRAFT" }, update: { payload: json(payload), status: "DRAFT", teacherReview: Prisma.DbNull, shownToStudent: false } });
+        afterCommit(() => publish(ch, "retry", { taskId, sid, payload, by }));
         return NextResponse.json({ ok: true });
-      });
+      }));
     }
     case "startLessonSession": {
       if (!teacher) return bad("teacher only");
@@ -385,11 +414,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
     // ── проверка учителем
     case "review": {
-      if (!teacher || !tg?.studentId) return bad();
+      const sid = tg?.studentId;
+      if (!teacher || !tg || !sid) return bad();
       const taskId = str(body.taskId, 60);
       const task = await db.task.findUnique({ where: { id: taskId } });
       if (!task || !await classTaskCanBeUsed(task, tg.id, true)) return bad("task");
-      const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: tg.studentId } };
+      return withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
+      const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
       // исправления ИИ (после правки учителем) показываются ученику вместе с отзывом
       const a = body.ai && typeof body.ai === "object" ? body.ai : null;
       const ai = a ? {
@@ -400,23 +431,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       let ai2: CheckResult | null = null, ai2src = "";
       const rid = str(body.aiReviewId, 40);
       if (rid) {
-        const ar = await db.aiReview.findUnique({ where: { id: rid } });
+        const ar = await client.aiReview.findUnique({ where: { id: rid } });
         if (ar && ar.teacherId === user.id && ar.lessonInstanceId === tg.id && ar.taskId === taskId) {
           ai2src = (ar.input as { student_text: string }).student_text;
           ai2 = cleanFinal(body.ai2 ?? ar.final ?? ar.draft, ai2src);
           if (ai2) {
-            await db.aiReview.update({ where: { id: rid }, data: { final: ai2 as unknown as Prisma.InputJsonObject, status: "approved", approvedAt: new Date(), chosen: true, stats: compareEdits(ar.draft as unknown as CheckResult, ai2) as unknown as Prisma.InputJsonObject } });
-            if (ar.compareGroup) await db.aiReview.updateMany({ where: { compareGroup: ar.compareGroup, id: { not: rid } }, data: { chosen: false } });
+            await client.aiReview.update({ where: { id: rid }, data: { final: ai2 as unknown as Prisma.InputJsonObject, status: "approved", approvedAt: new Date(), chosen: true, stats: compareEdits(ar.draft as unknown as CheckResult, ai2) as unknown as Prisma.InputJsonObject } });
+            if (ar.compareGroup) await client.aiReview.updateMany({ where: { compareGroup: ar.compareGroup, id: { not: rid } }, data: { chosen: false } });
           }
         }
       }
       const review = { ok: !!body.ok, comment: str(body.comment, 3000) || null, at: new Date().toISOString(), ...(ai ? { ai } : {}), ...(ai2 ? { ai2: { ...ai2, source: ai2src } } : {}) };
-      await db.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: tg.studentId, payload: {}, status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 }, update: { status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 } });
-      publish(ch, "review", { taskId, review, sid: tg.studentId });
+      await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: {}, status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 }, update: { status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 } });
+      afterCommit(() => publish(ch, "review", { taskId, review, sid }));
       // всё в домашке проверено — уведомления о ней у учителя сделаны
-      if (!(await db.answer.count({ where: { lessonInstanceId: tg.id, status: "NEEDS_REVIEW", teacherReview: { equals: Prisma.AnyNull } } })))
-        if (lesson.teacherId) await completeNotes(lesson.teacherId, { kind: ["homework"], linkStarts: `/class/${tg.id}` });
+      const teacherId = lesson.teacherId;
+      if (teacherId && !(await client.answer.count({ where: { lessonInstanceId: tg.id, status: "NEEDS_REVIEW", teacherReview: { equals: Prisma.AnyNull } } })))
+        afterCommit(() => completeNotes(teacherId, { kind: ["homework"], linkStarts: `/class/${tg.id}` }).then(() => undefined));
       return NextResponse.json({ ok: true });
+      });
     }
     // ── слова урока у ученика
     case "word": {

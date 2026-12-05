@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { db } from "../src/lib/db";
+import { homeworkPendingReview } from "../src/lib/homework";
+import { changeWritingHomework, loadWritingHomework, writingView } from "../src/lib/homework-writing-server";
+import { replaceWriting, writingComplete, writingValues, type WritingFeedback } from "../src/lib/homework-writing";
+
+async function main() {
+  const dbUrl = new URL(process.env.DATABASE_URL ?? "");
+  assert.ok(["localhost", "127.0.0.1"].includes(dbUrl.hostname), "Use an isolated local PostgreSQL database");
+  const tag = randomUUID();
+  const teacher = await db.user.create({ data: { name: "Synthetic teacher", email: `${tag}-t@example.test`, role: "TEACHER", teacherProfile: { create: {} } } });
+  const userIds = [teacher.id];
+  try {
+    const course = await db.course.create({ data: { teacherId: teacher.id, title: "Synthetic writing" } });
+    const unit = await db.unit.create({ data: { courseId: course.id, title: "Synthetic unit" } });
+    const template = await db.lessonTemplate.create({ data: { unitId: unit.id, title: "Synthetic lesson" } });
+    const group = await db.group.create({ data: { teacherId: teacher.id, title: "Synthetic group" } });
+    const tasks = await Promise.all(["essay", "translate", "transform", "open"].map((type, order) => db.task.create({
+      data: { templateId: template.id, type, title: type, order, section: "homework",
+        content: type === "essay" ? "Describe your trip." : "Prompt A\nPrompt B" },
+    })));
+    const [essay, translate, transform, unassigned] = tasks;
+    const students = [];
+    for (const index of [0, 1]) {
+      const user = await db.user.create({ data: { name: `Synthetic pupil ${index}`, email: `${tag}-${index}@example.test`, role: "STUDENT" } });
+      userIds.push(user.id);
+      const student = await db.student.create({ data: { userId: user.id, teacherId: teacher.id, name: user.name, status: "ACTIVE" } });
+      const lesson = await db.lessonInstance.create({
+        data: { teacherId: teacher.id, studentId: student.id, groupId: group.id, slotId: tag, templateId: template.id,
+          startsAt: new Date(), status: "DONE", finishedAt: new Date(), homework: { create: { taskIds: [essay.id, translate.id, transform.id], manual: true } } },
+      });
+      const original = { "0": `I has ${index} books.`, "1": "My favorite place." };
+      for (const task of [essay, translate, transform]) await db.answer.create({
+        data: { lessonInstanceId: lesson.id, studentId: student.id, taskId: task.id,
+          payload: task.type === "essay" ? { text: `Synthetic essay ${index}` } : { val: original }, status: "NEEDS_REVIEW" },
+      });
+      students.push({ user, student, lesson, original });
+    }
+    const [a, b] = students;
+    assert.equal(await loadWritingHomework(db, b.lesson.id, a.user), null);
+    assert.equal((await homeworkPendingReview(teacher.id)).length, 2);
+
+    const translated: WritingFeedback = { correct: false, fields: {
+      "0": { text: a.original["0"], spans: [{ start: 0, end: 5, kind: "grammar", note: "Use have", replacement: "I have", ai: true }] },
+      "1": { text: a.original["1"], spans: [{ start: 3, end: 11, kind: "comment", note: "American spelling is valid." }] },
+    } };
+    const accepted: WritingFeedback = { correct: true, fields: { text: { text: "Synthetic essay 0", spans: [] } } };
+    const view = async (item: typeof a, staff = false) => writingView((await loadWritingHomework(db, item.lesson.id, staff ? teacher : item.user))!, staff);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "save", version: 0, taskId: translate.id, feedback: translated })).status, 200);
+    assert.equal((await view(a)).tasks[1].draft, undefined);
+    assert.equal((await view(a, true)).tasks[1].draft?.fields["0"].spans[0].note, "Use have");
+    const returned = { type: "return", version: 1, feedback: { [essay.id]: accepted }, allowMissing: false } as const;
+    assert.deepEqual(await changeWritingHomework(a.lesson.id, teacher, returned), { status: 422, missing: [transform.id] });
+    assert.equal((await changeWritingHomework(a.lesson.id, a.user, returned)).status, 403);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...returned, allowMissing: true })).status, 200);
+    assert.equal((await changeWritingHomework(b.lesson.id, teacher, { ...returned, version: 0, feedback: {}, allowMissing: true })).status, 200);
+    assert.equal((await homeworkPendingReview(teacher.id)).length, 0);
+    const pupil = await view(a);
+    assert.deepEqual(pupil.tasks.map(({ state }) => state), ["accepted", "returned", "returned"]);
+    assert.equal(pupil.tasks[1].published?.fields["1"].spans[0].note, "American spelling is valid.");
+    assert.equal(pupil.tasks[2].published?.fields["0"].spans.length, 0);
+    assert.equal((await view(b)).tasks[1].published?.fields["0"].spans.length, 0);
+
+    const incomplete = { type: "revision", taskId: translate.id, version: 2, values: { "0": "I have books.", "1": "" }, submit: false } as const;
+    assert.equal((await changeWritingHomework(a.lesson.id, a.user, incomplete)).status, 200);
+    assert.equal((await changeWritingHomework(a.lesson.id, a.user, { ...incomplete, version: 3, submit: true })).status, 422);
+    assert.deepEqual((await view(a)).tasks[1].values, a.original);
+    assert.deepEqual((await view(a)).tasks[1].revision, incomplete.values);
+    assert.equal((await view(a, true)).tasks[1].revision, undefined);
+    assert.equal((await homeworkPendingReview(teacher.id)).length, 0);
+    for (const taskId of [essay.id, unassigned.id]) assert.ok((await changeWritingHomework(a.lesson.id, a.user, { ...incomplete, taskId, version: 3, submit: true })).status >= 400);
+
+    const complete = { ...incomplete, version: 3, values: { "0": "I have books.", "1": "My favourite place." }, submit: true };
+    const other = { ...complete, version: 1, taskId: transform.id, values: { "0": "Pupil B first.", "1": "Pupil B second." } };
+    const results = await Promise.all([
+      changeWritingHomework(a.lesson.id, a.user, complete),
+      changeWritingHomework(a.lesson.id, a.user, complete),
+      changeWritingHomework(b.lesson.id, b.user, other),
+    ]);
+    assert.deepEqual(results.map(({ status }) => status).slice(0, 2).sort(), [200, 409]);
+    assert.equal(results[2].status, 200);
+    assert.equal((await homeworkPendingReview(teacher.id)).length, 2);
+    assert.equal((await view(a)).tasks[1].attempts.length, 1);
+    assert.deepEqual((await view(a)).tasks[1].attempts[0].values, a.original);
+    assert.deepEqual((await view(a)).tasks[1].attempts[0].feedback, translated);
+    assert.deepEqual((await view(b)).tasks[2].values, other.values);
+    assert.deepEqual((await view(b)).tasks[2].attempts[0].values, b.original);
+
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "accept", version: 4, feedback: {} })).status, 200);
+    assert.deepEqual((await view(a)).tasks.map(({ state }) => state), ["accepted", "accepted", "accepted"]);
+    assert.equal((await view(a)).tasks[1].attempts[0].feedback.fields["0"].spans[0].note, "Use have");
+    assert.equal((await homeworkPendingReview(teacher.id)).length, 1);
+    for (const task of [translate, transform]) {
+      assert.equal(writingComplete(writingValues(task, { val: incomplete.values })), false);
+      assert.equal(writingComplete(writingValues(task, { val: complete.values })), true);
+    }
+    const formatted = replaceWriting({ text: "I have books.", spans: [{ start: 7, end: 12, kind: "comment", note: "Good noun" }] }, "I have some books.", "green");
+    assert.deepEqual(formatted.spans, [{ start: 12, end: 17, kind: "comment", note: "Good noun" }, { start: 7, end: 12, kind: "green" }]);
+    console.log("Written homework: private drafts, selective return, both unkeyed formats, group isolation, duplicate submission, queue and preserved attempts OK");
+  } finally {
+    await db.lessonInstance.deleteMany({ where: { teacherId: teacher.id } });
+    await db.user.deleteMany({ where: { id: { in: userIds } } });
+    await db.$disconnect();
+  }
+}
+
+void main().catch((error) => { console.error(error); process.exitCode = 1; });

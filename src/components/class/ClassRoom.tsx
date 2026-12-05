@@ -1,6 +1,7 @@
 "use client";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
+import { writtenTask, writingPrompts } from "@/lib/homework-writing";
 import styles from "./ClassRoom.module.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -58,6 +59,8 @@ export type ClassData = {
   title: string | null; crumbs: string | null; course: { title: string; cover: string | null } | null; rubrics: Rubric[]; tasks: CTask[];
   answers: Answers; statuses: Record<string, string>; reviews: Record<string, Review>; aiDrafts: Record<string, AiCheck>; live: LiveState;
   canChooseLessonWords?: boolean;
+  homeworkLessonId?: string;
+  managedWriting?: string[];
   completionNext?: { startsAt: number; initialNow: number; when: string };
   homeworkReviewStatuses?: Record<string, Record<string, string>>;
   groupReviewAssignments?: Record<string, ClassData["homework"]>;
@@ -810,6 +813,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
         // и ученик сразу видит это у себя. Никто не выбран — учитель пробует задание сам, это никуда не сохраняется
         const sid = sidFor(task);
         const m = sid ? d.group?.members.find((x) => x.sid === sid) : undefined;
+        const writing = inHw && !d.preview && writtenTask(task.type) && writingPrompts(task).length > 0;
+        const managedWriting = !teacher && !d.preview && d.managedWriting?.includes(task.id);
+        const writingHref = `/homework/${m?.instanceId ?? d.homeworkLessonId ?? d.id}`;
+        if (managedWriting) return <div key={task.id} id={`task-${task.id}`} className="alert">
+          <b>{task.title}</b> · <Link href={`${writingHref}#exercise-${task.id}`}>Открыть ответ и пометки</Link>
+        </div>;
         const sendFor = (type: string, x: Record<string, unknown> = {}) => rawSend(type, { ...x, studentId: sid });
         return (
         <div key={task.id} id={`task-${task.id}`}
@@ -834,7 +843,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t("grp.viewing", { name: m?.name ?? "" })}</div>}
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={ansOf(task)} />}
-          {inHw && teacher && (!gTeacher || sid) && canReviewHomeworkTask(task.type) && <ReviewBox key={sid ?? "_"} lessonId={m?.instanceId ?? d.id} task={task} review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]} answered={!!(ansBy[sid ?? own] ?? {})[task.id]} send={gTeacher ? sendFor : send} />}
+          {writing && teacher && (!gTeacher || sid) && <Link className="btn secondary sm mt-2" href={`${writingHref}?edit=${task.id}#exercise-${task.id}`}>Проверить письменный ответ</Link>}
+          {inHw && !writing && teacher && (!gTeacher || sid) && canReviewHomeworkTask(task.type) && <ReviewBox key={sid ?? "_"} lessonId={m?.instanceId ?? d.id} task={task} review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]} answered={!!(ansBy[sid ?? own] ?? {})[task.id]} send={gTeacher ? sendFor : send} />}
           {inHw && !teacher && reviews[task.id] && <div className={`alert mt-2 ${reviews[task.id].ok ? "ok" : ""}`}>{reviews[task.id].ok ? "✓ " : ""}{t("cls.teacherSays")}: {reviews[task.id].comment || (reviews[task.id].ok ? t("cls.reviewedOk") : "—")}</div>}
           {inHw && !teacher && reviews[task.id]?.ai2 ? <div className="mt-2"><StudentCheck check={reviews[task.id].ai2!} /></div> : inHw && !teacher && reviews[task.id]?.ai && <div className="mt-2"><AiCheckView check={reviews[task.id].ai!} /></div>}
           {teacher && !inHw && <Plus onClick={() => openTaskCatalog(i + 1)} />}

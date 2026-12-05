@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { accessOf } from "@/lib/admin/features";
 import { isAdmin } from "@/lib/admin/access";
 import { TrialBanner } from "@/components/admin/TrialBanner";
+import { HomeworkQueueRefresh } from "@/components/teacher/HomeworkQueueRefresh";
 
 export const dynamic = "force-dynamic";
 
@@ -56,6 +57,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
   return (
     <>
       <ActivityPing />
+      <HomeworkQueueRefresh />
       <AppHeader subtitle={t("ws.teacher")} user={user} homeHref="/teacher" profileHref="/teacher/profile" cabinet="teacher" />
       <div className="shell">
         <Sidebar groups={groups} bottom={bottom} ariaLabel={t("ws.teacher")} />

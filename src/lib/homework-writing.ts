@@ -1,0 +1,100 @@
+import { z } from "zod";
+import { parse } from "./tasks/parse";
+
+export const writingCategories = ["grammar", "vocabulary", "register", "punctuation"] as const;
+export const writingColors = ["green", "orange", "red"] as const;
+const spanKinds = [...writingCategories, "comment", "bold", "italic", "highlight", ...writingColors] as const;
+export const maxWritingText = 20_000;
+
+export const writingSpan = z.object({
+  start: z.number().int().min(0), end: z.number().int().positive(),
+  kind: z.enum(spanKinds), note: z.string().max(800).optional(),
+  replacement: z.string().max(500).optional(), ai: z.boolean().optional(),
+});
+export const writingField = z.object({ text: z.string().max(maxWritingText), spans: z.array(writingSpan).max(400) })
+  .refine(({ text, spans }) => spans.every(({ start, end }) => start < end && end <= text.length));
+export const writingFeedback = z.object({
+  correct: z.boolean(),
+  fields: z.record(writingField),
+});
+export type WritingKind = typeof spanKinds[number];
+export type WritingColor = typeof writingColors[number];
+export type WritingSpan = z.infer<typeof writingSpan>;
+export type WritingField = z.infer<typeof writingField>;
+export type WritingFeedback = z.infer<typeof writingFeedback>;
+
+export type WritingValues = Record<string, string>;
+export type WritingAttempt = { values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string };
+export type WritingExercise = {
+  draft?: WritingFeedback;
+  published?: WritingFeedback;
+  attempts?: WritingAttempt[];
+  revision?: WritingValues;
+  state?: "accepted" | "returned" | "submitted";
+  returnedAt?: string;
+};
+export type WritingWork = { version: number; exercises: Record<string, WritingExercise> };
+export const writingLiveKey = "homeworkWritingV1";
+
+export const writtenTask = (type: string) => ["essay", "open", "translate", "transform"].includes(type);
+
+export function writingPrompts(task: { type: string; content: string }) {
+  if (task.type === "essay") return [{ key: "text", prompt: task.content }];
+  if (task.type !== "open" && task.type !== "translate" && task.type !== "transform") return [];
+  const parsed = parse(task.type, task.content);
+  if (parsed.kind === "lines") return parsed.items.map((prompt, index) => ({ key: String(index), prompt }));
+  if (parsed.kind === "pairsArrow") return parsed.items.map(({ q }, index) => ({ key: String(index), prompt: q }));
+  return [];
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+
+export function writingValues(task: { type: string; content: string }, payload: unknown): WritingValues {
+  const values = task.type === "essay" ? record(payload) : record(record(payload).val);
+  return Object.fromEntries(writingPrompts(task).map(({ key }) => [key, typeof values[key] === "string" ? values[key] : ""]));
+}
+
+export function writingComplete(values: WritingValues) {
+  const items = Object.values(values);
+  return items.length > 0 && items.every((value) => value.trim().length > 0);
+}
+
+export function readWritingWork(live: unknown): WritingWork {
+  const work = record(live)[writingLiveKey] as WritingWork | undefined;
+  return work && Number.isSafeInteger(work.version) && work.exercises ? work : { version: 0, exercises: {} };
+}
+
+export function writingHasFeedback(feedback: WritingFeedback | undefined, values?: WritingValues) {
+  return Object.entries(feedback?.fields ?? {}).some(([key, { spans, text }]) =>
+    (values && text !== values[key]) || spans.some((span) =>
+      span.note?.trim() || span.replacement?.trim() || writingColors.some((color) => color === span.kind)));
+}
+
+export function replaceWriting(field: WritingField, text: string, color: WritingColor): WritingField {
+  const previous = field.text;
+  let start = 0;
+  let end = previous.length;
+  let insertEnd = text.length;
+  while (start < end && start < insertEnd && previous[start] === text[start]) start++;
+  while (start < end && start < insertEnd && previous[end - 1] === text[insertEnd - 1]) {
+    end--;
+    insertEnd--;
+  }
+  if (start === end && start === insertEnd) return field;
+  const delta = insertEnd - end;
+  const spans = field.spans.flatMap((span) => {
+    if (span.end <= start) return [{ ...span }];
+    if (span.start >= end) return [{ ...span, start: span.start + delta, end: span.end + delta }];
+    if (span.note || span.replacement || writingCategories.some((category) => category === span.kind)) return [];
+    return [
+      ...(span.start < start ? [{ ...span, end: start }] : []),
+      ...(span.end > end ? [{ ...span, start: insertEnd, end: span.end + delta }] : []),
+    ];
+  });
+  const last = spans.find((span) => span.kind === color && span.end === start);
+  if (last && insertEnd > start) last.end = insertEnd;
+  else if (insertEnd > start) spans.push({ start, end: insertEnd, kind: color });
+  return { text, spans };
+}
