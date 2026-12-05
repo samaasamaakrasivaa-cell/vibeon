@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { Prisma, type User } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
@@ -17,7 +18,7 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("return"), feedback: z.record(writingFeedback), allowMissing: z.boolean() }),
   z.object({ type: z.literal("revision"), taskId, values: valuesSchema, submit: z.boolean() }),
   z.object({ type: z.literal("ai"), taskId }),
-]).and(z.object({ version: z.number().int().nonnegative() }));
+]).and(z.object({ version: z.number().int().nonnegative(), answerKey: z.string().regex(/^[a-f0-9]{64}$/).optional() }));
 type Command = z.infer<typeof writingCommand>;
 type Owner = Pick<User, "id" | "role" | "name" | "lastName">;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
@@ -49,7 +50,12 @@ export async function loadWritingHomework(client: Prisma.TransactionClient, less
   const order = new Map((homework.taskOrder.length ? homework.taskOrder : ids).map((id, index) => [id, index]));
   tasks.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
   const answerById = new Map(answers.map((answer) => [answer.taskId, answer]));
-  return { lesson, tasks, answerById, hasOtherReview, work: readWritingWork(lesson.live) };
+  const sources = Object.fromEntries(tasks.map((task) => [task.id, sourceKey(writingValues(task, answerById.get(task.id)?.payload))]));
+  return { lesson, tasks, answerById, hasOtherReview, sources, answerKey: sourceKey(sources), work: readWritingWork(lesson.live) };
+}
+
+function sourceKey(source: WritingValues) {
+  return createHash("sha256").update(JSON.stringify(source)).digest("hex");
 }
 
 function feedbackFor(source: WritingValues, value?: WritingFeedback): WritingFeedback {
@@ -58,10 +64,10 @@ function feedbackFor(source: WritingValues, value?: WritingFeedback): WritingFee
 }
 
 export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, teacher: boolean) {
-  const { lesson, tasks, answerById, hasOtherReview, work } = data;
+  const { lesson, tasks, answerById, hasOtherReview, work, sources, answerKey } = data;
   return {
     id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
-    version: work.version, hasOtherReview,
+    version: work.version, hasOtherReview, answerKey,
     tasks: tasks.map((task) => {
       const current = answerById.get(task.id);
       const values = writingValues(task, current?.payload);
@@ -70,7 +76,7 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
       return {
         id: task.id, title: task.title, prompts: writingPrompts(task), values,
         state: saved?.state ?? (legacy?.ok === true ? "accepted" as const : undefined),
-        draft: teacher ? saved?.draft : undefined, published: saved?.published,
+        draft: teacher && saved?.draftSource === sources[task.id] ? saved?.draft : undefined, published: saved?.published,
         attempts: saved?.attempts ?? [], revision: teacher ? undefined : saved?.revision,
         legacyComment: legacy?.comment ?? null,
       };
@@ -89,8 +95,9 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lessonId} FOR UPDATE`;
       const data = await loadWritingHomework(tx, lessonId, user);
       if (!data) return { status: 404 } as const;
-      const { lesson, tasks, answerById, work } = data;
-      if (command.version !== work.version) return { status: 409 } as const;
+      const { lesson, tasks, answerById, work, sources, answerKey } = data;
+      if (command.version !== work.version || (command.answerKey && command.answerKey !== answerKey))
+        return { status: 409 } as const;
       const teacher = user.role === "TEACHER";
       if ((command.type === "revision") === teacher) return { status: 403 } as const;
       const exercises = work.exercises;
@@ -113,7 +120,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         const saved = exercises[task.id] ?? {};
         if (command.type === "save") {
           if (!sameKeys(values, command.feedback.fields)) return { status: 400 } as const;
-          exercises[task.id] = { ...saved, draft: command.feedback };
+          exercises[task.id] = { ...saved, draft: command.feedback, draftSource: sources[task.id] };
         } else {
           if (saved.state !== "returned" || !saved.published) return { status: 409 } as const;
           if (!sameKeys(values, command.values)) return { status: 400 } as const;
@@ -137,11 +144,12 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           const values = writingValues(task, answerById.get(task.id)?.payload);
           const saved = exercises[task.id] ?? {};
           const previous = answerById.get(task.id)?.teacherReview as { ok?: boolean } | null;
-          const feedback = feedbackFor(values, supplied[task.id] ?? saved.draft ?? saved.published);
-          const unchanged = !supplied[task.id] && !saved.draft &&
+          const draft = saved.draftSource === sources[task.id] ? saved.draft : undefined;
+          const feedback = feedbackFor(values, supplied[task.id] ?? draft ?? saved.published);
+          const unchanged = !supplied[task.id] && !draft &&
             (saved.state === "accepted" || (saved.state === "returned" && command.type === "return"));
           const correct = command.type === "accept" || feedback.correct ||
-            (!supplied[task.id] && !saved.draft && previous?.ok === true);
+            (!supplied[task.id] && !draft && previous?.ok === true);
           return { task, values, saved, feedback, correct, unchanged };
         });
         if (items.some(({ values, feedback, unchanged }) => !unchanged && !sameKeys(values, feedback.fields))) return { status: 409 } as const;

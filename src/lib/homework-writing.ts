@@ -27,6 +27,7 @@ export type WritingValues = Record<string, string>;
 export type WritingAttempt = { values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string };
 export type WritingExercise = {
   draft?: WritingFeedback;
+  draftSource?: string;
   published?: WritingFeedback;
   attempts?: WritingAttempt[];
   revision?: WritingValues;

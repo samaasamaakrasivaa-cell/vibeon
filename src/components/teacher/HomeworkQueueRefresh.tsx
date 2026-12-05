@@ -8,16 +8,12 @@ export function HomeworkQueueRefresh() {
   useEffect(() => {
     const events = new EventSource("/api/homework/queue");
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let connected = false;
     const refresh = () => {
       clearTimeout(timer);
       timer = setTimeout(() => router.refresh(), 250);
     };
     events.addEventListener("change", refresh);
-    events.onopen = () => {
-      if (connected) refresh();
-      connected = true;
-    };
+    events.onopen = refresh;
     return () => { clearTimeout(timer); events.close(); };
   }, [router]);
   return null;

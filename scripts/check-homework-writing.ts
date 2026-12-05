@@ -47,6 +47,12 @@ async function main() {
     } };
     const accepted: WritingFeedback = { correct: true, fields: { text: { text: "Synthetic essay 0", spans: [] } } };
     const view = async (item: typeof a, staff = false) => writingView((await loadWritingHomework(db, item.lesson.id, staff ? teacher : item.user))!, staff);
+    const beforeEdit = await view(a, true);
+    const originalWhere = { lessonInstanceId_taskId_studentId: { lessonInstanceId: a.lesson.id, taskId: translate.id, studentId: a.student.id } };
+    await db.answer.update({ where: originalWhere, data: { payload: { val: { ...a.original, "1": "Changed after teacher opened the work." } } } });
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "save", version: 0, answerKey: beforeEdit.answerKey,
+      taskId: translate.id, feedback: translated })).status, 409);
+    await db.answer.update({ where: originalWhere, data: { payload: { val: a.original } } });
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "save", version: 0, taskId: translate.id, feedback: translated })).status, 200);
     assert.equal((await view(a)).tasks[1].draft, undefined);
     assert.equal((await view(a, true)).tasks[1].draft?.fields["0"].spans[0].note, "Use have");

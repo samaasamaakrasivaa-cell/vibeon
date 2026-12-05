@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { WritingView } from "@/lib/homework-writing-server";
 import {
   maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete,
@@ -23,7 +23,7 @@ const original = (task: Task): WritingFeedback => ({
 });
 
 function MarkedText({ field, filter, interactive = true }: { field: WritingField; filter?: WritingKind; interactive?: boolean }) {
-  const [detail, setDetail] = useState<WritingSpan>();
+  const [detail, setDetail] = useState<WritingSpan[]>([]);
   const spans = field.spans.filter((span) => !filter || !isNote(span) || span.kind === filter);
   const borders = [...new Set([0, field.text.length, ...spans.flatMap(({ start, end }) => [start, end])])].sort((a, b) => a - b);
   return <>
@@ -31,29 +31,31 @@ function MarkedText({ field, filter, interactive = true }: { field: WritingField
       {borders.slice(0, -1).map((start, index) => {
         const end = borders[index + 1];
         const covering = spans.filter((span) => span.start <= start && span.end >= end);
-        const note = covering.find(isNote);
+        const notes = covering.filter(isNote);
         const attrs = {
-          "data-kind": note?.kind,
+          "data-kind": notes.at(-1)?.kind,
           "data-bold": covering.some(({ kind }) => kind === "bold") || undefined,
           "data-italic": covering.some(({ kind }) => kind === "italic") || undefined,
           "data-highlight": covering.some(({ kind }) => kind === "highlight") || undefined,
           "data-ink": covering.find(({ kind }) => writingColors.some((color) => color === kind))?.kind,
         };
         const value = field.text.slice(start, end);
-        return note && interactive
+        return notes.length && interactive
           ? <button type="button" className={styles.mark} key={start} {...attrs}
-              onMouseEnter={() => setDetail(note)} onFocus={() => setDetail(note)} onClick={() => setDetail(note)}>
+              onMouseEnter={() => setDetail(notes)} onFocus={() => setDetail(notes)} onClick={() => setDetail(notes)}>
               {value}
             </button>
           : <span key={start} {...attrs}>{value}</span>;
       })}
       {!field.text && interactive && <span className={styles.muted}>Ответ отсутствует</span>}
     </div>
-    {interactive && detail && spans.includes(detail) && <div className={styles.note} role="status">
-      <strong>{labels[detail.kind]}</strong>
-      {detail.note && <span>{detail.note}</span>}
-      {detail.replacement && <span>Вариант исправления — {detail.replacement}</span>}
-      <button type="button" onClick={() => setDetail(undefined)}>Закрыть</button>
+    {interactive && detail.some((note) => spans.includes(note)) && <div className={styles.note} role="status">
+      {detail.filter((note) => spans.includes(note)).map((note, index) => <div key={index}>
+        <strong>{labels[note.kind]}</strong>
+        {note.note && <div>{note.note}</div>}
+        {note.replacement && <div>Вариант исправления — {note.replacement}</div>}
+      </div>)}
+      <button type="button" onClick={() => setDetail([])}>Закрыть</button>
     </div>}
   </>;
 }
@@ -61,7 +63,27 @@ function MarkedText({ field, filter, interactive = true }: { field: WritingField
 function FieldEditor({ field, update, label, filter, color }: {
   field: WritingField; update: (value: WritingField) => void; label: string; filter?: WritingKind; color: WritingColor;
 }) {
-  const [range, setRange] = useState<{ start: number; end: number }>();
+  const [range, setRange] = useState<{ start: number; end: number; top: number }>();
+  const mirror = useRef<HTMLDivElement>(null);
+
+  function select(start: number, end: number) {
+    if (start >= end || !mirror.current) { setRange(undefined); return; }
+    const root = mirror.current;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let offset = end;
+    let top = 38;
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const length = node.textContent?.length ?? 0;
+      if (offset > length || !length) { offset -= length; continue; }
+      const anchor = document.createRange();
+      anchor.setStart(node, Math.max(offset - 1, 0));
+      anchor.setEnd(node, offset);
+      top = anchor.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 8;
+      break;
+    }
+    setRange({ start, end, top });
+  }
   const [editor, setEditor] = useState<{ kind: WritingKind; note: string; replacement: string; start: number; end: number; index?: number }>();
   const [preview, setPreview] = useState(false);
 
@@ -69,7 +91,7 @@ function FieldEditor({ field, update, label, filter, color }: {
     if (!range) return;
     const existing = field.spans.findIndex((span) => span.kind === kind && span.start === range.start && span.end === range.end);
     if (existing < 0 && field.spans.length >= 400) return;
-    update({ ...field, spans: existing >= 0 ? field.spans.filter((_, index) => index !== existing) : [...field.spans, { ...range, kind }] });
+    update({ ...field, spans: existing >= 0 ? field.spans.filter((_, index) => index !== existing) : [...field.spans, { start: range.start, end: range.end, kind }] });
   }
 
   function saveNote(event: FormEvent) {
@@ -88,19 +110,19 @@ function FieldEditor({ field, update, label, filter, color }: {
       </button>
     </div>
     {preview ? <div className={styles.paper}><MarkedText field={field} filter={filter} /></div> : <div className={styles.editbox}>
-      <div className={styles.mirror} aria-hidden="true"><MarkedText field={field} filter={filter} interactive={false} />{"\u200b"}</div>
+      <div ref={mirror} className={styles.mirror} aria-hidden="true"><MarkedText field={field} filter={filter} interactive={false} />{"\u200b"}</div>
       <textarea aria-label={label} value={field.text} maxLength={maxWritingText}
         onSelect={(event) => {
           const { selectionStart: start, selectionEnd: end } = event.currentTarget;
-          setRange(start < end ? { start, end } : undefined);
+          select(start, end);
         }}
         onChange={(event) => { setRange(undefined); setEditor(undefined); update(replaceWriting(field, event.target.value, color)); }} />
-    </div>}
-    {!preview && range && <div className={styles.toolbar} role="group" aria-label="Действия с выделенным текстом">
+      {range && <div className={styles.toolbar} style={{ top: range.top }} role="group" aria-label="Действия с выделенным текстом">
       {(["bold", "italic", "highlight"] as const).map((kind) =>
         <button type="button" key={kind} onMouseDown={(event) => event.preventDefault()} onClick={() => format(kind)}>{labels[kind]}</button>)}
       <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "grammar", note: "", replacement: "" })}>Отметить как ошибку</button>
       <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "comment", note: "", replacement: "" })}>Комментарий</button>
+      </div>}
     </div>}
     {editor && <form className={styles.noteForm} onSubmit={saveNote}>
       <strong>«{field.text.slice(editor.start, editor.end)}»</strong>
@@ -175,7 +197,7 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
     setBusy(true);
     setNotice("");
     try {
-      const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...command, version: work.version }) });
+      const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...command, version: work.version, answerKey: work.answerKey }) });
       const result = await response.json();
       if (response.status === 422 && Array.isArray(result.missing)) {
         setMissing(result.missing);
@@ -209,7 +231,7 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
     }
   }
 
-  const actionable = work.tasks.some((task) => task.state !== "accepted" && task.state !== "returned") || Object.keys(drafts).length > 0;
+  const actionable = work.tasks.some((task) => task.state !== "accepted") || Object.keys(drafts).length > 0;
   return <main className={styles.workspace}>
     <header>
       <nav className={styles.actions}>
@@ -331,6 +353,6 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
         <button type="button" onClick={() => setConfirm("return")}>Отправить на доработку</button>
       </div>}
     </footer>}
-    {notice && <div className={styles.toast} role="status">{notice}<button type="button" onClick={() => setNotice("")}>Закрыть</button></div>}
+    {notice && <div className={styles.toast} role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>Закрыть</button></div>}
   </main>;
 }

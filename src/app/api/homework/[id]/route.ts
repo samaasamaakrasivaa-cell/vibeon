@@ -29,13 +29,14 @@ export async function POST(request: Request, { params }: Context) {
   if (!parsed.success) return reply(400);
   const { id } = await params;
   const command = parsed.data;
+  if (!command.answerKey) return reply(400);
   if (command.type === "ai") {
     if (user.role !== "TEACHER") return reply(403);
     if (!(await rateLimit(`hw-writing-ai:${user.id}`, 12, 60))) return reply(429);
     const data = await loadWritingHomework(db, id, user);
     const task = data?.tasks.find(({ id }) => id === command.taskId);
     if (!data || !task) return reply(404);
-    if (data.work.version !== command.version) return reply(409);
+    if (data.work.version !== command.version || data.answerKey !== command.answerKey) return reply(409);
     const values = writingValues(task, data.answerById.get(task.id)?.payload);
     if (!Object.values(values).some((text) => text.trim())) return reply(422);
     try {

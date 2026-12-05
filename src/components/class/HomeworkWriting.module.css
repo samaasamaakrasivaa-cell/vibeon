@@ -61,6 +61,8 @@
 .editbox textarea { resize: none; color: transparent; caret-color: var(--ink); background: transparent; overflow: hidden; min-height: 110px; }
 .editbox textarea::selection { color: transparent; background: #40a5c94a; }
 .field, .noteForm, .revision, .history { display: grid; gap: 10px; min-width: 0; }
+.reviewBar { width: calc(50% - 8px); justify-self: end; }
+.toolbar { position: absolute; z-index: 1; left: 8px; right: 8px; box-shadow: 0 6px 24px #17243b26; border: 1px solid var(--line); }
 .toolbar, .reviewBar, .noteForm, .revision { background: var(--surface); padding: 10px; border-radius: 10px; }
 .workspace label > :is(input, select, textarea) { border: 1px solid var(--line); background: white; border-radius: 7px; color: var(--ink); padding: 5px 8px; }
 .noteForm label, .revision label { display: grid; gap: 5px; }
@@ -86,4 +88,4 @@
 .history summary { cursor: pointer; }
 .history .columns { margin-top: 8px; }
 .toast { position: sticky; bottom: 10px; margin: 12px 0; padding: 10px 12px; background: #e3f2ef; border: 1px solid #bddbd6; border-radius: 10px; justify-content: space-between; }
-@media (max-width: 720px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 720px) { .columns { grid-template-columns: minmax(0, 1fr); } .reviewBar { width: auto; justify-self: stretch; } }
