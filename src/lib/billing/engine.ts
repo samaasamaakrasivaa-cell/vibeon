@@ -146,12 +146,30 @@ export async function acceptInvoiceInSchedule(tx: Prisma.TransactionClient, inv:
   return true;
 }
 
-/** Отменить приём оплаты (кнопка «Отменить» у автоприёма): счёт снова ждёт проверки. */
-export async function undoAccept(inv: Invoice) {
-  await db.$transaction(async (tx) => {
-    const p = await tx.pack.findUnique({ where: { invoiceId: inv.id } });
-    if (p && p.lessonsLeft === p.lessonsTotal) await tx.pack.delete({ where: { id: p.id } });
-    await tx.invoice.update({ where: { id: inv.id }, data: { status: inv.proofAt ? "PROOF_SENT" : "SENT", paidAt: null, autoAccepted: false, closedAt: null } });
+/** Отменяет подтверждение в актуальной записи и возвращает состояние счёта. */
+export async function undoAccept(inv: Invoice, teacherId: string, mode: "manual" | "auto") {
+  return inTeacherSchedule(teacherId, async (tx) => {
+    const current = await tx.invoice.findFirst({
+      where: { id: inv.id, student: { teacherId }, status: "PAID", paidAt: inv.paidAt },
+    });
+    if (!current || (mode === "auto" ? !current.autoAccepted || current.closedAt : current.autoAccepted || !current.closedAt))
+      return "pay.err.invoiceChanged" as const;
+    if (mode === "manual" && (!current.paidAt || Date.now() - current.paidAt.getTime() >= 864e5))
+      return "fin.undoExpired" as const;
+    const pack = current.kind === "pack" ? await tx.pack.findUnique({ where: { invoiceId: current.id } }) : null;
+    if (pack) {
+      const used = pack.lessonsLeft !== pack.lessonsTotal || await tx.lessonInstance.findFirst({
+        where: { studentId: current.studentId, deductedAt: { gte: pack.startsAt } }, select: { id: true },
+      });
+      if (used) return "fin.renewalUsed" as const;
+      await tx.pack.delete({ where: { id: pack.id } });
+    }
+    const directRenewal = current.kind === "pack" && current.proofKind === "teacher";
+    await tx.invoice.update({
+      where: { id: current.id },
+      data: { status: directRenewal ? "CANCELLED" : current.proofAt ? "PROOF_SENT" : "SENT", paidAt: null, autoAccepted: false, closedAt: null },
+    });
+    return null;
   });
 }
 

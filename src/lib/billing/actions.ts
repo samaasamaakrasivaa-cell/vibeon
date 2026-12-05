@@ -105,7 +105,6 @@ export async function payLater(lessonId: string, back = false): Promise<R> {
  *  в «Проведённые уроки без счёта» — с «Оплачено» и «Оплатит позже». Новый счёт за них сам не выставляется.
  *  Счёт за абонемент — обратно в ожидание оплаты (абонемент, если ещё не начат, снимается). */
 async function reopenPaid(inv: Invoice) {
-  if (inv.kind === "pack" || !inv.lessonIds.length) return undoAccept(inv);
   const student = await db.student.findUniqueOrThrow({ where: { id: inv.studentId }, select: { teacherId: true } });
   await inTeacherSchedule(student.teacherId, async (tx) => {
     const current = await tx.invoice.findFirst({ where: { id: inv.id, status: "PAID" } });
@@ -126,25 +125,11 @@ export async function undoPaid(invoiceId: string): Promise<R> {
   const { t } = await getT();
   const inv = await teacherInvoice(invoiceId);
   if (inv.status !== "PAID") return { ok: true };
+  if (inv.autoAccepted || !inv.closedAt) return { ok: false, error: t("pay.err.invoiceChanged") };
   if (!inv.paidAt || Date.now() - inv.paidAt.getTime() >= 864e5) return { ok: false, error: t("fin.undoExpired") };
-  if (inv.kind === "pack" && inv.proofKind === "teacher") {
-    const cancelled = await inTeacherSchedule(inv.student.teacherId, async (tx) => {
-      const current = await tx.invoice.findFirst({ where: { id: inv.id, status: "PAID", paidAt: inv.paidAt } });
-      if (!current) return true;
-      const pack = await tx.pack.findUnique({ where: { invoiceId: current.id } });
-      if (pack) {
-        const used = pack.lessonsLeft !== pack.lessonsTotal || await tx.lessonInstance.findFirst({
-          where: { studentId: current.studentId, deductedAt: { gte: pack.startsAt } }, select: { id: true },
-        });
-        if (used) return false;
-        await tx.pack.delete({ where: { id: pack.id } });
-      }
-      await tx.invoice.update({
-        where: { id: current.id }, data: { status: "CANCELLED", paidAt: null, closedAt: null },
-      });
-      return true;
-    });
-    if (!cancelled) return { ok: false, error: t("fin.renewalUsed") };
+  if (inv.kind === "pack" || !inv.lessonIds.length) {
+    const error = await undoAccept(inv, inv.student.teacherId, "manual");
+    if (error) return { ok: false, error: t(error) };
   } else {
     await reopenPaid(inv);
   }
@@ -223,8 +208,12 @@ export async function updateInvoice(id: string, input: { amount?: number; lesson
 
 /** «ОК» у автоматически принятой оплаты — строка закрывается. */
 export async function closeInvoice(id: string): Promise<R> {
-  await teacherInvoice(id);
-  const inv = await db.invoice.update({ where: { id }, data: { closedAt: new Date() }, include: { student: true } });
+  const { t } = await getT();
+  const inv = await teacherInvoice(id);
+  const updated = await inTeacherSchedule(inv.student.teacherId, (tx) => tx.invoice.updateMany({
+    where: { id, status: "PAID", autoAccepted: true, closedAt: null }, data: { closedAt: new Date() },
+  }));
+  if (!updated.count) return { ok: false, error: t("pay.err.invoiceChanged") };
   await checksDone(inv.student.teacherId);
   refresh();
   return { ok: true };
@@ -232,8 +221,10 @@ export async function closeInvoice(id: string): Promise<R> {
 
 /** «Отменить» — автоприём отменяется, счёт снова ждёт проверки. */
 export async function undoAuto(id: string): Promise<R> {
+  const { t } = await getT();
   const inv = await teacherInvoice(id);
-  await undoAccept(inv);
+  const error = await undoAccept(inv, inv.student.teacherId, "auto");
+  if (error) return { ok: false, error: t(error) };
   refresh();
   return { ok: true };
 }
