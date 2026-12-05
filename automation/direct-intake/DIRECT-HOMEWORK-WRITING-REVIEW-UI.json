@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "dec2728be0df3f80ee625458b0114a016b2deba1",
     "branch": "codex/homework/writing-review-ui",
-    "next": "Проверить переходы из очереди, заметные пометки и комментарии к упражнению.",
-    "stage": "implementation"
+    "head_sha": "815c673176b87102e7be84700a470505e40bdae6",
+    "next": "Завершить CI точного SHA, затем подтвердить штатную выкладку.",
+    "pr": 276,
+    "stage": "review",
+    "test_run": 47532475751
   },
   "release": null,
   "source": "direct",
