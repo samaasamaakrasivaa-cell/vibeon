@@ -9,7 +9,7 @@ import { publish } from "../live/bus";
 import { weeklyReports } from "../roadmap/jobs";
 import { notify, notifyPayer } from "../notify";
 import { packEndsAt } from "../teacher/pack";
-import { invoiceReminderPrefix, resolvePaymentReport } from "./payment-state";
+import { invoiceReminderPrefix, packRenewalInvoicePrefix, resolvePaymentReport } from "./payment-state";
 import { inTeacherSchedule } from "../teacher/schedule-conflicts";
 import { translate } from "@/lib/i18n/dict";
 
@@ -106,6 +106,7 @@ export async function notifyInvoice(s: Student, inv: Invoice, reminder: boolean,
     await notify({
       userId: s.userId, kind: "invoice", title: translate(language, "pay.packRenewalInvoice", { amount: rub }),
       action: "decide", link: `/student/payments?tab=bills#inv-${inv.id}`,
+      dedupe: `${packRenewalInvoicePrefix}${inv.id}:${inv.amount}`,
     });
   } else if (s.userId)
     await notify({ userId: s.userId, kind: "invoice", title: `${reminder ? `Напоминание: счёт на ${rub} ждёт оплаты` : `Новый счёт на оплату: ${rub}`}${inv.kind === "lessons" && inv.title ? ` — ${inv.title}` : ""}`, action: "decide", link: "/student/payments?tab=bills" });
@@ -158,10 +159,8 @@ export async function undoAccept(inv: Invoice, teacherId: string, mode: "manual"
       return "fin.undoExpired" as const;
     const pack = current.kind === "pack" ? await tx.pack.findUnique({ where: { invoiceId: current.id } }) : null;
     if (pack) {
-      const used = pack.lessonsLeft !== pack.lessonsTotal || await tx.lessonInstance.findFirst({
-        where: { studentId: current.studentId, deductedAt: { gte: pack.startsAt } }, select: { id: true },
-      });
-      if (used) return "fin.renewalUsed" as const;
+      if (pack.used === null) return "fin.renewalUsageUnknown" as const;
+      if (pack.used || pack.lessonsLeft !== pack.lessonsTotal) return "fin.renewalUsed" as const;
       await tx.pack.delete({ where: { id: pack.id } });
     }
     const directRenewal = current.kind === "pack" && current.proofKind === "teacher";

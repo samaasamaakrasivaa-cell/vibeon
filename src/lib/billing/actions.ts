@@ -43,10 +43,16 @@ async function me() {
 
 // ───────── Учитель ─────────
 
+function carriesExpectedLessonBill(invoices: Invoice[], expected: string | null | undefined) {
+  if (expected === undefined) return true;
+  if (expected === null) return invoices.length === 0;
+  return invoices.length === 1 && invoices[0].id === expected && invoices[0].status === "SENT";
+}
+
 /** «Оплачено» у проведённого урока — всегда, даже если счёт ещё не выставлен.
  *  Урок в неоплаченном счёте: счёт только за него — счёт оплачен; в счёте за несколько уроков — урок выходит из счёта
  *  (сумма счёта уменьшается) и оплачивается отдельно. Счёта нет — оплата записывается сразу (в финансах — «Получено»). */
-export async function confirmLessonPaid(lessonId: string, amount?: number): Promise<R> {
+export async function confirmLessonPaid(lessonId: string, amount?: number, expectedInvoiceId?: string | null): Promise<R> {
   const { t } = await getT();
   const u = await requireUser("TEACHER");
   const result = await inTeacherSchedule(u.id, async (tx) => {
@@ -56,6 +62,7 @@ export async function confirmLessonPaid(lessonId: string, amount?: number): Prom
     const sum = Math.round(amount && amount > 0 ? amount : l.price ?? l.student.price ?? 0);
     if (!(sum > 0 && sum < 10_000_000)) return { ok: false as const, error: t("pay.err.noPrice") };
     const invs = await tx.invoice.findMany({ where: { studentId: l.student.id, lessonIds: { has: l.id }, status: { not: "CANCELLED" } } });
+    if (!carriesExpectedLessonBill(invs, expectedInvoiceId)) return { ok: false as const, error: t("pay.err.invoiceChanged") };
     if (invs.some((i) => i.status === "PAID")) return { ok: true as const }; // уже оплачен
     const open = invs[0];
     if (open && open.lessonIds.length === 1) {
@@ -80,23 +87,24 @@ export async function confirmLessonPaid(lessonId: string, amount?: number): Prom
 
 /** «Оплатит позже» у проведённого урока без счёта (постоплата за неделю/месяц): урок уходит из «Проведённые уроки без счёта»
  *  в список «Оплатит позже» — копится там, в «Ждём оплаты» остаётся. back — вернуть обратно. */
-export async function payLater(lessonId: string, back = false): Promise<R> {
+export async function payLater(lessonId: string, back = false, expectedInvoiceId?: string | null): Promise<R> {
   const { t } = await getT();
   const u = await requireUser("TEACHER");
-  const changed = await inTeacherSchedule(u.id, async (tx) => {
+  const error = await inTeacherSchedule(u.id, async (tx) => {
     const lesson = await tx.lessonInstance.findFirst({ where: { id: lessonId, teacherId: u.id }, include: { student: true } });
-    if (!lesson?.student || lesson.student.payType !== "POSTPAID" || lesson.deductedAt || !payable(lesson)) return false;
+    if (!lesson?.student || lesson.student.payType !== "POSTPAID" || lesson.deductedAt || !payable(lesson)) return "pay.err.notPayable" as const;
     const invoices = await tx.invoice.findMany({
       where: { studentId: lesson.student.id, status: { not: "CANCELLED" }, lessonIds: { has: lessonId } },
     });
-    if (invoices.some((invoice) => invoice.status === "PAID")) return false;
+    if (!carriesExpectedLessonBill(invoices, expectedInvoiceId)) return "pay.err.invoiceChanged" as const;
+    if (invoices.some((invoice) => invoice.status === "PAID")) return "pay.err.notPayable" as const;
     if (!back) {
       for (const invoice of invoices) await detachOpenLessons(tx, invoice, [lessonId], lesson.student.price ?? 0);
     }
     await tx.lessonInstance.update({ where: { id: lessonId }, data: { payLaterAt: back ? null : new Date() } });
-    return true;
+    return null;
   });
-  if (!changed) return { ok: false, error: t("pay.err.notPayable") };
+  if (error) return { ok: false, error: t(error) };
   refresh();
   return { ok: true };
 }

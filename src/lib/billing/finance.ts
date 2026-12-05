@@ -1,4 +1,5 @@
 import "server-only";
+import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { earnedOf, oneScheduledSlot } from "../teacher/data";
 import { addDaysIso, dayStart, isoDay, mondayOf } from "../time";
@@ -34,7 +35,7 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
 
   const paymentStudent = { select: { id: true, name: true, lastName: true, price: true, avatar: true } } as const;
   const paymentGroup = { select: { title: true } } as const;
-  const [lessons, invoices, students, unbilledRaw] = await Promise.all([
+  const [lessons, invoices, students, unbilledRaw] = await db.$transaction([
     db.lessonInstance.findMany({ where: { teacherId, ...lessonPeriod }, select: { id: true, status: true, charged: true, isTrial: true, price: true, startsAt: true, movedFrom: true, studentId: true, slotId: true, groupId: true, student: { select: { name: true, lastName: true } }, group: { select: { title: true } } } }),
     db.invoice.findMany({ where: { student: { teacherId } }, include: { student: true }, orderBy: { createdAt: "desc" } }),
     db.student.findMany({ where: { teacherId, ...(historical ? { lessons: { some: { teacherId, ...lessonPeriod } } } : { status: "ACTIVE" }) }, include: { packs: { where: { lessonsLeft: { gt: 0 } } } }, orderBy: { name: "asc" } }),
@@ -43,8 +44,16 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
       where: { teacherId, billedAt: null, deductedAt: null, startsAt: { lte: now }, studentId: { not: null }, student: { status: "ACTIVE", payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] },
       include: { student: paymentStudent, group: paymentGroup }, orderBy: { startsAt: "desc" },
     }),
-  ]);
-  const owed = unbilledRaw.filter((l) => !l.isTrial || (l.price ?? 0) > 0).map((l) => ({ id: l.id, startsAt: l.startsAt, student: l.student!, group: l.group, amount: l.price ?? l.student!.price ?? 0, later: l.payLaterAt })).filter((l) => l.amount > 0);
+  ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  const lessonInvoice = new Map<string, (typeof invoices)[number]>();
+  for (const invoice of invoices) {
+    if (invoice.kind !== "lessons" || invoice.status === "CANCELLED") continue;
+    for (const id of invoice.lessonIds) {
+      const key = `${invoice.studentId}:${id}`;
+      if (!lessonInvoice.has(key) || invoice.status !== "SENT") lessonInvoice.set(key, invoice);
+    }
+  }
+  const owed = unbilledRaw.filter((l) => payable(l) && !lessonInvoice.has(`${l.studentId}:${l.id}`)).map((l) => ({ id: l.id, startsAt: l.startsAt, student: l.student!, group: l.group, amount: l.price ?? l.student!.price ?? 0, later: l.payLaterAt })).filter((l) => l.amount > 0);
   // «Оплатит позже» — отдельным списком: не висят в «без счёта», но долг остаётся
   const unbilled = owed.filter((l) => !l.later), later = owed.filter((l) => l.later);
   const unbilledSum = owed.reduce((a, l) => a + l.amount, 0);
@@ -134,14 +143,6 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
     auto: invoices.filter((i) => i.status === "PAID" && i.autoAccepted && !i.closedAt),
   };
   const reviewLessons = includePaymentQueue ? await (async () => {
-    const linked = new Map<string, (typeof invoices)[number]>();
-    for (const invoice of invoices) {
-      if (invoice.kind !== "lessons" || invoice.status === "CANCELLED") continue;
-      for (const id of invoice.lessonIds) {
-        const key = `${invoice.studentId}:${id}`;
-        if (!linked.has(key) || invoice.status !== "SENT") linked.set(key, invoice);
-      }
-    }
     const waitingIds = check.waiting.filter((invoice) => invoice.kind === "lessons").flatMap((invoice) => invoice.lessonIds);
     const billed = waitingIds.length ? await db.lessonInstance.findMany({
       where: {
@@ -151,14 +152,14 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
       },
       include: { student: paymentStudent, group: paymentGroup },
     }) : [];
-    const ready = unbilled.filter((lesson) => !linked.has(`${lesson.student.id}:${lesson.id}`));
+    const ready = unbilled.map((lesson) => ({ ...lesson, invoiceId: null as string | null }));
     for (const lesson of billed) {
       if (!lesson.student || !payable(lesson)) continue;
-      const invoice = linked.get(`${lesson.student.id}:${lesson.id}`);
+      const invoice = lessonInvoice.get(`${lesson.student.id}:${lesson.id}`);
       const price = lesson.price ?? lesson.student.price ?? 0;
       if (invoice?.status !== "SENT" || price <= 0) continue;
       const amount = invoice.lessonIds.length === 1 ? invoice.amount : price;
-      if (amount > 0) ready.push({ id: lesson.id, startsAt: lesson.startsAt, student: lesson.student, group: lesson.group, amount, later: null });
+      if (amount > 0) ready.push({ id: lesson.id, startsAt: lesson.startsAt, student: lesson.student, group: lesson.group, amount, later: null, invoiceId: invoice.id });
     }
     return ready.sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime());
   })() : [];

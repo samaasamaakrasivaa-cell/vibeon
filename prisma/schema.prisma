@@ -649,6 +649,7 @@ model Pack {
   studentId    String
   lessonsTotal Int
   lessonsLeft  Int
+  used         Boolean?  @default(false) // null — история списаний до учёта первого использования неизвестна
   price        Int
   startsAt     DateTime  @default(now())
   frozenUntil  DateTime?

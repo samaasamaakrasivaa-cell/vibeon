@@ -116,24 +116,24 @@ export function PayDetails({ initial }: { initial: string }) {
 }
 
 /** «Оплачено» у проведённого урока без счёта. */
-export function LessonPaidBtn({ id, soft }: { id: string; soft?: boolean }) {
+export function LessonPaidBtn({ id, soft, invoiceId }: { id: string; soft?: boolean; invoiceId?: string | null }) {
   const { t } = useT();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
   return (
     <>
-      <button type="button" className={`btn ${soft ? "tinted" : "primary"} sm`} disabled={pending} onClick={() => start(async () => { const r = await confirmLessonPaid(id); setErr(r.ok ? null : r.error); })}><Icon name="check" size="sm" />{t("lp.confirm")}</button>
+      <button type="button" className={`btn ${soft ? "tinted" : "primary"} sm`} disabled={pending} onClick={() => start(async () => { const r = await confirmLessonPaid(id, undefined, invoiceId); setErr(r.ok ? null : r.error); })}><Icon name="check" size="sm" />{t("lp.confirm")}</button>
       {err && <span className="small text-bad">{err}</span>}
     </>
   );
 }
 
 /** «Оплатит позже» — урок уходит из «без счёта» в список «Оплатит позже»; back — вернуть обратно. */
-export function PayLaterBtn({ id, back }: { id: string; back?: boolean }) {
+export function PayLaterBtn({ id, back, invoiceId }: { id: string; back?: boolean; invoiceId?: string | null }) {
   const { t } = useT();
   const { pending, err, act } = useAct();
   return <>
-    <button type="button" className="btn secondary sm" disabled={pending} onClick={() => act(() => payLater(id, back))}>
+    <button type="button" className="btn secondary sm" disabled={pending} onClick={() => act(() => payLater(id, back, invoiceId))}>
       <Icon name={back ? "undo" : "clock"} size="sm" />{t(back ? "lp.laterBack" : "lp.later")}
     </button>
     {err && <span role="alert" className="small text-bad">{err}</span>}

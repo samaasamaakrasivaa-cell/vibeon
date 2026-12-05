@@ -186,7 +186,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                         <span className="small muted">{l.group ? `${l.group.title} · ` : ""}{dtt(l.startsAt)}</span>
                       </span>
                       <span className="payamt">{R(l.amount)}</span>
-                      <span className="payrow-act"><PayLaterBtn id={l.id} /><LessonPaidBtn id={l.id} soft /></span>
+                      <span className="payrow-act"><PayLaterBtn id={l.id} invoiceId={l.invoiceId} /><LessonPaidBtn id={l.id} invoiceId={l.invoiceId} soft /></span>
                     </div>
                   ))}
                 </div>
@@ -204,7 +204,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                     <StudentAvatar id={l.student.id} avatar={l.student.avatar} size={36} />
                     <span className="grow min-w-0"><b className="block truncate">{l.student.name} {l.student.lastName ?? ""}</b><span className="small muted">{dtt(l.startsAt)}</span></span>
                     <span className="payamt">{R(l.amount)}</span>
-                    <span className="payrow-act"><PayLaterBtn id={l.id} back /><LessonPaidBtn id={l.id} soft /></span>
+                    <span className="payrow-act"><PayLaterBtn id={l.id} invoiceId={null} back /><LessonPaidBtn id={l.id} invoiceId={null} soft /></span>
                   </div>
                 ))}
               </div>
