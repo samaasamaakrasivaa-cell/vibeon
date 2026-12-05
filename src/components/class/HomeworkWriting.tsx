@@ -269,7 +269,7 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
       }));
       change(task, { ...feedback, fields });
       const hasSuggestions = Object.values(suggestions).some((spans) => spans.length);
-      setAiMessages((before) => ({ ...before, [task.id]: count > 0 ? `Пометки ИИ: ${count}. Нажмите на выделение в режиме просмотра, чтобы прочитать пояснение.`
+      setAiMessages((before) => ({ ...before, [task.id]: count > 0 ? ""
         : hasSuggestions ? "ИИ нашёл замечания к исходнику. После редактирования они не совпали с текстом."
         : "ИИ не нашёл замечаний по лексике и грамматике. Вы можете добавить свои пометки." }));
     });
@@ -301,6 +301,7 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
       const editing = teacher && focused === task.id;
       const feedback = editing ? { ...draft(task), correct: false } : draft(task);
       const color = colors[task.id] ?? "green";
+      const aiCount = Object.values(feedback.fields).reduce((total, field) => total + field.spans.filter((span) => span.ai).length, 0);
       const filterable = [...writingCategories, "comment" as const].filter((kind) =>
         Object.values((editing ? feedback : task.published)?.fields ?? {}).some((field) => field.spans.some((span) => span.kind === kind && isNote(span))));
       const fieldFilter = filterable.find((kind) => kind === filter[task.id]);
@@ -324,7 +325,9 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
               onClick={() => void checkWithAi(task, feedback, color)}>
               <Icon name="spark" />{aiPending === task.id ? "ИИ проверяет…" : "Проверить с помощью ИИ"}
             </button>
-            {aiMessages[task.id] && <span className="small muted" role="status">{aiMessages[task.id]}</span>}
+            {(aiMessages[task.id] || aiCount > 0) && <span className="small muted" role="status">
+              {aiMessages[task.id] || `Пометки ИИ: ${aiCount}. Пояснения доступны в режиме просмотра.`}
+            </span>}
           </div>
         </>}
         {task.state === "returned" && !teacher && <p className={styles.note}>

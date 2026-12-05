@@ -84,6 +84,7 @@
 .annotation::backdrop { background: color-mix(in srgb, var(--text) 12%, transparent); backdrop-filter: none; }
 .quote { margin: 0; padding: 8px 12px; color: var(--accent-text); background: var(--accent-bg); border-radius: 10px; overflow-wrap: anywhere; max-height: 75px; overflow: auto; }
 .noteForm label, .revision label { display: grid; gap: 5px; font-size: .87rem; font-weight: 600; }
+.noteForm :is(input, textarea, select) { font-weight: 400; }
 .noteForm .actions { justify-content: flex-end; }
 .revision { padding: 14px; background: var(--surface2); border-radius: 14px; }
 .revision textarea { min-height: 120px; resize: vertical; }
