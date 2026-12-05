@@ -1,10 +1,15 @@
 {
   "claim_id": "68bef864c76b476f9cdeefb42d2916ff",
   "handoff": null,
-  "issue": null,
+  "issue": 275,
   "key": "DIRECT-HOMEWORK-WRITING-REVIEW-UI",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "dec2728be0df3f80ee625458b0114a016b2deba1",
+    "branch": "codex/homework/writing-review-ui",
+    "next": "Проверить переходы из очереди, заметные пометки и комментарии к упражнению.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
