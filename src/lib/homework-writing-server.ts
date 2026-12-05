@@ -14,6 +14,7 @@ const taskId = z.string().min(1).max(100);
 const valuesSchema = z.record(z.string().max(maxWritingText));
 export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("save"), taskId, feedback: writingFeedback }),
+  z.object({ type: z.literal("comment"), taskId, comment: z.string().trim().min(1).max(1200) }),
   z.object({ type: z.literal("accept"), feedback: z.record(writingFeedback) }),
   z.object({ type: z.literal("return"), feedback: z.record(writingFeedback), allowMissing: z.boolean() }),
   z.object({ type: z.literal("revision"), taskId, values: valuesSchema, submit: z.boolean() }),
@@ -50,11 +51,11 @@ export async function loadWritingHomework(client: Prisma.TransactionClient, less
   const order = new Map((homework.taskOrder.length ? homework.taskOrder : ids).map((id, index) => [id, index]));
   tasks.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
   const answerById = new Map(answers.map((answer) => [answer.taskId, answer]));
-  const sources = Object.fromEntries(tasks.map((task) => [task.id, sourceKey(writingValues(task, answerById.get(task.id)?.payload))]));
-  return { lesson, tasks, answerById, hasOtherReview, sources, answerKey: sourceKey(sources), work: readWritingWork(lesson.live) };
+  const sources = Object.fromEntries(tasks.map((task) => [task.id, writingSourceKey(writingValues(task, answerById.get(task.id)?.payload))]));
+  return { lesson, tasks, answerById, hasOtherReview, sources, answerKey: writingSourceKey(sources), work: readWritingWork(lesson.live) };
 }
 
-function sourceKey(source: WritingValues) {
+export function writingSourceKey(source: WritingValues) {
   return createHash("sha256").update(JSON.stringify(source)).digest("hex");
 }
 
@@ -78,7 +79,7 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
         state: saved?.state ?? (legacy?.ok === true ? "accepted" as const : undefined),
         draft: teacher && saved?.draftSource === sources[task.id] ? saved?.draft : undefined, published: saved?.published,
         attempts: saved?.attempts ?? [], revision: teacher ? undefined : saved?.revision,
-        legacyComment: legacy?.comment ?? null,
+        legacyComment: legacy?.comment ?? null, comment: saved?.comment,
       };
     }),
   };
@@ -113,12 +114,14 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           },
         });
       }
-      if (command.type === "save" || command.type === "revision") {
+      if (command.type === "save" || command.type === "revision" || command.type === "comment") {
         const task = tasks.find(({ id }) => id === command.taskId);
         if (!task) return { status: 404 } as const;
         const values = writingValues(task, answerById.get(task.id)?.payload);
         const saved = exercises[task.id] ?? {};
-        if (command.type === "save") {
+        if (command.type === "comment") {
+          exercises[task.id] = { ...saved, comment: command.comment };
+        } else if (command.type === "save") {
           if (!sameKeys(values, command.feedback.fields)) return { status: 400 } as const;
           exercises[task.id] = { ...saved, draft: command.feedback, draftSource: sources[task.id] };
         } else {
@@ -130,7 +133,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
             if (!writingComplete(command.values)) return { status: 422 } as const;
             const legacyComment = (answerById.get(task.id)?.teacherReview as { comment?: string } | null)?.comment;
             const attempts = [...(saved.attempts ?? []), {
-              values, feedback: saved.published, legacyComment, returnedAt: saved.returnedAt ?? new Date().toISOString(),
+              values, feedback: saved.published, legacyComment, comment: saved.comment, returnedAt: saved.returnedAt ?? new Date().toISOString(),
             }];
             const payload = task.type === "essay" ? { text: command.values.text } : { val: command.values };
             await writeAnswer(task.id, { status: "NEEDS_REVIEW", teacherReview: Prisma.DbNull, shownToStudent: false, aiDraft: Prisma.DbNull }, json(payload));
@@ -153,13 +156,13 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           return { task, values, saved, feedback, correct, unchanged };
         });
         if (items.some(({ values, feedback, unchanged }) => !unchanged && !sameKeys(values, feedback.fields))) return { status: 409 } as const;
-        const missing = items.filter(({ correct, values, feedback, unchanged }) => !unchanged && !correct && !writingHasFeedback(feedback, values));
+        const missing = items.filter(({ correct, values, feedback, unchanged, saved }) => !unchanged && !correct && !saved.comment && !writingHasFeedback(feedback, values));
         if (command.type === "return" && missing.length && !command.allowMissing) return { status: 422, missing: missing.map(({ task }) => task.id) } as const;
         const now = new Date().toISOString();
         for (const { task, saved, feedback, correct, unchanged } of items) {
           if (unchanged) continue;
           exercises[task.id] = { state: correct ? "accepted" : "returned", published: { ...feedback, correct },
-            attempts: saved.attempts, revision: !correct ? saved.revision : undefined, returnedAt: correct ? undefined : now };
+            attempts: saved.attempts, comment: saved.comment, revision: !correct ? saved.revision : undefined, returnedAt: correct ? undefined : now };
           await writeAnswer(task.id, {
             status: "REVIEWED", shownToStudent: true, aiDraft: Prisma.DbNull,
             teacherReview: json({ ...(answerById.get(task.id)?.teacherReview as object ?? {}), ok: correct, at: now }),

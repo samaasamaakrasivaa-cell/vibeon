@@ -1,7 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { Icon } from "../Icon";
+import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
+import { WritingExerciseComment } from "./WritingExerciseComment";
 import type { WritingView } from "@/lib/homework-writing-server";
 import {
   maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete,
@@ -12,7 +15,7 @@ import styles from "./HomeworkWriting.module.css";
 type Task = WritingView["tasks"][number];
 const labels: Record<string, string> = {
   grammar: "Грамматика", vocabulary: "Лексика", register: "Регистр", punctuation: "Пунктуация",
-  comment: "Комментарий", bold: "Жирный", italic: "Курсив", highlight: "Выделить",
+  comment: "Комментарий", bold: "Жирный", italic: "Курсив", highlight: "Маркер",
   green: "Зелёный", orange: "Оранжевый", red: "Красный",
 };
 const status = { accepted: "Всё верно", returned: "На доработку", submitted: "Повторно отправлено" };
@@ -55,7 +58,7 @@ function MarkedText({ field, filter, interactive = true }: { field: WritingField
         {note.note && <div>{note.note}</div>}
         {note.replacement && <div>Вариант исправления — {note.replacement}</div>}
       </div>)}
-      <button type="button" onClick={() => setDetail([])}>Закрыть</button>
+      <button className="btn plain sm" type="button" onClick={() => setDetail([])}>Закрыть</button>
     </div>}
   </>;
 }
@@ -63,7 +66,7 @@ function MarkedText({ field, filter, interactive = true }: { field: WritingField
 function FieldEditor({ field, update, label, filter, color }: {
   field: WritingField; update: (value: WritingField) => void; label: string; filter?: WritingKind; color: WritingColor;
 }) {
-  const [range, setRange] = useState<{ start: number; end: number; top: number }>();
+  const [range, setRange] = useState<{ start: number; end: number; top: number; anchor?: DOMRect }>();
   const mirror = useRef<HTMLDivElement>(null);
 
   function select(start: number, end: number) {
@@ -72,6 +75,7 @@ function FieldEditor({ field, update, label, filter, color }: {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let offset = end;
     let top = 38;
+    let position: DOMRect | undefined;
     while (walker.nextNode()) {
       const node = walker.currentNode;
       const length = node.textContent?.length ?? 0;
@@ -79,12 +83,13 @@ function FieldEditor({ field, update, label, filter, color }: {
       const anchor = document.createRange();
       anchor.setStart(node, Math.max(offset - 1, 0));
       anchor.setEnd(node, offset);
-      top = anchor.getBoundingClientRect().bottom - root.getBoundingClientRect().top + 8;
+      position = anchor.getBoundingClientRect();
+      top = position.bottom - root.getBoundingClientRect().top + 8;
       break;
     }
-    setRange({ start, end, top });
+    setRange({ start, end, top, anchor: position });
   }
-  const [editor, setEditor] = useState<{ kind: WritingKind; note: string; replacement: string; start: number; end: number; index?: number }>();
+  const [editor, setEditor] = useState<{ kind: WritingKind; note: string; replacement: string; start: number; end: number; index?: number; anchor?: DOMRect }>();
   const [preview, setPreview] = useState(false);
 
   function format(kind: WritingKind) {
@@ -96,9 +101,10 @@ function FieldEditor({ field, update, label, filter, color }: {
 
   function saveNote(event: FormEvent) {
     event.preventDefault();
-    if (!editor || !editor.note.trim() || (editor.index === undefined && field.spans.length >= 400)) return;
+    if (!editor || (!editor.note.trim() && (editor.kind === "comment" || !editor.replacement.trim())) ||
+      (editor.index === undefined && field.spans.length >= 400)) return;
     const { kind, note, replacement, start, end, index } = editor;
-    const span = { kind, note: note.trim(), replacement: replacement.trim() || undefined, start, end };
+    const span = { kind, note: note.trim() || undefined, replacement: replacement.trim() || undefined, start, end };
     update({ ...field, spans: index === undefined ? [...field.spans, span] : field.spans.map((item, position) => position === index ? span : item) });
     setEditor(undefined);
   }
@@ -112,42 +118,53 @@ function FieldEditor({ field, update, label, filter, color }: {
           select(start, end);
         }}
         onChange={(event) => { setRange(undefined); setEditor(undefined); update(replaceWriting(field, event.target.value, color)); }} />
-      {range && <div className={styles.toolbar} style={{ top: range.top }} role="group" aria-label="Действия с выделенным текстом">
-      {(["bold", "italic", "highlight"] as const).map((kind) =>
-        <button type="button" key={kind} onMouseDown={(event) => event.preventDefault()} onClick={() => format(kind)}>{labels[kind]}</button>)}
-      <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "grammar", note: "", replacement: "" })}>Отметить как ошибку</button>
-      <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "comment", note: "", replacement: "" })}>Комментарий</button>
+      {range && !editor && <div className={styles.toolbar} style={{ top: range.top }} role="group" aria-label="Действия с выделенным текстом">
+        {(["bold", "italic", "highlight"] as const).map((kind) =>
+          <button className="iconbtn" type="button" key={kind} aria-label={labels[kind]} title={labels[kind]}
+            aria-pressed={field.spans.some((span) => span.kind === kind && span.start === range.start && span.end === range.end)}
+            onMouseDown={(event) => event.preventDefault()} onClick={() => format(kind)}><Icon name={kind} /></button>)}
+        <span className={styles.toolbarDivider} aria-hidden="true" />
+        <button className="iconbtn" type="button" title="Отметить как ошибку" aria-label="Отметить как ошибку"
+          onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "grammar", note: "", replacement: "" })}><Icon name="flagI" /></button>
+        <button className="iconbtn" type="button" title="Комментарий к выделению" aria-label="Комментарий к выделению"
+          onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "comment", note: "", replacement: "" })}><Icon name="msg" /></button>
       </div>}
     </div>}
     <div className={styles.actions}>
-      <button type="button" onClick={() => { setPreview(!preview); setRange(undefined); }}>
-        {preview ? "Продолжить редактирование" : "Посмотреть разметку"}
+      <button className="btn plain sm" type="button" onClick={() => { setPreview(!preview); setRange(undefined); }}>
+        <Icon name={preview ? "pencil" : "eye"} size="sm" />{preview ? "Продолжить редактирование" : "Посмотреть разметку"}
       </button>
     </div>
-    {editor && <form className={styles.noteForm} onSubmit={saveNote}>
-      <strong>«{field.text.slice(editor.start, editor.end)}»</strong>
-      {editor.kind !== "comment" && <label>Категория
-        <select value={editor.kind} onChange={(event) => setEditor({ ...editor, kind: event.target.value as WritingKind })}>
-          {writingCategories.map((kind) => <option value={kind} key={kind}>{labels[kind]}</option>)}
-        </select>
-      </label>}
-      <label>{editor.kind === "comment" ? "Комментарий" : "Что исправить"}
-        <textarea required maxLength={800} value={editor.note} onChange={(event) => setEditor({ ...editor, note: event.target.value })} />
-      </label>
-      {editor.kind !== "comment" && <label>Вариант исправления
-        <input maxLength={500} value={editor.replacement} onChange={(event) => setEditor({ ...editor, replacement: event.target.value })} />
-      </label>}
-      <div className={styles.actions}>
-        <button type="submit" className={styles.primary}>Сохранить пометку</button>
-        <button type="button" onClick={() => setEditor(undefined)}>Отмена</button>
-      </div>
-    </form>}
+    {editor && <WritingAnnotationDialog anchor={editor.anchor} title={editor.kind === "comment" ? "Комментарий к выделению" : "Отметить ошибку"}
+      onClose={() => { setEditor(undefined); setRange(undefined); }}>
+      <form className={styles.noteForm} onSubmit={(event) => { saveNote(event); setRange(undefined); }}>
+        <blockquote className={styles.quote}>{field.text.slice(editor.start, editor.end)}</blockquote>
+        {editor.kind !== "comment" && <>
+          <label>Категория ошибки
+            <select className="input w-full" value={editor.kind} onChange={(event) => setEditor({ ...editor, kind: event.target.value as WritingKind })}>
+              {writingCategories.map((kind) => <option value={kind} key={kind}>{labels[kind]}</option>)}
+            </select>
+          </label>
+          <label>Вариант исправления
+            <input className="input w-full" maxLength={500} value={editor.replacement} onChange={(event) => setEditor({ ...editor, replacement: event.target.value })} />
+          </label>
+        </>}
+        <label>Комментарий
+          <textarea className="textarea w-full" rows={3} required={editor.kind === "comment"} maxLength={800}
+            value={editor.note} onChange={(event) => setEditor({ ...editor, note: event.target.value })} />
+        </label>
+        <div className={styles.actions}>
+          <button type="submit" className="btn primary sm" disabled={!editor.note.trim() && (editor.kind === "comment" || !editor.replacement.trim())}>Сохранить пометку</button>
+          <button type="button" className="btn secondary sm" onClick={() => { setEditor(undefined); setRange(undefined); }}>Отмена</button>
+        </div>
+      </form>
+    </WritingAnnotationDialog>}
     {field.spans.some(isNote) && <ul className={styles.marks}>
       {field.spans.map((span, index) => isNote(span) && (!filter || filter === span.kind) ? <li key={index}>
         <div><strong>{labels[span.kind]}{span.ai ? " · ИИ" : ""}</strong> · {field.text.slice(span.start, span.end)}<br />{span.note}{span.replacement && <> → {span.replacement}</>}</div>
         <div className={styles.actions}>
-          <button type="button" onClick={() => setEditor({ ...span, note: span.note ?? "", replacement: span.replacement ?? "", index })}>Изменить</button>
-          <button type="button" onClick={() => { setEditor(undefined); update({ ...field, spans: field.spans.filter((_, position) => position !== index) }); }}>
+          <button className="btn plain sm" type="button" onClick={(event) => setEditor({ ...span, note: span.note ?? "", replacement: span.replacement ?? "", index, anchor: event.currentTarget.getBoundingClientRect() })}>Изменить</button>
+          <button className="btn plain sm" type="button" onClick={() => { setEditor(undefined); update({ ...field, spans: field.spans.filter((_, position) => position !== index) }); }}>
             {span.ai ? "Отклонить" : "Убрать"}
           </button>
         </div>
@@ -158,11 +175,12 @@ function FieldEditor({ field, update, label, filter, color }: {
 
 function History({ task }: { task: Task }) {
   if (!task.attempts.length) return null;
-  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment }, index) =>
+  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment }, index) =>
     <details key={`${returnedAt}-${index}`}>
       <summary>Попытка {index + 1} · ответ и комментарии</summary>
       {legacyComment && <p className={styles.note}>{legacyComment}</p>}
       {feedback.note && <p className={styles.note}>{feedback.note}</p>}
+      {comment && <p className={styles.note}>{comment}</p>}
       {task.prompts.map(({ key, prompt }) => <div key={key} className={styles.columns}>
         <div><p>{prompt}</p><div className={styles.paper}><div className={styles.text}>{values[key] || "Ответ отсутствует"}</div></div></div>
         <div><p>Пометки преподавателя</p><div className={styles.paper}>{feedback.fields[key] && <MarkedText field={feedback.fields[key]} />}</div></div>
@@ -173,7 +191,7 @@ function History({ task }: { task: Task }) {
 export function HomeworkWriting({ initial, teacher, editId }: { initial: WritingView; teacher: boolean; editId?: string }) {
   const [work, setWork] = useState(initial);
   const [drafts, setDrafts] = useState<Record<string, WritingFeedback>>({});
-  const [opened, setOpened] = useState<string[]>(editId ? [editId] : []);
+  const [focused, setFocused] = useState(teacher && initial.tasks.some(({ id }) => id === editId) ? editId : undefined);
   const [revisions, setRevisions] = useState<Record<string, WritingValues>>({});
   const [filter, setFilter] = useState<Record<string, WritingKind | undefined>>({});
   const [colors, setColors] = useState<Record<string, WritingColor>>({});
@@ -182,14 +200,10 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
   const [confirm, setConfirm] = useState<"accept" | "return">();
   const [missing, setMissing] = useState<string[]>([]);
   const [commentTarget, setCommentTarget] = useState<string>();
+  const [aiMessages, setAiMessages] = useState<Record<string, string>>({});
+  const [aiPending, setAiPending] = useState<string>();
   const endpoint = `/api/homework/${work.id}`;
   const guidance = "Если упражнение выполнено верно, отметьте его кнопкой «Всё верно». Остальные упражнения вернутся ученику на доработку.";
-
-  useEffect(() => {
-    if (!commentTarget) return;
-    document.getElementById(`comment-${commentTarget}`)?.focus();
-    setCommentTarget(undefined);
-  }, [commentTarget]);
 
   function draft(task: Task) {
     return drafts[task.id] ?? task.draft ?? (task.published && Object.keys(task.published.fields).every((key) => Object.hasOwn(task.values, key))
@@ -198,7 +212,8 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
   function change(task: Task, feedback: WritingFeedback) { setDrafts((before) => ({ ...before, [task.id]: feedback })); }
   function open(task: Task) {
     change(task, { ...draft(task), correct: false });
-    setOpened((before) => before.includes(task.id) ? before : [...before, task.id]);
+    setFocused(task.id);
+    window.scrollTo(0, 0);
   }
 
   async function send(command: Record<string, unknown>, apply?: (result: { values: WritingValues; suggestions: Record<string, WritingSpan[]> }) => void) {
@@ -212,6 +227,7 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
         return false;
       }
       if (!response.ok) {
+        if (command.type === "ai") return false;
         setNotice(response.status === 409 ? "Работа обновилась в другой вкладке. Скопируйте несохранённый текст и перезагрузите страницу."
           : response.status === 422 ? "Заполните все строки ответа." : "Не удалось выполнить действие. Повторите попытку.");
         return false;
@@ -224,7 +240,7 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
       }
       return true;
     } catch {
-      setNotice("Не удалось обновить работу. Проверьте соединение и повторите попытку.");
+      if (command.type !== "ai") setNotice("Не удалось обновить работу. Проверьте соединение и повторите попытку.");
       return false;
     } finally { setBusy(false); }
   }
@@ -232,78 +248,114 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
   async function finish(action: "accept" | "return", allowMissing = false) {
     if (await send({ type: action, feedback: drafts, allowMissing })) {
       setDrafts({});
-      setOpened([]);
+      setFocused(undefined);
       setMissing([]);
       setConfirm(undefined);
       setNotice(action === "accept" ? "Работа принята." : "Доработка отправлена ученику.");
     }
   }
 
+  async function checkWithAi(task: Task, feedback: WritingFeedback, color: WritingColor) {
+    setAiPending(task.id);
+    setAiMessages((before) => ({ ...before, [task.id]: "" }));
+    const done = await send({ type: "ai", taskId: task.id }, ({ values, suggestions }) => {
+      let count = 0;
+      const fields = Object.fromEntries(Object.entries(feedback.fields).map(([key, field]) => {
+        const manual = field.spans.filter((span) => !span.ai);
+        const marked = replaceWriting({ text: values[key], spans: suggestions[key] ?? [] }, field.text, color).spans
+          .filter((span) => span.ai).slice(0, 400 - manual.length);
+        count += marked.length;
+        return [key, { ...field, spans: [...manual, ...marked] }];
+      }));
+      change(task, { ...feedback, fields });
+      const hasSuggestions = Object.values(suggestions).some((spans) => spans.length);
+      setAiMessages((before) => ({ ...before, [task.id]: count > 0 ? `Пометки ИИ: ${count}. Нажмите на выделение в режиме просмотра, чтобы прочитать пояснение.`
+        : hasSuggestions ? "ИИ нашёл замечания к исходнику. После редактирования они не совпали с текстом."
+        : "ИИ не нашёл замечаний по лексике и грамматике. Вы можете добавить свои пометки." }));
+    });
+    if (!done) setAiMessages((before) => ({ ...before, [task.id]: "Проверка с помощью ИИ недоступна. Повторите попытку или добавьте пометки вручную." }));
+    setAiPending(undefined);
+  }
+
   const actionable = work.tasks.some((task) => task.state !== "accepted") || Object.keys(drafts).length > 0;
-  return <main className={styles.workspace}>
-    <header>
-      <nav className={styles.actions}>
-        <Link href={`/class/${work.id}?tab=homework`}>{teacher && work.hasOtherReview ? "← Остальные упражнения урока" : "← К домашнему заданию"}</Link>
-        {teacher && <Link href="/teacher/homework">На проверку</Link>}
+  return <main className={`${styles.workspace} ${focused ? styles.fullscreen : ""}`}>
+    <header className={styles.top}>
+      <nav className={styles.actions} aria-label="Навигация по домашнему заданию">
+        <Link className="btn plain sm" href={`/class/${work.id}?tab=homework`}><Icon name="chevl" size="sm" />К домашнему заданию</Link>
+        {teacher && <Link className="btn plain sm" href="/teacher/homework">На проверку</Link>}
       </nav>
-      <h1>{teacher ? "Проверка письменной работы" : "Письменная работа"}</h1>
-      <p className={styles.muted}>{[work.title, work.learner].filter(Boolean).join(" · ")}</p>
+      <div>
+        <h1>{teacher ? "Проверка письменной работы" : "Письменная работа"}</h1>
+        {(work.title || work.learner) && <p className={styles.muted}>{[work.title, work.learner].filter(Boolean).join(" · ")}</p>}
+      </div>
+      {focused && <div className={styles.actions}>
+        <button className="btn secondary sm" type="button" disabled={busy} onClick={() => { setFocused(undefined); window.scrollTo(0, 0); }}>Все упражнения</button>
+        {work.tasks.length > 1 && <select className="input" aria-label="Упражнение" value={focused} disabled={busy}
+          onChange={(event) => { const task = work.tasks.find(({ id }) => id === event.target.value); if (task) open(task); }}>
+          {work.tasks.map((task, index) => <option key={task.id} value={task.id}>{index + 1}. {task.title || "Письменное упражнение"}</option>)}
+        </select>}
+      </div>}
     </header>
     {work.tasks.map((task, index) => {
-      const feedback = draft(task);
-      const editing = teacher && opened.includes(task.id) && !feedback.correct;
+      if (focused && focused !== task.id) return null;
+      const editing = teacher && focused === task.id;
+      const feedback = editing ? { ...draft(task), correct: false } : draft(task);
       const color = colors[task.id] ?? "green";
-      const fieldFilter = filter[task.id];
+      const filterable = [...writingCategories, "comment" as const].filter((kind) =>
+        Object.values((editing ? feedback : task.published)?.fields ?? {}).some((field) => field.spans.some((span) => span.kind === kind && isNote(span))));
+      const fieldFilter = filterable.find((kind) => kind === filter[task.id]);
       const revision = revisions[task.id] ?? task.revision;
       const draftStatus = teacher && (drafts[task.id] || task.draft) ? (feedback.correct ? "Всё верно · черновик" : "Черновик проверки") : null;
       const currentStatus = draftStatus ?? (task.state && status[task.state]);
       return <section className={styles.card} key={task.id} id={`exercise-${task.id}`}>
         <div className={styles.heading}>
           <h2>{index + 1}. {task.title || "Письменное упражнение"}</h2>
-          {currentStatus && <span className={styles.status}>{currentStatus}</span>}
+          {currentStatus && <span className={`${styles.status} ${feedback.correct ? styles.correct : ""}`}>{currentStatus}</span>}
         </div>
-        <History task={task} />
         <fieldset disabled={busy} className={styles.controls}>
-        {teacher && <div className={styles.actions}>
-          <button type="button" disabled={busy} aria-pressed={feedback.correct} onClick={() => change(task, { ...feedback, correct: true })}>Всё верно</button>
-          <button type="button" disabled={busy} aria-pressed={editing} onClick={() => open(task)}>Исправить</button>
-        </div>}
+        {editing && <>
+          <div className={styles.assignment}>
+            {task.prompts.length === 1 ? <p>{task.prompts[0].prompt}</p> : <ol>
+              {task.prompts.map(({ key, prompt }) => <li key={key}>{prompt}</li>)}
+            </ol>}
+          </div>
+          <div className={styles.reviewBar}>
+            <button className="btn primary" type="button" disabled={busy || !Object.values(task.values).some((text) => text.trim())}
+              onClick={() => void checkWithAi(task, feedback, color)}>
+              <Icon name="spark" />{aiPending === task.id ? "ИИ проверяет…" : "Проверить с помощью ИИ"}
+            </button>
+            {aiMessages[task.id] && <span className="small muted" role="status">{aiMessages[task.id]}</span>}
+          </div>
+        </>}
         {task.state === "returned" && !teacher && <p className={styles.note}>
           Преподаватель просит переделать это упражнение. Можно изменить предыдущий ответ или написать новый.
         </p>}
-        {task.legacyComment && <p className={styles.note}>{task.legacyComment}</p>}
-        {!editing && task.published?.note && <p className={styles.note}>{task.published.note}</p>}
-        {editing && <div className={styles.reviewBar}>
-          <button className={styles.primary} type="button" disabled={busy || !Object.values(task.values).some((text) => text.trim())} onClick={() =>
-            void send({ type: "ai", taskId: task.id }, ({ values, suggestions }) => {
-              const fields = Object.fromEntries(Object.entries(feedback.fields).map(([key, field]) => {
-                const marked = replaceWriting({ text: values[key], spans: suggestions[key] ?? [] }, field.text, color).spans.filter((span) => span.ai);
-                return [key, { ...field, spans: [...field.spans.filter((span) => !span.ai), ...marked].slice(0, 400) }];
-              }));
-              change(task, { ...feedback, fields });
-              setNotice(Object.values(suggestions).some((spans) => spans.length) ? "Пометки ИИ добавлены в черновик." : "ИИ не предложил языковых исправлений.");
-            })}>Проверить с помощью ИИ</button>
-          <label>Цвет вставок <select value={color} onChange={(event) => setColors({ ...colors, [task.id]: event.target.value as WritingColor })}>
-            {writingColors.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
-          </select></label>
-        </div>}
-        {(editing || task.published) && <div className={styles.actions} role="group" aria-label="Фильтр пометок">
-          <button type="button" aria-pressed={!fieldFilter} onClick={() => setFilter({ ...filter, [task.id]: undefined })}>Все пометки</button>
-          {[...writingCategories, "comment" as const].filter((kind) => Object.values((editing ? feedback : task.published)?.fields ?? {}).some((field) => field.spans.some((span) => span.kind === kind))).map((kind) =>
-            <button type="button" data-kind={kind} key={kind} aria-pressed={fieldFilter === kind} onClick={() => setFilter({ ...filter, [task.id]: kind })}>{labels[kind]}</button>)}
+        {filterable.length > 0 && <div className={styles.actions} role="group" aria-label="Фильтр пометок">
+          <button className={`btn sm ${fieldFilter ? "secondary" : "tinted"}`} type="button" aria-pressed={!fieldFilter} onClick={() => setFilter({ ...filter, [task.id]: undefined })}>Все пометки</button>
+          {filterable.map((kind) =>
+            <button className="btn sm" type="button" data-kind={kind} key={kind} aria-pressed={fieldFilter === kind} onClick={() => setFilter({ ...filter, [task.id]: kind })}>{labels[kind]}</button>)}
         </div>}
         {task.prompts.map(({ key, prompt }, fieldIndex) => {
           const published = task.published?.fields[key];
           const showPublished = published && (published.spans.length || published.text !== task.values[key]);
           return <div className={styles.row} key={key}>
-            {prompt && <p className={styles.prompt}>{prompt}</p>}
+            {!editing && prompt && <p className={styles.prompt}>{prompt}</p>}
             <div className={editing || showPublished ? styles.columns : undefined}>
               <div>
-                <h3>{task.state === "submitted" ? `Попытка ${task.attempts.length + 1}` : "Ответ ученика"}</h3>
+                <h3 className={styles.columnHeading}>{task.state === "submitted" ? `Попытка ${task.attempts.length + 1}` : "Ответ ученика"}
+                  {editing && task.prompts.length > 1 ? ` · ${fieldIndex + 1}` : ""}
+                </h3>
                 <div className={styles.paper}><div className={styles.text}>{task.values[key] || "Ответ отсутствует"}</div></div>
               </div>
               {editing ? <div>
-                <h3>Правки преподавателя</h3>
+                <div className={styles.columnHeading}>
+                  <label className={styles.inkControl}><Icon name="palette" size="sm" /><span>Цвет вставок</span>
+                    <select className="input" value={color}
+                      onChange={(event) => setColors({ ...colors, [task.id]: event.target.value as WritingColor })}>
+                      {writingColors.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
+                    </select>
+                  </label>
+                </div>
                 <FieldEditor field={feedback.fields[key] ?? { text: task.values[key], spans: [] }} label={`Правки · строка ${fieldIndex + 1}`} color={color} filter={fieldFilter}
                   update={(field) => change(task, { ...feedback, fields: { ...feedback.fields, [key]: field } })} />
               </div> : showPublished ? <div>
@@ -313,31 +365,38 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
             </div>
           </div>;
         })}
-        {editing && <div className={styles.noteForm}>
-          <label htmlFor={`comment-${task.id}`}>Комментарий к упражнению
-            <textarea id={`comment-${task.id}`} maxLength={1200} value={feedback.note ?? ""}
-              onChange={(event) => change(task, { ...feedback, note: event.target.value })} />
-          </label>
-          <div className={styles.actions}><button type="button" disabled={busy} onClick={async () => {
+        {task.legacyComment && task.legacyComment !== task.comment && <p className={styles.note}>{task.legacyComment}</p>}
+        {task.published?.note && task.published.note !== task.comment && <p className={styles.note}>{task.published.note}</p>}
+        {task.comment && <p className={styles.note}>{task.comment}</p>}
+        {teacher && <div className={`${styles.actions} ${styles.taskActions}`}>
+          {!editing && <>
+            <button className={`btn sm ${feedback.correct ? "tinted" : "secondary"}`} type="button" aria-pressed={feedback.correct}
+              onClick={() => change(task, { ...feedback, correct: true })}><Icon name="check" size="sm" />Всё верно</button>
+            <button className="btn tinted sm" type="button" onClick={() => open(task)}><Icon name="pencil" size="sm" />Исправить</button>
+          </>}
+          {editing && <button className="btn secondary sm" type="button" disabled={busy} onClick={async () => {
             if (await send({ type: "save", taskId: task.id, feedback })) setNotice("Черновик проверки сохранён.");
-          }}>Сохранить черновик проверки</button></div>
+          }}>Сохранить черновик проверки</button>}
+          <WritingExerciseComment saved={task.comment} initialText={feedback.note} onSend={(comment) => send({ type: "comment", taskId: task.id, comment })}
+            disabled={busy} open={commentTarget === task.id} onOpen={(open) => setCommentTarget(open ? task.id : undefined)} />
         </div>}
+        <History task={task} />
         {!teacher && task.state === "returned" && <>
           <div className={styles.actions}>
-            <button type="button" onClick={() => setRevisions({ ...revisions, [task.id]: { ...task.values } })}>Редактировать ответ</button>
-            <button type="button" onClick={() => setRevisions({ ...revisions, [task.id]: Object.fromEntries(task.prompts.map(({ key }) => [key, ""])) })}>Переписать ответ</button>
+            <button className="btn secondary sm" type="button" onClick={() => setRevisions({ ...revisions, [task.id]: { ...task.values } })}>Редактировать ответ</button>
+            <button className="btn secondary sm" type="button" onClick={() => setRevisions({ ...revisions, [task.id]: Object.fromEntries(task.prompts.map(({ key }) => [key, ""])) })}>Переписать ответ</button>
           </div>
           {revision && <div className={styles.revision}>
             <h3>Новая попытка</h3>
             {task.prompts.map(({ key, prompt }, position) => <label key={key}>{prompt || `Ответ ${position + 1}`}
-              <textarea aria-label={`Новая попытка · строка ${position + 1}`} maxLength={maxWritingText} value={revision[key] ?? ""}
+              <textarea className="textarea" aria-label={`Новая попытка · строка ${position + 1}`} maxLength={maxWritingText} value={revision[key] ?? ""}
                 onChange={(event) => setRevisions({ ...revisions, [task.id]: { ...revision, [key]: event.target.value } })} />
             </label>)}
             <div className={styles.actions}>
-              <button type="button" disabled={busy} onClick={async () => {
+              <button className="btn secondary sm" type="button" disabled={busy} onClick={async () => {
                 if (await send({ type: "revision", taskId: task.id, values: revision, submit: false })) setNotice("Черновик ответа сохранён.");
               }}>Сохранить черновик ответа</button>
-              <button type="button" className={styles.primary} disabled={busy || !writingComplete(revision)} onClick={async () => {
+              <button type="button" className="btn primary" disabled={busy || !writingComplete(revision)} onClick={async () => {
                 if (await send({ type: "revision", taskId: task.id, values: revision, submit: true })) setNotice("Новая попытка отправлена на проверку.");
               }}>Отправить на проверку</button>
             </div>
@@ -352,22 +411,22 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
         <p>{confirm === "accept" ? "Все письменные упражнения будут отмечены как верные. Проверьте, нужно ли отправить что-то на доработку." : guidance}</p>
         {missing.length > 0 && <p role="alert">Упражнения {missing.map((id) => work.tasks.findIndex((task) => task.id === id) + 1).join(", ")} без комментариев.</p>}
         <div className={styles.actions}>
-          {missing.length > 0 && <button type="button" onClick={() => {
+          {missing.length > 0 && <button className="btn secondary" type="button" onClick={() => {
             const task = work.tasks.find(({ id }) => id === missing[0]);
             if (task) { open(task); setCommentTarget(task.id); }
             setConfirm(undefined);
             setMissing([]);
           }}>Добавить комментарий</button>}
-          <button type="button" className={styles.primary} disabled={busy} onClick={() => void finish(confirm, missing.length > 0)}>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void finish(confirm, missing.length > 0)}>
             {confirm === "accept" ? "Подтвердить принятие" : missing.length > 0 ? "Всё равно отправить" : "Подтвердить доработку"}
           </button>
-          <button type="button" onClick={() => { setConfirm(undefined); setMissing([]); }}>Отмена</button>
+          <button className="btn plain" type="button" onClick={() => { setConfirm(undefined); setMissing([]); }}>Отмена</button>
         </div>
       </> : <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={() => setConfirm("accept")}>Принять работу</button>
-        <button type="button" onClick={() => setConfirm("return")}>Отправить на доработку</button>
+        <button type="button" className="btn primary" onClick={() => setConfirm("accept")}>Принять работу</button>
+        <button className="btn secondary" type="button" onClick={() => setConfirm("return")}>Отправить на доработку</button>
       </div>}
     </footer>}
-    {notice && <div className={styles.toast} role="status"><span>{notice}</span><button type="button" onClick={() => setNotice("")}>Закрыть</button></div>}
+    {notice && <div className={styles.toast} role="status"><span>{notice}</span><button className="btn plain sm" type="button" onClick={() => setNotice("")}>Закрыть</button></div>}
   </main>;
 }

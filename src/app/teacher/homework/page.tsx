@@ -164,7 +164,9 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
                 <div className="flex items-center gap-3">
                   <span className="hwbar"><i style={{ width: `${h.total ? (h.done / h.total) * 100 : 0}%` }} /></span>
                   <span className="small font-semibold">{h.done}/{h.total}</span>
-                  <Link href={h.hasWriting ? `/homework/${h.lesson.id}` : `/class/${h.lesson.id}?tab=homework`} className={`btn sm ${h.state === "review" ? "primary" : "secondary"}`}>{h.state === "review" ? t("hwT.check") : t("prof.open")}</Link>
+                  <Link href={h.state === "review"
+                    ? h.pendingWritingTaskId ? `/homework/${h.lesson.id}?edit=${h.pendingWritingTaskId}` : `/class/${h.lesson.id}?tab=homework`
+                    : h.hasWriting ? `/homework/${h.lesson.id}` : `/class/${h.lesson.id}?tab=homework`} className={`btn sm ${h.state === "review" ? "primary" : "secondary"}`}>{h.state === "review" ? t("hwT.check") : t("prof.open")}</Link>
                 </div>
                 {h.state === "partial" && <span className="pill blue self-start">{t("hwT.partialN", { n: h.done, total: h.total })}</span>}
                 {h.timeMs >= 60_000 && <span className="small muted self-start">⏱ {t("cls.hwTime", { t: h.timeMs < 3600e3 ? `${Math.round(h.timeMs / 60000)} мин` : `${Math.floor(h.timeMs / 3600e3)} ч ${String(Math.round((h.timeMs % 3600e3) / 60000)).padStart(2, "0")} мин` })}</span>}
