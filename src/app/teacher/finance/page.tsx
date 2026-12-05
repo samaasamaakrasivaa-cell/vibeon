@@ -283,7 +283,7 @@ async function RecentPaid({ teacherId, R, loc, tz, t }: { teacherId: string; R: 
           {i.lessonIds.length > 0 && <InvoiceEdit id={i.id} />}
           {i.receiptFile && <a className="pill blue" href={i.receiptFile} target="_blank" rel="noreferrer">{t("pay.receipt" as never)}</a>}
           {/* подтвердили по ошибке — сутки можно отменить прямо здесь */}
-          {!i.autoAccepted && i.paidAt && Date.now() - i.paidAt.getTime() < 864e5 && <UndoPaidBtn id={i.id} />}
+          {i.kind !== "pack" && !i.autoAccepted && i.paidAt && Date.now() - i.paidAt.getTime() < 864e5 && <UndoPaidBtn id={i.id} />}
         </div>
       ))}
     </section>

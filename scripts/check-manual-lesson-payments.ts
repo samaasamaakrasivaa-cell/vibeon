@@ -24,7 +24,7 @@ const billing = load("../src/lib/billing/actions") as typeof import("../src/lib/
 const schedule = load("../src/lib/teacher/actions") as typeof import("../src/lib/teacher/actions");
 const { financeData } = load("../src/lib/billing/finance") as typeof import("../src/lib/billing/finance");
 const { deliverPending } = load("../src/lib/notify") as typeof import("../src/lib/notify");
-const { currentLessonReminder } = load("../src/lib/billing/reminders") as typeof import("../src/lib/billing/reminders");
+const { currentPaymentReminder } = load("../src/lib/billing/reminders") as typeof import("../src/lib/billing/reminders");
 const { billPostpaid, createInvoice } = load("../src/lib/billing/engine") as typeof import("../src/lib/billing/engine");
 
 async function main() {
@@ -44,7 +44,10 @@ async function main() {
   const earlier = await add(-700), selected = await add(-500), later = await add(-300), planned = await add(100, "PLANNED");
   const reminder = await lessonBill(selected.id);
   const key = `lesson-invoice:${reminder.id}:0:2500`;
-  assert.equal(await currentLessonReminder(key, learner.id), true);
+  const review = await financeData(teacher.id, "UTC", "all", undefined, true);
+  assert.equal(review.reviewLessons.find((row) => row.id === selected.id)?.invoiceId, reminder.id);
+  assert.equal(review.waiting, 7500);
+  assert.equal(await currentPaymentReminder(key, learner.id), true);
   actor = learner;
   assert.equal((await billing.reportLessonPayment(reminder.id)).ok, true);
   assert.equal((await billing.reportLessonPayment(reminder.id)).ok, true);
@@ -52,8 +55,12 @@ async function main() {
   assert.equal((await invoice(reminder.id)).status, "PROOF_SENT");
   assert.equal((await invoice(reminder.id)).paidAt, null);
   assert.equal((await lesson(selected.id)).status, "DONE");
-  assert.equal(await currentLessonReminder(key, learner.id), false);
+  assert.equal(await currentPaymentReminder(key, learner.id), false);
   actor = teacher;
+  assert.equal((await billing.payLater(selected.id, false, reminder.id)).ok, false);
+  assert.equal((await billing.confirmLessonPaid(selected.id, undefined, reminder.id)).ok, false);
+  assert.equal((await invoice(reminder.id)).status, "PROOF_SENT");
+  assert.equal((await lesson(selected.id)).payLaterAt, null);
   assert.equal((await billing.markPaid(reminder.id)).ok, true);
   assert.equal((await billing.markPaid(reminder.id)).ok, true);
   assert.equal(await db.notification.count({ where: { dedupe: `payment-report:${reminder.id}`, doneAt: { not: null } } }), 1);
@@ -70,10 +77,10 @@ async function main() {
 
   const expense = await lessonBill(later.id);
   const expenseKey = `lesson-invoice:${expense.id}:0:2500`;
-  assert.equal(await currentLessonReminder(expenseKey, learner.id), true);
+  assert.equal(await currentPaymentReminder(expenseKey, learner.id), true);
   assert.equal((await billing.payLater(later.id)).ok, true);
   assert.equal((await invoice(expense.id)).status, "CANCELLED");
-  assert.equal(await currentLessonReminder(expenseKey, learner.id), false);
+  assert.equal(await currentPaymentReminder(expenseKey, learner.id), false);
   assert.equal((await financeData(teacher.id, "UTC", "all")).laterSum, 2500);
   assert.equal(await createInvoice(student, { kind: "lessons", amount: 2500, title: "Deferred", lessonIds: [later.id], automatic: true }), null);
 
@@ -130,6 +137,21 @@ async function main() {
   await db.student.update({ where: { id: student.id }, data: { payType: "PACK" } });
   assert.equal((await billing.confirmLessonPaid(later.id)).ok, false);
   assert.equal((await billing.payLater(later.id)).ok, false);
+
+  const priorPack = await db.pack.create({ data: { studentId: student.id, lessonsTotal: 4, lessonsLeft: 0, price: 14000 } });
+  const heldLessonIds = [earlier.id, later.id, soon.id, ...batch.map((item) => item.id)];
+  await db.lessonInstance.updateMany({ where: { id: { in: heldLessonIds } }, data: { charged: false } });
+  assert.equal((await billing.renewFinishedPack(student.id, priorPack.id, 4, 14000, "invoice")).ok, true);
+  const renewal = await db.invoice.findFirstOrThrow({ where: { studentId: student.id, kind: "pack", status: "SENT" } });
+  const renewalKey = `pack-renewal-invoice:${renewal.id}:14000`;
+  assert.equal(await db.notification.count({ where: { userId: learner.id, dedupe: renewalKey } }), 1);
+  assert.equal(await currentPaymentReminder(renewalKey, teacher.id), false);
+  assert.equal(await currentPaymentReminder(renewalKey, learner.id), true);
+  assert.equal((await billing.markPaid(renewal.id)).ok, true);
+  assert.equal(await currentPaymentReminder(renewalKey, learner.id), false);
+  assert.equal((await billing.undoAuto(renewal.id)).ok, false);
+  assert.equal((await billing.undoPaid(renewal.id)).ok, false);
+  assert.equal((await invoice(renewal.id)).status, "PAID");
   console.log("Manual payments, delayed reminder guards, price scope, rollback, and schedule statistics passed");
 }
 void main().catch((error: unknown) => { console.error(error); process.exitCode = 1; }).finally(() => db.$disconnect());

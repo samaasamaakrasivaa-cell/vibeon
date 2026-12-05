@@ -157,16 +157,10 @@ export async function undoAccept(inv: Invoice, teacherId: string, mode: "manual"
       return "pay.err.invoiceChanged" as const;
     if (mode === "manual" && (!current.paidAt || Date.now() - current.paidAt.getTime() >= 864e5))
       return "fin.undoExpired" as const;
-    const pack = current.kind === "pack" ? await tx.pack.findUnique({ where: { invoiceId: current.id } }) : null;
-    if (pack) {
-      if (pack.used === null) return "fin.renewalUsageUnknown" as const;
-      if (pack.used || pack.lessonsLeft !== pack.lessonsTotal) return "fin.renewalUsed" as const;
-      await tx.pack.delete({ where: { id: pack.id } });
-    }
-    const directRenewal = current.kind === "pack" && current.proofKind === "teacher";
+    if (current.kind === "pack") return "fin.renewalUsageUnknown" as const;
     await tx.invoice.update({
       where: { id: current.id },
-      data: { status: directRenewal ? "CANCELLED" : current.proofAt ? "PROOF_SENT" : "SENT", paidAt: null, autoAccepted: false, closedAt: null },
+      data: { status: current.proofAt ? "PROOF_SENT" : "SENT", paidAt: null, autoAccepted: false, closedAt: null },
     });
     return null;
   });
