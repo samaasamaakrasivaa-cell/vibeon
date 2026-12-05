@@ -104,11 +104,6 @@ function FieldEditor({ field, update, label, filter, color }: {
   }
 
   return <div className={styles.field}>
-    <div className={styles.actions}>
-      <button type="button" onClick={() => { setPreview(!preview); setRange(undefined); }}>
-        {preview ? "Продолжить редактирование" : "Посмотреть разметку"}
-      </button>
-    </div>
     {preview ? <div className={styles.paper}><MarkedText field={field} filter={filter} /></div> : <div className={styles.editbox}>
       <div ref={mirror} className={styles.mirror} aria-hidden="true"><MarkedText field={field} filter={filter} interactive={false} />{"\u200b"}</div>
       <textarea aria-label={label} value={field.text} maxLength={maxWritingText}
@@ -124,6 +119,11 @@ function FieldEditor({ field, update, label, filter, color }: {
       <button type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "comment", note: "", replacement: "" })}>Комментарий</button>
       </div>}
     </div>}
+    <div className={styles.actions}>
+      <button type="button" onClick={() => { setPreview(!preview); setRange(undefined); }}>
+        {preview ? "Продолжить редактирование" : "Посмотреть разметку"}
+      </button>
+    </div>
     {editor && <form className={styles.noteForm} onSubmit={saveNote}>
       <strong>«{field.text.slice(editor.start, editor.end)}»</strong>
       {editor.kind !== "comment" && <label>Категория
