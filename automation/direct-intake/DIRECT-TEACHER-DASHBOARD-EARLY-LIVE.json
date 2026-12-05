@@ -9,7 +9,7 @@
     "branch": "codex/teacher/dashboard-early-live",
     "head_sha": "22eb8d5cd71c948fb04e48d55722d4a7ab64a237",
     "merge_sha": "c3c3b46c81fb38fc5b464466f3e54becfed953e0",
-    "next": "Подтвердить штатную выкладку CI 47488697418 и версию на сайте.",
+    "next": "Сайт подтверждён на c3c3b46c81fb38fc5b464466f3e54becfed953e0 через CI 47488697418. Сценарий проверен в синтетическом кабинете.",
     "pr": 270,
     "stage": "publication",
     "test_run": 47488099327
