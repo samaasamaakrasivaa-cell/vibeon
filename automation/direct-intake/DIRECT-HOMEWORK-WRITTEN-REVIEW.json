@@ -1,10 +1,15 @@
 {
   "claim_id": "0e611eb171bd4f8d89101975691b8c70",
   "handoff": null,
-  "issue": null,
+  "issue": 273,
   "key": "DIRECT-HOMEWORK-WRITTEN-REVIEW",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "7039ae46dcc376fb18d8ffd09bbf500ce3af79c5",
+    "branch": "codex/homework/written-review",
+    "next": "Проверить письменные задания и пересдачу в PostgreSQL и Chromium.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
