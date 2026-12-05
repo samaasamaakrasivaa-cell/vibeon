@@ -60,7 +60,13 @@ async function main() {
     assert.deepEqual(await changeWritingHomework(a.lesson.id, teacher, returned), { status: 422, missing: [transform.id] });
     assert.equal((await changeWritingHomework(a.lesson.id, a.user, returned)).status, 403);
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...returned, allowMissing: true })).status, 200);
-    assert.equal((await changeWritingHomework(b.lesson.id, teacher, { ...returned, version: 0, feedback: {}, allowMissing: true })).status, 200);
+    const wholeExerciseNote = { note: "Please include two complete sentences.", correct: false, fields: {
+      "0": { text: b.original["0"], spans: [] }, "1": { text: b.original["1"], spans: [] },
+    } };
+    assert.deepEqual(await changeWritingHomework(b.lesson.id, teacher, { ...returned, version: 0,
+      feedback: { [transform.id]: wholeExerciseNote }, allowMissing: false }), { status: 422, missing: [essay.id, translate.id] });
+    assert.equal((await changeWritingHomework(b.lesson.id, teacher, { ...returned, version: 0,
+      feedback: { [transform.id]: wholeExerciseNote }, allowMissing: true })).status, 200);
     assert.equal((await homeworkPendingReview(teacher.id)).length, 0);
     const pupil = await view(a);
     assert.deepEqual(pupil.tasks.map(({ state }) => state), ["accepted", "returned", "returned"]);
@@ -92,6 +98,7 @@ async function main() {
     assert.deepEqual((await view(a)).tasks[1].attempts[0].feedback, translated);
     assert.deepEqual((await view(b)).tasks[2].values, other.values);
     assert.deepEqual((await view(b)).tasks[2].attempts[0].values, b.original);
+    assert.equal((await view(b)).tasks[2].attempts[0].feedback.note, wholeExerciseNote.note);
 
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "accept", version: 4, feedback: {} })).status, 200);
     assert.deepEqual((await view(a)).tasks.map(({ state }) => state), ["accepted", "accepted", "accepted"]);

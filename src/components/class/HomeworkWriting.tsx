@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { WritingView } from "@/lib/homework-writing-server";
 import {
   maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete,
@@ -162,6 +162,7 @@ function History({ task }: { task: Task }) {
     <details key={`${returnedAt}-${index}`}>
       <summary>Попытка {index + 1} · ответ и комментарии</summary>
       {legacyComment && <p className={styles.note}>{legacyComment}</p>}
+      {feedback.note && <p className={styles.note}>{feedback.note}</p>}
       {task.prompts.map(({ key, prompt }) => <div key={key} className={styles.columns}>
         <div><p>{prompt}</p><div className={styles.paper}><div className={styles.text}>{values[key] || "Ответ отсутствует"}</div></div></div>
         <div><p>Пометки преподавателя</p><div className={styles.paper}>{feedback.fields[key] && <MarkedText field={feedback.fields[key]} />}</div></div>
@@ -180,8 +181,15 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState<"accept" | "return">();
   const [missing, setMissing] = useState<string[]>([]);
+  const [commentTarget, setCommentTarget] = useState<string>();
   const endpoint = `/api/homework/${work.id}`;
   const guidance = "Если упражнение выполнено верно, отметьте его кнопкой «Всё верно». Остальные упражнения вернутся ученику на доработку.";
+
+  useEffect(() => {
+    if (!commentTarget) return;
+    document.getElementById(`comment-${commentTarget}`)?.focus();
+    setCommentTarget(undefined);
+  }, [commentTarget]);
 
   function draft(task: Task) {
     return drafts[task.id] ?? task.draft ?? (task.published && Object.keys(task.published.fields).every((key) => Object.hasOwn(task.values, key))
@@ -264,6 +272,7 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
           Преподаватель просит переделать это упражнение. Можно изменить предыдущий ответ или написать новый.
         </p>}
         {task.legacyComment && <p className={styles.note}>{task.legacyComment}</p>}
+        {!editing && task.published?.note && <p className={styles.note}>{task.published.note}</p>}
         {editing && <div className={styles.reviewBar}>
           <button className={styles.primary} type="button" disabled={busy || !Object.values(task.values).some((text) => text.trim())} onClick={() =>
             void send({ type: "ai", taskId: task.id }, ({ values, suggestions }) => {
@@ -304,9 +313,15 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
             </div>
           </div>;
         })}
-        {editing && <button type="button" disabled={busy} onClick={async () => {
-          if (await send({ type: "save", taskId: task.id, feedback })) setNotice("Черновик проверки сохранён.");
-        }}>Сохранить черновик проверки</button>}
+        {editing && <div className={styles.noteForm}>
+          <label htmlFor={`comment-${task.id}`}>Комментарий к упражнению
+            <textarea id={`comment-${task.id}`} maxLength={1200} value={feedback.note ?? ""}
+              onChange={(event) => change(task, { ...feedback, note: event.target.value })} />
+          </label>
+          <div className={styles.actions}><button type="button" disabled={busy} onClick={async () => {
+            if (await send({ type: "save", taskId: task.id, feedback })) setNotice("Черновик проверки сохранён.");
+          }}>Сохранить черновик проверки</button></div>
+        </div>}
         {!teacher && task.state === "returned" && <>
           <div className={styles.actions}>
             <button type="button" onClick={() => setRevisions({ ...revisions, [task.id]: { ...task.values } })}>Редактировать ответ</button>
@@ -339,7 +354,7 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
         <div className={styles.actions}>
           {missing.length > 0 && <button type="button" onClick={() => {
             const task = work.tasks.find(({ id }) => id === missing[0]);
-            if (task) { open(task); document.getElementById(`exercise-${task.id}`)?.scrollIntoView(); }
+            if (task) { open(task); setCommentTarget(task.id); }
             setConfirm(undefined);
             setMissing([]);
           }}>Добавить комментарий</button>}

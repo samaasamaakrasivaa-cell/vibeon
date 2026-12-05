@@ -15,6 +15,7 @@ export const writingField = z.object({ text: z.string().max(maxWritingText), spa
   .refine(({ text, spans }) => spans.every(({ start, end }) => start < end && end <= text.length));
 export const writingFeedback = z.object({
   correct: z.boolean(),
+  note: z.string().max(1200).optional(),
   fields: z.record(writingField),
 });
 export type WritingKind = typeof spanKinds[number];
@@ -68,7 +69,7 @@ export function readWritingWork(live: unknown): WritingWork {
 }
 
 export function writingHasFeedback(feedback: WritingFeedback | undefined, values?: WritingValues) {
-  return Object.entries(feedback?.fields ?? {}).some(([key, { spans, text }]) =>
+  return !!feedback?.note?.trim() || Object.entries(feedback?.fields ?? {}).some(([key, { spans, text }]) =>
     (values && text !== values[key]) || spans.some((span) =>
       span.note?.trim() || span.replacement?.trim() || writingColors.some((color) => color === span.kind)));
 }
