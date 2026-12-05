@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47528260763
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47528260763,
+      "sha": "58cddfb1bd8ac9aa6d96bc1e063e24b039f6e190"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47528827800,
+      "sha": "dec2728be0df3f80ee625458b0114a016b2deba1"
+    },
+    "owner_note": "Для владельца: Домашние задания — преподаватель размечает ответы и возвращает отдельные упражнения. Ученик пересдаёт их с сохранением прежнего ответа и пометок.",
+    "review": {
+      "comment": 6203508469,
+      "result": "success",
+      "sha": "58cddfb1bd8ac9aa6d96bc1e063e24b039f6e190"
+    },
+    "site_sha": "dec2728be0df3f80ee625458b0114a016b2deba1"
+  },
   "source": "direct",
   "version": 1
 }
