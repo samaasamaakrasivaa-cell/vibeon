@@ -60,12 +60,22 @@ async function main() {
     assert.deepEqual(await changeWritingHomework(a.lesson.id, teacher, returned), { status: 422, missing: [transform.id] });
     assert.equal((await changeWritingHomework(a.lesson.id, a.user, returned)).status, 403);
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...returned, allowMissing: true })).status, 200);
+    const bComment = { type: "comment", version: 0, taskId: transform.id, comment: "Please review both sentences." } as const;
+    assert.equal((await changeWritingHomework(b.lesson.id, b.user, bComment)).status, 403);
+    assert.equal((await changeWritingHomework(b.lesson.id, teacher, { ...bComment, taskId: unassigned.id })).status, 404);
+    assert.equal((await changeWritingHomework(b.lesson.id, teacher, bComment)).status, 200);
+    assert.equal((await view(b)).tasks[2].comment, bComment.comment);
+    assert.equal((await view(b)).tasks[2].state, undefined);
+    assert.equal((await view(a)).tasks[2].comment, undefined);
+    assert.equal((await homeworkPendingReview(teacher.id)).length, 1);
+    assert.deepEqual(await changeWritingHomework(b.lesson.id, teacher, { ...returned, version: 1,
+      feedback: {}, allowMissing: false }), { status: 422, missing: [essay.id, translate.id] });
     const wholeExerciseNote = { note: "Please include two complete sentences.", correct: false, fields: {
       "0": { text: b.original["0"], spans: [] }, "1": { text: b.original["1"], spans: [] },
     } };
-    assert.deepEqual(await changeWritingHomework(b.lesson.id, teacher, { ...returned, version: 0,
+    assert.deepEqual(await changeWritingHomework(b.lesson.id, teacher, { ...returned, version: 1,
       feedback: { [transform.id]: wholeExerciseNote }, allowMissing: false }), { status: 422, missing: [essay.id, translate.id] });
-    assert.equal((await changeWritingHomework(b.lesson.id, teacher, { ...returned, version: 0,
+    assert.equal((await changeWritingHomework(b.lesson.id, teacher, { ...returned, version: 1,
       feedback: { [transform.id]: wholeExerciseNote }, allowMissing: true })).status, 200);
     assert.equal((await homeworkPendingReview(teacher.id)).length, 0);
     const pupil = await view(a);
@@ -84,7 +94,7 @@ async function main() {
     for (const taskId of [essay.id, unassigned.id]) assert.ok((await changeWritingHomework(a.lesson.id, a.user, { ...incomplete, taskId, version: 3, submit: true })).status >= 400);
 
     const complete = { ...incomplete, version: 3, values: { "0": "I have books.", "1": "My favourite place." }, submit: true };
-    const other = { ...complete, version: 1, taskId: transform.id, values: { "0": "Pupil B first.", "1": "Pupil B second." } };
+    const other = { ...complete, version: 2, taskId: transform.id, values: { "0": "Pupil B first.", "1": "Pupil B second." } };
     const results = await Promise.all([
       changeWritingHomework(a.lesson.id, a.user, complete),
       changeWritingHomework(a.lesson.id, a.user, complete),
@@ -97,6 +107,8 @@ async function main() {
     assert.deepEqual((await view(a)).tasks[1].attempts[0].values, a.original);
     assert.deepEqual((await view(a)).tasks[1].attempts[0].feedback, translated);
     assert.deepEqual((await view(b)).tasks[2].values, other.values);
+    assert.equal((await view(b)).tasks[2].comment, undefined);
+    assert.equal((await view(b)).tasks[2].attempts[0].comment, bComment.comment);
     assert.deepEqual((await view(b)).tasks[2].attempts[0].values, b.original);
     assert.equal((await view(b)).tasks[2].attempts[0].feedback.note, wholeExerciseNote.note);
 
@@ -110,7 +122,7 @@ async function main() {
     }
     const formatted = replaceWriting({ text: "I have books.", spans: [{ start: 7, end: 12, kind: "comment", note: "Good noun" }] }, "I have some books.", "green");
     assert.deepEqual(formatted.spans, [{ start: 12, end: 17, kind: "comment", note: "Good noun" }, { start: 7, end: 12, kind: "green" }]);
-    console.log("Written homework: private drafts, selective return, both unkeyed formats, group isolation, duplicate submission, queue and preserved attempts OK");
+    console.log("Written homework: private drafts, independent exercise comment, selective return, both unkeyed formats, group isolation, duplicate submission, queue and preserved attempts OK");
   } finally {
     await db.lessonInstance.deleteMany({ where: { teacherId: teacher.id } });
     await db.user.deleteMany({ where: { id: { in: userIds } } });

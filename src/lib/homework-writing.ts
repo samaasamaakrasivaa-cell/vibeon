@@ -25,8 +25,9 @@ export type WritingField = z.infer<typeof writingField>;
 export type WritingFeedback = z.infer<typeof writingFeedback>;
 
 export type WritingValues = Record<string, string>;
-export type WritingAttempt = { values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string };
+export type WritingAttempt = { values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string };
 export type WritingExercise = {
+  comment?: string;
   draft?: WritingFeedback;
   draftSource?: string;
   published?: WritingFeedback;
@@ -45,7 +46,7 @@ export function writingPrompts(task: { type: string; content: string }) {
   if (task.type !== "open" && task.type !== "translate" && task.type !== "transform") return [];
   const parsed = parse(task.type, task.content);
   if (parsed.kind === "lines") return parsed.items.map((prompt, index) => ({ key: String(index), prompt }));
-  if (parsed.kind === "pairsArrow") return parsed.items.map(({ q }, index) => ({ key: String(index), prompt: q }));
+  if (parsed.kind === "pairsArrow") return parsed.items.map(({ q, key }, index) => ({ key: String(index), prompt: key ? `${q} · ${key}` : q }));
   return [];
 }
 

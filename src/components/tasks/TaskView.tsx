@@ -1214,9 +1214,12 @@ function FixCol({ title, text, children }: { title: string; text: string; childr
     </div>
   );
 }
+export const WritingReviewCtx = createContext(false);
+
 function Fixable({ tid, k, src, rows = 6, children }: { tid: string; k: string; src: string; rows?: number; children: React.ReactNode }) {
   const { t } = useT();
   const role = useTaskRole();
+  const writingReview = useContext(WritingReviewCtx);
   const [corr, setCorr] = useSlot<Record<string, string>>(tid, "corr", {}); // черновик учителя — ученик его не видит
   const [sent, setSent] = useSlot<Record<string, string>>(tid, "corrSent", {}); // отправленная ученику версия
   const draft = corr[k], shown = sent[k];
@@ -1226,7 +1229,7 @@ function Fixable({ tid, k, src, rows = 6, children }: { tid: string; k: string; 
   // учитель отправил проверку, пока ученик в уроке, — у него сразу открывается исправленная версия
   const seen = useRef(shown);
   useEffect(() => { if (!teacher && shown !== undefined && shown !== seen.current) { seen.current = shown; setOn(true); } }, [shown, teacher]);
-  if (role === "guest" || !has) return <>{children}</>;
+  if (role === "guest" || !has || (teacher && writingReview)) return <>{children}</>;
   const toggle = (
     <label className="tk-fixswitch">
       <span>{t("tk.fixToggle")}</span>

@@ -45,13 +45,13 @@ export async function POST(request: Request, { params }: Context) {
     } catch { return reply(503); }
   }
   const result = await changeWritingHomework(id, user, command);
-  if (result.status === 200 && (command.type !== "revision" || command.submit)) {
+  if (result.status === 200 && command.type !== "save" && (command.type !== "revision" || command.submit)) {
     const lesson = await db.lessonInstance.findUnique({ where: { id }, select: { slotId: true, teacherId: true } });
     const host = lesson?.slotId ? await db.lessonInstance.findFirst({
       where: { slotId: lesson.slotId, teacherId: lesson.teacherId }, orderBy: { id: "asc" }, select: { id: true },
     }) : null;
     publish(`class:${host?.id ?? id}`, "reload", {});
-    if (lesson?.teacherId) publish(`homework-review:${lesson.teacherId}`, "change", {});
+    if (lesson?.teacherId && command.type !== "comment") publish(`homework-review:${lesson.teacherId}`, "change", {});
   }
   return NextResponse.json(result, { status: result.status });
 }

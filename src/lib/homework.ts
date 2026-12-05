@@ -76,10 +76,14 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const tasks = assigned.map((t) => ({ t, done: homeworkTaskDone(t, byTask.get(t.id)?.payload) })).filter((x) => x.done !== null);
     const doneTasks = tasks.filter((x) => x.done);
     const started = tasks.filter((x) => { const p = byTask.get(x.t.id)?.payload as Record<string, unknown> | undefined; return !!p && Object.keys(p).some((k) => !["gnotes", "corr", "corrSent", "hist", "tries", "checked", "rounds"].includes(k)); });
-    const needs = assigned.filter((task) => {
+    const pending = assigned.filter((task) => {
       const answer = byTask.get(task.id);
       return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview);
-    }).length;
+    });
+    const needs = pending.length;
+    const writingOrder = new Map((hw.taskOrder.length ? hw.taskOrder : ids).map((id, index) => [id, index]));
+    const pendingWritingTaskId = pending.filter((task) => writtenTask(task.type) && writingPrompts(task).length > 0)
+      .sort((a, b) => (writingOrder.get(a.id) ?? Infinity) - (writingOrder.get(b.id) ?? Infinity))[0]?.id;
     const total = tasks.length;
     const done = doneTasks.length;
     const all = total > 0 && done >= total;
@@ -97,6 +101,6 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const last = ans.reduce<Date | null>((m, a) => (!m || a.updatedAt > m ? a.updatedAt : m), null);
     // активное время над домашкой — вне урока по расписанию
     const timeMs = ans.reduce((a2, x) => a2 + x.hwMs, 0);
-    return { lesson: l, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision, hasWriting };
+    return { lesson: l, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision, hasWriting, pendingWritingTaskId };
   }).filter((h) => h.total > 0 || h.words > 0 || h.materials);
 }

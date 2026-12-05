@@ -14,7 +14,8 @@ import { parse } from "@/lib/tasks/parse";
 import { hhmm } from "@/lib/time";
 import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { homeworkFor } from "@/lib/homework";
-import { readWritingWork, writingLiveKey } from "@/lib/homework-writing";
+import { readWritingWork, writingLiveKey, writingValues } from "@/lib/homework-writing";
+import { writingSourceKey } from "@/lib/homework-writing-server";
 import { currentHomeworkAnswers } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { restoreArchivedHomework } from "@/lib/class/apply-homework-template";
@@ -134,6 +135,20 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     ...task, options: { ...task.options, teacherKey: undefined, help: task.options?.help?.hidden ? undefined : task.options?.help },
   });
   const visibleIds = new Set(visibleTasks.map((task) => task.id));
+  const writingCards = Object.fromEntries((role === "teacher" ? slot : [lesson]).map((member) => {
+    const exercises = readWritingWork(member.live).exercises;
+    const entries = visibleTasks.flatMap((task) => {
+      const exercise = exercises[task.id];
+      if (!exercise || (role === "student" && !assigned.has(task.id))) return [];
+      const answer = role === "teacher" && exercise.draft?.correct
+        ? allRows.find((row) => row.lessonInstanceId === member.id && row.studentId === member.studentId && row.taskId === task.id)
+        : undefined;
+      const marked = role === "teacher" && (exercise.state === "accepted" || (!!exercise.draft?.correct &&
+        exercise.draftSource === writingSourceKey(writingValues(task, answer?.payload))));
+      return exercise.comment || marked ? [[task.id, { comment: exercise.comment, marked }] as const] : [];
+    });
+    return [member.id, Object.fromEntries(entries)];
+  }));
   const answersRows = allRows.filter((a) => a.studentId === lesson.studentId && (role === "teacher" || visibleIds.has(a.taskId)));
   const words = allWords.filter((w) => w.studentId === lesson.studentId);
   const answers: Answers = Object.fromEntries(answersRows.filter((a) => Object.keys((a.payload as object) ?? {}).length).map((a) => [a.taskId, a.payload as Record<string, unknown>]));
@@ -165,7 +180,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         crumbs: data ? `${data.l.unit.course.title} · Unit ${data.unitNo} · Lesson ${data.lessonNo}` : null,
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
-        live, board, homeworkLessonId: lesson.id,
+        live, board, homeworkLessonId: lesson.id, writingCards,
         managedWriting: Object.entries(writingExercises).filter(([, exercise]) => !!exercise.state).map(([taskId]) => taskId),
         canChooseLessonWords: role === "student" && !preview && lesson.status === "DONE",
         ...(nextLesson ? { completionNext: {
