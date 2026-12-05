@@ -21,14 +21,13 @@ import { addDaysIso, dayStart, hhmm, isoDay, mondayOf, weekRange } from "@/lib/t
 import { lessonInclude, lessonWho, oneSlot, rub, syncSchedule } from "@/lib/teacher/data";
 import { initials } from "@/lib/invite";
 import { homeworkFor, type HwState } from "@/lib/homework";
-import { hasStartedLessonSession } from "@/lib/live/lesson-session";
 import { LessonCountdown } from "./LessonCountdown";
 import { LessonCall } from "./teacher/LessonCall";
 import { callLinkOf } from "@/lib/lessons/call-link";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import type { LessonInstance, User } from "@prisma/client";
 
-type ScheduledLesson = Pick<LessonInstance, "startsAt" | "status" | "live" | "callLink" | "templateId">;
+type ScheduledLesson = Pick<LessonInstance, "startsAt" | "status" | "callLink" | "templateId">;
 
 function teacherLessonCardStatus(lesson: LessonInstance, host: ScheduledLesson | undefined, now: Date) {
   if (!host || host.status !== lesson.status || +host.startsAt !== +lesson.startsAt) return;
@@ -37,7 +36,7 @@ function teacherLessonCardStatus(lesson: LessonInstance, host: ScheduledLesson |
   const end = start + lesson.durationMin * 60000;
   const nowMs = now.getTime();
   if (lesson.status === "DONE" || nowMs >= end) return "DONE";
-  if (hasStartedLessonSession(host) || nowMs >= start) return "ACTIVE";
+  if (nowMs >= start) return "ACTIVE";
   return "PLANNED";
 }
 
@@ -85,7 +84,7 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
   const slotMembers = slotIds.length ? await db.lessonInstance.findMany({
     where: { teacherId: user.id, slotId: { in: slotIds } },
     orderBy: { id: "asc" },
-    select: { slotId: true, status: true, startsAt: true, live: true, callLink: true, templateId: true },
+    select: { slotId: true, status: true, startsAt: true, callLink: true, templateId: true },
   }) : [];
   const hosts = new Map<string, ScheduledLesson>();
   const inconsistentSlots = new Set<string>();
