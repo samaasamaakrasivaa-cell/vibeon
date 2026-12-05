@@ -1,10 +1,15 @@
 {
   "claim_id": "08911ac2bf90456c9b81dc20a174ba0e",
   "handoff": null,
-  "issue": null,
+  "issue": 269,
   "key": "DIRECT-TEACHER-DASHBOARD-EARLY-LIVE",
   "owner": "teacher",
-  "progress": null,
+  "progress": {
+    "base_sha": "9c728500867c0019b70cddf5c875e06393ebdd31",
+    "branch": "codex/teacher/dashboard-early-live",
+    "next": "Проверить время и выпуск.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
