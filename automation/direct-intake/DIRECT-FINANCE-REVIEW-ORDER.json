@@ -8,9 +8,10 @@
     "base_sha": "c3c3b46c81fb38fc5b464466f3e54becfed953e0",
     "branch": "codex/finance-admin/payment-review-order",
     "head_sha": "3f12c7b039faee96a26f2216a08320392460dc95",
-    "next": "Ревью актуального SHA, проверка CI и штатная публикация без изменения схемы",
+    "merge_sha": "7039ae46dcc376fb18d8ffd09bbf500ce3af79c5",
+    "next": "Подтвердить штатную выкладку №47508733439 и публичную версию сайта",
     "pr": 272,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47508077878
   },
   "release": null,
