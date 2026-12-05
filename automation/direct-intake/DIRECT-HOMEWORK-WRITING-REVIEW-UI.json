@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47532475751
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47532475751,
+      "sha": "815c673176b87102e7be84700a470505e40bdae6"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47533084870,
+      "sha": "39a99366b08c664773297d3adf2c5fa7f44aabc4"
+    },
+    "owner_note": "Для владельца: Домашние задания — очередь открывает полноэкранную проверку. Пометки появляются рядом с выделением, общий комментарий доступен из карточки и редактора.",
+    "review": {
+      "comment": 6203713507,
+      "result": "success",
+      "sha": "815c673176b87102e7be84700a470505e40bdae6"
+    },
+    "site_sha": "39a99366b08c664773297d3adf2c5fa7f44aabc4"
+  },
   "source": "direct",
   "version": 1
 }
