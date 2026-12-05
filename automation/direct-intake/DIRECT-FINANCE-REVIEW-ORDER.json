@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "c3c3b46c81fb38fc5b464466f3e54becfed953e0",
     "branch": "codex/finance-admin/payment-review-order",
-    "head_sha": "115b516f2907a7395f9d85ec610847e6c4cb3164",
-    "next": "Проверки на синтетике, независимые Teacher и Platform & Access, CI",
+    "head_sha": "3f12c7b039faee96a26f2216a08320392460dc95",
+    "next": "Ревью актуального SHA, проверка CI и штатная публикация без изменения схемы",
     "pr": 272,
     "stage": "review",
-    "test_run": 47507426157
+    "test_run": 47508077878
   },
   "release": null,
   "source": "direct",
