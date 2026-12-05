@@ -1,10 +1,18 @@
 {
   "claim_id": "efbb6120e19148a08c2c989028167b52",
   "handoff": null,
-  "issue": null,
+  "issue": 271,
   "key": "DIRECT-FINANCE-REVIEW-ORDER",
   "owner": "finance-admin",
-  "progress": null,
+  "progress": {
+    "base_sha": "c3c3b46c81fb38fc5b464466f3e54becfed953e0",
+    "branch": "codex/finance-admin/payment-review-order",
+    "head_sha": "115b516f2907a7395f9d85ec610847e6c4cb3164",
+    "next": "Проверки на синтетике, независимые Teacher и Platform & Access, CI",
+    "pr": 272,
+    "stage": "review",
+    "test_run": 47507426157
+  },
   "release": null,
   "source": "direct",
   "version": 1
