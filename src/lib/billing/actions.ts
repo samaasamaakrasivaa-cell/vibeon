@@ -109,14 +109,15 @@ export async function payLater(lessonId: string, back = false, expectedInvoiceId
   return { ok: true };
 }
 
-/** Оплату за уроки отменили (нажали «Оплачено» / «Отметить оплату» по ошибке): счёт снимается, уроки снова
- *  в «Проведённые уроки без счёта» — с «Оплачено» и «Оплатит позже». Новый счёт за них сам не выставляется.
- *  Счёт за абонемент — обратно в ожидание оплаты (абонемент, если ещё не начат, снимается). */
-async function reopenPaid(inv: Invoice) {
-  const student = await db.student.findUniqueOrThrow({ where: { id: inv.studentId }, select: { teacherId: true } });
-  await inTeacherSchedule(student.teacherId, async (tx) => {
-    const current = await tx.invoice.findFirst({ where: { id: inv.id, status: "PAID" } });
-    if (!current) return;
+/** После ошибочной отметки урок возвращается в очередь без автоматического счёта. */
+async function reopenPaidLesson(inv: Invoice, teacherId: string, recentOnly = false) {
+  return inTeacherSchedule(teacherId, async (tx) => {
+    const current = await tx.invoice.findFirst({ where: { id: inv.id, status: "PAID", student: { teacherId } } });
+    if (!current) return null;
+    if (recentOnly) {
+      if (current.autoAccepted || !current.closedAt || current.paidAt?.getTime() !== inv.paidAt?.getTime()) return "pay.err.invoiceChanged" as const;
+      if (!current.paidAt || Date.now() - current.paidAt.getTime() >= 864e5) return "fin.undoExpired" as const;
+    }
     if (current.proofKind === "teacher") await tx.invoice.delete({ where: { id: current.id } });
     else await tx.invoice.update({
       where: { id: current.id }, data: { status: "CANCELLED", paidAt: null, closedAt: null, autoAccepted: false },
@@ -125,22 +126,19 @@ async function reopenPaid(inv: Invoice) {
       where: { studentId: current.studentId, id: { in: current.lessonIds } },
       data: { billedAt: null, deductedAt: null, payLaterAt: null, noBill: true },
     });
+    return null;
   });
 }
 
-/** Отменить подтверждение оплаты (нажали по ошибке) — сутки после подтверждения, в «Финансах» → «Недавние оплаты». */
+/** Быстрая отмена ошибочной отметки в недавних оплатах действует сутки. */
 export async function undoPaid(invoiceId: string): Promise<R> {
   const { t } = await getT();
   const inv = await teacherInvoice(invoiceId);
   if (inv.status !== "PAID") return { ok: true };
-  if (inv.autoAccepted || !inv.closedAt) return { ok: false, error: t("pay.err.invoiceChanged") };
-  if (!inv.paidAt || Date.now() - inv.paidAt.getTime() >= 864e5) return { ok: false, error: t("fin.undoExpired") };
-  if (inv.kind === "pack" || !inv.lessonIds.length) {
-    const error = await undoAccept(inv, inv.student.teacherId, "manual");
-    if (error) return { ok: false, error: t(error) };
-  } else {
-    await reopenPaid(inv);
-  }
+  const error = inv.kind === "pack" || !inv.lessonIds.length
+    ? await undoAccept(inv, inv.student.teacherId, "manual")
+    : await reopenPaidLesson(inv, inv.student.teacherId, true);
+  if (error) return { ok: false, error: t(error) };
   refresh();
   return { ok: true };
 }
@@ -153,7 +151,8 @@ export async function undoLessonPaid(lessonId: string): Promise<R> {
   if (!l || l.teacherId !== u.id || !l.studentId) return { ok: false, error: t("pay.err.notFound") };
   const inv = await db.invoice.findFirst({ where: { studentId: l.studentId, lessonIds: { has: l.id }, status: "PAID" } });
   if (!inv) return { ok: true };
-  await reopenPaid(inv);
+  const error = inv.kind === "pack" ? await undoAccept(inv, u.id, "manual") : await reopenPaidLesson(inv, u.id);
+  if (error) return { ok: false, error: t(error) };
   refresh();
   return { ok: true };
 }
