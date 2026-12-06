@@ -8,9 +8,10 @@
     "base_sha": "837a92470dd27ae065119d10242278e7fed08aa2",
     "branch": "codex/universal/checkpoint-visual",
     "head_sha": "26da9ff2cecf9cc9da864197d892dfb17fd18ea5",
-    "next": "Сценарии перепроверены согласно договорённости по срезам. Дождаться CI, слить PR и подтвердить выпуск.",
+    "merge_sha": "c7da4260c2e52e7c8075bbaef6a5b27869fbf842",
+    "next": "Отследить выпуск 47672679226 и подтвердить SHA на сайте.",
     "pr": 294,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47671982818
   },
   "release": null,
