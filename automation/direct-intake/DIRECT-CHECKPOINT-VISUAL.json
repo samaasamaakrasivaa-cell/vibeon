@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "837a92470dd27ae065119d10242278e7fed08aa2",
     "branch": "codex/universal/checkpoint-visual",
-    "head_sha": "e02df72734abf8f4a5bdc37c3e387491bbbb4566",
-    "next": "Сверить CI и выпустить оформление срезов после проверок конструктора и кабинета ученика.",
+    "head_sha": "26da9ff2cecf9cc9da864197d892dfb17fd18ea5",
+    "next": "Сценарии перепроверены согласно договорённости по срезам. Дождаться CI, слить PR и подтвердить выпуск.",
     "pr": 294,
-    "stage": "review",
-    "test_run": 47671583718
+    "stage": "integration",
+    "test_run": 47671982818
   },
   "release": null,
   "source": "direct",
