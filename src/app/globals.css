@@ -1951,7 +1951,8 @@ button.grp-row:hover { background: var(--fill); }
 .tl-act { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .tl-quick { display: flex; gap: 2px; justify-content: center; }
 .tl-quick:empty { display: none; }
-.tl-quick .btn { padding-left: 8px; padding-right: 8px; font-size: 13px; color: var(--text2); }
+.tl-quick .btn { padding-left: 8px; padding-right: 8px; font-size: 13px; }
+.tl-quick .btn:not(.primary) { color: var(--text2); }
 @media (max-width: 760px) { .tl-quick .btn { width: auto !important; flex: 1; } }
 
 /* ── Курс: строка урока и подробности ── */
