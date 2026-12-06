@@ -8,9 +8,10 @@
     "base_sha": "c7da4260c2e52e7c8075bbaef6a5b27869fbf842",
     "branch": "codex/universal/checkpoint-preview-edit",
     "head_sha": "78e85be4944a1b9f035574682fafe9492f3e2b3b",
-    "next": "Браузерная проверка преподавателя и ученика прошла. Дождаться CI, объединить проверенный SHA и сверить выкладку на VibeOn.",
+    "merge_sha": "6ff7bb6aacc4ad157ebca2c3db91e4a239c0fb5d",
+    "next": "Проверки PR #296 прошли, интегрированный SHA 6ff7bb6. Выпуск CI/CD 47684735784, затем сверка на сайте.",
     "pr": 296,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47684021554
   },
   "release": null,
