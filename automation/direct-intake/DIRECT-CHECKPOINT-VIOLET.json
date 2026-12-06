@@ -8,10 +8,11 @@
     "base_sha": "89cf648d545585e3a2ffae18e25d7de62b6da4a6",
     "branch": "codex/universal/checkpoint-violet",
     "head_sha": "6aa0f25491541f6848a381d58020c8eba7e4070c",
-    "next": "Пройти итоговый сценарий через «Мой прогресс», дождаться CI точного SHA и сверить сайт.",
+    "next": "Дождаться доставки CI 47702231694 и подтвердить точную ревизию на vibeon.online.",
     "pr": 304,
-    "stage": "integration",
-    "test_run": 47701444838
+    "stage": "publication",
+    "test_run": 47701444838,
+    "merge_sha": "c9679bf59d5096116e501abf175b78754277409f"
   },
   "release": null,
   "source": "direct",
