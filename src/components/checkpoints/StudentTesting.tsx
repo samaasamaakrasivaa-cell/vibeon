@@ -50,7 +50,7 @@ export async function StudentTesting({ studentId, teacherId, email, age, timezon
   return <div className="flex flex-col gap-4">
     <section className="card flex flex-col gap-3">
       <h2 className="m-0">Placement Test</h2>
-      {!active && <PlacementAssign studentId={studentId} repeat={!!last} teen={TEEN_READY || isOwner(email)} age={age} />}
+      {!active && (!last || last.status === "reviewed") && <PlacementAssign studentId={studentId} repeat={!!last} teen={TEEN_READY || isOwner(email)} age={age} />}
       {last && !active && lastDone.length > 0 && lastDone.length < 6 && (last.status === "submitted" || last.status === "reviewed") &&
         <PlacementParts id={last.id} parts={partsOf(lastState!)} done={lastDone} dates={{}} canAdd compact />}
       {placement.length > 0 && <ul className="list m-0 p-0">{placement.map(attempt => {
@@ -60,7 +60,7 @@ export async function StudentTesting({ studentId, teacherId, email, age, timezon
           <div className="grow">
             <time className="small" dateTime={attempt.createdAt.toISOString()}>{fmt.format(attempt.createdAt)}</time>
             <div className="muted small">{attempt.status === "new" ? (ru ? "Назначен" : "Assigned") :
-              attempt.status === "active" ? `${ru ? "В процессе" : "In progress"} · ${done.length}` :
+              attempt.status === "active" ? `${ru ? "В процессе" : "In progress"} · ${done.length} / ${partsOf(stateOf(attempt.state)).length}` :
                 attempt.status === "submitted" ? t("pl.toReview") : attempt.level ?? (ru ? "Проверен" : "Reviewed")}</div>
           </div>
           {started && <Link className="btn secondary sm" href={`/teacher/placement/${attempt.id}`}>{t("pl.openResult")}</Link>}
