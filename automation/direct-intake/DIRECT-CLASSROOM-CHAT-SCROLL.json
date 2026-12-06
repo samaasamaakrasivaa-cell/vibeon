@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47635831791
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47635831791,
+      "sha": "677009cb6eedfdd99c12a53df65acc7914670cbf"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47636447498,
+      "sha": "4cd0a19e9ec02eef374237ce69328162040decbd"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — чат сохраняет позицию текущего упражнения при открытии и переписке.",
+    "review": {
+      "comment": 7455514070,
+      "result": "success",
+      "sha": "677009cb6eedfdd99c12a53df65acc7914670cbf"
+    },
+    "site_sha": "4cd0a19e9ec02eef374237ce69328162040decbd"
+  },
   "source": "direct",
   "version": 1
 }
