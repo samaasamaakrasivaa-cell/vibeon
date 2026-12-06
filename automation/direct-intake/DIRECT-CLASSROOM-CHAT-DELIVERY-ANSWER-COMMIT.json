@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47644827453
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47644827453,
+      "sha": "7ff7d8ee906e424f1aacbaeecb47c59ef9850c3d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47645404080,
+      "sha": "22b253e5e2f3d94fed995408f0279b51b5ac07d4"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — В чате появились галочки доставки и компактное время. Преподаватель видит набор ученика сразу, а ученик видит текст преподавателя после выхода из поля.",
+    "review": {
+      "comment": 7456747724,
+      "result": "success",
+      "sha": "7ff7d8ee906e424f1aacbaeecb47c59ef9850c3d"
+    },
+    "site_sha": "22b253e5e2f3d94fed995408f0279b51b5ac07d4"
+  },
   "source": "direct",
   "version": 1
 }
