@@ -273,10 +273,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [noteSid, setNoteSid] = useState<string>(d.group && teacher ? d.group.members[0]?.sid ?? "_" : d.student?.id ?? "_");
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
-  const queuedAnswers = useRef<Record<string, { firstEditAt: number; timer: ReturnType<typeof setTimeout>; run: (keepalive?: boolean) => Promise<unknown> }>>({});
+  const queuedAnswers = useRef<Record<string, { firstEditAt: number; timer: ReturnType<typeof setTimeout>; run: (keepalive?: boolean, serialize?: boolean) => Promise<unknown> }>>({});
   const answerWrites = useRef<Promise<unknown>[]>([]);
   const latestAnswerWrites = useRef(new Map<string, { job: Promise<unknown>; retryOnExit?: () => unknown }>());
   const lastKeystrokeWrite = useRef(new Map<string, number>());
+  const latestKeystroke = useRef(new Map<string, symbol>());
   const flushNotesOnExit = useRef<((phase: "pending" | "retry") => void) | null>(null);
   // таймер, чат, словарь: клик в любом месте урока вне панели — панель закрывается
   useEffect(() => {
@@ -438,18 +439,24 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const now = performance.now();
     const firstEditAt = prev?.firstEditAt ?? now;
     const text = delay === KEYSTROKE_IDLE_MS;
+    const edit = Symbol();
+    if (text) latestKeystroke.current.set(key, edit);
     const idle = liveWriteDelay(firstEditAt, now, delay, text ? KEYSTROKE_MAX_WAIT_MS : undefined);
     const earliest = text ? (lastKeystrokeWrite.current.get(key) ?? -Infinity) + KEYSTROKE_MIN_INTERVAL_MS : now;
-    const fire = (keepalive = false) => {
+    const fire = (keepalive = false, serialize = true) => {
       delete queuedAnswers.current[key];
-      const last = text && !keepalive ? latestAnswerWrites.current.get(key)?.job : undefined;
-      const write = () => {
-        if (text) lastKeystrokeWrite.current.set(key, performance.now());
-        return run(keepalive);
+      const last = text && serialize ? latestAnswerWrites.current.get(key)?.job : undefined;
+      const write = (onExit = keepalive) => {
+        if (text) {
+          // A newer snapshot may have appeared while this one waited for the network.
+          if (latestKeystroke.current.get(key) !== edit) return Promise.resolve();
+          lastKeystrokeWrite.current.set(key, performance.now());
+        }
+        return run(onExit);
       };
-      const job = last ? last.then(write, write) : write();
+      const job = last ? last.then(() => write(), () => write()) : write();
       answerWrites.current.push(job);
-      latestAnswerWrites.current.set(key, { job, retryOnExit: keepalive ? undefined : () => run(true) });
+      latestAnswerWrites.current.set(key, { job, retryOnExit: keepalive && !last ? undefined : () => write(true) });
       void job.finally(() => {
         answerWrites.current = answerWrites.current.filter((item) => item !== job);
         if (latestAnswerWrites.current.get(key)?.job === job) latestAnswerWrites.current.delete(key);
@@ -487,7 +494,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const waiting = Object.values(queued);
     queuedAnswers.current = {};
     for (const item of waiting) clearTimeout(item.timer);
-    const activeWrites = [...answerWrites.current, ...waiting.map((item) => item.run(keepalive))];
+    const activeWrites = [...answerWrites.current, ...waiting.map((item) => item.run(keepalive, !retryActive))];
     if (keepalive) flushNotesOnExit.current?.("pending");
     if (retryActive) {
       for (const [key, active] of latestAnswerWrites.current) {
