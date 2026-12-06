@@ -8,9 +8,10 @@
     "base_sha": "00d57e48649837d294d376665dc4ca33330c8273",
     "branch": "codex/universal/student-checkpoints",
     "head_sha": "a5658be47c654caec1031fb174a38d4549b9e365",
-    "next": "По прямому разрешению владельца: самостоятельная перепроверка выполнена. Дождаться CI, слить PR и подтвердить выпуск.",
+    "merge_sha": "837a92470dd27ae065119d10242278e7fed08aa2",
+    "next": "Отследить выпуск 47656977649 и подтвердить SHA на сайте.",
     "pr": 292,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47656330810
   },
   "release": null,
