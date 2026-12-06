@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47634918958
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47634918958,
+      "sha": "605298fa5f59722d7685d7ec1d48f60f132edfb3"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47635481032,
+      "sha": "f991c35119acef8e92693c7b7340cb99536eb953"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — чат показывает короткое уведомление, точку до прочтения и время последнего сообщения.",
+    "review": {
+      "comment": 7455390582,
+      "result": "success",
+      "sha": "605298fa5f59722d7685d7ec1d48f60f132edfb3"
+    },
+    "site_sha": "f991c35119acef8e92693c7b7340cb99536eb953"
+  },
   "source": "direct",
   "version": 1
 }
