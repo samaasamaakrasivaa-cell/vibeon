@@ -9,7 +9,7 @@
     "branch": "codex/universal/checkpoint-preview-edit",
     "head_sha": "78e85be4944a1b9f035574682fafe9492f3e2b3b",
     "merge_sha": "6ff7bb6aacc4ad157ebca2c3db91e4a239c0fb5d",
-    "next": "Проверки PR #296 прошли, интегрированный SHA 6ff7bb6. Выпуск CI/CD 47684735784, затем сверка на сайте.",
+    "next": "Публикация подтверждена. CI/CD 47684735784 успешен, рабочий сайт отвечает HTTP 200 и показывает SHA 6ff7bb6, база доступна.",
     "pr": 296,
     "stage": "publication",
     "test_run": 47684021554
