@@ -7,7 +7,7 @@ import { useT } from "@/lib/i18n/client";
 import { ChatMessageMeta } from "./chat/ChatMessageMeta";
 import { useChatDelivery } from "./chat/useChatDelivery";
 import { confirmThreadDelivery, loadThreadHistory, markThreadRead, sendMessage } from "@/lib/student/actions";
-import { compareMessages, latestMessagePosition, MESSAGE_LIMIT, mergeMessages, mergePersonal, type ChatPage, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
+import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type ChatPage, type PersonalMessage } from "@/lib/chat/messages";
 import { ChatHistoryControls } from "./chat/ChatHistoryControls";
 import { useChatHistory, useVisibleReads } from "./chat/useChatHistory";
 
@@ -19,7 +19,7 @@ export function Thread({ studentId, initial, me, tz, tgLinked }: {
   const history = useChatHistory(initial, (before) => loadThreadHistory(studentId, before), mergePersonal);
   const { messages, setMessages } = history;
   const [text, setText] = useState("");
-  const [deliveredThrough, setDeliveredThrough] = useState<MessagePosition | null>(null);
+  const [deliveredIds, setDeliveredIds] = useState<Set<string>>(() => new Set());
   useChatDelivery(messages, me, (ids) => confirmThreadDelivery(studentId, ids));
   const [err, setErr] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -46,8 +46,8 @@ export function Thread({ studentId, initial, me, tz, tgLinked }: {
       setMessages((items) => items.map((item) => read.has(item.id) ? { ...item, read: true } : item));
     });
     events.addEventListener("chatDelivered", (event) => {
-      const { through } = JSON.parse((event as MessageEvent).data) as { through: MessagePosition };
-      setDeliveredThrough((previous) => latestMessagePosition(previous, through));
+      const { ids } = JSON.parse((event as MessageEvent).data) as { ids: string[] };
+      setDeliveredIds((previous) => new Set([...previous, ...ids]));
     });
     return () => events.close();
   }, [studentId, setMessages, router]);
@@ -90,7 +90,7 @@ export function Thread({ studentId, initial, me, tz, tgLinked }: {
                 {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
                 {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
                 {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}
-                <ChatMessageMeta message={m} mine={m.by === me} timeZone={tz} through={deliveredThrough} />
+                <ChatMessageMeta message={m} mine={m.by === me} timeZone={tz} received={deliveredIds.has(m.id)} />
               </div>
             </div>
           );

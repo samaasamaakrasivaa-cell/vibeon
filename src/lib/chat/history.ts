@@ -1,5 +1,5 @@
 import "server-only";
-import { chatDeliveryPosition, deliveryForViewer } from "./delivery";
+import { chatDeliveryReceipts, deliveryForViewer } from "./delivery";
 import { db } from "../db";
 import { CHAT_PAGE_SIZE, personalMessage, type ChatPage, type SupportMessage } from "./messages";
 
@@ -23,10 +23,10 @@ export async function personalHistory(studentId: string, before?: string, viewer
   }) : null;
   if (before && !cursor) return { before: null, messages: [] };
   const rows = await db.message.findMany({ where: { studentId, ...previousRows(cursor) }, orderBy, take: CHAT_PAGE_SIZE + 1 });
-  const watermark = viewer && chatDeliveryPosition(viewer.notify, `personal:${studentId}`);
+  const receipts = viewer && chatDeliveryReceipts(viewer.notify, `personal:${studentId}`);
   return chatPage(rows, (row) => {
     const message = personalMessage(row);
-    return viewer ? deliveryForViewer(message, viewer.id, watermark) : message;
+    return viewer ? deliveryForViewer(message, viewer.id, receipts) : message;
   });
 }
 

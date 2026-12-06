@@ -1,19 +1,18 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { compareMessages, type MessagePosition, type PersonalMessage } from "./messages";
+import type { PersonalMessage } from "./messages";
 
-/** One outgoing watermark per conversation, stored separately from read marks. */
 export type ChatScope = `personal:${string}` | `group:${string}`;
+const RECEIPT_LIMIT = 1000;
 
-export function chatDeliveryPosition(notify: unknown, scope: ChatScope): string | undefined {
-  const value = (notify as { chatDelivery?: Record<string, unknown> } | null)?.chatDelivery?.[scope];
-  return typeof value === "string" ? value : undefined;
+type Receipts = Record<string, string>;
+
+export function chatDeliveryReceipts(notify: unknown, scope: ChatScope): Receipts | undefined {
+  return (notify as { chatDelivery?: Record<string, Receipts> } | null)?.chatDelivery?.[scope];
 }
 
-const positionKey = ({ at, id }: MessagePosition) => `${at}/${id}`;
-
-export function deliveryForViewer(message: PersonalMessage, viewer: string, watermark?: string): PersonalMessage {
-  return watermark && message.by === viewer && positionKey(message) <= watermark
+export function deliveryForViewer(message: PersonalMessage, viewer: string, receipts?: Receipts): PersonalMessage {
+  return receipts && message.by === viewer && Object.hasOwn(receipts, message.id)
     ? { ...message, delivered: true }
     : message;
 }
@@ -21,7 +20,7 @@ export function deliveryForViewer(message: PersonalMessage, viewer: string, wate
 /** The caller first checks the learner/teacher or classroom membership. */
 export async function acknowledgeChatDelivery(
   scope: ChatScope, reader: string, requested: unknown,
-  publishReceipt: (sender: string, through: MessagePosition) => void,
+  publishReceipt: (sender: string, ids: string[]) => void,
 ) {
   const ids = Array.isArray(requested) ? requested.slice(0, 60).filter((id): id is string => typeof id === "string" && id.length <= 60) : [];
   if (!ids.length) return;
@@ -31,21 +30,29 @@ export async function acknowledgeChatDelivery(
   const messages = kind === "group"
     ? await db.groupMessage.findMany({ where: { ...where, groupId: id }, select })
     : await db.message.findMany({ where: { ...where, studentId: id }, select });
-  const bySender = new Map<string, MessagePosition>();
+  const bySender = new Map<string, Receipts>();
   for (const message of messages) {
-    const position = { id: message.id, at: message.createdAt.toISOString() };
-    const previous = bySender.get(message.senderId);
-    if (!previous || compareMessages(previous, position) < 0) bySender.set(message.senderId, position);
+    const receipts = bySender.get(message.senderId) ?? {};
+    receipts[message.id] = message.createdAt.toISOString();
+    bySender.set(message.senderId, receipts);
   }
-  await Promise.all([...bySender].map(async ([sender, through]) => {
-    const key = positionKey(through);
+  await Promise.all([...bySender].map(async ([sender, receipts]) => {
+    const received = Object.keys(receipts);
+    // Keep the latest receipts without treating a gap in history as a delivery.
     const changed = await db.$executeRaw`
       UPDATE "User"
       SET "notify" = jsonb_set("notify", '{chatDelivery}',
-        COALESCE("notify"->'chatDelivery', '{}'::jsonb) || jsonb_build_object(${scope}::text, ${key}::text))
+        COALESCE("notify"->'chatDelivery', '{}'::jsonb) || jsonb_build_object(${scope}::text, (
+          SELECT jsonb_object_agg("key", "value") FROM (
+            SELECT "key", "value"
+            FROM jsonb_each_text(COALESCE("notify"->'chatDelivery'->${scope}, '{}'::jsonb) || ${JSON.stringify(receipts)}::jsonb)
+            ORDER BY "value" DESC, "key" DESC
+            LIMIT ${RECEIPT_LIMIT}
+          ) AS recent
+        )))
       WHERE "id" = ${sender}
-        AND COALESCE("notify"->'chatDelivery'->>${scope}, '') COLLATE "C" < ${key}
+        AND NOT (COALESCE("notify"->'chatDelivery'->${scope}, '{}'::jsonb) ?& ${received}::text[])
     `;
-    if (changed) publishReceipt(sender, through);
+    if (changed) publishReceipt(sender, received);
   }));
 }

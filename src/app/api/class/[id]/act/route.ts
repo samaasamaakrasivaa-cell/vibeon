@@ -306,8 +306,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     case "chatDelivered": {
       const gid = host.groupId ?? lesson.groupId;
       if (!group || !gid) return bad("group");
-      await acknowledgeChatDelivery(`group:${gid}`, user.id, body.ids, (sender, through) => {
-        publish(ch, "chatDelivered", { sender, through });
+      await acknowledgeChatDelivery(`group:${gid}`, user.id, body.ids, (sender, received) => {
+        publish(ch, "chatDelivered", { sender, ids: received });
       });
       return NextResponse.json({ ok: true });
     }

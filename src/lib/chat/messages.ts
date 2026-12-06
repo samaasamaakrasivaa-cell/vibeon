@@ -50,7 +50,3 @@ export function mergePersonal(previous: PersonalMessage, next: PersonalMessage):
   const message = previous.deleted || (!next.deleted && (previous.revisedAt ?? "") > (next.revisedAt ?? "")) ? previous : next;
   return { ...message, read: previous.read || next.read, delivered: previous.delivered || next.delivered };
 }
-
-export function latestMessagePosition(current: MessagePosition | null, incoming: MessagePosition) {
-  return !current || compareMessages(current, incoming) < 0 ? incoming : current;
-}

@@ -10,7 +10,7 @@ import { writtenTask, writingPrompts } from "@/lib/homework-writing";
 import styles from "./ClassRoom.module.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { compareMessages, latestMessagePosition, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
+import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
@@ -56,6 +56,7 @@ type AttachmentTarget = {
 type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean };
 const KEYSTROKE_IDLE_MS = 50;
 const KEYSTROKE_MAX_WAIT_MS = 100;
+const KEYSTROKE_MIN_INTERVAL_MS = 150;
 const dashboardChanges = new Set(["hw", "hwRemove", "hwRestore", "training", "finish"]);
 type Word = { id: string; word: string; translation: string | null; example: string | null; level: number };
 type Msg = PersonalMessage;
@@ -187,7 +188,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [board, setBoard] = useState<BObj[][]>(d.board.length ? d.board : [[]]);
   const [page, setPage] = useState(d.live?.page ?? 0);
   const [msgs, setMsgs] = useState<Msg[]>(d.messages);
-  const [deliveredThrough, setDeliveredThrough] = useState<MessagePosition | null>(null);
+  const [deliveredIds, setDeliveredIds] = useState<Set<string>>(() => new Set());
   useEffect(() => { setMsgs((items) => mergeMessages(items, d.messages, mergePersonal)); }, [d.messages]);
   const msgsRef = useRef(msgs); msgsRef.current = msgs;
   const receivedChatIds = useRef(new Set<string>());
@@ -275,6 +276,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const queuedAnswers = useRef<Record<string, { firstEditAt: number; timer: ReturnType<typeof setTimeout>; run: (keepalive?: boolean) => Promise<unknown> }>>({});
   const answerWrites = useRef<Promise<unknown>[]>([]);
   const latestAnswerWrites = useRef(new Map<string, { job: Promise<unknown>; retryOnExit?: () => unknown }>());
+  const lastKeystrokeWrite = useRef(new Map<string, number>());
   const flushNotesOnExit = useRef<((phase: "pending" | "retry") => void) | null>(null);
   // таймер, чат, словарь: клик в любом месте урока вне панели — панель закрывается
   useEffect(() => {
@@ -371,7 +373,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         setChatNotice({ ...message, name: chatNames[message.by] ?? t("cls.student") });
       if (message.deleted) setChatNotice((current) => current?.id === message.id ? null : current);
     } else if (ev === "chatDelivered" && x.sender === d.me.id) {
-      setDeliveredThrough((previous) => latestMessagePosition(previous, x.through as MessagePosition));
+      setDeliveredIds((previous) => new Set([...previous, ...(x.ids as string[])]));
     } else if (ev === "chatRead" && x.reader === d.me.id) {
       const ids = new Set(x.ids as string[]);
       setMsgs((items) => items.map((item) => ids.has(item.id) ? { ...item, read: true } : item));
@@ -435,9 +437,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (prev) clearTimeout(prev.timer);
     const now = performance.now();
     const firstEditAt = prev?.firstEditAt ?? now;
+    const text = delay === KEYSTROKE_IDLE_MS;
+    const idle = liveWriteDelay(firstEditAt, now, delay, text ? KEYSTROKE_MAX_WAIT_MS : undefined);
+    const earliest = text ? (lastKeystrokeWrite.current.get(key) ?? -Infinity) + KEYSTROKE_MIN_INTERVAL_MS : now;
     const fire = (keepalive = false) => {
       delete queuedAnswers.current[key];
-      const job = run(keepalive);
+      const last = text && !keepalive ? latestAnswerWrites.current.get(key)?.job : undefined;
+      const write = () => {
+        if (text) lastKeystrokeWrite.current.set(key, performance.now());
+        return run(keepalive);
+      };
+      const job = last ? last.then(write, write) : write();
       answerWrites.current.push(job);
       latestAnswerWrites.current.set(key, { job, retryOnExit: keepalive ? undefined : () => run(true) });
       void job.finally(() => {
@@ -446,7 +456,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       });
       return job;
     };
-    queuedAnswers.current[key] = { firstEditAt, timer: setTimeout(() => void fire(), liveWriteDelay(firstEditAt, now, delay, delay === KEYSTROKE_IDLE_MS ? KEYSTROKE_MAX_WAIT_MS : undefined)), run: fire };
+    queuedAnswers.current[key] = { firstEditAt, timer: setTimeout(() => void fire(), Math.max(idle, earliest - now)), run: fire };
   }, []);
   const send = useCallback((type: string, data: Record<string, unknown> = {}, keepalive = false) => {
     const request = rawSend(type, gTeacher ? { studentId: viewRef.current, ...data } : data, keepalive);
@@ -1016,7 +1026,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {panel && (
             <aside className={`cls-panel ${panel === "chat" ? styles.chatPanel : ""}`}>
               <button className="iconbtn dlgx" onClick={() => setPanel(null)} aria-label="close"><Icon name="close" size="sm" /></button>
-              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} through={deliveredThrough} showNames={!!d.group && Object.keys(chatNames).length >= 3} unread={messageUnread} onRead={markChatRead} />}
+              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} deliveredIds={deliveredIds} showNames={!!d.group && Object.keys(chatNames).length >= 3} unread={messageUnread} onRead={markChatRead} />}
               {panel === "dict" && (
                 <ClassDictionary
                   key={d.id}
@@ -1813,9 +1823,9 @@ function CallLinkEdit({ lessonId, value, group, hasLink }: { lessonId: string; v
 }
 
 /** Чат урока / группы: подписи кто пишет; у сообщения — «Ответить» (с цитатой), свои — «Изменить» и «Удалить». */
-function Chat({ msgs, me, send, names, tgLinked, timeZone, through, showNames, unread, onRead }: {
+function Chat({ msgs, me, send, names, tgLinked, timeZone, deliveredIds, showNames, unread, onRead }: {
   msgs: Msg[]; me: string; send: (type: string, d: Record<string, unknown>) => Promise<{ ok: boolean }>;
-  names: Record<string, string>; tgLinked?: boolean | null; timeZone: string; through: MessagePosition | null; showNames: boolean;
+  names: Record<string, string>; tgLinked?: boolean | null; timeZone: string; deliveredIds: Set<string>; showNames: boolean;
   unread: (message: Msg) => boolean; onRead: (ids: string[]) => Promise<{ ok: boolean; changed?: number }>;
 }) {
   const { t } = useT();
@@ -1882,7 +1892,7 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, through, showNames, u
             {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
             {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
             {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}
-            <ChatMessageMeta message={m} mine={m.by === me} timeZone={timeZone} through={through} />
+            <ChatMessageMeta message={m} mine={m.by === me} timeZone={timeZone} received={deliveredIds.has(m.id)} />
             {menu === m.id && !m.deleted && (
               <span className="bmenu" onClick={(e) => e.stopPropagation()}>
                 <button type="button" onClick={() => { setReply(m); setEditing(null); setMenu(null); input.current?.focus({ preventScroll: true }); }}>{t("cls.msgReply")}</button>

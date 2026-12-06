@@ -74,8 +74,8 @@ export async function loadThreadHistory(studentId: string, before?: string) {
 export async function confirmThreadDelivery(studentId: string, ids: string[]) {
   const acc = await chatAccess(studentId);
   if (!acc || !await rateLimit(`chat-delivery:${acc.u.id}`, 240, 60)) return { ok: false as const };
-  await acknowledgeChatDelivery(`personal:${studentId}`, acc.u.id, ids, (sender, through) => {
-    publish(`chat:${studentId}`, "chatDelivered", { sender, through });
+  await acknowledgeChatDelivery(`personal:${studentId}`, acc.u.id, ids, (sender, received) => {
+    publish(`chat:${studentId}`, "chatDelivered", { sender, ids: received });
   });
   return { ok: true as const };
 }
