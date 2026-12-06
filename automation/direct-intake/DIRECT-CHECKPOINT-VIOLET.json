@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "89cf648d545585e3a2ffae18e25d7de62b6da4a6",
     "branch": "codex/universal/checkpoint-violet",
-    "head_sha": "14dfee89579adfa73e9ca87e3155f89484c8ab34",
-    "next": "Браузерная проверка блокировки результата и публикации. Затем CI точного SHA, объединение и сверка сайта.",
+    "head_sha": "b376d8f23102cb0c87bd34aed8c24fb97853faa9",
+    "next": "Проверить публикацию результатов и дату ближайшего урока. Затем CI точного SHA, объединение и сверка сайта.",
     "pr": 304,
     "stage": "integration",
-    "test_run": 47700700433
+    "test_run": 47701015407
   },
   "release": null,
   "source": "direct",
