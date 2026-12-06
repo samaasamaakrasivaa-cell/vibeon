@@ -31,7 +31,7 @@ export default async function Students({ searchParams }: { searchParams: Promise
 
   const all = vocabularyTab ? [] : await db.student.findMany({
     where: { teacherId: me.id },
-    include: { invites: { orderBy: { createdAt: "desc" }, take: 1 }, packs: { orderBy: { startsAt: "desc" }, take: 1 }, user: { select: { telegramChatId: true } }, awards: { where: { kind: "title", pinned: true, onMain: true, OR: [{ until: null }, { until: { gt: new Date() } }] }, take: 1, select: { name: true, icon: true, color: true } } },
+    include: { invites: { where: { teacherId: me.id }, orderBy: { createdAt: "desc" }, take: 1 }, packs: { orderBy: { startsAt: "desc" }, take: 1 }, user: { select: { telegramChatId: true } }, awards: { where: { kind: "title", pinned: true, onMain: true, OR: [{ until: null }, { until: { gt: new Date() } }] }, take: 1, select: { name: true, icon: true, color: true } } },
     orderBy: [{ name: "asc" }],
   });
   const groups = vocabularyTab ? [] : await db.group.findMany({ where: { teacherId: me.id }, include: { members: true }, orderBy: { createdAt: "asc" } });
@@ -57,13 +57,14 @@ export default async function Students({ searchParams }: { searchParams: Promise
   // проведённые уроки без счёта и без списания из абонемента — «Оплачено» прямо в карточке
   const unpaid = new Map<string, { id: string; startsAt: Date; amount: number; n: number; sum: number }>();
   const paymentStudents = tab === "payments"
-    ? all.filter((s) => isFinanceStudent(s.status, s.invites.some((invite) => invite.teacherId === me.id)))
+    ? all.filter((s) => isFinanceStudent(s.status, s.invites.length > 0))
     : [];
   if (tab === "payments") {
-    const ul = await db.lessonInstance.findMany({ where: { teacherId: me.id, studentId: { in: paymentStudents.map((s) => s.id) }, billedAt: null, deductedAt: null, startsAt: { lte: new Date() }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, orderBy: { startsAt: "desc" }, select: { id: true, studentId: true, startsAt: true, price: true, isTrial: true } });
+    const ul = await db.lessonInstance.findMany({ where: { teacherId: me.id, studentId: { in: paymentStudents.filter((s) => s.payType === "POSTPAID").map((s) => s.id) }, billedAt: null, deductedAt: null, startsAt: { lte: new Date() }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, orderBy: { startsAt: "desc" }, select: { id: true, studentId: true, startsAt: true, price: true, isTrial: true } });
     for (const l of ul) {
       if (l.isTrial && !(l.price ?? 0)) continue;
       const amount = l.price ?? paymentStudents.find((s) => s.id === l.studentId)?.price ?? 0;
+      if (amount <= 0) continue;
       const u = unpaid.get(l.studentId!);
       if (u) { u.n++; u.sum += amount; } else unpaid.set(l.studentId!, { id: l.id, startsAt: l.startsAt, amount, n: 1, sum: amount });
     }

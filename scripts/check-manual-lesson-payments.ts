@@ -13,7 +13,7 @@ const load = createRequire(import.meta.url);
 let actor: { id: string; timezone: string };
 for (const [module, exports] of [
   ["../src/lib/auth/session", { requireUser: async () => actor }],
-  ["../src/lib/i18n/server", { getT: async () => ({ t: (key: string) => key }) }],
+  ["../src/lib/i18n/server", { getT: async () => ({ t: (key: string) => key, lang: "ru" }) }],
   ["next/cache", { revalidatePath() {} }],
   ["next/navigation", { redirect(to: string) { throw new Error(to); } }],
 ] as const) {
@@ -21,6 +21,7 @@ for (const [module, exports] of [
 }
 
 const billing = load("../src/lib/billing/actions") as typeof import("../src/lib/billing/actions");
+const { renewInviteAction } = load("../src/lib/auth/actions") as typeof import("../src/lib/auth/actions");
 const schedule = load("../src/lib/teacher/actions") as typeof import("../src/lib/teacher/actions");
 const { financeData } = load("../src/lib/billing/finance") as typeof import("../src/lib/billing/finance");
 const { deliverPending } = load("../src/lib/notify") as typeof import("../src/lib/notify");
@@ -84,10 +85,24 @@ async function checkInvitedStudents() {
   assert.equal((await billing.confirmLessonPaid(lesson.id)).ok, true);
   paid = await db.invoice.findFirstOrThrow({ where: { studentId: invited.id, status: "PAID" } });
 
+  assert.deepEqual(await schedule.deleteInvite(invited.id), { ok: false, error: "inviteT.keepHistory" });
+  assert.equal((await db.invoice.findUniqueOrThrow({ where: { id: paid.id } })).status, "PAID");
+  assert.equal(await db.lessonInstance.count({ where: { id: lesson.id, studentId: invited.id } }), 1);
+  assert.equal(await db.invite.count({ where: { id: invite.id } }), 1);
+  assert.equal((await renewInviteAction(invited.id)).ok, true);
+  const replacement = await db.invite.findFirstOrThrow({ where: { studentId: invited.id, teacherId: teacher.id } });
+  assert.notEqual(replacement.id, invite.id);
+  assert.equal((await read()).received, 1800);
+
+  const empty = await db.student.create({ data: { ...regular, name: "Empty invitation" } });
+  await db.invite.create({ data: { teacherId: teacher.id, studentId: empty.id, channel: "LINK", token: randomUUID(), expiresAt } });
+  assert.equal((await schedule.deleteInvite(empty.id)).ok, true);
+  assert.equal(await db.student.count({ where: { id: empty.id } }), 0);
+
   const learner = await db.user.create({ data: { email: `${marker}-joined@example.test`, name: "Joined learner", role: "STUDENT" } });
   await db.$transaction([
     db.student.update({ where: { id: invited.id }, data: { status: "ACTIVE", userId: learner.id } }),
-    db.invite.update({ where: { id: invite.id }, data: { usedAt: new Date() } }),
+    db.invite.update({ where: { id: replacement.id }, data: { usedAt: new Date() } }),
   ]);
   assert.equal((await read()).received, 1800);
   assert.equal((await db.invoice.findFirstOrThrow({ where: { studentId: invited.id, status: "PAID" } })).id, paid.id);

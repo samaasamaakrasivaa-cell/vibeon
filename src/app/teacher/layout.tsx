@@ -23,7 +23,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
     // «На проверку»: домашка, тесты и вопросы — тем же подсчётом, что и в разделе
     reviewCounts(user.id).then((r) => r.total),
     // «Финансы»: прислали чек — проверить; проведённые за месяц уроки без счёта — подтвердить оплату
-    db.invoice.count({ where: { student: { teacherId: user.id }, status: "PROOF_SENT" } }).then(async (n) => n + (await db.lessonInstance.count({ where: { teacherId: user.id, billedAt: null, deductedAt: null, payLaterAt: null, startsAt: { lte: new Date() }, studentId: { not: null }, student: { ...financeStudentScope(user.id), payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }], NOT: { isTrial: true, OR: [{ price: null }, { price: { lte: 0 } }] } } }))),
+    db.invoice.count({ where: { student: { teacherId: user.id }, status: "PROOF_SENT" } }).then(async (n) => n + (await db.lessonInstance.count({ where: { teacherId: user.id, billedAt: null, deductedAt: null, payLaterAt: null, startsAt: { lte: new Date() }, studentId: { not: null }, student: { ...financeStudentScope(user.id), payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }], AND: { OR: [{ price: { gt: 0 } }, { price: null, isTrial: false, student: { price: { gt: 0 } } }] } } }))),
     db.teacherProfile.findUnique({ where: { userId: user.id }, select: { trialUntil: true, paidUntil: true, blockedAt: true, settings: true } }),
     db.supportMessage.count({ where: { userId: user.id, fromAdmin: true, readAt: null } }),
   ]);

@@ -77,10 +77,22 @@ export function DeleteInvite({ id, name }: { id: string; name: string }) {
   const { t } = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const remove = () => {
+    if (!window.confirm(t("inviteT.deleteConfirm", { name }))) return;
+    start(async () => {
+      setError(null);
+      const result = await deleteInvite(id);
+      if (result.ok) router.refresh();
+      else setError(result.error);
+    });
+  };
   return (
-    <button type="button" className="iconbtn" disabled={pending} aria-label={t("inviteT.delete")} title={t("inviteT.delete")}
-      onClick={() => { if (window.confirm(t("inviteT.deleteConfirm", { name }))) start(async () => { await deleteInvite(id); router.refresh(); }); }}>
-      <Icon name="close" size="sm" />
-    </button>
+    <>
+      <button type="button" className="iconbtn" disabled={pending} aria-label={t("inviteT.delete")} title={t("inviteT.delete")} onClick={remove}>
+        <Icon name="close" size="sm" />
+      </button>
+      {error && <span role="alert" className="small text-bad">{error}</span>}
+    </>
   );
 }
