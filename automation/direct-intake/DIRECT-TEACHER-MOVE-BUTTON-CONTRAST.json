@@ -1,10 +1,15 @@
 {
   "claim_id": "f62e66b1cc44420497dcc5c094012e02",
   "handoff": null,
-  "issue": null,
+  "issue": 277,
   "key": "DIRECT-TEACHER-MOVE-BUTTON-CONTRAST",
   "owner": "teacher",
-  "progress": null,
+  "progress": {
+    "base_sha": "39a99366b08c664773297d3adf2c5fa7f44aabc4",
+    "branch": "codex/teacher/move-button-contrast",
+    "next": "Проверить цвет кнопки в двух точках входа.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
