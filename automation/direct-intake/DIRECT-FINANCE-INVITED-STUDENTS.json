@@ -1,10 +1,18 @@
 {
   "claim_id": "c13650d0d4f34ffc992aaace03aea7f9",
   "handoff": null,
-  "issue": null,
+  "issue": 286,
   "key": "DIRECT-FINANCE-INVITED-STUDENTS",
   "owner": "finance-admin",
-  "progress": null,
+  "progress": {
+    "base_sha": "e3d132e16c5536aaa15ed16cc04a02c81f14125a",
+    "branch": "codex/finance-admin/invited-students",
+    "head_sha": "b19dbfd7f278de3a0b652e3612cc2d60635f276f",
+    "next": "Проверки на синтетике, независимые Teacher и Platform & Access, CI",
+    "pr": 287,
+    "stage": "review",
+    "test_run": 47643952529
+  },
   "release": null,
   "source": "direct",
   "version": 1
