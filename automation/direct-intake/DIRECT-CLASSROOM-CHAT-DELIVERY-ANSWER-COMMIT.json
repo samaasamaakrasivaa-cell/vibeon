@@ -8,9 +8,10 @@
     "base_sha": "e3d132e16c5536aaa15ed16cc04a02c81f14125a",
     "branch": "codex/live-classroom/chat-delivery-answer-commit",
     "head_sha": "7ff7d8ee906e424f1aacbaeecb47c59ef9850c3d",
-    "next": "Завершить CI и точное ревью проверенных в Chromium правок, затем запустить штатный выпуск.",
+    "merge_sha": "22b253e5e2f3d94fed995408f0279b51b5ac07d4",
+    "next": "Подтвердить точный SHA после штатного выпуска на сайте и зафиксировать итог в карточке.",
     "pr": 288,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47644827453
   },
   "release": null,
