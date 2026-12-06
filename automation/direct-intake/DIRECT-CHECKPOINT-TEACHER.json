@@ -1,10 +1,18 @@
 {
   "claim_id": "67d3cbc1a2e446308b40007d9fb6f19f",
   "handoff": null,
-  "issue": null,
+  "issue": 307,
   "key": "DIRECT-CHECKPOINT-TEACHER",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "stage": "integration",
+    "branch": "codex/universal/checkpoint-teacher",
+    "base_sha": "e066b19fa83a988c26b4160e07e334c3eca0cb4a",
+    "head_sha": "813957053107807e5cd982a953d358e594ee97dc",
+    "pr": 308,
+    "test_run": 47705521139,
+    "next": "Завершить браузерную проверку назначения и публикации, сверить CI точного SHA и выпустить."
+  },
   "release": null,
   "source": "direct",
   "version": 1
