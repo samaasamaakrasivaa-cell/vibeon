@@ -45,9 +45,10 @@ export function CheckpointCardFields({ card, answers, onChange }: Props) {
   const ru = lang === "ru";
   const set = (id: string, value: string) => onChange(id, { value, unknown: false });
   const byId = new Map(card.items.map(item => [item.id, item]));
-  const body = card.lines ? <ol className="tk-lines">
-    {card.lines.map((line, index) => <li key={index}>
-      <Num i={index} o={{}} />
+  const lines = card.lines;
+  const body = lines ? <ol className="tk-lines">
+    {lines.map((line, index) => <li key={index}>
+      {lines.length > 1 && <Num i={index} o={{}} />}
       <span>{line.map((part, position) => {
         if (part.text !== undefined) return <Inl key={position} text={part.text} />;
         const item = byId.get(part.id);
@@ -69,7 +70,7 @@ export function CheckpointCardFields({ card, answers, onChange }: Props) {
         const value = answers[item.id]?.value ?? "";
         return <div key={item.id} className="flex flex-col gap-2">
           {card.type === "essay" ? <Rich text={item.question} /> : <div className={card.type === "test" ? "font-semibold" : undefined}>
-            {(card.items.length > 1 || card.type === "test") && <Num i={index} o={{}} />} <Inl text={item.question} />
+            {card.items.length > 1 && <Num i={index} o={{}} />} <Inl text={item.question} />
             {item.keyword && <span className="tk-hint tk-kw">{item.keyword}</span>}
           </div>}
           {item.options ? card.type === "tf" ? <div className="seg xs self-start">
