@@ -3610,3 +3610,11 @@ svg.i { pointer-events: none; }
 @media (min-width: 761px) and (max-width: 1200px) {
   .nav-chat-dot { position: absolute; inset-block-start: 6px; inset-inline-end: 9px; }
 }
+
+
+/* Checkpoint answers use the same controls as lesson tasks. */
+.dlg.wide:has(.checkpoint-preview) { width: min(840px, calc(100vw - 24px)); }
+.checkpoint-step .tk-head { padding-right: 0; }
+.checkpoint-step .tk-title { overflow-wrap: anywhere; }
+.checkpoint-gap { display: inline-flex; align-items: baseline; flex-wrap: wrap; column-gap: .35rem; max-width: 100%; }
+.checkpoint-gap .tk-gap { max-width: 100%; }
