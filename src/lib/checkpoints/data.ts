@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "../db";
-import { checkpointSource, checkpointDefinition, type Definition, type Answers, type Marks } from "./definition";
+import { checkpointKind, checkpointStatus, checkpointDefinition, type Definition, type Answers, type Marks } from "./definition";
 
 export type Snapshot = { definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks };
 export type Progress = { cursor: number; answers: Answers };
@@ -21,7 +21,7 @@ export function summary(result: { correct: number; total: number; topics: { topi
 
 export async function confirmedCheckpointTopics(studentId: string) {
   const records = await db.checkpoint.findMany({
-    where: { studentId, source: checkpointSource, status: "done" },
+    where: { studentId, kind: checkpointKind, status: checkpointStatus.done },
     orderBy: [{ takenAt: "desc" }, { id: "desc" }],
     select: { id: true, takenAt: true, results: true },
   });

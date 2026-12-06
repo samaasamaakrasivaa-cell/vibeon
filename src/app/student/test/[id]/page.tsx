@@ -1,7 +1,3 @@
-import { CheckpointRunner } from "@/components/checkpoints/CheckpointRunner";
-import { CheckpointReview } from "@/components/checkpoints/CheckpointReview";
-import { checkpointResult, checkpointSource, studentCards } from "@/lib/checkpoints/definition";
-import { progress, snapshot } from "@/lib/checkpoints/data";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { TestRunner } from "@/components/roadmap/TestRunner";
@@ -30,21 +26,6 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   const c = await db.checkpoint.findUnique({ where: { id }, include: { student: true, roadmap: true } });
   if (!c || c.student.userId !== me.id) notFound();
-  if (c.source === checkpointSource) {
-    const data = snapshot(c.results);
-    if (!data) notFound();
-    const state = progress(c.answers);
-    const cards = studentCards(data.definition);
-    const result = c.status === "done" ? checkpointResult(data.definition, state.answers, data.marks) : null;
-    const published = result && { ...result, rows: result.rows.map(({ key: _key, first: _first, ...row }) => row) };
-    return <div className="page max-w-3xl">
-      <Link className="alink" href="/student/tests">{t("stl.myTests")}</Link>
-      <h1>{data.topic}</h1>
-      {published ? <CheckpointReview id={id} result={published} teacher={false} /> :
-        c.status === "assigned" ? <CheckpointRunner id={id} cards={cards} initial={state.answers} initialIndex={state.cursor} /> :
-          <section className="card"><h2 className="mt-0">{t("pl.checking")}</h2><p>{t("pl.checkingSub")}</p></section>}
-    </div>;
-  }
   // новый вводный тест: прохождение — на отдельном экране, результат — после проверки и «Показать ученику»
   const pa = c.kind === "entry" ? await db.placementAttempt.findUnique({ where: { checkpointId: c.id } }) : null;
   if (pa) {

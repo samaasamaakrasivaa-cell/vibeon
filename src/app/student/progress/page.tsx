@@ -1,4 +1,3 @@
-import { checkpointSource } from "@/lib/checkpoints/definition";
 import { CheckpointProgress } from "@/components/checkpoints/StudentTesting";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
@@ -146,7 +145,7 @@ export default async function Progress({ searchParams }: { searchParams: Promise
   async function Tests() {
     const [attempts, cps] = await Promise.all([
       db.placementAttempt.findMany({ where: { studentId: s!.id, mode: "student", checkpointId: { not: null } }, orderBy: { createdAt: "desc" }, take: 30 }),
-      db.checkpoint.findMany({ where: { studentId: s!.id, source: { not: checkpointSource }, kind: { in: ["slice", "final"] } }, orderBy: { assignedAt: "desc" }, take: 30 }),
+      db.checkpoint.findMany({ where: { studentId: s!.id, kind: { in: ["slice", "final"] } }, orderBy: { assignedAt: "desc" }, take: 30 }),
     ]);
     return (
       <div className="flex flex-col gap-5">

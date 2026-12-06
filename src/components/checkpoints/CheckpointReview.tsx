@@ -54,4 +54,3 @@ export function CheckpointReview({ id, result, teacher }: { id: string; result: 
     </>}
   </div>;
 }
-

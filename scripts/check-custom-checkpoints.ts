@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkpointResult, importCheckpoint, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { checkpointKind, checkpointResult, checkpointStatus, importCheckpoint, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+
+// An older deployment must not claim, replace or score a new checkpoint.
+assert(!["entry", "slice", "final"].includes(checkpointKind));
+assert(Object.values(checkpointStatus).every(status => !["assigned", "review", "done"].includes(status)));
 
 const single = importCheckpoint(JSON.stringify({ title: "Short checkpoint", tasks: [
   { type: "gap", title: "Fill in", topic: "Verb forms", content: "She [is/'s] here and they [are] ready." },

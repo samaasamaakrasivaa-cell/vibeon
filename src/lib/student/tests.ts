@@ -1,6 +1,6 @@
 import "server-only";
+import { checkpointKind, checkpointStatus } from "../checkpoints/definition";
 import { snapshot, progress } from "../checkpoints/data";
-import { checkpointSource } from "../checkpoints/definition";
 import { db } from "../db";
 import type { DictKey } from "../i18n/dict";
 import { lastPublication, storedReport } from "../placement/report-publication";
@@ -23,13 +23,12 @@ export async function studentTests(studentId: string) {
       OR: [
         { kind: "entry", status: { in: ["assigned", "review", "done"] } },
         { kind: { in: ["slice", "final"] }, status: { in: ["assigned", "done"] } },
-        { source: checkpointSource, status: "review" },
       ],
     },
-    select: { id: true, status: true, source: true, kind: true, assignedAt: true, takenAt: true, results: true, answers: true },
+    select: { id: true, status: true, source: true, kind: true, assignedAt: true, takenAt: true },
   });
   const entryIds = new Set(checkpoints.filter((checkpoint) => checkpoint.kind === "entry").map(({ id }) => id));
-  const [attempts, links] = await Promise.all([
+  const [attempts, links, customAttempts] = await Promise.all([
     db.placementAttempt.findMany({
       where: { studentId, mode: "student", status: { in: ["new", "active", "submitted", "reviewed"] } },
       select: { id: true, checkpointId: true, status: true, track: true, showResult: true, review: true, createdAt: true, submittedAt: true, reviewedAt: true },
@@ -37,6 +36,7 @@ export async function studentTests(studentId: string) {
     db.placementAttempt.findMany({
       where: { checkpointId: { in: [...entryIds] } }, select: { checkpointId: true },
     }),
+    db.checkpoint.findMany({ where: { studentId, kind: checkpointKind } }),
   ]);
   const paired = new Set(links.map(({ checkpointId }) => checkpointId));
   const placement: TestItem[] = attempts.flatMap((attempt) => {
@@ -56,19 +56,6 @@ export async function studentTests(studentId: string) {
     }];
   });
   const checkpointsWithoutAttempt: TestItem[] = checkpoints.flatMap<TestItem>((checkpoint) => {
-    if (checkpoint.source === checkpointSource) {
-      const data = snapshot(checkpoint.results);
-      if (!data) return [];
-      const href = `/student/test/${checkpoint.id}`;
-      const state = checkpoint.status === "assigned" ?
-        (Object.keys(progress(checkpoint.answers).answers).length || progress(checkpoint.answers).cursor > 0 ? "active" : "assigned") :
-        checkpoint.status === "review" ? "submitted" : "reviewed";
-      return [{ id: checkpoint.id, title: "rt.sliceTest", topic: data.topic, state,
-        at: checkpoint.takenAt ?? checkpoint.assignedAt,
-        start: checkpoint.status === "assigned" ? href : undefined,
-        result: state === "reviewed" ? href : undefined,
-      }];
-    }
     if (paired.has(checkpoint.id) || checkpoint.source === "placement" || checkpoint.status === "review") return [];
     const assigned = checkpoint.status === "assigned";
     if (assigned && checkpoint.source !== "test") return [];
@@ -82,6 +69,19 @@ export async function studentTests(studentId: string) {
       result: assigned ? undefined : href,
     }];
   });
-  const tests = [...placement, ...checkpointsWithoutAttempt].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id));
+  const custom = customAttempts.flatMap<TestItem>((checkpoint) => {
+    const data = snapshot(checkpoint.results);
+    if (!data) return [];
+    const href = `/student/checkpoints/${checkpoint.id}`;
+    const state = checkpoint.status === checkpointStatus.assigned ?
+      (Object.keys(progress(checkpoint.answers).answers).length || progress(checkpoint.answers).cursor > 0 ? "active" : "assigned") :
+      checkpoint.status === checkpointStatus.review ? "submitted" : "reviewed";
+    return [{ id: checkpoint.id, title: "rt.sliceTest", topic: data.topic, state,
+      at: checkpoint.takenAt ?? checkpoint.assignedAt,
+      start: checkpoint.status === checkpointStatus.assigned ? href : undefined,
+      result: state === "reviewed" ? href : undefined,
+    }];
+  });
+  const tests = [...placement, ...checkpointsWithoutAttempt, ...custom].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id));
   return { assigned: tests.filter((test) => test.start), completed: tests.filter((test) => !test.start) };
 }

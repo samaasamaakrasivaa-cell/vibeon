@@ -1,3 +1,4 @@
+import { checkpointKind } from "../checkpoints/definition";
 import "server-only";
 import { accountStats, testPack, wsPercent } from "./pack";
 import { dossier, lessonsWithoutSummary } from "../lessons/dossier";
@@ -38,7 +39,7 @@ export type RoadmapView = Awaited<ReturnType<typeof roadmapView>>;
 /** Всё для страниц маршрута: этапы, пройдено часов, прогноз, недели, достижения. */
 export async function roadmapView(studentId: string, tz: string, weekBack = 0) {
   const r = await db.roadmap.findFirst({ where: { studentId }, orderBy: { createdAt: "desc" } });
-  const checkpoints = await db.checkpoint.findMany({ where: { studentId }, orderBy: { assignedAt: "asc" } });
+  const checkpoints = await db.checkpoint.findMany({ where: { studentId, kind: { not: checkpointKind } }, orderBy: { assignedAt: "asc" } });
   if (!r) return { r: null, checkpoints } as const;
   const stages = (r.stages as Stage[]) ?? [];
   const lessonMin = await lessonMinOf(studentId);

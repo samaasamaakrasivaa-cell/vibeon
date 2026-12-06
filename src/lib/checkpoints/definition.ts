@@ -2,7 +2,14 @@ import { z } from "zod";
 import { parseImport, MAX_TASKS } from "../tasks/import-json";
 import { parse, same } from "../tasks/parse";
 
-export const checkpointSource = "custom-checkpoint";
+// Separate namespace so a rollback to the legacy app never treats these as ordinary attempts.
+export const checkpointKind = "custom-checkpoint";
+export const checkpointStatus = {
+  assigned: "custom-assigned",
+  review: "custom-review",
+  done: "custom-done",
+} as const;
+export const checkpointTemplateSubject = "checkpoint-template:v1";
 export const maxImportBytes = 512_000;
 const task = z.object({
   type: z.enum(["info", "text", "test", "gap", "dropdown", "errors", "pairs", "open", "essay", "tf", "translate", "transform"]),

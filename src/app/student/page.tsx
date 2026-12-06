@@ -1,5 +1,5 @@
+import { checkpointKind, checkpointStatus } from "@/lib/checkpoints/definition";
 import { snapshot, progress } from "@/lib/checkpoints/data";
-import { checkpointSource } from "@/lib/checkpoints/definition";
 import Link from "next/link";
 import { DashboardGreeting } from "@/components/DashboardGreeting";
 import { Icon } from "@/components/Icon";
@@ -56,7 +56,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
       select: { checkpointId: true, level: true, track: true },
     }) : null,
     s ? db.checkpoint.findMany({
-      where: { studentId: s.id, source: checkpointSource, status: "assigned" },
+      where: { studentId: s.id, kind: checkpointKind, status: checkpointStatus.assigned },
       orderBy: [{ assignedAt: "desc" }, { id: "desc" }],
       select: { id: true, results: true, answers: true },
     }) : [],
@@ -201,7 +201,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
                 <div><h3 id={`cp-${checkpoint.id}`}>{lang === "ru" ? "Преподаватель назначил тебе контрольный срез" : "Your teacher assigned a checkpoint"}</h3>
                 <span>{data.topic}</span></div>
               </header>
-              <Link className="btn primary sm" href={`/student/test/${checkpoint.id}`}>{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}</Link>
+              <Link className="btn primary sm" href={`/student/checkpoints/${checkpoint.id}`}>{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}</Link>
             </section>;
           })}
           <Link className="btn secondary self-start" href="/student/tests">{t("stl.myTests")}</Link>

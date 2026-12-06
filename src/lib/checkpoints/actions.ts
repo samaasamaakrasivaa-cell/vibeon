@@ -5,7 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "../auth/session";
 import { db } from "../db";
-import { checkpointCards, checkpointResult, checkpointSource, maxImportBytes, validateDefinition, type Marks } from "./definition";
+import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointTemplateSubject, maxImportBytes, validateDefinition, type Marks } from "./definition";
 import { progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
 
@@ -22,9 +22,9 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
   catch (error) { return { error: (error as Error).message }; }
 
   if (!studentId) {
-    await db.checkpointTemplate.upsert({
-      where: { id: operationId, teacherId: teacher.id },
-      create: { id: operationId, teacherId: teacher.id, title: definition.title, topic, level: definition.level, definition: json(definition) },
+    await db.note.upsert({
+      where: { id: operationId, userId: teacher.id, subject: checkpointTemplateSubject },
+      create: { id: operationId, userId: teacher.id, subject: checkpointTemplateSubject, text: JSON.stringify({ definition, topic }) },
       update: {},
     });
     revalidatePath("/teacher/placement/templates");
@@ -34,7 +34,7 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
   const result = await db.$transaction(async tx => {
     const [student] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${teacher.id} AND "archivedAt" IS NULL FOR UPDATE`;
     if (!student) return { error: "Ученик недоступен." };
-    if (await tx.checkpoint.findFirst({ where: { id: operationId, studentId, source: checkpointSource }, select: { id: true } }))
+    if (await tx.checkpoint.findFirst({ where: { id: operationId, studentId, kind: checkpointKind }, select: { id: true } }))
       return { ok: true };
     const route = stage === undefined ? null : await tx.roadmap.findFirst({
       where: { studentId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, stages: true },
@@ -42,8 +42,8 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
     if (stage !== undefined && (!roadmapId || route?.id !== roadmapId || !Number.isInteger(stage) || stage < 0 || !(route?.stages as Stage[] | undefined)?.[stage]))
       return { error: "Маршрут изменился. Обновите страницу и выберите точку заново." };
     await tx.checkpoint.create({ data: {
-      id: operationId, studentId, roadmapId: route?.id, stage, kind: "slice", source: checkpointSource,
-      results: json({ definition, topic }),
+      id: operationId, studentId, kind: checkpointKind, source: checkpointKind, status: checkpointStatus.assigned,
+      results: json({ definition, topic, ...(route ? { routePoint: { roadmapId: route.id, stage } } : {}) }),
     } });
     return { ok: true };
   });
@@ -63,12 +63,12 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
   return db.$transaction(async tx => {
     const [locked] = await tx.$queryRaw<{ id: string }[]>`
       SELECT c.id FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
-      WHERE c.id = ${id} AND s."userId" = ${user.id} AND c.source = ${checkpointSource} FOR UPDATE OF c`;
+      WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."userId" = ${user.id} FOR UPDATE OF c`;
     if (!locked) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
     if (!data) return { error: "Не удалось открыть срез." };
-    if (cp.status !== "assigned") return mode === "submit" ? { ok: true } : { error: "Срез уже отправлен." };
+    if (cp.status !== checkpointStatus.assigned) return mode === "submit" ? { ok: true } : { error: "Срез уже отправлен." };
     const cards = checkpointCards(data.definition);
     const card = cards[index];
     if (!card || next < 0 || next >= cards.length || Math.abs(index - next) > 1 ||
@@ -85,7 +85,7 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
     const result = mode === "submit" ? checkpointResult(data.definition, state.answers) : null;
     await tx.checkpoint.update({ where: { id }, data: {
       answers: json({ ...state, cursor: next }),
-      ...(result ? { status: result.pending ? "review" : "done", takenAt: new Date(),
+      ...(result ? { status: result.pending ? checkpointStatus.review : checkpointStatus.done, takenAt: new Date(),
         results: json({ ...data, ...(result.pending ? {} : { scores: summary(result) }) }) } : {}),
     } });
     revalidatePath("/student");
@@ -105,11 +105,11 @@ export async function confirmCheckpoint(id: string, input: unknown) {
   return db.$transaction(async tx => {
     const [locked] = await tx.$queryRaw<{ id: string }[]>`
       SELECT c.id FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
-      WHERE c.id = ${id} AND s."teacherId" = ${teacher.id} AND c.source = ${checkpointSource} FOR UPDATE OF c`;
+      WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."teacherId" = ${teacher.id} FOR UPDATE OF c`;
     if (!locked) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
-    if (!data || !["done", "review"].includes(cp.status)) return { error: "Ученик ещё не отправил ответы." };
+    if (!data || (cp.status !== checkpointStatus.done && cp.status !== checkpointStatus.review)) return { error: "Ученик ещё не отправил ответы." };
     const answers = progress(cp.answers).answers;
     const existing = checkpointResult(data.definition, answers);
     const marks: Marks = { ...data.marks };
@@ -120,9 +120,9 @@ export async function confirmCheckpoint(id: string, input: unknown) {
     }
     const result = checkpointResult(data.definition, answers, marks);
     if (result.pending) return { error: "Оцените все открытые ответы перед публикацией." };
-    await tx.checkpoint.update({ where: { id }, data: { status: "done", results: json({ ...data, marks, scores: summary(result) }) } });
+    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, marks, scores: summary(result) }) } });
     revalidatePath(`/teacher/students/${cp.studentId}`);
-    revalidatePath(`/student/test/${id}`);
+    revalidatePath(`/student/checkpoints/${id}`);
     revalidatePath("/student/tests");
     revalidatePath("/student/progress");
     return { ok: true };

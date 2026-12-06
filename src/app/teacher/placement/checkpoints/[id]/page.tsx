@@ -4,13 +4,13 @@ import { CheckpointReview } from "@/components/checkpoints/CheckpointReview";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { progress, snapshot } from "@/lib/checkpoints/data";
-import { checkpointResult, checkpointSource } from "@/lib/checkpoints/definition";
+import { checkpointKind, checkpointStatus, checkpointResult } from "@/lib/checkpoints/definition";
 
 export default async function ReviewCheckpoint({ params }: { params: Promise<{ id: string }> }) {
   const teacher = await requireUser("TEACHER");
   const { id } = await params;
   const checkpoint = await db.checkpoint.findFirst({
-    where: { id, source: checkpointSource, student: { teacherId: teacher.id }, status: { in: ["review", "done"] } },
+    where: { id, kind: checkpointKind, student: { teacherId: teacher.id }, status: { in: [checkpointStatus.review, checkpointStatus.done] } },
   });
   const data = snapshot(checkpoint?.results);
   if (!checkpoint || !data) notFound();
