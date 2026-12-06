@@ -13,7 +13,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ stud
   let cleanup = () => {};
   const stream = new ReadableStream({
     start(ctrl) {
-      const unsub = subscribe(`chat:${studentId}`, (event, data) => ctrl.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)));
+      const unsub = subscribe(`chat:${studentId}`, (event, data) => {
+        if (event === "chatRead" && (data as { reader: string }).reader !== acc.u.id) return;
+        ctrl.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      });
       const ping = setInterval(() => { try { ctrl.enqueue(enc.encode(": ping\n\n")); } catch { /* закрыто */ } }, 20000);
       cleanup = () => { clearInterval(ping); unsub(); };
       req.signal.addEventListener("abort", () => { cleanup(); try { ctrl.close(); } catch { /* уже закрыто */ } });

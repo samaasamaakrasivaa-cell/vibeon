@@ -1,3 +1,4 @@
+import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { readWritingWork, writtenTask } from "@/lib/homework-writing";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
 import { cleanFinal, compareEdits, type CheckResult } from "@/lib/ai/check-core";
@@ -308,9 +309,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (group && !gid) return bad("no group");
       if (!group && !lesson.studentId) return bad("no student");
       const channel = group ? ch : `chat:${lesson.studentId}`;
-      const out = (row: Parameters<typeof personalMessage>[0]) => {
+      const out = (row: Parameters<typeof personalMessage>[0], publishChange = true) => {
         const message = personalMessage(row);
-        publish(channel, "chat", message);
+        if (publishChange) {
+          publish(channel, "chat", message);
+          if (!group && lesson.studentId && lesson.teacherId) {
+            if (!teacher && body.type === "chat") announceStudentMessage(lesson.teacherId, lesson.studentId, lesson.student?.name ?? user.name, message);
+            else refreshTeacherChat(lesson.teacherId);
+          }
+        }
         return NextResponse.json({ ok: true, message });
       };
       if (body.type === "chat") {
@@ -325,15 +332,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (group) {
           const data = { ...common, groupId: gid! };
           if (!id) return out(await db.groupMessage.create({ data }));
-          await db.groupMessage.createMany({ data, skipDuplicates: true });
+          const { count } = await db.groupMessage.createMany({ data, skipDuplicates: true });
           const message = await db.groupMessage.findFirst({ where: { id, groupId: gid!, senderId: user.id } });
-          return message ? out(message) : bad("message");
+          return message ? out(message, count > 0) : bad("message");
         }
         const data = { ...common, studentId: lesson.studentId! };
         if (!id) return out(await db.message.create({ data }));
-        await db.message.createMany({ data, skipDuplicates: true });
+        const { count } = await db.message.createMany({ data, skipDuplicates: true });
         const message = await db.message.findFirst({ where: { id, studentId: lesson.studentId!, senderId: user.id } });
-        return message ? out(message) : bad("message");
+        return message ? out(message, count > 0) : bad("message");
       }
       const id = str(body.id, 40);
       const where = { id, senderId: user.id, deletedAt: null };

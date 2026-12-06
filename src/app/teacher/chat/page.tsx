@@ -35,14 +35,14 @@ export default async function TeacherChat({ searchParams }: { searchParams: Prom
                   <span className="small muted block truncate">{s.messages[0]?.deletedAt ? t("cls.msgDeleted") : s.messages[0]?.text ?? t("msg.noMessages")}</span>
                 </span>
                 <span className="flex flex-col items-end gap-1">
-                  {s.messages[0] && <span className="small whitespace-nowrap text-text3">{s.messages[0].createdAt.toLocaleDateString(loc, { day: "numeric", month: "short", timeZone: me.timezone })}</span>}
+                  {s.messages[0] && <time className="small whitespace-nowrap text-text3" dateTime={s.messages[0].createdAt.toISOString()}>{s.messages[0].createdAt.toLocaleString(loc, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: me.timezone })}</time>}
                   {s._count.messages > 0 && <span className="count-pill">{s._count.messages}</span>}
                 </span>
               </Link>
             ))}
           </aside>
           {cur && msgs && (
-            <section className="card">
+            <section className="card" data-chat-student={cur.id}>
               <div className="mb-3 flex items-center gap-3">
                 <span className="avatar lg">{initials(cur.name, cur.lastName)}</span>
                 <div className="grow"><b className="block">{[cur.name, cur.lastName].filter(Boolean).join(" ")}</b><span className="small muted">{cur.course ?? ""}</span></div>

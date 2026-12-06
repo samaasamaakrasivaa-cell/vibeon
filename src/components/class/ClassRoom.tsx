@@ -1,11 +1,14 @@
 "use client";
+import { ChatNotice, useChatNotice } from "@/components/chat/ChatNotice";
+import { useVisibleReads } from "@/components/chat/useChatHistory";
+import { markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
 import { writtenTask, writingPrompts } from "@/lib/homework-writing";
 import styles from "./ClassRoom.module.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MESSAGE_LIMIT, mergeMessages, mergePersonal, type PersonalMessage } from "@/lib/chat/messages";
+import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
@@ -77,6 +80,8 @@ export type ClassData = {
   picker?: { courses: { id: string; title: string; cover: string | null; units: { id: string; title: string; topics?: string[]; lessons: { id: string; title: string; sub: string | null; cover: string | null }[] }[] }[]; used: string[]; progress?: Record<string, string> } | null; initialTab?: "lesson" | "homework" | "words" | "board"; addHw?: boolean;
   /** Групповое занятие: у каждого ученика свой урок (instanceId), класс общий. Учитель переключается между учениками. */
   group?: { title: string; members: { sid: string; instanceId: string; userId: string | null; name: string; gender?: string | null }[] };
+  chatTimeZone: string;
+  chatGroupId?: string | null;
   chatNames?: Record<string, string>; // чат группового урока: userId → имя
   cheers?: CatalogItem[]; // «Подарить приятность»: каталог приятностей (с правками владельца) — только учителю
   byStudent?: Record<string, { answers: Answers; statuses: Record<string, string>; reviews: Record<string, Review>; aiDrafts: Record<string, AiCheck>; words: Word[]; note?: string; times?: Record<string, [number, number]> }>;
@@ -180,6 +185,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [msgs, setMsgs] = useState<Msg[]>(d.messages);
   useEffect(() => { setMsgs((items) => mergeMessages(items, d.messages, mergePersonal)); }, [d.messages]);
   const msgsRef = useRef(msgs); msgsRef.current = msgs;
+  const receivedChatIds = useRef(new Set<string>());
   const [wordsBy, setWordsBy] = useState<Record<string, Word[]>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.words])) : { [own]: d.words }));
   const words = wordsBy[viewSid] ?? [];
   const homeworkReviewRefresh = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -187,7 +193,50 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [online, setOnline] = useState<string[]>([]);
   const [platformOnline, setPlatformOnline] = useState<string[]>([]);
   const [panel, setPanel] = useState<"chat" | "dict" | "timer" | null>(null);
-  const [unread, setUnread] = useState(0);
+  const { notice: chatNotice, setNotice: setChatNotice } = useChatNotice<Msg & { name: string }>();
+  const chatNames = useMemo(() => ({
+    [d.teacher.id]: d.teacher.name, ...d.chatNames,
+    ...(d.student?.userId ? { [d.student.userId]: d.student.name } : {}),
+  }), [d.teacher.id, d.teacher.name, d.chatNames, d.student?.userId, d.student?.name]);
+  const chatStorageKey = d.chatGroupId ? `vibeon.group-chat.read:${d.me.id}:${d.chatGroupId}` : null;
+  const [groupReadAt, setGroupReadAt] = useState<MessagePosition | null>(null);
+  const groupReadRef = useRef<MessagePosition | null>(null);
+  useEffect(() => {
+    if (!chatStorageKey) return;
+    const restore = () => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(chatStorageKey) ?? "null");
+        groupReadRef.current = saved && typeof saved.id === "string" && typeof saved.at === "string" ? saved : null;
+        setGroupReadAt(groupReadRef.current);
+      } catch { /* browser storage may be unavailable */ }
+    };
+    restore();
+    const update = (event: StorageEvent) => { if (event.key === chatStorageKey) restore(); };
+    window.addEventListener("storage", update);
+    return () => window.removeEventListener("storage", update);
+  }, [chatStorageKey]);
+  const messageUnread = (message: Msg) => !message.deleted && message.by !== d.me.id &&
+    (d.group ? !groupReadAt || compareMessages(message, groupReadAt) > 0 : !message.read);
+  const unread = msgs.some(messageUnread);
+  const lastChatMessage = msgs.findLast((message) => !message.deleted);
+  const markChatRead = async (ids: string[]) => {
+    if (d.preview) return { ok: false };
+    if (chatStorageKey) {
+      const shown = new Set(ids);
+      const latest = msgsRef.current.findLast((message) => shown.has(message.id));
+      if (latest && (!groupReadRef.current || compareMessages(latest, groupReadRef.current) > 0)) {
+        const position = { id: latest.id, at: latest.at };
+        groupReadRef.current = position;
+        setGroupReadAt(position);
+        try { localStorage.setItem(chatStorageKey, JSON.stringify(position)); } catch { /* current tab still keeps the mark */ }
+      }
+      return { ok: true };
+    }
+    if (!d.student?.id) return { ok: false };
+    const result = await markThreadRead(d.student.id, ids);
+    if (result.ok) setMsgs((items) => items.map((item) => ids.includes(item.id) ? { ...item, read: true } : item));
+    return result;
+  };
   const [finished, setFinished] = useState(false);
   const [wordPickerOpen, setWordPickerOpen] = useState(false);
   const [cheers, setCheers] = useState<NewAward[]>([]); // «приятности» от учителя — праздничное окно прямо на уроке
@@ -310,10 +359,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (teacher && x.by !== d.me.id) { spotlight(x.taskId as string, x.where as string | undefined); setPointBy({ name: String(x.name ?? ""), at: Date.now() }); setTimeout(() => setPointBy(null), 5000); }
     } else if (ev === "chat") {
       const message = x as unknown as Msg;
-      const isNew = !msgsRef.current.some((item) => item.id === message.id);
+      const isNew = !receivedChatIds.current.has(message.id) && !msgsRef.current.some((item) => item.id === message.id);
       if (isNew && (message.edited || message.deleted)) return;
+      receivedChatIds.current.add(message.id);
       setMsgs((items) => mergeMessages(items, [message], mergePersonal));
-      if (isNew && message.by !== d.me.id) setUnread((n) => n + 1);
+      if (isNew && teacher && !d.preview && panel !== "chat" && message.by !== d.me.id && document.visibilityState === "visible")
+        setChatNotice({ ...message, name: chatNames[message.by] ?? t("cls.student") });
+      if (message.deleted) setChatNotice((current) => current?.id === message.id ? null : current);
+    } else if (ev === "chatRead" && x.reader === d.me.id) {
+      const ids = new Set(x.ids as string[]);
+      setMsgs((items) => items.map((item) => ids.has(item.id) ? { ...item, read: true } : item));
     }
     else if (ev === "note") { if (x.who === "teacher") setNotes((n) => ({ ...n, teacher: x.text as string })); }
     else if (ev === "snote") { if (x.by !== d.me.id && (teacher || x.sid === own)) setSnotes((n) => ({ ...n, [x.sid as string]: x.text as string })); }
@@ -353,7 +408,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (!d.preview) router.refresh();
     }
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
-  }, [d.me.id, d.preview, d.tasks, d.homeworkReviewStatuses, tab, reviewAssignmentFor, teacher, router, own, spotlight]);
+  }, [d.me.id, d.preview, d.tasks, d.homeworkReviewStatuses, tab, reviewAssignmentFor, teacher, router, own, spotlight, panel, chatNames, t, setChatNotice]);
   const lastChatConnection = useRef<string | null>(null);
   const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
     if (teacher) void recoverTeacherAnswers();
@@ -870,6 +925,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
      <MarkCtx.Provider value={marks}>
       <div ref={roomRef} className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
         <WordSavedNotice notice={wordSavedNotice} />
+        {teacher && <ChatNotice notice={chatNotice} timeZone={d.chatTimeZone} onOpen={() => { setChatNotice(null); setPanel("chat"); }} />}
         {teacher && pointBy && <div className="cls-toast" role="status"><Icon name="pointer" size="sm" />{t("cls.pointedBy", { name: pointBy.name })}</div>}
         {teacher && studentView && (
           <div className="cls-preview" role="dialog" aria-label={t("cls.asStudent")}>
@@ -938,7 +994,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
 
         <div className={`cls-grid ${styles.grid} ${tab === "lesson" && cur ? styles.withSectionSwitcher : ""}`}>
           <nav className="cls-rail">
-            <button aria-pressed={panel === "chat"} onClick={() => { setPanel(panel === "chat" ? null : "chat"); setUnread(0); }}><Icon name="msg" /><span>{d.group ? t("grp.chat") : t("nav.chat")}</span>{unread > 0 && <i className="count">{unread}</i>}</button>
+            <button aria-pressed={panel === "chat"} onClick={() => { setPanel(panel === "chat" ? null : "chat"); setChatNotice(null); }}>
+              <Icon name="msg" /><span>{d.group ? t("grp.chat") : t("nav.chat")}</span>
+              {lastChatMessage && <time dateTime={lastChatMessage.at} title={t("msg.lastMessageTime")}>{new Date(lastChatMessage.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", timeZone: d.chatTimeZone })}</time>}
+              {unread && <span className="chat-unread-dot class-chat-dot" role="img" aria-label={t("msg.unread")} />}
+            </button>
             <button aria-pressed={panel === "dict"} onClick={() => setPanel(panel === "dict" ? null : "dict")}><Icon name="book" /><span>{t("cls.dict")}</span></button>
             {teacher && <button aria-pressed={panel === "timer"} onClick={() => setPanel(panel === "timer" ? null : "timer")}><Icon name="clock" /><span>{t("cls.timer")}</span></button>}
             {live.timer && timerLeft > 0 && <div className={`cls-timer ${timerPaused ? "paused" : ""}`}>{fmtT(timerLeft)}</div>}
@@ -947,7 +1007,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {panel && (
             <aside className="cls-panel">
               <button className="iconbtn dlgx" onClick={() => setPanel(null)} aria-label="close"><Icon name="close" size="sm" /></button>
-              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={{ [d.teacher.id]: d.teacher.name, ...(d.chatNames ?? {}), ...(d.student?.userId ? { [d.student.userId]: d.student.name } : {}) }} />}
+              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} unread={messageUnread} onRead={markChatRead} />}
               {panel === "dict" && (
                 <ClassDictionary
                   key={d.id}
@@ -1744,8 +1804,14 @@ function CallLinkEdit({ lessonId, value, group, hasLink }: { lessonId: string; v
 }
 
 /** Чат урока / группы: подписи кто пишет; у сообщения — «Ответить» (с цитатой), свои — «Изменить» и «Удалить». */
-function Chat({ msgs, me, send, names, tgLinked }: { msgs: Msg[]; me: string; send: (type: string, d: Record<string, unknown>) => Promise<{ ok: boolean }>; names: Record<string, string>; tgLinked?: boolean | null }) {
-  const { t } = useT();
+function Chat({ msgs, me, send, names, tgLinked, timeZone, unread, onRead }: {
+  msgs: Msg[]; me: string; send: (type: string, d: Record<string, unknown>) => Promise<{ ok: boolean }>;
+  names: Record<string, string>; tgLinked?: boolean | null; timeZone: string;
+  unread: (message: Msg) => boolean; onRead: (ids: string[]) => Promise<{ ok: boolean; changed?: number }>;
+}) {
+  const { t, lang } = useT();
+  const list = useRef<HTMLDivElement>(null);
+  useVisibleReads(list, msgs, onRead, () => {});
   const [v, setV] = useState("");
   const [reply, setReply] = useState<Msg | null>(null);
   const [editing, setEditing] = useState<Msg | null>(null);
@@ -1792,11 +1858,11 @@ function Chat({ msgs, me, send, names, tgLinked }: { msgs: Msg[]; me: string; se
   return (
     <div className="flex h-full flex-col">
       <h3 className="mb-2">{t("nav.chat")}</h3>
-      <div className="cls-chat">
+      <div className="cls-chat" ref={list}>
         {msgs.length === 0 && <p className="hint">{t("cls.chatEmpty")}</p>}
         {msgs.map((m) => (
-          <div key={m.id} className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`} onClick={() => !busy && !m.deleted && setMenu(menu === m.id ? null : m.id)}>
-            <small>{names[m.by] ?? ""}</small>
+          <div key={m.id} data-unread-id={unread(m) ? m.id : undefined} className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`} onClick={() => !busy && !m.deleted && setMenu(menu === m.id ? null : m.id)}>
+            <small>{names[m.by] ?? ""}{m.at && <time className="class-chat-message-time" dateTime={m.at}>{new Date(m.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", timeZone })}</time>}</small>
             {m.replyTo && <span className="bq"><b>{names[byId.get(m.replyTo)?.by ?? ""] ?? ""}</b>{quote(m.replyTo)}</span>}
             {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
             {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
