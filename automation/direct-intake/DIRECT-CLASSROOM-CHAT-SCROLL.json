@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "f991c35119acef8e92693c7b7340cb99536eb953",
     "branch": "codex/live-classroom/chat-scroll",
-    "next": "Проверить положение упражнения при работе с чатом в Chromium.",
-    "stage": "implementation"
+    "head_sha": "677009cb6eedfdd99c12a53df65acc7914670cbf",
+    "next": "Подтвердить независимое ревью и CI.",
+    "pr": 282,
+    "stage": "review",
+    "test_run": 47635831791
   },
   "release": null,
   "source": "direct",
