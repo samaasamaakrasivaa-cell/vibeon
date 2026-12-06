@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "89cf648d545585e3a2ffae18e25d7de62b6da4a6",
     "branch": "codex/universal/checkpoint-violet",
-    "head_sha": "c7c89af7cf0905f2a0b3149a47eaa6788b52f555",
-    "next": "Проверки карточки и старта на 1180, 390 и 320 px прошли. Дождаться CI, объединить точный SHA и сверить сайт.",
+    "head_sha": "14dfee89579adfa73e9ca87e3155f89484c8ab34",
+    "next": "Браузерная проверка блокировки результата и публикации. Затем CI точного SHA, объединение и сверка сайта.",
     "pr": 304,
     "stage": "integration",
-    "test_run": 47699837966
+    "test_run": 47700700433
   },
   "release": null,
   "source": "direct",
