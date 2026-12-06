@@ -502,7 +502,7 @@ details.how[open] summary { margin-bottom: 6px; }
 .tk + .tk { margin-top: 14px; }
 .tk-head { display: flex; align-items: flex-start; gap: 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: .5px solid var(--sep); }
 .tk-num { flex: none; min-width: 26px; height: 24px; border-radius: 8px; background: var(--accent-bg); color: var(--accent); font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-top: 1px; }
-.tk-title { flex: 1; font-size: 17px; font-weight: 600; color: var(--accent-text); margin: 0; }
+.tk-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 17px; font-weight: 600; color: var(--accent-text); margin: 0; }
 .tk-lines { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; line-height: 2.1; }
 .tk-lines li { display: flex; gap: 8px; }
 .tk-n { color: var(--text3); min-width: 20px; flex: none; }
@@ -681,7 +681,7 @@ details.how[open] summary { margin-bottom: 6px; }
   user-select: none;
 }
 .tk-frame > .tk-actions * { pointer-events: auto; }
-.tk-frame .tk-head { padding-right: min(280px, 58%); }
+.tk-frame:has(> .tk-actions) .tk-head { padding-right: min(280px, 58%); }
 .bplus, .hwgrip, .tasktime { user-select: none; -webkit-user-select: none; }
 .bld-acts .iconbtn { width: 30px; height: 30px; font-size: 14px; }
 .bplus { display: flex; justify-content: center; margin: 6px 0; opacity: .35; transition: opacity .15s; }
@@ -3615,7 +3615,5 @@ svg.i { pointer-events: none; }
 
 /* Checkpoint answers use the same controls as lesson tasks. */
 .dlg.wide:has(.checkpoint-preview) { width: min(840px, calc(100vw - 24px)); }
-.checkpoint-step .tk-head { padding-right: 0; }
-.checkpoint-step .tk-title { overflow-wrap: anywhere; }
 .checkpoint-gap { display: inline-flex; align-items: baseline; flex-wrap: wrap; column-gap: .35rem; max-width: 100%; }
 .checkpoint-gap .tk-gap { max-width: 100%; }
