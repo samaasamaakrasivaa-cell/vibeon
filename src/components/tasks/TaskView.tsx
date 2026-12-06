@@ -1286,7 +1286,7 @@ export function TitleText({ text }: { text: string }) {
 }
 
 /** Useful phrases под формулировкой: свёрнуты, ученик открывает, когда нужна помощь. */
-function HelpPhrases({ task, label }: { task: TaskData; label?: string }) {
+function HelpPhrases({ task, label, below }: { task: TaskData; label?: string; below?: boolean }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const role = useTaskRole();
@@ -1296,7 +1296,7 @@ function HelpPhrases({ task, label }: { task: TaskData; label?: string }) {
   if (!vocab.length && !grammar.length) return null;
   if (h?.hidden && role === "student") return null; // скрыты учителем: остаются в задании, ученик их не видит
   return (
-    <div className={`tk-help ${h?.hidden ? "off" : ""}`}>
+    <div className={`tk-help${h?.hidden ? " off" : ""}${below ? " below" : ""}`}>
       <button type="button" className="tk-help-btn" aria-expanded={open} onClick={() => setOpen((x) => !x)}><Icon name={open ? "eyeoff" : "eye"} size="sm" />{label ?? t("tk.help")}{h?.hidden && <span className="tk-help-off">· {t("tk.helpHidden")}</span>}</button>
       {open && (
         <div className="tk-help-box">
@@ -1348,7 +1348,9 @@ function TaskShell({ className, head, actions, toolbar, footer, children, native
   );
 }
 
-export function TaskCard({ task, index, body, helpLabel, ...controls }: TaskControls & { task: TaskData; index: number; body?: React.ReactNode; helpLabel?: string }) {
+export function TaskCard({ task, index, body, helpLabel, helpBelow, ...controls }: TaskControls & {
+  task: TaskData; index: number; body?: React.ReactNode; helpLabel?: string; helpBelow?: boolean;
+}) {
   if (task.type === "divider") return <hr className="tk-hr" />;
   if (task.type === "vocab")
     return (
@@ -1370,8 +1372,9 @@ export function TaskCard({ task, index, body, helpLabel, ...controls }: TaskCont
       {index >= 0 && numbered(task) && <span className="tk-num">{index + 1}</span>}
       <h3 className="tk-title"><TitleText text={task.title} /></h3>
     </header> : undefined}>
-      <HelpPhrases task={task} label={helpLabel} />
+      {!helpBelow && <HelpPhrases task={task} label={helpLabel} />}
       {body ?? <TaskBody task={task} />}
+      {helpBelow && <HelpPhrases task={task} label={helpLabel} below />}
       <TeacherKey task={task} />
     </TaskShell>
   );

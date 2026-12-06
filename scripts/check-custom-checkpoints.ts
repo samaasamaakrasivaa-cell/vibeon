@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { checkpointKind, checkpointResult, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
 
 // An older deployment must not claim, replace or score a new checkpoint.
 assert(!["entry", "slice", "final"].includes(checkpointKind));
 assert(Object.values(checkpointStatus).every(status => !["assigned", "review", "done"].includes(status)));
 
 const single = importCheckpoint(JSON.stringify({ title: "Short checkpoint", tasks: [
-  { type: "gap", title: "Fill in", topic: "Verb forms", content: "She [is/'s] here and they [are] ready." },
+  { type: "gap", title: "Fill in", topic: "Verb forms", nonum: true, content: "She [is/'s] here and they [are] ready." },
   { type: "open", title: "Write it", content: "Say it in your own words.", teacherKey: "PRIVATE EXAMPLE" },
 ]}));
 assert.equal(single.stages[0].graded, true);
@@ -15,6 +16,11 @@ const publicCards = JSON.stringify(studentCards(single));
 assert(!publicCards.includes("accepted") && !publicCards.includes("PRIVATE EXAMPLE") && !publicCards.includes("'s"));
 const [gapCard] = studentCards(single);
 assert.equal(gapCard.type, "gap");
+assert.equal(gapCard.nonum, true);
+assert.equal(studentCards(single)[1].nonum, undefined);
+assert.equal(studentCards(validateDefinition(JSON.parse(JSON.stringify(single))))[0].nonum, true);
+const lessonImport = parseImport(JSON.stringify({ tasks: [{ type: "test", content: "Question\nOne*\nTwo", nonum: true }] }));
+assert.equal(cleanOpts(lessonImport?.units[0].lessons[0].tasks[0].options, "test").nonum, true);
 assert.deepEqual(gapCard.lines?.flat().map(part => part.id ?? part.text),
   ["She ", "0:0:0", " here and they ", "0:0:1", " ready."]);
 const answers = {
