@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "39a99366b08c664773297d3adf2c5fa7f44aabc4",
     "branch": "codex/teacher/move-button-contrast",
-    "next": "Проверить цвет кнопки в двух точках входа.",
-    "stage": "implementation"
+    "head_sha": "ac7d796d041383558f27edbf1e6b7b3f8024efc3",
+    "next": "Подтвердить цвет кнопки в браузере и CI.",
+    "pr": 278,
+    "stage": "review",
+    "test_run": 47615996991
   },
   "release": null,
   "source": "direct",
