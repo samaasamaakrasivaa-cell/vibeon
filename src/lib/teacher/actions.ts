@@ -725,12 +725,24 @@ export async function addFeedback(studentId: string, text: string): Promise<Resu
   return { ok: true };
 }
 
-/** Удалить приглашение (ученик ещё не зарегистрировался): анкета удаляется, ссылка перестаёт работать. */
+/** Удаление пустой карточки приглашения. Уроки и финансовые записи защищены. */
 export async function deleteInvite(studentId: string): Promise<Result> {
-  const u = await requireUser("TEACHER");
-  const n = await db.student.deleteMany({ where: { id: studentId, teacherId: u.id, userId: null, status: "INVITED" } });
+  const { t } = await getT();
+  const teacher = await requireUser("TEACHER");
+  const result = await inTeacherSchedule(teacher.id, async (tx) => {
+    const eligible = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${teacher.id}
+        AND "userId" IS NULL AND status = 'INVITED' FOR UPDATE
+    `;
+    if (!eligible.length) return "pay.err.notFound" as const;
+    const deleted = await tx.student.deleteMany({ where: {
+      id: studentId, lessons: { none: {} }, invoices: { none: {} }, packs: { none: {} },
+    } });
+    return deleted.count ? null : "inviteT.keepHistory" as const;
+  });
+  if (result) return { ok: false, error: t(result) };
   revalidatePath("/teacher/students");
-  return n.count ? { ok: true } : { ok: false, error: "not found" };
+  return { ok: true };
 }
 
 /** Свой шаблон сообщения (приглашение / ссылка для входа / плательщику). Пустой — вернуть стандартный. */

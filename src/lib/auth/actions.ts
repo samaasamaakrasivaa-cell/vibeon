@@ -158,11 +158,17 @@ export async function inviteStudentAction(_: FormState, f: FormData): Promise<Fo
 
 /** Новая короткая ссылка-приглашение (старые неиспользованные — гасим). Письмо не отправляется: ссылку учитель пересылает сам. */
 async function newInvite(teacherId: string, studentId: string) {
-  await db.invite.deleteMany({ where: { studentId, usedAt: null } });
   for (let i = 0; ; i++) {
     const token = shortCode(10);
     try {
-      await db.invite.create({ data: { teacherId, studentId, token, channel: "LINK", expiresAt: new Date(Date.now() + 30 * 864e5) } });
+      await db.$transaction(async (tx) => {
+        const student = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${teacherId} AND "userId" IS NULL FOR UPDATE
+        `;
+        if (!student.length) throw new Error("Student is no longer awaiting an invitation");
+        await tx.invite.deleteMany({ where: { studentId, usedAt: null } });
+        await tx.invite.create({ data: { teacherId, studentId, token, channel: "LINK", expiresAt: new Date(Date.now() + 30 * 864e5) } });
+      });
       return inviteUrl(token);
     } catch (e) {
       if (i >= 3) throw e; // совпадение кода — почти невозможно, но пробуем другой
