@@ -9,7 +9,7 @@
     "branch": "codex/universal/checkpoint-validation",
     "head_sha": "7bc2e58ffc6d01faac0505e419ca67432c1263b7",
     "merge_sha": "89cf648d545585e3a2ffae18e25d7de62b6da4a6",
-    "next": "Проверки PR #302 и сценариев по ролям прошли. Выпуск CI/CD 47695732150, затем сверка на сайте.",
+    "next": "Публикация подтверждена. CI/CD 47695732150 успешен, VibeOn отвечает HTTP 200 и показывает точный SHA 89cf648, база доступна.",
     "pr": 302,
     "stage": "publication",
     "test_run": 47694981198
