@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "4cd0a19e9ec02eef374237ce69328162040decbd",
     "branch": "codex/live-classroom/chat-timestamps",
-    "head_sha": "cf834e6cce3f0b4194235c053b99553342b89fe8",
-    "next": "Проверить ревью и CI на актуальном SHA.",
+    "head_sha": "bb3750795ad5095b5eb878b7c2bae99804a7e397",
+    "next": "Независимое ревью и Chromium пройдены. Дождаться CI, затем выпустить.",
     "pr": 284,
     "stage": "review",
-    "test_run": 47636747512
+    "test_run": 47637042365
   },
   "release": null,
   "source": "direct",
