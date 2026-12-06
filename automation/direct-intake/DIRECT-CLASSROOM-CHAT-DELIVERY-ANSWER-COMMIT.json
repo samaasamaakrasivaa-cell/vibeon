@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "e3d132e16c5536aaa15ed16cc04a02c81f14125a",
     "branch": "codex/live-classroom/chat-delivery-answer-commit",
-    "head_sha": "32c3fb1b280c4ef5c1c7cfc42b3f60f92b4e1ecb",
-    "next": "Проверить ревью на SHA, Chromium и CI перед штатным выпуском.",
+    "head_sha": "51e9ed69199bfd89c13050b968022fb922bbc072",
+    "next": "Завершить повторное ревью исправления очереди ввода, Chromium и проверку CI перед публикацией.",
     "pr": 288,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 47644660873
   },
   "release": null,
   "source": "direct",
