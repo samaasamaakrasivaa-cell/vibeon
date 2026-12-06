@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "c9679bf59d5096116e501abf175b78754277409f",
     "branch": "codex/universal/checkpoint-card-text",
-    "head_sha": "0941a6c9e37f6ae81cd9642bbf64210b31d364e6",
-    "next": "Браузерная проверка пройдена. Дождаться CI точного SHA и подтверждения сайта.",
+    "head_sha": "1c359ed9d5751b5300b24d79677d58de8156f078",
+    "next": "Заголовок и «по теме» объединены. Браузерная проверка пройдена. Дождаться CI точного SHA и подтверждения сайта.",
     "pr": 306,
     "stage": "integration",
-    "test_run": 47704200988
+    "test_run": 47704506346
   },
   "release": null,
   "source": "direct",
