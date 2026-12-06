@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useId, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
 import { checkpointDefinition, checkpointTaskIssue, CheckpointTaskError, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
@@ -58,6 +58,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const [assigning, setAssigning] = useState<"student" | "template">();
   const [assignQuery, setAssignQuery] = useState("");
   const [assignChoice, setAssignChoice] = useState("");
+  const assignSelectId = useId();
   const matchingRecipients = recipients?.filter(person => person.label.toLocaleLowerCase().includes(assignQuery.trim().toLocaleLowerCase())) ?? [];
   const matchingTemplates = templates.filter(item => matchesCheckpointTemplate(item, assignQuery));
   const chosenTemplate = assigning === "template" ? matchingTemplates.find(item => item.id === assignChoice) : undefined;
@@ -257,15 +258,16 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
             <input className="input" type="search" value={assignQuery} disabled={pending}
               onChange={event => { setAssignQuery(event.target.value); setAssignChoice(""); setError(""); }} />
           </label>
-          <label className="field">{assigning === "student" ? "Ученик" : "Сохранённый срез"}
-            <select className="select" value={assignChoice} disabled={pending} required
+          <div className="field">
+            <label htmlFor={assignSelectId}>{assigning === "student" ? "Ученик" : "Сохранённый срез"}</label>
+            <select id={assignSelectId} className="select" value={assignChoice} disabled={pending} required
               onChange={event => { setAssignChoice(event.target.value); setError(""); }}>
               <option value="">{assigning === "student" ? "Выберите ученика" : "Выберите срез"}</option>
               {assigning === "student"
                 ? matchingRecipients.map(person => <option value={person.id} key={person.id}>{person.label}</option>)
                 : matchingTemplates.map(item => <option value={item.id} key={item.id}>{[item.title, item.definition.level].filter(Boolean).join(" · ")}</option>)}
             </select>
-          </label>
+          </div>
           {assigning === "student" && !matchingRecipients.length && <p className="muted small m-0">Ученики не найдены.</p>}
           {assigning === "template" && !matchingTemplates.length && <p className="muted small m-0">Срезы не найдены.</p>}
           {chosenTemplate?.definition.subtopic && <p className="muted small m-0 [overflow-wrap:anywhere]">{chosenTemplate.definition.subtopic}</p>}
