@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "../auth/session";
 import { db } from "../db";
+import { completeNotes, notify } from "../notify";
 import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointTemplateSubject, maxImportBytes, validateDefinition, type Marks } from "./definition";
 import { progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
@@ -12,6 +13,8 @@ import type { Stage } from "../roadmap/cefr";
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const answerInput = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.object({ value: z.string().max(8000), unknown: z.boolean() }));
 const token = z.string().uuid();
+const reviewLink = (id: string) => `/teacher/placement/checkpoints/${id}`;
+const reviewNoticeKey = (id: string) => `checkpoint-submitted:${id}`;
 
 export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operationId: string, studentId?: string, stage?: number, roadmapId?: string) {
   const teacher = await requireUser("TEACHER");
@@ -60,15 +63,21 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
   if (!incoming.success || !["save", "submit"].includes(mode) || !Number.isInteger(index) || !Number.isInteger(next))
     return { error: "Проверьте ответы и попробуйте снова." };
 
-  return db.$transaction(async tx => {
-    const [locked] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT c.id FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
+  const result = await db.$transaction(async tx => {
+    const [locked] = await tx.$queryRaw<{ teacherId: string; name: string; lastName: string | null }[]>`
+      SELECT s."teacherId", s.name, s."lastName" FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
       WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."userId" = ${user.id} FOR UPDATE OF c`;
     if (!locked) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
     if (!data) return { error: "Не удалось открыть срез." };
-    if (cp.status !== checkpointStatus.assigned) return mode === "submit" ? { ok: true } : { error: "Срез уже отправлен." };
+    const submission = {
+      studentId: cp.studentId, teacherId: locked.teacherId, topic: data.topic,
+      studentName: [locked.name, locked.lastName].filter(Boolean).join(" "),
+    };
+    if (cp.status !== checkpointStatus.assigned) return mode === "submit"
+      ? { ok: true, submission: cp.status === checkpointStatus.review ? submission : undefined }
+      : { error: "Срез уже отправлен." };
     const cards = checkpointCards(data.definition);
     const card = cards[index];
     if (!card || next < 0 || next >= cards.length || Math.abs(index - next) > 1 ||
@@ -86,14 +95,28 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
       answers: json({ ...state, cursor: next }),
       ...(mode === "submit" ? { status: checkpointStatus.review, takenAt: new Date() } : {}),
     } });
-    revalidatePath("/student");
-    revalidatePath("/student/tests");
-    if (mode === "submit") {
-      revalidatePath(`/teacher/students/${cp.studentId}`);
-      revalidatePath("/student/progress");
-    }
-    return { ok: true };
+    return { ok: true, submission: mode === "submit" ? submission : undefined };
   });
+  if (!result.ok) return result;
+  revalidatePath("/student");
+  revalidatePath("/student/tests");
+  if (result.submission) {
+    const { studentId, teacherId, studentName, topic } = result.submission;
+    try {
+      const notice = await notify({ userId: teacherId, kind: "test", title: `Срез на проверку · ${studentName} · ${topic}`,
+        action: "review", link: reviewLink(id), dedupe: reviewNoticeKey(id) });
+      if (notice && !(await db.checkpoint.count({ where: { id, status: checkpointStatus.review } }))) {
+        await completeNotes(teacherId, { link: reviewLink(id), kind: ["test"] });
+      }
+    } catch (error) {
+      console.error("[checkpoint submission notification]", error);
+    }
+    revalidatePath("/teacher");
+    revalidatePath("/teacher/homework");
+    revalidatePath(`/teacher/students/${studentId}`);
+    revalidatePath("/student/progress");
+  }
+  return { ok: true };
 }
 
 export async function confirmCheckpoint(id: string, input: unknown) {
@@ -119,6 +142,11 @@ export async function confirmCheckpoint(id: string, input: unknown) {
     const result = checkpointResult(data.definition, answers, marks);
     if (result.pending) return { error: "Оцените все открытые ответы перед публикацией." };
     await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, marks, scores: summary(result) }) } });
+    const now = new Date();
+    await tx.notification.updateMany({ where: { userId: teacher.id, dedupe: reviewNoticeKey(id), doneAt: null },
+      data: { doneAt: now, readAt: now } });
+    revalidatePath("/teacher");
+    revalidatePath("/teacher/homework");
     revalidatePath(`/teacher/students/${cp.studentId}`);
     revalidatePath(`/student/checkpoints/${id}`);
     revalidatePath("/student/tests");

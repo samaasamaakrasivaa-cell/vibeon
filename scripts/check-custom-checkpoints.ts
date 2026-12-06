@@ -64,6 +64,20 @@ assert.deepEqual(staged.stages.map(stage => [stage.graded, stage.hints]), [[fals
 assert.equal(studentCards(staged)[0].help, "Rule");
 assert.equal(checkpointResult(staged, {}).total, 2);
 assert.equal(checkpointResult({ ...staged, stages: staged.stages.map(s => ({ ...s, graded: true })) }, {}).total, 3);
+staged.stages[0].tasks[0].topic = "Practice only";
+staged.stages[1].tasks[0].topic = "Pairing";
+const practice = checkpointResult(staged, {
+  "0:0:0": { value: "Two", unknown: false },
+  "1:0:0": { value: "or", unknown: false },
+  "1:0:1": { value: "nor", unknown: false },
+});
+assert.deepEqual(practice.rows.map(row => [row.graded, row.right, row.expected]),
+  [[false, false, "One"], [true, true, "or"], [true, true, "nor"]]);
+assert.deepEqual([practice.correct, practice.total, practice.pending], [2, 2, 0]);
+assert.deepEqual(practice.topics, [{ topic: "Pairing", correct: 2, total: 2 }]);
+const creditedPractice = checkpointResult(staged, { "0:0:0": { value: "Two", unknown: false } }, { "0:0:0": true });
+assert.equal(creditedPractice.rows[0].right, true);
+assert.equal(creditedPractice.correct, 0);
 const repeatedStages = importCheckpoint(JSON.stringify({ title: "Repeated stages", tasks: [
   { type: "info", part: "Skills", title: "Before you start", content: "Try each question on your own first." },
   { type: "gap", part: "Skills", content: "She [is/'s] here and they [are] ready." },

@@ -1,21 +1,61 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
+import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
 import { matchesCheckpointTemplate } from "@/lib/checkpoints/definition";
-import type { Template } from "./CheckpointBuilder";
+import { CheckpointBuilder, type Template } from "./CheckpointBuilder";
+import { CheckpointAssignmentDialog, type AssignmentChoice } from "./CheckpointAssignmentDialog";
 
-export function CheckpointTemplateList({ templates }: { templates: Template[] }) {
+export function CheckpointTemplateList({ templates, recipients }: { templates: Template[]; recipients: AssignmentChoice[] }) {
   const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [assigning, setAssigning] = useState<Template>();
+  const [pending, start] = useTransition();
+  const [error, setError] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const operationIds = useRef(new Map<string, string>());
   const filtered = templates.filter(template => matchesCheckpointTemplate(template, query));
-  if (!templates.length) return null;
-  return <section className="flex min-w-0 flex-col gap-3">
-    <label className="searchbox w-full max-w-lg">
+  function assign(studentId: string) {
+    if (!assigning || pending) return;
+    const operation = `${assigning.id}:${studentId}`;
+    const id = operationIds.current.get(operation) ?? crypto.randomUUID();
+    operationIds.current.set(operation, id);
+    setError("");
+    start(async () => {
+      try {
+        const result = await saveCheckpointDraft(assigning.definition, assigning.topic, id, studentId);
+        if (result.error) return setError(result.error);
+        operationIds.current.delete(operation);
+        const recipient = recipients.find(person => person.id === studentId);
+        setConfirmation(recipient ? `Срез назначен → ${recipient.label}.` : "Срез назначен.");
+        setAssigning(undefined);
+      } catch {
+        setError("Не удалось назначить срез. Попробуйте ещё раз.");
+      }
+    });
+  }
+  return <div className="flex min-w-0 flex-col gap-4">
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="m-0">Библиотека срезов</h2>
+      <button className="btn primary" type="button" aria-expanded={creating} aria-controls="new-checkpoint"
+        onClick={() => setCreating(current => !current)}>
+        {!creating && <Icon name="plus" size="sm" />}{creating ? "Свернуть" : "Новый срез"}
+      </button>
+    </header>
+    <div id="new-checkpoint" hidden={!creating}>
+      <section className="flex min-w-0 flex-col gap-3" aria-labelledby="new-checkpoint-title">
+        <h3 id="new-checkpoint-title" className="m-0">Новый срез</h3>
+        <CheckpointBuilder />
+      </section>
+    </div>
+    {confirmation && <p className="alert ok m-0" role="status">{confirmation}</p>}
+    {templates.length > 0 && <label className="searchbox w-full max-w-lg">
       <Icon name="search" size="sm" />
       <input className="min-w-0 w-full" type="search" aria-label="Поиск шаблонов" placeholder="Поиск по названию, теме и уровню"
         value={query} onChange={event => setQuery(event.target.value)} />
-    </label>
+    </label>}
     {filtered.length ? <ul className="grid list-none gap-3 m-0 p-0">{filtered.map(item => {
       const { level, stages, subtopic } = item.definition;
       const topics = [...new Set(stages.flatMap(stage => stage.tasks.flatMap(task => task.topic ? [task.topic] : [])))];
@@ -33,9 +73,16 @@ export function CheckpointTemplateList({ templates }: { templates: Template[] })
               {topics.map(topic => <li key={topic}>{topic}</li>)}
             </ul>
           </details>}
-          <Link className="btn secondary sm ml-auto" href={`/teacher/placement/templates?template=${item.id}`}>Открыть</Link>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Link className="btn secondary sm" href={`/teacher/placement/templates?template=${item.id}`}>Открыть</Link>
+            <button type="button" className="btn primary sm" onClick={() => {
+              setAssigning(item); setError(""); setConfirmation("");
+            }}>Назначить</button>
+          </div>
         </footer>
       </li>;
-    })}</ul> : <p className="muted m-0" role="status">Шаблоны не найдены.</p>}
-  </section>;
+    })}</ul> : <p className="muted m-0" role="status">{templates.length ? "Шаблоны не найдены." : "Сохранённых срезов пока нет."}</p>}
+    {assigning && <CheckpointAssignmentDialog mode="student" title={assigning.title} choices={recipients} pending={pending}
+      error={error} onChange={() => setError("")} onClose={() => setAssigning(undefined)} onAssign={assign} />}
+  </div>;
 }

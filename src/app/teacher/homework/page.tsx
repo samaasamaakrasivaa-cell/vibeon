@@ -6,7 +6,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { homeworkHistoryForReview, homeworkPendingReview } from "@/lib/homework";
-import { reviewCounts, reviewQuestionWhere, reviewTestWhere, type ReviewQuestionTab, type ReviewTestTab } from "@/lib/review-counts";
+import { reviewCounts, reviewQuestionWhere, reviewTestCount, reviewTestPage, type ReviewQuestionTab, type ReviewTestTab } from "@/lib/review-counts";
 import { initials } from "@/lib/invite";
 
 export const metadata = { title: "На проверку" };
@@ -35,17 +35,18 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
   const tab = kind === "tests" ? testTabs.find((key) => key === sp.tab) ?? "review"
     : kind === "questions" ? questionTabs.find((key) => key === sp.tab) ?? "new"
       : ["notdone", "checked", "none"].includes(sp.tab ?? "") ? sp.tab! : "review";
-  const search = q && kind !== "hw" ? {
-    studentId: { in: (await db.student.findMany({
+  const matchedIds = q && kind !== "hw"
+    ? (await db.student.findMany({
       where: { teacherId: me.id }, select: { id: true, name: true, lastName: true },
-    })).filter(match).map((student) => student.id) },
-  } : {};
+    })).filter(match).map((student) => student.id)
+    : undefined;
+  const search = matchedIds ? { studentId: { in: matchedIds } } : {};
   const [history, pending, students, assigned, checked, answered, ai] = await Promise.all([
     kind === "hw" ? homeworkHistoryForReview(me.id) : [],
     kind === "hw" ? homeworkPendingReview(me.id) : [],
     kind === "hw" ? db.student.findMany({ where: { teacherId: me.id, status: "ACTIVE" }, orderBy: { name: "asc" } }) : [],
-    kind === "tests" ? db.placementAttempt.count({ where: reviewTestWhere(me.id, "assigned") }) : 0,
-    kind === "tests" ? db.placementAttempt.count({ where: reviewTestWhere(me.id, "checked") }) : 0,
+    kind === "tests" ? reviewTestCount(me.id, "assigned") : 0,
+    kind === "tests" ? reviewTestCount(me.id, "checked") : 0,
     kind === "questions" ? db.question.count({ where: reviewQuestionWhere(me.id, "answered") }) : 0,
     kind === "questions" ? db.question.count({ where: reviewQuestionWhere(me.id, "ai") }) : 0,
   ]);
@@ -59,24 +60,20 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
     tests: [["review", t("rv.f.passed"), counts.tests], ["assigned", t("rv.f.assigned"), assigned], ["checked", t("hwT.checked"), checked]],
     questions: [["new", t("qs.new"), counts.questions], ["answered", t("qs.answered"), answered], ["ai", t("qs.askedAi"), ai]],
   };
-  const testWhere = kind === "tests" ? { ...reviewTestWhere(me.id, tab as ReviewTestTab), ...search } : undefined;
   const questionWhere = kind === "questions" ? { ...reviewQuestionWhere(me.id, tab as ReviewQuestionTab), ...search } : undefined;
   const hwList = (hw[tab as keyof typeof hw] ?? pending).filter((h) => match(h.lesson.student));
   const noHwMatches = noHw.filter(match);
   const unfiltered = filters[kind].find(([key]) => key === tab)?.[2] ?? 0;
   const totalRows = kind === "hw" ? (tab === "none" ? noHwMatches.length : hwList.length)
     : !q ? unfiltered
-      : testWhere ? await db.placementAttempt.count({ where: testWhere }) : await db.question.count({ where: questionWhere });
+      : kind === "tests" ? await reviewTestCount(me.id, tab as ReviewTestTab, matchedIds) : await db.question.count({ where: questionWhere });
   const pages = Math.max(1, Math.ceil(totalRows / PAGE_SIZE));
   const requested = Number(sp.page);
   const page = Number.isSafeInteger(requested) && requested > 0 ? Math.min(requested, pages) : 1;
   const offset = (page - 1) * PAGE_SIZE;
   const noHwPage = noHwMatches.slice(offset, offset + PAGE_SIZE);
   const [tests, questions, lastLessons] = await Promise.all([
-    testWhere ? db.placementAttempt.findMany({
-      where: testWhere, skip: offset, take: PAGE_SIZE, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { id: true, status: true, track: true, submittedAt: true, createdAt: true, level: true, studentId: true, student: { select: { name: true, lastName: true } } },
-    }) : [],
+    kind === "tests" ? reviewTestPage(me.id, tab as ReviewTestTab, offset, PAGE_SIZE, matchedIds) : [],
     questionWhere ? db.question.findMany({
       where: questionWhere, skip: offset, take: PAGE_SIZE, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       include: { student: { select: { name: true, lastName: true } }, task: { select: { title: true } } },
@@ -181,21 +178,29 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
       })())}
 
       {kind === "tests" && (() => {
-        const list = tests;
-        return list.length === 0 ? empty(tab === "review" ? t("rv.testsNone") : t("hwT.empty")) : (
+        return tests.length === 0 ? empty(tab === "review" ? t("rv.testsNone") : t("hwT.empty")) : (
           <div className="grid-3">
-            {list.map((x) => (
-              <div key={x.id} className="hwcard">
+            {tests.map((x) => {
+              const checkpoint = x.kind === "checkpoint";
+              const title = checkpoint ? t("st.checkpointTitle") : x.track === "teen" ? "Placement test Teens" : "Placement test";
+              const href = tab === "assigned" ? `/teacher/students/${x.studentId}?tab=${checkpoint ? "tests" : "roadmap"}` :
+                `/teacher/placement/${checkpoint ? "checkpoints/" : ""}${x.id}`;
+              return <div key={`${x.kind}:${x.id}`} className="hwcard">
                 <div className="flex gap-3">
-                  <span className="avatar lg">{initials(x.student?.name, x.student?.lastName)}</span>
-                  <div className="min-w-0"><b className="block">{nameOf(x.student)}</b><span className="small muted">{x.track === "teen" ? "Placement test Teens" : "Placement test"} · {x.submittedAt ? t("hwT.sent", { d: when(x.submittedAt) }) : t("hwT.testGiven", { d: when(x.createdAt) })}</span></div>
+                  <span className="avatar lg">{initials(x.name, x.lastName)}</span>
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <b className="block">{nameOf(x)}</b>
+                    <span className="small muted">{title} · {x.submittedAt ? t("hwT.sent", { d: when(x.submittedAt) }) : t("hwT.testGiven", { d: when(x.assignedAt) })}</span>
+                    {x.topic && <span className="small block">{x.topic}</span>}
+                  </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="grow small muted">{x.status === "reviewed" ? <b className="lvlsm">{x.level ?? "—"}</b> : x.status === "submitted" ? t("hwT.testDone") : x.status === "active" ? t("hwT.testActive") : t("hwT.testNew")}</span>
-                  <Link href={x.status === "new" || x.status === "active" ? `/teacher/students/${x.studentId}?tab=roadmap` : `/teacher/placement/${x.id}`} className={`btn sm ${x.status === "submitted" ? "primary" : "secondary"}`}>{x.status === "submitted" ? t("hwT.check") : t("prof.open")}</Link>
+                  <span className="grow small muted">{checkpoint ? t(tab === "review" ? "stl.checking" : tab === "checked" ? "stl.reviewed" : "stl.assigned") :
+                    x.status === "reviewed" ? <b className="lvlsm">{x.level ?? "—"}</b> : x.status === "submitted" ? t("hwT.testDone") : x.status === "active" ? t("hwT.testActive") : t("hwT.testNew")}</span>
+                  <Link href={href} className={`btn sm ${tab === "review" ? "primary" : "secondary"}`}>{tab === "review" ? t("hwT.check") : t("prof.open")}</Link>
                 </div>
-              </div>
-            ))}
+              </div>;
+            })}
           </div>
         );
       })()}

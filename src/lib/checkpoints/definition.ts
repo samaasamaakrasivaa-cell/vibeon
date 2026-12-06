@@ -208,24 +208,26 @@ export function matchesCheckpointTemplate(template: { title: string; topic: stri
 export function checkpointResult(definition: Definition, answers: Answers, marks: Marks = {}) {
   const topics = new Map<string, { correct: number; total: number }>();
   let correct = 0, total = 0, pending = 0;
-  const rows = checkpointCards(definition).flatMap(card => card.items.flatMap(item => {
-    if (!card.graded) return [];
+  const rows = checkpointCards(definition).flatMap(card => card.items.map(item => {
     const answer = answers[item.id];
     const value = answer?.value ?? "";
     const skip = answer?.unknown === true || !value.trim();
     const right = typeof marks[item.id] === "boolean" ? marks[item.id] :
       skip ? false : item.accepted ? (item.options ? item.accepted.includes(value) : same(value, item.accepted)) : null;
-    total++;
-    correct += Number(right === true);
     pending += Number(right === null);
-    if (card.topic) {
-      const count = topics.get(card.topic) ?? { correct: 0, total: 0 };
-      count.total++;
-      count.correct += Number(right === true);
-      topics.set(card.topic, count);
+    if (card.graded) {
+      total++;
+      correct += Number(right === true);
+      if (card.topic) {
+        const count = topics.get(card.topic) ?? { correct: 0, total: 0 };
+        count.total++;
+        count.correct += Number(right === true);
+        topics.set(card.topic, count);
+      }
     }
-    return [{ id: item.id, question: item.question, context: item.context, stage: card.stage, stageIndex: card.stageIndex, topic: card.topic,
-      first: answer?.first, value, unknown: answer?.unknown === true, right, expected: item.accepted?.join(" / "), key: card.key }];
+    return { id: item.id, question: item.question, context: item.context, stage: card.stage, stageIndex: card.stageIndex,
+      graded: card.graded, topic: card.topic, first: answer?.first, value, unknown: answer?.unknown === true,
+      right, expected: item.accepted?.join(" / "), key: card.key };
   }));
   return { rows, correct, total, pending, topics: [...topics].map(([topic, counts]) => ({ topic, ...counts })) };
 }

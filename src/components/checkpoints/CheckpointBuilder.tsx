@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
 import { checkpointDefinition, checkpointTaskIssue, CheckpointTaskError, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
@@ -8,6 +8,7 @@ import { CheckpointStep } from "./CheckpointExercise";
 import { Icon } from "@/components/Icon";
 import { TaskEditor } from "@/components/builder/TaskEditor";
 import { Dialog } from "@/components/Dialog";
+import { CheckpointAssignmentDialog } from "./CheckpointAssignmentDialog";
 
 const initialDefinition: Definition = { version: 1, title: "", level: "", stages: [{ title: "Тест", graded: true, hints: false, tasks: [] }] };
 const newTask = { type: "test" as const, title: "", content: "" };
@@ -54,15 +55,9 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const [copyStatus, setCopyStatus] = useState("");
   const [templateQuery, setTemplateQuery] = useState("");
   const [templateId, setTemplateId] = useState("");
+  const templatesById = useMemo(() => new Map(templates.map(item => [item.id, item])), [templates]);
   const filtered = templates.filter(item => matchesCheckpointTemplate(item, templateQuery));
   const [assigning, setAssigning] = useState<"student" | "template">();
-  const [assignQuery, setAssignQuery] = useState("");
-  const [assignChoice, setAssignChoice] = useState("");
-  const assignSelectId = useId();
-  const matchingRecipients = recipients?.filter(person => person.label.toLocaleLowerCase().includes(assignQuery.trim().toLocaleLowerCase())) ?? [];
-  const matchingTemplates = templates.filter(item => matchesCheckpointTemplate(item, assignQuery));
-  const chosenTemplate = assigning === "template" ? matchingTemplates.find(item => item.id === assignChoice) : undefined;
-  const chosenStudent = assigning === "student" ? matchingRecipients.find(person => person.id === assignChoice) : undefined;
   const operationIds = useRef(new Map<string, string>());
   const draftTask = editing === undefined ? undefined : definition.stages[editing.stage]?.tasks[editing.task] ?? newTask;
   const editStage = (index: number, update: Partial<Definition["stages"][number]>) => setDefinition(current => ({
@@ -83,8 +78,6 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   }
   function openAssignment(mode: "student" | "template") {
     setAssigning(mode);
-    setAssignQuery("");
-    setAssignChoice("");
     setError("");
     setTaskError(undefined);
     setSaved("");
@@ -245,42 +238,23 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
           onClick={() => openEditor(taskError.cause.stageIndex, taskError.cause.taskIndex)}>Открыть задание</button>
       </div>}
     </div>}
-    <Dialog open={!!assigning} title={assigning === "student" ? "Назначить тест" : "Назначить из готовых"} locked={pending}
-      onClose={() => { setAssigning(undefined); setError(""); }}>
-      <form className="flex flex-col gap-3" onSubmit={event => {
-        event.preventDefault();
-        if (chosenStudent) save(chosenStudent.id);
-        else if (studentId && chosenTemplate) save(studentId, chosenTemplate);
-      }}>
-        {assigning === "student" && <p className="m-0 [overflow-wrap:anywhere]">{definition.title}</p>}
-        {assigning === "student" && !recipients?.length ? <p className="muted m-0">Нет активных учеников.</p> : <>
-          <label className="field">{assigning === "student" ? "Поиск ученика" : "Поиск среза"}
-            <input className="input" type="search" value={assignQuery} disabled={pending}
-              onChange={event => { setAssignQuery(event.target.value); setAssignChoice(""); setError(""); }} />
-          </label>
-          <div className="field">
-            <label htmlFor={assignSelectId}>{assigning === "student" ? "Ученик" : "Сохранённый срез"}</label>
-            <select id={assignSelectId} className="select" value={assignChoice} disabled={pending} required
-              onChange={event => { setAssignChoice(event.target.value); setError(""); }}>
-              <option value="">{assigning === "student" ? "Выберите ученика" : "Выберите срез"}</option>
-              {assigning === "student"
-                ? matchingRecipients.map(person => <option value={person.id} key={person.id}>{person.label}</option>)
-                : matchingTemplates.map(item => <option value={item.id} key={item.id}>{[item.title, item.definition.level].filter(Boolean).join(" · ")}</option>)}
-            </select>
-          </div>
-          {assigning === "student" && !matchingRecipients.length && <p className="muted small m-0">Ученики не найдены.</p>}
-          {assigning === "template" && !matchingTemplates.length && <p className="muted small m-0">Срезы не найдены.</p>}
-          {chosenTemplate?.definition.subtopic && <p className="muted small m-0 [overflow-wrap:anywhere]">{chosenTemplate.definition.subtopic}</p>}
-        </>}
-        {error && <p className="alert m-0" role="alert">{error}</p>}
-        <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className="btn secondary" disabled={pending} onClick={() => { setAssigning(undefined); setError(""); }}>Отмена</button>
-          <button type="submit" className="btn primary" disabled={pending || !(chosenStudent || chosenTemplate)}>
-            {pending ? "Назначаем…" : "Назначить"}
-          </button>
-        </div>
-      </form>
-    </Dialog>
+    {assigning && <CheckpointAssignmentDialog mode={assigning} title={assigning === "student" ? definition.title : undefined}
+      choices={assigning === "student" ? recipients ?? [] : templates.map(item => ({
+        id: item.id, label: [item.title, item.definition.level].filter(Boolean).join(" · "), detail: item.definition.subtopic,
+      }))}
+      match={assigning === "template" ? (id, query) => {
+        const item = templatesById.get(id);
+        return !!item && matchesCheckpointTemplate(item, query);
+      } : undefined}
+      pending={pending} error={error} onChange={() => setError("")}
+      onClose={() => { setAssigning(undefined); setError(""); }}
+      onAssign={id => {
+        if (assigning === "student") save(id);
+        else {
+          const chosen = templatesById.get(id);
+          if (studentId && chosen) save(studentId, chosen);
+        }
+      }} />}
     <Dialog open={showInstructions} title="Инструкция для JSON" onClose={() => setShowInstructions(false)} wide>
       <div className="flex flex-col gap-3">
         {importInstructions.split("\n\n").map(line => <p key={line} className="m-0">{line}</p>)}
