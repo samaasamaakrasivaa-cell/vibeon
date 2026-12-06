@@ -48,5 +48,5 @@ export function mergeMessages<T extends MessagePosition>(current: T[], incoming:
 
 export function mergePersonal(previous: PersonalMessage, next: PersonalMessage): PersonalMessage {
   const message = previous.deleted || (!next.deleted && (previous.revisedAt ?? "") > (next.revisedAt ?? "")) ? previous : next;
-  return { ...message, read: previous.read || next.read, delivered: previous.delivered || next.delivered };
+  return { ...message, read: previous.read || next.read, ...(previous.delivered || next.delivered ? { delivered: true } : {}) };
 }
