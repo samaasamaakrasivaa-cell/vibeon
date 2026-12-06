@@ -8,9 +8,10 @@
     "base_sha": "e3d132e16c5536aaa15ed16cc04a02c81f14125a",
     "branch": "codex/finance-admin/invited-students",
     "head_sha": "a01918e33855214d456d298254ab432892836d0c",
-    "next": "Повторный тест доступа и сохранности истории, ревью Teacher и штатный CI",
+    "merge_sha": "761d42a80424e39e9de8320817c9134f58f431fb",
+    "next": "Подтвердить штатную выкладку №47644829536 и версию на сайте",
     "pr": 287,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47644234583
   },
   "release": null,
