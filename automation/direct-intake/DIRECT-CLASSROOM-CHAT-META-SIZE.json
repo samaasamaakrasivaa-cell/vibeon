@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47647700083
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47647700083,
+      "sha": "11a8dd7d02fa3214b847658e45a6eef35d77373d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47648338407,
+      "sha": "00d57e48649837d294d376665dc4ca33330c8273"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — В чате время под сообщением и галочки доставки стали меньше. Одна и две галочки различаются и на узкой ширине.",
+    "review": {
+      "comment": 7457187908,
+      "result": "success",
+      "sha": "11a8dd7d02fa3214b847658e45a6eef35d77373d"
+    },
+    "site_sha": "00d57e48649837d294d376665dc4ca33330c8273"
+  },
   "source": "direct",
   "version": 1
 }
