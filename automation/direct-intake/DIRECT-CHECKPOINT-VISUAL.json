@@ -1,10 +1,18 @@
 {
   "claim_id": "32942327b6dd4f1fbe9dea4e63c3972a",
   "handoff": null,
-  "issue": null,
+  "issue": 293,
   "key": "DIRECT-CHECKPOINT-VISUAL",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "base_sha": "837a92470dd27ae065119d10242278e7fed08aa2",
+    "branch": "codex/universal/checkpoint-visual",
+    "head_sha": "e02df72734abf8f4a5bdc37c3e387491bbbb4566",
+    "next": "Сверить CI и выпустить оформление срезов после проверок конструктора и кабинета ученика.",
+    "pr": 294,
+    "stage": "review",
+    "test_run": 47671583718
+  },
   "release": null,
   "source": "direct",
   "version": 1
