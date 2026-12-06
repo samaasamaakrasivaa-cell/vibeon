@@ -201,8 +201,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
                 <span className="student-home-task-icon" aria-hidden="true"><Icon name="target" /></span>
                 <div className="student-home-checkpoint-copy">
                   <p className="muted">{t("st.checkpointAssigned")}</p>
-                  <h3 id={`cp-${checkpoint.id}`}>{t("st.checkpointTitle")}</h3>
-                  <p className="muted">{t("st.checkpointTopicLabel")}</p>
+                  <h3 id={`cp-${checkpoint.id}`}>{t("st.checkpointAssignedTitle")}</h3>
                   <p className="student-home-checkpoint-topic" id={`cp-topic-${checkpoint.id}`}>{data.topic}</p>
                 </div>
               </header>

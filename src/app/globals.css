@@ -3209,7 +3209,7 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .student-home-checkpoint .student-home-task-head { align-items: flex-start; min-width: 0; }
 .student-home-checkpoint-copy { display: grid; min-width: 0; gap: 4px; overflow-wrap: anywhere; }
 .student-home-checkpoint-copy > .muted { margin: 0; font-size: 14px; line-height: 1.35; }
-.student-home-checkpoint-copy > h3 + .muted { margin-top: 4px; }
+.student-home-checkpoint-copy > .student-home-checkpoint-topic { margin-top: 4px; }
 .student-home-checkpoint-action { display: grid; width: 100%; min-width: 0; gap: 8px; }
 .student-home-checkpoint-action > .btn.plwhite {
   width: 100%; height: auto; min-height: 44px; padding-block: 7px; color: #52229a; white-space: normal; text-align: center;
