@@ -3605,7 +3605,7 @@ svg.i { pointer-events: none; }
 .chat-message-meta { display: flex; align-items: center; justify-content: flex-end; gap: 3px; width: max-content; margin-block-start: 2px; margin-inline-start: auto; color: var(--text2); font-size: 8px; font-weight: 500; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bubble.me .chat-message-meta { color: #fff; background: rgb(0 0 0 / 28%); border-radius: 4px; padding: 1px 3px; }
 .chat-delivery { display: inline-flex; align-items: center; }
-.chat-delivery svg { inline-size: 9px; block-size: 9px; }
+.chat-delivery > svg.i.sm { inline-size: 9px; block-size: 9px; }
 .chat-delivery svg + svg { margin-inline-start: -6px; }
 @media (min-width: 761px) and (max-width: 1200px) {
   .nav-chat-dot { position: absolute; inset-block-start: 6px; inset-inline-end: 9px; }
