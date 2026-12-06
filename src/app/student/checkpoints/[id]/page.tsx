@@ -20,9 +20,11 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   const cards = studentCards(data.definition);
   const result = c.status === checkpointStatus.done ? checkpointResult(data.definition, state.answers, data.marks) : null;
   const published = result && { ...result, rows: result.rows.map(({ key: _key, first: _first, ...row }) => row) };
-  return <div className="page max-w-3xl">
-    <Link className="alink" href="/student/tests">{t("stl.myTests")}</Link>
-    <h1>{data.topic}</h1>
+  return <div className="page max-w-3xl min-w-0 flex flex-col gap-5">
+    <header className="flex min-w-0 flex-col gap-2">
+      <Link className="alink self-start" href="/student/tests">{t("stl.myTests")}</Link>
+      <h1 className="m-0 [overflow-wrap:anywhere]">{data.topic}</h1>
+    </header>
     {published ? <CheckpointReview id={id} result={published} teacher={false} /> :
       c.status === checkpointStatus.assigned ? <CheckpointRunner id={id} cards={cards} initial={state.answers} initialIndex={state.cursor} /> :
         <section className="card"><h2 className="mt-0">{t("pl.checking")}</h2><p>{t("pl.checkingSub")}</p></section>}

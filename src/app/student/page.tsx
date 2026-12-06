@@ -195,15 +195,18 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
             const data = snapshot(checkpoint.results);
             if (!data) return null;
             const state = progress(checkpoint.answers);
-            return <section key={checkpoint.id} className="student-home-task student-home-placement student-home-placement-active" aria-labelledby={`cp-${checkpoint.id}`}>
+            return <section key={checkpoint.id} className="student-home-task student-home-placement student-home-placement-active student-home-checkpoint" aria-labelledby={`cp-${checkpoint.id}`}>
               <header className="student-home-task-head">
                 <span className="student-home-task-icon" aria-hidden="true"><Icon name="target" /></span>
                 <h3 id={`cp-${checkpoint.id}`}>{t("st.checkpointTitle")}</h3>
               </header>
+              <div className="student-home-task-body student-home-checkpoint-body">
+                <p className="student-home-checkpoint-topic">{data.topic}</p>
+                <p className="student-home-checkpoint-due"><Icon name="clock" size="sm" />{t("st.checkpointDue")}</p>
+              </div>
               <Link className="btn plwhite" href={`/student/checkpoints/${checkpoint.id}`}>
                 <Icon name="target" size="sm" />{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}
               </Link>
-              <p className="student-home-task-body m-0 muted [overflow-wrap:anywhere]">{t("st.checkpointIntro", { topic: data.topic })}</p>
             </section>;
           })}
           <Link className="btn secondary self-start" href="/student/tests">{t("stl.myTests")}</Link>
