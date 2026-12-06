@@ -7,6 +7,7 @@ import type { DictKey } from "@/lib/i18n/dict";
 import { numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, videoEmbed, type Seg } from "@/lib/tasks/parse";
 import { Icon } from "../Icon";
+import { AnswerInput, AnswerTextarea } from "./AnswerText";
 import { useRecordingLesson, useSlot, useTaskRole } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { AiCheckView, type AiCheck } from "../ai/AiCheckView";
@@ -239,8 +240,8 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                         );
                       return (
                         <span key={si} className="tk-gapw" data-ans={key ? s.answers.join(" / ") : undefined}>
-                          <input className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
-                            onChange={(e) => setVal((x) => ({ ...x, [k]: e.target.value }))} onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
+                          <AnswerInput className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
+                            onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
                             aria-label={`gap ${i + 1}`} />
                           {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
                           {shown && <span className="tk-ans">{s.answers[0]}</span>}
@@ -298,7 +299,7 @@ function Errors({ task }: { task: TaskData }) {
                   <span key={si} className="tk-gapw">
                     <s className="text-bad">{wrong}</s>{" "}
                     <span className="tk-gapw" data-ans={keyE ? s.answers.join(" / ") : undefined}>
-                      <input autoFocus={role === "student"} className={`tk-gap ${m ?? ""}`} value={fix[i] ?? ""} size={Math.max(4, (s.answers[0] ?? "").length + 1)} onChange={(e) => setFix((x) => ({ ...x, [i]: e.target.value }))}
+                      <AnswerInput autoFocus={role === "student"} className={`tk-gap ${m ?? ""}`} value={fix[i] ?? ""} size={Math.max(4, (s.answers[0] ?? "").length + 1)} onAnswer={(value) => setFix((x) => ({ ...x, [i]: value }))}
                         onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(String(i)); ck.record(String(i), e.target.value, same(e.target.value, s.answers)); } }} aria-label="fix" />
                     </span>
                     {ck.reveal(String(i)) && m === "bad" && <span className="tk-ans">{s.answers[0]}</span>}
@@ -625,9 +626,15 @@ function Sort({ task, pictures }: { task: TaskData; pictures?: boolean }) {
 /** Строка ответа, которая растёт по высоте: длинный ответ виден целиком (на телефоне конец не уходит за край). Enter — не перенос. */
 function GrowLine({ value, onChange, onBlur, className, label }: { value: string; onChange: (v: string) => void; onBlur?: (v: string) => void; className: string; label: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { const el = ref.current; if (!el) return; el.style.height = "auto"; el.style.height = `${el.scrollHeight + 2}px`; }, [value]);
-  return <textarea ref={ref} rows={1} className={`${className} tk-grow`} value={value} aria-label={label} spellCheck={false}
-    onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} onBlur={(e) => onBlur?.(e.target.value)} />;
+  const resize = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight + 2}px`;
+  };
+  useEffect(resize, [value]);
+  return <AnswerTextarea ref={ref} rows={1} className={`${className} tk-grow`} value={value} aria-label={label} spellCheck={false}
+    normalize={(v) => v.replace(/\n/g, " ")} onAnswer={onChange} onType={resize} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} onBlur={(e) => onBlur?.(e.target.value)} />;
 }
 
 function Build({ task, letters }: { task: TaskData; letters?: boolean }) {
@@ -845,6 +852,7 @@ function CrosswordView({ task }: { task: TaskData }) {
   const dirRef = useRef(dir); dirRef.current = dir;
   const backRef = useRef<(k: string) => void>(() => {});
   const keyC = useKey();
+  const teacher = useTaskRole() === "teacher";
   if (!cw) return <p className="hint">{t("tk.empty")}</p>;
   const nums = new Map(cw.words.map((w) => [`${w.row},${w.col}`, w.n]));
   const cellsOf = (w: (typeof cw.words)[number]) => w.word.split("").map((_, i) => `${w.across ? w.row : w.row + i},${w.across ? w.col + i : w.col}`);
@@ -873,7 +881,7 @@ function CrosswordView({ task }: { task: TaskData }) {
   };
   backRef.current = back;
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>, k: string) => {
-    if (e.key === "Backspace") { e.preventDefault(); back(k); return; }
+    if (e.key === "Backspace" && !teacher) { e.preventDefault(); back(k); return; }
     const arrows: Record<string, ["across" | "down", 1 | -1]> = { ArrowRight: ["across", 1], ArrowLeft: ["across", -1], ArrowDown: ["down", 1], ArrowUp: ["down", -1] };
     const a = arrows[e.key];
     if (a) { e.preventDefault(); setDir(a[0]); const n = step(k, a[0], a[1]); if (has(n)) go(n); }
@@ -889,20 +897,18 @@ function CrosswordView({ task }: { task: TaskData }) {
             <div key={k} className={`tk-cell ${inWord.has(k) ? "inword" : ""}`}>
               {nums.has(k) && <span className="tk-cn">{nums.get(k)}</span>}
               {keyC && !cell[k] && <span className="tk-cw-key" aria-hidden>{ch}</span>}
-              <input ref={(el) => {
+              <AnswerInput ref={(el) => {
                   refs.current[k] = el;
                   // телефон: Backspace в пустой клетке приходит только как beforeinput
-                  if (el && !el.dataset.bs) { el.dataset.bs = "1"; el.addEventListener("beforeinput", (ev) => { if ((ev as InputEvent).inputType === "deleteContentBackward" && !el.value) { ev.preventDefault(); el.dispatchEvent(new CustomEvent("cw-back")); } }); el.addEventListener("cw-back", () => backRef.current(k)); }
+                  if (!teacher && el && !el.dataset.bs) { el.dataset.bs = "1"; el.addEventListener("beforeinput", (ev) => { if ((ev as InputEvent).inputType === "deleteContentBackward" && !el.value) { ev.preventDefault(); el.dispatchEvent(new CustomEvent("cw-back")); } }); el.addEventListener("cw-back", () => backRef.current(k)); }
                 }}
                 maxLength={1} className={m} value={cell[k] ?? ""} aria-label={`cell ${r + 1}-${c + 1}`} autoComplete="off" autoCapitalize="characters" spellCheck={false}
                 onFocus={() => onFocus(k)}
                 onMouseDown={() => { const ds = dirs.get(k); if (at === k && ds && ds.size > 1) setDir((d) => (d === "across" ? "down" : "across")); }}
                 onKeyDown={(e) => onKey(e, k)}
-                onChange={(e) => {
-                  const v = e.target.value.slice(-1);
-                  setCell((x) => ({ ...x, [k]: v }));
-                  if (v) { const n = step(k, dirRef.current, 1); if (has(n)) go(n); }
-                }} />
+                normalize={(v) => v.slice(-1)}
+                onAnswer={(v) => setCell((x) => ({ ...x, [k]: v }))}
+                onType={(v) => { if (v && !teacher) { const n = step(k, dirRef.current, 1); if (has(n)) go(n); } }} />
             </div>
           );
         }))}
@@ -1166,7 +1172,7 @@ function Open({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-4">
       {p.kind === "lines" && p.items.map((q, i) => (
         <div key={i}><div className="mb-1.5">{p.items.length > 1 && <Num i={i} o={task.options} />} <Inl text={q} /></div>
-          <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={4}><textarea className="textarea" aria-label={q} value={val[i] ?? ""} onChange={(e) => setVal((x) => ({ ...x, [i]: e.target.value }))} /></Fixable></div>
+          <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={4}><AnswerTextarea className="textarea" aria-label={q} value={val[i] ?? ""} onAnswer={(value) => setVal((x) => ({ ...x, [i]: value }))} /></Fixable></div>
       ))}
       <span className="hint">{t("tk.teacherChecks")}</span>
     </div>
@@ -1182,7 +1188,7 @@ function Essay({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-2">
       {task.content && <Rich text={task.content} />}
       <Fixable tid={task.id} k="text" src={v} rows={6}>
-        <textarea className="textarea" style={{ minHeight: 180 }} value={v} onChange={(e) => setV(e.target.value)} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
+        <AnswerTextarea className="textarea" style={{ minHeight: 180 }} value={v} onAnswer={setV} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
         <span className={`small ${lim && words > lim ? "text-bad" : "text-text3"}`}>{t("tk.words", { n: words })}{lim ? ` / ${lim}` : ""} · {t("tk.teacherChecks")}</span>
       </Fixable>
     </div>

@@ -19,7 +19,7 @@ export default async function TeacherChat({ searchParams }: { searchParams: Prom
   students.sort((a, b) => (b.messages[0]?.createdAt.getTime() ?? 0) - (a.messages[0]?.createdAt.getTime() ?? 0) || a.name.localeCompare(b.name));
   const sel = (await searchParams).s;
   const cur = students.find((s) => s.id === sel) ?? students[0];
-  const msgs = cur ? await personalHistory(cur.id) : null;
+  const msgs = cur ? await personalHistory(cur.id, undefined, me) : null;
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
   return (
     <div className="page" style={{ maxWidth: 1100 }}>
@@ -48,7 +48,7 @@ export default async function TeacherChat({ searchParams }: { searchParams: Prom
                 <div className="grow"><b className="block">{[cur.name, cur.lastName].filter(Boolean).join(" ")}</b><span className="small muted">{cur.course ?? ""}</span></div>
                 <Link href={`/teacher/students/${cur.id}`} className="btn secondary sm">{t("sch.openProfile")}</Link>
               </div>
-              <Thread tz={me.timezone} key={cur.id} studentId={cur.id} me={me.id} names={{ [me.id]: me.name, ...(cur.userId ? { [cur.userId]: cur.name } : {}) }} initial={msgs} />
+              <Thread tz={me.timezone} key={cur.id} studentId={cur.id} me={me.id} initial={msgs} />
             </section>
           )}
         </div>
