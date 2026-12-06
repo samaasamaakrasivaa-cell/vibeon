@@ -216,7 +216,6 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
               </div>
             </section>;
           })}
-          <Link className="btn secondary self-start" href="/student/tests">{t("stl.myTests")}</Link>
           <StudentLessonCard lesson={shownLesson} current={!!current} callLink={callLink} homework={homeworkForLesson} tz={tz} now={now} />
           {wordTrainingToday && wordsCard}
           {s && <StudentHomeWeek studentId={s.id} day={d} tz={tz} now={now} hasWordGoal={!needsWordGoal} shownLessonId={shownLesson?.id} />}

@@ -22,7 +22,7 @@ export function CheckpointReview({ id, result, published }: { id: string; result
     <section className="card">
       <h2 className="mt-0">{published ? "Результат опубликован" : "Проверка среза"}</h2>
       {!published && <p className="muted mt-0">{result.pending ? "Оцените открытые ответы и опубликуйте результат." :
-        "Проверьте ответы и опубликуйте результат, чтобы ученик увидел его в разделе «Мои тесты»."}</p>}
+        "Проверьте ответы и опубликуйте результат. Он появится у ученика во вкладке «Тесты» раздела «Мой прогресс»."}</p>}
       {!result.pending && <>
         <p className="mt-0">Верных ответов · {result.correct} / {result.total}</p>
         <CheckpointTopics topics={result.topics} />
