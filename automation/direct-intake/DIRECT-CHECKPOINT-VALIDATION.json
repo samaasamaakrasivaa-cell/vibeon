@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "b59c26f0d9b30391b5cf091c369be44bc5cd9e34",
     "branch": "codex/universal/checkpoint-validation",
-    "head_sha": "13c2aeaf7ce39b298b343b01d9b5733373ee65ab",
-    "next": "Изолированные проверки сохранения, заголовка, каталога и обоих маршрутов назначения прошли. Дождаться CI и сверить сайт.",
+    "head_sha": "7bc2e58ffc6d01faac0505e419ca67432c1263b7",
+    "next": "Все сценарии проверены на синтетике, включая две карточки на главной ученика. Дождаться CI, объединить точный SHA и сверить сайт.",
     "pr": 302,
     "stage": "integration",
-    "test_run": 47694316406
+    "test_run": 47694981198
   },
   "release": null,
   "source": "direct",
