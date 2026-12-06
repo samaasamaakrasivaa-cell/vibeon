@@ -218,7 +218,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const messageUnread = (message: Msg) => !message.deleted && message.by !== d.me.id &&
     (d.group ? !groupReadAt || compareMessages(message, groupReadAt) > 0 : !message.read);
   const unread = msgs.some(messageUnread);
-  const lastChatMessage = msgs.findLast((message) => !message.deleted);
   const markChatRead = async (ids: string[]) => {
     if (d.preview) return { ok: false };
     if (chatStorageKey) {
@@ -925,7 +924,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
      <MarkCtx.Provider value={marks}>
       <div ref={roomRef} className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
         <WordSavedNotice notice={wordSavedNotice} />
-        {teacher && <ChatNotice notice={chatNotice} timeZone={d.chatTimeZone} onOpen={() => { setChatNotice(null); setPanel("chat"); }} />}
+        {teacher && <ChatNotice notice={chatNotice} onOpen={() => { setChatNotice(null); setPanel("chat"); }} />}
         {teacher && pointBy && <div className="cls-toast" role="status"><Icon name="pointer" size="sm" />{t("cls.pointedBy", { name: pointBy.name })}</div>}
         {teacher && studentView && (
           <div className="cls-preview" role="dialog" aria-label={t("cls.asStudent")}>
@@ -996,7 +995,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
           <nav className="cls-rail">
             <button aria-pressed={panel === "chat"} onClick={() => { setPanel(panel === "chat" ? null : "chat"); setChatNotice(null); }}>
               <Icon name="msg" /><span>{d.group ? t("grp.chat") : t("nav.chat")}</span>
-              {lastChatMessage && <time dateTime={lastChatMessage.at} title={t("msg.lastMessageTime")}>{new Date(lastChatMessage.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", timeZone: d.chatTimeZone })}</time>}
               {unread && <span className="chat-unread-dot class-chat-dot" role="img" aria-label={t("msg.unread")} />}
             </button>
             <button aria-pressed={panel === "dict"} onClick={() => setPanel(panel === "dict" ? null : "dict")}><Icon name="book" /><span>{t("cls.dict")}</span></button>
@@ -1868,11 +1866,12 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, unread, onRead }: {
         {msgs.length === 0 && <p className="hint">{t("cls.chatEmpty")}</p>}
         {msgs.map((m) => (
           <div key={m.id} data-unread-id={unread(m) ? m.id : undefined} className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`} onClick={() => !busy && !m.deleted && setMenu(menu === m.id ? null : m.id)}>
-            <small>{names[m.by] ?? ""}{m.at && <time className="class-chat-message-time" dateTime={m.at}>{new Date(m.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", timeZone })}</time>}</small>
+            <small>{names[m.by] ?? ""}</small>
             {m.replyTo && <span className="bq"><b>{names[byId.get(m.replyTo)?.by ?? ""] ?? ""}</b>{quote(m.replyTo)}</span>}
             {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
             {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
             {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}
+            <time className="chat-message-time" dateTime={m.at}>{new Date(m.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", timeZone })}</time>
             {menu === m.id && !m.deleted && (
               <span className="bmenu" onClick={(e) => e.stopPropagation()}>
                 <button type="button" onClick={() => { setReply(m); setEditing(null); setMenu(null); input.current?.focus({ preventScroll: true }); }}>{t("cls.msgReply")}</button>

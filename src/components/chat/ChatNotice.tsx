@@ -4,9 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { useT } from "@/lib/i18n/client";
-import type { MessagePosition } from "@/lib/chat/messages";
 
-type Notice = MessagePosition & { name: string };
+type Notice = { name: string };
 
 export function useChatNotice<T extends Notice>() {
   const [notice, setNotice] = useState<T | null>(null);
@@ -18,14 +17,13 @@ export function useChatNotice<T extends Notice>() {
   return { notice, setNotice };
 }
 
-export function ChatNotice({ notice, href, onOpen, timeZone }: {
-  notice: Notice | null; href?: string; onOpen?: () => void; timeZone: string;
+export function ChatNotice({ notice, href, onOpen }: {
+  notice: Notice | null; href?: string; onOpen?: () => void;
 }) {
-  const { t, lang } = useT();
+  const { t } = useT();
   const content = notice && <>
     <Icon name="msg" size="sm" />
     <span>{t("msg.newNotice", { name: notice.name })}</span>
-    <time dateTime={notice.at}>{new Date(notice.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", timeZone })}</time>
   </>;
   return <div className="chat-notice" role="status" aria-atomic="true">
     {notice && (href

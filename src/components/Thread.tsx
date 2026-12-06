@@ -79,10 +79,11 @@ export function Thread({ studentId, initial, me, names, tz, tgLinked }: {
             <div key={m.id} className="contents">
               {sep}
               <div className={`bubble ${m.by === me ? "me" : ""}`} data-unread-id={!m.deleted && !m.read && m.by !== me ? m.id : undefined}>
-                <small>{names[m.by] ?? ""} · {d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", timeZone: tz })}</small>
+                <small>{names[m.by] ?? ""}</small>
                 {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
                 {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
                 {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}
+                <time className="chat-message-time" dateTime={m.at}>{d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", timeZone: tz })}</time>
               </div>
             </div>
           );
