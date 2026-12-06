@@ -8,9 +8,10 @@
     "base_sha": "22b253e5e2f3d94fed995408f0279b51b5ac07d4",
     "branch": "codex/live-classroom/chat-meta-size",
     "head_sha": "11a8dd7d02fa3214b847658e45a6eef35d77373d",
-    "next": "Завершить проверку размеров в Chromium и ревью, затем пройти CI и штатный выпуск.",
+    "merge_sha": "00d57e48649837d294d376665dc4ca33330c8273",
+    "next": "Подтвердить точную версию на сайте после штатного выпуска.",
     "pr": 290,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47647700083
   },
   "release": null,
