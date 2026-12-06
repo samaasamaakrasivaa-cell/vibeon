@@ -1,10 +1,18 @@
 {
   "claim_id": "de60b0bc48e844318a45351c1a73a874",
   "handoff": null,
-  "issue": null,
+  "issue": 295,
   "key": "DIRECT-CHECKPOINT-PREVIEW-EDIT",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "base_sha": "c7da4260c2e52e7c8075bbaef6a5b27869fbf842",
+    "branch": "codex/universal/checkpoint-preview-edit",
+    "head_sha": "78e85be4944a1b9f035574682fafe9492f3e2b3b",
+    "next": "Браузерная проверка преподавателя и ученика прошла. Дождаться CI, объединить проверенный SHA и сверить выкладку на VibeOn.",
+    "pr": 296,
+    "stage": "integration",
+    "test_run": 47684021554
+  },
   "release": null,
   "source": "direct",
   "version": 1
