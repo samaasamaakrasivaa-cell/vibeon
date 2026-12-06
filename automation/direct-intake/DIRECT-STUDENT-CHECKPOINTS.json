@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "00d57e48649837d294d376665dc4ca33330c8273",
     "branch": "codex/universal/student-checkpoints",
-    "head_sha": "a47b10f498fb52bde1500a4cef92e715ed9797be",
-    "next": "CI пройден. Нужно независимое ревью PR #292 на a47b10f; затем интеграция, CD и проверка сайта.",
+    "head_sha": "a5658be47c654caec1031fb174a38d4549b9e365",
+    "next": "По прямому разрешению владельца: самостоятельная перепроверка выполнена. Дождаться CI, слить PR и подтвердить выпуск.",
     "pr": 292,
-    "stage": "blocked",
-    "test_run": 47655193418
+    "stage": "integration",
+    "test_run": 47656330810
   },
   "release": null,
   "source": "direct",
