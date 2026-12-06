@@ -8,9 +8,10 @@
     "base_sha": "648a3f256e93fa6d8f153e70d97eed2ca3eed516",
     "branch": "codex/universal/checkpoint-rule-layout",
     "head_sha": "19a373c83e0b9d326be0af2f4b21efa935994a33",
-    "next": "Изолированное мобильное прохождение и проверка редактора успешны. Дождаться CI, объединить точный SHA и сверить сайт.",
+    "merge_sha": "b59c26f0d9b30391b5cf091c369be44bc5cd9e34",
+    "next": "Проверки PR #300 и назначение из шаблона прошли. Выпуск CI/CD 47689547683, затем сверка на сайте.",
     "pr": 300,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47688849501
   },
   "release": null,
