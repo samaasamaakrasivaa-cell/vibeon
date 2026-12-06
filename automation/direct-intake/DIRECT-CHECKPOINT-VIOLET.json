@@ -1,10 +1,18 @@
 {
   "claim_id": "cc4a0ca270e642c8818e47121602a708",
   "handoff": null,
-  "issue": null,
+  "issue": 303,
   "key": "DIRECT-CHECKPOINT-VIOLET",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "base_sha": "89cf648d545585e3a2ffae18e25d7de62b6da4a6",
+    "branch": "codex/universal/checkpoint-violet",
+    "head_sha": "c7c89af7cf0905f2a0b3149a47eaa6788b52f555",
+    "next": "Проверки карточки и старта на 1180, 390 и 320 px прошли. Дождаться CI, объединить точный SHA и сверить сайт.",
+    "pr": 304,
+    "stage": "integration",
+    "test_run": 47699837966
+  },
   "release": null,
   "source": "direct",
   "version": 1
