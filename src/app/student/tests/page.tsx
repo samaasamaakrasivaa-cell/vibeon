@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { studentTests } from "@/lib/student/tests";
 
-export const metadata = { title: "Моё тестирование" };
+export const metadata = { title: "Мои тесты" };
 export const dynamic = "force-dynamic";
 
 const status = {
@@ -41,7 +41,7 @@ export default async function MyTests({ searchParams }: { searchParams: Promise<
             <li key={test.id} className="row flex-wrap">
               <span className="pill violet"><Icon name="target" size="sm" /></span>
               <div className="min-w-0 grow basis-[150px]">
-                <div className="t">{t(test.title)}</div>
+                <div className="t">{test.topic ?? t(test.title)}</div>
                 <time className="s" dateTime={test.at.toISOString()}>{fmt.format(test.at)}</time>
               </div>
               <span className={`pill ${color}`}>{t(label)}</span>

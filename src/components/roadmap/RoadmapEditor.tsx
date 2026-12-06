@@ -1,10 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useT } from "@/lib/i18n/client";
-import { useAssignParts } from "../placement/AssignParts";
-import { ExpectField, Steps, TrackField, trackForAge, type PlTrack } from "../placement/PlacementPanel";
 import type { RouteAi } from "@/lib/roadmap/progress";
-import { approveRoadmap, assignTest, cancelTestAssignment, deleteCheckpoint, editStage, manualResults, type RoadmapForm } from "@/lib/roadmap/actions";
+import { approveRoadmap, editStage, type RoadmapForm } from "@/lib/roadmap/actions";
 import { buildRoadmap, markStage, saveCheckpoint, saveDraftFields, saveMeta, savePace, saveSelf, type Brief, type ChatMsg, type InsightSaved, type RoadmapMeta } from "@/lib/roadmap/ai-route";
 import { SHARE_DEFAULT, type Checkpoint, type Share } from "@/lib/ai/route-core";
 import type { Point } from "@/lib/ai/route-core";
@@ -15,7 +13,6 @@ import { useRun } from "../courses/useRun";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { Mountain } from "./Mountain";
-import { TestPackView } from "./TestPack";
 import { SelfPlan } from "./SelfPlan";
 import { Dossier } from "./Dossier";
 import type { DossierTopic, SummaryView } from "@/lib/lessons/dossier";
@@ -54,92 +51,6 @@ export function SkillBars({ skills, prev }: { skills: Partial<Record<Skill, numb
         );
       })}
     </div>
-  );
-}
-
-function Checkpoints({ d, oralFocus }: { d: EditorData; oralFocus?: React.ReactNode }) {
-  const { t, lang } = useT();
-  const { run, pending, error } = useRun();
-  const doneList = d.checkpoints.filter((c) => c.status === "done");
-  const [i, setI] = useState(doneList.length - 1);
-  const [manual, setManual] = useState(false);
-  const [asg, setAsg] = useState(false);
-  const ap = useAssignParts(asg ? d.studentId : null);
-  const [exp, setExp] = useState("");
-  const [track, setTrack] = useState<PlTrack>(d.teenAvail ? trackForAge(d.age) : "adult");
-  const [m, setM] = useState<{ level: string; skills: Record<string, string> }>({ level: d.level ?? "B1", skills: {} });
-  const [sliceConfirm, setSliceConfirm] = useState(false);
-  const open = d.checkpoints.filter((c) => c.status === "assigned" || c.status === "review");
-  const sliceRoute = d.roadmap;
-  const sliceStage = sliceRoute?.stages[sliceRoute.ci];
-  const c = doneList[Math.max(0, Math.min(i, doneList.length - 1))];
-  const prev = doneList[doneList.indexOf(c) - 1];
-  const loc = lang === "ru" ? "ru-RU" : "en-GB";
-  return (
-    <section className="card">
-      <StepHead n={1} title={c ? (c.kind === "entry" ? t("rm.entry") : t("rm.slice")) : t("rm.entry")} sub={t("rm2.resSub")} right={doneList.length > 1 && <>
-          <button className="iconbtn" disabled={doneList.indexOf(c) === 0} onClick={() => setI(doneList.indexOf(c) - 1)} aria-label={t("rm.prevTest")}><Icon name="chevl" size="sm" /></button>
-          <span className="small muted">{doneList.indexOf(c) + 1} / {doneList.length}</span>
-          <button className="iconbtn" disabled={doneList.indexOf(c) === doneList.length - 1} onClick={() => setI(doneList.indexOf(c) + 1)} aria-label={t("rm.nextTest")}><Icon name="right" size="sm" /></button>
-        </>} />
-      {c ? (
-        <>
-          <div className="mb-3 flex flex-wrap items-center gap-2"><span className="lvlbig">{c.level}</span><span className="small muted">{c.takenAt ? new Date(c.takenAt).toLocaleDateString(loc, { day: "numeric", month: "long" }) : ""} · {c.source === "manual" ? t("rm.manual") : t("rm.byTest")}</span></div>
-          <SkillBars skills={c.skills} prev={prev?.skills} />
-          {c.weak.length > 0 && <div className="mt-3 small"><b>{t("rm.weak")}:</b> {c.weak.map((w) => txt(w, lang)).join(", ")}</div>}
-        </>
-      ) : <p className="hint mt-0">{t("rm.noTest")}</p>}
-      {open.map((open) => (
-        <div key={open.id} className="alert calm mt-3 flex flex-wrap items-center gap-2"><Icon name="hourglass" size="sm" />
-          <span className="grow">{open.status === "review" ? t("pl.toReview") : open.pstatus === "active" ? t("pl.studentTaking") : open.kind === "entry" ? t("rm.entryAssigned") : t("rm.sliceAssigned")}</span>
-          <time className="small muted" dateTime={open.assignedAt}>{new Date(open.assignedAt).toLocaleDateString(loc, { day: "numeric", month: "long" })}</time>
-          {open.status === "assigned" && (open.kind === "entry" ? open.pstatus === "new" : open.source === "test") && (
-            <button type="button" className="btn plain sm" disabled={pending} onClick={() => {
-              if (confirm(t("rm.cancelAssignmentPrompt"))) run(() => cancelTestAssignment(open.id));
-            }}>{t("rm.cancelAssignment")}</button>
-          )}
-          {open.placement && open.status === "review" && <a className="btn primary sm" href={`/teacher/placement/${open.placement}`}>{t("pl.review")}</a>}
-        </div>
-      ))}
-      {error && <p className="alert mt-3" role="alert">{error}</p>}
-      {c?.placement && <a className="small alink mt-2 inline-block" href={`/teacher/placement/${c.placement}`}>{t("pl.openResult")}</a>}
-      {oralFocus}
-      <div className="mt-4 flex flex-wrap gap-2">
-        {/* placement test можно назначить и после первого — по разделам: добавить новые или повторить для сравнения */}
-        <button className={`btn ${doneList.length ? "secondary" : "primary"} sm`} disabled={pending} onClick={() => setAsg(true)}>{t("rm.assignEntry")}</button>
-        {doneList.length > 0 && <button className="btn secondary sm" disabled={pending || open.some((test) => test.kind === "slice")} onClick={() => setSliceConfirm(true)}>{t("rm.assignSlice")}</button>}
-        <button className="btn plain sm" onClick={() => setManual(true)}>{t("rm.enterManual")}</button>
-        {c && <button className="btn plain sm" onClick={() => { if (confirm(t("rm.delTest"))) run(() => deleteCheckpoint(c.id)); }}>{t("common.delete")}</button>}
-      </div>
-      <Dialog open={sliceConfirm} onClose={() => setSliceConfirm(false)} title={t("rm.assignSlice")}>
-        {sliceRoute && sliceStage && <p className="mt-0 font-semibold">{t("rm.sliceStage", { n: sliceRoute.ci + 1, title: sliceStage.title, level: sliceStage.lvl })}</p>}
-        <p>{t("rm.sliceFormat", { n: d.sliceFormat.count })} {d.sliceFormat.skills.map((skill) => txt(SKILL_NAME[skill], lang)).join(", ")}.</p>
-        <p className="muted">{t("rm.sliceConfirmBody")}</p>
-        {error && <p className="alert" role="alert">{error}</p>}
-        <div className="actions">
-          <button type="button" className="btn secondary" disabled={pending} onClick={() => setSliceConfirm(false)}>{t("common.cancel")}</button>
-          <button type="button" className="btn primary" disabled={pending} onClick={() => run(() => assignTest(d.studentId, "slice", sliceStage ? sliceRoute?.ci : undefined, sliceStage ? sliceRoute?.id : undefined), () => setSliceConfirm(false))}>{t("rm.assignSlice")}</button>
-        </div>
-      </Dialog>
-      <Dialog open={asg} onClose={() => setAsg(false)} title={t("rm.assignEntry")}>
-        {ap.ui}
-        {d.teenAvail && !ap.useInto && <TrackField value={track} onChange={setTrack} age={d.age} />}
-        {!ap.useInto && <ExpectField value={exp} onChange={setExp} teen={track === "teen"} need={ap.needLevel} />}
-        <Steps keys={["pl.assignS2", "pl.assignS3", "pl.assignS4"]} tip="pl.assignTip" />
-        {ap.summary(d.teenAvail ? track : "adult")}
-        {error && <p className="alert" role="alert">{error}</p>}
-        <div className="actions"><button className="btn secondary" onClick={() => setAsg(false)}>{t("common.cancel")}</button>
-          <button className="btn primary" disabled={pending || ap.blocked(exp)} onClick={() => run(() => ap.submit(exp, track), () => { setAsg(false); ap.reset(); })}>{ap.useInto ? t("pl.partsAddDo") : t("pl.assignDo")}</button></div>
-      </Dialog>
-      <Dialog open={manual} onClose={() => setManual(false)} title={t("rm.enterManual")}>
-        <div className="field"><label htmlFor="mr-l">{t("prof.level")}</label><select id="mr-l" className="select" value={m.level} onChange={(e) => setM({ ...m, level: e.target.value })}>{LEVELS.map((l) => <option key={l}>{l}</option>)}</select></div>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          {SKILLS.map((k) => <div key={k} className="field"><label htmlFor={`mr-${k}`}>{txt(SKILL_NAME[k], lang)}, %</label><input id={`mr-${k}`} className="input" inputMode="numeric" value={m.skills[k] ?? ""} onChange={(e) => setM({ ...m, skills: { ...m.skills, [k]: e.target.value.replace(/\D/g, "").slice(0, 3) } })} /></div>)}
-        </div>
-        <div className="actions"><button className="btn secondary" onClick={() => setManual(false)}>{t("common.cancel")}</button>
-          <button className="btn primary" disabled={pending} onClick={() => run(() => manualResults(d.studentId, doneList.length ? "slice" : "entry", m.level, Object.fromEntries(Object.entries(m.skills).filter(([, v]) => v !== "").map(([k, v]) => [k, Number(v)]))), () => setManual(false))}>{t("common.save")}</button></div>
-      </Dialog>
-    </section>
   );
 }
 
@@ -319,8 +230,7 @@ export function RoadmapEditor({ d, oralFocus }: { d: EditorData; oralFocus?: Rea
   return (
     <div className="rmgrid">
       <div className="flex flex-col gap-4">
-        <Checkpoints d={d} oralFocus={oralFocus} />
-        {d.stats && <TestPackView pack={d.pack ?? null} stats={d.stats} />}
+        {oralFocus && <section className="card">{oralFocus}</section>}
         {d.dossier && (d.dossier.summaries.length > 0 || (d.noSummary?.length ?? 0) > 0) && <Dossier studentId={d.studentId} {...d.dossier} noSummary={d.noSummary ?? []} />}
         {d.stats && <InsightCard studentId={d.studentId} f={{ ...f, goal }} brief={brief} insight={r?.insight ?? null} hasPack={!!d.pack} />}
         <section className="card flex flex-col gap-4">

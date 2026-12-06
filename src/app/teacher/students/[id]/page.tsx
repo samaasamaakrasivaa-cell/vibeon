@@ -1,3 +1,4 @@
+import { CheckpointProgress, StudentTesting } from "@/components/checkpoints/StudentTesting";
 import { teacherVocabularyStats } from "@/lib/teacher/vocabulary-stats";
 import { VocabularyStatsCard } from "@/components/teacher/VocabularyStatsCard";
 import { ProgressStats } from "@/components/student/ProgressStats";
@@ -37,7 +38,7 @@ import { focusDetails } from "@/lib/lessons/observation-focus";
 
 export const metadata = { title: "Анкета ученика" };
 
-const TABS = ["profile", "progress", "roadmap", "study", "feedback", "history"] as const;
+const TABS = ["profile", "tests", "progress", "roadmap", "study", "feedback", "history"] as const;
 
 type Form = { phone?: string; birthday?: string | null; goals?: string[]; otherGoal?: string; about?: string; since?: string; easy?: string[]; hard?: string[]; problem?: string; filledAt?: string };
 
@@ -125,7 +126,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
   const inviteValid = s.status === "INVITED" && inv && !inv.usedAt && inv.expiresAt > now;
 
   const tabLabel: Record<string, string> = {
-    profile: t("prof.tab.profile"), progress: t("nav.progress"), roadmap: t("prof.tab.roadmap"), study: t("prof.tab.study"), feedback: t("prof.tab.feedback"), history: t("prof.tab.history"),
+    profile: t("prof.tab.profile"), tests: lang === "ru" ? "Тестирование и срезы" : "Tests and checkpoints", progress: t("nav.progress"), roadmap: t("prof.tab.roadmap"), study: t("prof.tab.study"), feedback: t("prof.tab.feedback"), history: t("prof.tab.history"),
   };
   const st: Record<string, [string, string]> = {
     PLANNED: ["blue", t("sch.st.planned")], DONE: ["green", t("sch.st.done")], MISSED: ["red", t("sch.st.missed")], CANCELLED: ["orange", t("sch.st.cancelled")],
@@ -344,9 +345,11 @@ export default async function StudentProfile({ params, searchParams }: { params:
         </>
       )}
 
+      {tab === "tests" && <StudentTesting studentId={s.id} teacherId={me.id} email={me.email} age={s.birthday ? Math.floor((Date.now() - s.birthday.getTime()) / (365.25 * 86400000)) : null} timezone={tz} />}
       {tab === "roadmap" && <StudentRoadmap studentId={s.id} teacherId={me.id} tz={tz} lang={lang} />}
       {tab === "study" && <StudyTab studentId={s.id} tz={s.timezone} w={sp.w} />}
       {tab === "progress" && <>
+        <CheckpointProgress studentId={s.id} teacher />
         {vocabulary && <VocabularyStatsCard stats={vocabulary} scope="student" lang={lang} timezone={tz} />}
         <ProgressStats studentId={s.id} tz={tz} lang={lang} t={t} topics={held.filter((l) => l.templateId).length} />
       </>}

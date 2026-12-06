@@ -1,4 +1,5 @@
 "use server";
+import { checkpointKind } from "../checkpoints/definition";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
@@ -96,7 +97,7 @@ export async function manualResults(studentId: string, kind: "entry" | "slice", 
 
 export async function deleteCheckpoint(id: string): Promise<R> {
   const c = await db.checkpoint.findUnique({ where: { id } });
-  if (!c) return { ok: false, error: "not found" };
+  if (!c || c.kind === checkpointKind) return { ok: false, error: "not found" };
   await own(c.studentId);
   await db.placementAttempt.deleteMany({ where: { checkpointId: id } });
   await db.checkpoint.delete({ where: { id } });

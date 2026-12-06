@@ -2656,7 +2656,7 @@ const ru = {
   "stl.allCourses": "Все курсы",
   "stl.newer": "Более свежие уроки",
   "stl.older": "Более ранние уроки",
-  "stl.myTests": "Моё тестирование",
+  "stl.myTests": "Мои тесты",
   "stl.assigned": "Назначено",
   "stl.inProgress": "В процессе",
   "stl.checking": "На проверке",

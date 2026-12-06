@@ -1,6 +1,7 @@
 "use server";
 // Маршрут v2 с ИИ: «Что я понял» (по комплекту разбора и аккаунту) → анкета учителя → маршрут из участков и точек →
 // правки в диалоге (с версиями) → подсказки к точке и утверждённое учителем. Имена и контакты в ИИ не уходят.
+import { checkpointKind } from "../checkpoints/definition";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
@@ -228,7 +229,7 @@ export async function buildRoadmap(studentId: string, f: RoadmapForm, brief: Bri
       brief: json(b), versions: json(r0.builtAt ? pushVersion(r0.versions, r0, "before rebuild") : r0.versions ?? []),
       chat: json(r0.builtAt ? [...((r0.chat as ChatMsg[]) ?? []), { role: "ai", text: t("rm2.rebuilt"), at: new Date().toISOString() }] : []),
     });
-    await db.checkpoint.updateMany({ where: { studentId, roadmapId: null }, data: { roadmapId: r0.id } });
+    await db.checkpoint.updateMany({ where: { studentId, roadmapId: null, kind: { not: checkpointKind } }, data: { roadmapId: r0.id } });
     refresh(studentId);
     return { ok: true, id: r0.id };
   } catch (e) {

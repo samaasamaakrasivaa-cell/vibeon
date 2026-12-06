@@ -49,7 +49,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
     level: lv as string,
     questions: bank.speaking.filter((x) => x.level === lv && !usedSp.has(x.id)).flatMap((x) => x.questions.map((q) => q.q)).slice(0, 3),
   })).filter((x) => x.questions.length) : [];
-  const studentHref = a.mode === "student" && a.student ? `/teacher/students/${a.student.id}?tab=roadmap` : null;
+  const studentHref = a.mode === "student" && a.student ? `/teacher/students/${a.student.id}?tab=tests` : null;
   const who = a.mode === "student" ? `${a.student?.name ?? ""} ${a.student?.lastName ?? ""}`.trim() : a.mode === "self" ? t("pl.you") : a.guestName ?? "";
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
   const when = a.startedAt ?? a.createdAt;

@@ -1,3 +1,4 @@
+import { CheckpointProgress } from "@/components/checkpoints/StudentTesting";
 import Link from "next/link";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -48,7 +49,7 @@ export default async function Progress({ searchParams }: { searchParams: Promise
       </section>}
       {tab === "topics" && <Topics />}
       {tab === "stats" && <ProgressStats studentId={s.id} tz={tz} lang={lang} t={t} topics={await db.lessonInstance.count({ where: { studentId: s.id, status: "DONE", templateId: { not: null } } })} />}
-      {tab === "tests" && <Tests />}
+      {tab === "tests" && <><CheckpointProgress studentId={s.id} /><Tests /></>}
       {tab === "awards" && <Awards />}
       {tab === "feedback" && <Feedback />}
     </div>

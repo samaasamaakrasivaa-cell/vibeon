@@ -1,3 +1,5 @@
+import { checkpointKind, checkpointStatus } from "@/lib/checkpoints/definition";
+import { snapshot, progress } from "@/lib/checkpoints/data";
 import Link from "next/link";
 import { DashboardGreeting } from "@/components/DashboardGreeting";
 import { Icon } from "@/components/Icon";
@@ -27,7 +29,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const s = await db.student.findUnique({ where: { userId: me.id } });
   const tz = me.timezone;
   const now = new Date();
-  const [current, next, last, hws, practice, dueWords, notifications, wordsTotal, taking, taken, publishedTest] = await Promise.all([
+  const [current, next, last, hws, practice, dueWords, notifications, wordsTotal, taking, taken, publishedTest, assignedCheckpoints] = await Promise.all([
     s ? currentStudentLesson(me.id, now) : null,
     s ? nextStudentLesson(me.id, now) : null,
     s ? db.lessonInstance.findFirst({ where: { studentId: s.id, status: "DONE" }, orderBy: { startsAt: "desc" }, include: { template: true } }) : null,
@@ -53,6 +55,11 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { checkpointId: true, level: true, track: true },
     }) : null,
+    s ? db.checkpoint.findMany({
+      where: { studentId: s.id, kind: checkpointKind, status: checkpointStatus.assigned },
+      orderBy: [{ assignedAt: "desc" }, { id: "desc" }],
+      select: { id: true, results: true, answers: true },
+    }) : [],
   ]);
   const legacyEntry = s && !taking && !taken ? await db.checkpoint.findFirst({
     where: { studentId: s.id, kind: "entry", source: "test" },
@@ -184,6 +191,20 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
               </div>
             </section>
           )}
+          {assignedCheckpoints.map(checkpoint => {
+            const data = snapshot(checkpoint.results);
+            if (!data) return null;
+            const state = progress(checkpoint.answers);
+            return <section key={checkpoint.id} className="student-home-task student-home-placement" aria-labelledby={`cp-${checkpoint.id}`}>
+              <header className="student-home-task-head">
+                <span className="student-home-task-icon" aria-hidden="true"><Icon name="target" /></span>
+                <div><h3 id={`cp-${checkpoint.id}`}>{lang === "ru" ? "Преподаватель назначил тебе контрольный срез" : "Your teacher assigned a checkpoint"}</h3>
+                <span>{data.topic}</span></div>
+              </header>
+              <Link className="btn primary sm" href={`/student/checkpoints/${checkpoint.id}`}>{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}</Link>
+            </section>;
+          })}
+          <Link className="btn secondary self-start" href="/student/tests">{t("stl.myTests")}</Link>
           <StudentLessonCard lesson={shownLesson} current={!!current} callLink={callLink} homework={homeworkForLesson} tz={tz} now={now} />
           {wordTrainingToday && wordsCard}
           {s && <StudentHomeWeek studentId={s.id} day={d} tz={tz} now={now} hasWordGoal={!needsWordGoal} shownLessonId={shownLesson?.id} />}
