@@ -8,9 +8,10 @@
     "base_sha": "66e451f5c831db4947f6d5687e09501ebe010edf",
     "branch": "codex/live-classroom/chat-notifications",
     "head_sha": "605298fa5f59722d7685d7ec1d48f60f132edfb3",
-    "next": "Проверить ревью и CI на актуальном SHA.",
+    "merge_sha": "f991c35119acef8e92693c7b7340cb99536eb953",
+    "next": "Подтвердить штатный выпуск 47635481032 и SHA на сайте.",
     "pr": 280,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47634918958
   },
   "release": null,
