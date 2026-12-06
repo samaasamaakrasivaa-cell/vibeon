@@ -196,12 +196,16 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
             const data = snapshot(checkpoint.results);
             if (!data) return null;
             const state = progress(checkpoint.answers);
-            return <section key={checkpoint.id} className="student-home-task student-home-placement student-home-placement-active student-home-checkpoint" aria-labelledby={`cp-${checkpoint.id}`}>
+            return <section key={checkpoint.id} className="student-home-task student-home-placement student-home-placement-active student-home-checkpoint" aria-labelledby={`cp-${checkpoint.id} cp-topic-${checkpoint.id}`}>
               <header className="student-home-task-head">
                 <span className="student-home-task-icon" aria-hidden="true"><Icon name="target" /></span>
-                <h3 id={`cp-${checkpoint.id}`}>{t("st.checkpointAssigned")}</h3>
+                <div className="student-home-checkpoint-copy">
+                  <p className="muted">{t("st.checkpointAssigned")}</p>
+                  <h3 id={`cp-${checkpoint.id}`}>{t("st.checkpointTitle")}</h3>
+                  <p className="muted">{t("st.checkpointTopicLabel")}</p>
+                  <p className="student-home-checkpoint-topic" id={`cp-topic-${checkpoint.id}`}>{data.topic}</p>
+                </div>
               </header>
-              <p className="student-home-checkpoint-topic">{data.topic}</p>
               <div className="student-home-checkpoint-action">
                 <Link className="btn plwhite" href={`/student/checkpoints/${checkpoint.id}`}>
                   <Icon name="target" size="sm" />{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}
