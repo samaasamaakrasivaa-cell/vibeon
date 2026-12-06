@@ -3207,11 +3207,13 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .student-home-placement-active .muted { color: rgba(255,255,255,.92); }
 .student-home-checkpoint { background: linear-gradient(128deg, #43257e, #592ba3 58%, #7629a2); }
 .student-home-checkpoint .student-home-task-head h3 { font-size: clamp(14px, 1.8vw, 18px); font-weight: 650; letter-spacing: normal; }
-.student-home-checkpoint > .btn.plwhite { color: #52229a; }
-.student-home-checkpoint-body { display: grid; min-width: 0; gap: 12px; }
+.student-home-checkpoint-action { display: grid; width: 100%; min-width: 0; gap: 8px; }
+.student-home-checkpoint-action > .btn.plwhite {
+  width: 100%; height: auto; min-height: 44px; padding-block: 7px; color: #52229a; white-space: normal; text-align: center;
+}
 .student-home-checkpoint-topic { margin: 0; font-size: clamp(22px, 2.8vw, 29px); font-weight: 750; line-height: 1.18; overflow-wrap: anywhere; }
 .student-home-checkpoint-due {
-  display: flex; align-items: flex-start; gap: 8px; justify-self: start;
+  display: flex; align-items: flex-start; gap: 8px; justify-self: center;
   min-width: 0; max-width: 100%; margin: 0; padding: 8px 12px;
   border: 1px solid rgba(255,255,255,.24); border-radius: 12px;
   background: rgba(255,255,255,.14); font-weight: 650; line-height: 1.4;
@@ -3236,6 +3238,7 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .student-home-word-success { display: inline-flex; align-items: center; gap: 5px; color: var(--ok-text); }
 @media (min-width: 801px) {
   .student-home-task { grid-template-columns: minmax(0, 1fr) var(--student-home-action-width); column-gap: 24px; }
+  .student-home-checkpoint-action { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
   .student-home-task > .btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
   .student-home-placement-active > .btn { grid-row: 1; align-self: center; }
   .student-home-placement-active > .student-home-task-body { grid-column: 1 / -1; }

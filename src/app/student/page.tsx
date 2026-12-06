@@ -201,8 +201,11 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
                 <span className="student-home-task-icon" aria-hidden="true"><Icon name="target" /></span>
                 <h3 id={`cp-${checkpoint.id}`}>{t("st.checkpointAssigned")}</h3>
               </header>
-              <div className="student-home-task-body student-home-checkpoint-body">
-                <p className="student-home-checkpoint-topic">{data.topic}</p>
+              <p className="student-home-checkpoint-topic">{data.topic}</p>
+              <div className="student-home-checkpoint-action">
+                <Link className="btn plwhite" href={`/student/checkpoints/${checkpoint.id}`}>
+                  <Icon name="target" size="sm" />{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}
+                </Link>
                 <p className="student-home-checkpoint-due">
                   <Icon name="clock" size="sm" />
                   <span className="student-home-checkpoint-deadline">
@@ -211,9 +214,6 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
                   </span>
                 </p>
               </div>
-              <Link className="btn plwhite" href={`/student/checkpoints/${checkpoint.id}`}>
-                <Icon name="target" size="sm" />{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}
-              </Link>
             </section>;
           })}
           <Link className="btn secondary self-start" href="/student/tests">{t("stl.myTests")}</Link>
