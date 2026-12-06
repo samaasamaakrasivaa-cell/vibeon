@@ -9,7 +9,7 @@
     "branch": "codex/universal/student-checkpoints",
     "head_sha": "a5658be47c654caec1031fb174a38d4549b9e365",
     "merge_sha": "837a92470dd27ae065119d10242278e7fed08aa2",
-    "next": "Отследить выпуск 47656977649 и подтвердить SHA на сайте.",
+    "next": "Выпуск подтверждён на сайте: 837a924, CI/CD 47656977649. Владелец разрешил выпуск после самостоятельной перепроверки.",
     "pr": 292,
     "stage": "publication",
     "test_run": 47656330810
