@@ -8,9 +8,10 @@
     "base_sha": "4cd0a19e9ec02eef374237ce69328162040decbd",
     "branch": "codex/live-classroom/chat-timestamps",
     "head_sha": "bb3750795ad5095b5eb878b7c2bae99804a7e397",
-    "next": "Независимое ревью и Chromium пройдены. Дождаться CI, затем выпустить.",
+    "merge_sha": "e3d132e16c5536aaa15ed16cc04a02c81f14125a",
+    "next": "Подтвердить штатный выпуск 47637658886 и SHA на сайте.",
     "pr": 284,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47637042365
   },
   "release": null,
