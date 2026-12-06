@@ -8,9 +8,10 @@
     "base_sha": "39a99366b08c664773297d3adf2c5fa7f44aabc4",
     "branch": "codex/teacher/move-button-contrast",
     "head_sha": "ac7d796d041383558f27edbf1e6b7b3f8024efc3",
-    "next": "Подтвердить цвет кнопки в браузере и CI.",
+    "merge_sha": "66e451f5c831db4947f6d5687e09501ebe010edf",
+    "next": "Подтвердить штатную выкладку CI 47616543799 и версию на сайте.",
     "pr": 278,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47615996991
   },
   "release": null,
