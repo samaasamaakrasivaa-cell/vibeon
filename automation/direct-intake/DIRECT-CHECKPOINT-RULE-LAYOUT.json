@@ -1,10 +1,18 @@
 {
   "claim_id": "b0b941154bef403ea064e4a30e6f267c",
   "handoff": null,
-  "issue": null,
+  "issue": 299,
   "key": "DIRECT-CHECKPOINT-RULE-LAYOUT",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "base_sha": "648a3f256e93fa6d8f153e70d97eed2ca3eed516",
+    "branch": "codex/universal/checkpoint-rule-layout",
+    "head_sha": "19a373c83e0b9d326be0af2f4b21efa935994a33",
+    "next": "Изолированное мобильное прохождение и проверка редактора успешны. Дождаться CI, объединить точный SHA и сверить сайт.",
+    "pr": 300,
+    "stage": "integration",
+    "test_run": 47688849501
+  },
   "release": null,
   "source": "direct",
   "version": 1
