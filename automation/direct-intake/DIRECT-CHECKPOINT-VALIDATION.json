@@ -8,9 +8,10 @@
     "base_sha": "b59c26f0d9b30391b5cf091c369be44bc5cd9e34",
     "branch": "codex/universal/checkpoint-validation",
     "head_sha": "7bc2e58ffc6d01faac0505e419ca67432c1263b7",
-    "next": "Все сценарии проверены на синтетике, включая две карточки на главной ученика. Дождаться CI, объединить точный SHA и сверить сайт.",
+    "merge_sha": "89cf648d545585e3a2ffae18e25d7de62b6da4a6",
+    "next": "Проверки PR #302 и сценариев по ролям прошли. Выпуск CI/CD 47695732150, затем сверка на сайте.",
     "pr": 302,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47694981198
   },
   "release": null,
