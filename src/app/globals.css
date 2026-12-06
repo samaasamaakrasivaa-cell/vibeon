@@ -3205,6 +3205,22 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
   background: radial-gradient(110% 140% at 0 0, #007fba 0%, transparent 54%), linear-gradient(125deg, #0064c3, #3647ca 54%, #6734ae);
 }
 .student-home-placement-active .muted { color: rgba(255,255,255,.92); }
+.student-home-checkpoint { background: linear-gradient(128deg, #43257e, #592ba3 58%, #7629a2); }
+.student-home-checkpoint .student-home-task-head h3 { font-size: clamp(14px, 1.8vw, 18px); font-weight: 650; letter-spacing: normal; }
+.student-home-checkpoint-action { display: grid; width: 100%; min-width: 0; gap: 8px; }
+.student-home-checkpoint-action > .btn.plwhite {
+  width: 100%; height: auto; min-height: 44px; padding-block: 7px; color: #52229a; white-space: normal; text-align: center;
+}
+.student-home-checkpoint-topic { margin: 0; font-size: clamp(22px, 2.8vw, 29px); font-weight: 750; line-height: 1.18; overflow-wrap: anywhere; }
+.student-home-checkpoint-due {
+  display: flex; align-items: flex-start; gap: 8px; justify-self: center;
+  min-width: 0; max-width: 100%; margin: 0; padding: 8px 12px;
+  border: 1px solid rgba(255,255,255,.24); border-radius: 12px;
+  background: rgba(255,255,255,.14); font-weight: 650; line-height: 1.4;
+}
+.student-home-checkpoint-due > .i { flex: none; margin-top: 2px; }
+.student-home-checkpoint-deadline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.student-home-checkpoint-deadline time { white-space: nowrap; font-weight: 750; }
 .student-home-task-head { display: flex; gap: 13px; align-items: center; }
 .student-home-task h3 { margin: 0; font-size: clamp(18px, 2.2vw, 22px); line-height: 1.2; letter-spacing: -.025em; }
 .student-home-task-icon {
@@ -3222,6 +3238,7 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .student-home-word-success { display: inline-flex; align-items: center; gap: 5px; color: var(--ok-text); }
 @media (min-width: 801px) {
   .student-home-task { grid-template-columns: minmax(0, 1fr) var(--student-home-action-width); column-gap: 24px; }
+  .student-home-checkpoint-action { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
   .student-home-task > .btn { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
   .student-home-placement-active > .btn { grid-row: 1; align-self: center; }
   .student-home-placement-active > .student-home-task-body { grid-column: 1 / -1; }
@@ -3615,5 +3632,20 @@ svg.i { pointer-events: none; }
 
 /* Checkpoint answers use the same controls as lesson tasks. */
 .dlg.wide:has(.checkpoint-preview) { width: min(840px, calc(100vw - 24px)); }
+.checkpoint-intro.card { display: grid; gap: clamp(18px, 3vw, 28px); padding: clamp(18px, 4vw, 34px); }
+.checkpoint-intro-heading { display: flex; align-items: flex-start; gap: 14px; }
+.checkpoint-intro-icon {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 13px;
+  background: var(--violet-bg); color: var(--violet);
+}
+.checkpoint-intro-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--sep); }
+.checkpoint-intro-list > li {
+  display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: 12px;
+  padding-block: 14px; border-bottom: 1px solid var(--sep);
+}
+.checkpoint-intro-list > li > .i { margin-top: 3px; color: var(--violet); }
+.checkpoint-intro-start.btn.primary { justify-self: start; min-height: 44px; background: #6635b7; color: #fff; }
+.checkpoint-intro-start.btn.primary:hover { background: #5529a2; }
+@media (max-width: 520px) { .checkpoint-intro-start.btn.primary { justify-self: stretch; } }
 .checkpoint-gap { display: inline-flex; align-items: baseline; flex-wrap: wrap; column-gap: .35rem; max-width: 100%; }
 .checkpoint-gap .tk-gap { max-width: 100%; }

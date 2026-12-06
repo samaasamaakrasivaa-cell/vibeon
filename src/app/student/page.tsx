@@ -69,6 +69,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const testLink = taking ? `/placement/${taking.id}` : legacyEntry?.status === "assigned" ? `/student/test/${legacyEntry.id}` : null;
   const resultLink = publishedTest?.checkpointId ? `/student/test/${publishedTest.checkpointId}` : null;
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
+  const nextLessonDate = next?.startsAt.toLocaleDateString(loc, { day: "numeric", month: "long", timeZone: tz });
   // «С чего начать» — новичку, пока не закрыл: что уже сделано, отмечаем галочкой
   const tips: Tip[] | null = s && !s.tipsDoneAt ? await (async () => {
     const [slot, route] = await Promise.all([
@@ -195,18 +196,26 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
             const data = snapshot(checkpoint.results);
             if (!data) return null;
             const state = progress(checkpoint.answers);
-            return <section key={checkpoint.id} className="student-home-task student-home-placement student-home-placement-active" aria-labelledby={`cp-${checkpoint.id}`}>
+            return <section key={checkpoint.id} className="student-home-task student-home-placement student-home-placement-active student-home-checkpoint" aria-labelledby={`cp-${checkpoint.id}`}>
               <header className="student-home-task-head">
                 <span className="student-home-task-icon" aria-hidden="true"><Icon name="target" /></span>
-                <h3 id={`cp-${checkpoint.id}`}>{t("st.checkpointTitle")}</h3>
+                <h3 id={`cp-${checkpoint.id}`}>{t("st.checkpointAssigned")}</h3>
               </header>
-              <Link className="btn plwhite" href={`/student/checkpoints/${checkpoint.id}`}>
-                <Icon name="target" size="sm" />{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}
-              </Link>
-              <p className="student-home-task-body m-0 muted [overflow-wrap:anywhere]">{t("st.checkpointIntro", { topic: data.topic })}</p>
+              <p className="student-home-checkpoint-topic">{data.topic}</p>
+              <div className="student-home-checkpoint-action">
+                <Link className="btn plwhite" href={`/student/checkpoints/${checkpoint.id}`}>
+                  <Icon name="target" size="sm" />{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}
+                </Link>
+                <p className="student-home-checkpoint-due">
+                  <Icon name="clock" size="sm" />
+                  <span className="student-home-checkpoint-deadline">
+                    <span>{t("st.checkpointDue")}</span>
+                    {next && <time dateTime={next.startsAt.toISOString()}>{nextLessonDate}</time>}
+                  </span>
+                </p>
+              </div>
             </section>;
           })}
-          <Link className="btn secondary self-start" href="/student/tests">{t("stl.myTests")}</Link>
           <StudentLessonCard lesson={shownLesson} current={!!current} callLink={callLink} homework={homeworkForLesson} tz={tz} now={now} />
           {wordTrainingToday && wordsCard}
           {s && <StudentHomeWeek studentId={s.id} day={d} tz={tz} now={now} hasWordGoal={!needsWordGoal} shownLessonId={shownLesson?.id} />}

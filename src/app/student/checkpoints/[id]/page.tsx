@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Icon } from "@/components/Icon";
 import { CheckpointRunner } from "@/components/checkpoints/CheckpointRunner";
-import { CheckpointReview } from "@/components/checkpoints/CheckpointReview";
+import { CheckpointStudentReport } from "@/components/checkpoints/CheckpointStudentReport";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
@@ -16,15 +17,30 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   if (!c) notFound();
   const data = snapshot(c.results);
   if (!data) notFound();
-  const state = progress(c.answers);
-  const cards = studentCards(data.definition);
-  const result = c.status === checkpointStatus.done ? checkpointResult(data.definition, state.answers, data.marks) : null;
-  const published = result && { ...result, rows: result.rows.map(({ key: _key, first: _first, ...row }) => row) };
-  return <div className="page max-w-3xl">
-    <Link className="alink" href="/student/tests">{t("stl.myTests")}</Link>
-    <h1>{data.topic}</h1>
-    {published ? <CheckpointReview id={id} result={published} teacher={false} /> :
-      c.status === checkpointStatus.assigned ? <CheckpointRunner id={id} cards={cards} initial={state.answers} initialIndex={state.cursor} /> :
-        <section className="card"><h2 className="mt-0">{t("pl.checking")}</h2><p>{t("pl.checkingSub")}</p></section>}
+  let content;
+  if (c.status === checkpointStatus.done) {
+    const { rows, correct, total, topics } = checkpointResult(data.definition, progress(c.answers).answers, data.marks);
+    const published = { correct, total, topics, rows: rows.map(({ key: _key, first: _first, ...row }) => row) };
+    content = <CheckpointStudentReport result={published} submittedAt={c.takenAt} timeZone={me.timezone} />;
+  } else if (c.status === checkpointStatus.assigned) {
+    const state = progress(c.answers);
+    content = <CheckpointRunner id={id} cards={studentCards(data.definition)} initial={state.answers} initialIndex={state.cursor} />;
+  } else {
+    content = <section className="card checkpoint-intro" aria-labelledby="checkpoint-submitted-title">
+      <header className="checkpoint-intro-heading">
+        <span className="checkpoint-intro-icon"><Icon name="check" /></span>
+        <div className="min-w-0">
+          <h2 className="m-0" id="checkpoint-submitted-title">{t("st.checkpointSubmitted")}</h2>
+          <p className="muted mt-2 mb-0">{t("st.checkpointSubmittedHelp")}</p>
+        </div>
+      </header>
+    </section>;
+  }
+  return <div className="page max-w-3xl min-w-0 flex flex-col gap-5">
+    <header className="flex min-w-0 flex-col gap-2">
+      <Link className="alink self-start" href="/student/tests">{t("stl.myTests")}</Link>
+      <h1 className="m-0 [overflow-wrap:anywhere]">{data.topic}</h1>
+    </header>
+    {content}
   </div>;
 }
