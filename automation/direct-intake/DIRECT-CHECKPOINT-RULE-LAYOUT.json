@@ -9,7 +9,7 @@
     "branch": "codex/universal/checkpoint-rule-layout",
     "head_sha": "19a373c83e0b9d326be0af2f4b21efa935994a33",
     "merge_sha": "b59c26f0d9b30391b5cf091c369be44bc5cd9e34",
-    "next": "Проверки PR #300 и назначение из шаблона прошли. Выпуск CI/CD 47689547683, затем сверка на сайте.",
+    "next": "Публикация подтверждена. CI/CD 47689547683 успешен, VibeOn отвечает HTTP 200 и показывает точный SHA b59c26f, база доступна.",
     "pr": 300,
     "stage": "publication",
     "test_run": 47688849501
