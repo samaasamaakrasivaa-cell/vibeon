@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "e3d132e16c5536aaa15ed16cc04a02c81f14125a",
     "branch": "codex/finance-admin/invited-students",
-    "head_sha": "b19dbfd7f278de3a0b652e3612cc2d60635f276f",
-    "next": "Проверки на синтетике, независимые Teacher и Platform & Access, CI",
+    "head_sha": "a01918e33855214d456d298254ab432892836d0c",
+    "next": "Повторный тест доступа и сохранности истории, ревью Teacher и штатный CI",
     "pr": 287,
     "stage": "review",
-    "test_run": 47643952529
+    "test_run": 47644234583
   },
   "release": null,
   "source": "direct",
