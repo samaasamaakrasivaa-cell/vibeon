@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "22b253e5e2f3d94fed995408f0279b51b5ac07d4",
     "branch": "codex/live-classroom/chat-meta-size",
-    "next": "Уменьшить время и галочки, проверить обе версии чата в Chromium, открыть PR.",
-    "stage": "implementation"
+    "head_sha": "11a8dd7d02fa3214b847658e45a6eef35d77373d",
+    "next": "Завершить проверку размеров в Chromium и ревью, затем пройти CI и штатный выпуск.",
+    "pr": 290,
+    "stage": "review",
+    "test_run": 47647700083
   },
   "release": null,
   "source": "direct",
