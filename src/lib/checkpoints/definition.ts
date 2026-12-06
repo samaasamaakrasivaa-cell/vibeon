@@ -1,0 +1,158 @@
+import { z } from "zod";
+import { parseImport, MAX_TASKS } from "../tasks/import-json";
+import { parse, same } from "../tasks/parse";
+
+export const checkpointSource = "custom-checkpoint";
+export const maxImportBytes = 512_000;
+const task = z.object({
+  type: z.enum(["info", "text", "test", "gap", "dropdown", "errors", "pairs", "open", "essay", "tf", "translate", "transform"]),
+  title: z.string().max(1500),
+  content: z.string().max(50000),
+  topic: z.string().max(120).optional(),
+  grammar: z.string().max(3000).optional(),
+  key: z.string().max(5000).optional(),
+});
+export const checkpointDefinition = z.object({
+  version: z.literal(1),
+  title: z.string().trim().min(1).max(160),
+  level: z.string().max(20),
+  stages: z.array(z.object({
+    title: z.string().trim().min(1).max(80),
+    graded: z.boolean(),
+    hints: z.boolean(),
+    tasks: z.array(task).min(1).max(MAX_TASKS),
+  })).min(1).max(MAX_TASKS),
+});
+export type Definition = z.infer<typeof checkpointDefinition>;
+type Task = z.infer<typeof task>;
+
+type Item = { question: string; options?: string[]; accepted?: string[] };
+export function itemsForTask(task: Task): Item[] {
+  const parsed = parse(task.type, task.content);
+  switch (parsed.kind) {
+    case "test":
+      return parsed.qs.map(q => ({ question: q.q, options: q.options, accepted: q.correct.map(i => q.options[i]) }));
+    case "gaps":
+      return parsed.lines.flatMap(line => {
+        let index = 0;
+        const question = line.map(s => s.t === "text" ? s.v : `[${++index}]`).join("");
+        index = 0;
+        return line.flatMap(s => s.t === "text" ? [] : [{
+          question: `${question} · [${++index}]${s.hint ? ` (${s.hint})` : ""}`,
+          options: s.options, accepted: s.answers,
+        }]);
+      });
+    case "pairs": {
+      const options = [...new Set(parsed.pairs.map(([, right]) => right))].sort();
+      return parsed.pairs.map(([question, answer]) => ({ question, options, accepted: [answer] }));
+    }
+    case "tf":
+      return parsed.items.map(x => ({ question: x.s, options: parsed.ns ? ["True", "False", "Not stated"] : ["True", "False"],
+        accepted: [x.a === "T" ? "True" : x.a === "F" ? "False" : "Not stated"] }));
+    case "pairsArrow":
+      return parsed.items.map(x => ({ question: x.q, accepted: x.answers.length ? x.answers : undefined }));
+    case "lines":
+      return parsed.items.map(question => ({ question }));
+    case "text":
+      return task.type === "essay" ? [{ question: parsed.text }] : [];
+    default:
+      return [];
+  }
+}
+
+export function validateDefinition(value: unknown): Definition {
+  const result = checkpointDefinition.safeParse(value);
+  if (!result.success) throw new Error("Проверьте название, этапы и формат заданий.");
+  const definition = result.data;
+  const allTasks = definition.stages.flatMap(stage => stage.tasks);
+  if (allTasks.length > MAX_TASKS || JSON.stringify(definition).length > maxImportBytes)
+    throw new Error("Срез превышает допустимый размер.");
+  let graded = 0;
+  let total = 0;
+  definition.stages.forEach(stage => stage.tasks.forEach((task, index) => {
+    const items = itemsForTask(task);
+    if (task.type === "test" && task.content.trim().split(/\n\s*\n/).some(block =>
+      block.trim().split(/\r?\n/).slice(1).filter(line => /[*✓]\s*$/.test(line)).length !== 1))
+      throw new Error(`${stage.title}, задание ${index + 1}. Пометьте один правильный вариант звёздочкой.`);
+    if (!items.length && task.type !== "info" && task.type !== "text")
+      throw new Error(`${stage.title}, задание ${index + 1}. Проверьте разметку и ключ.`);
+    if (items.some(item => item.options && (item.options.length < 2 || new Set(item.options).size !== item.options.length ||
+      !item.accepted?.length || item.accepted.some(answer => !item.options!.includes(answer)))))
+      throw new Error(`${stage.title}, задание ${index + 1}. Проверьте варианты и ключ.`);
+    total += items.length;
+    if (stage.graded) graded += items.length;
+  }));
+  if (!graded) throw new Error("Добавьте хотя бы одно зачётное задание.");
+  if (total > 1000) throw new Error("В срезе может быть до 1000 полей ответа.");
+  return definition;
+}
+
+/** Preserve contiguous stages, including a reused label later in the file. */
+export function importCheckpoint(text: string): Definition {
+  if (new TextEncoder().encode(text).length > maxImportBytes) throw new Error("Файл слишком большой.");
+  const plan = parseImport(text);
+  if (!plan || plan.units.length !== 1 || plan.units[0].lessons.length !== 1)
+    throw new Error("В файле должен быть один срез с массивом tasks.");
+  if (plan.issues?.length) throw new Error(`Проверьте задания в файле: ${plan.issues.map(x => x.n).join(", ")}.`);
+  const lesson = plan.units[0].lessons[0];
+  const stages: Definition["stages"] = [];
+  for (const task of lesson.tasks) {
+    if (task.teacherOnly) continue;
+    if (task.section !== "lesson") throw new Error("Поместите задания среза в раздел урока.");
+    const title = task.part || "Тест";
+    if (stages.at(-1)?.title !== title) {
+      // Compatible with the sample prepared before checkpoint settings were added.
+      const warmup = /^warm[ -]?up$/i.test(title);
+      stages.push({ title, graded: !warmup, hints: warmup, tasks: [] });
+    }
+    stages.at(-1)!.tasks.push({
+      type: task.type as Task["type"], title: task.title, content: task.content,
+      topic: task.options?.tags?.topicName, grammar: task.options?.help?.grammar, key: task.options?.teacherKey,
+    });
+  }
+  return validateDefinition({ version: 1, title: lesson.title, level: lesson.meta?.teacher?.level ?? "", stages });
+}
+
+export type Answer = { value: string; unknown: boolean; first?: string };
+export type Answers = Record<string, Answer>;
+export type Marks = Record<string, boolean>;
+export function checkpointCards(definition: Definition) {
+  return definition.stages.flatMap((stage, s) => stage.tasks.map((task, t) => ({
+    id: `${s}:${t}`, stage: stage.title, graded: stage.graded, title: task.title, topic: task.topic,
+    help: stage.hints && !stage.graded ? task.grammar : undefined, instructions: task.type === "info" || task.type === "text" ? task.content : undefined,
+    key: task.key,
+    items: itemsForTask(task).map((item, i) => ({ ...item, id: `${s}:${t}:${i}` })),
+  })));
+}
+
+export function studentCards(definition: Definition) {
+  return checkpointCards(definition).map(({ key: _key, topic: _topic, items, ...card }) => ({
+    ...card,
+    items: items.map(({ accepted: _accepted, ...item }) => item),
+  }));
+}
+
+export function checkpointResult(definition: Definition, answers: Answers, marks: Marks = {}) {
+  const topics = new Map<string, { correct: number; total: number }>();
+  let correct = 0, total = 0, pending = 0;
+  const rows = checkpointCards(definition).flatMap(card => card.items.flatMap(item => {
+    if (!card.graded) return [];
+    const answer = answers[item.id];
+    const value = answer?.value ?? "";
+    const skip = answer?.unknown === true || !value.trim();
+    const right = typeof marks[item.id] === "boolean" ? marks[item.id] :
+      skip ? false : item.accepted ? (item.options ? item.accepted.includes(value) : same(value, item.accepted)) : null;
+    total++;
+    correct += Number(right === true);
+    pending += Number(right === null);
+    if (card.topic) {
+      const count = topics.get(card.topic) ?? { correct: 0, total: 0 };
+      count.total++;
+      count.correct += Number(right === true);
+      topics.set(card.topic, count);
+    }
+    return [{ id: item.id, question: item.question, stage: card.stage, topic: card.topic,
+      first: answer?.first, value, unknown: answer?.unknown === true, right, expected: item.accepted?.join(" / "), key: card.key }];
+  }));
+  return { rows, correct, total, pending, topics: [...topics].map(([topic, counts]) => ({ topic, ...counts })) };
+}

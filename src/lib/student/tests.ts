@@ -1,4 +1,6 @@
 import "server-only";
+import { snapshot, progress } from "../checkpoints/data";
+import { checkpointSource } from "../checkpoints/definition";
 import { db } from "../db";
 import type { DictKey } from "../i18n/dict";
 import { lastPublication, storedReport } from "../placement/report-publication";
@@ -7,6 +9,7 @@ type TestState = "assigned" | "active" | "submitted" | "reviewed";
 type TestItem = {
   id: string;
   title: DictKey;
+  topic?: string;
   state: TestState;
   at: Date;
   start?: string;
@@ -20,9 +23,10 @@ export async function studentTests(studentId: string) {
       OR: [
         { kind: "entry", status: { in: ["assigned", "review", "done"] } },
         { kind: { in: ["slice", "final"] }, status: { in: ["assigned", "done"] } },
+        { source: checkpointSource, status: "review" },
       ],
     },
-    select: { id: true, status: true, source: true, kind: true, assignedAt: true, takenAt: true },
+    select: { id: true, status: true, source: true, kind: true, assignedAt: true, takenAt: true, results: true, answers: true },
   });
   const entryIds = new Set(checkpoints.filter((checkpoint) => checkpoint.kind === "entry").map(({ id }) => id));
   const [attempts, links] = await Promise.all([
@@ -51,7 +55,20 @@ export async function studentTests(studentId: string) {
       result: checkpointId && visible ? `/student/test/${checkpointId}` : undefined,
     }];
   });
-  const checkpointsWithoutAttempt: TestItem[] = checkpoints.flatMap((checkpoint) => {
+  const checkpointsWithoutAttempt: TestItem[] = checkpoints.flatMap<TestItem>((checkpoint) => {
+    if (checkpoint.source === checkpointSource) {
+      const data = snapshot(checkpoint.results);
+      if (!data) return [];
+      const href = `/student/test/${checkpoint.id}`;
+      const state = checkpoint.status === "assigned" ?
+        (Object.keys(progress(checkpoint.answers).answers).length || progress(checkpoint.answers).cursor > 0 ? "active" : "assigned") :
+        checkpoint.status === "review" ? "submitted" : "reviewed";
+      return [{ id: checkpoint.id, title: "rt.sliceTest", topic: data.topic, state,
+        at: checkpoint.takenAt ?? checkpoint.assignedAt,
+        start: checkpoint.status === "assigned" ? href : undefined,
+        result: state === "reviewed" ? href : undefined,
+      }];
+    }
     if (paired.has(checkpoint.id) || checkpoint.source === "placement" || checkpoint.status === "review") return [];
     const assigned = checkpoint.status === "assigned";
     if (assigned && checkpoint.source !== "test") return [];

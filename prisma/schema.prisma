@@ -129,6 +129,8 @@ model TeacherProfile {
   plan       Plan?     @relation(fields: [planId], references: [id], onDelete: SetNull)
   payments   TeacherPayment[]
 
+  checkpointTemplates CheckpointTemplate[]
+
   students Student[]
   invites  Invite[]
   courses  Course[]
@@ -1060,4 +1062,18 @@ model LessonSummary {
 
   @@unique([lessonInstanceId, studentId])
   @@index([studentId])
+}
+
+/// Reusable custom assessment owned by the teacher. Assigned attempts hold their own snapshot.
+model CheckpointTemplate {
+  id         String         @id @default(cuid())
+  teacherId  String
+  title      String
+  topic      String
+  level      String
+  definition Json
+  createdAt  DateTime       @default(now())
+  teacher    TeacherProfile @relation(fields: [teacherId], references: [userId], onDelete: Cascade)
+
+  @@index([teacherId, createdAt])
 }

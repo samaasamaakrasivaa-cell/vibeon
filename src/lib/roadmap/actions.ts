@@ -1,4 +1,6 @@
 "use server";
+
+import { checkpointSource } from "../checkpoints/definition";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
@@ -38,7 +40,7 @@ export async function assignTest(studentId: string, kind: "entry" | "slice" | "f
     if (!student) return null;
     const r = await tx.roadmap.findFirst({ where: { studentId }, orderBy: { createdAt: "desc" } });
     if (expectedRoadmapId !== undefined && (r?.id !== expectedRoadmapId || stage === undefined || !Array.isArray(r.stages) || !r.stages[stage])) return null;
-    if (await tx.checkpoint.findFirst({ where: { studentId, status: { in: ["assigned", "review"] }, kind } })) return null;
+    if (await tx.checkpoint.findFirst({ where: { studentId, status: { in: ["assigned", "review"] }, kind, source: { not: checkpointSource } } })) return null;
     return tx.checkpoint.create({ data: { studentId, roadmapId: r?.id ?? null, kind, stage: stage ?? null } });
   });
   if (!c) return { ok: false, error: t("rm.assignConflict") };
@@ -88,7 +90,7 @@ export async function manualResults(studentId: string, kind: "entry" | "slice", 
   if (!(LEVELS as readonly string[]).includes(level)) return { ok: false, error: "level" };
   const clean = Object.fromEntries(Object.entries(skills).filter(([k, v]) => (SKILLS as readonly string[]).includes(k) && v >= 0 && v <= 100).map(([k, v]) => [k, Math.round(v)]));
   const r = await db.roadmap.findFirst({ where: { studentId }, orderBy: { createdAt: "desc" } });
-  await db.checkpoint.deleteMany({ where: { studentId, status: "assigned", kind } });
+  await db.checkpoint.deleteMany({ where: { studentId, status: "assigned", kind, source: { not: checkpointSource } } });
   await db.checkpoint.create({ data: { studentId, roadmapId: r?.id ?? null, kind, status: "done", source: "manual", level, results: json({ skills: clean, weak: [], strong: [] }), takenAt: new Date() } });
   refresh(studentId);
   return { ok: true };
@@ -96,7 +98,7 @@ export async function manualResults(studentId: string, kind: "entry" | "slice", 
 
 export async function deleteCheckpoint(id: string): Promise<R> {
   const c = await db.checkpoint.findUnique({ where: { id } });
-  if (!c) return { ok: false, error: "not found" };
+  if (!c || c.source === checkpointSource) return { ok: false, error: "not found" };
   await own(c.studentId);
   await db.placementAttempt.deleteMany({ where: { checkpointId: id } });
   await db.checkpoint.delete({ where: { id } });
@@ -108,7 +110,7 @@ export async function deleteCheckpoint(id: string): Promise<R> {
 export async function submitTest(id: string, answers: Record<string, number>, writing: string): Promise<R & { level?: string }> {
   const user = await requireUser("STUDENT");
   const c = await db.checkpoint.findUnique({ where: { id }, include: { student: true, roadmap: true } });
-  if (!c || c.student.userId !== user.id) return { ok: false, error: "not found" };
+  if (!c || c.source !== "test" || c.student.userId !== user.id) return { ok: false, error: "not found" };
   if (c.status === "done") return { ok: true, level: c.level ?? undefined };
   if (c.status !== "assigned") return { ok: false, error: "not found" };
   const stages = (c.roadmap?.stages as Stage[] | undefined) ?? [];
@@ -193,7 +195,7 @@ export async function startStageTest(stage: number): Promise<R> {
   if (!r) return { ok: false, error: "no roadmap" };
   const stages = (r.stages as Stage[]) ?? [];
   const kind = stage === stages.length - 1 ? "final" : "slice";
-  const open = await db.checkpoint.findFirst({ where: { studentId: s.id, status: "assigned", stage } });
+  const open = await db.checkpoint.findFirst({ where: { studentId: s.id, status: "assigned", source: "test", stage } });
   const c = open ?? await db.checkpoint.create({ data: { studentId: s.id, roadmapId: r.id, kind, stage } });
   return { ok: true, id: c.id };
 }
