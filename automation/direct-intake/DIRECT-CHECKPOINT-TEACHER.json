@@ -5,13 +5,14 @@
   "key": "DIRECT-CHECKPOINT-TEACHER",
   "owner": "universal",
   "progress": {
-    "stage": "integration",
+    "stage": "publication",
     "branch": "codex/universal/checkpoint-teacher",
     "base_sha": "e066b19fa83a988c26b4160e07e334c3eca0cb4a",
     "head_sha": "813957053107807e5cd982a953d358e594ee97dc",
     "pr": 308,
     "test_run": 47705521139,
-    "next": "Завершить браузерную проверку назначения и публикации, сверить CI точного SHA и выпустить."
+    "next": "Ожидается автоматический выпуск CI 47706297340 и сверка сайта.",
+    "merge_sha": "2c0b8d4e727e70f81ceb6c7198b660ec5c3c84bf"
   },
   "release": null,
   "source": "direct",
