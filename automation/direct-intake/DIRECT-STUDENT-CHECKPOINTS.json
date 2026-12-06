@@ -8,9 +8,9 @@
     "base_sha": "00d57e48649837d294d376665dc4ca33330c8273",
     "branch": "codex/universal/student-checkpoints",
     "head_sha": "a47b10f498fb52bde1500a4cef92e715ed9797be",
-    "next": "Получить независимое ревью PR #292 на текущий SHA. Проверить завершение CI и выпустить через CD.",
+    "next": "CI пройден. Нужно независимое ревью PR #292 на a47b10f; затем интеграция, CD и проверка сайта.",
     "pr": 292,
-    "stage": "review",
+    "stage": "blocked",
     "test_run": 47655193418
   },
   "release": null,
