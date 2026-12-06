@@ -3618,5 +3618,3 @@ svg.i { pointer-events: none; }
 .checkpoint-step .tk-title { overflow-wrap: anywhere; }
 .checkpoint-gap { display: inline-flex; align-items: baseline; flex-wrap: wrap; column-gap: .35rem; max-width: 100%; }
 .checkpoint-gap .tk-gap { max-width: 100%; }
-.checkpoint-unknown { font-size: .75rem; min-height: 1.65rem; }
-.checkpoint-unknown[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent); border-color: var(--accent); }

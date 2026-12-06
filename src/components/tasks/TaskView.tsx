@@ -142,7 +142,7 @@ function Key({ text, pre = "✓", mode = "inline" }: { text: string; pre?: strin
 }
 
 /** Выпадающий список пропуска — свой, а не системный: у учителя правильный вариант подсвечен зелёным прямо в списке. */
-export function Drop({ value, options, answers = [], onChange, mark, label, disabled }: { value: string; options: string[]; answers?: string[]; onChange: (v: string) => void; mark?: string; label: string; disabled?: boolean }) {
+export function Drop({ value, options, answers = [], onChange, mark, label }: { value: string; options: string[]; answers?: string[]; onChange: (v: string) => void; mark?: string; label: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const key = useKey();
@@ -155,10 +155,10 @@ export function Drop({ value, options, answers = [], onChange, mark, label, disa
   }, [open]);
   return (
     <span className="tk-dd" ref={box}>
-      <button type="button" className={`tk-sel ${mark ?? ""} ${value ? "full" : ""}`} disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label} data-ans={key ? answers.join(" / ") : undefined} onClick={() => setOpen((x) => !x)}>
+      <button type="button" className={`tk-sel ${mark ?? ""} ${value ? "full" : ""}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} data-ans={key ? answers.join(" / ") : undefined} onClick={() => setOpen((x) => !x)}>
         {value && <span className="grow">{value}</span>}<Icon name="chevd" size="sm" />
       </button>
-      {open && !disabled && (
+      {open && (
         <span className="tk-dd-pop" role="listbox">
           {options.map((x) => (
             <button key={x} type="button" role="option" aria-selected={value === x} className={`tk-dd-opt ${value === x ? "on" : ""} ${key && answers.includes(x) ? "right" : ""}`} onClick={() => { onChange(x); setOpen(false); }}>{x}</button>
@@ -452,13 +452,13 @@ function MarkWords({ task, content }: { task: TaskData; content?: string }) {
 }
 
 // ───────── Тест ─────────
-export function TaskChoiceOption({ text, index, name, checked, onChange, disabled, multi, mark, right, showKey }: {
+export function TaskChoiceOption({ text, index, name, checked, onChange, multi, mark, right, showKey }: {
   text: string; index: number; name: string; checked: boolean; onChange: () => void;
-  disabled?: boolean; multi?: boolean; mark?: Mark; right?: boolean; showKey?: boolean;
+  multi?: boolean; mark?: Mark; right?: boolean; showKey?: boolean;
 }) {
   return (
     <label data-right={right ? "1" : undefined} className={`tk-opt ${checked ? "sel" : ""} ${mark ?? ""} ${showKey && right ? "tk-right" : ""}`}>
-      <input type={multi ? "checkbox" : "radio"} name={name} checked={checked} disabled={disabled} onChange={onChange} />
+      <input type={multi ? "checkbox" : "radio"} name={name} checked={checked} onChange={onChange} />
       <span>{String.fromCharCode(65 + index)}. {text}</span>
     </label>
   );
@@ -634,7 +634,7 @@ function Sort({ task, pictures }: { task: TaskData; pictures?: boolean }) {
 
 // ───────── Собери предложение / слово из букв ─────────
 /** Строка ответа, которая растёт по высоте: длинный ответ виден целиком (на телефоне конец не уходит за край). Enter — не перенос. */
-export function GrowLine({ value, onChange, onBlur, className, label, disabled, maxLength }: { value: string; onChange: (v: string) => void; onBlur?: (v: string) => void; className: string; label: string; disabled?: boolean; maxLength?: number }) {
+export function GrowLine({ value, onChange, onBlur, className, label, maxLength }: { value: string; onChange: (v: string) => void; onBlur?: (v: string) => void; className: string; label: string; maxLength?: number }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const resize = () => {
     const el = ref.current;
@@ -643,7 +643,7 @@ export function GrowLine({ value, onChange, onBlur, className, label, disabled, 
     el.style.height = `${el.scrollHeight + 2}px`;
   };
   useEffect(resize, [value]);
-  return <AnswerTextarea ref={ref} rows={1} className={`${className} tk-grow`} value={value} aria-label={label} spellCheck={false} disabled={disabled} maxLength={maxLength}
+  return <AnswerTextarea ref={ref} rows={1} className={`${className} tk-grow`} value={value} aria-label={label} spellCheck={false} maxLength={maxLength}
     normalize={(v) => v.replace(/\n/g, " ")} onAnswer={onChange} onType={resize} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} onBlur={(e) => onBlur?.(e.target.value)} />;
 }
 

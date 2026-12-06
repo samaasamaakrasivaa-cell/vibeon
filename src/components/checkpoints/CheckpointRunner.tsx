@@ -28,7 +28,7 @@ export function CheckpointRunner({ id, cards, initial, initialIndex }: { id: str
   });
   if (!started) return <section className="card">
     <h2 className="mt-0">Перед началом</h2>
-    <p>Проходи срез в своём темпе. Можно сохранить ответы и продолжить позже. Если не знаешь ответ, отметь «Не знаю».</p>
+    <p>Проходи срез в своём темпе. Можно сохранить ответы и продолжить позже.</p>
     <button className="btn primary" onClick={() => setStarted(true)}>Начать</button>
   </section>;
   if (!card) return null;
