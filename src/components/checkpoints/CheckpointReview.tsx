@@ -31,10 +31,10 @@ export function CheckpointReview({ id, result, published }: { id: string; result
     {result.rows.map(row => {
       const right = marks[row.id] ?? row.right;
       return <section className="card" key={row.id}>
-        <p className="muted m-0">{row.stage}{row.topic ? ` · ${row.topic}` : ""}</p>
+        <p className="muted m-0">{row.stage}{!row.graded ? " · тренировка вне зачёта" : ""}{row.topic ? ` · ${row.topic}` : ""}</p>
         {row.context && <p className="small muted mb-0 italic">{row.context}</p>}
         <p className="font-semibold">{row.question}</p>
-        <p>{row.unknown ? "Не знаю" : row.value || "Пропущено"} · {right === null ? "Ждёт оценки" : right ? "Зачтено" : "0 баллов"}</p>
+        <p>{row.unknown ? "Не знаю" : row.value || "Пропущено"} · {right === null ? "Ждёт проверки" : row.graded ? (right ? "Зачтено" : "0 баллов") : (right ? "Верно" : "Требует исправления")}</p>
         {row.expected && <p className="small">Ответ по ключу · {row.expected}</p>}
         {row.key && <p className="small">Ключ для преподавателя · {row.key}</p>}
         {row.first && row.first !== row.value && <p className="small muted">Первый ответ · {row.first}</p>}

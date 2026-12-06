@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { TeacherTestsTabs } from "@/components/checkpoints/TeacherTestsTabs";
 import { PlacementPanel } from "@/components/placement/PlacementPanel";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -18,7 +18,7 @@ function ageOf(birthday: Date | null) {
 }
 
 export default async function PlacementPage() {
-  const { t, lang } = await getT();
+  const { t } = await getT();
   const teacher = await requireUser("TEACHER");
   const [students, attempts, links] = await Promise.all([
     db.student.findMany({ where: { teacherId: teacher.id, archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, lastName: true, birthday: true } }),
@@ -37,8 +37,8 @@ export default async function PlacementPage() {
   return (
     <div className="page">
       <h1>{t("pl.tab")}</h1>
+      <TeacherTestsTabs active="placement" />
       <p className="muted mt-2 mb-6">{t("pl.tabLead")}</p>
-      <Link className="btn secondary mb-4" href="/teacher/placement/templates">{lang === "ru" ? "Шаблоны срезов" : "Checkpoint templates"}</Link>
       <PlacementPanel
         owner={owner} teen={TEEN_READY || owner} origin={env.appUrl} timeZone={teacher.timezone}
         links={{ adult: links.find((link) => link.track === "adult"), teen: links.find((link) => link.track === "teen") }}
