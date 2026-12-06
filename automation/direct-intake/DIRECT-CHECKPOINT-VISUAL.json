@@ -9,7 +9,7 @@
     "branch": "codex/universal/checkpoint-visual",
     "head_sha": "26da9ff2cecf9cc9da864197d892dfb17fd18ea5",
     "merge_sha": "c7da4260c2e52e7c8075bbaef6a5b27869fbf842",
-    "next": "Отследить выпуск 47672679226 и подтвердить SHA на сайте.",
+    "next": "Выпуск подтверждён на VibeOn: c7da426, CI/CD 47672679226. Карточка #293 закрыта после проверки сайта.",
     "pr": 294,
     "stage": "publication",
     "test_run": 47671982818
