@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkpointKind, checkpointResult, checkpointStatus, importCheckpoint, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { checkpointKind, checkpointResult, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 
 // An older deployment must not claim, replace or score a new checkpoint.
 assert(!["entry", "slice", "final"].includes(checkpointKind));
@@ -13,6 +13,10 @@ const single = importCheckpoint(JSON.stringify({ title: "Short checkpoint", task
 assert.equal(single.stages[0].graded, true);
 const publicCards = JSON.stringify(studentCards(single));
 assert(!publicCards.includes("accepted") && !publicCards.includes("PRIVATE EXAMPLE") && !publicCards.includes("'s"));
+const [gapCard] = studentCards(single);
+assert.equal(gapCard.type, "gap");
+assert.deepEqual(gapCard.lines?.flat().map(part => part.id ?? part.text),
+  ["She ", "0:0:0", " here and they ", "0:0:1", " ready."]);
 const answers = {
   "0:0:0": { value: "IS.", unknown: false, first: "was" },
   "0:0:1": { value: "", unknown: true },
@@ -41,6 +45,20 @@ assert.deepEqual(staged.stages.map(stage => [stage.graded, stage.hints]), [[fals
 assert.equal(studentCards(staged)[0].help, "Rule");
 assert.equal(checkpointResult(staged, {}).total, 2);
 assert.equal(checkpointResult({ ...staged, stages: staged.stages.map(s => ({ ...s, graded: true })) }, {}).total, 3);
+const imported = importCheckpoint(JSON.stringify({ title: "Articles", level: "B1", subtopic: "Географические названия", tasks: [
+  { type: "dropdown", title: "Choose an article", content: "We swam in [no article/the*] Black Sea.", topic: "Places" },
+  { type: "transform", content: "Change the sentence | only → PRIVATE KEY" },
+]}));
+assert.equal(imported.subtopic, "Географические названия");
+const template = { title: imported.title, topic: "Articles", definition: imported };
+assert(matchesCheckpointTemplate(template, "B1 ГЕОГРАФИЧЕСКИЕ places"));
+assert(!matchesCheckpointTemplate(template, "B2"));
+assert(matchesCheckpointTemplate({ ...template, definition: { ...imported, subtopic: undefined } }, "B1"));
+const [menu, transform] = studentCards(imported);
+assert.deepEqual(menu.items[0].options, ["no article", "the"]);
+assert.equal(transform.items[0].keyword, "only");
+assert(!JSON.stringify([menu, transform]).includes("PRIVATE KEY"));
+assert(!JSON.stringify([menu, transform]).includes("the*"));
 if (process.argv[2]) {
   const b1 = importCheckpoint(readFileSync(process.argv[2], "utf8"));
   assert.deepEqual(b1.stages.map(stage => [stage.title, stage.tasks.length, stage.graded]),

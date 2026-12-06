@@ -1,22 +1,30 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
-import { checkpointDefinition, importCheckpoint, maxImportBytes, studentCards, validateDefinition, type Definition } from "@/lib/checkpoints/definition";
-import { CheckpointCardFields } from "./CheckpointRunner";
+import { checkpointDefinition, importCheckpoint, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
+import { CheckpointStep } from "./CheckpointExercise";
+import { Icon } from "@/components/Icon";
 import { TaskEditor } from "@/components/builder/TaskEditor";
 import { Dialog } from "@/components/Dialog";
 
 const initialDefinition: Definition = { version: 1, title: "", level: "", stages: [{ title: "Тест", graded: true, hints: false, tasks: [] }] };
 const newTask = { type: "test" as const, title: "", content: "" };
 const example = {
-  title: "Articles", level: "B1", tasks: [
+  title: "Articles", level: "B1", subtopic: "Geographical names", tasks: [
     { type: "test", title: "Choose an article.", content: "She is ___ teacher.\na*\nan\nthe", topic: "a/an" },
     { type: "gap", title: "Complete the sentence.", content: "We waited [an] hour.", topic: "a/an" },
-    { type: "pairs", title: "Match the words.", content: "both — and\neither — or\nneither — nor", topic: "Quantifiers" },
+    { type: "pairs", title: "Match the words.", content: "both — and\either — or\nneither — nor", topic: "Quantifiers" },
   ],
 };
+
+const importInstructions = [
+  "Подготовь один контрольный срез VibeOn в JSON. Добавь title, level и tasks. При необходимости добавь subtopic, например «Артикли в географических названиях».",
+  "Порядок заданий в tasks — порядок прохождения. Можно указать part для этапа. Warm-up при импорте становится тренировкой с подсказками. Один блок тоже подходит.",
+  "Типы заданий: test — вопрос, затем по одному варианту на строку, правильный со звёздочкой. gap — пропуски [ответ/другой вариант](подсказка). dropdown — [вариант/правильный*/вариант]. errors — [ошибка|исправление]. pairs — одна пара на строку через тире с пробелами. tf — утверждение и T, F или NS через тире. translate и transform — задание → ответ. open, essay — свободный ответ. info, text — текст без поля ответа.",
+  "Для каждого задания укажи type, title и content. Тему задания можно задать в topic. Правило для разминки укажи в help.grammar. Ключ к открытому ответу запиши в teacherKey. Выведи только JSON.",
+].join("\n\n");
 
 export type Template = { id: string; title: string; topic: string; definition: Definition };
 export function CheckpointBuilder({ studentId, roadmapId, points = [], templates = [], template }: {
@@ -32,7 +40,16 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState<{ stage: number; task: number }>();
   const [preview, setPreview] = useState<number>();
-  const [previewAnswers, setPreviewAnswers] = useState<import("@/lib/checkpoints/definition").Answers>({});
+  const [previewAnswers, setPreviewAnswers] = useState<Answers>({});
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [fileName, setFileName] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [showInstructions, setShowInstructions] = useState(false);
+  const [copyStatus, setCopyStatus] = useState("");
+  const [templateQuery, setTemplateQuery] = useState("");
+  const [templateId, setTemplateId] = useState("");
+  const filtered = templates.filter(item => matchesCheckpointTemplate(item, templateQuery));
   const [tokens, setTokens] = useState<{ send?: string; template?: string }>({});
   const draftTask = editing === undefined ? undefined : definition.stages[editing.stage]?.tasks[editing.task] ?? newTask;
   const editStage = (index: number, update: Partial<Definition["stages"][number]>) => setDefinition(current => ({
@@ -68,13 +85,18 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   }
   async function load(file?: File) {
     if (!file) return;
+    setLoading(true);
+    setImportError("");
     try {
       if (file.size > maxImportBytes) throw new Error("Файл слишком большой.");
       const imported = importCheckpoint(await file.text());
-      setDefinition(imported); setTopic(current => current || imported.title); setError(""); setPreview(undefined);
-    } catch (error) { setError((error as Error).message); }
+      setDefinition({ ...imported, subtopic: imported.subtopic ?? definition.subtopic });
+      setTopic(current => current || imported.title);
+      setError(""); setPreview(undefined); setFileName(file.name); setTemplateId("");
+    } catch (error) { setImportError((error as Error).message); }
+    finally { setLoading(false); }
   }
-  const cards = studentCards(definition);
+  const cards = useMemo(() => studentCards(definition), [definition]);
   return <div className="flex flex-col gap-3">
     {studentId && <button className="btn primary self-start" onClick={() => { setOpen(value => !value); setSaved(""); }}>{open ? "Свернуть конструктор" : "Назначить контрольный срез"}</button>}
     {saved && <p className="alert ok m-0" role="status">{saved}</p>}
@@ -89,23 +111,52 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
           <option value="">Своя тема</option>{points.map((point, index) => <option key={index} value={index}>{point.label}</option>)}
         </select>
       </div>}
-      {templates.length > 0 && <label className="field">Взять шаблон
-        <select className="select" defaultValue="" onChange={event => {
-          const template = templates.find(x => x.id === event.target.value);
-          if (template) { setDefinition(template.definition); setTopic(template.topic); setPreview(undefined); }
-        }}>
-          <option value="">Выберите шаблон</option>{templates.map(x => <option key={x.id} value={x.id}>{x.title} · {x.topic}</option>)}
-        </select>
-      </label>}
-      <label className="field">Загрузить JSON<input type="file" accept=".json,application/json" onChange={event => { void load(event.target.files?.[0]); event.target.value = ""; }} /></label>
-      <details>
-        <summary>Инструкция для ИИ</summary>
-        <p>Сформируй один JSON с полями title, level и tasks. Порядок массива — порядок прохождения. Можно задать part у заданий одного этапа. Используй разные type по формату ответа. Для подсказки укажи help.grammar, для открытого ответа — teacherKey с несколькими допустимыми формулировками. Для пропуска перечисли корректные варианты через косую черту внутри квадратных скобок. В тесте со звёздочкой помечается правильный вариант. Проверь однозначность ключей. Печатай только JSON.</p>
-        <pre className="small overflow-auto">{JSON.stringify(example, null, 2)}</pre>
-      </details>
-      <div className="flex flex-wrap gap-3">
-        <label className="field grow">Название<input className="input" maxLength={160} value={definition.title} onChange={event => setDefinition(current => ({ ...current, title: event.target.value }))} /></label>
-        <label className="field">Уровень<input className="input" maxLength={20} value={definition.level} onChange={event => setDefinition(current => ({ ...current, level: event.target.value }))} /></label>
+      <section className="flex flex-col gap-3" aria-labelledby="cp-upload-title">
+        <h3 id="cp-upload-title" className="m-0">Загрузить задание</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="aiattach jsonattach grow" disabled={loading || pending} onClick={() => fileInput.current?.click()}>
+            <Icon name="clip" />
+            <span><b>{loading ? "Загрузка…" : fileName ? "Заменить JSON" : "Загрузить JSON"}</b>
+              <small>{fileName || "Выберите подготовленный файл .json с заданиями среза"}</small></span>
+          </button>
+          <button type="button" className="btn secondary sm" onClick={() => { setCopyStatus(""); setShowInstructions(true); }}>
+            <Icon name="info" size="sm" />Инструкция
+          </button>
+        </div>
+        <input ref={fileInput} hidden type="file" accept=".json,application/json" onChange={event => {
+          void load(event.target.files?.[0]); event.target.value = "";
+        }} />
+        {fileName && <span className="small text-ok" role="status">Задания загружены</span>}
+        {importError && <p className="alert m-0" role="alert">{importError}</p>}
+      </section>
+      {templates.length > 0 && <div className="grid gap-3 sm:grid-cols-2">
+        <label className="field">Найти шаблон
+          <span className="searchbox"><Icon name="search" size="sm" />
+            <input type="search" value={templateQuery} placeholder="Название, уровень, тема или подтема"
+              onChange={event => setTemplateQuery(event.target.value)} />
+          </span>
+        </label>
+        <label className="field">Взять шаблон
+          <select className="select" value={filtered.some(item => item.id === templateId) ? templateId : ""} disabled={loading || !filtered.length}
+            onChange={event => {
+              const selected = templates.find(item => item.id === event.target.value);
+              setTemplateId(event.target.value);
+              if (selected) {
+                setDefinition(selected.definition); setTopic(selected.topic); setPreview(undefined); setFileName(""); setImportError("");
+              }
+            }}>
+            <option value="">{filtered.length ? "Выберите шаблон" : "Шаблоны не найдены"}</option>
+            {filtered.map(item => <option key={item.id} value={item.id}>{[item.title, item.definition.level, item.definition.subtopic].filter(Boolean).join(" · ")}</option>)}
+          </select>
+        </label>
+      </div>}
+      <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem]">
+        <label className="field">Название<input className="input" maxLength={160} value={definition.title} onChange={event => setDefinition(current => ({ ...current, title: event.target.value }))} /></label>
+        <label className="field">Уровень<input className="input" placeholder="B1" maxLength={20} value={definition.level} onChange={event => setDefinition(current => ({ ...current, level: event.target.value }))} /></label>
+        <label className="field sm:col-span-2">Подтема <span className="small muted">Необязательно</span>
+          <input className="input" maxLength={160} placeholder="Например, артикли с географическими названиями" value={definition.subtopic ?? ""}
+            onChange={event => setDefinition(current => ({ ...current, subtopic: event.target.value }))} />
+        </label>
       </div>
       {definition.stages.map((s, index) => <details key={index} className="tile">
         <summary>{s.title || "Этап"} · {s.tasks.length} карточек · {s.graded ? "зачёт" : "тренировка"}</summary>
@@ -132,21 +183,34 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
       </details>)}
       <div className="flex flex-wrap gap-2">
         <button className="btn secondary" onClick={() => setDefinition(current => ({ ...current, stages: [...current.stages, { title: `Этап ${current.stages.length + 1}`, tasks: [], graded: true, hints: false }] }))}>Добавить этап</button>
-        <button className="btn secondary" disabled={!cards.length} onClick={() => { setPreviewAnswers({}); setPreview(0); }}>Предпросмотр</button>
-        <button className="btn secondary" disabled={pending} onClick={() => save(false)}>Сохранить в тестах</button>
-        {studentId && <button className="btn primary" disabled={pending} onClick={() => save(true)}>Отправить</button>}
+        <button className="btn secondary" disabled={!cards.length || loading} onClick={() => { setPreviewAnswers({}); setPreview(0); }}>Предпросмотр</button>
+        <button className="btn secondary" disabled={pending || loading} onClick={() => save(false)}>Сохранить в тестах</button>
+        {studentId && <button className="btn primary" disabled={pending || loading} onClick={() => save(true)}>Отправить</button>}
       </div>
       {error && <p className="alert m-0" role="alert">{error}</p>}
     </div>}
-    <Dialog open={preview !== undefined && !!cards[preview]} title="Предпросмотр" onClose={() => setPreview(undefined)}>
-      {preview !== undefined && cards[preview] && <>
-        <p>{cards[preview].stage} · {preview + 1} / {cards.length}</p>
-        <CheckpointCardFields card={cards[preview]} answers={previewAnswers} onChange={(id, value) => setPreviewAnswers(current => ({ ...current, [id]: value }))} />
-        <div className="actions">
-          <button className="btn secondary" disabled={preview === 0} onClick={() => setPreview(preview - 1)}>Назад</button>
-          <button className="btn secondary" disabled={preview === cards.length - 1} onClick={() => setPreview(preview + 1)}>Далее</button>
+    <Dialog open={showInstructions} title="Инструкция для JSON" onClose={() => setShowInstructions(false)} wide>
+      <div className="flex flex-col gap-3">
+        {importInstructions.split("\n\n").map(line => <p key={line} className="m-0">{line}</p>)}
+        <pre className="small tile m-0 overflow-auto">{JSON.stringify(example, null, 2)}</pre>
+        <button type="button" className="btn secondary self-start" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(`${importInstructions}\n\nПример:\n${JSON.stringify(example, null, 2)}`);
+            setCopyStatus("Инструкция скопирована.");
+          } catch { setCopyStatus("Буфер обмена недоступен. Выделите текст инструкции, чтобы скопировать его."); }
+        }}><Icon name="copy" size="sm" />Скопировать инструкцию</button>
+        {copyStatus && <span className="small muted" role="status">{copyStatus}</span>}
+      </div>
+    </Dialog>
+    <Dialog open={preview !== undefined && !!cards[preview]} title="Предпросмотр для ученика" onClose={() => setPreview(undefined)} wide>
+      {preview !== undefined && cards[preview] && <div className="checkpoint-preview mx-auto max-w-3xl flex flex-col gap-3">
+        <CheckpointStep card={cards[preview]} position={preview + 1} total={cards.length} answers={previewAnswers}
+          onChange={(id, value) => setPreviewAnswers(current => ({ ...current, [id]: value }))} />
+        <div className="flex flex-wrap gap-2">
+          {preview > 0 && <button className="btn secondary" onClick={() => setPreview(preview - 1)}>Назад</button>}
+          {preview < cards.length - 1 && <button className="btn primary" onClick={() => setPreview(preview + 1)}>Далее</button>}
         </div>
-      </>}
+      </div>}
     </Dialog>
     {editing && draftTask && <TaskEditor lessonId="" initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
       content: draftTask.content, options: { help: { grammar: "grammar" in draftTask ? draftTask.grammar : undefined },

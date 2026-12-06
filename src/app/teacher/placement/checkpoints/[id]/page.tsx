@@ -18,6 +18,7 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
   return <div className="page max-w-3xl">
     <Link className="alink" href={`/teacher/students/${checkpoint.studentId}?tab=tests`}>Тестирование и срезы</Link>
     <h1>{data.topic}</h1>
+    {data.definition.subtopic && <p className="muted">{data.definition.subtopic}</p>}
     <CheckpointReview id={id} result={result} teacher />
   </div>;
 }

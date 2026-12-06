@@ -126,7 +126,7 @@ function CheckBar({ ck, errors, total, onReset, onCheck }: { ck: ReturnType<type
   );
 }
 
-const Num = ({ i, o }: { i: number; o: TaskOptions }) => (o.nonum ? null : <span className="tk-n">{i + 1}.</span>);
+export const Num = ({ i, o }: { i: number; o: TaskOptions }) => (o.nonum ? null : <span className="tk-n">{i + 1}.</span>);
 
 /** Режим «ответы» у учителя (урок, конструктор, редактор): правильный ответ виден заранее. Ученику — никогда. */
 export const KeyCtx = createContext(false);
@@ -142,7 +142,7 @@ function Key({ text, pre = "✓", mode = "inline" }: { text: string; pre?: strin
 }
 
 /** Выпадающий список пропуска — свой, а не системный: у учителя правильный вариант подсвечен зелёным прямо в списке. */
-function Drop({ value, options, answers, onChange, mark, label }: { value: string; options: string[]; answers: string[]; onChange: (v: string) => void; mark?: string; label: string }) {
+export function Drop({ value, options, answers = [], onChange, mark, label, disabled }: { value: string; options: string[]; answers?: string[]; onChange: (v: string) => void; mark?: string; label: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   const key = useKey();
@@ -155,10 +155,10 @@ function Drop({ value, options, answers, onChange, mark, label }: { value: strin
   }, [open]);
   return (
     <span className="tk-dd" ref={box}>
-      <button type="button" className={`tk-sel ${mark ?? ""} ${value ? "full" : ""}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} data-ans={key ? answers.join(" / ") : undefined} onClick={() => setOpen((x) => !x)}>
+      <button type="button" className={`tk-sel ${mark ?? ""} ${value ? "full" : ""}`} disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-label={label} data-ans={key ? answers.join(" / ") : undefined} onClick={() => setOpen((x) => !x)}>
         {value && <span className="grow">{value}</span>}<Icon name="chevd" size="sm" />
       </button>
-      {open && (
+      {open && !disabled && (
         <span className="tk-dd-pop" role="listbox">
           {options.map((x) => (
             <button key={x} type="button" role="option" aria-selected={value === x} className={`tk-dd-opt ${value === x ? "on" : ""} ${key && answers.includes(x) ? "right" : ""}`} onClick={() => { onChange(x); setOpen(false); }}>{x}</button>
@@ -452,6 +452,18 @@ function MarkWords({ task, content }: { task: TaskData; content?: string }) {
 }
 
 // ───────── Тест ─────────
+export function TaskChoiceOption({ text, index, name, checked, onChange, disabled, multi, mark, right, showKey }: {
+  text: string; index: number; name: string; checked: boolean; onChange: () => void;
+  disabled?: boolean; multi?: boolean; mark?: Mark; right?: boolean; showKey?: boolean;
+}) {
+  return (
+    <label data-right={right ? "1" : undefined} className={`tk-opt ${checked ? "sel" : ""} ${mark ?? ""} ${showKey && right ? "tk-right" : ""}`}>
+      <input type={multi ? "checkbox" : "radio"} name={name} checked={checked} disabled={disabled} onChange={onChange} />
+      <span>{String.fromCharCode(65 + index)}. {text}</span>
+    </label>
+  );
+}
+
 function Test({ task }: { task: TaskData }) {
   const o = task.options;
   const p = useMemo(() => parse("test", task.content), [task.content]);
@@ -475,11 +487,9 @@ function Test({ task }: { task: TaskData }) {
                 const sel = (ans[qi] ?? []).includes(oi);
                 const m: Mark = ck.checked && sel ? (q.correct.includes(oi) ? "ok" : "bad") : undefined;
                 return (
-                  <label key={oi} data-right={q.correct.includes(oi) ? "1" : undefined} className={`tk-opt ${sel ? "sel" : ""} ${m ?? ""} ${keyT && q.correct.includes(oi) ? "tk-right" : ""}`}>
-                    <input type={multi ? "checkbox" : "radio"} name={`${task.id}-${qi}`} checked={sel}
-                      onChange={() => { setAns((a) => ({ ...a, [qi]: multi ? (sel ? (a[qi] ?? []).filter((x) => x !== oi) : [...(a[qi] ?? []), oi]) : [oi] })); if (ck.instant) ck.bump(String(qi)); }} />
-                    <span>{String.fromCharCode(65 + oi)}. {op}</span>
-                  </label>
+                  <TaskChoiceOption key={oi} text={op} index={oi} name={`${task.id}-${qi}`} checked={sel} mark={m}
+                    right={q.correct.includes(oi)} showKey={keyT} multi={multi}
+                    onChange={() => { setAns((a) => ({ ...a, [qi]: multi ? (sel ? (a[qi] ?? []).filter((x) => x !== oi) : [...(a[qi] ?? []), oi]) : [oi] })); if (ck.instant) ck.bump(String(qi)); }} />
                 );
               })}
             </div>
@@ -523,7 +533,7 @@ function TF({ task }: { task: TaskData }) {
 }
 
 // ───────── Соедини пары ─────────
-const LINK_COLORS = ["#0A84FF", "#A55CF5", "#34C759", "#5AC8FA", "#5856D6", "#30B0C7", "#AF52DE", "#64D2FF"]; // без красного и оранжевого — их принимают за ошибку
+export const LINK_COLORS = ["#0A84FF", "#A55CF5", "#34C759", "#5AC8FA", "#5856D6", "#30B0C7", "#AF52DE", "#64D2FF"]; // без красного и оранжевого — их принимают за ошибку
 function Pairs({ task }: { task: TaskData }) {
   const { t } = useT();
   const o = task.options;
@@ -624,7 +634,7 @@ function Sort({ task, pictures }: { task: TaskData; pictures?: boolean }) {
 
 // ───────── Собери предложение / слово из букв ─────────
 /** Строка ответа, которая растёт по высоте: длинный ответ виден целиком (на телефоне конец не уходит за край). Enter — не перенос. */
-function GrowLine({ value, onChange, onBlur, className, label }: { value: string; onChange: (v: string) => void; onBlur?: (v: string) => void; className: string; label: string }) {
+export function GrowLine({ value, onChange, onBlur, className, label, disabled, maxLength }: { value: string; onChange: (v: string) => void; onBlur?: (v: string) => void; className: string; label: string; disabled?: boolean; maxLength?: number }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const resize = () => {
     const el = ref.current;
@@ -633,7 +643,7 @@ function GrowLine({ value, onChange, onBlur, className, label }: { value: string
     el.style.height = `${el.scrollHeight + 2}px`;
   };
   useEffect(resize, [value]);
-  return <AnswerTextarea ref={ref} rows={1} className={`${className} tk-grow`} value={value} aria-label={label} spellCheck={false}
+  return <AnswerTextarea ref={ref} rows={1} className={`${className} tk-grow`} value={value} aria-label={label} spellCheck={false} disabled={disabled} maxLength={maxLength}
     normalize={(v) => v.replace(/\n/g, " ")} onAnswer={onChange} onType={resize} onKeyDown={(e) => { if (e.key === "Enter") e.preventDefault(); }} onBlur={(e) => onBlur?.(e.target.value)} />;
 }
 
@@ -1276,7 +1286,7 @@ export function TitleText({ text }: { text: string }) {
 }
 
 /** Useful phrases под формулировкой: свёрнуты, ученик открывает, когда нужна помощь. */
-function HelpPhrases({ task }: { task: TaskData }) {
+function HelpPhrases({ task, label }: { task: TaskData; label?: string }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const role = useTaskRole();
@@ -1287,7 +1297,7 @@ function HelpPhrases({ task }: { task: TaskData }) {
   if (h?.hidden && role === "student") return null; // скрыты учителем: остаются в задании, ученик их не видит
   return (
     <div className={`tk-help ${h?.hidden ? "off" : ""}`}>
-      <button type="button" className="tk-help-btn" aria-expanded={open} onClick={() => setOpen((x) => !x)}><Icon name={open ? "eyeoff" : "eye"} size="sm" />{t("tk.help")}{h?.hidden && <span className="tk-help-off">· {t("tk.helpHidden")}</span>}</button>
+      <button type="button" className="tk-help-btn" aria-expanded={open} onClick={() => setOpen((x) => !x)}><Icon name={open ? "eyeoff" : "eye"} size="sm" />{label ?? t("tk.help")}{h?.hidden && <span className="tk-help-off">· {t("tk.helpHidden")}</span>}</button>
       {open && (
         <div className="tk-help-box">
           {vocab.length > 0 && <div><b>{t("tk.helpVocab")}</b><ul className="tk-help-v">{vocab.map((x, i) => <li key={i}><Inl text={x} /></li>)}</ul></div>}
@@ -1338,7 +1348,7 @@ function TaskShell({ className, head, actions, toolbar, footer, children, native
   );
 }
 
-export function TaskCard({ task, index, ...controls }: TaskControls & { task: TaskData; index: number }) {
+export function TaskCard({ task, index, body, helpLabel, ...controls }: TaskControls & { task: TaskData; index: number; body?: React.ReactNode; helpLabel?: string }) {
   if (task.type === "divider") return <hr className="tk-hr" />;
   if (task.type === "vocab")
     return (
@@ -1360,8 +1370,8 @@ export function TaskCard({ task, index, ...controls }: TaskControls & { task: Ta
       {index >= 0 && numbered(task) && <span className="tk-num">{index + 1}</span>}
       <h3 className="tk-title"><TitleText text={task.title} /></h3>
     </header> : undefined}>
-      <HelpPhrases task={task} />
-      <TaskBody task={task} />
+      <HelpPhrases task={task} label={helpLabel} />
+      {body ?? <TaskBody task={task} />}
       <TeacherKey task={task} />
     </TaskShell>
   );

@@ -23,6 +23,7 @@ export const checkpointDefinition = z.object({
   version: z.literal(1),
   title: z.string().trim().min(1).max(160),
   level: z.string().max(20),
+  subtopic: z.string().trim().max(160).optional(),
   stages: z.array(z.object({
     title: z.string().trim().min(1).max(80),
     graded: z.boolean(),
@@ -33,7 +34,7 @@ export const checkpointDefinition = z.object({
 export type Definition = z.infer<typeof checkpointDefinition>;
 type Task = z.infer<typeof task>;
 
-type Item = { question: string; options?: string[]; accepted?: string[] };
+type Item = { question: string; options?: string[]; accepted?: string[]; keyword?: string };
 export function itemsForTask(task: Task): Item[] {
   const parsed = parse(task.type, task.content);
   switch (parsed.kind) {
@@ -57,7 +58,7 @@ export function itemsForTask(task: Task): Item[] {
       return parsed.items.map(x => ({ question: x.s, options: parsed.ns ? ["True", "False", "Not stated"] : ["True", "False"],
         accepted: [x.a === "T" ? "True" : x.a === "F" ? "False" : "Not stated"] }));
     case "pairsArrow":
-      return parsed.items.map(x => ({ question: x.q, accepted: x.answers.length ? x.answers : undefined }));
+      return parsed.items.map(x => ({ question: x.q, keyword: x.key, accepted: x.answers.length ? x.answers : undefined }));
     case "lines":
       return parsed.items.map(question => ({ question }));
     case "text":
@@ -117,7 +118,8 @@ export function importCheckpoint(text: string): Definition {
       topic: task.options?.tags?.topicName, grammar: task.options?.help?.grammar, key: task.options?.teacherKey,
     });
   }
-  return validateDefinition({ version: 1, title: lesson.title, level: lesson.meta?.teacher?.level ?? "", stages });
+  const metadata = JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "")) as { subtopic?: unknown };
+  return validateDefinition({ version: 1, title: lesson.title, level: lesson.meta?.teacher?.level ?? "", subtopic: metadata.subtopic, stages });
 }
 
 export type Answer = { value: string; unknown: boolean; first?: string };
@@ -132,11 +134,32 @@ export function checkpointCards(definition: Definition) {
   })));
 }
 
+/** Only presentation data goes to the learner. Input IDs match the server's grading order. */
 export function studentCards(definition: Definition) {
-  return checkpointCards(definition).map(({ key: _key, topic: _topic, items, ...card }) => ({
-    ...card,
-    items: items.map(({ accepted: _accepted, ...item }) => item),
-  }));
+  let number = 0;
+  const tasks = definition.stages.flatMap(stage => stage.tasks);
+  return checkpointCards(definition).map(({ key: _key, topic: _topic, items, ...card }, index) => {
+    const task = tasks[index];
+    const parsed = task.type === "gap" || task.type === "dropdown" || task.type === "errors" ? parse(task.type, task.content) : null;
+    let input = 0;
+    const lines = parsed?.kind === "gaps" ? parsed.lines.map(line => line.map(part => part.t === "text"
+      ? { text: part.v }
+      : { id: items[input++].id, hint: part.hint }
+    )) : undefined;
+    const numbered = task.type !== "info" && !!task.title.trim();
+    return {
+      ...card, type: task.type, number: numbered ? number++ : -1, lines,
+      items: items.map(({ accepted: _accepted, ...item }) => item),
+    };
+  });
+}
+
+export function matchesCheckpointTemplate(template: { title: string; topic: string; definition: Definition }, query: string) {
+  const normalize = (text: string) => text.normalize("NFKC").toLocaleLowerCase().replace(/ё/g, "е");
+  const { level, subtopic, stages } = template.definition;
+  const terms = [template.title, template.topic, level, subtopic, ...stages.flatMap(stage => stage.tasks.map(task => task.topic))];
+  const search = normalize(terms.filter(Boolean).join(" "));
+  return normalize(query).trim().split(/\s+/).every(term => search.includes(term));
 }
 
 export function checkpointResult(definition: Definition, answers: Answers, marks: Marks = {}) {

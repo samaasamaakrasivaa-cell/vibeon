@@ -88,6 +88,7 @@ export async function StudentTesting({ studentId, teacherId, email, age, timezon
         const { data } = slice;
         return <li className="row flex-wrap" key={slice.id}>
           <div className="grow"><b>{data?.topic ?? t("rm.slice")}</b>
+            {data?.definition.subtopic && <span className="small muted block">{data.definition.subtopic}</span>}
             <p className="muted small m-0">{fmt.format(slice.takenAt ?? slice.assignedAt)} · {(slice.status === "done" || slice.status === checkpointStatus.done) ?
               data?.scores ? `${data.scores.correct} / ${data.scores.total}` : slice.level ?? t("stl.reviewed") :
               (slice.status === "review" || slice.status === checkpointStatus.review) ? t("stl.checking") : t("stl.assigned")}</p></div>
