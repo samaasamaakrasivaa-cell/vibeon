@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { Icon } from "./Icon";
 import type { IconName } from "./icon-paths";
 
-export type NavItem = { href: string; label: string; icon: IconName; count?: number; also?: string[] }; // also — ещё адреса, на которых пункт подсвечен
+export type NavItem = { href: string; label: string; icon: IconName; count?: number; unreadLabel?: string; lastMessage?: { at: string; label: string } | null; also?: string[] }; // also — ещё адреса, на которых пункт подсвечен
 
 /** bottom — разделы внизу меню (о платформе, тарифы, поддержка) — прижаты к низу. */
 export function Sidebar({ groups, footer, ariaLabel, bottom }: { groups: NavItem[][]; footer?: React.ReactNode; ariaLabel: string; bottom?: NavItem[] }) {
@@ -20,6 +20,8 @@ export function Sidebar({ groups, footer, ariaLabel, bottom }: { groups: NavItem
             <Link key={it.href} href={it.href} className="navb" aria-current={isActive(it.href, it.also) ? "page" : undefined}>
               <Icon name={it.icon} />
               <span className="label">{it.label}</span>
+              {it.lastMessage && <time className="nav-chat-time" dateTime={it.lastMessage.at}>{it.lastMessage.label}</time>}
+              {it.unreadLabel && <span className="chat-unread-dot nav-chat-dot" role="img" aria-label={it.unreadLabel} />}
               {!!it.count && <span className="count">{it.count}</span>}
             </Link>
           ))}

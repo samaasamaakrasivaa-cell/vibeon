@@ -69,7 +69,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     db.word.findMany({ where: { sourceLessonId: { in: ids } }, orderBy: { createdAt: "asc" } }),
     lesson.studentId && !group ? db.message.findMany({ where: { studentId: lesson.studentId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 }) : [],
     role === "teacher" ? db.lessonTemplate.findMany({ where: { unit: { course: { teacherId: teacherUser.id } } }, include: { unit: { include: { course: true } } }, orderBy: [{ unit: { course: { order: "asc" } } }, { unit: { order: "asc" } }, { order: "asc" }] }) : [],
-    group && (host.groupId ?? lesson.groupId) ? db.group.findUnique({ where: { id: (host.groupId ?? lesson.groupId)! }, select: { title: true, callLink: true, messages: { orderBy: { createdAt: "desc" }, take: 60 } } }) : null,
+    group && (host.groupId ?? lesson.groupId) ? db.group.findUnique({ where: { id: (host.groupId ?? lesson.groupId)! }, select: { title: true, callLink: true, messages: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 60 } } }) : null,
     group && role === "teacher" ? db.homework.findMany({
       where: { lessonInstanceId: { in: ids.filter((lessonId) => lessonId !== lesson.id) } },
     }) : [],
@@ -192,6 +192,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         carriedFrom: carriedFrom ? carriedFrom.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }) : null,
         homework: homeworkAssignment,
         lessonWords, words: words.map((w) => ({ id: w.id, word: w.word, translation: w.translation, example: w.example, level: w.level })),
+        chatTimeZone: tz, chatGroupId: group ? host.groupId ?? lesson.groupId : null,
         messages: (group ? [...(grp?.messages ?? [])] : messages).reverse().map(personalMessage),
         ...(group ? { chatNames } : {}),
         note: host.note, studentNote: role === "student" ? lesson.studentNote : group ? null : lesson.studentNote,

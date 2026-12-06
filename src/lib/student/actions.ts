@@ -1,11 +1,12 @@
 "use server";
+import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { revalidatePath } from "next/cache";
 import { loginOf } from "../auth/cabinet";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { chatAccess } from "./access";
 import { personalHistory, readPersonal } from "../chat/history";
-import { messageBody, messageRequestId, personalMessage, type PersonalMessage } from "../chat/messages";
+import { CHAT_PAGE_SIZE, messageBody, messageRequestId, personalMessage, type PersonalMessage } from "../chat/messages";
 import { getT } from "../i18n/server";
 import { translate } from "../i18n/dict";
 import { searchDictionary } from "../ai/dictionary-lookup";
@@ -45,6 +46,8 @@ export async function sendMessage(studentId: string, text: string, requestId?: s
   const message = personalMessage(row);
   if (!inserted) return { ok: true, message };
   publish(`chat:${studentId}`, "chat", message);
+  if (acc.u.role === "STUDENT") announceStudentMessage(acc.s.teacherId, studentId, acc.s.name, message);
+  else refreshTeacherChat(acc.s.teacherId);
   const incomingLink = acc.u.role === "TEACHER" ? `/teacher/chat?s=${studentId}` : "/student/messages";
   const outgoingLink = acc.u.role === "TEACHER" ? "/student/messages" : `/teacher/chat?s=${studentId}`;
   // Delivery failures do not undo a message already stored in the conversation.
@@ -69,7 +72,12 @@ export async function loadThreadHistory(studentId: string, before?: string) {
 export async function markThreadRead(studentId: string, ids: string[]) {
   const acc = await chatAccess(studentId);
   if (!acc) return { ok: false as const };
-  const { count } = await readPersonal(studentId, acc.u.id, ids);
+  const requested = Array.isArray(ids) ? ids.slice(0, CHAT_PAGE_SIZE).filter((id) => typeof id === "string" && id.length <= 60) : [];
+  const { count } = await readPersonal(studentId, acc.u.id, requested);
+  if (count) {
+    publish(`chat:${studentId}`, "chatRead", { reader: acc.u.id, ids: requested });
+    if (acc.u.role === "TEACHER") refreshTeacherChat(acc.s.teacherId);
+  }
   return { ok: true as const, changed: count };
 }
 

@@ -1,3 +1,4 @@
+import { TeacherChatNotifications } from "@/components/teacher/TeacherChatNotifications";
 import { reviewCounts } from "@/lib/review-counts";
 import { AppHeader } from "@/components/AppHeader";
 import { ActivityPing } from "@/components/ActivityPing";
@@ -13,9 +14,9 @@ import { HomeworkQueueRefresh } from "@/components/teacher/HomeworkQueueRefresh"
 export const dynamic = "force-dynamic";
 
 export default async function TeacherLayout({ children }: { children: React.ReactNode }) {
-  const { t } = await getT();
+  const { t, lang } = await getT();
   const user = await requireUser("TEACHER");
-  const [unread, chat, toReview, toCheck, prof, supportNew] = await Promise.all([
+  const [unread, chat, toReview, toCheck, prof, supportNew, latestMessage] = await Promise.all([
     db.notification.count({ where: { userId: user.id, readAt: null } }),
     db.message.count({ where: { student: { teacherId: user.id }, senderId: { not: user.id }, readAt: null, deletedAt: null } }),
     // «На проверку»: домашка, тесты и вопросы — тем же подсчётом, что и в разделе
@@ -24,6 +25,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
     db.invoice.count({ where: { student: { teacherId: user.id }, status: "PROOF_SENT" } }).then(async (n) => n + (await db.lessonInstance.count({ where: { teacherId: user.id, billedAt: null, deductedAt: null, payLaterAt: null, startsAt: { lte: new Date() }, studentId: { not: null }, student: { status: "ACTIVE", payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }], NOT: { isTrial: true, OR: [{ price: null }, { price: { lte: 0 } }] } } }))),
     db.teacherProfile.findUnique({ where: { userId: user.id }, select: { trialUntil: true, paidUntil: true, blockedAt: true, settings: true } }),
     db.supportMessage.count({ where: { userId: user.id, fromAdmin: true, readAt: null } }),
+    db.message.findFirst({ where: { student: { teacherId: user.id }, deletedAt: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
   ]);
   // новости платформы, которых учитель ещё не видел
   const seen = (prof?.settings as { newsSeenAt?: string } | null)?.newsSeenAt;
@@ -37,7 +39,8 @@ export default async function TeacherLayout({ children }: { children: React.Reac
     ],
     [
       { href: "/teacher/students", label: t("nav.students"), icon: "users" as const },
-      { href: "/teacher/chat", label: t("nav.chat"), icon: "msg" as const, count: chat },
+      { href: "/teacher/chat", label: t("nav.chat"), icon: "msg" as const, unreadLabel: chat ? t("msg.unread") : undefined,
+        lastMessage: latestMessage && { at: latestMessage.createdAt.toISOString(), label: latestMessage.createdAt.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", timeZone: user.timezone }) } },
     ],
     [
       { href: "/teacher/homework", label: t("nav.toReview"), icon: "inbox" as const, count: toReview }, // домашка, тесты и вопросы учеников
@@ -58,6 +61,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
     <>
       <ActivityPing />
       <HomeworkQueueRefresh />
+      <TeacherChatNotifications timeZone={user.timezone} />
       <AppHeader subtitle={t("ws.teacher")} user={user} homeHref="/teacher" profileHref="/teacher/profile" cabinet="teacher" />
       <div className="shell">
         <Sidebar groups={groups} bottom={bottom} ariaLabel={t("ws.teacher")} />

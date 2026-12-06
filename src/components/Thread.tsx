@@ -36,6 +36,11 @@ export function Thread({ studentId, initial, me, names, tz, tgLinked }: {
       // Re-render the conversation preview and global unread counters.
       router.refresh();
     });
+    events.addEventListener("chatRead", (event) => {
+      const { ids } = JSON.parse((event as MessageEvent).data) as { ids: string[] };
+      const read = new Set(ids);
+      setMessages((items) => items.map((item) => read.has(item.id) ? { ...item, read: true } : item));
+    });
     return () => events.close();
   }, [studentId, setMessages, router]);
 
