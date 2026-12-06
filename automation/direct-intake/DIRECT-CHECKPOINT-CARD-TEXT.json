@@ -8,13 +8,31 @@
     "base_sha": "c9679bf59d5096116e501abf175b78754277409f",
     "branch": "codex/universal/checkpoint-card-text",
     "head_sha": "1c359ed9d5751b5300b24d79677d58de8156f078",
-    "next": "Ожидается автоматический выпуск CI 47705376433 и сверка сайта.",
+    "next": "Выпуск подтверждён на платформе. Заметка владельцу добавлена в карточку #305.",
     "pr": 306,
     "stage": "publication",
     "test_run": 47704506346,
     "merge_sha": "e066b19fa83a988c26b4160e07e334c3eca0cb4a"
   },
-  "release": null,
+  "release": {
+    "review": {
+      "sha": "1c359ed9d5751b5300b24d79677d58de8156f078",
+      "comment": 7465457141,
+      "result": "success"
+    },
+    "ci": {
+      "sha": "1c359ed9d5751b5300b24d79677d58de8156f078",
+      "run": 47704506346,
+      "result": "success"
+    },
+    "delivery": {
+      "sha": "e066b19fa83a988c26b4160e07e334c3eca0cb4a",
+      "run": 47705376433,
+      "result": "success"
+    },
+    "site_sha": "e066b19fa83a988c26b4160e07e334c3eca0cb4a",
+    "owner_note": "Для владельца: Кабинет ученика — заголовок «Контрольный срез по теме:» и название темы выровнены по началу фразы преподавателя."
+  },
   "source": "direct",
   "version": 1
 }
