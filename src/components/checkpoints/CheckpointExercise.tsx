@@ -67,6 +67,7 @@ export function CheckpointCardFields({ card, answers, onChange }: Props) {
     </li>)}
   </ol> : card.type === "pairs" ? <Pairs card={card} answers={answers} onChange={onChange} /> :
     <div className="flex flex-col gap-4">
+      {card.testContext && <p className="m-0 italic"><Inl text={card.testContext} /></p>}
       {card.items.map((item, index) => {
         const value = answers[item.id]?.value ?? "";
         return <div key={item.id} className="flex flex-col gap-2">

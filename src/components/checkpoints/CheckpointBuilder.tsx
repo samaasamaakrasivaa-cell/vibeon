@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
-import { checkpointDefinition, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
+import { checkpointDefinition, checkpointTaskIssue, CheckpointTaskError, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
 import { CheckpointStep } from "./CheckpointExercise";
 import { Icon } from "@/components/Icon";
 import { TaskEditor } from "@/components/builder/TaskEditor";
@@ -37,6 +37,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const [topic, setTopic] = useState(template?.topic ?? "");
   const [stage, setStage] = useState<number>();
   const [error, setError] = useState("");
+  const [taskError, setTaskError] = useState<{ definition: Definition; cause: CheckpointTaskError }>();
   const [saved, setSaved] = useState("");
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState<{ stage: number; task: number }>();
@@ -72,10 +73,14 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
     });
   }
   function save(send: boolean) {
-    setError(""); setSaved("");
+    setError(""); setTaskError(undefined); setSaved("");
     let clean: Definition;
     try { clean = validateDefinition(definition); }
-    catch (error) { setError((error as Error).message); return; }
+    catch (error) {
+      if (error instanceof CheckpointTaskError) setTaskError({ definition, cause: error });
+      else setError((error as Error).message);
+      return;
+    }
     const kind = send ? "send" : "template";
     const id = tokens[kind] ?? crypto.randomUUID();
     setTokens(current => ({ ...current, [kind]: id }));
@@ -202,6 +207,11 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         {studentId && <button className="btn primary" disabled={pending || loading} onClick={() => save(true)}>Отправить</button>}
       </div>
       {error && <p className="alert m-0" role="alert">{error}</p>}
+      {taskError?.definition === definition && <div className="alert m-0 flex flex-wrap items-center gap-2" role="alert">
+        <p className="grow m-0">{taskError.cause.message}</p>
+        <button type="button" className="btn secondary sm"
+          onClick={() => openEditor(taskError.cause.stageIndex, taskError.cause.taskIndex)}>Открыть задание</button>
+      </div>}
     </div>}
     <Dialog open={showInstructions} title="Инструкция для JSON" onClose={() => setShowInstructions(false)} wide>
       <div className="flex flex-col gap-3">
@@ -239,6 +249,8 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
           key: task.options.teacherKey, topic: task.options.tags?.topicName, nonum: task.options.nonum,
         });
         if (!parsed.success) { setEditError("Проверьте тип задания, формулировку и длину полей."); return; }
+        const issue = checkpointTaskIssue(parsed.data);
+        if (issue) { setEditError(issue); return; }
         const tasks = [...definition.stages[editing.stage].tasks];
         const previous = tasks[editing.task];
         if (previous && (previous.type !== parsed.data.type || previous.content !== parsed.data.content)) {

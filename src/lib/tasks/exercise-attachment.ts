@@ -1,6 +1,6 @@
 import { TYPES, type TaskOptions, type TaskType } from "./catalog";
 import { MAX_TASKS, parseImport } from "./import-json";
-import { norm, parse } from "./parse";
+import { norm, parse, splitTestContent } from "./parse";
 
 export const EXERCISE_TEXT_LIMIT = 24_000;
 export const EXERCISE_PREVIEW_LIMIT = 96_000;
@@ -38,8 +38,7 @@ function normalizeJsonTest(content: string) {
 }
 
 export function testQuestionsNeedingKeys(content: string) {
-  return content.trim().split(/\n\s*\n/u).flatMap((block, i) => {
-    const options = block.split("\n").slice(1);
+  return splitTestContent(content).blocks.flatMap(([, ...options], i) => {
     const marked = options.filter((option) => suffixKey.test(option));
     const conflicting = options.some((option) => {
       const bare = option.replace(emphasis, " ");
