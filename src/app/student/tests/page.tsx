@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { studentTests } from "@/lib/student/tests";
 
-export const metadata = { title: "Моё тестирование" };
+export const metadata = { title: "Мои тесты" };
 export const dynamic = "force-dynamic";
 
 const status = {
