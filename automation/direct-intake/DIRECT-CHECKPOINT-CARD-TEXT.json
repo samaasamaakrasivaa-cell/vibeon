@@ -1,10 +1,18 @@
 {
   "claim_id": "743b24ecd5c346ed9176de34c7804eb8",
   "handoff": null,
-  "issue": null,
+  "issue": 305,
   "key": "DIRECT-CHECKPOINT-CARD-TEXT",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "base_sha": "c9679bf59d5096116e501abf175b78754277409f",
+    "branch": "codex/universal/checkpoint-card-text",
+    "head_sha": "0941a6c9e37f6ae81cd9642bbf64210b31d364e6",
+    "next": "Браузерная проверка пройдена. Дождаться CI точного SHA и подтверждения сайта.",
+    "pr": 306,
+    "stage": "integration",
+    "test_run": 47704200988
+  },
   "release": null,
   "source": "direct",
   "version": 1
