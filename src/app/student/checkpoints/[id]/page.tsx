@@ -19,8 +19,9 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   if (!data) notFound();
   let content;
   if (c.status === checkpointStatus.done) {
-    const result = checkpointResult(data.definition, progress(c.answers).answers, data.marks);
-    content = <CheckpointStudentReport result={result} submittedAt={c.takenAt} timeZone={me.timezone} />;
+    const { rows, correct, total, topics } = checkpointResult(data.definition, progress(c.answers).answers, data.marks);
+    const published = { correct, total, topics, rows: rows.map(({ key: _key, first: _first, ...row }) => row) };
+    content = <CheckpointStudentReport result={published} submittedAt={c.takenAt} timeZone={me.timezone} />;
   } else if (c.status === checkpointStatus.assigned) {
     const state = progress(c.answers);
     content = <CheckpointRunner id={id} cards={studentCards(data.definition)} initial={state.answers} initialIndex={state.cursor} />;

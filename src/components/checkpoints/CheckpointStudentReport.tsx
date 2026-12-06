@@ -4,7 +4,8 @@ import { LogoMark } from "@/components/Logo";
 import type { checkpointResult } from "@/lib/checkpoints/definition";
 import { getT } from "@/lib/i18n/server";
 
-type Result = ReturnType<typeof checkpointResult>;
+type FullResult = ReturnType<typeof checkpointResult>;
+type Result = Omit<FullResult, "rows" | "pending"> & { rows: Omit<FullResult["rows"][number], "key" | "first">[] };
 
 export async function CheckpointStudentReport({ result, submittedAt, timeZone }: {
   result: Result; submittedAt: Date | null; timeZone: string;
