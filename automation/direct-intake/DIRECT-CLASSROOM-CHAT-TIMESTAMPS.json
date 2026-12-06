@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "4cd0a19e9ec02eef374237ce69328162040decbd",
     "branch": "codex/live-classroom/chat-timestamps",
-    "next": "Проверить время и контраст в браузере, затем выпустить.",
-    "stage": "implementation"
+    "head_sha": "cf834e6cce3f0b4194235c053b99553342b89fe8",
+    "next": "Проверить ревью и CI на актуальном SHA.",
+    "pr": 284,
+    "stage": "review",
+    "test_run": 47636747512
   },
   "release": null,
   "source": "direct",
