@@ -1,10 +1,15 @@
 {
   "claim_id": "e67880efce004c77bb5971e1dbed1129",
   "handoff": null,
-  "issue": null,
+  "issue": 283,
   "key": "DIRECT-CLASSROOM-CHAT-TIMESTAMPS",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "4cd0a19e9ec02eef374237ce69328162040decbd",
+    "branch": "codex/live-classroom/chat-timestamps",
+    "next": "Проверить время и контраст в браузере, затем выпустить.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
