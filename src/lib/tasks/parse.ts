@@ -4,7 +4,7 @@ import type { TaskType } from "./catalog";
 export type Seg = { t: "text"; v: string } | { t: "gap"; answers: string[]; hint?: string; options?: string[] };
 export type Parsed =
   | { kind: "gaps"; lines: Seg[][]; bank: string[] } // gap, drag, dropdown, errors
-  | { kind: "test"; qs: { q: string; options: string[]; correct: number[] }[] }
+  | { kind: "test"; context?: string; qs: { q: string; options: string[]; correct: number[] }[] }
   | { kind: "tf"; items: { s: string; a: "T" | "F" | "NS" }[]; ns: boolean }
   | { kind: "pairs"; pairs: [string, string][] }
   | { kind: "columns"; cols: { name: string; words: string[] }[] }
@@ -23,6 +23,14 @@ const stripNum = (l: string) => l.replace(/^\s*(\d+[.)]|[a-zA-Zа-яА-Я][)]|[-
 const lines = (c: string) => c.split(/\r?\n/).map((l) => stripNum(l.trim())).filter(Boolean);
 const DASH = /\s+[—–-]\s+/;
 const alts = (s: string) => s.split("/").map((x) => x.trim()).filter(Boolean);
+
+export function splitTestContent(content: string) {
+  const blocks = content.split(/\n\s*\n/).map((block) => block.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)).filter((block) => block.length);
+  const first = blocks[0];
+  // A standalone italic line before the questions is context, not a question or answer.
+  const context = blocks.length > 1 && first?.length === 1 ? /^\*([^*]+)\*$/.exec(first[0])?.[1].trim() : undefined;
+  return { context, blocks: context ? blocks.slice(1) : blocks };
+}
 
 /** Строка с [ответами](подсказкой). Для выбора из списка — варианты со *. */
 export function parseGapLine(line: string, kind: "gap" | "dropdown" | "errors"): Seg[] {
@@ -62,9 +70,9 @@ export function parse(type: TaskType, content: string): Parsed {
       return { kind: "gaps", lines: ls, bank };
     }
     case "test": {
-      const blocks = c.split(/\n\s*\n/).map((b) => b.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)).filter((b) => b.length);
+      const { context, blocks } = splitTestContent(c);
       return {
-        kind: "test",
+        kind: "test", context,
         qs: blocks.map((b) => {
           const [q, ...opts] = b;
           const correct = opts.map((o, i) => (/[*✓]\s*$/.test(o) ? i : -1)).filter((i) => i >= 0);

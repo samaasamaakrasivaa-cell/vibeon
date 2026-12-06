@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { checkpointKind, checkpointResult, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { CheckpointTaskError, checkpointKind, checkpointResult, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
 
 // An older deployment must not claim, replace or score a new checkpoint.
@@ -38,7 +38,20 @@ assert.deepEqual([confirmed.correct, confirmed.total, confirmed.pending], [2, 3,
 assert.deepEqual(confirmed.topics, [{ topic: "Verb forms", correct: 1, total: 2 }]);
 assert.throws(() => importCheckpoint(JSON.stringify({ title: "Broken", tasks: [
   { type: "test", title: "", content: "Question\nOne\nTwo" },
-]})), /звёздочкой/);
+]})), /звёздочку в конце/);
+const context = importCheckpoint(JSON.stringify({ title: "Context checkpoint", tasks: [
+  { type: "info", content: "Read the instructions." },
+  { type: "test", title: "Choose an article.", content: "*Ты навещаешь друга. *\n\nI’m going to ___ hospital.\n—\nthe*" },
+]}));
+const [, contextualQuestion] = studentCards(context);
+assert.equal(contextualQuestion.testContext, "Ты навещаешь друга.");
+assert.deepEqual(contextualQuestion.items, [{ id: "0:1:0", question: "I’m going to ___ hospital.", options: ["—", "the"] }]);
+assert.equal(checkpointResult(context, { "0:1:0": { value: "the", unknown: false } }).correct, 1);
+context.stages[0].tasks[1].content = "*Ты навещаешь друга. *\n\nI’m going to ___ hospital.\n—*\nthe*";
+assert.throws(() => validateDefinition(context), error => error instanceof CheckpointTaskError
+  && error.stageIndex === 0 && error.taskIndex === 1 && /задание 1.*Отмечено несколько ответов/.test(error.message));
+context.stages[0].tasks[1].content = "I’m going to ___ hospital.\n\n—\nthe*";
+assert.throws(() => validateDefinition(context), /задание 1.*варианта сразу под вопросом/);
 assert.throws(() => validateDefinition({ ...single, stages: [{ ...single.stages[0], graded: false }] }), /зачётное/);
 assert.throws(() => importCheckpoint(JSON.stringify({ title: "Bad type", tasks: [
   { type: "unknown", content: "Question" },

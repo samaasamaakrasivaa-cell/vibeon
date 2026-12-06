@@ -476,6 +476,7 @@ function Test({ task }: { task: TaskData }) {
   const errors = p.qs.filter((_, i) => !ok(i)).length;
   return (
     <div className="flex flex-col gap-4">
+      {p.context && <p className="m-0 italic"><Inl text={p.context} /></p>}
       {p.qs.map((q, qi) => {
         if (errOnly && ok(qi) && (ck.tries[String(qi)] ?? 0) < 2) return null;
         const multi = q.correct.length > 1 || o.multi;

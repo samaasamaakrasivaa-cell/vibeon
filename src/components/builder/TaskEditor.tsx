@@ -449,7 +449,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error,
           </>}
         </div>
       </div>
-      {error && <div className="alert mt-3">{error}</div>}
+      {error && <div className="alert mt-3" role="alert">{error}</div>}
       <div className="actions">
         <button className="btn secondary" onClick={onClose}>{t("common.cancel")}</button>
         {missingSource && <p className="small text-bad" role="status">{t("ai.exerciseSourceMissing")}</p>}

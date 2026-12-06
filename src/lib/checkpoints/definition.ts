@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseImport, MAX_TASKS } from "../tasks/import-json";
-import { parse, same } from "../tasks/parse";
+import { parse, same, splitTestContent } from "../tasks/parse";
 
 // Separate namespace so a rollback to the legacy app never treats these as ordinary attempts.
 export const checkpointKind = "custom-checkpoint";
@@ -69,6 +69,31 @@ export function itemsForTask(task: Task): Item[] {
   }
 }
 
+export function checkpointTaskIssue(task: Task, items = itemsForTask(task)): string | undefined {
+  if (task.type === "test") {
+    const { blocks } = splitTestContent(task.content);
+    if (!blocks.length) return "Добавьте вопрос и варианты ответа.";
+    for (const [index, [, ...options]] of blocks.entries()) {
+      const location = blocks.length > 1 ? `Вопрос ${index + 1}. ` : "";
+      if (options.length < 2)
+        return location + "Укажите хотя бы два варианта сразу под вопросом. Каждый вариант должен быть на отдельной строке без пустых строк между ними.";
+      const marked = options.filter(line => /[*✓]$/.test(line)).length;
+      if (marked === 0) return location + "Поставьте звёздочку в конце строки с правильным ответом.";
+      if (marked > 1) return location + "Отмечено несколько ответов. Оставьте звёздочку только у одного варианта.";
+    }
+  }
+  if (!items.length && !isCheckpointInstruction(task.type)) return "Проверьте разметку и ключ.";
+  if (items.some(item => item.options && (item.options.length < 2 || new Set(item.options).size !== item.options.length ||
+    !item.accepted?.length || item.accepted.some(answer => !item.options!.includes(answer)))))
+    return "Проверьте варианты и ключ.";
+}
+
+export class CheckpointTaskError extends Error {
+  constructor(message: string, readonly stageIndex: number, readonly taskIndex: number) {
+    super(message);
+  }
+}
+
 export function validateDefinition(value: unknown): Definition {
   const result = checkpointDefinition.safeParse(value);
   if (!result.success) throw new Error("Проверьте название, этапы и формат заданий.");
@@ -78,19 +103,22 @@ export function validateDefinition(value: unknown): Definition {
     throw new Error("Срез превышает допустимый размер.");
   let graded = 0;
   let total = 0;
-  definition.stages.forEach(stage => stage.tasks.forEach((task, index) => {
-    const items = itemsForTask(task);
-    if (task.type === "test" && task.content.trim().split(/\n\s*\n/).some(block =>
-      block.trim().split(/\r?\n/).slice(1).filter(line => /[*✓]\s*$/.test(line)).length !== 1))
-      throw new Error(`${stage.title}, задание ${index + 1}. Пометьте один правильный вариант звёздочкой.`);
-    if (!items.length && task.type !== "info" && task.type !== "text")
-      throw new Error(`${stage.title}, задание ${index + 1}. Проверьте разметку и ключ.`);
-    if (items.some(item => item.options && (item.options.length < 2 || new Set(item.options).size !== item.options.length ||
-      !item.accepted?.length || item.accepted.some(answer => !item.options!.includes(answer)))))
-      throw new Error(`${stage.title}, задание ${index + 1}. Проверьте варианты и ключ.`);
-    total += items.length;
-    if (stage.graded) graded += items.length;
-  }));
+  definition.stages.forEach((stage, stageIndex) => {
+    let exercise = 0;
+    stage.tasks.forEach((task, taskIndex) => {
+      if (isCheckpointInstruction(task.type)) return;
+      exercise++;
+      const items = itemsForTask(task);
+      const issue = checkpointTaskIssue(task, items);
+      if (issue) {
+        const title = (task.title.trim() || task.content.trim()).split("\n")[0].slice(0, 100);
+        const label = title ? ` «${title}»` : "";
+        throw new CheckpointTaskError(`${stage.title}, задание ${exercise}${label}. ${issue}`, stageIndex, taskIndex);
+      }
+      total += items.length;
+      if (stage.graded) graded += items.length;
+    });
+  });
   if (!graded) throw new Error("Добавьте хотя бы одно зачётное задание.");
   if (total > 1000) throw new Error("В срезе может быть до 1000 полей ответа.");
   return definition;
@@ -154,7 +182,7 @@ export function studentCards(definition: Definition) {
   }
   return cards.map(({ key: _key, topic: _topic, items, ...card }) => {
     const task = definition.stages[card.stageIndex].tasks[card.taskIndex];
-    const parsed = task.type === "gap" || task.type === "dropdown" || task.type === "errors" ? parse(task.type, task.content) : null;
+    const parsed = task.type === "test" || task.type === "gap" || task.type === "dropdown" || task.type === "errors" ? parse(task.type, task.content) : null;
     let input = 0;
     const lines = parsed?.kind === "gaps" ? parsed.lines.map(line => line.map(part => part.t === "text"
       ? { text: part.v }
@@ -162,7 +190,7 @@ export function studentCards(definition: Definition) {
     )) : undefined;
     return {
       ...card, type: task.type, nonum: task.nonum, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
-      stageTotal: totals[card.stageIndex], lines,
+      stageTotal: totals[card.stageIndex], lines, testContext: parsed?.kind === "test" ? parsed.context : undefined,
       items: items.map(({ accepted: _accepted, ...item }) => item),
     };
   });
