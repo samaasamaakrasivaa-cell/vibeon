@@ -4,6 +4,7 @@ import { db } from "../db";
 import { earnedOf, oneScheduledSlot } from "../teacher/data";
 import { addDaysIso, dayStart, isoDay, mondayOf } from "../time";
 import { payable } from "./lesson-pay";
+import { financeStudentScope, isFinanceStudent } from "./students";
 
 export type Range = "week" | "month" | "all";
 
@@ -35,13 +36,15 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
 
   const paymentStudent = { select: { id: true, name: true, lastName: true, price: true, avatar: true } } as const;
   const paymentGroup = { select: { title: true } } as const;
+  const financeStudent = financeStudentScope(teacherId);
+  const postpaidStudent = { ...financeStudent, payType: "POSTPAID" } as const;
   const [lessons, invoices, students, unbilledRaw] = await db.$transaction([
     db.lessonInstance.findMany({ where: { teacherId, ...lessonPeriod }, select: { id: true, status: true, charged: true, isTrial: true, price: true, startsAt: true, movedFrom: true, studentId: true, slotId: true, groupId: true, student: { select: { name: true, lastName: true } }, group: { select: { title: true } } } }),
     db.invoice.findMany({ where: { student: { teacherId } }, include: { student: true }, orderBy: { createdAt: "desc" } }),
-    db.student.findMany({ where: { teacherId, ...(historical ? { lessons: { some: { teacherId, ...lessonPeriod } } } : { status: "ACTIVE" }) }, include: { packs: { where: { lessonsLeft: { gt: 0 } } } }, orderBy: { name: "asc" } }),
+    db.student.findMany({ where: historical ? { teacherId, lessons: { some: { teacherId, ...lessonPeriod } } } : financeStudent, include: { packs: { where: { lessonsLeft: { gt: 0 } } } }, orderBy: { name: "asc" } }),
     // проведённые уроки без счёта и без списания из абонемента — тоже долг ученика («Ждём оплаты»), пока учитель не отметит «Оплачено»
     db.lessonInstance.findMany({
-      where: { teacherId, billedAt: null, deductedAt: null, startsAt: { lte: now }, studentId: { not: null }, student: { status: "ACTIVE", payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] },
+      where: { teacherId, billedAt: null, deductedAt: null, startsAt: { lte: now }, studentId: { not: null }, student: postpaidStudent, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] },
       include: { student: paymentStudent, group: paymentGroup }, orderBy: { startsAt: "desc" },
     }),
   ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
@@ -147,7 +150,7 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
     const billed = waitingIds.length ? await db.lessonInstance.findMany({
       where: {
         id: { in: waitingIds }, teacherId, deductedAt: null, payLaterAt: null, startsAt: { lte: now },
-        student: { status: "ACTIVE", payType: "POSTPAID" },
+        student: postpaidStudent,
         OR: [{ status: "DONE" }, { status: "MISSED", charged: true }],
       },
       include: { student: paymentStudent, group: paymentGroup },
@@ -171,13 +174,13 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
   const since = new Date(now.getTime() - 30 * 864e5);
   const recent = await db.lessonInstance.findMany({
     where: { teacherId, studentId: { not: null }, OR: [{ startsAt: { gte: since, lte: now } }, { movedFrom: { gte: since, lte: now } }] },
-    select: { slotId: true, groupId: true, studentId: true, status: true, movedFrom: true, isTrial: true, price: true, student: { select: { name: true, lastName: true, status: true } }, group: { select: { title: true } } },
+    select: { slotId: true, groupId: true, studentId: true, status: true, movedFrom: true, isTrial: true, price: true, student: { select: { name: true, lastName: true, status: true, invites: { where: { teacherId }, take: 1, select: { id: true } } } }, group: { select: { title: true } } },
   });
   type Unit = { name: string; total: number; moved: number; cancelled: number };
   const units = new Map<string, Unit>();
   const cancelledSlots = new Set(oneScheduledSlot(recent).filter((l) => l.status === "CANCELLED").map((l) => l.slotId));
-  const activeStudents = recent.filter((l) => (!l.isTrial || (l.price ?? 0) > 0) && l.student?.status === "ACTIVE");
-  for (const l of oneScheduledSlot(activeStudents)) {
+  const recentFinanceLessons = recent.filter((l) => (!l.isTrial || (l.price ?? 0) > 0) && l.student && isFinanceStudent(l.student.status, l.student.invites.length > 0));
+  for (const l of oneScheduledSlot(recentFinanceLessons)) {
     const key = l.groupId ? `g:${l.groupId}` : `s:${l.studentId}`;
     const u = units.get(key) ?? { name: l.groupId ? `«${l.group?.title ?? ""}»` : `${l.student?.name ?? ""} ${l.student?.lastName ?? ""}`.trim(), total: 0, moved: 0, cancelled: 0 };
     u.total++; if (l.movedFrom) u.moved++; if (l.slotId ? cancelledSlots.has(l.slotId) : l.status === "CANCELLED") u.cancelled++;

@@ -3,17 +3,19 @@ import { db } from "../db";
 import { earnedOf, oneScheduledSlot, rub } from "../teacher/data";
 import { addDaysIso, dayStart, isoDay, mondayOf } from "../time";
 import { notify } from "../notify";
+import { financeStudentScope } from "./students";
 
 /** Итоги прошлой недели (пн–вс) для учителя: деньги, уроки, отмены, кто должен — и сравнение с неделей до неё. */
 export async function weekReport(teacherId: string, tz: string, now = new Date()) {
   const thisMon = mondayOf(isoDay(now, tz));
   const mon = addDaysIso(thisMon, -7), prevMon = addDaysIso(thisMon, -14);
   const [from, to, pFrom] = [dayStart(mon, tz), dayStart(thisMon, tz), dayStart(prevMon, tz)];
+  const student = financeStudentScope(teacherId);
   const [lessons, paid, open, unbilled] = await Promise.all([
     db.lessonInstance.findMany({ where: { teacherId, OR: [{ startsAt: { gte: pFrom, lt: to } }, { movedFrom: { gte: pFrom, lt: to } }] }, select: { startsAt: true, status: true, charged: true, isTrial: true, price: true, movedFrom: true, groupId: true, slotId: true } }),
     db.invoice.findMany({ where: { student: { teacherId }, status: "PAID", paidAt: { gte: pFrom, lt: to } }, select: { amount: true, paidAt: true } }),
-    db.invoice.findMany({ where: { student: { teacherId, status: "ACTIVE" }, status: { in: ["SENT", "PROOF_SENT"] } }, select: { amount: true, student: { select: { id: true, name: true, lastName: true } } } }),
-    db.lessonInstance.findMany({ where: { teacherId, billedAt: null, deductedAt: null, startsAt: { lt: now }, studentId: { not: null }, student: { status: "ACTIVE", payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, select: { price: true, isTrial: true, student: { select: { id: true, name: true, lastName: true, price: true } } } }),
+    db.invoice.findMany({ where: { student, status: { in: ["SENT", "PROOF_SENT"] } }, select: { amount: true, student: { select: { id: true, name: true, lastName: true } } } }),
+    db.lessonInstance.findMany({ where: { teacherId, billedAt: null, deductedAt: null, startsAt: { lt: now }, studentId: { not: null }, student: { ...student, payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, select: { price: true, isTrial: true, student: { select: { id: true, name: true, lastName: true, price: true } } } }),
   ]);
   const inWeek = (d: Date, a: Date, b: Date) => d >= a && d < b;
   const stat = (a: Date, b: Date) => {

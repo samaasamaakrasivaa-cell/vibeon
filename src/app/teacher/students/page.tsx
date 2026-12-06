@@ -7,6 +7,7 @@ import { Groups } from "@/components/teacher/Groups";
 import { renewInviteAction } from "@/lib/auth/actions";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { isFinanceStudent } from "@/lib/billing/students";
 import { getT } from "@/lib/i18n/server";
 import { initials, inviteUrl } from "@/lib/invite";
 import { rub } from "@/lib/teacher/data";
@@ -55,20 +56,23 @@ export default async function Students({ searchParams }: { searchParams: Promise
   const packUsed = new Map<string, string[]>();
   // проведённые уроки без счёта и без списания из абонемента — «Оплачено» прямо в карточке
   const unpaid = new Map<string, { id: string; startsAt: Date; amount: number; n: number; sum: number }>();
+  const paymentStudents = tab === "payments"
+    ? all.filter((s) => isFinanceStudent(s.status, s.invites.some((invite) => invite.teacherId === me.id)))
+    : [];
   if (tab === "payments") {
-    const ul = await db.lessonInstance.findMany({ where: { teacherId: me.id, studentId: { in: active.map((s) => s.id) }, billedAt: null, deductedAt: null, startsAt: { lte: new Date() }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, orderBy: { startsAt: "desc" }, select: { id: true, studentId: true, startsAt: true, price: true, isTrial: true } });
+    const ul = await db.lessonInstance.findMany({ where: { teacherId: me.id, studentId: { in: paymentStudents.map((s) => s.id) }, billedAt: null, deductedAt: null, startsAt: { lte: new Date() }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, orderBy: { startsAt: "desc" }, select: { id: true, studentId: true, startsAt: true, price: true, isTrial: true } });
     for (const l of ul) {
       if (l.isTrial && !(l.price ?? 0)) continue;
-      const amount = l.price ?? active.find((s) => s.id === l.studentId)?.price ?? 0;
+      const amount = l.price ?? paymentStudents.find((s) => s.id === l.studentId)?.price ?? 0;
       const u = unpaid.get(l.studentId!);
       if (u) { u.n++; u.sum += amount; } else unpaid.set(l.studentId!, { id: l.id, startsAt: l.startsAt, amount, n: 1, sum: amount });
     }
-    const invs = await db.invoice.findMany({ where: { studentId: { in: active.map((s) => s.id) }, status: { not: "CANCELLED" }, kind: { not: "pack" } }, orderBy: { createdAt: "desc" } });
+    const invs = await db.invoice.findMany({ where: { studentId: { in: paymentStudents.map((s) => s.id) }, status: { not: "CANCELLED" }, kind: { not: "pack" } }, orderBy: { createdAt: "desc" } });
     for (const v of invs) if (!lastInv.has(v.studentId)) lastInv.set(v.studentId, { id: v.id, amount: v.amount, status: v.status, title: v.title ?? "", createdAt: v.createdAt, lessonDates: [] });
     const lids = [...lastInv.values()].flatMap((v) => invs.find((x) => x.id === v.id)!.lessonIds);
     const ls = new Map((await db.lessonInstance.findMany({ where: { id: { in: lids } }, select: { id: true, startsAt: true } })).map((l) => [l.id, l.startsAt]));
     for (const v of lastInv.values()) v.lessonDates = invs.find((x) => x.id === v.id)!.lessonIds.map((id) => ls.get(id)).filter(Boolean).sort((a, b) => a!.getTime() - b!.getTime()) as Date[];
-    for (const s of active) if (s.payType === "PACK" && s.packs[0]) {
+    for (const s of paymentStudents) if (s.payType === "PACK" && s.packs[0]) {
       packEnds.set(s.id, await packEndsAt(s.id, s.packs[0].lessonsLeft, s.packs[0].frozenUntil));
       const n = Math.min(4, s.packs[0].lessonsTotal - s.packs[0].lessonsLeft);
       packUsed.set(s.id, n > 0 ? (await db.lessonInstance.findMany({ where: { studentId: s.id, deductedAt: { gte: new Date(s.packs[0].startsAt.getTime() - 60000) } }, orderBy: { startsAt: "desc" }, take: n, select: { startsAt: true } })).reverse().map((l) => lfmt(l.startsAt)) : []);
@@ -153,9 +157,9 @@ export default async function Students({ searchParams }: { searchParams: Promise
       {vocabularyTab && <StudentVocabularyTab students={vocabulary} />}
 
       {tab === "payments" && (
-        active.length === 0 ? <section className="card"><p className="hint m-0">{t("inviteT.none")}</p></section> : (
+        paymentStudents.length === 0 ? <section className="card"><p className="hint m-0">{t("inviteT.none")}</p></section> : (
           <div className="paygrid">
-            {active.map((s) => {
+            {paymentStudents.map((s) => {
               const inv = lastInv.get(s.id);
               const pk = s.packs[0];
               return (

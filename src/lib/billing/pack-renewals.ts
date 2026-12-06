@@ -1,11 +1,12 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { packOptions } from "./engine";
+import { financeStudentScope } from "./students";
 
 export async function packRenewalOffers(db: Prisma.TransactionClient, teacherId: string, studentId?: string) {
   const students = await db.student.findMany({
     where: {
-      id: studentId, teacherId, status: "ACTIVE", payType: "PACK",
+      id: studentId, ...financeStudentScope(teacherId), payType: "PACK",
       packs: { some: {}, none: { lessonsLeft: { gt: 0 } } },
       invoices: { none: { kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } } },
     },

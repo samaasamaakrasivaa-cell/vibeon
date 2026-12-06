@@ -6,6 +6,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { getT } from "@/lib/i18n/server";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
+import { financeStudentScope } from "@/lib/billing/students";
 import { accessOf } from "@/lib/admin/features";
 import { isAdmin } from "@/lib/admin/access";
 import { TrialBanner } from "@/components/admin/TrialBanner";
@@ -22,7 +23,7 @@ export default async function TeacherLayout({ children }: { children: React.Reac
     // «На проверку»: домашка, тесты и вопросы — тем же подсчётом, что и в разделе
     reviewCounts(user.id).then((r) => r.total),
     // «Финансы»: прислали чек — проверить; проведённые за месяц уроки без счёта — подтвердить оплату
-    db.invoice.count({ where: { student: { teacherId: user.id }, status: "PROOF_SENT" } }).then(async (n) => n + (await db.lessonInstance.count({ where: { teacherId: user.id, billedAt: null, deductedAt: null, payLaterAt: null, startsAt: { lte: new Date() }, studentId: { not: null }, student: { status: "ACTIVE", payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }], NOT: { isTrial: true, OR: [{ price: null }, { price: { lte: 0 } }] } } }))),
+    db.invoice.count({ where: { student: { teacherId: user.id }, status: "PROOF_SENT" } }).then(async (n) => n + (await db.lessonInstance.count({ where: { teacherId: user.id, billedAt: null, deductedAt: null, payLaterAt: null, startsAt: { lte: new Date() }, studentId: { not: null }, student: { ...financeStudentScope(user.id), payType: "POSTPAID" }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }], NOT: { isTrial: true, OR: [{ price: null }, { price: { lte: 0 } }] } } }))),
     db.teacherProfile.findUnique({ where: { userId: user.id }, select: { trialUntil: true, paidUntil: true, blockedAt: true, settings: true } }),
     db.supportMessage.count({ where: { userId: user.id, fromAdmin: true, readAt: null } }),
   ]);

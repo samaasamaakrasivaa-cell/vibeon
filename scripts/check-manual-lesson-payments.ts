@@ -25,7 +25,81 @@ const schedule = load("../src/lib/teacher/actions") as typeof import("../src/lib
 const { financeData } = load("../src/lib/billing/finance") as typeof import("../src/lib/billing/finance");
 const { deliverPending } = load("../src/lib/notify") as typeof import("../src/lib/notify");
 const { currentPaymentReminder } = load("../src/lib/billing/reminders") as typeof import("../src/lib/billing/reminders");
+const { packRenewalOffers } = load("../src/lib/billing/pack-renewals") as typeof import("../src/lib/billing/pack-renewals");
+const { weekReport } = load("../src/lib/billing/weekly") as typeof import("../src/lib/billing/weekly");
 const { billPostpaid, createInvoice } = load("../src/lib/billing/engine") as typeof import("../src/lib/billing/engine");
+
+async function checkInvitedStudents() {
+  const marker = randomUUID();
+  const teacher = await db.user.create({
+    data: { email: `${marker}-invite@example.test`, name: "Fixture teacher", role: "TEACHER", timezone: "UTC", teacherProfile: { create: {} } },
+  });
+  const foreignTeacher = await db.user.create({
+    data: { email: `${marker}-other@example.test`, name: "Other fixture teacher", role: "TEACHER", timezone: "UTC", teacherProfile: { create: {} } },
+  });
+  actor = teacher;
+  const regular = { teacherId: teacher.id, price: 1800, billRule: "after_15" } as const;
+  const invited = await db.student.create({ data: { ...regular, name: "Invited learner" } });
+  const archived = await db.student.create({ data: { ...regular, name: "Archived learner", status: "ARCHIVED" } });
+  const unsent = await db.student.create({ data: { ...regular, name: "Card without an invitation" } });
+  const expiresAt = new Date(Date.now() - 864e5);
+  const invite = await db.invite.create({ data: { teacherId: teacher.id, studentId: invited.id, channel: "LINK", token: randomUUID(), expiresAt } });
+  await db.invite.create({ data: { teacherId: teacher.id, studentId: archived.id, channel: "LINK", token: randomUUID(), expiresAt } });
+  await db.invite.create({ data: { teacherId: foreignTeacher.id, studentId: unsent.id, channel: "LINK", token: randomUUID(), expiresAt } });
+  const group = await db.group.create({ data: { teacherId: teacher.id, title: "Fixture group" } });
+  const startsAt = new Date(Date.now() - 3 * 3600e3);
+  const common = { teacherId: teacher.id, startsAt, status: "DONE", price: 1800 } as const;
+  const lesson = await db.lessonInstance.create({ data: { ...common, studentId: invited.id, groupId: group.id } });
+  await db.lessonInstance.create({ data: { ...common, studentId: invited.id, startsAt: new Date(Date.now() + 864e5), status: "PLANNED" } });
+  await db.lessonInstance.create({ data: { ...common, studentId: invited.id, isTrial: true, price: 0 } });
+  await db.lessonInstance.createMany({ data: [archived, unsent].map((student) => ({ ...common, studentId: student.id })) });
+  const read = () => financeData(teacher.id, "UTC", "all", undefined, true);
+  let report = await read();
+  assert.equal(report.received, 0);
+  assert.equal(report.waiting, 1800);
+  assert.deepEqual(report.reviewLessons.map((row) => row.id), [lesson.id]);
+  assert.equal(report.reviewLessons[0].group?.title, group.title);
+  assert.deepEqual(report.perStudent.map((row) => row.s.id), [invited.id]);
+  assert.equal((await weekReport(teacher.id, "UTC")).waiting, 1800);
+  await billPostpaid(new Date());
+  assert.equal(await db.invoice.count({ where: { studentId: invited.id } }), 0);
+
+  actor = foreignTeacher;
+  assert.equal((await billing.confirmLessonPaid(lesson.id)).ok, false);
+  assert.equal((await billing.payLater(lesson.id)).ok, false);
+  actor = teacher;
+  assert.equal((await billing.payLater(lesson.id, false, null)).ok, true);
+  report = await read();
+  assert.deepEqual(report.later.map((row) => row.id), [lesson.id]);
+  assert.equal(report.received, 0);
+  assert.equal((await billing.payLater(lesson.id, true, null)).ok, true);
+  assert.equal((await billing.confirmLessonPaid(lesson.id, undefined, null)).ok, true);
+  assert.equal((await billing.confirmLessonPaid(lesson.id)).ok, true);
+  let paid = await db.invoice.findFirstOrThrow({ where: { studentId: invited.id, status: "PAID" } });
+  report = await read();
+  assert.equal(report.waiting, 0);
+  assert.equal(report.received, 1800);
+  assert.equal((await billing.undoPaid(paid.id)).ok, true);
+  assert.deepEqual((await read()).reviewLessons.map((row) => row.id), [lesson.id]);
+  assert.equal((await billing.confirmLessonPaid(lesson.id)).ok, true);
+  paid = await db.invoice.findFirstOrThrow({ where: { studentId: invited.id, status: "PAID" } });
+
+  const learner = await db.user.create({ data: { email: `${marker}-joined@example.test`, name: "Joined learner", role: "STUDENT" } });
+  await db.$transaction([
+    db.student.update({ where: { id: invited.id }, data: { status: "ACTIVE", userId: learner.id } }),
+    db.invite.update({ where: { id: invite.id }, data: { usedAt: new Date() } }),
+  ]);
+  assert.equal((await read()).received, 1800);
+  assert.equal((await db.invoice.findFirstOrThrow({ where: { studentId: invited.id, status: "PAID" } })).id, paid.id);
+  assert.equal(await db.invoice.count({ where: { studentId: invited.id } }), 1);
+
+  const packStudent = await db.student.create({ data: { ...regular, name: "Invited pack learner", payType: "PACK" } });
+  await db.invite.create({ data: { teacherId: teacher.id, studentId: packStudent.id, channel: "LINK", token: randomUUID(), expiresAt } });
+  const pack = await db.pack.create({ data: { studentId: packStudent.id, lessonsTotal: 4, lessonsLeft: 0, price: 7200 } });
+  assert.equal((await packRenewalOffers(db, teacher.id)).find((offer) => offer.student.id === packStudent.id)?.packId, pack.id);
+  assert.equal((await billing.renewFinishedPack(packStudent.id, pack.id, 4, 7200, "paid")).ok, true);
+  assert.equal((await read()).received, 9000);
+}
 
 async function main() {
   const marker = randomUUID();
@@ -152,6 +226,7 @@ async function main() {
   assert.equal((await billing.undoAuto(renewal.id)).ok, false);
   assert.equal((await billing.undoPaid(renewal.id)).ok, false);
   assert.equal((await invoice(renewal.id)).status, "PAID");
-  console.log("Manual payments, delayed reminder guards, price scope, rollback, and schedule statistics passed");
+  await checkInvitedStudents();
+  console.log("Manual payments, invited students, reminder guards, price scope, rollback and statistics passed");
 }
 void main().catch((error: unknown) => { console.error(error); process.exitCode = 1; }).finally(() => db.$disconnect());
