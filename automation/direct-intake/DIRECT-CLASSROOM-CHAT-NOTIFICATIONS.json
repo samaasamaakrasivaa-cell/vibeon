@@ -1,10 +1,15 @@
 {
   "claim_id": "23c973d1c38a41a3b6f5b5fae94bc6f6",
   "handoff": null,
-  "issue": null,
+  "issue": 279,
   "key": "DIRECT-CLASSROOM-CHAT-NOTIFICATIONS",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "66e451f5c831db4947f6d5687e09501ebe010edf",
+    "branch": "codex/live-classroom/chat-notifications",
+    "next": "Проверить кабинет и класс в Chromium, затем отправить на независимое ревью.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
