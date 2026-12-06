@@ -1,4 +1,5 @@
 "use server";
+import { acknowledgeChatDelivery } from "@/lib/chat/delivery";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { revalidatePath } from "next/cache";
 import { loginOf } from "../auth/cabinet";
@@ -65,8 +66,18 @@ export async function sendMessage(studentId: string, text: string, requestId?: s
 }
 
 export async function loadThreadHistory(studentId: string, before?: string) {
-  if (!await chatAccess(studentId)) return { ok: false as const };
-  return { ok: true as const, ...(await personalHistory(studentId, before)) };
+  const acc = await chatAccess(studentId);
+  if (!acc) return { ok: false as const };
+  return { ok: true as const, ...(await personalHistory(studentId, before, acc.u)) };
+}
+
+export async function confirmThreadDelivery(studentId: string, ids: string[]) {
+  const acc = await chatAccess(studentId);
+  if (!acc || !await rateLimit(`chat-delivery:${acc.u.id}`, 240, 60)) return { ok: false as const };
+  await acknowledgeChatDelivery(`personal:${studentId}`, acc.u.id, ids, (sender, through) => {
+    publish(`chat:${studentId}`, "chatDelivered", { sender, through });
+  });
+  return { ok: true as const };
 }
 
 export async function markThreadRead(studentId: string, ids: string[]) {

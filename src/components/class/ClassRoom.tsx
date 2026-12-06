@@ -1,14 +1,16 @@
 "use client";
+import { ChatMessageMeta } from "@/components/chat/ChatMessageMeta";
+import { useChatDelivery } from "@/components/chat/useChatDelivery";
 import { ChatNotice, useChatNotice } from "@/components/chat/ChatNotice";
 import { useVisibleReads } from "@/components/chat/useChatHistory";
-import { markThreadRead } from "@/lib/student/actions";
+import { confirmThreadDelivery, markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
 import { writtenTask, writingPrompts } from "@/lib/homework-writing";
 import styles from "./ClassRoom.module.css";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
+import { compareMessages, latestMessagePosition, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
@@ -52,6 +54,8 @@ type AttachmentTarget = {
   position: { index: number; before?: string; after?: string };
 };
 type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean };
+const KEYSTROKE_IDLE_MS = 50;
+const KEYSTROKE_MAX_WAIT_MS = 100;
 const dashboardChanges = new Set(["hw", "hwRemove", "hwRestore", "training", "finish"]);
 type Word = { id: string; word: string; translation: string | null; example: string | null; level: number };
 type Msg = PersonalMessage;
@@ -183,6 +187,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [board, setBoard] = useState<BObj[][]>(d.board.length ? d.board : [[]]);
   const [page, setPage] = useState(d.live?.page ?? 0);
   const [msgs, setMsgs] = useState<Msg[]>(d.messages);
+  const [deliveredThrough, setDeliveredThrough] = useState<MessagePosition | null>(null);
   useEffect(() => { setMsgs((items) => mergeMessages(items, d.messages, mergePersonal)); }, [d.messages]);
   const msgsRef = useRef(msgs); msgsRef.current = msgs;
   const receivedChatIds = useRef(new Set<string>());
@@ -365,6 +370,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (isNew && teacher && !d.preview && panel !== "chat" && message.by !== d.me.id && document.visibilityState === "visible")
         setChatNotice({ ...message, name: chatNames[message.by] ?? t("cls.student") });
       if (message.deleted) setChatNotice((current) => current?.id === message.id ? null : current);
+    } else if (ev === "chatDelivered" && x.sender === d.me.id) {
+      setDeliveredThrough((previous) => latestMessagePosition(previous, x.through as MessagePosition));
     } else if (ev === "chatRead" && x.reader === d.me.id) {
       const ids = new Set(x.ids as string[]);
       setMsgs((items) => items.map((item) => ids.has(item.id) ? { ...item, read: true } : item));
@@ -416,6 +423,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
   });
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
   const rawSend = useMemo(() => (d.preview ? (async () => ({ ok: true })) as typeof liveSend : liveSend), [d.preview, liveSend]);
+  useChatDelivery(d.preview ? [] : msgs, d.me.id, async (ids) => {
+    if (d.group) return rawSend("chatDelivered", { ids });
+    return d.student?.id ? confirmThreadDelivery(d.student.id, ids) : { ok: false };
+  });
   const [studentView, setStudentView] = useState(false);
   const homeworkWrites = useRef(new Set<ReturnType<typeof liveSend>>());
   // учитель в группе действует за выбранного ученика: ответы, проверка, отзыв. Словарь выбирает получателя сам.
@@ -435,7 +446,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       });
       return job;
     };
-    queuedAnswers.current[key] = { firstEditAt, timer: setTimeout(() => void fire(), liveWriteDelay(firstEditAt, now, delay)), run: fire };
+    queuedAnswers.current[key] = { firstEditAt, timer: setTimeout(() => void fire(), liveWriteDelay(firstEditAt, now, delay, delay === KEYSTROKE_IDLE_MS ? KEYSTROKE_MAX_WAIT_MS : undefined)), run: fire };
   }, []);
   const send = useCallback((type: string, data: Record<string, unknown> = {}, keepalive = false) => {
     const request = rawSend(type, gTeacher ? { studentId: viewRef.current, ...data } : data, keepalive);
@@ -551,7 +562,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [resetTick, setResetTick] = useState<Record<string, number>>({});
   const setAnswerFor = useCallback((sid: string, taskId: string, key: string, value: unknown) => {
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
-    queueAnswer(sid + taskId + key, key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0, (keepalive) => rawSend("answer", { taskId, key, value, studentId: sid }, keepalive));
+    queueAnswer(sid + taskId + key, 0, (keepalive) => rawSend("answer", { taskId, key, value, studentId: sid }, keepalive));
   }, [rawSend, queueAnswer]);
 
   // Активное время ученика над заданиями (внимание, а не только ввод):
@@ -598,8 +609,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const setAnswer = useCallback((taskId: string, key: string, value: unknown) => {
     const sid = viewRef.current;
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
-    queueAnswer(sid + taskId + key, key === "val" || key === "text" || key === "cell" || key === "fix" ? 350 : 0, (keepalive) => send("answer", { taskId, key, value }, keepalive));
-  }, [send, queueAnswer]);
+    queueAnswer(sid + taskId + key, !teacher && (key === "val" || key === "text" || key === "cell" || key === "fix") ? KEYSTROKE_IDLE_MS : 0, (keepalive) => send("answer", { taskId, key, value }, keepalive));
+  }, [send, queueAnswer, teacher]);
 
   const patchLive = (p: LiveState) => { setLive((l) => ({ ...l, ...p })); send("live", { patch: p }); };
   const toggleTranslation = async () => {
@@ -1005,7 +1016,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {panel && (
             <aside className={`cls-panel ${panel === "chat" ? styles.chatPanel : ""}`}>
               <button className="iconbtn dlgx" onClick={() => setPanel(null)} aria-label="close"><Icon name="close" size="sm" /></button>
-              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} unread={messageUnread} onRead={markChatRead} />}
+              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} through={deliveredThrough} showNames={!!d.group && Object.keys(chatNames).length >= 3} unread={messageUnread} onRead={markChatRead} />}
               {panel === "dict" && (
                 <ClassDictionary
                   key={d.id}
@@ -1802,12 +1813,12 @@ function CallLinkEdit({ lessonId, value, group, hasLink }: { lessonId: string; v
 }
 
 /** Чат урока / группы: подписи кто пишет; у сообщения — «Ответить» (с цитатой), свои — «Изменить» и «Удалить». */
-function Chat({ msgs, me, send, names, tgLinked, timeZone, unread, onRead }: {
+function Chat({ msgs, me, send, names, tgLinked, timeZone, through, showNames, unread, onRead }: {
   msgs: Msg[]; me: string; send: (type: string, d: Record<string, unknown>) => Promise<{ ok: boolean }>;
-  names: Record<string, string>; tgLinked?: boolean | null; timeZone: string;
+  names: Record<string, string>; tgLinked?: boolean | null; timeZone: string; through: MessagePosition | null; showNames: boolean;
   unread: (message: Msg) => boolean; onRead: (ids: string[]) => Promise<{ ok: boolean; changed?: number }>;
 }) {
-  const { t, lang } = useT();
+  const { t } = useT();
   const list = useRef<HTMLDivElement>(null);
   useVisibleReads(list, msgs, onRead, () => {});
   const [v, setV] = useState("");
@@ -1866,12 +1877,12 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, unread, onRead }: {
         {msgs.length === 0 && <p className="hint">{t("cls.chatEmpty")}</p>}
         {msgs.map((m) => (
           <div key={m.id} data-unread-id={unread(m) ? m.id : undefined} className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`} onClick={() => !busy && !m.deleted && setMenu(menu === m.id ? null : m.id)}>
-            <small>{names[m.by] ?? ""}</small>
-            {m.replyTo && <span className="bq"><b>{names[byId.get(m.replyTo)?.by ?? ""] ?? ""}</b>{quote(m.replyTo)}</span>}
+            {showNames && m.by !== me && names[m.by] && <small>{names[m.by]}</small>}
+            {m.replyTo && <span className="bq">{showNames && byId.get(m.replyTo)?.by !== me && <b>{names[byId.get(m.replyTo)?.by ?? ""]}</b>}{quote(m.replyTo)}</span>}
             {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
             {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
             {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}
-            <time className="chat-message-time" dateTime={m.at}>{new Date(m.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", timeZone })}</time>
+            <ChatMessageMeta message={m} mine={m.by === me} timeZone={timeZone} through={through} />
             {menu === m.id && !m.deleted && (
               <span className="bmenu" onClick={(e) => e.stopPropagation()}>
                 <button type="button" onClick={() => { setReply(m); setEditing(null); setMenu(null); input.current?.focus({ preventScroll: true }); }}>{t("cls.msgReply")}</button>
@@ -1884,7 +1895,7 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, unread, onRead }: {
       </div>
       {(reply || editing) && (
         <div className="chat-ctx">
-          <span className="grow truncate"><b>{editing ? t("cls.msgEditing") : t("cls.msgReplyTo", { name: names[reply!.by] ?? "" })}</b> {quote((editing ?? reply)!.id)}</span>
+          <span className="grow truncate"><b>{editing ? t("cls.msgEditing") : showNames && reply!.by !== me ? t("cls.msgReplyTo", { name: names[reply!.by] ?? "" }) : t("cls.msgReply")}</b> {quote((editing ?? reply)!.id)}</span>
           <button type="button" className="iconbtn" disabled={busy} aria-label={t("common.cancel")} onClick={() => { setReply(null); if (editing) setV(""); setEditing(null); }}><Icon name="close" size="sm" /></button>
         </div>
       )}

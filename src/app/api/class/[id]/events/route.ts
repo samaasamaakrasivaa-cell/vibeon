@@ -23,6 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       const send = (event: string, data: unknown) => {
         if (acc.role === "student" && ["word", "answer", "review", "retry"].includes(event) &&
             (data as { sid: string }).sid !== acc.own.studentId) return;
+        if (event === "chatDelivered" && (data as { sender: string }).sender !== user.id) return;
         if (event === "chatRead" && (data as { reader: string }).reader !== user.id) return;
         if (event === "finished") {
           const { lessons } = data as LessonFinishedEvent;

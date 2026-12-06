@@ -15,7 +15,7 @@ export default async function Messages() {
   const s = await db.student.findUnique({ where: { userId: me.id }, include: { teacher: { include: { user: true } } } });
   if (!s) return null;
   const [msgs, answers] = await Promise.all([
-    personalHistory(s.id),
+    personalHistory(s.id, undefined, me),
     db.notification.count({ where: { userId: me.id, kind: "answer", readAt: null } }),
   ]);
   // «Мой преподаватель» — если учитель заполнил анкету и разрешил показывать её ученикам
@@ -27,7 +27,7 @@ export default async function Messages() {
       <ChatHead active="teacher" answers={answers} aside={showTeacher ? <Link href="/student/teacher" className="btn secondary sm">{t("nav.myTeacher")}</Link> : undefined} />
       <p className="muted mt-0 mb-4">{t("msg.withTeacher", { name: [tu.name, tu.lastName].filter(Boolean).join(" ") })}</p>
       <section className="card">
-        <Thread tz={me.timezone} tgLinked={!!me.telegramChatId} studentId={s.id} me={me.id} names={{ [me.id]: me.name, [tu.id]: tu.name }} initial={msgs} />
+        <Thread tz={me.timezone} tgLinked={!!me.telegramChatId} studentId={s.id} me={me.id} initial={msgs} />
       </section>
     </div>
   );

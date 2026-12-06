@@ -6,7 +6,7 @@ export type ChatPage<T> = { messages: T[]; before: string | null };
 
 export type PersonalMessage = MessagePosition & {
   by: string; text: string; replyTo: string | null; edited: boolean; deleted: boolean;
-  revisedAt: string | null; read: boolean;
+  revisedAt: string | null; read: boolean; delivered?: boolean;
 };
 
 export type SupportMessage = MessagePosition & { fromAdmin: boolean; text: string; read: boolean };
@@ -48,5 +48,9 @@ export function mergeMessages<T extends MessagePosition>(current: T[], incoming:
 
 export function mergePersonal(previous: PersonalMessage, next: PersonalMessage): PersonalMessage {
   const message = previous.deleted || (!next.deleted && (previous.revisedAt ?? "") > (next.revisedAt ?? "")) ? previous : next;
-  return { ...message, read: previous.read || next.read };
+  return { ...message, read: previous.read || next.read, delivered: previous.delivered || next.delivered };
+}
+
+export function latestMessagePosition(current: MessagePosition | null, incoming: MessagePosition) {
+  return !current || compareMessages(current, incoming) < 0 ? incoming : current;
 }

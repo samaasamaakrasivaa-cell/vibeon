@@ -14,6 +14,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ stud
   const stream = new ReadableStream({
     start(ctrl) {
       const unsub = subscribe(`chat:${studentId}`, (event, data) => {
+        if (event === "chatDelivered" && (data as { sender: string }).sender !== acc.u.id) return;
         if (event === "chatRead" && (data as { reader: string }).reader !== acc.u.id) return;
         ctrl.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       });

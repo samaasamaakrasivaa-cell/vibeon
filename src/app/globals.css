@@ -3602,8 +3602,11 @@ svg.i { pointer-events: none; }
 .chat-unread-dot { flex: none; display: inline-block; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--accent); }
 .nav-chat-dot { margin-inline-start: auto; }
 .class-chat-dot { position: absolute; inset-block-start: 6px; inset-inline-end: 8px; }
-.chat-message-time { display: table; margin-block-start: 4px; margin-inline-start: auto; color: var(--text2); font-size: 12px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.bubble.me .chat-message-time { color: #fff; background: rgb(0 0 0 / 28%); border-radius: 5px; padding: 1px 5px; }
+.chat-message-meta { display: flex; align-items: center; justify-content: flex-end; gap: 5px; width: max-content; margin-block-start: 3px; margin-inline-start: auto; color: var(--text2); font-size: 10px; font-weight: 500; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bubble.me .chat-message-meta { color: #fff; background: rgb(0 0 0 / 28%); border-radius: 5px; padding: 1px 4px; }
+.chat-delivery { display: inline-flex; align-items: center; }
+.chat-delivery svg { inline-size: 12px; block-size: 12px; }
+.chat-delivery svg + svg { margin-inline-start: -8px; }
 @media (min-width: 761px) and (max-width: 1200px) {
   .nav-chat-dot { position: absolute; inset-block-start: 6px; inset-inline-end: 9px; }
 }

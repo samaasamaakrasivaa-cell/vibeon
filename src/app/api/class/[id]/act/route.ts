@@ -1,3 +1,4 @@
+import { acknowledgeChatDelivery } from "@/lib/chat/delivery";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { readWritingWork, writtenTask } from "@/lib/homework-writing";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
@@ -302,6 +303,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
     }
     // ── чат урока (это переписка учителя и ученика)
+    case "chatDelivered": {
+      const gid = host.groupId ?? lesson.groupId;
+      if (!group || !gid) return bad("group");
+      await acknowledgeChatDelivery(`group:${gid}`, user.id, body.ids, (sender, through) => {
+        publish(ch, "chatDelivered", { sender, through });
+      });
+      return NextResponse.json({ ok: true });
+    }
     case "chat": case "chatEdit": case "chatDel": {
       // групповой урок — общий чат группы (учитель и все ученики); иначе — переписка учителя и ученика.
       // Ответ на сообщение (replyTo), правка и удаление — только своих сообщений.

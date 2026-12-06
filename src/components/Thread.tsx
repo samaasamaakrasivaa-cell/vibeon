@@ -4,19 +4,23 @@ import { useRouter } from "next/navigation";
 import { TgAskInMsg } from "./TgAskInMsg";
 import { Icon } from "./Icon";
 import { useT } from "@/lib/i18n/client";
-import { loadThreadHistory, markThreadRead, sendMessage } from "@/lib/student/actions";
-import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type ChatPage, type PersonalMessage } from "@/lib/chat/messages";
+import { ChatMessageMeta } from "./chat/ChatMessageMeta";
+import { useChatDelivery } from "./chat/useChatDelivery";
+import { confirmThreadDelivery, loadThreadHistory, markThreadRead, sendMessage } from "@/lib/student/actions";
+import { compareMessages, latestMessagePosition, MESSAGE_LIMIT, mergeMessages, mergePersonal, type ChatPage, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
 import { ChatHistoryControls } from "./chat/ChatHistoryControls";
 import { useChatHistory, useVisibleReads } from "./chat/useChatHistory";
 
-export function Thread({ studentId, initial, me, names, tz, tgLinked }: {
-  studentId: string; initial: ChatPage<PersonalMessage>; me: string; names: Record<string, string>; tz: string; tgLinked?: boolean | null;
+export function Thread({ studentId, initial, me, tz, tgLinked }: {
+  studentId: string; initial: ChatPage<PersonalMessage>; me: string; tz: string; tgLinked?: boolean | null;
 }) {
   const { t, lang } = useT();
   const router = useRouter();
   const history = useChatHistory(initial, (before) => loadThreadHistory(studentId, before), mergePersonal);
   const { messages, setMessages } = history;
   const [text, setText] = useState("");
+  const [deliveredThrough, setDeliveredThrough] = useState<MessagePosition | null>(null);
+  useChatDelivery(messages, me, (ids) => confirmThreadDelivery(studentId, ids));
   const [err, setErr] = useState(false);
   const [busy, setBusy] = useState(false);
   const draft = useRef<{ text: string; id: string } | null>(null);
@@ -40,6 +44,10 @@ export function Thread({ studentId, initial, me, names, tz, tgLinked }: {
       const { ids } = JSON.parse((event as MessageEvent).data) as { ids: string[] };
       const read = new Set(ids);
       setMessages((items) => items.map((item) => read.has(item.id) ? { ...item, read: true } : item));
+    });
+    events.addEventListener("chatDelivered", (event) => {
+      const { through } = JSON.parse((event as MessageEvent).data) as { through: MessagePosition };
+      setDeliveredThrough((previous) => latestMessagePosition(previous, through));
     });
     return () => events.close();
   }, [studentId, setMessages, router]);
@@ -79,11 +87,10 @@ export function Thread({ studentId, initial, me, names, tz, tgLinked }: {
             <div key={m.id} className="contents">
               {sep}
               <div className={`bubble ${m.by === me ? "me" : ""}`} data-unread-id={!m.deleted && !m.read && m.by !== me ? m.id : undefined}>
-                <small>{names[m.by] ?? ""}</small>
                 {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
                 {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
                 {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}
-                <time className="chat-message-time" dateTime={m.at}>{d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", timeZone: tz })}</time>
+                <ChatMessageMeta message={m} mine={m.by === me} timeZone={tz} through={deliveredThrough} />
               </div>
             </div>
           );
