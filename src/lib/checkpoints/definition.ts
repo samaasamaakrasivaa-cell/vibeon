@@ -35,19 +35,20 @@ export const checkpointDefinition = z.object({
 export type Definition = z.infer<typeof checkpointDefinition>;
 type Task = z.infer<typeof task>;
 
-type Item = { question: string; options?: string[]; accepted?: string[]; keyword?: string };
+type Item = { question: string; options?: string[]; accepted?: string[]; keyword?: string; context?: string };
 export function itemsForTask(task: Task): Item[] {
   const parsed = parse(task.type, task.content);
   switch (parsed.kind) {
     case "test":
-      return parsed.qs.map(q => ({ question: q.q, options: q.options, accepted: q.correct.map(i => q.options[i]) }));
+      return parsed.qs.map(q => ({ question: q.q, context: parsed.context, options: q.options, accepted: q.correct.map(i => q.options[i]) }));
     case "gaps":
       return parsed.lines.flatMap(line => {
         let index = 0;
-        const question = line.map(s => s.t === "text" ? s.v : `[${++index}]`).join("");
+        const singleGap = line.filter(s => s.t === "gap").length === 1;
+        const question = line.map(s => s.t === "text" ? s.v : singleGap ? "____" : `[${++index}]`).join("");
         index = 0;
         return line.flatMap(s => s.t === "text" ? [] : [{
-          question: `${question} · [${++index}]${s.hint ? ` (${s.hint})` : ""}`,
+          question: `${question}${singleGap ? "" : ` · [${++index}]`}${s.hint ? ` (${s.hint})` : ""}`,
           options: s.options, accepted: s.answers,
         }]);
       });
@@ -191,7 +192,7 @@ export function studentCards(definition: Definition) {
     return {
       ...card, type: task.type, nonum: task.nonum, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
       stageTotal: totals[card.stageIndex], lines, testContext: parsed?.kind === "test" ? parsed.context : undefined,
-      items: items.map(({ accepted: _accepted, ...item }) => item),
+      items: items.map(({ accepted: _accepted, context: _context, ...item }) => item),
     };
   });
 }
@@ -223,7 +224,7 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
       count.correct += Number(right === true);
       topics.set(card.topic, count);
     }
-    return [{ id: item.id, question: item.question, stage: card.stage, topic: card.topic,
+    return [{ id: item.id, question: item.question, context: item.context, stage: card.stage, stageIndex: card.stageIndex, topic: card.topic,
       first: answer?.first, value, unknown: answer?.unknown === true, right, expected: item.accepted?.join(" / "), key: card.key }];
   }));
   return { rows, correct, total, pending, topics: [...topics].map(([topic, counts]) => ({ topic, ...counts })) };

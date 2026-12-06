@@ -82,15 +82,13 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
       const value = answer.unknown ? "" : answer.value;
       state.answers[key] = { value, unknown: answer.unknown, first: state.answers[key]?.first ?? (value.trim() || undefined) };
     }
-    const result = mode === "submit" ? checkpointResult(data.definition, state.answers) : null;
     await tx.checkpoint.update({ where: { id }, data: {
       answers: json({ ...state, cursor: next }),
-      ...(result ? { status: result.pending ? checkpointStatus.review : checkpointStatus.done, takenAt: new Date(),
-        results: json({ ...data, ...(result.pending ? {} : { scores: summary(result) }) }) } : {}),
+      ...(mode === "submit" ? { status: checkpointStatus.review, takenAt: new Date() } : {}),
     } });
     revalidatePath("/student");
     revalidatePath("/student/tests");
-    if (result) {
+    if (mode === "submit") {
       revalidatePath(`/teacher/students/${cp.studentId}`);
       revalidatePath("/student/progress");
     }
