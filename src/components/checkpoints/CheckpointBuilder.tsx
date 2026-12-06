@@ -42,6 +42,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const [preview, setPreview] = useState<number>();
   const [previewAnswers, setPreviewAnswers] = useState<Answers>({});
   const fileInput = useRef<HTMLInputElement>(null);
+  const automaticTopic = useRef(template?.topic ?? "");
   const [fileName, setFileName] = useState("");
   const [loading, setLoading] = useState(false);
   const [importError, setImportError] = useState("");
@@ -91,7 +92,9 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
       if (file.size > maxImportBytes) throw new Error("Файл слишком большой.");
       const imported = importCheckpoint(await file.text());
       setDefinition({ ...imported, subtopic: imported.subtopic ?? definition.subtopic });
-      setTopic(current => current || imported.title);
+      const previousTopic = automaticTopic.current;
+      automaticTopic.current = imported.title;
+      setTopic(current => !current || current === previousTopic ? imported.title : current);
       setError(""); setPreview(undefined); setFileName(file.name); setTemplateId("");
     } catch (error) { setImportError((error as Error).message); }
     finally { setLoading(false); }
@@ -101,12 +104,12 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
     {studentId && <button className="btn primary self-start" onClick={() => { setOpen(value => !value); setSaved(""); }}>{open ? "Свернуть конструктор" : "Назначить контрольный срез"}</button>}
     {saved && <p className="alert ok m-0" role="status">{saved}</p>}
     {open && <div className="card flex flex-col gap-4">
-      <div className="field"><label htmlFor="cp-topic">Тема среза</label><input id="cp-topic" className="input" value={topic} maxLength={200} onChange={event => setTopic(event.target.value)} /></div>
+      <div className="field"><label htmlFor="cp-topic">Тема среза</label><input id="cp-topic" className="input" value={topic} maxLength={200} onChange={event => { automaticTopic.current = ""; setTopic(event.target.value); }} /></div>
       {points.length > 0 && <div className="field"><label htmlFor="cp-point">Точка маршрута</label>
         <select id="cp-point" className="select" defaultValue="" onChange={event => {
           const point = points.find((point, index) => String(index) === event.target.value);
           setStage(point?.index);
-          if (point) setTopic(point.title);
+          if (point) { automaticTopic.current = ""; setTopic(point.title); }
         }}>
           <option value="">Своя тема</option>{points.map((point, index) => <option key={index} value={index}>{point.label}</option>)}
         </select>
@@ -142,6 +145,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
               const selected = templates.find(item => item.id === event.target.value);
               setTemplateId(event.target.value);
               if (selected) {
+                automaticTopic.current = selected.topic;
                 setDefinition(selected.definition); setTopic(selected.topic); setPreview(undefined); setFileName(""); setImportError("");
               }
             }}>

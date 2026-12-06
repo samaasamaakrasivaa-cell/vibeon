@@ -118,7 +118,7 @@ export function CheckpointStep({ card, position, total, answers, onChange, pendi
   return <>
     <p className="muted small m-0">{card.stage} · {position} {lang === "ru" ? "из" : "of"} {total}
       {card.graded ? "" : lang === "ru" ? " · тренировка" : " · practice"}</p>
-    <fieldset disabled={pending} className="border-0 p-0 m-0 min-w-0">
+    <fieldset disabled={pending} className="checkpoint-step border-0 p-0 m-0 min-w-0">
       <CheckpointCardFields key={card.id} card={card} answers={answers} onChange={onChange} />
     </fieldset>
   </>;

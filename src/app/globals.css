@@ -3614,7 +3614,8 @@ svg.i { pointer-events: none; }
 
 /* Checkpoint answers use the same controls as lesson tasks. */
 .dlg.wide:has(.checkpoint-preview) { width: min(840px, calc(100vw - 24px)); }
-.checkpoint-preview .tk, .checkpoint-preview .tk-body { min-width: 0; }
+.checkpoint-step .tk-head { padding-right: 0; }
+.checkpoint-step .tk-title { overflow-wrap: anywhere; }
 .checkpoint-gap { display: inline-flex; align-items: baseline; flex-wrap: wrap; column-gap: .35rem; max-width: 100%; }
 .checkpoint-gap .tk-gap { max-width: 100%; }
 .checkpoint-unknown { font-size: .75rem; min-height: 1.65rem; }
