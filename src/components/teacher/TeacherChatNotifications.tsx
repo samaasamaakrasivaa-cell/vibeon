@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChatNotice, useChatNotice } from "@/components/chat/ChatNotice";
 import type { TeacherChatNotice } from "@/lib/chat/teacher-notices";
 
-export function TeacherChatNotifications({ timeZone }: { timeZone: string }) {
+export function TeacherChatNotifications() {
   const router = useRouter();
   const { notice, setNotice } = useChatNotice<TeacherChatNotice>();
   useEffect(() => {
@@ -26,5 +26,5 @@ export function TeacherChatNotifications({ timeZone }: { timeZone: string }) {
     return () => { clearTimeout(timer); events.close(); };
   }, [router, setNotice]);
   return <ChatNotice notice={notice} href={notice ? `/teacher/chat?s=${encodeURIComponent(notice.studentId)}` : undefined}
-    onOpen={() => setNotice(null)} timeZone={timeZone} />;
+    onOpen={() => setNotice(null)} />;
 }

@@ -314,7 +314,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (publishChange) {
           publish(channel, "chat", message);
           if (!group && lesson.studentId && lesson.teacherId) {
-            if (!teacher && body.type === "chat") announceStudentMessage(lesson.teacherId, lesson.studentId, lesson.student?.name ?? user.name, message);
+            if (!teacher && body.type === "chat") announceStudentMessage(lesson.teacherId, lesson.studentId, lesson.student?.name ?? user.name, message.id);
             else refreshTeacherChat(lesson.teacherId);
           }
         }

@@ -46,7 +46,7 @@ export async function sendMessage(studentId: string, text: string, requestId?: s
   const message = personalMessage(row);
   if (!inserted) return { ok: true, message };
   publish(`chat:${studentId}`, "chat", message);
-  if (acc.u.role === "STUDENT") announceStudentMessage(acc.s.teacherId, studentId, acc.s.name, message);
+  if (acc.u.role === "STUDENT") announceStudentMessage(acc.s.teacherId, studentId, acc.s.name, message.id);
   else refreshTeacherChat(acc.s.teacherId);
   const incomingLink = acc.u.role === "TEACHER" ? `/teacher/chat?s=${studentId}` : "/student/messages";
   const outgoingLink = acc.u.role === "TEACHER" ? "/student/messages" : `/teacher/chat?s=${studentId}`;
