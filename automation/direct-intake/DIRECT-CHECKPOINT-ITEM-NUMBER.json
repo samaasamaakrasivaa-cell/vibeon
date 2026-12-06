@@ -1,10 +1,18 @@
 {
   "claim_id": "da3944d16a1c413cae004809b6f8fd98",
   "handoff": null,
-  "issue": null,
+  "issue": 297,
   "key": "DIRECT-CHECKPOINT-ITEM-NUMBER",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "base_sha": "6ff7bb6aacc4ad157ebca2c3db91e4a239c0fb5d",
+    "branch": "codex/universal/checkpoint-item-number",
+    "head_sha": "d0b9da500d5c0177129e7dbca172290a0eb0ad47",
+    "next": "Дождаться проверок браузера и CI. Затем объединить точный проверенный SHA и сверить версию на сайте.",
+    "pr": 298,
+    "stage": "integration",
+    "test_run": 47686761994
+  },
   "release": null,
   "source": "direct",
   "version": 1
