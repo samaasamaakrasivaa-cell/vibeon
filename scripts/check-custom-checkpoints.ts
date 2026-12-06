@@ -45,6 +45,25 @@ assert.deepEqual(staged.stages.map(stage => [stage.graded, stage.hints]), [[fals
 assert.equal(studentCards(staged)[0].help, "Rule");
 assert.equal(checkpointResult(staged, {}).total, 2);
 assert.equal(checkpointResult({ ...staged, stages: staged.stages.map(s => ({ ...s, graded: true })) }, {}).total, 3);
+const repeatedStages = importCheckpoint(JSON.stringify({ title: "Repeated stages", tasks: [
+  { type: "info", part: "Skills", title: "Before you start", content: "Try each question on your own first." },
+  { type: "gap", part: "Skills", content: "She [is/'s] here and they [are] ready." },
+  { type: "text", part: "Skills", content: "Read the next question carefully." },
+  { type: "test", part: "Skills", content: "Question\nOne*\nTwo" },
+  { type: "info", part: "Reminder", content: "Leave unknown answers blank." },
+  { type: "test", part: "Skills", content: "Another question\nA*\nB" },
+]}));
+assert.deepEqual(studentCards(repeatedStages).map(card => [
+  card.stageIndex, card.taskIndex, card.number, card.stageTotal, card.graded, card.items.map(item => item.id),
+]), [
+  [0, 0, -1, 2, false, []],
+  [0, 1, 0, 2, true, ["0:1:0", "0:1:1"]],
+  [0, 2, -1, 2, false, []],
+  [0, 3, 1, 2, true, ["0:3:0"]],
+  [1, 0, -1, 0, false, []],
+  [2, 0, 0, 1, true, ["2:0:0"]],
+]);
+assert.equal(checkpointResult(repeatedStages, {}).total, 4);
 const imported = importCheckpoint(JSON.stringify({ title: "Articles", level: "B1", subtopic: "Географические названия", tasks: [
   { type: "dropdown", title: "Choose an article", content: "We swam in [no article/the*] Black Sea.", topic: "Places" },
   { type: "transform", content: "Change the sentence | only → PRIVATE KEY" },
@@ -63,7 +82,10 @@ if (process.argv[2]) {
   const b1 = importCheckpoint(readFileSync(process.argv[2], "utf8"));
   assert.deepEqual(b1.stages.map(stage => [stage.title, stage.tasks.length, stage.graded]),
     [["Warm-up", 37, false], ["Check your skills", 31, true], ["One last check", 13, true]]);
-  assert.equal(studentCards(b1).filter(card => card.help).length, 36);
-  assert(studentCards(b1).every(card => card.help === undefined || !card.graded));
+  const cards = studentCards(b1);
+  assert.equal(cards.filter(card => card.help).length, 36);
+  assert(cards.every(card => card.help === undefined || !card.graded));
+  assert.deepEqual(cards.filter(card => card.number === 0).map(card => card.stageTotal), [36, 30, 12]);
+  assert.equal(cards.filter(card => card.number === -1 && !card.graded).length, 3);
 }
 console.log("Checkpoint import, privacy, optional stages, partial marks and rubric checks passed.");

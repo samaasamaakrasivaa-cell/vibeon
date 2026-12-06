@@ -33,7 +33,7 @@ export function CheckpointRunner({ id, cards, initial, initialIndex }: { id: str
   </section>;
   if (!card) return null;
   return <div className="flex flex-col gap-3">
-    <CheckpointStep card={card} position={index + 1} total={cards.length} answers={answers} pending={pending}
+    <CheckpointStep card={card} last={last} answers={answers} pending={pending}
       onChange={(key, value) => setAnswers(current => ({ ...current, [key]: value }))} />
     {error && <p className="alert" role="alert">{error}</p>}
     <div className="flex flex-wrap gap-2">
