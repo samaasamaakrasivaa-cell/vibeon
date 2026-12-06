@@ -1,10 +1,15 @@
 {
   "claim_id": "d37a07d41a674fcb8bcf647190a0e755",
   "handoff": null,
-  "issue": null,
+  "issue": 289,
   "key": "DIRECT-CLASSROOM-CHAT-META-SIZE",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "22b253e5e2f3d94fed995408f0279b51b5ac07d4",
+    "branch": "codex/live-classroom/chat-meta-size",
+    "next": "Уменьшить время и галочки, проверить обе версии чата в Chromium, открыть PR.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
