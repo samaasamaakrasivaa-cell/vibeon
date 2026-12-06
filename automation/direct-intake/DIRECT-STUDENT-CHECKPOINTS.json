@@ -1,10 +1,16 @@
 {
   "claim_id": "d79901d76f404ef2b60bde2a1cf10017",
   "handoff": null,
-  "issue": null,
+  "issue": 291,
   "key": "DIRECT-STUDENT-CHECKPOINTS",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "base_sha": "00d57e48649837d294d376665dc4ca33330c8273",
+    "branch": "codex/universal/student-checkpoints",
+    "next": "Проверить CI и независимое ревью PR #292 перед интеграцией.",
+    "pr": 292,
+    "stage": "review"
+  },
   "release": null,
   "source": "direct",
   "version": 1
