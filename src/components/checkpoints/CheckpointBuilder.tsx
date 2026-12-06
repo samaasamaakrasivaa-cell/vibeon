@@ -28,8 +28,9 @@ const importInstructions = [
 ].join("\n\n");
 
 export type Template = { id: string; title: string; topic: string; definition: Definition };
-export function CheckpointBuilder({ studentId, roadmapId, points = [], templates = [], template }: {
+export function CheckpointBuilder({ studentId, roadmapId, points = [], templates = [], template, recipients }: {
   studentId?: string; roadmapId?: string; points?: { index: number; title: string; label: string }[]; templates?: Template[]; template?: Template;
+  recipients?: { id: string; label: string }[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(!studentId);
@@ -54,7 +55,14 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const [templateQuery, setTemplateQuery] = useState("");
   const [templateId, setTemplateId] = useState("");
   const filtered = templates.filter(item => matchesCheckpointTemplate(item, templateQuery));
-  const [tokens, setTokens] = useState<{ send?: string; template?: string }>({});
+  const [assigning, setAssigning] = useState<"student" | "template">();
+  const [assignQuery, setAssignQuery] = useState("");
+  const [assignChoice, setAssignChoice] = useState("");
+  const matchingRecipients = recipients?.filter(person => person.label.toLocaleLowerCase().includes(assignQuery.trim().toLocaleLowerCase())) ?? [];
+  const matchingTemplates = templates.filter(item => matchesCheckpointTemplate(item, assignQuery));
+  const chosenTemplate = assigning === "template" ? matchingTemplates.find(item => item.id === assignChoice) : undefined;
+  const chosenStudent = assigning === "student" ? matchingRecipients.find(person => person.id === assignChoice) : undefined;
+  const operationIds = useRef(new Map<string, string>());
   const draftTask = editing === undefined ? undefined : definition.stages[editing.stage]?.tasks[editing.task] ?? newTask;
   const editStage = (index: number, update: Partial<Definition["stages"][number]>) => setDefinition(current => ({
     ...current, stages: current.stages.map((s, i) => i === index ? { ...s, ...update } : s),
@@ -72,25 +80,42 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
       return { ...current, stages };
     });
   }
-  function save(send: boolean) {
+  function openAssignment(mode: "student" | "template") {
+    setAssigning(mode);
+    setAssignQuery("");
+    setAssignChoice("");
+    setError("");
+    setTaskError(undefined);
+    setSaved("");
+  }
+  function save(recipientId?: string, fromTemplate?: Template) {
+    if (pending || loading) return;
     setError(""); setTaskError(undefined); setSaved("");
     let clean: Definition;
-    try { clean = validateDefinition(definition); }
+    try { clean = validateDefinition(fromTemplate?.definition ?? definition); }
     catch (error) {
-      if (error instanceof CheckpointTaskError) setTaskError({ definition, cause: error });
+      if (error instanceof CheckpointTaskError && !fromTemplate) {
+        setAssigning(undefined);
+        setTaskError({ definition, cause: error });
+      }
       else setError((error as Error).message);
       return;
     }
-    const kind = send ? "send" : "template";
-    const id = tokens[kind] ?? crypto.randomUUID();
-    setTokens(current => ({ ...current, [kind]: id }));
+    const operation = recipientId ? `student:${recipientId}:${fromTemplate?.id ?? "draft"}` : "template";
+    const id = operationIds.current.get(operation) ?? crypto.randomUUID();
+    operationIds.current.set(operation, id);
+    const withRoute = !fromTemplate && recipientId === studentId;
     start(async () => {
       try {
-        const result = await saveCheckpointDraft(clean, topic, id, send ? studentId : undefined, send ? stage : undefined, send ? roadmapId : undefined);
+        const result = await saveCheckpointDraft(clean, fromTemplate?.topic ?? topic, id, recipientId, withRoute ? stage : undefined, withRoute ? roadmapId : undefined);
         if (result.error) return setError(result.error);
-        setSaved(send ? "Срез назначен." : "Шаблон сохранён в «Тестах».");
-        setTokens(current => ({ ...current, [kind]: undefined }));
-        if (send) setOpen(false);
+        const recipient = recipients?.find(person => person.id === recipientId);
+        setSaved(recipient ? `Срез назначен → ${recipient.label}.` : recipientId ? "Срез назначен." : "Шаблон сохранён в «Тестах».");
+        operationIds.current.delete(operation);
+        if (recipientId) {
+          setAssigning(undefined);
+          if (studentId && !fromTemplate) setOpen(false);
+        }
         router.refresh();
       } catch { setError("Не удалось сохранить. Попробуйте ещё раз."); }
     });
@@ -112,9 +137,15 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   }
   const cards = useMemo(() => studentCards(definition), [definition]);
   return <div className="flex flex-col gap-3">
-    {studentId && <button className="btn primary self-start" onClick={() => { setOpen(value => !value); setSaved(""); }}>{open ? "Свернуть конструктор" : "Назначить контрольный срез"}</button>}
+    {studentId && <div className="flex flex-wrap gap-2">
+      <button className="btn primary" disabled={pending} onClick={() => { setOpen(value => !value); setSaved(""); }}>{open ? "Свернуть конструктор" : "Назначить контрольный срез"}</button>
+      {templates.length > 0 && <button type="button" className="btn secondary" disabled={pending || loading}
+        onClick={() => openAssignment("template")}>Назначить из готовых</button>}
+    </div>}
     {saved && <p className="alert ok m-0" role="status">{saved}</p>}
     {open && <div className="card flex flex-col gap-4">
+      {recipients && <button type="button" className="btn primary self-start" disabled={pending || loading || !cards.length}
+        onClick={() => openAssignment("student")}>Назначить тест</button>}
       <div className="field"><label htmlFor="cp-topic">Тема среза</label><input id="cp-topic" className="input" value={topic} maxLength={200} onChange={event => { automaticTopic.current = ""; setTopic(event.target.value); }} /></div>
       {points.length > 0 && <div className="field"><label htmlFor="cp-point">Точка маршрута</label>
         <select id="cp-point" className="select" defaultValue="" onChange={event => {
@@ -203,16 +234,51 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
       <div className="flex flex-wrap gap-2">
         <button className="btn secondary" onClick={() => setDefinition(current => ({ ...current, stages: [...current.stages, { title: `Этап ${current.stages.length + 1}`, tasks: [], graded: true, hints: false }] }))}>Добавить этап</button>
         <button className="btn secondary" disabled={!cards.length || loading} onClick={() => { setPreviewAnswers({}); setPreview(0); }}>Предпросмотр</button>
-        <button className="btn secondary" disabled={pending || loading} onClick={() => save(false)}>Сохранить в тестах</button>
-        {studentId && <button className="btn primary" disabled={pending || loading} onClick={() => save(true)}>Отправить</button>}
+        <button className="btn secondary" disabled={pending || loading} onClick={() => save()}>Сохранить в тестах</button>
+        {studentId && <button className="btn primary" disabled={pending || loading} onClick={() => save(studentId)}>Отправить</button>}
       </div>
-      {error && <p className="alert m-0" role="alert">{error}</p>}
+      {error && !assigning && <p className="alert m-0" role="alert">{error}</p>}
       {taskError?.definition === definition && <div className="alert m-0 flex flex-wrap items-center gap-2" role="alert">
         <p className="grow m-0">{taskError.cause.message}</p>
         <button type="button" className="btn secondary sm"
           onClick={() => openEditor(taskError.cause.stageIndex, taskError.cause.taskIndex)}>Открыть задание</button>
       </div>}
     </div>}
+    <Dialog open={!!assigning} title={assigning === "student" ? "Назначить тест" : "Назначить из готовых"} locked={pending}
+      onClose={() => { setAssigning(undefined); setError(""); }}>
+      <form className="flex flex-col gap-3" onSubmit={event => {
+        event.preventDefault();
+        if (chosenStudent) save(chosenStudent.id);
+        else if (studentId && chosenTemplate) save(studentId, chosenTemplate);
+      }}>
+        {assigning === "student" && <p className="m-0 [overflow-wrap:anywhere]">{definition.title}</p>}
+        {assigning === "student" && !recipients?.length ? <p className="muted m-0">Нет активных учеников.</p> : <>
+          <label className="field">{assigning === "student" ? "Поиск ученика" : "Поиск среза"}
+            <input className="input" type="search" value={assignQuery} disabled={pending}
+              onChange={event => { setAssignQuery(event.target.value); setAssignChoice(""); setError(""); }} />
+          </label>
+          <label className="field">{assigning === "student" ? "Ученик" : "Сохранённый срез"}
+            <select className="select" value={assignChoice} disabled={pending} required
+              onChange={event => { setAssignChoice(event.target.value); setError(""); }}>
+              <option value="">{assigning === "student" ? "Выберите ученика" : "Выберите срез"}</option>
+              {assigning === "student"
+                ? matchingRecipients.map(person => <option value={person.id} key={person.id}>{person.label}</option>)
+                : matchingTemplates.map(item => <option value={item.id} key={item.id}>{[item.title, item.definition.level].filter(Boolean).join(" · ")}</option>)}
+            </select>
+          </label>
+          {assigning === "student" && !matchingRecipients.length && <p className="muted small m-0">Ученики не найдены.</p>}
+          {assigning === "template" && !matchingTemplates.length && <p className="muted small m-0">Срезы не найдены.</p>}
+          {chosenTemplate?.definition.subtopic && <p className="muted small m-0 [overflow-wrap:anywhere]">{chosenTemplate.definition.subtopic}</p>}
+        </>}
+        {error && <p className="alert m-0" role="alert">{error}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn secondary" disabled={pending} onClick={() => { setAssigning(undefined); setError(""); }}>Отмена</button>
+          <button type="submit" className="btn primary" disabled={pending || !(chosenStudent || chosenTemplate)}>
+            {pending ? "Назначаем…" : "Назначить"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
     <Dialog open={showInstructions} title="Инструкция для JSON" onClose={() => setShowInstructions(false)} wide>
       <div className="flex flex-col gap-3">
         {importInstructions.split("\n\n").map(line => <p key={line} className="m-0">{line}</p>)}
