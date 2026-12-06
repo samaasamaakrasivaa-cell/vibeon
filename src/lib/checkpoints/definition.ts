@@ -18,6 +18,7 @@ const task = z.object({
   topic: z.string().max(120).optional(),
   grammar: z.string().max(3000).optional(),
   key: z.string().max(5000).optional(),
+  nonum: z.boolean().optional(),
 });
 export const checkpointDefinition = z.object({
   version: z.literal(1),
@@ -116,6 +117,7 @@ export function importCheckpoint(text: string): Definition {
     stages.at(-1)!.tasks.push({
       type: task.type as Task["type"], title: task.title, content: task.content,
       topic: task.options?.tags?.topicName, grammar: task.options?.help?.grammar, key: task.options?.teacherKey,
+      nonum: task.options?.nonum,
     });
   }
   const metadata = JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "")) as { subtopic?: unknown };
@@ -159,7 +161,7 @@ export function studentCards(definition: Definition) {
       : { id: items[input++].id, hint: part.hint }
     )) : undefined;
     return {
-      ...card, type: task.type, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
+      ...card, type: task.type, nonum: task.nonum, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
       stageTotal: totals[card.stageIndex], lines,
       items: items.map(({ accepted: _accepted, ...item }) => item),
     };

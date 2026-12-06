@@ -14,7 +14,7 @@ const newTask = { type: "test" as const, title: "", content: "" };
 const example = {
   title: "Articles", level: "B1", subtopic: "Geographical names", tasks: [
     { type: "test", title: "Choose an article.", content: "She is ___ teacher.\na*\nan\nthe", topic: "a/an" },
-    { type: "gap", title: "Complete the sentence.", content: "We waited [an] hour.", topic: "a/an" },
+    { type: "gap", title: "Complete the sentence.", content: "We waited [an] hour.", topic: "a/an", nonum: true },
     { type: "pairs", title: "Match the words.", content: "both — and\either — or\nneither — nor", topic: "Quantifiers" },
   ],
 };
@@ -23,7 +23,8 @@ const importInstructions = [
   "Подготовь один контрольный срез VibeOn в JSON. Добавь title, level и tasks. При необходимости добавь subtopic, например «Артикли в географических названиях».",
   "Порядок заданий в tasks — порядок прохождения. Можно указать part для этапа. Warm-up при импорте становится тренировкой с подсказками. Один блок тоже подходит.",
   "Типы заданий: test — вопрос, затем по одному варианту на строку, правильный со звёздочкой. gap — пропуски [ответ/другой вариант](подсказка). dropdown — [вариант/правильный*/вариант]. errors — [ошибка|исправление]. pairs — одна пара на строку через тире с пробелами. tf — утверждение и T, F или NS через тире. translate и transform — задание → ответ. open, essay — свободный ответ. info, text — текст без поля ответа.",
-  "Для каждого задания укажи type, title и content. Тему задания можно задать в topic. Правило для разминки укажи в help.grammar. Ключ к открытому ответу запиши в teacherKey. Выведи только JSON.",
+  "Для каждого задания укажи type, title и content. Тему задания можно задать в topic. Правило для разминки укажи в help.grammar. Ключ к открытому ответу запиши в teacherKey.",
+  "Если внутри задания нужно убрать нумерацию строк и вопросов, добавь к заданию \"nonum\": true. Выведи только JSON.",
 ].join("\n\n");
 
 export type Template = { id: string; title: string; topic: string; definition: Definition };
@@ -228,13 +229,14 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         </div>
       </div>
     </Dialog>}
-    {editing && draftTask && <TaskEditor lessonId="" initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
+    {editing && draftTask && <TaskEditor lessonId="" previewHelpBelow initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
       content: draftTask.content, options: { help: { grammar: "grammar" in draftTask ? draftTask.grammar : undefined },
+        nonum: "nonum" in draftTask ? draftTask.nonum : undefined,
         teacherKey: "key" in draftTask ? draftTask.key : undefined, tags: "topic" in draftTask && draftTask.topic ? { topicName: draftTask.topic } : undefined } }}
       pending={false} error={editError || null} onClose={() => setEditing(undefined)} onSave={task => {
         const parsed = checkpointDefinition.shape.stages.element.shape.tasks.element.safeParse({
           type: task.type, title: task.title, content: task.content, grammar: task.options.help?.grammar,
-          key: task.options.teacherKey, topic: task.options.tags?.topicName,
+          key: task.options.teacherKey, topic: task.options.tags?.topicName, nonum: task.options.nonum,
         });
         if (!parsed.success) { setEditError("Проверьте тип задания, формулировку и длину полей."); return; }
         const tasks = [...definition.stages[editing.stage].tasks];

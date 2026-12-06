@@ -33,8 +33,9 @@ let MY_TITLES: Record<string, string[]> | null = null; // свои формул�
 /** Useful phrases — у заданий, где ученик работает с текстом, пишет или говорит (не у медиа, заметок и разделителей). */
 const HELP_TYPES = (x: TaskType) => !["divider", "vocab", "info", "note", "image", "audio", "video", "link", "wordset", "picture"].includes(x);
 
-export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error, attachmentAnswers }: {
+export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error, attachmentAnswers, previewHelpBelow }: {
   lessonId: string; initial: TaskData; onSave: (t: TaskData) => void; onClose: () => void; pending: boolean; error: string | null; attachmentAnswers?: ExerciseDraft["answers"];
+  previewHelpBelow?: boolean;
 }) {
   const { t, lang } = useT();
   const L = (x?: [string, string]) => (x ? (lang === "en" ? x[0] : x[1]) : "");
@@ -444,7 +445,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, pending, error,
             <button type="button" aria-pressed={!asTeacher} onClick={() => setAsTeacher(false)}>{t("bld.studentSees")}</button>
             <button type="button" aria-pressed={asTeacher} onClick={() => setAsTeacher(true)}>{t("bld.teacherSees")}</button>
           </div>
-          <div className="ted-prev"><KeyCtx.Provider value={asTeacher}><TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} /></KeyCtx.Provider></div>
+          <div className="ted-prev"><KeyCtx.Provider value={asTeacher}><TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} helpBelow={previewHelpBelow} /></KeyCtx.Provider></div>
           </>}
         </div>
       </div>

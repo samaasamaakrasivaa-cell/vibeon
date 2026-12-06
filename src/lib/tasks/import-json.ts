@@ -5,7 +5,7 @@ import { HOWTO, isType, TYPES, type TaskType } from "./catalog";
 import { cleanInfo, type TInfo } from "./teacher-info";
 
 /** Опции из файла: Useful phrases, выделение слов, закреплённые строки (0-based). */
-export type ImpOpts = { markable?: boolean; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
+export type ImpOpts = { markable?: boolean; nonum?: boolean; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
 export type ImpTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: ImpOpts };
 /** Многострочная формулировка: до 1500 знаков, не больше одной пустой строки подряд. */
 export const cleanTitle = (x: string) => x.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500);
@@ -16,6 +16,7 @@ export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
   const h = o.help && typeof o.help === "object" ? { vocab: s(o.help.vocab, 3000).trim(), grammar: s(o.help.grammar, 3000).trim() } : null;
   return {
     ...(o.markable === true && type === "text" ? { markable: true } : {}),
+    ...(o.nonum === true ? { nonum: true } : {}),
     ...(typeof o.teacherKey === "string" && o.teacherKey.trim() ? { teacherKey: o.teacherKey.trim().slice(0, 5000) } : {}),
     ...(h && (h.vocab || h.grammar) ? { help: { ...(h.vocab ? { vocab: h.vocab } : {}), ...(h.grammar ? { grammar: h.grammar } : {}) } } : {}),
     ...(o.tags ? { tags: o.tags } : {}),
@@ -25,6 +26,7 @@ export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
 function opts(o: Record<string, unknown>, type: string): ImpOpts | undefined {
   const r: ImpOpts = {};
   if (o.markable === true && type === "text") r.markable = true;
+  if (o.nonum === true) r.nonum = true;
   const kv = o.teacherKey ?? o.key; // ответы для учителя: строка или список строк
   const key = typeof kv === "string" || Array.isArray(kv) ? lines(kv) : "";
   if (key) r.teacherKey = key.slice(0, 5000);
@@ -135,6 +137,7 @@ Three places, do not mix them up:
 3. "tasks" with "section": "homework" — EVERY homework exercise from the material must go here, each as a separate task. "tasks" with "section": "words" — the lesson's new words: ONE "wordset" task with ALL target vocabulary of the lesson (word — Russian translation — example sentence, one word per line). If the material has a vocabulary box, word list or glossary, it must be in "words". If the material has no homework, add none.
 
 Rules:
+- Set "nonum": true on an exercise when its questions or rows should have no internal numbers.
 - Keep the order of the original lesson. Do not invent new exercises and do not drop any; keep the original wording and answers.
 - "title" — the task instruction the student sees (in English). It must NAME the target topic of the exercise, e.g. "Complete the sentences with the correct form of the verb to be", "Open the brackets: Present Perfect or Present Perfect Continuous" — keep the original meaning, just add the topic if it is missing.
 - "topic" — for every exercise, the grammar or vocabulary topic it trains (short, English), e.g. "Present Perfect vs Past Simple", "Phrasal verbs: travel"; "skill" — grammar | vocabulary | reading | listening | writing | speaking. Tasks with a title get a task number; if a block has no instruction (a question card, a text, a picture), leave "title" empty — it will have no number.

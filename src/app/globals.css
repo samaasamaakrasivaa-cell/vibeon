@@ -1790,6 +1790,7 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 .tk-tgap { display: block; height: .55em; }
 /* Useful phrases под формулировкой */
 .tk-help { margin: -4px 0 12px; }
+.tk-help.below { margin: 12px 0 0; }
 .tk-help-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--violet); background: var(--violet-bg); border: 0; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .tk-help-btn[aria-expanded="true"] { filter: brightness(.97); }
 .tk-help-box { margin-top: 8px; padding: 10px 14px; border-radius: 12px; border: 1px dashed color-mix(in srgb, var(--violet) 40%, transparent); background: color-mix(in srgb, var(--violet-bg) 50%, var(--surface)); font-size: 14px; color: var(--text2); display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
