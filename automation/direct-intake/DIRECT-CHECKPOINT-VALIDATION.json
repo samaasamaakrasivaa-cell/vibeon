@@ -1,10 +1,18 @@
 {
   "claim_id": "ad3bb7c8246e4d3f862ab88856270af3",
   "handoff": null,
-  "issue": null,
+  "issue": 301,
   "key": "DIRECT-CHECKPOINT-VALIDATION",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "base_sha": "b59c26f0d9b30391b5cf091c369be44bc5cd9e34",
+    "branch": "codex/universal/checkpoint-validation",
+    "head_sha": "13c2aeaf7ce39b298b343b01d9b5733373ee65ab",
+    "next": "Изолированные проверки сохранения, заголовка, каталога и обоих маршрутов назначения прошли. Дождаться CI и сверить сайт.",
+    "pr": 302,
+    "stage": "integration",
+    "test_run": 47694316406
+  },
   "release": null,
   "source": "direct",
   "version": 1
