@@ -125,30 +125,42 @@ export function importCheckpoint(text: string): Definition {
 export type Answer = { value: string; unknown: boolean; first?: string };
 export type Answers = Record<string, Answer>;
 export type Marks = Record<string, boolean>;
-export function checkpointCards(definition: Definition) {
-  return definition.stages.flatMap((stage, s) => stage.tasks.map((task, t) => ({
-    id: `${s}:${t}`, stage: stage.title, graded: stage.graded, title: task.title, topic: task.topic,
-    help: stage.hints && !stage.graded ? task.grammar : undefined, instructions: task.type === "info" || task.type === "text" ? task.content : undefined,
-    key: task.key,
-    items: itemsForTask(task).map((item, i) => ({ ...item, id: `${s}:${t}:${i}` })),
-  })));
+export function isCheckpointInstruction(type: Task["type"]) {
+  return type === "info" || type === "text";
 }
 
-/** Only presentation data goes to the learner. Input IDs match the server's grading order. */
+export function checkpointCards(definition: Definition) {
+  return definition.stages.flatMap((stage, stageIndex) => stage.tasks.map((task, taskIndex) => {
+    const id = `${stageIndex}:${taskIndex}`;
+    const items = itemsForTask(task).map((item, index) => ({ ...item, id: `${id}:${index}` }));
+    const instruction = isCheckpointInstruction(task.type);
+    return {
+      id, stageIndex, taskIndex, stage: stage.title, graded: stage.graded && !instruction,
+      title: task.title, topic: task.topic, help: stage.hints && !stage.graded ? task.grammar : undefined,
+      instructions: instruction ? task.content : undefined, key: task.key, items,
+    };
+  }));
+}
+
+/** Only presentation data goes to the learner. Input and navigation IDs still match the server. */
 export function studentCards(definition: Definition) {
-  let number = 0;
-  const tasks = definition.stages.flatMap(stage => stage.tasks);
-  return checkpointCards(definition).map(({ key: _key, topic: _topic, items, ...card }, index) => {
-    const task = tasks[index];
+  const cards = checkpointCards(definition);
+  const totals = definition.stages.map(() => 0);
+  const positions = definition.stages.map(() => 0);
+  for (const card of cards) {
+    if (card.items.length > 0) totals[card.stageIndex]++;
+  }
+  return cards.map(({ key: _key, topic: _topic, items, ...card }) => {
+    const task = definition.stages[card.stageIndex].tasks[card.taskIndex];
     const parsed = task.type === "gap" || task.type === "dropdown" || task.type === "errors" ? parse(task.type, task.content) : null;
     let input = 0;
     const lines = parsed?.kind === "gaps" ? parsed.lines.map(line => line.map(part => part.t === "text"
       ? { text: part.v }
       : { id: items[input++].id, hint: part.hint }
     )) : undefined;
-    const numbered = task.type !== "info" && !!task.title.trim();
     return {
-      ...card, type: task.type, number: numbered ? number++ : -1, lines,
+      ...card, type: task.type, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
+      stageTotal: totals[card.stageIndex], lines,
       items: items.map(({ accepted: _accepted, ...item }) => item),
     };
   });

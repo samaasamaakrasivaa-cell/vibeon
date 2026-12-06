@@ -92,18 +92,25 @@ export function CheckpointCardFields({ card, answers, onChange }: Props) {
 }
 
 /** Shared student presentation for the real attempt and its teacher preview. */
-export function CheckpointStep({ card, position, total, answers, onChange, pending }: Props & { position: number; total: number; pending?: boolean }) {
+export function CheckpointStep({ card, last, answers, onChange, pending }: Props & { last: boolean; pending?: boolean }) {
   const { lang } = useT();
+  const ru = lang === "ru";
+  const progress = card.number < 0
+    ? ru ? "Инструкция" : "Instructions"
+    : ru ? `Задание ${card.number + 1} из ${card.stageTotal}` : `Exercise ${card.number + 1} of ${card.stageTotal}`;
   return <>
-    <p className="muted small m-0">{card.stage} · {position} {lang === "ru" ? "из" : "of"} {total}
-      {card.graded ? "" : lang === "ru" ? " · тренировка" : " · practice"}</p>
+    <p className="muted small m-0">{card.stage} · {progress}
+      {card.number >= 0 && !card.graded ? ru ? " · тренировка" : " · practice" : ""}</p>
     <fieldset disabled={pending} className="checkpoint-step border-0 p-0 m-0 min-w-0">
       <CheckpointCardFields key={card.id} card={card} answers={answers} onChange={onChange} />
     </fieldset>
+    {card.items.length > 1 && <p className="small muted m-0">
+      {ru ? `Пунктов в упражнении — ${card.items.length}` : `Items in this exercise — ${card.items.length}`}
+    </p>}
     {card.items.length > 0 && <p className="small muted m-0">
-      {lang === "ru"
-        ? position < total ? "Если не знаешь ответ, оставь его пустым и нажми «Далее»." : "Если не знаешь ответ, оставь его пустым и отправь работу."
-        : position < total ? "If you don’t know an answer, leave it blank and select Next." : "If you don’t know an answer, leave it blank and submit your work."}
+      {ru
+        ? last ? "Если не знаешь ответ, оставь его пустым и отправь работу." : "Если не знаешь ответ, оставь его пустым и нажми «Далее»."
+        : last ? "If you don’t know an answer, leave it blank and submit your work." : "If you don’t know an answer, leave it blank and select Next."}
     </p>}
   </>;
 }

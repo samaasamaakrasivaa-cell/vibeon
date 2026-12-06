@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
-import { checkpointDefinition, importCheckpoint, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
+import { checkpointDefinition, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
 import { CheckpointStep } from "./CheckpointExercise";
 import { Icon } from "@/components/Icon";
 import { TaskEditor } from "@/components/builder/TaskEditor";
@@ -39,6 +39,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const [saved, setSaved] = useState("");
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState<{ stage: number; task: number }>();
+  const [editError, setEditError] = useState("");
   const [preview, setPreview] = useState<number>();
   const [previewAnswers, setPreviewAnswers] = useState<Answers>({});
   const fileInput = useRef<HTMLInputElement>(null);
@@ -56,6 +57,10 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const editStage = (index: number, update: Partial<Definition["stages"][number]>) => setDefinition(current => ({
     ...current, stages: current.stages.map((s, i) => i === index ? { ...s, ...update } : s),
   }));
+  function openEditor(stage: number, task: number) {
+    setEditError("");
+    setEditing({ stage, task });
+  }
   function moveStage(index: number, offset: number) {
     setDefinition(current => {
       const stages = [...current.stages];
@@ -162,29 +167,33 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
             onChange={event => setDefinition(current => ({ ...current, subtopic: event.target.value }))} />
         </label>
       </div>
-      {definition.stages.map((s, index) => <details key={index} className="tile">
-        <summary>{s.title || "Этап"} · {s.tasks.length} карточек · {s.graded ? "зачёт" : "тренировка"}</summary>
-        <div className="flex flex-col gap-3 mt-3">
-          <label className="field">Название этапа<input className="input" maxLength={80} value={s.title} onChange={event => editStage(index, { title: event.target.value })} /></label>
-          <div className="flex flex-wrap gap-3">
-            <label><input type="checkbox" checked={s.graded} onChange={event => editStage(index, { graded: event.target.checked, hints: false })} /> В зачёт</label>
-            <label><input type="checkbox" disabled={s.graded} checked={s.hints} onChange={event => editStage(index, { hints: event.target.checked })} /> Показать правила</label>
+      {definition.stages.map((s, index) => {
+        const exercises = s.tasks.filter(task => !isCheckpointInstruction(task.type)).length;
+        let number = 0;
+        return <details key={index} className="tile">
+          <summary>{s.title || "Этап"} · Упражнений — {exercises}{exercises > 0 ? s.graded ? " · зачёт" : " · тренировка" : ""}</summary>
+          <div className="flex flex-col gap-3 mt-3">
+            <label className="field">Название этапа<input className="input" maxLength={80} value={s.title} onChange={event => editStage(index, { title: event.target.value })} /></label>
+            <div className="flex flex-wrap gap-3">
+              <label><input type="checkbox" checked={s.graded} onChange={event => editStage(index, { graded: event.target.checked, hints: false })} /> В зачёт</label>
+              <label><input type="checkbox" disabled={s.graded} checked={s.hints} onChange={event => editStage(index, { hints: event.target.checked })} /> Показать правила</label>
+            </div>
+            {s.tasks.map((t, task) => <div className="flex flex-wrap items-center gap-2" key={task}>
+              <span className="grow">{isCheckpointInstruction(t.type) ? "Инструкция · " : `${++number}. `}{t.title || t.content.slice(0, 60)}</span>
+              <button type="button" className="btn secondary sm" onClick={() => openEditor(index, task)}>Править</button>
+              <button type="button" className="btn plain sm" onClick={() => editStage(index, { tasks: s.tasks.filter((_, i) => i !== task) })}>Удалить</button>
+            </div>)}
+            <div className="flex flex-wrap gap-2">
+              <button className="btn secondary sm" onClick={() => openEditor(index, s.tasks.length)}>Добавить задание</button>
+              {definition.stages.length > 1 && <>
+                <button className="btn plain sm" disabled={index === 0} onClick={() => moveStage(index, -1)}>Поднять этап</button>
+                <button className="btn plain sm" disabled={index === definition.stages.length - 1} onClick={() => moveStage(index, 1)}>Опустить этап</button>
+              </>}
+              {definition.stages.length > 1 && <button className="btn plain sm" onClick={() => setDefinition(current => ({ ...current, stages: current.stages.filter((_, i) => i !== index) }))}>Удалить этап</button>}
+            </div>
           </div>
-          {s.tasks.map((t, task) => <div className="flex flex-wrap items-center gap-2" key={task}>
-            <span className="grow">{task + 1}. {t.title || t.content.slice(0, 60)}</span>
-            <button type="button" className="btn secondary sm" onClick={() => setEditing({ stage: index, task })}>Править</button>
-            <button type="button" className="btn plain sm" onClick={() => editStage(index, { tasks: s.tasks.filter((_, i) => i !== task) })}>Удалить</button>
-          </div>)}
-          <div className="flex flex-wrap gap-2">
-            <button className="btn secondary sm" onClick={() => setEditing({ stage: index, task: s.tasks.length })}>Добавить задание</button>
-            {definition.stages.length > 1 && <>
-              <button className="btn plain sm" disabled={index === 0} onClick={() => moveStage(index, -1)}>Поднять этап</button>
-              <button className="btn plain sm" disabled={index === definition.stages.length - 1} onClick={() => moveStage(index, 1)}>Опустить этап</button>
-            </>}
-            {definition.stages.length > 1 && <button className="btn plain sm" onClick={() => setDefinition(current => ({ ...current, stages: current.stages.filter((_, i) => i !== index) }))}>Удалить этап</button>}
-          </div>
-        </div>
-      </details>)}
+        </details>;
+      })}
       <div className="flex flex-wrap gap-2">
         <button className="btn secondary" onClick={() => setDefinition(current => ({ ...current, stages: [...current.stages, { title: `Этап ${current.stages.length + 1}`, tasks: [], graded: true, hints: false }] }))}>Добавить этап</button>
         <button className="btn secondary" disabled={!cards.length || loading} onClick={() => { setPreviewAnswers({}); setPreview(0); }}>Предпросмотр</button>
@@ -206,26 +215,34 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         {copyStatus && <span className="small muted" role="status">{copyStatus}</span>}
       </div>
     </Dialog>
-    <Dialog open={preview !== undefined && !!cards[preview]} title="Предпросмотр для ученика" onClose={() => setPreview(undefined)} wide>
-      {preview !== undefined && cards[preview] && <div className="checkpoint-preview mx-auto max-w-3xl flex flex-col gap-3">
-        <CheckpointStep card={cards[preview]} position={preview + 1} total={cards.length} answers={previewAnswers}
+    {preview !== undefined && cards[preview] && !editing && <Dialog open title="Предпросмотр для ученика" onClose={() => setPreview(undefined)} wide>
+      <div className="checkpoint-preview mx-auto max-w-3xl flex flex-col gap-3">
+        <CheckpointStep card={cards[preview]} last={preview === cards.length - 1} answers={previewAnswers}
           onChange={(id, value) => setPreviewAnswers(current => ({ ...current, [id]: value }))} />
         <div className="flex flex-wrap gap-2">
           {preview > 0 && <button className="btn secondary" onClick={() => setPreview(preview - 1)}>Назад</button>}
+          <button type="button" className="btn secondary" onClick={() => openEditor(cards[preview].stageIndex, cards[preview].taskIndex)}>
+            <Icon name="pencil" size="sm" />Редактировать
+          </button>
           {preview < cards.length - 1 && <button className="btn primary" onClick={() => setPreview(preview + 1)}>Далее</button>}
         </div>
-      </div>}
-    </Dialog>
+      </div>
+    </Dialog>}
     {editing && draftTask && <TaskEditor lessonId="" initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
       content: draftTask.content, options: { help: { grammar: "grammar" in draftTask ? draftTask.grammar : undefined },
         teacherKey: "key" in draftTask ? draftTask.key : undefined, tags: "topic" in draftTask && draftTask.topic ? { topicName: draftTask.topic } : undefined } }}
-      pending={false} error={null} onClose={() => setEditing(undefined)} onSave={task => {
+      pending={false} error={editError || null} onClose={() => setEditing(undefined)} onSave={task => {
         const parsed = checkpointDefinition.shape.stages.element.shape.tasks.element.safeParse({
           type: task.type, title: task.title, content: task.content, grammar: task.options.help?.grammar,
           key: task.options.teacherKey, topic: task.options.tags?.topicName,
         });
-        if (!parsed.success) { setEditing(undefined); setError("Этот формат пока не поддерживается в срезах."); return; }
+        if (!parsed.success) { setEditError("Проверьте тип задания, формулировку и длину полей."); return; }
         const tasks = [...definition.stages[editing.stage].tasks];
+        const previous = tasks[editing.task];
+        if (previous && (previous.type !== parsed.data.type || previous.content !== parsed.data.content)) {
+          const prefix = `${editing.stage}:${editing.task}:`;
+          setPreviewAnswers(current => Object.fromEntries(Object.entries(current).filter(([id]) => !id.startsWith(prefix))));
+        }
         tasks[editing.task] = parsed.data;
         editStage(editing.stage, { tasks }); setEditing(undefined);
       }} />}
