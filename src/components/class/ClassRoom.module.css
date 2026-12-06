@@ -179,6 +179,19 @@
   top: var(--layout-padding);
 }
 
+.grid > :global(.cls-panel).chatPanel {
+  position: fixed;
+  inset-block-start: calc(var(--classroom-header-height, 72px) + var(--layout-padding));
+  inset-inline-start: calc(max(0px, (100% - 1280px) / 2) + var(--layout-padding) + var(--rail-width) + var(--layout-gap));
+  max-block-size: calc(100dvh - var(--classroom-header-height, 72px) - 2 * var(--layout-padding));
+  overflow: hidden;
+}
+
+.chatPanel :global(.cls-chat) {
+  min-block-size: 0;
+  overscroll-behavior: contain;
+}
+
 .tabs,
 .main {
   grid-column: 2;
@@ -399,6 +412,11 @@
     right: 10px;
     width: auto;
   }
+
+  .grid > :global(.cls-panel).chatPanel {
+    inset-inline: 10px;
+  }
+
 
   .grid > :global(.cls-main) {
     padding: 18px 14px;

@@ -1005,7 +1005,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </nav>
 
           {panel && (
-            <aside className="cls-panel">
+            <aside className={`cls-panel ${panel === "chat" ? styles.chatPanel : ""}`}>
               <button className="iconbtn dlgx" onClick={() => setPanel(null)} aria-label="close"><Icon name="close" size="sm" /></button>
               {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} unread={messageUnread} onRead={markChatRead} />}
               {panel === "dict" && (
@@ -1821,9 +1821,12 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, unread, onRead }: {
   const submitting = useRef(false);
   const draft = useRef<{ text: string; replyTo?: string; id: string } | null>(null);
   const long = v.trim().length > MESSAGE_LIMIT;
-  const end = useRef<HTMLDivElement>(null);
+  const followLatest = useRef(true);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs.length]);
+  useLayoutEffect(() => {
+    const node = list.current;
+    if (node && followLatest.current) node.scrollTop = node.scrollHeight;
+  }, [msgs.length]);
   const byId = new Map(msgs.map((m) => [m.id, m]));
   const perform = async (type: string, data: Record<string, unknown>, onSuccess?: () => void) => {
     if (submitting.current) return;
@@ -1858,7 +1861,10 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, unread, onRead }: {
   return (
     <div className="flex h-full flex-col">
       <h3 className="mb-2">{t("nav.chat")}</h3>
-      <div className="cls-chat" ref={list}>
+      <div className="cls-chat" ref={list} onScroll={(event) => {
+        const node = event.currentTarget;
+        followLatest.current = node.scrollHeight - node.clientHeight - node.scrollTop < 48;
+      }}>
         {msgs.length === 0 && <p className="hint">{t("cls.chatEmpty")}</p>}
         {msgs.map((m) => (
           <div key={m.id} data-unread-id={unread(m) ? m.id : undefined} className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`} onClick={() => !busy && !m.deleted && setMenu(menu === m.id ? null : m.id)}>
@@ -1869,14 +1875,13 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, unread, onRead }: {
             {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}
             {menu === m.id && !m.deleted && (
               <span className="bmenu" onClick={(e) => e.stopPropagation()}>
-                <button type="button" onClick={() => { setReply(m); setEditing(null); setMenu(null); input.current?.focus(); }}>{t("cls.msgReply")}</button>
-                {m.by === me && <button type="button" onClick={() => { setEditing(m); setReply(null); setV(m.text); setMenu(null); input.current?.focus(); }}>{t("cls.msgEdit")}</button>}
+                <button type="button" onClick={() => { setReply(m); setEditing(null); setMenu(null); input.current?.focus({ preventScroll: true }); }}>{t("cls.msgReply")}</button>
+                {m.by === me && <button type="button" onClick={() => { setEditing(m); setReply(null); setV(m.text); setMenu(null); input.current?.focus({ preventScroll: true }); }}>{t("cls.msgEdit")}</button>}
                 {m.by === me && <button type="button" className="bad" onClick={() => { if (confirm(t("cls.msgDelQ"))) void perform("chatDel", { id: m.id }, () => { if (editing?.id === m.id) { setEditing(null); setV(""); } }); setMenu(null); }}>{t("common.delete")}</button>}
               </span>
             )}
           </div>
         ))}
-        <div ref={end} />
       </div>
       {(reply || editing) && (
         <div className="chat-ctx">
