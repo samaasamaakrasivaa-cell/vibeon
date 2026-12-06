@@ -69,6 +69,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const testLink = taking ? `/placement/${taking.id}` : legacyEntry?.status === "assigned" ? `/student/test/${legacyEntry.id}` : null;
   const resultLink = publishedTest?.checkpointId ? `/student/test/${publishedTest.checkpointId}` : null;
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
+  const nextLessonDate = next?.startsAt.toLocaleDateString(loc, { day: "numeric", month: "long", timeZone: tz });
   // «С чего начать» — новичку, пока не закрыл: что уже сделано, отмечаем галочкой
   const tips: Tip[] | null = s && !s.tipsDoneAt ? await (async () => {
     const [slot, route] = await Promise.all([
@@ -198,11 +199,17 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
             return <section key={checkpoint.id} className="student-home-task student-home-placement student-home-placement-active student-home-checkpoint" aria-labelledby={`cp-${checkpoint.id}`}>
               <header className="student-home-task-head">
                 <span className="student-home-task-icon" aria-hidden="true"><Icon name="target" /></span>
-                <h3 id={`cp-${checkpoint.id}`}>{t("st.checkpointTitle")}</h3>
+                <h3 id={`cp-${checkpoint.id}`}>{t("st.checkpointAssigned")}</h3>
               </header>
               <div className="student-home-task-body student-home-checkpoint-body">
                 <p className="student-home-checkpoint-topic">{data.topic}</p>
-                <p className="student-home-checkpoint-due"><Icon name="clock" size="sm" />{t("st.checkpointDue")}</p>
+                <p className="student-home-checkpoint-due">
+                  <Icon name="clock" size="sm" />
+                  <span className="student-home-checkpoint-deadline">
+                    <span>{t("st.checkpointDue")}</span>
+                    {next && <time dateTime={next.startsAt.toISOString()}>{nextLessonDate}</time>}
+                  </span>
+                </p>
               </div>
               <Link className="btn plwhite" href={`/student/checkpoints/${checkpoint.id}`}>
                 <Icon name="target" size="sm" />{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}
