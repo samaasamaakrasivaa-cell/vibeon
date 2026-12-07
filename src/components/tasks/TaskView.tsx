@@ -829,6 +829,7 @@ function Arrow({ task }: { task: TaskData }) {
     }));
   };
   const errors = p.items.filter((it, i) => it.answers.length && !keyMatch(i) && !approved(i)).length;
+  const showCheckResult = !discussion || !ck.checked || errors > 0 || p.items.every((_, i) => keyMatch(i) || approved(i));
   return (
     <div className="flex flex-col gap-4">
       {p.items.map((it, i) => {
@@ -851,7 +852,7 @@ function Arrow({ task }: { task: TaskData }) {
           </div>
         );
       })}
-      <CheckBar ck={ck} errors={errors} total={p.items.filter((x) => x.answers.length).length} onCheck={() => p.items.forEach((it, i) => it.answers.length && val[i] && ck.record(String(i), val[i], same(val[i], it.answers)))} onReset={() => setVal((x) => Object.fromEntries(Object.entries(x).filter(([k, v]) => approved(+k) || same(v, p.items[+k].answers))))} />
+      {showCheckResult && <CheckBar ck={ck} errors={errors} total={p.items.filter((x) => x.answers.length).length} onCheck={() => p.items.forEach((it, i) => it.answers.length && val[i] && ck.record(String(i), val[i], same(val[i], it.answers)))} onReset={() => setVal((x) => Object.fromEntries(Object.entries(x).filter(([k, v]) => approved(+k) || same(v, p.items[+k].answers))))} />}
     </div>
   );
 }
@@ -1409,15 +1410,16 @@ function TeacherKey({ task }: { task: TaskData }) {
 type TaskControls = {
   actions?: React.ReactNode;
   toolbar?: React.ReactNode;
+  compactToolbar?: boolean;
   footer?: React.ReactNode;
 };
 
 /** Инструменты отделены от области выделения текста. */
-function TaskShell({ className, head, actions, toolbar, footer, children, native = false }: TaskControls & {
+function TaskShell({ className, head, actions, toolbar, compactToolbar, footer, children, native = false }: TaskControls & {
   className?: string; head?: React.ReactNode; children: React.ReactNode; native?: boolean;
 }) {
   return (
-    <div className={`tk-frame ${toolbar ? "tk-in-flow" : ""}`}>
+    <div className={`tk-frame ${toolbar ? "tk-in-flow" : ""}${toolbar && compactToolbar ? " tk-compact-toolbar" : ""}`}>
       <article className={`tk ${className ?? ""}`} {...(native ? { "data-native-select": "" } : {})}>
         {toolbar && <div className="tk-actions tk-toolbar">{toolbar}</div>}
         <div className="tk-read">
@@ -1451,7 +1453,7 @@ export function TaskCard({ task, index, body, helpLabel, helpBelow, ...controls 
     );
   const showHead = !!task.title.trim() || (index >= 0 && numbered(task));
   return (
-    <TaskShell native={task.type === "note"} {...controls} head={showHead ? <header className="tk-head">
+    <TaskShell native={task.type === "note"} {...controls} compactToolbar={controls.compactToolbar && showHead} head={showHead ? <header className="tk-head">
       {index >= 0 && numbered(task) && <span className="tk-num">{index + 1}</span>}
       <h3 className="tk-title"><TitleText text={task.title} /></h3>
     </header> : undefined}>
