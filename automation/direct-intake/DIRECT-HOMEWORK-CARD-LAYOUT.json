@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47881469839
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47881469839,
+      "sha": "a67fde1ab444368bd173452dbd88eecccd67606f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47884819080,
+      "sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813"
+    },
+    "owner_note": "Для владельца: Домашние задания — Освободили первую строку и выровняли кнопки проверки. По фильтру «Не выполнены» преподаватель может отправить выбранному ученику напоминание со ссылкой на упражнение.",
+    "review": {
+      "comment": 6226477325,
+      "result": "success",
+      "sha": "a67fde1ab444368bd173452dbd88eecccd67606f"
+    },
+    "site_sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813"
+  },
   "source": "direct",
   "version": 1
 }
