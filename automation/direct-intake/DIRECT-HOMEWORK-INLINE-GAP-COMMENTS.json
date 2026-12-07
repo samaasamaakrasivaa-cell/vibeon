@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47910189149
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47910189149,
+      "sha": "7bcf7ba0929f47429370d82622cce27b4b60bda9"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47911640082,
+      "sha": "517de88f4b8bf9e4df378ba442b1095192ba0312"
+    },
+    "owner_note": "Для владельца: Домашние задания — Комментарии открываются из точек у ответа, а исправление остаётся одним зелёным блоком. К датам выбранного ученика можно вернуться прямо из домашки или редактора.",
+    "review": {
+      "comment": 6228955915,
+      "result": "success",
+      "sha": "7bcf7ba0929f47429370d82622cce27b4b60bda9"
+    },
+    "site_sha": "517de88f4b8bf9e4df378ba442b1095192ba0312"
+  },
   "source": "direct",
   "version": 1
 }
