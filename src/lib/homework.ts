@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { cache } from "react";
 import { db } from "./db";
 import { homeworkTaskIds, homeworkWithHistory } from "./class/homework-template";
+import { homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
 import { currentHomeworkAnswers, homeworkTaskDone, isAssignedHomeworkTask, needsHomeworkReview } from "./homework-review";
 
 import { readWritingWork, writingPrompts, writtenTask } from "./homework-writing";
@@ -39,11 +40,11 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
       ...(lessonIds ? { id: { in: lessonIds } } : {}),
       status: lessonIds || scope === "timeline" ? { in: ["DONE", "PLANNED"] } : "DONE",
       homework: { isNot: null },
-      ...(scope !== "recent" ? { studentId: { not: null } } : {}),
+      ...(scope !== "recent" && where.studentId === undefined ? { studentId: { not: null } } : {}),
       ...(scope === "pending" ? { answers: { some: { status: "NEEDS_REVIEW" } } } : {}),
     },
     select: {
-      id: true, startsAt: true, finishedAt: true, studentId: true, teacherId: true, live: true, templateId: true,
+      id: true, slotId: true, startsAt: true, finishedAt: true, studentId: true, teacherId: true, live: true, templateId: true,
       homework: true,
       template: { select: { title: true, tasks: { select: { id: true, type: true, title: true, content: true, options: true, section: true, hidden: true } } } },
       student: { select: { id: true, name: true, lastName: true } },
@@ -88,16 +89,23 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
       return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview, writing.acceptedRows?.[task.id]);
     });
     const needs = pending.length;
+    const incompleteIds = new Set(tasks.filter(({ done }) => !done).map(({ t }) => t.id));
+    const pendingIds = new Set(pending.map(({ id }) => id));
+    const batches = homeworkBatchesForTasks(readHomeworkBatches(l.live), tasks.map(({ t }) => t.id));
+    const readyIds = new Set(batches.filter(({ taskIds }) => taskIds.every((id) => !incompleteIds.has(id)) &&
+      taskIds.some((id) => pendingIds.has(id))).flatMap(({ taskIds }) => taskIds));
     const writingOrder = new Map((hw.taskOrder.length ? hw.taskOrder : ids).map((id, index) => [id, index]));
     const pendingWritingTaskId = pending.filter((task) => writtenTask(task.type) && writingPrompts(task).length > 0)
-      .sort((a, b) => (writingOrder.get(a.id) ?? Infinity) - (writingOrder.get(b.id) ?? Infinity))[0]?.id;
+      .sort((a, b) =>
+        Number(readyIds.has(b.id) || writing.exercises[b.id]?.state === "submitted") - Number(readyIds.has(a.id) || writing.exercises[a.id]?.state === "submitted") ||
+        (writingOrder.get(a.id) ?? Infinity) - (writingOrder.get(b.id) ?? Infinity))[0]?.id;
     const total = tasks.length;
     const done = doneTasks.length;
     const all = total > 0 && done >= total;
     const revisionSubmitted = assigned.some((task) => writing.exercises[task.id]?.state === "submitted" &&
       needsHomeworkReview(task, hw, byTask.get(task.id)?.payload, byTask.get(task.id)?.status, !!byTask.get(task.id)?.teacherReview, writing.acceptedRows?.[task.id]));
     const hasWriting = assigned.some((task) => writtenTask(task.type) && writingPrompts(task).length > 0);
-    const state: HwState = revisionSubmitted ? "review" : all ? (needs > 0 ? "review" : "checked") : done > 0 || started.length > 0 ? "partial" : "notdone";
+    const state: HwState = revisionSubmitted || readyIds.size > 0 ? "review" : all ? "checked" : done > 0 || started.length > 0 ? "partial" : "notdone";
     const needsRevision = assigned.some((task) => {
       const answer = byTask.get(task.id);
       return answer?.status === "REVIEWED" && (answer.teacherReview as { ok?: boolean } | null)?.ok === false && isAssignedHomeworkTask(task, hw);

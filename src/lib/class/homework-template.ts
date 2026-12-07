@@ -1,3 +1,5 @@
+import { readHomeworkBatches } from "./homework-batches";
+
 export type HwFields = {
   taskIds: string[];
   extraTaskIds: string[];
@@ -44,7 +46,7 @@ export function homeworkWithHistory<T extends HwFields>(row: T, live: unknown, t
 export function classroomHomework(row: HwFields & { manual: boolean } | null, live: unknown, templateId: string | null) {
   const { taskIds, extraTaskIds, removedTaskIds, taskOrder, wordTraining, teacherComment, manual } =
     homeworkWithHistory(row ?? { ...empty, manual: true }, live, templateId);
-  return { taskIds, extraTaskIds, removedTaskIds, taskOrder, wordTraining, teacherComment, manual };
+  return { taskIds, extraTaskIds, removedTaskIds, taskOrder, wordTraining, teacherComment, manual, batches: readHomeworkBatches(live) };
 }
 
 export function homeworkTaskIds(homework: Pick<HwFields, "taskIds" | "extraTaskIds" | "removedTaskIds">) {

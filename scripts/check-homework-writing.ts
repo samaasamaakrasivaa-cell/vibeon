@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
+import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue } from "../src/lib/class/homework-batches";
 import { homeworkPendingReview } from "../src/lib/homework";
 import { changeWritingHomework, loadWritingHomework, writingView } from "../src/lib/homework-writing-server";
 import { replaceWriting, writingComplete, writingValues, type WritingFeedback } from "../src/lib/homework-writing";
@@ -122,7 +123,45 @@ async function main() {
     }
     const formatted = replaceWriting({ text: "I have books.", spans: [{ start: 7, end: 12, kind: "comment", note: "Good noun" }] }, "I have some books.", "green");
     assert.deepEqual(formatted.spans, [{ start: 12, end: 17, kind: "comment", note: "Good noun" }, { start: 7, end: 12, kind: "green" }]);
-    console.log("Written homework: private drafts, independent exercise comment, selective return, both unkeyed formats, group isolation, duplicate submission, queue and preserved attempts OK");
+
+    const newTask = async (title: string) => db.task.create({
+      data: { templateId: template.id, type: "essay", title, section: "homework", content: title },
+    });
+    const [dayOne, dayTwo, sameDay] = await Promise.all([newTask("First assignment"), newTask("Second assignment"), newTask("Third assignment")]);
+    const previouslyAssigned = [essay.id, translate.id, transform.id];
+    const atOne = new Date("2026-12-01T10:00:00Z");
+    const atTwo = new Date("2026-12-02T10:00:00Z");
+    const reviewed = (await loadWritingHomework(db, a.lesson.id, teacher))!;
+    const latestBefore = readHomeworkBatches(reviewed.lesson.live);
+    assert.equal(latestBefore[0].closed, true);
+    const first = recordHomeworkIssue(latestBefore, previouslyAssigned, [dayOne.id], atOne, "2026-12-01");
+    const second = recordHomeworkIssue(first, [...previouslyAssigned, dayOne.id], [dayTwo.id], atTwo, "2026-12-02");
+    const assigned = [...previouslyAssigned, dayOne.id, dayTwo.id];
+    assert.equal(recordHomeworkIssue(second, assigned, [translate.id, dayTwo.id], atTwo, "2026-12-02"), second);
+    await db.lessonInstance.update({ where: { id: a.lesson.id }, data: {
+      live: { ...(reviewed.lesson.live as object), [homeworkBatchKey]: second },
+      homework: { update: { taskIds: assigned } },
+      answers: { create: { taskId: dayTwo.id, studentId: a.student.id, status: "NEEDS_REVIEW", payload: { text: "Second submission." } } },
+    } });
+    const queued = (await homeworkPendingReview(teacher.id)).find(({ lesson }) => lesson.id === a.lesson.id);
+    assert.equal(queued?.pendingWritingTaskId, dayTwo.id);
+    const scoped = (await loadWritingHomework(db, a.lesson.id, teacher, { taskId: dayTwo.id }))!;
+    assert.deepEqual(scoped.tasks.map(({ id }) => id), [dayTwo.id]);
+    const finish = { type: "finish", version: scoped.work.version } as const;
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, finish)).status, 409);
+    assert.equal((await changeWritingHomework(a.lesson.id, a.user, { ...finish, batchId: scoped.batch!.id })).status, 403);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...finish, batchId: scoped.batch!.id, answerKey: scoped.answerKey })).status, 200);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...finish, batchId: scoped.batch!.id })).status, 409);
+    const afterFinish = (await loadWritingHomework(db, a.lesson.id, teacher))!;
+    assert.equal(afterFinish.work.exercises[dayTwo.id].state, "accepted");
+    assert.equal(afterFinish.answerById.has(dayOne.id), false);
+    assert.deepEqual(afterFinish.work.exercises[translate.id].attempts, reviewed.work.exercises[translate.id].attempts);
+    const third = recordHomeworkIssue(readHomeworkBatches(afterFinish.lesson.live), assigned, [sameDay.id],
+      new Date("2026-12-02T12:00:00Z"), "2026-12-02");
+    assert.deepEqual(third.slice(0, 3).map(({ taskIds }) => taskIds), [[sameDay.id], [dayTwo.id], [dayOne.id]]);
+    assert.equal(await loadWritingHomework(db, b.lesson.id, b.user, { batchId: second[0].id }), null);
+
+    console.log("Written homework: revision, group isolation, duplicate submission, independent dated issues, queue and preserved attempts OK");
   } finally {
     await db.lessonInstance.deleteMany({ where: { teacherId: teacher.id } });
     await db.user.deleteMany({ where: { id: { in: userIds } } });

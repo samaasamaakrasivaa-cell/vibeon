@@ -4,6 +4,7 @@ import { personalMessage } from "@/lib/chat/messages";
 import { ActivityPing } from "@/components/ActivityPing";
 import { notFound } from "next/navigation";
 import { ClassRoom, type AiCheck, type Review } from "@/components/class/ClassRoom";
+import type { HomeworkHistoryEntry } from "@/components/class/HomeworkTimeline";
 import type { BObj } from "@/components/class/Board";
 import type { Answers } from "@/components/tasks/store";
 import { requireUser } from "@/lib/auth/session";
@@ -22,6 +23,7 @@ import { currentHomeworkAnswers } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { restoreArchivedHomework } from "@/lib/class/apply-homework-template";
 import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
+import { homeworkBatchKey } from "@/lib/class/homework-batches";
 import { isEmptyPayload } from "@/lib/class/carry";
 import { loadClassAnswers } from "@/lib/class/load-answers";
 import { hadWrongTry, isFinal, progressOf } from "@/lib/tasks/progress";
@@ -41,7 +43,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const preview = acc.role === "teacher" && (await searchParams).preview === "student";
   const { lesson, host, slot, group } = acc;
   const role: "teacher" | "student" = preview ? "student" : acc.role;
-  const { lessonSession: _lessonSession, hwByTemplate: _hwByTemplate, hwHistoryRestored: _restored, [writingLiveKey]: _writing, ...live } = (host.live ?? {}) as LiveState & { lessonSession?: unknown; hwByTemplate?: unknown; hwHistoryRestored?: unknown; homeworkWritingV1?: unknown };
+  const { lessonSession: _lessonSession, hwByTemplate: _hwByTemplate, hwHistoryRestored: _restored, [writingLiveKey]: _writing, [homeworkBatchKey]: _batches, ...live } =
+    (host.live ?? {}) as LiveState & { lessonSession?: unknown; hwByTemplate?: unknown; hwHistoryRestored?: unknown; homeworkWritingV1?: unknown; homeworkBatchesV1?: unknown };
   const teacherUser = await db.user.findUnique({ where: { id: lesson.teacherId ?? "" }, include: { teacherProfile: true } });
   if (!teacherUser) notFound();
   // урок не выбран — остаётся закреплённый в прошлый раз у этого ученика (у группы — у группы); учитель сменит его кнопкой «Другой урок»
@@ -158,16 +161,22 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       ?? members.find((member) => member.instanceId === lesson.id && withAssignment(member.sid))?.sid
       ?? members.find((member) => withAssignment(member.sid))?.sid
     : undefined;
-  const homeworkHistory: NonNullable<import("@/components/class/ClassRoom").ClassData["homeworkHistory"]> = {};
+  const homeworkHistory: HomeworkHistoryEntry[] = [];
+  const homeworkHistoryMembers = new Map(members.map(({ sid, name }) => [sid, name]));
   const historyGroup = group ? host.groupId ?? lesson.groupId : null;
-  const historyStudents = group ? members.map(({ sid }) => sid) : lesson.studentId ? [lesson.studentId] : [];
-  if (role === "teacher" && historyStudents.length) {
-    const timeline = await homeworkTimeline({ teacherId: teacherUser.id, groupId: historyGroup, studentId: { in: historyStudents } });
+  if (role === "teacher" && (group ? historyGroup : lesson.studentId)) {
+    const timeline = await homeworkTimeline(group
+      ? { teacherId: teacherUser.id, groupId: historyGroup }
+      : { teacherId: teacherUser.id, groupId: null, studentId: lesson.studentId });
+    const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
+      day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: user.timezone,
+    });
     for (const item of timeline) {
-      if (!item.lesson.studentId) continue;
-      const list = homeworkHistory[item.lesson.studentId] ??= [];
-      list.push({ id: item.lesson.id, done: item.done, total: item.total, title: item.title, state: item.state, needsRevision: item.needsRevision,
-        date: item.lesson.startsAt.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: user.timezone }) });
+      const { id, slotId, startsAt, student } = item.lesson;
+      if (!student) continue;
+      homeworkHistoryMembers.set(student.id, [student.name, student.lastName].filter(Boolean).join(" "));
+      homeworkHistory.push({ id, slotId, sid: student.id, done: item.done, total: item.total, title: item.title,
+        state: item.state, needsRevision: item.needsRevision, date: dateFormat.format(startsAt) });
     }
   }
   const writingCards = Object.fromEntries((role === "teacher" ? slot : [lesson]).map((member) => {
@@ -180,7 +189,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         : undefined;
       const marked = role === "teacher" && (exercise.state === "accepted" || (!!exercise.draft?.correct &&
         exercise.draftSource === writingSourceKey(writingValues(task, answer?.payload))));
-      return exercise.comment || marked ? [[task.id, { comment: exercise.comment, marked }] as const] : [];
+      const returned = exercise.state === "returned";
+      return exercise.comment || marked || returned ? [[task.id, { comment: exercise.comment, marked, returned }] as const] : [];
     });
     return [member.id, Object.fromEntries(entries)];
   }));
@@ -218,8 +228,12 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         crumbs: data ? `${data.l.unit.course.title} · Unit ${data.unitNo} · Lesson ${data.lessonNo}` : null,
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
+        savedHomeworkTaskIds: role === "student" ? currentHomeworkAnswers(rows0, lesson.id, lesson.studentId)
+          .filter((answer) => visibleIds.has(answer.taskId) && !isEmptyPayload(answer.payload)).map(({ taskId }) => taskId) : undefined,
         live: (await searchParams).err === "0" ? { ...live, hwErr: false } : live,
         board, homeworkLessonId: lesson.id, writingCards, discussionByLesson, initialHomeworkSid, homeworkHistory,
+        homeworkHistoryMembers: role === "teacher" && group ? [...homeworkHistoryMembers].map(([sid, name]) => ({ sid, name })) : undefined,
+        homeworkHistoryLearner: role === "teacher" && group && learner && homeworkHistoryMembers.has(learner) ? learner : undefined,
         homeworkHistoryFrom: role === "teacher" && typeof historyFrom === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(historyFrom) ? historyFrom : undefined,
         managedWriting: Object.entries(writingExercises).filter(([, exercise]) => !!exercise.state).map(([taskId]) => taskId),
         canChooseLessonWords: role === "student" && !preview && lesson.status === "DONE",

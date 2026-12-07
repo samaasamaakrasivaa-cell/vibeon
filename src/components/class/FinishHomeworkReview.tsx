@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { WritingView } from "@/lib/homework-writing-server";
 import { Icon } from "../Icon";
 
-export function FinishHomeworkReview({ lessonId, flush }: { lessonId: string; flush: () => Promise<void> }) {
+export function FinishHomeworkReview({ lessonId, batchId, flush }: { lessonId: string; batchId: string; flush: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [message, setMessage] = useState("");
@@ -15,11 +15,11 @@ export function FinishHomeworkReview({ lessonId, flush }: { lessonId: string; fl
     setMessage("");
     try {
       await flush();
-      const response = await fetch(endpoint, { cache: "no-store" });
+      const response = await fetch(`${endpoint}?batch=${encodeURIComponent(batchId)}`, { cache: "no-store" });
       if (!response.ok) throw new Error();
       const { version, answerKey }: WritingView = await response.json();
       const result = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "finish", version, answerKey }) });
+        body: JSON.stringify({ type: "finish", batchId, version, answerKey }) });
       if (result.status === 422) {
         setMessage("В работе ещё есть незаполненные упражнения или задания на доработке.");
         return;

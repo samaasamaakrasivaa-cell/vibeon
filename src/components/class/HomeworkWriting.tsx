@@ -205,6 +205,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const [aiMessages, setAiMessages] = useState<Record<string, string>>({});
   const [aiPending, setAiPending] = useState<string>();
   const endpoint = `/api/homework/${work.id}`;
+  const batchId = work.batchId;
   const guidance = "Если упражнение выполнено верно, отметьте его кнопкой «Всё верно». Остальные упражнения вернутся ученику на доработку.";
 
   function draft(task: Task) {
@@ -222,7 +223,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     setBusy(true);
     setNotice("");
     try {
-      const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...command, version: work.version, answerKey: work.answerKey }) });
+      const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...command, version: work.version, answerKey: work.answerKey, batchId }) });
       const result = await response.json();
       if (response.status === 422 && Array.isArray(result.missing)) {
         setMissing(result.missing);
@@ -236,7 +238,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       }
       if (apply) apply(result);
       else {
-        const latest = await fetch(endpoint, { cache: "no-store" });
+        const latest = await fetch(batchId ? `${endpoint}?batch=${encodeURIComponent(batchId)}` : endpoint, { cache: "no-store" });
         if (!latest.ok) throw new Error("refresh");
         setWork(await latest.json());
       }

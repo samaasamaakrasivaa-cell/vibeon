@@ -10,10 +10,11 @@ import { publishHomeworkChange } from "@/lib/homework-events";
 type Context = { params: Promise<{ id: string }> };
 const reply = (status: number) => NextResponse.json({ ok: false }, { status });
 
-export async function GET(_request: Request, { params }: Context) {
+export async function GET(request: Request, { params }: Context) {
   const user = await getSessionUser();
   if (!user) return reply(401);
-  const data = await loadWritingHomework(db, (await params).id, user);
+  const batchId = new URL(request.url).searchParams.get("batch") ?? undefined;
+  const data = await loadWritingHomework(db, (await params).id, user, { batchId });
   return data ? NextResponse.json(writingView(data, user.role === "TEACHER"), { headers: { "Cache-Control": "private, no-store" } }) : reply(404);
 }
 
@@ -33,7 +34,7 @@ export async function POST(request: Request, { params }: Context) {
   if (command.type === "ai") {
     if (user.role !== "TEACHER") return reply(403);
     if (!(await rateLimit(`hw-writing-ai:${user.id}`, 12, 60))) return reply(429);
-    const data = await loadWritingHomework(db, id, user);
+    const data = await loadWritingHomework(db, id, user, { batchId: command.batchId });
     const task = data?.tasks.find(({ id }) => id === command.taskId);
     if (!data || !task) return reply(404);
     if (data.work.version !== command.version || data.answerKey !== command.answerKey) return reply(409);
