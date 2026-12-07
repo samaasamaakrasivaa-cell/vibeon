@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { checkpointKind, checkpointStatus, checkpointResult, studentCards } from "@/lib/checkpoints/definition";
-import { progress, snapshot } from "@/lib/checkpoints/data";
+import { checkpointStarted, progress, snapshot } from "@/lib/checkpoints/data";
 import { checkpointRecordingUrl } from "@/lib/checkpoints/recordings";
 
 export default async function StudentCheckpoint({ params }: { params: Promise<{ id: string }> }) {
@@ -27,7 +27,8 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
     content = <CheckpointStudentReport result={published} submittedAt={c.takenAt} timeZone={me.timezone} />;
   } else if (c.status === checkpointStatus.assigned) {
     const state = progress(c.answers);
-    content = <CheckpointRunner id={id} cards={studentCards(data.definition)} initial={state.answers} initialIndex={state.cursor} />;
+    content = <CheckpointRunner id={id} cards={studentCards(data.definition)} initial={state.answers} initialIndex={state.cursor}
+      initiallyStarted={checkpointStarted(c.answers)} />;
   } else {
     content = <section className="card checkpoint-intro" aria-labelledby="checkpoint-submitted-title">
       <header className="checkpoint-intro-heading">

@@ -1,6 +1,6 @@
 import "server-only";
 import { checkpointKind, checkpointStatus } from "../checkpoints/definition";
-import { snapshot, progress } from "../checkpoints/data";
+import { checkpointAssignmentState, checkpointStarted, snapshot } from "../checkpoints/data";
 import { db } from "../db";
 import type { DictKey } from "../i18n/dict";
 import { lastPublication, storedReport } from "../placement/report-publication";
@@ -73,9 +73,7 @@ export async function studentTests(studentId: string) {
     const data = snapshot(checkpoint.results);
     if (!data) return [];
     const href = `/student/checkpoints/${checkpoint.id}`;
-    const state = checkpoint.status === checkpointStatus.assigned ?
-      (Object.keys(progress(checkpoint.answers).answers).length || progress(checkpoint.answers).cursor > 0 ? "active" : "assigned") :
-      checkpoint.status === checkpointStatus.review ? "submitted" : "reviewed";
+    const state = checkpointAssignmentState(checkpoint.status, checkpointStarted(checkpoint.answers));
     return [{ id: checkpoint.id, title: "rt.sliceTest", topic: data.topic, state,
       at: checkpoint.takenAt ?? checkpoint.assignedAt,
       start: checkpoint.status === checkpointStatus.assigned ? href : undefined,
