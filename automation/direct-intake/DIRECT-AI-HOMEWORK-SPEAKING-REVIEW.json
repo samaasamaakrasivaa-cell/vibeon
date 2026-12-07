@@ -5,10 +5,12 @@
   "key": "DIRECT-AI-HOMEWORK-SPEAKING-REVIEW",
   "owner": "ai-quality",
   "progress": {
-    "base_sha": "55bf36d8a703ba654730b184438ae95aa68e6c30",
+    "base_sha": "71123d31408b751599da8e7e67f3b3aa42ed38a3",
     "branch": "codex/ai-quality/homework-speaking-review",
-    "next": "Проверить цепочку распознавания, разметки и повторного разбора сохранённого ответа",
-    "stage": "implementation"
+    "head_sha": "e9e17b8e2348f063a607ca055c8e8dd972251d60",
+    "next": "Завершить сквозной Chromium и независимое ревью точного кандидата",
+    "pr": 316,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
