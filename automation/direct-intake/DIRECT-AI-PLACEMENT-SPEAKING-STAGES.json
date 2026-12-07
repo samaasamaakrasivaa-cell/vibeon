@@ -8,9 +8,10 @@
     "base_sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813",
     "branch": "codex/ai-quality/placement-speaking-stages",
     "head_sha": "4c4a51cafd997c6e42a7bc1f0b8aa6546b8a879b",
-    "next": "Подтвердить актуальные резервации, контракты и точную сборку",
+    "next": "Подтвердить публикацию размеченного Speaking на сайте через штатный CI",
     "pr": 331,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 47904094423
   },
   "release": null,
   "source": "direct",
