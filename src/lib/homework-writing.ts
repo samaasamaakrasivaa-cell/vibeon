@@ -1,3 +1,5 @@
+import type { ArrowAcceptances } from "./homework-arrow";
+import type { HomeworkDiscussions } from "./homework-discussion";
 import { z } from "zod";
 import { parse } from "./tasks/parse";
 
@@ -36,7 +38,12 @@ export type WritingExercise = {
   state?: "accepted" | "returned" | "submitted";
   returnedAt?: string;
 };
-export type WritingWork = { version: number; exercises: Record<string, WritingExercise> };
+export type WritingWork = {
+  version: number;
+  exercises: Record<string, WritingExercise>;
+  discussions?: HomeworkDiscussions;
+  acceptedRows?: Record<string, ArrowAcceptances>;
+};
 export const writingLiveKey = "homeworkWritingV1";
 
 export const writtenTask = (type: string) => ["essay", "open", "translate", "transform"].includes(type);

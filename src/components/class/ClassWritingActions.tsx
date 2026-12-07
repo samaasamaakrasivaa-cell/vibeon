@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { WritingView } from "@/lib/homework-writing-server";
 import { Icon } from "../Icon";
-import { WritingExerciseComment } from "./WritingExerciseComment";
+import { HomeworkThread } from "./HomeworkThread";
+import { exerciseDiscussion } from "@/lib/homework-discussion";
 
 export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, comment }: {
   lessonId: string; taskId: string; beforeReview: () => Promise<void>; marked: boolean; comment?: string;
@@ -13,13 +14,11 @@ export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, co
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [localMark, setLocalMark] = useState(false);
-  const [savedComment, setSavedComment] = useState<string>();
-  const [commentOpen, setCommentOpen] = useState(false);
   const [message, setMessage] = useState("");
   const href = `/homework/${lessonId}?edit=${taskId}`;
   const endpoint = `/api/homework/${lessonId}`;
 
-  async function save(text?: string) {
+  async function save() {
     setBusy(true);
     setMessage("");
     try {
@@ -32,13 +31,12 @@ export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, co
       const feedback = task.draft ?? task.published ?? {
         fields: Object.fromEntries(Object.entries(task.values).map(([key, value]) => [key, { text: value, spans: [] }])),
       };
-      const command = text ? { type: "comment", comment: text } : { type: "save", feedback: { ...feedback, correct: true } };
+      const command = { type: "save", feedback: { ...feedback, correct: true } };
       const result = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...command, taskId, version: view.version, answerKey: view.answerKey }) });
       if (!result.ok) throw new Error();
-      if (text) setSavedComment(text);
-      else setLocalMark(true);
-      setMessage(text ? "Комментарий отправлен ученику." : "Отметка сохранена в черновике проверки.");
+      setLocalMark(true);
+      setMessage("Отметка сохранена в черновике проверки.");
       return true;
     } catch {
       setMessage("Изменение не сохранено. Повторите попытку.");
@@ -53,7 +51,7 @@ export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, co
       event.preventDefault();
       if (!busy) void beforeReview().then(() => router.push(href));
     }}><Icon name="pencil" size="sm" />Проверить</Link>
-    <WritingExerciseComment disabled={busy} saved={savedComment ?? comment} open={commentOpen} onOpen={setCommentOpen} onSend={save} />
+    <HomeworkThread taskId={taskId} row={exerciseDiscussion} answered legacy={comment} label="Комментарий к упражнению" />
     {message && <span className="small muted basis-full" role="status">{message}</span>}
   </div>;
 }

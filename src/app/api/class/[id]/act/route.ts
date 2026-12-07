@@ -1,3 +1,4 @@
+import { arrowHomeworkStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatDelivery } from "@/lib/chat/delivery";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { readWritingWork, writtenTask } from "@/lib/homework-writing";
@@ -94,7 +95,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // «проработали» (worked) — отметка учителя в уроке, тоже не ответ ученика
       if (["gnotes", "corr", "corrSent", "worked"].includes(key) && !teacher) return bad("teacher only");
       if (key === "rounds" || key === "recording") return bad(key);
-      const status = ["gnotes", "corr", "corrSent", "worked"].includes(key) ? prev?.status ?? "DRAFT" : key === "checked" && body.value ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED";
+      const teacherNote = ["gnotes", "corr", "corrSent", "worked"].includes(key);
+      const writing = !teacherNote && !prev?.teacherReview && isHomeworkArrow(task.type)
+        ? await client.lessonInstance.findUnique({ where: { id: tg.id }, select: { live: true } }) : null;
+      const arrowStatus = writing ? arrowHomeworkStatus(task, payload, readWritingWork(writing.live).acceptedRows?.[taskId]) : null;
+      const status = arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : key === "checked" && body.value
+        ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
       afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid }));
       // учитель отправил исправленную версию — ученику уведомление (один раз на задание)

@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { cache } from "react";
 import { db } from "./db";
 import { homeworkTaskIds, homeworkWithHistory } from "./class/homework-template";
@@ -11,7 +12,7 @@ export type HwState = "review" | "partial" | "notdone" | "checked";
 /** Домашки по занятиям: сколько заданий сделано, что ждёт проверки.
  *  «Сдано» (review) — задания сделаны целиком и хотя бы одно ждёт ручной проверки;
  *  «В процессе» (partial) — начал, но сделал не всё; «Не сделано» — ни одного ответа. */
-type HomeworkOwner = { teacherId?: string; studentId?: string };
+type HomeworkOwner = Pick<Prisma.LessonInstanceWhereInput, "teacherId" | "studentId" | "groupId" | "startsAt">;
 
 export async function homeworkFor(where: HomeworkOwner, lessonIds?: string[]) {
   return homeworkRows(where, lessonIds, "recent");
@@ -76,9 +77,10 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const tasks = assigned.map((t) => ({ t, done: homeworkTaskDone(t, byTask.get(t.id)?.payload) })).filter((x) => x.done !== null);
     const doneTasks = tasks.filter((x) => x.done);
     const started = tasks.filter((x) => { const p = byTask.get(x.t.id)?.payload as Record<string, unknown> | undefined; return !!p && Object.keys(p).some((k) => !["gnotes", "corr", "corrSent", "hist", "tries", "checked", "rounds"].includes(k)); });
+    const writing = readWritingWork(l.live);
     const pending = assigned.filter((task) => {
       const answer = byTask.get(task.id);
-      return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview);
+      return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview, writing.acceptedRows?.[task.id]);
     });
     const needs = pending.length;
     const writingOrder = new Map((hw.taskOrder.length ? hw.taskOrder : ids).map((id, index) => [id, index]));
@@ -87,9 +89,8 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const total = tasks.length;
     const done = doneTasks.length;
     const all = total > 0 && done >= total;
-    const writing = readWritingWork(l.live);
     const revisionSubmitted = assigned.some((task) => writing.exercises[task.id]?.state === "submitted" &&
-      needsHomeworkReview(task, hw, byTask.get(task.id)?.payload, byTask.get(task.id)?.status, !!byTask.get(task.id)?.teacherReview));
+      needsHomeworkReview(task, hw, byTask.get(task.id)?.payload, byTask.get(task.id)?.status, !!byTask.get(task.id)?.teacherReview, writing.acceptedRows?.[task.id]));
     const hasWriting = assigned.some((task) => writtenTask(task.type) && writingPrompts(task).length > 0);
     const state: HwState = revisionSubmitted ? "review" : all ? (needs > 0 ? "review" : "checked") : done > 0 || started.length > 0 ? "partial" : "notdone";
     const needsRevision = assigned.some((task) => {

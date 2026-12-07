@@ -14,6 +14,7 @@ import { loadLesson } from "@/lib/teacher/builder-data";
 import { parse } from "@/lib/tasks/parse";
 import { hhmm } from "@/lib/time";
 import { nextStudentLesson } from "@/lib/student/next-lesson";
+import { summarizeDiscussions } from "@/lib/homework-discussion";
 import { homeworkFor } from "@/lib/homework";
 import { readWritingWork, writingLiveKey, writingValues } from "@/lib/homework-writing";
 import { writingSourceKey } from "@/lib/homework-writing-server";
@@ -112,7 +113,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       .filter((answer) => !isEmptyPayload(answer.payload))
       .map((answer) => [answer.taskId, answer.status])),
   ])) : undefined;
-  const homeworkByLesson = new Map(otherHomework.map((assignment) => [assignment.lessonInstanceId, assignment]));
+  const homeworkByLesson = new Map([...otherHomework, ...(hw ? [hw] : [])].map((assignment) => [assignment.lessonInstanceId, assignment]));
   const groupReviewAssignments = group && role === "teacher" ? Object.fromEntries(slot.flatMap((member) =>
     member.studentId ? [[member.studentId, classroomHomework(homeworkByLesson.get(member.id) ?? null, member.live, member.templateId)] as const] : [],
   )) : undefined;
@@ -136,6 +137,37 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     ...task, options: { ...task.options, teacherKey: undefined, help: task.options?.help?.hidden ? undefined : task.options?.help },
   });
   const visibleIds = new Set(visibleTasks.map((task) => task.id));
+  const discussionByLesson = Object.fromEntries((role === "teacher" ? slot : [lesson]).map((member) => {
+    const assignment = member.studentId ? groupReviewAssignments?.[member.studentId] ?? homeworkAssignment : homeworkAssignment;
+    const visible = new Set(assignedHomeworkTasks(visibleTasks, assignment)
+      .filter((task) => !task.options?.teacherOnly).map((task) => task.id));
+    const work = readWritingWork(member.live);
+    return [member.id, {
+      ...summarizeDiscussions(work.discussions, role, visible),
+      acceptedRows: Object.fromEntries(Object.entries(work.acceptedRows ?? {}).filter(([id]) => visible.has(id))),
+      approved: Object.entries(work.exercises).flatMap(([id, exercise]) => visible.has(id) && exercise.state === "accepted" ? [id] : []),
+    }];
+  }));
+  const withAssignment = (sid: string) => {
+    const assignment = groupReviewAssignments?.[sid];
+    return !!assignment && (assignedHomeworkTasks(tasks, assignment).some((task) => !task.options?.teacherOnly) || assignment.wordTraining.length > 0);
+  };
+  const initialHomeworkSid = role === "teacher" && group
+    ? members.find((member) => member.instanceId === lesson.id && withAssignment(member.sid))?.sid
+      ?? members.find((member) => withAssignment(member.sid))?.sid
+    : undefined;
+  const homeworkHistory: NonNullable<import("@/components/class/ClassRoom").ClassData["homeworkHistory"]> = {};
+  if (role === "teacher" && group && (host.groupId ?? lesson.groupId) && members.length) {
+    const previous = await homeworkFor({ teacherId: teacherUser.id, groupId: host.groupId ?? lesson.groupId,
+      studentId: { in: members.map(({ sid }) => sid) }, startsAt: { lt: host.startsAt } });
+    for (const item of previous) {
+      if (!item.lesson.studentId) continue;
+      const list = homeworkHistory[item.lesson.studentId] ??= [];
+      if (list.length >= 4) continue;
+      list.push({ id: item.lesson.id, done: item.done, total: item.total,
+        date: item.lesson.startsAt.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }) });
+    }
+  }
   const writingCards = Object.fromEntries((role === "teacher" ? slot : [lesson]).map((member) => {
     const exercises = readWritingWork(member.live).exercises;
     const entries = visibleTasks.flatMap((task) => {
@@ -184,7 +216,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         crumbs: data ? `${data.l.unit.course.title} · Unit ${data.unitNo} · Lesson ${data.lessonNo}` : null,
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
-        live, board, homeworkLessonId: lesson.id, writingCards,
+        live, board, homeworkLessonId: lesson.id, writingCards, discussionByLesson, initialHomeworkSid, homeworkHistory,
         managedWriting: Object.entries(writingExercises).filter(([, exercise]) => !!exercise.state).map(([taskId]) => taskId),
         canChooseLessonWords: role === "student" && !preview && lesson.status === "DONE",
         ...(nextLesson ? { completionNext: {
