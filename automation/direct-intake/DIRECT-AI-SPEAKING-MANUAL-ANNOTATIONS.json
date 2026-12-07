@@ -8,9 +8,10 @@
     "base_sha": "45f83ad56c8523bfbb38c4dd691dfd1533ff7be7",
     "branch": "codex/ai-quality/speaking-manual-annotations",
     "head_sha": "da2cd6b9070b07e924eaab7dd3c0d5ba6744933a",
-    "next": "Повторить сквозные проверки на общей версии с карточками #325",
+    "next": "Подтвердить публикацию размеченного Speaking на сайте через штатный CI",
     "pr": 326,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 47883412910
   },
   "release": null,
   "source": "direct",
