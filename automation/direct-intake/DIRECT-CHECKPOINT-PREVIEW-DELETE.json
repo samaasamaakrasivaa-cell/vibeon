@@ -5,13 +5,14 @@
   "key": "DIRECT-CHECKPOINT-PREVIEW-DELETE",
   "owner": "universal",
   "progress": {
-    "stage": "integration",
+    "stage": "publication",
     "branch": "codex/universal/checkpoint-preview-delete",
     "base_sha": "b2d26950545219003fae80d53e025e41abb13f43",
     "head_sha": "190771c2aebc4516b92f2e899aedfecda3bb247b",
     "pr": 312,
     "test_run": 47838016290,
-    "next": "Браузерная проверка пройдена. Дождаться CI точного SHA и подтверждения сайта."
+    "next": "Ожидается автоматический выпуск CI 47839511615 и сверка сайта.",
+    "merge_sha": "55bf36d8a703ba654730b184438ae95aa68e6c30"
   },
   "release": null,
   "source": "direct",
