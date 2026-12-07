@@ -63,6 +63,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
   }
   const t0 = Date.now();
   let out: SpecOut<K>;
+  let failedUsage: Pick<ChatRes, "model" | "tokensIn" | "tokensOut"> | undefined;
   try {
     if (provider() === "mock") {
       await new Promise((r) => setTimeout(r, 150));
@@ -79,7 +80,10 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
       try {
         out = spec.parse(res.text, input);
       } catch (error) {
-        if (options?.singleAttempt) throw error;
+        if (options?.singleAttempt) {
+          failedUsage = { model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut };
+          throw error;
+        }
         const writing = kind === "plwriting" || kind === "plwritingreview";
         if (kind !== "plscore" && kind !== "plfinal" && !writing) throw error;
         await log(kind, ctx, { ok: false, model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
@@ -99,7 +103,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
       await log(kind, ctx, { model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
     }
   } catch (e) {
-    await log(kind, ctx, { ok: false, ms: Date.now() - t0 });
+    await log(kind, ctx, { ok: false, ms: Date.now() - t0, ...failedUsage });
     if (kind !== "exercise") console.error(`[ai:${kind}]`, e);
     throw e instanceof AiError ? e : new AiError("fail", String((e as Error).message));
   }

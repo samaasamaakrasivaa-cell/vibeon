@@ -317,7 +317,7 @@ async function teacherAttempt(id: string) {
 const revision = (a: { id: string; updatedAt: Date; review: unknown; status: string; showResult: boolean }) =>
   ({ id: a.id, updatedAt: a.updatedAt, review: { equals: json(a.review) }, status: a.status, showResult: a.showResult });
 const changed = { ok: false as const, error: "Проверка изменилась. Обновите страницу и повторите действие." };
-type SpeechRequest = { token: string; revision: string; stage: "language" | "rubric"; startedAt: number };
+type SpeechRequest = { token: string; revision: string; stage: "format" | "language" | "rubric"; startedAt: number };
 type TeacherAttempt = Awaited<ReturnType<typeof teacherAttempt>>["a"];
 
 function speakingRequest(review: unknown) {
@@ -1147,30 +1147,43 @@ export async function editSpeechDisplay(id: string, source: string, question: nu
     const transcript = speechTranscript(st, teacherReview(a));
     const raw = transcript.matched ? transcript.texts[question] : "";
     let formatted: TranscriptDisplay = {};
-    if (phonetics === undefined) {
-      if (!raw?.trim()) return { ok: false, error: "emptySpeech" };
-      const cached = transcriptDisplays(a.review, source)[question];
-      if (cached?.text && cached.version === TRANSCRIPT_DISPLAY_VERSION) return { ok: true, display: cached };
-      const ctx = await aiCtx(me);
-      const flowed = flowTranscript(raw, transcript.timings[question] ?? []);
-      const safe = scrub(flowed, [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName]);
-      try {
-        formatted = { ...(await run("pltranscript", { text: safe }, ctx)), version: TRANSCRIPT_DISPLAY_VERSION };
-      } catch (e) {
-        if (!transcript.english.includes(question)) return { ok: false, error: aiCode(e) };
-        formatted = { text: polishTranscript(safe), suggestions: [], version: TRANSCRIPT_DISPLAY_VERSION };
+    let claim: SpeechRequest | null = null;
+    try {
+      if (phonetics === undefined) {
+        if (!raw?.trim()) return { ok: false, error: "emptySpeech" };
+        const cached = transcriptDisplays(a.review, source)[question];
+        if (cached?.text && cached.version === TRANSCRIPT_DISPLAY_VERSION) return { ok: true, display: cached };
+        claim = await reserveSpeakingRequest(a, source, "format");
+        if (!claim) return { ok: false, error: "speechBusy" };
+        const ctx = await aiCtx(me);
+        const { a: fresh } = await teacherAttempt(id);
+        const freshState = stateOf(fresh.state), freshText = speechTranscript(freshState, teacherReview(fresh));
+        if (speakingRequest(fresh.review)?.token !== claim.token || freshText.source !== source || freshText.texts[question] !== raw) return changed;
+        const flowed = flowTranscript(raw, transcript.timings[question] ?? []);
+        const safe = scrub(flowed, [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName]);
+        try {
+          formatted = { ...(await run("pltranscript", { text: safe }, ctx, { singleAttempt: true })), version: TRANSCRIPT_DISPLAY_VERSION };
+        } catch (e) {
+          if (!transcript.english.includes(question)) return { ok: false, error: aiCode(e) };
+          formatted = { text: polishTranscript(safe), suggestions: [], version: TRANSCRIPT_DISPLAY_VERSION };
+        }
       }
-    }
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const { a: latest } = await teacherAttempt(id);
-      const now = stateOf(latest.state);
-      if (speechSource(now) !== source || (phonetics === undefined && speechTranscript(now, teacherReview(latest)).texts[question] !== raw)) return changed;
-      const questions = transcriptDisplays(latest.review, source);
-      const display = { ...questions[question], ...formatted, ...(phonetics === undefined ? {} : { phonetics: str(phonetics, 3000) }) };
-      const review = { ...(latest.review as object), speechDisplay: { source, questions: { ...questions, [question]: display } } };
-      if ((await db.placementAttempt.updateMany({ where: revision(latest), data: { review: json(review) } })).count) return { ok: true, display };
-    }
-    return changed;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { a: latest } = await teacherAttempt(id);
+        const now = stateOf(latest.state);
+        if (speechSource(now) !== source || (claim && (speakingRequest(latest.review)?.token !== claim.token ||
+            speechTranscript(now, teacherReview(latest)).texts[question] !== raw))) return changed;
+        const questions = transcriptDisplays(latest.review, source);
+        if (claim && questions[question]?.text) return { ok: true, display: questions[question] };
+        const display = { ...questions[question], ...formatted, ...(phonetics === undefined ? {} : { phonetics: str(phonetics, 3000) }) };
+        const review = { ...(claim ? withoutSpeakingRequest(latest.review) : latest.review as object),
+          speechDisplay: { source, questions: { ...questions, [question]: display } } };
+        if ((await db.placementAttempt.updateMany({
+          where: { ...revision(latest), state: { equals: json(latest.state) } }, data: { review: json(review) },
+        })).count) return { ok: true, display };
+      }
+      return changed;
+    } finally { if (claim) await releaseSpeakingRequest(id, claim.token).catch(() => undefined); }
   });
 }
 
