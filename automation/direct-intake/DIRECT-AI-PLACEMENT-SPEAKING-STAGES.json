@@ -1,10 +1,15 @@
 {
   "claim_id": "e13cf19d9bff4e0ca8633d8714a89513",
   "handoff": null,
-  "issue": null,
+  "issue": 330,
   "key": "DIRECT-AI-PLACEMENT-SPEAKING-STAGES",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813",
+    "branch": "codex/ai-quality/placement-speaking-stages",
+    "next": "Разделить разметку речи и развёрнутую оценку на двух шагах",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
