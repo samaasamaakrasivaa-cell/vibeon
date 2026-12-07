@@ -5,13 +5,14 @@
   "key": "DIRECT-CHECKPOINT-VOICE",
   "owner": "universal",
   "progress": {
-    "stage": "integration",
+    "stage": "publication",
     "branch": "codex/universal/checkpoint-voice",
     "base_sha": "2c0b8d4e727e70f81ceb6c7198b660ec5c3c84bf",
     "head_sha": "acb66e7dc47736d628078655264aae8e364db669",
     "pr": 310,
     "test_run": 47788002803,
-    "next": "Сверить запись, графу ручных баллов и ИИ-разбор в браузере, дождаться CI и выпустить."
+    "next": "Ожидается автоматический выпуск CI 47789160486 и сверка сайта.",
+    "merge_sha": "b2d26950545219003fae80d53e025e41abb13f43"
   },
   "release": null,
   "source": "direct",
