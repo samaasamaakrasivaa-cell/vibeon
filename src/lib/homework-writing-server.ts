@@ -4,6 +4,7 @@ import { Prisma, type User } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
+import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
 import { canReviewHomeworkTask, homeworkTaskDone, isAssignedHomeworkTask } from "./homework-review";
 import { arrowHomeworkStatus, arrowKeyMatches, isHomeworkArrow } from "./homework-arrow";
 import { archiveDiscussionNote, exerciseDiscussion, priorDiscussionNote, summarizeDiscussions } from "./homework-discussion";
@@ -22,12 +23,14 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("return"), feedback: z.record(writingFeedback), allowMissing: z.boolean() }),
   z.object({ type: z.literal("revision"), taskId, values: valuesSchema, submit: z.boolean() }),
   z.object({ type: z.literal("ai"), taskId }),
-]).and(z.object({ version: z.number().int().nonnegative(), answerKey: z.string().regex(/^[a-f0-9]{64}$/).optional() }));
+]).and(z.object({ version: z.number().int().nonnegative(), answerKey: z.string().regex(/^[a-f0-9]{64}$/).optional(), batchId: z.string().min(1).max(80).optional() }));
 type Command = z.infer<typeof writingCommand>;
 type Owner = Pick<User, "id" | "role" | "name" | "lastName">;
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 
-export async function loadWritingHomework(client: Prisma.TransactionClient, lessonId: string, user: Owner) {
+export async function loadWritingHomework(client: Prisma.TransactionClient, lessonId: string, user: Owner, selection?: {
+  batchId?: string; taskId?: string; latestWriting?: boolean;
+}) {
   if (user.role !== "STUDENT" && user.role !== "TEACHER") return null;
   const lesson = await client.lessonInstance.findFirst({
     where: {
@@ -48,14 +51,22 @@ export async function loadWritingHomework(client: Prisma.TransactionClient, less
     }),
     client.answer.findMany({ where: { lessonInstanceId: lesson.id, studentId: lesson.student.id } }),
   ]);
-  const assigned = pool.filter((task) => (task.templateId === lesson.templateId || ids.includes(task.id)) && isAssignedHomeworkTask(task, homework));
+  const allAssigned = pool.filter((task) => (task.templateId === lesson.templateId || ids.includes(task.id)) && isAssignedHomeworkTask(task, homework));
+  const batches = homeworkBatchesForTasks(homework.batches, allAssigned.map(({ id }) => id));
+  const writtenIds = new Set(allAssigned.filter((task) => writtenTask(task.type) && writingPrompts(task).length > 0).map(({ id }) => id));
+  const batch = selection?.batchId ? batches.find(({ id }) => id === selection.batchId)
+    : selection?.taskId ? batches.find(({ taskIds }) => taskIds.includes(selection.taskId!))
+    : selection?.latestWriting ? batches.find(({ taskIds }) => taskIds.some((id) => writtenIds.has(id))) : undefined;
+  if ((selection?.batchId || selection?.taskId) && !batch) return null;
+  const assigned = batch ? allAssigned.filter(({ id }) => batch.taskIds.includes(id)) : allAssigned;
   const tasks = assigned.filter((task) => writtenTask(task.type) && writingPrompts(task).length > 0);
   const hasOtherReview = assigned.some((task) => canReviewHomeworkTask(task.type) && !tasks.includes(task));
   const order = new Map((homework.taskOrder.length ? homework.taskOrder : ids).map((id, index) => [id, index]));
   tasks.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
   const answerById = new Map(answers.map((answer) => [answer.taskId, answer]));
   const sources = Object.fromEntries(tasks.map((task) => [task.id, writingSourceKey(writingValues(task, answerById.get(task.id)?.payload))]));
-  return { lesson, assigned, tasks, answerById, hasOtherReview, sources, answerKey: writingSourceKey(sources), work: readWritingWork(lesson.live) };
+  return { lesson, assigned, tasks, answerById, hasOtherReview, sources, answerKey: writingSourceKey(sources),
+    work: readWritingWork(lesson.live), batch, batches };
 }
 
 export function writingSourceKey(source: WritingValues) {
@@ -68,10 +79,10 @@ function feedbackFor(source: WritingValues, value?: WritingFeedback): WritingFee
 }
 
 export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, teacher: boolean) {
-  const { lesson, tasks, answerById, hasOtherReview, work, sources, answerKey } = data;
+  const { lesson, tasks, answerById, hasOtherReview, work, sources, answerKey, batch } = data;
   return {
     id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
-    version: work.version, hasOtherReview, answerKey,
+    version: work.version, hasOtherReview, answerKey, batchId: batch?.id,
     discussion: summarizeDiscussions(work.discussions, teacher ? "teacher" : "student", new Set(tasks.map(({ id }) => id))),
     tasks: tasks.map((task) => {
       const current = answerById.get(task.id);
@@ -99,14 +110,17 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
   try {
     return await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lessonId} FOR UPDATE`;
-      const data = await loadWritingHomework(tx, lessonId, user);
+      const data = await loadWritingHomework(tx, lessonId, user, { batchId: command.batchId });
       if (!data) return { status: 404 } as const;
       const { lesson, assigned, tasks, answerById, work, sources, answerKey } = data;
       if (command.version !== work.version || (command.answerKey && command.answerKey !== answerKey))
         return { status: 409 } as const;
       const teacher = user.role === "TEACHER";
       if ((command.type === "revision") === teacher) return { status: 403 } as const;
+      if (!data.batch && data.batches.length > 1 && (command.type === "accept" || command.type === "return" || command.type === "finish"))
+        return { status: 409 } as const;
       const exercises = work.exercises;
+      let batches = readHomeworkBatches(lesson.live);
       const answerable = assigned.filter((task) => homeworkTaskDone(task, answerById.get(task.id)?.payload) !== null);
       const complete = answerable.length > 0 && answerable.every((task) => homeworkTaskDone(task, answerById.get(task.id)?.payload) === true);
       const requiresRevision = (id: string) => exercises[id]?.state === "returned" ||
@@ -202,11 +216,16 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         const remaining = answerable.some(({ id }) => !tasks.some((task) => task.id === id) &&
           (requiresRevision(id) || answerById.get(id)?.status === "NEEDS_REVIEW"));
         if (complete && (command.type === "finish" || (command.type === "accept" && !remaining))) {
+          const batch = data.batch ?? data.batches[0];
+          if (batch) batches = closeHomeworkBatch(batches, batch);
           await notifyHomeworkReviewed(tx, data, answerable);
         }
       }
       work.version++;
-      await tx.lessonInstance.update({ where: { id: lesson.id }, data: { live: json({ ...(lesson.live as object ?? {}), [writingLiveKey]: work }) } });
+      await tx.lessonInstance.update({
+        where: { id: lesson.id },
+        data: { live: json({ ...(lesson.live as object ?? {}), [writingLiveKey]: work, [homeworkBatchKey]: batches }) },
+      });
       return { status: 200, version: work.version } as const;
     });
   } catch (error) {

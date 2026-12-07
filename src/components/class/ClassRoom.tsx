@@ -8,6 +8,7 @@ import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
 import { writtenTask, writingPrompts } from "@/lib/homework-writing";
 import { HomeworkTimeline, homeworkHistoryLink, type HomeworkHistoryEntry } from "./HomeworkTimeline";
+import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -84,7 +85,8 @@ export type ClassData = {
   homeworkHistoryLearner?: string;
   homeworkHistoryFrom?: string;
   discussionByLesson?: Record<string, { summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
-  writingCards?: Record<string, Record<string, { comment?: string; marked: boolean }>>;
+  writingCards?: Record<string, Record<string, { comment?: string; marked: boolean; returned?: boolean }>>;
+  savedHomeworkTaskIds?: string[];
   completionNext?: { startsAt: number; initialNow: number; when: string };
   homeworkReviewStatuses?: Record<string, Record<string, string>>;
   groupReviewAssignments?: Record<string, ClassData["homework"]>;
@@ -92,7 +94,7 @@ export type ClassData = {
   tgLinked?: boolean | null; // ученик: подключён ли Telegram-бот (кнопка под сообщением «подключите бот»)
   carriedFrom?: string | null; // тот же урок продолжаем с прошлого занятия — ответы оттуда
   prevHw?: { id: string; date: string; done: number; total: number; errors: number } | null; // домашка прошлого урока (разобрать ошибки)
-  board: BObj[][]; homework: { extraTaskIds: string[]; taskIds?: string[]; wordTraining: string[]; teacherComment: string | null; taskOrder?: string[]; removedTaskIds?: string[]; manual?: boolean };
+  board: BObj[][]; homework: { extraTaskIds: string[]; taskIds?: string[]; wordTraining: string[]; teacherComment: string | null; taskOrder?: string[]; removedTaskIds?: string[]; manual?: boolean; batches?: HomeworkBatch[] };
   lessonWords: { word: string; tr: string; ex: string }[]; words: Word[]; messages: Msg[];
   note: string | null; studentNote: string | null; callLink: string | null; callOwn?: boolean; when: string; durationMin: number; status: string; goal: string | null;
   templates: { id: string; label: string }[]; homeHref: string;
@@ -457,6 +459,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   });
   const [studentView, setStudentView] = useState(false);
   const homeworkWrites = useRef(new Set<ReturnType<typeof liveSend>>());
+  const [savedHomeworkEdits, setSavedHomeworkEdits] = useState<{ lesson: string; tasks: Set<string> }>();
   // учитель в группе действует за выбранного ученика: ответы, проверка, отзыв. Словарь выбирает получателя сам.
   const queueAnswer = useCallback((key: string, delay: number, run: (keepalive: boolean) => Promise<unknown>) => {
     const prev = queuedAnswers.current[key];
@@ -492,6 +495,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
   }, []);
   const send = useCallback((type: string, data: Record<string, unknown> = {}, keepalive = false) => {
     const request = rawSend(type, gTeacher ? { studentId: viewRef.current, ...data } : data, keepalive);
+    if (!teacher && !keepalive && type === "answer" && typeof data.taskId === "string") {
+      const taskId = data.taskId;
+      void request.then((result) => {
+        if (result.ok) setSavedHomeworkEdits((saved) => saved?.lesson === d.id && saved.tasks.has(taskId)
+          ? saved : { lesson: d.id, tasks: new Set([...(saved?.lesson === d.id ? saved.tasks : []), taskId]) });
+      }, () => {});
+    }
     if (teacher && dashboardChanges.has(type)) {
       homeworkWrites.current.add(request);
       const forget = () => { homeworkWrites.current.delete(request); };
@@ -513,7 +523,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       });
     }
     return request;
-  }, [rawSend, gTeacher, teacher, showWordSaved]);
+  }, [rawSend, gTeacher, teacher, d.id, showWordSaved]);
   const flushAnswers = useCallback(async (keepalive = false, retryActive = keepalive) => {
     const queued = queuedAnswers.current;
     const waiting = Object.values(queued);
@@ -885,6 +895,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const hasErr = (task: CTask, a: Record<string, unknown> | undefined) => { if (!STUDENT_KEYS(a)) return false; if (hadWrongTry(task, a)) return true; if (!isFinal(task, a)) return false; const st = progressOf(task, a); return !!st && st.some((x) => x === "bad" || x === "todo"); };
   const ansOf = (task: CTask) => ((gTeacher ? ansBy[sidFor(task) ?? ""] : answers)?.[task.id]) as Record<string, unknown> | undefined;
   const errTasks = new Set(hwTasks.filter((x) => hasErr(x, ansOf(x))).map((x) => x.id));
+  const batches = homeworkBatchesForTasks(selectedHomework.batches ?? [], hwTasks.map(({ id }) => id));
+  const returnedHomework = new Set(hwTasks.filter(({ id }) => d.writingCards?.[homeworkLessonId]?.[id]?.returned ||
+    revBy[homeworkSid]?.[id]?.ok === false).map(({ id }) => id));
+  const savedTaskIds = new Set([
+    ...Object.keys(d.homeworkReviewStatuses?.[homeworkSid] ?? {}),
+    ...(d.savedHomeworkTaskIds ?? []),
+    ...(savedHomeworkEdits?.lesson === d.id ? [...savedHomeworkEdits.tasks] : []),
+  ]);
+  const completedHomework = new Set(hwTasks.filter((task) => savedTaskIds.has(task.id) &&
+    !returnedHomework.has(task.id) && homeworkTaskDone(task, ansOf(task)) === true).map(({ id }) => id));
   // Проработанные на уроке — зелёный фон, когда заполнены все пункты, а не первый пропуск.
   // Текст, видео и обсуждение ответов не имеют: их отмечает учитель кнопкой «Проработали».
   const workedA = (a: Record<string, unknown> | undefined) => !!a && a.worked === true;
@@ -904,7 +924,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (!sid) continue;
       const answer = ansBy[sid]?.[task.id];
       const done = homeworkTaskDone(task, answer);
-      if (done === false) unfinishedHomework.add(task.id);
+      if (done !== null && !completedHomework.has(task.id)) unfinishedHomework.add(task.id);
       if (needsReviewFor(task, sid)) pendingHomeworkReview.add(task.id);
       const status = d.homeworkReviewStatuses?.[sid]?.[task.id];
       if (done === true && STUDENT_KEYS(answer) && (arrowHomeworkStatus(task, answer) === "AUTO_CHECKED" ||
@@ -965,7 +985,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const card = errOnly ? <ErrCard key={`e${resetTick[task.id] ?? 0}`}>{card0}</ErrCard> : card0;
         if (managedWriting) return <HomeworkDiscussionContext.Provider value={discussion} key={task.id}>
           <div id={`task-${task.id}`} className="alert">
-            <b>{task.title}</b> · <Link href={`/homework/${writingLessonId}#exercise-${task.id}`}>Открыть ответ и пометки</Link>
+            <b>{task.title}</b> · <Link href={`/homework/${writingLessonId}?task=${encodeURIComponent(task.id)}#exercise-${task.id}`}>Открыть ответ и пометки</Link>
             {writingPrompts(task).map(({ key }, index) => <HomeworkThread key={key} taskId={task.id} row={key}
               label={t("tk.rowComment", { n: index + 1 })} />)}
             <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={writingCard?.comment} label="Комментарий к упражнению" />
@@ -1234,9 +1254,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {teacher && assignmentFailed && <p role="alert" className="alert bad">{t("cls.hwAssignmentError")}</p>}
             {tab === "homework" && (
               <Homework key={homeworkLessonId} teacher={teacher} hwTime={hwTime}
-                historyHref={historyHref} unfinished={unfinishedHomework}
-                finishReview={teacher && (!gTeacher || !!homeworkMember) && hwTasks.length > 0
-                  ? <FinishHomeworkReview lessonId={homeworkLessonId} flush={flushAnswers} /> : undefined} onReviewWriting={pendingWriting && pendingWritingLesson
+                historyHref={historyHref} unfinished={unfinishedHomework} batches={batches} completed={completedHomework} returned={returnedHomework}
+                timeZone={d.chatTimeZone}
+                finishReview={teacher && (!gTeacher || !!homeworkMember)
+                  ? (batchId) => <FinishHomeworkReview lessonId={homeworkLessonId} batchId={batchId} flush={flushAnswers} /> : undefined} onReviewWriting={pendingWriting && pendingWritingLesson
                 ? () => { void flushAnswers().then(() => router.push(`/homework/${pendingWritingLesson}?${new URLSearchParams({ edit: pendingWriting.id, historyFrom: d.homeworkHistoryFrom ?? d.id })}`)); } : undefined} pendingReview={pendingHomeworkReview} autoChecked={autoCheckedHomework} errOnly={hwErr} setErrOnly={(v) => { setHwErr(v); if (teacher) patchLive({ hwErr: v }); }}
                 selfId={d.id} goPrev={(url) => { if (teacher) void send("goto", { url }); router.push(url); }} back={back} onBack={() => { const url = `/class/${back}`; if (teacher) { patchLive({ hwErr: false }); void send("goto", { url }); } router.push(url); }} tasks={hwTasks} errTasks={errTasks} prevHw={d.prevHw ?? null} prepared={prepared} renderHouse={homeworkHouse} removed={teacher && !manual ? (hw.removedTaskIds ?? []).length : 0} onRestore={() => { setHw((h) => ({ ...h, removedTaskIds: [] })); void send("hwRestore", {}); }} training={selectedHomework.wordTraining} comment={selectedHomework.teacherComment} render={renderTasks}
                 cards={[...d.lessonWords.map((w) => ({ word: w.word, tr: w.tr, ex: w.ex })), ...words.filter((w) => !d.lessonWords.some((l) => l.word.toLowerCase() === w.word.toLowerCase())).map((w) => ({ word: w.word, tr: w.translation ?? "", ex: w.example ?? "" }))].filter((w) => w.tr || w.ex)} />
@@ -1672,19 +1693,21 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   );
 }
 
-function Homework({ teacher, tasks, pendingReview, onReviewWriting, autoChecked, unfinished, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId, historyHref, finishReview }: {
+function Homework({ teacher, tasks, pendingReview, onReviewWriting, autoChecked, unfinished, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId, historyHref, finishReview, batches, completed, returned, timeZone }: {
   hwTime?: number; errOnly: boolean; setErrOnly: (v: boolean) => void; goPrev: (url: string) => void; back: string | null; selfId: string; onBack: () => void;
   removed?: number; onRestore?: () => void; prepared: CTask[]; renderHouse: (task: CTask) => React.ReactNode;
   onReviewWriting?: () => void;
   historyHref?: string;
-  finishReview?: React.ReactNode;
+  finishReview?: (batchId: string) => React.ReactNode;
+  batches: HomeworkBatch[]; completed: Set<string>; returned: Set<string>; timeZone?: string;
   errTasks: Set<string>; prevHw: ClassData["prevHw"] | null;
-  teacher: boolean; tasks: (TaskData & { section: string })[]; pendingReview: Set<string>; autoChecked: Set<string>; unfinished: Set<string>; training: string[]; comment: string | null;
-  render: (list: never[], inHw?: boolean, errOnly?: boolean) => React.ReactNode; cards: { word: string; tr: string; ex: string }[];
+  teacher: boolean; tasks: CTask[]; pendingReview: Set<string>; autoChecked: Set<string>; unfinished: Set<string>; training: string[]; comment: string | null;
+  render: (list: CTask[], inHw?: boolean, errOnly?: boolean) => React.ReactNode; cards: { word: string; tr: string; ex: string }[];
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [train, setTrain] = useState(false);
   const [section, setSection] = useState<"prepared" | "assigned">("assigned");
+  const [focusedTask, setFocusedTask] = useState<string>();
   const showPrepared = teacher && section === "prepared";
   // разбор ошибок: только задания с ошибками, а в них — только строки с ошибкой (задание целиком — кнопкой у задания)
   const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = "en-GB"; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
@@ -1696,6 +1719,27 @@ function Homework({ teacher, tasks, pendingReview, onReviewWriting, autoChecked,
   const list0 = f === "auto" ? auto : f === "needs" ? needs : f === "unfinished" ? tasks.filter((x) => unfinished.has(x.id)) : tasks;
   const filterErrors = errOnly && (f === "all" || f === "auto");
   const list = filterErrors ? list0.filter((x) => errTasks.has(x.id)) : list0;
+  const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
+    day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone,
+  });
+  const moveCompleted = !teacher && !filterErrors;
+  const isCompleted = (id: string) => completed.has(id) && id !== focusedTask;
+  const cardOf = (element: EventTarget | null) => (element as HTMLElement | null)?.closest?.('[id^="task-"]')?.id.slice(5);
+  const renderBatches = (done: boolean) => batches.map((batch) => {
+    const assigned = new Set(batch.taskIds);
+    const batchTasks = list.filter(({ id }) => assigned.has(id) && (!moveCompleted || isCompleted(id) === done));
+    if (!batchTasks.length) return null;
+    const complete = batch.taskIds.some((id) => completed.has(id)) &&
+      !batch.taskIds.some((id) => returned.has(id) || unfinished.has(id) || pendingReview.has(id));
+    return <section key={batch.id} className={styles.homeworkBatch}>
+      <header className={styles.homeworkBatchHeading}>
+        <h3>{batch.issuedAt ? t("cls.hwBatchDate", { d: dateFormat.format(new Date(batch.issuedAt)) }) : t("cls.hwBatchEarlier")}</h3>
+        {(done || (teacher && complete)) && <span className="pill green"><Icon name="check" size="sm" />{t("cls.hwTimelineDone")}</span>}
+      </header>
+      <div className={styles.homeworkTasks}>{render(batchTasks, true, filterErrors)}</div>
+      {f === "all" && !filterErrors && (!batch.closed || !complete) && finishReview?.(batch.id)}
+    </section>;
+  });
   return (
     <>
       <h1 className="mb-4">{t("nav.homework")}</h1>
@@ -1749,11 +1793,26 @@ function Homework({ teacher, tasks, pendingReview, onReviewWriting, autoChecked,
         </div>
       )}
       {train && <WordTrainer cards={cards} say={say} onClose={() => setTrain(false)} />}
-      {filterErrors && list.length === 0 && <div className="tk-empty"><Icon name="check" />{t("cls.errNone")}</div>}
-      {f === "unfinished" && list.length === 0
-        ? <div className="tk-empty"><Icon name="check" />{t("cls.hwUnfinishedEmpty")}</div>
-        : <div className={styles.homeworkTasks}>{render(list as never[], true, filterErrors)}</div>}
-      {finishReview}
+      {!list.length
+        ? filterErrors || f === "unfinished"
+          ? <div className="tk-empty"><Icon name="check" />{t(filterErrors ? "cls.errNone" : "cls.hwUnfinishedEmpty")}</div>
+          : <div className={styles.homeworkTasks}>{render([], true)}</div>
+        : <div className={styles.homeworkBatches}
+            onFocusCapture={(event) => {
+              const id = cardOf(event.target);
+              if (moveCompleted && id && !completed.has(id) &&
+                (event.target as HTMLElement).matches('textarea, input:not([type="checkbox"]):not([type="radio"]), [contenteditable="true"]'))
+                setFocusedTask(id);
+            }}
+            onBlurCapture={(event) => {
+              if (moveCompleted && cardOf(event.relatedTarget) !== focusedTask) setFocusedTask(undefined);
+            }}>
+            {renderBatches(false)}
+            {moveCompleted && list.some(({ id }) => isCompleted(id)) && <section className={styles.completedHomework}>
+              <h2><Icon name="check" size="sm" />{t("cls.hwTimelineDone")}</h2>
+              {renderBatches(true)}
+            </section>}
+          </div>}
       {historyHref && <div className="mt-4">
         <Link className="btn secondary sm" href={historyHref}>
           <Icon name="chevl" size="sm" />{t("cls.hwHistoryBack")}
