@@ -5,7 +5,7 @@ import { SPECS } from "../src/lib/ai/tasks";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
 
 const original = "smart drinks are expected to be outsell legacy watches they fit Daily outfits they they look like come on jewelry it s unnoticable";
-const text = "Smart drinks are expected to be outsell legacy watches. They fit daily outfits. They, they look like come on jewelry. It's unnoticable.";
+const text = "Smart drinks are expected to be outsell legacy watches. They fit daily outfits. They, they look like come on jewelry. It's unnoticeable.";
 const candidates = [
   { original: "Smart drinks", corrected: "Smart rings", category: "vocabulary", explanation: "Check what is said." },
   { original: "be outsell", corrected: "outsell", category: "grammar", explanation: "Use the infinitive after to." },
@@ -19,7 +19,17 @@ const candidates = [
 ];
 
 assert.equal(readableSpeechText(original, text), text);
-for (const fabricated of [text.replace("be outsell", "outsell"), text.replace("come on", "common"), text.replace("They, they", "They"), "I said " + text]) {
+assert.equal(readableSpeechText(original, text.replace("unnoticeable", "unnoticable")), text);
+const noisy = "Existing watches fit Daily outfits, and i Easily fit Existing parts Into Smartwatches. i chose A small model with Ada Daily and NASA. They read the Daily Mail on an iPhone. Noticable, noticable and unnoticable are artifacts.";
+const polished = "Existing watches fit daily outfits, and I easily fit existing parts into smartwatches. I chose a small model with Ada Daily and NASA. They read the Daily Mail on an iPhone. Noticeable, noticeable and unnoticeable are artifacts.";
+assert.equal(readableSpeechText(noisy), polished);
+assert.equal(readableSpeechText(noisy, noisy), polished);
+assert.equal(readableSpeechText(noisy, polished), polished);
+assert.equal(readableSpeechText(polished), polished);
+assert.ok(sameSpeechWords(noisy, polished));
+const contact = "[email] sent noticable.team@example.test and https://example.test/unnoticable on Monday.";
+assert.equal(readableSpeechText(contact), contact);
+for (const fabricated of [text.replace("be outsell", "outsell"), text.replace("come on", "common"), text.replace("drinks", "rings"), text.replace("They, they", "They"), "I said " + text]) {
   const fallback = readableSpeechText(original, fabricated);
   assert.notEqual(fallback, fabricated);
   assert.ok(sameSpeechWords(fallback, original));
@@ -46,7 +56,7 @@ assert.notEqual(readableSpeechText(masked.text, "[Имя] visited [имя]. They
 const selfCheck = SPECS.speech.parse(JSON.stringify({ text, remarks: candidates }), { task: "Describe an invention", text: original });
 assert.deepEqual(selfCheck.notes.map(({ from }) => from), ["be outsell"]);
 assert.deepEqual(selfCheck.speech?.remarks.filter(({ category }) => category === "transcription").map(({ original }) => original),
-  ["Smart drinks", "come on", "unnoticable"]);
+  ["Smart drinks", "come on"]);
 assert.ok(selfCheck.corrected.includes("expected to outsell") && selfCheck.corrected.includes("come on jewelry"));
 
 async function main() {
@@ -66,9 +76,9 @@ async function main() {
   assert.equal(meta.tokensOut, 400);
   assert.equal(source, text);
   assert.deepEqual(result.edits.map(({ original }) => original), ["be outsell"]);
-  assert.equal(result.speech?.uncertain.length, 4);
+  assert.equal(result.speech?.uncertain.length, 3);
   assert.equal(cleanFinal({ ...result, edits: [...result.edits, { start: text.indexOf("outfits"), end: text.indexOf("outfits") + 7, category: "grammar", corrected: "outfits." }] }, text, result.speech)?.edits.length, 1);
-  assert.equal(cleanFinal(result, text, result.speech)?.speech?.uncertain.length, 4);
+  assert.equal(cleanFinal(result, text, result.speech)?.speech?.uncertain.length, 3);
   const cachedRequests: Parameters<Llm>[] = [];
   const cachedModel: Llm = async (...request) => {
     cachedRequests.push(request);

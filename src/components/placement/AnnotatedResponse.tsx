@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type Ref } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 import { applyEdits } from "@/lib/ai/check-core";
 import { inferEditCategory, repeatedAnnotationTopics, surfaceEditCategory, type AnnotationDecision, type EditCategory, type ResponseEdit } from "@/lib/placement/ai-feedback";
 import { useT } from "@/lib/i18n/client";
@@ -113,9 +113,15 @@ function AnnotationControls({ edit, review }: { edit: ResponseEdit; review: Revi
   </>;
 }
 
-export function AnnotatedResponse({ text, edits, review, audioFragment, kind: displayKind, correctedText, passageRef }: {
+export type ReviewPresentation = {
+  editingIndex?: number;
+  onChoose?: () => void;
+  renderControls?: (index: number) => ReactNode;
+};
+
+export function AnnotatedResponse({ text, edits, review, audioFragment, kind: displayKind, reviewPresentation, passageRef }: {
   text: string; edits: ResponseEdit[]; review?: ReviewControls; audioFragment?: (edit: ResponseEdit) => string | undefined;
-  kind?: ReviewControls["kind"]; correctedText?: string; passageRef?: Ref<HTMLDivElement>;
+  kind?: ReviewControls["kind"]; reviewPresentation?: ReviewPresentation; passageRef?: Ref<HTMLDivElement>;
 }) {
   const { t, lang } = useT();
   const [filter, setFilter] = useState("");
@@ -125,24 +131,26 @@ export function AnnotatedResponse({ text, edits, review, audioFragment, kind: di
     edit.start >= 0 && edit.end > edit.start && text.slice(edit.start, edit.end) === edit.original);
   const categories = [...new Set(indexed.map(({ edit }) => category(edit, kind)))];
   const visible = indexed.filter(({ edit }) => !filter || category(edit, kind) === filter);
-  const active = visible.filter(({ index }) => selected.includes(index))
+  const activeSelection = reviewPresentation?.editingIndex === undefined ? selected : [reviewPresentation.editingIndex];
+  const active = visible.filter(({ index }) => activeSelection.includes(index))
     .sort((a, b) => (a.edit.end - a.edit.start) - (b.edit.end - b.edit.start) || a.index - b.index);
-  const repetitions = repeatedAnnotationTopics(visible.map(({ edit }) => edit));
+  const repetitions = reviewPresentation ? [] : repeatedAnnotationTopics(visible.map(({ edit }) => edit));
   const bounds = [...new Set([0, text.length, ...visible.flatMap(({ edit }) => [edit.start, edit.end])])].sort((a, b) => a - b);
-  const corrections = indexed.map(({ edit }) => edit).filter((edit) =>
+  const corrections = reviewPresentation ? [] : indexed.map(({ edit }) => edit).filter((edit) =>
     edit.decision !== "dismissed" && (edit.kind === "error" || (!edit.kind && category(edit, kind) !== "register" && category(edit, kind) !== "cohesion")));
   const overlapping = corrections.some((edit, index) => corrections.slice(0, index).some((previous) =>
     previous.start < edit.end && edit.start < previous.end));
-  const corrected = correctedText ?? (corrections.length && !overlapping ? applyEdits(text, corrections) : "");
   const label = (key: EditCategory) => labels[key][lang === "en" ? 1 : 0];
 
   return <div className="pl-annotated">
-    {categories.length > 1 && <select className="pl-edit-filter" aria-label={t("pl.annotationFilter")} value={filter}
+    {!reviewPresentation && categories.length > 1 && <select className="pl-edit-filter" aria-label={t("pl.annotationFilter")} value={filter}
       onChange={(event) => { setFilter(event.target.value); select([]); }}>
       <option value="">{t("pl.annotationAll")}</option>
       {categories.map((key) => <option key={key} value={key}>{label(key)}</option>)}
     </select>}
-    <div ref={passageRef} className="tpassage plpassage" onKeyDown={(event) => { if (event.key === "Escape") select([]); }}>
+    <div ref={passageRef} className="tpassage plpassage" onKeyDown={(event) => {
+      if (event.key === "Escape") { select([]); reviewPresentation?.onChoose?.(); }
+    }}>
       {bounds.slice(0, -1).map((start, i) => {
         const end = bounds[i + 1];
         const fragment = text.slice(start, end);
@@ -152,15 +160,15 @@ export function AnnotatedResponse({ text, edits, review, audioFragment, kind: di
         const ids = covering.map(({ index }) => index);
         const open = () => select(ids);
         return <button key={start} type="button" className="pl-error-mark" data-category={category(covering[0].edit, kind)}
-          aria-pressed={ids.length === selected.length && ids.every((id) => selected.includes(id))}
-          onPointerEnter={open} onFocus={open} onClick={open}
+          aria-pressed={ids.length === activeSelection.length && ids.every((id) => activeSelection.includes(id))}
+          onPointerEnter={open} onFocus={open} onClick={() => { reviewPresentation?.onChoose?.(); open(); }}
           aria-label={`${fragment} · ${[...new Set(covering.map(({ edit }) => label(category(edit, kind))))].join(", ")}`}>
           {fragment}
         </button>;
       })}
     </div>
     {!!categories.length && <div className="pl-edit-legend">{categories.map((key) => <span key={key} data-category={key}>{label(key)}</span>)}</div>}
-    <div aria-live="polite">{active.map(({ edit, index }) => {
+    <div aria-live="polite" className={reviewPresentation && active.length ? "pl-review-selection" : undefined}>{active.map(({ edit, index }) => {
       const key = category(edit, kind);
       const noteKind = edit.kind ?? (key === "register" || key === "cohesion" ? "context" : "error");
       const audio = audioFragment?.(edit);
@@ -177,14 +185,15 @@ export function AnnotatedResponse({ text, edits, review, audioFragment, kind: di
         {edit.topic && <small>{edit.topic}</small>}
         {audio && <audio controls preload="none" src={audio} className="w-full" aria-label={t("pl.annotationAudio")} />}
         {review && <AnnotationControls edit={edit} review={review} />}
+        {reviewPresentation?.renderControls?.(index)}
       </div>;
     })}</div>
     {!!repetitions.length && <details><summary className="small">{t("pl.annotationPatterns")}</summary>
       <ul className="small">{repetitions.map(({ topic, occurrences }) => <li key={topic}>{topic} · {occurrences}</li>)}</ul>
     </details>}
     {!!review?.criteria.length && <AddAnnotation review={review} />}
-    {(correctedText === undefined ? !!corrections.length && !overlapping : !!corrected && corrected !== text) && <details><summary className="small">{t("pl.correctedText")}</summary>
-      <div className="tpassage plpassage">{corrected}</div>
+    {!!corrections.length && !overlapping && <details><summary className="small">{t("pl.correctedText")}</summary>
+      <div className="tpassage plpassage">{applyEdits(text, corrections)}</div>
     </details>}
   </div>;
 }

@@ -994,9 +994,11 @@ function Script({ o }: { o: TaskOptions }) {
 
 type SavedSpeech = { transcript: string; readable?: string; speech?: SpeechReport; recording?: string; check?: { corrected?: string } };
 const MAX_SAVED_SPEECH = 20_000;
+export const HomeworkSpeakingCtx = createContext<"homework" | "published" | null>(null);
 
 function Recorder({ task }: { task: TaskData }) {
   const { t } = useT();
+  const homeworkSpeaking = useContext(HomeworkSpeakingCtx);
   const role = useTaskRole();
   const lessonId = useRecordingLesson();
   const [starting, setStarting] = useState(false);
@@ -1083,6 +1085,7 @@ function Recorder({ task }: { task: TaskData }) {
       if (!raw.trim()) { setErr(t("ai.notHeard")); return; }
       const answer = { transcript: raw, ...(uploaded ? { recording: uploaded } : {}) };
       if (JSON.stringify(answer).length > MAX_SAVED_SPEECH) { setErr(t("air.speechTooLong")); return; }
+      if (homeworkSpeaking) { setSaved(answer); return; }
       const r = await fixSpeech(task.id, raw).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
       const reviewed = r.ok && r.check.speech && readableSpeechText(raw, r.check.speech.text) === r.check.speech.text
         ? { ...answer, speech: r.check.speech } : null;
@@ -1111,15 +1114,19 @@ function Recorder({ task }: { task: TaskData }) {
         {url && <audio key={url} controls src={url} className="w-full" />}
         {uploading && <span className="small muted" role="status">{t("tk.recordSaving")}</span>}
         {blob && lessonId && !uploaded && !uploading && !rec && <button type="button" className="btn secondary sm self-start" onClick={() => void uploadAudio(blob)}>{t("tk.recordRetrySave")}</button>}
-        {blob && !rec && !speechText && (!lessonId || uploaded) && <button type="button" className="btn tinted sm self-start" disabled={busy} onClick={decode}><Icon name="spark" size="sm" />{busy ? t("ai.thinking") : t("tk.transcript")}</button>}
+        {blob && !rec && (homeworkSpeaking ? !transcript : !speechText) && (!lessonId || uploaded) && <button type="button" className="btn tinted sm self-start" disabled={busy} onClick={decode}>
+          <Icon name={homeworkSpeaking ? "sound" : "spark"} size="sm" />
+          {t(homeworkSpeaking ? (busy ? "air.speechTranscribing" : "air.speechTranscribe") : (busy ? "ai.thinking" : "tk.transcript"))}
+        </button>}
       </>}
-      {transcript && <SpeakingFeedback
+      {transcript && homeworkSpeaking === "homework" && <div className="tpassage plpassage">{readableText || speechText || transcript}</div>}
+      {transcript && !homeworkSpeaking && <SpeakingFeedback
         key={activeRecording ?? transcript}
         text={speechText || readableText}
         annotations={speechText ? speechRemarks(speechText, currentSpeech?.speech?.remarks).map(speechAnnotation) : []}
-        rawText={transcript}
+        selfCheckOriginal={transcript}
       />}
-      {role === "student" && !speechText && typeof currentSpeech?.check?.corrected === "string" && currentSpeech.check.corrected && <details>
+      {role === "student" && !homeworkSpeaking && !speechText && typeof currentSpeech?.check?.corrected === "string" && currentSpeech.check.corrected && <details>
         <summary className="small">{t("air.speechLegacySelfCheck")}</summary>
         <div className="tpassage plpassage">{currentSpeech.check.corrected}</div>
       </details>}

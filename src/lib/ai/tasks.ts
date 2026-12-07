@@ -166,7 +166,7 @@ const mockCheck = (text: string, praise: string): Check => {
 
 function speechCheck(source: string, output: { text?: unknown; remarks?: unknown }): Check {
   const text = readableSpeechText(source, output.text);
-  const remarks = speechRemarks(text, output.remarks);
+  const remarks = speechRemarks(text, output.remarks).filter(({ category }) => category === "grammar" || category === "transcription");
   const errors = remarks.filter((remark) => remark.category !== "transcription");
   return {
     corrected: applyEdits(text, errors), notes: errors.map(({ original, corrected, explanation }) =>
@@ -275,8 +275,8 @@ ${EXERCISE_TYPES.map((type) => `- ${type}: ${howto(type)}`).join("\n")}`,
   speech: {
     strong: true, json: true, maxTokens: 3000, temperature: 0,
     system: () => `${ROLE} First format the transcript. ${SPEECH_FORMAT_RULES}
-Then annotate the formatted transcript. ${SPEECH_REVIEW_RULES}
-Explain remarks in Russian. An uncertain recognition remark can suggest what to listen for but must not assert what the student said. Return only JSON {"text":"formatted transcript","remarks":[{"original":"verbatim quote","occurrence":1,"corrected":"suggested replacement","category":"grammar | vocabulary | collocation | transcription","explanation":"short explanation"}]}. Return an empty list when there are no supported remarks.`,
+Then annotate only grammatical errors in the formatted transcript. ${SPEECH_REVIEW_RULES}
+Explain remarks in Russian. An uncertain recognition remark can suggest what to listen for but must not assert what the student said. Return only JSON {"text":"formatted transcript","remarks":[{"original":"verbatim quote","occurrence":1,"corrected":"suggested replacement","category":"grammar | transcription","explanation":"short explanation"}]}. Return an empty list when there are no supported remarks.`,
     user: (i) => [{ role: "user", text: `Задание: ${i.task || "—"}\nРасшифровка:\n${i.text}` }],
     parse: (t, i) => {
       const output = extractJson<{ text?: unknown; remarks?: unknown }>(t);
