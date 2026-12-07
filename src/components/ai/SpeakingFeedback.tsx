@@ -1,8 +1,8 @@
 "use client";
 
 import type { Ref } from "react";
-import { AnnotatedResponse } from "@/components/placement/AnnotatedResponse";
-import { applyEdits, type Edit } from "@/lib/ai/check-core";
+import { AnnotatedResponse, type ReviewPresentation } from "@/components/placement/AnnotatedResponse";
+import type { Edit } from "@/lib/ai/check-core";
 import type { SpeechRemark } from "@/lib/ai/speech-review";
 import { useT } from "@/lib/i18n/client";
 import type { ResponseEdit } from "@/lib/placement/ai-feedback";
@@ -22,23 +22,17 @@ export function speakingReviewAnnotations(edits: Edit[], uncertain: SpeechRemark
   ];
 }
 
-export function SpeakingFeedback({ text, annotations, rawText, fallbackCorrected, passageRef }: {
-  text: string; annotations: ResponseEdit[]; rawText?: string; fallbackCorrected?: string; passageRef?: Ref<HTMLDivElement>;
+export function SpeakingFeedback({ text, annotations, presentation, passageRef, selfCheckOriginal }: {
+  text: string; annotations: ResponseEdit[]; presentation?: ReviewPresentation; passageRef?: Ref<HTMLDivElement>; selfCheckOriginal?: string;
 }) {
   const { t } = useT();
-  const corrections = annotations.filter((edit) => edit.category !== "transcription" && edit.kind !== "uncertain" &&
-    edit.start >= 0 && edit.end > edit.start && text.slice(edit.start, edit.end) === edit.original);
-  const corrected = corrections.length ? applyEdits(text, corrections) : fallbackCorrected ?? "";
-
   return <div className="speech-feedback">
-    {text && <AnnotatedResponse kind="speaking" text={text} edits={annotations} correctedText={corrected} passageRef={passageRef} />}
-    {!text && !!corrected && <details><summary className="small">{t("air.corrected")}</summary>
-      <div className="tpassage plpassage">{corrected}</div>
-    </details>}
+    {text && <AnnotatedResponse kind="speaking" text={text} edits={annotations}
+      reviewPresentation={selfCheckOriginal === undefined ? presentation ?? {} : undefined} passageRef={passageRef} />}
     {annotations.some((annotation) => annotation.category === "transcription") &&
       <p className="small muted m-0">{t("air.speechAsrHint")}</p>}
-    {rawText && <details><summary className="small">{t("air.speechRaw")}</summary>
-      <div className="tpassage plpassage speech-raw">{rawText}</div>
+    {selfCheckOriginal && <details><summary className="small">{t("air.speechRaw")}</summary>
+      <div className="tpassage plpassage speech-raw">{selfCheckOriginal}</div>
     </details>}
   </div>;
 }

@@ -108,6 +108,15 @@ export async function mockLlm(model: string, messages: LlmMsg[]): Promise<ChatRe
   let out: unknown;
   if (sys.startsWith("Format the speaking transcript for reading.")) {
     out = { text: readableSpeechText(user) };
+  } else if (sys.startsWith("Write a short learning summary of English Speaking homework.")) {
+    out = sys.includes("Reply in Russian") ? {
+      comment_to_student: "Основная мысль понятна. На следующей записи проверьте формы глаголов.",
+      strengths: ["Ясно сформулирована основная мысль."], main_issues: ["Согласование подлежащего с глаголом."],
+      next_steps: ["Запишите два коротких предложения в Past Simple."],
+    } : {
+      comment_to_student: "Your main idea is clear. Check verb forms in the next recording.",
+      strengths: ["Clear main idea."], main_issues: ["Subject–verb agreement."], next_steps: ["Record two short sentences in the past simple."],
+    };
   } else if (/auto-checked a student's answers/.test(sys)) {
     const ids = [...user.matchAll(/"id":\s*"([^"]+)"/g)].map((m) => m[1]);
     out = { items: ids.map((id, i) => ({ id, verdict: i === 0 ? "correct" : "topic_error", why: i === 0 ? "Present Perfect верно, другая лексика — не ошибка" : "ошибка времени" })) };

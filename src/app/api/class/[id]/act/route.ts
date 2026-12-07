@@ -1,3 +1,4 @@
+import { homeworkTaskDone } from "@/lib/homework-review";
 import { arrowHomeworkStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatDelivery } from "@/lib/chat/delivery";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
@@ -103,6 +104,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
       afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid }));
+      const reviewer = tg.teacherId;
+      if (key === "val" && arrowStatus && reviewer && (prev?.status !== status ||
+        homeworkTaskDone(task, prev?.payload) !== homeworkTaskDone(task, payload))) {
+        afterCommit(() => publish(`homework-review:${reviewer}`, "change", {}));
+      }
       // учитель отправил исправленную версию — ученику уведомление (один раз на задание)
       const studentUserId = tg.student?.userId;
       if (key === "corrSent" && teacher && studentUserId) afterCommit(async () => {
