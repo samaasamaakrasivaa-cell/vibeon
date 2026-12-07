@@ -61,7 +61,7 @@ const KEYSTROKE_MIN_INTERVAL_MS = 150;
 const dashboardChanges = new Set(["hw", "hwRemove", "hwRestore", "training", "finish"]);
 type Word = { id: string; word: string; translation: string | null; example: string | null; level: number };
 type Msg = PersonalMessage;
-export type Review = { ok: boolean; comment: string | null; ai?: AiCheck; ai2?: StudentCheckData; speechSource?: string };
+export type Review = { ok: boolean; comment: string | null; at?: string; ai?: AiCheck; ai2?: StudentCheckData; speechSource?: string };
 export type { AiCheck };
 export type ClassData = {
   id: string; templateId: string | null; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
@@ -965,7 +965,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             comment={writingCard?.comment} beforeReview={flushAnswers} />}
           {inHw && !teacher && writingCard?.comment && <p className="alert mt-2 whitespace-pre-wrap">{writingCard.comment}</p>}
           {inHw && !writing && teacher && (!gTeacher || sid) && canReview && <ReviewBox
-            key={JSON.stringify([sid, speechAnswer?.recording ?? speechAnswer?.source])} lessonId={m?.instanceId ?? d.id} task={task}
+            key={JSON.stringify([sid, speechAnswer?.recording ?? speechAnswer?.source, speaking ? revBy[sid ?? own]?.[task.id]?.at : undefined])} lessonId={m?.instanceId ?? d.id} task={task}
             review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]}
             answered={speaking ? !!speechAnswer?.source : !!answer} speaking={speaking}
             speechSource={speechAnswer?.source ?? null} speechPreparation={speechPreparation}

@@ -197,7 +197,9 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
   const delEdit = (id: number) => work && change({ ...work, edits: work.edits.filter((e) => e.id !== id) });
   const addEdit = () => {
     if (!work || !cur || !pick) return;
-    if (work.edits.some((e) => pick.a < e.end && pick.b > e.start)) { setErr(t("air.overlap")); setPickSel(null); return; }
+    if ([...work.edits, ...(work.speech?.uncertain ?? [])].some((e) => pick.a < e.end && pick.b > e.start)) {
+      setErr(t("air.overlap")); setPickSel(null); return;
+    }
     const id = Math.max(0, ...work.edits.map((e) => e.id)) + 1;
     const original = cur.text.slice(pick.a, pick.b);
     const ne: Edit = { id, type: "error", original, start: pick.a, end: pick.b, corrected: original, category: "grammar", severity: "medium", explanation: "", by: "teacher" };
@@ -334,7 +336,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
           </ol></>}
 
           <div className="aisum">
-            {speaking && work.speech?.mode === "grammar" && <button type="button" className="btn tinted sm self-start" disabled={!!busy} onClick={analyzeSpeech}>
+            {speaking && cur.status === "draft" && work.speech?.mode === "grammar" && <button type="button" className="btn tinted sm self-start" disabled={!!busy} onClick={analyzeSpeech}>
               <Icon name="spark" size="sm" />{t("air.speechAnalyze")}
             </button>}
             <div className="field"><label htmlFor={`cs-${taskId}`}>{t("air.comment")}</label><textarea id={`cs-${taskId}`} className="textarea" rows={speaking ? 2 : 3} maxLength={speaking ? 2000 : undefined} value={sm.comment_to_student} onChange={(e) => setSum("comment_to_student", e.target.value)} /></div>

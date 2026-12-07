@@ -243,7 +243,11 @@ export async function aiReviewSave(id: string, final: unknown): Promise<Ok<{ fin
   if (!r || r.teacherId !== user.id || !await matchesReviewAnswer(r)) return { ok: false, error: "not found" };
   const f = cleanFinal(final, (r.input as CheckInput).student_text, (r.draft as CheckResult).speech);
   if (!f) return { ok: false, error: "bad" };
-  await db.aiReview.update({ where: { id }, data: { final: json(f) } });
+  const updated = await db.aiReview.updateMany({
+    where: { id, ...((r.draft as CheckResult).speech?.mode === "grammar" ? { status: "draft" } : {}) },
+    data: { final: json(f) },
+  });
+  if (!updated.count) return { ok: false, error: "review already published" };
   return { ok: true, final: f };
 }
 
@@ -267,7 +271,7 @@ export async function aiReviewAnalyze(id: string): Promise<Ok<{ final: CheckResu
   const user = await requireUser("TEACHER");
   const row = await db.aiReview.findFirst({ where: { id, teacherId: user.id, taskType: "speech_transcript" } });
   const speech = (row?.draft as CheckResult | undefined)?.speech;
-  if (!row?.lessonInstanceId || !row.taskId || speech?.mode !== "grammar")
+  if (!row?.lessonInstanceId || !row.taskId || row.status !== "draft" || speech?.mode !== "grammar")
     return { ok: false, error: t("air.speechAnalysisUnavailable") };
   const fingerprint = reviewSource(row.input);
   const context = async () => {

@@ -12,6 +12,8 @@ async function main() {
   assert.notEqual(readableSpeechText("she lives in the US it aids learning", "She lives in the us. It aids learning."),
     "She lives in the us. It aids learning.");
   assert.notEqual(readableSpeechText("we met May", "We met may."), "We met may.");
+  assert.notEqual(readableSpeechText("i work at Apple", "I work at apple."), "I work at apple.");
+  assert.notEqual(readableSpeechText("we all met Hope", "We all met hope."), "We all met hope.");
   let grammarCalls = 0;
   const grammarModel: Llm = async (model, messages, options) => {
     grammarCalls++;
@@ -47,6 +49,8 @@ async function main() {
   assert.equal(saved?.summary.estimated_level, "");
   assert.equal(saved?.summary.task_achievement, "");
   assert.equal(saved?.scores, null);
+  const grey = { start: text.indexOf("small drink"), end: text.indexOf("small drink") + 11, corrected: "small ring", category: "grammar" };
+  assert.deepEqual(cleanFinal({ ...result, edits: [...result.edits, grey] }, text, result.speech)?.edits.map(({ original }) => original), ["We was"]);
   let summaryCalls = 0;
   result.edits[0].explanation = "TEACHER_NOTES_CANARY";
   const summaryModel: Llm = async (model, messages, options) => {
@@ -67,6 +71,16 @@ async function main() {
   const summary = await analyzeSpeakingFeedback(summaryModel, "synthetic", text, result, ["Anna"], "en");
   assert.equal(summaryCalls, 1);
   assert.equal(summary.comment_to_student, "The story was clear. Check agreement.");
+  assert.deepEqual(summary.main_issues, ["We was → We were"]);
+  const misleading: Llm = async (model) => ({ model, tokensIn: 100, tokensOut: 100, text: JSON.stringify({
+    comment_to_student: "You spoke at a fast pace. You are C2.", strengths: ["Excellent fluency."],
+    main_issues: ["You misused the past perfect."], next_steps: ["Improve your accent."],
+  }) });
+  const safe = await analyzeSpeakingFeedback(misleading, "synthetic", text, result, ["Anna"], "en");
+  assert.equal(safe.comment_to_student, "");
+  assert.deepEqual(safe.main_issues, ["We was → We were"]);
+  assert.deepEqual(safe.strengths, []);
+  assert.deepEqual(safe.next_steps, []);
   assert.deepEqual(result.summary, originalCheck.summary);
 
   console.log("Speaking homework: grammar-only notes, optional bounded analysis, PII and uncertain audio excluded, teacher feedback cleaned.");

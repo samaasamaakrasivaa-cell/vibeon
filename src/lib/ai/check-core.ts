@@ -376,7 +376,7 @@ export function cleanFinal(raw: unknown, text: string, speech?: CheckResult["spe
     if (speech && (!["grammar", "word_order", "vocabulary", "collocation"].includes(String(e.category))
       || speechSurfaceOnly(text.slice(start, end), str(e.corrected, 1000)))) continue;
     if (grammarOnly && (typeof e.corrected !== "string" || (e.category !== "grammar" && e.category !== "word_order")
-      || e.type === "improvement")) continue;
+      || e.type === "improvement" || speech.uncertain.some((remark) => start < remark.end && end > remark.start))) continue;
     taken.push([start, end]);
     const aiId = Number(e.aiId);
     edits.push({

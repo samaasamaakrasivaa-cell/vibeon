@@ -72,6 +72,13 @@ const caseSensitiveWords = new Set(["may", "march", "august", "polish", "turkey"
 const protectedCase = (text: string) => (text.match(speechTextParts) ?? [])
   .filter((token) => /^[A-Z]{2,}$/u.test(token) || caseSensitiveWords.has(token.toLowerCase()) ||
     token.includes("@") || token.includes("://") || token.startsWith("www.")).join("|");
+const ordinaryCaps = new Set(["a", "an", "the", "you", "he", "she", "it", "we", "they", "there", "this", "that", "and", "but", "so", "then", "when"]);
+function keepsExplicitNames(raw: string, candidate: string) {
+  const words = (value: string) => normalizeSpeechSpelling(value).match(/[\p{L}\p{M}]+|\p{N}+(?:[.,]\p{N}+)*/gu) ?? [];
+  const proposed = words(candidate);
+  return words(raw).every((word, i) => !/^\p{Lu}\p{Ll}/u.test(word) || ordinaryWords.has(word.toLowerCase()) ||
+    ordinaryCaps.has(word.toLowerCase()) || word === proposed[i]);
+}
 
 /** Formatting and removal of immediate repetitions do not earn language error marks. */
 export function speechSurfaceOnly(original: string, corrected: string) {
@@ -82,6 +89,7 @@ export function speechSurfaceOnly(original: string, corrected: string) {
 export function readableSpeechText(raw: string, candidate?: unknown) {
   if (typeof candidate === "string" && /[.!?…]["'”’)]?$/u.test(candidate.trim()) && candidate.length <= raw.length + 1000 &&
       sameSpeechWords(raw, candidate) && numberSpans(raw) === numberSpans(candidate) && protectedCase(raw) === protectedCase(candidate)
+      && keepsExplicitNames(raw, candidate)
       && maskedSpeechTokens(raw).join("|") === maskedSpeechTokens(candidate).join("|")) return polishSpeechDisplay(candidate.trim());
   const text = polishSpeechDisplay(raw.trim().replace(/\b(it|that|there|he|she|what|who)\s+s\b/gi, "$1's")
     .replace(/\b(i|you|we|they)\s+(m|re|ve|ll|d)\b/gi, "$1'$2"));
