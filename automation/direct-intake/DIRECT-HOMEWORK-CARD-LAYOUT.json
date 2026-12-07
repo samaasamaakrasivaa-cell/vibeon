@@ -1,10 +1,15 @@
 {
   "claim_id": "e9df4baef2924f4c9ac280cc5340bf7c",
   "handoff": null,
-  "issue": null,
+  "issue": 324,
   "key": "DIRECT-HOMEWORK-CARD-LAYOUT",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "6ebd2cbb0b86255f5d3f6b323d12becd17d72193",
+    "branch": "codex/homework/card-layout",
+    "next": "Проверить компоновку карточек в групповом и индивидуальном ДЗ.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
