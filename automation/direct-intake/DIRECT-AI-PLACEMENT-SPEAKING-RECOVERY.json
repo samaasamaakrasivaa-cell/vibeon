@@ -8,9 +8,10 @@
     "base_sha": "2d4754df1f1f1e1f2ff5211ae6cf920057675837",
     "branch": "codex/ai-quality/placement-speaking-recovery",
     "head_sha": "63196c2208cb339eadbdb7d4136a816b591cf69e",
-    "next": "Дождаться проверок Chromium и CI точной головы",
+    "next": "Подтвердить публикацию размеченного Speaking на сайте через штатный CI",
     "pr": 337,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 47912056364
   },
   "release": null,
   "source": "direct",
