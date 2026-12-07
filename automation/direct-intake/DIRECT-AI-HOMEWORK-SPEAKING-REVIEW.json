@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47849108712
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47849108712,
+      "sha": "a60977f51917e796d4459e2180473228711415d8"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47850574325,
+      "sha": "7f8ea0e8ddb0fe689e8b35de7ddf91853f4e30d2"
+    },
+    "owner_note": "Для владельца: Домашние задания — «Расшифровать» готовит текст последней записи Speaking. «Проверить с ИИ» показывает цветные замечания, которые преподаватель может отправить ученику.",
+    "review": {
+      "comment": 6223665236,
+      "result": "success",
+      "sha": "a60977f51917e796d4459e2180473228711415d8"
+    },
+    "site_sha": "7f8ea0e8ddb0fe689e8b35de7ddf91853f4e30d2"
+  },
   "source": "direct",
   "version": 1
 }
