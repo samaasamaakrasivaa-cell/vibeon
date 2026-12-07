@@ -7,9 +7,9 @@ import path from "node:path";
 const lessonId = "synthetic-speaking";
 const namespace = `private/class-recordings/${lessonId}`;
 
-function audio(format: string, options: string[] = [], seconds = 0.2, destination = "pipe:1") {
+function audio(format: string, options: string[] = [], seconds = 0.2, destination = "pipe:1", source = "anullsrc=r=48000:cl=stereo") {
   return execFileSync("ffmpeg", [
-    "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+    "-nostdin", "-loglevel", "error", "-f", "lavfi", "-i", source,
     "-t", String(seconds), ...options, "-f", format, destination,
   ], { timeout: 10_000, maxBuffer: 1024 * 1024 });
 }
@@ -46,6 +46,16 @@ async function main() {
       assert.ok(wav.length >= 5_000 && wav.length <= 8_000);
       if (format === "webm") { webm = input; recording = current; }
     }
+    const mp4Fixture = path.join(directory, "aac-index-at-end.mp4");
+    audio("mp4", ["-c:a", "aac"], 14, mp4Fixture, "sine=frequency=440:sample_rate=48000");
+    const mp4 = await readFile(mp4Fixture);
+    const mediaStart = mp4.indexOf("mdat"), indexStart = mp4.indexOf("moov");
+    assert.ok(mediaStart > 0 && indexStart - mediaStart > 64_000, "the MP4 index follows audio larger than the pipe buffer");
+    const mp4Wav = await readHomeworkSpeechWav(lessonId, url(await saveFile(mp4, "audio/mp4", namespace)));
+    assert.ok(mp4Wav);
+    assert.equal(mp4Wav.readUInt32LE(40), mp4Wav.length - 44);
+    assert.ok(mp4Wav.length >= 448_000 && mp4Wav.length < 452_000);
+
     assert.ok(webm);
     assert.equal(await readHomeworkSpeechWav("another-lesson", recording), null);
     assert.equal(await readHomeworkSpeechWav(lessonId, recording + "?raw=1"), null);
@@ -62,7 +72,7 @@ async function main() {
     assert.ok(tooLong.length < 10 * 1024 * 1024);
     assert.equal(await readHomeworkSpeechWav(lessonId, url(await saveFile(tooLong, "audio/wav", namespace))), null);
 
-    console.log("Homework speech audio: local WAV/WebM/Ogg/fragmented MP4 and input limits passed.");
+    console.log("Homework speech audio: local WAV, WebM, Ogg, ordinary and fragmented MP4, and input limits passed.");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

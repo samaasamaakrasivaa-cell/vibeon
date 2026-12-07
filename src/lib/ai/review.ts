@@ -132,8 +132,11 @@ export async function aiReviewTranscribe(lessonInstanceId: string, taskId: strin
         if (!wav) return { ok: false, error: t("air.speechAudioReadFailed") };
         c = await current();
         transcript = c.source?.transcript ?? (await stt(wav, "en-US", ctx)).text.trim();
-        if (!transcript) return { ok: false, error: t("ai.notHeard") };
       }
+      c = await current();
+      if (c.source && c.formatted) return { ok: true, rec: { recording: expectedRecording, transcript: c.source.transcript, readable: c.formatted } };
+      transcript = c.source?.transcript ?? transcript;
+      if (!transcript) return { ok: false, error: t("ai.notHeard") };
       if (transcript.length > SPEECH_TEXT_LIMIT) return { ok: false, error: t("air.speechReviewLimit") };
       const names = [c.student.name, c.student.lastName, c.user.name, c.user.lastName];
       const scrubbed = scrubWithMap(transcript, names);

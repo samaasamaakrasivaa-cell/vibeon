@@ -13,9 +13,13 @@ const demuxers = new Map([["webm", "matroska"], ["ogg", "ogg"], ["mp4", "mov"], 
 let active = 0;
 
 function decode(input: Buffer, format: string, timeout: number): Promise<Buffer | null> {
+  // The MP4 index may follow the audio. Cache only the bounded stdin to allow seeking back.
+  const mp4 = format === "mov";
   const args = [
     "-nostdin", "-loglevel", "quiet", "-xerror", "-max_alloc", "33554432", "-filter_threads", "1",
-    "-protocol_whitelist", "pipe", "-threads", "1", "-f", format, "-i", "pipe:0",
+    "-protocol_whitelist", mp4 ? "pipe,cache" : "pipe", "-threads", "1",
+    ...(mp4 ? ["-read_ahead_limit", "-1", "-enable_drefs", "0"] : []),
+    "-f", format, "-i", mp4 ? "cache:pipe:0" : "pipe:0",
     "-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "1", "-ar", String(SAMPLE_RATE),
     // Decode one extra millisecond to reject overlong media instead of returning a truncated transcript.
     "-t", String(MAX_SECONDS + 0.001), "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1",
