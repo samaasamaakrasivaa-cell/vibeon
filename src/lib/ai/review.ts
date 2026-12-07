@@ -22,7 +22,7 @@ import { teacherCriteria } from "./criteria";
 import { speechAnswerSource } from "./speech-answer-source";
 import { readHomeworkSpeechWav } from "./homework-speech-audio";
 import { readableSpeechText } from "./speech-review";
-import { checkWith, cleanFinal, EXAMS, formatSpeakingTranscript, restoreSpeechDisplay, runCheck, scrubWithMap, unscrub, type CheckInput, type CheckMeta, type CheckResult, type CheckTaskType, type Exam, type Summary } from "./check-core";
+import { checkWith, cleanFinal, editRevision, EXAMS, formatSpeakingTranscript, restoreSpeechDisplay, runCheck, scrubWithMap, unscrub, type CheckInput, type CheckMeta, type CheckResult, type CheckTaskType, type Edit, type Exam, type Summary } from "./check-core";
 import { analyzeSpeakingFeedback } from "./speaking-analysis";
 
 export type ReviewDTO = {
@@ -35,6 +35,10 @@ const json = (v: unknown) => v as Prisma.InputJsonValue;
 const TYPE_OF: Record<string, CheckTaskType> = { essay: "essay", open: "open_answer", record: "speech_transcript", speak: "speech_transcript" };
 type StoredInput = CheckInput & { speech_source?: string };
 const reviewSource = (input: unknown) => (input as StoredInput | null)?.speech_source;
+function currentSpeechReviews(fingerprint: string): Prisma.AiReviewWhereInput {
+  return { taskType: "speech_transcript", input: { path: ["speech_source"], equals: fingerprint },
+    draft: { path: ["speech", "mode"], equals: "grammar" } };
+}
 class StaleSpeech extends Error {}
 const SPEECH_TEXT_LIMIT = 12_000;
 
@@ -97,7 +101,7 @@ export async function aiReviewLoad(lessonInstanceId: string, taskId: string): Pr
     const { user, student, taskType, source } = await load(lessonInstanceId, taskId);
     const where: Prisma.AiReviewWhereInput = {
       lessonInstanceId, taskId, studentId: student.id, teacherId: user.id, taskType,
-      ...(source ? { input: { path: ["speech_source"], equals: source.fingerprint }, draft: { path: ["speech", "mode"], equals: "grammar" } } : {}),
+      ...(source ? currentSpeechReviews(source.fingerprint) : {}),
     };
     const last = taskType !== "speech_transcript" || source
       ? await db.aiReview.findFirst({ where, orderBy: { createdAt: "desc" } }) : null;
@@ -188,8 +192,16 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
   const sc = scrubWithMap(text, names);
   const clean = (s: string) => scrubWithMap(s, names).text;
   const input: CheckInput = { task_type: taskType, level: student.level ?? "", exam, exam_criteria: criteria.slice(0, 12000), task_prompt: clean(taskPrompt), lesson_focus: clean(focus), teacher_notes: clean(notes), student_text: sc.text };
+  const where: Prisma.AiReviewWhereInput = { lessonInstanceId, taskId, studentId: student.id, teacherId: user.id,
+    ...(source ? currentSpeechReviews(source.fingerprint) : {}) };
+  const latest = source && await db.aiReview.findFirst({ where, orderBy: { createdAt: "desc" } });
+  const priorText = latest && (latest.input as StoredInput).student_text;
+  const prior = latest && (latest.final as CheckResult | null);
+  const withManual = prior && prior.edits.some((edit) => edit.by === "teacher");
+  const reviewText = withManual && priorText ? priorText : formatted;
   const llm = llmFor("check", { ...(await aiCtx(user)) });
-  const P = { check: prompt("check-1"), review: prompt("check-2-review"), speechGrammarOnly: speaking, ...(formatted ? { readableSpeech: clean(formatted) } : {}) };
+  const P = { check: prompt("check-1"), review: prompt("check-2-review"), speechGrammarOnly: speaking,
+    ...(reviewText ? { readableSpeech: clean(reviewText) } : {}) };
   const models = modelsFor("check", student.level);
   const stored = { ...input, exam_criteria: criteria ? "(критерии учителя)" : "", task_prompt: taskPrompt, lesson_focus: focus, teacher_notes: notes ? "(заметки учителя)" : "", ...(source ? { speech_source: source.fingerprint } : {}) };
   const save = async (result: CheckResult, meta: CheckMeta, modelSource: string | undefined, group: string | null, chosen: boolean) => {
@@ -201,7 +213,14 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
     return db.$transaction(async (tx) => {
       const [current] = await tx.$queryRaw<{ payload: unknown }[]>`SELECT "payload" FROM "Answer" WHERE "id" = ${answerId} FOR UPDATE`;
       if (speechAnswerSource(current?.payload)?.fingerprint !== source.fingerprint) throw new StaleSpeech();
-      return tx.aiReview.create({ data });
+      const previous = await tx.aiReview.findFirst({ where, orderBy: { createdAt: "desc" } });
+      const finished = previous?.final as CheckResult | null | undefined;
+      const manual = (previous?.input as StoredInput | undefined)?.student_text === formatted.text
+        ? finished?.edits.filter((edit) => edit.by === "teacher") ?? [] : [];
+      if (!manual.length) return tx.aiReview.create({ data });
+      const fresh = draft.edits.filter((edit) => !manual.some((note) => edit.start < note.end && edit.end > note.start));
+      const final = cleanFinal({ ...draft, edits: [...manual, ...fresh] }, formatted.text, draft.speech);
+      return tx.aiReview.create({ data: { ...data, ...(final ? { final: json(final) } : {}) } });
     });
   };
   try {
@@ -237,22 +256,73 @@ async function matchesReviewAnswer(r: { taskType: string; lessonInstanceId: stri
   return current?.student.id === r.studentId && current.source?.fingerprint === fingerprint;
 }
 
-export async function aiReviewSave(id: string, final: unknown): Promise<Ok<{ final: CheckResult }>> {
+export async function aiReviewSave(id: string, final: unknown, previousEdits?: Edit[]): Promise<Ok<{ final: CheckResult; reopened?: ReviewDTO }>> {
   const user = await requireUser("TEACHER");
   const r = await db.aiReview.findUnique({ where: { id } });
-  if (!r || r.teacherId !== user.id || !await matchesReviewAnswer(r)) return { ok: false, error: "not found" };
-  const f = cleanFinal(final, (r.input as CheckInput).student_text, (r.draft as CheckResult).speech);
+  if (!r || r.teacherId !== user.id) return { ok: false, error: "not found" };
+  const draft = r.draft as CheckResult;
+  const text = (r.input as CheckInput).student_text;
+  const f = cleanFinal(final, text, draft.speech);
   if (!f) return { ok: false, error: "bad" };
-  const updated = await db.aiReview.updateMany({
-    where: { id, ...((r.draft as CheckResult).speech?.mode === "grammar" ? { status: "draft" } : {}) },
-    data: { final: json(f) },
-  });
-  if (!updated.count) return { ok: false, error: "review already published" };
+  if (r.taskType === "speech_transcript" && draft.speech?.mode === "grammar") {
+    const c = r.lessonInstanceId && r.taskId ? await load(r.lessonInstanceId, r.taskId).catch(() => null) : null;
+    if (!c?.answerId || !c.source || c.student.id !== r.studentId || c.source.fingerprint !== reviewSource(r.input))
+      return { ok: false, error: "not found" };
+    const { answerId, source } = c;
+    return db.$transaction(async (tx): Promise<Ok<{ final: CheckResult; reopened?: ReviewDTO }>> => {
+      const [answer] = await tx.$queryRaw<{ payload: unknown }[]>`SELECT "payload" FROM "Answer" WHERE "id" = ${answerId} FOR UPDATE`;
+      if (speechAnswerSource(answer?.payload)?.fingerprint !== source.fingerprint) return { ok: false, error: "stale recording" };
+      const latest = await tx.aiReview.findFirst({ where: {
+        lessonInstanceId: r.lessonInstanceId, taskId: r.taskId, studentId: r.studentId, teacherId: r.teacherId,
+        ...currentSpeechReviews(source.fingerprint),
+      }, orderBy: { createdAt: "desc" } });
+      if (latest?.id !== id) return { ok: false, error: "review already changed" };
+      const current = (latest.final ?? latest.draft) as CheckResult;
+      // The summary and the explicit annotation editor save independently.
+      if (previousEdits !== undefined && (!Array.isArray(previousEdits) || previousEdits.length !== current.edits.length
+        || previousEdits.some((edit) => !edit || typeof edit !== "object") || editRevision(current.edits) !== editRevision(previousEdits)))
+        return { ok: false, error: "remarks already changed" };
+      const { final: next, meta } = previousEdits === undefined
+        ? { final: { ...current, summary: f.summary }, meta: latest.meta }
+        : updateSpeakingEvidence(current, { ...f, summary: latest.status === "draft" ? current.summary : f.summary }, latest.meta as AnalysisMeta);
+      if (latest.status === "draft") {
+        await tx.aiReview.update({ where: { id }, data: { final: json(next), meta: json(meta) } });
+        return { ok: true, final: next };
+      }
+      if (latest.status !== "approved" || previousEdits === undefined) return { ok: false, error: "review already published" };
+      const row = await tx.aiReview.create({ data: {
+        lessonInstanceId: r.lessonInstanceId, taskId: r.taskId, studentId: r.studentId, teacherId: r.teacherId,
+        taskType: r.taskType, model: r.model, exam: r.exam, input: json(r.input), draft: json(r.draft),
+        meta: json(meta), final: json(next), chosen: true,
+      } });
+      return { ok: true, final: next, reopened: dto(row, source.transcript) };
+    });
+  }
+  if (!await matchesReviewAnswer(r)) return { ok: false, error: "not found" };
+  await db.aiReview.update({ where: { id }, data: { final: json(f) } });
   return { ok: true, final: f };
 }
 
 type SpeakingAnalysis = { status: "running"; token: string; startedAt: number } | { status: "ready"; summary: Summary };
 type AnalysisMeta = CheckMeta & { speakingAnalysis?: SpeakingAnalysis };
+
+function updateSpeakingEvidence(current: CheckResult, final: CheckResult, meta: AnalysisMeta) {
+  const { speakingAnalysis, ...base } = meta;
+  const evidence = (result: CheckResult) => JSON.stringify(result.edits.flatMap((edit) => {
+    if (edit.category === "transcription") return [[edit.category, edit.start, edit.end]];
+    if (edit.by !== "teacher" && edit.category === "grammar") return [[edit.category, edit.start, edit.end, edit.corrected]];
+    return [];
+  }));
+  if (!speakingAnalysis || evidence(current) === evidence(final)) return { final, meta };
+  const previous = speakingAnalysis.status === "ready" ? speakingAnalysis.summary : null;
+  if (!previous) return { final, meta: base };
+  const summary = { ...final.summary };
+  if (summary.comment_to_student === previous.comment_to_student) summary.comment_to_student = "";
+  for (const key of ["strengths", "main_issues", "next_steps"] as const) {
+    if (JSON.stringify(summary[key]) === JSON.stringify(previous[key])) summary[key] = [];
+  }
+  return { final: { ...final, summary }, meta: base };
+}
 
 function fillSpeakingSummary(review: CheckResult, suggested: Summary): CheckResult {
   const { summary } = review;
@@ -274,17 +344,21 @@ export async function aiReviewAnalyze(id: string): Promise<Ok<{ final: CheckResu
   if (!row?.lessonInstanceId || !row.taskId || row.status !== "draft" || speech?.mode !== "grammar")
     return { ok: false, error: t("air.speechAnalysisUnavailable") };
   const fingerprint = reviewSource(row.input);
+  if (!fingerprint) return { ok: false, error: t("air.speechRecordingChanged") };
   const context = async () => {
     const c = await load(row.lessonInstanceId!, row.taskId!).catch(() => null);
-    if (!c?.answerId || !fingerprint || c.student.id !== row.studentId || c.source?.fingerprint !== fingerprint) throw new StaleSpeech();
+    if (!c?.answerId || c.student.id !== row.studentId || c.source?.fingerprint !== fingerprint) throw new StaleSpeech();
     return c;
   };
   const lock = async (tx: Prisma.TransactionClient, answerId: string) => {
     const [answer] = await tx.$queryRaw<{ payload: unknown }[]>`SELECT "payload" FROM "Answer" WHERE "id" = ${answerId} FOR UPDATE`;
     if (speechAnswerSource(answer?.payload)?.fingerprint !== fingerprint) throw new StaleSpeech();
     await tx.$queryRaw`SELECT "id" FROM "AiReview" WHERE "id" = ${id} FOR UPDATE`;
-    const current = await tx.aiReview.findUnique({ where: { id } });
-    if (!current || current.status !== row.status || current.approvedAt?.getTime() !== row.approvedAt?.getTime()) throw new StaleSpeech();
+    const current = await tx.aiReview.findFirst({ where: {
+      lessonInstanceId: row.lessonInstanceId, taskId: row.taskId, studentId: row.studentId, teacherId: row.teacherId,
+      ...currentSpeechReviews(fingerprint),
+    }, orderBy: { createdAt: "desc" } });
+    if (current?.id !== id || current.status !== row.status || current.approvedAt?.getTime() !== row.approvedAt?.getTime()) throw new StaleSpeech();
     return current;
   };
   const token = randomUUID();
@@ -304,15 +378,22 @@ export async function aiReviewAnalyze(id: string): Promise<Ok<{ final: CheckResu
       await tx.aiReview.update({ where: { id }, data: { meta: json({
         ...meta, speakingAnalysis: { status: "running", token, startedAt: Date.now() },
       }) } });
-      return { status: "claimed", review: (current.final ?? current.draft) as CheckResult } as const;
+      return { status: "claimed" } as const;
     });
     if (claim.status === "ready") return { ok: true, final: claim.final };
     if (claim.status === "running") return { ok: false, error: t("air.speechAnalysisRunning") };
     reserved = true;
-    await context();
+    const beforeSend = await context();
     const names = [c.student.name, c.student.lastName, user.name, user.lastName];
-    const summary = await analyzeSpeakingFeedback(llmFor("check", await aiCtx(user)), modelsFor("check", c.student.level)[0],
-      (row.input as StoredInput).student_text, claim.review, names, lang);
+    const llm = llmFor("check", await aiCtx(user));
+    const evidence = await db.$transaction(async (tx) => {
+      const current = await lock(tx, beforeSend.answerId!);
+      const meta = current.meta as AnalysisMeta;
+      if (meta.speakingAnalysis?.status !== "running" || meta.speakingAnalysis.token !== token) throw new StaleSpeech();
+      return (current.final ?? current.draft) as CheckResult;
+    });
+    const summary = await analyzeSpeakingFeedback(llm, modelsFor("check", c.student.level)[0],
+      (row.input as StoredInput).student_text, evidence, names, lang);
     const fresh = await context();
     const final = await db.$transaction(async (tx) => {
       const current = await lock(tx, fresh.answerId!);

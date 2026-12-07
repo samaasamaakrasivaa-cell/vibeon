@@ -805,14 +805,29 @@ function Arrow({ task }: { task: TaskData }) {
   const [val, setVal] = useSlot<Record<number, string>>(task.id, "val", {});
   const errOnly = useContext(ErrOnlyCtx);
   const discussion = useContext(HomeworkDiscussionContext);
-  const [acceptedHere, setAcceptedHere] = useState<Record<string, string>>({});
+  const lessonId = discussion?.lessonId;
+  const savedRows = discussion?.acceptedRows?.[task.id];
+  const [localVerdicts, setLocalVerdicts] = useState<{
+    lessonId: string; savedRows: typeof savedRows; rows: Record<number, { answer: string; accepted: boolean }>;
+  }>();
   const [notes] = useSlot<Record<string, string>>(task.id, "gnotes", {});
   const [corrections] = useSlot<Record<string, string>>(task.id, "corrSent", {});
   if (p.kind !== "pairsArrow") return null;
   const keyMatch = (index: number) => p.items[index].answers.length > 0 && same(val[index] ?? "", p.items[index].answers);
-  const approved = (index: number) => !!val[index]?.trim() && (
-    discussion?.approved?.includes(task.id) || discussion?.acceptedRows?.[task.id]?.[index] === val[index] || acceptedHere[index] === val[index]
-  );
+  const manuallyAccepted = (index: number) => {
+    const answer = val[index];
+    if (!answer?.trim()) return false;
+    const change = localVerdicts?.lessonId === lessonId && localVerdicts?.savedRows === savedRows ? localVerdicts?.rows[index] : undefined;
+    return change?.answer === answer ? change.accepted : savedRows?.[index] === answer;
+  };
+  const approved = (index: number) => !!val[index]?.trim() && (!!discussion?.approved?.includes(task.id) || manuallyAccepted(index));
+  const recordVerdict = (index: number, accepted: boolean) => {
+    if (!lessonId) return;
+    setLocalVerdicts((previous) => ({
+      lessonId, savedRows,
+      rows: { ...(previous?.lessonId === lessonId && previous.savedRows === savedRows ? previous.rows : {}), [index]: { answer: val[index], accepted } },
+    }));
+  };
   const errors = p.items.filter((it, i) => it.answers.length && !keyMatch(i) && !approved(i)).length;
   return (
     <div className="flex flex-col gap-4">
@@ -830,7 +845,7 @@ function Arrow({ task }: { task: TaskData }) {
             <div className="mb-1.5"><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
             {discussion ? field : <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>{field}</Fixable>}
             <HomeworkArrowReview taskId={task.id} row={String(i)} answer={val[i] ?? ""} matched={keyMatch(i)} approved={!!approved(i)}
-              legacy={notes[i]} oldCorrection={corrections[i]} onAccept={() => setAcceptedHere((previous) => ({ ...previous, [i]: val[i] }))} />
+              manuallyAccepted={manuallyAccepted(i)} legacy={notes[i]} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)} />
             {m === "bad" && (!discussion || discussion.role === "student") && <span className="small text-text2">{t("tk.teacherWillSee")}</span>}
             {ck.reveal(String(i)) && m === "bad" ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />}
           </div>
@@ -1023,10 +1038,12 @@ function Script({ o }: { o: TaskOptions }) {
 type SavedSpeech = { transcript: string; readable?: string; speech?: SpeechReport; recording?: string; check?: { corrected?: string } };
 const MAX_SAVED_SPEECH = 20_000;
 export const HomeworkSpeakingCtx = createContext<"homework" | "published" | null>(null);
+export const TeacherSpeakingReviewCtx = createContext<React.ReactNode>(null);
 
 function Recorder({ task }: { task: TaskData }) {
   const { t } = useT();
   const homeworkSpeaking = useContext(HomeworkSpeakingCtx);
+  const teacherSpeakingReview = useContext(TeacherSpeakingReviewCtx);
   const role = useTaskRole();
   const lessonId = useRecordingLesson();
   const [starting, setStarting] = useState(false);
@@ -1147,7 +1164,9 @@ function Recorder({ task }: { task: TaskData }) {
           {t(homeworkSpeaking ? (busy ? "air.speechTranscribing" : "air.speechTranscribe") : (busy ? "ai.thinking" : "tk.transcript"))}
         </button>}
       </>}
-      {transcript && homeworkSpeaking === "homework" && <div className="tpassage plpassage">{readableText || speechText || transcript}</div>}
+      {role === "teacher" && teacherSpeakingReview}
+      {transcript && homeworkSpeaking === "homework" && !teacherSpeakingReview &&
+        <div className="tpassage plpassage">{readableText || speechText || transcript}</div>}
       {transcript && !homeworkSpeaking && <SpeakingFeedback
         key={activeRecording ?? transcript}
         text={speechText || readableText}

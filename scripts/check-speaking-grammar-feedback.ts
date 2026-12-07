@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { checkWith, cleanFinal, type CheckInput, type Llm } from "../src/lib/ai/check-core";
+import { checkWith, cleanFinal, compareEdits, type CheckInput, type Edit, type Llm } from "../src/lib/ai/check-core";
 import { analyzeSpeakingFeedback } from "../src/lib/ai/speaking-analysis";
 import { readableSpeechText } from "../src/lib/ai/speech-review";
 
@@ -51,6 +51,23 @@ async function main() {
   assert.equal(saved?.scores, null);
   const grey = { start: text.indexOf("small drink"), end: text.indexOf("small drink") + 11, corrected: "small ring", category: "grammar" };
   assert.deepEqual(cleanFinal({ ...result, edits: [...result.edits, grey] }, text, result.speech)?.edits.map(({ original }) => original), ["We was"]);
+  const manual = (original: string, category: Edit["category"], corrected: string) => {
+    const start = text.indexOf(original);
+    return { start, end: start + original.length, original, category, corrected, explanation: "MANUAL_NOTE_CANARY", by: "teacher" };
+  };
+  const sourceEdit = manual("A small", "transcription", "A thin");
+  const pronunciation = manual("coat", "pronunciation", "");
+  const teacherGrammar = manual("chose an", "word_order", "chose an");
+  const vocabulary = manual("unnoticeable", "vocabulary", "almost invisible");
+  const forged = { ...manual("next", "pronunciation", ""), original: "never" };
+  const forgedByAi = { ...manual("next", "pronunciation", ""), by: "ai" };
+  const reviewed = cleanFinal({ ...result, edits: [...result.edits, sourceEdit, pronunciation, teacherGrammar, vocabulary, forged, forgedByAi] }, text, result.speech)!;
+  assert.deepEqual(reviewed.edits.map(({ category }) => category),
+    ["grammar", "word_order", "vocabulary", "pronunciation", "transcription"]);
+  assert.equal(reviewed.corrected_text, "We were early. Anna chose an almost invisible coat. A small drink was next.");
+  assert.deepEqual(reviewed.speech, result.speech);
+  assert.deepEqual(cleanFinal(reviewed, text, result.speech), reviewed);
+  assert.equal(compareEdits(result, reviewed).added, 1);
   let summaryCalls = 0;
   result.edits[0].explanation = "TEACHER_NOTES_CANARY";
   const summaryModel: Llm = async (model, messages, options) => {
@@ -60,7 +77,7 @@ async function main() {
     assert.deepEqual(data.grammar_quotes, ["We was"]);
     assert.match(data.transcript, /\[имя\]/u);
     assert.match(data.transcript, /\[unclear\]/u);
-    assert.doesNotMatch(messages[1].content, /Anna|small drink|TEACHER_NOTES_CANARY/u);
+    assert.doesNotMatch(messages[1].content, /Anna|small drink|A small|A thin|TEACHER_NOTES_CANARY|MANUAL_NOTE_CANARY/u);
     assert.equal(options?.dataLogging, false);
     assert.equal(options?.maxTokens, 700);
     return { model, tokensIn: 100, tokensOut: 100, text: JSON.stringify({
@@ -68,7 +85,7 @@ async function main() {
       strengths: ["Clear sequence."], main_issues: ["Subject–verb agreement."], next_steps: ["Record two past-tense sentences."],
     }) };
   };
-  const summary = await analyzeSpeakingFeedback(summaryModel, "synthetic", text, result, ["Anna"], "en");
+  const summary = await analyzeSpeakingFeedback(summaryModel, "synthetic", text, reviewed, ["Anna"], "en");
   assert.equal(summaryCalls, 1);
   assert.equal(summary.comment_to_student, "The story was clear. Check agreement.");
   assert.deepEqual(summary.main_issues, ["We was → We were"]);

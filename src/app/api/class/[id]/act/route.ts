@@ -4,7 +4,7 @@ import { acknowledgeChatDelivery } from "@/lib/chat/delivery";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { readWritingWork, writtenTask } from "@/lib/homework-writing";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
-import { cleanFinal, compareEdits, type CheckResult } from "@/lib/ai/check-core";
+import { cleanFinal, compareEdits, editRevision, type CheckResult } from "@/lib/ai/check-core";
 import { speechAnswerSource } from "@/lib/ai/speech-answer-source";
 import { buildLessonSummary } from "@/lib/lessons/summary";
 import { NextResponse, type NextRequest } from "next/server";
@@ -470,7 +470,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       let ai2: CheckResult | null = null, ai2src = "";
       let speechSource: string | undefined;
       if (rid) {
-        const ar = await client.aiReview.findFirst({ where: {
+        let ar = await client.aiReview.findFirst({ where: {
           id: rid, teacherId: user.id, lessonInstanceId: tg.id, taskId,
           ...(speechReview ? { studentId: sid, taskType: "speech_transcript" } : {}),
         } });
@@ -490,6 +490,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           const source = speechAnswerSource(current?.payload);
           if (!source || !ar || (ar.input as { speech_source?: string } | null)?.speech_source !== source.fingerprint)
             return NextResponse.json({ ok: false, error: "stale recording" }, { status: 409 });
+          if ((ar.draft as CheckResult).speech?.mode === "grammar") {
+            const latest = await client.aiReview.findFirst({ where: {
+              lessonInstanceId: tg.id, taskId, studentId: sid, teacherId: user.id, taskType: "speech_transcript",
+              input: { path: ["speech_source"], equals: source.fingerprint }, draft: { path: ["speech", "mode"], equals: "grammar" },
+            }, orderBy: { createdAt: "desc" } });
+            if (latest?.id !== rid) return NextResponse.json({ ok: false, error: "stale review" }, { status: 409 });
+            ar = latest;
+          }
           speechSource = source.fingerprint;
         }
         if (ar) {
@@ -497,6 +505,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           const draft = ar.draft as unknown as CheckResult;
           ai2 = cleanFinal(body.ai2 ?? ar.final ?? ar.draft, ai2src, speechReview ? draft.speech : undefined);
           if (speechReview && !ai2) return bad("review");
+          if (speechReview && draft.speech?.mode === "grammar" && ai2) {
+            const saved = (ar.final ?? ar.draft) as CheckResult;
+            if (editRevision(ai2.edits) !== editRevision(saved.edits))
+              return NextResponse.json({ ok: false, error: "stale review" }, { status: 409 });
+            ai2 = { ...saved, summary: ai2.summary };
+          }
           if (ai2) {
             await client.aiReview.update({ where: { id: rid }, data: { final: ai2 as unknown as Prisma.InputJsonObject, status: "approved", approvedAt: new Date(), chosen: true, stats: compareEdits(draft, ai2) as unknown as Prisma.InputJsonObject } });
             if (ar.compareGroup) await client.aiReview.updateMany({ where: { compareGroup: ar.compareGroup, id: { not: rid } }, data: { chosen: false } });

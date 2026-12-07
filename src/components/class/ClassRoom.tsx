@@ -8,7 +8,7 @@ import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
 import { writtenTask, writingPrompts } from "@/lib/homework-writing";
 import styles from "./ClassRoom.module.css";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
 import { Dialog } from "../Dialog";
@@ -16,7 +16,7 @@ import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
-import { ErrOnlyCtx, HomeworkSpeakingCtx, KeyCtx, MarkCtx, WritingReviewCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
+import { ErrOnlyCtx, HomeworkSpeakingCtx, KeyCtx, MarkCtx, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap } from "@/lib/class/lesson-answers";
 import { loadTeacherAnswers } from "@/lib/class/teacher-answers";
 import { liveWriteDelay } from "@/lib/class/live-write";
@@ -951,6 +951,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
             return { ...all, [sid]: { ...answers, [task.id]: { ...current, rec: next } } };
           }),
         } : undefined;
+        const reviewBox = inHw && !writing && teacher && (!gTeacher || sid) && canReview && <ReviewBox
+            key={JSON.stringify([sid, speechAnswer?.recording ?? speechAnswer?.source, speaking ? revBy[sid ?? own]?.[task.id]?.at : undefined])} lessonId={m?.instanceId ?? d.id} task={task}
+            review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]}
+            answered={speaking ? !!speechAnswer?.source : !!answer} speaking={speaking}
+            speechSource={speechAnswer?.source ?? null} speechPreparation={speechPreparation} speechTranscript={speechAnswer?.display}
+            send={gTeacher ? sendFor : send} />;
+        const taskWithReview = speaking && reviewBox
+          ? <TeacherSpeakingReviewCtx.Provider value={reviewBox}>{card}</TeacherSpeakingReviewCtx.Provider>
+          : card;
         return (
         <HomeworkDiscussionContext.Provider value={discussion} key={task.id}>
         <div id={`task-${task.id}`}
@@ -969,11 +978,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {gTeacher ? (
             <AnswerProvider key={`${sid ?? "me"}-${resetTick[task.id] ?? 0}`} answers={sid ? ansBy[sid] ?? {} : sandbox}
               onSet={(tid, k, v) => { if (!sid) setSandbox((sb) => ({ ...sb, [tid]: { ...(sb[tid] ?? {}), [k]: v } })); else setAnswerFor(sid, tid, k, v); }} role="teacher">
-              <MarkCtx.Provider value={{ ...marks, student: m?.name ?? "", members: d.group!.members, sid: sid ?? "", pick: (taskId, x) => setTaskView((v) => ({ ...v, [taskId]: x })) }}>{card}</MarkCtx.Provider>
+              <MarkCtx.Provider value={{ ...marks, student: m?.name ?? "", members: d.group!.members, sid: sid ?? "", pick: (taskId, x) => setTaskView((v) => ({ ...v, [taskId]: x })) }}>{taskWithReview}</MarkCtx.Provider>
             </AnswerProvider>
           ) : inHw && !teacher && speaking
             ? <StudentSpeechReview review={reviews[task.id]} source={speechAnswer?.source ?? null}>{card}</StudentSpeechReview>
-            : card}
+            : taskWithReview}
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t("grp.viewing", { name: m?.name ?? "" })}</div>}
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={answer} />}
@@ -982,12 +991,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             comment={writingCard?.comment} beforeReview={flushAnswers} />}
           {inHw && (!teacher || !writing) && <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={writingCard?.comment}
             answered={homeworkTaskDone(task, answer) === true} label="Комментарий к упражнению" />}
-          {inHw && !writing && teacher && (!gTeacher || sid) && canReview && <ReviewBox
-            key={JSON.stringify([sid, speechAnswer?.recording ?? speechAnswer?.source, speaking ? revBy[sid ?? own]?.[task.id]?.at : undefined])} lessonId={m?.instanceId ?? d.id} task={task}
-            review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]}
-            answered={speaking ? !!speechAnswer?.source : !!answer} speaking={speaking}
-            speechSource={speechAnswer?.source ?? null} speechPreparation={speechPreparation}
-            send={gTeacher ? sendFor : send} />}
+          {!speaking && reviewBox}
           {inHw && !teacher && !speaking && reviews[task.id] && <>
               <TeacherReviewComment review={reviews[task.id]} />
               {reviews[task.id].ai2 ? <div className="mt-2"><StudentCheck check={reviews[task.id].ai2!} /></div> :
@@ -1514,7 +1518,8 @@ function speechAnswerIdentity(answer: Record<string, unknown> | undefined) {
   const source = transcript && validRecording && recording === (rec?.recording ?? null) ? JSON.stringify([recording, transcript]) : null;
   const formatted = rec?.readable ?? rec?.speech?.text;
   const readable = !!source && !!transcript && typeof formatted === "string" && readableSpeechText(transcript, formatted) === formatted;
-  return { recording, source, readable };
+  const display = source && transcript ? { text: readableSpeechText(transcript, formatted), raw: transcript } : undefined;
+  return { recording, source, readable, display };
 }
 
 function useSpeechPublication(review: Review | undefined, source: string | null) {
@@ -1569,9 +1574,9 @@ function PublishedSpeechReview({ review, state }: { review: Review; state: Retur
   </details>;
 }
 
-function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSource, speechPreparation, send }: {
+function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSource, speechPreparation, speechTranscript, send }: {
   lessonId: string; task: TaskData; review?: Review; draft?: AiCheck; answered: boolean; speaking: boolean;
-  speechSource: string | null; speechPreparation?: SpeechPreparation;
+  speechSource: string | null; speechPreparation?: SpeechPreparation; speechTranscript?: { text: string; raw: string };
   send: (type: string, d: Record<string, unknown>) => Promise<unknown>;
 }) {
   const { t } = useT();
@@ -1604,14 +1609,15 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
     setPublishing(true); setErr(null);
     try {
       const result = await send("review", data) as { ok?: boolean; error?: string } | undefined;
-      if (!result?.ok) setErr(t(result?.error === "stale recording" ? "air.speechRecordingChanged" : "air.speechPublishFailed"));
+      if (!result?.ok) setErr(t(result?.error === "stale recording" ? "air.speechRecordingChanged"
+        : result?.error === "stale review" ? "air.speechReviewChanged" : "air.speechPublishFailed"));
     } catch { setErr(t("air.speechPublishFailed")); }
     finally { setPublishing(false); }
   };
   return (
     <div className="flex flex-col gap-2">
       {v2 && <AiReviewPanel key={speechSource} lessonId={lessonId} taskId={task.id} answered={answered}
-        speaking={speaking} speechPreparation={speechPreparation} onPick={setPick} />}
+        speaking={speaking} speechPreparation={speechPreparation} speechTranscript={speechTranscript} onPick={setPick} />}
       {speaking && review && speechPublication !== "current" && <PublishedSpeechReview review={review} state={speechPublication} />}
       {!v2 && ai && useAi && <AiCheckView check={ai} edit onChange={setAi} />}
       {err && <div className="alert" role="alert">{err}</div>}
@@ -1619,8 +1625,8 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
         <input className="input" value={c} onChange={(e) => setCommentEdit(e.target.value)} placeholder={t("cls.reviewPh")} aria-label={t("cls.reviewPh")} />
         {!v2 && <button className="btn tinted sm" disabled={busy} onClick={run}><Icon name="spark" size="sm" />{busy ? t("ai.checking") : ai ? t("ai.recheck") : t("ai.check")}</button>}
         {!v2 && ai && <button className="btn plain sm" onClick={() => setUseAi(!useAi)}>{useAi ? t("ai.hide") : t("ai.showDraft")}</button>}
-        <button className="btn secondary sm" disabled={publishing} onClick={() => publish(false)}>{t(speaking ? "air.speechSendRevision" : "cls.needsWork")}</button>
-        <button className="btn primary sm" disabled={publishing} onClick={() => publish(true)}>✓ {t("cls.okShow")}</button>
+        <button className="btn secondary sm" disabled={publishing || pick?.pending} onClick={() => publish(false)}>{t(speaking ? "air.speechSendRevision" : "cls.needsWork")}</button>
+        <button className="btn primary sm" disabled={publishing || pick?.pending} onClick={() => publish(true)}>✓ {t("cls.okShow")}</button>
         {review && speechPublication === "current" && <span className="small text-ok">✓ {t("cls.st.reviewed")}</span>}
       </div>
     </div>
@@ -1739,23 +1745,47 @@ function ErrCard({ children }: { children: React.ReactNode }) {
 function Rounds({ task, a }: { task: CTask; a: Record<string, unknown> | undefined }) {
   const { t, lang } = useT();
   const [open, setOpen] = useState<number | null>(null);
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const id = useId();
+  const count = useRef<HTMLButtonElement>(null);
+  const expanded = pinned || (hovered && !dismissed);
   const rounds = (a?.rounds as { at: string; by: string; p: Record<string, unknown> }[] | undefined) ?? [];
   if (!rounds.length) return null;
   const score = (p: Record<string, unknown>) => { const st = progressOf(task, p); if (!st?.length) return null; const sm = summary(st); return isFinal(task, p) ? `${sm.ok}/${sm.total}` : t("cls.roundAnswered", { n: st.filter((x) => x !== "todo").length, total: st.length }); };
   const when = (iso: string) => new Date(iso).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return (
-    <div className="rounds">
-      <span className="small"><Icon name="undo" size="sm" /> <b>{t("cls.rounds", { n: rounds.length })}</b></span>
-      {rounds.map((r, i) => (
-        <span key={i} className="rounds-row">
-          <button type="button" className={`pill ${open === i ? "blue" : "grey"}`} onClick={() => setOpen(open === i ? null : i)}>{t("cls.roundN", { n: i + 1 })}{score(r.p) ? ` · ${score(r.p)}` : ""} · {when(r.at)}{r.by === "teacher" ? ` · ${t("cls.roundByT")}` : ""}</button>
-        </span>
-      ))}
-      {open !== null && rounds[open] && (
-        <div className="rounds-prev">
-          <AnswerProvider answers={{ [task.id]: rounds[open].p }} onSet={() => {}} role="teacher"><TaskCard task={task} index={-1} /></AnswerProvider>
-        </div>
-      )}
+    <div className="rounds" onPointerEnter={(event) => {
+      if (event.pointerType === "mouse") setHovered(true);
+    }} onPointerLeave={() => { setHovered(false); setDismissed(false); }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && expanded) {
+          setPinned(false); setDismissed(true); setOpen(null); count.current?.focus();
+        }
+      }}>
+      <button ref={count} type="button" className="btn plain sm rounds-count" aria-expanded={expanded} aria-controls={id} onClick={() => {
+        setPinned(!pinned); setDismissed(pinned);
+        if (pinned) setOpen(null);
+      }}>
+        <Icon name="undo" size="sm" />{t("cls.rounds", { n: rounds.length })}
+      </button>
+      <div id={id} hidden={!expanded}>
+        <div className="rounds-list">{rounds.map((r, i) => {
+          const result = score(r.p);
+          return <span key={i} className="rounds-row">
+            <button type="button" className={`pill ${open === i ? "blue" : "grey"}`} aria-expanded={open === i}
+              onClick={() => { setPinned(true); setOpen(open === i ? null : i); }}>
+              {t("cls.roundN", { n: i + 1 })}{result ? ` · ${result}` : ""} · {when(r.at)}{r.by === "teacher" ? ` · ${t("cls.roundByT")}` : ""}
+            </button>
+          </span>;
+        })}</div>
+        {open !== null && rounds[open] && (
+          <div className="rounds-prev">
+            <AnswerProvider answers={{ [task.id]: rounds[open].p }} onSet={() => {}} role="teacher"><TaskCard task={task} index={-1} /></AnswerProvider>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

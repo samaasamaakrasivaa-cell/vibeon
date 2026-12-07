@@ -12,6 +12,8 @@ export const EXAMS = ["none", "ielts_writing_task1", "ielts_writing_task2", "iel
 export type Exam = (typeof EXAMS)[number];
 export const CATEGORIES = ["grammar", "vocabulary", "collocation", "spelling", "punctuation", "word_order", "register", "cohesion", "task"] as const;
 export type Category = (typeof CATEGORIES)[number];
+export const SPEAKING_MANUAL_CATEGORIES = ["grammar", "vocabulary", "collocation", "word_order", "transcription", "pronunciation"] as const;
+export type SpeakingManualCategory = (typeof SPEAKING_MANUAL_CATEGORIES)[number];
 export const SEVERITIES = ["high", "medium", "low"] as const;
 export type Severity = (typeof SEVERITIES)[number];
 /** Подуровни — как в инструкции. */
@@ -24,7 +26,7 @@ export type CheckInput = {
 
 export type Edit = {
   id: number; type: "error" | "improvement"; original: string; start: number; end: number; corrected: string;
-  category: Category; severity: Severity; explanation: string;
+  category: Category | SpeakingManualCategory; severity: Severity; explanation: string;
   /** кто сделал правку: ИИ или учитель (добавил сам); aiId — номер правки ИИ, из которой выросла эта (для «Качества ИИ») */
   by?: "ai" | "teacher"; aiId?: number;
 };
@@ -159,6 +161,15 @@ export function applyEdits(text: string, edits: Pick<Edit, "start" | "end" | "co
   let out = "", last = 0;
   for (const e of [...edits].sort((a, b) => a.start - b.start)) { out += text.slice(last, e.start) + e.corrected; last = e.end; }
   return out + text.slice(last);
+}
+
+export function isSpeechObservation(category: unknown): category is "transcription" | "pronunciation" {
+  return category === "transcription" || category === "pronunciation";
+}
+
+export function correctedReviewText(text: string, edits: Edit[], speaking: boolean) {
+  return applyEdits(text, speaking ? edits.filter((edit) =>
+    !isSpeechObservation(edit.category) && (edit.by !== "teacher" || !!edit.corrected.trim())) : edits);
 }
 
 /** Привести ответ модели к схеме: правки — только те, что дословно есть в тексте; улучшения — с B1+, не больше 5. */
@@ -349,8 +360,15 @@ export function unscrub(r: CheckResult, sc: Scrubbed, original: string): CheckRe
 
 export type Stats = { ai: number; kept: number; edited: number; removed: number; added: number };
 
+export function editRevision(edits: Edit[]) {
+  return JSON.stringify(edits.map(({ id, type, original, start, end, corrected, category, severity, explanation, by, aiId }) =>
+    [id, type, original, start, end, corrected, category, severity, explanation, by, aiId]));
+}
+
 export function compareEdits(draft: CheckResult, final: CheckResult): Stats {
-  const byAi = new Map(final.edits.filter((e) => e.aiId).map((e) => [e.aiId!, e]));
+  const edits = final.speech?.mode === "grammar" ? final.edits.filter((edit) =>
+    edit.category === "grammar" || edit.category === "word_order") : final.edits;
+  const byAi = new Map(edits.filter((e) => e.aiId).map((e) => [e.aiId!, e]));
   let kept = 0, edited = 0, removed = 0;
   for (const d of draft.edits) {
     const f = byAi.get(d.aiId ?? d.id);
@@ -358,7 +376,7 @@ export function compareEdits(draft: CheckResult, final: CheckResult): Stats {
     else if (f.corrected === d.corrected && f.type === d.type && f.category === d.category && f.explanation === d.explanation && f.start === d.start && f.end === d.end) kept++;
     else edited++;
   }
-  return { ai: draft.edits.length, kept, edited, removed, added: final.edits.filter((e) => e.by === "teacher" || !e.aiId).length };
+  return { ai: draft.edits.length, kept, edited, removed, added: edits.filter((e) => e.by === "teacher" || !e.aiId).length };
 }
 
 /** Итог от учителя (из браузера): проверить и привести к схеме — правки только по тексту ученика. */
@@ -373,23 +391,35 @@ export function cleanFinal(raw: unknown, text: string, speech?: CheckResult["spe
     const start = Number(e?.start), end = Number(e?.end);
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > text.length || end <= start) continue;
     if (taken.some(([a, b]) => start < b && end > a)) continue;
-    if (speech && (!["grammar", "word_order", "vocabulary", "collocation"].includes(String(e.category))
-      || speechSurfaceOnly(text.slice(start, end), str(e.corrected, 1000)))) continue;
-    if (grammarOnly && (typeof e.corrected !== "string" || (e.category !== "grammar" && e.category !== "word_order")
-      || e.type === "improvement" || speech.uncertain.some((remark) => start < remark.end && end > remark.start))) continue;
+    const original = text.slice(start, end);
+    const corrected = str(e.corrected, 1000);
+    const explanation = str(e.explanation, 600);
+    const manual = grammarOnly && e.by === "teacher";
+    if (manual) {
+      if (e.original !== original || !original.trim() || typeof e.corrected !== "string" || typeof e.explanation !== "string"
+        || !SPEAKING_MANUAL_CATEGORIES.includes(e.category as SpeakingManualCategory)
+        || (!explanation.trim() && (!corrected.trim() || corrected === original))) continue;
+    } else if (speech && (!["grammar", "word_order", "vocabulary", "collocation"].includes(String(e.category))
+      || speechSurfaceOnly(original, corrected))) continue;
+    if (grammarOnly && (!manual || !isSpeechObservation(e.category)) &&
+      speech.uncertain.some((remark) => start < remark.end && end > remark.start)) continue;
+    if (grammarOnly && !manual && (typeof e.corrected !== "string" || (e.category !== "grammar" && e.category !== "word_order")
+      || e.type === "improvement")) continue;
     taken.push([start, end]);
     const aiId = Number(e.aiId);
     edits.push({
-      id: edits.length + 1, type: e.type === "improvement" ? "improvement" : "error", original: text.slice(start, end), start, end,
-      corrected: str(e.corrected, 1000), category: grammarOnly ? "grammar" : oneOf(e.category, CATEGORIES, "grammar"), severity: oneOf(e.severity, SEVERITIES, "medium"),
-      explanation: str(e.explanation, 600), by: e.by === "teacher" ? "teacher" : "ai", ...(Number.isInteger(aiId) && aiId > 0 && e.by !== "teacher" ? { aiId } : {}),
+      id: edits.length + 1, type: e.type === "improvement" && !manual ? "improvement" : "error", original, start, end,
+      corrected, category: manual ? e.category as SpeakingManualCategory : grammarOnly ? "grammar" : oneOf(e.category, CATEGORIES, "grammar"),
+      severity: oneOf(e.severity, SEVERITIES, "medium"), explanation,
+      by: e.by === "teacher" ? "teacher" : "ai", ...(Number.isInteger(aiId) && aiId > 0 && e.by !== "teacher" ? { aiId } : {}),
     });
   }
   edits.sort((a, b) => a.start - b.start);
+  if (grammarOnly) edits.forEach((edit, index) => { edit.id = index + 1; });
   const sm = (r.summary ?? {}) as Record<string, unknown>;
   const sc = r.scores && typeof r.scores === "object" ? r.scores as Record<string, unknown> : null;
   return {
-    edits, corrected_text: applyEdits(text, edits), ...(speech ? { speech } : {}),
+    edits, corrected_text: correctedReviewText(text, edits, !!speech), ...(speech ? { speech } : {}),
     summary: { strengths: strList(sm.strengths, 8), main_issues: strList(sm.main_issues, 6), next_steps: strList(sm.next_steps, 8), task_achievement: grammarOnly ? "" : str(sm.task_achievement, 600), estimated_level: grammarOnly ? "" : str(sm.estimated_level, 40), comment_to_student: str(sm.comment_to_student, 2000) },
     scores: sc && !grammarOnly ? { exam: str(sc.exam, 40), criteria: (Array.isArray(sc.criteria) ? sc.criteria as Record<string, unknown>[] : []).slice(0, 8).map((c) => ({ name: str(c?.name, 120), score: str(c?.score, 20), justification: str(c?.justification, 600) })), overall: sc.overall == null ? null : str(sc.overall, 20), note: str(sc.note, 600) } : null,
   };
