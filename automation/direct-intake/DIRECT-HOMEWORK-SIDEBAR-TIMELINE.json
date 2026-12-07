@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "e4702b84903283a248759acdf72fb096d6e03c82",
     "branch": "codex/homework/sidebar-timeline",
-    "head_sha": "88c3cad98981a998e07907000e4127aa85ab136b",
-    "next": "Завершить CI, проверить точный коммит интеграции и публикуемую версию.",
+    "head_sha": "cff61f3c3ea04faab98acdeef4e9ad81cf75c506",
+    "next": "Проверить CI и выпустить правую панель истории и отдельные выдачи внутри урока.",
     "pr": 339,
     "stage": "review",
-    "test_run": 47915380319
+    "test_run": 47917749357
   },
   "release": null,
   "source": "direct",
