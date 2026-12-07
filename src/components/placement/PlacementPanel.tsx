@@ -14,6 +14,7 @@ import { PlacementAbout } from "./PlacementAbout";
 import { PlacementCopy } from "./PlacementCopy";
 import { cancelTestAssignment } from "@/lib/roadmap/actions";
 import { useAssignParts } from "./AssignParts";
+import { TeacherTestHistoryRow } from "../checkpoints/TeacherTestHistoryRow";
 
 type PlRow = {
   id: string; who: string; mode: string; status: string; level: string | null; track: string;
@@ -65,29 +66,28 @@ export function PlacementPanel({ students, rows, links, origin, owner, teen, tim
   visible.sort((a, b) => direction * (dateFor(a, filter) - dateFor(b, filter)));
 
   const attemptList = (attempts: PlRow[], currentFilter?: ResultFilter) => (
-    <ul className="m-0 list-none p-0">
+    <ul className="teacher-test-history">
       {attempts.map((row) => {
         const who = row.who || "—";
         const selfUnfinished = row.mode === "self" && (row.status === "new" || row.status === "active");
-        const action = t(row.status === "submitted" ? "pl.listCheck" : row.status === "reviewed" ? "pl.listView" : "pl.listOpen");
         const when = dateFor(row, currentFilter);
+        const cancel = row.mode === "student" && row.status === "new" && row.checkpointId;
+        const removeLabel = t(cancel ? "rm.cancelAssignment" : "pl.delete");
         return (
-          <li key={row.id} className="plrow flex-wrap gap-y-2 px-0">
-            <div className="min-w-0 flex-1 basis-[12rem]">
-              <b className="break-words">{who}</b>{row.track === "teen" && <span className="pill ml-2">Teens</span>}
-              <small className="muted block">{!currentFilter && <>{t(`pl.mode.${row.mode}` as "pl.mode.self")} · </>}<time dateTime={new Date(when).toISOString()}>{date.format(when)}</time></small>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {row.level && <span className="lvlsm">{row.level}</span>}
-              <span className={`pill ${row.status === "reviewed" ? "green" : row.status === "submitted" ? "orange" : "grey"}`}>{t(`pl.st.${row.status}` as "pl.st.new")}</span>
-            </div>
-            <div className="ml-auto flex items-center gap-2">
-              <Link href={selfUnfinished ? `/placement/${row.id}` : attemptHref(row.id, currentFilter)} className="alink small" aria-label={`${action}: ${who}`}>{action}</Link>
-              {row.mode === "student" && row.status === "new" && row.checkpointId ? (
-                <button type="button" className="btn plain sm" disabled={pending} onClick={() => confirm(t("rm.cancelAssignmentPrompt")) && run(() => cancelTestAssignment(row.checkpointId!))}>{t("rm.cancelAssignment")}</button>
-              ) : <button type="button" className="iconbtn" title={t("pl.delete")} aria-label={`${t("pl.delete")}: ${who}`} disabled={pending} onClick={() => confirm(t("pl.delConfirm")) && run(() => deletePlacement(row.id))}><Icon name="close" size="sm" /></button>}
-            </div>
-          </li>
+          <TeacherTestHistoryRow key={row.id} name={who} badge={row.track === "teen" ? "Teens" : undefined}
+            context={currentFilter ? undefined : t(`pl.mode.${row.mode}` as "pl.mode.self")}
+            date={new Date(when)} formattedDate={date.format(when)}
+            status={t(row.mode === "student" && row.status === "new" ? "pl.historyAssigned" : `pl.st.${row.status}` as "pl.st.new")}
+            tone={row.status === "reviewed" ? "green" : row.status === "submitted" ? "orange" : row.status === "active" ? "blue" : "grey"}
+            result={row.level ?? undefined} action={{
+              href: selfUnfinished ? `/placement/${row.id}` : attemptHref(row.id, currentFilter),
+              label: t(row.status === "submitted" ? "pl.listCheck" : row.status === "reviewed" ? "pl.listView" : "pl.listOpen"),
+            }}
+            options={<button type="button" className="iconbtn" title={removeLabel} aria-label={`${removeLabel}: ${who}`} disabled={pending}
+              onClick={() => {
+                if (confirm(t(cancel ? "rm.cancelAssignmentPrompt" : "pl.delConfirm")))
+                  run(() => cancel ? cancelTestAssignment(cancel) : deletePlacement(row.id));
+              }}><Icon name="close" size="sm" /></button>} />
         );
       })}
     </ul>

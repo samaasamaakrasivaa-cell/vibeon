@@ -2,6 +2,7 @@ import Link from "next/link";
 import { CheckpointTemplateList } from "@/components/checkpoints/CheckpointTemplateList";
 import { CheckpointBuilder } from "@/components/checkpoints/CheckpointBuilder";
 import { TeacherTestsTabs } from "@/components/checkpoints/TeacherTestsTabs";
+import { CheckpointAssignmentHistory } from "@/components/checkpoints/CheckpointAssignmentHistory";
 import { savedCheckpointTemplates } from "@/components/checkpoints/StudentTesting";
 import { requireUser } from "@/lib/auth/session";
 import { getT } from "@/lib/i18n/server";
@@ -33,6 +34,10 @@ export default async function CheckpointTemplates({ searchParams }: { searchPara
   return <div className="page max-w-4xl min-w-0">
     <h1>{t("pl.tab")}</h1>
     <TeacherTestsTabs active="checkpoints" />
-    <CheckpointTemplateList templates={templates} recipients={recipients} />
+    <div className="flex flex-col gap-5">
+      <a className="alink self-start" href="#checkpoint-history">{t("pl.assignmentHistory")}</a>
+      <CheckpointTemplateList templates={templates} recipients={recipients} />
+      <CheckpointAssignmentHistory teacherId={teacher.id} timeZone={teacher.timezone} />
+    </div>
   </div>;
 }

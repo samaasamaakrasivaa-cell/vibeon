@@ -8,12 +8,14 @@ import { Icon } from "@/components/Icon";
 import { useT } from "@/lib/i18n/client";
 import { CheckpointStep, type StudentCard } from "./CheckpointExercise";
 
-export function CheckpointRunner({ id, cards, initial, initialIndex }: { id: string; cards: StudentCard[]; initial: Answers; initialIndex: number }) {
+export function CheckpointRunner({ id, cards, initial, initialIndex, initiallyStarted }: {
+  id: string; cards: StudentCard[]; initial: Answers; initialIndex: number; initiallyStarted: boolean;
+}) {
   const router = useRouter();
   const { t } = useT();
   const [index, setIndex] = useState(initialIndex);
   const [answers, setAnswers] = useState(initial);
-  const [started, setStarted] = useState(initialIndex > 0 || Object.keys(initial).length > 0);
+  const [started, setStarted] = useState(initiallyStarted);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const [voiceBusy, setVoiceBusy] = useState(false);
@@ -28,7 +30,7 @@ export function CheckpointRunner({ id, cards, initial, initialIndex }: { id: str
       if (response.error) return setError(response.error);
       if (exit) router.push("/student/tests");
       else if (mode === "submit") router.refresh();
-      else setIndex(next);
+      else { setIndex(next); setStarted(true); }
     } catch { setError(t("st.checkpointSaveError")); }
   });
   const instructions = [
@@ -55,7 +57,9 @@ export function CheckpointRunner({ id, cards, initial, initialIndex }: { id: str
         </div>
       </li>)}
     </ul>
-    <button type="button" className="btn primary checkpoint-intro-start" onClick={() => setStarted(true)}>{t("st.checkpointStart")}</button>
+    <button type="button" className="btn primary checkpoint-intro-start" disabled={pending || !card}
+      onClick={() => save(index)}>{t("st.checkpointStart")}</button>
+    {error && <p className="alert" role="alert">{error}</p>}
   </section>;
   if (!card) return null;
   return <div className="flex min-w-0 flex-col gap-4">

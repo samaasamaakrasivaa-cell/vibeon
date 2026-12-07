@@ -7,7 +7,7 @@ import { requireUser } from "../auth/session";
 import { db } from "../db";
 import { completeNotes, notify } from "../notify";
 import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
-import { progress, snapshot, summary } from "./data";
+import { checkpointStarted, progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
 
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
@@ -50,6 +50,7 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
     } });
     return { ok: true };
   });
+  revalidatePath("/teacher/placement/templates");
   revalidatePath(`/teacher/students/${studentId}`);
   revalidatePath("/student");
   revalidatePath("/student/tests");
@@ -95,11 +96,15 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
       answers: json({ ...state, cursor: next }),
       ...(mode === "submit" ? { status: checkpointStatus.review, takenAt: new Date() } : {}),
     } });
-    return { ok: true, submission: mode === "submit" ? submission : undefined };
+    return { ok: true, started: !checkpointStarted(cp.answers), submission: mode === "submit" ? submission : undefined };
   });
   if (!result.ok) return result;
   revalidatePath("/student");
   revalidatePath("/student/tests");
+  if (result.started || result.submission) {
+    revalidatePath("/teacher/placement/templates");
+    revalidatePath(reviewLink(id));
+  }
   if (result.submission) {
     const { studentId, teacherId, studentName, topic } = result.submission;
     try {
@@ -149,6 +154,8 @@ export async function confirmCheckpoint(id: string, input: unknown) {
     revalidatePath("/teacher");
     revalidatePath("/teacher/homework");
     revalidatePath(`/teacher/students/${cp.studentId}`);
+    revalidatePath("/teacher/placement/templates");
+    revalidatePath(reviewLink(id));
     revalidatePath(`/student/checkpoints/${id}`);
     revalidatePath("/student/tests");
     revalidatePath("/student/progress");

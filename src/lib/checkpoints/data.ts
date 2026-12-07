@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "../db";
-import { checkpointKind, checkpointStatus, checkpointDefinition, type Definition, type Answers, type Marks } from "./definition";
+import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, type Definition, type Answers, type Marks } from "./definition";
 import type { CheckpointLanguage } from "./language";
 
 export type Snapshot = { definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
@@ -15,6 +15,54 @@ export function snapshot(value: unknown): Snapshot | null {
 export function progress(value: unknown): Progress {
   const x = value as Partial<Progress> | null;
   return { cursor: Number.isSafeInteger(x?.cursor) ? x!.cursor! : 0, answers: x?.answers ?? {} };
+}
+
+export function checkpointStarted(value: unknown) {
+  return Number.isSafeInteger((value as Partial<Progress> | null)?.cursor);
+}
+
+export function checkpointAssignmentState(status: string, started: boolean): "assigned" | "active" | "submitted" | "reviewed" {
+  if (status === checkpointStatus.done) return "reviewed";
+  if (status === checkpointStatus.review) return "submitted";
+  return started ? "active" : "assigned";
+}
+
+function scoreRate(value: unknown) {
+  const { correct, total } = (value ?? {}) as { correct?: unknown; total?: unknown };
+  if (typeof correct !== "number" || typeof total !== "number" || !Number.isFinite(correct) ||
+      !Number.isFinite(total) || total <= 0 || correct < 0 || correct > total) return undefined;
+  return correct / total;
+}
+
+export async function teacherCheckpointAssignments(teacherId: string) {
+  const assigned = await db.$queryRaw<{
+    id: string; assignedAt: Date; status: string; name: string; lastName: string | null;
+    topic: string | null; scores: unknown; cursor: unknown;
+  }[]>`
+    SELECT c.id, c."assignedAt", c.status, s.name, s."lastName", c.results->>'topic' AS topic,
+           CASE WHEN c.status = ${checkpointStatus.done} THEN c.results->'scores' END AS scores,
+           c.answers->'cursor' AS cursor
+      FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
+     WHERE s."teacherId" = ${teacherId} AND c.kind = ${checkpointKind}
+       AND c.status IN (${checkpointStatus.assigned}, ${checkpointStatus.review}, ${checkpointStatus.done})
+     ORDER BY c."assignedAt" DESC, c.id DESC`;
+  const withoutScores = assigned.filter(row => row.status === checkpointStatus.done && scoreRate(row.scores) === undefined);
+  const older = withoutScores.length ? await db.checkpoint.findMany({
+    where: { id: { in: withoutScores.map(row => row.id) }, student: { teacherId }, status: checkpointStatus.done, kind: checkpointKind },
+    select: { id: true, results: true, answers: true },
+  }) : [];
+  const olderRates = new Map(older.map(row => {
+    const data = snapshot(row.results);
+    return [row.id, data ? scoreRate(checkpointResult(data.definition, progress(row.answers).answers, data.marks)) : undefined];
+  }));
+  return assigned.map(row => ({
+    id: row.id,
+    student: [row.name, row.lastName].filter(Boolean).join(" "),
+    topic: row.topic,
+    assignedAt: row.assignedAt,
+    state: checkpointAssignmentState(row.status, Number.isSafeInteger(row.cursor)),
+    rate: row.status === checkpointStatus.done ? scoreRate(row.scores) ?? olderRates.get(row.id) : undefined,
+  }));
 }
 
 export function summary(result: { correct: number; total: number; topics: { topic: string; correct: number; total: number }[] }) {

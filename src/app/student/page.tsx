@@ -1,5 +1,5 @@
 import { checkpointKind, checkpointStatus } from "@/lib/checkpoints/definition";
-import { snapshot, progress } from "@/lib/checkpoints/data";
+import { snapshot, checkpointStarted } from "@/lib/checkpoints/data";
 import Link from "next/link";
 import { DashboardGreeting } from "@/components/DashboardGreeting";
 import { Icon } from "@/components/Icon";
@@ -195,7 +195,6 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
           {assignedCheckpoints.map(checkpoint => {
             const data = snapshot(checkpoint.results);
             if (!data) return null;
-            const state = progress(checkpoint.answers);
             return <section key={checkpoint.id} className="student-home-task student-home-placement student-home-placement-active student-home-checkpoint" aria-labelledby={`cp-${checkpoint.id} cp-topic-${checkpoint.id}`}>
               <header className="student-home-task-head">
                 <span className="student-home-task-icon" aria-hidden="true"><Icon name="target" /></span>
@@ -207,7 +206,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
               </header>
               <div className="student-home-checkpoint-action">
                 <Link className="btn plwhite" href={`/student/checkpoints/${checkpoint.id}`}>
-                  <Icon name="target" size="sm" />{t(state.cursor || Object.keys(state.answers).length ? "pl.continue" : "pl.start")}
+                  <Icon name="target" size="sm" />{t(checkpointStarted(checkpoint.answers) ? "pl.continue" : "pl.start")}
                 </Link>
                 <p className="student-home-checkpoint-due">
                   <Icon name="clock" size="sm" />
