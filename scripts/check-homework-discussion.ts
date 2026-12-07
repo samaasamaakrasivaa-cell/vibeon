@@ -94,7 +94,7 @@ async function main() {
     const sent = await db.notification.findMany({ where: { userId: { in: [a.pupil.id, b.pupil.id] }, kind: "homework_reminder" }, include: { deliveries: true } });
     assert.equal(sent.length, 1);
     assert.equal(sent[0].userId, a.pupil.id);
-    assert.equal(sent[0].link, `/class/${a.lesson.id}?tab=homework#task-${unfinished.id}`);
+    assert.equal(sent[0].link, `/class/${a.lesson.id}?tab=homework&err=0#task-${unfinished.id}`);
     assert.equal(sent[0].deliveries.length, 0);
     console.log("Homework discussion and reminders: row verdict, long thread, group isolation, dashboard notices and concurrent sends OK");
   } finally {

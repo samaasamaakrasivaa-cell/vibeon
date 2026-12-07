@@ -16,7 +16,7 @@ export async function sendHomeworkReminder(id: string, user: Pick<User, "id" | "
     if (homeworkTaskDone(task, data.answerById.get(taskId)?.payload) !== false) return { status: 409 } as const;
 
     const kind = "homework_reminder";
-    const link = `/class/${encodeURIComponent(id)}?tab=homework#task-${encodeURIComponent(taskId)}`;
+    const link = `/class/${encodeURIComponent(id)}?tab=homework&err=0#task-${encodeURIComponent(taskId)}`;
     const recent = await tx.notification.findFirst({
       where: { userId: student.id, kind, link, createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
       select: { id: true },

@@ -31,7 +31,7 @@ export const metadata = { title: "Урок" };
 export const dynamic = "force-dynamic";
 
 /** Класс: урок в реальном времени для учителя и ученика. */
-export default async function ClassPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; addhw?: string; preview?: string }> }) {
+export default async function ClassPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; addhw?: string; preview?: string; err?: string }> }) {
   const { lang } = await getT();
   const user = await requireUser();
   const { id } = await params;
@@ -216,7 +216,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         crumbs: data ? `${data.l.unit.course.title} · Unit ${data.unitNo} · Lesson ${data.lessonNo}` : null,
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
-        live, board, homeworkLessonId: lesson.id, writingCards, discussionByLesson, initialHomeworkSid, homeworkHistory,
+        live: (await searchParams).err === "0" ? { ...live, hwErr: false } : live,
+        board, homeworkLessonId: lesson.id, writingCards, discussionByLesson, initialHomeworkSid, homeworkHistory,
         managedWriting: Object.entries(writingExercises).filter(([, exercise]) => !!exercise.state).map(([taskId]) => taskId),
         canChooseLessonWords: role === "student" && !preview && lesson.status === "DONE",
         ...(nextLesson ? { completionNext: {
