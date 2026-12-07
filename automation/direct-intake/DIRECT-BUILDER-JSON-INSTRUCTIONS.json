@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "bf0467b77ae0063dc4df62d2cc3869560370a90d",
     "branch": "codex/builder/json-instructions",
-    "next": "Вернуть инструкцию в диалог JSON и проверить копирование и импорт.",
-    "stage": "implementation"
+    "head_sha": "d0b64b5f88948f2f106ed2be83a621563aa58838",
+    "next": "Ревью и браузер прошли. Дождаться CI, затем выполнить штатную выкладку.",
+    "pr": 335,
+    "stage": "review",
+    "test_run": 47907280591
   },
   "release": null,
   "source": "direct",
