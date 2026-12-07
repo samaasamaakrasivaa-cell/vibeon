@@ -16,12 +16,14 @@ export function CheckpointRunner({ id, cards, initial, initialIndex }: { id: str
   const [started, setStarted] = useState(initialIndex > 0 || Object.keys(initial).length > 0);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const card = cards[index];
   const last = index === cards.length - 1;
   const save = (next: number, mode: "save" | "submit" = "save", exit = false) => start(async () => {
     setError("");
     try {
-      const current = Object.fromEntries(card.items.flatMap(item => answers[item.id] ? [[item.id, answers[item.id]]] : []));
+      const current = card.type === "record" ? {} :
+        Object.fromEntries(card.items.flatMap(item => answers[item.id] ? [[item.id, answers[item.id]]] : []));
       const response = await updateCheckpointAttempt(id, index, current, mode, next);
       if (response.error) return setError(response.error);
       if (exit) router.push("/student/tests");
@@ -57,15 +59,15 @@ export function CheckpointRunner({ id, cards, initial, initialIndex }: { id: str
   </section>;
   if (!card) return null;
   return <div className="flex min-w-0 flex-col gap-4">
-    <CheckpointStep card={card} last={last} answers={answers} pending={pending}
+    <CheckpointStep card={card} last={last} answers={answers} pending={pending} checkpointId={id} onRecordingBusy={setVoiceBusy}
       onChange={(key, value) => setAnswers(current => ({ ...current, [key]: value }))} />
     {error && <p className="alert" role="alert">{error}</p>}
     <div className="flex flex-wrap gap-2 sm:gap-3">
-      {index > 0 && <button className="btn secondary" disabled={pending} onClick={() => save(index - 1)}>{t("common.back")}</button>}
-      <button className="btn plain" disabled={pending} onClick={() => save(index, "save", true)}>{t("st.checkpointSaveExit")}</button>
-      {last ? <button className="btn primary" disabled={pending} onClick={() => {
+      {index > 0 && <button className="btn secondary" disabled={pending || voiceBusy} onClick={() => save(index - 1)}>{t("common.back")}</button>}
+      <button className="btn plain" disabled={pending || voiceBusy} onClick={() => save(index, "save", true)}>{t("st.checkpointSaveExit")}</button>
+      {last ? <button className="btn primary" disabled={pending || voiceBusy} onClick={() => {
         if (window.confirm(t("st.checkpointConfirm"))) save(index, "submit");
-      }}>{t("st.checkpointSubmit")}</button> : <button className="btn primary" disabled={pending} onClick={() => save(index + 1)}>{t("st.checkpointNext")}</button>}
+      }}>{t("st.checkpointSubmit")}</button> : <button className="btn primary" disabled={pending || voiceBusy} onClick={() => save(index + 1)}>{t("st.checkpointNext")}</button>}
     </div>
   </div>;
 }

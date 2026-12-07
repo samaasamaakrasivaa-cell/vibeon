@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CheckpointTaskError, checkpointKind, checkpointResult, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { CheckpointTaskError, checkpointKind, checkpointResult, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { checkpointAnnotations, checkpointLanguagePrompts } from "../src/lib/checkpoints/language";
+import { normalize } from "../src/lib/ai/check-core";
 import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
 
 // An older deployment must not claim, replace or score a new checkpoint.
@@ -36,6 +38,41 @@ assert.equal(pending.rows[1].right, false);
 const confirmed = checkpointResult(single, answers, { "0:1:0": true });
 assert.deepEqual([confirmed.correct, confirmed.total, confirmed.pending], [2, 3, 0]);
 assert.deepEqual(confirmed.topics, [{ topic: "Verb forms", correct: 1, total: 2 }]);
+const production = importCheckpoint(JSON.stringify({ title: "Production", level: "B2", tasks: [
+  { type: "record", part: "Warm-up", content: "Try a short recorded answer." },
+  { type: "essay", part: "Check your skills", content: "Write your opinion.", topic: "Writing" },
+  { type: "record", part: "Check your skills", content: "Record a short summary.", topic: "Speaking", teacherKey: "PRIVATE VOICE KEY" },
+  { type: "test", part: "Check your skills", content: "Which?\nOne*\nTwo" },
+] }));
+assert.equal(studentCards(production)[2].type, "record");
+assert(!JSON.stringify(studentCards(production)).includes("PRIVATE VOICE KEY"));
+const productionAnswers = {
+  "0:0:0": { value: "", unknown: false, recording: "practice.webm" },
+  "1:0:0": { value: "Something happened.", unknown: false },
+  "1:1:0": { value: "", unknown: false, recording: "spoken.webm" },
+  "1:2:0": { value: "One", unknown: false },
+};
+assert.equal(checkpointResult(production, productionAnswers).pending, 3);
+const custom = checkpointResult(production, productionAnswers, {
+  "0:0:0": { score: 0.1, max: 0.5 }, "1:0:0": { score: 8, max: 10 }, "1:1:0": { score: 2, max: 3 },
+});
+assert.deepEqual([custom.correct, custom.total, custom.pending], [11, 14, 0]);
+assert.deepEqual(custom.rows.map(row => [row.score, row.max, row.answered]), [[0.1, 0.5, true], [8, 10, true], [2, 3, true], [1, 1, true]]);
+assert.deepEqual(custom.topics.map(topic => [topic.topic, topic.correct, topic.total]), [["Writing", 8, 10], ["Speaking", 2, 3]]);
+assert.equal(checkpointResult(production, {}, { "1:1:0": { score: 0, max: 3 } }).total, 5);
+assert(!pointMark.safeParse({ score: 11, max: 10 }).success);
+assert(!pointMark.safeParse({ score: 0, max: 0 }).success);
+assert(!pointMark.safeParse({ score: 0.001, max: 1 }).success);
+assert(pointMark.safeParse({ score: 0.29, max: 0.53 }).success);
+const text = "He go by bus. Its fine. Wodrs.";
+const filtered = normalize({ edits: [
+  { original: "He go", corrected: "He goes", category: "grammar" },
+  { original: "Its", corrected: "It's", category: "grammar" },
+  { original: "Wodrs", corrected: "Words", category: "spelling" },
+  { original: "fine", corrected: "okay", category: "other" },
+  { original: "not in the response", corrected: "made up", category: "vocabulary" },
+] }, { student_text: text, level: "B2", task_type: "essay" }, checkpointLanguagePrompts("ru").categories);
+assert.deepEqual(checkpointAnnotations(filtered.result.edits).map(edit => [edit.category, edit.original]), [["grammar", "He go"]]);
 assert.throws(() => importCheckpoint(JSON.stringify({ title: "Broken", tasks: [
   { type: "test", title: "", content: "Question\nOne\nTwo" },
 ]})), /звёздочку в конце/);
