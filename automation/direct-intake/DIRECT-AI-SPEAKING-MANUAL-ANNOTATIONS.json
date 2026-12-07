@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "6ebd2cbb0b86255f5d3f6b323d12becd17d72193",
     "branch": "codex/ai-quality/speaking-manual-annotations",
-    "head_sha": "3d9afb342922475808566bf5e6cdd6c23499e944",
-    "next": "Независимое ревью и сквозные проверки на точном SHA",
+    "head_sha": "f69c8ded241b1dfc4f7a1bbe663911b081cdf5a1",
+    "next": "Повторно проверить конкурентное сохранение и отправку на точном SHA",
     "pr": 326,
     "stage": "review"
   },
