@@ -12,7 +12,16 @@ import { randomUUID } from "node:crypto";
 export type Provider = "mock" | "yandex" | "gigachat" | "anthropic_gateway";
 export type ChatMsg = { role: "user" | "assistant"; text: string };
 export type ChatReq = { system: string; messages: ChatMsg[]; strong?: boolean; json?: boolean; outputSchema?: object; maxTokens?: number; temperature?: number; dataLogging?: false };
-export type ChatRes = { text: string; model: string; tokensIn: number; tokensOut: number };
+type IncompleteReply = "truncated" | "provider_response";
+export type ChatRes = { text: string; model: string; tokensIn: number; tokensOut: number; incomplete?: IncompleteReply };
+
+function completionIssue(status: unknown, final: string[], truncated: string[]): IncompleteReply | undefined {
+  // Some compatible gateways omit an explicit completion status.
+  if (status == null) return;
+  if (typeof status !== "string") return "provider_response";
+  if (final.includes(status)) return;
+  return truncated.includes(status) ? "truncated" : "provider_response";
+}
 
 export const provider = (): Provider => {
   const p = (process.env.AI_PROVIDER || "mock").toLowerCase();
@@ -23,10 +32,12 @@ const Y = () => ({ folder: process.env.YANDEX_CLOUD_FOLDER_ID || "", key: proces
 export const yandexReady = () => !!(Y().folder && Y().key);
 const yHeaders = () => ({ Authorization: `Api-Key ${Y().key}`, "x-folder-id": Y().folder });
 
+export class AiHttpError extends Error {}
+
 async function fetchJson(url: string, init: RequestInit, timeoutMs = 60000) {
   const r = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
   const body = await r.text();
-  if (!r.ok) throw new Error(`AI HTTP ${r.status}: ${body.slice(0, 300)}`);
+  if (!r.ok) throw new AiHttpError(`AI HTTP ${r.status}: ${body.slice(0, 300)}`);
   return JSON.parse(body);
 }
 
@@ -45,7 +56,11 @@ async function yandexCompletion(q: ChatReq, schema: boolean): Promise<ChatRes> {
     }),
   });
   const u = j.result?.usage ?? {};
-  return { text: j.result?.alternatives?.[0]?.message?.text ?? "", model, tokensIn: Number(u.inputTextTokens ?? 0), tokensOut: Number(u.completionTokens ?? 0) };
+  const answer = j.result?.alternatives?.[0];
+  const incomplete = completionIssue(answer?.status, ["ALTERNATIVE_STATUS_FINAL"], [
+    "ALTERNATIVE_STATUS_TRUNCATED_FINAL", "ALTERNATIVE_STATUS_PARTIAL",
+  ]);
+  return { text: answer?.message?.text ?? "", model, tokensIn: Number(u.inputTextTokens ?? 0), tokensOut: Number(u.completionTokens ?? 0), incomplete };
 }
 
 async function yandexChat(q: ChatReq): Promise<ChatRes> {
@@ -77,7 +92,7 @@ async function gigaChat(q: ChatReq): Promise<ChatRes> {
     headers: { Authorization: `Bearer ${await gigaToken()}`, "Content-Type": "application/json" },
     body: JSON.stringify({ model, temperature: q.temperature ?? 0.3, max_tokens: q.maxTokens ?? 2000, messages: [{ role: "system", content: q.system }, ...q.messages.map((m) => ({ role: m.role, content: m.text }))] }),
   });
-  return { text: j.choices?.[0]?.message?.content ?? "", model, tokensIn: j.usage?.prompt_tokens ?? 0, tokensOut: j.usage?.completion_tokens ?? 0 };
+  return { text: j.choices?.[0]?.message?.content ?? "", model, tokensIn: j.usage?.prompt_tokens ?? 0, tokensOut: j.usage?.completion_tokens ?? 0, incomplete: completionIssue(j.choices?.[0]?.finish_reason, ["stop"], ["length"]) };
 }
 
 async function anthropicChat(q: ChatReq): Promise<ChatRes> {
@@ -90,7 +105,7 @@ async function anthropicChat(q: ChatReq): Promise<ChatRes> {
     body: JSON.stringify({ model, max_tokens: q.maxTokens ?? 2000, temperature: q.temperature ?? 0.3, system: q.system, messages: q.messages.map((m) => ({ role: m.role, content: m.text })) }),
   });
   const text = (j.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("");
-  return { text, model, tokensIn: j.usage?.input_tokens ?? 0, tokensOut: j.usage?.output_tokens ?? 0 };
+  return { text, model, tokensIn: j.usage?.input_tokens ?? 0, tokensOut: j.usage?.output_tokens ?? 0, incomplete: completionIssue(j.stop_reason, ["end_turn", "stop_sequence"], ["max_tokens", "model_context_window_exceeded", "pause_turn"]) };
 }
 
 // ───────── Модели Yandex AI Studio по OpenAI-совместимому API ─────────

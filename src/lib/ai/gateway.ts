@@ -2,10 +2,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { chat, provider, studioChat, yandexOcr, yandexReady, yandexPlacementStt, yandexStt, yandexTts, type ChatRes, type LlmMsg, type LlmOpts } from "./providers";
+import { AiHttpError, chat, provider, studioChat, yandexOcr, yandexReady, yandexPlacementStt, yandexStt, yandexTts, type ChatRes, type LlmMsg, type LlmOpts } from "./providers";
 import { mockLlm } from "./mock-llm";
 import { dictionaryOptions, dictionaryPrompt, mockDictionary } from "./dictionary";
 import { mockWordCard, parseWordCard, wordCardPrompt, type WordCardDetails, type WordCardInput } from "./word-card";
+import { SpeakingLanguageReplyError } from "../placement/speaking-language";
 import { SPECS, type Kind, type SpecIn, type SpecOut } from "./tasks";
 import { LESSON_ANALYSIS_MODEL, LESSON_ANALYSIS_OUTPUT_TOKENS, lessonAnalysisInput, parseLessonWriteup } from "./lesson-analysis-plan";
 
@@ -15,6 +16,12 @@ import { LESSON_ANALYSIS_MODEL, LESSON_ANALYSIS_OUTPUT_TOKENS, lessonAnalysisInp
 export class AiError extends Error {
   constructor(public code: "limit" | "tariff" | "off" | "fail", msg?: string) { super(msg ?? code); }
 }
+type SpeakingFailure = "timeout" | "provider_http" | "provider_response" | "truncated" | "format" | "coverage";
+
+export class SpeakingModelError extends AiError {
+  constructor(public reason: SpeakingFailure) { super("fail", reason); }
+}
+
 export type Ctx = { userId: string; teacherId: string | null; names?: (string | null | undefined)[] };
 
 /** На тарифе «Старт» нет ИИ-проверки и ИИ-собеседника (Решения_и_доступы.md). Пробный период — как «Профи». */
@@ -75,12 +82,17 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
         system: spec.system(input), outputSchema: spec.outputSchema?.(input), strong: spec.strong, json: spec.json, maxTokens: spec.maxTokens, temperature: spec.temperature,
         messages: spec.user(input).map((m) => ({ role: m.role, text: scrub(m.text, ctx.names) })),
       };
-      let res = await chat(request);
+      let res = await chat(request).catch((error: unknown) => {
+        if (kind !== "plspeechlanguage") throw error;
+        if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) throw new SpeakingModelError("timeout");
+        throw new SpeakingModelError(error instanceof AiHttpError ? "provider_http" : "provider_response");
+      });
       options?.onResponse?.(res.model);
       try {
+        if (kind === "plspeechlanguage" && res.incomplete) throw new SpeakingModelError(res.incomplete);
         out = spec.parse(res.text, input);
       } catch (error) {
-        if (options?.singleAttempt) {
+        if (kind === "plspeechlanguage" || options?.singleAttempt) {
           failedUsage = { model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut };
           throw error;
         }
@@ -104,6 +116,11 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
     }
   } catch (e) {
     await log(kind, ctx, { ok: false, ms: Date.now() - t0, ...failedUsage });
+    if (kind === "plspeechlanguage") {
+      const error = e instanceof SpeakingModelError ? e : new SpeakingModelError(e instanceof SpeakingLanguageReplyError ? e.reason : "format");
+      console.error("[ai:plspeechlanguage]", error.reason);
+      throw error;
+    }
     if (kind !== "exercise") console.error(`[ai:${kind}]`, e);
     throw e instanceof AiError ? e : new AiError("fail", String((e as Error).message));
   }

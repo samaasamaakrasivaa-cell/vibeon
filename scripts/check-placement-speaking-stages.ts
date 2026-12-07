@@ -37,8 +37,18 @@ const raw = { reviewed: [2, 3], edits: [
   { part: 3, original: "useful", corrected: "useful.", category: "grammar", explanation: "Punctuation." },
   { part: 1, original: "The equipment", corrected: "The supplies", category: "vocabulary", explanation: "Wrong question." },
 ] };
-assert.throws(() => parseSpeakingLanguage({ ...raw, reviewed: [2] }, languageInput), /Incomplete/u);
+assert.throws(() => parseSpeakingLanguage({ ...raw, reviewed: [2] }, languageInput), /coverage/u);
+assert.throws(() => parseSpeakingLanguage({ ...raw, reviewed: [2, 2, 3] }, languageInput), /coverage/u);
+assert.throws(() => parseSpeakingLanguage({ ...raw, reviewed: [2, 4] }, languageInput), /coverage/u);
+assert.throws(() => SPECS.plspeechlanguage.parse('{"reviewed":[2,3],"edits":[', languageInput), /format/u);
+assert.throws(() => SPECS.plspeechlanguage.parse("", languageInput), /format/u);
+assert.throws(() => parseSpeakingLanguage({ reviewed: [2, 3] }, languageInput), /format/u);
+assert.throws(() => parseSpeakingLanguage({ reviewed: [2, 3], edits: Array(201).fill(null) }, languageInput), /format/u);
 const language = parseSpeakingLanguage(raw, languageInput);
+const numbered = { reviewed: ["3", "2"], edits: raw.edits.map((edit) => ({ ...edit, part: String(edit.part) })) };
+const fenced = "[Speaking feedback]\n```json\n" + JSON.stringify(numbered) + "\n```";
+assert.deepEqual(SPECS.plspeechlanguage.parse(fenced, languageInput), language);
+assert.throws(() => SPECS.plspeechlanguage.parse(fenced + "\n" + JSON.stringify(numbered), languageInput), /format/u);
 assert.deepEqual(language.edits.map(({ category }) => category), ["grammar", "grammar", "transcription"]);
 assert.equal(language.edits[1].start, answers[1].lastIndexOf("We was"));
 assert.deepEqual(parseSpeakingLanguage({ reviewed: [2, 3], edits: [] }, languageInput), { edits: [], unplaced: 0 });
