@@ -5,7 +5,7 @@ import path from "node:path";
 // Системные инструкции ИИ лежат в prompts/*.md — их можно править без изменения кода.
 // Файл перечитывается, если изменился (по времени изменения), иначе берётся из памяти.
 const cache = new Map<string, { at: number; text: string }>();
-export type PromptName = "check-1" | "check-2-review" | "route" | "image" | "route-insight" | "route-point" | "route-article" | "task-tags" | "lesson-verify" | "stt-fix" | "placement-writing" | "placement-writing-review" | "placement-writing-pilot" | "placement-speaking" | "placement-speaking-review" | "placement-transcript";
+export type PromptName = "check-1" | "check-2-review" | "route" | "image" | "route-insight" | "route-point" | "route-article" | "task-tags" | "lesson-verify" | "stt-fix" | "placement-writing" | "placement-writing-review" | "placement-writing-pilot" | "placement-speaking" | "placement-speaking-language" | "placement-transcript";
 
 export function prompt(name: PromptName): string {
   const file = path.join(process.cwd(), "prompts", `${name}.md`);

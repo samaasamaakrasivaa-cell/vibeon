@@ -13,6 +13,7 @@ import { skillTeacherText } from "@/lib/placement/production-feedback";
 import { teacherReview } from "@/lib/placement/teacher-review";
 import { PL_LEVELS, SECTIONS, STEPS, summarize } from "@/lib/placement/engine";
 import { speechTranscript, transcriptDisplays } from "@/lib/placement/speech-transcript";
+import { currentSpeakingLanguage } from "@/lib/placement/speaking-language";
 import { approvedFinal } from "@/lib/placement/final-analysis";
 import { wsReviewVersion } from "@/lib/placement/ws-review-confirmation";
 import { manualCreditControls, withManualCredit } from "@/lib/placement/manual-credit";
@@ -137,7 +138,9 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
       {a.mode === "student" && (a.status === "submitted" || a.status === "reviewed") && <div className="mb-5"><PlacementParts id={id} parts={partsOf(st)} done={doneOf(st)} dates={dates} canAdd compact /></div>}
       <div className="flex flex-col gap-6">
         <ReviewFlags key={id} initial={flags}>
-        <PlacementReview key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript} regrading={draft.regrading} reportHref={reportHref} backHref={back}
+        <PlacementReview key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript}
+          speakingSubmitted={doneOf(st).includes("speaking")} speakingLanguage={currentSpeakingLanguage(st, draft.stored)}
+          regrading={draft.regrading} reportHref={reportHref} backHref={back}
           parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal} manualCredits={manualCredits}
           wsReview={complete ? { writing: wsReviewVersion(st, draft.stored, "writing"), speaking: wsReviewVersion(st, draft.stored, "speaking") } : undefined} finalApproval={final ? { level: final.level, applied: !!final.appliedAt && (a.mode !== "student" || !a.studentId || !!a.checkpointId) } : undefined} hasStudentRecord={a.mode === "student" && !!a.studentId}
           id={id} teen={st.track === "teen"} lessonQs={lessonQs} mode={a.mode} status={a.status} level={a.level} showResult={a.showResult} tgSent={((a.review ?? {}) as { tgSentAt?: string }).tgSentAt ? new Date(((a.review ?? {}) as { tgSentAt: string }).tgSentAt).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: me.timezone }) : null} sm={sm} d={d}

@@ -63,6 +63,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
   }
   const t0 = Date.now();
   let out: SpecOut<K>;
+  let failedUsage: Pick<ChatRes, "model" | "tokensIn" | "tokensOut"> | undefined;
   try {
     if (provider() === "mock") {
       await new Promise((r) => setTimeout(r, 150));
@@ -70,7 +71,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
       await log(kind, ctx, { model: "mock", ms: Date.now() - t0 });
     } else {
       const request = {
-        ...(kind === "exercise" || kind === "speech" ? { dataLogging: false as const } : {}),
+        ...(["exercise", "speech", "plspeechlanguage", "plspeaking", "pltranscript"].includes(kind) ? { dataLogging: false as const } : {}),
         system: spec.system(input), outputSchema: spec.outputSchema?.(input), strong: spec.strong, json: spec.json, maxTokens: spec.maxTokens, temperature: spec.temperature,
         messages: spec.user(input).map((m) => ({ role: m.role, text: scrub(m.text, ctx.names) })),
       };
@@ -79,14 +80,14 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
       try {
         out = spec.parse(res.text, input);
       } catch (error) {
-        if (options?.singleAttempt) throw error;
+        if (options?.singleAttempt) {
+          failedUsage = { model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut };
+          throw error;
+        }
         const writing = kind === "plwriting" || kind === "plwritingreview";
-        const speaking = kind === "plspeaking" || kind === "plspeakingreview";
-        if (kind !== "plscore" && kind !== "plfinal" && !writing && !speaking) throw error;
+        if (kind !== "plscore" && kind !== "plfinal" && !writing) throw error;
         await log(kind, ctx, { ok: false, model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
-        const retry = speaking
-          ? "Return complete JSON with a coverage row for every question, grammar, vocabulary and discourse with both audience fields and recommendations with an English example for every improvement and every criterion below 5, studentSummary, and edits (or [])."
-          : writing
+        const retry = writing
           ? "Return one complete JSON object. Include a coverage row for each task point, all four criterion IDs, separate vocabulary and grammar profiles under language, both audience fields and recommendations with an English example for every improvement and every criterion below 5, studentSummary, and edits (or [])."
           : kind === "plscore"
           ? "Проверь формат JSON, обе части комментария каждого критерия, дословные цитаты и существующие ссылки. Если языковых правок нет, верни edits: []."
@@ -102,7 +103,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
       await log(kind, ctx, { model: res.model, tokensIn: res.tokensIn, tokensOut: res.tokensOut, ms: Date.now() - t0 });
     }
   } catch (e) {
-    await log(kind, ctx, { ok: false, ms: Date.now() - t0 });
+    await log(kind, ctx, { ok: false, ms: Date.now() - t0, ...failedUsage });
     if (kind !== "exercise") console.error(`[ai:${kind}]`, e);
     throw e instanceof AiError ? e : new AiError("fail", String((e as Error).message));
   }

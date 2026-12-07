@@ -40,6 +40,7 @@ jobs:
           node --conditions=react-server --import tsx scripts/check-placement-writing-feedback.ts
           node --conditions=react-server --import tsx scripts/check-placement-writing-corpus.ts
           node --conditions=react-server --import tsx scripts/check-placement-speaking-feedback.ts
+          node --conditions=react-server --import tsx scripts/check-placement-speaking-stages.ts
       - name: Check chat and support history on PostgreSQL
         run: node --conditions=react-server --import tsx scripts/check-chat-history.ts
       - name: Check the teacher review queue on PostgreSQL

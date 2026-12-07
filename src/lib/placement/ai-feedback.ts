@@ -20,7 +20,7 @@ export type PlacementScore = {
   scores: Record<string, number | null>; why: Record<string, string>; summary: string;
   needsExamples?: string[]; reviewIncomplete?: boolean;
   verification?: ReturnType<typeof import("./production-feedback").compareProductionReview>;
-  feedback?: BalancedFeedback; edits?: ResponseEdit[]; unplaced?: number;
+  feedback?: BalancedFeedback; edits?: ResponseEdit[]; unplaced?: number; languageRevision?: string;
 };
 export type AnnotationDecision = {
   index: number; decision: "accepted" | "dismissed"; corrected?: string; category?: EditCategory; kind?: EditKind; explanation?: string;
