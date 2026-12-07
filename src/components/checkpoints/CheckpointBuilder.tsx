@@ -8,6 +8,7 @@ import { CheckpointStep } from "./CheckpointExercise";
 import { Icon } from "@/components/Icon";
 import { TaskEditor } from "@/components/builder/TaskEditor";
 import { Dialog } from "@/components/Dialog";
+import { useT } from "@/lib/i18n/client";
 import { CheckpointAssignmentDialog } from "./CheckpointAssignmentDialog";
 
 const initialDefinition: Definition = { version: 1, title: "", level: "", stages: [{ title: "Тест", graded: true, hints: false, tasks: [] }] };
@@ -35,6 +36,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   recipients?: { id: string; label: string }[];
 }) {
   const router = useRouter();
+  const { t } = useT();
   const [open, setOpen] = useState(!studentId);
   const [definition, setDefinition] = useState(template?.definition ?? initialDefinition);
   const [topic, setTopic] = useState(template?.topic ?? "");
@@ -131,6 +133,33 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
     finally { setLoading(false); }
   }
   const cards = useMemo(() => studentCards(definition), [definition]);
+  const previewCard = preview === undefined ? undefined : cards[preview];
+  function removePreviewTask() {
+    if (!previewCard || pending) return;
+    const { stageIndex, taskIndex } = previewCard;
+    const removeStage = definition.stages.length > 1 && definition.stages[stageIndex].tasks.length === 1;
+    if (!window.confirm(t(removeStage ? "st.checkpointDeleteEmptyStage" : "bld.delTaskQ"))) return;
+
+    setDefinition(current => ({
+      ...current,
+      stages: removeStage ? current.stages.filter((_, index) => index !== stageIndex) :
+        current.stages.map((stage, index) => index === stageIndex
+          ? { ...stage, tasks: stage.tasks.filter((_, index) => index !== taskIndex) }
+          : stage),
+    }));
+    setPreviewAnswers(current => Object.fromEntries(Object.entries(current).flatMap(([id, answer]) => {
+      const [stage, task, item] = id.split(":").map(Number);
+      if (stage === stageIndex && task === taskIndex) return [];
+      const nextStage = removeStage && stage > stageIndex ? stage - 1 : stage;
+      const nextTask = stage === stageIndex && task > taskIndex ? task - 1 : task;
+      return [[`${nextStage}:${nextTask}:${item}`, answer]];
+    })));
+    setEditing(undefined);
+    setPreview(index => index !== undefined && cards.length > 1 ? Math.min(index, cards.length - 2) : undefined);
+    setError("");
+    setTaskError(undefined);
+    setSaved("");
+  }
   return <div className="flex flex-col gap-3">
     {studentId && <div className="flex flex-wrap gap-2">
       <button className="btn primary" disabled={pending} onClick={() => { setOpen(value => !value); setSaved(""); }}>{open ? "Свернуть конструктор" : "Назначить контрольный срез"}</button>
@@ -269,15 +298,16 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         {copyStatus && <span className="small muted" role="status">{copyStatus}</span>}
       </div>
     </Dialog>
-    {preview !== undefined && cards[preview] && !editing && <Dialog open title="Предпросмотр для ученика" onClose={() => setPreview(undefined)} wide>
+    {preview !== undefined && previewCard && !editing && <Dialog open title="Предпросмотр для ученика" onClose={() => setPreview(undefined)} wide>
       <div className="checkpoint-preview mx-auto max-w-3xl flex flex-col gap-3">
-        <CheckpointStep card={cards[preview]} last={preview === cards.length - 1} answers={previewAnswers}
+        <CheckpointStep card={previewCard} last={preview === cards.length - 1} answers={previewAnswers}
           onChange={(id, value) => setPreviewAnswers(current => ({ ...current, [id]: value }))} />
         <div className="flex flex-wrap gap-2">
           {preview > 0 && <button className="btn secondary" onClick={() => setPreview(preview - 1)}>Назад</button>}
-          <button type="button" className="btn secondary" onClick={() => openEditor(cards[preview].stageIndex, cards[preview].taskIndex)}>
+          <button type="button" className="btn secondary" onClick={() => openEditor(previewCard.stageIndex, previewCard.taskIndex)}>
             <Icon name="pencil" size="sm" />Редактировать
           </button>
+          <button type="button" className="btn danger" onClick={removePreviewTask} disabled={pending}>{t("bld.delTask")}</button>
           {preview < cards.length - 1 && <button className="btn primary" onClick={() => setPreview(preview + 1)}>Далее</button>}
         </div>
       </div>
@@ -286,7 +316,8 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
       content: draftTask.content, options: { help: { grammar: "grammar" in draftTask ? draftTask.grammar : undefined },
         nonum: "nonum" in draftTask ? draftTask.nonum : undefined,
         teacherKey: "key" in draftTask ? draftTask.key : undefined, tags: "topic" in draftTask && draftTask.topic ? { topicName: draftTask.topic } : undefined } }}
-      pending={false} error={editError || null} onClose={() => setEditing(undefined)} onSave={task => {
+      pending={pending} error={editError || null}
+      onDelete={previewCard ? removePreviewTask : undefined} onClose={() => setEditing(undefined)} onSave={task => {
         const parsed = checkpointDefinition.shape.stages.element.shape.tasks.element.safeParse({
           type: task.type, title: task.title, content: task.content, grammar: task.options.help?.grammar,
           key: task.options.teacherKey, topic: task.options.tags?.topicName, nonum: task.options.nonum,
