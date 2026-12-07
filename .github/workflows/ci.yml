@@ -45,6 +45,7 @@ jobs:
         run: |
           node --conditions=react-server --import tsx scripts/check-teacher-review-queue.ts
           node --conditions=react-server --import tsx scripts/check-homework-writing.ts
+          node --conditions=react-server --import tsx scripts/check-homework-speaking.ts
       - name: Check manual lesson payments on PostgreSQL
         run: BILLING_SCHEDULER=off TELEGRAM_BOT_TOKEN="" SMTP_HOST="" node --conditions=react-server --import tsx scripts/check-manual-lesson-payments.ts
       - run: npm run typecheck

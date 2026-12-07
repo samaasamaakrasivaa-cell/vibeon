@@ -20,7 +20,8 @@ import { issueCourseOutlineDraft } from "../teacher/course-outline-draft";
 import { appendCourseUnit } from "../teacher/course-units";
 import { aiCode, aiCtx } from "./ctx";
 import { parseCourseOutline } from "./course-outline";
-import { run } from "./gateway";
+import { run, type Ctx } from "./gateway";
+import { applyEdits, restoreSpeechDisplay, restoreSpeechRemark, scrubWithMap } from "./check-core";
 import { sameAnswer } from "./lite";
 import type { Check, DraftTask, Turn } from "./tasks";
 import { notify } from "../notify";
@@ -368,7 +369,7 @@ export async function checkAnswer(lessonInstanceId: string, taskId: string): Pro
   try {
     let check: Check;
     if (task.type === "essay") check = await run("essay", { task: a.task, text: a.text, level: lesson.student?.level ?? undefined, limit: (task.options as { limitWords?: number })?.limitWords }, ctx);
-    else if (task.type === "record") check = await run("speech", { task: a.task, text: a.text }, ctx);
+    else if (task.type === "record") check = await checkSpeech(a.task, a.text, ctx);
     else if ("items" in a && a.items) {
       // простые совпадения — кодом, без ИИ; остальное — ИИ оценивает альтернативные ответы
       const rest = a.items.filter((it) => it.a && !it.answers.some((x) => sameAnswer(x, it.a)));
@@ -398,12 +399,27 @@ export async function partnerReply(taskId: string, history: Turn[]): Promise<Ok<
   } catch (e) { return fail(e); }
 }
 
-/** Запись аудио: расшифровка → исправленная версия (видит ученик сразу). */
+async function checkSpeech(task: string, source: string, context: Ctx) {
+  const names = context.names ?? [];
+  const scrubbed = scrubWithMap(source, names);
+  const check = await run("speech", { task, text: scrubbed.text }, context);
+  if (!check.speech || scrubbed.text === source) return check;
+  const { text, map } = restoreSpeechDisplay(check.speech.text, source, scrubbed, names);
+  const remarks = check.speech.remarks.map((remark) => restoreSpeechRemark(remark, map, text));
+  const errors = remarks.filter((remark) => remark.category !== "transcription");
+  return { ...check, speech: { text, remarks }, corrected: applyEdits(text, errors),
+    notes: errors.map(({ original, corrected, explanation }) => ({ from: original, to: corrected, why: explanation })) };
+}
+
+/** Запись аудио: расшифровка, форматирование и адресные замечания (самопроверка ученика). */
 export async function fixSpeech(taskId: string, transcript: string): Promise<Ok<{ check: Check }>> {
   try {
     const { user, task } = await taskFor(taskId);
-    const text = str(transcript, 8000);
-    if (!text) { const { t } = await getT(); return { ok: false, error: t("ai.err.noAnswer") }; }
-    return { ok: true, check: await run("speech", { task: `${task.title}\n${task.content}`.slice(0, 3000), text }, await aiCtx(user)) };
+    const text = typeof transcript === "string" ? transcript.trim() : "";
+    if (!text || text.length > 8000) {
+      const { t } = await getT();
+      return { ok: false, error: t(text ? "air.speechReviewLimit" : "ai.err.noAnswer") };
+    }
+    return { ok: true, check: await checkSpeech(`${task.title}\n${task.content}`.slice(0, 3000), text, await aiCtx(user)) };
   } catch (e) { return fail(e); }
 }
