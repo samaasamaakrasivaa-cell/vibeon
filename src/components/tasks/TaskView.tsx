@@ -10,9 +10,10 @@ import { Icon } from "../Icon";
 import { AnswerInput, AnswerTextarea } from "./AnswerText";
 import { useRecordingLesson, useSlot, useTaskRole } from "./store";
 import { AiTalk } from "../ai/AiTalk";
-import { AiCheckView, type AiCheck } from "../ai/AiCheckView";
+import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
 import { transcribe } from "../ai/audio";
 import { fixSpeech } from "@/lib/ai/actions";
+import { readableSpeechText, speechRemarks, type SpeechReport } from "@/lib/ai/speech-review";
 import { wordDiff } from "@/lib/ai/diff";
 import { inlineHtml, richHtml } from "@/lib/tasks/rich-html";
 export { inlineHtml };
@@ -991,6 +992,9 @@ function Script({ o }: { o: TaskOptions }) {
   );
 }
 
+type SavedSpeech = { transcript: string; readable?: string; speech?: SpeechReport; recording?: string; check?: { corrected?: string } };
+const MAX_SAVED_SPEECH = 20_000;
+
 function Recorder({ task }: { task: TaskData }) {
   const { t } = useT();
   const role = useTaskRole();
@@ -1006,9 +1010,16 @@ function Recorder({ task }: { task: TaskData }) {
   const [listen, setListen] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const mounted = useRef(false);
-  const [saved, setSaved] = useSlot<{ transcript?: string; check?: AiCheck; recording?: string } | null>(task.id, "rec", null);
+  const [saved, setSaved] = useSlot<SavedSpeech | null>(task.id, "rec", null);
   const [recording] = useSlot<string | null>(task.id, "recording", null);
   const savedUrl = recording && /^\/api\/class\/[\w-]+\/recording\/[\w-]{24}\.(webm|ogg|mp4|wav)$/.test(recording) ? recording : null;
+  const activeRecording = uploaded ?? savedUrl;
+  const currentSpeech = (!blob || !lessonId || uploaded) && (saved?.recording ?? null) === activeRecording ? saved : null;
+  const transcript = typeof currentSpeech?.transcript === "string" ? currentSpeech.transcript : "";
+  const formatted = currentSpeech?.speech?.text;
+  const speechText = typeof formatted === "string" && readableSpeechText(transcript, formatted) === formatted ? formatted : "";
+  const readable = currentSpeech?.readable;
+  const readableText = typeof readable === "string" && readableSpeechText(transcript, readable) === readable ? readable : "";
 
   useEffect(() => {
     mounted.current = true;
@@ -1053,6 +1064,7 @@ function Recorder({ task }: { task: TaskData }) {
         const audio = new Blob(chunks, { type: r.mimeType });
         setRec(null);
         if (!audio.size) { setErr(t("ai.notHeard")); return; }
+        if (!lessonId) setSaved(null);
         setBlob(audio); setUploaded(null);
         void uploadAudio(audio);
       };
@@ -1067,10 +1079,16 @@ function Recorder({ task }: { task: TaskData }) {
     if (!blob) return;
     setBusy(true); setErr(null);
     try {
-      const transcript = (await transcribe(blob)).trim();
-      if (!transcript) { setErr(t("ai.notHeard")); return; }
-      const r = await fixSpeech(task.id, transcript).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
-      setSaved({ transcript, check: r.ok ? { ...r.check, source: transcript } : undefined, ...(uploaded ? { recording: uploaded } : {}) });
+      const raw = transcript || await transcribe(blob);
+      if (!raw.trim()) { setErr(t("ai.notHeard")); return; }
+      const answer = { transcript: raw, ...(uploaded ? { recording: uploaded } : {}) };
+      if (JSON.stringify(answer).length > MAX_SAVED_SPEECH) { setErr(t("air.speechTooLong")); return; }
+      const r = await fixSpeech(task.id, raw).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
+      const reviewed = r.ok && r.check.speech && readableSpeechText(raw, r.check.speech.text) === r.check.speech.text
+        ? { ...answer, speech: r.check.speech } : null;
+      const prepared = readableText ? { ...answer, readable: readableText } : answer;
+      setSaved(reviewed && JSON.stringify(reviewed).length <= MAX_SAVED_SPEECH ? reviewed :
+        JSON.stringify(prepared).length <= MAX_SAVED_SPEECH ? prepared : answer);
       if (!r.ok) setErr(r.error);
     } catch (e) { const c = String((e as Error).message); setErr(["limit", "tariff", "off", "fail"].includes(c) ? t(`ai.err.${c}` as "ai.err.fail") : c); }
     finally { setBusy(false); }
@@ -1093,10 +1111,18 @@ function Recorder({ task }: { task: TaskData }) {
         {url && <audio key={url} controls src={url} className="w-full" />}
         {uploading && <span className="small muted" role="status">{t("tk.recordSaving")}</span>}
         {blob && lessonId && !uploaded && !uploading && !rec && <button type="button" className="btn secondary sm self-start" onClick={() => void uploadAudio(blob)}>{t("tk.recordRetrySave")}</button>}
-        {blob && !rec && (!lessonId || uploaded) && <button type="button" className="btn tinted sm self-start" disabled={busy} onClick={decode}><Icon name="spark" size="sm" />{busy ? t("ai.thinking") : t("tk.transcript")}</button>}
+        {blob && !rec && !speechText && (!lessonId || uploaded) && <button type="button" className="btn tinted sm self-start" disabled={busy} onClick={decode}><Icon name="spark" size="sm" />{busy ? t("ai.thinking") : t("tk.transcript")}</button>}
       </>}
-      {saved?.transcript && <div className="small"><b>{t("ai.transcript")}:</b> {saved.transcript}</div>}
-      {saved?.check && <AiCheckView check={saved.check} />}
+      {transcript && <SpeakingFeedback
+        key={activeRecording ?? transcript}
+        text={speechText || readableText}
+        annotations={speechText ? speechRemarks(speechText, currentSpeech?.speech?.remarks).map(speechAnnotation) : []}
+        rawText={transcript}
+      />}
+      {role === "student" && !speechText && typeof currentSpeech?.check?.corrected === "string" && currentSpeech.check.corrected && <details>
+        <summary className="small">{t("air.speechLegacySelfCheck")}</summary>
+        <div className="tpassage plpassage">{currentSpeech.check.corrected}</div>
+      </details>}
       {err && <span className="small text-bad" role="alert">{err}</span>}
     </div>
   );

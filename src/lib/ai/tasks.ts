@@ -9,6 +9,8 @@ import { parse } from "../tasks/parse";
 import { choiceExerciseDraft, minimumChoiceQuestions, type readExerciseChoices } from "../tasks/exercise-choices";
 import { applyExerciseSourceKey, EXERCISE_TYPES, parseExerciseDrafts, type ExerciseDraft } from "../tasks/exercise-attachment";
 import { liteCorrect, type Note } from "./lite";
+import { readableSpeechText, speechRemarks, SPEECH_FORMAT_RULES, SPEECH_REVIEW_RULES, type SpeechReport } from "./speech-review";
+import { applyEdits } from "./check-core";
 import { goalLevel, ROUTE_TYPES, templateCriteria, templateStages, type L2, type Stage } from "../roadmap/cefr";
 import { pluralForm } from "@/lib/i18n/dict";
 
@@ -18,7 +20,7 @@ export type Kind = "help" | "file" | "exercise" | "split" | "book" | "explain" |
 export type { PlacementScore as PlScore } from "../placement/ai-feedback";
 import { answerPassages, parseScore, mockScore, type PlacementScore, type ScoreInput } from "../placement/ai-feedback";
 export type DraftTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: import("../tasks/import-json").ImpOpts }; // part — этап урока (рубрика) при импорте готового JSON
-export type Check = { corrected: string; notes: Note[]; summary: string; verdict?: "ok" | "partly" | "wrong" };
+export type Check = { corrected: string; notes: Note[]; summary: string; verdict?: "ok" | "partly" | "wrong"; speech?: SpeechReport };
 export type Turn = { role: "user" | "assistant"; text: string };
 
 type Spec<I, O> = { strong?: boolean; json?: boolean; outputSchema?: (i: I) => object | undefined; maxTokens?: number; temperature?: number; system: (i: I) => string; user: (i: I) => Turn[]; parse: (text: string, i: I) => O; recover?: (text: string, i: I) => O; mock: (i: I) => O };
@@ -162,6 +164,16 @@ const mockCheck = (text: string, praise: string): Check => {
   return { corrected, notes, summary: `${praise} ${notes.length ? `Найдено ошибок: ${notes.length} — посмотри исправления в тексте.` : "Ошибок не нашлось."}${words < 40 ? " Попробуй написать подробнее." : ""}`, verdict: notes.length === 0 ? "ok" : notes.length < 4 ? "partly" : "wrong" };
 };
 
+function speechCheck(source: string, output: { text?: unknown; remarks?: unknown }): Check {
+  const text = readableSpeechText(source, output.text);
+  const remarks = speechRemarks(text, output.remarks);
+  const errors = remarks.filter((remark) => remark.category !== "transcription");
+  return {
+    corrected: applyEdits(text, errors), notes: errors.map(({ original, corrected, explanation }) =>
+      ({ from: original, to: corrected, why: explanation })), summary: "", speech: { text, remarks },
+  };
+}
+
 export const SPECS = {
   help: {
     system: (i) => `${ROLE} Помогаешь заполнить задание типа «${TYPES[i.type].ru}». Формат разметки: ${howto(i.type)} Верни ТОЛЬКО содержание задания в этой разметке, без пояснений. Если поле пустое — придумай содержание по теме урока и уровню. Если в поле что-то есть — дополни и приведи к разметке.${i.type === "wordset" ? " Для каждого слова: слово — перевод на русский — пример на английском." : ""}`,
@@ -261,11 +273,18 @@ ${EXERCISE_TYPES.map((type) => `- ${type}: ${howto(type)}`).join("\n")}`,
   } as Spec<{ task: string; text: string; level?: string; limit?: number }, Check>,
 
   speech: {
-    strong: true, json: true, maxTokens: 3000,
-    system: () => `${ROLE} Это расшифровка устного ответа ученика. Сделай исправленную версию (как сказал бы носитель, сохраняя смысл) и отметь ошибки. Ошибки распознавания речи не считай ошибками ученика. ${CHECK_FORMAT}`,
+    strong: true, json: true, maxTokens: 3000, temperature: 0,
+    system: () => `${ROLE} First format the transcript. ${SPEECH_FORMAT_RULES}
+Then annotate the formatted transcript. ${SPEECH_REVIEW_RULES}
+Explain remarks in Russian. An uncertain recognition remark can suggest what to listen for but must not assert what the student said. Return only JSON {"text":"formatted transcript","remarks":[{"original":"verbatim quote","occurrence":1,"corrected":"suggested replacement","category":"grammar | vocabulary | collocation | transcription","explanation":"short explanation"}]}. Return an empty list when there are no supported remarks.`,
     user: (i) => [{ role: "user", text: `Задание: ${i.task || "—"}\nРасшифровка:\n${i.text}` }],
-    parse: (t, i) => checkParse(t, i.text),
-    mock: (i) => mockCheck(i.text, "Хорошо, что говоришь развёрнуто."),
+    parse: (t, i) => {
+      const output = extractJson<{ text?: unknown; remarks?: unknown }>(t);
+      if (typeof output?.text !== "string" || !Array.isArray(output.remarks)) throw new Error("invalid speaking feedback");
+      return speechCheck(i.text, output);
+    },
+    mock: ({ text }) => speechCheck(text, { remarks: liteCorrect(text).notes.map(({ from, to, why }) =>
+      ({ original: from, corrected: to, explanation: why, category: "grammar" })) }),
   } as Spec<{ task: string; text: string }, Check>,
 
   precheck: {

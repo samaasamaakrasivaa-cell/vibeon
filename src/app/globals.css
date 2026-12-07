@@ -3303,6 +3303,10 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .airow-top { display: flex; align-items: center; gap: 8px; }
 .airow-top del { flex: 0 1 auto; max-width: 50%; white-space: normal; overflow-wrap: anywhere; }
 .airow-top .input { min-width: 40%; }
+.speech-feedback { display: grid; gap: .5rem; min-width: 0; overflow-wrap: anywhere; }
+.speech-feedback .speech-raw { white-space: pre-wrap; }
+.speech-edit-original { flex: 0 1 auto; max-width: 50%; overflow-wrap: anywhere; }
+.speech-review .aicol-h { flex-wrap: wrap; }
 .airow-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
 .airows .textarea.sm { min-height: 34px; resize: vertical; }
 .aisum { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }

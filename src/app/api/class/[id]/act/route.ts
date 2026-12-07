@@ -3,9 +3,11 @@ import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-n
 import { readWritingWork, writtenTask } from "@/lib/homework-writing";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
 import { cleanFinal, compareEdits, type CheckResult } from "@/lib/ai/check-core";
+import { speechAnswerSource } from "@/lib/ai/speech-answer-source";
 import { buildLessonSummary } from "@/lib/lessons/summary";
 import { NextResponse, type NextRequest } from "next/server";
 import { carriedOne, isEmptyPayload } from "@/lib/class/carry";
+import { classroomHomework } from "@/lib/class/homework-template";
 import { Prisma } from "@prisma/client";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -17,24 +19,29 @@ import { saveDictionaryForStudents, type DictionaryConfirmation } from "@/lib/cl
 import { savePersonalWord, withPersonalWordTransaction } from "@/lib/student/save-personal-word";
 import { rateLimit } from "@/lib/rate-limit";
 import { canUseAssignedTask, classTaskCanBeUsed, loadClassTaskAssignment, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
+import { isAssignedHomeworkTask } from "@/lib/homework-review";
 import { setHomeworkAssignment } from "@/lib/tasks/homework-selection";
 import { completeNotes, notify, notifyPayer } from "@/lib/notify";
 
 async function withLegacyAnswer(
   lessonId: string, task: { id: string; type: string },
   run: (client: Prisma.TransactionClient, afterCommit: (effect: () => void | Promise<void>) => void) => Promise<NextResponse>,
+  useTransaction = false,
 ) {
   const effects: (() => void | Promise<void>)[] = [];
   const defer = (effect: () => void | Promise<void>) => { effects.push(effect); };
+  const written = writtenTask(task.type);
   const transaction = async (tx: Prisma.TransactionClient) => {
-    const [row] = await tx.$queryRaw<{ live: Prisma.JsonValue }[]>`
-      SELECT "live" FROM "LessonInstance" WHERE id = ${lessonId} FOR UPDATE
-    `;
-    if (readWritingWork(row?.live).exercises[task.id]?.state)
-      return NextResponse.json({ ok: false, error: "homework revision" }, { status: 409 });
+    if (written) {
+      const [row] = await tx.$queryRaw<{ live: Prisma.JsonValue }[]>`
+        SELECT "live" FROM "LessonInstance" WHERE id = ${lessonId} FOR UPDATE
+      `;
+      if (readWritingWork(row?.live).exercises[task.id]?.state)
+        return NextResponse.json({ ok: false, error: "homework revision" }, { status: 409 });
+    }
     return run(tx, defer);
   };
-  const response = writtenTask(task.type) ? await db.$transaction(transaction) : await run(db, defer);
+  const response = written || useTransaction ? await db.$transaction(transaction) : await run(db, defer);
   for (const effect of effects) await effect();
   return response;
 }
@@ -435,6 +442,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const taskId = str(body.taskId, 60);
       const task = await db.task.findUnique({ where: { id: taskId } });
       if (!task || !await classTaskCanBeUsed(task, tg.id, true)) return bad("task");
+      const rid = str(body.aiReviewId, 40);
+      const speechReview = (task.type === "record" || task.type === "speak") && body.aiReviewId !== undefined;
+      if (speechReview && (!rid || rid !== body.aiReviewId ||
+          (task.type === "speak" && (task.options as { aiTalk?: unknown } | null)?.aiTalk))) return bad("review");
       return withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
       // исправления ИИ (после правки учителем) показываются ученику вместе с отзывом
@@ -445,19 +456,42 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       } : null;
       // новая проверка ИИ (эссе, открытый ответ, запись): итог учителя → ученику; черновик и итог — в «Качество ИИ»
       let ai2: CheckResult | null = null, ai2src = "";
-      const rid = str(body.aiReviewId, 40);
+      let speechSource: string | undefined;
       if (rid) {
-        const ar = await client.aiReview.findUnique({ where: { id: rid } });
-        if (ar && ar.teacherId === user.id && ar.lessonInstanceId === tg.id && ar.taskId === taskId) {
+        const ar = await client.aiReview.findFirst({ where: {
+          id: rid, teacherId: user.id, lessonInstanceId: tg.id, taskId,
+          ...(speechReview ? { studentId: sid, taskType: "speech_transcript" } : {}),
+        } });
+        if (ar?.taskType === "speech_transcript" && !speechReview) return bad("review");
+        if (speechReview) {
+          const [currentLesson] = await client.$queryRaw<{ live: Prisma.JsonValue; templateId: string | null }[]>`
+            SELECT "live", "templateId" FROM "LessonInstance" WHERE "id" = ${tg.id} AND "teacherId" = ${user.id}
+              AND "studentId" = ${sid} FOR UPDATE
+          `;
+          const homework = currentLesson && await client.homework.findUnique({ where: { lessonInstanceId: tg.id } });
+          if (!currentLesson || !homework || !isAssignedHomeworkTask(task, classroomHomework(homework, currentLesson.live, currentLesson.templateId)))
+            return bad("homework");
+          const [current] = await client.$queryRaw<{ payload: Prisma.JsonValue }[]>`
+            SELECT "payload" FROM "Answer" WHERE "lessonInstanceId" = ${tg.id} AND "taskId" = ${taskId}
+              AND "studentId" = ${sid} FOR UPDATE
+          `;
+          const source = speechAnswerSource(current?.payload);
+          if (!source || !ar || (ar.input as { speech_source?: string } | null)?.speech_source !== source.fingerprint)
+            return NextResponse.json({ ok: false, error: "stale recording" }, { status: 409 });
+          speechSource = source.fingerprint;
+        }
+        if (ar) {
           ai2src = (ar.input as { student_text: string }).student_text;
-          ai2 = cleanFinal(body.ai2 ?? ar.final ?? ar.draft, ai2src);
+          const draft = ar.draft as unknown as CheckResult;
+          ai2 = cleanFinal(body.ai2 ?? ar.final ?? ar.draft, ai2src, speechReview ? draft.speech : undefined);
+          if (speechReview && !ai2) return bad("review");
           if (ai2) {
-            await client.aiReview.update({ where: { id: rid }, data: { final: ai2 as unknown as Prisma.InputJsonObject, status: "approved", approvedAt: new Date(), chosen: true, stats: compareEdits(ar.draft as unknown as CheckResult, ai2) as unknown as Prisma.InputJsonObject } });
+            await client.aiReview.update({ where: { id: rid }, data: { final: ai2 as unknown as Prisma.InputJsonObject, status: "approved", approvedAt: new Date(), chosen: true, stats: compareEdits(draft, ai2) as unknown as Prisma.InputJsonObject } });
             if (ar.compareGroup) await client.aiReview.updateMany({ where: { compareGroup: ar.compareGroup, id: { not: rid } }, data: { chosen: false } });
           }
         }
       }
-      const review = { ok: !!body.ok, comment: str(body.comment, 3000) || null, at: new Date().toISOString(), ...(ai ? { ai } : {}), ...(ai2 ? { ai2: { ...ai2, source: ai2src } } : {}) };
+      const review = { ok: !!body.ok, comment: str(body.comment, 3000) || null, at: new Date().toISOString(), ...(ai ? { ai } : {}), ...(ai2 ? { ai2: { ...ai2, source: ai2src } } : {}), ...(speechSource ? { speechSource } : {}) };
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: {}, status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 }, update: { status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 } });
       afterCommit(() => publish(ch, "review", { taskId, review, sid }));
       // всё в домашке проверено — уведомления о ней у учителя сделаны
@@ -465,7 +499,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (teacherId && !(await client.answer.count({ where: { lessonInstanceId: tg.id, status: "NEEDS_REVIEW", teacherReview: { equals: Prisma.AnyNull } } })))
         afterCommit(() => completeNotes(teacherId, { kind: ["homework"], linkStarts: `/class/${tg.id}` }).then(() => undefined));
       return NextResponse.json({ ok: true });
-      });
+      }, speechReview);
     }
     // ── слова урока у ученика
     case "word": {

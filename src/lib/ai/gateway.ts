@@ -70,7 +70,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
       await log(kind, ctx, { model: "mock", ms: Date.now() - t0 });
     } else {
       const request = {
-        ...(kind === "exercise" ? { dataLogging: false as const } : {}),
+        ...(kind === "exercise" || kind === "speech" ? { dataLogging: false as const } : {}),
         system: spec.system(input), outputSchema: spec.outputSchema?.(input), strong: spec.strong, json: spec.json, maxTokens: spec.maxTokens, temperature: spec.temperature,
         messages: spec.user(input).map((m) => ({ role: m.role, text: scrub(m.text, ctx.names) })),
       };

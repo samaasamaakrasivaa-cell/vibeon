@@ -4,11 +4,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
-import { aiReviewChoose, aiReviewLoad, aiReviewRun, aiReviewSave, type ReviewDTO } from "@/lib/ai/review";
+import { aiReviewChoose, aiReviewLoad, aiReviewRun, aiReviewSave, aiReviewTranscribe, type ReviewDTO } from "@/lib/ai/review";
 import { applyEdits, CATEGORIES, EXAMS, SEVERITIES, type CheckResult, type Edit, type Exam } from "@/lib/ai/check-core";
+import { SpeakingFeedback, speakingReviewAnnotations } from "./SpeakingFeedback";
 
 type TT = ReturnType<typeof useT>["t"];
 export type AiPick = { id: string; final: CheckResult } | null;
+export type PreparedSpeech = { recording: string; transcript: string; readable: string };
+export type SpeechPreparation = { recording: string; readable: boolean; onPrepared: (rec: PreparedSpeech) => void };
+const SPEAKING_CATEGORIES = ["grammar", "word_order", "vocabulary", "collocation"] as const;
 
 // ───────── Текст с подсветкой ─────────
 
@@ -68,13 +72,15 @@ const lines = (v: string) => v.split("\n").map((x) => x.trim()).filter(Boolean);
 
 // ───────── Только просмотр (сравнение, ученик) ─────────
 
-function ReadOnly({ text, r, t }: { text: string; r: CheckResult; t: TT }) {
+function ReadOnly({ text, rawText, r, speaking, t }: { text: string; rawText?: string; r: CheckResult; speaking: boolean; t: TT }) {
   return (
     <>
-      <MarkedText text={text} edits={r.edits} />
-      <ol className="airows ro">
-        {r.edits.map((e) => <li key={e.id} className={e.type}><span><del>{e.original}</del> → <b>{e.corrected || "—"}</b></span><span className="small muted">{t(`air.cat.${e.category}`)} · {e.explanation}</span></li>)}
-      </ol>
+      {speaking ? <SpeakingFeedback text={text} rawText={rawText} annotations={speakingReviewAnnotations(r.edits, r.speech?.uncertain)} /> : <>
+        <MarkedText text={text} edits={r.edits} />
+        <ol className="airows ro">
+          {r.edits.map((e) => <li key={e.id} className={e.type}><span><del>{e.original}</del> → <b>{e.corrected || "—"}</b></span><span className="small muted">{t(`air.cat.${e.category}`)} · {e.explanation}</span></li>)}
+        </ol>
+      </>}
       {r.summary.comment_to_student && <div className="aicomment">{r.summary.comment_to_student}</div>}
     </>
   );
@@ -82,7 +88,9 @@ function ReadOnly({ text, r, t }: { text: string; r: CheckResult; t: TT }) {
 
 // ───────── Панель учителя ─────────
 
-export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId: string; taskId: string; answered: boolean; onPick: (p: AiPick) => void }) {
+export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, speechPreparation, onPick }: {
+  lessonId: string; taskId: string; answered: boolean; speaking?: boolean; speechPreparation?: SpeechPreparation; onPick: (p: AiPick) => void;
+}) {
   const { t } = useT();
   const [reviews, setReviews] = useState<ReviewDTO[]>([]);
   const [active, setActive] = useState<string | null>(null);
@@ -90,13 +98,14 @@ export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId
   const [exam, setExam] = useState<Exam>("none");
   const [crit, setCrit] = useState({ oge: false, ege: false });
   const [models, setModels] = useState<string[]>([]);
-  const [busy, setBusy] = useState<"check" | "compare" | null>(null);
+  const [busy, setBusy] = useState<"transcribe" | "check" | "compare" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [pick, setPickSel] = useState<{ a: number; b: number; x: number; y: number } | null>(null);
   const [saved, setSaved] = useState<"idle" | "saving" | "saved">("idle");
   const [comparing, setComparing] = useState(false);
   const cur = reviews.find((r) => r.id === active) ?? null;
+  const speechPassage = useRef<HTMLDivElement>(null);
 
   const adopt = useCallback((list: ReviewDTO[], compare = false) => {
     setReviews(list);
@@ -108,11 +117,13 @@ export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId
   }, []);
 
   useEffect(() => {
+    let active = true;
     aiReviewLoad(lessonId, taskId).then((r) => {
-      if (!r.ok) return;
+      if (!active || !r.ok) return;
       setExam(r.exam); setCrit(r.criteria); setModels(r.models);
       adopt(r.reviews, r.reviews.length > 1 && r.reviews.every((x) => x.status === "draft" && !x.final));
     }).catch(() => null);
+    return () => { active = false; };
   }, [lessonId, taskId, adopt]);
 
   // наверх (ReviewBox): что уйдёт ученику по «ОК»
@@ -124,7 +135,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId
     const next = { ...w, corrected_text: cur ? applyEdits(cur.text, w.edits) : w.corrected_text };
     setWork(next); setSaved("saving");
     if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => { if (cur) aiReviewSave(cur.id, next).then(() => setSaved("saved")).catch(() => setSaved("idle")); }, 1200);
+    timer.current = setTimeout(() => { if (cur) aiReviewSave(cur.id, next).then((r) => setSaved(r.ok ? "saved" : "idle")).catch(() => setSaved("idle")); }, 1200);
   };
 
   const run = async (compare: boolean) => {
@@ -133,6 +144,16 @@ export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId
     setBusy(null);
     if (!r.ok) { setErr(r.error); return; }
     adopt(r.reviews, compare);
+  };
+
+  const prepareSpeech = async () => {
+    if (!speechPreparation || busy) return;
+    setBusy("transcribe"); setErr(null);
+    const r = await aiReviewTranscribe(lessonId, taskId, speechPreparation.recording)
+      .catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
+    setBusy(null);
+    if (!r.ok) { setErr(r.error); return; }
+    speechPreparation.onPrepared(r.rec);
   };
 
   const choose = async (id: string) => {
@@ -157,12 +178,29 @@ export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId
   const sm = work?.summary;
   const setSum = (k: keyof CheckResult["summary"], v: string | string[]) => work && change({ ...work, summary: { ...work.summary, [k]: v } });
   const order = useMemo(() => (work ? [...work.edits].sort((a, b) => a.start - b.start) : []), [work]);
+  const selectSpeechText = () => {
+    const selection = window.getSelection(), passage = speechPassage.current;
+    if (!cur || !passage || !selection?.rangeCount || selection.isCollapsed) return;
+    const selected = selection.getRangeAt(0);
+    if (!passage.contains(selected.startContainer) || !passage.contains(selected.endContainer)) return;
+    const before = document.createRange();
+    before.selectNodeContents(passage);
+    before.setEnd(selected.startContainer, selected.startOffset);
+    const start = before.toString().length;
+    const fragment = selected.toString();
+    const a = start + fragment.length - fragment.trimStart().length, b = start + fragment.trimEnd().length;
+    if (b <= a) return;
+    setPickSel({ a, b, x: 0, y: 0 });
+  };
 
   return (
-    <div className="aireview">
+    <div className={speaking ? "aireview speech-review" : "aireview"}>
       <div className="aireview-bar">
         <span className="tk-aiico"><Icon name="spark" size="sm" /></span>
         <b className="grow">{t("air.title")}</b>
+        {speechPreparation && !speechPreparation.readable && <button type="button" className="btn secondary sm" disabled={!!busy} onClick={prepareSpeech}>
+          <Icon name="sound" size="sm" />{t(busy === "transcribe" ? "air.speechTranscribing" : "air.speechTranscribe")}
+        </button>}
         <label className="small muted" htmlFor={`exam-${taskId}`}>{t("air.exam")}</label>
         <select id={`exam-${taskId}`} className="select sm" value={exam} onChange={(e) => setExam(e.target.value as Exam)}>
           {EXAMS.map((x) => <option key={x} value={x}>{t(`air.exam.${x}`)}{(x === "oge" && !crit.oge) || (x === "ege" && !crit.ege) ? ` — ${t("air.noCrit")}` : ""}</option>)}
@@ -170,8 +208,9 @@ export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId
         <button type="button" className="btn tinted sm" disabled={!!busy || !answered} onClick={() => run(false)}><Icon name="spark" size="sm" />{busy === "check" ? t("air.checking") : reviews.length ? t("ai.recheck") : t("ai.check")}</button>
         {models.length > 1 && <button type="button" className="btn secondary sm" disabled={!!busy || !answered} onClick={() => run(true)} title={models.join(" + ")}>{busy === "compare" ? t("air.checking") : t("air.compare")}</button>}
       </div>
-      {busy && <p className="small muted m-0 mt-2">{t("air.wait")}</p>}
-      {err && <div className="alert mt-2">{err}</div>}
+      {busy && busy !== "transcribe" && <p className="small muted m-0 mt-2">{t("air.wait")}</p>}
+      {!answered && speechPreparation && !busy && !err && <p className="small muted m-0 mt-2">{t("air.speechTranscribeFirst")}</p>}
+      {err && <div className="alert mt-2" role="alert">{err}</div>}
       {(exam === "oge" && !crit.oge) || (exam === "ege" && !crit.ege) ? <p className="small muted m-0 mt-2">{t("air.critHint")} <a className="alink" href="/teacher/profile#exam-criteria">{t("air.critGo")}</a></p> : null}
 
       {/* сравнение: две модели рядом */}
@@ -180,7 +219,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId
           {reviews.map((r) => (
             <div key={r.id} className="aicol">
               <div className="aicol-h"><b>{r.label}</b><span className="small muted">{t("air.stat", { n: r.draft.edits.length, s: Math.round(r.meta.ms / 1000) })}</span></div>
-              <ReadOnly text={r.text} r={r.draft} t={t} />
+              <ReadOnly text={r.text} rawText={r.rawText} r={r.draft} speaking={speaking} t={t} />
               <button type="button" className="btn primary sm mt-3" onClick={() => choose(r.id)}>{t("air.take")}</button>
             </div>
           ))}
@@ -198,16 +237,18 @@ export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId
             <span className="grow" />
             <span>{saved === "saving" ? t("air.saving") : saved === "saved" ? t("air.saved") : cur.status === "approved" ? t("air.approved") : ""}</span>
           </div>
-          <div className="aicols">
+          <div className={speaking ? undefined : "aicols"}>
             <div className="aicol rel">
-              <div className="aicol-h"><b>{t("air.student")}</b><span className="small muted">{t("air.selectHint")}</span></div>
-              <MarkedText text={cur.text} edits={work.edits} sel={sel} onPick={(id) => { setSel(id); document.getElementById(`aie-${taskId}-${id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }} onSelect={(a, b, x, y) => setPickSel({ a, b, x, y })} />
-              {pick && <button type="button" className="btn primary sm aiaddbtn" style={{ left: pick.x, top: pick.y + 34 }} onMouseDown={(e) => e.preventDefault()} onClick={addEdit}>+ {t("air.addEdit")}</button>}
+              <div className="aicol-h"><b>{t(speaking ? "air.speechTranscript" : "air.student")}</b><span className="small muted">{t("air.selectHint")}</span></div>
+              {speaking ? <div onPointerUp={selectSpeechText}>
+                <SpeakingFeedback text={cur.text} rawText={cur.rawText} annotations={speakingReviewAnnotations(work.edits, work.speech?.uncertain)} passageRef={speechPassage} />
+              </div> : <MarkedText text={cur.text} edits={work.edits} sel={sel} onPick={(id) => { setSel(id); document.getElementById(`aie-${taskId}-${id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }} onSelect={(a, b, x, y) => setPickSel({ a, b, x, y })} />}
+              {pick && <button type="button" className={speaking ? "btn primary sm mt-2" : "btn primary sm aiaddbtn"} style={speaking ? undefined : { left: pick.x, top: pick.y + 34 }} onMouseDown={(e) => e.preventDefault()} onClick={addEdit}>+ {t("air.addEdit")}</button>}
             </div>
-            <div className="aicol">
+            {!speaking && <div className="aicol">
               <div className="aicol-h"><b>{t("air.corrected")}</b></div>
               <CorrectedText text={cur.text} edits={work.edits} />
-            </div>
+            </div>}
           </div>
 
           <h4 className="mb-2 mt-4">{t("air.edits", { n: order.length })}</h4>
@@ -218,12 +259,12 @@ export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId
                 <span className="ainum">{i + 1}</span>
                 <div className="grow min-w-0">
                   <div className="airow-top">
-                    <del>{e.original}</del><span className="muted">→</span>
+                    {speaking ? <span className="speech-edit-original">{e.original}</span> : <del>{e.original}</del>}<span className="muted">→</span>
                     <input id={`aie-${taskId}-${e.id}`} className="input sm grow" value={e.corrected} onChange={(x) => setEdit(e.id, { corrected: x.target.value })} aria-label={t("air.correctedOne")} />
                   </div>
                   <div className="airow-meta">
                     <div className="seg xs"><button type="button" aria-pressed={e.type === "error"} onClick={() => setEdit(e.id, { type: "error" })}>{t("air.error")}</button><button type="button" aria-pressed={e.type === "improvement"} onClick={() => setEdit(e.id, { type: "improvement" })}>{t("air.improvement")}</button></div>
-                    <select className="select xs" value={e.category} onChange={(x) => setEdit(e.id, { category: x.target.value as Edit["category"] })} aria-label={t("air.category")}>{CATEGORIES.map((c) => <option key={c} value={c}>{t(`air.cat.${c}`)}</option>)}</select>
+                    <select className="select xs" value={e.category} onChange={(x) => setEdit(e.id, { category: x.target.value as Edit["category"] })} aria-label={t("air.category")}>{(speaking ? SPEAKING_CATEGORIES : CATEGORIES).map((c) => <option key={c} value={c}>{t(`air.cat.${c}`)}</option>)}</select>
                     <select className="select xs" value={e.severity} onChange={(x) => setEdit(e.id, { severity: x.target.value as Edit["severity"] })} aria-label={t("air.severity")}>{SEVERITIES.map((c) => <option key={c} value={c}>{t(`air.sev.${c}`)}</option>)}</select>
                     {e.by === "teacher" && <span className="pill blue">{t("air.mine")}</span>}
                   </div>
@@ -271,19 +312,21 @@ export function AiReviewPanel({ lessonId, taskId, answered, onPick }: { lessonId
 
 export type StudentCheckData = CheckResult & { source?: string };
 
-export function StudentCheck({ check }: { check: StudentCheckData }) {
+export function StudentCheck({ check, speaking = false }: { check: StudentCheckData; speaking?: boolean }) {
   const { t } = useT();
   const [view, setView] = useState<"mine" | "fixed">("mine");
   const text = check.source ?? "";
+  const speechView = speaking || !!check.speech;
   const order = [...check.edits].sort((a, b) => a.start - b.start);
   return (
     <div className="aireview student">
       <div className="aireview-bar"><span className="tk-aiico"><Icon name="check" size="sm" /></span><b className="grow">{t("air.studentTitle")}</b>
-        {text && <div className="seg xs"><button type="button" aria-pressed={view === "mine"} onClick={() => setView("mine")}>{t("air.myText")}</button><button type="button" aria-pressed={view === "fixed"} onClick={() => setView("fixed")}>{t("air.corrected")}</button></div>}
+        {!speechView && text && <div className="seg xs"><button type="button" aria-pressed={view === "mine"} onClick={() => setView("mine")}>{t("air.myText")}</button><button type="button" aria-pressed={view === "fixed"} onClick={() => setView("fixed")}>{t("air.corrected")}</button></div>}
       </div>
       {check.summary.comment_to_student && <div className="aicomment mt-3">{check.summary.comment_to_student}</div>}
-      {text && (view === "mine" ? <MarkedText text={text} edits={check.edits} /> : <CorrectedText text={text} edits={check.edits} />)}
-      {order.length > 0 && (
+      {speechView ? <SpeakingFeedback text={text} annotations={speakingReviewAnnotations(check.edits, check.speech?.uncertain)} fallbackCorrected={check.corrected_text} /> :
+        text && (view === "mine" ? <MarkedText text={text} edits={check.edits} /> : <CorrectedText text={text} edits={check.edits} />)}
+      {!speechView && order.length > 0 && (
         <ol className="airows ro">
           {order.map((e) => (
             <li key={e.id} className={e.type}>

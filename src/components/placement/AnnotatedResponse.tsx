@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { applyEdits } from "@/lib/ai/check-core";
 import { inferEditCategory, repeatedAnnotationTopics, surfaceEditCategory, type AnnotationDecision, type EditCategory, type ResponseEdit } from "@/lib/placement/ai-feedback";
 import { useT } from "@/lib/i18n/client";
@@ -113,13 +113,14 @@ function AnnotationControls({ edit, review }: { edit: ResponseEdit; review: Revi
   </>;
 }
 
-export function AnnotatedResponse({ text, edits, review, audioFragment }: {
+export function AnnotatedResponse({ text, edits, review, audioFragment, kind: displayKind, correctedText, passageRef }: {
   text: string; edits: ResponseEdit[]; review?: ReviewControls; audioFragment?: (edit: ResponseEdit) => string | undefined;
+  kind?: ReviewControls["kind"]; correctedText?: string; passageRef?: Ref<HTMLDivElement>;
 }) {
   const { t, lang } = useT();
   const [filter, setFilter] = useState("");
   const [selected, select] = useState<number[]>([]);
-  const kind = review?.kind ?? "writing";
+  const kind = displayKind ?? review?.kind ?? "writing";
   const indexed = edits.map((edit, index) => ({ edit, index })).filter(({ edit }) =>
     edit.start >= 0 && edit.end > edit.start && text.slice(edit.start, edit.end) === edit.original);
   const categories = [...new Set(indexed.map(({ edit }) => category(edit, kind)))];
@@ -132,6 +133,7 @@ export function AnnotatedResponse({ text, edits, review, audioFragment }: {
     edit.decision !== "dismissed" && (edit.kind === "error" || (!edit.kind && category(edit, kind) !== "register" && category(edit, kind) !== "cohesion")));
   const overlapping = corrections.some((edit, index) => corrections.slice(0, index).some((previous) =>
     previous.start < edit.end && edit.start < previous.end));
+  const corrected = correctedText ?? (corrections.length && !overlapping ? applyEdits(text, corrections) : "");
   const label = (key: EditCategory) => labels[key][lang === "en" ? 1 : 0];
 
   return <div className="pl-annotated">
@@ -140,7 +142,7 @@ export function AnnotatedResponse({ text, edits, review, audioFragment }: {
       <option value="">{t("pl.annotationAll")}</option>
       {categories.map((key) => <option key={key} value={key}>{label(key)}</option>)}
     </select>}
-    <div className="tpassage plpassage" onKeyDown={(event) => { if (event.key === "Escape") select([]); }}>
+    <div ref={passageRef} className="tpassage plpassage" onKeyDown={(event) => { if (event.key === "Escape") select([]); }}>
       {bounds.slice(0, -1).map((start, i) => {
         const end = bounds[i + 1];
         const fragment = text.slice(start, end);
@@ -167,8 +169,10 @@ export function AnnotatedResponse({ text, edits, review, audioFragment }: {
         <span className="small muted">{t(`pl.annotationKind.${noteKind}`)}</span>
         <span className="small muted">{t("pl.annotationOriginal")}</span>
         <span>{edit.original}</span>
-        <span className="small muted">{t("pl.annotationProposed")}</span>
-        <b>{edit.corrected || t("pl.removeFragment")}</b>
+        {(edit.corrected || noteKind !== "uncertain" || displayKind !== "speaking") && <>
+          <span className="small muted">{t(noteKind === "uncertain" && displayKind === "speaking" ? "air.speechPossibleWord" : "pl.annotationProposed")}</span>
+          <b>{edit.corrected || t("pl.removeFragment")}</b>
+        </>}
         <span>{edit.explanation}</span>
         {edit.topic && <small>{edit.topic}</small>}
         {audio && <audio controls preload="none" src={audio} className="w-full" aria-label={t("pl.annotationAudio")} />}
@@ -179,8 +183,8 @@ export function AnnotatedResponse({ text, edits, review, audioFragment }: {
       <ul className="small">{repetitions.map(({ topic, occurrences }) => <li key={topic}>{topic} · {occurrences}</li>)}</ul>
     </details>}
     {!!review?.criteria.length && <AddAnnotation review={review} />}
-    {!!corrections.length && !overlapping && <details><summary className="small">{t("pl.correctedText")}</summary>
-      <div className="tpassage plpassage">{applyEdits(text, corrections)}</div>
+    {(correctedText === undefined ? !!corrections.length && !overlapping : !!corrected && corrected !== text) && <details><summary className="small">{t("pl.correctedText")}</summary>
+      <div className="tpassage plpassage">{corrected}</div>
     </details>}
   </div>;
 }

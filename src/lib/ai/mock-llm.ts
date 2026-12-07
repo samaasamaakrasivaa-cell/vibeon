@@ -1,5 +1,6 @@
 // Заглушка моделей для разработки и автотестов (AI_PROVIDER=mock): без сети, ответы по образцу настоящих.
 import type { ChatRes, LlmMsg } from "./providers";
+import { readableSpeechText } from "./speech-review";
 
 const FIXES: [RegExp, string, string, string][] = [
   [/\bwe was\b/i, "we were", "grammar", "После we — were (Past Simple от be во множественном числе)."],
@@ -105,7 +106,9 @@ export async function mockLlm(model: string, messages: LlmMsg[]): Promise<ChatRe
   const user = messages.filter((m) => m.role === "user").map((m) => m.content).join("\n");
   if (/speech-recognition transcript/.test(sys)) return { text: user.replace(/презент перфект/gi, "Present Perfect").replace(/фрейзал вербс/gi, "phrasal verbs"), model: `mock:${model}`, tokensIn: 50, tokensOut: 50 };
   let out: unknown;
-  if (/auto-checked a student's answers/.test(sys)) {
+  if (sys.startsWith("Format the speaking transcript for reading.")) {
+    out = { text: readableSpeechText(user) };
+  } else if (/auto-checked a student's answers/.test(sys)) {
     const ids = [...user.matchAll(/"id":\s*"([^"]+)"/g)].map((m) => m[1]);
     out = { items: ids.map((id, i) => ({ id, verdict: i === 0 ? "correct" : "topic_error", why: i === 0 ? "Present Perfect верно, другая лексика — не ошибка" : "ошибка времени" })) };
   } else if (/You tag exercises/.test(sys)) {
