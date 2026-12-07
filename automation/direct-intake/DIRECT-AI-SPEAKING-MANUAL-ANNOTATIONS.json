@@ -5,10 +5,10 @@
   "key": "DIRECT-AI-SPEAKING-MANUAL-ANNOTATIONS",
   "owner": "ai-quality",
   "progress": {
-    "base_sha": "6ebd2cbb0b86255f5d3f6b323d12becd17d72193",
+    "base_sha": "45f83ad56c8523bfbb38c4dd691dfd1533ff7be7",
     "branch": "codex/ai-quality/speaking-manual-annotations",
-    "head_sha": "136e68ffa3d6654a817ccade96679975d1abf4ba",
-    "next": "Проверить ручные правки и контекстную разметку распознавания на точном SHA",
+    "head_sha": "da2cd6b9070b07e924eaab7dd3c0d5ba6744933a",
+    "next": "Повторить сквозные проверки на общей версии с карточками #325",
     "pr": 326,
     "stage": "review"
   },
