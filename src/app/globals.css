@@ -3687,6 +3687,8 @@ svg.i { pointer-events: none; }
   .hw-discussion-new { color: var(--text); background: var(--violet-bg); }
   .hw-discussion-new .dot { background: var(--violet); }
   .hw-discussion-count { min-width: 1.3rem; padding: 1px 5px; border-radius: 999px; background: var(--surface); text-align: center; }
+  .hw-writing-actions > .hw-thread { display: contents; }
+  .hw-writing-actions > .hw-thread > :is(.hw-inline-feedback, .hw-discussion-panel) { flex: 0 0 100%; min-width: 0; order: 1; margin: 0; }
   .hw-discussion-panel { display: grid; gap: 10px; padding: 12px; margin-top: 6px; border: 1px solid var(--sep); border-radius: 14px; background: var(--surface2); }
   .hw-discussion-list { display: grid; gap: 8px; max-height: 340px; overflow: auto; margin: 0; padding: 0; list-style: none; }
   .hw-discussion-list li { padding: 9px 12px; border-radius: 12px; width: fit-content; max-width: 92%; background: var(--surface); }

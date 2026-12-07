@@ -627,15 +627,59 @@
   padding-block-end: 0;
 }
 
+.main :global(.tk-compact-toolbar > .tk) {
+  display: flow-root;
+}
+
+.main :global(.tk-compact-toolbar .tk-toolbar) {
+  float: inline-end;
+  max-inline-size: 100%;
+  margin-inline-start: 10px;
+  padding-block-end: 0;
+}
+
+.main :global(.tk-compact-toolbar .tk-read) {
+  display: block;
+  margin-inline: 0;
+  padding-inline: 0;
+}
+
+.main :global(.tk-compact-toolbar .tk-head) {
+  display: block;
+}
+
+.main :global(.tk-compact-toolbar .tk-num) {
+  float: inline-start;
+  margin-inline-end: 10px;
+}
+
 .main :global(.tk-footer) {
   display: flex;
+  clear: both;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 6px 10px;
   margin-block-start: 12px;
   user-select: none;
 }
 
 .main :global(.tk-footer .tasktime) {
   margin: 0;
+}
+
+.homeworkTasks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+
+.homeworkTasks :global(.tk-viewing-note) {
+  margin-block-start: 12px;
+}
+
+.homeworkTasks > div {
+  scroll-margin-block-start: calc(var(--classroom-header-height, 72px) + 12px);
 }
 
 .taskActionMenu {
