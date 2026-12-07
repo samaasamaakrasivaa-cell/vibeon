@@ -188,6 +188,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const groups = series(p.lines.map((l, i) => ({ l, i })), o.split ? (o.seriesSize ?? 5) : undefined);
   const gapKeys: { k: string; s: Extract<Seg, { t: "gap" }> }[] = [];
   p.lines.forEach((l, li) => l.forEach((s, si) => s.t === "gap" && gapKeys.push({ k: `${li}:${si}`, s })));
+  const gapNumbers = new Map(gapKeys.map(({ k }, index) => [k, index + 1]));
   const markOf = (k: string, s: Extract<Seg, { t: "gap" }>): Mark => {
     const v = val[k];
     if (!v || !ck.checked) return undefined;
@@ -224,40 +225,27 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                       const k = `${i}:${si}`;
                       const m = markOf(k, s);
                       const shown = ck.reveal(k) && m === "bad";
-                      if (kind === "dropdown")
-                        return (
-                          <span key={si} className="tk-gapw">
-                            <Drop value={val[k] ?? ""} options={s.options!} answers={s.answers} onChange={(v) => set(k, v)} mark={m} label={`gap ${i + 1}`} />
-                            <Tries hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k} />
-                          </span>
-                        );
-                      if (drag)
-                        return (
-                          <span key={si} className="tk-gapw">
-                          <button type="button" data-ans={key ? s.answers.join(" / ") : undefined} className={`tk-slot ${m ?? ""} ${val[k] ? "full" : ""}`}
-                            onClick={() => { if (pick) { set(k, pick); setPick(null); } else set(k, ""); }}
-                            onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); set(k, e.dataTransfer.getData("text/plain")); }}>
-                            {val[k] || " "}
-                          </button>
-                          <Tries hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k} />
-                          </span>
-                        );
                       return (
-                        <span key={si} className="tk-gapw" data-ans={key ? s.answers.join(" / ") : undefined}>
-                          <AnswerInput className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
-                            onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
-                            aria-label={`gap ${i + 1}`} />
-                          {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
-                          {shown && <span className="tk-ans">{s.answers[0]}</span>}
+                        <span key={si} className="tk-gapw" data-ans={key && kind !== "dropdown" && !drag ? s.answers.join(" / ") : undefined}>
+                          {kind === "dropdown" ? (
+                            <Drop value={val[k] ?? ""} options={s.options!} answers={s.answers} onChange={(v) => set(k, v)} mark={m} label={`gap ${i + 1}`} />
+                          ) : drag ? (
+                            <button type="button" data-ans={key ? s.answers.join(" / ") : undefined} className={`tk-slot ${m ?? ""} ${val[k] ? "full" : ""}`}
+                              onClick={() => { if (pick) { set(k, pick); setPick(null); } else set(k, ""); }}
+                              onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); set(k, e.dataTransfer.getData("text/plain")); }}>
+                              {val[k] || " "}
+                            </button>
+                          ) : <>
+                            <AnswerInput className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
+                              onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
+                              aria-label={`gap ${i + 1}`} />
+                            {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
+                            {shown && <span className="tk-ans">{s.answers[0]}</span>}
+                          </>}
                           <Tries hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k} />
+                          <AnswerDiscussion taskId={task.id} row={k} value={val[k]} label={t("tk.gapComment", { n: gapNumbers.get(k)! })} compact />
                         </span>
                       );
-                    })}
-                    {l.filter((part) => part.t === "gap").map((part, gapIndex) => {
-                      const row = `${i}:${l.indexOf(part)}`;
-                      const multiple = l.filter((item) => item.t === "gap").length > 1;
-                      return <AnswerDiscussion key={row} taskId={task.id} row={row} value={val[row]}
-                        label={multiple ? `Комментарий к пропуску ${gapIndex + 1}` : undefined} />;
                     })}
                   </div>
                 </li>
@@ -791,9 +779,9 @@ function Order({ task }: { task: TaskData }) {
   );
 }
 
-function AnswerDiscussion({ taskId, row, value, label }: { taskId: string; row: string; value?: string; label?: string }) {
+function AnswerDiscussion({ taskId, row, value, label, compact }: { taskId: string; row: string; value?: string; label?: string; compact?: boolean }) {
   const [notes] = useSlot<Record<string, string>>(taskId, "gnotes", {});
-  return <HomeworkThread taskId={taskId} row={row} answered={!!value?.trim()} legacy={notes[row]} label={label} />;
+  return <HomeworkThread taskId={taskId} row={row} answered={!!value?.trim()} legacy={notes[row]} label={label} compact={compact} />;
 }
 
 // ───────── Перефразирование / перевод ─────────
