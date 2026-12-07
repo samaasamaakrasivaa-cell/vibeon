@@ -8,9 +8,10 @@
     "base_sha": "bf0467b77ae0063dc4df62d2cc3869560370a90d",
     "branch": "codex/builder/json-instructions",
     "head_sha": "d0b64b5f88948f2f106ed2be83a621563aa58838",
-    "next": "Ревью и браузер прошли. Дождаться CI, затем выполнить штатную выкладку.",
+    "merge_sha": "2d4754df1f1f1e1f2ff5211ae6cf920057675837",
+    "next": "Проследить CI/CD 47908828629 и подтвердить итоговый SHA на сайте.",
     "pr": 335,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47907280591
   },
   "release": null,
