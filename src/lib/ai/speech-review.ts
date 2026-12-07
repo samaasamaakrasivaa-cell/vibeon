@@ -28,7 +28,8 @@ export function speechSurfaceOnly(original: string, corrected: string) {
 
 export function readableSpeechText(raw: string, candidate?: unknown) {
   if (typeof candidate === "string" && /[.!?…]["'”’)]?$/u.test(candidate.trim()) && candidate.length <= raw.length + 1000 &&
-      sameSpeechWords(raw, candidate) && maskedSpeechTokens(raw).join("|") === maskedSpeechTokens(candidate).join("|")) return candidate.trim();
+      sameSpeechWords(raw, candidate) && numberSpans(raw) === numberSpans(candidate)
+      && maskedSpeechTokens(raw).join("|") === maskedSpeechTokens(candidate).join("|")) return candidate.trim();
   const text = raw.trim().replace(/\b(it|that|there|he|she|what|who)\s+s\b/gi, "$1's")
     .replace(/\b(i|you|we|they)\s+(m|re|ve|ll|d)\b/gi, "$1'$2")
     .replace(/\bi(?=\b)/g, "I").replace(/(^|[.!?]\s+|\n)(\p{Ll})/gu, (_, boundary: string, letter: string) => boundary + letter.toUpperCase());
@@ -37,6 +38,8 @@ export function readableSpeechText(raw: string, candidate?: unknown) {
 
 export const SPEECH_MASK = /\[(?:имя|email|телефон)\]/gu;
 const maskedSpeechTokens = (text: string) => text.match(SPEECH_MASK) ?? [];
+const numberSpans = (text: string) => [...text.matchAll(/(?:[+−\-\p{Sc}][ \t]*)*\p{N}+(?:[.,:/ \u00a0\u202f]\p{N}+)*(?:[ \t]*[%\p{Sc}])?/gu)]
+  .map(([value]) => value.replace(/\s+/gu, " ")).join("|");
 
 const isWordChar = (s?: string) => !!s && /[\p{L}\p{M}\p{N}]/u.test(s);
 
@@ -47,7 +50,7 @@ export function locateSpeechQuote(text: string, quote: string, occurrence?: numb
     && (!isWordChar(quote.at(-1)) || !isWordChar(text[start + quote.length]));
   if (Number.isSafeInteger(offset) && offset! >= 0 && matchesAt(offset!)) return offset!;
   const positions: number[] = [];
-  for (let from = text.indexOf(quote); from >= 0; from = text.indexOf(quote, from + quote.length)) {
+  for (let from = text.indexOf(quote); from >= 0; from = text.indexOf(quote, from + 1)) {
     if (matchesAt(from)) positions.push(from);
   }
   if (Number.isSafeInteger(occurrence) && occurrence! >= 1) return positions[occurrence! - 1] ?? -1;
@@ -89,7 +92,7 @@ export function possibleSpeechRecognition(original: string, corrected: string, c
 
 export function speechRemarks(text: string, raw: unknown): SpeechRemark[] {
   if (!Array.isArray(raw)) return [];
-  const accepted: SpeechRemark[] = [];
+  const candidates: SpeechRemark[] = [];
   for (const item of raw.slice(0, 40)) {
     if (!item || typeof item !== "object") continue;
     const { original, category, occurrence, start, corrected, explanation } = item;
@@ -97,11 +100,15 @@ export function speechRemarks(text: string, raw: unknown): SpeechRemark[] {
       || typeof explanation !== "string" || !explanation.trim() || !SPEECH_CATEGORIES.includes(category)
       || speechSurfaceOnly(original, corrected) || /\[(?:имя|email|телефон)\]/u.test(original + corrected)) continue;
     const at = locateSpeechQuote(text, original, occurrence, start);
-    if (at < 0 || accepted.some((other) => at < other.end && at + original.length > other.start)) continue;
-    accepted.push({
+    if (at < 0) continue;
+    candidates.push({
       start: at, end: at + original.length, original, corrected: corrected.trim(), explanation: explanation.trim().slice(0, 300),
       category: possibleSpeechRecognition(original, corrected, category) ? "transcription" : category,
     });
+  }
+  const accepted: SpeechRemark[] = [];
+  for (const candidate of candidates.sort((a, b) => Number(b.category === "transcription") - Number(a.category === "transcription"))) {
+    if (!accepted.some((other) => candidate.start < other.end && candidate.end > other.start)) accepted.push(candidate);
   }
   return accepted.sort((a, b) => a.start - b.start);
 }

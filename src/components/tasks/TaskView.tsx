@@ -992,7 +992,7 @@ function Script({ o }: { o: TaskOptions }) {
   );
 }
 
-type SavedSpeech = { transcript: string; speech?: SpeechReport; recording?: string };
+type SavedSpeech = { transcript: string; speech?: SpeechReport; recording?: string; check?: { corrected?: string } };
 const MAX_SAVED_SPEECH = 20_000;
 
 function Recorder({ task }: { task: TaskData }) {
@@ -1114,6 +1114,10 @@ function Recorder({ task }: { task: TaskData }) {
         annotations={speechText ? speechRemarks(speechText, currentSpeech?.speech?.remarks).map(speechAnnotation) : []}
         rawText={transcript}
       />}
+      {role === "student" && !speechText && typeof currentSpeech?.check?.corrected === "string" && currentSpeech.check.corrected && <details>
+        <summary className="small">{t("air.speechLegacySelfCheck")}</summary>
+        <div className="tpassage plpassage">{currentSpeech.check.corrected}</div>
+      </details>}
       {err && <span className="small text-bad" role="alert">{err}</span>}
     </div>
   );

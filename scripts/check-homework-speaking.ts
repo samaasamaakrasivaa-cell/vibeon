@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { checkWith, cleanFinal, restoreSpeechDisplay, scrubWithMap, type CheckInput, type Llm } from "../src/lib/ai/check-core";
+import { checkWith, cleanFinal, normalize, restoreSpeechDisplay, scrubWithMap, type CheckInput, type Llm } from "../src/lib/ai/check-core";
 import { locateSpeechQuote, readableSpeechText, sameSpeechWords } from "../src/lib/ai/speech-review";
 import { SPECS } from "../src/lib/ai/tasks";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
@@ -30,6 +30,11 @@ assert.equal(locateSpeechQuote("We went. We went.", "We went"), -1);
 assert.equal(locateSpeechQuote("We went. We went.", "We went", 2), 9);
 assert.equal(locateSpeechQuote("We went. We went.", "went", undefined, 12), 12);
 assert.equal(locateSpeechQuote("Outfits", "fit"), -1);
+assert.equal(locateSpeechQuote("a a a", "a a"), -1);
+for (const [source, altered] of [
+  ["it was -42 yesterday", "It was 42 yesterday."], ["it cost $10", "It cost €10."],
+  ["we saw 1 000", "We saw 1. 000."], ["it increased by 10%", "It increased by 10."],
+]) assert.notEqual(readableSpeechText(source, altered), altered);
 const personal = "anna visited ben they was happy";
 const names = ["Anna", "Ben"];
 const masked = scrubWithMap(personal, names);
@@ -63,6 +68,21 @@ async function main() {
   assert.equal(result.speech?.uncertain.length, 4);
   assert.equal(cleanFinal({ ...result, edits: [...result.edits, { start: text.indexOf("outfits"), end: text.indexOf("outfits") + 7, category: "grammar", corrected: "outfits." }] }, text, result.speech)?.edits.length, 1);
   assert.equal(cleanFinal(result, text, result.speech)?.speech?.uncertain.length, 4);
+  const collision = { original: "be outsell", corrected: "outsell", category: "grammar", explanation: "Check the audio." };
+  const audited = normalize({
+    edits: [collision], uncertain: [collision], summary: { comment_to_student: "Good pronunciation and fluency." },
+    scores: { overall: "7", criteria: [{ name: "Pronunciation", score: "7" }] },
+  }, { ...input, student_text: text }).result;
+  assert.equal(audited.edits.length, 0);
+  assert.equal(audited.speech?.uncertain.length, 1);
+  assert.equal(audited.corrected_text, text);
+  assert.equal(audited.summary.comment_to_student, "");
+  assert.deepEqual(audited.scores?.criteria, []);
+  assert.equal(audited.scores?.overall, null);
+  let badReplies = 0;
+  const malformed: Llm = async () => ({ text: ++badReplies === 1 ? JSON.stringify({ text }) : "{}", model: "synthetic", tokensIn: 100, tokensOut: 200 });
+  await assert.rejects(checkWith(malformed, "synthetic", input, { check: "Review transcript.", review: "Review edits." }), /invalid JSON/);
+  assert.equal(badReplies, 3);
 
   const recording = "/api/class/synthetic/recording/012345678901234567890123.webm";
   const payload = { recording, rec: { recording, transcript: original } };

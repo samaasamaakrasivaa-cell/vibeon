@@ -137,6 +137,8 @@ export function parseJsonLoose(text: string): Record<string, unknown> | null {
 const str = (v: unknown, n = 2000) => (typeof v === "string" ? v : v == null ? "" : String(v)).trim().slice(0, n);
 const strList = (v: unknown, n = 6) => (Array.isArray(v) ? v.map((x) => str(x, 600)).filter(Boolean).slice(0, n) : typeof v === "string" && v.trim() ? [str(v, 600)] : []);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list as readonly string[]).includes(String(v)) ? (v as T) : d;
+const audioCriterion = /pronunciation|phonetic|intonation|articulation|accent|произношен|фонетик|интонац|артикуляц|акцент/iu;
+const printCriterion = /punctuation|uppercase|lowercase|capitali[sz]ation|spelling|пунктуац|запят|заглавн|строчн|орфограф/iu;
 
 /** Найти фрагмент в тексте: сначала по указанной позиции, иначе — ближайшее вхождение, не занятое другими правками. */
 function locate(text: string, original: string, start: number, taken: [number, number][]) {
@@ -199,20 +201,38 @@ export function normalize(raw: Record<string, unknown>, input: Pick<CheckInput, 
       category, severity: oneOf(e.severity, SEVERITIES, "medium"), explanation: str(e.explanation, 600), by: "ai",
     });
   }
-  edits.sort((a, b) => a.start - b.start).forEach((e, i) => { e.id = i + 1; e.aiId = i + 1; });
+  const speech = isSpeech ? { uncertain: speechRemarks(text, uncertain.map((remark) => ({ ...remark, category: "transcription" }))) } : undefined;
+  const confirmed = speech ? edits.filter((edit) => !speech.uncertain.some((remark) => edit.start < remark.end && edit.end > remark.start)) : edits;
+  dropped += edits.length - confirmed.length;
+  confirmed.sort((a, b) => a.start - b.start).forEach((e, i) => { e.id = i + 1; e.aiId = i + 1; });
   const sm = (raw.summary ?? {}) as Record<string, unknown>;
   const summary: Summary = {
     strengths: strList(sm.strengths), main_issues: strList(sm.main_issues, 3), next_steps: strList(sm.next_steps),
     task_achievement: str(sm.task_achievement, 600), estimated_level: str(sm.estimated_level, 40), comment_to_student: str(sm.comment_to_student, 1500),
   };
+  if (speech) {
+    const trustworthy = (value: string) => !audioCriterion.test(value) && !printCriterion.test(value)
+      && !speech.uncertain.some(({ original, corrected }) => [original, corrected].some((fragment) =>
+        fragment.trim().length >= 5 && value.toLowerCase().includes(fragment.trim().toLowerCase())));
+    summary.strengths = summary.strengths.filter(trustworthy);
+    summary.main_issues = summary.main_issues.filter(trustworthy);
+    summary.next_steps = summary.next_steps.filter(trustworthy);
+    if (!trustworthy(summary.task_achievement)) summary.task_achievement = "";
+    if (!trustworthy(summary.comment_to_student)) summary.comment_to_student = "";
+  }
   const sc = raw.scores && typeof raw.scores === "object" ? raw.scores as Record<string, unknown> : null;
   const scores: Scores = sc ? {
     exam: str(sc.exam, 40),
     criteria: (Array.isArray(sc.criteria) ? sc.criteria as Record<string, unknown>[] : []).slice(0, 8).map((c) => ({ name: str(c?.name, 120), score: str(c?.score, 20), justification: str(c?.justification, 600) })).filter((c) => c.name),
     overall: sc.overall == null ? null : str(sc.overall, 20), note: str(sc.note, 600),
   } : null;
-  const speech = isSpeech ? { uncertain: speechRemarks(text, uncertain.map((remark) => ({ ...remark, category: "transcription" }))) } : undefined;
-  return { result: { edits, corrected_text: applyEdits(text, edits), summary, scores, ...(speech ? { speech } : {}) }, dropped };
+  if (isSpeech && scores) {
+    const writtenEvidence = scores.criteria.filter(({ name }) => !audioCriterion.test(name));
+    if (writtenEvidence.length !== scores.criteria.length) scores.overall = null;
+    scores.criteria = writtenEvidence;
+    if (audioCriterion.test(scores.note)) scores.note = "";
+  }
+  return { result: { edits: confirmed, corrected_text: applyEdits(text, confirmed), summary, scores, ...(speech ? { speech } : {}) }, dropped };
 }
 
 /** Результат в формате ответа модели (для шага 2 — черновик целиком). */
@@ -228,17 +248,19 @@ const RETRY = "Your previous answer was not valid JSON. Return ONLY the valid JS
 export type Prompts = { check: string; review: string; categories?: readonly Category[] };
 
 /** Один шаг: ответ модели → JSON; невалидный — один повтор с просьбой вернуть валидный JSON. */
-async function step(llm: Llm, model: string, system: string, user: string, meta: CheckMeta, temperature: number, privateText = false) {
+async function step(llm: Llm, model: string, system: string, user: string, meta: CheckMeta, temperature: number, privateText = false,
+  accept?: (reply: Record<string, unknown>) => boolean) {
   const msgs: LlmMsg[] = [{ role: "system", content: system }, { role: "user", content: user }];
   const options: LlmOpts = { json: true, temperature, maxTokens: 6000, ...(privateText ? { dataLogging: false } : {}) };
   const r1 = await llm(model, msgs, options);
   meta.tokensIn += r1.tokensIn; meta.tokensOut += r1.tokensOut;
   const j1 = parseJsonLoose(r1.text);
-  if (j1) return j1;
+  if (j1 && (!accept || accept(j1))) return j1;
   meta.retries++;
   const r2 = await llm(model, [...msgs, { role: "assistant", content: r1.text.slice(0, 6000) }, { role: "user", content: RETRY }], { ...options, temperature: 0 });
   meta.tokensIn += r2.tokensIn; meta.tokensOut += r2.tokensOut;
-  return parseJsonLoose(r2.text);
+  const j2 = parseJsonLoose(r2.text);
+  return j2 && (!accept || accept(j2)) ? j2 : null;
 }
 
 /** Проверка одной моделью: шаг 1 → шаг 2 (самопроверка). Шаг 2 не дал JSON — остаётся проверенный черновик шага 1. */
@@ -253,9 +275,10 @@ export async function checkWith(llm: Llm, model: string, input: CheckInput, p: P
     const formatted = { ...input, student_text: source };
     const review = await step(llm, model, `${p.check}\nFor this speaking transcript: ${SPEECH_REVIEW_RULES}
 Return uncertain recognition separately as "uncertain": [{"original":"exact quote","occurrence":1,"corrected":"possible reading","explanation":"reason to check audio"}]. Do not give a pronunciation or auditory fluency judgment.`,
-      inputBlock(formatted), meta, 0.1, true);
+      inputBlock(formatted), meta, 0.1, true, (reply) => Array.isArray(reply.edits) && !!reply.summary &&
+        typeof reply.summary === "object" && !Array.isArray(reply.summary));
     if (!review) throw new Error("invalid JSON from speaking review");
-    const { result, dropped } = normalize(review, formatted, p.categories);
+    const { result, dropped } = normalize({ ...review, ...(input.exam === "none" ? { scores: null } : {}) }, formatted, p.categories);
     return { result, source, meta: { ...meta, dropped, ms: Date.now() - t0 } };
   }
   const block = inputBlock(input);
