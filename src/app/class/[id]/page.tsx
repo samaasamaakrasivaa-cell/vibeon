@@ -4,6 +4,7 @@ import { personalMessage } from "@/lib/chat/messages";
 import { ActivityPing } from "@/components/ActivityPing";
 import { notFound } from "next/navigation";
 import { ClassRoom, type AiCheck, type Review } from "@/components/class/ClassRoom";
+import type { HomeworkHistoryEntry } from "@/components/class/HomeworkTimeline";
 import type { BObj } from "@/components/class/Board";
 import type { Answers } from "@/components/tasks/store";
 import { requireUser } from "@/lib/auth/session";
@@ -158,16 +159,22 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       ?? members.find((member) => member.instanceId === lesson.id && withAssignment(member.sid))?.sid
       ?? members.find((member) => withAssignment(member.sid))?.sid
     : undefined;
-  const homeworkHistory: NonNullable<import("@/components/class/ClassRoom").ClassData["homeworkHistory"]> = {};
+  const homeworkHistory: HomeworkHistoryEntry[] = [];
+  const homeworkHistoryMembers = new Map(members.map(({ sid, name }) => [sid, name]));
   const historyGroup = group ? host.groupId ?? lesson.groupId : null;
-  const historyStudents = group ? members.map(({ sid }) => sid) : lesson.studentId ? [lesson.studentId] : [];
-  if (role === "teacher" && historyStudents.length) {
-    const timeline = await homeworkTimeline({ teacherId: teacherUser.id, groupId: historyGroup, studentId: { in: historyStudents } });
+  if (role === "teacher" && (group ? historyGroup : lesson.studentId)) {
+    const timeline = await homeworkTimeline(group
+      ? { teacherId: teacherUser.id, groupId: historyGroup }
+      : { teacherId: teacherUser.id, groupId: null, studentId: lesson.studentId });
+    const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
+      day: "numeric", month: "long", year: "numeric", timeZone: user.timezone,
+    });
     for (const item of timeline) {
-      if (!item.lesson.studentId) continue;
-      const list = homeworkHistory[item.lesson.studentId] ??= [];
-      list.push({ id: item.lesson.id, done: item.done, total: item.total, title: item.title, state: item.state, needsRevision: item.needsRevision,
-        date: item.lesson.startsAt.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: user.timezone }) });
+      const { id, slotId, startsAt, student } = item.lesson;
+      if (!student) continue;
+      homeworkHistoryMembers.set(student.id, [student.name, student.lastName].filter(Boolean).join(" "));
+      homeworkHistory.push({ id, slotId, sid: student.id, done: item.done, total: item.total, title: item.title,
+        state: item.state, needsRevision: item.needsRevision, date: dateFormat.format(startsAt) });
     }
   }
   const writingCards = Object.fromEntries((role === "teacher" ? slot : [lesson]).map((member) => {
@@ -220,6 +227,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
         live: (await searchParams).err === "0" ? { ...live, hwErr: false } : live,
         board, homeworkLessonId: lesson.id, writingCards, discussionByLesson, initialHomeworkSid, homeworkHistory,
+        homeworkHistoryMembers: role === "teacher" && group ? [...homeworkHistoryMembers].map(([sid, name]) => ({ sid, name })) : undefined,
+        homeworkHistoryLearner: role === "teacher" && group && learner && homeworkHistoryMembers.has(learner) ? learner : undefined,
         homeworkHistoryFrom: role === "teacher" && typeof historyFrom === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(historyFrom) ? historyFrom : undefined,
         managedWriting: Object.entries(writingExercises).filter(([, exercise]) => !!exercise.state).map(([taskId]) => taskId),
         canChooseLessonWords: role === "student" && !preview && lesson.status === "DONE",

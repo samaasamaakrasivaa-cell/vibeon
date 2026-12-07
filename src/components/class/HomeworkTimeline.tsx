@@ -1,0 +1,103 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo } from "react";
+import { useT } from "@/lib/i18n/client";
+import type { HwState } from "@/lib/homework";
+import { Icon } from "../Icon";
+import styles from "./ClassRoom.module.css";
+
+export type HomeworkHistoryEntry = {
+  id: string;
+  slotId: string | null;
+  sid: string;
+  title: string;
+  date: string;
+  done: number;
+  total: number;
+  state: HwState;
+  needsRevision: boolean;
+};
+
+const stateStyle = { checked: "green", review: "orange", partial: "blue", notdone: "grey" };
+const stateLabel = {
+  checked: "cls.hwTimelineDone", review: "hwT.review", partial: "hwT.partial", notdone: "cls.hwTimelineNotStarted",
+} as const;
+
+const submitted = (entry: HomeworkHistoryEntry) => entry.total > 0 && entry.done === entry.total && !entry.needsRevision;
+
+export function homeworkHistoryLink(lessonId: string, historyFrom?: string, learner?: string) {
+  const search = new URLSearchParams({ tab: "homework", err: "0" });
+  if (historyFrom) search.set("historyFrom", historyFrom);
+  if (learner) search.set("learner", learner);
+  return `/class/${lessonId}?${search}`;
+}
+
+export function HomeworkTimeline({ history, members, learner, selectLearner, currentLesson, currentStudent, historyFrom, navigate }: {
+  history: HomeworkHistoryEntry[];
+  members?: { sid: string; name: string }[];
+  learner?: string;
+  selectLearner: (sid: string) => void;
+  currentLesson: string;
+  currentStudent: string;
+  historyFrom: string;
+  navigate: (href: string) => void;
+}) {
+  const { t } = useT();
+  const group = !!members && !learner;
+  const entries = useMemo(() => {
+    const rows = new Map<string, HomeworkHistoryEntry[]>();
+    for (const entry of history) {
+      if (learner && learner !== entry.sid) continue;
+      const key = group ? entry.slotId ?? entry.id : entry.id;
+      const row = rows.get(key);
+      if (row) row.push(entry);
+      else rows.set(key, [entry]);
+    }
+    return [...rows.values()];
+  }, [group, history, learner]);
+  const actionable = useMemo(() => group ? [] : entries.map(([entry]) => entry).filter((entry) => entry.total > 0), [group, entries]);
+  return (
+    <section id="homework-assignment-history" className={`${styles.sideCard} ${styles.homeworkHistory}`} aria-labelledby="homework-timeline-title">
+      <h2 id="homework-timeline-title"><Icon name="home" size="sm" />{t("cls.hwTimelineTitle")}</h2>
+      {!!members?.length && <label className={styles.homeworkLearner}>
+        {t("cls.hwTimelineLearner")}
+        <select className="input" value={learner ?? ""} onChange={(event) => selectLearner(event.target.value)}>
+          <option value="">{t("cls.hwTimelineGroup")}</option>
+          {members.map(({ sid, name }) => <option key={sid} value={sid}>{name}</option>)}
+        </select>
+      </label>}
+      {!!actionable.length && <p className="small muted m-0">{t("cls.hwTimelineSummary", { n: actionable.filter(submitted).length, total: actionable.length })}</p>}
+      {entries.length ? <nav className={styles.homeworkHistoryList} aria-labelledby="homework-timeline-title">
+        {entries.map((lessons) => {
+          const entry = lessons.find((lesson) => lesson.sid === currentStudent) ?? lessons[0];
+          const counted = lessons.filter((lesson) => lesson.total > 0);
+          const done = counted.filter(submitted).length;
+          const state = group
+            ? counted.length > 0 && done === counted.length ? "checked" : counted.some((lesson) => lesson.state !== "notdone") ? "partial" : "notdone"
+            : entry.state;
+          const label = !group && entry.needsRevision ? "cls.hwHistoryRevision" : counted.length ? stateLabel[state] : "cls.hwTimelineAssigned";
+          const selected = lessons.some((lesson) => lesson.id === currentLesson);
+          const href = homeworkHistoryLink(entry.id, historyFrom, learner);
+          return (
+            <Link key={lessons[0].id} href={href} prefetch={false} aria-current={selected ? "page" : undefined}
+              onNavigate={(event) => { event.preventDefault(); navigate(href); }}>
+              <span className={styles.homeworkHistoryDate}>{entry.date}</span>
+              <b className={styles.homeworkHistoryTitle}>{entry.title}</b>
+              <span className={`pill ${!group && entry.needsRevision ? "orange" : counted.length ? stateStyle[state] : "grey"}`}>
+                {state === "checked" && !entry.needsRevision && <Icon name="check" size="sm" />}
+                {t(label)}
+              </span>
+              {counted.length > 0 && <span className={`small muted ${styles.homeworkHistoryProgress}`}>
+                {group ? t("cls.hwTimelineGroupProgress", { n: done, total: counted.length, left: counted.length - done })
+                  : entry.done < entry.total
+                    ? t("cls.hwTimelineRemaining", { n: entry.total - entry.done, total: entry.total })
+                    : t("cls.hwTimelineExerciseProgress", { n: entry.done, total: entry.total })}
+              </span>}
+            </Link>
+          );
+        })}
+      </nav> : <p className="small muted m-0">{t("cls.hwTimelineEmpty")}</p>}
+    </section>
+  );
+}

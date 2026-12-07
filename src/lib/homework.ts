@@ -39,11 +39,11 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
       ...(lessonIds ? { id: { in: lessonIds } } : {}),
       status: lessonIds || scope === "timeline" ? { in: ["DONE", "PLANNED"] } : "DONE",
       homework: { isNot: null },
-      ...(scope !== "recent" ? { studentId: { not: null } } : {}),
+      ...(scope !== "recent" && where.studentId === undefined ? { studentId: { not: null } } : {}),
       ...(scope === "pending" ? { answers: { some: { status: "NEEDS_REVIEW" } } } : {}),
     },
     select: {
-      id: true, startsAt: true, finishedAt: true, studentId: true, teacherId: true, live: true, templateId: true,
+      id: true, slotId: true, startsAt: true, finishedAt: true, studentId: true, teacherId: true, live: true, templateId: true,
       homework: true,
       template: { select: { title: true, tasks: { select: { id: true, type: true, title: true, content: true, options: true, section: true, hidden: true } } } },
       student: { select: { id: true, name: true, lastName: true } },

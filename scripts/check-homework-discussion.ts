@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
 import { changeHomeworkDiscussion, readHomeworkDiscussion } from "../src/lib/homework-discussion-server";
 import { changeWritingHomework, loadWritingHomework } from "../src/lib/homework-writing-server";
-import { homeworkPendingReview } from "../src/lib/homework";
+import { homeworkPendingReview, homeworkTimeline } from "../src/lib/homework";
 import { arrowHomeworkStatus } from "../src/lib/homework-arrow";
 import { sendHomeworkReminder } from "../src/lib/homework-reminder";
 
@@ -39,6 +39,9 @@ async function main() {
     assert.equal(arrowHomeworkStatus(task, { val: b.values }), "AUTO_CHECKED");
     assert.equal(arrowHomeworkStatus(task, { val: a.values }), "NEEDS_REVIEW");
     assert.deepEqual((await homeworkPendingReview(teacher.id)).map(({ lesson }) => lesson.id), [a.lesson.id]);
+    const timeline = { teacherId: teacher.id, groupId: group.id };
+    assert.deepEqual((await homeworkTimeline(timeline)).map(({ lesson }) => lesson.id).sort(), [a.lesson.id, b.lesson.id].sort());
+    assert.deepEqual((await homeworkTimeline({ ...timeline, studentId: a.lesson.studentId })).map(({ lesson }) => lesson.id), [a.lesson.id]);
 
     const target = { taskId: task.id, row: "1" };
     const first = { ...target, type: "send", id: randomUUID(), text: "Synthetic feedback. ".repeat(1_500).trim() } as const;

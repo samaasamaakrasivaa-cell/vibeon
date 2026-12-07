@@ -683,30 +683,98 @@
 }
 
 .homeworkHistory {
+  display: grid;
+  gap: 12px;
+  margin-block-end: 8px;
   scroll-margin-block-start: calc(var(--classroom-header-height, 72px) + 12px);
+}
+
+.homeworkHistory h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.homeworkHistory h2 svg {
+  color: var(--accent-text);
+}
+
+.homeworkLearner {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--text2);
+  font-size: 12px;
+}
+
+.homeworkLearner select {
+  min-width: 0;
+  width: 100%;
+  font-size: 13px;
 }
 
 .homeworkHistoryList {
   display: grid;
-  gap: 4px;
-  margin-block-start: 10px;
-  max-block-size: 15rem;
-  overflow: auto;
+  gap: 3px;
 }
 
 .homeworkHistoryList > a {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 12px;
-  padding: 7px 10px;
-  border-radius: 9px;
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   color: var(--text);
 }
 
-.homeworkHistoryList > a:hover, .homeworkHistoryList > a[aria-current="page"] {
+.homeworkHistoryList > a + a {
+  border-block-start-color: var(--sep);
+}
+
+.homeworkHistoryList > a:hover,
+.homeworkHistoryList > a[aria-current="page"] {
   background: var(--accent-bg);
+}
+
+.homeworkHistoryList > a[aria-current="page"] {
+  border-color: var(--accent);
+}
+
+.homeworkHistoryList > a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.homeworkHistoryDate {
+  color: var(--text2);
+  font-size: 12px;
+}
+
+.homeworkHistoryTitle {
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+.homeworkHistoryProgress {
+  font-size: 12px;
+}
+
+@media (max-width: 820px) {
+  .homeworkHistory {
+    order: 2;
+    margin: 0;
+  }
+
+  .homeworkHistoryList {
+    max-block-size: min(36dvh, 280px);
+    overflow-y: auto;
+  }
 }
 
 .taskActionMenu {
