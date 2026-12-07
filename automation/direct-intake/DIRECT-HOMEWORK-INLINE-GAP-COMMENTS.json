@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813",
     "branch": "codex/homework/inline-gap-comments",
-    "next": "Перенести кнопку к пропуску и проверить переписку на синтетике.",
-    "stage": "implementation"
+    "head_sha": "eb7492201dba413c2c51da71bf284426b26ac611",
+    "next": "Дождаться CI на проверенном SHA, затем подтвердить версию сайта.",
+    "pr": 328,
+    "stage": "review",
+    "test_run": 47898614539
   },
   "release": null,
   "source": "direct",
