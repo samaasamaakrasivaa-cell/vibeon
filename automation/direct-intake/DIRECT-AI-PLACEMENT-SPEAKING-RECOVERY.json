@@ -8,9 +8,10 @@
     "base_sha": "2d4754df1f1f1e1f2ff5211ae6cf920057675837",
     "branch": "codex/ai-quality/placement-speaking-recovery",
     "head_sha": "63196c2208cb339eadbdb7d4136a816b591cf69e",
-    "next": "Подтвердить публикацию размеченного Speaking на сайте через штатный CI",
+    "merge_sha": "e4702b84903283a248759acdf72fb096d6e03c82",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 337,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47912056364
   },
   "release": null,
