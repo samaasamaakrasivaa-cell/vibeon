@@ -1,10 +1,18 @@
 {
   "claim_id": "1db8257df7284eda87244180c56e2af6",
   "handoff": null,
-  "issue": null,
+  "issue": 317,
   "key": "DIRECT-TEACHER-TEST-HISTORY",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "base_sha": "7f8ea0e8ddb0fe689e8b35de7ddf91853f4e30d2",
+    "branch": "codex/universal/teacher-test-history",
+    "head_sha": "136351788876cae3e31f8b012a187421969b85ea",
+    "next": "Дождаться успешного CI на SHA PR и интегрировать.",
+    "pr": 318,
+    "stage": "integration",
+    "test_run": 47852573324
+  },
   "release": null,
   "source": "direct",
   "version": 1
