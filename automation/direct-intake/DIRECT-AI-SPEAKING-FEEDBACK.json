@@ -1,10 +1,15 @@
 {
   "claim_id": "32d14d851ef24e01a4a0569f8857dc04",
   "handoff": null,
-  "issue": null,
+  "issue": 319,
   "key": "DIRECT-AI-SPEAKING-FEEDBACK",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "6967407dde90574907013ef82601617c936608d7",
+    "branch": "codex/ai-quality/speaking-feedback",
+    "next": "Проверить форматирование, отдельный запуск анализа и публикацию ученику",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
