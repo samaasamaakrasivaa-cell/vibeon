@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47843295659
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47843295659,
+      "sha": "e34f7b7c64a177101745348d360d2e6ab5b38dff"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47845017561,
+      "sha": "71123d31408b751599da8e7e67f3b3aa42ed38a3"
+    },
+    "owner_note": "Для владельца: Кабинет преподавателя и расписание — из предпросмотра среза можно добавить карточку, вставить готовый текст и сохранить её сразу после текущего задания. Удаление доступно рядом.",
+    "review": {
+      "comment": 7485309867,
+      "result": "success",
+      "sha": "e34f7b7c64a177101745348d360d2e6ab5b38dff"
+    },
+    "site_sha": "71123d31408b751599da8e7e67f3b3aa42ed38a3"
+  },
   "source": "direct",
   "version": 1
 }
