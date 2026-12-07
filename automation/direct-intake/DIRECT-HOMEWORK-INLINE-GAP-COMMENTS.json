@@ -8,9 +8,10 @@
     "base_sha": "2d4754df1f1f1e1f2ff5211ae6cf920057675837",
     "branch": "codex/homework/inline-gap-comments",
     "head_sha": "7bcf7ba0929f47429370d82622cce27b4b60bda9",
-    "next": "Дождаться успешного CI на исправленном SHA, затем подтвердить выпуск на сайте.",
+    "merge_sha": "517de88f4b8bf9e4df378ba442b1095192ba0312",
+    "next": "Подтвердить точный образ и публичный SHA после выкладки.",
     "pr": 328,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47910189149
   },
   "release": null,
