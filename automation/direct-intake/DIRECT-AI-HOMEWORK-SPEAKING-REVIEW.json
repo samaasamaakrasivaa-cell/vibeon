@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "71123d31408b751599da8e7e67f3b3aa42ed38a3",
     "branch": "codex/ai-quality/homework-speaking-review",
-    "head_sha": "6336cd22342d9b5480169759ccff403d8a59b531",
-    "next": "Подтвердить точное ревью и выпуск сценария после перезаписи",
+    "head_sha": "a60977f51917e796d4459e2180473228711415d8",
+    "next": "Дождаться независимой проверки MP4, перезаписи и штатной сборки",
     "pr": 316,
     "stage": "review",
-    "test_run": 47848505901
+    "test_run": 47849108712
   },
   "release": null,
   "source": "direct",
