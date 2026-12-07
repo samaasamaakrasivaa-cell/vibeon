@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "6967407dde90574907013ef82601617c936608d7",
     "branch": "codex/ai-quality/speaking-feedback",
-    "next": "Проверить форматирование, отдельный запуск анализа и публикацию ученику",
-    "stage": "implementation"
+    "head_sha": "e1401efa18a7dd2a5199759d4cdd56b92c837661",
+    "next": "Проверить отправку с разбором и без него на точном коммите",
+    "pr": 321,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
