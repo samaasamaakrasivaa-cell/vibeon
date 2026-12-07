@@ -1,10 +1,18 @@
 {
   "claim_id": "ce16b27ed8e0493d8c1694ebe939578f",
   "handoff": null,
-  "issue": null,
+  "issue": 313,
   "key": "DIRECT-CHECKPOINT-PREVIEW-ADD",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "base_sha": "55bf36d8a703ba654730b184438ae95aa68e6c30",
+    "branch": "codex/universal/checkpoint-preview-add",
+    "head_sha": "e34f7b7c64a177101745348d360d2e6ab5b38dff",
+    "next": "Дождаться CI для точного SHA PR и интегрировать.",
+    "pr": 314,
+    "stage": "integration",
+    "test_run": 47843295659
+  },
   "release": null,
   "source": "direct",
   "version": 1
