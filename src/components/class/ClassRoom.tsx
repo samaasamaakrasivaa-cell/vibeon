@@ -153,8 +153,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [viewSid, setViewSid] = useState(openedSid);
   const [homeworkSelection, setHomeworkSelection] = useState<{ lesson: string; learner?: string }>();
   const historyLearner = homeworkSelection?.lesson === d.id ? homeworkSelection.learner : d.homeworkHistoryLearner;
-  const homeworkSid = historyLearner ?? d.initialHomeworkSid ?? openedSid;
-  const homeworkMember = d.group?.members.find((member) => member.sid === homeworkSid);
+  const initialHomeworkSid = d.initialHomeworkSid ?? openedSid;
+  const homeworkMember = d.group?.members.find((member) => member.sid === historyLearner)
+    ?? d.group?.members.find((member) => member.sid === initialHomeworkSid);
+  const homeworkSid = homeworkMember?.sid ?? initialHomeworkSid;
   const homeworkLessonId = homeworkMember?.instanceId ?? d.homeworkLessonId ?? d.id;
   const historyFrom = d.homeworkHistoryFrom ?? d.id;
   const historyHref = teacher && d.homeworkHistory?.length
