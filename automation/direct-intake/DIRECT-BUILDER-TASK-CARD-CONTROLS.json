@@ -1,10 +1,15 @@
 {
   "claim_id": "5725f2598029dc894ccf8d3254c5a559",
   "handoff": null,
-  "issue": null,
+  "issue": 340,
   "key": "DIRECT-BUILDER-TASK-CARD-CONTROLS",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "e4702b84903283a248759acdf72fb096d6e03c82",
+    "branch": "codex/builder/task-card-controls",
+    "next": "Перенести метку темы и свернуть действия, затем проверить карточки в браузере.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
