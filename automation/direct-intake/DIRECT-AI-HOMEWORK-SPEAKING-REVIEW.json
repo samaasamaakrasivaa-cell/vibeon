@@ -8,9 +8,9 @@
     "base_sha": "71123d31408b751599da8e7e67f3b3aa42ed38a3",
     "branch": "codex/ai-quality/homework-speaking-review",
     "head_sha": "a60977f51917e796d4459e2180473228711415d8",
-    "next": "Дождаться независимой проверки MP4, перезаписи и штатной сборки",
+    "next": "Подтвердить публикацию размеченного Speaking на сайте через штатный CI",
     "pr": 316,
-    "stage": "review",
+    "stage": "integration",
     "test_run": 47849108712
   },
   "release": null,
