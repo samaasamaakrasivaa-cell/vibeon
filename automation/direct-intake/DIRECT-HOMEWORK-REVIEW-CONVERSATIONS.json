@@ -1,10 +1,15 @@
 {
   "claim_id": "bc01d3720a6d4c9687395fe632934da1",
   "handoff": null,
-  "issue": null,
+  "issue": 320,
   "key": "DIRECT-HOMEWORK-REVIEW-CONVERSATIONS",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "6967407dde90574907013ef82601617c936608d7",
+    "branch": "codex/homework/review-conversations",
+    "next": "Проверить переписку, групповую выдачу из класса и завершение проверки.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
