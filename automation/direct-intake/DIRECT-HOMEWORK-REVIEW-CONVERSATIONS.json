@@ -5,13 +5,13 @@
   "key": "DIRECT-HOMEWORK-REVIEW-CONVERSATIONS",
   "owner": "homework",
   "progress": {
-    "base_sha": "6967407dde90574907013ef82601617c936608d7",
+    "base_sha": "8288558decc04b9261155248dbcdffb7995190bc",
     "branch": "codex/homework/review-conversations",
-    "head_sha": "cf7756ae3fae425556499a2edb92473f08f9b598",
+    "head_sha": "b7549beee81d19043493ff8d6b282237cf9a141a",
     "next": "Завершить CI точного SHA, затем подтвердить штатную выкладку.",
     "pr": 322,
     "stage": "review",
-    "test_run": 47871884369
+    "test_run": 47872791620
   },
   "release": null,
   "source": "direct",
