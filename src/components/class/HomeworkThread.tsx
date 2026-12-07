@@ -18,7 +18,8 @@ export const HomeworkDiscussionContext = createContext<{
 type View = { messages: DiscussionMessage[]; unread: number };
 
 type ThreadProps = {
-  taskId: string; row: string; answered?: boolean; legacy?: string; label?: string; openRequest?: number; compact?: boolean; hideTrigger?: boolean;
+  taskId: string; row: string; answered?: boolean; legacy?: string; label?: string; openRequest?: number; hideTrigger?: boolean;
+  attempts?: { dots: boolean[]; history: React.ReactNode };
 };
 
 export function HomeworkThread(props: ThreadProps) {
@@ -26,7 +27,7 @@ export function HomeworkThread(props: ThreadProps) {
   return discussion ? <Thread key={`${discussion.lessonId}:${props.taskId}:${props.row}:${discussion.role}`} {...props} discussion={discussion} /> : null;
 }
 
-function Thread({ discussion, taskId, row, answered, legacy, label, openRequest = 0, compact, hideTrigger }: ThreadProps & {
+function Thread({ discussion, taskId, row, answered, legacy, label, openRequest = 0, attempts, hideTrigger }: ThreadProps & {
   discussion: NonNullable<React.ContextType<typeof HomeworkDiscussionContext>>;
 }) {
   const { t } = useT();
@@ -47,7 +48,9 @@ function Thread({ discussion, taskId, row, answered, legacy, label, openRequest 
   const unread = (summary?.count ?? 0) <= seen ? 0 : summary?.unread ?? 0;
   const endpoint = `/api/homework/${discussion.lessonId}/discussion`;
   const target = new URLSearchParams({ taskId, row }).toString();
-  const visible = teacher ? answered || !!count || openRequest > 0 : count > 0;
+  const canComment = teacher ? answered || !!count || openRequest > 0 : count > 0;
+  const visible = canComment || (attempts && (teacher || answered || attempts.dots.length > 0));
+  const compact = !!attempts;
 
   useEffect(() => {
     if (openRequest > 0) setOpen(true);
@@ -55,7 +58,7 @@ function Thread({ discussion, taskId, row, answered, legacy, label, openRequest 
   }, [openRequest, hideTrigger]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !canComment) return;
     let active = true;
     const controller = new AbortController();
     async function refresh() {
@@ -78,7 +81,7 @@ function Thread({ discussion, taskId, row, answered, legacy, label, openRequest 
     void refresh();
     const interval = window.setInterval(() => { void refresh(); }, 6000);
     return () => { active = false; controller.abort(); window.clearInterval(interval); };
-  }, [open, endpoint, target, taskId, row, summary?.count]);
+  }, [open, canComment, endpoint, target, taskId, row, summary?.count]);
 
   const loaded = !!view;
   useEffect(() => { if (open && loaded) inputRef.current?.focus(); }, [open, loaded, openRequest]);
@@ -115,7 +118,7 @@ function Thread({ discussion, taskId, row, answered, legacy, label, openRequest 
   }
 
   if (!visible || (hideTrigger && !open)) return null;
-  const title = label ?? "Комментарий";
+  const title = canComment ? label ?? "Комментарий" : t("tk.tries");
   const short = compact || hideTrigger;
   const conversation = open && <>
       {!!view?.messages.length && <ol className="hw-discussion-list" aria-label="Переписка по ответу">
@@ -141,11 +144,11 @@ function Thread({ discussion, taskId, row, answered, legacy, label, openRequest 
       {!view && !error && <span className="small muted" role="status">Открываем переписку…</span>}
   </>;
 
-  if (compact) return <>
-    <button ref={setTrigger} className={`iconbtn hw-gap-comment${count ? " has-messages" : ""}${unread ? " hw-discussion-new" : ""}`}
+  if (attempts) return <span className="tk-tries">
+    <button ref={setTrigger} className={`tk-tries-dots${count ? " noted" : ""}${unread ? " unread-note" : ""}`}
       type="button" title={title} aria-label={title} aria-expanded={open} aria-controls={pane} popoverTarget={pane}>
-      <Icon name="msg" size="sm" />
-      {unread > 0 && <span className="dot" aria-label="Есть новые сообщения" />}
+      {[0, 1, 2].map((index) => <i key={index} aria-hidden="true"
+        className={index >= attempts.dots.length ? undefined : attempts.dots[index] ? "ok" : "bad"} />)}
     </button>
     {trigger && createPortal(<div ref={popover} id={pane} className="hw-discussion-panel hw-gap-popover" popover="auto"
       role="dialog" aria-label={title} onBeforeToggle={(event) => {
@@ -157,9 +160,10 @@ function Thread({ discussion, taskId, row, answered, legacy, label, openRequest 
           <Icon name="close" size="sm" />
         </button>
       </header>
-      {conversation}
+      {open && attempts.history}
+      {canComment && conversation}
     </div>, trigger.ownerDocument.body)}
-  </>;
+  </span>;
 
   const inline = view?.messages.findLast(({ author }) => author === "teacher") ?? summary?.feedback;
   const inlineCorrection = view?.messages.findLast((message) => message.author === "teacher" && !!message.correction)?.correction ?? summary?.correction;

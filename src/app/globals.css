@@ -3709,8 +3709,10 @@ svg.i { pointer-events: none; }
   .hw-discussion-panel { display: grid; gap: 10px; padding: 12px; margin-top: 6px; border: 1px solid var(--sep); border-radius: 14px; background: var(--surface2); }
   .hw-gap-comment { position: relative; flex: none; width: 26px; height: 26px; border-radius: 8px; color: var(--accent); }
   .hw-gap-comment:hover, .hw-gap-comment.has-messages, .hw-gap-comment[aria-expanded="true"] { background: var(--accent-bg); color: var(--accent-text); }
-  .hw-gap-comment.hw-discussion-new { background: var(--violet-bg); color: var(--violet); }
-  .hw-gap-comment .dot { position: absolute; top: 3px; right: 3px; }
+  .tk-tries-dots.unread-note { box-shadow: inset 0 0 0 1.5px var(--violet); }
+  .hw-attempt-history { display: grid; gap: 3px; overflow-wrap: anywhere; font-size: 13px; }
+  .hw-attempt-history .ok { color: var(--ok-text); }
+  .hw-attempt-history .bad { color: var(--bad-text); }
   .hw-gap-popover { position: fixed; inset: auto; margin: 0; overflow: auto; color: var(--text); box-shadow: 0 12px 30px rgba(0, 0, 0, .18); }
   .hw-gap-popover:not(:popover-open) { display: none; }
   .hw-gap-popover-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; line-height: 1.3; }

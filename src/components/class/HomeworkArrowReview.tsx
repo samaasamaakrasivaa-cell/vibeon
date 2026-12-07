@@ -4,9 +4,9 @@ import { useContext, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { HomeworkDiscussionContext } from "./HomeworkThread";
 
-export function HomeworkArrowReview({ taskId, row, answer, matched, approved, manuallyAccepted, oldCorrection, onVerdict }: {
+export function HomeworkArrowReview({ taskId, row, answer, matched, approved, manuallyAccepted, oldCorrection, onVerdict, reference, pending }: {
   taskId: string; row: string; answer: string; matched: boolean; approved: boolean; manuallyAccepted: boolean;
-  oldCorrection?: string; onVerdict: (accepted: boolean) => void;
+  oldCorrection?: string; onVerdict: (accepted: boolean) => void; reference?: React.ReactNode; pending?: React.ReactNode;
 }) {
   const discussion = useContext(HomeworkDiscussionContext);
   const [draft, setDraft] = useState<string | null>(null);
@@ -16,9 +16,9 @@ export function HomeworkArrowReview({ taskId, row, answer, matched, approved, ma
   const [error, setError] = useState(false);
   if (!discussion) return null;
   const teacher = discussion.role === "teacher";
-  const manual = teacher && !!answer.trim() && !matched && !approved;
   const endpoint = `/api/homework/${discussion.lessonId}/discussion`;
   const correction = saved ?? discussion.summaries[taskId]?.[row]?.correction ?? oldCorrection;
+  const manual = teacher && !!answer.trim() && !matched && !approved && !correction;
   async function setVerdict(type: "accept" | "undo-accept") {
     setBusy(true);
     setError(false);
@@ -49,14 +49,14 @@ export function HomeworkArrowReview({ taskId, row, answer, matched, approved, ma
   }
   return <div>
     {manual && <div className="mt-2 flex flex-wrap items-center gap-2">
-      <button className="btn tinted sm" type="button" aria-expanded={draft !== null} onClick={() => setDraft(draft === null ? correction ?? answer : null)}>
+      <button className="btn tinted sm" type="button" aria-expanded={draft !== null} disabled={busy} onClick={() => setDraft(draft === null ? answer : null)}>
         <Icon name="pencil" size="sm" />Исправить
       </button>
       <button className="btn secondary sm" type="button" disabled={busy} onClick={() => void setVerdict("accept")}>
         <Icon name="check" size="sm" />Отметить как верный
       </button>
     </div>}
-    {approved && !matched && <div className="mt-2 flex flex-wrap items-center gap-2">
+    {approved && !matched && !correction && <div className="mt-2 flex flex-wrap items-center gap-2">
       <span className="pill green">{manuallyAccepted ? "Преподаватель засчитал ответ" : "Упражнение принято"}</span>
       {teacher && manuallyAccepted && <button className="btn secondary sm" type="button" disabled={busy} onClick={() => void setVerdict("undo-accept")}>
         Отменить отметку
@@ -73,6 +73,7 @@ export function HomeworkArrowReview({ taskId, row, answer, matched, approved, ma
       <b className="small">{teacher ? "Исправление преподавателя" : "Учитель исправил твой вариант"}</b>
       <p className="whitespace-pre-wrap">{correction}</p>
     </div>}
+    {!correction && <>{pending}{reference}</>}
     {error && <p className="alert" role="alert">Ответ изменился или отметка не сохранилась. Откройте актуальный ответ и повторите.</p>}
   </div>;
 }

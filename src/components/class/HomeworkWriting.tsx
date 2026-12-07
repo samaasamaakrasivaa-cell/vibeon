@@ -190,7 +190,7 @@ function History({ task }: { task: Task }) {
     </details>)}</div>;
 }
 
-export function HomeworkWriting({ initial, teacher, editId, historyFrom }: { initial: WritingView; teacher: boolean; editId?: string; historyFrom?: string }) {
+export function HomeworkWriting({ initial, teacher, editId, classHref }: { initial: WritingView; teacher: boolean; editId?: string; classHref: string }) {
   const [work, setWork] = useState(initial);
   const [drafts, setDrafts] = useState<Record<string, WritingFeedback>>({});
   const [focused, setFocused] = useState(teacher && initial.tasks.some(({ id }) => id === editId) ? editId : undefined);
@@ -286,7 +286,7 @@ export function HomeworkWriting({ initial, teacher, editId, historyFrom }: { ini
     {!teacher && <HomeworkCommentToast lessonId={work.id} latest={work.discussion.latest} />}
     <header className={styles.top}>
       <nav className={styles.actions} aria-label="Навигация по домашнему заданию">
-        <Link className="btn plain sm" href={`/class/${work.id}?tab=homework${historyFrom ? `&historyFrom=${historyFrom}` : ""}`}><Icon name="chevl" size="sm" />К домашнему заданию</Link>
+        <Link className="btn plain sm" href={classHref}><Icon name="chevl" size="sm" />{teacher ? "К списку домашних заданий" : "К домашнему заданию"}</Link>
         {teacher && <Link className="btn plain sm" href="/teacher/homework">На проверку</Link>}
       </nav>
       <div>

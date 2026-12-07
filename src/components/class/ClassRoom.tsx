@@ -1665,6 +1665,7 @@ function Homework({ teacher, tasks, pendingReview, onReviewWriting, autoChecked,
   const { t } = useT();
   const [train, setTrain] = useState(false);
   const [section, setSection] = useState<"prepared" | "assigned">("assigned");
+  const historyList = useRef<HTMLDetailsElement>(null);
   const showPrepared = teacher && section === "prepared";
   // разбор ошибок: только задания с ошибками, а в них — только строки с ошибкой (задание целиком — кнопкой у задания)
   const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = "en-GB"; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
@@ -1676,6 +1677,9 @@ function Homework({ teacher, tasks, pendingReview, onReviewWriting, autoChecked,
   const list0 = f === "auto" ? auto : f === "needs" ? needs : f === "unfinished" ? tasks.filter((x) => unfinished.has(x.id)) : tasks;
   const filterErrors = errOnly && (f === "all" || f === "auto");
   const list = filterErrors ? list0.filter((x) => errTasks.has(x.id)) : list0;
+  const backToHistory = historyFrom && historyFrom !== selfId
+    ? `/class/${historyFrom}?tab=homework&err=0${historyStudent ? `&learner=${encodeURIComponent(historyStudent)}` : ""}#homework-assignment-history`
+    : "#homework-assignment-history";
   return (
     <>
       <h1 className="mb-4">{t("nav.homework")}</h1>
@@ -1686,10 +1690,10 @@ function Homework({ teacher, tasks, pendingReview, onReviewWriting, autoChecked,
         </nav>
       )}
       {showPrepared ? <Prepared list={prepared} renderHouse={renderHouse} /> : <>
-      {historyFrom && historyFrom !== selfId && <Link className="btn plain sm mb-3" href={`/class/${historyFrom}?tab=homework&err=0${historyStudent ? `&learner=${encodeURIComponent(historyStudent)}` : ""}#homework-assignment-history`}>
+      {historyFrom && historyFrom !== selfId && <Link className="btn plain sm mb-3" href={backToHistory}>
         <Icon name="chevl" size="sm" />{t("cls.hwHistoryBack")}
       </Link>}
-      {!!history?.length && <details id="homework-assignment-history" className={`card mb-4 ${styles.homeworkHistory}`} open>
+      {!!history?.length && <details ref={historyList} id="homework-assignment-history" className={`card mb-4 ${styles.homeworkHistory}`} open>
         <summary className="cursor-pointer font-semibold">{t("cls.hwHistoryTitle")}</summary>
         <nav className={styles.homeworkHistoryList} aria-label={t("cls.hwHistoryTitle")}>
           {history.map(({ id, date, title, done, total, state, needsRevision }) => <Link key={id}
@@ -1752,6 +1756,11 @@ function Homework({ teacher, tasks, pendingReview, onReviewWriting, autoChecked,
         ? <div className="tk-empty"><Icon name="check" />{t("cls.hwUnfinishedEmpty")}</div>
         : <div className={styles.homeworkTasks}>{render(list as never[], true, filterErrors)}</div>}
       {finishReview}
+      {!!history?.length && <div className="mt-4">
+        <Link className="btn secondary sm" href={backToHistory} onClick={() => { if (historyList.current) historyList.current.open = true; }}>
+          <Icon name="chevl" size="sm" />{t("cls.hwHistoryBack")}
+        </Link>
+      </div>}
       {removed > 0 && f === "all" && <button type="button" className="btn plain sm mt-3" onClick={onRestore}><Icon name="undo" size="sm" />{t("cls.hwRestore", { n: removed })}</button>}
       </>}
     </>
