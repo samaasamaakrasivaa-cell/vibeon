@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47912056364
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47912056364,
+      "sha": "63196c2208cb339eadbdb7d4136a816b591cf69e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47914856305,
+      "sha": "e4702b84903283a248759acdf72fb096d6e03c82"
+    },
+    "owner_note": "Для владельца: Placement Test — разбор Speaking принимает корректно оформленный ответ модели, а при сбое сохраняет расшифровки для ручного повтора.",
+    "review": {
+      "comment": 6229113779,
+      "result": "success",
+      "sha": "63196c2208cb339eadbdb7d4136a816b591cf69e"
+    },
+    "site_sha": "e4702b84903283a248759acdf72fb096d6e03c82"
+  },
   "source": "direct",
   "version": 1
 }
