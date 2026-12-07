@@ -1,10 +1,15 @@
 {
   "claim_id": "a536912d8e3b411c984cbc57793e63d6",
   "handoff": null,
-  "issue": null,
+  "issue": 336,
   "key": "DIRECT-AI-PLACEMENT-SPEAKING-RECOVERY",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "2d4754df1f1f1e1f2ff5211ae6cf920057675837",
+    "branch": "codex/ai-quality/placement-speaking-recovery",
+    "next": "Исправить и проверить модельный контракт разбора речи на синтетике",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
