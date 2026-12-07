@@ -682,6 +682,33 @@
   scroll-margin-block-start: calc(var(--classroom-header-height, 72px) + 12px);
 }
 
+.homeworkHistory {
+  scroll-margin-block-start: calc(var(--classroom-header-height, 72px) + 12px);
+}
+
+.homeworkHistoryList {
+  display: grid;
+  gap: 4px;
+  margin-block-start: 10px;
+  max-block-size: 15rem;
+  overflow: auto;
+}
+
+.homeworkHistoryList > a {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  color: var(--text);
+}
+
+.homeworkHistoryList > a:hover, .homeworkHistoryList > a[aria-current="page"] {
+  background: var(--accent-bg);
+}
+
 .taskActionMenu {
   position: relative;
   flex: none;

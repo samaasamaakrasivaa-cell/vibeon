@@ -15,7 +15,7 @@ import { parse } from "@/lib/tasks/parse";
 import { hhmm } from "@/lib/time";
 import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { summarizeDiscussions } from "@/lib/homework-discussion";
-import { homeworkFor } from "@/lib/homework";
+import { homeworkFor, homeworkTimeline } from "@/lib/homework";
 import { readWritingWork, writingLiveKey, writingValues } from "@/lib/homework-writing";
 import { writingSourceKey } from "@/lib/homework-writing-server";
 import { currentHomeworkAnswers } from "@/lib/homework-review";
@@ -31,7 +31,7 @@ export const metadata = { title: "Урок" };
 export const dynamic = "force-dynamic";
 
 /** Класс: урок в реальном времени для учителя и ученика. */
-export default async function ClassPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; addhw?: string; preview?: string; err?: string }> }) {
+export default async function ClassPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; addhw?: string; preview?: string; err?: string; learner?: string; historyFrom?: string }> }) {
   const { lang } = await getT();
   const user = await requireUser();
   const { id } = await params;
@@ -152,20 +152,22 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const assignment = groupReviewAssignments?.[sid];
     return !!assignment && (assignedHomeworkTasks(tasks, assignment).some((task) => !task.options?.teacherOnly) || assignment.wordTraining.length > 0);
   };
+  const { learner, historyFrom } = await searchParams;
   const initialHomeworkSid = role === "teacher" && group
-    ? members.find((member) => member.instanceId === lesson.id && withAssignment(member.sid))?.sid
+    ? members.find((member) => member.sid === learner)?.sid
+      ?? members.find((member) => member.instanceId === lesson.id && withAssignment(member.sid))?.sid
       ?? members.find((member) => withAssignment(member.sid))?.sid
     : undefined;
   const homeworkHistory: NonNullable<import("@/components/class/ClassRoom").ClassData["homeworkHistory"]> = {};
-  if (role === "teacher" && group && (host.groupId ?? lesson.groupId) && members.length) {
-    const previous = await homeworkFor({ teacherId: teacherUser.id, groupId: host.groupId ?? lesson.groupId,
-      studentId: { in: members.map(({ sid }) => sid) }, startsAt: { lt: host.startsAt } });
-    for (const item of previous) {
+  const historyGroup = group ? host.groupId ?? lesson.groupId : null;
+  const historyStudents = group ? members.map(({ sid }) => sid) : lesson.studentId ? [lesson.studentId] : [];
+  if (role === "teacher" && historyStudents.length) {
+    const timeline = await homeworkTimeline({ teacherId: teacherUser.id, groupId: historyGroup, studentId: { in: historyStudents } });
+    for (const item of timeline) {
       if (!item.lesson.studentId) continue;
       const list = homeworkHistory[item.lesson.studentId] ??= [];
-      if (list.length >= 4) continue;
-      list.push({ id: item.lesson.id, done: item.done, total: item.total,
-        date: item.lesson.startsAt.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }) });
+      list.push({ id: item.lesson.id, done: item.done, total: item.total, title: item.title, state: item.state, needsRevision: item.needsRevision,
+        date: item.lesson.startsAt.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: user.timezone }) });
     }
   }
   const writingCards = Object.fromEntries((role === "teacher" ? slot : [lesson]).map((member) => {
@@ -218,6 +220,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
         live: (await searchParams).err === "0" ? { ...live, hwErr: false } : live,
         board, homeworkLessonId: lesson.id, writingCards, discussionByLesson, initialHomeworkSid, homeworkHistory,
+        homeworkHistoryFrom: role === "teacher" && typeof historyFrom === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(historyFrom) ? historyFrom : undefined,
         managedWriting: Object.entries(writingExercises).filter(([, exercise]) => !!exercise.state).map(([taskId]) => taskId),
         canChooseLessonWords: role === "student" && !preview && lesson.status === "DONE",
         ...(nextLesson ? { completionNext: {

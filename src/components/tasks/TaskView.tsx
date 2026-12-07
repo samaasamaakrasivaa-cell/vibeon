@@ -822,21 +822,25 @@ function Arrow({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-4">
       {p.items.map((it, i) => {
         if (errOnly && (!it.answers.length || approved(i) || (keyMatch(i) && !ck.wasWrong(String(i))))) return null;
-        const m: Mark = approved(i) || (discussion && keyMatch(i)) ? "ok"
-          : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (keyMatch(i) ? "ok" : "bad") : undefined;
+        const matched = keyMatch(i);
+        const m: Mark = approved(i) || (discussion && matched) ? "ok"
+          : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (matched ? "ok" : "bad") : undefined;
         const field = <span className="flex items-center gap-2">
           <GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
             onBlur={(v) => { if (ck.instant && v) { ck.bump(String(i)); ck.record(String(i), v, same(v, it.answers)); } }} label={`answer ${i + 1}`} />
-          {it.answers.length > 0 && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey />}
+          {(it.answers.length > 0 || discussion) && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey />}
+          <HomeworkThread taskId={task.id} row={String(i)} answered={!matched && !!val[i]?.trim()}
+            legacy={notes[i]} label={t("tk.rowComment", { n: i + 1 })} compact />
         </span>;
         return (
           <div key={i}>
             <div className="mb-1.5"><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
             {discussion ? field : <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>{field}</Fixable>}
-            <HomeworkArrowReview taskId={task.id} row={String(i)} answer={val[i] ?? ""} matched={keyMatch(i)} approved={!!approved(i)}
-              manuallyAccepted={manuallyAccepted(i)} legacy={notes[i]} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)} />
+            <HomeworkArrowReview key={`${lessonId ?? ""}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} matched={matched} approved={!!approved(i)}
+              manuallyAccepted={manuallyAccepted(i)} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)} />
             {m === "bad" && (!discussion || discussion.role === "student") && <span className="small text-text2">{t("tk.teacherWillSee")}</span>}
-            {ck.reveal(String(i)) && m === "bad" ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />}
+            {(!discussion || m === "bad") && (ck.reveal(String(i)) && m === "bad"
+              ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />)}
           </div>
         );
       })}

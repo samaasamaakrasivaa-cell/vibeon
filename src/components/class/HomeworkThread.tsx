@@ -18,7 +18,7 @@ export const HomeworkDiscussionContext = createContext<{
 type View = { messages: DiscussionMessage[]; unread: number };
 
 type ThreadProps = {
-  taskId: string; row: string; answered?: boolean; legacy?: string; label?: string; correctionLabel?: boolean; openRequest?: number; compact?: boolean;
+  taskId: string; row: string; answered?: boolean; legacy?: string; label?: string; openRequest?: number; compact?: boolean; hideTrigger?: boolean;
 };
 
 export function HomeworkThread(props: ThreadProps) {
@@ -26,7 +26,7 @@ export function HomeworkThread(props: ThreadProps) {
   return discussion ? <Thread key={`${discussion.lessonId}:${props.taskId}:${props.row}:${discussion.role}`} {...props} discussion={discussion} /> : null;
 }
 
-function Thread({ discussion, taskId, row, answered, legacy, label, correctionLabel, openRequest = 0, compact }: ThreadProps & {
+function Thread({ discussion, taskId, row, answered, legacy, label, openRequest = 0, compact, hideTrigger }: ThreadProps & {
   discussion: NonNullable<React.ContextType<typeof HomeworkDiscussionContext>>;
 }) {
   const { t } = useT();
@@ -35,12 +35,10 @@ function Thread({ discussion, taskId, row, answered, legacy, label, correctionLa
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>();
   const [draft, setDraft] = useState("");
-  const [replacement, setReplacement] = useState("");
-  const [correcting, setCorrecting] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(false);
   const [seen, setSeen] = useState(0);
-  const requestId = useRef<{ text: string; id: string; correction?: string } | undefined>(undefined);
+  const requestId = useRef<{ text: string; id: string } | undefined>(undefined);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
   const popover = useRef<HTMLDivElement>(null);
@@ -52,8 +50,9 @@ function Thread({ discussion, taskId, row, answered, legacy, label, correctionLa
   const visible = teacher ? answered || !!count || openRequest > 0 : count > 0;
 
   useEffect(() => {
-    if (openRequest > 0) { setOpen(true); setCorrecting(!!correctionLabel); }
-  }, [openRequest, correctionLabel]);
+    if (openRequest > 0) setOpen(true);
+    else if (hideTrigger) setOpen(false);
+  }, [openRequest, hideTrigger]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,10 +98,8 @@ function Thread({ discussion, taskId, row, answered, legacy, label, correctionLa
 
   async function send() {
     const text = draft.trim();
-    const correction = correcting ? replacement.trim() || undefined : undefined;
-    if ((!text && !correction) || sending) return;
-    if (!requestId.current || requestId.current.text !== text || requestId.current.correction !== correction)
-      requestId.current = { text, correction, id: crypto.randomUUID() };
+    if (!text || sending) return;
+    if (!requestId.current || requestId.current.text !== text) requestId.current = { text, id: crypto.randomUUID() };
     setSending(true);
     setError(false);
     try {
@@ -112,15 +109,14 @@ function Thread({ discussion, taskId, row, answered, legacy, label, correctionLa
       const latest: View = await response.json();
       setView(latest);
       setDraft("");
-      setReplacement("");
-      setCorrecting(false);
       requestId.current = undefined;
     } catch { setError(true); }
     finally { setSending(false); }
   }
 
-  if (!visible) return null;
-  const title = label ?? (count > 0 ? "Переписка" : "Комментарий");
+  if (!visible || (hideTrigger && !open)) return null;
+  const title = label ?? "Комментарий";
+  const short = compact || hideTrigger;
   const conversation = open && <>
       {!!view?.messages.length && <ol className="hw-discussion-list" aria-label="Переписка по ответу">
         {view.messages.map(({ id, author, text, correction, at }) => <li key={id} data-mine={author === discussion.role}>
@@ -133,16 +129,14 @@ function Thread({ discussion, taskId, row, answered, legacy, label, correctionLa
         </li>)}
       </ol>}
       {error && <p className="alert" role="alert">Переписка не обновилась. Черновик можно отправить ещё раз.</p>}
-      {view && (teacher || view.messages.length > 0) && <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-        {correcting && <label className="small font-semibold">Вариант исправления
-          <textarea className="textarea mt-1" rows={2} value={replacement} readOnly={sending}
-            onChange={(event) => setReplacement(event.target.value)} />
-        </label>}
-        <label className={correcting ? "small font-semibold" : "sr-only"} htmlFor={`${pane}-draft`}>{correcting ? "Комментарий" : "Сообщение к ответу"}</label>
-        <textarea className="textarea" id={`${pane}-draft`} ref={inputRef} value={draft} rows={3}
+      {view && (teacher || view.messages.length > 0) && <form className={short ? "flex items-end gap-2" : "grid gap-2"} onSubmit={(event) => { event.preventDefault(); void send(); }}>
+        <label className="sr-only" htmlFor={`${pane}-draft`}>Сообщение к ответу</label>
+        <textarea className={`textarea${short ? " hw-short-comment" : ""}`} id={`${pane}-draft`} ref={inputRef} value={draft} rows={short ? 1 : 3}
           placeholder={teacher ? "Написать комментарий…" : "Написать ответ…"}
           readOnly={sending} onChange={(event) => setDraft(event.target.value)} />
-        <button className="btn primary sm w-fit" type="submit" disabled={(!draft.trim() && !(correcting && replacement.trim())) || sending}><Icon name="send" size="sm" />Отправить</button>
+        <button className={short ? "iconbtn hw-gap-comment has-messages" : "btn primary sm w-fit"} aria-label="Отправить" title="Отправить" type="submit" disabled={!draft.trim() || sending}>
+          <Icon name="send" size="sm" />{!short && "Отправить"}
+        </button>
       </form>}
       {!view && !error && <span className="small muted" role="status">Открываем переписку…</span>}
   </>;
@@ -175,13 +169,16 @@ function Thread({ discussion, taskId, row, answered, legacy, label, correctionLa
       {inlineCorrection && <p className="whitespace-pre-wrap">{inlineCorrection}</p>}
       <p className="whitespace-pre-wrap">{inline?.text ?? legacy}</p>
     </div>}
-    <button className={`btn sm ${teacher ? "tinted" : unread ? "hw-discussion-new" : "secondary"}`} type="button"
+    {!hideTrigger && <button className={`btn sm ${teacher ? "tinted" : unread ? "hw-discussion-new" : "secondary"}`} type="button"
       aria-expanded={open} aria-controls={open ? pane : undefined} onClick={() => setOpen(!open)}>
       <Icon name="msg" size="sm" />{title}
       {count > 0 && <span className="hw-discussion-count" aria-label={`Сообщений ${count}`}>{count}</span>}
       {unread > 0 && <span className="dot" aria-label="Есть новые сообщения" />}
-    </button>
-    {open && <div id={pane} className="hw-discussion-panel">{conversation}</div>}
+    </button>}
+    {open && <div id={pane} className="hw-discussion-panel">
+      {hideTrigger && <header className="hw-gap-popover-header"><b>{title}</b><button type="button" className="iconbtn" aria-label={t("common.close")} onClick={() => setOpen(false)}><Icon name="close" size="sm" /></button></header>}
+      {conversation}
+    </div>}
   </div>;
 }
 
