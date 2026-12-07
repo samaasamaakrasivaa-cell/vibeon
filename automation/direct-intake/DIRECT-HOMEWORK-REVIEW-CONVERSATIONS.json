@@ -8,9 +8,10 @@
     "base_sha": "8288558decc04b9261155248dbcdffb7995190bc",
     "branch": "codex/homework/review-conversations",
     "head_sha": "b7549beee81d19043493ff8d6b282237cf9a141a",
-    "next": "Завершить CI точного SHA, затем подтвердить штатную выкладку.",
+    "merge_sha": "6ebd2cbb0b86255f5d3f6b323d12becd17d72193",
+    "next": "Подтвердить точный образ и публичный SHA после выкладки.",
     "pr": 322,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47872791620
   },
   "release": null,
