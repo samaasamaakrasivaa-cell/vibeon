@@ -279,8 +279,9 @@ export async function aiReviewSave(id: string, final: unknown, previousEdits?: E
       if (latest?.id !== id) return { ok: false, error: "review already changed" };
       const current = (latest.final ?? latest.draft) as CheckResult;
       // The summary and the explicit annotation editor save independently.
-      if (previousEdits !== undefined && (!Array.isArray(previousEdits) || previousEdits.length !== current.edits.length
-        || previousEdits.some((edit) => !edit || typeof edit !== "object") || editRevision(current.edits) !== editRevision(previousEdits)))
+      const expected = previousEdits === undefined ? f.edits : previousEdits;
+      if (!Array.isArray(expected) || expected.length !== current.edits.length
+        || expected.some((edit) => !edit || typeof edit !== "object") || editRevision(current.edits) !== editRevision(expected))
         return { ok: false, error: "remarks already changed" };
       const { final: next, meta } = previousEdits === undefined
         ? { final: { ...current, summary: f.summary }, meta: latest.meta }
