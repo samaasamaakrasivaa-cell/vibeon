@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47883412910
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47883412910,
+      "sha": "da2cd6b9070b07e924eaab7dd3c0d5ba6744933a"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47884819080,
+      "sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813"
+    },
+    "owner_note": "Для владельца: Домашние задания — Speaking отмечает вероятные ослышки по контексту. Преподаватель может добавить справку, открыть даты попыток и отменить ручной зачёт.",
+    "review": {
+      "comment": 6226639596,
+      "result": "success",
+      "sha": "da2cd6b9070b07e924eaab7dd3c0d5ba6744933a"
+    },
+    "site_sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813"
+  },
   "source": "direct",
   "version": 1
 }
