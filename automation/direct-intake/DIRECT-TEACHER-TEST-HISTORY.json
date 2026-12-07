@@ -8,9 +8,10 @@
     "base_sha": "7f8ea0e8ddb0fe689e8b35de7ddf91853f4e30d2",
     "branch": "codex/universal/teacher-test-history",
     "head_sha": "136351788876cae3e31f8b012a187421969b85ea",
-    "next": "Дождаться успешного CI на SHA PR и интегрировать.",
+    "merge_sha": "6967407dde90574907013ef82601617c936608d7",
+    "next": "Подтвердить актуальный SHA сайта и успешную выкладку.",
     "pr": 318,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47852573324
   },
   "release": null,
