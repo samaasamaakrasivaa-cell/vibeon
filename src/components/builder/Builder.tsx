@@ -170,47 +170,53 @@ export function Builder({ d }: { d: BuilderData }) {
               <Icon name="plus" />{studentView ? t("bld.emptyStudent") : t("bld.emptySection")}
             </div>
           )}
-          {visible.map((task, i) => (
-            <div key={task.id}>
-              <div className={task.hidden || task.options?.teacherOnly ? "tk-teacheronly" : ""}>
-                <KeyCtx.Provider value={!studentView}><TaskCard
-                  task={task}
-                  index={visible.filter((x, j) => j <= i && numbered(x)).length - 1}
-                  actions={studentView ? (
-                    // как у ученика: «указать учителю» и «Мне непонятно» (в превью не нажимаются)
-                    <span className="bld-acts gap-1.5" title={t("bld.studentBtns")}>
-                      <span className="iconbtn" aria-hidden="true"><Icon name="pointer" size="sm" /></span>
-                      <span className="btn secondary sm" aria-disabled="true"><Icon name="qmark" size="sm" />{t("cls.unclear")}</span>
-                    </span>
-                  ) : (
-                    <span className="bld-acts">
-                      {(task.options?.tags?.topic || task.options?.tags?.topicName) && <span className="tchip" title={t("tg.topic")}>{topicLabel(task.options.tags.topic, task.options.tags.topicName, lang)}</span>}
-                      {task.hidden && <span className="pill grey">{t("bld.hidden")}</span>}
-                      {task.options?.teacherOnly && <span className="pill violet">{t("bld.notSeen")}</span>}
-                      <button className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} onClick={() => setEditing({ task })}><Icon name="pencil" size="sm" /></button>
-                      {/* глазик: открыт — ученик видит, закрыт — только учитель */}
-                      {(() => { const sees = !task.hidden && !task.options?.teacherOnly; return <button className={`iconbtn ${sees ? "" : "text-violet"}`} title={sees ? t("bld.eyeOn") : t("bld.eyeOff")} aria-label={sees ? t("bld.eyeOn") : t("bld.eyeOff")} aria-pressed={!sees} onClick={() => go(() => toggleStudentSees(task.id))}><Icon name={sees ? "eye" : "eyeoff"} size="sm" /></button>; })()}
-                      <button className="iconbtn" disabled={i === 0} aria-label="up" onClick={() => move(i, -1)}>↑</button>
-                      <button className="iconbtn" disabled={i === visible.length - 1} aria-label="down" onClick={() => move(i, 1)}>↓</button>
-                      <span className="relative">
-                        <button className="iconbtn" title={t("bld.moveTo")} aria-label={t("bld.moveTo")} aria-expanded={moving === task.id} onClick={() => setMoving(moving === task.id ? null : task.id)}><Icon name="shift" size="sm" /></button>
-                        {moving === task.id && (
-                          <div className="bld-movemenu" role="menu">
-                            <div className="small muted px-2 pb-1">{t("bld.moveTo")}</div>
-                            {rubrics.map((r) => !inDest(task, "lesson", r.id) && <button key={r.id} type="button" role="menuitem" onClick={() => moveTo(task, "lesson", r.id)}><Icon name="book" size="sm" />{r.title}</button>)}
-                            {task.section !== "homework" && <button type="button" role="menuitem" onClick={() => moveTo(task, "homework", null)}><Icon name="home" size="sm" />{t("nav.homework")}</button>}
-                            {task.section !== "words" && <button type="button" role="menuitem" onClick={() => moveTo(task, "words", null)}><Icon name="cards" size="sm" />{t("bld.newWords")}</button>}
-                          </div>
-                        )}
-                      </span>
-                      <button className="iconbtn" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => confirm(t("bld.delTaskQ")) && go(() => deleteTask(task.id))}><Icon name="close" size="sm" /></button>
-                    </span>
+          {visible.map((task, i) => {
+            const note = task.type === "note";
+            const sees = !task.hidden && !task.options?.teacherOnly;
+            const actions = studentView ? (
+              // как у ученика: «указать учителю» и «Мне непонятно» (в превью не нажимаются)
+              <span className="bld-acts gap-1.5" title={t("bld.studentBtns")}>
+                <span className="iconbtn" aria-hidden="true"><Icon name="pointer" size="sm" /></span>
+                <span className="btn secondary sm" aria-disabled="true"><Icon name="qmark" size="sm" />{t("cls.unclear")}</span>
+              </span>
+            ) : (
+              <span className="bld-acts">
+                {(task.options?.tags?.topic || task.options?.tags?.topicName) && <span className="tchip" title={t("tg.topic")}>{topicLabel(task.options.tags.topic, task.options.tags.topicName, lang)}</span>}
+                {!note && task.hidden && <span className="pill grey">{t("bld.hidden")}</span>}
+                {!note && task.options?.teacherOnly && <span className="pill violet">{t("bld.notSeen")}</span>}
+                <button className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} onClick={() => setEditing({ task })}><Icon name="pencil" size="sm" /></button>
+                {/* глазик: открыт — ученик видит, закрыт — только учитель */}
+                <button className={`iconbtn ${sees ? "" : "text-violet"}`} title={sees ? t("bld.eyeOn") : t("bld.eyeOff")} aria-label={sees ? t("bld.eyeOn") : t("bld.eyeOff")} aria-pressed={!sees} onClick={() => go(() => toggleStudentSees(task.id))}><Icon name={sees ? "eye" : "eyeoff"} size="sm" /></button>
+                <button className="iconbtn" disabled={i === 0} aria-label="up" onClick={() => move(i, -1)}>↑</button>
+                <button className="iconbtn" disabled={i === visible.length - 1} aria-label="down" onClick={() => move(i, 1)}>↓</button>
+                <span className="relative">
+                  <button className="iconbtn" title={t("bld.moveTo")} aria-label={t("bld.moveTo")} aria-expanded={moving === task.id} onClick={() => setMoving(moving === task.id ? null : task.id)}><Icon name="shift" size="sm" /></button>
+                  {moving === task.id && (
+                    <div className="bld-movemenu" role="menu">
+                      <div className="small muted px-2 pb-1">{t("bld.moveTo")}</div>
+                      {rubrics.map((r) => !inDest(task, "lesson", r.id) && <button key={r.id} type="button" role="menuitem" onClick={() => moveTo(task, "lesson", r.id)}><Icon name="book" size="sm" />{r.title}</button>)}
+                      {task.section !== "homework" && <button type="button" role="menuitem" onClick={() => moveTo(task, "homework", null)}><Icon name="home" size="sm" />{t("nav.homework")}</button>}
+                      {task.section !== "words" && <button type="button" role="menuitem" onClick={() => moveTo(task, "words", null)}><Icon name="cards" size="sm" />{t("bld.newWords")}</button>}
+                    </div>
                   )}
-                /></KeyCtx.Provider>
+                </span>
+                <button className="iconbtn" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => confirm(t("bld.delTaskQ")) && go(() => deleteTask(task.id))}><Icon name="close" size="sm" /></button>
+              </span>
+            );
+            return (
+              <div key={task.id}>
+                <div className={task.hidden || task.options?.teacherOnly ? "tk-teacheronly" : ""}>
+                  <KeyCtx.Provider value={!studentView}><TaskCard
+                    task={task}
+                    index={visible.filter((x, j) => j <= i && numbered(x)).length - 1}
+                    toolbar={note ? actions : undefined}
+                    actions={note ? undefined : actions}
+                  /></KeyCtx.Provider>
+                </div>
+                {plus(i + 1)}
               </div>
-              {plus(i + 1)}
-            </div>
-          ))}
+            );
+          })}
 
           {part === "lesson" && rubrics.length > 0 && (
             <div className="bld-foot">
