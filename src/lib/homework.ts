@@ -27,12 +27,17 @@ export async function homeworkHistoryForReview(teacherId: string) {
   return homeworkRows({ teacherId }, undefined, "history");
 }
 
-async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefined, scope: "recent" | "pending" | "history") {
+export async function homeworkTimeline(where: Pick<HomeworkOwner, "teacherId" | "groupId" | "studentId">) {
+  return homeworkRows(where, undefined, "timeline");
+}
+
+async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefined, scope: "recent" | "pending" | "history" | "timeline") {
   if (lessonIds?.length === 0) return [];
   const lessons = await db.lessonInstance.findMany({
     where: {
       ...where,
-      ...(lessonIds ? { id: { in: lessonIds }, status: { in: ["DONE", "PLANNED"] } } : { status: "DONE" }),
+      ...(lessonIds ? { id: { in: lessonIds } } : {}),
+      status: lessonIds || scope === "timeline" ? { in: ["DONE", "PLANNED"] } : "DONE",
       homework: { isNot: null },
       ...(scope !== "recent" ? { studentId: { not: null } } : {}),
       ...(scope === "pending" ? { answers: { some: { status: "NEEDS_REVIEW" } } } : {}),
@@ -65,13 +70,13 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const templateTasks = l.template?.tasks ?? [];
     const currentIds = new Set(templateTasks.map((task) => task.id));
     const listed = new Set(ids);
-    const assigned = templateTasks.filter((task) => (lessonIds || listed.has(task.id)) && isAssignedHomeworkTask(task, hw));
+    const assigned = templateTasks.filter((task) => (lessonIds || scope === "timeline" || listed.has(task.id)) && isAssignedHomeworkTask(task, hw));
     for (const id of ids) {
       if (currentIds.has(id)) continue;
       const task = historicalById.get(id);
       if (task && task.template.unit.course.teacherId === l.teacherId && isAssignedHomeworkTask(task, hw)) assigned.push(task);
     }
-    const materials = !!lessonIds && assigned.length > 0;
+    const materials = (!!lessonIds || scope === "timeline") && assigned.length > 0;
     const byTask = new Map(currentHomeworkAnswers(l.answers, l.id, l.studentId).map((a) => [a.taskId, a]));
     // задания, в которых есть что делать; сделано — когда заполнено целиком (комментарии и исправления учителя не в счёт)
     const tasks = assigned.map((t) => ({ t, done: homeworkTaskDone(t, byTask.get(t.id)?.payload) })).filter((x) => x.done !== null);

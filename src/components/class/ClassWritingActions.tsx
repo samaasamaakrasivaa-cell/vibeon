@@ -5,17 +5,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { WritingView } from "@/lib/homework-writing-server";
 import { Icon } from "../Icon";
-import { HomeworkThread } from "./HomeworkThread";
-import { exerciseDiscussion } from "@/lib/homework-discussion";
-
-export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, comment }: {
-  lessonId: string; taskId: string; beforeReview: () => Promise<void>; marked: boolean; comment?: string;
+export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, historyFrom }: {
+  lessonId: string; taskId: string; beforeReview: () => Promise<void>; marked: boolean; historyFrom: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [localMark, setLocalMark] = useState(false);
   const [message, setMessage] = useState("");
-  const href = `/homework/${lessonId}?edit=${taskId}`;
+  const href = `/homework/${lessonId}?${new URLSearchParams({ edit: taskId, historyFrom })}`;
   const endpoint = `/api/homework/${lessonId}`;
 
   async function save() {
@@ -44,14 +41,13 @@ export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, co
     } finally { setBusy(false); }
   }
 
-  return <div className="hw-writing-actions mt-3 flex flex-wrap items-center gap-2">
+  return <div className="mt-3 flex flex-wrap items-center gap-2">
     <button className={`btn sm ${marked || localMark ? "tinted" : "secondary"}`} type="button" aria-pressed={marked || localMark}
       disabled={busy || marked || localMark} onClick={() => void save()}><Icon name="check" size="sm" />Всё верно</button>
     <Link className="btn tinted sm" href={href} prefetch={false} onNavigate={(event) => {
       event.preventDefault();
       if (!busy) void beforeReview().then(() => router.push(href));
     }}><Icon name="pencil" size="sm" />Проверить</Link>
-    <HomeworkThread taskId={taskId} row={exerciseDiscussion} answered legacy={comment} label="Комментарий к упражнению" />
     {message && <span className="small muted order-1 basis-full" role="status">{message}</span>}
   </div>;
 }

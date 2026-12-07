@@ -29,7 +29,9 @@ type Try = { v: string; ok: boolean };
  *  Ученик видит свои попытки и комментарий учителя, но не правильный ответ и не поле комментария.
  *  Три точки вертикально рядом с ответом: серые — попыток нет, красная — неверная, зелёная — верная.
  *  Нажать — какие варианты ученик вводил по очереди и комментарий учителя к этому ответу (его видит ученик). */
-function Tries({ hist = [], answer, tid, k }: { hist?: Try[]; answer: string; tid: string; k: string; noKey?: boolean }) {
+function Tries({ hist = [], answer, tid, k, noKey, comment }: {
+  hist?: Try[]; answer: string; tid: string; k: string; noKey?: boolean; comment?: { label: string; answered: boolean };
+}) {
   const { t } = useT();
   const role = useTaskRole();
   const key = useKey();
@@ -64,9 +66,16 @@ function Tries({ hist = [], answer, tid, k }: { hist?: Try[]; answer: string; ti
   // а у перефраза он показан строкой под заданием — рядом с полем ничего не дублируем
   if (role === "guest") return null;
   const student = role === "student";
+  const dots = hist.length <= 3 ? hist : [hist[0], hist[1], hist[hist.length - 1]];
+  const history = <>
+    {key && !student && !noKey && <span className="tk-tries-ans">✓ {answer}</span>}
+    {student && hist.length > 0 && <b className="small">{t("tk.myTries")}</b>}
+    {hist.length ? hist.map((h, i) => <span key={i} className={h.ok ? "ok" : "bad"}>{t("tk.tryN", { n: i + 1 })}: {h.v} {h.ok ? "✓" : "✗"}</span>) : <span className="muted">{t("tk.noTries")}</span>}
+  </>;
+  if (discussion && comment) return <HomeworkThread taskId={tid} row={k} legacy={notes[k]} {...comment}
+    attempts={{ dots: dots.map(({ ok }) => ok), history: <div className="hw-attempt-history">{history}</div> }} />;
   // ученик видит свои точки, если уже отвечал или учитель оставил комментарий
   if (student && !hist.length && !note) return null;
-  const dots = hist.length <= 3 ? hist : [hist[0], hist[1], hist[hist.length - 1]];
   return (
     <span ref={box} className="tk-tries">
       <button type="button" className={`tk-tries-dots ${note ? "noted" : ""}`} aria-expanded={open} aria-label={t("tk.tries")} title={t("tk.tries")} onClick={() => setOpen(!open)}>
@@ -74,9 +83,7 @@ function Tries({ hist = [], answer, tid, k }: { hist?: Try[]; answer: string; ti
       </button>
       {open && (
         <span className="tk-tries-pop on" style={popStyle}>
-          {key && !student && <span className="tk-tries-ans">✓ {answer}</span>}
-          {student && hist.length > 0 && <b className="small">{t("tk.myTries")}</b>}
-          {hist.length ? hist.map((h, i) => <span key={i} className={h.ok ? "ok" : "bad"}>{t("tk.tryN", { n: i + 1 })}: {h.v} {h.ok ? "✓" : "✗"}</span>) : <span className="muted">{t("tk.noTries")}</span>}
+          {history}
           {!discussion && (student ? note && <span className="tk-gnote-box"><b className="small">{t("tk.noteFromTeacher")}</b><span className="tk-gnote-txt">{note}</span></span> : <>
             <textarea className="tk-tries-note" rows={2} value={draft} placeholder={t("tk.notePh")} aria-label={t("tk.notePh")}
               onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); setOpen(false); } }} />
@@ -188,6 +195,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const groups = series(p.lines.map((l, i) => ({ l, i })), o.split ? (o.seriesSize ?? 5) : undefined);
   const gapKeys: { k: string; s: Extract<Seg, { t: "gap" }> }[] = [];
   p.lines.forEach((l, li) => l.forEach((s, si) => s.t === "gap" && gapKeys.push({ k: `${li}:${si}`, s })));
+  const gapNumbers = new Map(gapKeys.map(({ k }, index) => [k, index + 1]));
   const markOf = (k: string, s: Extract<Seg, { t: "gap" }>): Mark => {
     const v = val[k];
     if (!v || !ck.checked) return undefined;
@@ -224,40 +232,27 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                       const k = `${i}:${si}`;
                       const m = markOf(k, s);
                       const shown = ck.reveal(k) && m === "bad";
-                      if (kind === "dropdown")
-                        return (
-                          <span key={si} className="tk-gapw">
-                            <Drop value={val[k] ?? ""} options={s.options!} answers={s.answers} onChange={(v) => set(k, v)} mark={m} label={`gap ${i + 1}`} />
-                            <Tries hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k} />
-                          </span>
-                        );
-                      if (drag)
-                        return (
-                          <span key={si} className="tk-gapw">
-                          <button type="button" data-ans={key ? s.answers.join(" / ") : undefined} className={`tk-slot ${m ?? ""} ${val[k] ? "full" : ""}`}
-                            onClick={() => { if (pick) { set(k, pick); setPick(null); } else set(k, ""); }}
-                            onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); set(k, e.dataTransfer.getData("text/plain")); }}>
-                            {val[k] || " "}
-                          </button>
-                          <Tries hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k} />
-                          </span>
-                        );
                       return (
-                        <span key={si} className="tk-gapw" data-ans={key ? s.answers.join(" / ") : undefined}>
-                          <AnswerInput className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
-                            onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
-                            aria-label={`gap ${i + 1}`} />
-                          {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
-                          {shown && <span className="tk-ans">{s.answers[0]}</span>}
-                          <Tries hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k} />
+                        <span key={si} className="tk-gapw" data-ans={key && kind !== "dropdown" && !drag ? s.answers.join(" / ") : undefined}>
+                          {kind === "dropdown" ? (
+                            <Drop value={val[k] ?? ""} options={s.options!} answers={s.answers} onChange={(v) => set(k, v)} mark={m} label={`gap ${i + 1}`} />
+                          ) : drag ? (
+                            <button type="button" data-ans={key ? s.answers.join(" / ") : undefined} className={`tk-slot ${m ?? ""} ${val[k] ? "full" : ""}`}
+                              onClick={() => { if (pick) { set(k, pick); setPick(null); } else set(k, ""); }}
+                              onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); set(k, e.dataTransfer.getData("text/plain")); }}>
+                              {val[k] || " "}
+                            </button>
+                          ) : <>
+                            <AnswerInput className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
+                              onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
+                              aria-label={`gap ${i + 1}`} />
+                            {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
+                            {shown && <span className="tk-ans">{s.answers[0]}</span>}
+                          </>}
+                          <Tries hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k}
+                            comment={{ label: t("tk.gapComment", { n: gapNumbers.get(k)! }), answered: !!val[k]?.trim() }} />
                         </span>
                       );
-                    })}
-                    {l.filter((part) => part.t === "gap").map((part, gapIndex) => {
-                      const row = `${i}:${l.indexOf(part)}`;
-                      const multiple = l.filter((item) => item.t === "gap").length > 1;
-                      return <AnswerDiscussion key={row} taskId={task.id} row={row} value={val[row]}
-                        label={multiple ? `Комментарий к пропуску ${gapIndex + 1}` : undefined} />;
                     })}
                   </div>
                 </li>
@@ -810,7 +805,6 @@ function Arrow({ task }: { task: TaskData }) {
   const [localVerdicts, setLocalVerdicts] = useState<{
     lessonId: string; savedRows: typeof savedRows; rows: Record<number, { answer: string; accepted: boolean }>;
   }>();
-  const [notes] = useSlot<Record<string, string>>(task.id, "gnotes", {});
   const [corrections] = useSlot<Record<string, string>>(task.id, "corrSent", {});
   if (p.kind !== "pairsArrow") return null;
   const keyMatch = (index: number) => p.items[index].answers.length > 0 && same(val[index] ?? "", p.items[index].answers);
@@ -834,21 +828,27 @@ function Arrow({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-4">
       {p.items.map((it, i) => {
         if (errOnly && (!it.answers.length || approved(i) || (keyMatch(i) && !ck.wasWrong(String(i))))) return null;
-        const m: Mark = approved(i) || (discussion && keyMatch(i)) ? "ok"
-          : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (keyMatch(i) ? "ok" : "bad") : undefined;
+        const matched = keyMatch(i);
+        const m: Mark = approved(i) || (discussion && matched) ? "ok"
+          : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (matched ? "ok" : "bad") : undefined;
         const field = <span className="flex items-center gap-2">
           <GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
             onBlur={(v) => { if (ck.instant && v) { ck.bump(String(i)); ck.record(String(i), v, same(v, it.answers)); } }} label={`answer ${i + 1}`} />
-          {it.answers.length > 0 && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey />}
+          {(it.answers.length > 0 || discussion) && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey
+            comment={{ label: t("tk.rowComment", { n: i + 1 }), answered: !matched && !!val[i]?.trim() }} />}
         </span>;
+        const reference = (!discussion || m === "bad") && (ck.reveal(String(i)) && m === "bad"
+          ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />);
         return (
           <div key={i}>
             <div className="mb-1.5"><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
             {discussion ? field : <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>{field}</Fixable>}
-            <HomeworkArrowReview taskId={task.id} row={String(i)} answer={val[i] ?? ""} matched={keyMatch(i)} approved={!!approved(i)}
-              manuallyAccepted={manuallyAccepted(i)} legacy={notes[i]} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)} />
-            {m === "bad" && (!discussion || discussion.role === "student") && <span className="small text-text2">{t("tk.teacherWillSee")}</span>}
-            {ck.reveal(String(i)) && m === "bad" ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />}
+            {discussion ? <HomeworkArrowReview key={`${lessonId}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} matched={matched} approved={!!approved(i)}
+              manuallyAccepted={manuallyAccepted(i)} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)}
+              reference={reference} pending={m === "bad" && discussion.role === "student" ? <span className="small text-text2">{t("tk.teacherWillSee")}</span> : undefined} /> : <>
+              {m === "bad" && <span className="small text-text2">{t("tk.teacherWillSee")}</span>}
+              {reference}
+            </>}
           </div>
         );
       })}
