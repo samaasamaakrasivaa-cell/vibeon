@@ -8,9 +8,10 @@
     "base_sha": "e4702b84903283a248759acdf72fb096d6e03c82",
     "branch": "codex/builder/task-card-controls",
     "head_sha": "13dc109318ee9b5a4edb3423f3ed962f13f0a9e3",
-    "next": "Браузер и проверка типов прошли. Проверить ревью и CI перед слиянием.",
+    "merge_sha": "9ba2151c7d7b09371a9cd95ca09cd33862dc0800",
+    "next": "Проследить CI/CD 47918224318 и подтвердить итоговый SHA на сайте.",
     "pr": 341,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47916021388
   },
   "release": null,
