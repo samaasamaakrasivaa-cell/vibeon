@@ -1,10 +1,15 @@
 {
   "claim_id": "94a73847e204b13c21004f1a9debb96e",
   "handoff": null,
-  "issue": null,
+  "issue": 332,
   "key": "DIRECT-BUILDER-NOTE-TOOLBAR",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813",
+    "branch": "codex/builder/note-toolbar",
+    "next": "Перенести инструменты заметки и проверить отображение в браузере.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
