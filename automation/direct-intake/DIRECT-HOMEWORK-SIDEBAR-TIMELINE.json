@@ -1,10 +1,15 @@
 {
   "claim_id": "f38225d000614275ac972047487b6a91",
   "handoff": null,
-  "issue": null,
+  "issue": 338,
   "key": "DIRECT-HOMEWORK-SIDEBAR-TIMELINE",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "517de88f4b8bf9e4df378ba442b1095192ba0312",
+    "branch": "codex/homework/sidebar-timeline",
+    "next": "Проверить правую панель истории, переходы по датам и статистику группы на синтетике.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
