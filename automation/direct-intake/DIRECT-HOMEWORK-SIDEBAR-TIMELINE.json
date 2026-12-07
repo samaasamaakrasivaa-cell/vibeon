@@ -5,13 +5,13 @@
   "key": "DIRECT-HOMEWORK-SIDEBAR-TIMELINE",
   "owner": "homework",
   "progress": {
-    "base_sha": "e4702b84903283a248759acdf72fb096d6e03c82",
+    "base_sha": "9ba2151c7d7b09371a9cd95ca09cd33862dc0800",
     "branch": "codex/homework/sidebar-timeline",
-    "head_sha": "cff61f3c3ea04faab98acdeef4e9ad81cf75c506",
+    "head_sha": "7059698f270611fdf0267bf81847d68971219939",
     "next": "Проверить CI и выпустить правую панель истории и отдельные выдачи внутри урока.",
     "pr": 339,
     "stage": "review",
-    "test_run": 47917749357
+    "test_run": 47919321807
   },
   "release": null,
   "source": "direct",
