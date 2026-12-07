@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47904094423
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47904094423,
+      "sha": "4c4a51cafd997c6e42a7bc1f0b8aa6546b8a879b"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47905973803,
+      "sha": "bf0467b77ae0063dc4df62d2cc3869560370a90d"
+    },
+    "owner_note": "Для владельца: Placement Test — преподаватель отдельно разбирает расшифровку Speaking и отдельно получает подробную оценку по прежней рубрике.",
+    "review": {
+      "comment": 6228388183,
+      "result": "success",
+      "sha": "4c4a51cafd997c6e42a7bc1f0b8aa6546b8a879b"
+    },
+    "site_sha": "bf0467b77ae0063dc4df62d2cc3869560370a90d"
+  },
   "source": "direct",
   "version": 1
 }
