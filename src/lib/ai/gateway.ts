@@ -89,7 +89,7 @@ export async function run<K extends Kind>(kind: K, input: SpecIn<K>, ctx: Ctx, o
       });
       options?.onResponse?.(res.model);
       try {
-        if (kind === "plspeechlanguage" && res.incomplete) throw new SpeakingModelError("truncated");
+        if (kind === "plspeechlanguage" && res.incomplete) throw new SpeakingModelError(res.incomplete);
         out = spec.parse(res.text, input);
       } catch (error) {
         if (kind === "plspeechlanguage" || options?.singleAttempt) {
