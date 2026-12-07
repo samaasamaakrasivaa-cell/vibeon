@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47904551717
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47904551717,
+      "sha": "c6985856b63414e1cd5d910950604f0adca18e06"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47905973803,
+      "sha": "bf0467b77ae0063dc4df62d2cc3869560370a90d"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — кнопки заметки стоят отдельно над текстом, а видимость отмечает кнопка с глазом.",
+    "review": {
+      "comment": 6228451227,
+      "result": "success",
+      "sha": "c6985856b63414e1cd5d910950604f0adca18e06"
+    },
+    "site_sha": "bf0467b77ae0063dc4df62d2cc3869560370a90d"
+  },
   "source": "direct",
   "version": 1
 }
