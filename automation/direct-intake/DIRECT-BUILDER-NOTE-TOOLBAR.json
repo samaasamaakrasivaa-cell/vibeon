@@ -8,9 +8,10 @@
     "base_sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813",
     "branch": "codex/builder/note-toolbar",
     "head_sha": "c6985856b63414e1cd5d910950604f0adca18e06",
-    "next": "Браузерный тест прошёл. GitHub Actions пока не создал запуск для PR.",
+    "next": "Браузер и ревью прошли. Дождаться CI 47904551717 и выполнить штатный выпуск.",
     "pr": 333,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 47904551717
   },
   "release": null,
   "source": "direct",
