@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47916021388
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47916021388,
+      "sha": "13dc109318ee9b5a4edb3423f3ed962f13f0a9e3"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47918224318,
+      "sha": "9ba2151c7d7b09371a9cd95ca09cd33862dc0800"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — текст занимает всю ширину карточки, кнопки стоят над ним, тема находится внизу.",
+    "review": {
+      "comment": 6229408838,
+      "result": "success",
+      "sha": "13dc109318ee9b5a4edb3423f3ed962f13f0a9e3"
+    },
+    "site_sha": "9ba2151c7d7b09371a9cd95ca09cd33862dc0800"
+  },
   "source": "direct",
   "version": 1
 }
