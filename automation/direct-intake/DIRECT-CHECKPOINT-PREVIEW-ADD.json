@@ -8,9 +8,10 @@
     "base_sha": "55bf36d8a703ba654730b184438ae95aa68e6c30",
     "branch": "codex/universal/checkpoint-preview-add",
     "head_sha": "e34f7b7c64a177101745348d360d2e6ab5b38dff",
-    "next": "Дождаться CI для точного SHA PR и интегрировать.",
+    "merge_sha": "71123d31408b751599da8e7e67f3b3aa42ed38a3",
+    "next": "Подтвердить актуальный SHA сайта и успешную выкладку.",
     "pr": 314,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 47843295659
   },
   "release": null,
