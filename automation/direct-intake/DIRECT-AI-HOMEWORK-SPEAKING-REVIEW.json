@@ -1,10 +1,15 @@
 {
   "claim_id": "54edfc0ad05b46d4a0350e18137f9906",
   "handoff": null,
-  "issue": null,
+  "issue": 315,
   "key": "DIRECT-AI-HOMEWORK-SPEAKING-REVIEW",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "55bf36d8a703ba654730b184438ae95aa68e6c30",
+    "branch": "codex/ai-quality/homework-speaking-review",
+    "next": "Проверить цепочку распознавания, разметки и повторного разбора сохранённого ответа",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
