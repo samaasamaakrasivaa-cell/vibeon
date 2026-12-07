@@ -101,8 +101,16 @@ export function parseImport(text: string): ImpPlan | null {
 }
 
 /** Инструкция для Claude (или другого ИИ): как подготовить JSON, который платформа примет без правок. */
-export function importPrompt() {
+export function importPrompt(scope: "lesson" | "exercise" = "lesson") {
   const types = (Object.keys(TYPES) as TaskType[]).filter((k) => TYPES[k].g !== "tech" && HOWTO[k] && !["image", "audio", "video", "picture"].includes(k));
+  const markup = types.map((k) => `- "${k}" — ${TYPES[k].en}. ${HOWTO[k]![0]}`).join("\n");
+  if (scope === "exercise") return `Turn the exercise I give you into exactly ONE VibeOn exercise. Output only a valid JSON object, without Markdown fences or a lesson wrapper:
+{"type":"gap","title":"Complete the sentences in the past simple","content":"We [went](go) home yesterday."}
+
+Choose the task type below that matches what the student does. Keep the original instruction, order, questions and options. Preserve provided answers, or fill missing answers from the exercise itself. Put answers in the platform's content markup. For a test, mark correct options with * and separate questions with a blank line. For a dropdown, use [wrong/right*] and mark exactly one correct option. For a gap, use [answer](hint) when a hint is given. Escape line breaks as \\n inside JSON strings. Leave title empty where there is no student-facing instruction.
+
+Task types and markup:
+${markup}`;
   return `You are preparing an English lesson for the VibeOn teaching platform. I will give you my lesson materials (for example, a PDF). Turn them into ONE JSON object that the platform can import as is.
 
 Format:
@@ -159,5 +167,5 @@ Rules:
 - Output only the JSON, no comments before or after it.
 
 Task types and markup:
-${types.map((k) => `- "${k}" — ${TYPES[k].en}. ${HOWTO[k]![0]}`).join("\n")}`;
+${markup}`;
 }

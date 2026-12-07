@@ -7,6 +7,7 @@ import { EXERCISE_FILE_LIMIT, EXERCISE_TEXT_LIMIT, parseAttachedJson, type Attac
 import type { R } from "@/lib/teacher/courses";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
+import { JsonImportInstructions } from "../ai/JsonImportInstructions";
 
 const SOURCE_FILES = ".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt,application/pdf,image/png,image/jpeg,image/webp";
 
@@ -149,6 +150,7 @@ export function ExerciseAttachment({ lessonId, onClose, onPick, format, onInsert
       ) : (
         <>
           <p className="muted mt-0">{t(format === "json" ? "bld.jsonLead" : "ai.exerciseLead")}</p>
+          {format === "json" && <JsonImportInstructions scope="exercise" />}
           <div className="flex items-center flex-wrap gap-2">
             <button type="button" className="btn secondary" disabled={!!busy} onClick={() => chooser.current?.click()}><Icon name="clip" />{t(format === "json" ? "bld.jsonChooseFile" : "ai.chooseFile")}</button>
             <input ref={chooser} type="file" hidden disabled={!!busy} multiple={format !== "json"}

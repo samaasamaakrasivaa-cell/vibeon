@@ -6,9 +6,10 @@ import { addDraftTasks, bookCreate, bookPlan, splitToTasks } from "@/lib/ai/acti
 import type { DraftTask } from "@/lib/ai/tasks";
 import { TYPES } from "@/lib/tasks/catalog";
 import { COURSE_CATEGORIES } from "@/lib/tasks/catalog";
-import { countBySection, importPrompt, parseImport, wordCount, type ImpIssue, type ImpMeta, type ImpTask } from "@/lib/tasks/import-json";
+import { countBySection, parseImport, wordCount, type ImpIssue, type ImpMeta, type ImpTask } from "@/lib/tasks/import-json";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
+import { JsonImportInstructions } from "./JsonImportInstructions";
 
 /** Текст из файла (Word, PDF, PowerPoint, фото) — через /api/ai/extract. */
 export async function extractFileResult(f: File, purpose?: "course-outline"): Promise<{ text: string; ocr: boolean }> {
@@ -26,20 +27,6 @@ export async function extractFile(file: File): Promise<string> {
 }
 
 const ACCEPT = ".docx,.pptx,.pdf,.txt,.md,.json,image/png,image/jpeg,image/webp";
-
-/** Кнопка «Скопировать инструкцию для Claude»: как подготовить готовый JSON урока по своим материалам. */
-function PromptCopy() {
-  const { t } = useT();
-  const [ok, setOk] = useState(false);
-  return (
-    <div className="impjson">
-      <span className="small grow">{t("ai.jsonLead")}</span>
-      <button type="button" className="btn secondary sm" onClick={async () => { try { await navigator.clipboard.writeText(importPrompt()); setOk(true); setTimeout(() => setOk(false), 2500); } catch { /* буфер недоступен */ } }}>
-        <Icon name="copy" size="sm" />{ok ? t("ai.promptCopied") : t("ai.promptCopy")}
-      </button>
-    </div>
-  );
-}
 
 function DraftList({ tasks, picked, setPicked }: { tasks: DraftTask[]; picked: Set<number>; setPicked: (s: Set<number>) => void }) {
   const { lang } = useT();
@@ -128,7 +115,7 @@ export function ImportDialog({ lessonId, section, rubricId, onClose, onDone, has
       {!tasks ? (
         <>
           <p className="muted mt-0">{at !== undefined ? t("ai.importOneLead") : t("ai.importLead")}</p>
-          <PromptCopy />
+          <JsonImportInstructions />
           <label className="upl"><Icon name="clip" />{busy === t("ai.reading") ? busy : t("ai.chooseFile")}<input type="file" hidden accept={ACCEPT} onChange={(e) => read(e.target.files?.[0])} /></label>
           <div className="field mt-3"><label htmlFor="imp-t" className="small muted">{t("ai.orPaste")}</label><textarea id="imp-t" className="textarea" style={{ minHeight: 200 }} value={text} onChange={(e) => setText(e.target.value)} /></div>
         </>
@@ -215,7 +202,7 @@ export function BookDialog({ courseId, onClose }: { courseId?: string; onClose: 
       {!plan ? (
         <>
           <p className="muted mt-0">{t("ai.bookLead")}</p>
-          <PromptCopy />
+          <JsonImportInstructions />
           {files.map((x, i) => (
             <div key={i} className="bookfile">
               <Icon name="book" size="sm" /><span className="grow truncate">{x.name}{x.text === null ? ` · ${t("ai.reading")}` : x.err ? ` · ${x.err}` : ` · ${t("ai.chars", { n: x.text.length })}`}</span>
