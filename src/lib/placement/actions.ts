@@ -1,4 +1,5 @@
 "use server";
+import { randomUUID } from "node:crypto";
 import { approvedFinal, finalApprovalSource, finalBrief, type FinalSummary } from "./final-analysis";
 import { applyWsCriterionDecision, wsReviewLocked, wsReviewVersion, type WsReviewFields, type WsReviewVersion } from "./ws-review-confirmation";
 import { withManualCredit } from "./manual-credit";
@@ -23,6 +24,7 @@ import { acceptOpenAnnotations, annotationRevision, applyScore, EDIT_CATEGORIES,
 import { evaluateWritingPilot, writingPilotMode, WRITING_PILOT_VERSION } from "./writing-pilot";
 import { compareProductionReview, formatProductionFeedback, type ProductionDraft, type SkillTeacherNotes } from "./production-feedback";
 import { flowTranscript, polishTranscript, speechSource, speechTranscript, transcriptDisplays, TRANSCRIPT_DISPLAY_VERSION, type TranscriptDisplay } from "./speech-transcript";
+import { currentSpeakingLanguage, rubricSpeakingEvidence, speakingLanguageSource, type SpeakingLanguageAnalysis } from "./speaking-language";
 import { revealedScripts } from "./review";
 import { R_BLOCKS, type RCfg, type RVariant } from "./report";
 import { reportData } from "./report-data";
@@ -315,6 +317,37 @@ async function teacherAttempt(id: string) {
 const revision = (a: { id: string; updatedAt: Date; review: unknown; status: string; showResult: boolean }) =>
   ({ id: a.id, updatedAt: a.updatedAt, review: { equals: json(a.review) }, status: a.status, showResult: a.showResult });
 const changed = { ok: false as const, error: "Проверка изменилась. Обновите страницу и повторите действие." };
+type SpeechRequest = { token: string; revision: string; stage: "language" | "rubric"; startedAt: number };
+type TeacherAttempt = Awaited<ReturnType<typeof teacherAttempt>>["a"];
+
+function speakingRequest(review: unknown) {
+  return (review as { speakingRequest?: SpeechRequest } | null)?.speakingRequest;
+}
+
+function withoutSpeakingRequest(review: unknown) {
+  const { speakingRequest: _, ...rest } = (review ?? {}) as Record<string, unknown>;
+  return rest;
+}
+
+async function reserveSpeakingRequest(a: TeacherAttempt, sourceRevision: string, stage: SpeechRequest["stage"]) {
+  const pending = speakingRequest(a.review);
+  if (pending && Date.now() - pending.startedAt < 240_000) return null;
+  const request = { token: randomUUID(), revision: sourceRevision, stage, startedAt: Date.now() };
+  const saved = await db.placementAttempt.updateMany({
+    where: { ...revision(a), state: { equals: json(a.state) } },
+    data: { review: json({ ...(a.review as object ?? {}), speakingRequest: request }) },
+  });
+  return saved.count ? request : null;
+}
+
+async function releaseSpeakingRequest(id: string, token: string) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { a } = await teacherAttempt(id);
+    if (speakingRequest(a.review)?.token !== token) return;
+    const saved = await db.placementAttempt.updateMany({ where: revision(a), data: { review: json(withoutSpeakingRequest(a.review)) } });
+    if (saved.count) return;
+  }
+}
 const refreshT = (studentId?: string | null) => {
   revalidatePath("/teacher/placement");
   if (studentId) { revalidatePath(`/teacher/students/${studentId}`); revalidatePath("/student/route"); revalidatePath("/student/tests"); revalidatePath("/student"); }
@@ -1085,7 +1118,7 @@ export async function correctPlacementTranscript(id: string, source: string, que
     const texts = transcript.texts.map((previous, index) => index === question ? text : previous);
     const timings = texts.map((_, index) => index === question ? [] : transcript.timings[index] ?? []);
     const questions = transcriptDisplays(a.review, source);
-    const display = { text, phonetics: questions[question]?.phonetics };
+    const display = { text, phonetics: questions[question]?.phonetics, version: TRANSCRIPT_DISPLAY_VERSION };
     const score = draft.active.ai?.speaking;
     const marks = Object.fromEntries(Object.entries(draft.active.speaking ?? {}).filter(([key, value]) => score?.scores[key] !== value));
     const comments = Object.fromEntries(Object.entries(draft.active.sc ?? {}).filter(([key, value]) => score?.why[key] !== value));
@@ -1141,7 +1174,59 @@ export async function editSpeechDisplay(id: string, source: string, question: nu
   });
 }
 
-/** ИИ ставит баллы по активной шкале по критериям уровня задания и коротко объясняет; учитель потом правит. transcripts — расшифровки ответов говорения. */
+/** Standalone teacher draft. The review does not change marks, approvals or learner reports. */
+export async function analyzePlacementSpeech(id: string, source: string): Promise<R & { analysis?: SpeakingLanguageAnalysis }> {
+  return wrap(async () => {
+    const { a, me } = await teacherAttempt(id), state = stateOf(a.state);
+    if (provider() === "mock" && process.env.PL_AI_MOCK !== "1") return { ok: false, error: "off" };
+    const input = speakingLanguageSource(state, a.review);
+    if (!input || input.source !== source) return changed;
+    if (input.version.approvedCriteria.length) return changed;
+    const ready = currentSpeakingLanguage(state, a.review);
+    if (ready) return { ok: true, analysis: ready };
+    const claim = await reserveSpeakingRequest(a, input.revision, "language");
+    if (!claim) return { ok: false, error: "speechBusy" };
+    const current = async () => {
+      const { a } = await teacherAttempt(id);
+      const version = speakingLanguageSource(stateOf(a.state), a.review);
+      if (speakingRequest(a.review)?.token !== claim.token || version?.revision !== input.revision ||
+          version.version.generation !== input.version.generation ||
+          version.version.approvedCriteria.length) return null;
+      return a;
+    };
+    try {
+      const ctx = await aiCtx(me);
+      ctx.names = [...(ctx.names ?? []), a.student?.name, a.student?.lastName, a.guestName];
+      if (!await current()) return changed;
+      const recognition = input.raw.texts.map((text, i) => recognitionEvidence(text, input.raw.timings[i] ?? []).filter(({ quote }) => {
+        const transcript = input.answers[i]?.toLowerCase() ?? "", needle = quote.toLowerCase(), at = transcript.indexOf(needle);
+        return at >= 0 && transcript.indexOf(needle, at + needle.length) < 0;
+      }));
+      const result = await run("plspeechlanguage", {
+        instructions: input.instructions, questions: input.questions, answers: input.answers, recognition, lang: "ru",
+      }, ctx, { singleAttempt: true });
+      const analysis = { ...result, source, revision: input.revision, at: new Date().toISOString() };
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const latest = await current();
+        if (!latest) return changed;
+        const saved = await db.placementAttempt.updateMany({
+          where: { ...revision(latest), state: { equals: json(latest.state) } },
+          data: { review: json({ ...withoutSpeakingRequest(latest.review), speakingLanguage: analysis }) },
+        });
+        if (saved.count) {
+          revalidatePath(`/teacher/placement/${id}`);
+          return { ok: true, analysis };
+        }
+      }
+      return changed;
+    } catch (e) {
+      const code = aiCode(e);
+      return { ok: false, error: code === "fail" ? "speechLanguageIncomplete" : code };
+    } finally { await releaseSpeakingRequest(id, claim.token).catch(() => undefined); }
+  });
+}
+
+/** Оценка по действующей рубрике. Говорение использует готовый языковой разбор. */
 export async function aiScore(id: string, kind: "writing" | "speaking", transcripts: string[] = [], rubric?: number, regrading = false, source?: string): Promise<R & { ai?: PlScore & { at?: string }; issues?: string[]; marks?: Record<string, number>; comments?: Record<string, string>; note?: string; teacherNote?: string }> {
   return wrap(async () => {
     const { me, a } = await teacherAttempt(id);
@@ -1158,6 +1243,8 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
     const crit = set[kind].map((c) => ({ id: c.id, name: c.name_ru, en: c.en, level: c.levels?.[level] ?? "", below: below ? c.levels?.[below] ?? "" : "", ...(set.ver === 2 ? { bands: [5, 4, 3, 2, 1, 0].map((v) => `${v} — ${describe5(c, level, v)}`) } : {}) }));
     if (source !== undefined && kind === "speaking" && source !== speechSource(st)) return changed;
     let task: string, answers: string[], points: string[] = [];
+    let language: SpeakingLanguageAnalysis | null = null;
+    let claim: SpeechRequest | null = null;
     if (it.type === "writing") {
       task = `${it.prompt_en}${it.points?.length ? `\nIn your answer: ${it.points.join("; ")}.` : ""}\n(${it.min_words}–${it.max_words} words)`;
       answers = [st.writing?.text ?? ""];
@@ -1168,11 +1255,18 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       points = qs.map(({ q }) => q);
       task = it.intro_en ?? it.intro_ru;
       if (!Array.isArray(transcripts) || transcripts.some((x) => typeof x !== "string" || x.length > 20000)) return changed;
-      const currentTranscript = speechTranscript(st, current);
-      const readable = transcriptDisplays(a.review, speechSource(st));
-      answers = qs.map((_, i) => st.speaking?.rec?.[String(i + 1)] ? readable[i]?.text ?? "" : "");
+      const prepared = speakingLanguageSource(st, a.review);
+      language = currentSpeakingLanguage(st, a.review);
+      if (!prepared || !language) return { ok: false, error: "speechLanguageRequired" };
+      answers = prepared.answers;
       if (answers.some((text, index) => text !== (transcripts[index] ?? ""))) return changed;
-      if (!answers.some((x) => x.trim()) || answers.some((x, i) => st.speaking?.rec?.[String(i + 1)] && !x.trim())) return { ok: false, error: "emptySpeech" };
+      const previous = current.active.ai?.speaking;
+      if (previous?.languageRevision === language.revision) return {
+        ok: true, ai: previous, marks: current.active.speaking ?? {}, comments: current.active.sc ?? {},
+        note: teacherPlacementNote(current.active.sNote, previous), teacherNote: current.stored.speakingTeacherNotes?.[it.id]?.text,
+      };
+      claim = await reserveSpeakingRequest(a, language.revision, "rubric");
+      if (!claim) return { ok: false, error: "speechBusy" };
     }
     try {
       const ctx = await aiCtx(me);
@@ -1187,7 +1281,24 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       let verification: ReturnType<typeof compareProductionReview> | undefined;
       let initial: ProductionDraft | undefined;
       let checked: ProductionDraft | undefined;
-      if (provider() !== "mock") {
+      if (kind === "speaking" && language && claim) {
+        const { a: fresh } = await teacherAttempt(id);
+        const prepared = speakingLanguageSource(stateOf(fresh.state), fresh.review);
+        if (speakingRequest(fresh.review)?.token !== claim.token || prepared?.revision !== language.revision ||
+            prepared.version.generation !== wsVersion?.generation ||
+            prepared.version.approvedCriteria.length || teacherReview(fresh).regrading !== regrading) return changed;
+        const evidence = rubricSpeakingEvidence(answers, language.edits);
+        const clear = evidence.readable.map((text) => /[\p{L}\p{N}]/u.test(text.replace(/\[unclear\]/gu, "")) ? text : "");
+        if (!clear.some(Boolean)) return { ok: false, error: "emptySpeech" };
+        const input = { ...request, kind, points, answers: clear, languageEvidence: evidence.examples };
+        checked = await run("plspeaking", input, ctx, { singleAttempt: true });
+        feedback = formatProductionFeedback(input, checked, {
+          edits: language.edits.filter((edit) => edit.kind === "uncertain" || evidence.verified.includes(edit) ||
+            edit.kind === "context" || edit.kind === "suggestion"),
+          unplaced: language.unplaced,
+        });
+        feedback.score.languageRevision = language.revision;
+      } else if (provider() !== "mock") {
         if (kind === "writing") {
           const input = { ...request, kind, points, diagnosisVersion: 2 as const, genre: it.type === "writing" ? it.topic_en : undefined };
           if (pilotMode === "pilot") {
@@ -1205,15 +1316,6 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
           }
           verification = compareProductionReview(input, initial, checked);
           feedback = formatProductionFeedback(input, checked);
-        } else {
-          const heard = speechTranscript(st, current);
-          const recognition = heard.texts.map((text, index) => recognitionEvidence(text, heard.timings[index] ?? [])
-            .filter((row) => answers[index].toLowerCase().includes(row.quote.toLowerCase())));
-          const input = { ...request, kind, points, recognition };
-          initial = await run("plspeaking", input, ctx);
-          checked = await run("plspeakingreview", { ...input, draft: initial }, ctx);
-          verification = compareProductionReview(input, initial, checked);
-          feedback = formatProductionFeedback(input, checked);
         }
       }
       const ai = feedback?.score ?? await run("plscore", { ...request, kind }, ctx);
@@ -1222,9 +1324,8 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       const now = stateOf(latest.state);
       const nextVersion = wsReviewVersion(now, (latest.review ?? {}) as Record<string, unknown>, kind);
       if (nextVersion?.approvedCriteria.length || nextVersion?.generation !== wsVersion?.generation || draft.regrading !== regrading || now[kind]?.id !== it.id ||
-          (kind === "speaking" ? speechSource(now) !== speechSource(st) ||
-            JSON.stringify(speechTranscript(now, draft).texts) !== JSON.stringify(speechTranscript(st, current).texts) ||
-            JSON.stringify((it as SpeakItem).questions.map((_, i) => now.speaking?.rec?.[String(i + 1)] ? transcriptDisplays(latest.review, speechSource(st))[i]?.text ?? "" : "")) !== JSON.stringify(answers)
+          (kind === "speaking" ? !claim || speakingRequest(latest.review)?.token !== claim.token ||
+            currentSpeakingLanguage(now, latest.review)?.revision !== language?.revision
           : now.writing?.text !== st.writing?.text)) return changed;
       const noteKey = kind === "speaking" ? "sc" : "wc";
       if (JSON.stringify(current.active[kind]) !== JSON.stringify(draft.active[kind]) ||
@@ -1256,18 +1357,22 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
       const assessment = draft.edit({ [kind]: marks, [noteKey]: comments, [overviewKey]: note, ai: { ...draft.active.ai, [kind]: {
         ...ai, level, at, ...(verification ? { verification } : {}), ...(kind === "speaking" ? { transcripts: answers, source: speechSource(st) } : {}),
       } } });
-      const review = feedback && teacherNote !== undefined ? {
-        ...assessment, placementDiagnosticHistory: [...history, { kind, taskId: it.id, at, protocol: pilotResult ? 3 : 2, initial, checked, verification, evidenceAudit }],
+      const diagnosis = kind === "speaking" && language
+        ? { kind, taskId: it.id, at, protocol: 4, languageRevision: language.revision, checked }
+        : { kind, taskId: it.id, at, protocol: pilotResult ? 3 : 2, initial, checked, verification, evidenceAudit };
+      const withFeedback = feedback && teacherNote !== undefined ? {
+        ...assessment, placementDiagnosticHistory: [...history, diagnosis],
         [privateKey]: {
           ...draft.stored[privateKey], [it.id]: { text: teacherNote, generated: feedback.teacherNote },
         },
       } : assessment;
-      const saved = await db.placementAttempt.updateMany({ where: revision(latest), data: { review: json(review) } });
+      const review = claim ? withoutSpeakingRequest(withFeedback) : withFeedback;
+      const saved = await db.placementAttempt.updateMany({ where: { ...revision(latest), state: { equals: json(latest.state) } }, data: { review: json(review) } });
       if (!saved.count) return changed;
       revalidatePath(`/teacher/placement/${id}`);
       return { ok: true, ai: { ...ai, at, ...(verification ? { verification } : {}) }, marks, comments, note, teacherNote };
     } catch (e) {
       return { ok: false, error: aiCode(e) };
-    }
+    } finally { if (claim) await releaseSpeakingRequest(id, claim.token).catch(() => undefined); }
   });
 }

@@ -1,11 +1,14 @@
 import { writingGenreGuidance, type WritingPilot } from "./writing-pilot";
-import { annotationRevision, answerPassages, originalQuote, parsePlacementEdits, type PlacementScore, type ScoreInput } from "./ai-feedback";
+import { annotationRevision, answerPassages, originalQuote, parsePlacementEdits, type PlacementScore, type ResponseEdit, type ScoreInput } from "./ai-feedback";
 import { standardizeWritingDraft } from "./writing-standard";
 import { writingCriterionText, writingSummary } from "./writing-comment";
 import { speakingCriterionText, speakingSummary } from "./speaking-comment";
 
 export type WritingFeedbackInput = ScoreInput & { kind: "writing"; points: string[]; genre?: string; diagnosisVersion?: 2; pilot?: WritingPilot };
-export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[]; recognition?: { quote: string; confidence: number }[][] };
+export type SpeakingFeedbackInput = ScoreInput & { kind: "speaking"; points: string[];
+  recognition?: { quote: string; confidence: number }[][];
+  languageEvidence?: { question: number; category?: string; original: string; corrected: string }[];
+};
 type FeedbackInput = WritingFeedbackInput | SpeakingFeedbackInput;
 type Example = { source: string; quote: string; comment: string };
 type Recommendation = { problem: string; action: string; example: string };
@@ -65,6 +68,7 @@ export function speakingInput(input: SpeakingFeedbackInput) {
   return {
     level: input.level, language: input.lang === "en" ? "English" : "Russian", instructions: input.task,
     criteria: inputCriteria(input),
+    ...(input.languageEvidence ? { languageEvidence: input.languageEvidence } : {}),
     questions: input.points.map((question, i) => ({
       number: i + 1, question, transcript: input.answers[i] ?? "", passages: passages[i] ?? [],
       ...(input.recognition?.[i]?.length ? { recognition: input.recognition[i] } : {}),
@@ -90,9 +94,11 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
     const { status, reason } = row;
     const detail = clean(reason, 1200);
     if ((status !== "full" && status !== "partial" && status !== "missing") || !detail) throw new Error("Invalid placement task coverage");
-    const passage = references.get(clean(row.source, 32).toUpperCase());
+    const source = clean(row.source, 32).toUpperCase();
+    const passage = references.get(source);
     const candidate = clean(row.quote, 220);
-    const quote = passage && candidate ? originalQuote(passage, candidate) : undefined;
+    const quote = passage && candidate && (input.kind !== "speaking" || source.startsWith(`A${index + 1}S`))
+      && !/\[(?:unclear|email|имя|телефон)\]/iu.test(candidate) ? originalQuote(passage, candidate) : undefined;
     return { status, reason: detail, ...(quote ? { quote } : {}) };
   });
   const examples = (value: unknown) => {
@@ -101,7 +107,7 @@ export function parseProductionDraft(raw: unknown, input: FeedbackInput, final =
       const row = obj(item), source = clean(row.source, 32).toUpperCase();
       const passage = references.get(source), candidate = clean(row.quote, 220), comment = clean(row.comment, 400);
       const quote = pilot ? passage : passage && candidate ? originalQuote(passage, candidate) : undefined;
-      if (quote && comment && !/\[(?:email|имя|телефон)\]/i.test(quote) && !rows.some((entry) => entry.quote === quote)) rows.push({ source, quote, comment });
+      if (quote && comment && !/\[(?:unclear|email|имя|телефон)\]/i.test(quote) && !rows.some((entry) => entry.quote === quote)) rows.push({ source, quote, comment });
       if (rows.length === 6) break;
     }
     return rows;
@@ -175,7 +181,7 @@ export function compareProductionReview(input: FeedbackInput, initial: Productio
   };
 }
 
-export function formatProductionFeedback(input: FeedbackInput, draft: ProductionDraft) {
+export function formatProductionFeedback(input: FeedbackInput, draft: ProductionDraft, earlier?: { edits: ResponseEdit[]; unplaced: number }) {
   if (input.kind === "writing") draft = standardizeWritingDraft(input, draft);
   const en = input.lang === "en";
   const speaking = input.kind === "speaking";
@@ -208,7 +214,8 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
       ...examples.map(({ quote, comment }) => `«${quote}»\n${comment}`),
     ].join("\n");
   });
-  const score: PlacementScore = { scores: speaking ? { pronunciation: null } : {}, why: {}, summary: draft.studentSummary, ...parsePlacementEdits(draft.edits, input) };
+  const score: PlacementScore = { scores: speaking ? { pronunciation: null } : {}, why: {}, summary: draft.studentSummary,
+    ...(earlier ?? parsePlacementEdits(draft.edits, input)) };
   const teacher = assessedCriteria(input).map(({ id, en: nameEn, name }) => {
     const result = draft.criteria[id];
     score.scores[id] = result.mark;
