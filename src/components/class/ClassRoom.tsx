@@ -16,7 +16,7 @@ import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
-import { ErrOnlyCtx, KeyCtx, MarkCtx, WritingReviewCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
+import { ErrOnlyCtx, HomeworkSpeakingCtx, KeyCtx, MarkCtx, WritingReviewCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap } from "@/lib/class/lesson-answers";
 import { loadTeacherAnswers } from "@/lib/class/teacher-answers";
 import { liveWriteDelay } from "@/lib/class/live-write";
@@ -61,7 +61,7 @@ const KEYSTROKE_MIN_INTERVAL_MS = 150;
 const dashboardChanges = new Set(["hw", "hwRemove", "hwRestore", "training", "finish"]);
 type Word = { id: string; word: string; translation: string | null; example: string | null; level: number };
 type Msg = PersonalMessage;
-export type Review = { ok: boolean; comment: string | null; ai?: AiCheck; ai2?: StudentCheckData; speechSource?: string };
+export type Review = { ok: boolean; comment: string | null; at?: string; ai?: AiCheck; ai2?: StudentCheckData; speechSource?: string };
 export type { AiCheck };
 export type ClassData = {
   id: string; templateId: string | null; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
@@ -908,10 +908,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const managedWriting = !teacher && !d.preview && d.managedWriting?.includes(task.id);
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
         const writingCard = d.writingCards?.[writingLessonId]?.[task.id];
-        const card0 = <WritingReviewCtx.Provider value={writing}>
+        const taskCard = <WritingReviewCtx.Provider value={writing}>
           <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
             actions={teacher ? undefined : actions} toolbar={teacher ? actions : undefined} footer={footer} />
         </WritingReviewCtx.Provider>;
+        const card0 = inHw && teacher && speaking
+          ? <HomeworkSpeakingCtx.Provider value="homework">{taskCard}</HomeworkSpeakingCtx.Provider>
+          : taskCard;
         const card = errOnly ? <ErrCard key={`e${resetTick[task.id] ?? 0}`}>{card0}</ErrCard> : card0;
         if (managedWriting) return <div key={task.id} id={`task-${task.id}`} className="alert">
           <b>{task.title}</b> · <Link href={`/homework/${writingLessonId}#exercise-${task.id}`}>Открыть ответ и пометки</Link>
@@ -951,7 +954,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
               onSet={(tid, k, v) => { if (!sid) setSandbox((sb) => ({ ...sb, [tid]: { ...(sb[tid] ?? {}), [k]: v } })); else setAnswerFor(sid, tid, k, v); }} role="teacher">
               <MarkCtx.Provider value={{ ...marks, student: m?.name ?? "", members: d.group!.members, sid: sid ?? "", pick: (taskId, x) => setTaskView((v) => ({ ...v, [taskId]: x })) }}>{card}</MarkCtx.Provider>
             </AnswerProvider>
-          ) : card}
+          ) : inHw && !teacher && speaking
+            ? <StudentSpeechReview review={reviews[task.id]} source={speechAnswer?.source ?? null}>{card}</StudentSpeechReview>
+            : card}
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t("grp.viewing", { name: m?.name ?? "" })}</div>}
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={answer} />}
@@ -960,18 +965,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
             comment={writingCard?.comment} beforeReview={flushAnswers} />}
           {inHw && !teacher && writingCard?.comment && <p className="alert mt-2 whitespace-pre-wrap">{writingCard.comment}</p>}
           {inHw && !writing && teacher && (!gTeacher || sid) && canReview && <ReviewBox
-            key={JSON.stringify([sid, speechAnswer?.recording ?? speechAnswer?.source])} lessonId={m?.instanceId ?? d.id} task={task}
+            key={JSON.stringify([sid, speechAnswer?.recording ?? speechAnswer?.source, speaking ? revBy[sid ?? own]?.[task.id]?.at : undefined])} lessonId={m?.instanceId ?? d.id} task={task}
             review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]}
             answered={speaking ? !!speechAnswer?.source : !!answer} speaking={speaking}
             speechSource={speechAnswer?.source ?? null} speechPreparation={speechPreparation}
             send={gTeacher ? sendFor : send} />}
-          {inHw && !teacher && reviews[task.id] && (speaking
-            ? <StudentSpeechReview review={reviews[task.id]} source={speechAnswer?.source ?? null} />
-            : <>
+          {inHw && !teacher && !speaking && reviews[task.id] && <>
               <TeacherReviewComment review={reviews[task.id]} />
               {reviews[task.id].ai2 ? <div className="mt-2"><StudentCheck check={reviews[task.id].ai2!} /></div> :
                 reviews[task.id].ai && <div className="mt-2"><AiCheckView check={reviews[task.id].ai!} /></div>}
-            </>)}
+            </>}
           {teacher && !inHw && <Plus onClick={() => openTaskCatalog(i + 1)} />}
         </div>
         );
@@ -1511,22 +1514,24 @@ function TeacherReviewComment({ review }: { review: Review }) {
   return <div className={`alert mt-2 ${review.ok ? "ok" : ""}`}>{review.ok ? "✓ " : ""}{t("cls.teacherSays")}: {review.comment || (review.ok ? t("cls.reviewedOk") : "—")}</div>;
 }
 
-function StudentSpeechReview({ review, source }: { review: Review; source: string | null }) {
+function StudentSpeechReview({ review, source, children }: { review?: Review; source: string | null; children: React.ReactNode }) {
   const state = useSpeechPublication(review, source);
-  return <PublishedSpeechReview review={review} state={state} />;
+  return <>
+    <HomeworkSpeakingCtx.Provider value={state === "current" && !!review?.ai2?.source?.trim() ? "published" : "homework"}>
+      {children}
+    </HomeworkSpeakingCtx.Provider>
+    {review && <PublishedSpeechReview review={review} state={state} />}
+  </>;
 }
 
 function PublishedSpeechReview({ review, state }: { review: Review; state: ReturnType<typeof useSpeechPublication> }) {
   const { t } = useT();
   if (state === "pending") return null;
   const content = <>
-    <TeacherReviewComment review={review} />
+    {review.comment?.trim() && review.comment.trim() !== review.ai2?.summary.comment_to_student?.trim() &&
+      <TeacherReviewComment review={review} />}
     {review.ai2 && <div className="mt-2"><StudentCheck check={review.ai2} speaking /></div>}
-    {!review.ai2 && review.ai && <div className="grid gap-2 mt-2">
-      {review.ai.summary && <p className="m-0">{review.ai.summary}</p>}
-      {review.ai.corrected && <details><summary className="small">{t("air.corrected")}</summary><div className="tpassage plpassage">{review.ai.corrected}</div></details>}
-      {review.ai.source && <details><summary className="small">{t("air.speechRaw")}</summary><div className="tpassage plpassage">{review.ai.source}</div></details>}
-    </div>}
+    {!review.ai2 && review.ai?.summary?.trim() && <p className="mt-2 mb-0">{review.ai.summary}</p>}
   </>;
   if (state === "current") return content;
   return <details className="mt-2">
@@ -1585,7 +1590,7 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
         <input className="input" value={c} onChange={(e) => setCommentEdit(e.target.value)} placeholder={t("cls.reviewPh")} aria-label={t("cls.reviewPh")} />
         {!v2 && <button className="btn tinted sm" disabled={busy} onClick={run}><Icon name="spark" size="sm" />{busy ? t("ai.checking") : ai ? t("ai.recheck") : t("ai.check")}</button>}
         {!v2 && ai && <button className="btn plain sm" onClick={() => setUseAi(!useAi)}>{useAi ? t("ai.hide") : t("ai.showDraft")}</button>}
-        <button className="btn secondary sm" disabled={publishing} onClick={() => publish(false)}>{t("cls.needsWork")}</button>
+        <button className="btn secondary sm" disabled={publishing} onClick={() => publish(false)}>{t(speaking ? "air.speechSendRevision" : "cls.needsWork")}</button>
         <button className="btn primary sm" disabled={publishing} onClick={() => publish(true)}>✓ {t("cls.okShow")}</button>
         {review && speechPublication === "current" && <span className="small text-ok">✓ {t("cls.st.reviewed")}</span>}
       </div>

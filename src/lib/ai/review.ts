@@ -22,7 +22,8 @@ import { teacherCriteria } from "./criteria";
 import { speechAnswerSource } from "./speech-answer-source";
 import { readHomeworkSpeechWav } from "./homework-speech-audio";
 import { readableSpeechText } from "./speech-review";
-import { checkWith, cleanFinal, EXAMS, formatSpeakingTranscript, restoreSpeechDisplay, runCheck, scrubWithMap, unscrub, type CheckInput, type CheckMeta, type CheckResult, type CheckTaskType, type Exam } from "./check-core";
+import { checkWith, cleanFinal, EXAMS, formatSpeakingTranscript, restoreSpeechDisplay, runCheck, scrubWithMap, unscrub, type CheckInput, type CheckMeta, type CheckResult, type CheckTaskType, type Exam, type Summary } from "./check-core";
+import { analyzeSpeakingFeedback } from "./speaking-analysis";
 
 export type ReviewDTO = {
   id: string; model: string; label: string; status: string; exam: Exam; taskType: CheckTaskType; text: string; rawText?: string;
@@ -58,7 +59,7 @@ async function load(lessonInstanceId: string, taskId: string) {
   const recording = taskType === "speech_transcript" && typeof p.recording === "string" ? p.recording : null;
   const storedSpeech = p.rec as { readable?: unknown; speech?: { text?: unknown } } | null;
   const proposed = storedSpeech?.readable ?? storedSpeech?.speech?.text;
-  const formatted = source && typeof proposed === "string" && readableSpeechText(source.transcript, proposed) === proposed ? proposed : undefined;
+  const formatted = source && typeof proposed === "string" ? readableSpeechText(source.transcript, proposed) : undefined;
   let text = "", taskPrompt = `${task.title}\n${task.content}`;
   if (task.type === "essay") text = String(p.text ?? "");
   else if (taskType === "speech_transcript") text = source?.transcript ?? "";
@@ -96,7 +97,7 @@ export async function aiReviewLoad(lessonInstanceId: string, taskId: string): Pr
     const { user, student, taskType, source } = await load(lessonInstanceId, taskId);
     const where: Prisma.AiReviewWhereInput = {
       lessonInstanceId, taskId, studentId: student.id, teacherId: user.id, taskType,
-      ...(source ? { input: { path: ["speech_source"], equals: source.fingerprint } } : {}),
+      ...(source ? { input: { path: ["speech_source"], equals: source.fingerprint }, draft: { path: ["speech", "mode"], equals: "grammar" } } : {}),
     };
     const last = taskType !== "speech_transcript" || source
       ? await db.aiReview.findFirst({ where, orderBy: { createdAt: "desc" } }) : null;
@@ -173,7 +174,8 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
   const { user, student, task, taskType, text, taskPrompt, source, formatted, answerId } = c;
   if (!text.replace(/[\d)\s—-]/g, "")) return { ok: false, error: t("ai.err.noAnswer") };
   if (source && source.transcript.length > SPEECH_TEXT_LIMIT) return { ok: false, error: t("air.speechReviewLimit") };
-  const exam: Exam = (EXAMS as readonly string[]).includes(opts.exam ?? "") ? (opts.exam as Exam) : await guessExam(student.id, taskType);
+  const speaking = taskType === "speech_transcript";
+  const exam: Exam = speaking ? "none" : (EXAMS as readonly string[]).includes(opts.exam ?? "") ? (opts.exam as Exam) : await guessExam(student.id, taskType);
   const crit = await teacherCriteria(user.id);
   const criteria = exam === "oge" ? crit.oge ?? "" : exam === "ege" ? crit.ege ?? "" : "";
   // в фокусе урока — слова и грамматика урока (цели из конструктора, рамки Useful vocabulary)
@@ -187,7 +189,7 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
   const clean = (s: string) => scrubWithMap(s, names).text;
   const input: CheckInput = { task_type: taskType, level: student.level ?? "", exam, exam_criteria: criteria.slice(0, 12000), task_prompt: clean(taskPrompt), lesson_focus: clean(focus), teacher_notes: clean(notes), student_text: sc.text };
   const llm = llmFor("check", { ...(await aiCtx(user)) });
-  const P = { check: prompt("check-1"), review: prompt("check-2-review"), ...(formatted ? { readableSpeech: clean(formatted) } : {}) };
+  const P = { check: prompt("check-1"), review: prompt("check-2-review"), speechGrammarOnly: speaking, ...(formatted ? { readableSpeech: clean(formatted) } : {}) };
   const models = modelsFor("check", student.level);
   const stored = { ...input, exam_criteria: criteria ? "(критерии учителя)" : "", task_prompt: taskPrompt, lesson_focus: focus, teacher_notes: notes ? "(заметки учителя)" : "", ...(source ? { speech_source: source.fingerprint } : {}) };
   const save = async (result: CheckResult, meta: CheckMeta, modelSource: string | undefined, group: string | null, chosen: boolean) => {
@@ -203,7 +205,7 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
     });
   };
   try {
-    if (opts.compare && models.length > 1) {
+    if (!speaking && opts.compare && models.length > 1) {
       const group = randomUUID();
       const runs = await Promise.allSettled(models.map((m) => checkWith(llm, m, input, P)));
       const rows = [];
@@ -241,8 +243,93 @@ export async function aiReviewSave(id: string, final: unknown): Promise<Ok<{ fin
   if (!r || r.teacherId !== user.id || !await matchesReviewAnswer(r)) return { ok: false, error: "not found" };
   const f = cleanFinal(final, (r.input as CheckInput).student_text, (r.draft as CheckResult).speech);
   if (!f) return { ok: false, error: "bad" };
-  await db.aiReview.update({ where: { id }, data: { final: json(f) } });
+  const updated = await db.aiReview.updateMany({
+    where: { id, ...((r.draft as CheckResult).speech?.mode === "grammar" ? { status: "draft" } : {}) },
+    data: { final: json(f) },
+  });
+  if (!updated.count) return { ok: false, error: "review already published" };
   return { ok: true, final: f };
+}
+
+type SpeakingAnalysis = { status: "running"; token: string; startedAt: number } | { status: "ready"; summary: Summary };
+type AnalysisMeta = CheckMeta & { speakingAnalysis?: SpeakingAnalysis };
+
+function fillSpeakingSummary(review: CheckResult, suggested: Summary): CheckResult {
+  const { summary } = review;
+  return { ...review, summary: {
+    ...summary,
+    comment_to_student: summary.comment_to_student.trim() ? summary.comment_to_student : suggested.comment_to_student,
+    strengths: summary.strengths.length ? summary.strengths : suggested.strengths,
+    main_issues: summary.main_issues.length ? summary.main_issues : suggested.main_issues,
+    next_steps: summary.next_steps.length ? summary.next_steps : suggested.next_steps,
+  } };
+}
+
+/** Separate, explicit request. Reserve one result per review without changing the learner snapshot. */
+export async function aiReviewAnalyze(id: string): Promise<Ok<{ final: CheckResult }>> {
+  const { t, lang } = await getT();
+  const user = await requireUser("TEACHER");
+  const row = await db.aiReview.findFirst({ where: { id, teacherId: user.id, taskType: "speech_transcript" } });
+  const speech = (row?.draft as CheckResult | undefined)?.speech;
+  if (!row?.lessonInstanceId || !row.taskId || row.status !== "draft" || speech?.mode !== "grammar")
+    return { ok: false, error: t("air.speechAnalysisUnavailable") };
+  const fingerprint = reviewSource(row.input);
+  const context = async () => {
+    const c = await load(row.lessonInstanceId!, row.taskId!).catch(() => null);
+    if (!c?.answerId || !fingerprint || c.student.id !== row.studentId || c.source?.fingerprint !== fingerprint) throw new StaleSpeech();
+    return c;
+  };
+  const lock = async (tx: Prisma.TransactionClient, answerId: string) => {
+    const [answer] = await tx.$queryRaw<{ payload: unknown }[]>`SELECT "payload" FROM "Answer" WHERE "id" = ${answerId} FOR UPDATE`;
+    if (speechAnswerSource(answer?.payload)?.fingerprint !== fingerprint) throw new StaleSpeech();
+    await tx.$queryRaw`SELECT "id" FROM "AiReview" WHERE "id" = ${id} FOR UPDATE`;
+    const current = await tx.aiReview.findUnique({ where: { id } });
+    if (!current || current.status !== row.status || current.approvedAt?.getTime() !== row.approvedAt?.getTime()) throw new StaleSpeech();
+    return current;
+  };
+  const token = randomUUID();
+  let reserved = false;
+  try {
+    const c = await context();
+    const claim = await db.$transaction(async (tx) => {
+      const current = await lock(tx, c.answerId!);
+      const meta = current.meta as AnalysisMeta;
+      const cached = meta.speakingAnalysis;
+      if (cached?.status === "ready") {
+        const final = fillSpeakingSummary((current.final ?? current.draft) as CheckResult, cached.summary);
+        await tx.aiReview.update({ where: { id }, data: { final: json(final) } });
+        return { status: "ready", final } as const;
+      }
+      if (cached?.status === "running" && Date.now() - cached.startedAt < 120_000) return { status: "running" } as const;
+      await tx.aiReview.update({ where: { id }, data: { meta: json({
+        ...meta, speakingAnalysis: { status: "running", token, startedAt: Date.now() },
+      }) } });
+      return { status: "claimed", review: (current.final ?? current.draft) as CheckResult } as const;
+    });
+    if (claim.status === "ready") return { ok: true, final: claim.final };
+    if (claim.status === "running") return { ok: false, error: t("air.speechAnalysisRunning") };
+    reserved = true;
+    await context();
+    const names = [c.student.name, c.student.lastName, user.name, user.lastName];
+    const summary = await analyzeSpeakingFeedback(llmFor("check", await aiCtx(user)), modelsFor("check", c.student.level)[0],
+      (row.input as StoredInput).student_text, claim.review, names, lang);
+    const fresh = await context();
+    const final = await db.$transaction(async (tx) => {
+      const current = await lock(tx, fresh.answerId!);
+      const meta = current.meta as AnalysisMeta;
+      if (meta.speakingAnalysis?.status !== "running" || meta.speakingAnalysis.token !== token) throw new StaleSpeech();
+      const final = fillSpeakingSummary((current.final ?? current.draft) as CheckResult, summary);
+      await tx.aiReview.update({ where: { id }, data: { final: json(final), meta: json({ ...meta, speakingAnalysis: { status: "ready", summary } }) } });
+      return final;
+    });
+    return { ok: true, final };
+  } catch (e) {
+    if (reserved) await db.$executeRaw`
+      UPDATE "AiReview" SET "meta" = "meta" - 'speakingAnalysis'
+      WHERE "id" = ${id} AND "meta" #>> '{speakingAnalysis,token}' = ${token}
+    `.catch(() => undefined);
+    return { ok: false, error: e instanceof StaleSpeech ? t("air.speechRecordingChanged") : t(`ai.err.${aiCode(e)}`) };
+  }
 }
 
 /** Режим сравнения: какой вариант учитель взял в работу. */

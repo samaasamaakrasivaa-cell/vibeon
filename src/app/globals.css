@@ -1551,6 +1551,7 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 .pl-error-mark:focus-visible { outline: 2px solid var(--edit-color, #c23b56); outline-offset: 1px; }
 .pl-correction { display: grid; gap: .3rem; border-inline-start: 3px solid var(--edit-color, #c23b56); padding: .4rem .75rem; overflow-wrap: anywhere; }
 .pl-correction strong { color: var(--edit-color, #c23b56); }
+.pl-review-selection { display: grid; gap: .5rem; border-radius: .75rem; background: var(--surface2); padding: .5rem; }
 .plscale { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .plscrow { display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 6px 8px; border-radius: 8px; font-size: 13px; line-height: 1.4; color: var(--text2); }
 .plscrow b { flex-shrink: 0; width: 18px; text-align: center; }
@@ -3328,8 +3329,9 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .airow-top .input { min-width: 40%; }
 .speech-feedback { display: grid; gap: .5rem; min-width: 0; overflow-wrap: anywhere; }
 .speech-feedback .speech-raw { white-space: pre-wrap; }
-.speech-edit-original { flex: 0 1 auto; max-width: 50%; overflow-wrap: anywhere; }
 .speech-review .aicol-h { flex-wrap: wrap; }
+.speech-review-fields { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.speech-remark-inputs { display: grid; gap: .5rem; min-width: 0; }
 .airow-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
 .airows .textarea.sm { min-height: 34px; resize: vertical; }
 .aisum { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
