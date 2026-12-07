@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813",
     "branch": "codex/builder/note-toolbar",
-    "next": "Перенести инструменты заметки и проверить отображение в браузере.",
-    "stage": "implementation"
+    "head_sha": "c6985856b63414e1cd5d910950604f0adca18e06",
+    "next": "Браузерный тест прошёл. GitHub Actions пока не создал запуск для PR.",
+    "pr": 333,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
