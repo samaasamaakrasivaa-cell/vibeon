@@ -45,6 +45,38 @@ export type BuilderData = {
   students: { id: string; name: string; next: string | null }[];
 };
 
+function BuilderTaskMenu({ children }: { children: React.ReactNode }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
+  const closeWithFocus = () => { trigger.current?.focus(); setOpen(false); };
+  const label = t("cls.moreTaskActions");
+  return (
+    <div ref={root} className="relative"
+      onBlur={(event) => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={(event) => {
+        if (open && event.key === "Escape") { event.stopPropagation(); closeWithFocus(); }
+      }}>
+      <button ref={trigger} type="button" className="iconbtn" title={label} aria-label={label} aria-expanded={open} onClick={() => setOpen((shown) => !shown)}>
+        <span aria-hidden="true">⋯</span>
+      </button>
+      {open && <div className="bld-movemenu" role="group" aria-label={label}
+        onClick={(event) => { if ((event.target as Element).closest("button")) closeWithFocus(); }}>
+        {children}
+      </div>}
+    </div>
+  );
+}
+
 export function Builder({ d }: { d: BuilderData }) {
   const { t, lang } = useT();
   const { pending, error, run, setError } = useRun();
@@ -54,11 +86,8 @@ export function Builder({ d }: { d: BuilderData }) {
   const [active, setActive] = useState(d.rubrics[0]?.id ?? null);
   const [addSec, setAddSec] = useState(false); // «Новая секция»: своё название или готовое
   const [secName, setSecName] = useState("");
-  // «Переместить в другой раздел»: этапы урока, домашка, новые слова
-  const [moving, setMoving] = useState<string | null>(null);
   const inDest = (x: BTask, sec: Part, rid: string | null) => x.section === sec && (sec !== "lesson" || x.rubricId === rid || (!x.rubricId && rid === d.rubrics[0]?.id));
   const moveTo = (task: BTask, sec: Part, rid: string | null) => {
-    setMoving(null);
     go(() => placeTasks(d.id, sec, rid, [...d.tasks.filter((x) => x.id !== task.id && inDest(x, sec, rid)).map((x) => x.id), task.id]));
   };
   useEffect(() => { if (!rubrics.some((r) => r.id === active)) setActive(rubrics[0]?.id ?? null); }, [rubrics, active]);
@@ -171,37 +200,32 @@ export function Builder({ d }: { d: BuilderData }) {
             </div>
           )}
           {visible.map((task, i) => {
-            const note = task.type === "note";
             const sees = !task.hidden && !task.options?.teacherOnly;
+            const visibilityLabel = t(sees ? "bld.eyeOn" : "bld.eyeOff");
+            const tags = task.options?.tags;
+            const topic = !studentView && (tags?.topic || tags?.topicName)
+              ? topicLabel(tags.topic, tags.topicName, lang) : "";
             const actions = studentView ? (
-              // как у ученика: «указать учителю» и «Мне непонятно» (в превью не нажимаются)
               <span className="bld-acts gap-1.5" title={t("bld.studentBtns")}>
                 <span className="iconbtn" aria-hidden="true"><Icon name="pointer" size="sm" /></span>
                 <span className="btn secondary sm" aria-disabled="true"><Icon name="qmark" size="sm" />{t("cls.unclear")}</span>
               </span>
             ) : (
-              <span className="bld-acts">
-                {(task.options?.tags?.topic || task.options?.tags?.topicName) && <span className="tchip" title={t("tg.topic")}>{topicLabel(task.options.tags.topic, task.options.tags.topicName, lang)}</span>}
-                {!note && task.hidden && <span className="pill grey">{t("bld.hidden")}</span>}
-                {!note && task.options?.teacherOnly && <span className="pill violet">{t("bld.notSeen")}</span>}
-                <button className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} onClick={() => setEditing({ task })}><Icon name="pencil" size="sm" /></button>
-                {/* глазик: открыт — ученик видит, закрыт — только учитель */}
-                <button className={`iconbtn ${sees ? "" : "text-violet"}`} title={sees ? t("bld.eyeOn") : t("bld.eyeOff")} aria-label={sees ? t("bld.eyeOn") : t("bld.eyeOff")} aria-pressed={!sees} onClick={() => go(() => toggleStudentSees(task.id))}><Icon name={sees ? "eye" : "eyeoff"} size="sm" /></button>
-                <button className="iconbtn" disabled={i === 0} aria-label="up" onClick={() => move(i, -1)}>↑</button>
-                <button className="iconbtn" disabled={i === visible.length - 1} aria-label="down" onClick={() => move(i, 1)}>↓</button>
-                <span className="relative">
-                  <button className="iconbtn" title={t("bld.moveTo")} aria-label={t("bld.moveTo")} aria-expanded={moving === task.id} onClick={() => setMoving(moving === task.id ? null : task.id)}><Icon name="shift" size="sm" /></button>
-                  {moving === task.id && (
-                    <div className="bld-movemenu" role="menu">
-                      <div className="small muted px-2 pb-1">{t("bld.moveTo")}</div>
-                      {rubrics.map((r) => !inDest(task, "lesson", r.id) && <button key={r.id} type="button" role="menuitem" onClick={() => moveTo(task, "lesson", r.id)}><Icon name="book" size="sm" />{r.title}</button>)}
-                      {task.section !== "homework" && <button type="button" role="menuitem" onClick={() => moveTo(task, "homework", null)}><Icon name="home" size="sm" />{t("nav.homework")}</button>}
-                      {task.section !== "words" && <button type="button" role="menuitem" onClick={() => moveTo(task, "words", null)}><Icon name="cards" size="sm" />{t("bld.newWords")}</button>}
-                    </div>
-                  )}
-                </span>
-                <button className="iconbtn" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => confirm(t("bld.delTaskQ")) && go(() => deleteTask(task.id))}><Icon name="close" size="sm" /></button>
-              </span>
+              <div className="bld-acts">
+                <button type="button" className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} onClick={() => setEditing({ task })}><Icon name="pencil" size="sm" /></button>
+                <button type="button" className="iconbtn" disabled={i === 0} title={t("bld.taskUp")} aria-label={t("bld.taskUp")} onClick={() => move(i, -1)}>↑</button>
+                <button type="button" className="iconbtn" disabled={i === visible.length - 1} title={t("bld.taskDown")} aria-label={t("bld.taskDown")} onClick={() => move(i, 1)}>↓</button>
+                <button type="button" className="iconbtn" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => confirm(t("bld.delTaskQ")) && go(() => deleteTask(task.id))}><Icon name="close" size="sm" /></button>
+                <BuilderTaskMenu>
+                  <button type="button" aria-pressed={!sees} onClick={() => go(() => toggleStudentSees(task.id))}>
+                    <Icon name={sees ? "eye" : "eyeoff"} size="sm" />{visibilityLabel}
+                  </button>
+                  <div className="small muted px-2 pb-1 mt-1">{t("bld.moveTo")}</div>
+                  {rubrics.map((r) => !inDest(task, "lesson", r.id) && <button key={r.id} type="button" onClick={() => moveTo(task, "lesson", r.id)}><Icon name="book" size="sm" />{r.title}</button>)}
+                  {task.section !== "homework" && <button type="button" onClick={() => moveTo(task, "homework", null)}><Icon name="home" size="sm" />{t("nav.homework")}</button>}
+                  {task.section !== "words" && <button type="button" onClick={() => moveTo(task, "words", null)}><Icon name="cards" size="sm" />{t("bld.newWords")}</button>}
+                </BuilderTaskMenu>
+              </div>
             );
             return (
               <div key={task.id}>
@@ -209,8 +233,8 @@ export function Builder({ d }: { d: BuilderData }) {
                   <KeyCtx.Provider value={!studentView}><TaskCard
                     task={task}
                     index={visible.filter((x, j) => j <= i && numbered(x)).length - 1}
-                    toolbar={note ? actions : undefined}
-                    actions={note ? undefined : actions}
+                    toolbar={actions}
+                    footer={topic ? <div className="bld-task-topic"><span className="tchip" title={t("tg.topic")}>{topic}</span></div> : undefined}
                   /></KeyCtx.Provider>
                 </div>
                 {plus(i + 1)}
