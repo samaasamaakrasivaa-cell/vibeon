@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47870902246
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47870902246,
+      "sha": "c8952138d274068c69793a9fbe33e2942b182a40"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47872487066,
+      "sha": "8288558decc04b9261155248dbcdffb7995190bc"
+    },
+    "owner_note": "Для владельца: Домашние задания — в Speaking ученик видит интерактивный текст с грамматическими пометками и только отправленными полями общего отзыва.",
+    "review": {
+      "comment": 6225584757,
+      "result": "success",
+      "sha": "c8952138d274068c69793a9fbe33e2942b182a40"
+    },
+    "site_sha": "8288558decc04b9261155248dbcdffb7995190bc"
+  },
   "source": "direct",
   "version": 1
 }
