@@ -1,10 +1,18 @@
 {
   "claim_id": "ffdb31fc58784f82aac18199e62c77e9",
   "handoff": null,
-  "issue": null,
+  "issue": 311,
   "key": "DIRECT-CHECKPOINT-PREVIEW-DELETE",
   "owner": "universal",
-  "progress": null,
+  "progress": {
+    "stage": "integration",
+    "branch": "codex/universal/checkpoint-preview-delete",
+    "base_sha": "b2d26950545219003fae80d53e025e41abb13f43",
+    "head_sha": "190771c2aebc4516b92f2e899aedfecda3bb247b",
+    "pr": 312,
+    "test_run": 47838016290,
+    "next": "Браузерная проверка пройдена. Дождаться CI точного SHA и подтверждения сайта."
+  },
   "release": null,
   "source": "direct",
   "version": 1
