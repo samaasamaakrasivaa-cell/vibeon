@@ -140,7 +140,8 @@ export function applyEdits(text: string, edits: Pick<Edit, "start" | "end" | "co
 }
 
 /** Привести ответ модели к схеме: правки — только те, что дословно есть в тексте; улучшения — с B1+, не больше 5. */
-export function normalize(raw: Record<string, unknown>, input: Pick<CheckInput, "student_text" | "level" | "task_type">): { result: CheckResult; dropped: number } {
+export function normalize(raw: Record<string, unknown>, input: Pick<CheckInput, "student_text" | "level" | "task_type">,
+  allowedCategories?: readonly Category[]): { result: CheckResult; dropped: number } {
   const text = input.student_text;
   const list = Array.isArray(raw.edits) ? raw.edits as Record<string, unknown>[] : [];
   const taken: [number, number][] = [];
@@ -149,6 +150,7 @@ export function normalize(raw: Record<string, unknown>, input: Pick<CheckInput, 
   const allowImpr = improvementsAllowed(input.level);
   for (const e of list) {
     if (!e || typeof e !== "object") { dropped++; continue; }
+    if (allowedCategories && !allowedCategories.includes(e.category as Category)) { dropped++; continue; }
     const original = typeof e.original === "string" ? e.original : "";
     const corrected = typeof e.corrected === "string" ? e.corrected : "";
     const type = e.type === "improvement" ? "improvement" : "error";
@@ -192,7 +194,7 @@ const RETRY = "Your previous answer was not valid JSON. Return ONLY the valid JS
 
 // ───────── Конвейер ─────────
 
-export type Prompts = { check: string; review: string };
+export type Prompts = { check: string; review: string; categories?: readonly Category[] };
 
 /** Один шаг: ответ модели → JSON; невалидный — один повтор с просьбой вернуть валидный JSON. */
 async function step(llm: Llm, model: string, system: string, user: string, meta: CheckMeta, temperature: number) {
@@ -214,11 +216,11 @@ export async function checkWith(llm: Llm, model: string, input: CheckInput, p: P
   const block = inputBlock(input);
   const raw1 = await step(llm, model, p.check, block, meta, 0.2);
   if (!raw1) throw new Error("invalid JSON from model (step 1)");
-  const d1 = normalize(raw1, input);
+  const d1 = normalize(raw1, input, p.categories);
   let out = d1;
   const raw2 = await step(llm, model, p.review, `${block}\n\nDRAFT JSON:\n${asModelJson(d1.result)}`, meta, 0.1);
   if (raw2) {
-    const d2 = normalize(raw2, input);
+    const d2 = normalize(raw2, input, p.categories);
     // самопроверка вернула пустоту при непустом черновике — скорее сбой, чем «ошибок нет»
     if (!(d2.result.edits.length === 0 && d1.result.edits.length > 2 && !d2.result.summary.comment_to_student)) { out = d2; meta.selfCheck = true; }
   }

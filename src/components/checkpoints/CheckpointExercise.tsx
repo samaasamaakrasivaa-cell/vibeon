@@ -5,6 +5,7 @@ import { shuffle } from "@/lib/tasks/parse";
 import type { Answer, Answers, studentCards } from "@/lib/checkpoints/definition";
 import { Drop, Inl, LINK_COLORS, Num, Rich, GrowLine, TaskCard, TaskChoiceOption } from "@/components/tasks/TaskView";
 import { AnswerInput, AnswerTextarea } from "@/components/tasks/AnswerText";
+import { CheckpointVoice } from "./CheckpointVoice";
 import { useT } from "@/lib/i18n/client";
 
 export type StudentCard = ReturnType<typeof studentCards>[number];
@@ -39,7 +40,9 @@ function Pairs({ card, answers, onChange }: Props) {
   </div>;
 }
 
-export function CheckpointCardFields({ card, answers, onChange }: Props) {
+export function CheckpointCardFields({ card, answers, onChange, checkpointId, onRecordingBusy }: Props & {
+  checkpointId?: string; onRecordingBusy?: (busy: boolean) => void;
+}) {
   const { lang, t } = useT();
   const group = useId();
   const ru = lang === "ru";
@@ -71,7 +74,7 @@ export function CheckpointCardFields({ card, answers, onChange }: Props) {
       {card.items.map((item, index) => {
         const value = answers[item.id]?.value ?? "";
         return <div key={item.id} className="flex flex-col gap-2">
-          {card.type === "essay" ? <Rich text={item.question} /> : <div className={card.type === "test" ? "font-semibold" : undefined}>
+          {card.type === "essay" || card.type === "record" ? <Rich text={item.question} /> : <div className={card.type === "test" ? "font-semibold" : undefined}>
             {card.items.length > 1 && <Num i={index} o={options} />} <Inl text={item.question} />
             {item.keyword && <span className="tk-hint tk-kw">{item.keyword}</span>}
           </div>}
@@ -81,7 +84,9 @@ export function CheckpointCardFields({ card, answers, onChange }: Props) {
           </div> : <div className="flex flex-col gap-1.5">
             {item.options.map((option, i) => <TaskChoiceOption key={option} text={option} index={i} name={`${group}-${index}`}
               checked={value === option} onChange={() => set(item.id, option)} />)}
-          </div> : card.type === "translate" || card.type === "transform" ? <GrowLine className="input tk-line"
+          </div> : card.type === "record" ? <CheckpointVoice checkpointId={checkpointId} item={item.id} recording={answers[item.id]?.recording}
+            onChange={recording => onChange(item.id, { value: "", unknown: false, recording })} onBusy={onRecordingBusy} /> :
+            card.type === "translate" || card.type === "transform" ? <GrowLine className="input tk-line"
             label={item.question} value={value} maxLength={8000} onChange={value => set(item.id, value)} /> : <AnswerTextarea rows={card.type === "essay" ? 7 : card.type === "open" ? 4 : 2}
             className="textarea" aria-label={item.question || (ru ? "Ответ" : "Answer")} value={value}
             maxLength={8000} onAnswer={value => set(item.id, value)} />}
@@ -94,7 +99,9 @@ export function CheckpointCardFields({ card, answers, onChange }: Props) {
 }
 
 /** Shared student presentation for the real attempt and its teacher preview. */
-export function CheckpointStep({ card, last, answers, onChange, pending }: Props & { last: boolean; pending?: boolean }) {
+export function CheckpointStep({ card, last, answers, onChange, pending, checkpointId, onRecordingBusy }: Props & {
+  last: boolean; pending?: boolean; checkpointId?: string; onRecordingBusy?: (busy: boolean) => void;
+}) {
   const { lang } = useT();
   const ru = lang === "ru";
   const progress = card.number < 0
@@ -104,7 +111,8 @@ export function CheckpointStep({ card, last, answers, onChange, pending }: Props
     <p className="muted small m-0">{card.stage} · {progress}
       {card.number >= 0 && !card.graded ? ru ? " · тренировка" : " · practice" : ""}</p>
     <fieldset disabled={pending} className="checkpoint-step border-0 p-0 m-0 min-w-0">
-      <CheckpointCardFields key={card.id} card={card} answers={answers} onChange={onChange} />
+      <CheckpointCardFields key={card.id} card={card} answers={answers} onChange={onChange}
+        checkpointId={checkpointId} onRecordingBusy={onRecordingBusy} />
     </fieldset>
     {card.items.length > 1 && <p className="small muted m-0">
       {ru ? `Пунктов в упражнении — ${card.items.length}` : `Items in this exercise — ${card.items.length}`}

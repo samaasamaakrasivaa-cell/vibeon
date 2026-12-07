@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { checkpointKind, checkpointStatus, checkpointResult, studentCards } from "@/lib/checkpoints/definition";
 import { progress, snapshot } from "@/lib/checkpoints/data";
+import { checkpointRecordingUrl } from "@/lib/checkpoints/recordings";
 
 export default async function StudentCheckpoint({ params }: { params: Promise<{ id: string }> }) {
   const { t } = await getT();
@@ -20,7 +21,9 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   let content;
   if (c.status === checkpointStatus.done) {
     const { rows, correct, total, topics } = checkpointResult(data.definition, progress(c.answers).answers, data.marks);
-    const published = { correct, total, topics, rows: rows.map(({ key: _key, first: _first, ...row }) => row) };
+    const published = { correct, total, topics, rows: rows.map(({ key: _key, first: _first, recording, ...row }) => ({
+      ...row, audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
+    })) };
     content = <CheckpointStudentReport result={published} submittedAt={c.takenAt} timeZone={me.timezone} />;
   } else if (c.status === checkpointStatus.assigned) {
     const state = progress(c.answers);

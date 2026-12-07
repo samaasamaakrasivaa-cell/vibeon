@@ -1,8 +1,10 @@
 import "server-only";
 import { db } from "../db";
 import { checkpointKind, checkpointStatus, checkpointDefinition, type Definition, type Answers, type Marks } from "./definition";
+import type { CheckpointLanguage } from "./language";
 
-export type Snapshot = { definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks };
+export type Snapshot = { definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
+  language?: Record<string, CheckpointLanguage> };
 export type Progress = { cursor: number; answers: Answers };
 
 export function snapshot(value: unknown): Snapshot | null {

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireUser } from "../auth/session";
 import { db } from "../db";
 import { completeNotes, notify } from "../notify";
-import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointTemplateSubject, maxImportBytes, validateDefinition, type Marks } from "./definition";
+import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
 import { progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
 
@@ -86,7 +86,7 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
     if (state.cursor !== index) return { error: "Срез открыт в другой вкладке. Обновите страницу." };
     for (const [key, answer] of Object.entries(incoming.data)) {
       const item = card.items.find(item => item.id === key);
-      if (!item || (item.options && !answer.unknown && answer.value && !item.options.includes(answer.value)))
+      if (!item || card.type === "record" || (item.options && !answer.unknown && answer.value && !item.options.includes(answer.value)))
         return { error: "Ответ не соответствует заданию." };
       const value = answer.unknown ? "" : answer.value;
       state.answers[key] = { value, unknown: answer.unknown, first: state.answers[key]?.first ?? (value.trim() || undefined) };
@@ -121,7 +121,7 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
 
 export async function confirmCheckpoint(id: string, input: unknown) {
   const teacher = await requireUser("TEACHER");
-  const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.boolean()).safeParse(input);
+  const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.union([z.boolean(), pointMark])).safeParse(input);
   if (!parsed.success) return { error: "Проверьте оценки." };
   return db.$transaction(async tx => {
     const [locked] = await tx.$queryRaw<{ id: string }[]>`
@@ -136,7 +136,8 @@ export async function confirmCheckpoint(id: string, input: unknown) {
     const marks: Marks = { ...data.marks };
     for (const [key, value] of Object.entries(parsed.data)) {
       const row = existing.rows.find(row => row.id === key);
-      if (!row || row.unknown || !row.value.trim()) return { error: "Можно оценить только отправленный ответ." };
+      if (!row || (typeof value === "boolean" ? !row.answered : !row.manual || (!row.answered && value.score !== 0)))
+        return { error: "Проверьте балл и максимум для этого ответа." };
       marks[key] = value;
     }
     const result = checkpointResult(data.definition, answers, marks);

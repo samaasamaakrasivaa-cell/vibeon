@@ -6,7 +6,9 @@ import type { DictKey } from "@/lib/i18n/dict";
 import { getT } from "@/lib/i18n/server";
 
 type FullResult = ReturnType<typeof checkpointResult>;
-type Result = Omit<FullResult, "rows" | "pending"> & { rows: Omit<FullResult["rows"][number], "key" | "first">[] };
+type Result = Omit<FullResult, "rows" | "pending"> & {
+  rows: (Omit<FullResult["rows"][number], "key" | "first" | "recording"> & { audio?: string })[];
+};
 
 export async function CheckpointStudentReport({ result, submittedAt, timeZone }: {
   result: Result; submittedAt: Date | null; timeZone: string;
@@ -54,25 +56,29 @@ export async function CheckpointStudentReport({ result, submittedAt, timeZone }:
         </div>
         <ol className="m-0 flex list-none flex-col gap-2 p-0">
           {rows.map((row, index) => {
-            const skipped = !row.value.trim() || row.unknown;
+            const skipped = !row.answered;
+            const partial = row.score !== null && row.score > 0 && row.score < row.max;
             let status: DictKey = "st.checkpointUnmarked";
             if (skipped) status = "st.checkpointSkipped";
+            else if (partial) status = "st.checkpointPartial";
             else if (row.right === true) status = row.graded ? "st.checkpointCorrect" : "st.checkpointPracticeCorrect";
             else if (row.right === false) status = row.graded ? "st.checkpointIncorrect" : "st.checkpointPracticeIncorrect";
-            return <li key={row.id} className={`plans ${row.right === null ? "" : row.right ? "ok" : "bad"}`}>
+            return <li key={row.id} className={`plans ${partial || row.right === null ? "" : row.right ? "ok" : "bad"}`}>
               <div className="flex items-start gap-2">
                 <span className="plnum" aria-hidden="true">{index + 1}</span>
-                <Icon name={row.right === null ? "clock" : row.right ? "check" : "close"} size="sm" />
+                <Icon name={partial ? "pencil" : row.right === null ? "clock" : row.right ? "check" : "close"} size="sm" />
                 <div className="grow">
                   {row.context && <p className="small muted m-0 italic">{row.context}</p>}
                   <p className="m-0">{row.question}</p>
                   {row.topic && <p className="small muted m-0">{row.topic}</p>}
                   <div className="small mt-1 flex flex-wrap items-baseline gap-x-2">
-                    <span className={`pill ${row.right ? "green" : skipped || row.right === null ? "grey" : "red"}`}>
+                    <span className={`pill ${partial ? "orange" : row.right ? "green" : skipped || row.right === null ? "grey" : "red"}`}>
                       {t(status)}
                     </span>
-                    {row.unknown ? <span>{t("pl.dontKnow")}</span> : !skipped && <span>{t("st.checkpointYourAnswer")} <b>{row.value}</b></span>}
+                    {row.unknown ? <span>{t("pl.dontKnow")}</span> : !skipped && !row.audio && <span>{t("st.checkpointYourAnswer")} <b>{row.value}</b></span>}
+                    {row.manual && row.graded && row.score !== null && <b>{row.score} / {row.max}</b>}
                   </div>
+                  {row.audio && <audio controls preload="none" src={row.audio} className="w-full mt-2" aria-label={t("st.checkpointYourAnswer")} />}
                   {!row.right && row.expected && <div className="small mt-1">{t("pl.correct")} <b>{row.expected}</b></div>}
                 </div>
               </div>
