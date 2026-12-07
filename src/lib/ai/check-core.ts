@@ -137,7 +137,7 @@ export function parseJsonLoose(text: string): Record<string, unknown> | null {
 const str = (v: unknown, n = 2000) => (typeof v === "string" ? v : v == null ? "" : String(v)).trim().slice(0, n);
 const strList = (v: unknown, n = 6) => (Array.isArray(v) ? v.map((x) => str(x, 600)).filter(Boolean).slice(0, n) : typeof v === "string" && v.trim() ? [str(v, 600)] : []);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list as readonly string[]).includes(String(v)) ? (v as T) : d;
-const audioCriterion = /pronunciation|phonetic|intonation|articulation|accent|произношен|фонетик|интонац|артикуляц|акцент/iu;
+const audioCriterion = /pronunciation|phonetic|intonation|articulation|accent|pace|\bpauses?\b|произношен|фонетик|интонац|артикуляц|акцент|темп речи|паузы/iu;
 const printCriterion = /punctuation|uppercase|lowercase|capitali[sz]ation|spelling|пунктуац|запят|заглавн|строчн|орфограф/iu;
 
 /** Найти фрагмент в тексте: сначала по указанной позиции, иначе — ближайшее вхождение, не занятое другими правками. */
@@ -183,7 +183,8 @@ export function normalize(raw: Record<string, unknown>, input: Pick<CheckInput, 
     if (category === "task" || !original.trim() || original === corrected) { dropped++; continue; }
     if (type === "improvement" && (!allowImpr || improvements >= 5)) { dropped++; continue; }
     if (isSpeech) {
-      if (speechSurfaceOnly(original, corrected) || /\[(?:имя|email|телефон)\]/u.test(original + corrected)) { dropped++; continue; }
+      if (typeof e.corrected !== "string" || typeof e.explanation !== "string" || !e.explanation.trim() ||
+          speechSurfaceOnly(original, corrected) || /\[(?:имя|email|телефон)\]/u.test(original + corrected)) { dropped++; continue; }
       if (e.category === "transcription" || category === "spelling" || possibleSpeechRecognition(original, corrected, category)) {
         uncertain.push(e); dropped++; continue;
       }
@@ -227,7 +228,8 @@ export function normalize(raw: Record<string, unknown>, input: Pick<CheckInput, 
     overall: sc.overall == null ? null : str(sc.overall, 20), note: str(sc.note, 600),
   } : null;
   if (isSpeech && scores) {
-    const writtenEvidence = scores.criteria.filter(({ name }) => !audioCriterion.test(name));
+    const writtenEvidence = scores.criteria.filter(({ name, justification }) =>
+      !audioCriterion.test(name + " " + justification) && !/^(?:fluency|беглость)(?: of speech| речи)?$/iu.test(name));
     if (writtenEvidence.length !== scores.criteria.length) scores.overall = null;
     scores.criteria = writtenEvidence;
     if (audioCriterion.test(scores.note)) scores.note = "";
@@ -245,7 +247,11 @@ const RETRY = "Your previous answer was not valid JSON. Return ONLY the valid JS
 
 // ───────── Конвейер ─────────
 
-export type Prompts = { check: string; review: string; categories?: readonly Category[] };
+export type Prompts = { check: string; review: string; categories?: readonly Category[]; readableSpeech?: string };
+
+function emptyMeta(model: string): CheckMeta {
+  return { model, ms: 0, tokensIn: 0, tokensOut: 0, retries: 0, dropped: 0, selfCheck: false };
+}
 
 /** Один шаг: ответ модели → JSON; невалидный — один повтор с просьбой вернуть валидный JSON. */
 async function step(llm: Llm, model: string, system: string, user: string, meta: CheckMeta, temperature: number, privateText = false,
@@ -263,15 +269,20 @@ async function step(llm: Llm, model: string, system: string, user: string, meta:
   return j2 && (!accept || accept(j2)) ? j2 : null;
 }
 
-/** Проверка одной моделью: шаг 1 → шаг 2 (самопроверка). Шаг 2 не дал JSON — остаётся проверенный черновик шага 1. */
+export async function formatSpeakingTranscript(llm: Llm, model: string, text: string, meta = emptyMeta(model)) {
+  const display = await step(llm, model,
+    `Format the speaking transcript for reading. ${SPEECH_FORMAT_RULES} Preserve privacy placeholders exactly. Return only JSON {"text":"formatted transcript"}.`,
+    text, meta, 0, true);
+  return readableSpeechText(text, display?.text);
+}
+
+/** Проверка одной моделью; учебная устная расшифровка форматируется до языковой проверки. */
 export async function checkWith(llm: Llm, model: string, input: CheckInput, p: Prompts): Promise<CheckRun> {
   const t0 = Date.now();
-  const meta: CheckMeta = { model, ms: 0, tokensIn: 0, tokensOut: 0, retries: 0, dropped: 0, selfCheck: false };
+  const meta = emptyMeta(model);
   if (input.task_type === "speech_transcript") {
-    const display = await step(llm, model,
-      `Format the speaking transcript for reading. ${SPEECH_FORMAT_RULES} Preserve privacy placeholders exactly. Return only JSON {"text":"formatted transcript"}.`,
-      input.student_text, meta, 0, true);
-    const source = readableSpeechText(input.student_text, display?.text);
+    const source = p.readableSpeech && readableSpeechText(input.student_text, p.readableSpeech) === p.readableSpeech
+      ? p.readableSpeech : await formatSpeakingTranscript(llm, model, input.student_text, meta);
     const formatted = { ...input, student_text: source };
     const review = await step(llm, model, `${p.check}\nFor this speaking transcript: ${SPEECH_REVIEW_RULES}
 Return uncertain recognition separately as "uncertain": [{"original":"exact quote","occurrence":1,"corrected":"possible reading","explanation":"reason to check audio"}]. Do not give a pronunciation or auditory fluency judgment.`,

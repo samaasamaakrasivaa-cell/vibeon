@@ -4,12 +4,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
-import { aiReviewChoose, aiReviewLoad, aiReviewRun, aiReviewSave, type ReviewDTO } from "@/lib/ai/review";
+import { aiReviewChoose, aiReviewLoad, aiReviewRun, aiReviewSave, aiReviewTranscribe, type ReviewDTO } from "@/lib/ai/review";
 import { applyEdits, CATEGORIES, EXAMS, SEVERITIES, type CheckResult, type Edit, type Exam } from "@/lib/ai/check-core";
 import { SpeakingFeedback, speakingReviewAnnotations } from "./SpeakingFeedback";
 
 type TT = ReturnType<typeof useT>["t"];
 export type AiPick = { id: string; final: CheckResult } | null;
+export type PreparedSpeech = { recording: string; transcript: string; readable: string };
+export type SpeechPreparation = { recording: string; readable: boolean; onPrepared: (rec: PreparedSpeech) => void };
 const SPEAKING_CATEGORIES = ["grammar", "word_order", "vocabulary", "collocation"] as const;
 
 // ───────── Текст с подсветкой ─────────
@@ -86,7 +88,9 @@ function ReadOnly({ text, rawText, r, speaking, t }: { text: string; rawText?: s
 
 // ───────── Панель учителя ─────────
 
-export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, onPick }: { lessonId: string; taskId: string; answered: boolean; speaking?: boolean; onPick: (p: AiPick) => void }) {
+export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, speechPreparation, onPick }: {
+  lessonId: string; taskId: string; answered: boolean; speaking?: boolean; speechPreparation?: SpeechPreparation; onPick: (p: AiPick) => void;
+}) {
   const { t } = useT();
   const [reviews, setReviews] = useState<ReviewDTO[]>([]);
   const [active, setActive] = useState<string | null>(null);
@@ -94,7 +98,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, on
   const [exam, setExam] = useState<Exam>("none");
   const [crit, setCrit] = useState({ oge: false, ege: false });
   const [models, setModels] = useState<string[]>([]);
-  const [busy, setBusy] = useState<"check" | "compare" | null>(null);
+  const [busy, setBusy] = useState<"transcribe" | "check" | "compare" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [pick, setPickSel] = useState<{ a: number; b: number; x: number; y: number } | null>(null);
@@ -142,6 +146,16 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, on
     adopt(r.reviews, compare);
   };
 
+  const prepareSpeech = async () => {
+    if (!speechPreparation || busy) return;
+    setBusy("transcribe"); setErr(null);
+    const r = await aiReviewTranscribe(lessonId, taskId, speechPreparation.recording)
+      .catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
+    setBusy(null);
+    if (!r.ok) { setErr(r.error); return; }
+    speechPreparation.onPrepared(r.rec);
+  };
+
   const choose = async (id: string) => {
     await aiReviewChoose(id).catch(() => null);
     const r = reviews.find((x) => x.id === id)!;
@@ -184,6 +198,9 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, on
       <div className="aireview-bar">
         <span className="tk-aiico"><Icon name="spark" size="sm" /></span>
         <b className="grow">{t("air.title")}</b>
+        {speechPreparation && !speechPreparation.readable && <button type="button" className="btn secondary sm" disabled={!!busy} onClick={prepareSpeech}>
+          <Icon name="sound" size="sm" />{t(busy === "transcribe" ? "air.speechTranscribing" : "air.speechTranscribe")}
+        </button>}
         <label className="small muted" htmlFor={`exam-${taskId}`}>{t("air.exam")}</label>
         <select id={`exam-${taskId}`} className="select sm" value={exam} onChange={(e) => setExam(e.target.value as Exam)}>
           {EXAMS.map((x) => <option key={x} value={x}>{t(`air.exam.${x}`)}{(x === "oge" && !crit.oge) || (x === "ege" && !crit.ege) ? ` — ${t("air.noCrit")}` : ""}</option>)}
@@ -191,8 +208,9 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, on
         <button type="button" className="btn tinted sm" disabled={!!busy || !answered} onClick={() => run(false)}><Icon name="spark" size="sm" />{busy === "check" ? t("air.checking") : reviews.length ? t("ai.recheck") : t("ai.check")}</button>
         {models.length > 1 && <button type="button" className="btn secondary sm" disabled={!!busy || !answered} onClick={() => run(true)} title={models.join(" + ")}>{busy === "compare" ? t("air.checking") : t("air.compare")}</button>}
       </div>
-      {busy && <p className="small muted m-0 mt-2">{t("air.wait")}</p>}
-      {err && <div className="alert mt-2">{err}</div>}
+      {busy && busy !== "transcribe" && <p className="small muted m-0 mt-2">{t("air.wait")}</p>}
+      {!answered && speechPreparation && !busy && !err && <p className="small muted m-0 mt-2">{t("air.speechTranscribeFirst")}</p>}
+      {err && <div className="alert mt-2" role="alert">{err}</div>}
       {(exam === "oge" && !crit.oge) || (exam === "ege" && !crit.ege) ? <p className="small muted m-0 mt-2">{t("air.critHint")} <a className="alink" href="/teacher/profile#exam-criteria">{t("air.critGo")}</a></p> : null}
 
       {/* сравнение: две модели рядом */}

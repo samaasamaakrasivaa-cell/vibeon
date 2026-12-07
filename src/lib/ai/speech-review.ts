@@ -38,7 +38,7 @@ export function readableSpeechText(raw: string, candidate?: unknown) {
 
 export const SPEECH_MASK = /\[(?:имя|email|телефон)\]/gu;
 const maskedSpeechTokens = (text: string) => text.match(SPEECH_MASK) ?? [];
-const numberSpans = (text: string) => [...text.matchAll(/(?:[+−\-\p{Sc}][ \t]*)*\p{N}+(?:[.,:/ \u00a0\u202f]\p{N}+)*(?:[ \t]*[%\p{Sc}])?/gu)]
+const numberSpans = (text: string) => [...text.matchAll(/(?:[+−\-<>≤≥±\p{Sc}][ \t]*)*\p{N}+(?:[.,:/ \u00a0\u202f]\p{N}+)*(?:[ \t]*[%°\p{Sc}])?/gu)]
   .map(([value]) => value.replace(/\s+/gu, " ")).join("|");
 
 const isWordChar = (s?: string) => !!s && /[\p{L}\p{M}\p{N}]/u.test(s);

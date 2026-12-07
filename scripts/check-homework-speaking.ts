@@ -34,6 +34,7 @@ assert.equal(locateSpeechQuote("a a a", "a a"), -1);
 for (const [source, altered] of [
   ["it was -42 yesterday", "It was 42 yesterday."], ["it cost $10", "It cost €10."],
   ["we saw 1 000", "We saw 1. 000."], ["it increased by 10%", "It increased by 10."],
+  ["the result was >10", "The result was <10."], ["it was 40°C", "It was 40 C."],
 ]) assert.notEqual(readableSpeechText(source, altered), altered);
 const personal = "anna visited ben they was happy";
 const names = ["Anna", "Ben"];
@@ -68,16 +69,32 @@ async function main() {
   assert.equal(result.speech?.uncertain.length, 4);
   assert.equal(cleanFinal({ ...result, edits: [...result.edits, { start: text.indexOf("outfits"), end: text.indexOf("outfits") + 7, category: "grammar", corrected: "outfits." }] }, text, result.speech)?.edits.length, 1);
   assert.equal(cleanFinal(result, text, result.speech)?.speech?.uncertain.length, 4);
+  const cachedRequests: Parameters<Llm>[] = [];
+  const cachedModel: Llm = async (...request) => {
+    cachedRequests.push(request);
+    return { text: JSON.stringify({ edits: [], summary: {} }), model: "synthetic", tokensIn: 100, tokensOut: 200 };
+  };
+  await checkWith(cachedModel, "synthetic", input, { check: "Review transcript.", review: "Review edits.", readableSpeech: text });
+  assert.equal(cachedRequests.length, 1);
+  assert.ok(cachedRequests[0][1][1].content.includes(text));
+  const missingReplacement = normalize({
+    edits: [{ original: "be outsell", category: "grammar", explanation: "Missing replacement must not delete content." }],
+    summary: {},
+  }, { ...input, student_text: text }).result;
+  assert.equal(missingReplacement.corrected_text, text);
+  assert.equal(missingReplacement.edits.length, 0);
   const collision = { original: "be outsell", corrected: "outsell", category: "grammar", explanation: "Check the audio." };
   const audited = normalize({
     edits: [collision], uncertain: [collision], summary: { comment_to_student: "Good pronunciation and fluency." },
-    scores: { overall: "7", criteria: [{ name: "Pronunciation", score: "7" }] },
+    scores: { overall: "7", criteria: [{ name: "Pronunciation", score: "7" }, { name: "Fluency", score: "8", justification: "Spoke at a good pace." },
+      { name: "Grammar", score: "8", justification: "Excellent pronunciation." },
+      { name: "Fluency and Coherence", score: "6", justification: "The idea concludes with an example." }] },
   }, { ...input, student_text: text }).result;
   assert.equal(audited.edits.length, 0);
   assert.equal(audited.speech?.uncertain.length, 1);
   assert.equal(audited.corrected_text, text);
   assert.equal(audited.summary.comment_to_student, "");
-  assert.deepEqual(audited.scores?.criteria, []);
+  assert.deepEqual(audited.scores?.criteria.map(({ name }) => name), ["Fluency and Coherence"]);
   assert.equal(audited.scores?.overall, null);
   let badReplies = 0;
   const malformed: Llm = async () => ({ text: ++badReplies === 1 ? JSON.stringify({ text }) : "{}", model: "synthetic", tokensIn: 100, tokensOut: 200 });

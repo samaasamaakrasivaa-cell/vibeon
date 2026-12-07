@@ -1,5 +1,6 @@
 import "server-only";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { mkdir, open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { randomToken } from "./auth/crypto";
 
@@ -30,6 +31,31 @@ export async function readStored(key: string) {
   try {
     const st = await stat(full);
     return { buf: await readFile(full), size: st.size };
+  } catch {
+    return null;
+  }
+}
+
+/** Read at most maxBytes from a regular stored file, even if its size changes during the read. */
+export async function readStoredWithinLimit(key: string, maxBytes: number): Promise<Buffer | null> {
+  const full = path.resolve(ROOT, key);
+  if (!full.startsWith(ROOT + path.sep) || !Number.isSafeInteger(maxBytes) || maxBytes <= 0) return null;
+  try {
+    const file = await open(full, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const info = await file.stat();
+      if (!info.isFile() || !info.size || info.size > maxBytes) return null;
+      const bytes = Buffer.alloc(info.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
+        if (!bytesRead) return null;
+        offset += bytesRead;
+      }
+      return (await file.stat()).size === info.size ? bytes : null;
+    } finally {
+      await file.close();
+    }
   } catch {
     return null;
   }

@@ -9,15 +9,20 @@ import { classroomHomework } from "../class/homework-template";
 import { isAssignedHomeworkTask } from "../homework-review";
 import { requireUser } from "../auth/session";
 import { getT } from "../i18n/server";
+import { classAccess } from "../live/access";
+import { publish, withLock } from "../live/bus";
+import { rateLimit } from "../rate-limit";
 import { parse } from "../tasks/parse";
 import { cleanInfo } from "../tasks/teacher-info";
 import { aiCtx, aiCode } from "./ctx";
-import { llmFor } from "./gateway";
+import { llmFor, stt } from "./gateway";
 import { modelLabel, modelsFor } from "./models";
 import { prompt } from "./prompts";
 import { teacherCriteria } from "./criteria";
 import { speechAnswerSource } from "./speech-answer-source";
-import { checkWith, cleanFinal, EXAMS, restoreSpeechDisplay, runCheck, scrubWithMap, unscrub, type CheckInput, type CheckMeta, type CheckResult, type CheckTaskType, type Exam } from "./check-core";
+import { readHomeworkSpeechWav } from "./homework-speech-audio";
+import { readableSpeechText } from "./speech-review";
+import { checkWith, cleanFinal, EXAMS, formatSpeakingTranscript, restoreSpeechDisplay, runCheck, scrubWithMap, unscrub, type CheckInput, type CheckMeta, type CheckResult, type CheckTaskType, type Exam } from "./check-core";
 
 export type ReviewDTO = {
   id: string; model: string; label: string; status: string; exam: Exam; taskType: CheckTaskType; text: string; rawText?: string;
@@ -29,7 +34,8 @@ const json = (v: unknown) => v as Prisma.InputJsonValue;
 const TYPE_OF: Record<string, CheckTaskType> = { essay: "essay", open: "open_answer", record: "speech_transcript", speak: "speech_transcript" };
 type StoredInput = CheckInput & { speech_source?: string };
 const reviewSource = (input: unknown) => (input as StoredInput | null)?.speech_source;
-const staleSpeech = () => new Error("stale speaking response");
+class StaleSpeech extends Error {}
+const SPEECH_TEXT_LIMIT = 12_000;
 
 /** Урок, задание и ответ ученика — только своему учителю. */
 async function load(lessonInstanceId: string, taskId: string) {
@@ -49,6 +55,10 @@ async function load(lessonInstanceId: string, taskId: string) {
   const ans = await db.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: { lessonInstanceId, taskId, studentId: lesson.studentId } } });
   const p = (ans?.payload ?? {}) as Record<string, unknown>;
   const source = taskType === "speech_transcript" ? speechAnswerSource(p) : null;
+  const recording = taskType === "speech_transcript" && typeof p.recording === "string" ? p.recording : null;
+  const storedSpeech = p.rec as { readable?: unknown; speech?: { text?: unknown } } | null;
+  const proposed = storedSpeech?.readable ?? storedSpeech?.speech?.text;
+  const formatted = source && typeof proposed === "string" && readableSpeechText(source.transcript, proposed) === proposed ? proposed : undefined;
   let text = "", taskPrompt = `${task.title}\n${task.content}`;
   if (task.type === "essay") text = String(p.text ?? "");
   else if (taskType === "speech_transcript") text = source?.transcript ?? "";
@@ -60,7 +70,8 @@ async function load(lessonInstanceId: string, taskId: string) {
     text = items.map((_, i) => (val[i] ?? "").trim()).map((a, i) => (items.length > 1 ? `${i + 1}) ${a || "—"}` : a)).join("\n");
     taskPrompt = `${task.title}\n${items.map((x, i) => (items.length > 1 ? `${i + 1}) ${x}` : x)).join("\n")}`;
   }
-  return { user, lesson, student: lesson.student, task, taskType, source, answerId: ans?.id, text: text.slice(0, 12000), taskPrompt: taskPrompt.slice(0, 4000) };
+  return { user, lesson, student: lesson.student, task, taskType, source, recording, formatted, answerId: ans?.id,
+    text: text.slice(0, SPEECH_TEXT_LIMIT), taskPrompt: taskPrompt.slice(0, 4000) };
 }
 
 /** Экзамен по умолчанию — по маршруту ученика (ОГЭ, ЕГЭ, IELTS). */
@@ -95,14 +106,70 @@ export async function aiReviewLoad(lessonInstanceId: string, taskId: string): Pr
   } catch (e) { return { ok: false, error: (e as Error).message }; }
 }
 
+/** An explicit teacher action on the currently assigned recording. No grade or published review is written. */
+export async function aiReviewTranscribe(lessonInstanceId: string, taskId: string, expectedRecording: string): Promise<Ok<{
+  rec: { recording: string; transcript: string; readable: string };
+}>> {
+  const { t } = await getT();
+  const initial = await load(lessonInstanceId, taskId).catch(() => null);
+  if (!initial || initial.taskType !== "speech_transcript") return { ok: false, error: t("ai.err.fail") };
+  if (typeof expectedRecording !== "string" || !expectedRecording || initial.recording !== expectedRecording)
+    return { ok: false, error: t("air.speechRecordingChanged") };
+  return withLock(`speech-prepare:${lessonInstanceId}:${taskId}`, async () => {
+    try {
+      const current = async () => {
+        const c = await load(lessonInstanceId, taskId).catch(() => null);
+        if (!c?.answerId || c.recording !== expectedRecording || c.taskType !== "speech_transcript") throw new StaleSpeech();
+        return c;
+      };
+      let c = await current();
+      if (c.source && c.formatted) return { ok: true, rec: { recording: expectedRecording, transcript: c.source.transcript, readable: c.formatted } };
+      if (!(await rateLimit("ai-stt:" + c.user.id, 40))) return { ok: false, error: t("ai.err.limit") };
+      const ctx = await aiCtx(c.user);
+      let transcript = c.source?.transcript;
+      if (!transcript) {
+        const wav = await readHomeworkSpeechWav(lessonInstanceId, expectedRecording);
+        if (!wav) return { ok: false, error: t("air.speechAudioReadFailed") };
+        c = await current();
+        transcript = c.source?.transcript ?? (await stt(wav, "en-US", ctx)).text.trim();
+        if (!transcript) return { ok: false, error: t("ai.notHeard") };
+      }
+      if (transcript.length > SPEECH_TEXT_LIMIT) return { ok: false, error: t("air.speechReviewLimit") };
+      const names = [c.student.name, c.student.lastName, c.user.name, c.user.lastName];
+      const scrubbed = scrubWithMap(transcript, names);
+      const mask = await formatSpeakingTranscript(llmFor("check", ctx), modelsFor("check", c.student.level)[0], scrubbed.text)
+        .catch(() => readableSpeechText(scrubbed.text));
+      const readable = restoreSpeechDisplay(mask, transcript, scrubbed, names).text;
+      const rec = { recording: expectedRecording, transcript, readable };
+      const fresh = await current();
+      if (fresh.source && fresh.source.transcript !== transcript) throw new StaleSpeech();
+      const saved = await db.$transaction(async (tx) => {
+        const [row] = await tx.$queryRaw<{ payload: Prisma.JsonObject }[]>`SELECT "payload" FROM "Answer" WHERE "id" = ${fresh.answerId} FOR UPDATE`;
+        if (row?.payload?.recording !== expectedRecording) throw new StaleSpeech();
+        const source = speechAnswerSource(row.payload);
+        if (source && source.transcript !== transcript) throw new StaleSpeech();
+        const prior = source ? row.payload.rec as Prisma.JsonObject : {};
+        const value = { ...prior, ...rec };
+        await tx.answer.update({ where: { id: fresh.answerId }, data: { payload: json({ ...row.payload, rec: value }) } });
+        return value;
+      });
+      const access = await classAccess(lessonInstanceId, c.user);
+      if (access) publish(`class:${access.host.id}`, "answer", { taskId, key: "rec", value: saved, by: c.user.id, sid: c.student.id, persisted: true });
+      return { ok: true, rec };
+    } catch (e) {
+      return { ok: false, error: e instanceof StaleSpeech ? t("air.speechRecordingChanged") : t(`ai.err.${aiCode(e)}`) };
+    }
+  });
+}
+
 /** «Проверить через ИИ» (compare — сразу двумя моделями, рядом). Черновик видит только учитель. */
 export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts: { exam?: string; compare?: boolean }): Promise<Ok<{ reviews: ReviewDTO[] }>> {
   const { t } = await getT();
   let c;
   try { c = await load(lessonInstanceId, taskId); } catch { return { ok: false, error: t("ai.err.fail") }; }
-  const { user, student, task, taskType, text, taskPrompt, source, answerId } = c;
+  const { user, student, task, taskType, text, taskPrompt, source, formatted, answerId } = c;
   if (!text.replace(/[\d)\s—-]/g, "")) return { ok: false, error: t("ai.err.noAnswer") };
-  if (source && source.transcript.length > 12000) return { ok: false, error: t("air.speechReviewLimit") };
+  if (source && source.transcript.length > SPEECH_TEXT_LIMIT) return { ok: false, error: t("air.speechReviewLimit") };
   const exam: Exam = (EXAMS as readonly string[]).includes(opts.exam ?? "") ? (opts.exam as Exam) : await guessExam(student.id, taskType);
   const crit = await teacherCriteria(user.id);
   const criteria = exam === "oge" ? crit.oge ?? "" : exam === "ege" ? crit.ege ?? "" : "";
@@ -117,7 +184,7 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
   const clean = (s: string) => scrubWithMap(s, names).text;
   const input: CheckInput = { task_type: taskType, level: student.level ?? "", exam, exam_criteria: criteria.slice(0, 12000), task_prompt: clean(taskPrompt), lesson_focus: clean(focus), teacher_notes: clean(notes), student_text: sc.text };
   const llm = llmFor("check", { ...(await aiCtx(user)) });
-  const P = { check: prompt("check-1"), review: prompt("check-2-review") };
+  const P = { check: prompt("check-1"), review: prompt("check-2-review"), ...(formatted ? { readableSpeech: clean(formatted) } : {}) };
   const models = modelsFor("check", student.level);
   const stored = { ...input, exam_criteria: criteria ? "(критерии учителя)" : "", task_prompt: taskPrompt, lesson_focus: focus, teacher_notes: notes ? "(заметки учителя)" : "", ...(source ? { speech_source: source.fingerprint } : {}) };
   const save = async (result: CheckResult, meta: CheckMeta, modelSource: string | undefined, group: string | null, chosen: boolean) => {
@@ -128,7 +195,7 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
     if (!source) return db.aiReview.create({ data });
     return db.$transaction(async (tx) => {
       const [current] = await tx.$queryRaw<{ payload: unknown }[]>`SELECT "payload" FROM "Answer" WHERE "id" = ${answerId} FOR UPDATE`;
-      if (speechAnswerSource(current?.payload)?.fingerprint !== source.fingerprint) throw staleSpeech();
+      if (speechAnswerSource(current?.payload)?.fingerprint !== source.fingerprint) throw new StaleSpeech();
       return tx.aiReview.create({ data });
     });
   };
@@ -150,6 +217,7 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
     const row = await save(r.result, r.meta, r.source, null, true);
     return { ok: true, reviews: [dto(row, source?.transcript)] };
   } catch (e) {
+    if (e instanceof StaleSpeech) return { ok: false, error: t("air.speechRecordingChanged") };
     console.error("[ai:review]", e);
     return { ok: false, error: t(`ai.err.${aiCode(e)}`) };
   }

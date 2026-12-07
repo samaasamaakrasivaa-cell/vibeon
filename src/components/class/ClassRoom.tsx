@@ -37,8 +37,9 @@ import { ClassDictionary } from "./ClassDictionary";
 import { LessonWordPicker, type LessonWord } from "./LessonWordPicker";
 import { parse } from "@/lib/tasks/parse";
 import { AiCheckView, type AiCheck } from "../ai/AiCheckView";
-import { AiReviewPanel, StudentCheck, type AiPick, type StudentCheckData } from "../ai/AiReviewPanel";
+import { AiReviewPanel, StudentCheck, type AiPick, type PreparedSpeech, type SpeechPreparation, type StudentCheckData } from "../ai/AiReviewPanel";
 import { askAi, checkAnswer } from "@/lib/ai/actions";
+import { readableSpeechText } from "@/lib/ai/speech-review";
 import { refreshTeacherDashboard, setCallLink } from "@/lib/teacher/actions";
 import { useT } from "@/lib/i18n/client";
 import { emptyTaskFields, numbered, RUBRICS, TYPES, type Rubric, type TaskType } from "@/lib/tasks/catalog";
@@ -901,7 +902,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const speechAnswer = speaking ? speechAnswerIdentity(answer) : null;
         const assignment = speaking && sid ? reviewAssignmentFor(sid) : undefined;
         const canReview = speaking
-          ? !!assignment && isAssignedHomeworkTask(task, assignment) && (task.type === "record" || !!speechAnswer?.source)
+          ? !!assignment && isAssignedHomeworkTask(task, assignment) && (task.type === "record" || !!(speechAnswer?.recording || speechAnswer?.source))
           : canReviewHomeworkTask(task.type);
         const writing = inHw && !d.preview && writtenTask(task.type) && writingPrompts(task).length > 0;
         const managedWriting = !teacher && !d.preview && d.managedWriting?.includes(task.id);
@@ -917,6 +918,20 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {inHw && writingCard?.comment && <p className="mt-2 whitespace-pre-wrap">{writingCard.comment}</p>}
         </div>;
         const sendFor = (type: string, x: Record<string, unknown> = {}) => rawSend(type, { ...x, studentId: sid });
+        const speechPreparation = inHw && teacher && sid && speechAnswer?.recording ? {
+          recording: speechAnswer.recording,
+          readable: speechAnswer.readable,
+          onPrepared: (rec: PreparedSpeech) => setAnsBy((all) => {
+            const answers = all[sid];
+            const current = answers?.[task.id];
+            if (current?.recording !== rec.recording) return all;
+            const earlier = current.rec as Partial<PreparedSpeech> | null | undefined;
+            const sameRecording = earlier?.recording === rec.recording;
+            if (sameRecording && earlier?.transcript && earlier.transcript !== rec.transcript) return all;
+            const next = sameRecording && earlier?.transcript === rec.transcript ? { ...earlier, ...rec } : rec;
+            return { ...all, [sid]: { ...answers, [task.id]: { ...current, rec: next } } };
+          }),
+        } : undefined;
         return (
         <div key={task.id} id={`task-${task.id}`}
           data-lesson-context={task.type !== "divider" ? task.id : undefined}
@@ -945,9 +960,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
             comment={writingCard?.comment} beforeReview={flushAnswers} />}
           {inHw && !teacher && writingCard?.comment && <p className="alert mt-2 whitespace-pre-wrap">{writingCard.comment}</p>}
           {inHw && !writing && teacher && (!gTeacher || sid) && canReview && <ReviewBox
-            key={JSON.stringify([sid, speechAnswer?.key])} lessonId={m?.instanceId ?? d.id} task={task}
+            key={JSON.stringify([sid, speechAnswer?.recording ?? speechAnswer?.source])} lessonId={m?.instanceId ?? d.id} task={task}
             review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]}
-            answered={speaking ? !!speechAnswer?.source : !!answer} speaking={speaking} speechSource={speechAnswer?.source ?? null}
+            answered={speaking ? !!speechAnswer?.source : !!answer} speaking={speaking}
+            speechSource={speechAnswer?.source ?? null} speechPreparation={speechPreparation}
             send={gTeacher ? sendFor : send} />}
           {inHw && !teacher && reviews[task.id] && (speaking
             ? <StudentSpeechReview review={reviews[task.id]} source={speechAnswer?.source ?? null} />
@@ -1459,12 +1475,14 @@ function AskButton({ task, send, context }: { task: TaskData; send: (type: strin
 }
 
 function speechAnswerIdentity(answer: Record<string, unknown> | undefined) {
-  const recording = typeof answer?.recording === "string" ? answer.recording : null;
-  const rec = answer?.rec as { recording?: unknown; transcript?: unknown } | null | undefined;
+  const recording = typeof answer?.recording === "string" && answer.recording.trim() ? answer.recording : null;
+  const rec = answer?.rec as { recording?: unknown; transcript?: unknown; readable?: unknown; speech?: { text?: unknown } } | null | undefined;
   const transcript = typeof rec?.transcript === "string" && rec.transcript.trim() ? rec.transcript : null;
-  const key = JSON.stringify([recording, transcript]);
-  const validRecording = answer?.recording == null || !!recording?.trim();
-  return { key, source: transcript && validRecording && recording === (rec?.recording ?? null) ? key : null };
+  const validRecording = answer?.recording == null || !!recording;
+  const source = transcript && validRecording && recording === (rec?.recording ?? null) ? JSON.stringify([recording, transcript]) : null;
+  const formatted = rec?.readable ?? rec?.speech?.text;
+  const readable = !!source && !!transcript && typeof formatted === "string" && readableSpeechText(transcript, formatted) === formatted;
+  return { recording, source, readable };
 }
 
 function useSpeechPublication(review: Review | undefined, source: string | null) {
@@ -1517,9 +1535,10 @@ function PublishedSpeechReview({ review, state }: { review: Review; state: Retur
   </details>;
 }
 
-function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSource, send }: {
+function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSource, speechPreparation, send }: {
   lessonId: string; task: TaskData; review?: Review; draft?: AiCheck; answered: boolean; speaking: boolean;
-  speechSource: string | null; send: (type: string, d: Record<string, unknown>) => Promise<unknown>;
+  speechSource: string | null; speechPreparation?: SpeechPreparation;
+  send: (type: string, d: Record<string, unknown>) => Promise<unknown>;
 }) {
   const { t } = useT();
   const speechPublication = useSpeechPublication(speaking ? review : undefined, speechSource);
@@ -1527,7 +1546,9 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   const c = commentEdit ?? (speechPublication === "current" ? review?.comment ?? "" : "");
   // эссе, открытый ответ, запись — новая проверка ИИ (2 шага, правки по тексту, сравнение моделей); остальное — как раньше
   const v2 = task.type === "essay" || task.type === "open" || speaking;
-  const [pick, setPick] = useState<AiPick>(null);
+  const [selection, setSelection] = useState<{ source: string | null; pick: AiPick } | null>(null);
+  const setPick = useCallback((pick: AiPick) => setSelection({ source: speechSource, pick }), [speechSource]);
+  const pick = selection?.source === speechSource ? selection.pick : null;
   const [ai, setAi] = useState<AiCheck | null>(review?.ai ?? draft ?? null);
   const [useAi, setUseAi] = useState(!!review?.ai || !!draft);
   const [busy, setBusy] = useState(false);
@@ -1555,7 +1576,8 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   };
   return (
     <div className="flex flex-col gap-2">
-      {v2 && <AiReviewPanel lessonId={lessonId} taskId={task.id} answered={answered} speaking={speaking} onPick={setPick} />}
+      {v2 && <AiReviewPanel key={speechSource} lessonId={lessonId} taskId={task.id} answered={answered}
+        speaking={speaking} speechPreparation={speechPreparation} onPick={setPick} />}
       {speaking && review && speechPublication !== "current" && <PublishedSpeechReview review={review} state={speechPublication} />}
       {!v2 && ai && useAi && <AiCheckView check={ai} edit onChange={setAi} />}
       {err && <div className="alert" role="alert">{err}</div>}

@@ -13,7 +13,7 @@ import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
 import { transcribe } from "../ai/audio";
 import { fixSpeech } from "@/lib/ai/actions";
-import { sameSpeechWords, speechRemarks, type SpeechReport } from "@/lib/ai/speech-review";
+import { readableSpeechText, speechRemarks, type SpeechReport } from "@/lib/ai/speech-review";
 import { wordDiff } from "@/lib/ai/diff";
 import { inlineHtml, richHtml } from "@/lib/tasks/rich-html";
 export { inlineHtml };
@@ -992,7 +992,7 @@ function Script({ o }: { o: TaskOptions }) {
   );
 }
 
-type SavedSpeech = { transcript: string; speech?: SpeechReport; recording?: string; check?: { corrected?: string } };
+type SavedSpeech = { transcript: string; readable?: string; speech?: SpeechReport; recording?: string; check?: { corrected?: string } };
 const MAX_SAVED_SPEECH = 20_000;
 
 function Recorder({ task }: { task: TaskData }) {
@@ -1017,7 +1017,9 @@ function Recorder({ task }: { task: TaskData }) {
   const currentSpeech = (!blob || !lessonId || uploaded) && (saved?.recording ?? null) === activeRecording ? saved : null;
   const transcript = typeof currentSpeech?.transcript === "string" ? currentSpeech.transcript : "";
   const formatted = currentSpeech?.speech?.text;
-  const speechText = typeof formatted === "string" && sameSpeechWords(transcript, formatted) ? formatted : "";
+  const speechText = typeof formatted === "string" && readableSpeechText(transcript, formatted) === formatted ? formatted : "";
+  const readable = currentSpeech?.readable;
+  const readableText = typeof readable === "string" && readableSpeechText(transcript, readable) === readable ? readable : "";
 
   useEffect(() => {
     mounted.current = true;
@@ -1082,8 +1084,11 @@ function Recorder({ task }: { task: TaskData }) {
       const answer = { transcript: raw, ...(uploaded ? { recording: uploaded } : {}) };
       if (JSON.stringify(answer).length > MAX_SAVED_SPEECH) { setErr(t("air.speechTooLong")); return; }
       const r = await fixSpeech(task.id, raw).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
-      const reviewed = r.ok && r.check.speech && sameSpeechWords(raw, r.check.speech.text) ? { ...answer, speech: r.check.speech } : answer;
-      setSaved(JSON.stringify(reviewed).length <= MAX_SAVED_SPEECH ? reviewed : answer);
+      const reviewed = r.ok && r.check.speech && readableSpeechText(raw, r.check.speech.text) === r.check.speech.text
+        ? { ...answer, speech: r.check.speech } : null;
+      const prepared = readableText ? { ...answer, readable: readableText } : answer;
+      setSaved(reviewed && JSON.stringify(reviewed).length <= MAX_SAVED_SPEECH ? reviewed :
+        JSON.stringify(prepared).length <= MAX_SAVED_SPEECH ? prepared : answer);
       if (!r.ok) setErr(r.error);
     } catch (e) { const c = String((e as Error).message); setErr(["limit", "tariff", "off", "fail"].includes(c) ? t(`ai.err.${c}` as "ai.err.fail") : c); }
     finally { setBusy(false); }
@@ -1110,7 +1115,7 @@ function Recorder({ task }: { task: TaskData }) {
       </>}
       {transcript && <SpeakingFeedback
         key={activeRecording ?? transcript}
-        text={speechText}
+        text={speechText || readableText}
         annotations={speechText ? speechRemarks(speechText, currentSpeech?.speech?.remarks).map(speechAnnotation) : []}
         rawText={transcript}
       />}
