@@ -10,7 +10,9 @@ type Draft = { coverage: { status: "full" | "partial" | "missing" | "unavailable
 const say = (input: SpeakingInput, ru: string, eng: string) => input.lang === "en" ? eng : ru;
 const strong = (text: string) => `**${text.replace(/\*/g, "")}**`;
 const em = (text: string) => `*${text.replace(/\*/g, "")}*`;
+const noGuess = (text: string) => !/\[(?:unclear|email|имя|телефон)\]/iu.test(text);
 const spoken = (edits: ResponseEdit[]) => edits.filter((edit) =>
+  edit.decision !== "dismissed" && (!edit.kind || edit.kind === "error") &&
   edit.category !== "punctuation" && edit.category !== "spelling" && edit.category !== "transcription" && edit.category !== "pronunciation");
 
 function questionOf(source: string) {
@@ -33,7 +35,7 @@ function spokenRewrites(question: string, quote?: string) {
 function clauses(answers: string[]) {
   return answers.flatMap((answer, index) => answer.split(/(?<=[.!?])\s+/)
     .map((sentence) => sentence.trim())
-    .filter((sentence) => sentence.split(/\s+/).length >= 4)
+    .filter((sentence) => noGuess(sentence) && sentence.split(/\s+/).length >= 4)
     .map((sentence) => ({ index, sentence })));
 }
 
@@ -100,10 +102,10 @@ export function speakingCriterionText(input: SpeakingInput, draft: Draft, id: st
       const coverage = draft.coverage[index];
       const answer = (answers[index] ?? "").trim();
       if (!coverage || (coverage.status !== "full" && coverage.status !== "partial") || !answer) return;
-      const quote = coverage.quote && answer.includes(coverage.quote) ? coverage.quote : answer.split(/(?<=[.!?])\s+/)[0];
+      const quote = coverage.quote && answer.includes(coverage.quote) ? coverage.quote : answer.split(/(?<=[.!?])\s+/).find(noGuess);
       addPlus(say(input,
         coverage.status === "full" ? `Вопрос ${index + 1} раскрыт.` : `Вопрос ${index + 1}. Есть начало ответа.`,
-        coverage.status === "full" ? `Question ${index + 1} is covered.` : `Question ${index + 1}. The answer has started.`), [quote]);
+        coverage.status === "full" ? `Question ${index + 1} is covered.` : `Question ${index + 1}. The answer has started.`), quote ? [quote] : []);
     });
   } else if (id === "grammar") {
     for (const item of clauses(answers)) {
@@ -128,7 +130,7 @@ export function speakingCriterionText(input: SpeakingInput, draft: Draft, id: st
   const continued = answers.some((answer) => /(?:…|\.{3})\s+\S/.test(answer));
   if (id === "discourse" && continued) plus.push({ title: say(input, "После паузы мысль продолжилась. Многоточие здесь не ошибка пунктуации.", "The idea continues after the pause. The ellipsis is not a punctuation mistake."), quotes: [] });
   if (!plus.length) {
-    const answer = answers.map((item) => item.trim()).find(Boolean);
+    const answer = answers.map((item) => item.trim()).find((item) => item && noGuess(item));
     if (answer) addPlus(say(input, "Есть фраза, от которой можно оттолкнуться.", "There is a phrase to build on."), [answer.split(/\s+/).slice(0, 18).join(" ")]);
   }
   const plusBlock = plus.length ? [say(input, "Тебе удалось", "You managed"), ...plus.flatMap((item, index) => [
@@ -173,7 +175,7 @@ export function speakingCriterionText(input: SpeakingInput, draft: Draft, id: st
     problems.push([item.comment, `«${item.quote}»`].filter(Boolean).join("\n"));
   }
   if (!problems.length && row.mark < 5) {
-    const sample = answers.map((item) => item.trim()).find(Boolean) ?? "";
+    const sample = answers.map((item) => item.trim()).find((item) => item && noGuess(item)) ?? "";
     const quote = sample ? `«${sample.split(/\s+/).slice(0, 16).join(" ")}»` : "";
     problems.push([
       say(input, id === "grammar"

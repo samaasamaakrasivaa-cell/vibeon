@@ -682,6 +682,15 @@ details.how[open] summary { margin-bottom: 6px; }
 }
 .tk-frame > .tk-actions * { pointer-events: auto; }
 .tk-frame:has(> .tk-actions) .tk-head { padding-right: min(280px, 58%); }
+.bld-main .tk-toolbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 8px;
+}
+.bld-main .tk-toolbar .bld-acts { justify-content: flex-end; }
+.bld-main .tk-in-flow .tk-read { margin-top: 0; padding-top: 0; }
 .bplus, .hwgrip, .tasktime { user-select: none; -webkit-user-select: none; }
 .bld-acts .iconbtn { width: 30px; height: 30px; font-size: 14px; }
 .bplus { display: flex; justify-content: center; margin: 6px 0; opacity: .35; transition: opacity .15s; }

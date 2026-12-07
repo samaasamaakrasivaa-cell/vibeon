@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { formatProductionFeedback, parseProductionDraft, speakingInput, type SpeakingFeedbackInput } from "../src/lib/placement/production-feedback";
 import { speakingCriterionText } from "../src/lib/placement/speaking-comment";
 import { applyScore } from "../src/lib/placement/ai-feedback";
-import { flowTranscript, formatTranscript, markLongPauses } from "../src/lib/placement/speech-transcript";
+import { flowTranscript, formatTranscript, markLongPauses, polishTranscript, transcriptDisplays, TRANSCRIPT_DISPLAY_VERSION } from "../src/lib/placement/speech-transcript";
 import { RUB_V2 } from "../src/lib/placement/rubric";
 
 const input: SpeakingFeedbackInput = {
@@ -73,10 +73,10 @@ assert.equal(formatTranscript("it s time we re ready", { text: "It’s time. We�
 assert.equal(formatTranscript("I take a bus", { text: "I took a bus." }).text, "I take a bus.");
 assert.equal(formatTranscript("So I d like to say that is is really complicated and and there s no def", {
   text: "So I'd like to say that is really complicated and there's no def.",
-}).text, "So I'd like to say that is really complicated and there's no def.");
+}).text, "So I'd like to say that is is really complicated and and there's no def.");
 assert.equal(formatTranscript("So I d like and and there s no def", {
   text: "So I would like and there is no definite.",
-}).text, "So I'd like and there's no def.");
+}).text, "So I'd like and and there's no def.");
 assert.deepEqual(formatTranscript("we heard jackpot trace", {
   text: "We heard jackpot trace.",
   suggestions: [{ original: "jackpot trace", possible: "jack of all trades" }],
@@ -94,14 +94,40 @@ assert.match(paused.score.why.discourse, /ellipsis is not a punctuation mistake/
 assert.doesNotMatch(paused.score.why.discourse, /comma error/);
 assert.equal(formatTranscript("in today s world it s it s better and an opportunity an opportunity", {
   text: "in today s world it's it's better and an opportunity an opportunity",
-}).text, "In today's world it's better and an opportunity.");
+}).text, "In today's world it's it's better and an opportunity an opportunity.");
 assert.equal(formatTranscript("I prefer i prefer live by my own because it gives me more it gives me more.\nFreedom in playing in my day or.\nEven if i want to decide what i want to do today i I shouldn t match it with.", {
   text: "I prefer i prefer live by my own because it gives me more it gives me more.\nFreedom in playing in my day or.\nEven if i want to decide what i want to do today i I shouldn t match it with.",
-}).text, "I prefer live by my own because it gives me more, freedom in playing in my day or, even if I want to decide what I want to do today I shouldn't match it with.");
+}).text, "I prefer I prefer live by my own because it gives me more it gives me more, Freedom in playing in my day or, Even if I want to decide what I want to do today I I shouldn't match it with.");
 assert.equal(flowTranscript("I prefer live by my own.\nFreedom in playing.", [
   { start: 20, end: 23, fromMs: 800, toMs: 1000 },
   { start: 25, end: 32, fromMs: 2800, toMs: 3200 },
-]), "I prefer live by my own … freedom in playing");
+]), "I prefer live by my own … Freedom in playing");
+assert.equal(flowTranscript("I met Dr.\nAlice in New York."), "I met Dr. Alice in New York");
+assert.equal(polishTranscript("hello there", [
+  { start: 0, end: 5, fromMs: 0, toMs: 300 }, { start: 6, end: 11, fromMs: 1900, toMs: 2100 },
+]), "Hello … There.");
+const falseStart = "I went … I went home.";
+for (const text of ["I went home.", "I went I went home.", "I went I went … home.", "… I went … I went home."])
+  assert.equal(formatTranscript(falseStart, { text }).text, polishTranscript(falseStart));
+assert.equal(formatTranscript(falseStart, { text: "I went... I went home." }).text, "I went... I went home.");
+assert.equal(flowTranscript("Well...\nI went home."), "Well... I went home");
+assert.equal(formatTranscript("I went to New York with Alice in May.", { text: "I went to new York with alice in may." }).text,
+  "I went to New York with Alice in May.");
+assert.equal(formatTranscript("They said it was unnoticable. It cost $10.50.", { text: "They said it was unnoticeable. It cost €10.50." }).text,
+  "They said it was unnoticeable. It cost $10.50.");
+assert.equal(formatTranscript("[email] sent [имя] a message.", { text: "Email sent [имя] a message." }).text, "[email] sent [имя] a message.");
+assert.equal(formatTranscript("Please email [email].", { text: "Please [email] email." }).text, "Please email [email].");
+assert.equal(formatTranscript("The change was -10%, near 12:30.", { text: "The change was 10%, near 12.30." }).text, "The change was -10%, near 12:30.");
+assert.equal(markLongPauses("We go home.", [
+  { start: 0, end: 2, fromMs: 1200, toMs: 1400 }, { start: 3, end: 5, fromMs: 300, toMs: 500 },
+]), "We go home.");
+assert.deepEqual(formatTranscript("I said rings, not drinks, but I said rings twice.", {
+  suggestions: [{ original: "ring", possible: "drink" }, { original: "rings", possible: "drinks" }, { original: "rings", possible: "drinks", occurrence: 2 }],
+}).suggestions, [{ original: "rings", possible: "drinks" }]);
+assert.equal(TRANSCRIPT_DISPLAY_VERSION, 4);
+const v4 = { text: "I went to, new York.", phonetics: "Teacher notes.", version: 4 };
+assert.deepEqual(transcriptDisplays({ speechDisplay: { source: "recording", questions: { 0: v4 } } }, "recording"), { 0: v4 });
+assert.deepEqual(transcriptDisplays({ speechDisplay: { source: "recording", questions: { 0: v4 } } }, "replacement"), {});
 const nostalgia = {
   lang: "ru", level: "C1", points: ["Some people think nostalgia holds us back, while others think it helps us. What is your view?"],
   answers: ["I think nostalgia helps us because it connects us with our past."],

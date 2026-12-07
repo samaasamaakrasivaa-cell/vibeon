@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { locateSpeechQuote, readableSpeechText } from "../ai/speech-review";
 import type { WordTiming } from "../ai/speechkit-transcript";
 import type { PState, SpeakItem } from "./engine";
 import { teacherReview } from "./teacher-review";
@@ -23,7 +24,7 @@ export function speechTranscript(st: PState, review: ReturnType<typeof teacherRe
   return { source, texts, matched: false, english: [] as number[], timings: [] as WordTiming[][] };
 }
 
-/** Bump when the readable transcript rules change, so an old cached display is rebuilt. */
+/** v4 displays are snapshots with their own annotation offsets. Keep existing ones readable. */
 export const TRANSCRIPT_DISPLAY_VERSION = 4;
 export type TranscriptDisplay = { text?: string; suggestions?: { original: string; possible: string }[]; phonetics?: string; version?: number };
 
@@ -40,78 +41,9 @@ const contractionTail = "m|re|s|ve|d|ll|t";
 
 function joinClitics(text: string) {
   return text
-    .replace(new RegExp(String.raw`\b(${contractionStem})\s+(${contractionTail})\b`, "gi"), (_full, stem: string, tail: string) => `${stem}'${tail.toLowerCase()}`)
-    .replace(/\b(\p{L}{2,})\s+s\b/giu, (_full, word: string) => `${word}'s`);
-}
-
-function tokenCore(token: string) {
-  return token.toLowerCase().replace(/^[^\p{L}\p{N}']+|[^\p{L}\p{N}']+$/gu, "");
-}
-
-function isPronounI(word: string) {
-  return /^i(?:['’](?:d|m|re|ve|ll|s))?$/.test(word);
-}
-
-function withEnding(token: string, ending: string) {
-  if (!ending || /[.!?…]/.test(token)) return token;
-  return `${token.replace(/[,:;]+$/u, "")}${ending}`;
-}
-
-/** Immediate repeated words and short phrases are one stutter, not a new thought. */
-function collapseRepeats(tokens: string[]) {
-  let next = tokens.slice();
-  for (let guard = 0; guard < 8; guard++) {
-    const folded: string[] = [];
-    let removed = false;
-    for (const token of next) {
-      const prev = folded[folded.length - 1];
-      const prevCore = prev ? tokenCore(prev) : "";
-      const core = tokenCore(token);
-      if (prev && prevCore && prevCore === core) {
-        folded[folded.length - 1] = withEnding(prev, token.match(/[.!?…,;:]+['"”’)]*$/u)?.[0] ?? "");
-        removed = true;
-      } else folded.push(token);
-    }
-    next = folded;
-    let phrase = false;
-    for (let size = 4; size >= 2 && !phrase; size--) {
-      for (let i = 0; i + size * 2 <= next.length; i++) {
-        const same = Array.from({ length: size }, (_, k) => tokenCore(next[i + k]) && tokenCore(next[i + k]) === tokenCore(next[i + size + k])).every(Boolean);
-        if (!same) continue;
-        const ending = next[i + size * 2 - 1].match(/[.!?…,;:]+['"”’)]*$/u)?.[0] ?? "";
-        next[i + size - 1] = withEnding(next[i + size - 1], ending);
-        next.splice(i + size, size);
-        phrase = true;
-        break;
-      }
-    }
-    if (!removed && !phrase) break;
-  }
-  return next;
-}
-
-function capitalizeTokens(tokens: string[]) {
-  let sentenceStart = true;
-  return tokens.map((token) => {
-    if (!tokenCore(token)) {
-      if (/[.!?]/.test(token)) sentenceStart = true;
-      return token;
-    }
-    let next = token;
-    const word = tokenCore(next);
-    if (isPronounI(word)) next = next.replace(/^i/i, "I");
-    else if (word === "ai") next = next.replace(/^ai/i, "AI");
-    if (sentenceStart) next = next.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase());
-    sentenceStart = /[.!?]['"”’)]*$/u.test(next);
-    return next;
-  });
-}
-
-/** A recognition phrase often starts with a capital only because it is a new audio chunk. */
-function softenPhraseCapitals(text: string) {
-  return text.replace(/([^\n.!?…,])\s+(\p{Lu}\p{Ll}+)\b/gu, (full, previous: string, word: string) => (
-    word === "I" ? full : `${previous}, ${word.toLowerCase()}`
-  ));
+    .replace(new RegExp(String.raw`\b(${contractionStem})[\t ]+(${contractionTail})\b`, "gi"),
+      (original, stem: string, tail: string) => tail !== tail.toLowerCase() ? original : `${stem}'${tail}`)
+    .replace(/\b(today|yesterday|tomorrow)[\t ]+s\b/gu, "$1's");
 }
 
 /**
@@ -125,48 +57,48 @@ export function flowTranscript(text: string, words: WordTiming[] = []) {
     const trailing = match[0].length - match[0].trimEnd().length;
     const start = match.index + leading;
     const end = match.index + match[0].length - trailing;
-    const core = text.slice(start, end).replace(/\.$/, "");
+    const raw = text.slice(start, end);
+    const abbreviation = /(?:\b(?:Dr|Mr|Mrs|Ms|St|Jr|Sr|Prof|e\.g|i\.e)\.|(?:\b[A-Z]\.){2,})$/u.test(raw);
+    const core = abbreviation ? raw : raw.replace(/(?<!\.)\.$/u, "");
     if (core.trim()) lines.push({ start, end, core });
   }
-  if (lines.length < 2) return softenPhraseCapitals(text.trim());
-  const bodies = lines.map((line, index) => {
+  if (lines.length < 2) return markLongPauses(text, words).trim();
+  const bodies = lines.map((line) => {
     const local = words.flatMap((word) => {
       if (word.start < line.start || word.end > line.end) return [];
       const start = word.start - line.start;
       const end = word.end - line.start;
       return end <= line.core.length ? [{ ...word, start, end }] : [];
     });
-    const paused = markLongPauses(line.core, local);
-    return index === 0 ? paused : paused.replace(/^(?!I\b|I['’])(\p{Lu})(?=\p{Ll})/u, (letter) => letter.toLowerCase());
+    return markLongPauses(line.core, local);
   });
-  const joined = bodies.map((body, index) => {
+  return bodies.map((body, index) => {
     if (index === 0) return body;
     const previousBody = bodies[index - 1];
     const previous = words.filter((word) => word.end <= lines[index - 1].end).at(-1);
     const next = words.find((word) => word.start >= lines[index].start);
     const pause = !!previous && !!next && next.fromMs - previous.toMs >= 1500;
-    const separator = /…\s*$/.test(previousBody) ? " " : pause ? " … " : ", ";
+    const separator = /(?:…|\.{3})$/u.test(previousBody) ? " " : pause ? " … " : /[.!?]$/u.test(previousBody) ? " " : ", ";
     return `${separator}${body}`;
   }).join("");
-  return softenPhraseCapitals(joined);
 }
 
-/** One flowing transcript: contractions, stutters, capitals. Spoken words and grammar stay. */
 export function polishTranscript(raw: string, words: WordTiming[] = []) {
-  const paragraphs = joinClitics(flowTranscript(raw, words)).split(/\n+/).map((paragraph) => {
-    const tokens = capitalizeTokens(collapseRepeats(paragraph.trim().split(/\s+/).filter(Boolean)));
-    const text = tokens.join(" ").trim();
-    if (!text) return "";
-    return /[.!?…]['"”’)]*$/u.test(text) ? text : `${text}.`;
-  }).filter(Boolean);
-  return paragraphs.join("\n");
+  return readableSpeechText(joinClitics(flowTranscript(raw, words)));
 }
 
-/** Same spoken words, ignoring punctuation, contraction splits, stutters and ellipses. */
-function spokenWords(text: string) {
-  const joined = joinClitics(text.toLowerCase().replace(/[’‘`]/g, "'"));
-  const words = joined.replace(/[^\p{L}\p{N}\s']/gu, " ").split(/\s+/).filter(Boolean).map((word) => word.replace(/'/g, ""));
-  return collapseRepeats(words).join(" ");
+/** Keep pauses and privacy masks tied to the same words after formatting. */
+function markedPositions(text: string) {
+  let words = 0;
+  const positions: string[] = [];
+  for (const [part] of text.normalize("NFC").matchAll(/\[(?:имя|email|телефон)\]|\p{N}+(?:[.,]\p{N}+)*|[\p{L}\p{M}]+|…|\.{3}/gu)) {
+    if (part === "…" || part === "...") positions.push(`…${words}`);
+    else {
+      if (part.startsWith("[")) positions.push(`${part}${words}`);
+      words++;
+    }
+  }
+  return positions.join(",");
 }
 
 /** A long silence between recognized words becomes an ellipsis the readable copy must keep. */
@@ -177,7 +109,9 @@ export function markLongPauses(text: string, words: WordTiming[], gapMs = 1500) 
   for (let i = 0; i < words.length; i++) {
     const word = words[i];
     const next = words[i + 1];
-    if (word.start < cursor || word.end > text.length || (next && (next.start < word.end || next.start > text.length))) return text;
+    if (![word.start, word.end, word.fromMs, word.toMs].every(Number.isSafeInteger) || word.start < cursor ||
+        word.end <= word.start || word.end > text.length || word.fromMs < 0 || word.toMs <= word.fromMs ||
+        (next && (next.start < word.end || next.start > text.length || next.fromMs < word.fromMs))) return text;
     out += text.slice(cursor, word.end);
     if (!next) { cursor = word.end; break; }
     const between = text.slice(word.end, next.start);
@@ -190,13 +124,15 @@ export function markLongPauses(text: string, words: WordTiming[], gapMs = 1500) 
 }
 
 export function formatTranscript(raw: string, response: { text?: unknown; suggestions?: unknown }): TranscriptDisplay {
+  const source = flowTranscript(raw);
   const candidate = typeof response.text === "string" ? response.text.trim() : "";
-  const accepted = candidate.length > 0 && candidate.length <= 22000 && spokenWords(raw) === spokenWords(candidate);
-  const text = polishTranscript(accepted ? candidate : raw);
+  const preservesMarkers = candidate.length <= 22000 && !/[\r\n]/u.test(candidate) && markedPositions(source) === markedPositions(candidate);
+  const text = readableSpeechText(joinClitics(source), preservesMarkers ? candidate : undefined);
   const suggestions = (Array.isArray(response.suggestions) ? response.suggestions : []).flatMap((value) => {
-    const { original, possible } = value ?? {};
-    return typeof original === "string" && !!original.trim() && original.length <= 120 && raw.includes(original) &&
-      typeof possible === "string" && !!possible.trim() && possible.length <= 120 && original !== possible ? [{ original, possible }] : [];
+    const { original, possible, occurrence } = value ?? {};
+    return typeof original === "string" && original.length <= 120 && locateSpeechQuote(source, original, occurrence) >= 0 &&
+      typeof possible === "string" && !!possible.trim() && possible.length <= 120 && original !== possible &&
+      !/\[(?:имя|email|телефон)\]/iu.test(original + possible) ? [{ original, possible }] : [];
   }).slice(0, 12);
   return { text, suggestions };
 }
