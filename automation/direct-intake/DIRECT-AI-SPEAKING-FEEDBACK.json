@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "6967407dde90574907013ef82601617c936608d7",
     "branch": "codex/ai-quality/speaking-feedback",
-    "head_sha": "e1401efa18a7dd2a5199759d4cdd56b92c837661",
-    "next": "Проверить отправку с разбором и без него на точном коммите",
+    "head_sha": "c8952138d274068c69793a9fbe33e2942b182a40",
+    "next": "Дождаться независимой проверки достоверности и штатного CI",
     "pr": 321,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 47870902246
   },
   "release": null,
   "source": "direct",
