@@ -4,7 +4,7 @@ import { analyzeSpeakingFeedback } from "../src/lib/ai/speaking-analysis";
 import { readableSpeechText } from "../src/lib/ai/speech-review";
 
 async function main() {
-  const text = "We was early. Anna chose an unnoticeable coat. A small drink was next.";
+  const text = "We was early. Anna chose an unnoticeable coat. A small drink was next. The kit includes come on tools.";
   const input: CheckInput = {
     task_type: "speech_transcript", level: "B1", exam: "none", task_prompt: "Tell a story.", student_text: text,
     lesson_focus: "", teacher_notes: "", exam_criteria: "",
@@ -17,15 +17,21 @@ async function main() {
   let grammarCalls = 0;
   const grammarModel: Llm = async (model, messages, options) => {
     grammarCalls++;
-    assert.ok(messages[0].content.includes("Return only grammatical errors"));
+    assert.match(messages[0].content, /return only grammatical errors/iu);
+    assert.match(messages[0].content, /clash with nearby words or the surrounding topic/u);
+    assert.match(messages[0].content, /unexpected facts, opinions, and valid expressions do not by themselves/u);
     assert.equal(options?.dataLogging, false);
     return { model, tokensIn: 100, tokensOut: 100, text: JSON.stringify({
       edits: [
         { original: "We was", corrected: "We were", category: "grammar", explanation: "Use were with we." },
         { original: "chose", corrected: "picked", category: "vocabulary", explanation: "Synonym." },
         { original: "unnoticeable", corrected: "unnoticable", category: "grammar", explanation: "Spelling." },
+        { original: "includes come on tools", corrected: "includes some tools", category: "grammar", explanation: "Verb complement." },
       ],
-      uncertain: [{ original: "small drink", corrected: "small ring", explanation: "Check the audio." }],
+      uncertain: [
+        { original: "small drink", corrected: "small ring", explanation: "Check the audio." },
+        { original: "come on tools", corrected: "common tools", explanation: "The split wording is unlikely in a list of tools. Listen to confirm." },
+      ],
       summary: { comment_to_student: "Not requested", main_issues: ["Not requested"] },
       scores: { overall: "7" },
     }) };
@@ -36,7 +42,7 @@ async function main() {
   assert.equal(grammarCalls, 1);
   assert.equal(result.speech?.mode, "grammar");
   assert.deepEqual(result.edits.map(({ original }) => original), ["We was"]);
-  assert.deepEqual(result.speech.uncertain.map(({ original }) => original), ["small drink"]);
+  assert.deepEqual(result.speech.uncertain.map(({ original }) => original), ["small drink", "come on tools"]);
   assert.equal(result.summary.comment_to_student, "");
   assert.equal(result.scores, null);
   assert.ok(result.corrected_text.includes("small drink"));
@@ -64,7 +70,7 @@ async function main() {
   const reviewed = cleanFinal({ ...result, edits: [...result.edits, sourceEdit, pronunciation, teacherGrammar, vocabulary, forged, forgedByAi] }, text, result.speech)!;
   assert.deepEqual(reviewed.edits.map(({ category }) => category),
     ["grammar", "word_order", "vocabulary", "pronunciation", "transcription"]);
-  assert.equal(reviewed.corrected_text, "We were early. Anna chose an almost invisible coat. A small drink was next.");
+  assert.equal(reviewed.corrected_text, "We were early. Anna chose an almost invisible coat. A small drink was next. The kit includes come on tools.");
   assert.deepEqual(reviewed.speech, result.speech);
   assert.deepEqual(cleanFinal(reviewed, text, result.speech), reviewed);
   assert.equal(compareEdits(result, reviewed).added, 1);
@@ -77,7 +83,7 @@ async function main() {
     assert.deepEqual(data.grammar_quotes, ["We was"]);
     assert.match(data.transcript, /\[имя\]/u);
     assert.match(data.transcript, /\[unclear\]/u);
-    assert.doesNotMatch(messages[1].content, /Anna|small drink|A small|A thin|TEACHER_NOTES_CANARY|MANUAL_NOTE_CANARY/u);
+    assert.doesNotMatch(messages[1].content, /Anna|small drink|come on tools|common tools|A small|A thin|TEACHER_NOTES_CANARY|MANUAL_NOTE_CANARY/u);
     assert.equal(options?.dataLogging, false);
     assert.equal(options?.maxTokens, 700);
     return { model, tokensIn: 100, tokensOut: 100, text: JSON.stringify({
