@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47919321807
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47919321807,
+      "sha": "7059698f270611fdf0267bf81847d68971219939"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47920780302,
+      "sha": "f5b2d7cbb0b138e5ee4835398fff78c706d6bd44"
+    },
+    "owner_note": "Для владельца: Домашние задания — Справа видны уроки и прогресс учеников. Новые выдачи идут выше предыдущих, а выполненные упражнения у ученика уходят вниз.",
+    "review": {
+      "comment": 6229685702,
+      "result": "success",
+      "sha": "7059698f270611fdf0267bf81847d68971219939"
+    },
+    "site_sha": "f5b2d7cbb0b138e5ee4835398fff78c706d6bd44"
+  },
   "source": "direct",
   "version": 1
 }
