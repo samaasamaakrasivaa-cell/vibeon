@@ -7,6 +7,8 @@ import type { DictKey } from "@/lib/i18n/dict";
 import { numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, videoEmbed, type Seg } from "@/lib/tasks/parse";
 import { Icon } from "../Icon";
+import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
+import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThread";
 import { AnswerInput, AnswerTextarea } from "./AnswerText";
 import { useRecordingLesson, useSlot, useTaskRole } from "./store";
 import { AiTalk } from "../ai/AiTalk";
@@ -31,8 +33,9 @@ function Tries({ hist = [], answer, tid, k }: { hist?: Try[]; answer: string; ti
   const { t } = useT();
   const role = useTaskRole();
   const key = useKey();
+  const discussion = useContext(HomeworkDiscussionContext);
   const [notes, setNotes] = useSlot<Record<string, string>>(tid, "gnotes", {});
-  const note = notes[k] ?? "";
+  const note = discussion ? "" : notes[k] ?? "";
   const [open, setOpenRaw] = useState(false);
   const [draft, setDraft] = useState(note);
   const box = useRef<HTMLSpanElement>(null);
@@ -74,11 +77,11 @@ function Tries({ hist = [], answer, tid, k }: { hist?: Try[]; answer: string; ti
           {key && !student && <span className="tk-tries-ans">✓ {answer}</span>}
           {student && hist.length > 0 && <b className="small">{t("tk.myTries")}</b>}
           {hist.length ? hist.map((h, i) => <span key={i} className={h.ok ? "ok" : "bad"}>{t("tk.tryN", { n: i + 1 })}: {h.v} {h.ok ? "✓" : "✗"}</span>) : <span className="muted">{t("tk.noTries")}</span>}
-          {student ? note && <span className="tk-gnote-box"><b className="small">{t("tk.noteFromTeacher")}</b><span className="tk-gnote-txt">{note}</span></span> : <>
+          {!discussion && (student ? note && <span className="tk-gnote-box"><b className="small">{t("tk.noteFromTeacher")}</b><span className="tk-gnote-txt">{note}</span></span> : <>
             <textarea className="tk-tries-note" rows={2} value={draft} placeholder={t("tk.notePh")} aria-label={t("tk.notePh")}
               onChange={(e) => setDraft(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); setOpen(false); } }} />
             <span className="small muted">{t("tk.noteHint")}</span>
-          </>}
+          </>)}
         </span>
       )}
     </span>
@@ -215,7 +218,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
               {g.filter(({ l, i }) => !errOnly || l.some((s, si) => s.t === "gap" && (!same(val[`${i}:${si}`] ?? "", s.answers) || ck.wasWrong(`${i}:${si}`)))).map(({ l, i }) => (
                 <li key={i}>
                   <Num i={i} o={o} />
-                  <span>
+                  <div className="min-w-0">
                     {l.map((s, si) => {
                       if (s.t === "text") return <Inl key={si} text={s.v} />;
                       const k = `${i}:${si}`;
@@ -250,7 +253,13 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                         </span>
                       );
                     })}
-                  </span>
+                    {l.filter((part) => part.t === "gap").map((part, gapIndex) => {
+                      const row = `${i}:${l.indexOf(part)}`;
+                      const multiple = l.filter((item) => item.t === "gap").length > 1;
+                      return <AnswerDiscussion key={row} taskId={task.id} row={row} value={val[row]}
+                        label={multiple ? `Комментарий к пропуску ${gapIndex + 1}` : undefined} />;
+                    })}
+                  </div>
                 </li>
               ))}
             </ol>
@@ -286,7 +295,7 @@ function Errors({ task }: { task: TaskData }) {
           return (
           <li key={i}>
             <Num i={i} o={o} />
-            <span>
+            <div className="min-w-0">
               {l.map((s, si) => {
                 if (s.t === "text")
                   return s.v.split(/(\s+)/).map((w, wi) => (/^\s+$/.test(w) || !w ? w : (
@@ -309,7 +318,8 @@ function Errors({ task }: { task: TaskData }) {
                   </span>
                 );
               })}
-            </span>
+              <AnswerDiscussion taskId={task.id} row={String(i)} value={fix[i]} />
+            </div>
           </li>
           );
         })}
@@ -781,6 +791,11 @@ function Order({ task }: { task: TaskData }) {
   );
 }
 
+function AnswerDiscussion({ taskId, row, value, label }: { taskId: string; row: string; value?: string; label?: string }) {
+  const [notes] = useSlot<Record<string, string>>(taskId, "gnotes", {});
+  return <HomeworkThread taskId={taskId} row={row} answered={!!value?.trim()} legacy={notes[row]} label={label} />;
+}
+
 // ───────── Перефразирование / перевод ─────────
 function Arrow({ task }: { task: TaskData }) {
   const { t } = useT();
@@ -789,26 +804,39 @@ function Arrow({ task }: { task: TaskData }) {
   const ck = useChecker(o, task.id);
   const [val, setVal] = useSlot<Record<number, string>>(task.id, "val", {});
   const errOnly = useContext(ErrOnlyCtx);
+  const discussion = useContext(HomeworkDiscussionContext);
+  const [acceptedHere, setAcceptedHere] = useState<Record<string, string>>({});
+  const [notes] = useSlot<Record<string, string>>(task.id, "gnotes", {});
+  const [corrections] = useSlot<Record<string, string>>(task.id, "corrSent", {});
   if (p.kind !== "pairsArrow") return null;
-  const errors = p.items.filter((it, i) => it.answers.length && !same(val[i] ?? "", it.answers)).length;
+  const keyMatch = (index: number) => p.items[index].answers.length > 0 && same(val[index] ?? "", p.items[index].answers);
+  const approved = (index: number) => !!val[index]?.trim() && (
+    discussion?.approved?.includes(task.id) || discussion?.acceptedRows?.[task.id]?.[index] === val[index] || acceptedHere[index] === val[index]
+  );
+  const errors = p.items.filter((it, i) => it.answers.length && !keyMatch(i) && !approved(i)).length;
   return (
     <div className="flex flex-col gap-4">
       {p.items.map((it, i) => {
-        if (errOnly && (!it.answers.length || (same(val[i] ?? "", it.answers) && !ck.wasWrong(String(i))))) return null;
-        const m: Mark = ck.checked && val[i] && it.answers.length ? (same(val[i], it.answers) ? "ok" : "bad") : undefined;
+        if (errOnly && (!it.answers.length || approved(i) || (keyMatch(i) && !ck.wasWrong(String(i))))) return null;
+        const m: Mark = approved(i) || (discussion && keyMatch(i)) ? "ok"
+          : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (keyMatch(i) ? "ok" : "bad") : undefined;
+        const field = <span className="flex items-center gap-2">
+          <GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
+            onBlur={(v) => { if (ck.instant && v) { ck.bump(String(i)); ck.record(String(i), v, same(v, it.answers)); } }} label={`answer ${i + 1}`} />
+          {it.answers.length > 0 && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey />}
+        </span>;
         return (
           <div key={i}>
             <div className="mb-1.5"><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
-            <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>
-            <span className="flex items-center gap-2"><GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))} onBlur={(v) => { if (ck.instant && v) { ck.bump(String(i)); ck.record(String(i), v, same(v, it.answers)); } }} label={`answer ${i + 1}`} />
-            {it.answers.length > 0 && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey />}</span>
-            </Fixable>
-            {m === "bad" && <span className="small text-text2">{t("tk.teacherWillSee")}</span>}
+            {discussion ? field : <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>{field}</Fixable>}
+            <HomeworkArrowReview taskId={task.id} row={String(i)} answer={val[i] ?? ""} matched={keyMatch(i)} approved={!!approved(i)}
+              legacy={notes[i]} oldCorrection={corrections[i]} onAccept={() => setAcceptedHere((previous) => ({ ...previous, [i]: val[i] }))} />
+            {m === "bad" && (!discussion || discussion.role === "student") && <span className="small text-text2">{t("tk.teacherWillSee")}</span>}
             {ck.reveal(String(i)) && m === "bad" ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />}
           </div>
         );
       })}
-      <CheckBar ck={ck} errors={errors} total={p.items.filter((x) => x.answers.length).length} onCheck={() => p.items.forEach((it, i) => it.answers.length && val[i] && ck.record(String(i), val[i], same(val[i], it.answers)))} onReset={() => setVal((x) => Object.fromEntries(Object.entries(x).filter(([k, v]) => same(v, p.items[+k].answers))))} />
+      <CheckBar ck={ck} errors={errors} total={p.items.filter((x) => x.answers.length).length} onCheck={() => p.items.forEach((it, i) => it.answers.length && val[i] && ck.record(String(i), val[i], same(val[i], it.answers)))} onReset={() => setVal((x) => Object.fromEntries(Object.entries(x).filter(([k, v]) => approved(+k) || same(v, p.items[+k].answers))))} />
     </div>
   );
 }
@@ -1216,7 +1244,8 @@ function Open({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-4">
       {p.kind === "lines" && p.items.map((q, i) => (
         <div key={i}><div className="mb-1.5">{p.items.length > 1 && <Num i={i} o={task.options} />} <Inl text={q} /></div>
-          <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={4}><AnswerTextarea className="textarea" aria-label={q} value={val[i] ?? ""} onAnswer={(value) => setVal((x) => ({ ...x, [i]: value }))} /></Fixable></div>
+          <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={4}><AnswerTextarea className="textarea" aria-label={q} value={val[i] ?? ""} onAnswer={(value) => setVal((x) => ({ ...x, [i]: value }))} /></Fixable>
+          <AnswerDiscussion taskId={task.id} row={String(i)} value={val[i]} /></div>
       ))}
       <span className="hint">{t("tk.teacherChecks")}</span>
     </div>
@@ -1235,6 +1264,7 @@ function Essay({ task }: { task: TaskData }) {
         <AnswerTextarea className="textarea" style={{ minHeight: 180 }} value={v} onAnswer={setV} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
         <span className={`small ${lim && words > lim ? "text-bad" : "text-text3"}`}>{t("tk.words", { n: words })}{lim ? ` / ${lim}` : ""} · {t("tk.teacherChecks")}</span>
       </Fixable>
+      <AnswerDiscussion taskId={task.id} row="text" value={v} />
     </div>
   );
 }

@@ -3681,3 +3681,27 @@ svg.i { pointer-events: none; }
 @media (max-width: 520px) { .checkpoint-intro-start.btn.primary { justify-self: stretch; } }
 .checkpoint-gap { display: inline-flex; align-items: baseline; flex-wrap: wrap; column-gap: .35rem; max-width: 100%; }
 .checkpoint-gap .tk-gap { max-width: 100%; }
+
+/* Переписка по ответам в выданной домашней работе */
+@layer components {
+  .hw-discussion-new { color: var(--text); background: var(--violet-bg); }
+  .hw-discussion-new .dot { background: var(--violet); }
+  .hw-discussion-count { min-width: 1.3rem; padding: 1px 5px; border-radius: 999px; background: var(--surface); text-align: center; }
+  .hw-discussion-panel { display: grid; gap: 10px; padding: 12px; margin-top: 6px; border: 1px solid var(--sep); border-radius: 14px; background: var(--surface2); }
+  .hw-discussion-list { display: grid; gap: 8px; max-height: 340px; overflow: auto; margin: 0; padding: 0; list-style: none; }
+  .hw-discussion-list li { padding: 9px 12px; border-radius: 12px; width: fit-content; max-width: 92%; background: var(--surface); }
+  .hw-discussion-list li[data-mine="true"] { justify-self: end; background: var(--accent-bg); }
+  .hw-comment-toast {
+    position: fixed; bottom: max(16px, env(safe-area-inset-bottom)); inset-inline-end: 16px;
+    z-index: 80; display: flex; align-items: center; gap: 8px; color: var(--text);
+    max-width: min(390px, calc(100vw - 32px)); padding: 9px 11px 9px 14px;
+    border-radius: 16px; background: var(--violet-bg); border: 1px solid var(--sep); box-shadow: var(--shadow);
+  }
+  .hw-comment-toast button { margin-left: auto; flex: none; }
+}
+
+@layer components {
+  .hw-inline-feedback { margin: 0 0 6px; padding: 8px 12px; border-radius: 12px; background: var(--ok-bg); color: var(--ok-text); overflow-wrap: anywhere; }
+  .hw-inline-feedback p { margin: 3px 0 0; }
+  .hw-inline-feedback p:empty { display: none; }
+}

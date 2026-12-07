@@ -5,7 +5,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { changeWritingHomework, loadWritingHomework, writingCommand, writingView } from "@/lib/homework-writing-server";
 import { suggestWritingEdits } from "@/lib/homework-writing-ai";
 import { writingValues } from "@/lib/homework-writing";
-import { publish } from "@/lib/live/bus";
+import { publishHomeworkChange } from "@/lib/homework-events";
 
 type Context = { params: Promise<{ id: string }> };
 const reply = (status: number) => NextResponse.json({ ok: false }, { status });
@@ -46,12 +46,7 @@ export async function POST(request: Request, { params }: Context) {
   }
   const result = await changeWritingHomework(id, user, command);
   if (result.status === 200 && command.type !== "save" && (command.type !== "revision" || command.submit)) {
-    const lesson = await db.lessonInstance.findUnique({ where: { id }, select: { slotId: true, teacherId: true } });
-    const host = lesson?.slotId ? await db.lessonInstance.findFirst({
-      where: { slotId: lesson.slotId, teacherId: lesson.teacherId }, orderBy: { id: "asc" }, select: { id: true },
-    }) : null;
-    publish(`class:${host?.id ?? id}`, "reload", {});
-    if (lesson?.teacherId && command.type !== "comment") publish(`homework-review:${lesson.teacherId}`, "change", {});
+    await publishHomeworkChange(id, command.type !== "comment");
   }
   return NextResponse.json(result, { status: result.status });
 }

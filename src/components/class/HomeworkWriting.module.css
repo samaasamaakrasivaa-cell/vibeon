@@ -52,6 +52,7 @@
 .row { display: grid; gap: 8px; border-top: 1px solid var(--sep); padding-top: 14px; }
 .prompt { color: var(--text2); }
 .paper, .editbox { border: 1px solid var(--sep); background: var(--surface2); padding: 14px; border-radius: 14px; }
+.paper.correct { background: var(--ok-bg); border-color: var(--ok); }
 .text, .editbox textarea, .mirror { font: 1rem/1.65 var(--font-sans); letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
 .text { min-height: 1.65em; }
 .editbox { display: grid; padding: 0; position: relative; background: var(--surface); }

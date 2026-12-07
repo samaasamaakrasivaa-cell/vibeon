@@ -1,3 +1,4 @@
+import { arrowHomeworkStatus, type ArrowAcceptances } from "./homework-arrow";
 import { writingComplete, writingPrompts, writingValues, writtenTask } from "./homework-writing";
 import { TYPES, type TaskOptions, type TaskType } from "./tasks/catalog";
 import { progressOf, summary } from "./tasks/progress";
@@ -41,9 +42,10 @@ export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "conte
   return steps ? summary(steps).done : null;
 }
 
-export function needsHomeworkReview(task: HomeworkTask, hw: HomeworkReviewAssignment | undefined, payload: unknown, status: string | undefined, hasReview: boolean) {
+export function needsHomeworkReview(task: HomeworkTask, hw: HomeworkReviewAssignment | undefined, payload: unknown, status: string | undefined, hasReview: boolean, accepted?: ArrowAcceptances) {
   return !!hw && status === "NEEDS_REVIEW" && !hasReview && canReviewHomeworkTask(task.type) &&
-    isAssignedHomeworkTask(task, hw) && homeworkTaskDone(task, payload) === true;
+    isAssignedHomeworkTask(task, hw) && homeworkTaskDone(task, payload) === true &&
+    !["AUTO_CHECKED", "REVIEWED"].includes(arrowHomeworkStatus(task, payload, accepted) ?? "");
 }
 
 export function currentHomeworkAnswers<T extends { lessonInstanceId: string; studentId: string }>(rows: T[], lessonId: string, studentId: string | null) {

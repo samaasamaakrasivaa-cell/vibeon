@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { Icon } from "../Icon";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
-import { WritingExerciseComment } from "./WritingExerciseComment";
+import { HomeworkArrowReview } from "./HomeworkArrowReview";
+import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
+import { exerciseDiscussion } from "@/lib/homework-discussion";
 import type { WritingView } from "@/lib/homework-writing-server";
 import {
   maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete,
@@ -199,7 +201,7 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState<"accept" | "return">();
   const [missing, setMissing] = useState<string[]>([]);
-  const [commentTarget, setCommentTarget] = useState<string>();
+  const [commentTarget, setCommentTarget] = useState<{ id: string; request: number }>();
   const [aiMessages, setAiMessages] = useState<Record<string, string>>({});
   const [aiPending, setAiPending] = useState<string>();
   const endpoint = `/api/homework/${work.id}`;
@@ -278,7 +280,10 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
   }
 
   const actionable = work.tasks.some((task) => task.state !== "accepted") || Object.keys(drafts).length > 0;
-  return <main className={`${styles.workspace} ${focused ? styles.fullscreen : ""}`}>
+  const discussion = { lessonId: work.id, role: teacher ? "teacher" as const : "student" as const, summaries: work.discussion.summaries };
+  return <HomeworkDiscussionContext.Provider value={discussion}>
+  <main className={`${styles.workspace} ${focused ? styles.fullscreen : ""}`}>
+    {!teacher && <HomeworkCommentToast lessonId={work.id} latest={work.discussion.latest} />}
     <header className={styles.top}>
       <nav className={styles.actions} aria-label="Навигация по домашнему заданию">
         <Link className="btn plain sm" href={`/class/${work.id}?tab=homework`}><Icon name="chevl" size="sm" />К домашнему заданию</Link>
@@ -340,17 +345,22 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
         </div>}
         {task.prompts.map(({ key, prompt }, fieldIndex) => {
           const published = task.published?.fields[key];
+          const accepted = task.state === "accepted" || (!!task.values[key]?.trim() && task.acceptedRows?.[key] === task.values[key]);
+          const matched = task.keyMatches?.[key] ?? false;
+          const rowEditing = editing && !(task.keyMatches && (matched || accepted));
           const showPublished = published && (published.spans.length || published.text !== task.values[key]);
           return <div className={styles.row} key={key}>
             {!editing && prompt && <p className={styles.prompt}>{prompt}</p>}
-            <div className={editing || showPublished ? styles.columns : undefined}>
+            <div className={rowEditing || showPublished ? styles.columns : undefined}>
               <div>
                 <h3 className={styles.columnHeading}>{task.state === "submitted" ? `Попытка ${task.attempts.length + 1}` : "Ответ ученика"}
                   {editing && task.prompts.length > 1 ? ` · ${fieldIndex + 1}` : ""}
                 </h3>
-                <div className={styles.paper}><div className={styles.text}>{task.values[key] || "Ответ отсутствует"}</div></div>
+                <div className={`${styles.paper} ${task.keyMatches && (matched || accepted) ? styles.correct : ""}`}>
+                  <div className={styles.text}>{task.values[key] || "Ответ отсутствует"}</div>
+                </div>
               </div>
-              {editing ? <div>
+              {rowEditing ? <div>
                 <div className={styles.columnHeading}>
                   <label className={styles.inkControl}><Icon name="palette" size="sm" /><span>Цвет вставок</span>
                     <select className="input" value={color}
@@ -366,11 +376,16 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
                 <div className={styles.paper}><MarkedText field={published} filter={fieldFilter} /></div>
               </div> : null}
             </div>
+            {task.keyMatches ? <HomeworkArrowReview taskId={task.id} row={key} answer={task.values[key] ?? ""} matched={matched} approved={accepted}
+              onAccept={() => setWork((previous) => ({
+                ...previous, tasks: previous.tasks.map((item) => item.id === task.id
+                  ? { ...item, acceptedRows: { ...item.acceptedRows, [key]: task.values[key] } } : item),
+              }))} /> : <HomeworkThread taskId={task.id} row={key} answered={!!task.values[key]?.trim()} />}
           </div>;
         })}
         {task.legacyComment && task.legacyComment !== task.comment && <p className={styles.note}>{task.legacyComment}</p>}
         {task.published?.note && task.published.note !== task.comment && <p className={styles.note}>{task.published.note}</p>}
-        {task.comment && <p className={styles.note}>{task.comment}</p>}
+
         {teacher && <div className={`${styles.actions} ${styles.taskActions}`}>
           {!editing && <>
             <button className={`btn sm ${feedback.correct ? "tinted" : "secondary"}`} type="button" aria-pressed={feedback.correct}
@@ -380,9 +395,10 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
           {editing && <button className="btn secondary sm" type="button" disabled={busy} onClick={async () => {
             if (await send({ type: "save", taskId: task.id, feedback })) setNotice("Черновик проверки сохранён.");
           }}>Сохранить черновик проверки</button>}
-          <WritingExerciseComment saved={task.comment} initialText={feedback.note} onSend={(comment) => send({ type: "comment", taskId: task.id, comment })}
-            disabled={busy} open={commentTarget === task.id} onOpen={(open) => setCommentTarget(open ? task.id : undefined)} />
+          <HomeworkThread taskId={task.id} row={exerciseDiscussion} answered legacy={task.comment}
+            label="Комментарий к упражнению" openRequest={commentTarget?.id === task.id ? commentTarget.request : 0} />
         </div>}
+        {!teacher && <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={task.comment} label="Комментарий к упражнению" />}
         <History task={task} />
         {!teacher && task.state === "returned" && <>
           <div className={styles.actions}>
@@ -416,7 +432,7 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
         <div className={styles.actions}>
           {missing.length > 0 && <button className="btn secondary" type="button" onClick={() => {
             const task = work.tasks.find(({ id }) => id === missing[0]);
-            if (task) { open(task); setCommentTarget(task.id); }
+            if (task) { open(task); setCommentTarget((before) => ({ id: task.id, request: (before?.request ?? 0) + 1 })); }
             setConfirm(undefined);
             setMissing([]);
           }}>Добавить комментарий</button>}
@@ -431,5 +447,6 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
       </div>}
     </footer>}
     {notice && <div className={styles.toast} role="status"><span>{notice}</span><button className="btn plain sm" type="button" onClick={() => setNotice("")}>Закрыть</button></div>}
-  </main>;
+  </main>
+  </HomeworkDiscussionContext.Provider>;
 }
