@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "6ebd2cbb0b86255f5d3f6b323d12becd17d72193",
     "branch": "codex/homework/card-layout",
-    "head_sha": "b3e27cfc9f82e1459dd3eab372b65d309bcb0d26",
+    "head_sha": "a67fde1ab444368bd173452dbd88eecccd67606f",
     "next": "Дождаться CI на проверенном SHA, затем подтвердить версию сайта.",
     "pr": 325,
     "stage": "review",
-    "test_run": 47880929367
+    "test_run": 47881469839
   },
   "release": null,
   "source": "direct",
