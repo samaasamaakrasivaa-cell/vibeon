@@ -691,6 +691,8 @@ details.how[open] summary { margin-bottom: 6px; }
 }
 .bld-main .tk-toolbar .bld-acts { justify-content: flex-end; }
 .bld-main .tk-in-flow .tk-read { margin-top: 0; padding-top: 0; }
+.bld-task-topic { display: flex; justify-content: flex-end; margin-top: 14px; }
+.bld-task-topic .tchip { display: inline-block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .bplus, .hwgrip, .tasktime { user-select: none; -webkit-user-select: none; }
 .bld-acts .iconbtn { width: 30px; height: 30px; font-size: 14px; }
 .bplus { display: flex; justify-content: center; margin: 6px 0; opacity: .35; transition: opacity .15s; }
@@ -1788,8 +1790,9 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 .tedcol span { font-weight: 800; }
 /* скрытое от ученика задание: учителю — обычная читаемая карточка с пунктирной рамкой, без полупрозрачности */
 .tk-teacheronly > .tk { outline: 2px dashed color-mix(in srgb, var(--violet) 45%, transparent); outline-offset: -2px; }
-.bld-movemenu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 25; min-width: 220px; display: flex; flex-direction: column; padding: 8px 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--sep); box-shadow: 0 10px 30px rgba(0,0,0,.14); }
+.bld-movemenu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 25; width: min(270px, calc(100vw - 64px)); max-height: min(320px, 50vh); overflow-y: auto; display: flex; flex-direction: column; padding: 8px 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--sep); box-shadow: 0 10px 30px rgba(0,0,0,.14); }
 .bld-movemenu button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 14px; }
+.bld-movemenu button svg { flex: none; }
 .bld-movemenu button:hover { background: var(--fill); }
 /* Отрывок видео: два бегунка на одной дорожке */
 .vclip { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--fill); margin-top: 10px; }
