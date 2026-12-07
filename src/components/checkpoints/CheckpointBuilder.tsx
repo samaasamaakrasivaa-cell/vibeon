@@ -45,7 +45,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const [taskError, setTaskError] = useState<{ definition: Definition; cause: CheckpointTaskError }>();
   const [saved, setSaved] = useState("");
   const [pending, start] = useTransition();
-  const [editing, setEditing] = useState<{ stage: number; task: number }>();
+  const [editing, setEditing] = useState<{ stage: number; task: number; insert: boolean }>();
   const [editError, setEditError] = useState("");
   const [preview, setPreview] = useState<number>();
   const [previewAnswers, setPreviewAnswers] = useState<Answers>({});
@@ -62,13 +62,13 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const filtered = templates.filter(item => matchesCheckpointTemplate(item, templateQuery));
   const [assigning, setAssigning] = useState<"student" | "template">();
   const operationIds = useRef(new Map<string, string>());
-  const draftTask = editing === undefined ? undefined : definition.stages[editing.stage]?.tasks[editing.task] ?? newTask;
+  const draftTask = editing && (editing.insert ? newTask : definition.stages[editing.stage]?.tasks[editing.task]);
   const editStage = (index: number, update: Partial<Definition["stages"][number]>) => setDefinition(current => ({
     ...current, stages: current.stages.map((s, i) => i === index ? { ...s, ...update } : s),
   }));
-  function openEditor(stage: number, task: number) {
+  function openEditor(stage: number, task: number, insert = false) {
     setEditError("");
-    setEditing({ stage, task });
+    setEditing({ stage, task, insert });
   }
   function moveStage(index: number, offset: number) {
     setDefinition(current => {
@@ -245,7 +245,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
               <button type="button" className="btn plain sm" onClick={() => editStage(index, { tasks: s.tasks.filter((_, i) => i !== task) })}>Удалить</button>
             </div>)}
             <div className="flex flex-wrap gap-2">
-              <button className="btn secondary sm" onClick={() => openEditor(index, s.tasks.length)}>Добавить задание</button>
+              <button type="button" className="btn secondary sm" onClick={() => openEditor(index, s.tasks.length, true)}>{t("bld.addTask")}</button>
               {definition.stages.length > 1 && <>
                 <button className="btn plain sm" disabled={index === 0} onClick={() => moveStage(index, -1)}>Поднять этап</button>
                 <button className="btn plain sm" disabled={index === definition.stages.length - 1} onClick={() => moveStage(index, 1)}>Опустить этап</button>
@@ -307,17 +307,20 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
           <button type="button" className="btn secondary" onClick={() => openEditor(previewCard.stageIndex, previewCard.taskIndex)}>
             <Icon name="pencil" size="sm" />Редактировать
           </button>
+          <button type="button" className="btn secondary" onClick={() => openEditor(previewCard.stageIndex, previewCard.taskIndex + 1, true)} disabled={pending}>
+            <Icon name="plus" size="sm" />{t("bld.addTask")}
+          </button>
           <button type="button" className="btn danger" onClick={removePreviewTask} disabled={pending}>{t("bld.delTask")}</button>
           {preview < cards.length - 1 && <button className="btn primary" onClick={() => setPreview(preview + 1)}>Далее</button>}
         </div>
       </div>
     </Dialog>}
-    {editing && draftTask && <TaskEditor lessonId="" previewHelpBelow initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
+    {editing && draftTask && <TaskEditor lessonId="" previewHelpBelow focusContent={editing.insert} initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
       content: draftTask.content, options: { help: { grammar: "grammar" in draftTask ? draftTask.grammar : undefined },
         nonum: "nonum" in draftTask ? draftTask.nonum : undefined,
         teacherKey: "key" in draftTask ? draftTask.key : undefined, tags: "topic" in draftTask && draftTask.topic ? { topicName: draftTask.topic } : undefined } }}
       pending={pending} error={editError || null}
-      onDelete={previewCard ? removePreviewTask : undefined} onClose={() => setEditing(undefined)} onSave={task => {
+      onDelete={previewCard && !editing.insert ? removePreviewTask : undefined} onClose={() => setEditing(undefined)} onSave={task => {
         const parsed = checkpointDefinition.shape.stages.element.shape.tasks.element.safeParse({
           type: task.type, title: task.title, content: task.content, grammar: task.options.help?.grammar,
           key: task.options.teacherKey, topic: task.options.tags?.topicName, nonum: task.options.nonum,
@@ -327,11 +330,23 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         if (issue) { setEditError(issue); return; }
         const tasks = [...definition.stages[editing.stage].tasks];
         const previous = tasks[editing.task];
-        if (previous && (previous.type !== parsed.data.type || previous.content !== parsed.data.content)) {
-          const prefix = `${editing.stage}:${editing.task}:`;
-          setPreviewAnswers(current => Object.fromEntries(Object.entries(current).filter(([id]) => !id.startsWith(prefix))));
+        if (editing.insert) {
+          tasks.splice(editing.task, 0, parsed.data);
+          setPreviewAnswers(current => Object.fromEntries(Object.entries(current).map(([id, answer]) => {
+            const [stage, task, item] = id.split(":").map(Number);
+            return [stage === editing.stage && task >= editing.task ? `${stage}:${task + 1}:${item}` : id, answer];
+          })));
+          setPreview(index => index === undefined ? undefined : index + 1);
+          setError("");
+          setTaskError(undefined);
+          setSaved("");
+        } else {
+          if (previous && (previous.type !== parsed.data.type || previous.content !== parsed.data.content)) {
+            const prefix = `${editing.stage}:${editing.task}:`;
+            setPreviewAnswers(current => Object.fromEntries(Object.entries(current).filter(([id]) => !id.startsWith(prefix))));
+          }
+          tasks[editing.task] = parsed.data;
         }
-        tasks[editing.task] = parsed.data;
         editStage(editing.stage, { tasks }); setEditing(undefined);
       }} />}
   </div>;

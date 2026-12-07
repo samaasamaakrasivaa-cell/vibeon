@@ -33,9 +33,9 @@ let MY_TITLES: Record<string, string[]> | null = null; // свои формул�
 /** Useful phrases — у заданий, где ученик работает с текстом, пишет или говорит (не у медиа, заметок и разделителей). */
 const HELP_TYPES = (x: TaskType) => !["divider", "vocab", "info", "note", "image", "audio", "video", "link", "wordset", "picture"].includes(x);
 
-export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pending, error, attachmentAnswers, previewHelpBelow }: {
+export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pending, error, attachmentAnswers, previewHelpBelow, focusContent }: {
   lessonId: string; initial: TaskData; onSave: (t: TaskData) => void; onClose: () => void; pending: boolean; error: string | null; attachmentAnswers?: ExerciseDraft["answers"];
-  previewHelpBelow?: boolean; onDelete?: () => void;
+  previewHelpBelow?: boolean; onDelete?: () => void; focusContent?: boolean;
 }) {
   const { t, lang } = useT();
   const L = (x?: [string, string]) => (x ? (lang === "en" ? x[0] : x[1]) : "");
@@ -45,6 +45,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
   const setO = (p: Partial<TaskOptions>) => setTask((x) => ({ ...x, options: { ...x.options, ...p } }));
   const ta = useRef<HTMLTextAreaElement>(null);
   const tt = useRef<HTMLTextAreaElement>(null); // формулировка
+  useEffect(() => { if (focusContent) ta.current?.focus(); }, [focusContent]);
   const lastField = useRef<"title" | "content">("content"); // B / I / цвет — к тому полю, где курсор был последним
   // свои сохранённые формулировки (кнопки-подсказки у каждого типа задания)
   const [mine, setMine] = useState<Record<string, string[]>>(MY_TITLES ?? {});
@@ -202,7 +203,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
           {type !== "divider" && (
             <div className="field">
               <span className="flabel">{t("bld.instruction")}</span>
-              <textarea ref={tt} className="input ted-title" rows={Math.min(8, Math.max(1, task.title.split("\n").length))} value={task.title} onFocus={() => (lastField.current = "title")} onChange={(e) => setTask({ ...task, title: e.target.value })} placeholder={type === "info" ? t("bld.infoTitlePh") : PRESET[type]?.[0]} autoFocus aria-label={t("bld.instruction")} />
+              <textarea ref={tt} className="input ted-title" rows={Math.min(8, Math.max(1, task.title.split("\n").length))} value={task.title} onFocus={() => (lastField.current = "title")} onChange={(e) => setTask({ ...task, title: e.target.value })} placeholder={type === "info" ? t("bld.infoTitlePh") : PRESET[type]?.[0]} autoFocus={!focusContent} aria-label={t("bld.instruction")} />
               <span className="hint">{t("bld.titleHint")}</span>
               {!["divider", "image", "audio", "video", "link", "note"].includes(type) && <TopicTag lessonId={lessonId} task={task} tags={o.tags} onTags={(tg) => setO({ tags: tg })} onTitle={(x) => setTask((v) => ({ ...v, title: x }))} />}
               <div className="flex flex-wrap gap-1.5">
