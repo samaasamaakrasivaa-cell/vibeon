@@ -8,9 +8,10 @@
     "base_sha": "9ba2151c7d7b09371a9cd95ca09cd33862dc0800",
     "branch": "codex/homework/sidebar-timeline",
     "head_sha": "7059698f270611fdf0267bf81847d68971219939",
-    "next": "Проверить CI и выпустить правую панель истории и отдельные выдачи внутри урока.",
+    "merge_sha": "f5b2d7cbb0b138e5ee4835398fff78c706d6bd44",
+    "next": "Подтвердить публикацию версии сайта и записать результат в задачу.",
     "pr": 339,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 47919321807
   },
   "release": null,
