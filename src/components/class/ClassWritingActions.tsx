@@ -44,7 +44,7 @@ export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, co
     } finally { setBusy(false); }
   }
 
-  return <div className="mt-2 flex flex-wrap items-start gap-2">
+  return <div className="hw-writing-actions mt-3 flex flex-wrap items-center gap-2">
     <button className={`btn sm ${marked || localMark ? "tinted" : "secondary"}`} type="button" aria-pressed={marked || localMark}
       disabled={busy || marked || localMark} onClick={() => void save()}><Icon name="check" size="sm" />Всё верно</button>
     <Link className="btn tinted sm" href={href} prefetch={false} onNavigate={(event) => {
@@ -52,6 +52,6 @@ export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, co
       if (!busy) void beforeReview().then(() => router.push(href));
     }}><Icon name="pencil" size="sm" />Проверить</Link>
     <HomeworkThread taskId={taskId} row={exerciseDiscussion} answered legacy={comment} label="Комментарий к упражнению" />
-    {message && <span className="small muted basis-full" role="status">{message}</span>}
+    {message && <span className="small muted order-1 basis-full" role="status">{message}</span>}
   </div>;
 }

@@ -104,7 +104,7 @@ function Thread({ discussion, taskId, row, answered, legacy, label, correctionLa
   if (!visible) return null;
   const inline = view?.messages.findLast(({ author }) => author === "teacher") ?? summary?.feedback;
   const inlineCorrection = view?.messages.findLast((message) => message.author === "teacher" && !!message.correction)?.correction ?? summary?.correction;
-  return <div className="mt-2 min-w-0">
+  return <div className="hw-thread mt-2 min-w-0">
     {!open && (inline || legacy) && <div className="hw-inline-feedback">
       <b className="small">{inlineCorrection ? "Исправление преподавателя" : "Комментарий преподавателя"}</b>
       {inlineCorrection && <p className="whitespace-pre-wrap">{inlineCorrection}</p>}

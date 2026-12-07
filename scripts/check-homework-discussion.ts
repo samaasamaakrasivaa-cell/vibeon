@@ -5,6 +5,7 @@ import { changeHomeworkDiscussion, readHomeworkDiscussion } from "../src/lib/hom
 import { changeWritingHomework, loadWritingHomework } from "../src/lib/homework-writing-server";
 import { homeworkPendingReview } from "../src/lib/homework";
 import { arrowHomeworkStatus } from "../src/lib/homework-arrow";
+import { sendHomeworkReminder } from "../src/lib/homework-reminder";
 
 async function main() {
   const url = new URL(process.env.DATABASE_URL ?? "");
@@ -77,7 +78,25 @@ async function main() {
     dialogue = await readHomeworkDiscussion(a.lesson.id, a.pupil, target);
     assert.equal(dialogue?.messages.at(-1)?.text, "Thank you.");
     assert.equal((await readHomeworkDiscussion(b.lesson.id, b.pupil, target))?.messages.length, 0);
-    console.log("Homework discussion: long messages, retry, reply, unread, row verdict, matching keys, group isolation and dashboard notice OK");
+
+    const unfinished = await db.task.create({ data: { templateId: template.id, type: "transform", section: "homework", title: "Rewrite",
+      content: "Prompt A | A → A first sentence.\nPrompt B | B" } });
+    await db.homework.update({ where: { lessonInstanceId: a.lesson.id }, data: { taskIds: [task.id, unfinished.id] } });
+    const student = await db.student.findUniqueOrThrow({ where: { userId: a.pupil.id } });
+    await db.answer.create({ data: { lessonInstanceId: a.lesson.id, studentId: student.id, taskId: unfinished.id, status: "SUBMITTED",
+      payload: { val: { "0": "A first sentence." } } } });
+    assert.equal((await sendHomeworkReminder(a.lesson.id, a.pupil, unfinished.id)).status, 403);
+    assert.equal((await sendHomeworkReminder(b.lesson.id, teacher, unfinished.id)).status, 404);
+    assert.equal((await sendHomeworkReminder(a.lesson.id, teacher, task.id)).status, 409);
+    const reminders = await Promise.all([sendHomeworkReminder(a.lesson.id, teacher, unfinished.id), sendHomeworkReminder(a.lesson.id, teacher, unfinished.id)]);
+    assert.ok(reminders.every(({ status }) => status === 200));
+    assert.equal(reminders.filter((result) => result.status === 200 && result.alreadySent).length, 1);
+    const sent = await db.notification.findMany({ where: { userId: { in: [a.pupil.id, b.pupil.id] }, kind: "homework_reminder" }, include: { deliveries: true } });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].userId, a.pupil.id);
+    assert.equal(sent[0].link, `/class/${a.lesson.id}?tab=homework#task-${unfinished.id}`);
+    assert.equal(sent[0].deliveries.length, 0);
+    console.log("Homework discussion and reminders: row verdict, long thread, group isolation, dashboard notices and concurrent sends OK");
   } finally {
     await db.lessonInstance.deleteMany({ where: { teacherId: teacher.id } });
     await db.user.deleteMany({ where: { id: { in: users } } });
