@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 47907280591
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 47907280591,
+      "sha": "d0b64b5f88948f2f106ed2be83a621563aa58838"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 47908828629,
+      "sha": "2d4754df1f1f1e1f2ff5211ae6cf920057675837"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — инструкцию для ИИ можно открыть и скопировать в импорте урока и упражнения из JSON.",
+    "review": {
+      "comment": 6228710782,
+      "result": "success",
+      "sha": "d0b64b5f88948f2f106ed2be83a621563aa58838"
+    },
+    "site_sha": "2d4754df1f1f1e1f2ff5211ae6cf920057675837"
+  },
   "source": "direct",
   "version": 1
 }
