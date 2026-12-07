@@ -2,20 +2,23 @@
 
 import { useState, type ReactNode, type Ref } from "react";
 import { applyEdits } from "@/lib/ai/check-core";
-import { inferEditCategory, repeatedAnnotationTopics, surfaceEditCategory, type AnnotationDecision, type EditCategory, type ResponseEdit } from "@/lib/placement/ai-feedback";
+import { EDIT_CATEGORIES, inferEditCategory, repeatedAnnotationTopics, surfaceEditCategory, type AnnotationDecision, type EditCategory, type ResponseEdit } from "@/lib/placement/ai-feedback";
 import { useT } from "@/lib/i18n/client";
 import type { Rubric } from "@/lib/placement/rubric";
 
-const labels: Record<EditCategory, [string, string]> = {
+type DisplayCategory = EditCategory | "word_order";
+const labels: Record<DisplayCategory, [string, string]> = {
   grammar: ["Грамматика", "Grammar"], vocabulary: ["Лексика", "Vocabulary"], collocation: ["Сочетаемость", "Collocation"],
   phrasing: ["Формулировка", "Phrasing"], punctuation: ["Пунктуация", "Punctuation"], spelling: ["Орфография", "Spelling"],
   register: ["Регистр и стиль", "Register & style"], cohesion: ["Связность", "Cohesion"], range: ["Языковой диапазон", "Language range"],
   transcription: ["Распознавание речи", "Transcription"], pronunciation: ["Произношение", "Pronunciation"],
+  word_order: ["Порядок слов", "Word order"],
 };
 const legacyCategories: Partial<Record<string, EditCategory>> = {
   achievement: "register", organisation: "cohesion", discourse: "cohesion", vocabulary: "vocabulary", language: "grammar", grammar: "grammar",
 };
 const category = (edit: ResponseEdit, kind: "writing" | "speaking" = "writing") => {
+  if (kind === "speaking" && edit.criterion === "word_order") return "word_order";
   const surface = kind === "writing" ? surfaceEditCategory(edit.original, edit.corrected) : undefined;
   if (surface && (!edit.category || edit.category === "grammar")) return surface;
   if (edit.category && labels[edit.category]) return edit.category;
@@ -33,7 +36,7 @@ type ReviewControls = {
 };
 
 function reviewCategories(kind: ReviewControls["kind"]) {
-  return (Object.keys(labels) as EditCategory[]).filter((category) =>
+  return EDIT_CATEGORIES.filter((category) =>
     category !== "transcription" && category !== "pronunciation" &&
     (kind === "writing" || (category !== "spelling" && category !== "punctuation")));
 }
@@ -114,6 +117,7 @@ function AnnotationControls({ edit, review }: { edit: ResponseEdit; review: Revi
 }
 
 export type ReviewPresentation = {
+  passageDescription?: string;
   editingIndex?: number;
   onChoose?: () => void;
   renderControls?: (index: number) => ReactNode;
@@ -140,7 +144,7 @@ export function AnnotatedResponse({ text, edits, review, audioFragment, kind: di
     edit.decision !== "dismissed" && (edit.kind === "error" || (!edit.kind && category(edit, kind) !== "register" && category(edit, kind) !== "cohesion")));
   const overlapping = corrections.some((edit, index) => corrections.slice(0, index).some((previous) =>
     previous.start < edit.end && edit.start < previous.end));
-  const label = (key: EditCategory) => labels[key][lang === "en" ? 1 : 0];
+  const label = (key: DisplayCategory) => labels[key][lang === "en" ? 1 : 0];
 
   return <div className="pl-annotated">
     {!reviewPresentation && categories.length > 1 && <select className="pl-edit-filter" aria-label={t("pl.annotationFilter")} value={filter}
@@ -148,7 +152,8 @@ export function AnnotatedResponse({ text, edits, review, audioFragment, kind: di
       <option value="">{t("pl.annotationAll")}</option>
       {categories.map((key) => <option key={key} value={key}>{label(key)}</option>)}
     </select>}
-    <div ref={passageRef} className="tpassage plpassage" onKeyDown={(event) => {
+    <div ref={passageRef} tabIndex={passageRef ? 0 : undefined} aria-describedby={reviewPresentation?.passageDescription}
+      className="tpassage plpassage" onKeyDown={(event) => {
       if (event.key === "Escape") { select([]); reviewPresentation?.onChoose?.(); }
     }}>
       {bounds.slice(0, -1).map((start, i) => {
@@ -177,7 +182,7 @@ export function AnnotatedResponse({ text, edits, review, audioFragment, kind: di
         <span className="small muted">{t(`pl.annotationKind.${noteKind}`)}</span>
         <span className="small muted">{t("pl.annotationOriginal")}</span>
         <span>{edit.original}</span>
-        {(edit.corrected || noteKind !== "uncertain" || displayKind !== "speaking") && <>
+        {(edit.corrected || displayKind !== "speaking" || (noteKind !== "uncertain" && noteKind !== "context")) && <>
           <span className="small muted">{t(noteKind === "uncertain" && displayKind === "speaking" ? "air.speechPossibleWord" : "pl.annotationProposed")}</span>
           <b>{edit.corrected || t("pl.removeFragment")}</b>
         </>}

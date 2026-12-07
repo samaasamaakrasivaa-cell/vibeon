@@ -21,7 +21,7 @@ async function main() {
     const template = await db.lessonTemplate.create({ data: { unitId: unit.id, title: "Lesson" } });
     const group = await db.group.create({ data: { teacherId: teacher.id, title: "Synthetic group" } });
     const task = await db.task.create({ data: { templateId: template.id, type: "translate", section: "homework", title: "Translate",
-      content: "Prompt A → A first sentence.\nPrompt B → A second sentence." } });
+      content: "Prompt A → A first sentence.\nPrompt B → A second sentence.\nPrompt C → A third sentence." } });
     const students = await Promise.all([0, 1].map(async (index) => {
       const pupil = await db.user.create({ data: { name: `Synthetic pupil ${index}`, email: `${tag}-${index}@example.test`, role: "STUDENT" } });
       users.push(pupil.id);
@@ -29,7 +29,8 @@ async function main() {
       const lesson = await db.lessonInstance.create({ data: { teacherId: teacher.id, studentId: student.id, groupId: group.id,
         slotId: tag, templateId: template.id, status: "DONE", startsAt: new Date(), finishedAt: new Date(),
         homework: { create: { taskIds: [task.id], manual: true } } } });
-      const values = { "0": "A first sentence.", "1": index ? "A second sentence." : "A different sentence." };
+      const values = { "0": "A first sentence.", "1": index ? "A second sentence." : "A different sentence.",
+        "2": index ? "A third sentence." : "Another response." };
       await db.answer.create({ data: { lessonInstanceId: lesson.id, studentId: student.id, taskId: task.id, status: "NEEDS_REVIEW",
         payload: { val: values, ...(index ? {} : { gnotes: { "1": "Earlier comment." } }) } } });
       return { pupil, lesson, values };
@@ -60,10 +61,40 @@ async function main() {
     assert.equal((await readHomeworkDiscussion(a.lesson.id, teacher, target))?.unread, 1);
 
     const mark = { ...target, type: "accept", answer: a.values["1"] } as const;
+    const undo = { ...mark, type: "undo-accept" } as const;
     assert.equal((await changeHomeworkDiscussion(a.lesson.id, a.pupil, mark)).status, 403);
     assert.equal((await changeHomeworkDiscussion(a.lesson.id, teacher, { ...mark, answer: "Stale version." })).status, 409);
+    assert.equal((await changeHomeworkDiscussion(a.lesson.id, teacher, { ...undo, row: "0", answer: a.values["0"] })).status, 409);
+    assert.equal((await changeHomeworkDiscussion(a.lesson.id, teacher, { ...mark, row: "2", answer: a.values["2"] })).status, 200);
     assert.equal((await changeHomeworkDiscussion(a.lesson.id, teacher, mark)).status, 200);
     assert.equal((await homeworkPendingReview(teacher.id)).length, 0);
+    const snapshot = () => loadWritingHomework(db, a.lesson.id, teacher);
+    const beforeUndo = await snapshot();
+    const reviewed = beforeUndo!.answerById.get(task.id)!;
+    assert.equal(reviewed.status, "REVIEWED");
+    assert.equal((await changeHomeworkDiscussion(a.lesson.id, a.pupil, undo)).status, 403);
+    assert.equal((await changeHomeworkDiscussion(a.lesson.id, b.pupil, undo)).status, 404);
+    assert.equal((await changeHomeworkDiscussion(b.lesson.id, teacher, { ...undo, answer: b.values["1"] })).status, 409);
+    const revised = { val: { ...a.values, "1": "Changed after the teacher opened the answer." } };
+    const staleUndo = await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${a.lesson.id} FOR UPDATE`;
+      await tx.answer.update({ where: { id: reviewed.id }, data: { payload: revised } });
+      return { result: changeHomeworkDiscussion(a.lesson.id, teacher, undo) };
+    });
+    assert.equal((await staleUndo.result).status, 409);
+    assert.equal((await changeHomeworkDiscussion(a.lesson.id, teacher, { ...undo, answer: revised.val["1"] })).status, 409);
+    await db.answer.update({ where: { id: reviewed.id }, data: { payload: { val: a.values, gnotes: { "1": "Earlier comment." } } } });
+    const canceled = await changeHomeworkDiscussion(a.lesson.id, teacher, undo);
+    assert.ok(canceled.status === 200 && "graded" in canceled && canceled.graded);
+    const afterUndo = await snapshot();
+    assert.equal(afterUndo!.answerById.get(task.id)?.status, "NEEDS_REVIEW");
+    assert.deepEqual(afterUndo!.answerById.get(task.id)?.payload, reviewed.payload);
+    assert.deepEqual(afterUndo!.work.acceptedRows?.[task.id], { "2": a.values["2"] });
+    assert.deepEqual(afterUndo!.work.discussions, beforeUndo!.work.discussions);
+    assert.deepEqual(afterUndo!.work.exercises, beforeUndo!.work.exercises);
+    assert.deepEqual((await homeworkPendingReview(teacher.id)).map(({ lesson }) => lesson.id), [a.lesson.id]);
+    assert.equal((await changeHomeworkDiscussion(a.lesson.id, teacher, undo)).status, 409);
+    assert.equal((await changeHomeworkDiscussion(a.lesson.id, teacher, mark)).status, 200);
     for (const item of students) {
       for (let attempt = 0; attempt < 2; attempt++) {
         const view = await loadWritingHomework(db, item.lesson.id, teacher);
@@ -75,6 +106,25 @@ async function main() {
       assert.equal(notices[0].link, `/class/${item.lesson.id}?tab=homework`);
       assert.equal(notices[0].title.includes("Посмотри комментарии."), item === a);
     }
+    const beforePublishedUndo = await snapshot();
+    assert.equal((await changeHomeworkDiscussion(a.lesson.id, teacher, undo)).status, 200);
+    const afterPublishedUndo = await snapshot();
+    assert.deepEqual(afterPublishedUndo!.work.exercises, beforePublishedUndo!.work.exercises);
+    assert.deepEqual(afterPublishedUndo!.answerById.get(task.id), beforePublishedUndo!.answerById.get(task.id));
+    assert.deepEqual(afterPublishedUndo!.work.acceptedRows?.[task.id], { "2": a.values["2"] });
+    assert.equal((await homeworkPendingReview(teacher.id)).length, 0);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, {
+      type: "return", allowMissing: false, version: afterPublishedUndo!.work.version, answerKey: afterPublishedUndo!.answerKey,
+      feedback: { [task.id]: { correct: false, note: "Synthetic revision feedback.",
+        fields: Object.fromEntries(Object.entries(a.values).map(([row, text]) => [row, { text, spans: [] }])) } },
+    })).status, 200);
+    const beforeReturnedUndo = await snapshot();
+    assert.equal(beforeReturnedUndo!.work.exercises[task.id].state, "returned");
+    assert.equal((await changeHomeworkDiscussion(a.lesson.id, teacher, { ...undo, row: "2", answer: a.values["2"] })).status, 200);
+    const afterReturnedUndo = await snapshot();
+    assert.deepEqual(afterReturnedUndo!.work.exercises, beforeReturnedUndo!.work.exercises);
+    assert.deepEqual(afterReturnedUndo!.answerById.get(task.id), beforeReturnedUndo!.answerById.get(task.id));
+    assert.deepEqual(afterReturnedUndo!.work.acceptedRows?.[task.id], {});
     dialogue = await readHomeworkDiscussion(a.lesson.id, a.pupil, target);
     assert.equal(dialogue?.messages.at(-1)?.text, "Thank you.");
     assert.equal((await readHomeworkDiscussion(b.lesson.id, b.pupil, target))?.messages.length, 0);
@@ -96,7 +146,7 @@ async function main() {
     assert.equal(sent[0].userId, a.pupil.id);
     assert.equal(sent[0].link, `/class/${a.lesson.id}?tab=homework&err=0#task-${unfinished.id}`);
     assert.equal(sent[0].deliveries.length, 0);
-    console.log("Homework discussion and reminders: row verdict, long thread, group isolation, dashboard notices and concurrent sends OK");
+    console.log("Homework discussion and reminders: row verdict and undo, long thread, group isolation, dashboard notices and concurrent sends OK");
   } finally {
     await db.lessonInstance.deleteMany({ where: { teacherId: teacher.id } });
     await db.user.deleteMany({ where: { id: { in: users } } });

@@ -13,12 +13,14 @@ export function speechAnnotation({ category, ...remark }: SpeechRemark): Respons
 
 export function speakingReviewAnnotations(edits: Edit[], uncertain: SpeechRemark[] = []): ResponseEdit[] {
   return [
-    ...edits.map(({ start, end, original, corrected, explanation, category, type }): ResponseEdit => ({
+    ...edits.map(({ start, end, original, corrected, explanation, category, type, by }): ResponseEdit => ({
       start, end, original, corrected, explanation, part: 0, criterion: category,
       category: category === "word_order" ? "phrasing" : category === "task" ? "register" : category,
-      kind: type === "improvement" ? "suggestion" : "error",
+      kind: category === "transcription" ? "uncertain" : category === "pronunciation" || (by === "teacher" && !corrected.trim())
+        ? "context" : type === "improvement" ? "suggestion" : "error",
     })),
-    ...uncertain.map(speechAnnotation),
+    ...uncertain.filter((remark) => !edits.some((edit) => edit.category === "transcription" &&
+      edit.start <= remark.start && edit.end >= remark.end)).map(speechAnnotation),
   ];
 }
 
@@ -35,4 +37,12 @@ export function SpeakingFeedback({ text, annotations, presentation, passageRef, 
       <div className="tpassage plpassage speech-raw">{selfCheckOriginal}</div>
     </details>}
   </div>;
+}
+
+export function RawSpeakingTranscript({ text }: { text?: string }) {
+  const { t } = useT();
+  return text ? <details className="speech-source">
+    <summary className="small muted">{t("air.speechViewRaw")}</summary>
+    <div className="tpassage plpassage speech-raw">{text}</div>
+  </details> : null;
 }

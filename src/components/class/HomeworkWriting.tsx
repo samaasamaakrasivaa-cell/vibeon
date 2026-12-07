@@ -345,7 +345,8 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
         </div>}
         {task.prompts.map(({ key, prompt }, fieldIndex) => {
           const published = task.published?.fields[key];
-          const accepted = task.state === "accepted" || (!!task.values[key]?.trim() && task.acceptedRows?.[key] === task.values[key]);
+          const manuallyAccepted = !!task.values[key]?.trim() && task.acceptedRows?.[key] === task.values[key];
+          const accepted = task.state === "accepted" || manuallyAccepted;
           const matched = task.keyMatches?.[key] ?? false;
           const rowEditing = editing && !(task.keyMatches && (matched || accepted));
           const showPublished = published && (published.spans.length || published.text !== task.values[key]);
@@ -377,9 +378,14 @@ export function HomeworkWriting({ initial, teacher, editId }: { initial: Writing
               </div> : null}
             </div>
             {task.keyMatches ? <HomeworkArrowReview taskId={task.id} row={key} answer={task.values[key] ?? ""} matched={matched} approved={accepted}
-              onAccept={() => setWork((previous) => ({
-                ...previous, tasks: previous.tasks.map((item) => item.id === task.id
-                  ? { ...item, acceptedRows: { ...item.acceptedRows, [key]: task.values[key] } } : item),
+              manuallyAccepted={manuallyAccepted} onVerdict={(accepted) => setWork((previous) => ({
+                ...previous, tasks: previous.tasks.map((item) => {
+                  if (item.id !== task.id || item.values[key] !== task.values[key]) return item;
+                  const acceptedRows = { ...item.acceptedRows };
+                  if (accepted) acceptedRows[key] = task.values[key];
+                  else delete acceptedRows[key];
+                  return { ...item, acceptedRows };
+                }),
               }))} /> : <HomeworkThread taskId={task.id} row={key} answered={!!task.values[key]?.trim()} />}
           </div>;
         })}

@@ -12,11 +12,19 @@ const speakingSummary = z.object({
 export async function analyzeSpeakingFeedback(
   llm: Llm, model: string, text: string, review: CheckResult, names: (string | null | undefined)[], lang: "ru" | "en",
 ): Promise<Summary> {
-  const uncertain = (review.speech?.uncertain ?? []).filter(({ start, end, original }) =>
-    start >= 0 && end > start && text.slice(start, end) === original);
-  const clearText = applyEdits(text, uncertain.map(({ start, end }) => ({ start, end, corrected: "[unclear]" })));
-  const grammar = review.edits.filter(({ category, type, start, end, original }) =>
-    category === "grammar" && type === "error" && original.trim() && text.slice(start, end) === original &&
+  const uncertain = [...(review.speech?.uncertain ?? []), ...review.edits.filter((edit) =>
+    edit.by === "teacher" && edit.category === "transcription")]
+    .filter(({ start, end, original }) => start >= 0 && end > start && text.slice(start, end) === original)
+    .sort((a, b) => a.start - b.start);
+  const masks: { start: number; end: number; corrected: string }[] = [];
+  for (const { start, end } of uncertain) {
+    const previous = masks.at(-1);
+    if (previous && start < previous.end) previous.end = Math.max(end, previous.end);
+    else masks.push({ start, end, corrected: "[unclear]" });
+  }
+  const clearText = applyEdits(text, masks);
+  const grammar = review.edits.filter(({ category, type, start, end, original, by }) =>
+    by !== "teacher" && category === "grammar" && type === "error" && original.trim() && text.slice(start, end) === original &&
     !uncertain.some((remark) => start < remark.end && end > remark.start))
     .slice(0, 12);
   const quotes = grammar.map(({ original }) => scrubWithMap(original, names).text.slice(0, 180));
