@@ -8,8 +8,8 @@
     "base_sha": "6ebd2cbb0b86255f5d3f6b323d12becd17d72193",
     "branch": "codex/homework/card-layout",
     "head_sha": "a67fde1ab444368bd173452dbd88eecccd67606f",
-    "merge_sha": "45f83ad56c8523bfbb38c4dd691dfd1533ff7be7",
-    "next": "Подтвердить точный образ и публичный SHA после выкладки.",
+    "merge_sha": "d482db7952fb0d12620bca3ed1e7c7a2bff15813",
+    "next": "Подтвердить актуальный выпуск main, который содержит PR 325 и последующее обновление устной проверки.",
     "pr": 325,
     "stage": "publication",
     "test_run": 47881469839
