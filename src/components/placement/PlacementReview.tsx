@@ -124,7 +124,10 @@ export function PlacementReview(p: ReviewProps) {
 
   const showAiError = (kind: "writing" | "speaking", error: unknown) => {
     const code = error instanceof Error ? error.message : "";
-    const knownCodes = ["off", "limit", "tariff", "emptySpeech", "writingPilotManual", "speechLanguageRequired", "speechLanguageIncomplete", "speechBusy"];
+    const knownCodes = [
+      "off", "limit", "tariff", "emptySpeech", "writingPilotManual", "speechBusy", "speechLanguageRequired",
+      "speechLanguageIncomplete", "speechLanguageFormat", "speechLanguageProvider", "speechLanguageTimeout", "speechLanguageTruncated",
+    ];
     setAiErr({ kind, msg: code.startsWith("Проверка изменилась") ? code :
       t(`pl.aiErr.${knownCodes.includes(code) ? code : "fail"}` as DictKey) });
   };
@@ -144,7 +147,7 @@ export function PlacementReview(p: ReviewProps) {
       if (speechQuestions.some((q, i) => q.url && !recognized.texts[i]?.trim())) throw new Error("emptySpeech");
       const result = await analyzePlacementSpeech(p.id, p.transcript.source);
       if (!result.ok) throw new Error(result.error);
-      if (!result.analysis || result.analysis.source !== p.transcript.source) throw new Error("speechLanguageIncomplete");
+      if (!result.analysis || result.analysis.source !== p.transcript.source) throw new Error("speechLanguageRequired");
       setLanguageUpdate({ base: savedLanguageRevision, value: result.analysis });
     } catch (error) {
       showAiError("speaking", error);

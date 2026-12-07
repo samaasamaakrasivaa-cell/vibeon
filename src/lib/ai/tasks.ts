@@ -1,7 +1,7 @@
 import "server-only";
 import { formatTranscript, type TranscriptDisplay } from "../placement/speech-transcript";
 import { writingOutputSchema } from "../placement/writing-output-schema";
-import { parseSpeakingLanguage, type SpeakingLanguageInput } from "../placement/speaking-language";
+import { parseSpeakingLanguage, parseSpeakingLanguageReply, type SpeakingLanguageInput } from "../placement/speaking-language";
 import { prompt } from "./prompts";
 import { parseProductionDraft, speakingInput, writingInput, type ProductionDraft, type SpeakingFeedbackInput, type WritingFeedbackInput } from "../placement/production-feedback";
 import { briefForModel, finalSummarySchema, parseFinalSummary, type FinalSummary, type FinalSummaryInput } from "../placement/final-analysis";
@@ -386,7 +386,7 @@ ${i.kind === "speaking" ? "Не оценивай орфографию, реги�
         ...(input.recognition?.[i]?.length ? { recognition: input.recognition[i] } : {}),
       }] : []),
     }) }],
-    parse: (text, input) => parseSpeakingLanguage(extractJson(text), input),
+    parse: parseSpeakingLanguageReply,
     mock: (input) => parseSpeakingLanguage({
       reviewed: input.answers.flatMap((text, i) => text.trim() ? [i + 1] : []),
       edits: input.answers.flatMap((text, i) => liteCorrect(text).notes.map(({ from, to, why }) => ({

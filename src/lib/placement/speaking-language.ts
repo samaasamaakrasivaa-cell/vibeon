@@ -29,17 +29,40 @@ export type SpeakingLanguageAnalysis = {
   unplaced: number;
 };
 
+export class SpeakingLanguageReplyError extends Error {
+  constructor(public reason: "format" | "coverage") { super(reason); }
+}
+
+const questionNumber = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) ? value :
+    typeof value === "string" && /^[1-9]\d{0,2}$/u.test(value.trim()) ? Number(value) : null;
+
+/** Allow a JSON object in a Markdown fence or with surrounding provider text. */
+export function parseSpeakingLanguageReply(text: string, input: SpeakingLanguageInput) {
+  let reply: unknown;
+  try {
+    const start = text.indexOf("{"), end = text.lastIndexOf("}");
+    if (start < 0 || end <= start) throw new SpeakingLanguageReplyError("format");
+    reply = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    throw new SpeakingLanguageReplyError("format");
+  }
+  return parseSpeakingLanguage(reply, input);
+}
+
 /** Repeated quotes require the model to identify their occurrence in the same question. */
 export function parseSpeakingLanguage(raw: unknown, input: SpeakingLanguageInput) {
   const { reviewed, edits: rows } = object(raw);
+  if (!Array.isArray(reviewed) || !Array.isArray(rows) || rows.length > 200) throw new SpeakingLanguageReplyError("format");
   const expected = input.answers.flatMap((answer, i) => answer.trim() ? [i + 1] : []);
-  if (!Array.isArray(reviewed) || !Array.isArray(rows) || rows.length > 200 ||
-      JSON.stringify([...reviewed].sort((a, b) => a - b)) !== JSON.stringify(expected)) throw new Error("Incomplete speaking language review");
+  const numbers = reviewed.map(questionNumber);
+  if (new Set(numbers).size !== expected.length || numbers.length !== expected.length ||
+      expected.some((part) => !numbers.includes(part))) throw new SpeakingLanguageReplyError("coverage");
   let unplaced = 0;
   const edits: ResponseEdit[] = [];
   for (const value of rows) {
     const row = object(value), category = categories.find((key) => key === row.category);
-    const part = typeof row.part === "number" && Number.isInteger(row.part) ? row.part - 1 : -1;
+    const part = (questionNumber(row.part) ?? 0) - 1;
     const text = input.answers[part] ?? "";
     const original = short(row.original, 300), corrected = short(row.corrected, 500), explanation = short(row.explanation, 700);
     const start = locateSpeechQuote(text, original, typeof row.occurrence === "number" ? row.occurrence : undefined);

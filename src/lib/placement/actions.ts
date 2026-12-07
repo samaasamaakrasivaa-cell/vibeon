@@ -29,7 +29,7 @@ import { revealedScripts } from "./review";
 import { R_BLOCKS, type RCfg, type RVariant } from "./report";
 import { reportData } from "./report-data";
 import { lastPublication, makePublication, publicationScripts, publicationStamp, reportPublicationEnabled, reportSource, storedReport, type PublicationStamp, type StoredReport } from "./report-publication";
-import { run, scrub } from "../ai/gateway";
+import { run, scrub, SpeakingModelError } from "../ai/gateway";
 import { provider } from "../ai/providers";
 import { recognitionEvidence, type WordTiming } from "../ai/speechkit-transcript";
 import { aiCode, aiCtx } from "../ai/ctx";
@@ -1233,8 +1233,17 @@ export async function analyzePlacementSpeech(id: string, source: string): Promis
       }
       return changed;
     } catch (e) {
-      const code = aiCode(e);
-      return { ok: false, error: code === "fail" ? "speechLanguageIncomplete" : code };
+      if (!(e instanceof SpeakingModelError)) return { ok: false, error: aiCode(e) };
+      if (!await current()) return changed;
+      const errors = {
+        timeout: "speechLanguageTimeout",
+        provider_http: "speechLanguageProvider",
+        provider_response: "speechLanguageProvider",
+        truncated: "speechLanguageTruncated",
+        format: "speechLanguageFormat",
+        coverage: "speechLanguageIncomplete",
+      } as const;
+      return { ok: false, error: errors[e.reason] };
     } finally { await releaseSpeakingRequest(id, claim.token).catch(() => undefined); }
   });
 }
