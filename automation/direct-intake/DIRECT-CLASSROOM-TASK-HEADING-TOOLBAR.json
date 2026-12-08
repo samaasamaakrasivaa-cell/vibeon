@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48140928031
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48140928031,
+      "sha": "37955abd7e188f46d68d863dda68b28671df749e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48142392499,
+      "sha": "df12ebce437da4f1c22f518556e7ea185b1ab25a"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — У преподавателя и ученика формулировка начинается в строке со значками. Длинный текст переносится под панель и занимает ширину карточки.",
+    "review": {
+      "comment": 7528436533,
+      "result": "success",
+      "sha": "37955abd7e188f46d68d863dda68b28671df749e"
+    },
+    "site_sha": "df12ebce437da4f1c22f518556e7ea185b1ab25a"
+  },
   "source": "direct",
   "version": 1
 }
