@@ -40,6 +40,47 @@ function Pairs({ card, answers, onChange }: Props) {
   </div>;
 }
 
+function ErrorLines({ card, answers, onChange }: Props) {
+  const { lang, t } = useT();
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  const [misses, setMisses] = useState<Record<number, string>>({});
+  const lines = card.lines ?? [];
+  return <div className="flex flex-col gap-3">
+    <p className="hint m-0">{t("tk.errorsHint")}</p>
+    <ol className="tk-lines">
+      {lines.map((line, index) => <li key={index}>
+        {lines.length > 1 && <Num i={index} o={{ nonum: card.nonum }} />}
+        <div className="min-w-0 wrap-anywhere">
+          {line.map((part, position) => {
+            if (part.text !== undefined) return part.text.split(/(\s+)/).map((word, wordIndex) => {
+              const key = `${position}:${wordIndex}`;
+              return !word || /^\s+$/.test(word) ? word :
+                <button key={key} type="button" className={`tk-word ${misses[index] === key ? "bad" : ""}`}
+                  onClick={() => setMisses(current => ({ ...current, [index]: key }))}>{word}</button>;
+            });
+            const wrong = "wrong" in part ? part.wrong : undefined;
+            const value = answers[part.id]?.value ?? "";
+            if (wrong && !opened.has(part.id) && !value) return <button key={position} type="button" className="tk-word"
+              onClick={() => {
+                setOpened(current => new Set(current).add(part.id));
+                setMisses(current => ({ ...current, [index]: "" }));
+              }}>{wrong}</button>;
+            return <span key={position} className="tk-gapw checkpoint-gap">
+              {wrong && <s className="text-bad">{wrong}</s>}
+              <AnswerInput className="tk-gap" aria-label={lang === "ru" ? "Исправление" : "Correction"}
+                autoFocus={opened.has(part.id)} value={value} size={Math.min(24, Math.max(8, value.length + 1))}
+                maxLength={8000} onAnswer={value => {
+                  if (!value) setOpened(current => new Set(current).add(part.id));
+                  onChange(part.id, { value, unknown: false });
+                }} />
+            </span>;
+          })}
+        </div>
+      </li>)}
+    </ol>
+  </div>;
+}
+
 export function CheckpointCardFields({ card, answers, onChange, checkpointId, onRecordingBusy }: Props & {
   checkpointId?: string; onRecordingBusy?: (busy: boolean) => void;
 }) {
@@ -50,7 +91,8 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, on
   const byId = new Map(card.items.map(item => [item.id, item]));
   const options = { nonum: card.nonum, help: card.help ? { grammar: card.help } : undefined };
   const lines = card.lines;
-  const body = lines ? <ol className="tk-lines">
+  const body = card.type === "errors" ? <ErrorLines card={card} answers={answers} onChange={onChange} /> :
+    lines ? <ol className="tk-lines">
     {lines.map((line, index) => <li key={index}>
       {lines.length > 1 && <Num i={index} o={options} />}
       <span>{line.map((part, position) => {
@@ -64,7 +106,7 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, on
           {item.options ? <Drop label={label} value={value} options={item.options} onChange={value => set(item.id, value)} /> :
             <AnswerInput className="tk-gap" aria-label={label} value={value} size={Math.min(24, Math.max(8, value.length + 1))}
               maxLength={8000} onAnswer={value => set(item.id, value)} />}
-          {part.hint && <span className="tk-hint" title={t("tk.baseWord")}>{part.hint}</span>}
+          {"hint" in part && part.hint && <span className="tk-hint" title={t("tk.baseWord")}>{part.hint}</span>}
         </span>;
       })}</span>
     </li>)}

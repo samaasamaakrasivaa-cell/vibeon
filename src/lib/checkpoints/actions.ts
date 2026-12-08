@@ -114,7 +114,8 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
     if (state.cursor !== index) return { error: "Срез открыт в другой вкладке. Обновите страницу." };
     for (const [key, answer] of Object.entries(incoming.data)) {
       const item = card.items.find(item => item.id === key);
-      if (!item || card.type === "record" || (item.options && !answer.unknown && answer.value && !item.options.includes(answer.value)))
+      if (!item || card.type === "record" ||
+        (card.type !== "errors" && item.options && !answer.unknown && answer.value && !item.options.includes(answer.value)))
         return { error: "Ответ не соответствует заданию." };
       const value = answer.unknown ? "" : answer.value;
       state.answers[key] = { value, unknown: answer.unknown, first: state.answers[key]?.first ?? (value.trim() || undefined) };

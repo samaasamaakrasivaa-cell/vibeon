@@ -170,6 +170,27 @@ assert.deepEqual(menu.items[0].options, ["no article", "the"]);
 assert.equal(transform.items[0].keyword, "only");
 assert(!JSON.stringify([menu, transform]).includes("PRIVATE KEY"));
 assert(!JSON.stringify([menu, transform]).includes("the*"));
+const corrections = importCheckpoint(JSON.stringify({ title: "School fair", tasks: [
+  { type: "errors", content: "The two [teacher/teachers*] have a plan.\nWe need four [childs|children].\nThe scissors [is|are] on the desk." },
+  { type: "errors", content: "[hidden first*/hidden second*]", nonum: true },
+]}));
+const [findError, fallback] = studentCards(corrections);
+assert.deepEqual(findError.items.map(item => item.id), ["0:0:0", "0:0:1", "0:0:2"]);
+assert(findError.items.every(item => !item.options));
+assert.deepEqual(findError.lines?.flat().map(part => "wrong" in part ? part.wrong : undefined).filter(Boolean),
+  ["teacher", "childs", "is"]);
+assert.equal(fallback.nonum, true);
+assert(!JSON.stringify([findError, fallback]).includes("teachers"));
+assert(!JSON.stringify([findError, fallback]).includes("children"));
+assert(!JSON.stringify([findError, fallback]).includes("hidden "));
+const corrected = checkpointResult(corrections, {
+  "0:0:0": { value: " teachers ", first: "teachs", unknown: false },
+  "0:0:1": { value: "child", unknown: false },
+});
+assert.equal(corrected.correct, 1);
+assert.equal(corrected.total, 4);
+assert.deepEqual(corrected.rows.map(row => row.right), [true, false, false, false]);
+assert.equal(corrected.rows[0].first, "teachs");
 if (process.argv[2]) {
   const b1 = importCheckpoint(readFileSync(process.argv[2], "utf8"));
   assert.deepEqual(b1.stages.map(stage => [stage.title, stage.tasks.length, stage.graded]),
