@@ -199,12 +199,16 @@ export function studentCards(definition: Definition) {
     let input = 0;
     const lines = parsed?.kind === "gaps" ? parsed.lines.map(line => line.map(part => part.t === "text"
       ? { text: part.v }
-      : { id: items[input++].id, hint: part.hint }
+      : task.type === "errors"
+        ? { id: items[input++].id, wrong: part.options?.find(option => option && !part.answers.includes(option)) }
+        : { id: items[input++].id, hint: part.hint }
     )) : undefined;
     return {
       ...card, type: task.type, nonum: task.nonum, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
       stageTotal: totals[card.stageIndex], lines, testContext: parsed?.kind === "test" ? parsed.context : undefined,
-      items: items.map(({ accepted: _accepted, context: _context, ...item }) => item),
+      items: items.map(({ accepted: _accepted, context: _context, options, ...item }) => ({
+        ...item, options: task.type === "errors" ? undefined : options,
+      })),
     };
   });
 }
@@ -230,7 +234,8 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     const custom = manual && typeof mark === "object" ? pointMark.safeParse(mark) : undefined;
     const max = custom?.success ? custom.data.max : 1;
     const automatic = item.accepted
-      ? answered && (item.options ? item.accepted.includes(value) : same(value, item.accepted))
+      ? answered && (card.type === "errors" ? item.accepted.includes(value.trim())
+        : item.options ? item.accepted.includes(value) : same(value, item.accepted))
       : null;
     let score: number | null;
     if (!answered) score = 0;
