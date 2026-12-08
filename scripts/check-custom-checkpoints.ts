@@ -71,6 +71,10 @@ const expanded = validateDefinition({ version: 1, title: "Mixed checkpoint", lev
     { type: "link", title: "Reference", content: "", media: { urls: ["https://example.invalid/"] } },
   ] },
 ] });
+const marked = (text: string) => studentCards({ ...expanded, stages: [{
+  ...expanded.stages[0], tasks: [{ type: "mark", title: "", content: text }],
+}] })[0].items[0].mark;
+assert.deepEqual(marked("I [always walk] slowly."), marked("I always walk slowly."));
 const expandedCards = checkpointCards(expanded);
 const publicExpanded = studentCards(expanded);
 assert(!JSON.stringify(publicExpanded).includes("Hidden dictation key."));

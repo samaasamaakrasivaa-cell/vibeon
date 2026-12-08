@@ -1,9 +1,9 @@
-import { checkpointMedia, crosswordLayout, extraCheckpointTypes, isCheckpointMaterial, markText, publicMark, type CrosswordPosition, type PublicMarkToken } from "./extra";
+import { checkpointMedia, crosswordLayout, extraCheckpointTypes, isCheckpointMaterial, markText, checkpointMarkProjection, type CrosswordPosition, type PublicMarkToken } from "./extra";
 import { sentenceBank, sentenceOrder, sentenceText } from "./sentence";
 import { checkpointPassPercent } from "./settings";
 import { z } from "zod";
 import { parseImportValue, MAX_TASKS, type ImpIssue } from "../tasks/import-json";
-import { dictationGrade, parse, same, shuffle, splitTestContent, videoEmbed } from "../tasks/parse";
+import { norm, parse, same, shuffle, splitTestContent, videoEmbed } from "../tasks/parse";
 
 // Separate namespace so a rollback to the legacy app never treats these as ordinary attempts.
 export const checkpointKind = "custom-checkpoint";
@@ -70,8 +70,7 @@ export function itemsForTask(task: Task, seed = ""): Item[] {
         crossword: { row: word.row, col: word.col, across: word.across, length: word.word.length, number: word.n } })) ?? [];
     }
     case "mark": {
-      const mark = publicMark(parsed.lines);
-      const targets = parsed.lines.flat().flatMap(token => token.t === "w" && token.target ? [token.i] : []);
+      const { lines: mark, targets } = checkpointMarkProjection(parsed.lines);
       return mark.some(line => line.some(token => token.t === "w"))
         ? [{ question: task.title || "Выделение слов", accepted: [markText(mark, targets)], mark, targets }] : [];
     }
@@ -135,8 +134,10 @@ export function checkpointTaskIssue(task: Task, items = itemsForTask(task)): str
   }
   if (task.type === "mark" && ((items[0]?.mark?.flat().filter(token => token.t === "w").length ?? 0) > 1000))
     return "Сократите текст до 1000 слов или блоков.";
-  if (task.type === "dictation" && items.some(item => item.accepted![0].length > 1500))
-    return "Сократите каждую строку диктанта до 1500 символов.";
+  if (task.type === "dictation") {
+    if (items.some(item => item.accepted![0].length > 1500)) return "Сократите каждую строку диктанта до 1500 символов.";
+    if (task.media && task.media.urls.length !== items.length) return "Укажите по одной аудиоссылке на каждую строку диктанта.";
+  }
   if (task.type === "crossword" && !items.length)
     return "Укажите до 30 английских слов (2–24 буквы), каждое с подсказкой через тире на отдельной строке.";
   if (task.type === "record" && !task.content.trim()) return "Добавьте инструкцию для голосового ответа.";
@@ -375,7 +376,7 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
       automatic = answered && (item.mark ? item.targets?.length === order?.length && item.targets!.every(index => order?.includes(index))
         : item.order ? order?.length === count && value === item.accepted[0]
           : item.crossword ? raw.toUpperCase() === item.accepted[0]
-            : card.type === "dictation" ? dictationGrade(value, item.accepted[0]) === "exact"
+            : card.type === "dictation" ? norm(value) === norm(item.accepted[0])
               : card.type === "errors" ? item.accepted.includes(value.trim())
                 : item.options ? item.accepted.includes(value) : (!item.sentence || order?.length === count) && same(value, item.accepted));
     }

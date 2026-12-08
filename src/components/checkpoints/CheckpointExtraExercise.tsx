@@ -120,14 +120,15 @@ export function CheckpointCrossword({ items, values, set }: {
   </div>;
 }
 
-export function CheckpointDictation({ attempt, id, question, previewText, value, set }: {
-  attempt?: string; id: string; question: string; previewText?: string; value: string; set: (value: string) => void;
+export function CheckpointDictation({ attempt, id, question, previewText, audioUrl, value, set }: {
+  attempt?: string; id: string; question: string; previewText?: string; audioUrl?: string; value: string; set: (value: string) => void;
 }) {
   const { t, lang } = useT();
   const [unavailable, setUnavailable] = useState(false);
+  const source = audioUrl ?? (attempt ? `/api/checkpoints/${attempt}/dictation/${encodeURIComponent(id)}` : undefined);
   return <div className="flex flex-col gap-2 min-w-0">
-    {attempt ? <audio controls preload="none" className="w-full" aria-label={`${t("tk.listen")} ${question}`}
-      src={`/api/checkpoints/${attempt}/dictation/${encodeURIComponent(id)}`} onError={() => setUnavailable(true)} /> :
+    {source ? <audio controls preload="none" className="w-full" aria-label={`${t("tk.listen")} ${question}`}
+      src={source} onError={() => setUnavailable(true)} /> :
       <button type="button" className="btn secondary self-start" disabled={!previewText} onClick={() => {
         if (!previewText || !("speechSynthesis" in window)) { setUnavailable(true); return; }
         const speech = new SpeechSynthesisUtterance(previewText);
