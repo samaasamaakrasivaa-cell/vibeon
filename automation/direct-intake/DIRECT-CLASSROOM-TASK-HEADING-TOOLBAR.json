@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174",
     "branch": "codex/live-classroom/task-heading-toolbar",
-    "next": "Проверить позиции и перенос текста в обеих ролях, пройти ревью и выпустить.",
-    "stage": "implementation"
+    "head_sha": "e084ba457e4fd3d9c17bd86ef8727d415f98c387",
+    "next": "Дождаться независимого ревью, CI и подтверждённого штатного выпуска.",
+    "pr": 351,
+    "stage": "review",
+    "test_run": 48136905693
   },
   "release": null,
   "source": "direct",
