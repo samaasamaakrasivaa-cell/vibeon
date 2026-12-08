@@ -18,7 +18,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const data = snapshot(attempt?.results);
   if (!data || !checkpointStarted(attempt?.answers)) return new NextResponse(null, { status: 404 });
   const card = checkpointCards(data.definition)[progress(attempt?.answers).cursor];
-  const text = card?.type === "dictation" && card.items.find(row => row.id === item)?.accepted?.[0];
+  const index = card?.type === "dictation" ? card.items.findIndex(row => row.id === item) : -1;
+  const text = index >= 0 && !card.media?.urls[index] && card.items[index].accepted?.[0];
   if (!text || text.length > 1500) return new NextResponse(null, { status: 404 });
   if (!(await rateLimit(`checkpoint-dictation:${user.id}`, 60))) return new NextResponse(null, { status: 429 });
   const audio = await tts(text, "en-US", await aiCtx(user)).catch(() => null);

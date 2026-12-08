@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { buildCrossword, parse, type MarkTok, type Parsed } from "../tasks/parse";
+import { buildCrossword, type MarkTok, type Parsed } from "../tasks/parse";
 
 export const extraCheckpointTypes = ["drag", "columns", "textorder", "mark", "dictation", "crossword",
   "image", "video", "audio", "wordset", "vocab", "link"] as const;
@@ -37,16 +37,28 @@ export function markText(lines: PublicMarkToken[][], selection: number[]) {
 export function checkpointMarkProjection(lines: MarkTok[][]) {
   const targets: number[] = [];
   let index = 0;
-  const publicLines = lines.map(line => line.flatMap((token): PublicMarkToken[] => {
-    if (token.t === "x") return [token];
-    const split = token.target ? parse("mark", token.v) : null;
-    const words = split?.kind === "mark" ? split.lines.flat() : [token];
-    return words.map(word => {
-      if (word.t === "x") return word;
-      if (token.target) targets.push(index);
-      return { t: "w", v: word.v, i: index++ };
-    });
-  }));
+  const publicLines = lines.map((line): PublicMarkToken[] => {
+    const ranges: { start: number; end: number }[] = [];
+    let plain = "";
+    for (const token of line) {
+      if (token.t === "w" && token.target) ranges.push({ start: plain.length, end: plain.length + token.v.length });
+      plain += token.v;
+    }
+    const result: PublicMarkToken[] = [];
+    let offset = 0;
+    let range = 0;
+    for (const match of plain.matchAll(/[\p{L}\p{N}’'][\p{L}\p{N}’'-]*/gu)) {
+      const start = match.index;
+      const end = start + match[0].length;
+      if (start > offset) result.push({ t: "x", v: plain.slice(offset, start) });
+      while (ranges[range] && ranges[range].end <= start) range++;
+      if (ranges[range] && ranges[range].start < end) targets.push(index);
+      result.push({ t: "w", v: match[0], i: index++ });
+      offset = end;
+    }
+    if (offset < plain.length) result.push({ t: "x", v: plain.slice(offset) });
+    return result;
+  });
   return { lines: publicLines, targets };
 }
 
