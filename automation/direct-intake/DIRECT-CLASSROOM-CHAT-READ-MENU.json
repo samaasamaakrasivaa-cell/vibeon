@@ -8,9 +8,10 @@
     "base_sha": "df12ebce437da4f1c22f518556e7ea185b1ab25a",
     "branch": "codex/live-classroom/chat-read-menu",
     "head_sha": "10d30bb95309344158887632b2896dfba91d729f",
-    "next": "Сверить CI и независимое ревью и выпустить через штатный CI/CD.",
+    "merge_sha": "60dedc29d6e82de59add4c93ad74871110fcb8f4",
+    "next": "Дождаться штатной выкладки и сопоставить опубликованный SHA с итоговым коммитом.",
     "pr": 357,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48151245543
   },
   "release": null,
