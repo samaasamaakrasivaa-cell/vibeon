@@ -39,13 +39,13 @@ export function Thread({ studentId, initial, me, tz, tgLinked }: {
       router.refresh();
     });
     events.addEventListener("chatRead", (event) => {
-      const { ids } = JSON.parse((event as MessageEvent).data) as { ids: string[] };
+      const { ids, sender } = JSON.parse((event as MessageEvent).data) as { ids: string[]; sender?: string };
       const read = new Set(ids);
-      setMessages((items) => items.map((item) => read.has(item.id) ? { ...item, read: true } : item));
-      setReadIds((previous) => new Set([...previous, ...ids]));
+      if (sender === me) setReadIds((previous) => new Set([...previous, ...read]));
+      else setMessages((items) => items.map((item) => read.has(item.id) ? { ...item, read: true } : item));
     });
     return () => events.close();
-  }, [studentId, setMessages, router]);
+  }, [studentId, me, setMessages, router]);
 
   const submit = async () => {
     if (!text.trim() || long || sending.current) return;
@@ -81,7 +81,7 @@ export function Thread({ studentId, initial, me, tz, tgLinked }: {
           return (
             <div key={m.id} className="contents">
               {sep}
-              <div className={`bubble ${m.by === me ? "me" : ""}`} data-unread-id={!m.deleted && !m.read && m.by !== me ? m.id : undefined}>
+              <div className={`bubble ${m.by === me ? "me" : ""}`} data-unread-id={!m.deleted && m.by !== me ? m.id : undefined}>
                 {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
                 {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
                 {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}

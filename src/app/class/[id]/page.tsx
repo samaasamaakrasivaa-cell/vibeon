@@ -1,4 +1,4 @@
-import { groupChatReads, groupMessageForViewer } from "@/lib/chat/group-reads";
+import { chatReadReceipts, messageForViewer, type ChatScope } from "@/lib/chat/reads";
 import { getCatalog } from "@/lib/awards/catalog-db";
 import { personalMessage } from "@/lib/chat/messages";
 import { ActivityPing } from "@/components/ActivityPing";
@@ -206,7 +206,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const aiDrafts = role === "teacher" ? Object.fromEntries(answersRows.filter((a) => a.aiDraft).map((a) => [a.taskId, a.aiDraft as AiCheck])) : {};
   const lessonWords = visibleTasks.filter((x) => x.type === "wordset" && !("homeworkOnly" in x)).flatMap((x) => { const p = parse("wordset", x.content); return p.kind === "wordset" ? p.items : []; });
   const chatGroupId = group ? host.groupId ?? lesson.groupId : null;
-  const groupReads = chatGroupId && !preview ? groupChatReads(user.notify, chatGroupId) : undefined;
+  const chatScope: ChatScope | null = chatGroupId ? `group:${chatGroupId}` : lesson.studentId ? `personal:${lesson.studentId}` : null;
+  const chatReads = chatScope && !preview ? chatReadReceipts(user.notify, chatScope) : undefined;
   const tz = user.timezone;
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
   const now = new Date();
@@ -247,7 +248,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         homework: homeworkAssignment,
         lessonWords, words: words.map((w) => ({ id: w.id, word: w.word, translation: w.translation, example: w.example, level: w.level })),
         chatTimeZone: tz, chatGroupId,
-        messages: (group ? [...(grp?.messages ?? [])] : messages).reverse().map((row) => groupMessageForViewer(personalMessage(row), user.id, groupReads)),
+        messages: (group ? [...(grp?.messages ?? [])] : messages).reverse().map((row) => messageForViewer(personalMessage(row), user.id, chatReads)),
         ...(group ? { chatNames } : {}),
         note: host.note, studentNote: role === "student" ? lesson.studentNote : group ? null : lesson.studentNote,
         // одна ссылка на созвон: из анкеты ученика (у группы — из настроек группы); ссылка урока — если в анкете пусто

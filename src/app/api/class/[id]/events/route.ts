@@ -24,7 +24,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         if (acc.role === "student" && ["word", "answer", "review", "retry"].includes(event) &&
             (data as { sid: string }).sid !== acc.own.studentId) return;
         if (event === "chatRead") {
-          const { reader, sender } = data as { reader?: string; sender: string };
+          const { reader, sender } = data as { reader?: string; sender?: string };
           if (reader !== user.id && sender !== user.id) return;
         }
         if (event === "finished") {
@@ -54,7 +54,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
       const unsub = subscribe(ch, send);
       const studentId = acc.group ? null : acc.lesson.studentId;
-      const unsubChat = studentId ? subscribe(`chat:${studentId}`, send) : undefined;
+      const groupId = acc.group ? acc.host.groupId ?? acc.lesson.groupId : null;
+      const unsubChat = studentId ? subscribe(`chat:${studentId}`, send)
+        : groupId ? subscribe(`group-chat-read:${groupId}`, send) : undefined;
       join(ch, user.id, conn);
       publish(ch, "presence", { online: online(ch) });
       void sendPlatformPresence();

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db } from "../src/lib/db";
-import { acknowledgeGroupReads, groupChatReads, groupMessageForViewer } from "../src/lib/chat/group-reads";
+import { acknowledgeChatReads, chatReadReceipts, messageForViewer } from "../src/lib/chat/reads";
 import { personalHistory, readPersonal, readSupport, supportHistory } from "../src/lib/chat/history";
 import { mergePersonal, messageBody, MESSAGE_LIMIT, personalMessage, type PersonalMessage } from "../src/lib/chat/messages";
 
@@ -58,7 +58,7 @@ async function main() {
     }
     assert.deepEqual(personal.map((message) => message.id), Array.from({ length: 305 }, (_, i) => mid(i + 1)));
     const readIds = [mid(303), mid(302), mid(304), mid(306)];
-    assert.deepEqual(await readPersonal(student.id, learner.id, readIds), [{ id: mid(303), senderId: teacher.id }]);
+    assert.deepEqual(await readPersonal(student.id, learner.id, readIds), [{ id: mid(303) }]);
     assert.deepEqual(await readPersonal(student.id, learner.id, readIds), []);
     assert.deepEqual((await personalHistory(student.id)).messages.filter(({ read }) => read).map(({ id }) => id), [mid(303)]);
     assert.equal((await db.message.findUniqueOrThrow({ where: { id: mid(1) } })).readAt, null);
@@ -77,22 +77,34 @@ async function main() {
     const [first, skipped, last, own, removed, acrossGroup] = groupMessages;
     const legacy = { chatDelivery: { [`group:${group.id}`]: { [skipped.id]: skipped.createdAt.toISOString() } } };
     await db.user.update({ where: { id: teacher.id }, data: { notify: legacy } });
+    const personalScope = `personal:${student.id}` as const;
+    const unreadByViewer = await personalHistory(student.id, undefined, teacher);
+    assert.equal(unreadByViewer.messages.find(({ id }) => id === mid(303))?.seen, undefined);
+    const personalReceipts: string[] = [];
+    await acknowledgeChatReads(personalScope, learner.id, readIds, (sender, confirmed) => {
+      assert.equal(sender, teacher.id);
+      personalReceipts.push(...confirmed);
+    });
+    assert.deepEqual(personalReceipts, [mid(303)]);
+
     const receipts: string[] = [];
     const confirm = (sender: string, ids: string[]) => {
       assert.equal(sender, teacher.id);
       receipts.push(...ids);
     };
     await Promise.all([
-      acknowledgeGroupReads(group.id, learner.id, [first.id, own.id, removed.id, acrossGroup.id], confirm),
-      acknowledgeGroupReads(group.id, learner.id, [last.id], confirm),
+      acknowledgeChatReads(`group:${group.id}`, learner.id, [first.id, own.id, removed.id, acrossGroup.id], confirm),
+      acknowledgeChatReads(`group:${group.id}`, learner.id, [last.id], confirm),
     ]);
-    await acknowledgeGroupReads(group.id, learner.id, [last.id], confirm);
+    await acknowledgeChatReads(`group:${group.id}`, learner.id, [last.id], confirm);
     assert.deepEqual(receipts.sort(), [first.id, last.id].sort());
     const sender = await db.user.findUniqueOrThrow({ where: { id: teacher.id }, select: { notify: true } });
-    const stored = groupChatReads(sender.notify, group.id);
-    assert.deepEqual(groupMessages.filter((message) => groupMessageForViewer(personalMessage(message), teacher.id, stored).read)
+    const stored = chatReadReceipts(sender.notify, `group:${group.id}`);
+    const confirmedPersonal = await personalHistory(student.id, undefined, sender);
+    assert.deepEqual(confirmedPersonal.messages.filter(({ seen }) => seen).map(({ id }) => id), personalReceipts);
+    assert.deepEqual(groupMessages.filter((message) => messageForViewer(personalMessage(message), teacher.id, stored).seen)
       .map(({ id }) => id).sort(), receipts);
-    assert.equal(groupMessageForViewer(personalMessage(first), learner.id, stored).read, false);
+    assert.equal(messageForViewer(personalMessage(first), learner.id, stored).seen, undefined);
     const support = await supportHistory(teacher.id);
     assert.equal(support.messages.at(-1)?.text, "Support 505");
     assert.equal(support.messages.length, 50);
@@ -106,7 +118,7 @@ async function main() {
     const deleted: PersonalMessage = { ...edited, text: "", deleted: true, revisedAt: time(310).toISOString() };
     assert.deepEqual(mergePersonal(edited, original), edited);
     assert.deepEqual(mergePersonal(deleted, edited), deleted);
-    assert.deepEqual(mergePersonal({ ...original, read: true }, edited), { ...edited, read: true });
+    assert.deepEqual(mergePersonal({ ...original, read: true, seen: true }, edited), { ...edited, read: true, seen: true });
     assert.equal(messageBody("x".repeat(MESSAGE_LIMIT)).ok, true);
     assert.deepEqual(messageBody("x".repeat(MESSAGE_LIMIT + 1)), { ok: false, error: "tooLong" });
     if (browserFixtures) {

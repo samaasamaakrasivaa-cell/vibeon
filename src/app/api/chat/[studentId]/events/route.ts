@@ -15,7 +15,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ stud
     start(ctrl) {
       const unsub = subscribe(`chat:${studentId}`, (event, data) => {
         if (event === "chatRead") {
-          const { reader, sender } = data as { reader?: string; sender: string };
+          const { reader, sender } = data as { reader?: string; sender?: string };
           if (reader !== acc.u.id && sender !== acc.u.id) return;
         }
         ctrl.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));

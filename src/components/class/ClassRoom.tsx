@@ -474,8 +474,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (message.deleted) setChatNotice((current) => current?.id === message.id ? null : current);
     } else if (ev === "chatRead" && (x.reader === d.me.id || x.sender === d.me.id)) {
       const ids = new Set(x.ids as string[]);
-      setReadIds((previous) => new Set([...previous, ...ids]));
-      setMsgs((items) => items.map((item) => ids.has(item.id) ? { ...item, read: true } : item));
+      if (x.sender === d.me.id) setReadIds((previous) => new Set([...previous, ...ids]));
+      else setMsgs((items) => items.map((item) => ids.has(item.id) ? { ...item, read: true } : item));
     }
     else if (ev === "note") { if (x.who === "teacher") setNotes((n) => ({ ...n, teacher: x.text as string })); }
     else if (ev === "snote") { if (x.by !== d.me.id && (teacher || x.sid === own)) setSnotes((n) => ({ ...n, [x.sid as string]: x.text as string })); }
@@ -1227,7 +1227,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {panel && (
             <aside className={`cls-panel ${panel === "chat" ? styles.chatPanel : ""}`}>
               <button className="iconbtn dlgx" onClick={() => setPanel(null)} aria-label="close"><Icon name="close" size="sm" /></button>
-              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} readIds={readIds} showNames={!!d.group && Object.keys(chatNames).length >= 3} group={!!d.group} onRead={markChatRead} />}
+              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} readIds={readIds} showNames={!!d.group && Object.keys(chatNames).length >= 3} onRead={markChatRead} />}
               {panel === "dict" && (
                 <ClassDictionary
                   key={d.id}
@@ -2199,10 +2199,10 @@ function CallLinkEdit({ lessonId, value, group, hasLink }: { lessonId: string; v
 }
 
 /** Чат урока / группы: подписи кто пишет; у сообщения — «Ответить» (с цитатой), свои — «Изменить» и «Удалить». */
-function Chat({ msgs, me, send, names, tgLinked, timeZone, readIds, showNames, group, onRead }: {
+function Chat({ msgs, me, send, names, tgLinked, timeZone, readIds, showNames, onRead }: {
   msgs: Msg[]; me: string; send: (type: string, d: Record<string, unknown>) => Promise<{ ok: boolean }>;
   names: Record<string, string>; tgLinked?: boolean | null; timeZone: string; readIds: Set<string>; showNames: boolean;
-  group: boolean; onRead: (ids: string[]) => Promise<{ ok: boolean; changed?: number }>;
+  onRead: (ids: string[]) => Promise<{ ok: boolean; changed?: number }>;
 }) {
   const { t } = useT();
   const list = useRef<HTMLDivElement>(null);
@@ -2217,7 +2217,11 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, readIds, showNames, g
     const dismissOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !menuBubble.current?.contains(event.target)) setMenu(null);
     };
-    const dismissOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setMenu(null); };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (menuBubble.current?.contains(document.activeElement)) menuBubble.current.focus({ preventScroll: true });
+      setMenu(null);
+    };
     document.addEventListener("pointerdown", dismissOutside);
     document.addEventListener("keydown", dismissOnEscape);
     return () => {
@@ -2277,7 +2281,7 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, readIds, showNames, g
         {msgs.length === 0 && <p className="hint">{t("cls.chatEmpty")}</p>}
         {msgs.map((m) => (
           <div key={m.id} ref={menu === m.id ? menuBubble : undefined}
-            data-unread-id={!m.deleted && m.by !== me && (group || !m.read) ? m.id : undefined}
+            data-unread-id={!m.deleted && m.by !== me ? m.id : undefined}
             className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`}
             tabIndex={m.deleted ? undefined : 0}
             onClick={() => !busy && !m.deleted && setMenu(menu === m.id ? null : m.id)}

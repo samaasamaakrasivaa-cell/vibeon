@@ -1,4 +1,5 @@
 "use server";
+import { acknowledgeChatReads } from "@/lib/chat/reads";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { revalidatePath } from "next/cache";
 import { loginOf } from "../auth/cabinet";
@@ -67,7 +68,7 @@ export async function sendMessage(studentId: string, text: string, requestId?: s
 export async function loadThreadHistory(studentId: string, before?: string) {
   const acc = await chatAccess(studentId);
   if (!acc) return { ok: false as const };
-  return { ok: true as const, ...(await personalHistory(studentId, before)) };
+  return { ok: true as const, ...(await personalHistory(studentId, before, acc.u)) };
 }
 
 export async function markThreadRead(studentId: string, ids: string[]) {
@@ -75,15 +76,11 @@ export async function markThreadRead(studentId: string, ids: string[]) {
   if (!acc) return { ok: false as const };
   const requested = Array.isArray(ids) ? ids.slice(0, CHAT_PAGE_SIZE).filter((id) => typeof id === "string" && id.length <= 60) : [];
   const rows = await readPersonal(studentId, acc.u.id, requested);
-  const bySender = new Map<string, string[]>();
-  for (const { id, senderId } of rows) {
-    const readIds = bySender.get(senderId) ?? [];
-    readIds.push(id);
-    bySender.set(senderId, readIds);
-  }
-  for (const [sender, readIds] of bySender) {
-    publish(`chat:${studentId}`, "chatRead", { reader: acc.u.id, sender, ids: readIds });
-  }
+  const channel = `chat:${studentId}`;
+  if (rows.length) publish(channel, "chatRead", { reader: acc.u.id, ids: rows.map(({ id }) => id) });
+  await acknowledgeChatReads(`personal:${studentId}`, acc.u.id, requested, (sender, readIds) => {
+    publish(channel, "chatRead", { sender, ids: readIds });
+  });
   if (rows.length && acc.u.role === "TEACHER") refreshTeacherChat(acc.s.teacherId);
   return { ok: true as const, changed: rows.length };
 }

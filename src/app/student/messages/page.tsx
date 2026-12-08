@@ -15,7 +15,7 @@ export default async function Messages() {
   const s = await db.student.findUnique({ where: { userId: me.id }, include: { teacher: { include: { user: true } } } });
   if (!s) return null;
   const [msgs, answers] = await Promise.all([
-    personalHistory(s.id),
+    personalHistory(s.id, undefined, me),
     db.notification.count({ where: { userId: me.id, kind: "answer", readAt: null } }),
   ]);
   // «Мой преподаватель» — если учитель заполнил анкету и разрешил показывать её ученикам

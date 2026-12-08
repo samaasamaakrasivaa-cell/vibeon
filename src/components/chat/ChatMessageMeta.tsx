@@ -6,7 +6,7 @@ import { type PersonalMessage } from "@/lib/chat/messages";
 
 export function ChatMessageMeta({ message, mine, timeZone, read }: { message: PersonalMessage; mine: boolean; timeZone: string; read?: boolean }) {
   const { t, lang } = useT();
-  const isRead = message.read || read;
+  const isRead = message.seen || read;
   const label = t(isRead ? "msg.read" : "msg.sent");
   return (
     <span className="chat-message-meta">
