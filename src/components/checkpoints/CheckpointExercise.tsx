@@ -1,10 +1,12 @@
 "use client";
 
 import { useId, useState } from "react";
-import { shuffle } from "@/lib/tasks/parse";
+import { shuffle, videoEmbed } from "@/lib/tasks/parse";
 import type { Answer, Answers, studentCards } from "@/lib/checkpoints/definition";
-import { Drop, Inl, LINK_COLORS, Num, Rich, GrowLine, TaskCard, TaskChoiceOption } from "@/components/tasks/TaskView";
+import { Drop, Inl, LINK_COLORS, Num, Rich, GrowLine, TaskBody, TaskCard, TaskChoiceOption } from "@/components/tasks/TaskView";
 import { AnswerInput, AnswerTextarea } from "@/components/tasks/AnswerText";
+import { isCheckpointMaterial } from "@/lib/checkpoints/extra";
+import { CheckpointCrossword, CheckpointDictation, CheckpointDrag, CheckpointMark, CheckpointTextOrder } from "./CheckpointExtraExercise";
 import { CheckpointSentence } from "./CheckpointSentence";
 import { CheckpointVoice } from "./CheckpointVoice";
 import { useT } from "@/lib/i18n/client";
@@ -82,8 +84,8 @@ function ErrorLines({ card, answers, onChange }: Props) {
   </div>;
 }
 
-export function CheckpointCardFields({ card, answers, onChange, checkpointId, onRecordingBusy }: Props & {
-  checkpointId?: string; onRecordingBusy?: (busy: boolean) => void;
+export function CheckpointCardFields({ card, answers, onChange, checkpointId, previewSpeech, onRecordingBusy }: Props & {
+  checkpointId?: string; previewSpeech?: string[]; onRecordingBusy?: (busy: boolean) => void;
 }) {
   const { lang, t } = useT();
   const group = useId();
@@ -92,7 +94,20 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, on
   const byId = new Map(card.items.map(item => [item.id, item]));
   const options = { nonum: card.nonum, help: card.help ? { grammar: card.help } : undefined };
   const lines = card.lines;
-  const body = card.type === "errors" ? <ErrorLines card={card} answers={answers} onChange={onChange} /> :
+  const values = Object.fromEntries(card.items.map(item => [item.id, answers[item.id]?.value ?? ""]));
+  const crossword = card.items.flatMap(item => item.crossword ? [{ ...item, crossword: item.crossword }] : []);
+  const media = card.media;
+  const source = media?.urls[0];
+  const body = isCheckpointMaterial(card.type) ? (
+    card.type === "video" && source && !videoEmbed(source)?.host && videoEmbed(source)?.kind !== "file"
+      ? <video src={source} controls className="tk-img" /> : <TaskBody task={{
+        id: card.id, title: card.title, type: card.type, content: card.instructions ?? "", options: {
+          src: source, url: source, label: media?.label, images: media?.urls.map(src => ({ src })),
+        },
+      }} />
+  ) : card.type === "crossword" && crossword.length ? <CheckpointCrossword items={crossword} values={values} set={set} /> :
+    card.type === "drag" && lines ? <CheckpointDrag lines={lines} bank={card.dragBank ?? []} values={values} set={set} /> :
+    card.type === "errors" ? <ErrorLines card={card} answers={answers} onChange={onChange} /> :
     lines ? <ol className="tk-lines">
     {lines.map((line, index) => <li key={index}>
       {lines.length > 1 && <Num i={index} o={options} />}
@@ -116,6 +131,11 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, on
       {card.testContext && <p className="m-0 italic"><Inl text={card.testContext} /></p>}
       {card.items.map((item, index) => {
         const value = answers[item.id]?.value ?? "";
+        if (item.mark) return <CheckpointMark key={item.id} lines={item.mark} value={value} set={value => set(item.id, value)} />;
+        if (item.order && item.sentence) return <CheckpointTextOrder key={item.id} tokens={item.sentence}
+          fixed={item.fixed ?? []} value={value} set={value => set(item.id, value)} />;
+        if (card.type === "dictation") return <CheckpointDictation key={item.id} id={item.id} attempt={checkpointId}
+          question={item.question} previewText={previewSpeech?.[index]} value={value} set={value => set(item.id, value)} />;
         if (item.sentence) return <div key={item.id} className="flex items-start gap-2">
           {card.items.length > 1 && <Num i={index} o={options} />}
           <CheckpointSentence tokens={item.sentence} value={value} onChange={value => set(item.id, value)} />
@@ -146,8 +166,8 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, on
 }
 
 /** Shared student presentation for the real attempt and its teacher preview. */
-export function CheckpointStep({ card, last, answers, onChange, pending, checkpointId, onRecordingBusy }: Props & {
-  last: boolean; pending?: boolean; checkpointId?: string; onRecordingBusy?: (busy: boolean) => void;
+export function CheckpointStep({ card, last, answers, onChange, pending, checkpointId, previewSpeech, onRecordingBusy }: Props & {
+  last: boolean; pending?: boolean; checkpointId?: string; previewSpeech?: string[]; onRecordingBusy?: (busy: boolean) => void;
 }) {
   const { lang } = useT();
   const ru = lang === "ru";
@@ -159,7 +179,7 @@ export function CheckpointStep({ card, last, answers, onChange, pending, checkpo
       {card.number >= 0 && !card.graded ? ru ? " · тренировка" : " · practice" : ""}</p>
     <fieldset disabled={pending} className="checkpoint-step border-0 p-0 m-0 min-w-0">
       <CheckpointCardFields key={card.id} card={card} answers={answers} onChange={onChange}
-        checkpointId={checkpointId} onRecordingBusy={onRecordingBusy} />
+        checkpointId={checkpointId} previewSpeech={previewSpeech} onRecordingBusy={onRecordingBusy} />
     </fieldset>
     {card.items.length > 1 && <p className="small muted m-0">
       {ru ? `Пунктов в упражнении — ${card.items.length}` : `Items in this exercise — ${card.items.length}`}

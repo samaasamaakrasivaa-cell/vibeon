@@ -44,8 +44,8 @@ const malformed = { title: "Check", tasks: [
 assert.throws(() => importCheckpoint(JSON.stringify(malformed)), /Задание №2 в файле.*Строка 1.*от 2 до 200/);
 assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "sentence", content: [] }] })),
   /Задание №1 в файле.*content должно быть строкой/);
-assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "textorder", content: "A" }] })),
-  /Задание №1 в файле.*Тип «textorder» не поддерживается/);
+assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "letters", content: "A" }] })),
+  /Задание №1 в файле.*Тип «letters» не поддерживается/);
 assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "typo", content: "A" }] })),
   /Задание №1 в файле.*поле type/);
 assert.throws(() => importCheckpoint('{ "tasks": ['), /Ошибка синтаксиса JSON/);
@@ -54,6 +54,43 @@ const longSentence = "word ".repeat(110) + "last.";
 assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "sentence", content: Array(100).fill(longSentence).join("\n") }] })),
   /Задание №1 в файле.*поле content до 50000 символов/);
 
+const expanded = validateDefinition({ version: 1, title: "Mixed checkpoint", level: "B2", stages: [
+  { title: "Check", graded: true, hints: false, tasks: [
+    { type: "drag", title: "Complete", content: "We [stay] here.\nThey [go] there." },
+    { type: "columns", title: "Groups", content: "Animals: cat, dog\nPlaces: port" },
+    { type: "textorder", title: "Order", content: "Alpha.\nMiddle.\nOmega.", fixed: [1] },
+    { type: "mark", title: "Mark", content: "I [always] walk [slowly]." },
+    { type: "mark", title: "Explore", content: "Practice marking words." },
+    { type: "dictation", title: "Listen", content: "Hidden dictation key." },
+    { type: "crossword", title: "Crossword", content: "cat — A pet\ntea — A drink" },
+    { type: "image", title: "Image", content: "", media: { urls: ["https://example.invalid/test.png"] } },
+    { type: "video", title: "Video", content: "", media: { urls: ["https://example.invalid/test.mp4"] } },
+    { type: "audio", title: "Audio", content: "", media: { urls: ["https://example.invalid/test.mp3"] } },
+    { type: "wordset", title: "Study", content: "traffic — движение — Heavy traffic" },
+    { type: "vocab", title: "Vocabulary", content: "sometimes, rarely" },
+    { type: "link", title: "Reference", content: "", media: { urls: ["https://example.invalid/"] } },
+  ] },
+] });
+const expandedCards = checkpointCards(expanded);
+const publicExpanded = studentCards(expanded);
+assert(!JSON.stringify(publicExpanded).includes("Hidden dictation key."));
+assert(publicExpanded.every(card => card.items.every(item => !("accepted" in item) && !("targets" in item))));
+assert(publicExpanded.slice(-6).every(card => card.items.length === 0 && !card.graded && card.number === -1));
+assert.equal(publicExpanded[4].graded, false);
+assert.deepEqual([...publicExpanded[0].dragBank!].sort(), ["go", "stay"]);
+assert.equal(publicExpanded[2].items[0].sentence?.[1], "Middle.");
+const expandedAnswers = Object.fromEntries(expandedCards.flatMap(card => card.items.map(item => {
+  let value = item.accepted?.[0] ?? "";
+  if (item.order) value = JSON.stringify(value.split("\n").map(line => item.sentence!.indexOf(line)));
+  if (item.mark) value = JSON.stringify(item.targets);
+  return [item.id, { value, unknown: false }];
+})));
+const expandedGrade = checkpointResult(expanded, expandedAnswers);
+assert.deepEqual([expandedGrade.correct, expandedGrade.total, expandedGrade.pending], [10, 10, 0]);
+assert.equal(checkpointResult(expanded, { "0:3:0": { value: "[0,1,3]", unknown: false } }).correct, 0);
+assert.throws(() => validateDefinition({ ...expanded, stages: [{ ...expanded.stages[0], tasks: [
+  { type: "link", title: "Unsafe", content: "", media: { urls: ["javascript:alert(1)"] } },
+] }] }));
 const single = importCheckpoint(JSON.stringify({ title: "Short checkpoint", tasks: [
   { type: "gap", title: "Fill in", topic: "Verb forms", nonum: true, content: "She [is/'s] here and they [are] ready." },
   { type: "open", title: "Write it", content: "Say it in your own words.", teacherKey: "PRIVATE EXAMPLE" },

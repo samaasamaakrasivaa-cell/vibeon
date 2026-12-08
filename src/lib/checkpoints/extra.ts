@@ -1,0 +1,43 @@
+import { z } from "zod";
+import { buildCrossword, type MarkTok, type Parsed } from "../tasks/parse";
+
+export const extraCheckpointTypes = ["drag", "columns", "textorder", "mark", "dictation", "crossword",
+  "image", "video", "audio", "wordset", "vocab", "link"] as const;
+export type ExtraCheckpointType = typeof extraCheckpointTypes[number];
+export const materialTypes = ["image", "video", "audio", "wordset", "vocab", "link"] as const;
+export const isCheckpointMaterial = (type: string): type is typeof materialTypes[number] => (materialTypes as readonly string[]).includes(type);
+
+const source = z.string().max(2048).refine(value => {
+  if (/^\/api\/files\/[\w/%.-]+$/.test(value)) return !value.split("/").some(part => part === ".." || /%2e|%2f|%5c/i.test(part));
+  try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; }
+  catch { return false; }
+});
+export const checkpointMedia = z.object({
+  urls: z.array(source).min(1).max(10),
+  label: z.string().max(200).optional(),
+});
+export type CheckpointMedia = z.infer<typeof checkpointMedia>;
+
+export function crosswordLayout(parsed: Parsed) {
+  if (parsed.kind !== "words" || !parsed.items.length || parsed.items.length > 30 ||
+    parsed.items.some(entry => !/^[a-z]{2,24}$/i.test(entry.word) || !entry.hint)) return null;
+  return buildCrossword(parsed.items);
+}
+export type CrosswordPosition = { row: number; col: number; across: boolean; length: number; number: number };
+export function crosswordCells(position: CrosswordPosition) {
+  return Array.from({ length: position.length }, (_, i) =>
+    `${position.row + (position.across ? 0 : i)},${position.col + (position.across ? i : 0)}`);
+}
+
+export type PublicMarkToken = { t: "w"; v: string; i: number } | { t: "x"; v: string };
+export function markText(lines: PublicMarkToken[][], selection: number[]) {
+  const selected = new Set(selection);
+  return lines.flat().flatMap(token => token.t === "w" && selected.has(token.i) ? [token.v] : []).join(" · ");
+}
+export function publicMark(lines: MarkTok[][]): PublicMarkToken[][] {
+  return lines.map(line => line.map(token => token.t === "w" ? { t: token.t, v: token.v, i: token.i } : token));
+}
+
+export function validCrosswordAnswer(raw: string, word: CrosswordPosition) {
+  return !raw || (raw.length === word.length && /^[a-z.]+$/i.test(raw));
+}
