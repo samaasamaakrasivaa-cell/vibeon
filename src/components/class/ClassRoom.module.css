@@ -607,12 +607,6 @@
   min-inline-size: 0;
 }
 
-.main :global(.tk-toolbar .schips) {
-  flex-wrap: wrap;
-  max-inline-size: 100%;
-  margin-inline-end: 0;
-}
-
 .main :global(.tk-in-flow .tk-read) {
   margin-block-start: 0;
   padding-block-start: 0;
@@ -651,6 +645,83 @@
 .main :global(.tk-compact-toolbar .tk-num) {
   float: inline-start;
   margin-inline-end: 10px;
+}
+
+.lessonTask {
+  container-type: inline-size;
+}
+
+.lessonTask:has(.taskActionMenu > button[aria-expanded="true"]) {
+  position: relative;
+  z-index: 2;
+}
+
+.lessonTask :global(.tk-compact-toolbar .tk-toolbar) {
+  position: relative;
+  z-index: 1;
+  max-inline-size: min(100%, max(142px, 42%));
+}
+
+.lessonTaskDetails {
+  clear: both;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-block-end: 10px;
+}
+
+.lessonTaskDetails:empty {
+  display: none;
+}
+
+.lessonTaskDetails :global(.schips) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-inline-size: 100%;
+  margin-inline-end: 0;
+}
+
+.lessonTaskDetails :global(.schip) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.lessonTaskDetails :global(.schip-n) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lessonTask :global(.tk-compact-toolbar .tk-head:has(> .tk-num)) {
+  position: relative;
+  padding-inline-start: 36px;
+}
+
+.lessonTask :global(.tk-compact-toolbar .tk-num) {
+  position: absolute;
+  inset-inline-start: 0;
+}
+
+.lessonTask :global(.tk-compact-toolbar .tk-title::first-line) {
+  line-height: 32px;
+}
+
+.lessonTask :global(.tk-compact-toolbar .tk-body) {
+  clear: both;
+}
+
+@container (max-width: 450px) {
+  .lessonTask .taskAsk {
+    inline-size: 30px;
+    min-block-size: 30px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .lessonTask .taskAskLabel {
+    display: none;
+  }
 }
 
 .main :global(.tk-footer) {
