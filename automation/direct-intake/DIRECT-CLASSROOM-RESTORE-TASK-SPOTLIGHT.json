@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "f5b2d7cbb0b138e5ee4835398fff78c706d6bd44",
     "branch": "codex/live-classroom/restore-task-spotlight",
-    "head_sha": "c25b569f2adc85d96fbcc963a6a186e6fe891822",
-    "next": "Подтвердить точное ревью и Chromium, затем дождаться штатного выпуска на сайте.",
+    "head_sha": "aa386440aa1685fc243749557f0adb5084a83cf0",
+    "next": "Завершить Chromium и ревью на финальном SHA, затем подтвердить штатный выпуск.",
     "pr": 346,
     "stage": "review",
-    "test_run": 48099398765
+    "test_run": 48099743948
   },
   "release": null,
   "source": "direct",
