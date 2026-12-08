@@ -79,7 +79,7 @@ async function main() {
     await db.user.update({ where: { id: teacher.id }, data: { notify: legacy } });
     const personalScope = `personal:${student.id}` as const;
     const unreadByViewer = await personalHistory(student.id, undefined, teacher);
-    assert.equal(unreadByViewer.messages.find(({ id }) => id === mid(303))?.seen, undefined);
+    assert.equal(unreadByViewer.messages.find(({ id }) => id === mid(303))!.seen, undefined);
     const personalReceipts: string[] = [];
     await acknowledgeChatReads(personalScope, learner.id, readIds, (sender, confirmed) => {
       assert.equal(sender, teacher.id);
@@ -98,7 +98,7 @@ async function main() {
     ]);
     await acknowledgeChatReads(`group:${group.id}`, learner.id, [last.id], confirm);
     assert.deepEqual(receipts.sort(), [first.id, last.id].sort());
-    const sender = await db.user.findUniqueOrThrow({ where: { id: teacher.id }, select: { notify: true } });
+    const sender = await db.user.findUniqueOrThrow({ where: { id: teacher.id }, select: { id: true, notify: true } });
     const stored = chatReadReceipts(sender.notify, `group:${group.id}`);
     const confirmedPersonal = await personalHistory(student.id, undefined, sender);
     assert.deepEqual(confirmedPersonal.messages.filter(({ seen }) => seen).map(({ id }) => id), personalReceipts);
