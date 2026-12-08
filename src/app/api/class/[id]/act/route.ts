@@ -1,6 +1,6 @@
 import { homeworkTaskDone } from "@/lib/homework-review";
 import { arrowHomeworkStatus, isHomeworkArrow } from "@/lib/homework-arrow";
-import { acknowledgeChatDelivery } from "@/lib/chat/delivery";
+import { acknowledgeChatReads } from "@/lib/chat/reads";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { readWritingWork, writtenTask } from "@/lib/homework-writing";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
@@ -356,11 +356,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
     }
     // ── чат урока (это переписка учителя и ученика)
-    case "chatDelivered": {
+    case "chatRead": {
       const gid = host.groupId ?? lesson.groupId;
       if (!group || !gid) return bad("group");
-      await acknowledgeChatDelivery(`group:${gid}`, user.id, body.ids, (sender, received) => {
-        publish(ch, "chatDelivered", { sender, ids: received });
+      await acknowledgeChatReads(`group:${gid}`, user.id, body.ids, (sender, ids) => {
+        publish(`group-chat-read:${gid}`, "chatRead", { sender, ids });
       });
       return NextResponse.json({ ok: true });
     }

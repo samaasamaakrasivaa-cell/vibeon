@@ -1,5 +1,5 @@
 import "server-only";
-import { chatDeliveryReceipts, deliveryForViewer } from "./delivery";
+import { chatReadReceipts, messageForViewer } from "./reads";
 import { db } from "../db";
 import { CHAT_PAGE_SIZE, personalMessage, type ChatPage, type SupportMessage } from "./messages";
 
@@ -23,11 +23,9 @@ export async function personalHistory(studentId: string, before?: string, viewer
   }) : null;
   if (before && !cursor) return { before: null, messages: [] };
   const rows = await db.message.findMany({ where: { studentId, ...previousRows(cursor) }, orderBy, take: CHAT_PAGE_SIZE + 1 });
-  const receipts = viewer && chatDeliveryReceipts(viewer.notify, `personal:${studentId}`);
-  return chatPage(rows, (row) => {
-    const message = personalMessage(row);
-    return viewer ? deliveryForViewer(message, viewer.id, receipts) : message;
-  });
+  if (!viewer) return chatPage(rows, personalMessage);
+  const receipts = chatReadReceipts(viewer.notify, `personal:${studentId}`);
+  return chatPage(rows, (row) => messageForViewer(personalMessage(row), viewer.id, receipts));
 }
 
 export async function supportHistory(userId: string, before?: string) {
@@ -43,9 +41,10 @@ export async function supportHistory(userId: string, before?: string) {
 
 /** A read mark belongs to the displayed incoming rows of this conversation. */
 export async function readPersonal(studentId: string, readerId: string, ids: string[]) {
-  return db.message.updateMany({
+  return db.message.updateManyAndReturn({
     where: { studentId, id: { in: Array.isArray(ids) ? ids.slice(0, CHAT_PAGE_SIZE).filter((id) => typeof id === "string") : [] }, senderId: { not: readerId }, deletedAt: null, readAt: null },
     data: { readAt: new Date() },
+    select: { id: true },
   });
 }
 

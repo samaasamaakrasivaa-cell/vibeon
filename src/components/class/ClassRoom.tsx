@@ -1,9 +1,8 @@
 "use client";
 import { ChatMessageMeta } from "@/components/chat/ChatMessageMeta";
-import { useChatDelivery } from "@/components/chat/useChatDelivery";
 import { ChatNotice, useChatNotice } from "@/components/chat/ChatNotice";
 import { useVisibleReads } from "@/components/chat/useChatHistory";
-import { confirmThreadDelivery, markThreadRead } from "@/lib/student/actions";
+import { markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
 import { writtenTask, writingPrompts } from "@/lib/homework-writing";
@@ -223,7 +222,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [board, setBoard] = useState<BObj[][]>(d.board.length ? d.board : [[]]);
   const [page, setPage] = useState(d.live?.page ?? 0);
   const [msgs, setMsgs] = useState<Msg[]>(d.messages);
-  const [deliveredIds, setDeliveredIds] = useState<Set<string>>(() => new Set());
+  const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
   useEffect(() => { setMsgs((items) => mergeMessages(items, d.messages, mergePersonal)); }, [d.messages]);
   const msgsRef = useRef(msgs); msgsRef.current = msgs;
   const receivedChatIds = useRef(new Set<string>());
@@ -266,6 +265,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const markChatRead = async (ids: string[]) => {
     if (d.preview) return { ok: false };
     if (chatStorageKey) {
+      const result = await rawSend("chatRead", { ids });
+      if (!result.ok) return result;
       const shown = new Set(ids);
       const latest = msgsRef.current.findLast((message) => shown.has(message.id));
       if (latest && (!groupReadRef.current || compareMessages(latest, groupReadRef.current) > 0)) {
@@ -471,11 +472,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (isNew && teacher && !d.preview && panel !== "chat" && message.by !== d.me.id && document.visibilityState === "visible")
         setChatNotice({ ...message, name: chatNames[message.by] ?? t("cls.student") });
       if (message.deleted) setChatNotice((current) => current?.id === message.id ? null : current);
-    } else if (ev === "chatDelivered" && x.sender === d.me.id) {
-      setDeliveredIds((previous) => new Set([...previous, ...(x.ids as string[])]));
-    } else if (ev === "chatRead" && x.reader === d.me.id) {
+    } else if (ev === "chatRead" && (x.reader === d.me.id || x.sender === d.me.id)) {
       const ids = new Set(x.ids as string[]);
-      setMsgs((items) => items.map((item) => ids.has(item.id) ? { ...item, read: true } : item));
+      if (x.sender === d.me.id) setReadIds((previous) => new Set([...previous, ...ids]));
+      else setMsgs((items) => items.map((item) => ids.has(item.id) ? { ...item, read: true } : item));
     }
     else if (ev === "note") { if (x.who === "teacher") setNotes((n) => ({ ...n, teacher: x.text as string })); }
     else if (ev === "snote") { if (x.by !== d.me.id && (teacher || x.sid === own)) setSnotes((n) => ({ ...n, [x.sid as string]: x.text as string })); }
@@ -533,10 +533,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
   });
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
   const rawSend = useMemo(() => (d.preview ? (async () => ({ ok: true })) as typeof liveSend : liveSend), [d.preview, liveSend]);
-  useChatDelivery(d.preview ? [] : msgs, d.me.id, async (ids) => {
-    if (d.group) return rawSend("chatDelivered", { ids });
-    return d.student?.id ? confirmThreadDelivery(d.student.id, ids) : { ok: false };
-  });
   const [studentView, setStudentView] = useState(false);
   const homeworkWrites = useRef(new Set<ReturnType<typeof liveSend>>());
   const [savedHomeworkEdits, setSavedHomeworkEdits] = useState<{ lesson: string; tasks: Set<string> }>();
@@ -1231,7 +1227,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {panel && (
             <aside className={`cls-panel ${panel === "chat" ? styles.chatPanel : ""}`}>
               <button className="iconbtn dlgx" onClick={() => setPanel(null)} aria-label="close"><Icon name="close" size="sm" /></button>
-              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} deliveredIds={deliveredIds} showNames={!!d.group && Object.keys(chatNames).length >= 3} unread={messageUnread} onRead={markChatRead} />}
+              {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} readIds={readIds} showNames={!!d.group && Object.keys(chatNames).length >= 3} onRead={markChatRead} />}
               {panel === "dict" && (
                 <ClassDictionary
                   key={d.id}
@@ -2203,10 +2199,10 @@ function CallLinkEdit({ lessonId, value, group, hasLink }: { lessonId: string; v
 }
 
 /** Чат урока / группы: подписи кто пишет; у сообщения — «Ответить» (с цитатой), свои — «Изменить» и «Удалить». */
-function Chat({ msgs, me, send, names, tgLinked, timeZone, deliveredIds, showNames, unread, onRead }: {
+function Chat({ msgs, me, send, names, tgLinked, timeZone, readIds, showNames, onRead }: {
   msgs: Msg[]; me: string; send: (type: string, d: Record<string, unknown>) => Promise<{ ok: boolean }>;
-  names: Record<string, string>; tgLinked?: boolean | null; timeZone: string; deliveredIds: Set<string>; showNames: boolean;
-  unread: (message: Msg) => boolean; onRead: (ids: string[]) => Promise<{ ok: boolean; changed?: number }>;
+  names: Record<string, string>; tgLinked?: boolean | null; timeZone: string; readIds: Set<string>; showNames: boolean;
+  onRead: (ids: string[]) => Promise<{ ok: boolean; changed?: number }>;
 }) {
   const { t } = useT();
   const list = useRef<HTMLDivElement>(null);
@@ -2215,6 +2211,24 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, deliveredIds, showNam
   const [reply, setReply] = useState<Msg | null>(null);
   const [editing, setEditing] = useState<Msg | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
+  const menuBubble = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuBubble.current?.contains(event.target)) setMenu(null);
+    };
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (menuBubble.current?.contains(document.activeElement)) menuBubble.current.focus({ preventScroll: true });
+      setMenu(null);
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("keydown", dismissOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", dismissOutside);
+      document.removeEventListener("keydown", dismissOnEscape);
+    };
+  }, [menu]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(false);
   const submitting = useRef(false);
@@ -2266,18 +2280,27 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, deliveredIds, showNam
       }}>
         {msgs.length === 0 && <p className="hint">{t("cls.chatEmpty")}</p>}
         {msgs.map((m) => (
-          <div key={m.id} data-unread-id={unread(m) ? m.id : undefined} className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`} onClick={() => !busy && !m.deleted && setMenu(menu === m.id ? null : m.id)}>
+          <div key={m.id} ref={menu === m.id ? menuBubble : undefined}
+            data-unread-id={!m.deleted && m.by !== me ? m.id : undefined}
+            className={`bubble ${m.by === me ? "me" : ""} ${m.deleted ? "del" : ""}`}
+            tabIndex={m.deleted ? undefined : 0}
+            onClick={() => !busy && !m.deleted && setMenu(menu === m.id ? null : m.id)}
+            onKeyDown={(event) => {
+              if (busy || m.deleted || event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+              event.preventDefault();
+              setMenu(menu === m.id ? null : m.id);
+            }}>
             {showNames && m.by !== me && names[m.by] && <small>{names[m.by]}</small>}
             {m.replyTo && <span className="bq">{showNames && byId.get(m.replyTo)?.by !== me && <b>{names[byId.get(m.replyTo)?.by ?? ""]}</b>}{quote(m.replyTo)}</span>}
             {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
             {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
             {m.edited && !m.deleted && <span className="edited">{t("cls.msgEdited")}</span>}
-            <ChatMessageMeta message={m} mine={m.by === me} timeZone={timeZone} received={deliveredIds.has(m.id)} />
+            <ChatMessageMeta message={m} mine={m.by === me} timeZone={timeZone} read={readIds.has(m.id)} />
             {menu === m.id && !m.deleted && (
               <span className="bmenu" onClick={(e) => e.stopPropagation()}>
-                <button type="button" onClick={() => { setReply(m); setEditing(null); setMenu(null); input.current?.focus({ preventScroll: true }); }}>{t("cls.msgReply")}</button>
-                {m.by === me && <button type="button" onClick={() => { setEditing(m); setReply(null); setV(m.text); setMenu(null); input.current?.focus({ preventScroll: true }); }}>{t("cls.msgEdit")}</button>}
-                {m.by === me && <button type="button" className="bad" onClick={() => { if (confirm(t("cls.msgDelQ"))) void perform("chatDel", { id: m.id }, () => { if (editing?.id === m.id) { setEditing(null); setV(""); } }); setMenu(null); }}>{t("common.delete")}</button>}
+                <button type="button" aria-label={t("cls.msgReply")} title={t("cls.msgReply")} onClick={() => { setReply(m); setEditing(null); setMenu(null); input.current?.focus({ preventScroll: true }); }}><Icon name="undo" size="sm" /></button>
+                {m.by === me && <button type="button" aria-label={t("cls.msgEdit")} title={t("cls.msgEdit")} onClick={() => { setEditing(m); setReply(null); setV(m.text); setMenu(null); input.current?.focus({ preventScroll: true }); }}><Icon name="pencil" size="sm" /></button>}
+                {m.by === me && <button type="button" className="bad" aria-label={t("common.delete")} title={t("common.delete")} onClick={() => { if (confirm(t("cls.msgDelQ"))) void perform("chatDel", { id: m.id }, () => { if (editing?.id === m.id) { setEditing(null); setV(""); } }); setMenu(null); }}><Icon name="close" size="sm" /></button>}
               </span>
             )}
           </div>

@@ -98,11 +98,11 @@ export function useVisibleReads(
       for (const entry of entries) {
         const id = (entry.target as HTMLElement).dataset.unreadId;
         if (!id) continue;
-        if (entry.isIntersecting && entry.intersectionRect.height > 0) visible.add(id);
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.01) visible.add(id);
         else visible.delete(id);
       }
       schedule();
-    });
+    }, { threshold: 0.01 });
     for (const row of node.querySelectorAll("[data-unread-id]")) observer.observe(row);
     document.addEventListener("visibilitychange", schedule);
     return () => {

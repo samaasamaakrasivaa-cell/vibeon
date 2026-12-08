@@ -1,5 +1,5 @@
 "use server";
-import { acknowledgeChatDelivery } from "@/lib/chat/delivery";
+import { acknowledgeChatReads } from "@/lib/chat/reads";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { revalidatePath } from "next/cache";
 import { loginOf } from "../auth/cabinet";
@@ -71,25 +71,18 @@ export async function loadThreadHistory(studentId: string, before?: string) {
   return { ok: true as const, ...(await personalHistory(studentId, before, acc.u)) };
 }
 
-export async function confirmThreadDelivery(studentId: string, ids: string[]) {
-  const acc = await chatAccess(studentId);
-  if (!acc || !await rateLimit(`chat-delivery:${acc.u.id}`, 240, 60)) return { ok: false as const };
-  await acknowledgeChatDelivery(`personal:${studentId}`, acc.u.id, ids, (sender, received) => {
-    publish(`chat:${studentId}`, "chatDelivered", { sender, ids: received });
-  });
-  return { ok: true as const };
-}
-
 export async function markThreadRead(studentId: string, ids: string[]) {
   const acc = await chatAccess(studentId);
   if (!acc) return { ok: false as const };
   const requested = Array.isArray(ids) ? ids.slice(0, CHAT_PAGE_SIZE).filter((id) => typeof id === "string" && id.length <= 60) : [];
-  const { count } = await readPersonal(studentId, acc.u.id, requested);
-  if (count) {
-    publish(`chat:${studentId}`, "chatRead", { reader: acc.u.id, ids: requested });
-    if (acc.u.role === "TEACHER") refreshTeacherChat(acc.s.teacherId);
-  }
-  return { ok: true as const, changed: count };
+  const rows = await readPersonal(studentId, acc.u.id, requested);
+  const channel = `chat:${studentId}`;
+  if (rows.length) publish(channel, "chatRead", { reader: acc.u.id, ids: rows.map(({ id }) => id) });
+  await acknowledgeChatReads(`personal:${studentId}`, acc.u.id, requested, (sender, readIds) => {
+    publish(channel, "chatRead", { sender, ids: readIds });
+  });
+  if (rows.length && acc.u.role === "TEACHER") refreshTeacherChat(acc.s.teacherId);
+  return { ok: true as const, changed: rows.length };
 }
 
 /** Запрос дополнительного урока или переноса — готовое сообщение учителю. */
