@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
+import type { CheckpointAssignmentSettings } from "@/lib/checkpoints/settings";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
 import { matchesCheckpointTemplate } from "@/lib/checkpoints/definition";
 import { CheckpointBuilder, type Template } from "./CheckpointBuilder";
@@ -17,7 +18,7 @@ export function CheckpointTemplateList({ templates, recipients }: { templates: T
   const [confirmation, setConfirmation] = useState("");
   const operationIds = useRef(new Map<string, string>());
   const filtered = templates.filter(template => matchesCheckpointTemplate(template, query));
-  function assign(studentId: string) {
+  function assign(studentId: string, settings: CheckpointAssignmentSettings) {
     if (!assigning || pending) return;
     const operation = `${assigning.id}:${studentId}`;
     const id = operationIds.current.get(operation) ?? crypto.randomUUID();
@@ -25,7 +26,7 @@ export function CheckpointTemplateList({ templates, recipients }: { templates: T
     setError("");
     start(async () => {
       try {
-        const result = await saveCheckpointDraft(assigning.definition, assigning.topic, id, studentId);
+        const result = await saveCheckpointDraft(assigning.definition, assigning.topic, id, studentId, undefined, undefined, settings);
         if (result.error) return setError(result.error);
         operationIds.current.delete(operation);
         const recipient = recipients.find(person => person.id === studentId);
