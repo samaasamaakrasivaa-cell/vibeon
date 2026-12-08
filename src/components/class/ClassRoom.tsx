@@ -146,7 +146,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [addHwTip, setAddHwTip] = useState(!!d.addHw); // пришли из «Домашки» по «+»: подсказать, как добавить задания
   const savedHomeworkMode = { lesson: d.id, at: d.live.hwErrAt ?? 0, errors: !!d.live.hwErr };
   const initialHomeworkMode = {
-    ...savedHomeworkMode, errors: !!d.initialHomeworkErrors || (!teacher && savedHomeworkMode.errors),
+    ...savedHomeworkMode, errors: !!d.initialHomeworkErrors || (!teacher && d.initialTab !== "homework" && savedHomeworkMode.errors),
   };
   const [homeworkMode, setHomeworkMode] = useState(initialHomeworkMode);
   if (homeworkMode.lesson !== d.id) setHomeworkMode(initialHomeworkMode);
