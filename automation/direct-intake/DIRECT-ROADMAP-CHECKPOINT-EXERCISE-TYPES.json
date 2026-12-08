@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "70d1bec8b43c513514109aa70a14bc752b58f4a3",
     "branch": "codex/roadmap/checkpoint-exercise-types",
-    "next": "Implement checkpoint exercise projections, scoring and materials.",
-    "stage": "implementation"
+    "head_sha": "8bbc8b728b9651a326f027d82e36c08cf50f747c",
+    "next": "Проверить Chromium и выпустить чтение #366 до включения импорта #367",
+    "pr": 367,
+    "stage": "review",
+    "test_run": 48172791107
   },
   "release": null,
   "source": "direct",
