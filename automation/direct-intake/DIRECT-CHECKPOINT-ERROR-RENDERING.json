@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48155168541
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48155168541,
+      "sha": "89c0489e489168a15e08b6fb86a63188655a87d5"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48156864433,
+      "sha": "63316632c94c413ad7aa0cb68f5c20fd47fb471b"
+    },
+    "owner_note": "Для владельца: Placement Test — в контрольном срезе ученик видит исходное предложение и исправляет слово прямо в строке. Так же работает предпросмотр преподавателя.",
+    "review": {
+      "comment": 6249032838,
+      "result": "success",
+      "sha": "89c0489e489168a15e08b6fb86a63188655a87d5"
+    },
+    "site_sha": "63316632c94c413ad7aa0cb68f5c20fd47fb471b"
+  },
   "source": "direct",
   "version": 1
 }
