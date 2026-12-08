@@ -6,6 +6,8 @@ import { z } from "zod";
 import { requireUser } from "../auth/session";
 import { db } from "../db";
 import { getT } from "../i18n/server";
+import { isoDay } from "../time";
+import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 import { completeNotes, notify } from "../notify";
 import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointRemovedStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
@@ -17,7 +19,21 @@ const token = z.string().uuid();
 const reviewLink = (id: string) => `/teacher/placement/checkpoints/${id}`;
 const reviewNoticeKey = (id: string) => `checkpoint-submitted:${id}`;
 
-export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operationId: string, studentId?: string, stage?: number, roadmapId?: string) {
+export async function checkpointDefaultDueDate(studentId: string) {
+  const teacher = await requireUser("TEACHER");
+  const student = await db.student.findFirst({
+    where: { id: studentId, teacherId: teacher.id, archivedAt: null },
+    select: { lessons: {
+      where: { teacherId: teacher.id, status: "PLANNED", startsAt: { gt: new Date() } },
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }], take: 1, select: { startsAt: true },
+    } },
+  });
+  const next = student?.lessons[0]?.startsAt;
+  return student ? { dueDate: next ? isoDay(next, teacher.timezone) : null } : { error: true };
+}
+
+export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operationId: string, studentId?: string,
+  stage?: number, roadmapId?: string, assignment?: CheckpointAssignmentSettings) {
   const teacher = await requireUser("TEACHER");
   const topic = typeof rawTopic === "string" ? rawTopic.trim() : "";
   if (!topic || topic.length > 200 || !token.safeParse(operationId).success) return { error: "Укажите тему среза." };
@@ -35,11 +51,20 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
     return { ok: true };
   }
 
+  const settings = checkpointAssignmentSettings.safeParse(assignment);
+  if (!settings.success) return { error: "Проверьте срок и процент для зачёта." };
+
   const result = await db.$transaction(async tx => {
     const [student] = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${teacher.id} AND "archivedAt" IS NULL FOR UPDATE`;
     if (!student) return { error: "Ученик недоступен." };
-    if (await tx.checkpoint.findFirst({ where: { id: operationId, studentId, kind: checkpointKind }, select: { id: true } }))
-      return { ok: true };
+    const previous = await tx.checkpoint.findFirst({
+      where: { id: operationId, studentId, kind: checkpointKind }, select: { results: true },
+    });
+    if (previous) {
+      const saved = snapshot(previous.results)?.assignment;
+      return saved?.dueDate === settings.data.dueDate && saved?.passPercent === settings.data.passPercent
+        ? { ok: true } : { error: "Срез уже назначен с другими условиями. Откройте историю назначений." };
+    }
     const route = stage === undefined ? null : await tx.roadmap.findFirst({
       where: { studentId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, stages: true },
     });
@@ -47,7 +72,7 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
       return { error: "Маршрут изменился. Обновите страницу и выберите точку заново." };
     await tx.checkpoint.create({ data: {
       id: operationId, studentId, kind: checkpointKind, source: checkpointKind, status: checkpointStatus.assigned,
-      results: json({ definition, topic, ...(route ? { routePoint: { roadmapId: route.id, stage } } : {}) }),
+      results: json({ definition, topic, assignment: settings.data, ...(route ? { routePoint: { roadmapId: route.id, stage } } : {}) }),
     } });
     return { ok: true };
   });

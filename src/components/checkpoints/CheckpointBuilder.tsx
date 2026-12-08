@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import type { CheckpointAssignmentSettings } from "@/lib/checkpoints/settings";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
 import { checkpointDefinition, checkpointTaskIssue, CheckpointTaskError, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
 import { CheckpointStep } from "./CheckpointExercise";
@@ -85,7 +86,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
     setTaskError(undefined);
     setSaved("");
   }
-  function save(recipientId?: string, fromTemplate?: Template) {
+  function save(recipientId?: string, fromTemplate?: Template, settings?: CheckpointAssignmentSettings) {
     if (pending || loading) return;
     setError(""); setTaskError(undefined); setSaved("");
     let clean: Definition;
@@ -104,7 +105,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
     const withRoute = !fromTemplate && recipientId === studentId;
     start(async () => {
       try {
-        const result = await saveCheckpointDraft(clean, fromTemplate?.topic ?? topic, id, recipientId, withRoute ? stage : undefined, withRoute ? roadmapId : undefined);
+        const result = await saveCheckpointDraft(clean, fromTemplate?.topic ?? topic, id, recipientId, withRoute ? stage : undefined, withRoute ? roadmapId : undefined, settings);
         if (result.error) return setError(result.error);
         const recipient = recipients?.find(person => person.id === recipientId);
         setSaved(recipient ? `Срез назначен → ${recipient.label}.` : recipientId ? "Срез назначен." : "Шаблон сохранён в «Тестах».");
@@ -259,7 +260,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         <button className="btn secondary" onClick={() => setDefinition(current => ({ ...current, stages: [...current.stages, { title: `Этап ${current.stages.length + 1}`, tasks: [], graded: true, hints: false }] }))}>Добавить этап</button>
         <button className="btn secondary" disabled={!cards.length || loading} onClick={() => { setPreviewAnswers({}); setPreview(0); }}>Предпросмотр</button>
         <button className="btn secondary" disabled={pending || loading} onClick={() => save()}>Сохранить в тестах</button>
-        {studentId && <button className="btn primary" disabled={pending || loading} onClick={() => save(studentId)}>Отправить</button>}
+        {studentId && <button className="btn primary" disabled={pending || loading} onClick={() => openAssignment("student")}>Отправить</button>}
       </div>
       {error && !assigning && <p className="alert m-0" role="alert">{error}</p>}
       {taskError?.definition === definition && <div className="alert m-0 flex flex-wrap items-center gap-2" role="alert">
@@ -268,7 +269,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
           onClick={() => openEditor(taskError.cause.stageIndex, taskError.cause.taskIndex)}>Открыть задание</button>
       </div>}
     </div>}
-    {assigning && <CheckpointAssignmentDialog mode={assigning} title={assigning === "student" ? definition.title : undefined}
+    {assigning && <CheckpointAssignmentDialog mode={assigning} fixedStudentId={studentId} title={assigning === "student" ? definition.title : undefined}
       choices={assigning === "student" ? recipients ?? [] : templates.map(item => ({
         id: item.id, label: [item.title, item.definition.level].filter(Boolean).join(" · "), detail: item.definition.subtopic,
       }))}
@@ -278,11 +279,11 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
       } : undefined}
       pending={pending} error={error} onChange={() => setError("")}
       onClose={() => { setAssigning(undefined); setError(""); }}
-      onAssign={id => {
-        if (assigning === "student") save(id);
+      onAssign={(id, settings) => {
+        if (assigning === "student") save(id, undefined, settings);
         else {
           const chosen = templatesById.get(id);
-          if (studentId && chosen) save(studentId, chosen);
+          if (studentId && chosen) save(studentId, chosen, settings);
         }
       }} />}
     <Dialog open={showInstructions} title="Инструкция для JSON" onClose={() => setShowInstructions(false)} wide>
