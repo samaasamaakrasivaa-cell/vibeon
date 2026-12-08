@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48151245543
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48151245543,
+      "sha": "10d30bb95309344158887632b2896dfba91d729f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48152574856,
+      "sha": "60dedc29d6e82de59add4c93ad74871110fcb8f4"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — В чате урока одна галочка подтверждает отправку, две появляются после просмотра сообщения. Ответить, изменить или удалить сообщение можно значками.",
+    "review": {
+      "comment": 7529861197,
+      "result": "success",
+      "sha": "10d30bb95309344158887632b2896dfba91d729f"
+    },
+    "site_sha": "60dedc29d6e82de59add4c93ad74871110fcb8f4"
+  },
   "source": "direct",
   "version": 1
 }
