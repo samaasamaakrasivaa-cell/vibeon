@@ -7,11 +7,12 @@
   "progress": {
     "base_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174",
     "branch": "codex/roadmap/checkpoint-result-review",
-    "head_sha": "37233b8ce74a82663ea14b89e2dfd7d05b328ad4",
-    "next": "Verify teacher and student flows, then publish the reviewed PR after CI.",
+    "head_sha": "5aea6dfae0631465bd0344f715832565aa759f67",
+    "merge_sha": "fe1192f017db58db9c6992420bcc59cf1d3db7a9",
+    "next": "Verify the deployed checkout report version and record the production result.",
     "pr": 349,
-    "stage": "review",
-    "test_run": 48136490468
+    "stage": "publication",
+    "test_run": 48137252286
   },
   "release": null,
   "source": "direct",
