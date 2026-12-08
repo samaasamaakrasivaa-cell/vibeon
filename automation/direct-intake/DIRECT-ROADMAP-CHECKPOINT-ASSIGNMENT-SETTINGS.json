@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "df12ebce437da4f1c22f518556e7ea185b1ab25a",
     "branch": "codex/roadmap/checkpoint-assignment-settings",
-    "head_sha": "4483bcaa35fa4ade37898facfc6bb1960cd37545",
-    "next": "Deploy reader-only PR 354 and verify its live SHA before merging writer PR 356.",
+    "head_sha": "075b2aba81d28aeec13a5cc0713f36842ccd50af",
+    "next": "Confirm the site reads saved settings on the first release, then merge and monitor PR 356.",
     "pr": 356,
-    "stage": "review",
-    "test_run": 48150144671
+    "stage": "integration",
+    "test_run": 48150822372
   },
   "release": null,
   "source": "direct",
