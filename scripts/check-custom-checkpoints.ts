@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CheckpointTaskError, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { checkpointAnnotations, checkpointLanguagePrompts } from "../src/lib/checkpoints/language";
+import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
 import { normalize } from "../src/lib/ai/check-core";
 import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
 
@@ -49,6 +50,13 @@ assert.deepEqual(checkpointQuestionTopics(checkpointResult(questionDefinition, a
   { topic: "General sense", assigned: 1, correct: 0, pending: 1 });
 assert.deepEqual([checkpointRecommendation(6.99, 10), checkpointRecommendation(7, 10), checkpointRecommendation(0, 0)],
   ["retake", "passed", null]);
+assert.deepEqual([checkpointRecommendation(8, 10, 85), checkpointRecommendation(8.5, 10, 85),
+  checkpointRecommendation(0, 10, null)], ["retake", "passed", null]);
+assert(checkpointAssignmentSettings.safeParse({ dueDate: "2028-02-29", passPercent: null }).success);
+assert(!checkpointAssignmentSettings.safeParse({ dueDate: "2027-02-29", passPercent: 70 }).success);
+assert(!checkpointAssignmentSettings.safeParse({ dueDate: "2027-03-01", passPercent: 101 }).success);
+assert.equal(formatCheckpointDueDate("2028-02-29", "en"), "29 February 2028");
+
 const production = importCheckpoint(JSON.stringify({ title: "Production", level: "B2", tasks: [
   { type: "record", part: "Warm-up", content: "Try a short recorded answer." },
   { type: "essay", part: "Check your skills", content: "Write your opinion.", topic: "Writing" },

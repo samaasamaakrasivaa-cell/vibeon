@@ -1,3 +1,4 @@
+import { checkpointPassPercent } from "./settings";
 import { z } from "zod";
 import { parseImport, MAX_TASKS } from "../tasks/import-json";
 import { parse, same, splitTestContent } from "../tasks/parse";
@@ -163,11 +164,9 @@ export const pointMark = z.object({
 }).refine(mark => mark.score <= mark.max);
 export type PointMark = z.infer<typeof pointMark>;
 export type Marks = Record<string, boolean | PointMark>;
-export const checkpointPassPercent = 70;
-
-export function checkpointRecommendation(correct: number, total: number) {
-  if (total <= 0) return null;
-  return Math.round(correct * 100) * 100 >= Math.round(total * 100) * checkpointPassPercent ? "passed" : "retake";
+export function checkpointRecommendation(correct: number, total: number, passPercent: number | null = checkpointPassPercent) {
+  if (total <= 0 || passPercent === null) return null;
+  return Math.round(correct * 100) * 100 >= Math.round(total * 100) * passPercent ? "passed" : "retake";
 }
 export function isCheckpointInstruction(type: Task["type"]) {
   return type === "info" || type === "text";

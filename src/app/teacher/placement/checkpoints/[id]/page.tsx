@@ -1,3 +1,4 @@
+import { formatCheckpointDueDate } from "@/lib/checkpoints/settings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { checkpointHistoryStatus } from "@/components/checkpoints/CheckpointAssignmentHistory";
@@ -36,6 +37,12 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
       <div className="min-w-0 [overflow-wrap:anywhere]">
         <strong>{[checkpoint.student.name, checkpoint.student.lastName].filter(Boolean).join(" ")}</strong>
         <time className="block small muted" dateTime={checkpoint.assignedAt.toISOString()}>{assignedDate.format(checkpoint.assignedAt)}</time>
+        {data.assignment?.dueDate && <time className="block small" dateTime={data.assignment.dueDate}>
+          {t("st.checkpointDueOn", { date: formatCheckpointDueDate(data.assignment.dueDate, lang) })}
+        </time>}
+        {data.assignment?.passPercent != null && <span className="block small">
+          {t("st.checkpointPassAt", { percent: data.assignment.passPercent })}
+        </span>}
       </div>
       <span className={`pill ${tone} capitalize`}>{t(status)}</span>
     </section>

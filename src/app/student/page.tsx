@@ -1,4 +1,5 @@
 import { checkpointKind, checkpointStatus } from "@/lib/checkpoints/definition";
+import { formatCheckpointDueDate } from "@/lib/checkpoints/settings";
 import { snapshot, checkpointStarted } from "@/lib/checkpoints/data";
 import Link from "next/link";
 import { DashboardGreeting } from "@/components/DashboardGreeting";
@@ -208,13 +209,18 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
                 <Link className="btn plwhite" href={`/student/checkpoints/${checkpoint.id}`}>
                   <Icon name="target" size="sm" />{t(checkpointStarted(checkpoint.answers) ? "pl.continue" : "pl.start")}
                 </Link>
-                <p className="student-home-checkpoint-due">
+                {data.assignment ? data.assignment.dueDate && <p className="student-home-checkpoint-due">
+                  <Icon name="clock" size="sm" />
+                  <time dateTime={data.assignment.dueDate}>
+                    {t("st.checkpointDueOn", { date: formatCheckpointDueDate(data.assignment.dueDate, lang) })}
+                  </time>
+                </p> : <p className="student-home-checkpoint-due">
                   <Icon name="clock" size="sm" />
                   <span className="student-home-checkpoint-deadline">
                     <span>{t("st.checkpointDue")}</span>
                     {next && <time dateTime={next.startsAt.toISOString()}>{nextLessonDate}</time>}
                   </span>
-                </p>
+                </p>}
               </div>
             </section>;
           })}

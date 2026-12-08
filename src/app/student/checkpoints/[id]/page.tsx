@@ -8,16 +8,19 @@ import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { checkpointKind, checkpointStatus, checkpointResult, studentCards } from "@/lib/checkpoints/definition";
 import { checkpointStarted, progress, snapshot } from "@/lib/checkpoints/data";
+import { checkpointPassPercent, formatCheckpointDueDate } from "@/lib/checkpoints/settings";
 import { checkpointRecordingUrl } from "@/lib/checkpoints/recordings";
 
 export default async function StudentCheckpoint({ params }: { params: Promise<{ id: string }> }) {
-  const { t } = await getT();
+  const { t, lang } = await getT();
   const me = await requireUser("STUDENT");
   const { id } = await params;
   const c = await db.checkpoint.findFirst({ where: { id, kind: checkpointKind, status: { in: Object.values(checkpointStatus) }, student: { userId: me.id } } });
   if (!c) notFound();
   const data = snapshot(c.results);
   if (!data) notFound();
+  const passPercent = data.assignment ? data.assignment.passPercent : checkpointPassPercent;
+  const dueDate = data.assignment?.dueDate;
   let content;
   if (c.status === checkpointStatus.done) {
     const { rows, correct, total } = checkpointResult(data.definition, progress(c.answers).answers, data.marks);
@@ -25,7 +28,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
       ...row, audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
     }));
     content = <CheckpointStudentReport topic={data.topic} correct={data.scores?.correct ?? correct} total={data.scores?.total ?? total}
-      rows={published} submittedAt={c.takenAt} timeZone={me.timezone} />;
+      rows={published} submittedAt={c.takenAt} timeZone={me.timezone} passPercent={passPercent} />;
   } else if (c.status === checkpointStatus.assigned) {
     const state = progress(c.answers);
     content = <CheckpointRunner id={id} cards={studentCards(data.definition)} initial={state.answers} initialIndex={state.cursor}
@@ -46,6 +49,10 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
       <Link className="alink self-start" href="/student/tests">{t("stl.myTests")}</Link>
       {c.status !== checkpointStatus.done && <h1 className="m-0 [overflow-wrap:anywhere]">{data.topic}</h1>}
     </header>
+    {c.status === checkpointStatus.assigned && (dueDate || data.assignment?.passPercent != null) && <div className="card flex flex-wrap gap-y-2 gap-x-6 text-sm">
+      {dueDate && <span>{t("st.checkpointDueOn", { date: formatCheckpointDueDate(dueDate, lang) })}</span>}
+      {data.assignment?.passPercent != null && <span>{t("st.checkpointPassAt", { percent: data.assignment.passPercent })}</span>}
+    </div>}
     {content}
   </div>;
 }
