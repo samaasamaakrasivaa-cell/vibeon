@@ -10,6 +10,7 @@ import { isoDay } from "../time";
 import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 import { completeNotes, notify } from "../notify";
 import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointRemovedStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
+import { sentenceOrder } from "./sentence";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
 
@@ -38,7 +39,11 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
   const topic = typeof rawTopic === "string" ? rawTopic.trim() : "";
   if (!topic || topic.length > 200 || !token.safeParse(operationId).success) return { error: "Укажите тему среза." };
   let definition;
-  try { definition = validateDefinition(raw); }
+  try {
+    definition = validateDefinition(raw);
+    if (definition.stages.some(stage => stage.tasks.some(task => task.type === "sentence")))
+      return { error: "Сборка предложений пока недоступна для новых срезов." };
+  }
   catch (error) { return { error: (error as Error).message }; }
 
   if (!studentId) {
@@ -115,6 +120,7 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
     for (const [key, answer] of Object.entries(incoming.data)) {
       const item = card.items.find(item => item.id === key);
       if (!item || card.type === "record" ||
+        (item.sentence && !answer.unknown && !sentenceOrder(answer.value, item.sentence.length)) ||
         (card.type !== "errors" && item.options && !answer.unknown && answer.value && !item.options.includes(answer.value)))
         return { error: "Ответ не соответствует заданию." };
       const value = answer.unknown ? "" : answer.value;

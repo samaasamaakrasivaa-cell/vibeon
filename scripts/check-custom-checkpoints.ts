@@ -1,6 +1,7 @@
+import { sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CheckpointTaskError, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { checkpointAnnotations, checkpointLanguagePrompts } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
 import { normalize } from "../src/lib/ai/check-core";
@@ -10,6 +11,31 @@ import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
 assert(!["entry", "slice", "final"].includes(checkpointKind));
 assert(Object.values(checkpointStatus).every(status => !["assigned", "review", "done"].includes(status)));
 
+const sentenceDefinition = validateDefinition({ version: 1, title: "Word order", level: "B2", stages: [
+  { title: "Check", graded: true, hints: false, tasks: [
+    { type: "sentence", title: "Build each sentence", content: "Go go right_now.\nWe left yesterday." },
+  ] },
+] });
+const [sentenceCard] = checkpointCards(sentenceDefinition);
+const [publicSentenceCard] = studentCards(sentenceDefinition);
+const firstSentence = sentenceCard.items[0];
+assert.deepEqual([...publicSentenceCard.items[0].sentence!].sort(), ["Go", "go", "right now."].sort());
+assert(!("accepted" in publicSentenceCard.items[0]));
+assert.notEqual(firstSentence.sentence!.join(" "), firstSentence.accepted![0]);
+const used = new Set<number>();
+const order = ["Go", "go", "right now."].map(word => {
+  const index = firstSentence.sentence!.findIndex((token, index) => token === word && !used.has(index));
+  used.add(index);
+  return index;
+});
+const sentenceAnswers = (order: number[]) => ({ [firstSentence.id]: { value: JSON.stringify(order), unknown: false } });
+assert.equal(checkpointResult(sentenceDefinition, sentenceAnswers(order)).correct, 1);
+assert.equal(checkpointResult(sentenceDefinition, sentenceAnswers(order.slice(0, 2))).correct, 0);
+assert.equal(checkpointResult(sentenceDefinition, sentenceAnswers([...order].reverse())).correct, 0);
+assert.equal(checkpointResult(sentenceDefinition, sentenceAnswers(order)).rows[0].value, "Go go right now.");
+assert.equal(sentenceOrder("[1,1]", 3), null);
+assert.equal(sentenceOrder("[5]", 3), null);
+assert.equal(sentenceOrder("{}", 3), null);
 const single = importCheckpoint(JSON.stringify({ title: "Short checkpoint", tasks: [
   { type: "gap", title: "Fill in", topic: "Verb forms", nonum: true, content: "She [is/'s] here and they [are] ready." },
   { type: "open", title: "Write it", content: "Say it in your own words.", teacherKey: "PRIVATE EXAMPLE" },
