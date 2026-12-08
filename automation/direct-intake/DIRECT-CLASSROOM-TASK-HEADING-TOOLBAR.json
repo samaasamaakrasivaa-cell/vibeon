@@ -8,9 +8,10 @@
     "base_sha": "27931f34832b45dc86a5ee8be6fc1d67ed2893ca",
     "branch": "codex/live-classroom/task-heading-toolbar",
     "head_sha": "37955abd7e188f46d68d863dda68b28671df749e",
-    "next": "Подтвердить верстку и вход в полную домашку с актуальной main, пройти ревью и выпустить.",
+    "merge_sha": "df12ebce437da4f1c22f518556e7ea185b1ab25a",
+    "next": "Подтвердить точный SHA после штатного выпуска на сайте.",
     "pr": 351,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48140928031
   },
   "release": null,
