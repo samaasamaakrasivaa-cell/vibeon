@@ -5,10 +5,13 @@
   "key": "DIRECT-CHECKPOINT-ERROR-RENDERING",
   "owner": "builder",
   "progress": {
-    "base_sha": "60dedc29d6e82de59add4c93ad74871110fcb8f4",
+    "base_sha": "73639054278b61f04d6294b12cd1a291a8fe7f4e",
     "branch": "codex/builder/checkpoint-error-rendering",
-    "next": "Исправить показ и ввод для errors, проверить предпросмотр и попытку, сверить стык с Placement и Roadmap.",
-    "stage": "implementation"
+    "head_sha": "89c0489e489168a15e08b6fb86a63188655a87d5",
+    "next": "Завершить браузерную проверку и дождаться CI перед штатным выпуском.",
+    "pr": 359,
+    "stage": "review",
+    "test_run": 48155168541
   },
   "release": null,
   "source": "direct",
