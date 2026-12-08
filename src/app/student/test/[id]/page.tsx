@@ -1,3 +1,4 @@
+import { checkpointKind } from "@/lib/checkpoints/definition";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { TestRunner } from "@/components/roadmap/TestRunner";
@@ -25,7 +26,7 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
   const me = await requireUser("STUDENT");
   const { id } = await params;
   const c = await db.checkpoint.findUnique({ where: { id }, include: { student: true, roadmap: true } });
-  if (!c || c.student.userId !== me.id) notFound();
+  if (!c || c.kind === checkpointKind || c.student.userId !== me.id) notFound();
   // новый вводный тест: прохождение — на отдельном экране, результат — после проверки и «Показать ученику»
   const pa = c.kind === "entry" ? await db.placementAttempt.findUnique({ where: { checkpointId: c.id } }) : null;
   if (pa) {

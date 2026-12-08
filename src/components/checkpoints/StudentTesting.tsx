@@ -35,7 +35,7 @@ export async function StudentTesting({ studentId, teacherId, email, age, timezon
   const [placement, slices, custom, route, templates] = await Promise.all([
     db.placementAttempt.findMany({ where: { studentId, teacherId, mode: "student" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] }),
     db.checkpoint.findMany({ where: { studentId, kind: { in: ["slice", "final"] } }, orderBy: [{ assignedAt: "desc" }, { id: "desc" }] }),
-    db.checkpoint.findMany({ where: { studentId, kind: checkpointKind }, orderBy: [{ assignedAt: "desc" }, { id: "desc" }] }),
+    db.checkpoint.findMany({ where: { studentId, kind: checkpointKind, status: { in: Object.values(checkpointStatus) } }, orderBy: [{ assignedAt: "desc" }, { id: "desc" }] }),
     db.roadmap.findFirst({ where: { studentId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { id: true, stages: true } }),
     savedCheckpointTemplates(teacherId),
   ]);

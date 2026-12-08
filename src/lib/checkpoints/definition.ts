@@ -9,6 +9,7 @@ export const checkpointStatus = {
   review: "custom-review",
   done: "custom-done",
 } as const;
+export const checkpointRemovedStatus = "custom-removed";
 export const checkpointTemplateSubject = "checkpoint-template:v1";
 export const maxImportBytes = 512_000;
 const task = z.object({
