@@ -1,0 +1,11 @@
+{
+  "claim_id": "d0fe2bdb8e14115b8a3f039fe65d1ce5",
+  "handoff": null,
+  "issue": null,
+  "key": "DIRECT-CHECKPOINT-ERROR-RENDERING",
+  "owner": "builder",
+  "progress": null,
+  "release": null,
+  "source": "direct",
+  "version": 1
+}
