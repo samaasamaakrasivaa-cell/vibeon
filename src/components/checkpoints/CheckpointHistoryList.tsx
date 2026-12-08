@@ -39,7 +39,7 @@ export function CheckpointHistoryList({ entries }: { entries: Entry[] }) {
   return <section className="card scroll-mt-24" id="checkpoint-history" aria-labelledby="checkpoint-history-title">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="m-0" id="checkpoint-history-title">{t("pl.assignmentHistory")}</h2>
-      <input className="ml-auto w-full sm:max-w-64" type="search" value={query} onChange={event => setQuery(event.target.value)}
+      <input className="input ml-auto w-full sm:max-w-64" type="search" value={query} onChange={event => setQuery(event.target.value)}
         placeholder={t("pl.checkpointHistorySearch")} aria-label={t("pl.checkpointHistorySearch")} />
     </div>
     {visible.length ? <ul className="teacher-test-history mt-2">{visible.map(entry => {
