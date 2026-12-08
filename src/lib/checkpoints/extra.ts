@@ -15,6 +15,12 @@ const source = z.string().max(2048).refine(value => {
 export const checkpointMedia = z.object({
   urls: z.array(source).min(1).max(10),
   label: z.string().max(200).optional(),
+  images: z.array(z.object({ caption: z.string().max(500).optional(), size: z.enum(["s", "l"]).optional() })).max(10).optional(),
+  layout: z.enum(["stack", "carousel"]).optional(),
+  clipStart: z.number().finite().nonnegative().optional(),
+  clipEnd: z.number().finite().nonnegative().optional(),
+  script: z.string().max(10000).optional(),
+  showScript: z.boolean().optional(),
 });
 export type CheckpointMedia = z.infer<typeof checkpointMedia>;
 
