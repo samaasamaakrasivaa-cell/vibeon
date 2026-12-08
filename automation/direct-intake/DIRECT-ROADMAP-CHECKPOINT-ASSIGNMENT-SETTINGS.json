@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48150822372
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48150822372,
+      "sha": "075b2aba81d28aeec13a5cc0713f36842ccd50af"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48154710329,
+      "sha": "73639054278b61f04d6294b12cd1a291a8fe7f4e"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — при назначении среза срок подставляется из ближайшего урока и меняется календарём. Процент для зачёта можно настроить или оставить выключенным.",
+    "review": {
+      "comment": 6248658183,
+      "result": "success",
+      "sha": "075b2aba81d28aeec13a5cc0713f36842ccd50af"
+    },
+    "site_sha": "73639054278b61f04d6294b12cd1a291a8fe7f4e"
+  },
   "source": "direct",
   "version": 1
 }
