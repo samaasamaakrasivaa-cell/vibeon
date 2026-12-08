@@ -95,9 +95,13 @@ export function CheckpointAssignmentDialog({ mode, title, choices, fixedStudentI
           {t("pl.checkpointSetPass")}
         </label>
         {usePassPercent && <>
-          <label className="field">{t("pl.checkpointPassPercent")}
-            <input className="input max-w-36" type="number" min={1} max={100} step={1} required disabled={pending} value={percent}
-              onChange={event => { setPercent(event.target.value); onChange(); }} />
+          <label className="flex flex-wrap items-center gap-2">
+            {t("pl.checkpointPassPercent")}
+            <span className="inline-flex items-center gap-2">
+              <input className="input max-w-24" type="number" min={1} max={100} step={1} required disabled={pending} value={percent}
+                onChange={event => { setPercent(event.target.value); onChange(); }} />
+              <span>%</span>
+            </span>
           </label>
           <p className="muted small m-0">{t("pl.checkpointPassHelp")}</p>
         </>}
