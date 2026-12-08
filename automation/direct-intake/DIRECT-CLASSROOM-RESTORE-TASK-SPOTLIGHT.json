@@ -8,9 +8,10 @@
     "base_sha": "f5b2d7cbb0b138e5ee4835398fff78c706d6bd44",
     "branch": "codex/live-classroom/restore-task-spotlight",
     "head_sha": "aa386440aa1685fc243749557f0adb5084a83cf0",
-    "next": "Завершить Chromium и ревью на финальном SHA, затем подтвердить штатный выпуск.",
+    "merge_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174",
+    "next": "Подтвердить точный SHA после штатного выпуска на сайте.",
     "pr": 346,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48099743948
   },
   "release": null,
