@@ -18,6 +18,7 @@ const example = {
   title: "Articles", level: "B1", subtopic: "Geographical names", tasks: [
     { type: "test", title: "Choose an article.", content: "She is ___ teacher.\na*\nan\nthe", topic: "a/an" },
     { type: "gap", title: "Complete the sentence.", content: "We waited [an] hour.", topic: "a/an", nonum: true },
+    { type: "sentence", title: "Put the words in order.", content: "We waited for an hour.\nHe arrived on time." },
     { type: "pairs", title: "Match the words.", content: "both — and\either — or\nneither — nor", topic: "Quantifiers" },
   ],
 };
@@ -25,7 +26,7 @@ const example = {
 const importInstructions = [
   "Подготовь один контрольный срез VibeOn в JSON. Добавь title, level и tasks. При необходимости добавь subtopic, например «Артикли в географических названиях».",
   "Порядок заданий в tasks — порядок прохождения. Можно указать part для этапа. Warm-up при импорте становится тренировкой с подсказками. Один блок тоже подходит.",
-  "Типы заданий: test — вопрос, затем по одному варианту на строку, правильный со звёздочкой. gap — пропуски [ответ/другой вариант](подсказка). dropdown — [вариант/правильный*/вариант]. errors — [ошибка|исправление]. pairs — одна пара на строку через тире с пробелами. tf — утверждение и T, F или NS через тире. translate и transform — задание → ответ. open, essay — письменный ответ. record — запись одного голосового ответа на задание из content. info, text — текст без поля ответа.",
+  "Типы заданий: test — вопрос, затем по одному варианту на строку, правильный со звёздочкой. gap — пропуски [ответ/другой вариант](подсказка). dropdown — [вариант/правильный*/вариант]. errors — [ошибка|исправление]. pairs — одна пара на строку через тире с пробелами. sentence — одно предложение в правильном порядке на строку. Соедини слова подчёркиванием, чтобы они отображались одной плиткой. tf — утверждение и T, F или NS через тире. translate и transform — задание → ответ. open, essay — письменный ответ. record — запись одного голосового ответа на задание из content. info, text — текст без поля ответа.",
   "Для каждого задания укажи type, title и content. Тему задания можно задать в topic. Правило для разминки укажи в help.grammar. Ключ к открытому ответу запиши в teacherKey.",
   "Если внутри задания нужно убрать нумерацию строк и вопросов, добавь к заданию \"nonum\": true. Выведи только JSON.",
   "Для open, essay и record максимум и балл указывает преподаватель в проверке. Для этих баллов в JSON поля не нужны.",
@@ -197,7 +198,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
           void load(event.target.files?.[0]); event.target.value = "";
         }} />
         {fileName && <span className="small text-ok" role="status">Задания загружены</span>}
-        {importError && <p className="alert m-0" role="alert">{importError}</p>}
+        {importError && <p className="alert whitespace-pre-line m-0" role="alert">{importError}</p>}
       </section>
       {templates.length > 0 && <div className="grid gap-3 sm:grid-cols-2">
         <label className="field">Найти шаблон
