@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "df12ebce437da4f1c22f518556e7ea185b1ab25a",
     "branch": "codex/roadmap/checkpoint-assignment-settings",
-    "next": "Implement per-assignment calendar dates and optional pass percentage.",
-    "stage": "implementation"
+    "head_sha": "4483bcaa35fa4ade37898facfc6bb1960cd37545",
+    "next": "Deploy reader-only PR 354 and verify its live SHA before merging writer PR 356.",
+    "pr": 356,
+    "stage": "review",
+    "test_run": 48150144671
   },
   "release": null,
   "source": "direct",
