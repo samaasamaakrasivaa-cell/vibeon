@@ -132,8 +132,11 @@ export function checkpointTaskIssue(task: Task, items = itemsForTask(task)): str
     if (!item || tokens.length > 200 || new Set(tokens.filter((_, index) => !item.fixed?.includes(index))).size < 2)
       return "Оставьте от двух разных незакреплённых строк. Всего допустимо до 200 строк.";
   }
-  if (task.type === "mark" && ((items[0]?.mark?.flat().filter(token => token.t === "w").length ?? 0) > 1000))
-    return "Сократите текст до 1000 слов или блоков.";
+  if (task.type === "mark") {
+    if (/\[\s*\]/.test(task.content)) return "Удалите пустые квадратные скобки или впишите в них правильное слово.";
+    if ((items[0]?.mark?.flat().filter(token => token.t === "w").length ?? 0) > 1000)
+      return "Сократите текст до 1000 слов или блоков.";
+  }
   if (task.type === "dictation") {
     if (items.some(item => item.accepted![0].length > 1500)) return "Сократите каждую строку диктанта до 1500 символов.";
     if (task.media && task.media.urls.length !== items.length) return "Укажите по одной аудиоссылке на каждую строку диктанта.";

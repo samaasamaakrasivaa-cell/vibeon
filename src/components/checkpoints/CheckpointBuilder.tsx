@@ -320,19 +320,27 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         </div>
       </div>
     </Dialog>}
-    {editing && draftTask && <TaskEditor lessonId="" previewHelpBelow focusContent={editing.insert} initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
+    {editing && draftTask && <TaskEditor lessonId="" checkpoint previewHelpBelow focusContent={editing.insert} initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
       content: draftTask.content, options: {
         mode: draftTask.type === "drag" ? "drag" : undefined,
         fixed: "fixed" in draftTask ? draftTask.fixed : undefined,
         src: "media" in draftTask ? draftTask.media?.urls[0] : undefined,
         url: "media" in draftTask ? draftTask.media?.urls[0] : undefined,
         label: "media" in draftTask ? draftTask.media?.label : undefined,
-        images: "media" in draftTask && draftTask.type === "image" ? draftTask.media?.urls.map(src => ({ src })) : undefined,
+        images: "media" in draftTask && draftTask.type === "image" ? draftTask.media?.urls.map((src, index) => ({ src, ...draftTask.media?.images?.[index] })) : undefined,
+        layout: "media" in draftTask ? draftTask.media?.layout : undefined,
+        clipStart: "media" in draftTask ? draftTask.media?.clipStart : undefined,
+        clipEnd: "media" in draftTask ? draftTask.media?.clipEnd : undefined,
+        script: "media" in draftTask ? draftTask.media?.script : undefined,
+        showScript: "media" in draftTask ? draftTask.media?.showScript : undefined,
+        checkpointAudio: "media" in draftTask && draftTask.type === "dictation" ? draftTask.media?.urls : undefined,
         help: { grammar: "grammar" in draftTask ? draftTask.grammar : undefined },
         nonum: "nonum" in draftTask ? draftTask.nonum : undefined,
         teacherKey: "key" in draftTask ? draftTask.key : undefined, tags: "topic" in draftTask && draftTask.topic ? { topicName: draftTask.topic } : undefined } }}
       pending={pending} error={editError || null}
       onDelete={previewCard && !editing.insert ? removePreviewTask : undefined} onClose={() => setEditing(undefined)} onSave={task => {
+        if (task.options.teacherOnly) { setEditError("Карточки только для преподавателя в срез не входят."); return; }
+        const audio = (task.options.checkpointAudio ?? []).map(url => url.trim()).filter(Boolean);
         const parsed = checkpointDefinition.shape.stages.element.shape.tasks.element.safeParse({
           type: task.type === "gap" && task.options.mode === "drag" ? "drag" : task.type,
           title: task.title, content: task.content, fixed: task.options.fixed,
@@ -340,11 +348,18 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
             urls: task.type === "image" ? (task.options.images ?? []).map(image => image.src)
               : [task.type === "link" ? task.options.url : task.options.src].filter(Boolean),
             label: task.options.label,
-          } : task.type === "dictation" && draftTask.type === "dictation" && "media" in draftTask ? draftTask.media : undefined,
+            images: task.type === "image" ? task.options.images?.map(({ caption, size }) => ({ caption, size })) : undefined,
+            layout: task.options.layout, clipStart: task.options.clipStart, clipEnd: task.options.clipEnd,
+            script: task.options.script, showScript: task.options.showScript,
+          } : task.type === "dictation" && audio.length ? { urls: audio } : undefined,
           grammar: task.options.help?.grammar,
           key: task.options.teacherKey, topic: task.options.tags?.topicName, nonum: task.options.nonum,
         });
-        if (!parsed.success) { setEditError("Проверьте тип задания, формулировку и длину полей."); return; }
+        if (!parsed.success) {
+          setEditError(parsed.error.issues[0]?.path[0] === "media"
+            ? "Проверьте ссылки HTTPS и настройки материала." : "Проверьте тип задания, формулировку и длину полей.");
+          return;
+        }
         const issue = checkpointTaskIssue(parsed.data);
         if (issue) { setEditError(issue); return; }
         const tasks = [...definition.stages[editing.stage].tasks];

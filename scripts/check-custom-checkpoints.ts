@@ -115,6 +115,11 @@ const mixedImport = importCheckpoint(JSON.stringify({ title: "Mixed", tasks: [
   { type: "link", options: { url: "https://example.invalid/", label: "Reference" } },
 ] }));
 assert.equal(mixedImport.stages[0].tasks.length, 12);
+const publicImport = importCheckpoint(JSON.stringify({ tasks: [
+  { type: "drag", content: "Try [this]." },
+  { type: "image", src: "https://example.invalid/private.png", options: { teacherOnly: true } },
+] }));
+assert.equal(publicImport.stages[0].tasks.length, 1);
 assert.equal(mixedImport.stages[0].tasks[6].media?.urls.length, 2);
 assert.deepEqual(mixedImport.stages[0].tasks[4].media?.urls, ["https://example.invalid/dictation.mp3"]);
 assert.equal(mixedImport.stages[0].tasks[11].media?.label, "Reference");

@@ -7,7 +7,7 @@ import { cleanInfo, type TInfo } from "./teacher-info";
 /** Опции из файла: Useful phrases, выделение слов, закреплённые строки (0-based). */
 export type ImpOpts = { markable?: boolean; nonum?: boolean; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
 type ImportOptions = { allowDrag?: boolean; keepMedia?: boolean };
-type ImportedMedia = { urls: unknown[]; label?: unknown };
+type ImportedMedia = { urls: unknown[]; label?: unknown; images?: unknown; layout?: unknown; clipStart?: unknown; clipEnd?: unknown; script?: unknown; showScript?: unknown };
 export type ImpTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: ImpOpts; media?: ImportedMedia };
 /** Многострочная формулировка: до 1500 знаков, не больше одной пустой строки подряд. */
 export const cleanTitle = (x: string) => x.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500);
@@ -75,10 +75,16 @@ function mediaFrom(o: Record<string, unknown>, type: TaskType): ImportedMedia | 
   const source = o.src ?? o.url ?? options.src ?? options.url;
   if (type === "image" && Array.isArray(images)) return {
     urls: images.map(image => typeof image === "string" ? image : image?.src),
+    images: images.map(image => ({ caption: image?.caption, size: image?.size })),
+    layout: o.layout ?? options.layout,
   };
   return {
     urls: source !== undefined ? [source] : typeof o.content === "string" ? o.content.split(/\r?\n/).map(line => line.trim()).filter(Boolean) : [],
     label: o.label ?? options.label,
+    clipStart: o.clipStart ?? options.clipStart,
+    clipEnd: o.clipEnd ?? options.clipEnd,
+    script: o.script ?? options.script,
+    showScript: o.showScript ?? options.showScript,
   };
 }
 function task(x: unknown, bad?: (reason: ImpIssue["reason"]) => void, importOptions?: ImportOptions): ImpTask | null {
@@ -88,7 +94,8 @@ function task(x: unknown, bad?: (reason: ImpIssue["reason"]) => void, importOpti
   if (o.content != null && typeof o.content !== "string") { bad?.("content"); return null; }
   if (!["image", "audio", "video", "link", "divider"].includes(type) && !String(o.content ?? "").trim() && !String(o.title ?? "").trim()) { bad?.("empty"); return null; }
   const sec = o.section === "homework" || o.section === "words" ? o.section : "lesson";
-  return { type, title: cleanTitle(s(o.title, 3000)), content: s(o.content, 50000), section: sec, teacherOnly: o.teacherOnly === true || (type === "note" && o.teacherOnly !== false) || undefined, /* заметки — по умолчанию только учителю */ part: s(o.part, 80) || undefined, options: opts(o, type), ...(importOptions?.keepMedia ? { media: mediaFrom(o, type) } : {}) };
+  const privateInCheckpoint = importOptions?.keepMedia && (o.options as { teacherOnly?: unknown } | undefined)?.teacherOnly === true;
+  return { type, title: cleanTitle(s(o.title, 3000)), content: s(o.content, 50000), section: sec, teacherOnly: privateInCheckpoint || o.teacherOnly === true || (type === "note" && o.teacherOnly !== false) || undefined, /* заметки — по умолчанию только учителю */ part: s(o.part, 80) || undefined, options: opts(o, type), ...(importOptions?.keepMedia ? { media: mediaFrom(o, type) } : {}) };
 }
 const tasksOf = (x: unknown, lesson = "", issues?: ImpIssue[], beforeTask?: (value: unknown, number: number) => void, importOptions?: ImportOptions) =>
   Array.isArray(x) ? x.map((t, i) => {

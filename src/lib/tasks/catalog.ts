@@ -215,6 +215,7 @@ export const COURSE_CATEGORIES: [string, string, string][] = [
 
 /** Опции задания (хранятся в Task.options). */
 export type TaskOptions = {
+  checkpointAudio?: string[]; // recorded audio, one URL per checkpoint dictation line
   hidden?: boolean; nonum?: boolean; noreveal?: boolean; checkMode?: "instant" | "button"; mode?: "gap" | "drag";
   split?: boolean; seriesSize?: number; limitWords?: number; limitSec?: number; showScript?: boolean; script?: string;
   src?: string; images?: { src: string; caption?: string; size?: "s" | "l" }[]; layout?: "carousel" | "stack"; pics?: string[];
