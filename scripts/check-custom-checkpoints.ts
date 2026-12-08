@@ -65,7 +65,7 @@ const expanded = validateDefinition({ version: 1, title: "Mixed checkpoint", lev
     { type: "crossword", title: "Crossword", content: "cat — A pet\ntea — A drink" },
     { type: "image", title: "Image", content: "", media: { urls: ["https://example.invalid/test.png"] } },
     { type: "video", title: "Video", content: "", media: { urls: ["https://example.invalid/test.mp4"] } },
-    { type: "audio", title: "Audio", content: "", media: { urls: ["https://example.invalid/test.mp3"] } },
+    { type: "audio", title: "Audio", content: "", media: { urls: ["https://example.invalid/test.mp3"], script: "PRIVATE MEDIA NOTES", showScript: false } },
     { type: "wordset", title: "Study", content: "traffic — движение — Heavy traffic" },
     { type: "vocab", title: "Vocabulary", content: "sometimes, rarely" },
     { type: "link", title: "Reference", content: "", media: { urls: ["https://example.invalid/"] } },
@@ -82,6 +82,7 @@ assert.deepEqual(marked("[well]-known and [don't][stop]."), marked("well-known a
 const expandedCards = checkpointCards(expanded);
 const publicExpanded = studentCards(expanded);
 assert(!JSON.stringify(publicExpanded).includes("Hidden dictation key."));
+assert(!JSON.stringify(publicExpanded).includes("PRIVATE MEDIA NOTES"));
 assert(publicExpanded.every(card => card.items.every(item => !("accepted" in item) && !("targets" in item))));
 assert(publicExpanded.slice(-6).every(card => card.items.length === 0 && !card.graded && card.number === -1));
 assert.equal(publicExpanded[4].graded, false);

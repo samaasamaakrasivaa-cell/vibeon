@@ -323,6 +323,10 @@ export function studentCards(definition: Definition) {
   }
   return cards.map(({ key: _key, topic: _topic, items, ...card }) => {
     const task = definition.stages[card.stageIndex].tasks[card.taskIndex];
+    const media = card.media && {
+      ...card.media,
+      script: (task.type === "audio" || task.type === "video") && card.media.showScript ? card.media.script : undefined,
+    };
     const parsed = task.type === "test" || task.type === "gap" || task.type === "drag" || task.type === "dropdown" || task.type === "errors" ? parse(task.type, task.content) : null;
     let input = 0;
     const lines = parsed?.kind === "gaps" ? parsed.lines.map(line => line.map(part => part.t === "text"
@@ -332,7 +336,7 @@ export function studentCards(definition: Definition) {
         : { id: items[input++].id, hint: part.hint }
     )) : undefined;
     return {
-      ...card, type: task.type, nonum: task.nonum, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
+      ...card, media, type: task.type, nonum: task.nonum, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
       stageTotal: totals[card.stageIndex], dragBank: task.type === "drag" ? shuffle([...new Set(items.flatMap(item => item.accepted ?? []))].sort(), card.id) : undefined, lines, testContext: parsed?.kind === "test" ? parsed.context : undefined,
       items: items.map(({ accepted: _accepted, context: _context, targets: _targets, options, ...item }) => ({
         ...item, options: task.type === "errors" ? undefined : options,

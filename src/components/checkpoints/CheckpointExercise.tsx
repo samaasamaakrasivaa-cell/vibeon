@@ -98,11 +98,14 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, pr
   const crossword = card.items.flatMap(item => item.crossword ? [{ ...item, crossword: item.crossword }] : []);
   const media = card.media;
   const source = media?.urls[0];
+  const clip = source && card.type === "video" ? videoEmbed(source, { start: media?.clipStart, end: media?.clipEnd }) : null;
   const body = isCheckpointMaterial(card.type) ? (
-    card.type === "video" && source && !videoEmbed(source)?.host && videoEmbed(source)?.kind !== "file"
+    card.type === "video" && source && !clip?.host && clip?.kind !== "file"
       ? <video src={source} controls className="tk-img" /> : <TaskBody task={{
         id: card.id, title: card.title, type: card.type, content: card.instructions ?? "", options: {
-          src: source, url: source, label: media?.label, images: media?.urls.map(src => ({ src })),
+          src: source, url: source, label: media?.label, images: media?.urls.map((src, index) => ({ src, ...media.images?.[index] })),
+          layout: media?.layout, clipStart: media?.clipStart, clipEnd: media?.clipEnd,
+          script: media?.script, showScript: media?.showScript,
         },
       }} />
   ) : card.type === "crossword" && crossword.length ? <CheckpointCrossword items={crossword} values={values} set={set} /> :
