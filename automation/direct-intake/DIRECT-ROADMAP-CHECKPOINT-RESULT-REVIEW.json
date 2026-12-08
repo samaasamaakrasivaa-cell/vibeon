@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48137252286
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48137252286,
+      "sha": "5aea6dfae0631465bd0344f715832565aa759f67"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48140241563,
+      "sha": "27931f34832b45dc86a5ee8be6fc1d67ed2893ca"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — после публикации среза ученик открывает из тестов или прогресса фиолетовый итог с баллами, видит рекомендацию, сводку тем и переключает все ответы или только ошибки.",
+    "review": {
+      "comment": 6247458757,
+      "result": "success",
+      "sha": "5aea6dfae0631465bd0344f715832565aa759f67"
+    },
+    "site_sha": "27931f34832b45dc86a5ee8be6fc1d67ed2893ca"
+  },
   "source": "direct",
   "version": 1
 }
