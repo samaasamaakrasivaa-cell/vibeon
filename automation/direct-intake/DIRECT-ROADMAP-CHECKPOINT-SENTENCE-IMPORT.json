@@ -1,10 +1,15 @@
 {
   "claim_id": "43728a85371040a38a72ef54034e7adb",
   "handoff": null,
-  "issue": null,
+  "issue": 362,
   "key": "DIRECT-ROADMAP-CHECKPOINT-SENTENCE-IMPORT",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "63316632c94c413ad7aa0cb68f5c20fd47fb471b",
+    "branch": "codex/roadmap/checkpoint-sentence-import",
+    "next": "Implement checkpoint sentence reader and detailed import diagnostics.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
