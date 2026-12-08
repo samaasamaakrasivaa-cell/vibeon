@@ -8,9 +8,10 @@
     "base_sha": "f5b2d7cbb0b138e5ee4835398fff78c706d6bd44",
     "branch": "codex/roadmap/test-history-controls",
     "head_sha": "fdfba797f545d0313d4f855a8544f13ef4ba91e0",
-    "next": "Ship reviewed rollback readers in PR 344, then ship search and removal in PR 343.",
+    "merge_sha": "0b882bc1593e67480f221dbda3a9d6b5d5562d57",
+    "next": "Verify the public deployment and record the published SHA and owner note.",
     "pr": 343,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48097332185
   },
   "release": null,
