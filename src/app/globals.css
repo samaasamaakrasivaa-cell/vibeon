@@ -2140,10 +2140,12 @@ button.grp-row:hover { background: var(--fill); }
 .bubble .bq { display: block; margin: 2px 0 4px; padding: 3px 8px; border-left: 3px solid var(--accent); border-radius: 4px; background: color-mix(in srgb, var(--accent) 8%, transparent); font-size: 12.5px; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .bubble .bq b { display: block; font-size: 11.5px; color: var(--accent-text); }
 .bubble .edited { margin-left: 6px; font-size: 11px; color: var(--text3); }
-.bmenu { display: flex; justify-content: flex-end; gap: 4px; margin-top: 6px; }
-.bmenu button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; padding: 0; background: var(--surface); color: var(--text); cursor: pointer; box-shadow: 0 0 0 .5px var(--sep); }
-.bmenu button:hover { background: var(--fill); }
-.bmenu button.bad { color: var(--bad-text); }
+.bmenu { display: flex; justify-content: flex-end; gap: 2px; margin-top: 2px; }
+.bmenu button { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border: 0; border-radius: 6px; padding: 0; background: transparent; color: inherit; cursor: pointer; }
+.bmenu button > svg.i.sm { width: 10px; height: 10px; }
+.bmenu button:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
+.bmenu button:focus-visible { outline: 1px solid currentColor; outline-offset: -2px; }
+.bmenu button.bad:is(:hover, :focus-visible) { background: var(--bad-bg); color: var(--bad-text); }
 .chat-ctx { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 5px 8px; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--accent-bg); font-size: 13px; }
 @media (min-width: 1201px) { .navb[data-tip]::after { display: none; } } /* меню с подписями — подсказка не нужна */
 .chkrow.hl { box-shadow: 0 0 0 2px var(--accent); border-radius: 14px; scroll-margin-top: 90px; }
