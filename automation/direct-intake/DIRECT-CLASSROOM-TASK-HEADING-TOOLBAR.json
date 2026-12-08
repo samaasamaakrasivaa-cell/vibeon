@@ -1,10 +1,15 @@
 {
   "claim_id": "505395c313a246f5afb665be4651ed01",
   "handoff": null,
-  "issue": null,
+  "issue": 348,
   "key": "DIRECT-CLASSROOM-TASK-HEADING-TOOLBAR",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174",
+    "branch": "codex/live-classroom/task-heading-toolbar",
+    "next": "Проверить позиции и перенос текста в обеих ролях, пройти ревью и выпустить.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
