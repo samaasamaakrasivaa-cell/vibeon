@@ -1,10 +1,10 @@
 import "server-only";
 import { db } from "../db";
-import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, type Definition, type Answers, type Marks } from "./definition";
+import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointQuestionTopics, type Definition, type Answers, type Marks } from "./definition";
 import type { CheckpointLanguage } from "./language";
 
 export type Snapshot = { definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
-  language?: Record<string, CheckpointLanguage> };
+  language?: Record<string, CheckpointLanguage>; questionNotes?: Record<string, string> };
 export type Progress = { cursor: number; answers: Answers };
 
 export function snapshot(value: unknown): Snapshot | null {
@@ -73,10 +73,13 @@ export async function confirmedCheckpointTopics(studentId: string) {
   const records = await db.checkpoint.findMany({
     where: { studentId, kind: checkpointKind, status: checkpointStatus.done },
     orderBy: [{ takenAt: "desc" }, { id: "desc" }],
-    select: { id: true, takenAt: true, results: true },
+    select: { id: true, takenAt: true, results: true, answers: true },
   });
   return records.flatMap(row => {
     const data = snapshot(row.results);
-    return data?.scores ? [{ id: row.id, at: row.takenAt, topic: data.topic, ...data.scores }] : [];
+    if (!data?.scores) return [];
+    const result = checkpointResult(data.definition, progress(row.answers).answers, data.marks);
+    return [{ id: row.id, at: row.takenAt, topic: data.topic, correct: data.scores.correct, total: data.scores.total,
+      topics: checkpointQuestionTopics(result.rows) }];
   });
 }

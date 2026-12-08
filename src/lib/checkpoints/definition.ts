@@ -163,6 +163,12 @@ export const pointMark = z.object({
 }).refine(mark => mark.score <= mark.max);
 export type PointMark = z.infer<typeof pointMark>;
 export type Marks = Record<string, boolean | PointMark>;
+export const checkpointPassPercent = 70;
+
+export function checkpointRecommendation(correct: number, total: number) {
+  if (total <= 0) return null;
+  return Math.round(correct * 100) * 100 >= Math.round(total * 100) * checkpointPassPercent ? "passed" : "retake";
+}
 export function isCheckpointInstruction(type: Task["type"]) {
   return type === "info" || type === "text";
 }
@@ -224,11 +230,14 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     const mark = marks[item.id];
     const custom = manual && typeof mark === "object" ? pointMark.safeParse(mark) : undefined;
     const max = custom?.success ? custom.data.max : 1;
+    const automatic = item.accepted
+      ? answered && (item.options ? item.accepted.includes(value) : same(value, item.accepted))
+      : null;
     let score: number | null;
     if (!answered) score = 0;
     else if (custom?.success) score = custom.data.score;
     else if (typeof mark === "boolean") score = Number(mark);
-    else if (item.accepted) score = Number(item.options ? item.accepted.includes(value) : same(value, item.accepted));
+    else if (automatic !== null) score = Number(automatic);
     else score = null;
     pending += Number(score === null);
     if (card.graded) {
@@ -242,10 +251,24 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
       }
     }
     return { id: item.id, type: card.type, question: item.question, context: item.context, stage: card.stage, stageIndex: card.stageIndex,
-      graded: card.graded, topic: card.topic, first: answer?.first, value, unknown: answer?.unknown === true,
+      graded: card.graded, topic: card.topic, questionTopic: card.topic?.trim() || definition.subtopic?.trim() || null,
+      explanation: definition.stages[card.stageIndex].tasks[card.taskIndex].grammar, automatic, first: answer?.first, value, unknown: answer?.unknown === true,
       answered, manual, max, score, right: score === null ? null : score === max, recording,
       expected: item.accepted?.join(" / "), key: card.key };
   }));
   return { rows, correct: correct / 100, total: total / 100, pending,
     topics: [...topics].map(([topic, counts]) => ({ topic, correct: counts.correct / 100, total: counts.total / 100 })) };
+}
+
+export function checkpointQuestionTopics(rows: Pick<ReturnType<typeof checkpointResult>["rows"][number], "graded" | "questionTopic" | "right">[]) {
+  const topics = new Map<string | null, { assigned: number; correct: number; pending: number }>();
+  for (const row of rows) {
+    if (!row.graded) continue;
+    const topic = topics.get(row.questionTopic) ?? { assigned: 0, correct: 0, pending: 0 };
+    topic.assigned += 1;
+    topic.correct += Number(row.right === true);
+    topic.pending += Number(row.right === null);
+    topics.set(row.questionTopic, topic);
+  }
+  return [...topics].map(([topic, counts]) => ({ topic, ...counts }));
 }
