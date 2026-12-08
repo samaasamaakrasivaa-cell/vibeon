@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174",
     "branch": "codex/roadmap/checkpoint-result-review",
-    "next": "Implement the Placement-style result review and verify both roles.",
-    "stage": "implementation"
+    "head_sha": "37233b8ce74a82663ea14b89e2dfd7d05b328ad4",
+    "next": "Verify teacher and student flows, then publish the reviewed PR after CI.",
+    "pr": 349,
+    "stage": "review",
+    "test_run": 48136490468
   },
   "release": null,
   "source": "direct",
