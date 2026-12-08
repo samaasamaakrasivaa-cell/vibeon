@@ -1,10 +1,15 @@
 {
   "claim_id": "bc27f093a8ea478fb40475d112e6165f",
   "handoff": null,
-  "issue": null,
+  "issue": 360,
   "key": "DIRECT-CLASSROOM-CHAT-ACTION-SIZE",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "73639054278b61f04d6294b12cd1a291a8fe7f4e",
+    "branch": "codex/live-classroom/chat-action-size",
+    "next": "Проверить размер знаков и области нажатия в Chromium.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
