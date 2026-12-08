@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "63316632c94c413ad7aa0cb68f5c20fd47fb471b",
     "branch": "codex/roadmap/checkpoint-sentence-import",
-    "next": "Implement checkpoint sentence reader and detailed import diagnostics.",
-    "stage": "implementation"
+    "head_sha": "bc9d5afca30d9443e08c8a0a1fb219e6f2c6df8e",
+    "next": "Deploy the tested reader PR 363, then enable authorship through PR 364.",
+    "pr": 364,
+    "stage": "review",
+    "test_run": 48165823090
   },
   "release": null,
   "source": "direct",
