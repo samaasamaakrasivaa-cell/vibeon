@@ -49,6 +49,10 @@ assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "textorder
 assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "typo", content: "A" }] })),
   /Задание №1 в файле.*поле type/);
 assert.throws(() => importCheckpoint('{ "tasks": ['), /Ошибка синтаксиса JSON/);
+assert.throws(() => importCheckpoint("\n\n```json\n{ invalid }\n```"), /Строка 4, столбец 3/);
+const longSentence = "word ".repeat(110) + "last.";
+assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "sentence", content: Array(100).fill(longSentence).join("\n") }] })),
+  /Задание №1 в файле.*поле content до 50000 символов/);
 
 const single = importCheckpoint(JSON.stringify({ title: "Short checkpoint", tasks: [
   { type: "gap", title: "Fill in", topic: "Verb forms", nonum: true, content: "She [is/'s] here and they [are] ready." },

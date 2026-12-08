@@ -144,20 +144,31 @@ export function validateDefinition(value: unknown, fileNumbers?: number[][]): De
 /** Preserve contiguous stages, including a reused label later in the file. */
 export function importCheckpoint(text: string): Definition {
   if (new TextEncoder().encode(text).length > maxImportBytes) throw new Error("Файл слишком большой.");
-  const raw = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  const trimmed = text.trimStart();
+  const opening = /^```(?:json)?\s*/i.exec(trimmed)?.[0].length ?? 0;
+  const offset = text.length - trimmed.length + opening;
+  const raw = text.slice(offset).trimEnd().replace(/```\s*$/, "");
   let metadata: unknown;
   try { metadata = JSON.parse(raw); }
   catch (error) {
     const message = (error as SyntaxError).message;
     const position = /position (\d+)/i.exec(message);
-    const prefix = raw.slice(0, position ? Number(position[1]) : raw.length);
+    const prefix = text.slice(0, offset + (position ? Number(position[1]) : raw.length));
     const lines = prefix.split(/\r?\n/);
     const location = position || /end of JSON/i.test(message)
       ? `Строка ${lines.length}, столбец ${(lines.at(-1)?.length ?? 0) + 1}. ` : "";
-    throw new Error(`Ошибка синтаксиса JSON. ${location}${message}`);
+    throw new Error(`Ошибка синтаксиса JSON. ${location}${message.replace(/ at position \d+.*$/i, "")}`);
   }
   const issues: ImpIssue[] = [];
-  const plan = parseImportValue(metadata, issues);
+  const plan = parseImportValue(metadata, issues, (value, number) => {
+    const source = value as Record<string, unknown> | null;
+    if (!source || source.teacherOnly === true || (source.type === "note" && source.teacherOnly !== false)) return;
+    for (const [field, limit] of Object.entries({ content: 50000, title: 1500, part: 80, topic: 120 })) {
+      const fieldValue = source[field];
+      if (typeof fieldValue === "string" && fieldValue.length > limit)
+        throw new Error(`Задание №${number} в файле. Сократите поле ${field} до ${limit} символов.`);
+    }
+  });
   if (issues.length) {
     const messages = {
       type: "Укажите поддерживаемый тип задания в поле type. Список есть в инструкции к срезу.",

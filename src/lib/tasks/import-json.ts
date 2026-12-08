@@ -70,8 +70,11 @@ function task(x: unknown, bad?: (reason: ImpIssue["reason"]) => void): ImpTask |
   const sec = o.section === "homework" || o.section === "words" ? o.section : "lesson";
   return { type, title: cleanTitle(s(o.title, 3000)), content: s(o.content, 50000), section: sec, teacherOnly: o.teacherOnly === true || (type === "note" && o.teacherOnly !== false) || undefined, /* заметки — по умолчанию только учителю */ part: s(o.part, 80) || undefined, options: opts(o, type) };
 }
-const tasksOf = (x: unknown, lesson = "", issues?: ImpIssue[]) =>
-  Array.isArray(x) ? x.map((t, i) => task(t, (reason) => issues?.push({ lesson, n: i + 1, title: s((t as { title?: unknown })?.title, 80), reason }))).filter((t): t is ImpTask => !!t) : [];
+const tasksOf = (x: unknown, lesson = "", issues?: ImpIssue[], beforeTask?: (value: unknown, number: number) => void) =>
+  Array.isArray(x) ? x.map((t, i) => {
+    beforeTask?.(t, i + 1);
+    return task(t, (reason) => issues?.push({ lesson, n: i + 1, title: s((t as { title?: unknown })?.title, 80), reason }));
+  }).filter((t): t is ImpTask => !!t) : [];
 
 /** Разбирает текст: JSON урока ({title, tasks}), нескольких уроков ({lessons}) или курса ({units}). null — это не JSON такого вида. */
 export function parseImport(text: string): ImpPlan | null {
@@ -83,7 +86,7 @@ export function parseImport(text: string): ImpPlan | null {
 }
 
 /** Shared normalization for importers that need to report JSON syntax separately. */
-export function parseImportValue(j: unknown, issues: ImpIssue[] = []): ImpPlan | null {
+export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask?: (value: unknown, number: number) => void): ImpPlan | null {
   if (!j || typeof j !== "object") return null;
   // одно упражнение ({ "type": …, "title": …, "content": … }) — как урок из одного задания
   const one = !Array.isArray(j) && j && typeof j === "object" && typeof (j as Record<string, unknown>).type === "string" && !("tasks" in (j as object));
@@ -94,7 +97,7 @@ export function parseImportValue(j: unknown, issues: ImpIssue[] = []): ImpPlan |
     const duration = Number(x.duration ?? x.durationMin ?? 0) || undefined;
     const meta: ImpMeta = { ...(Object.keys(teacher).length ? { teacher } : {}), ...(duration ? { duration } : {}), ...(x.subtitle ? { subtitle: s(x.subtitle, 160) } : {}) };
     const title = s(x.title, 160) || `Lesson ${i + 1}`;
-    return { title, tasks: tasksOf(x.tasks, title, issues), ...(Object.keys(meta).length ? { meta } : {}) };
+    return { title, tasks: tasksOf(x.tasks, title, issues, beforeTask), ...(Object.keys(meta).length ? { meta } : {}) };
   };
   let units: ImpPlan["units"] = [];
   if (Array.isArray(o.units)) units = o.units.map((u, i) => { const x = (u ?? {}) as Record<string, unknown>; return { title: s(x.title, 120) || `Unit ${i + 1}`, lessons: Array.isArray(x.lessons) ? x.lessons.map(lesson) : [] }; });
