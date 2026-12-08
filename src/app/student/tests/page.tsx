@@ -1,3 +1,4 @@
+import { formatCheckpointDueDate } from "@/lib/checkpoints/settings";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { SectionTabs, StudyHead } from "@/components/student/SectionTabs";
@@ -43,6 +44,9 @@ export default async function MyTests({ searchParams }: { searchParams: Promise<
               <div className="min-w-0 grow basis-[150px]">
                 <div className="t">{test.topic ?? t(test.title)}</div>
                 <time className="s" dateTime={test.at.toISOString()}>{fmt.format(test.at)}</time>
+                {test.start && test.dueDate && <time className="s block" dateTime={test.dueDate}>
+                  {t("st.checkpointDueOn", { date: formatCheckpointDueDate(test.dueDate, lang) })}
+                </time>}
               </div>
               <span className={`pill ${color}`}>{t(label)}</span>
               <div className="study-actions flex flex-wrap gap-2">

@@ -10,6 +10,7 @@ type TestItem = {
   id: string;
   title: DictKey;
   topic?: string;
+  dueDate?: string;
   state: TestState;
   at: Date;
   start?: string;
@@ -74,7 +75,7 @@ export async function studentTests(studentId: string) {
     if (!data) return [];
     const href = `/student/checkpoints/${checkpoint.id}`;
     const state = checkpointAssignmentState(checkpoint.status, checkpointStarted(checkpoint.answers));
-    return [{ id: checkpoint.id, title: "rt.sliceTest", topic: data.topic, state,
+    return [{ id: checkpoint.id, title: "rt.sliceTest", topic: data.topic, state, dueDate: data.assignment?.dueDate ?? undefined,
       at: checkpoint.takenAt ?? checkpoint.assignedAt,
       start: checkpoint.status === checkpointStatus.assigned ? href : undefined,
       result: state === "reviewed" ? href : undefined,

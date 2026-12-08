@@ -2,14 +2,18 @@ import "server-only";
 import { db } from "../db";
 import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointQuestionTopics, type Definition, type Answers, type Marks } from "./definition";
 import type { CheckpointLanguage } from "./language";
+import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 
 export type Snapshot = { definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
-  language?: Record<string, CheckpointLanguage>; questionNotes?: Record<string, string> };
+  language?: Record<string, CheckpointLanguage>; questionNotes?: Record<string, string>; assignment?: CheckpointAssignmentSettings };
 export type Progress = { cursor: number; answers: Answers };
 
 export function snapshot(value: unknown): Snapshot | null {
   const x = value as Snapshot | null;
-  return x && typeof x.topic === "string" && checkpointDefinition.safeParse(x.definition).success ? x : null;
+  if (!x || typeof x.topic !== "string" || !checkpointDefinition.safeParse(x.definition).success) return null;
+  if (x.assignment === undefined) return x;
+  const assignment = checkpointAssignmentSettings.safeParse(x.assignment);
+  return { ...x, assignment: assignment.success ? assignment.data : { dueDate: null, passPercent: null } };
 }
 
 export function progress(value: unknown): Progress {
