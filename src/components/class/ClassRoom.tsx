@@ -144,7 +144,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [tab, setTab] = useState<"lesson" | "homework" | "words" | "board">(d.initialTab ?? "lesson");
   const [addHwTip, setAddHwTip] = useState(!!d.addHw); // пришли из «Домашки» по «+»: подсказать, как добавить задания
   // «Разобрать ошибки» в домашке: только задания с ошибками; учитель включает — у ученика тоже (live.hwErr)
-  const [hwErr, setHwErr] = useState(!!d.live?.hwErr);
+  const [hwErr, setHwErr] = useState((teacher || d.initialTab !== "homework") && !!d.live?.hwErr);
   const [back, setBack] = useState<string | null>(null); // пришли разбирать ошибки из другого урока — туда и вернуться
   useEffect(() => { const q = new URLSearchParams(location.search); if (q.get("err") === "1") setHwErr(true); const b = q.get("back"); if (b && /^[A-Za-z0-9_-]+$/.test(b)) setBack(b); }, []);
   // ответы, проверки и слова — по ученикам (в группе учитель смотрит выбранного ученика)
@@ -317,18 +317,22 @@ export function ClassRoom({ d }: { d: ClassData }) {
   // «Показать ученику» (указка): ученика переносит туда, где задание, — вкладка, секция, прокрутка; задание мигает зелёным 3 раза
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedSpotlight = d.live?.spotlight;
-  const lastStudentSpotlight = useRef({ lesson: lessonStamp, at: savedSpotlight?.at ?? 0 });
+  const lastStudentSpotlight = useRef({ lesson: d.id, at: savedSpotlight?.at ?? 0 });
+  const spotlightRecovery = useRef<{ lesson: string; before: ClassData["live"] } | null>(null);
   const [pointBy, setPointBy] = useState<{ name: string; at: number } | null>(null); // ученик указал на задание
   const [noteFlash, setNoteFlash] = useState(false); // учитель показал на заметки урока
+  const spotlightRubric = useCallback((task: CTask) =>
+    task.rubricId && d.rubrics.some((r) => r.id === task.rubricId) ? task.rubricId : d.rubrics[0]?.id ?? null,
+  [d.rubrics]);
   const spotlight = useCallback((taskId: string, where?: string) => {
     const task = d.tasks.find((x) => x.id === taskId);
-    if (!task) return false;
+    if (!task) return;
     // учитель указал из домашки — во «Домашку»; иначе туда, где задание лежит
     const inHw = where === "homework" || task.section === "homework";
     setTab(inHw ? "homework" : "lesson");
     if (inHw && !teacher) setHwErr(false);
     if (!inHw) {
-      const rid = task.rubricId && d.rubrics.some((r) => r.id === task.rubricId) ? task.rubricId : d.rubrics[0]?.id ?? null;
+      const rid = spotlightRubric(task);
       if (rid) setRubric(rid);
     }
     setFlash(null); // повторная указка на то же задание — мигание начинается заново
@@ -339,24 +343,32 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const scroll = () => { const el = document.getElementById(`task-${taskId}`); if (el) el.scrollIntoView({ behavior: "smooth", block: "center" }); else if (tries++ < 10) setTimeout(scroll, 100); };
     setTimeout(scroll, 120);
     flashTimer.current = setTimeout(() => setFlash(null), 3600);
-    return true;
-  }, [d.tasks, d.rubrics, teacher]);
-  const showStudentSpotlight = useCallback((target: LiveState["spotlight"], where?: string) => {
+  }, [d.tasks, spotlightRubric, teacher]);
+  const showStudentSpotlight = useCallback((target: LiveState["spotlight"], view: Pick<LiveState, "tab" | "rubricId" | "hidden">, assignment: ClassData["homework"]) => {
     const last = lastStudentSpotlight.current;
-    if (!target || last.lesson !== lessonStamp || !(target.at > last.at) || !spotlight(target.taskId, where)) return false;
-    lastStudentSpotlight.current = { lesson: lessonStamp, at: target.at };
-    return true;
-  }, [lessonStamp, spotlight]);
+    if (!target || last.lesson !== d.id || !(target.at > last.at)) return;
+    const task = d.tasks.find((candidate) => candidate.id === target.taskId);
+    if (!task || task.options?.teacherOnly) return;
+    if (view.tab === "homework") {
+      if (!assignedHomeworkTasks([task], assignment).length) return;
+    } else if (view.tab !== "lesson" || task.section !== "lesson" || task.hidden || view.hidden?.includes(task.id) ||
+      (view.rubricId !== undefined && view.rubricId !== spotlightRubric(task))) return;
+    lastStudentSpotlight.current = { lesson: d.id, at: target.at };
+    spotlight(task.id, view.tab);
+  }, [d.id, d.tasks, spotlight, spotlightRubric]);
   useEffect(() => {
-    if (lastStudentSpotlight.current.lesson !== lessonStamp) {
-      lastStudentSpotlight.current = { lesson: lessonStamp, at: savedSpotlight?.at ?? 0 };
+    if (lastStudentSpotlight.current.lesson !== d.id) {
+      lastStudentSpotlight.current = { lesson: d.id, at: savedSpotlight?.at ?? 0 };
+      spotlightRecovery.current = null;
       return;
     }
-    // Reconnection refreshes the server data. Replay only a command this open tab missed.
-    if (!teacher && showStudentSpotlight(savedSpotlight, d.live?.tab)) {
-      setLive((current) => ({ ...current, hidden: d.live?.hidden }));
-    }
-  }, [d.live?.hidden, d.live?.tab, lessonStamp, savedSpotlight, showStudentSpotlight, teacher]);
+    const recovery = spotlightRecovery.current;
+    if (teacher || recovery?.lesson !== d.id || d.live === recovery.before) return;
+    // A newer SSE navigation or visibility change cancels this reconnect snapshot.
+    spotlightRecovery.current = null;
+    setLive((current) => ({ ...current, hidden: d.live?.hidden }));
+    if (d.live) showStudentSpotlight(savedSpotlight, d.live, d.homework);
+  }, [d.id, d.homework, d.live, savedSpotlight, showStudentSpotlight, teacher]);
 
   const onEvent = useCallback((ev: string, x: Record<string, unknown>) => {
     // чей ответ: sid; ученик группы получает только свои
@@ -377,11 +389,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
     else if (ev === "live") {
       setLive((l) => ({ ...l, ...x }));
       if (!teacher) {
-        if ("rubricId" in x && x.rubricId) setRubric(x.rubricId as string);
-        if ("tab" in x && x.tab) setTab(x.tab as typeof tab);
+        const patch = x as LiveState;
+        if ("rubricId" in patch || "tab" in patch || "spotlight" in patch || "hidden" in patch || "hwErr" in patch) {
+          spotlightRecovery.current = null;
+        }
+        if (!patch.spotlight) {
+          if (patch.rubricId) setRubric(patch.rubricId);
+          if (patch.tab) setTab(patch.tab as typeof tab);
+        }
         if ("page" in x && typeof x.page === "number") setPage(x.page);
         if ("hwErr" in x) { setHwErr(!!x.hwErr); if (x.hwErr) setTab("homework"); }
-        if (x.spotlight) showStudentSpotlight(x.spotlight as LiveState["spotlight"], x.tab as string | undefined);
+        if (patch.spotlight) showStudentSpotlight(patch.spotlight, { ...patch, hidden: patch.hidden ?? live.hidden }, hw);
       }
     } else if (ev === "hw") {
       setHw((h) => ({ ...h, ...x }));
@@ -408,7 +426,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
         setTimeout(() => setNoteFlash(false), 3600);
       }
     } else if (ev === "goto") {
-      if (!teacher && typeof x.url === "string" && x.url.startsWith("/class/")) router.push(x.url);
+      if (!teacher && typeof x.url === "string" && x.url.startsWith("/class/")) {
+        spotlightRecovery.current = null;
+        router.push(x.url);
+      }
     } else if (ev === "point") {
       if (teacher && x.by !== d.me.id) { spotlight(x.taskId as string, x.where as string | undefined); setPointBy({ name: String(x.name ?? ""), at: Date.now() }); setTimeout(() => setPointBy(null), 5000); }
     } else if (ev === "chat") {
@@ -464,11 +485,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (!d.preview) router.refresh();
     }
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
-  }, [d.me.id, d.preview, d.tasks, d.homeworkReviewStatuses, tab, reviewAssignmentFor, teacher, router, own, showStudentSpotlight, spotlight, panel, chatNames, t, setChatNotice]);
+  }, [d.me.id, d.preview, d.tasks, d.homeworkReviewStatuses, tab, reviewAssignmentFor, teacher, router, own, showStudentSpotlight, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice]);
   const lastChatConnection = useRef<string | null>(null);
   const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
     if (teacher) void recoverTeacherAnswers();
-    if (lastChatConnection.current === d.id) router.refresh();
+    if (lastChatConnection.current === d.id) {
+      if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live };
+      router.refresh();
+    }
     lastChatConnection.current = d.id;
   });
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
