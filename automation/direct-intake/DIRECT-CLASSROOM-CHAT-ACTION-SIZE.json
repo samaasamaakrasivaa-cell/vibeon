@@ -8,9 +8,10 @@
     "base_sha": "73639054278b61f04d6294b12cd1a291a8fe7f4e",
     "branch": "codex/live-classroom/chat-action-size",
     "head_sha": "c15f2956d0e49c1c178a9e8898a60f8dc37e890e",
-    "next": "Сверить вердикт и проверки, затем выпустить через штатный CI/CD.",
+    "merge_sha": "63316632c94c413ad7aa0cb68f5c20fd47fb471b",
+    "next": "Подтвердить публикацию и точный SHA на сайте.",
     "pr": 361,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48155441680
   },
   "release": null,
