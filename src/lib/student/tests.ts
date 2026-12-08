@@ -36,7 +36,7 @@ export async function studentTests(studentId: string) {
     db.placementAttempt.findMany({
       where: { checkpointId: { in: [...entryIds] } }, select: { checkpointId: true },
     }),
-    db.checkpoint.findMany({ where: { studentId, kind: checkpointKind } }),
+    db.checkpoint.findMany({ where: { studentId, kind: checkpointKind, status: { in: Object.values(checkpointStatus) } } }),
   ]);
   const paired = new Set(links.map(({ checkpointId }) => checkpointId));
   const placement: TestItem[] = attempts.flatMap((attempt) => {

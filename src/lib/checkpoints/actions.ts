@@ -5,8 +5,9 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "../auth/session";
 import { db } from "../db";
+import { getT } from "../i18n/server";
 import { completeNotes, notify } from "../notify";
-import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
+import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointRemovedStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
 
@@ -76,6 +77,7 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
       studentId: cp.studentId, teacherId: locked.teacherId, topic: data.topic,
       studentName: [locked.name, locked.lastName].filter(Boolean).join(" "),
     };
+    if (cp.status === checkpointRemovedStatus) return { error: "Срез недоступен." };
     if (cp.status !== checkpointStatus.assigned) return mode === "submit"
       ? { ok: true, submission: cp.status === checkpointStatus.review ? submission : undefined }
       : { error: "Срез уже отправлен." };
@@ -161,4 +163,36 @@ export async function confirmCheckpoint(id: string, input: unknown) {
     revalidatePath("/student/progress");
     return { ok: true };
   });
+}
+
+export async function removeCheckpointAssignment(id: string, expectedStatus: string) {
+  const teacher = await requireUser("TEACHER");
+  const { t } = await getT();
+  const result = await db.$transaction(async tx => {
+    const [checkpoint] = await tx.$queryRaw<{ studentId: string; status: string }[]>`
+      SELECT c."studentId", c.status FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
+      WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."teacherId" = ${teacher.id} FOR UPDATE OF c`;
+    if (!checkpoint) return { ok: false as const, error: t("pl.checkpointUnavailable") };
+    if (checkpoint.status === checkpointRemovedStatus) return { ok: true as const };
+    if (checkpoint.status !== expectedStatus || !(Object.values(checkpointStatus) as string[]).includes(checkpoint.status))
+      return { ok: false as const, error: t("pl.checkpointStatusChanged") };
+
+    await tx.checkpoint.update({ where: { id }, data: { status: checkpointRemovedStatus } });
+    const now = new Date();
+    await tx.notification.updateMany({ where: { userId: teacher.id, dedupe: reviewNoticeKey(id), doneAt: null },
+      data: { doneAt: now, readAt: now } });
+    return { ok: true as const, studentId: checkpoint.studentId };
+  });
+  if (result.ok && result.studentId) {
+    revalidatePath("/teacher/placement/templates");
+    revalidatePath(reviewLink(id));
+    revalidatePath("/teacher");
+    revalidatePath("/teacher/homework");
+    revalidatePath(`/teacher/students/${result.studentId}`);
+    revalidatePath("/student");
+    revalidatePath("/student/tests");
+    revalidatePath("/student/progress");
+    revalidatePath(`/student/checkpoints/${id}`);
+  }
+  return result.ok ? { ok: true as const } : result;
 }

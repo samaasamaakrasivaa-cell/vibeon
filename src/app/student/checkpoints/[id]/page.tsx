@@ -14,7 +14,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   const { t } = await getT();
   const me = await requireUser("STUDENT");
   const { id } = await params;
-  const c = await db.checkpoint.findFirst({ where: { id, kind: checkpointKind, student: { userId: me.id } } });
+  const c = await db.checkpoint.findFirst({ where: { id, kind: checkpointKind, status: { in: Object.values(checkpointStatus) }, student: { userId: me.id } } });
   if (!c) notFound();
   const data = snapshot(c.results);
   if (!data) notFound();

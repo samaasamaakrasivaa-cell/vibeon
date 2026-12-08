@@ -37,7 +37,7 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
   if (!user || user.role !== "STUDENT") return failure(403);
   const { id, item } = await params;
   if (!idPattern.test(id) || !itemPattern.test(item)) return failure(404);
-  const where = { id, kind: checkpointKind, student: { userId: user.id } };
+  const where = { id, kind: checkpointKind, status: { in: Object.values(checkpointStatus) }, student: { userId: user.id } };
   const initial = await db.checkpoint.findFirst({ where, select: selection });
   if (!initial) return failure(404);
   if (initial.status !== checkpointStatus.assigned || !isRecordingItem(initial, item, true)) return failure(409);
@@ -92,7 +92,7 @@ export async function GET(req: NextRequest, { params }: Route) {
   const checkpoint = await db.checkpoint.findFirst({
     where: { id, kind: checkpointKind, ...(teacher ? {
       student: { teacherId: user.id }, status: { in: [checkpointStatus.review, checkpointStatus.done] },
-    } : { student: { userId: user.id } }) },
+    } : { student: { userId: user.id }, status: { in: Object.values(checkpointStatus) } }) },
     select: selection,
   });
   const value = checkpoint && progress(checkpoint.answers).answers[item]?.recording;
