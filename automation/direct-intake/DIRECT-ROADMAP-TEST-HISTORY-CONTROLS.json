@@ -1,10 +1,15 @@
 {
   "claim_id": "93c3e2f753924e128f7a1782b1eca322",
   "handoff": null,
-  "issue": null,
+  "issue": 342,
   "key": "DIRECT-ROADMAP-TEST-HISTORY-CONTROLS",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "f5b2d7cbb0b138e5ee4835398fff78c706d6bd44",
+    "branch": "codex/roadmap/test-history-controls",
+    "next": "Implement and verify history controls",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
