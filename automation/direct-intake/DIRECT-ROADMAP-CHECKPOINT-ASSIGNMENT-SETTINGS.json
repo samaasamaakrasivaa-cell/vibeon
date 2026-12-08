@@ -1,10 +1,15 @@
 {
   "claim_id": "17d94c7278004c0a9341fe81dbcb1b69",
   "handoff": null,
-  "issue": null,
+  "issue": 353,
   "key": "DIRECT-ROADMAP-CHECKPOINT-ASSIGNMENT-SETTINGS",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "df12ebce437da4f1c22f518556e7ea185b1ab25a",
+    "branch": "codex/roadmap/checkpoint-assignment-settings",
+    "next": "Implement per-assignment calendar dates and optional pass percentage.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
