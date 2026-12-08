@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48099743948
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48099743948,
+      "sha": "aa386440aa1685fc243749557f0adb5084a83cf0"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48102892977,
+      "sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — После переподключения ученик увидит задание, показанное преподавателем во время обрыва. Из кабинета открывается полная домашка, даже если на занятии был включён разбор ошибок.",
+    "review": {
+      "comment": 7522654025,
+      "result": "success",
+      "sha": "aa386440aa1685fc243749557f0adb5084a83cf0"
+    },
+    "site_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174"
+  },
   "source": "direct",
   "version": 1
 }
