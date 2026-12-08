@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48165823090
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48165823090,
+      "sha": "bc9d5afca30d9443e08c8a0a1fb219e6f2c6df8e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48168586373,
+      "sha": "70d1bec8b43c513514109aa70a14bc752b58f4a3"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — в срезах доступны задания на сборку предложений, а при ошибке импорта JSON отображаются номер задания и причина.",
+    "review": {
+      "comment": 6249870512,
+      "result": "success",
+      "sha": "bc9d5afca30d9443e08c8a0a1fb219e6f2c6df8e"
+    },
+    "site_sha": "70d1bec8b43c513514109aa70a14bc752b58f4a3"
+  },
   "source": "direct",
   "version": 1
 }
