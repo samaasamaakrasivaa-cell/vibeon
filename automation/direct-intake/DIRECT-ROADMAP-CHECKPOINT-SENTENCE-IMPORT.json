@@ -8,9 +8,10 @@
     "base_sha": "63316632c94c413ad7aa0cb68f5c20fd47fb471b",
     "branch": "codex/roadmap/checkpoint-sentence-import",
     "head_sha": "bc9d5afca30d9443e08c8a0a1fb219e6f2c6df8e",
-    "next": "Deploy the tested reader PR 363, then enable authorship through PR 364.",
+    "merge_sha": "70d1bec8b43c513514109aa70a14bc752b58f4a3",
+    "next": "Verify the production image and SHA for sentence authoring and close issue 362.",
     "pr": 364,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48165823090
   },
   "release": null,
