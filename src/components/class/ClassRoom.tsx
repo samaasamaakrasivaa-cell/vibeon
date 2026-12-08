@@ -913,8 +913,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const hwIndex = inHw ? hwTasks.findIndex((x) => x.id === task.id) : -1;
     return (
       <div className="bld-acts">
-        {/* Выбор ученика остаётся рядом с его ответом. */}
-        {gTeacher && !inHw && <StudentChips task={task} members={d.group!.members} ansBy={ansBy} sel={sid} online={online} onPick={(x) => setTaskView((v) => ({ ...v, [task.id]: (v[task.id] ?? viewSid) === x ? "" : x }))} />}
         {!task.options?.teacherOnly && <button type="button" className={`iconbtn ${flash === task.id ? "bd-on" : ""}`} title={showLabel} aria-label={showLabel} disabled={!inHw && isHidden} onClick={() => { patchLive({ spotlight: { taskId: task.id, at: Date.now() }, ...(inHw ? { tab: "homework" } : { rubricId: cur?.id ?? null, tab: "lesson" }) }); setFlash(null); if (flashTimer.current) clearTimeout(flashTimer.current); requestAnimationFrame(() => setFlash(task.id)); flashTimer.current = setTimeout(() => setFlash(null), 3600); }}><Icon name="pointer" size="sm" /></button>}
         {!inHw && <>
           {homeworkHouse(task)}
@@ -937,6 +935,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {hasAnswer && <button type="button" onClick={reset}><Icon name="undo" size="sm" />{t(gTeacher && !sid ? "cls.resetAll" : "cls.reset")}</button>}
           <button type="button" onClick={() => setEditing({ task, index: -1 })}><Icon name="pencil" size="sm" />{t("bld.editTask")}</button>
         </TaskActionMenu>
+        {gTeacher && !inHw && <StudentChips task={task} members={d.group!.members} ansBy={ansBy} sel={sid} online={online} onPick={(x) => setTaskView((v) => ({ ...v, [task.id]: (v[task.id] ?? viewSid) === x ? "" : x }))} />}
       </div>
     );
   };
@@ -1045,7 +1044,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         } : null;
         const taskCard = <WritingReviewCtx.Provider value={writing}>
           <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
-            actions={teacher ? undefined : actions} toolbar={teacher ? actions : undefined} compactToolbar={inHw} footer={footer} />
+            actions={!teacher && inHw ? actions : undefined} toolbar={teacher || !inHw ? actions : undefined} compactToolbar footer={footer} />
         </WritingReviewCtx.Provider>;
         const card0 = inHw && teacher && speaking
           ? <HomeworkSpeakingCtx.Provider value="homework">{taskCard}</HomeworkSpeakingCtx.Provider>
@@ -1094,7 +1093,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             onDrop: (e: React.DragEvent) => { e.preventDefault(); if (dragHw && overHw) { const ids = hwTasks.map((x) => x.id).filter((x) => x !== dragHw); const at = ids.indexOf(overHw.id) + (overHw.after ? 1 : 0); moveHw(dragHw, at); } setDragHw(null); setOverHw(null); },
             onDragEnd: () => { setDragHw(null); setOverHw(null); },
           } : {})}
-          className={`${inHw && teacher ? "hwdrag" : ""} ${dragHw === task.id ? "hwdrag-src" : ""} ${overHw?.id === task.id ? (overHw.after ? "hwdrop-after" : "hwdrop-before") : ""} ${isDone(task) ? "tk-donebg" : !inHw && isWorked(task) ? "tk-workedbg" : ""} ${live.timer?.taskId === task.id && timerLeft > 0 ? "tk-timed" : ""} ${flash === task.id ? "cls-flash" : ""} ${teacher && hidden.has(task.id) ? "tk-teacheronly" : ""} ${gTeacher && sid ? "tk-viewing" : ""}`}>
+          className={`${!inHw ? styles.lessonTask : teacher ? "hwdrag" : ""} ${dragHw === task.id ? "hwdrag-src" : ""} ${overHw?.id === task.id ? (overHw.after ? "hwdrop-after" : "hwdrop-before") : ""} ${isDone(task) ? "tk-donebg" : !inHw && isWorked(task) ? "tk-workedbg" : ""} ${live.timer?.taskId === task.id && timerLeft > 0 ? "tk-timed" : ""} ${flash === task.id ? "cls-flash" : ""} ${teacher && hidden.has(task.id) ? "tk-teacheronly" : ""} ${gTeacher && sid ? "tk-viewing" : ""}`}>
           {/* ручка: зажать и перетащить задание домашки выше или ниже */}
           {inHw && teacher && <button type="button" className="hwgrip" title={t("cls.hwDrag")} aria-label={t("cls.hwDrag")} onPointerDown={() => setDragHw(task.id)} onPointerUp={() => !overHw && setDragHw(null)}><span aria-hidden="true">⠿</span></button>}
           {live.timer?.taskId === task.id && timerLeft > 0 && <div className={`tk-timer ${timerPaused ? "paused" : ""}`} aria-live="polite"><Icon name="clock" size="sm" />{fmtT(timerLeft)}{timerPaused ? ` · ${t("cls.tPaused")}` : ""}</div>}
@@ -1610,7 +1609,9 @@ function AskButton({ task, send, context }: { task: TaskData; send: (type: strin
   };
   return (
     <>
-      <button className="btn secondary sm" onClick={() => { setOpen(true); reset(); }}><Icon name="qmark" size="sm" />{t("cls.unclear")}</button>
+      <button className={`btn secondary sm ${styles.taskAsk}`} aria-label={t("cls.unclear")} title={t("cls.unclear")} onClick={() => { setOpen(true); reset(); }}>
+        <Icon name="qmark" size="sm" /><span className={styles.taskAskLabel}>{t("cls.unclear")}</span>
+      </button>
       <Dialog open={open} onClose={() => { if (!sending) setOpen(false); }} title={t("cls.unclear")}>
         {sendError && <p className="alert" role="alert">{t("msg.err")}</p>}
         {sent ? <p className="alert ok">{t("cls.askSent")}</p> : ai ? (

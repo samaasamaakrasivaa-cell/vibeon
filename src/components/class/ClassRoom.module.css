@@ -653,6 +653,52 @@
   margin-inline-end: 10px;
 }
 
+.lessonTask {
+  container-type: inline-size;
+}
+
+.lessonTask :global(.tk-compact-toolbar .tk-toolbar) {
+  position: relative;
+  z-index: 1;
+  max-inline-size: min(100%, max(142px, 42%));
+}
+
+.lessonTask :global(.tk-toolbar .schips) {
+  flex-basis: 100%;
+  justify-content: flex-end;
+}
+
+.lessonTask :global(.tk-compact-toolbar .tk-head:has(> .tk-num)) {
+  position: relative;
+  padding-inline-start: 36px;
+}
+
+.lessonTask :global(.tk-compact-toolbar .tk-num) {
+  position: absolute;
+  inset-inline-start: 0;
+}
+
+.lessonTask :global(.tk-compact-toolbar .tk-title::first-line) {
+  line-height: 32px;
+}
+
+.lessonTask :global(.tk-compact-toolbar .tk-body) {
+  clear: both;
+}
+
+@container (max-width: 450px) {
+  .lessonTask .taskAsk {
+    inline-size: 30px;
+    min-block-size: 30px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .lessonTask .taskAskLabel {
+    display: none;
+  }
+}
+
 .main :global(.tk-footer) {
   display: flex;
   clear: both;
