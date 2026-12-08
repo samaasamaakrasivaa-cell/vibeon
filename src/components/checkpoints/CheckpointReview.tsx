@@ -74,7 +74,8 @@ export function CheckpointReview({ id, result, published, language, questionNote
               <Icon name={overridden ? "undo" : row.right ? "close" : "check"} size="sm" />{t(decisionLabel)}
             </button>}
           </>}>
-          <div className="small muted">{row.stage}{!row.graded ? ` · ${t("st.checkpointPractice")}` : ""}</div>
+          {row.stage !== row.questionTopic && <div className="small muted">{row.stage}</div>}
+          {!row.graded && <div className="small muted">{t("st.checkpointPractice")}</div>}
           {row.answered && (row.type === "open" || row.type === "essay") && <CheckpointResponseLanguage id={id} itemId={row.id}
             answer={row.value} initial={language?.[row.id]} />}
           {row.right && row.expected && row.expected !== row.value && <p className="small mb-0">{t("pl.correct")} <b>{row.expected}</b></p>}
