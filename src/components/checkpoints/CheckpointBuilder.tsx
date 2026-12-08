@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { CheckpointAssignmentSettings } from "@/lib/checkpoints/settings";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
-import { checkpointDefinition, checkpointTaskIssue, CheckpointTaskError, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
+import { checkpointCards, checkpointDefinition, checkpointTaskIssue, CheckpointTaskError, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
 import { CheckpointStep } from "./CheckpointExercise";
 import { Icon } from "@/components/Icon";
 import { TaskEditor } from "@/components/builder/TaskEditor";
@@ -302,7 +302,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
     </Dialog>
     {preview !== undefined && previewCard && !editing && <Dialog open title="Предпросмотр для ученика" onClose={() => setPreview(undefined)} wide>
       <div className="checkpoint-preview mx-auto max-w-3xl flex flex-col gap-3">
-        <CheckpointStep card={previewCard} last={preview === cards.length - 1} answers={previewAnswers}
+        <CheckpointStep card={previewCard} previewSpeech={previewCard.type === "dictation" ? checkpointCards(definition)[preview].items.map(item => item.accepted?.[0] ?? "") : undefined} last={preview === cards.length - 1} answers={previewAnswers}
           onChange={(id, value) => setPreviewAnswers(current => ({ ...current, [id]: value }))} />
         <div className="flex flex-wrap gap-2">
           {preview > 0 && <button className="btn secondary" onClick={() => setPreview(preview - 1)}>Назад</button>}

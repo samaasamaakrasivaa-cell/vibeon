@@ -10,6 +10,7 @@ import { isoDay } from "../time";
 import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 import { completeNotes, notify } from "../notify";
 import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointRemovedStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
+import { crosswordCells, extraCheckpointTypes, validCrosswordAnswer } from "./extra";
 import { sentenceOrder } from "./sentence";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
@@ -39,7 +40,11 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
   const topic = typeof rawTopic === "string" ? rawTopic.trim() : "";
   if (!topic || topic.length > 200 || !token.safeParse(operationId).success) return { error: "Укажите тему среза." };
   let definition;
-  try { definition = validateDefinition(raw); }
+  try {
+    definition = validateDefinition(raw);
+    if (definition.stages.some(stage => stage.tasks.some(task => extraCheckpointTypes.some(type => type === task.type))))
+      return { error: "Новые типы карточек пока недоступны для сохранения." };
+  }
   catch (error) { return { error: (error as Error).message }; }
 
   if (!studentId) {
@@ -115,12 +120,28 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
     if (state.cursor !== index) return { error: "Срез открыт в другой вкладке. Обновите страницу." };
     for (const [key, answer] of Object.entries(incoming.data)) {
       const item = card.items.find(item => item.id === key);
-      if (!item || card.type === "record" ||
-        (item.sentence && !answer.unknown && !sentenceOrder(answer.value, item.sentence.length)) ||
-        (card.type !== "errors" && item.options && !answer.unknown && answer.value && !item.options.includes(answer.value)))
-        return { error: "Ответ не соответствует заданию." };
+      if (!item || card.type === "record") return { error: "Ответ не соответствует заданию." };
       const value = answer.unknown ? "" : answer.value;
+      const count = item.sentence?.length ?? item.mark?.flat().filter(token => token.t === "w").length;
+      const order = count === undefined ? undefined : sentenceOrder(value, count);
+      if (order === null || (item.order && value && (order?.length !== count || item.fixed?.some(index => order?.[index] !== index))) ||
+        (item.crossword && !validCrosswordAnswer(value, item.crossword)) ||
+        (card.type === "drag" && value && !card.items.some(row => row.accepted?.includes(value))) ||
+        (card.type !== "errors" && item.options && value && !item.options.includes(value)))
+        return { error: "Ответ не соответствует заданию." };
       state.answers[key] = { value, unknown: answer.unknown, first: state.answers[key]?.first ?? (value.trim() || undefined) };
+    }
+    if (card.type === "crossword") {
+      const cells = new Map<string, string>();
+      for (const item of card.items) {
+        if (!item.crossword) continue;
+        const value = state.answers[item.id]?.value.toUpperCase() ?? "";
+        for (const [index, cell] of crosswordCells(item.crossword).entries()) {
+          const character = value[index] ?? ".";
+          if (cells.has(cell) && cells.get(cell) !== character) return { error: "Проверьте буквы на пересечениях кроссворда." };
+          cells.set(cell, character);
+        }
+      }
     }
     await tx.checkpoint.update({ where: { id }, data: {
       answers: json({ ...state, cursor: next }),
