@@ -1,10 +1,15 @@
 {
   "claim_id": "1363483b3470486694fc338a2c633d9b",
   "handoff": null,
-  "issue": null,
+  "issue": 355,
   "key": "DIRECT-CLASSROOM-CHAT-READ-MENU",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "df12ebce437da4f1c22f518556e7ea185b1ab25a",
+    "branch": "codex/live-classroom/chat-read-menu",
+    "next": "Проверить отметки прочтения и действия чата на синтетических данных.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
