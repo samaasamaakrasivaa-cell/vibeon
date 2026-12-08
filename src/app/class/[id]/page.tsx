@@ -155,7 +155,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const assignment = groupReviewAssignments?.[sid];
     return !!assignment && (assignedHomeworkTasks(tasks, assignment).some((task) => !task.options?.teacherOnly) || assignment.wordTraining.length > 0);
   };
-  const { learner, historyFrom } = await searchParams;
+  const { learner, historyFrom, err } = await searchParams;
   const initialHomeworkSid = role === "teacher" && group
     ? members.find((member) => member.sid === learner)?.sid
       ?? members.find((member) => member.instanceId === lesson.id && withAssignment(member.sid))?.sid
@@ -164,18 +164,19 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const homeworkHistory: HomeworkHistoryEntry[] = [];
   const homeworkHistoryMembers = new Map(members.map(({ sid, name }) => [sid, name]));
   const historyGroup = group ? host.groupId ?? lesson.groupId : null;
-  if (role === "teacher" && (group ? historyGroup : lesson.studentId)) {
-    const timeline = await homeworkTimeline(group
-      ? { teacherId: teacherUser.id, groupId: historyGroup }
-      : { teacherId: teacherUser.id, groupId: null, studentId: lesson.studentId });
+  if (group ? historyGroup : lesson.studentId) {
+    const timeline = await homeworkTimeline({
+      teacherId: teacherUser.id, groupId: historyGroup,
+      ...(role === "teacher" && group ? {} : { studentId: lesson.studentId }),
+    });
     const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
       day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: user.timezone,
     });
     for (const item of timeline) {
       const { id, slotId, startsAt, student } = item.lesson;
       if (!student) continue;
-      homeworkHistoryMembers.set(student.id, [student.name, student.lastName].filter(Boolean).join(" "));
-      homeworkHistory.push({ id, slotId, sid: student.id, done: item.done, total: item.total, title: item.title,
+      if (role === "teacher" && group) homeworkHistoryMembers.set(student.id, [student.name, student.lastName].filter(Boolean).join(" "));
+      homeworkHistory.push({ id, slotId, sid: student.id, done: item.done, total: item.total, remaining: item.remaining, title: item.title,
         state: item.state, needsRevision: item.needsRevision, date: dateFormat.format(startsAt) });
     }
   }
@@ -230,7 +231,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
         savedHomeworkTaskIds: role === "student" ? currentHomeworkAnswers(rows0, lesson.id, lesson.studentId)
           .filter((answer) => visibleIds.has(answer.taskId) && !isEmptyPayload(answer.payload)).map(({ taskId }) => taskId) : undefined,
-        live: (await searchParams).err === "0" ? { ...live, hwErr: false } : live,
+        live, initialHomeworkErrors: err === "1",
         board, homeworkLessonId: lesson.id, writingCards, discussionByLesson, initialHomeworkSid, homeworkHistory,
         homeworkHistoryMembers: role === "teacher" && group ? [...homeworkHistoryMembers].map(([sid, name]) => ({ sid, name })) : undefined,
         homeworkHistoryLearner: role === "teacher" && group && learner && homeworkHistoryMembers.has(learner) ? learner : undefined,

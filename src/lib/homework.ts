@@ -104,17 +104,18 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const all = total > 0 && done >= total;
     const revisionSubmitted = assigned.some((task) => writing.exercises[task.id]?.state === "submitted" &&
       needsHomeworkReview(task, hw, byTask.get(task.id)?.payload, byTask.get(task.id)?.status, !!byTask.get(task.id)?.teacherReview, writing.acceptedRows?.[task.id]));
-    const hasWriting = assigned.some((task) => writtenTask(task.type) && writingPrompts(task).length > 0);
     const state: HwState = revisionSubmitted || readyIds.size > 0 ? "review" : all ? "checked" : done > 0 || started.length > 0 ? "partial" : "notdone";
-    const needsRevision = assigned.some((task) => {
+    const returned = new Set(assigned.filter((task) => {
       const answer = byTask.get(task.id);
-      return answer?.status === "REVIEWED" && (answer.teacherReview as { ok?: boolean } | null)?.ok === false && isAssignedHomeworkTask(task, hw);
-    });
+      return writing.exercises[task.id]?.state === "returned" ||
+        answer?.status === "REVIEWED" && (answer.teacherReview as { ok?: boolean } | null)?.ok === false;
+    }).map(({ id }) => id));
+    const remaining = tasks.filter(({ t, done }) => !done || returned.has(t.id)).length;
     const assignedIds = new Set(assigned.map((task) => task.id));
     const ans = [...byTask.values()].filter((a) => assignedIds.has(a.taskId));
     const last = ans.reduce<Date | null>((m, a) => (!m || a.updatedAt > m ? a.updatedAt : m), null);
     // активное время над домашкой — вне урока по расписанию
     const timeMs = ans.reduce((a2, x) => a2 + x.hwMs, 0);
-    return { lesson: l, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision, hasWriting, pendingWritingTaskId };
+    return { lesson: l, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, remaining, needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision: returned.size > 0, pendingWritingTaskId };
   }).filter((h) => h.total > 0 || h.words > 0 || h.materials);
 }
