@@ -318,7 +318,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedSpotlight = d.live?.spotlight;
   const lastStudentSpotlight = useRef({ lesson: d.id, at: savedSpotlight?.at ?? 0 });
-  const spotlightRecovery = useRef<{ lesson: string; before: ClassData["live"] } | null>(null);
+  const spotlightRecovery = useRef<{
+    lesson: string; before: ClassData["live"]; useSaved: boolean; hidden?: string[]; pointer?: LiveState;
+  } | null>(null);
   const [pointBy, setPointBy] = useState<{ name: string; at: number } | null>(null); // ученик указал на задание
   const [noteFlash, setNoteFlash] = useState(false); // учитель показал на заметки урока
   const spotlightRubric = useCallback((task: CTask) =>
@@ -364,11 +366,19 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }
     const recovery = spotlightRecovery.current;
     if (teacher || recovery?.lesson !== d.id || d.live === recovery.before) return;
-    // A newer SSE navigation or visibility change cancels this reconnect snapshot.
+    const pointer = recovery.pointer;
+    // A refresh started before an incoming pointer may not contain its template or assignment.
+    if (pointer?.spotlight && (savedSpotlight?.at ?? 0) < pointer.spotlight.at) {
+      recovery.before = d.live;
+      router.refresh();
+      return;
+    }
     spotlightRecovery.current = null;
-    setLive((current) => ({ ...current, hidden: d.live?.hidden }));
-    if (d.live) showStudentSpotlight(savedSpotlight, d.live, d.homework);
-  }, [d.id, d.homework, d.live, savedSpotlight, showStudentSpotlight, teacher]);
+    const visibility = recovery.hidden ?? d.live?.hidden;
+    if (recovery.hidden === undefined) setLive((current) => ({ ...current, hidden: visibility }));
+    if (pointer?.spotlight) showStudentSpotlight(pointer.spotlight, { ...pointer, hidden: visibility }, d.homework);
+    else if (recovery.useSaved && d.live) showStudentSpotlight(savedSpotlight, { ...d.live, hidden: visibility }, d.homework);
+  }, [d.id, d.homework, d.live, router, savedSpotlight, showStudentSpotlight, teacher]);
 
   const onEvent = useCallback((ev: string, x: Record<string, unknown>) => {
     // чей ответ: sid; ученик группы получает только свои
@@ -390,8 +400,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setLive((l) => ({ ...l, ...x }));
       if (!teacher) {
         const patch = x as LiveState;
-        if ("rubricId" in patch || "tab" in patch || "spotlight" in patch || "hidden" in patch || "hwErr" in patch) {
-          spotlightRecovery.current = null;
+        const recovery = spotlightRecovery.current;
+        if (recovery) {
+          if (patch.hidden) recovery.hidden = patch.hidden;
+          if (patch.spotlight) {
+            recovery.useSaved = false;
+            if (patch.spotlight.at > (recovery.pointer?.spotlight?.at ?? 0)) recovery.pointer = patch;
+          } else if ("rubricId" in patch || "tab" in patch || "spotlight" in patch || "hwErr" in patch) {
+            recovery.useSaved = false;
+            recovery.pointer = undefined;
+          }
         }
         if (!patch.spotlight) {
           if (patch.rubricId) setRubric(patch.rubricId);
@@ -479,18 +497,21 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }
     else if (ev === "presence") setOnline(x.online as string[]);
     else if (ev === "platformPresence") setPlatformOnline(x.online as string[]);
-    else if (ev === "reload") router.refresh();
+    else if (ev === "reload") {
+      if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: false, hidden: spotlightRecovery.current?.hidden };
+      router.refresh();
+    }
     else if (ev === "finished" && !teacher) {
       setFinished(true);
       if (!d.preview) router.refresh();
     }
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
-  }, [d.me.id, d.preview, d.tasks, d.homeworkReviewStatuses, tab, reviewAssignmentFor, teacher, router, own, showStudentSpotlight, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice]);
+  }, [d.id, d.live, d.me.id, d.preview, d.tasks, d.homeworkReviewStatuses, tab, reviewAssignmentFor, teacher, router, own, showStudentSpotlight, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice]);
   const lastChatConnection = useRef<string | null>(null);
   const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
     if (teacher) void recoverTeacherAnswers();
     if (lastChatConnection.current === d.id) {
-      if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live };
+      if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: true };
       router.refresh();
     }
     lastChatConnection.current = d.id;
