@@ -668,6 +668,27 @@
   margin: 0;
 }
 
+.homeworkFilters:global(.seg) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  width: 100%;
+}
+
+.homeworkFilters:global(.seg) button {
+  justify-content: center;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 8px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+@media (max-width: 680px) {
+  .homeworkFilters:global(.seg) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .homeworkTasks {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -222,7 +222,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!teacher) return bad("teacher only");
       const patch = (body.patch ?? {}) as LiveState;
       const allowed: (keyof LiveState)[] = ["rubricId", "spotlight", "hidden", "follow", "lockBoard", "page", "timer", "tab", "scriptOpen", "marks", "marksShown", "hwErr", "contextTranslation"];
-      const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) => allowed.includes(k as keyof LiveState) && (k !== "contextTranslation" || typeof v === "boolean")));
+      const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) =>
+        allowed.includes(k as keyof LiveState) && ((k !== "contextTranslation" && k !== "hwErr") || typeof v === "boolean")));
       if (JSON.stringify(clean).length > 60000) return bad("big");
       await withLock(`live:${host.id}`, async () => {
         await db.$transaction(async (tx) => {
@@ -230,8 +231,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             SELECT "live", "startedAt" FROM "LessonInstance" WHERE "id" = ${host.id} FOR UPDATE
           `;
           if (!fresh) throw new Error("lesson not found");
-          const live = { ...((fresh.live as object) ?? {}), ...clean };
-          await tx.lessonInstance.update({ where: { id: host.id }, data: { live: json(live), startedAt: fresh.startedAt ?? new Date() } });
+          const previous = (fresh.live ?? {}) as LiveState;
+          if ("hwErr" in clean) clean.hwErrAt = Math.max(Date.now(), (previous.hwErrAt ?? 0) + 1);
+          const live = { ...previous, ...clean };
+          const startsLesson = Object.keys(clean).some((key) => key !== "hwErr" && key !== "hwErrAt");
+          await tx.lessonInstance.update({
+            where: { id: host.id },
+            data: { live: json(live), ...(startsLesson ? { startedAt: fresh.startedAt ?? new Date() } : {}) },
+          });
         });
       });
       publish(ch, "live", clean);
