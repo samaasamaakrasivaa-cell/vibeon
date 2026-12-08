@@ -1,12 +1,8 @@
 import { shuffle } from "../tasks/parse";
 
 export function sentenceBank(words: string[], seed: string) {
-  const tokens = shuffle(words, seed);
-  if (tokens.every((token, index) => token === words[index])) {
-    const swap = tokens.findIndex(token => token !== tokens[0]);
-    if (swap > 0) [tokens[0], tokens[swap]] = [tokens[swap], tokens[0]];
-  }
-  return tokens;
+  // The visible order must depend on the multiset, never on the answer's ordering.
+  return shuffle([...words].sort(), seed);
 }
 
 export function sentenceOrder(value: string, count: number): number[] | null {

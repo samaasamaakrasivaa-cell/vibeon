@@ -1,4 +1,4 @@
-import { sentenceOrder } from "../src/lib/checkpoints/sentence";
+import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
@@ -21,7 +21,8 @@ const [publicSentenceCard] = studentCards(sentenceDefinition);
 const firstSentence = sentenceCard.items[0];
 assert.deepEqual([...publicSentenceCard.items[0].sentence!].sort(), ["Go", "go", "right now."].sort());
 assert(!("accepted" in publicSentenceCard.items[0]));
-assert.notEqual(firstSentence.sentence!.join(" "), firstSentence.accepted![0]);
+assert.deepEqual(sentenceBank(["Go", "go", "right now.", "go"], "example"),
+  sentenceBank(["go", "right now.", "Go", "go"], "example"));
 const used = new Set<number>();
 const order = ["Go", "go", "right now."].map(word => {
   const index = firstSentence.sentence!.findIndex((token, index) => token === word && !used.has(index));

@@ -25,7 +25,7 @@ export function CheckpointSentence({ tokens, value, onChange }: { tokens: string
       {!order.length && <span className="hint">{t("tk.tapWords")}</span>}
       {order.map(token => <button key={token} type="button" className={`tk-chip ${picked === token ? "sel" : ""}`}
         draggable aria-pressed={picked === token}
-        onDragStart={() => { setDragged(token); setPicked(undefined); }}
+        onDragStart={event => { event.dataTransfer.setData("text/plain", String(token)); setDragged(token); setPicked(undefined); }}
         onDragEnd={() => setDragged(undefined)}
         onDragOver={event => { if (dragged !== undefined) event.preventDefault(); }}
         onDrop={event => { event.preventDefault(); if (dragged !== undefined && token !== dragged) move(dragged, token); }}
