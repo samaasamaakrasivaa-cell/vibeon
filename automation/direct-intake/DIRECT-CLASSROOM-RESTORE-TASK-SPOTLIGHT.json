@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "f5b2d7cbb0b138e5ee4835398fff78c706d6bd44",
     "branch": "codex/live-classroom/restore-task-spotlight",
-    "next": "Проверить показ после переподключения в индивидуальном и групповом уроках, пройти независимое ревью и выпустить.",
-    "stage": "implementation"
+    "head_sha": "c25b569f2adc85d96fbcc963a6a186e6fe891822",
+    "next": "Подтвердить точное ревью и Chromium, затем дождаться штатного выпуска на сайте.",
+    "pr": 346,
+    "stage": "review",
+    "test_run": 48099398765
   },
   "release": null,
   "source": "direct",
