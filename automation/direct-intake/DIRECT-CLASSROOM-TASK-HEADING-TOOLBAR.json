@@ -5,13 +5,13 @@
   "key": "DIRECT-CLASSROOM-TASK-HEADING-TOOLBAR",
   "owner": "live-classroom",
   "progress": {
-    "base_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174",
+    "base_sha": "27931f34832b45dc86a5ee8be6fc1d67ed2893ca",
     "branch": "codex/live-classroom/task-heading-toolbar",
-    "head_sha": "7a577500dbf32ed42e871c63ce74b57902fbbc7b",
-    "next": "Подтвердить точное ревью проверенных в Chromium правок и дождаться штатного выпуска.",
+    "head_sha": "37955abd7e188f46d68d863dda68b28671df749e",
+    "next": "Подтвердить верстку и вход в полную домашку с актуальной main, пройти ревью и выпустить.",
     "pr": 351,
     "stage": "review",
-    "test_run": 48137685714
+    "test_run": 48140928031
   },
   "release": null,
   "source": "direct",
