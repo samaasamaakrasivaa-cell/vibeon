@@ -1,10 +1,15 @@
 {
   "claim_id": "45da1ebb7bb64614af51a0f9f3417c89",
   "handoff": null,
-  "issue": null,
+  "issue": 345,
   "key": "DIRECT-CLASSROOM-RESTORE-TASK-SPOTLIGHT",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "f5b2d7cbb0b138e5ee4835398fff78c706d6bd44",
+    "branch": "codex/live-classroom/restore-task-spotlight",
+    "next": "Проверить показ после переподключения в индивидуальном и групповом уроках, пройти независимое ревью и выпустить.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
