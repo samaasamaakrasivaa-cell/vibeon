@@ -8,9 +8,10 @@
     "base_sha": "73639054278b61f04d6294b12cd1a291a8fe7f4e",
     "branch": "codex/builder/checkpoint-error-rendering",
     "head_sha": "89c0489e489168a15e08b6fb86a63188655a87d5",
-    "next": "Завершить браузерную проверку и дождаться CI перед штатным выпуском.",
+    "merge_sha": "0687cf68d3f655f0f3c6ba00f537433b5fefd784",
+    "next": "Сверить CI/CD коммита main и версию на сайте, затем зафиксировать результат в #358.",
     "pr": 359,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48155168541
   },
   "release": null,
