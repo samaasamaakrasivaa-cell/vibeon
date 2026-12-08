@@ -1,5 +1,4 @@
 "use server";
-import { acknowledgeChatDelivery } from "@/lib/chat/delivery";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { revalidatePath } from "next/cache";
 import { loginOf } from "../auth/cabinet";
@@ -68,28 +67,25 @@ export async function sendMessage(studentId: string, text: string, requestId?: s
 export async function loadThreadHistory(studentId: string, before?: string) {
   const acc = await chatAccess(studentId);
   if (!acc) return { ok: false as const };
-  return { ok: true as const, ...(await personalHistory(studentId, before, acc.u)) };
-}
-
-export async function confirmThreadDelivery(studentId: string, ids: string[]) {
-  const acc = await chatAccess(studentId);
-  if (!acc || !await rateLimit(`chat-delivery:${acc.u.id}`, 240, 60)) return { ok: false as const };
-  await acknowledgeChatDelivery(`personal:${studentId}`, acc.u.id, ids, (sender, received) => {
-    publish(`chat:${studentId}`, "chatDelivered", { sender, ids: received });
-  });
-  return { ok: true as const };
+  return { ok: true as const, ...(await personalHistory(studentId, before)) };
 }
 
 export async function markThreadRead(studentId: string, ids: string[]) {
   const acc = await chatAccess(studentId);
   if (!acc) return { ok: false as const };
   const requested = Array.isArray(ids) ? ids.slice(0, CHAT_PAGE_SIZE).filter((id) => typeof id === "string" && id.length <= 60) : [];
-  const { count } = await readPersonal(studentId, acc.u.id, requested);
-  if (count) {
-    publish(`chat:${studentId}`, "chatRead", { reader: acc.u.id, ids: requested });
-    if (acc.u.role === "TEACHER") refreshTeacherChat(acc.s.teacherId);
+  const rows = await readPersonal(studentId, acc.u.id, requested);
+  const bySender = new Map<string, string[]>();
+  for (const { id, senderId } of rows) {
+    const readIds = bySender.get(senderId) ?? [];
+    readIds.push(id);
+    bySender.set(senderId, readIds);
   }
-  return { ok: true as const, changed: count };
+  for (const [sender, readIds] of bySender) {
+    publish(`chat:${studentId}`, "chatRead", { reader: acc.u.id, sender, ids: readIds });
+  }
+  if (rows.length && acc.u.role === "TEACHER") refreshTeacherChat(acc.s.teacherId);
+  return { ok: true as const, changed: rows.length };
 }
 
 /** Запрос дополнительного урока или переноса — готовое сообщение учителю. */

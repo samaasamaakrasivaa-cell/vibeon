@@ -19,7 +19,7 @@ export default async function TeacherChat({ searchParams }: { searchParams: Prom
   students.sort((a, b) => (b.messages[0]?.createdAt.getTime() ?? 0) - (a.messages[0]?.createdAt.getTime() ?? 0) || a.name.localeCompare(b.name));
   const sel = (await searchParams).s;
   const cur = students.find((s) => s.id === sel) ?? students[0];
-  const msgs = cur ? await personalHistory(cur.id, undefined, me) : null;
+  const msgs = cur ? await personalHistory(cur.id) : null;
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
   return (
     <div className="page" style={{ maxWidth: 1100 }}>
