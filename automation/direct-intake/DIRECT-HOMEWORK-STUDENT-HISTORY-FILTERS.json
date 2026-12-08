@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48138832120
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48138832120,
+      "sha": "1568af2132dd5b0bf372f5a47ef08e8accaf0141"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48140241563,
+      "sha": "27931f34832b45dc86a5ee8be6fc1d67ed2893ca"
+    },
+    "owner_note": "Для владельца: Домашние задания — Ученик видит свою историю и остаток. Преподаватель открывает все задания из очереди и управляет общим разбором ошибок.",
+    "review": {
+      "comment": 6247633541,
+      "result": "success",
+      "sha": "1568af2132dd5b0bf372f5a47ef08e8accaf0141"
+    },
+    "site_sha": "27931f34832b45dc86a5ee8be6fc1d67ed2893ca"
+  },
   "source": "direct",
   "version": 1
 }
