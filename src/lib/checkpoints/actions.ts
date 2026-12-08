@@ -126,15 +126,19 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
   return { ok: true };
 }
 
+async function lockCheckpointReview(tx: Prisma.TransactionClient, id: string, teacherId: string) {
+  const [locked] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT c.id FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
+      WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."teacherId" = ${teacherId} FOR UPDATE OF c`;
+  return Boolean(locked);
+}
+
 export async function confirmCheckpoint(id: string, input: unknown) {
   const teacher = await requireUser("TEACHER");
-  const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.union([z.boolean(), pointMark])).safeParse(input);
+  const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.union([z.boolean(), pointMark, z.null()])).safeParse(input);
   if (!parsed.success) return { error: "Проверьте оценки." };
   return db.$transaction(async tx => {
-    const [locked] = await tx.$queryRaw<{ id: string }[]>`
-      SELECT c.id FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
-      WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."teacherId" = ${teacher.id} FOR UPDATE OF c`;
-    if (!locked) return { error: "Срез недоступен." };
+    if (!await lockCheckpointReview(tx, id, teacher.id)) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
     if (!data || (cp.status !== checkpointStatus.done && cp.status !== checkpointStatus.review)) return { error: "Ученик ещё не отправил ответы." };
@@ -143,9 +147,12 @@ export async function confirmCheckpoint(id: string, input: unknown) {
     const marks: Marks = { ...data.marks };
     for (const [key, value] of Object.entries(parsed.data)) {
       const row = existing.rows.find(row => row.id === key);
-      if (!row || (typeof value === "boolean" ? !row.answered : !row.manual || (!row.answered && value.score !== 0)))
+      if (!row || (value === null && row.manual) ||
+        (typeof value === "boolean" && !row.answered) ||
+        (value !== null && typeof value === "object" && (!row.manual || (!row.answered && value.score !== 0))))
         return { error: "Проверьте балл и максимум для этого ответа." };
-      marks[key] = value;
+      if (value === null) delete marks[key];
+      else marks[key] = value;
     }
     const result = checkpointResult(data.definition, answers, marks);
     if (result.pending) return { error: "Оцените все открытые ответы перед публикацией." };
@@ -195,4 +202,26 @@ export async function removeCheckpointAssignment(id: string, expectedStatus: str
     revalidatePath(`/student/checkpoints/${id}`);
   }
   return result.ok ? { ok: true as const } : result;
+}
+
+export async function saveCheckpointQuestionNote(id: string, itemId: string, input: unknown) {
+  const teacher = await requireUser("TEACHER");
+  const parsed = z.string().trim().min(1).max(1000).nullable().safeParse(input);
+  if (!parsed.success) return { error: true };
+  const saved = await db.$transaction(async tx => {
+    if (!await lockCheckpointReview(tx, id, teacher.id)) return false;
+    const checkpoint = await tx.checkpoint.findFirst({
+      where: { id, status: { in: [checkpointStatus.review, checkpointStatus.done] } }, select: { results: true },
+    });
+    const data = snapshot(checkpoint?.results);
+    if (!data || !checkpointCards(data.definition).some(card => card.items.some(item => item.id === itemId))) return false;
+    const questionNotes = { ...data.questionNotes };
+    if (parsed.data === null) delete questionNotes[itemId];
+    else questionNotes[itemId] = parsed.data;
+    await tx.checkpoint.update({ where: { id }, data: { results: json({ ...data, questionNotes }) } });
+    return true;
+  });
+  if (!saved) return { error: true };
+  revalidatePath(reviewLink(id));
+  return { ok: true };
 }

@@ -20,11 +20,12 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   if (!data) notFound();
   let content;
   if (c.status === checkpointStatus.done) {
-    const { rows, correct, total, topics } = checkpointResult(data.definition, progress(c.answers).answers, data.marks);
-    const published = { correct, total, topics, rows: rows.map(({ key: _key, first: _first, recording, ...row }) => ({
+    const { rows, correct, total } = checkpointResult(data.definition, progress(c.answers).answers, data.marks);
+    const published = rows.map(({ key: _key, first: _first, automatic: _automatic, recording, ...row }) => ({
       ...row, audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
-    })) };
-    content = <CheckpointStudentReport result={published} submittedAt={c.takenAt} timeZone={me.timezone} />;
+    }));
+    content = <CheckpointStudentReport topic={data.topic} correct={data.scores?.correct ?? correct} total={data.scores?.total ?? total}
+      rows={published} submittedAt={c.takenAt} timeZone={me.timezone} />;
   } else if (c.status === checkpointStatus.assigned) {
     const state = progress(c.answers);
     content = <CheckpointRunner id={id} cards={studentCards(data.definition)} initial={state.answers} initialIndex={state.cursor}
@@ -43,7 +44,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   return <div className="page max-w-3xl min-w-0 flex flex-col gap-5">
     <header className="flex min-w-0 flex-col gap-2">
       <Link className="alink self-start" href="/student/tests">{t("stl.myTests")}</Link>
-      <h1 className="m-0 [overflow-wrap:anywhere]">{data.topic}</h1>
+      {c.status !== checkpointStatus.done && <h1 className="m-0 [overflow-wrap:anywhere]">{data.topic}</h1>}
     </header>
     {content}
   </div>;

@@ -1,0 +1,47 @@
+"use client";
+
+import type { ReactNode } from "react";
+import type { checkpointResult } from "@/lib/checkpoints/definition";
+import { useT } from "@/lib/i18n/client";
+import { Icon } from "../Icon";
+
+export type CheckpointAnswer = Omit<ReturnType<typeof checkpointResult>["rows"][number], "key" | "first" | "recording" | "automatic">;
+
+export function CheckpointAnswerCard({ row, number, audio, actions, children }: {
+  row: CheckpointAnswer; number: number; audio?: ReactNode; actions?: ReactNode; children?: ReactNode;
+}) {
+  const { t } = useT();
+  const partial = row.score !== null && row.score > 0 && row.score < row.max;
+  const status = !row.answered ? "st.checkpointSkipped" : partial ? "st.checkpointPartial" :
+    row.right === null ? "st.checkpointUnmarked" :
+    row.right ? (row.graded ? "st.checkpointCorrect" : "st.checkpointPracticeCorrect") :
+      (row.graded ? "st.checkpointIncorrect" : "st.checkpointPracticeIncorrect");
+  const tone = partial ? "partial" : row.right === null ? "" : row.right ? "ok" : "bad";
+  const given = row.unknown ? t("pl.dontKnow") : row.value || t("pl.noAnswer");
+
+  return <li className={`plans checkpoint-answer ${tone}`}>
+    <div className="pranswer-line">
+      <div className="grow flex min-w-0 items-start gap-2">
+        <span className="plnum">{number}</span>
+        <Icon name={partial ? "pencil" : row.right === null ? "clock" : row.right ? "check" : "close"} size="sm" />
+        <div className="grow min-w-0">
+          {row.context && <p className="small muted m-0 italic">{row.context}</p>}
+          <p className="m-0">{row.question}</p>
+          {!audio && <div className="small mt-1 [white-space:pre-wrap]">
+            {row.right || !row.expected ? <b>{given}</b> : <><s className="muted">{given}</s> → <b>{row.expected}</b></>}
+          </div>}
+          {audio}
+          {(row.questionTopic || row.explanation) && <p className="small muted m-0 mt-1 [white-space:pre-wrap]">
+            {[row.questionTopic, row.explanation].filter(Boolean).join(" · ")}
+          </p>}
+          <div className={row.manual || !row.answered ? "small mt-1 flex flex-wrap items-baseline gap-2" : "sr-only"}>
+            <span>{t(status)}</span>
+            {row.manual && row.graded && row.score !== null && <b>{row.score} / {row.max}</b>}
+          </div>
+          {children}
+        </div>
+      </div>
+      {actions && <div className="pranswer-actions noprint">{actions}</div>}
+    </div>
+  </li>;
+}

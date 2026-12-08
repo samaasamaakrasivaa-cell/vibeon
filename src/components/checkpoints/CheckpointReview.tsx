@@ -3,91 +3,105 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmCheckpoint } from "@/lib/checkpoints/actions";
-import { pointMark, type checkpointResult, type Marks } from "@/lib/checkpoints/definition";
+import { checkpointQuestionTopics, pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
 import type { CheckpointLanguage } from "@/lib/checkpoints/language";
+import { useT } from "@/lib/i18n/client";
+import { Icon } from "../Icon";
+import { CheckpointAnswerCard } from "./CheckpointAnswerCard";
+import { CheckpointQuestionNote } from "./CheckpointQuestionNote";
 import { CheckpointResponseLanguage } from "./CheckpointResponseLanguage";
+import { CheckpointTopics } from "./CheckpointTopics";
 
 type Result = ReturnType<typeof checkpointResult>;
 
-export function CheckpointTopics({ topics }: { topics: Result["topics"] }) {
-  return topics.length > 0 && <ul className="list m-0 p-0">
-    {topics.map(topic => <li className="row" key={topic.topic}><span className="grow">{topic.topic}</span><b>{topic.correct} / {topic.total}</b></li>)}
-  </ul>;
-}
-
-export function CheckpointReview({ id, result, published, language }: {
+export function CheckpointReview({ id, result, published, language, questionNotes }: {
   id: string; result: Result; published: boolean; language?: Record<string, CheckpointLanguage>;
+  questionNotes?: Record<string, string>;
 }) {
-  const [marks, setMarks] = useState<Marks>({});
+  const { t } = useT();
+  const [decisions, setDecisions] = useState<Record<string, boolean | null>>({});
   const [points, setPoints] = useState<Record<string, { max: string; score: string }>>({});
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const router = useRouter();
-  const input: Marks = { ...marks };
-  let canPublish = true;
-  for (const row of result.rows) {
+  const input: Record<string, boolean | PointMark | null> = {};
+  const rows = result.rows.map(row => {
     const change = points[row.id];
-    if (!change) {
-      if (row.score === null) canPublish = false;
-      continue;
+    if (change) {
+      const parsed = pointMark.safeParse({ max: Number(change.max), score: Number(change.score) });
+      if (!change.score.trim() || !parsed.success) return { ...row, score: null, right: null };
+      input[row.id] = parsed.data;
+      return { ...row, ...parsed.data, right: parsed.data.score === parsed.data.max };
     }
-    const parsed = pointMark.safeParse({ max: Number(change.max), score: Number(change.score) });
-    if (!change.score.trim() || !parsed.success) canPublish = false;
-    else input[row.id] = parsed.data;
-  }
+    const decision = decisions[row.id];
+    if (decision === undefined) return row;
+    input[row.id] = decision;
+    const right = decision ?? row.automatic;
+    return { ...row, right, score: Number(right) };
+  });
+  const unmarked = rows.some(row => row.score === null);
+  const graded = rows.filter(row => row.graded);
+  const total = graded.reduce((sum, row) => sum + Math.round(row.max * 100), 0) / 100;
+  const correct = graded.reduce((sum, row) => sum + Math.round((row.score ?? 0) * 100), 0) / 100;
+
   return <div className="flex flex-col gap-3">
     <section className="card">
       <h2 className="mt-0">{published ? "Результат опубликован" : "Проверка среза"}</h2>
-      {!published && <p className="muted mt-0">{result.pending ? "Оцените открытые ответы и опубликуйте результат." :
-        "Проверьте ответы и опубликуйте результат. Он появится у ученика во вкладке «Тесты» раздела «Мой прогресс»."}</p>}
-      {!result.pending && <>
-        <p className="mt-0">Баллы · {result.correct} / {result.total}</p>
-        <CheckpointTopics topics={result.topics} />
-      </>}
+      {!published && <p className="muted mt-0">{unmarked ? "Оцените открытые ответы и опубликуйте результат." :
+        "Проверьте ответы и опубликуйте результат. Он появится у ученика в «Моих тестах» и в прогрессе."}</p>}
+      {!unmarked && <p className="mt-0">Баллы · {correct} / {total}</p>}
+      <CheckpointTopics topics={checkpointQuestionTopics(rows)} />
     </section>
-    {result.rows.map(row => {
-      const right = typeof marks[row.id] === "boolean" ? marks[row.id] : row.right;
-      const fields = points[row.id] ?? { max: row.score === null ? "" : String(row.max), score: row.score === null ? "" : String(row.score) };
-      const edit = (name: "max" | "score", value: string) =>
-        setPoints(current => ({ ...current, [row.id]: { ...fields, ...current[row.id], [name]: value } }));
-      return <section className="card" key={row.id}>
-        <p className="muted m-0">{row.stage}{!row.graded ? " · тренировка вне зачёта" : ""}{row.topic ? ` · ${row.topic}` : ""}</p>
-        {row.context && <p className="small muted mb-0 italic">{row.context}</p>}
-        <p className="font-semibold">{row.question}</p>
-        <p>{row.unknown ? "Не знаю" : row.recording ? "Голосовой ответ" : row.value || "Пропущено"}
-          {!row.manual && (row.graded ? (right ? " · Зачтено" : " · 0 баллов") : (right ? " · Верно" : " · Требует исправления"))}</p>
-        {row.answered && ["open", "essay", "record"].includes(row.type) && <CheckpointResponseLanguage id={id} itemId={row.id}
-          recording={row.recording} answer={row.value} initial={language?.[row.id]} />}
-        {row.expected && <p className="small">Ответ по ключу · {row.expected}</p>}
-        {row.key && <p className="small">Ключ для преподавателя · {row.key}</p>}
-        {row.first && row.first !== row.value && <p className="small muted">Первый ответ · {row.first}</p>}
-        {row.manual ? <div className="grid gap-3 sm:grid-cols-2 mt-3">
-          <label className="field">Максимальный балл
-            <input className="input" type="number" min="0.01" max="1000" step="0.01" inputMode="decimal" value={fields.max}
-              disabled={pending} onChange={event => edit("max", event.target.value)} />
-          </label>
-          <label className="field">Балл ученика
-            <input className="input" type="number" min="0" max={fields.max || undefined} step="0.01" inputMode="decimal"
-              value={fields.score} readOnly={!row.answered} disabled={pending} onChange={event => edit("score", event.target.value)} />
-          </label>
-          {points[row.id] && (!fields.score.trim() || !pointMark.safeParse({ max: Number(fields.max), score: Number(fields.score) }).success) &&
-            <p className="small muted sm:col-span-2 m-0">Укажите максимум больше нуля и балл от нуля до максимума.</p>}
-        </div> : row.answered && <label className="field">
-          <span>Решение преподавателя</span>
-          <select className="select" value={right === null ? "" : String(right)} disabled={pending}
-            onChange={event => setMarks(current => ({ ...current, [row.id]: event.target.value === "true" }))}>
-            {right === null && <option value="" disabled>Поставить балл</option>}
-            <option value="true">Зачесть</option><option value="false">Не зачесть</option>
-          </select>
-        </label>}
-      </section>;
-    })}
+    <h2 className="m-0">{t("pl.answers")}</h2>
+    <ol className="m-0 flex list-none flex-col gap-2 p-0">
+      {rows.map((row, index) => {
+        const original = result.rows[index];
+        const fields = points[row.id] ?? {
+          max: original.score === null ? "" : String(original.max), score: original.score === null ? "" : String(original.score),
+        };
+        const edit = (name: "max" | "score", value: string) =>
+          setPoints(current => ({ ...current, [row.id]: { ...fields, ...current[row.id], [name]: value } }));
+        const overridden = row.right !== row.automatic;
+        const decisionLabel = overridden ? (row.right ? "pl.creditUndo" : "st.checkpointRestoreAnswer") :
+          row.right ? "st.checkpointRejectAnswer" : "pl.creditAccept";
+        return <CheckpointAnswerCard key={row.id} row={row} number={index + 1}
+          audio={row.recording ? <CheckpointResponseLanguage id={id} itemId={row.id}
+            recording={row.recording} answer={row.value} initial={language?.[row.id]} /> : undefined}
+          actions={<>
+            <CheckpointQuestionNote id={id} itemId={row.id} note={questionNotes?.[row.id]} />
+            {!row.manual && row.answered && <button className="plflag prcredit" type="button" disabled={pending}
+              onClick={() => setDecisions(current => ({ ...current, [row.id]: overridden ? null : !row.right }))}>
+              <Icon name={overridden ? "undo" : row.right ? "close" : "check"} size="sm" />{t(decisionLabel)}
+            </button>}
+          </>}>
+          {row.stage !== row.questionTopic && <div className="small muted">{row.stage}</div>}
+          {!row.graded && <div className="small muted">{t("st.checkpointPractice")}</div>}
+          {row.answered && (row.type === "open" || row.type === "essay") && <CheckpointResponseLanguage id={id} itemId={row.id}
+            answer={row.value} initial={language?.[row.id]} />}
+          {row.right && row.expected && row.expected !== row.value && <p className="small mb-0">{t("pl.correct")} <b>{row.expected}</b></p>}
+          {row.key && <p className="small">Ключ для преподавателя · {row.key}</p>}
+          {row.first && row.first !== row.value && <p className="small muted">Первый ответ · {row.first}</p>}
+          {row.manual && <div className="grid gap-3 sm:grid-cols-2 mt-3">
+            <label className="field">Максимальный балл
+              <input className="input" type="number" min="0.01" max="1000" step="0.01" inputMode="decimal" value={fields.max}
+                disabled={pending} onChange={event => edit("max", event.target.value)} />
+            </label>
+            <label className="field">Балл ученика
+              <input className="input" type="number" min="0" max={fields.max || undefined} step="0.01" inputMode="decimal"
+                value={fields.score} readOnly={!row.answered} disabled={pending} onChange={event => edit("score", event.target.value)} />
+            </label>
+            {points[row.id] && row.score === null &&
+              <p className="small muted sm:col-span-2 m-0">Укажите максимум больше нуля и балл от нуля до максимума.</p>}
+          </div>}
+        </CheckpointAnswerCard>;
+      })}
+    </ol>
     {error && <p className="alert" role="alert">{error}</p>}
-    <button className="btn primary self-start" disabled={pending || !canPublish} onClick={() => start(async () => {
+    <button className="btn primary self-start" disabled={pending || unmarked} onClick={() => start(async () => {
       try {
         const response = await confirmCheckpoint(id, input);
         if (response.error) return setError(response.error);
-        setMarks({}); setPoints({}); setError(""); router.refresh();
+        setDecisions({}); setPoints({}); setError(""); router.refresh();
       } catch { setError("Не удалось сохранить оценки. Попробуйте ещё раз."); }
     })}>Сохранить и опубликовать результат</button>
   </div>;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CheckpointTaskError, checkpointKind, checkpointResult, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { CheckpointTaskError, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { checkpointAnnotations, checkpointLanguagePrompts } from "../src/lib/checkpoints/language";
 import { normalize } from "../src/lib/ai/check-core";
 import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
@@ -38,6 +38,17 @@ assert.equal(pending.rows[1].right, false);
 const confirmed = checkpointResult(single, answers, { "0:1:0": true });
 assert.deepEqual([confirmed.correct, confirmed.total, confirmed.pending], [2, 3, 0]);
 assert.deepEqual(confirmed.topics, [{ topic: "Verb forms", correct: 1, total: 2 }]);
+const questionDefinition = { ...single, subtopic: "General sense" };
+const questionReview = checkpointResult(questionDefinition, answers, { "0:1:0": { score: 2, max: 4 } });
+assert.deepEqual(checkpointQuestionTopics(questionReview.rows), [
+  { topic: "Verb forms", assigned: 2, correct: 1, pending: 0 },
+  { topic: "General sense", assigned: 1, correct: 0, pending: 0 },
+]);
+assert.deepEqual([questionReview.correct, questionReview.total], [3, 6]);
+assert.deepEqual(checkpointQuestionTopics(checkpointResult(questionDefinition, answers).rows).at(-1),
+  { topic: "General sense", assigned: 1, correct: 0, pending: 1 });
+assert.deepEqual([checkpointRecommendation(6.99, 10), checkpointRecommendation(7, 10), checkpointRecommendation(0, 0)],
+  ["retake", "passed", null]);
 const production = importCheckpoint(JSON.stringify({ title: "Production", level: "B2", tasks: [
   { type: "record", part: "Warm-up", content: "Try a short recorded answer." },
   { type: "essay", part: "Check your skills", content: "Write your opinion.", topic: "Writing" },
@@ -114,6 +125,9 @@ assert.deepEqual([practice.correct, practice.total, practice.pending], [2, 2, 0]
 assert.deepEqual(practice.topics, [{ topic: "Pairing", correct: 2, total: 2 }]);
 const creditedPractice = checkpointResult(staged, { "0:0:0": { value: "Two", unknown: false } }, { "0:0:0": true });
 assert.equal(creditedPractice.rows[0].right, true);
+assert.deepEqual(checkpointQuestionTopics(practice.rows), [
+  { topic: "Pairing", assigned: 2, correct: 2, pending: 0 },
+]);
 assert.equal(creditedPractice.correct, 0);
 const repeatedStages = importCheckpoint(JSON.stringify({ title: "Repeated stages", tasks: [
   { type: "info", part: "Skills", title: "Before you start", content: "Try each question on your own first." },

@@ -25,7 +25,7 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
   const assignedDate = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
     dateStyle: "medium", timeStyle: "short", timeZone: teacher.timezone,
   });
-  return <div className="page max-w-3xl min-w-0">
+  return <div className="page max-w-5xl min-w-0">
     <nav className="flex flex-wrap gap-x-4 gap-y-2 mb-3">
       <Link className="alink" href="/teacher/placement/templates#checkpoint-history">{t("pl.assignmentHistory")}</Link>
       <Link className="alink" href={`/teacher/students/${checkpoint.studentId}?tab=tests`}>{lang === "ru" ? "Карточка ученика" : "Student profile"}</Link>
@@ -40,6 +40,6 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
       <span className={`pill ${tone} capitalize`}>{t(status)}</span>
     </section>
     {!pending && <CheckpointReview id={id} result={checkpointResult(data.definition, progress(checkpoint.answers).answers, data.marks)}
-      language={data.language} published={checkpoint.status === checkpointStatus.done} />}
+      language={data.language} questionNotes={data.questionNotes} published={checkpoint.status === checkpointStatus.done} />}
   </div>;
 }

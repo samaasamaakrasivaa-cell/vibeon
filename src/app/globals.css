@@ -3738,3 +3738,23 @@ svg.i { pointer-events: none; }
   .hw-inline-feedback p { margin: 3px 0 0; }
   .hw-inline-feedback p:empty { display: none; }
 }
+
+.checkpoint-topic-table { table-layout: fixed; }
+.checkpoint-topic-table :is(th, td) { padding-inline: clamp(5px, 1.2vw, 12px); }
+.checkpoint-topic-table tbody th { white-space: normal; overflow-wrap: anywhere; }
+.checkpoint-topic-table :is(th, td):not(:first-child) { width: 18%; text-align: right; font-variant-numeric: tabular-nums; }
+.checkpoint-topic-table :is(th, td):is(:nth-child(2), :last-child) { width: 20%; }
+.checkpoint-topic-table thead th:first-child { overflow-wrap: anywhere; }
+.checkpoint-answer { background: var(--surface); }
+.checkpoint-answer.partial { border-left-color: var(--warn-text); }
+.checkpoint-answer .plflag { white-space: normal; text-align: left; }
+.checkpoint-result-banner {
+  --student-home-inner-inset: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.checkpoint-result-banner .student-home-checkpoint-topic { margin: 0; color: inherit; }
+.checkpoint-result-score { display: grid; gap: 2px; }
+.checkpoint-result-score strong { font-size: clamp(26px, 4vw, 38px); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.checkpoint-result-banner > .btn.plwhite {
+  grid-area: auto; width: auto; min-height: 44px; padding-inline: 16px; color: #52229a;
+}
