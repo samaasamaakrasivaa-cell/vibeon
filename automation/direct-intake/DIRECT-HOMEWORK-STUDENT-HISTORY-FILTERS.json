@@ -1,10 +1,15 @@
 {
   "claim_id": "b389b79978ef41258ed22875e35a70ae",
   "handoff": null,
-  "issue": null,
+  "issue": 350,
   "key": "DIRECT-HOMEWORK-STUDENT-HISTORY-FILTERS",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174",
+    "branch": "codex/homework/student-history-filters",
+    "next": "Добавить историю ученика, исправить открытие ДЗ и проверить синхронизацию фильтра.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
