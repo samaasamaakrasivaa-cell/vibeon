@@ -1,10 +1,15 @@
 {
   "claim_id": "d0fe2bdb8e14115b8a3f039fe65d1ce5",
   "handoff": null,
-  "issue": null,
+  "issue": 358,
   "key": "DIRECT-CHECKPOINT-ERROR-RENDERING",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "60dedc29d6e82de59add4c93ad74871110fcb8f4",
+    "branch": "codex/builder/checkpoint-error-rendering",
+    "next": "Исправить показ и ввод для errors, проверить предпросмотр и попытку, сверить стык с Placement и Roadmap.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
