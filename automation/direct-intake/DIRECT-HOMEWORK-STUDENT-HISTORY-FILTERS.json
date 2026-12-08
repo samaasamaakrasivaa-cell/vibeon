@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174",
     "branch": "codex/homework/student-history-filters",
-    "next": "Добавить историю ученика, исправить открытие ДЗ и проверить синхронизацию фильтра.",
-    "stage": "implementation"
+    "head_sha": "f3222e4e0d4f2bc02beb5d180ee268bfd72683a7",
+    "next": "Проверить сборку, синхронизацию ролей и итоговую версию сайта.",
+    "pr": 352,
+    "stage": "review",
+    "test_run": 48138278271
   },
   "release": null,
   "source": "direct",
