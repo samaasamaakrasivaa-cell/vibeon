@@ -1,10 +1,15 @@
 {
   "claim_id": "478be9ab414844999aba5b20cf3aedcb",
   "handoff": null,
-  "issue": null,
+  "issue": 365,
   "key": "DIRECT-ROADMAP-CHECKPOINT-EXERCISE-TYPES",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "70d1bec8b43c513514109aa70a14bc752b58f4a3",
+    "branch": "codex/roadmap/checkpoint-exercise-types",
+    "next": "Implement checkpoint exercise projections, scoring and materials.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
