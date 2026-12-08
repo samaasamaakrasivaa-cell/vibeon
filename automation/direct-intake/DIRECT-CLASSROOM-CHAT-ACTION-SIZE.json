@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48155441680
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48155441680,
+      "sha": "c15f2956d0e49c1c178a9e8898a60f8dc37e890e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48156864433,
+      "sha": "63316632c94c413ad7aa0cb68f5c20fd47fb471b"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — Значки ответа, редактирования и удаления в чате урока стали примерно с цифры времени. У каждого значка есть отдельная область нажатия.",
+    "review": {
+      "comment": 7530471460,
+      "result": "success",
+      "sha": "c15f2956d0e49c1c178a9e8898a60f8dc37e890e"
+    },
+    "site_sha": "63316632c94c413ad7aa0cb68f5c20fd47fb471b"
+  },
   "source": "direct",
   "version": 1
 }
