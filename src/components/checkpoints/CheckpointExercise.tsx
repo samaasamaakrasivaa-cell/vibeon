@@ -5,6 +5,7 @@ import { shuffle } from "@/lib/tasks/parse";
 import type { Answer, Answers, studentCards } from "@/lib/checkpoints/definition";
 import { Drop, Inl, LINK_COLORS, Num, Rich, GrowLine, TaskCard, TaskChoiceOption } from "@/components/tasks/TaskView";
 import { AnswerInput, AnswerTextarea } from "@/components/tasks/AnswerText";
+import { CheckpointSentence } from "./CheckpointSentence";
 import { CheckpointVoice } from "./CheckpointVoice";
 import { useT } from "@/lib/i18n/client";
 
@@ -115,6 +116,10 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, on
       {card.testContext && <p className="m-0 italic"><Inl text={card.testContext} /></p>}
       {card.items.map((item, index) => {
         const value = answers[item.id]?.value ?? "";
+        if (item.sentence) return <div key={item.id} className="flex items-start gap-2">
+          {card.items.length > 1 && <Num i={index} o={options} />}
+          <CheckpointSentence tokens={item.sentence} value={value} onChange={value => set(item.id, value)} />
+        </div>;
         return <div key={item.id} className="flex flex-col gap-2">
           {card.type === "essay" || card.type === "record" ? <Rich text={item.question} /> : <div className={card.type === "test" ? "font-semibold" : undefined}>
             {card.items.length > 1 && <Num i={index} o={options} />} <Inl text={item.question} />

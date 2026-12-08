@@ -1,3 +1,4 @@
+import { sentenceBank, sentenceOrder, sentenceText } from "./sentence";
 import { checkpointPassPercent } from "./settings";
 import { z } from "zod";
 import { parseImport, MAX_TASKS } from "../tasks/import-json";
@@ -14,7 +15,7 @@ export const checkpointRemovedStatus = "custom-removed";
 export const checkpointTemplateSubject = "checkpoint-template:v1";
 export const maxImportBytes = 512_000;
 const task = z.object({
-  type: z.enum(["info", "text", "test", "gap", "dropdown", "errors", "pairs", "open", "essay", "record", "tf", "translate", "transform"]),
+  type: z.enum(["info", "text", "test", "gap", "dropdown", "errors", "pairs", "sentence", "open", "essay", "record", "tf", "translate", "transform"]),
   title: z.string().max(1500),
   content: z.string().max(50000),
   topic: z.string().max(120).optional(),
@@ -37,8 +38,8 @@ export const checkpointDefinition = z.object({
 export type Definition = z.infer<typeof checkpointDefinition>;
 type Task = z.infer<typeof task>;
 
-type Item = { question: string; options?: string[]; accepted?: string[]; keyword?: string; context?: string };
-export function itemsForTask(task: Task): Item[] {
+type Item = { question: string; options?: string[]; accepted?: string[]; keyword?: string; context?: string; sentence?: string[] };
+export function itemsForTask(task: Task, seed = ""): Item[] {
   const parsed = parse(task.type, task.content);
   switch (parsed.kind) {
     case "test":
@@ -58,6 +59,11 @@ export function itemsForTask(task: Task): Item[] {
       const options = [...new Set(parsed.pairs.map(([, right]) => right))].sort();
       return parsed.pairs.map(([question, answer]) => ({ question, options, accepted: [answer] }));
     }
+    case "sentences":
+      return parsed.items.map((words, index) => {
+        const sentence = sentenceBank(words, `${seed}:${index}`);
+        return { question: sentence.join(" / "), accepted: [words.join(" ")], sentence };
+      });
     case "tf":
       return parsed.items.map(x => ({ question: x.s, options: parsed.ns ? ["True", "False", "Not stated"] : ["True", "False"],
         accepted: [x.a === "T" ? "True" : x.a === "F" ? "False" : "Not stated"] }));
@@ -85,6 +91,11 @@ export function checkpointTaskIssue(task: Task, items = itemsForTask(task)): str
       if (marked === 0) return location + "Поставьте звёздочку в конце строки с правильным ответом.";
       if (marked > 1) return location + "Отмечено несколько ответов. Оставьте звёздочку только у одного варианта.";
     }
+  }
+  if (task.type === "sentence") {
+    if (!items.length) return "Запишите каждое предложение в правильном порядке на отдельной строке.";
+    const badLine = items.findIndex(item => new Set(item.sentence).size < 2 || (item.sentence?.length ?? 0) > 200);
+    if (badLine >= 0) return `Строка ${badLine + 1}. Укажите от 2 до 200 слов или блоков, из них хотя бы два разных.`;
   }
   if (!items.length && !isCheckpointInstruction(task.type)) return "Проверьте разметку и ключ.";
   if (items.some(item => item.options && (item.options.length < 2 || new Set(item.options).size !== item.options.length ||
@@ -175,7 +186,7 @@ export function isCheckpointInstruction(type: Task["type"]) {
 export function checkpointCards(definition: Definition) {
   return definition.stages.flatMap((stage, stageIndex) => stage.tasks.map((task, taskIndex) => {
     const id = `${stageIndex}:${taskIndex}`;
-    const items = itemsForTask(task).map((item, index) => ({ ...item, id: `${id}:${index}` }));
+    const items = itemsForTask(task, id).map((item, index) => ({ ...item, id: `${id}:${index}` }));
     const instruction = isCheckpointInstruction(task.type);
     return {
       id, stageIndex, taskIndex, stage: stage.title, graded: stage.graded && !instruction,
@@ -226,7 +237,11 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
   let correct = 0, total = 0, pending = 0;
   const rows = checkpointCards(definition).flatMap(card => card.items.map(item => {
     const answer = answers[item.id];
-    const value = answer?.value ?? "";
+    const raw = answer?.value ?? "";
+    const order = item.sentence ? sentenceOrder(raw, item.sentence.length) : null;
+    const value = item.sentence ? sentenceText(item.sentence, order ?? []) : raw;
+    const first = item.sentence && answer?.first
+      ? sentenceText(item.sentence, sentenceOrder(answer.first, item.sentence.length) ?? []) : answer?.first;
     const recording = card.type === "record" ? answer?.recording : undefined;
     const answered = answer?.unknown !== true && Boolean(card.type === "record" ? recording : value.trim());
     const manual = !item.accepted;
@@ -234,7 +249,7 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     const custom = manual && typeof mark === "object" ? pointMark.safeParse(mark) : undefined;
     const max = custom?.success ? custom.data.max : 1;
     const automatic = item.accepted
-      ? answered && (card.type === "errors" ? item.accepted.includes(value.trim())
+      ? answered && (!item.sentence || order?.length === item.sentence.length) && (card.type === "errors" ? item.accepted.includes(value.trim())
         : item.options ? item.accepted.includes(value) : same(value, item.accepted))
       : null;
     let score: number | null;
@@ -256,7 +271,7 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     }
     return { id: item.id, type: card.type, question: item.question, context: item.context, stage: card.stage, stageIndex: card.stageIndex,
       graded: card.graded, topic: card.topic, questionTopic: card.topic?.trim() || definition.subtopic?.trim() || null,
-      explanation: definition.stages[card.stageIndex].tasks[card.taskIndex].grammar, automatic, first: answer?.first, value, unknown: answer?.unknown === true,
+      explanation: definition.stages[card.stageIndex].tasks[card.taskIndex].grammar, automatic, first, value, unknown: answer?.unknown === true,
       answered, manual, max, score, right: score === null ? null : score === max, recording,
       expected: item.accepted?.join(" / "), key: card.key };
   }));
