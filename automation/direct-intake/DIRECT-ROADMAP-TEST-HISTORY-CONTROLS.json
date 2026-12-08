@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "f5b2d7cbb0b138e5ee4835398fff78c706d6bd44",
     "branch": "codex/roadmap/test-history-controls",
-    "next": "Implement and verify history controls",
-    "stage": "implementation"
+    "head_sha": "fdfba797f545d0313d4f855a8544f13ef4ba91e0",
+    "next": "Ship reviewed rollback readers in PR 344, then ship search and removal in PR 343.",
+    "pr": 343,
+    "stage": "review",
+    "test_run": 48097332185
   },
   "release": null,
   "source": "direct",
