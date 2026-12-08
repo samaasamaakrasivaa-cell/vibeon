@@ -8,9 +8,10 @@
     "base_sha": "df12ebce437da4f1c22f518556e7ea185b1ab25a",
     "branch": "codex/roadmap/checkpoint-assignment-settings",
     "head_sha": "075b2aba81d28aeec13a5cc0713f36842ccd50af",
-    "next": "Confirm the site reads saved settings on the first release, then merge and monitor PR 356.",
+    "merge_sha": "73639054278b61f04d6294b12cd1a291a8fe7f4e",
+    "next": "Verify the production image and SHA for the writer release and close the issue.",
     "pr": 356,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 48150822372
   },
   "release": null,
