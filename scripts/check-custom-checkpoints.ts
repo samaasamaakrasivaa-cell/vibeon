@@ -75,6 +75,10 @@ const marked = (text: string) => studentCards({ ...expanded, stages: [{
   ...expanded.stages[0], tasks: [{ type: "mark", title: "", content: text }],
 }] })[0].items[0].mark;
 assert.deepEqual(marked("I [always walk] slowly."), marked("I always walk slowly."));
+assert.deepEqual(marked("I [always,] slowly."), marked("I always, slowly."));
+assert.deepEqual(marked("a[walk]ing"), marked("awalking"));
+assert.deepEqual(marked("[well]-known and [don't][stop]."), marked("well-known and don'tstop."));
+
 const expandedCards = checkpointCards(expanded);
 const publicExpanded = studentCards(expanded);
 assert(!JSON.stringify(publicExpanded).includes("Hidden dictation key."));
