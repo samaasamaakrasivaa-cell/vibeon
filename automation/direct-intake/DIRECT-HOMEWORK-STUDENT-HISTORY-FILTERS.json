@@ -5,13 +5,13 @@
   "key": "DIRECT-HOMEWORK-STUDENT-HISTORY-FILTERS",
   "owner": "homework",
   "progress": {
-    "base_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174",
+    "base_sha": "fe1192f017db58db9c6992420bcc59cf1d3db7a9",
     "branch": "codex/homework/student-history-filters",
-    "head_sha": "f3222e4e0d4f2bc02beb5d180ee268bfd72683a7",
+    "head_sha": "1568af2132dd5b0bf372f5a47ef08e8accaf0141",
     "next": "Проверить сборку, синхронизацию ролей и итоговую версию сайта.",
     "pr": 352,
     "stage": "review",
-    "test_run": 48138278271
+    "test_run": 48138832120
   },
   "release": null,
   "source": "direct",
