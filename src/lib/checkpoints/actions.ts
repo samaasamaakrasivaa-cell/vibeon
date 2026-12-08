@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireUser } from "../auth/session";
 import { db } from "../db";
 import { completeNotes, notify } from "../notify";
-import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
+import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointRemovedStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
 
@@ -76,6 +76,7 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
       studentId: cp.studentId, teacherId: locked.teacherId, topic: data.topic,
       studentName: [locked.name, locked.lastName].filter(Boolean).join(" "),
     };
+    if (cp.status === checkpointRemovedStatus) return { error: "Срез недоступен." };
     if (cp.status !== checkpointStatus.assigned) return mode === "submit"
       ? { ok: true, submission: cp.status === checkpointStatus.review ? submission : undefined }
       : { error: "Срез уже отправлен." };
