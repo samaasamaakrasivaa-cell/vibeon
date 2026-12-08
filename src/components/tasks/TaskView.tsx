@@ -1411,11 +1411,12 @@ type TaskControls = {
   actions?: React.ReactNode;
   toolbar?: React.ReactNode;
   compactToolbar?: boolean;
+  afterHeading?: React.ReactNode;
   footer?: React.ReactNode;
 };
 
 /** Инструменты отделены от области выделения текста. */
-function TaskShell({ className, head, actions, toolbar, compactToolbar, footer, children, native = false }: TaskControls & {
+function TaskShell({ className, head, actions, toolbar, compactToolbar, afterHeading, footer, children, native = false }: TaskControls & {
   className?: string; head?: React.ReactNode; children: React.ReactNode; native?: boolean;
 }) {
   return (
@@ -1424,6 +1425,7 @@ function TaskShell({ className, head, actions, toolbar, compactToolbar, footer, 
         {toolbar && <div className="tk-actions tk-toolbar">{toolbar}</div>}
         <div className="tk-read">
           {head}
+          {afterHeading}
           <div className="tk-body">{children}</div>
         </div>
         {footer && <div className="tk-footer">{footer}</div>}

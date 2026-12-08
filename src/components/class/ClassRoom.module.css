@@ -607,12 +607,6 @@
   min-inline-size: 0;
 }
 
-.main :global(.tk-toolbar .schips) {
-  flex-wrap: wrap;
-  max-inline-size: 100%;
-  margin-inline-end: 0;
-}
-
 .main :global(.tk-in-flow .tk-read) {
   margin-block-start: 0;
   padding-block-start: 0;
@@ -668,9 +662,35 @@
   max-inline-size: min(100%, max(142px, 42%));
 }
 
-.lessonTask :global(.tk-toolbar .schips) {
-  flex-basis: 100%;
+.lessonTaskDetails {
+  clear: both;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: 6px;
+  margin-block-end: 10px;
+}
+
+.lessonTaskDetails:empty {
+  display: none;
+}
+
+.lessonTaskDetails :global(.schips) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-inline-size: 100%;
+  margin-inline-end: 0;
+}
+
+.lessonTaskDetails :global(.schip) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.lessonTaskDetails :global(.schip-n) {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .lessonTask :global(.tk-compact-toolbar .tk-head:has(> .tk-num)) {

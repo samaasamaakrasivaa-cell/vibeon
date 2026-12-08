@@ -916,7 +916,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
         {!task.options?.teacherOnly && <button type="button" className={`iconbtn ${flash === task.id ? "bd-on" : ""}`} title={showLabel} aria-label={showLabel} disabled={!inHw && isHidden} onClick={() => { patchLive({ spotlight: { taskId: task.id, at: Date.now() }, ...(inHw ? { tab: "homework" } : { rubricId: cur?.id ?? null, tab: "lesson" }) }); setFlash(null); if (flashTimer.current) clearTimeout(flashTimer.current); requestAnimationFrame(() => setFlash(task.id)); flashTimer.current = setTimeout(() => setFlash(null), 3600); }}><Icon name="pointer" size="sm" /></button>}
         {!inHw && <>
           {homeworkHouse(task)}
-          {isHidden && <span className="pill violet">{t("bld.notSeen")}</span>}
           <button type="button" className={`iconbtn ${isHidden ? "text-violet" : ""}`} title={t(isHidden ? "bld.eyeOff" : "bld.eyeOn")} aria-label={t(isHidden ? "bld.eyeOff" : "bld.eyeOn")} aria-pressed={isHidden} onClick={() => patchLive({ hidden: isHidden ? [...hidden].filter((x) => x !== task.id) : [...hidden, task.id] })}><Icon name={isHidden ? "eyeoff" : "eye"} size="sm" /></button>
         </>}
         <TaskActionMenu>
@@ -935,7 +934,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {hasAnswer && <button type="button" onClick={reset}><Icon name="undo" size="sm" />{t(gTeacher && !sid ? "cls.resetAll" : "cls.reset")}</button>}
           <button type="button" onClick={() => setEditing({ task, index: -1 })}><Icon name="pencil" size="sm" />{t("bld.editTask")}</button>
         </TaskActionMenu>
-        {gTeacher && !inHw && <StudentChips task={task} members={d.group!.members} ansBy={ansBy} sel={sid} online={online} onPick={(x) => setTaskView((v) => ({ ...v, [task.id]: (v[task.id] ?? viewSid) === x ? "" : x }))} />}
       </div>
     );
   };
@@ -1042,9 +1040,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
           lessonId: writingLessonId, role: d.role, summaries: d.discussionByLesson?.[writingLessonId]?.summaries ?? {},
           acceptedRows: d.discussionByLesson?.[writingLessonId]?.acceptedRows, approved: d.discussionByLesson?.[writingLessonId]?.approved,
         } : null;
+        const lessonDetails = !inHw && teacher && (gTeacher || hidden.has(task.id)) && (
+          <div className={styles.lessonTaskDetails}>
+            {hidden.has(task.id) && <span className="pill violet">{t("bld.notSeen")}</span>}
+            {gTeacher && <StudentChips task={task} members={d.group!.members} ansBy={ansBy} sel={sid} online={online}
+              onPick={(x) => setTaskView((v) => ({ ...v, [task.id]: (v[task.id] ?? viewSid) === x ? "" : x }))} />}
+          </div>
+        );
         const taskCard = <WritingReviewCtx.Provider value={writing}>
           <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
-            actions={!teacher && inHw ? actions : undefined} toolbar={teacher || !inHw ? actions : undefined} compactToolbar footer={footer} />
+            actions={!teacher && inHw ? actions : undefined} toolbar={teacher || !inHw ? actions : undefined}
+            compactToolbar afterHeading={lessonDetails} footer={footer} />
         </WritingReviewCtx.Provider>;
         const card0 = inHw && teacher && speaking
           ? <HomeworkSpeakingCtx.Provider value="homework">{taskCard}</HomeworkSpeakingCtx.Provider>
