@@ -1,10 +1,15 @@
 {
   "claim_id": "2a6a30c0a5454564bbce9636e1976c03",
   "handoff": null,
-  "issue": null,
+  "issue": 347,
   "key": "DIRECT-ROADMAP-CHECKPOINT-RESULT-REVIEW",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "b31c6efedf3aec84aa52866499ecbbcaadd9c174",
+    "branch": "codex/roadmap/checkpoint-result-review",
+    "next": "Implement the Placement-style result review and verify both roles.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
