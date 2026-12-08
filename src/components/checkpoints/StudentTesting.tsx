@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { CheckpointBuilder, type Template } from "./CheckpointBuilder";
-import { CheckpointTopics } from "./CheckpointReview";
+import { CheckpointTopics } from "./CheckpointTopics";
 import { PlacementAssign } from "./PlacementAssign";
 import { PlacementParts } from "@/components/placement/AssignParts";
 import { TestPackView } from "@/components/roadmap/TestPack";

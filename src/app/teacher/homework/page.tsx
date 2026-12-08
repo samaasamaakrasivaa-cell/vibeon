@@ -149,7 +149,6 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
             {list.map((h) => {
               const classHref = `/class/${h.lesson.id}?tab=homework`;
               const pendingWritingHref = h.pendingWritingTaskId ? `/homework/${h.lesson.id}?edit=${h.pendingWritingTaskId}` : null;
-              const href = h.state === "review" ? pendingWritingHref ?? classHref : h.hasWriting ? `/homework/${h.lesson.id}` : classHref;
               return <div key={h.lesson.id} className="hwcard">
                 <div className="flex gap-3">
                   <span className="avatar lg">{initials(h.lesson.student?.name, h.lesson.student?.lastName)}</span>
@@ -164,7 +163,7 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
                 <div className="flex items-center gap-3">
                   <span className="hwbar"><i style={{ width: `${h.total ? (h.done / h.total) * 100 : 0}%` }} /></span>
                   <span className="small font-semibold">{h.done}/{h.total}</span>
-                  <Link href={href} className={`btn sm ${h.state === "review" ? "primary" : "secondary"}`}>{h.state === "review" ? t("hwT.check") : t("prof.open")}</Link>
+                  <Link href={classHref} className={`btn sm ${h.state === "review" ? "primary" : "secondary"}`}>{t("prof.open")}</Link>
                 </div>
                 {h.state === "partial" && <span className="pill blue self-start">{t("hwT.partialN", { n: h.done, total: h.total })}</span>}
                 {h.timeMs >= 60_000 && <span className="small muted self-start">⏱ {t("cls.hwTime", { t: h.timeMs < 3600e3 ? `${Math.round(h.timeMs / 60000)} мин` : `${Math.floor(h.timeMs / 3600e3)} ч ${String(Math.round((h.timeMs % 3600e3) / 60000)).padStart(2, "0")} мин` })}</span>}

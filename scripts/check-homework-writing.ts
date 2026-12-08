@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
 import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue } from "../src/lib/class/homework-batches";
-import { homeworkPendingReview } from "../src/lib/homework";
+import { homeworkPendingReview, homeworkTimeline } from "../src/lib/homework";
 import { changeWritingHomework, loadWritingHomework, writingView } from "../src/lib/homework-writing-server";
 import { replaceWriting, writingComplete, writingValues, type WritingFeedback } from "../src/lib/homework-writing";
 
@@ -81,6 +81,10 @@ async function main() {
     assert.equal((await homeworkPendingReview(teacher.id)).length, 0);
     const pupil = await view(a);
     assert.deepEqual(pupil.tasks.map(({ state }) => state), ["accepted", "returned", "returned"]);
+    const [history] = await homeworkTimeline({ teacherId: teacher.id, groupId: group.id, studentId: a.student.id });
+    assert.equal(history.lesson.id, a.lesson.id);
+    assert.equal(history.done, 3);
+    assert.equal(history.remaining, 2);
     assert.equal(pupil.tasks[1].published?.fields["1"].spans[0].note, "American spelling is valid.");
     assert.equal(pupil.tasks[2].published?.fields["0"].spans.length, 0);
     assert.equal((await view(b)).tasks[1].published?.fields["0"].spans.length, 0);

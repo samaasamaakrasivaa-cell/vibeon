@@ -15,6 +15,7 @@ export type HomeworkHistoryEntry = {
   date: string;
   done: number;
   total: number;
+  remaining: number;
   state: HwState;
   needsRevision: boolean;
 };
@@ -26,21 +27,23 @@ const stateLabel = {
 
 const submitted = (entry: HomeworkHistoryEntry) => entry.total > 0 && entry.done === entry.total && !entry.needsRevision;
 
-export function homeworkHistoryLink(lessonId: string, historyFrom?: string, learner?: string) {
-  const search = new URLSearchParams({ tab: "homework", err: "0" });
+export function homeworkHistoryLink(lessonId: string, historyFrom?: string, learner?: string, preview?: boolean) {
+  const search = new URLSearchParams({ tab: "homework" });
   if (historyFrom) search.set("historyFrom", historyFrom);
   if (learner) search.set("learner", learner);
+  if (preview) search.set("preview", "student");
   return `/class/${lessonId}?${search}`;
 }
 
-export function HomeworkTimeline({ history, members, learner, selectLearner, currentLesson, currentStudent, historyFrom, navigate }: {
+export function HomeworkTimeline({ history, members, learner, selectLearner, currentLesson, currentStudent, historyFrom, navigate, preview }: {
   history: HomeworkHistoryEntry[];
   members?: { sid: string; name: string }[];
   learner?: string;
   selectLearner: (sid: string) => void;
   currentLesson: string;
   currentStudent: string;
-  historyFrom: string;
+  historyFrom?: string;
+  preview?: boolean;
   navigate: (href: string) => void;
 }) {
   const { t } = useT();
@@ -78,7 +81,7 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
             : entry.state;
           const label = !group && entry.needsRevision ? "cls.hwHistoryRevision" : counted.length ? stateLabel[state] : "cls.hwTimelineAssigned";
           const selected = lessons.some((lesson) => lesson.id === currentLesson);
-          const href = homeworkHistoryLink(entry.id, historyFrom, learner);
+          const href = homeworkHistoryLink(entry.id, historyFrom, learner, preview);
           return (
             <Link key={lessons[0].id} href={href} prefetch={false} aria-current={selected ? "page" : undefined}
               onNavigate={(event) => { event.preventDefault(); navigate(href); }}>
@@ -90,8 +93,8 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
               </span>
               {counted.length > 0 && <span className={`small muted ${styles.homeworkHistoryProgress}`}>
                 {group ? t("cls.hwTimelineGroupProgress", { n: done, total: counted.length, left: counted.length - done })
-                  : entry.done < entry.total
-                    ? t("cls.hwTimelineRemaining", { n: entry.total - entry.done, total: entry.total })
+                  : entry.remaining > 0
+                    ? t("cls.hwTimelineRemaining", { n: entry.remaining, total: entry.total })
                     : t("cls.hwTimelineExerciseProgress", { n: entry.done, total: entry.total })}
               </span>}
             </Link>
