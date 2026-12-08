@@ -8,9 +8,10 @@
     "base_sha": "70d1bec8b43c513514109aa70a14bc752b58f4a3",
     "branch": "codex/roadmap/checkpoint-exercise-types",
     "head_sha": "8bbc8b728b9651a326f027d82e36c08cf50f747c",
-    "next": "Проверить Chromium и выпустить чтение #366 до включения импорта #367",
+    "merge_sha": "b1a5339396a9b74104de46f140c73844f9756fc2",
+    "next": "Подтвердить версию сайта и профильный образ в CI/CD",
     "pr": 367,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48172791107
   },
   "release": null,
