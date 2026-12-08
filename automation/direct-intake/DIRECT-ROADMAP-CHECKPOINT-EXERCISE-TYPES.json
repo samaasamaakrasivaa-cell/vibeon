@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48172791107
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48172791107,
+      "sha": "8bbc8b728b9651a326f027d82e36c08cf50f747c"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48175607686,
+      "sha": "b1a5339396a9b74104de46f140c73844f9756fc2"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — контрольные срезы поддерживают шесть дополнительных упражнений и шесть видов материалов. Ошибка импорта указывает номер задания и исправление.",
+    "review": {
+      "comment": 6250408612,
+      "result": "success",
+      "sha": "8bbc8b728b9651a326f027d82e36c08cf50f747c"
+    },
+    "site_sha": "b1a5339396a9b74104de46f140c73844f9756fc2"
+  },
   "source": "direct",
   "version": 1
 }
