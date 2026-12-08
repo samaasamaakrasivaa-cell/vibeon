@@ -36,6 +36,19 @@ assert.equal(checkpointResult(sentenceDefinition, sentenceAnswers(order)).rows[0
 assert.equal(sentenceOrder("[1,1]", 3), null);
 assert.equal(sentenceOrder("[5]", 3), null);
 assert.equal(sentenceOrder("{}", 3), null);
+const malformed = { title: "Check", tasks: [
+  { type: "note", content: "Teacher only" },
+  { type: "sentence", content: "Alone" },
+] };
+assert.throws(() => importCheckpoint(JSON.stringify(malformed)), /Задание №2 в файле.*Строка 1.*от 2 до 200/);
+assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "sentence", content: [] }] })),
+  /Задание №1 в файле.*content должно быть строкой/);
+assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "textorder", content: "A" }] })),
+  /Задание №1 в файле.*Тип «textorder» не поддерживается/);
+assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [{ type: "typo", content: "A" }] })),
+  /Задание №1 в файле.*поле type/);
+assert.throws(() => importCheckpoint('{ "tasks": ['), /Ошибка синтаксиса JSON/);
+
 const single = importCheckpoint(JSON.stringify({ title: "Short checkpoint", tasks: [
   { type: "gap", title: "Fill in", topic: "Verb forms", nonum: true, content: "She [is/'s] here and they [are] ready." },
   { type: "open", title: "Write it", content: "Say it in your own words.", teacherKey: "PRIVATE EXAMPLE" },

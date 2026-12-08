@@ -39,11 +39,7 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
   const topic = typeof rawTopic === "string" ? rawTopic.trim() : "";
   if (!topic || topic.length > 200 || !token.safeParse(operationId).success) return { error: "Укажите тему среза." };
   let definition;
-  try {
-    definition = validateDefinition(raw);
-    if (definition.stages.some(stage => stage.tasks.some(task => task.type === "sentence")))
-      return { error: "Сборка предложений пока недоступна для новых срезов." };
-  }
+  try { definition = validateDefinition(raw); }
   catch (error) { return { error: (error as Error).message }; }
 
   if (!studentId) {

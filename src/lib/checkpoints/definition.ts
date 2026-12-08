@@ -1,7 +1,7 @@
 import { sentenceBank, sentenceOrder, sentenceText } from "./sentence";
 import { checkpointPassPercent } from "./settings";
 import { z } from "zod";
-import { parseImport, MAX_TASKS } from "../tasks/import-json";
+import { parseImportValue, MAX_TASKS, type ImpIssue } from "../tasks/import-json";
 import { parse, same, splitTestContent } from "../tasks/parse";
 
 // Separate namespace so a rollback to the legacy app never treats these as ordinary attempts.
@@ -109,7 +109,7 @@ export class CheckpointTaskError extends Error {
   }
 }
 
-export function validateDefinition(value: unknown): Definition {
+export function validateDefinition(value: unknown, fileNumbers?: number[][]): Definition {
   const result = checkpointDefinition.safeParse(value);
   if (!result.success) throw new Error("Проверьте название, этапы и формат заданий.");
   const definition = result.data;
@@ -128,7 +128,9 @@ export function validateDefinition(value: unknown): Definition {
       if (issue) {
         const title = (task.title.trim() || task.content.trim()).split("\n")[0].slice(0, 100);
         const label = title ? ` «${title}»` : "";
-        throw new CheckpointTaskError(`${stage.title}, задание ${exercise}${label}. ${issue}`, stageIndex, taskIndex);
+        const fileNumber = fileNumbers?.[stageIndex]?.[taskIndex];
+        const location = fileNumber ? `Задание №${fileNumber} в файле · ${stage.title}` : `${stage.title}, задание ${exercise}`;
+        throw new CheckpointTaskError(`${location}${label}. ${issue}`, stageIndex, taskIndex);
       }
       total += items.length;
       if (stage.graded) graded += items.length;
@@ -142,29 +144,65 @@ export function validateDefinition(value: unknown): Definition {
 /** Preserve contiguous stages, including a reused label later in the file. */
 export function importCheckpoint(text: string): Definition {
   if (new TextEncoder().encode(text).length > maxImportBytes) throw new Error("Файл слишком большой.");
-  const plan = parseImport(text);
+  const raw = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+  let metadata: unknown;
+  try { metadata = JSON.parse(raw); }
+  catch (error) {
+    const message = (error as SyntaxError).message;
+    const position = /position (\d+)/i.exec(message);
+    const prefix = raw.slice(0, position ? Number(position[1]) : raw.length);
+    const lines = prefix.split(/\r?\n/);
+    const location = position || /end of JSON/i.test(message)
+      ? `Строка ${lines.length}, столбец ${(lines.at(-1)?.length ?? 0) + 1}. ` : "";
+    throw new Error(`Ошибка синтаксиса JSON. ${location}${message}`);
+  }
+  const issues: ImpIssue[] = [];
+  const plan = parseImportValue(metadata, issues);
+  if (issues.length) {
+    const messages = {
+      type: "Укажите поддерживаемый тип задания в поле type. Список есть в инструкции к срезу.",
+      content: "Поле content должно быть строкой. Разделяйте строки внутри неё через \\n.",
+      empty: "Добавьте текст задания в поле content.",
+    };
+    throw new Error(issues.slice(0, 5).map(issue =>
+      `Задание №${issue.n} в файле${issue.title ? ` «${issue.title}»` : ""}. ${messages[issue.reason]}`
+    ).join("\n") + (issues.length > 5 ? `\nЕщё ошибок: ${issues.length - 5}.` : ""));
+  }
   if (!plan || plan.units.length !== 1 || plan.units[0].lessons.length !== 1)
-    throw new Error("В файле должен быть один срез с массивом tasks.");
-  if (plan.issues?.length) throw new Error(`Проверьте задания в файле: ${plan.issues.map(x => x.n).join(", ")}.`);
+    throw new Error("В файле должен быть один срез с непустым массивом tasks.");
   const lesson = plan.units[0].lessons[0];
   const stages: Definition["stages"] = [];
-  for (const task of lesson.tasks) {
-    if (task.teacherOnly) continue;
-    if (task.section !== "lesson") throw new Error("Поместите задания среза в раздел урока.");
-    const title = task.part || "Тест";
+  const fileNumbers: number[][] = [];
+  for (const [index, rawTask] of lesson.tasks.entries()) {
+    if (rawTask.teacherOnly) continue;
+    const location = `Задание №${index + 1} в файле${rawTask.title ? ` «${rawTask.title.slice(0, 80)}»` : ""}.`;
+    if (rawTask.section !== "lesson") throw new Error(`${location} Поменяйте section на lesson или удалите это поле.`);
+    const checked = task.safeParse({
+      type: rawTask.type, title: rawTask.title, content: rawTask.content,
+      topic: rawTask.options?.tags?.topicName, grammar: rawTask.options?.help?.grammar, key: rawTask.options?.teacherKey,
+      nonum: rawTask.options?.nonum,
+    });
+    if (!checked.success) {
+      const issue = checked.error.issues[0];
+      if (issue.path[0] === "type") {
+        throw new Error(`${location} Тип «${rawTask.type}» не поддерживается в контрольных срезах. Выберите тип из инструкции.`);
+      }
+      const limit = issue.code === "too_big" ? ` Сократите текст до ${issue.maximum} символов.` : "";
+      throw new Error(`${location} Проверьте поле ${issue.path.join(".")}.${limit}`);
+    }
+    const title = rawTask.part || "Тест";
     if (stages.at(-1)?.title !== title) {
-      // Compatible with the sample prepared before checkpoint settings were added.
       const warmup = /^warm[ -]?up$/i.test(title);
       stages.push({ title, graded: !warmup, hints: warmup, tasks: [] });
+      fileNumbers.push([]);
     }
-    stages.at(-1)!.tasks.push({
-      type: task.type as Task["type"], title: task.title, content: task.content,
-      topic: task.options?.tags?.topicName, grammar: task.options?.help?.grammar, key: task.options?.teacherKey,
-      nonum: task.options?.nonum,
-    });
+    stages.at(-1)!.tasks.push(checked.data);
+    fileNumbers.at(-1)!.push(index + 1);
   }
-  const metadata = JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "")) as { subtopic?: unknown };
-  return validateDefinition({ version: 1, title: lesson.title, level: lesson.meta?.teacher?.level ?? "", subtopic: metadata.subtopic, stages });
+  const subtopic = (metadata as { subtopic?: unknown }).subtopic;
+  if (subtopic !== undefined && (typeof subtopic !== "string" || subtopic.trim().length > 160))
+    throw new Error("Подтема в поле subtopic должна быть строкой длиной до 160 символов.");
+  return validateDefinition({ version: 1, title: lesson.title, level: lesson.meta?.teacher?.level ?? "", subtopic, stages }, fileNumbers);
 }
 
 export type Answer = { value: string; unknown: boolean; first?: string; recording?: string };

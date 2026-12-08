@@ -79,10 +79,15 @@ export function parseImport(text: string): ImpPlan | null {
   if (!raw.startsWith("{") && !raw.startsWith("[")) return null;
   let j: unknown;
   try { j = JSON.parse(raw); } catch { return null; }
+  return parseImportValue(j);
+}
+
+/** Shared normalization for importers that need to report JSON syntax separately. */
+export function parseImportValue(j: unknown, issues: ImpIssue[] = []): ImpPlan | null {
+  if (!j || typeof j !== "object") return null;
   // одно упражнение ({ "type": …, "title": …, "content": … }) — как урок из одного задания
   const one = !Array.isArray(j) && j && typeof j === "object" && typeof (j as Record<string, unknown>).type === "string" && !("tasks" in (j as object));
   const o = (Array.isArray(j) ? { tasks: j } : one ? { tasks: [j] } : j) as Record<string, unknown>;
-  const issues: ImpIssue[] = [];
   const lesson = (l: unknown, i: number) => {
     const x = (l ?? {}) as Record<string, unknown>;
     const teacher = cleanInfo({ level: x.level ?? o.level, ...((x.teacher ?? {}) as object) });
