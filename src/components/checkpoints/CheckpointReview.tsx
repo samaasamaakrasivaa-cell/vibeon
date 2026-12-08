@@ -77,6 +77,7 @@ export function CheckpointReview({ id, result, published, language, questionNote
           <div className="small muted">{row.stage}{!row.graded ? ` · ${t("st.checkpointPractice")}` : ""}</div>
           {row.answered && (row.type === "open" || row.type === "essay") && <CheckpointResponseLanguage id={id} itemId={row.id}
             answer={row.value} initial={language?.[row.id]} />}
+          {row.right && row.expected && row.expected !== row.value && <p className="small mb-0">{t("pl.correct")} <b>{row.expected}</b></p>}
           {row.key && <p className="small">Ключ для преподавателя · {row.key}</p>}
           {row.first && row.first !== row.value && <p className="small muted">Первый ответ · {row.first}</p>}
           {row.manual && <div className="grid gap-3 sm:grid-cols-2 mt-3">
