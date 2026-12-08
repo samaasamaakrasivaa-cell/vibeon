@@ -24,7 +24,7 @@ export async function checkpointDefaultDueDate(studentId: string) {
   const student = await db.student.findFirst({
     where: { id: studentId, teacherId: teacher.id, archivedAt: null },
     select: { lessons: {
-      where: { status: "PLANNED", startsAt: { gt: new Date() } },
+      where: { teacherId: teacher.id, status: "PLANNED", startsAt: { gt: new Date() } },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }], take: 1, select: { startsAt: true },
     } },
   });
