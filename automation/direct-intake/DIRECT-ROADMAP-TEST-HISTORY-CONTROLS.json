@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48097332185
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48097332185,
+      "sha": "fdfba797f545d0313d4f855a8544f13ef4ba91e0"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48100933023,
+      "sha": "0b882bc1593e67480f221dbda3a9d6b5d5562d57"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — в истории назначений появился поиск по ученику и крестик с подтверждением. Непройденное задание исчезает из кабинета ученика, опубликованный результат исключается из статистики.",
+    "review": {
+      "comment": 6244028202,
+      "result": "success",
+      "sha": "fdfba797f545d0313d4f855a8544f13ef4ba91e0"
+    },
+    "site_sha": "0b882bc1593e67480f221dbda3a9d6b5d5562d57"
+  },
   "source": "direct",
   "version": 1
 }
