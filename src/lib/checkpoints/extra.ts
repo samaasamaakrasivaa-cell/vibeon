@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { buildCrossword, type MarkTok, type Parsed } from "../tasks/parse";
+import { buildCrossword, parse, type MarkTok, type Parsed } from "../tasks/parse";
 
 export const extraCheckpointTypes = ["drag", "columns", "textorder", "mark", "dictation", "crossword",
   "image", "video", "audio", "wordset", "vocab", "link"] as const;
@@ -34,8 +34,20 @@ export function markText(lines: PublicMarkToken[][], selection: number[]) {
   const selected = new Set(selection);
   return lines.flat().flatMap(token => token.t === "w" && selected.has(token.i) ? [token.v] : []).join(" · ");
 }
-export function publicMark(lines: MarkTok[][]): PublicMarkToken[][] {
-  return lines.map(line => line.map(token => token.t === "w" ? { t: token.t, v: token.v, i: token.i } : token));
+export function checkpointMarkProjection(lines: MarkTok[][]) {
+  const targets: number[] = [];
+  let index = 0;
+  const publicLines = lines.map(line => line.flatMap((token): PublicMarkToken[] => {
+    if (token.t === "x") return [token];
+    const split = token.target ? parse("mark", token.v) : null;
+    const words = split?.kind === "mark" ? split.lines.flat() : [token];
+    return words.map(word => {
+      if (word.t === "x") return word;
+      if (token.target) targets.push(index);
+      return { t: "w", v: word.v, i: index++ };
+    });
+  }));
+  return { lines: publicLines, targets };
 }
 
 export function validCrosswordAnswer(raw: string, word: CrosswordPosition) {

@@ -135,7 +135,7 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, pr
         if (item.order && item.sentence) return <CheckpointTextOrder key={item.id} tokens={item.sentence}
           fixed={item.fixed ?? []} value={value} set={value => set(item.id, value)} />;
         if (card.type === "dictation") return <CheckpointDictation key={item.id} id={item.id} attempt={checkpointId}
-          question={item.question} previewText={previewSpeech?.[index]} value={value} set={value => set(item.id, value)} />;
+          question={item.question} previewText={previewSpeech?.[index]} audioUrl={card.media?.urls[index]} value={value} set={value => set(item.id, value)} />;
         if (item.sentence) return <div key={item.id} className="flex items-start gap-2">
           {card.items.length > 1 && <Num i={index} o={options} />}
           <CheckpointSentence tokens={item.sentence} value={value} onChange={value => set(item.id, value)} />

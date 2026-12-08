@@ -553,6 +553,7 @@ details.how[open] summary { margin-bottom: 6px; }
 .tk-key { display: inline-block; background: var(--text); color: var(--bg); font-size: 12px; padding: 1px 8px; border-radius: 6px; letter-spacing: .04em; }
 .tk-word { cursor: pointer; border-radius: 4px; }
 .tk-word:hover { background: var(--warn-bg); }
+.checkpoint-step .tk-word[aria-pressed="true"] { background: var(--warn-bg); }
 .tk-word.bad { background: var(--bad-bg); color: var(--bad-text); }
 .tk-cw { display: grid; gap: 2px; overflow-x: auto; }
 .tk-cell { position: relative; width: 34px; height: 34px; }
