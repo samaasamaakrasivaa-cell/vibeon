@@ -657,6 +657,11 @@
   container-type: inline-size;
 }
 
+.lessonTask:has(.taskActionMenu > button[aria-expanded="true"]) {
+  position: relative;
+  z-index: 2;
+}
+
 .lessonTask :global(.tk-compact-toolbar .tk-toolbar) {
   position: relative;
   z-index: 1;
