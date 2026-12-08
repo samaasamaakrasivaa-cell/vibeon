@@ -3743,7 +3743,7 @@ svg.i { pointer-events: none; }
 .checkpoint-topic-table :is(th, td) { padding-inline: clamp(5px, 1.2vw, 12px); }
 .checkpoint-topic-table tbody th { white-space: normal; overflow-wrap: anywhere; }
 .checkpoint-topic-table :is(th, td):not(:first-child) { width: 18%; text-align: right; font-variant-numeric: tabular-nums; }
-.checkpoint-topic-table :is(th, td):last-child { width: 20%; }
+.checkpoint-topic-table :is(th, td):is(:nth-child(2), :last-child) { width: 20%; }
 .checkpoint-topic-table thead th:first-child { overflow-wrap: anywhere; }
 .checkpoint-answer { background: var(--surface); }
 .checkpoint-answer.partial { border-left-color: var(--warn-text); }
