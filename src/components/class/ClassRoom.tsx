@@ -319,7 +319,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const savedSpotlight = d.live?.spotlight;
   const lastStudentSpotlight = useRef({ lesson: d.id, at: savedSpotlight?.at ?? 0 });
   const spotlightRecovery = useRef<{
-    lesson: string; before: ClassData["live"]; useSaved: boolean; hidden?: string[]; pointer?: LiveState;
+    lesson: string; before: ClassData["live"]; useSaved: boolean; hidden?: string[]; pointer?: LiveState; retried?: boolean;
   } | null>(null);
   const [pointBy, setPointBy] = useState<{ name: string; at: number } | null>(null); // ученик указал на задание
   const [noteFlash, setNoteFlash] = useState(false); // учитель показал на заметки урока
@@ -368,7 +368,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (teacher || recovery?.lesson !== d.id || d.live === recovery.before) return;
     const pointer = recovery.pointer;
     // A refresh started before an incoming pointer may not contain its template or assignment.
-    if (pointer?.spotlight && (savedSpotlight?.at ?? 0) < pointer.spotlight.at) {
+    const snapshotIsOlder = pointer?.spotlight && (savedSpotlight?.at ?? 0) < pointer.spotlight.at;
+    if (snapshotIsOlder && !recovery.retried) {
+      recovery.retried = true;
       recovery.before = d.live;
       router.refresh();
       return;
@@ -376,7 +378,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     spotlightRecovery.current = null;
     const visibility = recovery.hidden ?? d.live?.hidden;
     if (recovery.hidden === undefined) setLive((current) => ({ ...current, hidden: visibility }));
-    if (pointer?.spotlight) showStudentSpotlight(pointer.spotlight, { ...pointer, hidden: visibility }, d.homework);
+    if (!snapshotIsOlder && pointer?.spotlight) showStudentSpotlight(pointer.spotlight, { ...pointer, hidden: visibility }, d.homework);
     else if (recovery.useSaved && d.live) showStudentSpotlight(savedSpotlight, { ...d.live, hidden: visibility }, d.homework);
   }, [d.id, d.homework, d.live, router, savedSpotlight, showStudentSpotlight, teacher]);
 
