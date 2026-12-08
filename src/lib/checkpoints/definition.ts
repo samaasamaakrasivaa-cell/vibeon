@@ -228,7 +228,7 @@ export function importCheckpoint(text: string): Definition {
       if (typeof fieldValue === "string" && fieldValue.length > limit)
         throw new Error(`Задание №${number} в файле. Сократите поле ${field} до ${limit} символов.`);
     }
-  });
+  }, { allowDrag: true, keepMedia: true });
   if (issues.length) {
     const messages = {
       type: "Укажите поддерживаемый тип задания в поле type. Список есть в инструкции к срезу.",
@@ -251,12 +251,15 @@ export function importCheckpoint(text: string): Definition {
     const checked = task.safeParse({
       type: rawTask.type, title: rawTask.title, content: rawTask.content,
       topic: rawTask.options?.tags?.topicName, grammar: rawTask.options?.help?.grammar, key: rawTask.options?.teacherKey,
-      nonum: rawTask.options?.nonum,
+      nonum: rawTask.options?.nonum, media: rawTask.media, fixed: rawTask.options?.fixed,
     });
     if (!checked.success) {
       const issue = checked.error.issues[0];
       if (issue.path[0] === "type") {
         throw new Error(`${location} Тип «${rawTask.type}» не поддерживается в контрольных срезах. Выберите тип из инструкции.`);
+      }
+      if (issue.path[0] === "media") {
+        throw new Error(`${location} Укажите рабочую ссылку HTTPS в src, url или content. Для image можно передать массив images.`);
       }
       const limit = issue.code === "too_big" ? ` Сократите текст до ${issue.maximum} символов.` : "";
       throw new Error(`${location} Проверьте поле ${issue.path.join(".")}.${limit}`);

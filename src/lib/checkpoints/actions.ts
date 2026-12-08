@@ -10,7 +10,7 @@ import { isoDay } from "../time";
 import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 import { completeNotes, notify } from "../notify";
 import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointRemovedStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
-import { crosswordCells, extraCheckpointTypes, validCrosswordAnswer } from "./extra";
+import { crosswordCells, validCrosswordAnswer } from "./extra";
 import { sentenceOrder } from "./sentence";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
@@ -40,11 +40,7 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
   const topic = typeof rawTopic === "string" ? rawTopic.trim() : "";
   if (!topic || topic.length > 200 || !token.safeParse(operationId).success) return { error: "Укажите тему среза." };
   let definition;
-  try {
-    definition = validateDefinition(raw);
-    if (definition.stages.some(stage => stage.tasks.some(task => extraCheckpointTypes.some(type => type === task.type))))
-      return { error: "Новые типы карточек пока недоступны для сохранения." };
-  }
+  try { definition = validateDefinition(raw); }
   catch (error) { return { error: (error as Error).message }; }
 
   if (!studentId) {
