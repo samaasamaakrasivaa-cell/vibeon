@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { CheckpointAssignmentSettings } from "@/lib/checkpoints/settings";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
 import { checkpointCards, checkpointDefinition, checkpointTaskIssue, CheckpointTaskError, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
+import { isCheckpointMaterial } from "@/lib/checkpoints/extra";
 import { CheckpointStep } from "./CheckpointExercise";
 import { Icon } from "@/components/Icon";
 import { TaskEditor } from "@/components/builder/TaskEditor";
@@ -28,6 +29,8 @@ const importInstructions = [
   "Порядок заданий в tasks — порядок прохождения. Можно указать part для этапа. Warm-up при импорте становится тренировкой с подсказками. Один блок тоже подходит.",
   "Типы заданий: test — вопрос, затем по одному варианту на строку, правильный со звёздочкой. gap — пропуски [ответ/другой вариант](подсказка). dropdown — [вариант/правильный*/вариант]. errors — [ошибка|исправление]. pairs — одна пара на строку через тире с пробелами. sentence — одно предложение в правильном порядке на строку. Соедини слова подчёркиванием, чтобы они отображались одной плиткой. tf — утверждение и T, F или NS через тире. translate и transform — задание → ответ. open, essay — письменный ответ. record — запись одного голосового ответа на задание из content. info, text — текст без поля ответа.",
   "Для каждого задания укажи type, title и content. Тему задания можно задать в topic. Правило для разминки укажи в help.grammar. Ключ к открытому ответу запиши в teacherKey.",
+  "Дополнительные задания: drag — пропуски [слово], слова попадают в банк. columns — «Колонка: слово, слово» на каждой строке. textorder — строки в правильном порядке, fixed — номера закреплённых строк с единицы. mark — правильные слова или фразы в [скобках]. Без скобок выделение свободное. dictation — одно предложение на строку. Можно добавить массив audio со ссылкой на запись для каждой строки. crossword — «английское слово — подсказка», по одному на строку.",
+  "Материалы без баллов: image, video, audio и link принимают HTTPS-ссылку в src, url или content. Для нескольких изображений укажи images. Для wordset напиши «слово — перевод — пример» на каждой строке, для vocab — слова или фразы.",
   "Если внутри задания нужно убрать нумерацию строк и вопросов, добавь к заданию \"nonum\": true. Выведи только JSON.",
   "Для open, essay и record максимум и балл указывает преподаватель в проверке. Для этих баллов в JSON поля не нужны.",
 ].join("\n\n");
@@ -317,17 +320,46 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         </div>
       </div>
     </Dialog>}
-    {editing && draftTask && <TaskEditor lessonId="" previewHelpBelow focusContent={editing.insert} initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
-      content: draftTask.content, options: { help: { grammar: "grammar" in draftTask ? draftTask.grammar : undefined },
+    {editing && draftTask && <TaskEditor lessonId="" checkpoint previewHelpBelow focusContent={editing.insert} initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
+      content: draftTask.content, options: {
+        mode: draftTask.type === "drag" ? "drag" : undefined,
+        fixed: "fixed" in draftTask ? draftTask.fixed : undefined,
+        src: "media" in draftTask ? draftTask.media?.urls[0] : undefined,
+        url: "media" in draftTask ? draftTask.media?.urls[0] : undefined,
+        label: "media" in draftTask ? draftTask.media?.label : undefined,
+        images: "media" in draftTask && draftTask.type === "image" ? draftTask.media?.urls.map((src, index) => ({ src, ...draftTask.media?.images?.[index] })) : undefined,
+        layout: "media" in draftTask ? draftTask.media?.layout : undefined,
+        clipStart: "media" in draftTask ? draftTask.media?.clipStart : undefined,
+        clipEnd: "media" in draftTask ? draftTask.media?.clipEnd : undefined,
+        script: "media" in draftTask ? draftTask.media?.script : undefined,
+        showScript: "media" in draftTask ? draftTask.media?.showScript : undefined,
+        checkpointAudio: "media" in draftTask && draftTask.type === "dictation" ? draftTask.media?.urls : undefined,
+        help: { grammar: "grammar" in draftTask ? draftTask.grammar : undefined },
         nonum: "nonum" in draftTask ? draftTask.nonum : undefined,
         teacherKey: "key" in draftTask ? draftTask.key : undefined, tags: "topic" in draftTask && draftTask.topic ? { topicName: draftTask.topic } : undefined } }}
       pending={pending} error={editError || null}
       onDelete={previewCard && !editing.insert ? removePreviewTask : undefined} onClose={() => setEditing(undefined)} onSave={task => {
+        if (task.options.teacherOnly) { setEditError("Карточки только для преподавателя в срез не входят."); return; }
+        const audio = (task.options.checkpointAudio ?? []).map(url => url.trim()).filter(Boolean);
         const parsed = checkpointDefinition.shape.stages.element.shape.tasks.element.safeParse({
-          type: task.type, title: task.title, content: task.content, grammar: task.options.help?.grammar,
+          type: task.type === "gap" && task.options.mode === "drag" ? "drag" : task.type,
+          title: task.title, content: task.content, fixed: task.options.fixed,
+          media: isCheckpointMaterial(task.type) && !["wordset", "vocab"].includes(task.type) ? {
+            urls: task.type === "image" ? (task.options.images ?? []).map(image => image.src)
+              : [task.type === "link" ? task.options.url : task.options.src].filter(Boolean),
+            label: task.options.label,
+            images: task.type === "image" ? task.options.images?.map(({ caption, size }) => ({ caption, size })) : undefined,
+            layout: task.options.layout, clipStart: task.options.clipStart, clipEnd: task.options.clipEnd,
+            script: task.options.script, showScript: task.options.showScript,
+          } : task.type === "dictation" && audio.length ? { urls: audio } : undefined,
+          grammar: task.options.help?.grammar,
           key: task.options.teacherKey, topic: task.options.tags?.topicName, nonum: task.options.nonum,
         });
-        if (!parsed.success) { setEditError("Проверьте тип задания, формулировку и длину полей."); return; }
+        if (!parsed.success) {
+          setEditError(parsed.error.issues[0]?.path[0] === "media"
+            ? "Проверьте ссылки HTTPS и настройки материала." : "Проверьте тип задания, формулировку и длину полей.");
+          return;
+        }
         const issue = checkpointTaskIssue(parsed.data);
         if (issue) { setEditError(issue); return; }
         const tasks = [...definition.stages[editing.stage].tasks];

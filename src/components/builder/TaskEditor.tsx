@@ -33,9 +33,9 @@ let MY_TITLES: Record<string, string[]> | null = null; // свои формул�
 /** Useful phrases — у заданий, где ученик работает с текстом, пишет или говорит (не у медиа, заметок и разделителей). */
 const HELP_TYPES = (x: TaskType) => !["divider", "vocab", "info", "note", "image", "audio", "video", "link", "wordset", "picture"].includes(x);
 
-export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pending, error, attachmentAnswers, previewHelpBelow, focusContent }: {
+export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pending, error, attachmentAnswers, previewHelpBelow, focusContent, checkpoint }: {
   lessonId: string; initial: TaskData; onSave: (t: TaskData) => void; onClose: () => void; pending: boolean; error: string | null; attachmentAnswers?: ExerciseDraft["answers"];
-  previewHelpBelow?: boolean; onDelete?: () => void; focusContent?: boolean;
+  previewHelpBelow?: boolean; onDelete?: () => void; focusContent?: boolean; checkpoint?: boolean;
 }) {
   const { t, lang } = useT();
   const L = (x?: [string, string]) => (x ? (lang === "en" ? x[0] : x[1]) : "");
@@ -261,7 +261,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
           )}
 
           {/* Материалы */}
-          {(type === "image" || type === "text" || type === "textorder") && (() => {
+          {(type === "image" || (!checkpoint && (type === "text" || type === "textorder"))) && (() => {
             const imgs = o.images ?? [];
             const many = type !== "text";
             const setImgs = (n: NonNullable<TaskOptions["images"]>) => setO({ images: n });
@@ -317,6 +317,13 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
               {type === "audio" && <VoiceScript script={o.script ?? ""} onSrc={(u) => setO({ src: u })} />}
             </div>
           )}
+          {checkpoint && type === "dictation" && <label className="field mt-4">
+            {lang === "ru" ? "Записи диктанта, по одной HTTPS-ссылке на строку" : "Dictation recordings, one HTTPS URL per line"}
+            <textarea className="textarea" value={o.checkpointAudio?.join("\n") ?? ""} onChange={event => {
+              setO({ checkpointAudio: event.target.value.split("\n") });
+            }} />
+            <span className="small muted">{lang === "ru" ? "Пустое поле включает серверную озвучку." : "Leave empty to use server speech."}</span>
+          </label>}
           {type === "link" && (
             <div className="mt-4 grid gap-3">
               <div className="field"><label htmlFor="te-url">URL</label><input id="te-url" className="input" value={o.url ?? ""} onChange={(e) => setO({ url: e.target.value })} placeholder="https://" /></div>
@@ -387,7 +394,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
             <div className="mt-5 border-t border-sep pt-4">
               <div className="small mb-2 font-bold tracking-wide text-text3">{t("bld.options").toUpperCase()}</div>
               <div className="flex flex-wrap gap-2">
-                <IconOpt k="teacherOnly" icon="eyeoff" label={t("bld.eyeOff")} />
+                {!checkpoint && <IconOpt k="teacherOnly" icon="eyeoff" label={t("bld.eyeOff")} />}
                 <IconOpt k="nonum" icon="levelI" label={t("bld.optNonum")} />
                 {CHECK_TYPES(type) && <IconOpt k="noreveal" icon="lock" label={t("bld.optNoreveal")} />}
                 {(TYPES[type].teacherCheck || type === "transform" || type === "translate") && <IconOpt k="check" icon="check" label={t("bld.optTeacher")} />}

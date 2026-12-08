@@ -100,6 +100,33 @@ assert.equal(checkpointResult(expanded, { "0:3:0": { value: "[0,1,3]", unknown: 
 assert.throws(() => validateDefinition({ ...expanded, stages: [{ ...expanded.stages[0], tasks: [
   { type: "link", title: "Unsafe", content: "", media: { urls: ["javascript:alert(1)"] } },
 ] }] }));
+const mixedImport = importCheckpoint(JSON.stringify({ title: "Mixed", tasks: [
+  { type: "drag", content: "Try [this]." },
+  { type: "columns", content: "Animals: cat\nPlaces: port" },
+  { type: "textorder", content: "Alpha.\nMiddle.\nOmega.", fixed: [2] },
+  { type: "mark", content: "We [usually] go." },
+  { type: "dictation", content: "Check it.", audio: ["https://example.invalid/dictation.mp3"] },
+  { type: "crossword", content: "cat — A pet\ntea — A drink" },
+  { type: "image", images: ["https://example.invalid/photo.png", { src: "https://example.invalid/photo2.png" }] },
+  { type: "video", src: "https://example.invalid/test.mp4" },
+  { type: "audio", url: "https://example.invalid/test.mp3" },
+  { type: "wordset", content: "traffic — движение — Heavy traffic" },
+  { type: "vocab", content: "sometimes, rarely" },
+  { type: "link", options: { url: "https://example.invalid/", label: "Reference" } },
+] }));
+assert.equal(mixedImport.stages[0].tasks.length, 12);
+const publicImport = importCheckpoint(JSON.stringify({ tasks: [
+  { type: "drag", content: "Try [this]." },
+  { type: "image", src: "https://example.invalid/private.png", options: { teacherOnly: true } },
+] }));
+assert.equal(publicImport.stages[0].tasks.length, 1);
+assert.equal(mixedImport.stages[0].tasks[6].media?.urls.length, 2);
+assert.deepEqual(mixedImport.stages[0].tasks[4].media?.urls, ["https://example.invalid/dictation.mp3"]);
+assert.equal(mixedImport.stages[0].tasks[11].media?.label, "Reference");
+assert.deepEqual(mixedImport.stages[0].tasks[2].fixed, [1]);
+assert.throws(() => importCheckpoint(JSON.stringify({ tasks: [
+  { type: "drag", content: "Try [this]." }, { type: "link", url: "javascript:alert(1)" },
+] })), /Задание №2 в файле.*ссылку HTTPS/);
 const single = importCheckpoint(JSON.stringify({ title: "Short checkpoint", tasks: [
   { type: "gap", title: "Fill in", topic: "Verb forms", nonum: true, content: "She [is/'s] here and they [are] ready." },
   { type: "open", title: "Write it", content: "Say it in your own words.", teacherKey: "PRIVATE EXAMPLE" },

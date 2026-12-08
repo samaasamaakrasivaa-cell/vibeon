@@ -6,7 +6,9 @@ import { cleanInfo, type TInfo } from "./teacher-info";
 
 /** Опции из файла: Useful phrases, выделение слов, закреплённые строки (0-based). */
 export type ImpOpts = { markable?: boolean; nonum?: boolean; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
-export type ImpTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: ImpOpts };
+type ImportOptions = { allowDrag?: boolean; keepMedia?: boolean };
+type ImportedMedia = { urls: unknown[]; label?: unknown; images?: unknown; layout?: unknown; clipStart?: unknown; clipEnd?: unknown; script?: unknown; showScript?: unknown };
+export type ImpTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: ImpOpts; media?: ImportedMedia };
 /** Многострочная формулировка: до 1500 знаков, не больше одной пустой строки подряд. */
 export const cleanTitle = (x: string) => x.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500);
 const lines = (x: unknown) => (Array.isArray(x) ? x.map((v) => s(v, 300)).join("\n") : s(x, 3000)).trim();
@@ -61,19 +63,44 @@ export const MAX_TASKS = 300;
 
 const s = (x: unknown, n: number) => (typeof x === "string" ? x : x == null ? "" : String(x)).slice(0, n);
 // одно плохое задание пропускается с пометкой, остальные (в том числе домашка и слова после него) загружаются
-function task(x: unknown, bad?: (reason: ImpIssue["reason"]) => void): ImpTask | null {
+function mediaFrom(o: Record<string, unknown>, type: TaskType): ImportedMedia | undefined {
+  if (type === "dictation") {
+    const urls = o.audio;
+    if (urls === undefined) return;
+    return { urls: Array.isArray(urls) ? urls : [urls] };
+  }
+  if (type !== "image" && type !== "video" && type !== "audio" && type !== "link") return;
+  const options = (o.options ?? {}) as Record<string, unknown>;
+  const images = o.images ?? options.images;
+  const source = o.src ?? o.url ?? options.src ?? options.url;
+  if (type === "image" && Array.isArray(images)) return {
+    urls: images.map(image => typeof image === "string" ? image : image?.src),
+    images: images.map(image => ({ caption: image?.caption, size: image?.size })),
+    layout: o.layout ?? options.layout,
+  };
+  return {
+    urls: source !== undefined ? [source] : typeof o.content === "string" ? o.content.split(/\r?\n/).map(line => line.trim()).filter(Boolean) : [],
+    label: o.label ?? options.label,
+    clipStart: o.clipStart ?? options.clipStart,
+    clipEnd: o.clipEnd ?? options.clipEnd,
+    script: o.script ?? options.script,
+    showScript: o.showScript ?? options.showScript,
+  };
+}
+function task(x: unknown, bad?: (reason: ImpIssue["reason"]) => void, importOptions?: ImportOptions): ImpTask | null {
   const o = (x ?? {}) as Record<string, unknown>;
   const type = s(o.type, 20);
-  if (!isType(type) || TYPES[type].g === "tech") { bad?.("type"); return null; }
+  if (!isType(type) || (TYPES[type].g === "tech" && !(type === "drag" && importOptions?.allowDrag))) { bad?.("type"); return null; }
   if (o.content != null && typeof o.content !== "string") { bad?.("content"); return null; }
   if (!["image", "audio", "video", "link", "divider"].includes(type) && !String(o.content ?? "").trim() && !String(o.title ?? "").trim()) { bad?.("empty"); return null; }
   const sec = o.section === "homework" || o.section === "words" ? o.section : "lesson";
-  return { type, title: cleanTitle(s(o.title, 3000)), content: s(o.content, 50000), section: sec, teacherOnly: o.teacherOnly === true || (type === "note" && o.teacherOnly !== false) || undefined, /* заметки — по умолчанию только учителю */ part: s(o.part, 80) || undefined, options: opts(o, type) };
+  const privateInCheckpoint = importOptions?.keepMedia && (o.options as { teacherOnly?: unknown } | undefined)?.teacherOnly === true;
+  return { type, title: cleanTitle(s(o.title, 3000)), content: s(o.content, 50000), section: sec, teacherOnly: privateInCheckpoint || o.teacherOnly === true || (type === "note" && o.teacherOnly !== false) || undefined, /* заметки — по умолчанию только учителю */ part: s(o.part, 80) || undefined, options: opts(o, type), ...(importOptions?.keepMedia ? { media: mediaFrom(o, type) } : {}) };
 }
-const tasksOf = (x: unknown, lesson = "", issues?: ImpIssue[], beforeTask?: (value: unknown, number: number) => void) =>
+const tasksOf = (x: unknown, lesson = "", issues?: ImpIssue[], beforeTask?: (value: unknown, number: number) => void, importOptions?: ImportOptions) =>
   Array.isArray(x) ? x.map((t, i) => {
     beforeTask?.(t, i + 1);
-    return task(t, (reason) => issues?.push({ lesson, n: i + 1, title: s((t as { title?: unknown })?.title, 80), reason }));
+    return task(t, (reason) => issues?.push({ lesson, n: i + 1, title: s((t as { title?: unknown })?.title, 80), reason }), importOptions);
   }).filter((t): t is ImpTask => !!t) : [];
 
 /** Разбирает текст: JSON урока ({title, tasks}), нескольких уроков ({lessons}) или курса ({units}). null — это не JSON такого вида. */
@@ -86,7 +113,7 @@ export function parseImport(text: string): ImpPlan | null {
 }
 
 /** Shared normalization for importers that need to report JSON syntax separately. */
-export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask?: (value: unknown, number: number) => void): ImpPlan | null {
+export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask?: (value: unknown, number: number) => void, importOptions?: ImportOptions): ImpPlan | null {
   if (!j || typeof j !== "object") return null;
   // одно упражнение ({ "type": …, "title": …, "content": … }) — как урок из одного задания
   const one = !Array.isArray(j) && j && typeof j === "object" && typeof (j as Record<string, unknown>).type === "string" && !("tasks" in (j as object));
@@ -97,7 +124,7 @@ export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask
     const duration = Number(x.duration ?? x.durationMin ?? 0) || undefined;
     const meta: ImpMeta = { ...(Object.keys(teacher).length ? { teacher } : {}), ...(duration ? { duration } : {}), ...(x.subtitle ? { subtitle: s(x.subtitle, 160) } : {}) };
     const title = s(x.title, 160) || `Lesson ${i + 1}`;
-    return { title, tasks: tasksOf(x.tasks, title, issues, beforeTask), ...(Object.keys(meta).length ? { meta } : {}) };
+    return { title, tasks: tasksOf(x.tasks, title, issues, beforeTask, importOptions), ...(Object.keys(meta).length ? { meta } : {}) };
   };
   let units: ImpPlan["units"] = [];
   if (Array.isArray(o.units)) units = o.units.map((u, i) => { const x = (u ?? {}) as Record<string, unknown>; return { title: s(x.title, 120) || `Unit ${i + 1}`, lessons: Array.isArray(x.lessons) ? x.lessons.map(lesson) : [] }; });

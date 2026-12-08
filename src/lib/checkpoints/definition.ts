@@ -132,8 +132,11 @@ export function checkpointTaskIssue(task: Task, items = itemsForTask(task)): str
     if (!item || tokens.length > 200 || new Set(tokens.filter((_, index) => !item.fixed?.includes(index))).size < 2)
       return "Оставьте от двух разных незакреплённых строк. Всего допустимо до 200 строк.";
   }
-  if (task.type === "mark" && ((items[0]?.mark?.flat().filter(token => token.t === "w").length ?? 0) > 1000))
-    return "Сократите текст до 1000 слов или блоков.";
+  if (task.type === "mark") {
+    if (/\[\s*\]/.test(task.content)) return "Удалите пустые квадратные скобки или впишите в них правильное слово.";
+    if ((items[0]?.mark?.flat().filter(token => token.t === "w").length ?? 0) > 1000)
+      return "Сократите текст до 1000 слов или блоков.";
+  }
   if (task.type === "dictation") {
     if (items.some(item => item.accepted![0].length > 1500)) return "Сократите каждую строку диктанта до 1500 символов.";
     if (task.media && task.media.urls.length !== items.length) return "Укажите по одной аудиоссылке на каждую строку диктанта.";
@@ -229,7 +232,7 @@ export function importCheckpoint(text: string): Definition {
       if (typeof fieldValue === "string" && fieldValue.length > limit)
         throw new Error(`Задание №${number} в файле. Сократите поле ${field} до ${limit} символов.`);
     }
-  });
+  }, { allowDrag: true, keepMedia: true });
   if (issues.length) {
     const messages = {
       type: "Укажите поддерживаемый тип задания в поле type. Список есть в инструкции к срезу.",
@@ -252,12 +255,15 @@ export function importCheckpoint(text: string): Definition {
     const checked = task.safeParse({
       type: rawTask.type, title: rawTask.title, content: rawTask.content,
       topic: rawTask.options?.tags?.topicName, grammar: rawTask.options?.help?.grammar, key: rawTask.options?.teacherKey,
-      nonum: rawTask.options?.nonum,
+      nonum: rawTask.options?.nonum, media: rawTask.media, fixed: rawTask.options?.fixed,
     });
     if (!checked.success) {
       const issue = checked.error.issues[0];
       if (issue.path[0] === "type") {
         throw new Error(`${location} Тип «${rawTask.type}» не поддерживается в контрольных срезах. Выберите тип из инструкции.`);
+      }
+      if (issue.path[0] === "media") {
+        throw new Error(`${location} Укажите рабочую ссылку HTTPS в src, url или content. Для image можно передать массив images.`);
       }
       const limit = issue.code === "too_big" ? ` Сократите текст до ${issue.maximum} символов.` : "";
       throw new Error(`${location} Проверьте поле ${issue.path.join(".")}.${limit}`);
