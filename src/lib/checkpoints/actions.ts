@@ -20,7 +20,7 @@ const answerInput = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.object({ value
 const token = z.string().uuid();
 const reviewLink = (id: string) => `/teacher/placement/checkpoints/${id}`;
 // Enable writes after a released reader can open and score the new persisted type.
-const multipleChoiceWritesEnabled = false;
+const multipleChoiceWritesEnabled = true;
 const reviewNoticeKey = (id: string) => `checkpoint-submitted:${id}`;
 
 export async function checkpointDefaultDueDate(studentId: string) {
