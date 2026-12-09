@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "d37be951be07bf2c6067fb71a0d4af165cb293a5",
     "branch": "codex/ai-quality/writing-ai-recovery",
-    "next": "Воспроизвести отказ синтетическим ответом модели",
-    "stage": "implementation"
+    "head_sha": "3ff3cdadd307608845e89d9c0b1c2135952b3ef4",
+    "next": "Подтвердить независимое ревью и CI точной головы, затем проверить публикацию на сайте",
+    "pr": 376,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
