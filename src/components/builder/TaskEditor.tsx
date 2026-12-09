@@ -4,7 +4,8 @@ import { Catalog } from "./Catalog";
 import { VideoClip } from "./VideoClip";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
-import { isMultipleChoice, multipleChoiceInstruction, multipleChoicePreviewContent } from "@/lib/checkpoints/multiple-choice";
+import { isMultipleChoice } from "@/lib/checkpoints/multiple-choice";
+import { CheckpointMultipleChoicePreview } from "@/components/checkpoints/CheckpointExercise";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
@@ -455,7 +456,8 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
             <button type="button" aria-pressed={!asTeacher} onClick={() => setAsTeacher(false)}>{t("bld.studentSees")}</button>
             <button type="button" aria-pressed={asTeacher} onClick={() => setAsTeacher(true)}>{t("bld.teacherSees")}</button>
           </div>
-          <div className="ted-prev"><KeyCtx.Provider value={asTeacher}><TaskCard key={asTeacher ? "t" : "s"} task={checkpointMulti ? { ...task, title: task.title || multipleChoiceInstruction, content: multipleChoicePreviewContent(task.content), options: { ...o, multi: true } } : task} index={0} helpBelow={previewHelpBelow} /></KeyCtx.Provider></div>
+          <div className="ted-prev"><KeyCtx.Provider value={asTeacher}>{checkpointMulti ? <CheckpointMultipleChoicePreview key={task.content} title={task.title} content={task.content} teacher={asTeacher} />
+              : <TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} helpBelow={previewHelpBelow} />}</KeyCtx.Provider></div>
           </>}
         </div>
       </div>

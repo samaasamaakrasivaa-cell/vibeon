@@ -12,10 +12,6 @@ export function isMultipleChoice(content: string) {
   return optionSets(content).some(block => block.filter((line, index) => /[*✓]$/.test(line) && (index !== 0 || !/^\*.+\*$/.test(line))).length > 1);
 }
 
-export function multipleChoicePreviewContent(content: string) {
-  return optionSets(content).map((lines, index) => [String(index + 1), ...lines].join("\n")).join("\n\n");
-}
-
 export function multipleChoiceSets(content: string) {
   return optionSets(content).map((lines, index) => {
     const parsed = parse("test", [String(index + 1), ...lines].join("\n"));
