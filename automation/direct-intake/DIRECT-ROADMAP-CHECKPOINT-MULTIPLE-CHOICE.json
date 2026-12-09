@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "b1a5339396a9b74104de46f140c73844f9756fc2",
     "branch": "codex/roadmap/checkpoint-multiple-choice",
-    "head_sha": "a2cb83374fd26b8c036114d72cd9e1a54b71f761",
+    "head_sha": "720dde045058ce200ef2f530bdfe48067f6b1ca1",
     "next": "Выпустить чтение #369, затем запись #370",
     "pr": 370,
     "stage": "review",
-    "test_run": 48268156747
+    "test_run": 48269012156
   },
   "release": null,
   "source": "direct",
