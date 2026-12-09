@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48413764959
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48413764959,
+      "sha": "61fca811e11608224978588d4fefe4a82e813ea7"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48415169827,
+      "sha": "b20de1a3b11932c41aaf1888f859e0dcf9768207"
+    },
+    "owner_note": "Для владельца: Домашние задания — оценка ЕГЭ №38 сохраняет черновик, даже если модель предложила больше трёх ссылок для критерия.",
+    "review": {
+      "comment": 6269938783,
+      "result": "success",
+      "sha": "61fca811e11608224978588d4fefe4a82e813ea7"
+    },
+    "site_sha": "b20de1a3b11932c41aaf1888f859e0dcf9768207"
+  },
   "source": "direct",
   "version": 1
 }
