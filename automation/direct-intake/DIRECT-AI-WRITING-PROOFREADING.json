@@ -1,10 +1,15 @@
 {
   "claim_id": "07e9e05625ff46c58713a4764af04cf3",
   "handoff": null,
-  "issue": null,
+  "issue": 379,
   "key": "DIRECT-AI-WRITING-PROOFREADING",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "edf952e32987bad32d985494be51323c31d93064",
+    "branch": "codex/ai-quality/writing-proofreading",
+    "next": "Снять обезличенную причину отказа первой кнопки и проверить независимые контракты",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
