@@ -8,9 +8,10 @@
     "base_sha": "d37be951be07bf2c6067fb71a0d4af165cb293a5",
     "branch": "codex/ai-quality/writing-ai-recovery",
     "head_sha": "9808fbd226a55263a78169264635c745cd11e09f",
-    "next": "Подтвердить публикацию исправленной языковой проверки на сайте через штатный CI",
+    "merge_sha": "6803c560bfbab3a5c500778a21059dc23d8c79ef",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 376,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 48356617842
   },
   "release": null,
