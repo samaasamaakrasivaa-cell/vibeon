@@ -12,8 +12,13 @@ export const ege38Marks = z.object({
   k1: z.number().int().min(0).max(3), k2: z.number().int().min(0).max(3),
   k3: z.number().int().min(0).max(3), k4: z.number().int().min(0).max(3), k5: z.number().int().min(0).max(2),
 });
-const comment = z.string().trim().min(1).max(2500);
-export const ege38Comments = z.object({ k1: comment, k2: comment, k3: comment, k4: comment, k5: comment });
+const optionalComment = z.string().trim().max(2500);
+const requiredComment = optionalComment.min(1);
+export const ege38Comments = z.object({ k1: requiredComment, k2: requiredComment, k3: requiredComment, k4: requiredComment, k5: requiredComment });
+export const ege38ManualComments = z.object({
+  k1: optionalComment.default(""), k2: optionalComment.default(""), k3: optionalComment.default(""),
+  k4: optionalComment.default(""), k5: optionalComment.default(""),
+});
 export type Ege38Mark = z.infer<typeof ege38Marks>;
 export const ege38Condition = z.object({
   variant: z.enum(["38.1", "38.2"]),
@@ -31,6 +36,7 @@ export type Ege38Report = {
   uncertainBoundary?: boolean;
   ambiguity?: string;
   publishedAt?: string;
+  manual?: boolean;
 };
 export type Ege38Draft = Ege38Report & { id: string; condition: Ege38Condition; conditionBinding?: string };
 export const ege38Rules = "fipi-2027-v1";

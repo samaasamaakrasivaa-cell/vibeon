@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
 import {
-  ege38Communication, ege38Language, ege38Organization, ege38Result, ege38Rows, ege38Volume, type Ege38Condition,
+  ege38Comments, ege38Communication, ege38Language, ege38ManualComments, ege38Organization, ege38Result, ege38Rows, ege38Volume, type Ege38Condition,
 } from "../src/lib/ege-writing-38";
 import {
   acceptedEge38Language, ege38AssessmentMessages, insufficientEge38, parseEge38Assessment,
@@ -34,6 +34,8 @@ function acceptedCategoryFixture(typoText: string) {
 }
 
 function core() {
+  assert.equal(ege38Comments.safeParse({ k1: "", k2: "", k3: "", k4: "", k5: "" }).success, false);
+  assert.deepEqual(ege38ManualComments.parse({ k1: " Direction. " }), { k1: "Direction.", k2: "", k3: "", k4: "", k5: "" });
   assert.equal(ege38Rows(condition)?.length, 5);
   assert.equal(ege38Rows({ ...condition, data: "Opening hours — 101%\nStudy spaces — 13%" }), null);
   const word = (n: number) => "one ".repeat(n).trim();
@@ -199,6 +201,20 @@ async function database() {
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, language)).status, 200);
     assert.equal((await view()).tasks[0].published?.fields.text.spans[0].kind, "punctuation");
     assert.equal((await view()).tasks[0].state, undefined);
+    const emptyComments = { k1: "", k2: "", k3: "", k4: "", k5: "" };
+    const manual = { type: "publishManualEge38" as const, taskId, marks: { k1: 2, k2: 2, k3: 2, k4: 2, k5: 2 },
+      comments: emptyComments, ...await credentials() };
+    const callsBeforeManual = await db.aiCall.count({ where: { teacherId: teacher.id } });
+    assert.equal((await changeWritingHomework(a.lesson.id, a.pupil, manual)).status, 403);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, manual)).status, 200);
+    assert.equal(await db.aiCall.count({ where: { teacherId: teacher.id } }), callsBeforeManual);
+    const manuallyPublished = (await view()).tasks[0].ege38?.published;
+    assert.equal(manuallyPublished?.manual, true);
+    assert.equal(manuallyPublished?.total, 10);
+    assert.deepEqual(manuallyPublished?.comments, emptyComments);
+    assert.equal((await view(a, true)).tasks[0].ege38?.draft, undefined);
+    assert.equal((await view(b)).tasks[0].ege38, undefined);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, manual)).status, 409);
     const assessment = { type: "assessEge38" as const, taskId, condition, ...await credentials() };
     assert.equal((await startHomeworkEge38(a.lesson.id, teacher, { ...assessment, condition: { ...condition, data: "" } })).status, 422);
     const race = await Promise.all([startHomeworkEge38(a.lesson.id, teacher, assessment), startHomeworkEge38(a.lesson.id, teacher, assessment)]);
@@ -206,7 +222,7 @@ async function database() {
     const draft = (await view(a, true)).tasks[0].ege38?.draft;
     assert.ok(draft);
     assert.equal((await view()).tasks[0].ege38?.draft, undefined);
-    assert.equal((await view()).tasks[0].ege38?.published, undefined);
+    assert.equal((await view()).tasks[0].ege38?.published?.total, 10);
     assert.equal((await view(b)).tasks[0].ege38, undefined);
     const approval = { type: "publishEge38" as const, taskId, assessmentId: draft.id, marks: { ...draft.marks, k3: 2 }, comments: draft.comments, ...await credentials() };
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, approval)).status, 200);
@@ -224,8 +240,11 @@ async function database() {
     assert.equal(after.ege38, undefined);
     assert.equal(after.attempts[0].ege38?.total, 13);
     const persisted = await db.lessonInstance.findUniqueOrThrow({ where: { id: a.lesson.id }, select: { live: true } });
-    const [audit] = Object.values(readWritingWork(persisted.live).ege38Approvals ?? {});
-    assert.equal(audit.draft.total, 14);
+    const approvals = Object.values(readWritingWork(persisted.live).ege38Approvals ?? {});
+    const audit = approvals.find((entry) => entry.draft);
+    assert.ok(audit);
+    assert.ok(approvals.some(({ final }) => final.manual && final.total === 10));
+    assert.equal(audit.draft?.total, 14);
     assert.equal(audit.final.total, 13);
     assert.equal(audit.author, teacher.id);
     assert.doesNotMatch(JSON.stringify(await view()), /Opening hours|ege38Approvals/u);

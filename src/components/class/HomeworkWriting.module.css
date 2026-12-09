@@ -120,6 +120,7 @@
 .correctedWriting summary { cursor: pointer; color: var(--accent-text); }
 .correctedWriting[open] > .paper { margin-top: .5rem; }
 .egeBlock, .egePublished { border: 1px solid var(--sep); border-radius: 14px; padding: 12px 14px; }
+.egeModePanel:not([hidden]) { display: grid; gap: .75rem; min-width: 0; }
 .egeBlock h3, .egeBlock h4, .egePublished p, .egePublished dl, .egePublished dd { margin: 0; }
 .egeField { display: grid; gap: .35rem; min-width: 0; }
 .egeField :is(textarea, select) { min-width: 0; max-width: 100%; }

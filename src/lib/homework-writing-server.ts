@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type User } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
-import { ege38Comments, ege38Condition, ege38Marks, ege38Result, ege38Rows, ege38Rules, ege38Volume } from "./ege-writing-38";
+import { ege38Comments, ege38Condition, ege38ManualComments, ege38Marks, ege38Result, ege38Rows, ege38Rules, ege38Volume } from "./ege-writing-38";
 import { assessHomeworkEge38, ege38ZeroComments } from "./homework-ege-assessment";
 import { checkEgeConditionBinding, egeConditionScope } from "./ege-condition-server";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
@@ -29,6 +29,7 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("publishLanguage"), taskId, feedback: writingFeedback }),
   z.object({ type: z.literal("assessEge38"), taskId, condition: ege38Condition, conditionBinding: z.string().uuid().optional() }),
   z.object({ type: z.literal("publishEge38"), taskId, assessmentId: z.string().uuid(), marks: ege38Marks, comments: ege38Comments }),
+  z.object({ type: z.literal("publishManualEge38"), taskId, marks: ege38Marks, comments: ege38ManualComments.default({}) }),
 ]).and(z.object({ version: z.number().int().nonnegative(), answerKey: z.string().regex(/^[a-f0-9]{64}$/).optional(), batchId: z.string().min(1).max(80).optional() }));
 type Command = z.infer<typeof writingCommand>;
 type Owner = Pick<User, "id" | "role" | "name" | "lastName">;
@@ -157,7 +158,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       if ((command.type === "revision") === teacher) return { status: 403 } as const;
       if (!data.batch && data.batches.length > 1 && (command.type === "accept" || command.type === "return" || command.type === "finish"))
         return { status: 409 } as const;
-      if (command.type === "publishLanguage" || command.type === "publishEge38") {
+      if (command.type === "publishLanguage" || command.type === "publishEge38" || command.type === "publishManualEge38") {
         const task = tasks.find(({ id }) => id === command.taskId);
         if (!task || task.type !== "essay") return { status: 404 } as const;
         const answer = answerById.get(task.id);
@@ -174,6 +175,18 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           reviews[task.id] = { source, language, published: existing?.published, publishedDraftId: existing?.publishedDraftId };
           const previous = work.exercises[task.id];
           if (previous?.draft) work.exercises[task.id] = { ...previous, draft: undefined, draftSource: undefined };
+        } else if (command.type === "publishManualEge38") {
+          if (!existing) return { status: 409 } as const;
+          const original = writingValues(task, answer.payload).text;
+          const { volume, words, evaluatedWords, uncertainBoundary } = ege38Volume(original);
+          if (!evaluatedWords && command.marks.k1 > 0) return { status: 422 } as const;
+          const { marks, total } = ege38Result(command.marks);
+          const comments = marks.k1 > 0 ? command.comments : { k1: command.comments.k1, k2: "", k3: "", k4: "", k5: "" };
+          const published = { marks, total, comments, words, evaluatedWords, volume, uncertainBoundary,
+            publishedAt: new Date().toISOString(), manual: true };
+          reviews[task.id] = { ...existing, published, publishedDraftId: undefined, pending: undefined };
+          const approvals = work.ege38Approvals ??= {};
+          approvals[`${task.id}:${source}:manual:${randomUUID()}`] = { source, author: user.id, rules: ege38Rules, final: published };
         } else {
           const draft = existing?.draft;
           if (!existing || !draft || draft.id !== command.assessmentId) return { status: 409 } as const;

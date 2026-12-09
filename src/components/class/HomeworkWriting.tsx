@@ -517,7 +517,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
             </div>
           </div>}
           <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId}
-            prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
+            originalText={originalText} prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
             languageReady={languageReady} busy={busy}
             assess={async (condition, conditionBinding) => {
               const ok = await send({ type: "assessEge38", taskId: task.id, condition, conditionBinding });
@@ -526,6 +526,11 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
             }}
             publish={async (assessmentId, marks, comments) => {
               const ok = await send({ type: "publishEge38", taskId: task.id, assessmentId, marks, comments });
+              if (ok) setNotice("Оценка опубликована.");
+              return ok;
+            }}
+            publishManual={async (marks, comments) => {
+              const ok = await send({ type: "publishManualEge38", taskId: task.id, marks, comments });
               if (ok) setNotice("Оценка опубликована.");
               return ok;
             }} />

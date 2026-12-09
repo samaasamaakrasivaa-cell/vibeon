@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { EgeConditionConfirmation, EgeConditionPreview, EgeConditionState } from "@/lib/ege-condition";
 import {
-  ege38Comments, ege38Condition, ege38Criteria, ege38Result, ege38Rows,
+  ege38Comments, ege38Condition, ege38Criteria, ege38ManualComments, ege38Marks, ege38Result, ege38Rows, ege38Volume,
   ege38Materials, type Ege38Condition, type Ege38Draft, type Ege38Mark, type Ege38Report,
 } from "@/lib/ege-writing-38";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
@@ -19,26 +19,32 @@ function RubricExplanation({ explanation }: { explanation: string }) {
   </details>;
 }
 
-function VolumeInfo({ report }: { report: Ege38Report }) {
+type Volume = Pick<Ege38Report, "words" | "evaluatedWords" | "volume" | "uncertainBoundary">;
+
+function VolumeInfo({ report, manual = false }: { report: Volume; manual?: boolean }) {
   const { words, evaluatedWords, volume } = report;
   return <p className={styles.muted}>
     Слов в ответе — {words}.
     {volume === "short" && " Ответ короче допустимого объёма. Итог — 0 баллов."}
     {volume === "truncated" && ` Для оценки учтено слов — ${evaluatedWords}.`}
-    {report.uncertainBoundary && " Граница предложения неоднозначна. В черновике оценены первые 250 слов."}
+    {report.uncertainBoundary && (manual ? " Граница предложения неоднозначна. Сверьте первые 250 слов."
+      : " Граница предложения неоднозначна. В черновике оценены первые 250 слов.")}
   </p>;
 }
 
 export function Ege38Published({ report }: { report: Ege38Report }) {
+  const withComments = ege38Criteria.filter(({ id }) => report.comments[id]?.trim());
+  if (!withComments.length) return <div className={styles.egePublished}>ЕГЭ №38 · {report.total}/14</div>;
+
   return <details className={styles.egePublished}>
     <summary>ЕГЭ №38 · {report.total}/14 · <span className={styles.egeExpand}>Раскрыть комментарии</span>
       <span className={styles.egeCollapse}>Скрыть комментарии</span></summary>
     <div className={styles.egeReport}>
       <p className={styles.muted}>Правила ФИПИ 2027</p>
-      <VolumeInfo report={report} />
+      <VolumeInfo report={report} manual={report.manual} />
       {report.ambiguity && <RubricExplanation explanation={report.ambiguity} />}
       <dl className={styles.egeReport}>
-        {ege38Criteria.map(({ id, label, max }) => <div key={id} className={styles.egeCriterion}>
+        {withComments.map(({ id, label, max }) => <div key={id} className={styles.egeCriterion}>
           <dt><strong>{criterionName(id)} · {label}</strong> · {report.marks[id]}/{max}</dt>
           <dd>{report.comments[id]}</dd>
         </div>)}
@@ -48,55 +54,67 @@ export function Ege38Published({ report }: { report: Ege38Report }) {
 }
 
 type Publish = (id: string, marks: Ege38Mark, comments: Ege38Report["comments"]) => Promise<boolean>;
+type PublishMarks = (marks: Ege38Mark, comments: Ege38Report["comments"]) => Promise<boolean>;
+const emptyComments: Ege38Report["comments"] = { k1: "", k2: "", k3: "", k4: "", k5: "" };
+const zeroMarks: Ege38Mark = { k1: 0, k2: 0, k3: 0, k4: 0, k5: 0 };
 
-function AssessmentDraft({ draft, approved, disabled, publish }: {
-  draft: Ege38Draft; approved?: Ege38Report; disabled: boolean; publish: Publish;
+function AssessmentForm({ draft, volume, approved, disabled, publish }: {
+  draft?: Ege38Draft; volume: Volume; approved?: Ege38Report; disabled: boolean; publish: PublishMarks;
 }) {
-  const [marks, setMarks] = useState(approved?.marks ?? draft.marks);
-  const [comments, setComments] = useState(approved?.comments ?? draft.comments);
+  const manual = !draft;
+  const [marks, setMarks] = useState<Partial<Ege38Mark>>(() => draft ? approved?.marks ?? draft.marks : {});
+  const [comments, setComments] = useState(() => draft ? approved?.comments ?? draft.comments : emptyComments);
   const [confirming, setConfirming] = useState(false);
-  const short = draft.evaluatedWords === 0;
-  const result = ege38Result(short ? { ...marks, k1: 0 } : marks);
-  const valid = ege38Comments.safeParse(comments).success;
-  const isPublished = !!approved && ege38Criteria.every(({ id }) =>
-    result.marks[id] === approved.marks[id] && comments[id].trim() === approved.comments[id]);
+  const short = volume.volume === "short";
+  const zero = short || marks.k1 === 0;
+  const checkedMarks = ege38Marks.safeParse(marks);
+  const result = zero ? ege38Result(zeroMarks) : checkedMarks.success ? ege38Result(checkedMarks.data) : undefined;
+  const effectiveComments = manual && zero ? { ...emptyComments, k1: comments.k1 } : comments;
+  const checkedComments = (manual ? ege38ManualComments : ege38Comments).safeParse(effectiveComments);
+  const commentsPresent = Object.values(effectiveComments).some((value) => value.trim());
+  const valid = !!result && checkedComments.success;
+  const isPublished = !!approved && !!result && ege38Criteria.every(({ id }) =>
+    result.marks[id] === approved.marks[id] && effectiveComments[id].trim() === approved.comments[id]?.trim());
 
   return <>
     <div className={styles.egeReport}>
       <div className={styles.heading}>
-        <h4>{isPublished ? "Утверждённая оценка" : "Черновик оценки"}</h4>
-        <output aria-live="polite" className={styles.status}>Итог · {result.total}/14</output>
+        <h4>{isPublished ? "Утверждённая оценка" : manual ? "Ручная оценка" : "Черновик оценки"}</h4>
+        {result && <output aria-live="polite" className={styles.status}>Итог · {result.total}/14</output>}
       </div>
-      <VolumeInfo report={draft} />
-      <p className={styles.muted}>Искусственные повторы, спорные границы текста и совпадения с опубликованными источниками сверяет преподаватель.</p>
-      {draft.ambiguity && <RubricExplanation explanation={draft.ambiguity} />}
-      {marks.k1 === 0 && !short && <p className={styles.muted}>При К1 = 0 итог и остальные баллы обнуляются.</p>}
+      <VolumeInfo report={volume} manual={manual} />
+      {manual ? <p className={styles.muted}>Выберите баллы по каждому критерию. Комментарии необязательны.</p> :
+        <p className={styles.muted}>Искусственные повторы, спорные границы текста и совпадения с опубликованными источниками сверяет преподаватель.</p>}
+      {draft?.ambiguity && <RubricExplanation explanation={draft.ambiguity} />}
+      {zero && manual && <p className={styles.muted}>При К1 = 0 итог равен 0. Критерии К2–К5 не оцениваются.</p>}
+      {zero && !short && !manual && <p className={styles.muted}>При К1 = 0 итог и остальные баллы обнуляются.</p>}
       {ege38Criteria.map(({ id, label, max }) => <div key={id} className={styles.egeCriterion}>
         <label className={styles.egeScore}>
           <strong>{criterionName(id)} · {label}</strong>
-          <select className="input" aria-label={`${criterionName(id)} · Балл`} value={result.marks[id]}
-            disabled={disabled || short || (id !== "k1" && marks.k1 === 0)}
-            onChange={(event) => setMarks({ ...marks, [id]: Number(event.target.value) })}>
+          <select className="input" aria-label={`${criterionName(id)} · Балл`} value={result?.marks[id] ?? marks[id] ?? ""}
+            disabled={disabled || short || (id !== "k1" && zero)}
+            onChange={(event) => setMarks({ ...marks, [id]: event.target.value === "" ? undefined : Number(event.target.value) })}>
+            {manual && <option value="">Выберите балл</option>}
             {Array.from({ length: max + 1 }, (_, n) => <option key={n} value={n}>{n}/{max}</option>)}
           </select>
         </label>
-        <label className={styles.egeField}>Комментарий к {criterionName(id)}
-          <textarea className="textarea" value={comments[id]} rows={2} maxLength={2500} required disabled={disabled}
+        {(!manual || !zero || id === "k1") && <label className={styles.egeField}>Комментарий к {criterionName(id)}
+          <textarea className="textarea" value={comments[id]} rows={2} maxLength={2500} required={!manual} disabled={disabled}
             onChange={(event) => setComments({ ...comments, [id]: event.target.value })} />
-        </label>
+        </label>}
       </div>)}
       {isPublished ? <p className={styles.muted} role="status">Оценка показана ученику.</p> :
         <button type="button" className="btn primary" disabled={disabled || !valid}
           onClick={() => setConfirming(true)}>Утвердить оценку</button>}
-      {!valid && <p className={styles.muted}>Добавьте комментарий к каждому критерию.</p>}
+      {!valid && !manual && <p className={styles.muted}>Добавьте комментарий к каждому критерию.</p>}
     </div>
-    {confirming && <WritingAnnotationDialog title="Утвердить оценку ЕГЭ №38" anchor={undefined}
+    {confirming && result && <WritingAnnotationDialog title="Утвердить оценку ЕГЭ №38" anchor={undefined}
       onClose={() => { if (!disabled) setConfirming(false); }}>
       <div className={styles.noteForm}>
-        <p>Ученик увидит {result.total}/14 и комментарии по пяти критериям.</p>
+        <p>Ученик увидит {result.total}/14{commentsPresent ? " и заполненные комментарии" : ""}.</p>
         <div className={`${styles.actions} ${styles.egeActions}`}>
           <button type="button" className="btn primary sm" disabled={disabled || !valid}
-            onClick={async () => { if (await publish(draft.id, result.marks, comments)) setConfirming(false); }}>
+            onClick={async () => { if (checkedComments.success && await publish(result.marks, checkedComments.data)) setConfirming(false); }}>
             Утвердить и показать ученику
           </button>
           <button type="button" className="btn secondary sm" autoFocus disabled={disabled}
@@ -333,22 +351,50 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
           disabled={!valid || pending || loading || (linked && sourceConflict)}>Оценить по критериям ЕГЭ</button>}
       </form>}
     </div>
-    {currentDraft && (!linked || !sourceConflict) && <AssessmentDraft key={draft.id} draft={draft}
-      approved={publishedDraftId === draft.id ? published : undefined} disabled={pending} publish={publish} />}
+    {currentDraft && (!linked || !sourceConflict) && <AssessmentForm key={draft.id} draft={draft} volume={draft}
+      approved={publishedDraftId === draft.id ? published : undefined} disabled={pending}
+      publish={(marks, comments) => publish(draft.id, marks, comments)} />}
   </>;
 }
 
-export function Ege38Review({ languageReady, ...props }: {
+type AssessmentMode = "manual" | "ai";
+
+export function Ege38Review({ originalText, publishManual, ...props }: {
   endpoint: string; taskId: string; batchId?: string;
   prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
-  assess: (condition: Ege38Condition, conditionBinding?: string) => Promise<boolean>; publish: Publish;
+  originalText: string; assess: (condition: Ege38Condition, conditionBinding?: string) => Promise<boolean>;
+  publish: Publish; publishManual: PublishMarks;
 }) {
+  const [flow, setFlow] = useState<{ active?: AssessmentMode; manual: boolean; ai: boolean }>(() => {
+    const showDraft = !!props.draft && !props.published?.manual;
+    return { active: showDraft ? "ai" : undefined, manual: false, ai: showDraft };
+  });
+  const id = useId();
+  const { busy, languageReady, published } = props;
+  const modeKey = `${props.endpoint}:${props.batchId ?? ""}:${props.taskId}`;
+
+  function choose(mode: AssessmentMode) {
+    setFlow((before) => ({ ...before, active: mode, [mode]: true }));
+  }
+
   return <section className={styles.egeBlock} aria-label="Оценка ЕГЭ №38">
     <div className={styles.heading}>
       <h3>ЕГЭ по английскому · №38</h3>
       <span className={styles.muted}>Правила ФИПИ 2027</span>
     </div>
     {!languageReady && <p className={styles.muted}>Подтвердите исходный текст и отправьте языковые пометки, чтобы открыть оценивание.</p>}
-    <Ege38ConditionReview key={`${props.endpoint}:${props.batchId ?? ""}:${props.taskId}`} languageReady={languageReady} {...props} />
+    <div className={`${styles.actions} ${styles.egeActions}`} role="group" aria-label="Способ выставления оценки">
+      <button type="button" className={`btn ${flow.active === "manual" ? "tinted" : "secondary"}`} aria-pressed={flow.active === "manual"}
+        aria-controls={`${id}-manual`} disabled={busy || !languageReady} onClick={() => choose("manual")}>Выставить баллы</button>
+      <button type="button" className={`btn ${flow.active === "ai" ? "tinted" : "secondary"}`} aria-pressed={flow.active === "ai"}
+        aria-controls={`${id}-ai`} disabled={busy} onClick={() => choose("ai")}>Оценить с помощью ИИ</button>
+    </div>
+    <div id={`${id}-manual`} className={styles.egeModePanel} hidden={flow.active !== "manual" || !languageReady}>
+      {flow.manual && <AssessmentForm key={modeKey} volume={ege38Volume(originalText)} approved={published?.manual ? published : undefined}
+        disabled={busy || !languageReady || flow.active !== "manual"} publish={publishManual} />}
+    </div>
+    <div id={`${id}-ai`} className={styles.egeModePanel} hidden={flow.active !== "ai"}>
+      {flow.ai && <Ege38ConditionReview key={modeKey} {...props} />}
+    </div>
   </section>;
 }
