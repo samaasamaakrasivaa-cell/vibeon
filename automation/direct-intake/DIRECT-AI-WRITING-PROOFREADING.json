@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48392102020
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48392102020,
+      "sha": "4675ce6334be72fd31b9c4f67ffa91d758d276b5"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48393397398,
+      "sha": "838ede352dbd42d8ed5fa2973de5f3fc4fbbed59"
+    },
+    "owner_note": "Для владельца: Домашние задания — первая кнопка проверяет язык и привязывает замечания к исходному тексту. Оценивание по критериям запускается отдельно.",
+    "review": {
+      "comment": 6268133842,
+      "result": "success",
+      "sha": "4675ce6334be72fd31b9c4f67ffa91d758d276b5"
+    },
+    "site_sha": "838ede352dbd42d8ed5fa2973de5f3fc4fbbed59"
+  },
   "source": "direct",
   "version": 1
 }
