@@ -1,10 +1,15 @@
 {
   "claim_id": "0829e1d1fc794984b872535575207ffa",
   "handoff": null,
-  "issue": null,
+  "issue": 371,
   "key": "DIRECT-AI-EGE-WRITING-38",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "d64ac540dbccf0055c27339dcdcdb06934d1a4cf",
+    "branch": "codex/ai-quality/ege-writing-38",
+    "next": "Реализовать шкалу и привязать черновик к точной письменной попытке",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
