@@ -329,6 +329,8 @@ assert.deepEqual(publicMulti.items.map(item => item.options?.length), [4, 4]);
 assert(publicMulti.items.every(item => !("accepted" in item)));
 assert.equal(multiImport(optionSets.split("\n\n")[1], { options: { multi: true } }).stages[0].tasks[0].type, "test-multi");
 assert.equal(multiImport("Which?\nRight*\nWrong").stages[0].tasks[0].type, "test");
+assert.equal(multiImport("*Which is right?*\nI go.*\nHe go.\nWe goes.").stages[0].tasks[0].type, "test");
+assert.equal(multiImport("*Which is right?*\nI go.*\nHe go.\nWe goes.\nShe go.").stages[0].tasks[0].type, "test");
 assert.throws(() => multiImport("First*\nSecond*\nThird"), /Задание №1.*Набор 1.*четыре/);
 assert.throws(() => multiImport("First\nSecond\nThird\nFourth", { multi: true }), /Задание №1.*Набор 1.*звёздочку/);
 const pick = (indexes: number[]) => ({ value: JSON.stringify(indexes), unknown: false });

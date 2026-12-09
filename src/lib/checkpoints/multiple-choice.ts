@@ -9,7 +9,7 @@ function optionSets(content: string) {
 }
 
 export function isMultipleChoice(content: string) {
-  return optionSets(content).some(block => block.filter(line => /[*✓]$/.test(line)).length > 1);
+  return optionSets(content).some(block => block.filter((line, index) => /[*✓]$/.test(line) && (index !== 0 || !/^\*.+\*$/.test(line))).length > 1);
 }
 
 export function multipleChoicePreviewContent(content: string) {
