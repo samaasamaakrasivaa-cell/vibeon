@@ -8,9 +8,10 @@
     "base_sha": "4e0859ec7d6fcece0c173739a02710504429b82f",
     "branch": "codex/ai-quality/ege-format",
     "head_sha": "61fca811e11608224978588d4fefe4a82e813ea7",
-    "next": "Проверить исправление на действующей модели и пройти независимое ревью и CI",
+    "next": "Подтвердить публикацию исправленной оценки ЕГЭ №38 на сайте через штатный CI",
     "pr": 387,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 48413764959
   },
   "release": null,
   "source": "direct",
