@@ -78,15 +78,13 @@ export function ege38Volume(original: string) {
   if (total < 180) return { words: total, evaluatedWords: 0, begin, end: begin, volume: "short" as const };
   if (total <= 275) return { words: total, evaluatedWords: total, begin, end: original.length, volume: "whole" as const };
   // FIPI's expert guide explains the 250-word boundary at the level of sentences.
-  const breaks = new Set([0, ...[...new Intl.Segmenter("en", { granularity: "sentence" }).segment(text)]
+  const breaks = new Set([0, text.length, ...[...new Intl.Segmenter("en", { granularity: "sentence" }).segment(text)]
     .map(({ index, segment }) => index + segment.length)]);
   // ICU requires a capital after some periods. Learner capitalization must not move this boundary.
-  for (const match of text.matchAll(/([!?]+|\.(?!\.))["'”’)]*\s+(?=[\p{L}\p{N}])/gu)) {
-    if (match[1] === "." && abbreviations.test(text.slice(Math.max(0, match.index - 12), match.index + 1))) continue;
-    breaks.add(match.index + match[0].length);
-  }
+  for (const match of text.matchAll(/([!?]+|\.(?!\.))["'”’)]*\s+(?=[\p{L}\p{N}])/gu)) breaks.add(match.index + match[0].length);
   const word = tokens[249];
-  const boundaries = [...breaks].sort((a, b) => a - b);
+  const boundaries = [...breaks].filter((position) => position === 0 || position === text.length ||
+    !abbreviations.test(text.slice(Math.max(0, position - 24), position).trimEnd())).sort((a, b) => a - b);
   const next = boundaries.findIndex((position) => position > word.index);
   const sentenceEnd = boundaries[next] ?? text.length;
   const end = wordTokens(text.slice(word.index, sentenceEnd)).length <= 3 ? sentenceEnd : boundaries[next - 1] ?? 0;

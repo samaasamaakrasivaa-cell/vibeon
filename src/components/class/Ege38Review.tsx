@@ -66,7 +66,7 @@ function AssessmentDraft({ draft, approved, disabled, publish }: {
         <output aria-live="polite" className={styles.status}>Итог · {result.total}/14</output>
       </div>
       <VolumeInfo report={draft} />
-      <p className={styles.muted}>Совпадения с опубликованными источниками сверяет преподаватель.</p>
+      <p className={styles.muted}>Искусственные повторы, спорные границы текста и совпадения с опубликованными источниками сверяет преподаватель.</p>
       {draft.ambiguity && <RubricExplanation explanation={draft.ambiguity} />}
       {marks.k1 === 0 && !short && <p className={styles.muted}>При К1 = 0 итог и остальные баллы обнуляются.</p>}
       {ege38Criteria.map(({ id, label, max }) => <div key={id} className={styles.egeCriterion}>

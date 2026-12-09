@@ -34,6 +34,7 @@ function core() {
   assert.equal(ege38Volume(word(250) + ". Next " + word(25)).evaluatedWords, 250);
   assert.equal(ege38Volume(word(250) + ". next " + word(25)).evaluatedWords, 250);
   assert.equal(ege38Volume("My project\n\n" + word(179)).words, 179);
+  assert.equal(ege38Volume(word(245) + ". Next one two three Mr. Jones says that this issue takes four words. " + word(30)).evaluatedWords, 245);
   assert.equal(ege38Volume(word(251) + ". Next " + word(24)).evaluatedWords, 251);
   assert.equal(ege38Volume(word(252) + ". Next " + word(23)).evaluatedWords, 252);
   assert.equal(ege38Volume(word(248) + ". Next " + word(27)).evaluatedWords, 248);
@@ -75,6 +76,14 @@ function core() {
     { kind: "grammar", quote: "the synthetic", occurrence: 1, correction: "a synthetic", note: "Independent fixture." },
   ] }, input);
   assert.match(independent.comments.k4, /Independent fixture/u);
+  const grammarSource = answer.indexOf("I has");
+  const equivalent = ege38AssessmentMessages(answer, condition, { correct: false, fields: { text: { text: answer, spans: [
+    { start: grammarSource, end: grammarSource + 5, kind: "grammar", replacement: "I have", note: "Approved." },
+  ] } } }, [])!;
+  const withoutDuplicate = parseEge38Assessment({ ...draft, additionalErrors: [
+    { kind: "grammar", quote: "has facts", occurrence: 1, correction: "have facts", note: "Same correction." },
+  ] }, equivalent);
+  assert.doesNotMatch(withoutDuplicate.comments.k4, /Same correction/u);
   const loose = answer + " The aim is to loose weight.";
   const offset = loose.indexOf("loose");
   const looseInput = ege38AssessmentMessages(loose, condition, { correct: false, fields: { text: { text: loose, spans: [

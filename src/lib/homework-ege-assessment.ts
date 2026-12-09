@@ -31,10 +31,20 @@ const categoryList = ["grammar", "vocabulary", "spelling", "punctuation", "cohes
 const maskedPlaceholder = /\[(?:имя|email|телефон)\]/iu;
 const normalize = (s: string) => s.trim().replace(/\s+/gu, " ").toLowerCase();
 
+function editIdentity(original: string, corrected: string, offset: number) {
+  let first = 0, last = original.length, replacementEnd = corrected.length;
+  while (first < last && first < replacementEnd && original[first] === corrected[first]) first++;
+  while (first < last && first < replacementEnd && original[last - 1] === corrected[replacementEnd - 1]) {
+    last--;
+    replacementEnd--;
+  }
+  return JSON.stringify([offset + first, offset + last, corrected.slice(first, replacementEnd)]);
+}
+
 export function acceptedEge38Language(original: string, end: number, language: WritingFeedback, begin = 0) {
   const field = language.fields.text;
   const counts = { grammar: 0, vocabulary: 0, spelling: 0, punctuation: 0, cohesion: 0 };
-  const observations: { kind: typeof categoryList[number]; start: number; end: number }[] = [];
+  const observations: { kind: typeof categoryList[number]; start: number; end: number; replacement?: string }[] = [];
   if (field?.text !== original) return { counts, observations };
   const seen = new Set<string>();
   for (const span of field.spans) {
@@ -45,7 +55,7 @@ export function acceptedEge38Language(original: string, end: number, language: W
     const key = JSON.stringify([kind, normalize(source), normalize(span.replacement ?? "")]);
     if (!seen.has(key)) counts[kind]++;
     seen.add(key);
-    observations.push({ kind, start: span.start, end: span.end });
+    observations.push({ kind, start: span.start, end: span.end, replacement: span.replacement });
   }
   return { counts, observations };
 }
@@ -76,16 +86,17 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
   const raw = original.slice(begin, end);
   const accepted = acceptedEge38Language(original, end, language, begin);
   const answer = scrubWithMap(raw, names).text;
-  const approved = accepted.observations.flatMap(({ kind, start, end }) => {
+  const approved = accepted.observations.flatMap(({ kind, start, end, replacement }) => {
     const quote = scrub(original.slice(start, end), names);
     const offset = scrub(original.slice(begin, start), names).length;
     return !maskedPlaceholder.test(quote) && answer.slice(offset, offset + quote.length) === quote
-      ? [{ kind, quote, start: offset, end: offset + quote.length }] : [];
+      ? [{ kind, quote, start: offset, end: offset + quote.length,
+        identity: replacement === undefined ? undefined : editIdentity(quote, replacement, offset) }] : [];
   });
-  return { answer, accepted, words, evaluatedWords, volume,
+  return { answer, accepted, approved, words, evaluatedWords, volume,
     payload: { variant: condition.variant, assignment: scrub(condition.text, names),
       data: rows.map(({ option, percent }) => ({ option: scrub(option, names), percent })),
-      answer, counts: accepted.counts, approved,
+      answer, counts: accepted.counts, approved: approved.map(({ kind, quote, start, end }) => ({ kind, quote, start, end })),
     },
   };
 }
@@ -100,7 +111,7 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       !draft.comments.k3.quotes.length || !draft.comments.k4.quotes.length) throw new Error("unverified evidence");
   const counts = { ...input.accepted.counts };
   const supplemental = new Map<string, typeof draft.additionalErrors[number]>();
-  const ranges = input.payload.approved.filter(({ kind }) => kind !== "cohesion");
+  const ranges = input.approved.filter(({ kind }) => kind !== "cohesion");
   for (const candidate of draft.additionalErrors) {
     const { kind, occurrence, quote, correction } = candidate;
     if (!quoted(quote) || maskedPlaceholder.test(correction)) throw new Error("unverified error");
@@ -111,7 +122,9 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       if (start < 0) throw new Error("unverified error occurrence");
     }
     const end = start + quote.length;
-    if (ranges.some((range) => range.kind === kind && range.start === start && range.end === end)) continue;
+    const identity = editIdentity(quote, correction, start);
+    if (ranges.some((range) => range.kind === kind &&
+        (range.identity === identity || (range.start === start && range.end === end)))) continue;
     const spelling = candidate.reclassifySpelling && kind === "vocabulary"
       ? ranges.find((range) => range.kind === "spelling" && range.start === start && range.end <= end)
       : undefined;
@@ -124,7 +137,7 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
           if (ranges[i].kind === "spelling" && normalize(ranges[i].quote) === normalize(spelling.quote)) ranges.splice(i, 1);
       }
       supplemental.set(key, candidate);
-      ranges.push({ kind, quote, start, end });
+      ranges.push({ kind, quote, start, end, identity });
     }
   }
   const language = ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, draft.ranges);
