@@ -96,6 +96,18 @@ function core() {
   assert.match(grounded.comments.k3, /the synthetic library/u);
   assert.doesNotMatch(grounded.comments.k3, /That was never written/u);
   assert.doesNotMatch(grounded.comments.k2, /Примеры из ответа/u);
+  const examples = ["Pupils reported quiet study rooms.", "Weekends were less popular.", "Some readers preferred borrowing books.", "Ask for more feedback."];
+  const manySources = ege38AssessmentMessages(`${examples.join(" ")} ${answer}`, condition, { correct: false, fields: {} }, [])!;
+  const [first, secondId, third, fourth] = examples.map((quote) => reference(manySources, quote).source);
+  const many = parseEge38Assessment({ ...draft, comments: { ...draft.comments,
+    k1: { ...comment, sources: [first, secondId, third, fourth] },
+    k3: { ...comment, sources: ["A9S9", first, first, secondId, third, fourth] },
+    k4: { ...comment, sources: ["A9S9", "A9S8", "A9S7", first, secondId, third, fourth] },
+  } }, manySources);
+  assert.equal(many.total, 14);
+  for (const criterion of ["k3", "k4"] as const) {
+    assert.deepEqual([...many.comments[criterion].matchAll(/«([^»]+)»/gu)].map(([, quote]) => quote), examples.slice(0, 3));
+  }
   assert.throws(() => parseEge38Assessment({ ...draft, comments: { ...draft.comments,
     k4: { ...comment, sources: ["A9S9"] } } }, input), { reason: "evidence", criterion: "k4" });
   const privateSource = reference(input, "[имя]").source;
@@ -455,7 +467,7 @@ async function database() {
         if (reason === "timeout") throw new DOMException("Synthetic timeout", "TimeoutError");
         if (reason === "provider") return Response.json({ details: "SYNTHETIC_PROVIDER_CANARY" }, { status: 429 });
         const source = "A1S1";
-        const comment = { text: "Evidence grounded in this answer.", sources: [source] };
+        const comment = { text: "Evidence grounded in this answer.", sources: ["A9S9", source, source, "A1S2", "A1S3", "A1S4"] };
         const content = reason === "format" ? "[unreadable]" : "Here is the report.\n\x60\x60\x60json\n" + JSON.stringify({
           aspects: Array(5).fill({ status: "full", source, note: "Evidence." }), style: [],
           structure: { intro: true, conclusion: true, plan: true, paragraphs: true }, organization: [], additionalErrors: [],
