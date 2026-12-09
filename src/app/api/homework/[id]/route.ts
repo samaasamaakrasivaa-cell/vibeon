@@ -49,7 +49,7 @@ export async function POST(request: Request, { params }: Context) {
       const reason = error instanceof WritingAiError || error instanceof AiError ? error.code
         : error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "provider";
       const status = reason === "input_limit" ? 413 : reason === "tariff" ? 403 : reason === "limit" ? 429 : reason === "timeout" ? 504 : 503;
-      console.warn("[homework:writing-ai]", reason);
+      console.warn("[homework:writing-ai]", reason, error instanceof WritingAiError ? error.detail ?? "" : "");
       return NextResponse.json({ ok: false, reason }, { status });
     }
   }
