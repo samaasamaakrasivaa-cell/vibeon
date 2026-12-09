@@ -8,9 +8,10 @@
     "base_sha": "d64ac540dbccf0055c27339dcdcdb06934d1a4cf",
     "branch": "codex/ai-quality/ege-writing-38",
     "head_sha": "688a9bba1373cc8ea1da100484ed8f95bdfd9b70",
-    "next": "Подтвердить независимое ревью и CI точной головы, затем проверить публикацию на сайте",
+    "next": "Подтвердить публикацию проверки ЕГЭ №38 на сайте через штатный CI",
     "pr": 372,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 48338541910
   },
   "release": null,
   "source": "direct",
