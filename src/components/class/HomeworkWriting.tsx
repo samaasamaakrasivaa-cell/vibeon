@@ -307,7 +307,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   }
 
   async function send(command: Record<string, unknown>,
-    apply?: (result: { values: WritingValues; suggestions: Record<string, WritingSpan[]>; partial?: boolean }) => void,
+    apply?: (result: { values: WritingValues; suggestions: Record<string, WritingSpan[]>; partial?: boolean; local?: true }) => void,
     aiFailure?: (status?: number, reason?: string) => void,
   ) {
     setBusy(true);
@@ -367,7 +367,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     setAiPending(task.id);
     const show = (message: string) => setAiMessages((before) => ({ ...before, [task.id]: message }));
     show("");
-    await send({ type: "ai", taskId: task.id }, ({ values, suggestions, partial }) => {
+    await send({ type: "ai", taskId: task.id }, ({ values, suggestions, partial, local }) => {
       let count = 0;
       const fields = Object.fromEntries(Object.entries(feedback.fields).map(([key, field]) => {
         const manual = field.spans.filter((span) => !span.ai || span.countsAsError === false);
@@ -384,7 +384,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       }));
       change(task, { ...feedback, fields });
       const hasSuggestions = Object.values(suggestions).some((spans) => spans.length);
-      if (partial) {
+      if (local) {
+        show("ИИ не вернул разбор. Локальная проверка подсказывает только очевидные опечатки.");
+      } else if (partial) {
         show(count > 0 ? "ИИ вернул часть замечаний. Проверьте текст перед отправкой."
           : "Разбор получился неполным. Прежние пометки сохранены.");
       } else if (!count) {
