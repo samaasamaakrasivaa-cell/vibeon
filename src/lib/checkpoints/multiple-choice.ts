@@ -3,13 +3,18 @@ import { sentenceOrder } from "./sentence";
 
 export const multipleChoiceInstruction = "Choose all grammatically correct sentences. Some sets have more than one correct answer.";
 
+const setHeading = /^(?:set\s+|набор\s+)?\d+[.):]?$/i;
+const markedOption = (line: string) => /[*✓]$/.test(line);
+
 function optionSets(content: string) {
   return splitTestContent(content).blocks.map(block =>
-    block.length === 5 && /^(?:set\s+|набор\s+)?\d+[.):]?$/i.test(block[0]) ? block.slice(1) : block);
+    block.length === 5 && setHeading.test(block[0]) ? block.slice(1) : block);
 }
 
 export function isMultipleChoice(content: string) {
-  return optionSets(content).some(block => block.filter((line, index) => /[*✓]$/.test(line) && (index !== 0 || !/^\*.+\*$/.test(line))).length > 1);
+  // In the legacy format the first line is a question, which may end in * or ✓.
+  // When the remaining lines have only one key, multi: true disambiguates.
+  return splitTestContent(content).blocks.some(block => block.slice(1).filter(markedOption).length > 1);
 }
 
 export function multipleChoiceSets(content: string) {
@@ -18,7 +23,7 @@ export function multipleChoiceSets(content: string) {
     if (parsed.kind !== "test") throw new Error("Expected test options");
     const { options, correct } = parsed.qs[0];
     return { question: String(index + 1), options, accepted: correct.map(i => options[i]),
-      marked: lines.some(line => /[*✓]$/.test(line)) };
+      marked: lines.some(markedOption) };
   });
 }
 
