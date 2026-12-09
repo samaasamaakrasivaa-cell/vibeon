@@ -1,10 +1,15 @@
 {
   "claim_id": "7ad25a8c7b3e41ec9a9c03f9648e1b22",
   "handoff": null,
-  "issue": null,
+  "issue": 384,
   "key": "DIRECT-AI-EGE-EVIDENCE",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "da1535d9e1a8d60d5598cf809cd36783f7415d51",
+    "branch": "codex/ai-quality/ege-evidence",
+    "next": "Перенести ссылки на фрагменты и причины отказа, проверить на синтетике",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
