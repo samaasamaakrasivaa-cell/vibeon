@@ -1,9 +1,10 @@
+import type { Ege38Draft, Ege38Report } from "./ege-writing-38";
 import type { ArrowAcceptances } from "./homework-arrow";
 import type { HomeworkDiscussions } from "./homework-discussion";
 import { z } from "zod";
 import { parse } from "./tasks/parse";
 
-export const writingCategories = ["grammar", "vocabulary", "register", "punctuation"] as const;
+export const writingCategories = ["grammar", "vocabulary", "register", "punctuation", "spelling", "cohesion"] as const;
 export const writingColors = ["green", "orange", "red"] as const;
 const spanKinds = [...writingCategories, "comment", "bold", "italic", "highlight", ...writingColors] as const;
 export const maxWritingText = 20_000;
@@ -27,7 +28,7 @@ export type WritingField = z.infer<typeof writingField>;
 export type WritingFeedback = z.infer<typeof writingFeedback>;
 
 export type WritingValues = Record<string, string>;
-export type WritingAttempt = { values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string };
+export type WritingAttempt = { values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report };
 export type WritingExercise = {
   comment?: string;
   draft?: WritingFeedback;
@@ -38,11 +39,20 @@ export type WritingExercise = {
   state?: "accepted" | "returned" | "submitted";
   returnedAt?: string;
 };
+export type Ege38Workflow = {
+  source: string;
+  language: WritingFeedback;
+  draft?: Ege38Draft;
+  published?: Ege38Report;
+  publishedDraftId?: string;
+  pending?: { id: string; startedAt: number };
+};
 export type WritingWork = {
   version: number;
   exercises: Record<string, WritingExercise>;
   discussions?: HomeworkDiscussions;
   acceptedRows?: Record<string, ArrowAcceptances>;
+  ege38ByTask?: Record<string, Ege38Workflow>;
 };
 export const writingLiveKey = "homeworkWritingV1";
 

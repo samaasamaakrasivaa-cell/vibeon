@@ -140,7 +140,8 @@ export async function studioChat(spec: string, messages: LlmMsg[], o: LlmOpts = 
       ...(/deepseek|qwen/i.test(model) ? { reasoning_effort: o.reasoning || process.env.AI_REASONING_EFFORT || "none" } : {}),
     }),
   }, o.timeoutMs ?? 150000);
-  return { text: stripThink(j.choices?.[0]?.message?.content ?? ""), model: spec, tokensIn: j.usage?.prompt_tokens ?? 0, tokensOut: j.usage?.completion_tokens ?? 0 };
+  return { text: stripThink(j.choices?.[0]?.message?.content ?? ""), model: spec, tokensIn: j.usage?.prompt_tokens ?? 0,
+    tokensOut: j.usage?.completion_tokens ?? 0, incomplete: completionIssue(j.choices?.[0]?.finish_reason, ["stop"], ["length"]) };
 }
 
 export async function chat(q: ChatReq): Promise<ChatRes> {

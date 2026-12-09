@@ -5,6 +5,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Icon } from "../Icon";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
 import { HomeworkArrowReview } from "./HomeworkArrowReview";
+import { Ege38Published, Ege38Review } from "./Ege38Review";
 import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
 import { exerciseDiscussion } from "@/lib/homework-discussion";
 import type { WritingView } from "@/lib/homework-writing-server";
@@ -17,11 +18,13 @@ import styles from "./HomeworkWriting.module.css";
 type Task = WritingView["tasks"][number];
 const labels: Record<string, string> = {
   grammar: "Грамматика", vocabulary: "Лексика", register: "Регистр", punctuation: "Пунктуация",
+  spelling: "Орфография", cohesion: "Связность",
   comment: "Комментарий", bold: "Жирный", italic: "Курсив", highlight: "Маркер",
   green: "Зелёный", orange: "Оранжевый", red: "Красный",
 };
 const status = { accepted: "Всё верно", returned: "На доработку", submitted: "Повторно отправлено" };
 const isNote = (span: WritingSpan) => !!(span.note || span.replacement);
+const ege38Prompt = /^(?:\s*Задание\s*)?\s*(?:№\s*)?38\.[12](?=\s|[.:)]|$)/iu;
 const original = (task: Task): WritingFeedback => ({
   correct: task.state === "accepted",
   fields: Object.fromEntries(Object.entries(task.values).map(([key, text]) => [key, { text, spans: [] }])),
@@ -65,8 +68,31 @@ function MarkedText({ field, filter, interactive = true }: { field: WritingField
   </>;
 }
 
-function FieldEditor({ field, update, label, filter, color }: {
-  field: WritingField; update: (value: WritingField) => void; label: string; filter?: WritingKind; color: WritingColor;
+export function PublishedWritingFeedback({ original, field }: { original: string; field: WritingField }) {
+  const different = original !== field.text;
+  return <div className={styles.publishedFeedback}>
+    {different && <div>
+      <h3>Ответ ученика</h3>
+      <div className={styles.paper}><div className={styles.text}>{original}</div></div>
+    </div>}
+    <div>
+      <h3>Пометки преподавателя</h3>
+      <div className={styles.paper}><MarkedText field={field} /></div>
+    </div>
+  </div>;
+}
+
+function sameWritingField(left?: WritingField, right?: WritingField) {
+  if (!left || !right || left.text !== right.text || left.spans.length !== right.spans.length) return false;
+  return left.spans.every((span, i) => {
+    const saved = right.spans[i];
+    return span.start === saved.start && span.end === saved.end && span.kind === saved.kind &&
+      span.note === saved.note && span.replacement === saved.replacement && !!span.ai === !!saved.ai;
+  });
+}
+
+function FieldEditor({ field, update, label, filter, color, readOnly = false }: {
+  field: WritingField; update: (value: WritingField) => void; label: string; filter?: WritingKind; color: WritingColor; readOnly?: boolean;
 }) {
   const [range, setRange] = useState<{ start: number; end: number; top: number; anchor?: DOMRect }>();
   const mirror = useRef<HTMLDivElement>(null);
@@ -114,7 +140,7 @@ function FieldEditor({ field, update, label, filter, color }: {
   return <div className={styles.field}>
     {preview ? <div className={styles.paper}><MarkedText field={field} filter={filter} /></div> : <div className={styles.editbox}>
       <div ref={mirror} className={styles.mirror} aria-hidden="true"><MarkedText field={field} filter={filter} interactive={false} />{"\u200b"}</div>
-      <textarea aria-label={label} value={field.text} maxLength={maxWritingText}
+      <textarea aria-label={label} value={field.text} maxLength={maxWritingText} readOnly={readOnly}
         onSelect={(event) => {
           const { selectionStart: start, selectionEnd: end } = event.currentTarget;
           select(start, end);
@@ -177,12 +203,13 @@ function FieldEditor({ field, update, label, filter, color }: {
 
 function History({ task }: { task: Task }) {
   if (!task.attempts.length) return null;
-  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment }, index) =>
+  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38 }, index) =>
     <details key={`${returnedAt}-${index}`}>
       <summary>Попытка {index + 1} · ответ и комментарии</summary>
       {legacyComment && <p className={styles.note}>{legacyComment}</p>}
       {feedback.note && <p className={styles.note}>{feedback.note}</p>}
       {comment && <p className={styles.note}>{comment}</p>}
+      {ege38 && <Ege38Published report={ege38} />}
       {task.prompts.map(({ key, prompt }) => <div key={key} className={styles.columns}>
         <div><p>{prompt}</p><div className={styles.paper}><div className={styles.text}>{values[key] || "Ответ отсутствует"}</div></div></div>
         <div><p>Пометки преподавателя</p><div className={styles.paper}>{feedback.fields[key] && <MarkedText field={feedback.fields[key]} />}</div></div>
@@ -197,6 +224,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const [revisions, setRevisions] = useState<Record<string, WritingValues>>({});
   const [filter, setFilter] = useState<Record<string, WritingKind | undefined>>({});
   const [colors, setColors] = useState<Record<string, WritingColor>>({});
+  const [egeModes, setEgeModes] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState<"accept" | "return">();
@@ -233,7 +261,10 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       if (!response.ok) {
         if (command.type === "ai") return false;
         setNotice(response.status === 409 ? "Работа обновилась в другой вкладке. Скопируйте несохранённый текст и перезагрузите страницу."
-          : response.status === 422 ? "Заполните все строки ответа." : "Не удалось выполнить действие. Повторите попытку.");
+          : response.status === 422 ? command.type === "assessEge38"
+            ? "Проверьте условие задания №38 и данные таблицы или диаграммы."
+            : "Заполните все строки ответа."
+          : "Не удалось выполнить действие. Повторите попытку.");
         return false;
       }
       if (apply) apply(result);
@@ -307,6 +338,15 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       if (focused && focused !== task.id) return null;
       const editing = teacher && focused === task.id;
       const feedback = editing ? { ...draft(task), correct: false } : draft(task);
+      const ege38 = task.type === "essay" ? task.ege38 : undefined;
+      const egePrompt = task.prompts[0]?.prompt ?? "";
+      const egeMode = !!ege38 && (egeModes[task.id] ??
+        !!(ege38.languageReady || ege38.draft || ege38.published || ege38Prompt.test(egePrompt)));
+      const originalText = task.values.text ?? "";
+      const languageField = feedback.fields.text;
+      const languageMatchesOriginal = languageField?.text === originalText;
+      const languageReady = !!ege38?.languageReady && languageMatchesOriginal &&
+        sameWritingField(languageField, task.published?.fields.text);
       const color = colors[task.id] ?? "green";
       const aiCount = Object.values(feedback.fields).reduce((total, field) => total + field.spans.filter((span) => span.ai).length, 0);
       const filterable = [...writingCategories, "comment" as const].filter((kind) =>
@@ -330,8 +370,12 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           <div className={styles.reviewBar}>
             <button className="btn primary" type="button" disabled={busy || !Object.values(task.values).some((text) => text.trim())}
               onClick={() => void checkWithAi(task, feedback, color)}>
-              <Icon name="spark" />{aiPending === task.id ? "ИИ проверяет…" : "Проверить с помощью ИИ"}
+              <Icon name="spark" />{aiPending === task.id ? "ИИ проверяет…" : egeMode ? "Разобрать язык с ИИ" : "Проверить с помощью ИИ"}
             </button>
+            {ege38 && <button className={`btn ${egeMode ? "tinted" : "secondary"} sm`} type="button" aria-pressed={egeMode}
+              onClick={() => setEgeModes((previous) => ({ ...previous, [task.id]: !egeMode }))}>
+              Оценка ЕГЭ №38
+            </button>}
             {(aiMessages[task.id] || aiCount > 0) && <span className="small muted" role="status">
               {aiMessages[task.id] || `Пометки ИИ: ${aiCount}. Пояснения доступны в режиме просмотра.`}
             </span>}
@@ -365,14 +409,15 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               </div>
               {rowEditing ? <div>
                 <div className={styles.columnHeading}>
-                  <label className={styles.inkControl}><Icon name="palette" size="sm" /><span>Цвет вставок</span>
+                  {egeMode ? <h3>Пометки к исходному ответу</h3> : <label className={styles.inkControl}><Icon name="palette" size="sm" /><span>Цвет вставок</span>
                     <select className="input" value={color}
                       onChange={(event) => setColors({ ...colors, [task.id]: event.target.value as WritingColor })}>
                       {writingColors.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
                     </select>
-                  </label>
+                  </label>}
                 </div>
                 <FieldEditor field={feedback.fields[key] ?? { text: task.values[key], spans: [] }} label={`Правки · строка ${fieldIndex + 1}`} color={color} filter={fieldFilter}
+                  readOnly={egeMode}
                   update={(field) => change(task, { ...feedback, fields: { ...feedback.fields, [key]: field } })} />
               </div> : showPublished ? <div>
                 <h3>Пометки преподавателя</h3>
@@ -393,6 +438,37 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         })}
         {task.legacyComment && task.legacyComment !== task.comment && <p className={styles.note}>{task.legacyComment}</p>}
         {task.published?.note && task.published.note !== task.comment && <p className={styles.note}>{task.published.note}</p>}
+        {ege38?.published && <Ege38Published report={ege38.published} />}
+        {editing && ege38 && egeMode && <>
+          {languageMatchesOriginal ? <div className={`${styles.actions} ${styles.egeActions}`}>
+            {languageReady ? <p role="status" className={styles.muted}>Языковые пометки отправлены.</p> :
+              <button type="button" className="btn secondary" disabled={busy || !originalText.trim()} onClick={async () => {
+                if (await send({ type: "publishLanguage", taskId: task.id, feedback }))
+                  setNotice("Языковые пометки отправлены ученику.");
+              }}>Подтвердить текст и отправить пометки</button>}
+          </div> : <div className={styles.field}>
+            <p className={styles.muted}>Пометки для оценки №38 должны относиться к исходному ответу.</p>
+            <div className={styles.actions}>
+              <button type="button" className="btn secondary sm" disabled={busy} onClick={() => {
+                if (window.confirm("Вернуть исходный текст? Пометки исправленной версии в этом черновике будут сброшены.")) {
+                  change(task, { ...feedback, fields: { ...feedback.fields, text: { text: originalText, spans: [] } } });
+                }
+              }}>Вернуть исходный текст</button>
+            </div>
+          </div>}
+          <Ege38Review prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
+            languageReady={languageReady} busy={busy}
+            assess={async (condition) => {
+              const ok = await send({ type: "assessEge38", taskId: task.id, condition });
+              if (ok) setNotice("Черновик оценки готов.");
+              return ok;
+            }}
+            publish={async (assessmentId, marks, comments) => {
+              const ok = await send({ type: "publishEge38", taskId: task.id, assessmentId, marks, comments });
+              if (ok) setNotice("Оценка опубликована.");
+              return ok;
+            }} />
+        </>}
 
         {teacher && <div className={`${styles.actions} ${styles.taskActions}`}>
           {!editing && <>

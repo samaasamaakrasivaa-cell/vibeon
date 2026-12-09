@@ -774,6 +774,23 @@
   scroll-margin-block-start: calc(var(--classroom-header-height, 72px) + 12px);
 }
 
+.homeworkPublishedCard {
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--sep);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.homeworkPublication {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  margin-block-start: 10px;
+  overflow-wrap: anywhere;
+}
+
 .homeworkHistory {
   display: grid;
   gap: 12px;

@@ -5,7 +5,8 @@ import { useVisibleReads } from "@/components/chat/useChatHistory";
 import { markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
-import { writtenTask, writingPrompts } from "@/lib/homework-writing";
+import { writtenTask, writingPrompts, writingValues } from "@/lib/homework-writing";
+import type { currentEge38Publication } from "@/lib/homework-writing-server";
 import { HomeworkTimeline, homeworkHistoryLink, type HomeworkHistoryEntry } from "./HomeworkTimeline";
 import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
@@ -32,6 +33,8 @@ import type { ExerciseDraft } from "@/lib/tasks/exercise-attachment";
 import { Board, type BObj } from "./Board";
 import { useLive } from "./useLive";
 import { ClassWritingActions } from "./ClassWritingActions";
+import { Ege38Published } from "./Ege38Review";
+import { PublishedWritingFeedback } from "./HomeworkWriting";
 import { FinishHomeworkReview } from "./FinishHomeworkReview";
 import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
 import { exerciseDiscussion, type DiscussionSummary } from "@/lib/homework-discussion";
@@ -85,7 +88,9 @@ export type ClassData = {
   homeworkHistoryFrom?: string;
   initialHomeworkErrors?: boolean;
   discussionByLesson?: Record<string, { summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
-  writingCards?: Record<string, Record<string, { comment?: string; marked: boolean; returned?: boolean }>>;
+  writingCards?: Record<string, Record<string, {
+    comment?: string; marked: boolean; returned?: boolean; ege38?: NonNullable<ReturnType<typeof currentEge38Publication>>;
+  }>>;
   savedHomeworkTaskIds?: string[];
   completionNext?: { startsAt: number; initialNow: number; when: string };
   homeworkReviewStatuses?: Record<string, Record<string, string>>;
@@ -1041,6 +1046,18 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const managedWriting = inHw && !teacher && !d.preview && d.managedWriting?.includes(task.id);
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
         const writingCard = d.writingCards?.[writingLessonId]?.[task.id];
+        const ege38 = writing && !teacher ? writingCard?.ege38 : undefined;
+        const original = ege38 ? writingValues(task, d.answers[task.id]).text : "";
+        const publishedField = ege38?.language?.fields.text;
+        const publishedWriting = ege38 && original && (managedWriting || original === answer?.text) ? (
+          <div className={styles.homeworkPublication} key={writingLessonId}>
+            {publishedField ? <PublishedWritingFeedback original={original} field={publishedField} /> :
+              <p className="m-0 whitespace-pre-wrap">{original}</p>}
+            {ege38.language?.note && ege38.language.note !== writingCard?.comment && <p className="m-0 whitespace-pre-wrap">{ege38.language.note}</p>}
+            {ege38.report && <Ege38Published report={ege38.report} />}
+          </div>
+        ) : null;
+        const writingHref = `/homework/${writingLessonId}?task=${encodeURIComponent(task.id)}#exercise-${task.id}`;
         const discussion = inHw && !d.preview && (!gTeacher || !!sid) ? {
           lessonId: writingLessonId, role: d.role, summaries: d.discussionByLesson?.[writingLessonId]?.summaries ?? {},
           acceptedRows: d.discussionByLesson?.[writingLessonId]?.acceptedRows, approved: d.discussionByLesson?.[writingLessonId]?.approved,
@@ -1062,8 +1079,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
           : taskCard;
         const card = errOnly ? <ErrCard key={`e${resetTick[task.id] ?? 0}`}>{card0}</ErrCard> : card0;
         if (managedWriting) return <HomeworkDiscussionContext.Provider value={discussion} key={task.id}>
-          <div id={`task-${task.id}`} className="alert">
-            <b>{task.title}</b> · <Link href={`/homework/${writingLessonId}?task=${encodeURIComponent(task.id)}#exercise-${task.id}`}>Открыть ответ и пометки</Link>
+          <div id={`task-${task.id}`} className={publishedWriting ? styles.homeworkPublishedCard : "alert"}>
+            <b>{task.title}</b> · <Link href={writingHref}>Открыть ответ и пометки</Link>
+            {publishedWriting}
             {writingPrompts(task).map(({ key }, index) => <HomeworkThread key={key} taskId={task.id} row={key}
               label={t("tk.rowComment", { n: index + 1 })} />)}
             <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={writingCard?.comment} label="Комментарий к упражнению" />
@@ -1116,6 +1134,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
           ) : inHw && !teacher && speaking
             ? <StudentSpeechReview review={reviews[task.id]} source={speechAnswer?.source ?? null}>{card}</StudentSpeechReview>
             : taskWithReview}
+          {publishedWriting && <div className={styles.homeworkPublishedCard}>
+            <Link href={writingHref}>Открыть ответ и пометки</Link>
+            {publishedWriting}
+          </div>}
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t(inHw ? "grp.viewingHomework" : "grp.viewing", { name: m?.name ?? "" })}</div>}
           {inHw && teacher && !d.preview && (gTeacher ? !!homeworkMember : !!d.student) && unfinishedHomework.has(task.id) &&
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}

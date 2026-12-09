@@ -1,0 +1,132 @@
+import "server-only";
+import { z } from "zod";
+import { scrubWithMap } from "./ai/check-core";
+import { llmFor, scrub } from "./ai/gateway";
+import { modelsFor } from "./ai/models";
+import { prompt } from "./ai/prompts";
+import { provider } from "./ai/providers";
+import {
+  ege38Communication, ege38Criteria, ege38Language, ege38Organization, ege38Result, ege38Rows, ege38Volume,
+  type Ege38Condition, type Ege38Report,
+} from "./ege-writing-38";
+import type { WritingFeedback } from "./homework-writing";
+
+const excerpt = z.string().trim().min(1).max(280);
+const brief = z.string().trim().min(1).max(650);
+const comment = z.object({ text: brief, quotes: z.array(excerpt).max(3) });
+const assessmentSchema = z.object({
+  aspects: z.array(z.object({ status: z.enum(["full", "partial", "missing"]), quote: z.string().trim().max(280), note: brief })).length(5),
+  style: z.array(z.object({ kind: z.enum(["rhetorical", "conversational", "informal", "contraction"]), quote: excerpt })).max(12),
+  structure: z.object({ intro: z.boolean(), conclusion: z.boolean(), plan: z.boolean(), paragraphs: z.boolean() }),
+  organization: z.array(z.object({ quote: excerpt, note: brief })).max(20),
+  ranges: z.object({ grammar: z.enum(["adequate", "limited"]), vocabulary: z.enum(["adequate", "limited"]) }),
+  comments: z.object({ k1: comment, k2: comment, k3: comment, k4: comment, k5: comment }),
+});
+const categoryList = ["grammar", "vocabulary", "spelling", "punctuation", "cohesion"] as const;
+const maskedPlaceholder = /\[(?:имя|email|телефон)\]/iu;
+const normalize = (s: string) => s.trim().replace(/\s+/gu, " ").toLowerCase();
+
+export function acceptedEge38Language(original: string, end: number, language: WritingFeedback) {
+  const field = language.fields.text;
+  const counts = { grammar: 0, vocabulary: 0, spelling: 0, punctuation: 0, cohesion: 0 };
+  const observations: { kind: typeof categoryList[number]; start: number; end: number }[] = [];
+  if (field?.text !== original) return { counts, observations };
+  const seen = new Set<string>();
+  for (const span of field.spans) {
+    const kind = categoryList.find((value) => value === span.kind);
+    if (!kind || span.end > end || (!span.note?.trim() && !span.replacement?.trim())) continue;
+    const source = original.slice(span.start, span.end);
+    if (span.replacement !== undefined && span.replacement.trim() === source.trim()) continue;
+    const key = JSON.stringify([kind, normalize(source), normalize(span.replacement ?? "")]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    counts[kind]++;
+    observations.push({ kind, start: span.start, end: span.end });
+  }
+  return { counts, observations };
+}
+
+const zeroComments = {
+  k2: "Организация текста отдельно не оценивалась из-за нулевого результата К1.",
+  k3: "Лексика отдельно не оценивалась из-за нулевого результата К1.",
+  k4: "Грамматика отдельно не оценивалась из-за нулевого результата К1.",
+  k5: "Орфография и пунктуация отдельно не оценивались из-за нулевого результата К1.",
+};
+
+export function insufficientEge38(original: string): Ege38Report | undefined {
+  const { words, evaluatedWords, volume } = ege38Volume(original);
+  if (volume !== "short") return;
+  return { ...ege38Result({ k1: 0, k2: 0, k3: 0, k4: 0, k5: 0 }), words, evaluatedWords, volume,
+    comments: { k1: `В тексте ${words} слов. Для оценки задания 38 требуется минимум 180 слов. Доработайте ответ по всем пяти пунктам плана.`, ...zeroComments } };
+}
+
+export function ege38AssessmentMessages(original: string, condition: Ege38Condition, language: WritingFeedback, names: (string | null)[]) {
+  const { words, evaluatedWords, end, volume } = ege38Volume(original);
+  const rows = ege38Rows(condition);
+  if (!rows || volume === "short") return null;
+  const raw = original.slice(0, end);
+  const accepted = acceptedEge38Language(original, end, language);
+  const answer = scrubWithMap(raw, names).text;
+  // A transformed string need not retain the local offsets; only send exact public excerpts.
+  const approvedCohesion = accepted.observations.filter(({ kind }) => kind === "cohesion")
+    .map(({ start, end }) => scrub(raw.slice(start, end), names))
+    .filter((quote) => !maskedPlaceholder.test(quote) && answer.includes(quote));
+  return { answer, accepted, words, evaluatedWords, volume,
+    payload: { variant: condition.variant, assignment: scrub(condition.text, names),
+      data: rows.map(({ option, percent }) => ({ option: scrub(option, names), percent })),
+      answer, counts: accepted.counts, approvedCohesion },
+  };
+}
+
+export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnType<typeof ege38AssessmentMessages>>): Ege38Report {
+  const draft = assessmentSchema.parse(value);
+  const quoted = (quote: string) => !maskedPlaceholder.test(quote) && input.answer.includes(quote);
+  const valid = [...draft.style.map(({ quote }) => quote), ...draft.organization.map(({ quote }) => quote),
+    ...Object.values(draft.comments).flatMap(({ quotes }) => quotes)];
+  if (valid.some((quote) => !quoted(quote)) ||
+      draft.aspects.some(({ status, quote }) => status !== "missing" ? !quote || !quoted(quote) : !!quote && !quoted(quote)) ||
+      !draft.comments.k3.quotes.length || !draft.comments.k4.quotes.length) throw new Error("unverified evidence");
+  const { counts } = input.accepted;
+  const language = ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, draft.ranges);
+  const organization = new Set(draft.organization.filter(({ quote }) =>
+    !input.payload.approvedCohesion.some((known) => quote.includes(known) || known.includes(quote)))
+    .map(({ quote }) => normalize(quote))).size + counts.cohesion;
+  const marks = ege38Result({
+    k1: ege38Communication(draft.aspects.map(({ status }) => status), new Set(draft.style.map(({ kind }) => kind)).size),
+    k2: ege38Organization(organization, draft.structure), k3: language.k3, k4: language.k4, k5: language.k5,
+  });
+  const comments = Object.fromEntries(ege38Criteria.map(({ id }) => {
+    const { text, quotes } = draft.comments[id];
+    return [id, text + (quotes.length ? "\nПримеры из ответа: " + quotes.map((quote) => `«${quote}»`).join(", ") + "." : "")];
+  })) as Ege38Report["comments"];
+  const aspects = draft.aspects.map(({ note, quote }, index) => `${index + 1}. ${note}${quote ? ` «${quote}»` : ""}`).join("\n");
+  comments.k1 = `${draft.comments.k1.text}\n${aspects}`.slice(0, 2500);
+  comments.k5 += `\nУтверждено орфографических замечаний: ${counts.spelling}. Пунктуационных: ${counts.punctuation}.`;
+  return { ...marks, comments: marks.marks.k1 === 0 ? { ...comments, ...zeroComments } : comments,
+    words: input.words, evaluatedWords: input.evaluatedWords, volume: input.volume,
+    ...(language.ambiguity && marks.marks.k1 > 0 ? { ambiguity: language.ambiguity } : {}),
+  };
+}
+
+export async function assessHomeworkEge38(original: string, condition: Ege38Condition, language: WritingFeedback,
+  teacherId: string, names: (string | null)[]): Promise<Ege38Report> {
+  const short = insufficientEge38(original);
+  if (short) return short;
+  const input = ege38AssessmentMessages(original, condition, language, names);
+  if (!input) throw new Error("incomplete condition");
+  if (provider() === "mock") {
+    const sample = input.answer.slice(0, 70).trim();
+    const row = { text: "Синтетический разбор. Сверьте пример с требованиями задания.", quotes: [sample] };
+    return parseEge38Assessment({
+      aspects: Array.from({ length: 5 }, () => ({ status: "full", quote: sample, note: "Синтетический аспект." })),
+      style: [], structure: { intro: true, conclusion: true, plan: true, paragraphs: true }, organization: [],
+      ranges: { grammar: "adequate", vocabulary: "adequate" }, comments: { k1: row, k2: row, k3: row, k4: row, k5: row },
+    }, input);
+  }
+  const result = await llmFor("check", { userId: teacherId, teacherId })(modelsFor("check")[0], [
+    { role: "system", content: prompt("homework-ege-38") },
+    { role: "user", content: JSON.stringify(input.payload) },
+  ], { json: true, maxTokens: 3000, timeoutMs: 35_000, temperature: 0, reasoning: "none", dataLogging: false });
+  if (result.incomplete) throw new Error("incomplete assessment");
+  return parseEge38Assessment(JSON.parse(result.text.replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, "")), input);
+}

@@ -47,6 +47,7 @@ jobs:
         run: |
           node --conditions=react-server --import tsx scripts/check-teacher-review-queue.ts
           node --conditions=react-server --import tsx scripts/check-homework-writing.ts
+          AI_PROVIDER=mock node --conditions=react-server --import tsx scripts/check-homework-ege-38.ts
           node --conditions=react-server --import tsx scripts/check-homework-discussion.ts
           node --conditions=react-server --import tsx scripts/check-homework-speaking.ts
           node --conditions=react-server --import tsx scripts/check-speaking-grammar-feedback.ts
