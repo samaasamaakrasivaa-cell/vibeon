@@ -38,6 +38,35 @@ const aiFailureStatuses: Record<number, string> = {
   429: "Слишком много запросов. Повторите проверку позже.",
   504: "ИИ не успел завершить проверку. Повторите попытку или добавьте пометки вручную.",
 };
+
+function ege38AssessmentMessage(status?: number, reason?: string, criterion?: unknown) {
+  switch (reason) {
+    case "refresh": return "Оценка готова. Обновите страницу, чтобы увидеть черновик.";
+    case "busy": return "Оценка уже выполняется. Дождитесь результата и обновите страницу.";
+    case "timeout": return "ИИ не успел завершить оценку. Повторите попытку или выставьте баллы вручную.";
+    case "truncated": return "Ответ ИИ оборвался. Повторите оценку или выставьте баллы вручную.";
+    case "format": return "ИИ вернул неполный или нечитаемый разбор. Повторите оценку или выставьте баллы вручную.";
+    case "evidence": {
+      const label = typeof criterion === "string" && /^k[1-5]$/u.test(criterion) ? ` для К${criterion.slice(1)}` : "";
+      return `ИИ не смог подтвердить обоснование${label} фрагментом сочинения. Повторите оценку или выставьте баллы вручную.`;
+    }
+    case "tariff": return "Оценка с ИИ недоступна на вашем тарифе. Можно выставить баллы вручную.";
+    case "limit": return "Лимит оценок с ИИ исчерпан. Можно выставить баллы вручную.";
+    case "off": return "Модель для оценки недоступна. Можно выставить баллы вручную.";
+    case "provider": return "Сервис ИИ не смог выполнить оценку. Попробуйте позже или выставьте баллы вручную.";
+  }
+  switch (status) {
+    case 401: return "Сеанс завершён. Войдите снова и откройте работу.";
+    case 403: return "Оценка этой работы недоступна для вашей учётной записи.";
+    case 404: return "Работа недоступна. Откройте её заново из списка заданий.";
+    case 409: return "Работа или условие изменились. Скопируйте несохранённый текст, обновите страницу и сверьте источник.";
+    case 413: return "Текст слишком длинный для оценки с ИИ. Можно выставить баллы вручную.";
+    case 422: return "Проверьте условие задания и данные таблицы или диаграммы.";
+    case 429: return "Слишком много запросов. Попробуйте позже или выставьте баллы вручную.";
+    case undefined: return "Не удалось получить результат оценки. Обновите страницу и проверьте, появился ли черновик.";
+    default: return "Не удалось подготовить оценку. Повторите попытку или выставьте баллы вручную.";
+  }
+}
 const original = (task: Task): WritingFeedback => ({
   correct: task.state === "accepted",
   fields: Object.fromEntries(Object.entries(task.values).map(([key, text]) => [key, { text, spans: [] }])),
@@ -309,7 +338,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
 
   async function send(command: Record<string, unknown>,
     apply?: (result: { values: WritingValues; suggestions: Record<string, WritingSpan[]>; partial?: boolean }) => void,
-    aiFailure?: (status?: number, reason?: string) => void,
+    aiFailure?: (status?: number, reason?: string, criterion?: unknown) => void,
   ) {
     setBusy(true);
     setNotice("");
@@ -318,7 +347,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         body: JSON.stringify({ ...command, version: work.version, answerKey: work.answerKey, batchId }) });
       if (!response.ok && aiFailure) {
         const error = await response.json().catch(() => undefined);
-        aiFailure(response.status, error?.reason);
+        aiFailure(response.status, error?.reason, error?.criterion);
         return false;
       }
       const result = await response.json();
@@ -342,9 +371,15 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       }
       if (apply) apply(result);
       else {
-        const latest = await fetch(batchId ? `${endpoint}?batch=${encodeURIComponent(batchId)}` : endpoint, { cache: "no-store" });
-        if (!latest.ok) throw new Error("refresh");
-        setWork(await latest.json());
+        try {
+          const latest = await fetch(batchId ? `${endpoint}?batch=${encodeURIComponent(batchId)}` : endpoint, { cache: "no-store" });
+          if (!latest.ok) throw new Error("refresh");
+          setWork(await latest.json());
+        } catch (error) {
+          if (command.type !== "assessEge38" || !aiFailure) throw error;
+          aiFailure(undefined, "refresh");
+          return false;
+        }
       }
       return true;
     } catch {
@@ -559,9 +594,11 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
             originalText={originalText} prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
             languageReady={languageReady} busy={busy}
             assess={async (condition, conditionBinding) => {
-              const ok = await send({ type: "assessEge38", taskId: task.id, condition, conditionBinding });
+              let failure: string | undefined;
+              const ok = await send({ type: "assessEge38", taskId: task.id, condition, conditionBinding }, undefined,
+                (status, reason, criterion) => { failure = ege38AssessmentMessage(status, reason, criterion); });
               if (ok) setNotice("Черновик оценки готов.");
-              return ok;
+              return failure;
             }}
             publish={async (assessmentId, marks, comments) => {
               const ok = await send({ type: "publishEge38", taskId: task.id, assessmentId, marks, comments });

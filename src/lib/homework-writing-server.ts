@@ -5,7 +5,7 @@ import { z } from "zod";
 import { db } from "./db";
 import { ege38Comments, ege38Condition, ege38ManualComments, ege38Marks, ege38Result, ege38Rows, ege38Rules, ege38Volume,
   inspectEge38Condition } from "./ege-writing-38";
-import { assessHomeworkEge38, ege38ZeroComments } from "./homework-ege-assessment";
+import { assessHomeworkEge38, Ege38AssessmentError, ege38ZeroComments } from "./homework-ege-assessment";
 import { checkEgeConditionBinding, egeConditionScope } from "./ege-condition-server";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
@@ -353,8 +353,9 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
     if (command.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id),
         command.conditionBinding, command.condition)) return { status: 409 } as const;
     const text = writingValues(task, answer.payload).text;
-    if (text.length > 16_000 || (!ege38Rows(command.condition) && ege38Volume(text).volume !== "short")) return { status: 422 } as const;
-    if (saved.pending && Date.now() - saved.pending.startedAt < 90_000) return { status: 409 } as const;
+    if (text.length > 16_000) return { status: 413 } as const;
+    if (!ege38Rows(command.condition) && ege38Volume(text).volume !== "short") return { status: 422 } as const;
+    if (saved.pending && Date.now() - saved.pending.startedAt < 90_000) return { status: 409, reason: "busy" } as const;
     if (saved.draft && saved.draft.conditionBinding === command.conditionBinding &&
         JSON.stringify(saved.draft.condition) === JSON.stringify(command.condition)) return { status: 200 } as const;
     if (!command.conditionBinding && inspectEge38Condition(command.condition).variantIssue) return { status: 422 } as const;
@@ -363,7 +364,7 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
     return { status: 201, source, text, language: saved.language,
       names: [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null] } as const;
   });
-  if (!claim || claim.status !== 201) return { status: claim?.status ?? 404 } as const;
+  if (!claim || claim.status !== 201) return claim ?? { status: 404 } as const;
   try {
     const result = await assessHomeworkEge38(claim.text, command.condition, claim.language, user.id, [...claim.names]);
     const stored = await underLock(async (data, tx) => {
@@ -380,8 +381,12 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
       return true;
     });
     return { status: stored ? 200 : 409 } as const;
-  } catch {
-    return { status: 503 } as const;
+  } catch (error) {
+    const reason = error instanceof Ege38AssessmentError ? error.reason : "internal";
+    const criterion = error instanceof Ege38AssessmentError ? error.criterion : undefined;
+    const status = reason === "timeout" ? 504 : reason === "limit" ? 429 : reason === "tariff" ? 403 : 503;
+    console.warn("[homework:ege38]", reason, criterion ?? "");
+    return { status, reason, ...(criterion ? { criterion } : {}) };
   } finally {
     await underLock(async (data, tx) => {
       const saved = data.work.ege38ByTask?.[command.taskId];

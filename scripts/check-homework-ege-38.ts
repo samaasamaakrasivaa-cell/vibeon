@@ -74,15 +74,36 @@ function core() {
   const input = ege38AssessmentMessages(named, condition, { ...feedback, fields: { text: { ...feedback.fields.text, text: named } } }, ["Test Learner"])!;
   assert.equal(input.accepted.counts.punctuation, 1);
   assert.doesNotMatch(JSON.stringify(input.payload), /PRIVATE_TEACHER_CANARY|Test Learner/u);
+  assert.equal(input.payload.answer.replace(/⟦A1S\d+⟧ /gu, ""), named.replace("Test Learner", "[имя]"));
+  function reference(request: typeof input, quote: string, requested = 1) {
+    let remaining = requested;
+    for (const [source, { text }] of request.passages) {
+      const count = text.split(quote).length - 1;
+      if (remaining <= count) return { source, quote, occurrence: remaining };
+      remaining -= count;
+    }
+    throw new Error("Unanchored synthetic quote");
+  }
   const validQuote = "the synthetic library";
-  const comment = { text: "A grounded explanation.", quotes: [validQuote] };
-  const draft = { aspects: Array(5).fill({ status: "full", quote: validQuote, note: "Synthetic evidence." }), style: [],
+  const { source } = reference(input, validQuote);
+  const comment = { text: "A grounded explanation.", sources: [source] };
+  const draft = { aspects: Array(5).fill({ status: "full", source, note: "Synthetic evidence." }), style: [],
     structure: { intro: true, conclusion: true, plan: true, paragraphs: true }, organization: [], additionalErrors: [], ranges: adequate,
     comments: { k1: comment, k2: comment, k3: comment, k4: comment, k5: comment } };
   assert.equal(parseEge38Assessment(draft, input).total, 14);
+  const grounded = parseEge38Assessment({ ...draft, comments: { ...draft.comments,
+    k3: { ...comment, quotes: ["That was never written."] }, k2: { ...comment, sources: ["A9S9"] } } }, input);
+  assert.match(grounded.comments.k3, /the synthetic library/u);
+  assert.doesNotMatch(grounded.comments.k3, /That was never written/u);
+  assert.doesNotMatch(grounded.comments.k2, /Примеры из ответа/u);
+  assert.throws(() => parseEge38Assessment({ ...draft, comments: { ...draft.comments,
+    k4: { ...comment, sources: ["A9S9"] } } }, input), { reason: "evidence", criterion: "k4" });
+  const privateSource = reference(input, "[имя]").source;
+  assert.throws(() => parseEge38Assessment({ ...draft, comments: { ...draft.comments,
+    k3: { ...comment, sources: [privateSource] } } }, input), { reason: "evidence", criterion: "k3" });
   const additionally = [
-    { kind: "punctuation", quote: "However the", occurrence: 1, correction: "However, the", note: "Duplicate with approved." },
-    { kind: "punctuation", quote: "facts on the", occurrence: 1, correction: "facts, on the", note: "Synthetic additional." },
+    { kind: "punctuation", ...reference(input, "However the"), correction: "However, the", note: "Duplicate with approved." },
+    { kind: "punctuation", ...reference(input, "facts on the"), correction: "facts, on the", note: "Synthetic additional." },
   ];
   const supplemented = parseEge38Assessment({ ...draft, additionalErrors: additionally }, input);
   assert.equal(supplemented.marks.k5, 1);
@@ -104,24 +125,45 @@ function core() {
     { start: 0, end: 11, kind: "register" as const, countsAsError: false, replacement: "In contrast the" },
   ] } } };
   const reviewedPassage = ege38AssessmentMessages(named, condition, choices, [])!;
-  const pointer = { quote: "However the synthetic", occurrence: 1 };
+  const pointer = reference(reviewedPassage, "However the synthetic");
   const organization = { ...pointer, note: "Synthetic cohesion." };
-  const style = [{ ...pointer, kind: "informal" }, { quote: "I has facts", occurrence: 1, kind: "conversational" }];
+  const style = [{ ...pointer, kind: "informal" }, { ...reference(reviewedPassage, "I has facts"), kind: "conversational" }];
   const exempt = parseEge38Assessment({ ...draft, organization: [organization], style }, reviewedPassage);
   assert.equal(exempt.marks.k1, 3);
   assert.equal(exempt.marks.k2, 3);
-  const laterOccurrence = parseEge38Assessment({ ...draft, organization: [{ ...organization, occurrence: 2 }],
-    style: [{ ...style[0], occurrence: 2 }, style[1]] }, reviewedPassage);
+  const second = reference(reviewedPassage, "However the synthetic", 2);
+  const laterOccurrence = parseEge38Assessment({ ...draft, organization: [{ ...organization, ...second }],
+    style: [{ ...style[0], ...second }, style[1]] }, reviewedPassage);
   assert.equal(laterOccurrence.marks.k1, 2);
   assert.equal(laterOccurrence.marks.k2, 2);
+  assert.throws(() => parseEge38Assessment({ ...draft, organization: [{ ...organization, source: style[1].source }] }, reviewedPassage),
+    { reason: "evidence", criterion: "k2" });
+  const boundaryText = "The share was 3.5%, e.g. for pupils in the first group.\nOne group and one group used the library.\n\n" + answer;
+  const boundary = ege38AssessmentMessages(boundaryText, condition, { correct: false, fields: {} }, [])!;
+  const decimal = reference(boundary, "3.5%, e.g. for pupils");
+  const repeated = reference(boundary, "one group", 1);
+  const occurrenceText = "One group and one group used one group at the library.\n" + answer;
+  const repeatInput = ege38AssessmentMessages(occurrenceText, condition, { correct: false, fields: {} }, [])!;
+  const exactRepeat = reference(repeatInput, "one group", 2);
+  assert.equal(exactRepeat.occurrence, 2);
+  assert.equal(repeated.occurrence, 1);
+  assert.match(boundary.payload.answer, /\n\n⟦A1S\d+⟧ /u);
+  assert.doesNotThrow(() => parseEge38Assessment({ ...draft,
+    organization: [{ ...decimal, kind: "numeric_notation", note: "Synthetic numeric notation." }] }, boundary));
+  assert.throws(() => parseEge38Assessment({ ...draft, organization: [{ ...exactRepeat, occurrence: undefined, note: "Ambiguous." }] }, repeatInput),
+    { reason: "evidence", criterion: "k2" });
   const independentText = "Why don't you give this a try? " + answer;
   const contractionInput = ege38AssessmentMessages(independentText, condition, { correct: false, fields: {
     text: { text: independentText, spans: [{ start: 4, end: 9, kind: "register", countsAsError: false, replacement: "do not" }] },
   } }, [])!;
-  const independentStyle = parseEge38Assessment({ ...draft, style: [
-    { quote: "Why don't you give this a try?", occurrence: 1, kind: "rhetorical" },
-    { quote: "don't", occurrence: 1, kind: "contraction" },
-    { quote: "I has facts", occurrence: 1, kind: "informal" },
+  const contractionSource = reference(contractionInput, validQuote).source;
+  const contractionComment = { ...comment, sources: [contractionSource] };
+  const independentStyle = parseEge38Assessment({ ...draft,
+    aspects: Array(5).fill({ status: "full", source: contractionSource, note: "Synthetic evidence." }),
+    comments: { k1: contractionComment, k2: contractionComment, k3: contractionComment, k4: contractionComment, k5: contractionComment }, style: [
+    { ...reference(contractionInput, "Why don't you give this a try?"), kind: "rhetorical" },
+    { ...reference(contractionInput, "don't"), kind: "contraction" },
+    { ...reference(contractionInput, "I has facts"), kind: "informal" },
   ] }, contractionInput);
   assert.equal(independentStyle.marks.k1, 2);
   assert.equal(parseEge38Assessment({ ...draft, organization: [{ ...organization, kind: "logic" }] }, reviewedPassage).marks.k2, 2);
@@ -130,7 +172,7 @@ function core() {
   assert.equal(typoAndCollocation.counts.spelling, 0);
   assert.equal(typoAndCollocation.counts.vocabulary, 1);
   const independent = parseEge38Assessment({ ...draft, additionalErrors: [
-    { kind: "grammar", quote: "the synthetic", occurrence: 1, correction: "a synthetic", note: "Independent fixture." },
+    { kind: "grammar", ...reference(input, "the synthetic"), correction: "a synthetic", note: "Independent fixture." },
   ] }, input);
   assert.match(independent.comments.k4, /Independent fixture/u);
   const grammarSource = answer.indexOf("I has");
@@ -138,7 +180,7 @@ function core() {
     { start: grammarSource, end: grammarSource + 5, kind: "grammar", replacement: "I have", note: "Approved." },
   ] } } }, [])!;
   const withoutDuplicate = parseEge38Assessment({ ...draft, additionalErrors: [
-    { kind: "grammar", quote: "has facts", occurrence: 1, correction: "have facts", note: "Same correction." },
+    { kind: "grammar", ...reference(equivalent, "has facts"), correction: "have facts", note: "Same correction." },
   ] }, equivalent);
   assert.doesNotMatch(withoutDuplicate.comments.k4, /Same correction/u);
   const duplicateApproved = { correct: false, fields: { text: { text: answer, spans: [
@@ -152,13 +194,11 @@ function core() {
     { start: offset, end: offset + 5, kind: "spelling", replacement: "lose", note: "Spelling in language draft." },
   ] } } }, [])!;
   const reclassified = parseEge38Assessment({ ...draft, additionalErrors: [
-    { kind: "vocabulary", quote: "loose weight", occurrence: 1, correction: "lose weight", note: "Changes meaning.", reclassifySpelling: true },
+    { kind: "vocabulary", ...reference(looseInput, "loose weight"), correction: "lose weight", note: "Changes meaning.", reclassifySpelling: true },
   ] }, looseInput);
   assert.match(reclassified.comments.k3, /Changes meaning/u);
   assert.match(reclassified.comments.k5, /орфографических замечаний: 0/u);
   assert.throws(() => parseEge38Assessment({ ...draft, aspects: [] }, input));
-  assert.throws(() => parseEge38Assessment({ ...draft, comments: { ...draft.comments,
-    k2: { ...comment, quotes: ["That was never written."] } } }, input), /unverified evidence/u);
 }
 
 async function syntheticWritingProvider(teacherId: string) {
@@ -387,6 +427,11 @@ async function database() {
     try {
       process.env.AI_PROVIDER = "yandex";
       let received = 0;
+      const failures = [
+        { status: 504, reason: "timeout" }, { status: 503, reason: "provider" },
+        { status: 503, reason: "truncated" }, { status: 503, reason: "format" },
+        { status: 503, reason: "evidence", criterion: "k4" },
+      ];
       globalThis.fetch = async (target, options) => {
         received++;
         assert.equal(String(target), "https://llm.api.cloud.yandex.net/v1/chat/completions");
@@ -396,21 +441,40 @@ async function database() {
         const payload = JSON.parse(requested.messages[1].content);
         assert.equal(payload.approved[0].quote, "However the");
         assert.equal(payload.data.length, 5);
+        assert.equal(payload.answer.replace(/⟦A1S\d+⟧ /gu, ""), answer);
         assert.doesNotMatch(requested.messages[1].content, /PRIVATE_TEACHER_CANARY|@example\.test/u);
-        const excerpt = "the synthetic library";
-        const comment = { text: "Evidence grounded in this answer.", quotes: [excerpt] };
-        return Response.json({ choices: [{ finish_reason: received === 1 ? "length" : "stop", message: { content: JSON.stringify({
-          aspects: Array(5).fill({ status: "full", quote: excerpt, note: "Evidence." }), style: [],
+        const reason = failures[received - 1]?.reason;
+        if (reason === "timeout") throw new DOMException("Synthetic timeout", "TimeoutError");
+        if (reason === "provider") return Response.json({ details: "SYNTHETIC_PROVIDER_CANARY" }, { status: 429 });
+        const source = "A1S1";
+        const comment = { text: "Evidence grounded in this answer.", sources: [source] };
+        const content = reason === "format" ? "[unreadable]" : "Here is the report.\n\x60\x60\x60json\n" + JSON.stringify({
+          aspects: Array(5).fill({ status: "full", source, note: "Evidence." }), style: [],
           structure: { intro: true, conclusion: true, plan: true, paragraphs: true }, organization: [], additionalErrors: [],
           ranges: { grammar: "adequate", vocabulary: "adequate" },
-          comments: { k1: comment, k2: comment, k3: comment, k4: comment, k5: comment },
-        }) } }], usage: { prompt_tokens: 1200, completion_tokens: 250 } });
+          comments: { k1: comment, k2: comment, k3: comment, k4: reason === "evidence" ? { ...comment, sources: ["A9S9"] } : comment, k5: comment },
+        }) + "\n\x60\x60\x60";
+        return Response.json({ choices: [{ finish_reason: reason === "truncated" ? "length" : "stop", message: { content } }],
+          usage: { prompt_tokens: 1200, completion_tokens: 250 } });
       };
-      assert.equal((await startHomeworkEge38(a.lesson.id, teacher, { ...assessment, ...await credentials() })).status, 503);
-      assert.equal(received, 1);
-      assert.equal((await view(a, true)).tasks[0].ege38?.draft, undefined);
+      for (const [index, failure] of failures.entries()) {
+        assert.deepEqual(await startHomeworkEge38(a.lesson.id, teacher, { ...assessment, ...await credentials() }), failure);
+        assert.equal(received, index + 1);
+        assert.equal((await view(a, true)).tasks[0].ege38?.draft, undefined);
+        assert.equal((await view()).tasks[0].attempts[0].ege38?.total, 13);
+      }
+      process.env.AI_MONTHLY_LIMIT_PER_TEACHER = "1";
+      try {
+        assert.deepEqual(await startHomeworkEge38(a.lesson.id, teacher, { ...assessment, ...await credentials() }), { status: 429, reason: "limit" });
+        assert.equal(received, failures.length);
+      } finally { delete process.env.AI_MONTHLY_LIMIT_PER_TEACHER; }
+      await db.teacherProfile.update({ where: { userId: teacher.id }, data: { tariff: "START" } });
+      try {
+        assert.deepEqual(await startHomeworkEge38(a.lesson.id, teacher, { ...assessment, ...await credentials() }), { status: 403, reason: "tariff" });
+        assert.equal(received, failures.length);
+      } finally { await db.teacherProfile.update({ where: { userId: teacher.id }, data: { tariff: "PRO" } }); }
       assert.equal((await startHomeworkEge38(a.lesson.id, teacher, { ...assessment, ...await credentials() })).status, 200);
-      assert.equal(received, 2);
+      assert.equal(received, failures.length + 1);
       const localDraft = (await view(a, true)).tasks[0].ege38?.draft;
       assert.ok(localDraft);
       assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...approval, ...await credentials(),
