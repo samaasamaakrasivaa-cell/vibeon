@@ -374,8 +374,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         const sameMark = (left: WritingSpan, right: WritingSpan) =>
           left.kind === right.kind && left.start === right.start && left.end === right.end;
         const marked = replaceWriting({ text: values[key], spans: suggestions[key] ?? [] }, field.text, color).spans
-          .filter((span) => span.ai && !manual.some((saved) => saved.countsAsError === false &&
-            sameMark(saved, span)))
+          .filter((span) => span.ai && !manual.some((saved) => sameMark(saved, span)))
           .slice(0, 400 - manual.length);
         const retained = partial ? field.spans.filter((span) => span.ai && span.countsAsError !== false &&
           !marked.some((added) => sameMark(added, span))).slice(0, 400 - manual.length - marked.length) : [];
