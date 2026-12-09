@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48401136639
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48401136639,
+      "sha": "26f9b184c70a4ff8b1fad1808b9cb39ca500abf1"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48402559626,
+      "sha": "da1535d9e1a8d60d5598cf809cd36783f7415d51"
+    },
+    "owner_note": "Для владельца: Домашние задания — из картинки ЕГЭ №38 подставляются вопрос и строки таблицы, а рядом с неполным полем видна подсказка.",
+    "review": {
+      "comment": 6268920945,
+      "result": "success",
+      "sha": "26f9b184c70a4ff8b1fad1808b9cb39ca500abf1"
+    },
+    "site_sha": "da1535d9e1a8d60d5598cf809cd36783f7415d51"
+  },
   "source": "direct",
   "version": 1
 }
