@@ -38,12 +38,12 @@ function parseEdit(candidate: unknown) {
 }
 
 function locateEdit(text: string, quote: string, occurrence?: number, offset?: number) {
-  const unique = locateSpeechQuote(text, quote);
-  if (unique >= 0) return unique;
-  const byOccurrence = occurrence ? locateSpeechQuote(text, quote, occurrence) : -1;
-  const byOffset = offset === undefined ? -1 : locateSpeechQuote(text, quote, undefined, offset);
-  if (byOffset >= 0 && byOccurrence >= 0 && byOffset !== byOccurrence) return -1;
-  return Math.max(byOffset, byOccurrence);
+  if (occurrence === 0) return -1;
+  const byOccurrence = occurrence === undefined ? undefined : locateSpeechQuote(text, quote, occurrence);
+  const byOffset = offset === undefined ? undefined : locateSpeechQuote(text, quote, undefined, offset);
+  if (byOccurrence === -1 || (offset !== undefined && byOffset !== offset)) return -1;
+  if (byOccurrence !== undefined && byOffset !== undefined && byOccurrence !== byOffset) return -1;
+  return byOccurrence ?? byOffset ?? locateSpeechQuote(text, quote);
 }
 
 export class WritingAiError extends Error {
@@ -118,11 +118,11 @@ export async function suggestWritingEdits(
     if (!edit) { partial = true; continue; }
     if (!essay && edit.category !== "grammar" && edit.category !== "vocabulary") continue;
     if (edit.original === edit.correction) { partial = true; continue; }
-    const key = singleField ?? edit.field;
+    const key = singleField && (edit.field === undefined || (essay && ["essay", "0", "1"].includes(edit.field)))
+      ? singleField : edit.field;
     if (!key || !Object.hasOwn(source, key) || mask.test(edit.original) || mask.test(edit.correction)) { partial = true; continue; }
     const field = source[key];
-    const exact = locateEdit(field.text, edit.original, edit.occurrence, edit.start);
-    const position = exact >= 0 ? exact : locateEdit(field.typography, typography(edit.original), edit.occurrence, edit.start);
+    const position = locateEdit(field.typography, typography(edit.original), edit.occurrence, edit.start);
     if (position === -1) { partial = true; continue; }
     const start = field.toOrig(position);
     const end = field.toOrig(position + edit.original.length, true);

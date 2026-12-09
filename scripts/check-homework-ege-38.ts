@@ -219,7 +219,7 @@ async function syntheticWritingProvider(teacherId: string) {
     mockResponse(JSON.stringify({ edits: [{ ...punctuation, field: "essay", occurrence: undefined }] }));
     assert.equal((await review()).partial, false);
     mockResponse(JSON.stringify({ edits: [{ ...punctuation, field: "other", occurrence: undefined }] }));
-    assert.equal((await review()).suggestions.text[0].kind, "punctuation");
+    await assert.rejects(review(), { detail: "anchor" });
     mockResponse(JSON.stringify({ edits: [{ ...punctuation, field: undefined, occurrence: undefined }] }), "stop", ["text", "second"]);
     await assert.rejects(suggestWritingEdits({ ...values, second: values.text }, teacherId, ["FixtureName"], "ru", true), /response/);
     const masked = '[имя]: I has plans. However the {draft} says "try". I has notes. Mail: [email]';
@@ -253,6 +253,24 @@ async function syntheticWritingProvider(teacherId: string) {
     assert.deepEqual(essayReview.suggestions.text.map(({ kind }) => kind), ["punctuation", "spelling", "grammar", "vocabulary", "typo"]);
     const typographic = essayReview.suggestions.text.find(({ kind }) => kind === "spelling")!;
     assert.equal(essayText.slice(typographic.start, typographic.end), "«a usefull plan»");
+    const repeated = "The bus can't leave. The train can’t leave.";
+    const secondQuote = repeated.indexOf("can’t");
+    for (const location of [{ occurrence: 2, start: secondQuote }, {}]) {
+      globalThis.fetch = async () => {
+        calls++;
+        const content = JSON.stringify({ edits: [{ original: "can't", corrected: "cannot",
+          category: "grammar", explanation: "Synthetic evidence.", ...location }] });
+        return Response.json({ choices: [{ finish_reason: "stop", message: { content } }] });
+      };
+      const repeatedReview = suggestWritingEdits({ text: repeated }, teacherId, [], "en", true);
+      if ("start" in location) {
+        const span = (await repeatedReview).suggestions.text[0];
+        assert.equal(span.start, secondQuote);
+        assert.equal(repeated.slice(span.start, span.end), "can’t");
+      } else {
+        await assert.rejects(repeatedReview, { detail: "anchor" });
+      }
+    }
     globalThis.fetch = async () => {
       calls++;
       return Response.json({ choices: [{ finish_reason: "length", message: { content: "" } }] });
@@ -262,7 +280,7 @@ async function syntheticWritingProvider(teacherId: string) {
     await assert.rejects(suggestWritingEdits({ text: textWithTypos }, teacherId, ["FixtureName"], "ru", false), { detail: "empty" });
     globalThis.fetch = async () => { calls++; throw new DOMException("Synthetic timeout", "TimeoutError"); };
     await assert.rejects(review(), { name: "TimeoutError" });
-    assert.equal(calls, 20);
+    assert.equal(calls, 22);
   } finally {
     globalThis.fetch = savedFetch;
     process.env.AI_PROVIDER = "mock";
