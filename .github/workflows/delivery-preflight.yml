@@ -36,6 +36,10 @@ on:
         description: Check the fixed PT-02 inventory for editor overrides
         type: boolean
         default: false
+      writing_language_observation:
+        description: Count predefined written homework response failures without exporting logs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -80,6 +84,8 @@ jobs:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           STORAGE_OBSERVATION: ${{ inputs.storage_observation }}
           PT02_PLACEMENTEDIT_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.pt02_placementedit_check }}
+          WRITING_LANGUAGE_OBSERVATION: ${{ github.event_name == 'workflow_dispatch' && inputs.writing_language_observation }}
+          FULL_BACKUP: ${{ inputs.full_backup }}
         shell: bash
         run: |
           set -euo pipefail
@@ -101,6 +107,39 @@ jobs:
           test -s "$DELIVERY_SSH_DIR/known_hosts"
           printf 'Host srv\n  HostName %s\n  User root\n  IdentityFile %s/id\n  UserKnownHostsFile %s/known_hosts\n  StrictHostKeyChecking yes\n  IdentitiesOnly yes\n  BatchMode yes\n  ConnectTimeout 15\n  ServerAliveInterval 15\n  ServerAliveCountMax 3\n' \
             "$SSH_HOST" "$DELIVERY_SSH_DIR" "$DELIVERY_SSH_DIR" > "$DELIVERY_SSH_DIR/config"
+          if [[ "$WRITING_LANGUAGE_OBSERVATION" == true ]]; then
+            if [[ "$FULL_BACKUP" == true || "$STORAGE_OBSERVATION" == true || "$PT02_PLACEMENTEDIT_CHECK" == true ]]; then
+              echo 'Run the writing language observation on its own.' >&2
+              exit 1
+            fi
+            if ! counts=$(ssh -F "$DELIVERY_SSH_DIR/config" srv 'python3 -B -' 2>/dev/null <<'PY_WRITING_COUNTS'
+          import subprocess
+
+          kinds = ("local", "response")
+          reasons = ("empty", "format", "anchor", "incomplete")
+          counts = dict.fromkeys((f"[homework:writing-ai] {kind} {reason}" for kind in kinds for reason in reasons), 0)
+          logs = subprocess.run(
+              ["docker", "logs", "--since", "12h", "--tail", "2000", "vibeon-app-1"],
+              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=20, check=True,
+          )
+          for line in logs.stdout.splitlines():
+              if line in counts:
+                  counts[line] += 1
+          print("|".join(map(str, counts.values())))
+          PY_WRITING_COUNTS
+            ); then
+              echo 'Writing language observation was unavailable.' >&2
+              exit 1
+            fi
+            if [[ ! "$counts" =~ ^[0-9]{1,4}(\|[0-9]{1,4}){7}$ ]]; then
+              echo 'Unexpected writing language observation result format.' >&2
+              exit 1
+            fi
+            IFS='|' read -r local_empty local_format local_anchor local_incomplete response_empty response_format response_anchor response_incomplete <<< "$counts"
+            printf 'Writing language local empty=%s format=%s anchor=%s incomplete=%s\nWriting language response empty=%s format=%s anchor=%s incomplete=%s\n' \
+              "$local_empty" "$local_format" "$local_anchor" "$local_incomplete" "$response_empty" "$response_format" "$response_anchor" "$response_incomplete"
+            exit 0
+          fi
           if [[ "$GITHUB_EVENT_NAME" == schedule || "$STORAGE_OBSERVATION" == true ]]; then
             capacity=$(ssh -F "$DELIVERY_SSH_DIR/config" srv 'python3 - probe 0 1' < deploy/release_capacity.py)
             CAPACITY="$capacity" python3 - <<'PY_CAPACITY'
