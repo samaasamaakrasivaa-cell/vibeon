@@ -161,7 +161,7 @@ export async function confirmEgeCondition(client: Prisma.TransactionClient, scop
   await client.$queryRaw`SELECT id FROM "Task" WHERE id IN (${scope.essay.id}, ${input.sourceId}) ORDER BY id FOR SHARE`;
   const source = scope.sources.find(({ id }) => id === input.sourceId);
   const { variantIssue, textIssue, dataIssue } = inspectEge38Condition(input.condition);
-  if (!source || variantIssue || textIssue || dataIssue) return { status: 422 } as const;
+  if (!source || textIssue || dataIssue) return { status: 422 } as const;
   const fresh = await client.task.findMany({ where: { id: { in: [source.id, scope.essay.id] }, templateId: scope.essay.templateId,
     template: { unit: { course: { teacherId: scope.teacherId } } } } });
   const essay = fresh.find(({ id }) => id === scope.essay.id);
@@ -175,6 +175,7 @@ export async function confirmEgeCondition(client: Prisma.TransactionClient, scop
   if (!hasVerifiedFiles(details)) return { status: 422 } as const;
   if (previous?.sourceRevision === input.sourceRevision && sameEgeCondition(previous.condition, input.condition))
     return { status: 200, confirmation: previous } as const;
+  if (variantIssue) return { status: 422 } as const;
   const confirmation: EgeConditionConfirmation = { sourceId: source.id, sourceRevision: details.sourceRevision,
     binding: randomUUID(), condition: input.condition };
   await client.aiCache.upsert({

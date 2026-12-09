@@ -167,6 +167,13 @@ async function main() {
         sourceId: picture.id, sourceRevision: image!.sourceRevision,
         condition: { variant: "38.2", text: image!.text, data: image!.data },
       }))).status, 422);
+      assert.equal(image.variant, "38.1");
+      const readConfirmation = await db.$transaction((tx) => confirmEgeCondition(tx, scope, {
+        sourceId: picture.id, sourceRevision: image.sourceRevision,
+        condition: { variant: "38.1", text: image.text, data: image.data },
+      }));
+      assert.equal(readConfirmation.status, 200);
+      if (readConfirmation.status !== 200) throw new Error("Automatically populated condition must confirm");
       assert.match(image?.originalText ?? "", /Visible original caption./u);
       await db.task.update({ where: { id: picture.id }, data: { options: { images: [{ src: original, caption: "A new caption." }] } } });
       assert.equal((await db.$transaction((tx) => confirmEgeCondition(tx, scope, {
@@ -176,7 +183,7 @@ async function main() {
       assert.deepEqual(text?.originalImages, []);
       assert.equal(text?.data, condition.data);
       assert.ok(text);
-      const command = { sourceId: material.id, sourceRevision: text.sourceRevision, condition };
+      const command = { sourceId: material.id, sourceRevision: text.sourceRevision, expectedBinding: readConfirmation.confirmation.binding, condition };
       const race = await Promise.all([0, 1].map(() => db.$transaction((tx) => confirmEgeCondition(tx, scope, command))));
       assert.deepEqual(race.map(({ status }) => status).sort(), [200, 409]);
       const shared = (await egeConditionState(db, await scopeFor(b))).confirmed;
@@ -188,6 +195,7 @@ async function main() {
         feedback: { correct: false, fields: { text: { text: answer, spans: [] } } } })).status, 200);
       const next = (await load())!;
       const assess = { ...keys, version: next.work.version, type: "assessEge38" as const, condition, conditionBinding: shared.binding };
+      assert.equal((await startHomeworkEge38(a.lesson.id, teacher, { ...assess, condition: unnumberedTable, conditionBinding: undefined })).status, 422);
       assert.equal((await startHomeworkEge38(a.lesson.id, teacher, { ...assess, condition: { ...condition, text: condition.text + " Revised prompt." } })).status, 409);
       assert.equal((await startHomeworkEge38(a.lesson.id, teacher, assess)).status, 200);
       const after = (await load())!;
