@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "da1535d9e1a8d60d5598cf809cd36783f7415d51",
     "branch": "codex/ai-quality/ege-evidence",
-    "head_sha": "e2e45479bc88269bcee80a182f59a29cc162d331",
-    "next": "Сверить ревью архитектора, проверку Teacher и CI на точном коммите",
+    "head_sha": "5805e3867462b5619349382a7eb3a24d678dfb08",
+    "next": "Подтвердить повторное ревью после обработки масок и HTTP 504",
     "pr": 385,
     "stage": "review"
   },
