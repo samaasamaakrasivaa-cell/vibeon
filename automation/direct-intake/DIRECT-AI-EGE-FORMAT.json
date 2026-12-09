@@ -1,10 +1,15 @@
 {
   "claim_id": "160328b4283049669cff6f88bdf0eb7d",
   "handoff": null,
-  "issue": null,
+  "issue": 386,
   "key": "DIRECT-AI-EGE-FORMAT",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "4e0859ec7d6fcece0c173739a02710504429b82f",
+    "branch": "codex/ai-quality/ege-format",
+    "next": "Замерить расход и воспроизвести ошибку формата на вымышленных сочинениях",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
