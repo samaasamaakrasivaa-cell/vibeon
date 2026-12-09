@@ -34,6 +34,7 @@ function core() {
   assert.equal(ege38Volume(word(250) + ". Next " + word(25)).evaluatedWords, 250);
   assert.equal(ege38Volume(word(250) + ". next " + word(25)).evaluatedWords, 250);
   assert.equal(ege38Volume("My project\n\n" + word(179)).words, 179);
+  assert.equal(ege38Volume(word(249) + " etc. This is a new complete sentence. " + word(26)).evaluatedWords, 250);
   assert.equal(ege38Volume(word(245) + ". Next one two three Mr. Jones says that this issue takes four words. " + word(30)).evaluatedWords, 245);
   assert.equal(ege38Volume(word(251) + ". Next " + word(24)).evaluatedWords, 251);
   assert.equal(ege38Volume(word(252) + ". Next " + word(23)).evaluatedWords, 252);
@@ -84,6 +85,11 @@ function core() {
     { kind: "grammar", quote: "has facts", occurrence: 1, correction: "have facts", note: "Same correction." },
   ] }, equivalent);
   assert.doesNotMatch(withoutDuplicate.comments.k4, /Same correction/u);
+  const duplicateApproved = { correct: false, fields: { text: { text: answer, spans: [
+    { start: grammarSource, end: grammarSource + 5, kind: "grammar" as const, replacement: "I have", note: "First." },
+    { start: grammarSource + 2, end: grammarSource + 5, kind: "grammar" as const, replacement: "have", note: "Same edited range." },
+  ] } } };
+  assert.equal(acceptedEge38Language(answer, answer.length, duplicateApproved).counts.grammar, 1);
   const loose = answer + " The aim is to loose weight.";
   const offset = loose.indexOf("loose");
   const looseInput = ege38AssessmentMessages(loose, condition, { correct: false, fields: { text: { text: loose, spans: [

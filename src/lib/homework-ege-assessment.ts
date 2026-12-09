@@ -46,14 +46,16 @@ export function acceptedEge38Language(original: string, end: number, language: W
   const counts = { grammar: 0, vocabulary: 0, spelling: 0, punctuation: 0, cohesion: 0 };
   const observations: { kind: typeof categoryList[number]; start: number; end: number; replacement?: string }[] = [];
   if (field?.text !== original) return { counts, observations };
-  const seen = new Set<string>();
+  const seen = new Set<string>(), samePosition = new Set<string>();
   for (const span of field.spans) {
     const kind = categoryList.find((value) => value === span.kind);
     if (!kind || span.start < begin || span.end > end || (!span.note?.trim() && !span.replacement?.trim())) continue;
     const source = original.slice(span.start, span.end);
     if (span.replacement !== undefined && span.replacement.trim() === source.trim()) continue;
     const key = JSON.stringify([kind, normalize(source), normalize(span.replacement ?? "")]);
-    if (!seen.has(key)) counts[kind]++;
+    const action = span.replacement === undefined ? undefined : kind + editIdentity(source, span.replacement, span.start);
+    if (!seen.has(key) && (!action || !samePosition.has(action))) counts[kind]++;
+    if (action) samePosition.add(action);
     seen.add(key);
     observations.push({ kind, start: span.start, end: span.end, replacement: span.replacement });
   }

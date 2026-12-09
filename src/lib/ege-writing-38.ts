@@ -67,7 +67,7 @@ export function ege38Result(marks: Ege38Mark) {
 const words = /\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?(?:[ \u00a0\u202f]*%)?|\d+(?:[.,]\d+)?(?:[ \u00a0\u202f]*%)?|[\p{L}\p{M}][\p{L}\p{M}\d]*(?:(?:['’\-\u2010\u2011]|[ \u00a0]*\/[ \u00a0]*)[\p{L}\p{M}\d]+)*/gu;
 const wordTokens = (text: string) => [...text.matchAll(words)];
 
-const abbreviations = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|No|vs|etc)\.|\b(?:e\.g|i\.e|[A-Z])\.)$/iu;
+const abbreviations = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|No|vs)\.|\b(?:e\.g|i\.e|[A-Z])\.)$/iu;
 
 export function ege38Volume(original: string) {
   const title = original.match(/^\s*(?:#{1,6}\s+[^\r\n]+|(?:Title|My project)\s*(?::[^\r\n]+)?)\r?\n[\t ]*\r?\n/iu);
@@ -84,7 +84,9 @@ export function ege38Volume(original: string) {
   for (const match of text.matchAll(/([!?]+|\.(?!\.))["'”’)]*\s+(?=[\p{L}\p{N}])/gu)) breaks.add(match.index + match[0].length);
   const word = tokens[249];
   const boundaries = [...breaks].filter((position) => position === 0 || position === text.length ||
-    !abbreviations.test(text.slice(Math.max(0, position - 24), position).trimEnd())).sort((a, b) => a - b);
+    !abbreviations.test(text.slice(Math.max(0, position - 24), position).trimEnd()) &&
+    !(/\betc\.\s*$/iu.test(text.slice(Math.max(0, position - 12), position)) && /^\p{Ll}/u.test(text.slice(position))))
+    .sort((a, b) => a - b);
   const next = boundaries.findIndex((position) => position > word.index);
   const sentenceEnd = boundaries[next] ?? text.length;
   const end = wordTokens(text.slice(word.index, sentenceEnd)).length <= 3 ? sentenceEnd : boundaries[next - 1] ?? 0;
