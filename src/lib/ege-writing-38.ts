@@ -28,6 +28,7 @@ export type Ege38Report = {
   words: number;
   evaluatedWords: number;
   volume: "whole" | "short" | "truncated";
+  uncertainBoundary?: boolean;
   ambiguity?: string;
   publishedAt?: string;
 };
@@ -89,9 +90,12 @@ export function ege38Volume(original: string) {
     .sort((a, b) => a - b);
   const next = boundaries.findIndex((position) => position > word.index);
   const sentenceEnd = boundaries[next] ?? text.length;
-  const end = wordTokens(text.slice(word.index, sentenceEnd)).length <= 3 ? sentenceEnd : boundaries[next - 1] ?? 0;
+  const proposed = wordTokens(text.slice(word.index, sentenceEnd)).length <= 3 ? sentenceEnd : boundaries[next - 1] ?? 0;
+  // If no safe sentence boundary precedes the cut, use the direct demo rule and ask the teacher to verify it.
+  const uncertainBoundary = proposed === 0;
+  const end = uncertainBoundary ? tokens[250].index : proposed;
   return { words: total, evaluatedWords: wordTokens(text.slice(0, end)).length, begin, end: begin + end,
-    volume: "truncated" as const };
+    volume: "truncated" as const, uncertainBoundary };
 }
 
 type Aspect = "full" | "partial" | "missing";

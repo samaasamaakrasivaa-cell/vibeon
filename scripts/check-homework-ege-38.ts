@@ -35,6 +35,10 @@ function core() {
   assert.equal(ege38Volume(word(250) + ". next " + word(25)).evaluatedWords, 250);
   assert.equal(ege38Volume("My project\n\n" + word(179)).words, 179);
   assert.equal(ege38Volume(word(249) + " etc. This is a new complete sentence. " + word(26)).evaluatedWords, 250);
+  const ambiguous = word(249) + " etc. this is a new complete sentence. " + word(26);
+  assert.equal(ege38Volume(ambiguous).evaluatedWords, 250);
+  assert.equal(ege38Volume(ambiguous).uncertainBoundary, true);
+  assert.equal(insufficientEge38(ambiguous), undefined);
   assert.equal(ege38Volume(word(245) + ". Next one two three Mr. Jones says that this issue takes four words. " + word(30)).evaluatedWords, 245);
   assert.equal(ege38Volume(word(251) + ". Next " + word(24)).evaluatedWords, 251);
   assert.equal(ege38Volume(word(252) + ". Next " + word(23)).evaluatedWords, 252);

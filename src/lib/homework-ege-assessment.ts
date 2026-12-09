@@ -71,18 +71,16 @@ export const ege38ZeroComments = {
 
 export function insufficientEge38(original: string): Ege38Report | undefined {
   const { words, evaluatedWords, volume } = ege38Volume(original);
-  if (volume !== "short" && evaluatedWords > 0) return;
+  if (volume !== "short") return;
   return { ...ege38Result({ k1: 0, k2: 0, k3: 0, k4: 0, k5: 0 }), words, evaluatedWords, volume,
     comments: {
-      k1: volume === "short"
-        ? `В тексте ${words} слов. Для оценки задания 38 требуется минимум 180 слов. Доработайте ответ по всем пяти пунктам плана.`
-        : "До границы объёма нет законченного предложения. Разделите текст на предложения и раскройте все пять пунктов плана.",
+      k1: `В тексте ${words} слов. Для оценки задания 38 требуется минимум 180 слов. Доработайте ответ по всем пяти пунктам плана.`,
       ...ege38ZeroComments,
     } };
 }
 
 export function ege38AssessmentMessages(original: string, condition: Ege38Condition, language: WritingFeedback, names: (string | null)[]) {
-  const { words, evaluatedWords, begin, end, volume } = ege38Volume(original);
+  const { words, evaluatedWords, begin, end, volume, uncertainBoundary } = ege38Volume(original);
   const rows = ege38Rows(condition);
   if (!rows || volume === "short") return null;
   const raw = original.slice(begin, end);
@@ -95,7 +93,7 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
       ? [{ kind, quote, start: offset, end: offset + quote.length,
         identity: replacement === undefined ? undefined : editIdentity(quote, replacement, offset) }] : [];
   });
-  return { answer, accepted, approved, words, evaluatedWords, volume,
+  return { answer, accepted, approved, words, evaluatedWords, volume, uncertainBoundary,
     payload: { variant: condition.variant, assignment: scrub(condition.text, names),
       data: rows.map(({ option, percent }) => ({ option: scrub(option, names), percent })),
       answer, counts: accepted.counts, approved: approved.map(({ kind, quote, start, end }) => ({ kind, quote, start, end })),
@@ -163,7 +161,7 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       ...notes.slice(0, 3).map(({ quote, correction, note }) => `«${quote}» → «${correction}». ${note}`)].join("\n").slice(0, 2500);
   }
   return { ...marks, comments: marks.marks.k1 === 0 ? { ...comments, ...ege38ZeroComments } : comments,
-    words: input.words, evaluatedWords: input.evaluatedWords, volume: input.volume,
+    words: input.words, evaluatedWords: input.evaluatedWords, volume: input.volume, uncertainBoundary: input.uncertainBoundary,
     ...(language.ambiguity && marks.marks.k1 > 0 ? { ambiguity: language.ambiguity } : {}),
   };
 }

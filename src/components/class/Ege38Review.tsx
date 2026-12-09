@@ -24,6 +24,7 @@ function VolumeInfo({ report }: { report: Ege38Report }) {
     Слов в ответе — {words}.
     {volume === "short" && " Ответ короче допустимого объёма. Итог — 0 баллов."}
     {volume === "truncated" && ` Для оценки учтено слов — ${evaluatedWords}.`}
+    {report.uncertainBoundary && " Граница предложения неоднозначна. В черновике оценены первые 250 слов."}
   </p>;
 }
 

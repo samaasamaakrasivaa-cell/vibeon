@@ -174,7 +174,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           const published = {
             marks, total, comments: marks.k1 === 0 ? { ...command.comments, ...ege38ZeroComments } : command.comments,
             words: draft.words, evaluatedWords: draft.evaluatedWords,
-            volume: draft.volume, ambiguity: marks.k1 > 0 ? draft.ambiguity : undefined, publishedAt: new Date().toISOString(),
+            volume: draft.volume, uncertainBoundary: draft.uncertainBoundary, ambiguity: marks.k1 > 0 ? draft.ambiguity : undefined, publishedAt: new Date().toISOString(),
           };
           reviews[task.id] = { ...existing, publishedDraftId: draft.id, published };
           const approvals = work.ege38Approvals ??= {};
