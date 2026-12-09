@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "2da16a789ae039e2fbcf20dc822d4bc187e3edd7",
     "branch": "codex/ai-quality/ege-condition",
-    "next": "Подключить подтверждённое условие к оценке сочинения",
-    "stage": "implementation"
+    "head_sha": "dbf4848911f96d1ad6469d42949b5bc505dc9fa9",
+    "next": "Подтвердить независимое ревью и CI точной головы, затем проверить публикацию на сайте",
+    "pr": 374,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
