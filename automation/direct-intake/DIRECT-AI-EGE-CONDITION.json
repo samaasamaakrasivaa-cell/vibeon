@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48350269212
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48350269212,
+      "sha": "a601899767265720e1f741d71ade50cb7adeb3d3"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48351815102,
+      "sha": "d37be951be07bf2c6067fb71a0d4af165cb293a5"
+    },
+    "owner_note": "Для владельца: Домашние задания — в ЕГЭ №38 можно выбрать или вставить условие и выставить баллы вручную или с ИИ. Опечатки можно исправить без зачёта.",
+    "review": {
+      "comment": 6264733612,
+      "result": "success",
+      "sha": "a601899767265720e1f741d71ade50cb7adeb3d3"
+    },
+    "site_sha": "d37be951be07bf2c6067fb71a0d4af165cb293a5"
+  },
   "source": "direct",
   "version": 1
 }
