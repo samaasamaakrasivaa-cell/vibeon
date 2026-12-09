@@ -8,9 +8,10 @@
     "base_sha": "6803c560bfbab3a5c500778a21059dc23d8c79ef",
     "branch": "codex/ai-quality/writing-ai-contract",
     "head_sha": "bd4f17ef44dc0d24e59c8c2adf3c9ae6d659b93d",
-    "next": "Подтвердить публикацию исправленной языковой проверки на сайте через штатный CI",
+    "merge_sha": "edf952e32987bad32d985494be51323c31d93064",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 378,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 48384988769
   },
   "release": null,
