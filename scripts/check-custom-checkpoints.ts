@@ -320,7 +320,8 @@ if (process.argv[2]) {
 }
 const optionSets = "She works.*\nHe work.\nThey work.*\nShe work.\n\n2.\nI leave.*\nI leaves.\nWe leaves.\nThey leaves.";
 const multiImport = (content: string, extra = {}) => importCheckpoint(JSON.stringify({ title: "Grammar", tasks: [{ type: "test", title: "", topic: "Agreement", content, ...extra }] }));
-const multi = multiImport(optionSets);
+const multi = multiImport(optionSets, { multi: true });
+assert.equal(multiImport("She works.\nHe works.*\nThey work.*\nShe work.").stages[0].tasks[0].type, "test-multi");
 assert.equal(multi.stages[0].tasks[0].type, "test-multi");
 const [publicMulti] = studentCards(multi);
 assert.equal(publicMulti.multi, true);
@@ -331,7 +332,9 @@ assert.equal(multiImport(optionSets.split("\n\n")[1], { options: { multi: true }
 assert.equal(multiImport("Which?\nRight*\nWrong").stages[0].tasks[0].type, "test");
 assert.equal(multiImport("*Which is right?*\nI go.*\nHe go.\nWe goes.").stages[0].tasks[0].type, "test");
 assert.equal(multiImport("*Which is right?*\nI go.*\nHe go.\nWe goes.\nShe go.").stages[0].tasks[0].type, "test");
-assert.throws(() => multiImport("First*\nSecond*\nThird"), /Задание №1.*Набор 1.*четыре/);
+assert.equal(multiImport("Choose the *correct option*\nI go.*\nHe go.\nWe goes.").stages[0].tasks[0].type, "test");
+assert.equal(multiImport("Choose the correct option ✓\nI go.*\nHe go.\nWe goes.").stages[0].tasks[0].type, "test");
+assert.throws(() => multiImport("First*\nSecond*\nThird", { multi: true }), /Задание №1.*Набор 1.*четыре/);
 assert.throws(() => multiImport("First\nSecond\nThird\nFourth", { multi: true }), /Задание №1.*Набор 1.*звёздочку/);
 const pick = (indexes: number[]) => ({ value: JSON.stringify(indexes), unknown: false });
 for (const [indexes, score] of [[[], 0], [[0], 1], [[0, 2], 2], [[0, 1], 0], [[0, 1, 2], 1], [[0, 1, 2, 3], 0], [[0, 0], 0], [[4], 0]] as const) {
