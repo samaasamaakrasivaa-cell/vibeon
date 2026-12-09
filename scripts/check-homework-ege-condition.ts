@@ -54,7 +54,7 @@ async function main() {
   assert.equal(extractEgeImageTable([...words, ...extraCells, ...separators]), null);
   const numberedLabel = words.map((word) => word.line === "labels:0"
     ? tableWord("Room 2", word.left, word.top, word.line) : word);
-  assert.match(extractEgeImageTable(numberedLabel), /^Room 2 — 42%/u);
+  assert.match(extractEgeImageTable(numberedLabel) ?? "", /^Room 2 — 42%/u);
   assert.equal(extractEgeImageTable([tableWord("See the pie chart below.", 30, 120, "chart"), ...words]), "");
   assert.equal(inferEgeConditionVariant("Task 38\n(See the pie chart below.)", false), "38.2");
   assert.equal(inferEgeConditionVariant("Task 38.2\n(See the table below.)", true), "38.2");
