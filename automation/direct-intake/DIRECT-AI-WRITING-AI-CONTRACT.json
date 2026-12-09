@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48384988769
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48384988769,
+      "sha": "bd4f17ef44dc0d24e59c8c2adf3c9ae6d659b93d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48386290499,
+      "sha": "edf952e32987bad32d985494be51323c31d93064"
+    },
+    "owner_note": "Для владельца: Домашние задания — письменная проверка принимает подтверждённые по тексту пометки модели. При непригодном ответе доступны локальные подсказки по опечаткам.",
+    "review": {
+      "comment": 6267591892,
+      "result": "success",
+      "sha": "bd4f17ef44dc0d24e59c8c2adf3c9ae6d659b93d"
+    },
+    "site_sha": "edf952e32987bad32d985494be51323c31d93064"
+  },
   "source": "direct",
   "version": 1
 }
