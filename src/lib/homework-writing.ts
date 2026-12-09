@@ -91,7 +91,8 @@ export function readWritingWork(live: unknown): WritingWork {
 export function writingHasFeedback(feedback: WritingFeedback | undefined, values?: WritingValues) {
   return !!feedback?.note?.trim() || Object.entries(feedback?.fields ?? {}).some(([key, { spans, text }]) =>
     (values && text !== values[key]) || spans.some((span) =>
-      span.note?.trim() || span.replacement?.trim() || writingColors.some((color) => color === span.kind)));
+      span.note?.trim() || (span.replacement !== undefined && span.replacement !== text.slice(span.start, span.end)) ||
+      writingColors.some((color) => color === span.kind)));
 }
 
 export function replaceWriting(field: WritingField, text: string, color: WritingColor): WritingField {
@@ -109,7 +110,7 @@ export function replaceWriting(field: WritingField, text: string, color: Writing
   const spans = field.spans.flatMap((span) => {
     if (span.end <= start) return [{ ...span }];
     if (span.start >= end) return [{ ...span, start: span.start + delta, end: span.end + delta }];
-    if (span.note || span.replacement || writingCategories.some((category) => category === span.kind)) return [];
+    if (span.note || span.replacement !== undefined || writingCategories.some((category) => category === span.kind)) return [];
     return [
       ...(span.start < start ? [{ ...span, end: start }] : []),
       ...(span.end > end ? [{ ...span, start: insertEnd, end: span.end + delta }] : []),

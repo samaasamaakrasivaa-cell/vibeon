@@ -97,6 +97,21 @@ function core() {
   assert.equal(neutralReport.marks.k5, 2);
   assert.match(neutralReport.comments.k5, /Synthetic additional/u);
   assert.doesNotMatch(neutralReport.comments.k5, /Duplicate with approved/u);
+  const choices = { correct: false, fields: { text: { text: named, spans: [
+    { start: 0, end: 11, kind: "cohesion" as const, countsAsError: false, replacement: "In contrast the" },
+    { start: 0, end: 11, kind: "register" as const, countsAsError: false, replacement: "In contrast the" },
+  ] } } };
+  const reviewedPassage = ege38AssessmentMessages(named, condition, choices, [])!;
+  const pointer = { quote: "However the synthetic", occurrence: 1 };
+  const organization = { ...pointer, note: "Synthetic cohesion." };
+  const style = [{ ...pointer, kind: "informal" }, { quote: "I has facts", occurrence: 1, kind: "conversational" }];
+  const exempt = parseEge38Assessment({ ...draft, organization: [organization], style }, reviewedPassage);
+  assert.equal(exempt.marks.k1, 3);
+  assert.equal(exempt.marks.k2, 3);
+  const laterOccurrence = parseEge38Assessment({ ...draft, organization: [{ ...organization, occurrence: 2 }],
+    style: [{ ...style[0], occurrence: 2 }, style[1]] }, reviewedPassage);
+  assert.equal(laterOccurrence.marks.k1, 2);
+  assert.equal(laterOccurrence.marks.k2, 2);
   const typoText = "studnets make a photo.";
   const typoAndCollocation = acceptedCategoryFixture(typoText);
   assert.equal(typoAndCollocation.counts.spelling, 0);

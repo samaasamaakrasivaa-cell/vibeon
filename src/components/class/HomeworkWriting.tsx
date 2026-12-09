@@ -25,7 +25,7 @@ const labels: Record<string, string> = {
 };
 const status = { accepted: "Всё верно", returned: "На доработку", submitted: "Повторно отправлено" };
 const filterKinds: WritingKind[] = ["grammar", "vocabulary", "punctuation", "spelling", "typo", "collocation", "register", "cohesion", "comment"];
-const isNote = (span: WritingSpan) => !!(span.note || span.replacement);
+const isNote = (span: WritingSpan) => !!span.note || span.replacement !== undefined;
 const ege38Prompt = /^(?:\s*Задание\s*)?\s*(?:№\s*)?38\.[12](?=\s|[.:)]|$)/iu;
 const original = (task: Task): WritingFeedback => ({
   correct: task.state === "accepted",
@@ -38,9 +38,9 @@ function AnnotationCard({ note, text, controls }: { note: WritingSpan; text: str
     {note.countsAsError === false && <small className="muted">{controls ? "Исправление без зачёта ошибки" : "Рекомендация"}</small>}
     <span className="small muted">Исходный вариант</span>
     <mark className={styles.sourceQuote}>{text.slice(note.start, note.end)}</mark>
-    {note.replacement && <>
+    {note.replacement !== undefined && <>
       <span className="small muted">Предлагаемый вариант</span>
-      <b>{note.replacement}</b>
+      <b>{note.replacement === "" ? "Удалить фрагмент" : note.replacement}</b>
     </>}
     {note.note && <span>{note.note}</span>}
     {controls}
@@ -96,24 +96,28 @@ function MarkedText({ field, filter, interactive = true }: { field: WritingField
 }
 
 function correctedWriting(field: WritingField) {
-  const replacements = [...new Map(field.spans.flatMap(({ start, end, replacement }) =>
-    replacement && replacement !== field.text.slice(start, end) ? [[JSON.stringify([start, end, replacement]), { start, end, corrected: replacement }] as const] : [])).values()]
-    .sort((a, b) => a.start - b.start);
-  return replacements.length && replacements.every((edit, index) => index === 0 || replacements[index - 1].end <= edit.start)
-    ? applyEdits(field.text, replacements) : undefined;
+  const replacements = field.spans.flatMap(({ start, end, replacement }) =>
+    replacement !== undefined && replacement !== field.text.slice(start, end) ? [{ start, end, corrected: replacement }] : [])
+    .sort((a, b) => a.start - b.start || a.end - b.end || a.corrected.localeCompare(b.corrected));
+  const unique = replacements.filter((edit, i) => {
+    const previous = replacements[i - 1];
+    return !previous || previous.start !== edit.start || previous.end !== edit.end || previous.corrected !== edit.corrected;
+  });
+  if (!unique.length || unique.some((edit, i) => i > 0 && unique[i - 1].end > edit.start)) return undefined;
+  return applyEdits(field.text, unique);
 }
 
-export function PublishedWritingFeedback({ original, field, filter }: { original: string; field: WritingField; filter?: WritingKind }) {
+export function PublishedWritingFeedback({ original, field }: { original: string; field: WritingField }) {
   const different = original !== field.text;
   const corrected = different ? undefined : correctedWriting(field);
   return <div className={styles.publishedFeedback}>
     <div>
       <h3>Пометки преподавателя</h3>
-      <div className={styles.paper}><MarkedText field={different ? { text: original, spans: [] } : field} filter={filter} /></div>
+      <div className={styles.paper}><MarkedText field={different ? { text: original, spans: [] } : field} /></div>
     </div>
-    {(different || corrected) && <details className={styles.correctedWriting}>
+    {(different || corrected !== undefined) && <details className={styles.correctedWriting}>
       <summary>Исправленная версия</summary>
-      <div className={styles.paper}>{different ? <MarkedText field={field} filter={filter} /> : <div className={styles.text}>{corrected}</div>}</div>
+      <div className={styles.paper}>{different ? <MarkedText field={field} /> : <div className={styles.text}>{corrected}</div>}</div>
     </details>}
   </div>;
 }
@@ -154,8 +158,9 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
     }
     setRange({ start, end, top, anchor: position });
   }
-  const [editor, setEditor] = useState<{ kind: WritingKind; note: string; replacement: string; start: number; end: number; index?: number; anchor?: DOMRect; countsAsError?: boolean }>();
+  const [editor, setEditor] = useState<{ kind: WritingKind; note: string; replacement?: string; start: number; end: number; index?: number; anchor?: DOMRect; countsAsError?: boolean }>();
   const [preview, setPreview] = useState(false);
+  const validNote = !!editor && (!!editor.note.trim() || (editor.kind !== "comment" && editor.replacement !== undefined));
 
   function format(kind: WritingKind) {
     if (!range) return;
@@ -166,10 +171,10 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
 
   function saveNote(event: FormEvent) {
     event.preventDefault();
-    if (!editor || (!editor.note.trim() && (editor.kind === "comment" || !editor.replacement.trim())) ||
+    if (!editor || !validNote ||
       (editor.index === undefined && field.spans.length >= 400)) return;
     const { kind, note, replacement, start, end, index, countsAsError } = editor;
-    const span = { kind, note: note.trim() || undefined, replacement: replacement.trim() || undefined, start, end, countsAsError };
+    const span = { kind, note: note.trim() || undefined, replacement, start, end, countsAsError };
     update({ ...field, spans: index === undefined ? [...field.spans, span] : field.spans.map((item, position) => position === index ? span : item) });
     setEditor(undefined);
   }
@@ -190,9 +195,9 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
             onMouseDown={(event) => event.preventDefault()} onClick={() => format(kind)}><Icon name={kind} /></button>)}
         <span className={styles.toolbarDivider} aria-hidden="true" />
         <button className="iconbtn" type="button" title="Отметить как ошибку" aria-label="Отметить как ошибку"
-          onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "grammar", note: "", replacement: "" })}><Icon name="flagI" /></button>
+          onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "grammar", note: "" })}><Icon name="flagI" /></button>
         <button className="iconbtn" type="button" title="Комментарий к выделению" aria-label="Комментарий к выделению"
-          onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "comment", note: "", replacement: "" })}><Icon name="msg" /></button>
+          onMouseDown={(event) => event.preventDefault()} onClick={() => setEditor({ ...range, kind: "comment", note: "" })}><Icon name="msg" /></button>
       </div>}
     </div>}
     <div className={styles.actions}>
@@ -211,7 +216,7 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
             </select>
           </label>
           <label>Предлагаемый вариант
-            <input className="input w-full" maxLength={500} autoFocus value={editor.replacement} onChange={(event) => setEditor({ ...editor, replacement: event.target.value })} />
+            <input className="input w-full" maxLength={500} autoFocus value={editor.replacement ?? ""} onChange={(event) => setEditor({ ...editor, replacement: event.target.value })} />
           </label>
         </>}
         <label>Комментарий
@@ -219,7 +224,7 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
             value={editor.note} onChange={(event) => setEditor({ ...editor, note: event.target.value })} />
         </label>
         <div className={styles.actions}>
-          <button type="submit" className="btn primary sm" disabled={!editor.note.trim() && (editor.kind === "comment" || !editor.replacement.trim())}>Сохранить пометку</button>
+          <button type="submit" className="btn primary sm" disabled={!validNote}>Сохранить пометку</button>
           <button type="button" className="btn secondary sm" onClick={() => { setEditor(undefined); setRange(undefined); }}>Отмена</button>
         </div>
       </form>
@@ -233,7 +238,7 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
                 ? { ...item, countsAsError: item.countsAsError === false ? undefined : false } : item) })}>
               {span.countsAsError === false ? "Считать ошибкой" : "Исправить без зачёта ошибки"}
             </button>}
-            <button className="btn plain sm" type="button" onClick={(event) => setEditor({ ...span, note: span.note ?? "", replacement: span.replacement ?? "", index, anchor: event.currentTarget.getBoundingClientRect() })}>Изменить</button>
+            <button className="btn plain sm" type="button" onClick={(event) => setEditor({ ...span, note: span.note ?? "", index, anchor: event.currentTarget.getBoundingClientRect() })}>Изменить</button>
             <button className="btn plain sm" type="button" onClick={() => { setEditor(undefined); update({ ...field, spans: field.spans.filter((_, position) => position !== index) }); }}>
               {span.ai ? "Отклонить" : "Убрать"}
             </button>
@@ -303,7 +308,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       }
       if (!response.ok) {
         if (command.type === "ai") return false;
-        setNotice(response.status === 409 ? "Работа обновилась в другой вкладке. Скопируйте несохранённый текст и перезагрузите страницу."
+        setNotice(response.status === 409 ? command.conditionBinding || command.type === "publishEge38"
+          ? "Условие задания или версия работы изменились. Скопируйте несохранённый текст, перезагрузите страницу и сверьте источник."
+          : "Работа обновилась в другой вкладке. Скопируйте несохранённый текст и перезагрузите страницу."
           : response.status === 422 ? command.type === "assessEge38"
             ? "Проверьте условие задания №38 и данные таблицы или диаграммы."
             : "Заполните все строки ответа."

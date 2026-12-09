@@ -23,8 +23,10 @@ const verifiedImageTypes = { png: "image/png", jpg: "image/jpeg", webp: "image/w
 function images(source: Material) {
   const options = (source.options ?? {}) as TaskOptions;
   return Array.isArray(options.images) && options.images.length
-    ? options.images.filter((image) => typeof image?.src === "string").map((image) => image.src)
-    : typeof options.src === "string" && options.src ? [options.src] : [];
+    ? options.images.filter((image) => typeof image?.src === "string").map(({ src, caption }) => ({
+      src, caption: typeof caption === "string" ? caption : "",
+    }))
+    : typeof options.src === "string" && options.src ? [{ src: options.src, caption: "" }] : [];
 }
 
 function visible(source: Material) {
@@ -68,8 +70,8 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
 async function sourceDetails(client: Prisma.TransactionClient, scope: Scope, sourceId: string) {
   const source = scope.sources.find(({ id }) => id === sourceId);
   if (!source) return null;
-  const urls = images(source);
-  const keys = urls.map((url) => localImageKey.exec(url)?.[1]);
+  const attachments = images(source);
+  const keys = attachments.map(({ src }) => localImageKey.exec(src)?.[1]);
   const rows = keys.length ? await client.upload.findMany({
     where: { ownerId: scope.teacherId, path: { in: keys.filter((key): key is string => key !== undefined) } },
     select: { id: true, path: true, mime: true, size: true },
@@ -77,9 +79,9 @@ async function sourceDetails(client: Prisma.TransactionClient, scope: Scope, sou
   const files = keys.map((key) => rows.find((row) => row.path === key));
   const sourceRevision = createHash("sha256").update(JSON.stringify([
     "ege-source-v1", scope.essay.id, scope.essay.content, scope.essay.templateId, source.id, source.type, source.content, source.section,
-    source.rubricId, urls, files.map((file) => file && [file.id, file.mime, file.size]),
+    source.rubricId, attachments, files.map((file) => file && [file.id, file.mime, file.size]),
   ])).digest("hex");
-  return { source, sourceRevision, files };
+  return { source, attachments, sourceRevision, files };
 }
 
 export async function egeConditionSourceRevision(client: Prisma.TransactionClient, scope: Scope, sourceId: string) {
@@ -114,8 +116,8 @@ export async function egeConditionState(client: Prisma.TransactionClient, scope:
 export async function readEgeCondition(client: Prisma.TransactionClient, scope: Scope, sourceId: string): Promise<EgeConditionPreview | null> {
   const details = await sourceDetails(client, scope, sourceId);
   if (!details) return null;
-  const { sourceRevision, source, files } = details;
-  const originalText = source.content.slice(0, 6500).trim();
+  const { sourceRevision, source, attachments, files } = details;
+  const originalText = [source.content, ...attachments.map(({ caption }) => caption)].filter(Boolean).join("\n\n").slice(0, 6500).trim();
   const originalImages: string[] = [];
   const parts: string[] = originalText ? [originalText] : [];
   // When OCR cannot parse an attached image, retain the original in the form for manual transcription.

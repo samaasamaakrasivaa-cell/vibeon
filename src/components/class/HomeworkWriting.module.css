@@ -106,7 +106,7 @@
 :is(.workspace, .publishedFeedback) [data-ink="orange"] { color: var(--warn-text); }
 :is(.workspace, .publishedFeedback) [data-ink="red"] { color: var(--bad-text); }
 .mark:global(.pl-error-mark) { max-width: 100%; padding-inline: 0; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
-.annotationCard :is(span, b, mark) { white-space: pre-wrap; }
+.annotationCard :is(span, b, mark) { white-space: break-spaces; }
 .sourceQuote { justify-self: start; }
 .emptyDetails, .marks:empty { display: none; }
 .note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--accent-bg); padding: 9px 12px; border-radius: 10px; }

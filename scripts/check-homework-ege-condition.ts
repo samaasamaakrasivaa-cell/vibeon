@@ -59,7 +59,7 @@ async function main() {
     }
     const original = await upload(teacher.id), foreign = await upload(otherTeacher.id);
     const picture = await db.task.create({ data: { templateId: template.id, type: "image", title: "Synthetic condition screenshot",
-      order: 20, section: "homework", options: { images: [{ src: original }] } } });
+      order: 20, section: "homework", options: { images: [{ src: original, caption: "Visible original caption." }] } } });
     const forbiddenPicture = await db.task.create({ data: { templateId: template.id, type: "image", title: "Foreign upload fixture",
       order: 40, section: "homework", options: { images: [{ src: foreign }] } } });
     const hidden = await db.task.create({ data: { templateId: template.id, type: "text", title: "Hidden note",
@@ -107,6 +107,11 @@ async function main() {
       assert.match(image?.text ?? "", /local libraries/u);
       assert.match(image?.text ?? "", /Use the following plan/u);
       assert.match(image?.data ?? "", /Opening hours — 42%/u);
+      assert.match(image?.originalText ?? "", /Visible original caption./u);
+      await db.task.update({ where: { id: picture.id }, data: { options: { images: [{ src: original, caption: "A new caption." }] } } });
+      assert.equal((await db.$transaction((tx) => confirmEgeCondition(tx, scope, {
+        sourceId: picture.id, sourceRevision: image!.sourceRevision, condition,
+      }))).status, 409);
       const text = await readEgeCondition(db, scope, material.id);
       assert.deepEqual(text?.originalImages, []);
       assert.equal(text?.data, condition.data);
