@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Icon } from "../Icon";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
 import { HomeworkArrowReview } from "./HomeworkArrowReview";
 import { Ege38Published, Ege38Review } from "./Ege38Review";
 import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
 import { exerciseDiscussion } from "@/lib/homework-discussion";
+import { applyEdits } from "@/lib/ai/check-core";
 import type { WritingView } from "@/lib/homework-writing-server";
 import {
   maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete,
@@ -17,12 +18,13 @@ import styles from "./HomeworkWriting.module.css";
 
 type Task = WritingView["tasks"][number];
 const labels: Record<string, string> = {
-  grammar: "Грамматика", vocabulary: "Лексика", register: "Регистр", punctuation: "Пунктуация",
-  spelling: "Орфография", cohesion: "Связность",
+  grammar: "Грамматика", vocabulary: "Лексика", register: "Регистр и стиль", punctuation: "Пунктуация",
+  spelling: "Орфография", typo: "Опечатки", collocation: "Сочетаемость", cohesion: "Связность",
   comment: "Комментарий", bold: "Жирный", italic: "Курсив", highlight: "Маркер",
   green: "Зелёный", orange: "Оранжевый", red: "Красный",
 };
 const status = { accepted: "Всё верно", returned: "На доработку", submitted: "Повторно отправлено" };
+const filterKinds: WritingKind[] = ["grammar", "vocabulary", "punctuation", "spelling", "typo", "collocation", "register", "cohesion", "comment"];
 const isNote = (span: WritingSpan) => !!(span.note || span.replacement);
 const ege38Prompt = /^(?:\s*Задание\s*)?\s*(?:№\s*)?38\.[12](?=\s|[.:)]|$)/iu;
 const original = (task: Task): WritingFeedback => ({
@@ -30,55 +32,89 @@ const original = (task: Task): WritingFeedback => ({
   fields: Object.fromEntries(Object.entries(task.values).map(([key, text]) => [key, { text, spans: [] }])),
 });
 
+function AnnotationCard({ note, text, controls }: { note: WritingSpan; text: string; controls?: ReactNode }) {
+  return <div className={`pl-correction ${styles.annotationCard}`} data-category={note.kind}>
+    <strong>{labels[note.kind]}</strong>
+    {note.countsAsError === false && <small className="muted">{controls ? "Исправление без зачёта ошибки" : "Рекомендация"}</small>}
+    <span className="small muted">Исходный вариант</span>
+    <mark className={styles.sourceQuote}>{text.slice(note.start, note.end)}</mark>
+    {note.replacement && <>
+      <span className="small muted">Предлагаемый вариант</span>
+      <b>{note.replacement}</b>
+    </>}
+    {note.note && <span>{note.note}</span>}
+    {controls}
+  </div>;
+}
+
 function MarkedText({ field, filter, interactive = true }: { field: WritingField; filter?: WritingKind; interactive?: boolean }) {
-  const [detail, setDetail] = useState<WritingSpan[]>([]);
+  const [selection, select] = useState<{ notes: WritingSpan[]; index: number }>();
+  const detailsId = useId();
   const spans = field.spans.filter((span) => !filter || !isNote(span) || span.kind === filter);
   const borders = [...new Set([0, field.text.length, ...spans.flatMap(({ start, end }) => [start, end])])].sort((a, b) => a - b);
-  return <>
-    <div className={styles.text}>
+  const notes = selection?.notes.filter((note) => spans.includes(note)) ?? [];
+  const active = notes[selection?.index ?? 0];
+  const passage = <div className={styles.text}>
       {borders.slice(0, -1).map((start, index) => {
         const end = borders[index + 1];
         const covering = spans.filter((span) => span.start <= start && span.end >= end);
-        const notes = covering.filter(isNote);
+        const segmentNotes = covering.filter(isNote).sort((a, b) => (a.end - a.start) - (b.end - b.start));
         const attrs = {
-          "data-kind": notes.at(-1)?.kind,
+          "data-category": segmentNotes[0]?.kind,
           "data-bold": covering.some(({ kind }) => kind === "bold") || undefined,
           "data-italic": covering.some(({ kind }) => kind === "italic") || undefined,
           "data-highlight": covering.some(({ kind }) => kind === "highlight") || undefined,
           "data-ink": covering.find(({ kind }) => writingColors.some((color) => color === kind))?.kind,
         };
         const value = field.text.slice(start, end);
-        return notes.length && interactive
-          ? <button type="button" className={styles.mark} key={start} {...attrs}
-              onMouseEnter={() => setDetail(notes)} onFocus={() => setDetail(notes)} onClick={() => setDetail(notes)}>
+        const open = () => select({ notes: segmentNotes, index: 0 });
+        return segmentNotes.length && interactive
+          ? <button type="button" className={`pl-error-mark ${styles.mark}`} key={start} {...attrs}
+              aria-controls={detailsId} aria-pressed={!!active && segmentNotes.includes(active)}
+              aria-label={`${value} · ${[...new Set(segmentNotes.map((span) => labels[span.kind]))].join(", ")}`}
+              onPointerEnter={open} onFocus={open} onClick={open}>
               {value}
             </button>
           : <span key={start} {...attrs}>{value}</span>;
       })}
       {!field.text && interactive && <span className={styles.muted}>Ответ отсутствует</span>}
+    </div>;
+  if (!interactive) return passage;
+
+  return <div className="pl-annotated" onKeyDown={(event) => { if (event.key === "Escape") select(undefined); }}>
+    {passage}
+    <div id={detailsId} className={active ? "pl-review-selection" : styles.emptyDetails}>
+      {active && <>
+        {notes.length > 1 && <select className="input" aria-label="Пометка к фрагменту" value={selection?.index}
+          onChange={(event) => select({ notes, index: Number(event.target.value) })}>
+          {notes.map((note, index) => <option key={index} value={index}>{index + 1}. {labels[note.kind]}</option>)}
+        </select>}
+        <div aria-live="polite"><AnnotationCard note={active} text={field.text} /></div>
+      </>}
     </div>
-    {interactive && detail.some((note) => spans.includes(note)) && <div className={styles.note} role="status">
-      {detail.filter((note) => spans.includes(note)).map((note, index) => <div key={index}>
-        <strong>{labels[note.kind]}</strong>
-        {note.note && <div>{note.note}</div>}
-        {note.replacement && <div>Вариант исправления — {note.replacement}</div>}
-      </div>)}
-      <button className="btn plain sm" type="button" onClick={() => setDetail([])}>Закрыть</button>
-    </div>}
-  </>;
+  </div>;
 }
 
-export function PublishedWritingFeedback({ original, field }: { original: string; field: WritingField }) {
+function correctedWriting(field: WritingField) {
+  const replacements = [...new Map(field.spans.flatMap(({ start, end, replacement }) =>
+    replacement && replacement !== field.text.slice(start, end) ? [[JSON.stringify([start, end, replacement]), { start, end, corrected: replacement }] as const] : [])).values()]
+    .sort((a, b) => a.start - b.start);
+  return replacements.length && replacements.every((edit, index) => index === 0 || replacements[index - 1].end <= edit.start)
+    ? applyEdits(field.text, replacements) : undefined;
+}
+
+export function PublishedWritingFeedback({ original, field, filter }: { original: string; field: WritingField; filter?: WritingKind }) {
   const different = original !== field.text;
+  const corrected = different ? undefined : correctedWriting(field);
   return <div className={styles.publishedFeedback}>
-    {different && <div>
-      <h3>Ответ ученика</h3>
-      <div className={styles.paper}><div className={styles.text}>{original}</div></div>
-    </div>}
     <div>
       <h3>Пометки преподавателя</h3>
-      <div className={styles.paper}><MarkedText field={field} /></div>
+      <div className={styles.paper}><MarkedText field={different ? { text: original, spans: [] } : field} filter={filter} /></div>
     </div>
+    {(different || corrected) && <details className={styles.correctedWriting}>
+      <summary>Исправленная версия</summary>
+      <div className={styles.paper}>{different ? <MarkedText field={field} filter={filter} /> : <div className={styles.text}>{corrected}</div>}</div>
+    </details>}
   </div>;
 }
 
@@ -87,7 +123,8 @@ function sameWritingField(left?: WritingField, right?: WritingField) {
   return left.spans.every((span, i) => {
     const saved = right.spans[i];
     return span.start === saved.start && span.end === saved.end && span.kind === saved.kind &&
-      span.note === saved.note && span.replacement === saved.replacement && !!span.ai === !!saved.ai;
+      span.note === saved.note && span.replacement === saved.replacement && !!span.ai === !!saved.ai &&
+      (span.countsAsError === false) === (saved.countsAsError === false);
   });
 }
 
@@ -117,7 +154,7 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
     }
     setRange({ start, end, top, anchor: position });
   }
-  const [editor, setEditor] = useState<{ kind: WritingKind; note: string; replacement: string; start: number; end: number; index?: number; anchor?: DOMRect }>();
+  const [editor, setEditor] = useState<{ kind: WritingKind; note: string; replacement: string; start: number; end: number; index?: number; anchor?: DOMRect; countsAsError?: boolean }>();
   const [preview, setPreview] = useState(false);
 
   function format(kind: WritingKind) {
@@ -131,14 +168,14 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
     event.preventDefault();
     if (!editor || (!editor.note.trim() && (editor.kind === "comment" || !editor.replacement.trim())) ||
       (editor.index === undefined && field.spans.length >= 400)) return;
-    const { kind, note, replacement, start, end, index } = editor;
-    const span = { kind, note: note.trim() || undefined, replacement: replacement.trim() || undefined, start, end };
+    const { kind, note, replacement, start, end, index, countsAsError } = editor;
+    const span = { kind, note: note.trim() || undefined, replacement: replacement.trim() || undefined, start, end, countsAsError };
     update({ ...field, spans: index === undefined ? [...field.spans, span] : field.spans.map((item, position) => position === index ? span : item) });
     setEditor(undefined);
   }
 
   return <div className={styles.field}>
-    {preview ? <div className={styles.paper}><MarkedText field={field} filter={filter} /></div> : <div className={styles.editbox}>
+    {preview ? <div className={styles.paper}><MarkedText field={field} filter={filter} /></div> : <div className={`pl-annotated ${styles.editbox}`}>
       <div ref={mirror} className={styles.mirror} aria-hidden="true"><MarkedText field={field} filter={filter} interactive={false} />{"\u200b"}</div>
       <textarea aria-label={label} value={field.text} maxLength={maxWritingText} readOnly={readOnly}
         onSelect={(event) => {
@@ -173,7 +210,7 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
               {writingCategories.map((kind) => <option value={kind} key={kind}>{labels[kind]}</option>)}
             </select>
           </label>
-          <label>Вариант исправления
+          <label>Предлагаемый вариант
             <input className="input w-full" maxLength={500} autoFocus value={editor.replacement} onChange={(event) => setEditor({ ...editor, replacement: event.target.value })} />
           </label>
         </>}
@@ -187,17 +224,22 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
         </div>
       </form>
     </WritingAnnotationDialog>}
-    {field.spans.some(isNote) && <ul className={styles.marks}>
-      {field.spans.map((span, index) => isNote(span) && (!filter || filter === span.kind) ? <li key={index}>
-        <div><strong>{labels[span.kind]}{span.ai ? " · ИИ" : ""}</strong> · {field.text.slice(span.start, span.end)}<br />{span.note}{span.replacement && <> → {span.replacement}</>}</div>
-        <div className={styles.actions}>
-          <button className="btn plain sm" type="button" onClick={(event) => setEditor({ ...span, note: span.note ?? "", replacement: span.replacement ?? "", index, anchor: event.currentTarget.getBoundingClientRect() })}>Изменить</button>
-          <button className="btn plain sm" type="button" onClick={() => { setEditor(undefined); update({ ...field, spans: field.spans.filter((_, position) => position !== index) }); }}>
-            {span.ai ? "Отклонить" : "Убрать"}
-          </button>
-        </div>
-      </li> : null)}
-    </ul>}
+    <ul className={`pl-annotated ${styles.marks}`} aria-label="Пометки к ответу">
+      {field.spans.map((span, index) => ({ span, index })).filter(({ span }) => isNote(span) && (!filter || filter === span.kind))
+        .sort((a, b) => a.span.start - b.span.start || a.span.end - b.span.end).map(({ span, index }) => <li key={index}>
+          <AnnotationCard note={span} text={field.text} controls={<div className={styles.actions}>
+            {span.kind !== "comment" && <button className="btn secondary sm" type="button"
+              onClick={() => update({ ...field, spans: field.spans.map((item, position) => position === index
+                ? { ...item, countsAsError: item.countsAsError === false ? undefined : false } : item) })}>
+              {span.countsAsError === false ? "Считать ошибкой" : "Исправить без зачёта ошибки"}
+            </button>}
+            <button className="btn plain sm" type="button" onClick={(event) => setEditor({ ...span, note: span.note ?? "", replacement: span.replacement ?? "", index, anchor: event.currentTarget.getBoundingClientRect() })}>Изменить</button>
+            <button className="btn plain sm" type="button" onClick={() => { setEditor(undefined); update({ ...field, spans: field.spans.filter((_, position) => position !== index) }); }}>
+              {span.ai ? "Отклонить" : "Убрать"}
+            </button>
+          </div>} />
+        </li>)}
+    </ul>
   </div>;
 }
 
@@ -210,9 +252,10 @@ function History({ task }: { task: Task }) {
       {feedback.note && <p className={styles.note}>{feedback.note}</p>}
       {comment && <p className={styles.note}>{comment}</p>}
       {ege38 && <Ege38Published report={ege38} />}
-      {task.prompts.map(({ key, prompt }) => <div key={key} className={styles.columns}>
-        <div><p>{prompt}</p><div className={styles.paper}><div className={styles.text}>{values[key] || "Ответ отсутствует"}</div></div></div>
-        <div><p>Пометки преподавателя</p><div className={styles.paper}>{feedback.fields[key] && <MarkedText field={feedback.fields[key]} />}</div></div>
+      {task.prompts.map(({ key, prompt }) => <div key={key} className={styles.field}>
+        <p>{prompt}</p>
+        {feedback.fields[key] ? <PublishedWritingFeedback original={values[key] ?? ""} field={feedback.fields[key]} /> :
+          <div className={styles.paper}><div className={styles.text}>{values[key] || "Ответ отсутствует"}</div></div>}
       </div>)}
     </details>)}</div>;
 }
@@ -296,9 +339,11 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     const done = await send({ type: "ai", taskId: task.id }, ({ values, suggestions }) => {
       let count = 0;
       const fields = Object.fromEntries(Object.entries(feedback.fields).map(([key, field]) => {
-        const manual = field.spans.filter((span) => !span.ai);
+        const manual = field.spans.filter((span) => !span.ai || span.countsAsError === false);
         const marked = replaceWriting({ text: values[key], spans: suggestions[key] ?? [] }, field.text, color).spans
-          .filter((span) => span.ai).slice(0, 400 - manual.length);
+          .filter((span) => span.ai && !manual.some((saved) => saved.countsAsError === false &&
+            saved.kind === span.kind && saved.start === span.start && saved.end === span.end))
+          .slice(0, 400 - manual.length);
         count += marked.length;
         return [key, { ...field, spans: [...manual, ...marked] }];
       }));
@@ -349,9 +394,11 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         sameWritingField(languageField, task.published?.fields.text);
       const color = colors[task.id] ?? "green";
       const aiCount = Object.values(feedback.fields).reduce((total, field) => total + field.spans.filter((span) => span.ai).length, 0);
-      const filterable = [...writingCategories, "comment" as const].filter((kind) =>
+      const filterable = filterKinds.filter((kind) =>
         Object.values((editing ? feedback : task.published)?.fields ?? {}).some((field) => field.spans.some((span) => span.kind === kind && isNote(span))));
       const fieldFilter = filterable.find((kind) => kind === filter[task.id]);
+      const hasCountedTypo = Object.values(feedback.fields).some(({ spans }) =>
+        spans.some((span) => span.kind === "typo" && span.countsAsError !== false && isNote(span)));
       const revision = revisions[task.id] ?? task.revision;
       const draftStatus = teacher && (drafts[task.id] || task.draft) ? (feedback.correct ? "Всё верно · черновик" : "Черновик проверки") : null;
       const currentStatus = draftStatus ?? (task.state && status[task.state]);
@@ -377,17 +424,25 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               Оценка ЕГЭ №38
             </button>}
             {(aiMessages[task.id] || aiCount > 0) && <span className="small muted" role="status">
-              {aiMessages[task.id] || `Пометки ИИ: ${aiCount}. Пояснения доступны в режиме просмотра.`}
+              {aiMessages[task.id] || `Пометки ИИ: ${aiCount}.`}
             </span>}
           </div>
         </>}
         {task.state === "returned" && !teacher && <p className={styles.note}>
           Преподаватель просит переделать это упражнение. Можно изменить предыдущий ответ или написать новый.
         </p>}
-        {filterable.length > 0 && <div className={styles.actions} role="group" aria-label="Фильтр пометок">
-          <button className={`btn sm ${fieldFilter ? "secondary" : "tinted"}`} type="button" aria-pressed={!fieldFilter} onClick={() => setFilter({ ...filter, [task.id]: undefined })}>Все пометки</button>
+        {editing && filterable.length > 0 && <div className={`pl-annotated ${styles.actions} ${styles.annotationFilters}`} role="group" aria-label="Фильтр пометок">
+          <button className={`btn sm ${fieldFilter ? "secondary" : "tinted"}`} type="button" aria-pressed={!fieldFilter} onClick={() => setFilter({ ...filter, [task.id]: undefined })}>Все</button>
           {filterable.map((kind) =>
-            <button className="btn sm" type="button" data-kind={kind} key={kind} aria-pressed={fieldFilter === kind} onClick={() => setFilter({ ...filter, [task.id]: kind })}>{labels[kind]}</button>)}
+            <button className="btn sm" type="button" data-category={kind} key={kind} aria-pressed={fieldFilter === kind} onClick={() => setFilter({ ...filter, [task.id]: kind })}>{labels[kind]}</button>)}
+        </div>}
+        {editing && filterable.includes("typo") && <div className={`${styles.actions} ${styles.egeActions}`}>
+          <button className="btn secondary sm" type="button" disabled={!hasCountedTypo} onClick={() => change(task, {
+            ...feedback,
+            fields: Object.fromEntries(Object.entries(feedback.fields).map(([key, field]) => [key, {
+              ...field, spans: field.spans.map((span) => span.kind === "typo" && isNote(span) ? { ...span, countsAsError: false } : span),
+            }])),
+          })}>Все опечатки — без зачёта</button>
         </div>}
         {task.prompts.map(({ key, prompt }, fieldIndex) => {
           const published = task.published?.fields[key];
@@ -398,7 +453,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           const showPublished = published && (published.spans.length || published.text !== task.values[key]);
           return <div className={styles.row} key={key}>
             {!editing && prompt && <p className={styles.prompt}>{prompt}</p>}
-            <div className={rowEditing || showPublished ? styles.columns : undefined}>
+            {!rowEditing && showPublished ? <PublishedWritingFeedback original={task.values[key] ?? ""} field={published} /> :
+              <div className={rowEditing ? styles.columns : undefined}>
               <div>
                 <h3 className={styles.columnHeading}>{task.state === "submitted" ? `Попытка ${task.attempts.length + 1}` : "Ответ ученика"}
                   {editing && task.prompts.length > 1 ? ` · ${fieldIndex + 1}` : ""}
@@ -407,7 +463,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                   <div className={styles.text}>{task.values[key] || "Ответ отсутствует"}</div>
                 </div>
               </div>
-              {rowEditing ? <div>
+              {rowEditing && <div>
                 <div className={styles.columnHeading}>
                   {egeMode ? <h3>Пометки к исходному ответу</h3> : <label className={styles.inkControl}><Icon name="palette" size="sm" /><span>Цвет вставок</span>
                     <select className="input" value={color}
@@ -419,11 +475,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                 <FieldEditor field={feedback.fields[key] ?? { text: task.values[key], spans: [] }} label={`Правки · строка ${fieldIndex + 1}`} color={color} filter={fieldFilter}
                   readOnly={egeMode}
                   update={(field) => change(task, { ...feedback, fields: { ...feedback.fields, [key]: field } })} />
-              </div> : showPublished ? <div>
-                <h3>Пометки преподавателя</h3>
-                <div className={styles.paper}><MarkedText field={published} filter={fieldFilter} /></div>
-              </div> : null}
-            </div>
+              </div>}
+            </div>}
             {task.keyMatches ? <HomeworkArrowReview taskId={task.id} row={key} answer={task.values[key] ?? ""} matched={matched} approved={accepted}
               manuallyAccepted={manuallyAccepted} onVerdict={(accepted) => setWork((previous) => ({
                 ...previous, tasks: previous.tasks.map((item) => {
@@ -456,10 +509,11 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               }}>Вернуть исходный текст</button>
             </div>
           </div>}
-          <Ege38Review prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
+          <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId}
+            prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
             languageReady={languageReady} busy={busy}
-            assess={async (condition) => {
-              const ok = await send({ type: "assessEge38", taskId: task.id, condition });
+            assess={async (condition, conditionBinding) => {
+              const ok = await send({ type: "assessEge38", taskId: task.id, condition, conditionBinding });
               if (ok) setNotice("Черновик оценки готов.");
               return ok;
             }}

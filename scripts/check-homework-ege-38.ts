@@ -24,6 +24,15 @@ const feedback: WritingFeedback = { correct: false, fields: { text: { text: answ
   { start: 0, end: 11, kind: "punctuation", note: "PRIVATE_TEACHER_CANARY", replacement: "However, the" },
 ] } } };
 
+function acceptedCategoryFixture(typoText: string) {
+  return acceptedEge38Language(typoText, typoText.length, {
+    correct: false, fields: { text: { text: typoText, spans: [
+      { start: 0, end: 8, kind: "typo", countsAsError: false, replacement: "students" },
+      { start: 9, end: 21, kind: "collocation", replacement: "take a photo" },
+    ] } },
+  });
+}
+
 function core() {
   assert.equal(ege38Rows(condition)?.length, 5);
   assert.equal(ege38Rows({ ...condition, data: "Opening hours — 101%\nStudy spaces — 13%" }), null);
@@ -77,6 +86,21 @@ function core() {
   assert.equal(supplemented.marks.k5, 1);
   assert.match(supplemented.comments.k5, /Synthetic additional/u);
   assert.doesNotMatch(supplemented.comments.k5, /Duplicate with approved/u);
+  const neutral = { ...feedback, fields: { text: { ...feedback.fields.text, text: named, spans: [
+    { ...feedback.fields.text.spans[0], countsAsError: false },
+    { ...feedback.fields.text.spans[0], countsAsError: true },
+  ] } } };
+  const neutralInput = ege38AssessmentMessages(named, condition, neutral, [])!;
+  assert.equal(neutralInput.accepted.counts.punctuation, 0);
+  assert.equal(neutralInput.payload.excluded.length, 1);
+  const neutralReport = parseEge38Assessment({ ...draft, additionalErrors: additionally }, neutralInput);
+  assert.equal(neutralReport.marks.k5, 2);
+  assert.match(neutralReport.comments.k5, /Synthetic additional/u);
+  assert.doesNotMatch(neutralReport.comments.k5, /Duplicate with approved/u);
+  const typoText = "studnets make a photo.";
+  const typoAndCollocation = acceptedCategoryFixture(typoText);
+  assert.equal(typoAndCollocation.counts.spelling, 0);
+  assert.equal(typoAndCollocation.counts.vocabulary, 1);
   const independent = parseEge38Assessment({ ...draft, additionalErrors: [
     { kind: "grammar", quote: "the synthetic", occurrence: 1, correction: "a synthetic", note: "Independent fixture." },
   ] }, input);
@@ -141,6 +165,8 @@ async function database() {
     assert.ok(generated.text.some(({ kind }) => kind === "punctuation"));
     assert.ok(generated.text.some(({ kind }) => kind === "spelling"));
     assert.ok(generated.text.some(({ kind }) => kind === "grammar"));
+    const extras = await suggestWritingEdits({ text: "The studnets make a photo." }, teacher.id, [], "ru", true);
+    assert.deepEqual(extras.text.map(({ kind }) => kind), ["typo", "collocation"]);
     assert.equal(await loadWritingHomework(db, b.lesson.id, a.pupil), null);
     const language = { type: "publishLanguage" as const, taskId, feedback, ...await credentials() };
     assert.equal((await changeWritingHomework(a.lesson.id, a.pupil, language)).status, 403);

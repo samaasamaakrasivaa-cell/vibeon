@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "./db";
 import { ege38Comments, ege38Condition, ege38Marks, ege38Result, ege38Rows, ege38Rules, ege38Volume } from "./ege-writing-38";
 import { assessHomeworkEge38, ege38ZeroComments } from "./homework-ege-assessment";
+import { checkEgeConditionBinding, egeConditionScope } from "./ege-condition-server";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
 import { canReviewHomeworkTask, homeworkTaskDone, isAssignedHomeworkTask } from "./homework-review";
@@ -26,7 +27,7 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("revision"), taskId, values: valuesSchema, submit: z.boolean() }),
   z.object({ type: z.literal("ai"), taskId }),
   z.object({ type: z.literal("publishLanguage"), taskId, feedback: writingFeedback }),
-  z.object({ type: z.literal("assessEge38"), taskId, condition: ege38Condition }),
+  z.object({ type: z.literal("assessEge38"), taskId, condition: ege38Condition, conditionBinding: z.string().uuid().optional() }),
   z.object({ type: z.literal("publishEge38"), taskId, assessmentId: z.string().uuid(), marks: ege38Marks, comments: ege38Comments }),
 ]).and(z.object({ version: z.number().int().nonnegative(), answerKey: z.string().regex(/^[a-f0-9]{64}$/).optional(), batchId: z.string().min(1).max(80).optional() }));
 type Command = z.infer<typeof writingCommand>;
@@ -70,8 +71,15 @@ export async function loadWritingHomework(client: Prisma.TransactionClient, less
   tasks.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
   const answerById = new Map(answers.map((answer) => [answer.taskId, answer]));
   const sources = Object.fromEntries(tasks.map((task) => [task.id, writingSourceKey(writingValues(task, answerById.get(task.id)?.payload))]));
-  return { lesson, assigned, tasks, answerById, hasOtherReview, sources, answerKey: writingSourceKey(sources),
+  return { lesson, homework, assigned, tasks, answerById, hasOtherReview, sources, answerKey: writingSourceKey(sources),
     work: readWritingWork(lesson.live), batch, batches };
+}
+
+export async function writingEgeConditionScope(client: Prisma.TransactionClient,
+  data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, taskId: string) {
+  const essay = data.tasks.find((task) => task.id === taskId && task.type === "essay");
+  return essay && data.lesson.teacherId
+    ? egeConditionScope(client, data.lesson.teacherId, essay, data.homework, data.batch?.taskIds) : null;
 }
 
 export function writingSourceKey(source: WritingValues) {
@@ -169,6 +177,8 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         } else {
           const draft = existing?.draft;
           if (!existing || !draft || draft.id !== command.assessmentId) return { status: 409 } as const;
+          if (draft.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id),
+              draft.conditionBinding, draft.condition)) return { status: 409 } as const;
           if (draft.evaluatedWords === 0 && command.marks.k1 > 0) return { status: 422 } as const;
           const { marks, total } = ege38Result(command.marks);
           const published = {
@@ -324,10 +334,13 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
     const saved = data.work.ege38ByTask?.[task.id];
     const source = ege38Source(data.work, task, answer);
     if (!saved || !source || source !== saved.source || !answer) return { status: 409 } as const;
+    if (command.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id),
+        command.conditionBinding, command.condition)) return { status: 409 } as const;
     const text = writingValues(task, answer.payload).text;
     if (text.length > 16_000 || (!ege38Rows(command.condition) && ege38Volume(text).volume !== "short")) return { status: 422 } as const;
     if (saved.pending && Date.now() - saved.pending.startedAt < 90_000) return { status: 409 } as const;
-    if (saved.draft && JSON.stringify(saved.draft.condition) === JSON.stringify(command.condition)) return { status: 200 } as const;
+    if (saved.draft && saved.draft.conditionBinding === command.conditionBinding &&
+        JSON.stringify(saved.draft.condition) === JSON.stringify(command.condition)) return { status: 200 } as const;
     saved.pending = { id, startedAt: Date.now() };
     await save(data, tx);
     return { status: 201, source, text, language: saved.language,
@@ -341,7 +354,9 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
       const saved = data.work.ege38ByTask?.[command.taskId];
       if (!task || !saved || saved.pending?.id !== id || saved.source !== claim.source ||
           ege38Source(data.work, task, data.answerById.get(task.id)) !== claim.source) return false;
-      saved.draft = { ...result, id, condition: command.condition };
+      if (command.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id),
+          command.conditionBinding, command.condition)) return false;
+      saved.draft = { ...result, id, condition: command.condition, conditionBinding: command.conditionBinding };
       delete saved.pending;
       data.work.version++;
       await save(data, tx);

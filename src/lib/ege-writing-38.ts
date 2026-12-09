@@ -32,7 +32,7 @@ export type Ege38Report = {
   ambiguity?: string;
   publishedAt?: string;
 };
-export type Ege38Draft = Ege38Report & { id: string; condition: Ege38Condition };
+export type Ege38Draft = Ege38Report & { id: string; condition: Ege38Condition; conditionBinding?: string };
 export const ege38Rules = "fipi-2027-v1";
 export const ege38Materials = "https://doc.fipi.ru/ege/dlya-predmetnyh-komissiy-subektov-rf/2026/angl_yaz_pch_mr_ege_2026.pdf";
 

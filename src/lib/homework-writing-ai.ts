@@ -8,7 +8,7 @@ import type { WritingSpan, WritingValues } from "./homework-writing";
 
 const responseSchema = z.array(z.object({
   field: z.string(), original: z.string().min(1).max(500), occurrence: z.number().int().positive(),
-  category: z.enum(["grammar", "vocabulary", "spelling", "punctuation", "cohesion"]), explanation: z.string().trim().min(1).max(800),
+  category: z.enum(["grammar", "vocabulary", "collocation", "spelling", "typo", "punctuation", "cohesion", "register"]), explanation: z.string().trim().min(1).max(800),
   correction: z.string().max(500),
 })).max(120);
 
@@ -19,13 +19,15 @@ export async function suggestWritingEdits(
   const source = Object.fromEntries(Object.entries(values).map(([field, text]) => [field, scrubWithMap(text, names)]));
   const fields = Object.entries(source).map(([field, { text }]) => ({ field, text }));
   const scope = essay
-    ? 'Find English grammar, vocabulary, spelling, punctuation and cohesion errors. Mark a misleading linker as "cohesion". For missing punctuation include adjacent words as the original and the same words with the inserted punctuation as the correction. Avoid counting optional comma styles or valid English variants. Use categories "grammar", "vocabulary", "spelling", "punctuation" and "cohesion".'
+    ? 'Find English grammar, vocabulary, collocation, spelling, typing, punctuation and cohesion errors. Mark a misleading linker as "cohesion", an unsuitable word combination as "collocation", and an isolated typing slip (transposed characters or an extra space) as "typo". Keep systematic misspellings in "spelling". Use "register" only for a clear inconsistency visible in the text itself. Include adjacent words for missing punctuation or a whitespace correction. Avoid counting optional comma styles or valid English variants. Use categories "grammar", "vocabulary", "collocation", "spelling", "typo", "punctuation", "cohesion" and "register".'
     : 'Find only English grammar and vocabulary errors. Do not assess spelling, punctuation, organization or register. Do not mark valid English variants. Use categories "grammar" and "vocabulary".';
   const mockRules = [
     { original: "I has", correction: "I have", category: "grammar", explanation: lang === "ru" ? "С I используется have." : "Use have with I." },
     ...(essay ? [
       { original: "However the", correction: "However, the", category: "punctuation", explanation: lang === "ru" ? "После вводного however нужна запятая." : "Use a comma after introductory however." },
       { original: "enviroment", correction: "environment", category: "spelling", explanation: lang === "ru" ? "В слове environment пропущена буква n." : "Environment contains an n before m." },
+      { original: "studnets", correction: "students", category: "typo", explanation: lang === "ru" ? "Две буквы поменялись местами." : "Two letters were transposed." },
+      { original: "make a photo", correction: "take a photo", category: "collocation", explanation: lang === "ru" ? "С photo обычно используется take." : "Take is the usual verb with photo." },
     ] : []),
   ];
   const result = provider() === "mock" ? fields.flatMap(({ field, text }) => mockRules.flatMap((rule) =>

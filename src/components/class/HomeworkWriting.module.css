@@ -90,14 +90,13 @@
 .revision { padding: 14px; background: var(--surface2); border-radius: 14px; }
 .revision textarea { min-height: 120px; resize: vertical; }
 .taskActions { padding-top: 10px; border-top: 1px solid var(--sep); }
-:is(.workspace, .publishedFeedback) [data-kind="grammar"] { background: var(--bad-bg); }
-:is(.workspace, .publishedFeedback) [data-kind="vocabulary"] { background: var(--violet-bg); }
-:is(.workspace, .publishedFeedback) [data-kind="register"] { background: var(--accent-bg); }
-:is(.workspace, .publishedFeedback) [data-kind="punctuation"] { background: var(--warn-bg); }
-:is(.workspace, .publishedFeedback) [data-kind="spelling"] { background: color-mix(in srgb, var(--grey-text) 18%, var(--surface2)); }
-:is(.workspace, .publishedFeedback) [data-kind="cohesion"] { background: color-mix(in srgb, var(--accent-bg), var(--ok-bg)); }
-:is(.workspace, .publishedFeedback) [data-kind="comment"] { background: var(--ok-bg); }
-:is(.workspace, .publishedFeedback) [data-kind][aria-pressed="true"] { outline: 1px solid var(--accent); }
+:is(.workspace, .publishedFeedback) :global(.pl-annotated) [data-category="typo"] { --edit-color: #1c777d; }
+:is(.workspace, .publishedFeedback) :global(.pl-annotated) [data-category="comment"] { --edit-color: #626cad; }
+.annotationFilters:global(.pl-annotated) { display: flex; }
+.annotationFilters [data-category] { background: color-mix(in srgb, var(--edit-color) 17%, transparent); }
+.annotationFilters [data-category][aria-pressed="true"] { outline: 1px solid var(--edit-color); }
+.mirror [data-category], .sourceQuote { background: color-mix(in srgb, var(--edit-color) 17%, transparent); color: inherit; border-radius: 3px; }
+.mirror [data-category] { text-decoration: underline 2px var(--edit-color); text-underline-offset: .16em; }
 :is(.workspace, .publishedFeedback) [data-highlight="true"] { background: var(--warn-bg); }
 :is(.workspace, .publishedFeedback) [data-bold="true"] { font-weight: 700; }
 :is(.workspace, .publishedFeedback) [data-italic="true"] { font-style: italic; }
@@ -106,14 +105,20 @@
 :is(.workspace, .publishedFeedback) [data-ink="green"] { color: var(--ok-text); }
 :is(.workspace, .publishedFeedback) [data-ink="orange"] { color: var(--warn-text); }
 :is(.workspace, .publishedFeedback) [data-ink="red"] { color: var(--bad-text); }
-.mark { padding: 0; border: 0; border-radius: 4px; cursor: pointer; color: inherit; text-align: left; text-decoration: underline dotted; max-width: 100%; }
+.mark:global(.pl-error-mark) { max-width: 100%; padding-inline: 0; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+.annotationCard :is(span, b, mark) { white-space: pre-wrap; }
+.sourceQuote { justify-self: start; }
+.emptyDetails, .marks:empty { display: none; }
 .note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: var(--accent-bg); padding: 9px 12px; border-radius: 10px; }
 .marks { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.marks li { background: var(--surface2); padding: 9px; border-radius: 10px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; }
+.marks li { min-width: 0; background: var(--surface2); border-radius: 0 10px 10px 0; }
+.annotationCard button { max-width: 100%; white-space: normal; }
 .history details { border: 1px solid var(--sep); border-radius: 12px; padding: 8px 10px; }
 .history summary { cursor: pointer; }
-.history .columns { margin-top: 8px; }
+.history > details > .field { margin-top: 8px; }
 .publishedFeedback, .egeBlock, .egeReport, .egeCriterion { display: grid; gap: .75rem; min-width: 0; overflow-wrap: anywhere; }
+.correctedWriting summary { cursor: pointer; color: var(--accent-text); }
+.correctedWriting[open] > .paper { margin-top: .5rem; }
 .egeBlock, .egePublished { border: 1px solid var(--sep); border-radius: 14px; padding: 12px 14px; }
 .egeBlock h3, .egeBlock h4, .egePublished p, .egePublished dl, .egePublished dd { margin: 0; }
 .egeField { display: grid; gap: .35rem; min-width: 0; }
@@ -122,6 +127,12 @@
 .egeActions > button { max-width: 100%; white-space: normal; }
 .egeCriterion { border-top: 1px solid var(--sep); padding-top: .65rem; }
 .egeCriterion dd { white-space: pre-wrap; }
+.egeCompare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
+.egeOriginal { min-width: 0; align-self: start; }
+.egeOriginal summary { cursor: pointer; color: var(--accent-text); }
+.egeOriginal[open] > div { margin-top: .75rem; }
+.egeOriginal pre { margin: 0; max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.egeOriginal img { display: block; max-width: 100%; max-height: 32rem; object-fit: contain; object-position: left top; }
 .egeScore { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center; }
 .egeScore strong { flex: 1 1 9rem; }
 .egeScore select { width: auto; }
