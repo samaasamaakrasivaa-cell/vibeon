@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48408618003
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48408618003,
+      "sha": "5805e3867462b5619349382a7eb3a24d678dfb08"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48410037528,
+      "sha": "4e0859ec7d6fcece0c173739a02710504429b82f"
+    },
+    "owner_note": "Для владельца: Домашние задания — оценка ЕГЭ №38 цитирует фрагменты сочинения и показывает причину отказа рядом с кнопкой.",
+    "review": {
+      "comment": 6269516963,
+      "result": "success",
+      "sha": "5805e3867462b5619349382a7eb3a24d678dfb08"
+    },
+    "site_sha": "4e0859ec7d6fcece0c173739a02710504429b82f"
+  },
   "source": "direct",
   "version": 1
 }
