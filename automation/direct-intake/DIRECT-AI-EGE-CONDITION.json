@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "2da16a789ae039e2fbcf20dc822d4bc187e3edd7",
     "branch": "codex/ai-quality/ege-condition",
-    "head_sha": "dbf4848911f96d1ad6469d42949b5bc505dc9fa9",
-    "next": "Подтвердить независимое ревью и CI точной головы, затем проверить публикацию на сайте",
+    "head_sha": "a601899767265720e1f741d71ade50cb7adeb3d3",
+    "next": "Подтвердить CI и выпустить источники ЕГЭ, ручные баллы и письменные пометки",
     "pr": 374,
     "stage": "review"
   },
