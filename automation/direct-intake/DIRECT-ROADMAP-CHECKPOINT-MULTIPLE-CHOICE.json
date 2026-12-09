@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "b1a5339396a9b74104de46f140c73844f9756fc2",
     "branch": "codex/roadmap/checkpoint-multiple-choice",
-    "next": "Реализовать импорт, проверку и экраны по ролям",
-    "stage": "implementation"
+    "head_sha": "a2cb83374fd26b8c036114d72cd9e1a54b71f761",
+    "next": "Выпустить чтение #369, затем запись #370",
+    "pr": 370,
+    "stage": "review",
+    "test_run": 48268156747
   },
   "release": null,
   "source": "direct",
