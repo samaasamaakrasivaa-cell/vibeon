@@ -20,7 +20,7 @@ const example = {
   title: "Articles", level: "B1", subtopic: "Geographical names", tasks: [
     { type: "test", title: "Choose an article.", content: "She is ___ teacher.\na*\nan\nthe", topic: "a/an" },
     { type: "test", multi: true, title: multipleChoiceInstruction, topic: "Articles",
-      content: "He bought a ticket.*\nShe had a breakfast at home.\nWe waited an hour.*\nThey went to an university.\n\nI need an umbrella.*\nI have a advice.\nGive me an information.\nWe saw a elephant." },
+      content: "He bought a ticket.*\nShe is a engineer.\nWe waited an hour.*\nThey went to an university.\n\nI need an umbrella.*\nI have a advice.\nGive me an information.\nWe saw a elephant." },
     { type: "gap", title: "Complete the sentence.", content: "We waited [an] hour.", topic: "a/an", nonum: true },
     { type: "sentence", title: "Put the words in order.", content: "We waited for an hour.\nHe arrived on time." },
     { type: "pairs", title: "Match the words.", content: "both — and\either — or\nneither — nor", topic: "Quantifiers" },
