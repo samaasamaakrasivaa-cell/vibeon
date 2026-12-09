@@ -8,9 +8,10 @@
     "base_sha": "838ede352dbd42d8ed5fa2973de5f3fc4fbbed59",
     "branch": "codex/ai-quality/ege-image",
     "head_sha": "26f9b184c70a4ff8b1fad1808b9cb39ca500abf1",
-    "next": "Подтвердить точное ревью OCR, конфликтов вариантов, CI и фактическую публикацию",
+    "next": "Подтвердить публикацию исправленной языковой проверки на сайте через штатный CI",
     "pr": 383,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 48401136639
   },
   "release": null,
   "source": "direct",
