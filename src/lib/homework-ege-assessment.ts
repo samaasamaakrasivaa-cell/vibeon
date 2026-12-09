@@ -15,7 +15,7 @@ import type { WritingFeedback } from "./homework-writing";
 const excerpt = z.string().trim().min(1).max(280);
 const brief = z.string().trim().min(1).max(650);
 const sourceId = z.string().trim().max(24);
-const comment = z.object({ text: brief, sources: z.array(sourceId).max(3) });
+const comment = z.object({ text: brief, sources: z.array(sourceId) });
 const occurrence = z.number().int().min(1).max(250);
 const assessmentSchema = z.object({
   aspects: z.array(z.object({ status: z.enum(["full", "partial", "missing"]), source: sourceId, note: brief })).length(5),
@@ -175,7 +175,7 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
     if (!quote) throw new Ege38AssessmentError("evidence", "k1");
     return quote;
   });
-  const quotesFor = (criterion: Ege38CriterionId) => Array.from(new Set(draft.comments[criterion].sources.flatMap((id) => quoteFor(id) ?? [])));
+  const quotesFor = (criterion: Ege38CriterionId) => Array.from(new Set(draft.comments[criterion].sources.flatMap((id) => quoteFor(id) ?? []))).slice(0, 3);
   for (const criterion of ["k3", "k4"] as const) {
     if (!quotesFor(criterion).length) throw new Ege38AssessmentError("evidence", criterion);
   }
