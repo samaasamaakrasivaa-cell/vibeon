@@ -373,10 +373,11 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         const manual = field.spans.filter((span) => !span.ai || span.countsAsError === false);
         const sameMark = (left: WritingSpan, right: WritingSpan) =>
           left.kind === right.kind && left.start === right.start && left.end === right.end;
+        const canUse = (span: WritingSpan) => span.ai && !manual.some((saved) => sameMark(saved, span));
         const marked = replaceWriting({ text: values[key], spans: suggestions[key] ?? [] }, field.text, color).spans
-          .filter((span) => span.ai && !manual.some((saved) => sameMark(saved, span)))
+          .filter(canUse)
           .slice(0, 400 - manual.length);
-        const retained = partial ? field.spans.filter((span) => span.ai && span.countsAsError !== false &&
+        const retained = partial ? field.spans.filter((span) => canUse(span) &&
           !marked.some((added) => sameMark(added, span))).slice(0, 400 - manual.length - marked.length) : [];
         count += marked.length;
         return [key, { ...field, spans: [...manual, ...marked, ...retained] }];
@@ -387,7 +388,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         show(count > 0 ? "ИИ вернул часть замечаний. Проверьте текст перед отправкой."
           : "Разбор получился неполным. Прежние пометки сохранены.");
       } else if (!count) {
-        show(hasSuggestions ? "ИИ нашёл замечания к исходнику. После редактирования они не совпали с текстом."
+        show(hasSuggestions ? "Новые пометки ИИ не добавлены. Проверьте уже внесённые исправления."
           : "ИИ не нашёл языковых замечаний. Вы можете добавить свои пометки.");
       }
     }, (status, reason) => {
