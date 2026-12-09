@@ -1,3 +1,4 @@
+import { isMultipleChoice, multipleChoiceInstruction, multipleChoiceSets, scoreMultipleChoice } from "./multiple-choice";
 import { checkpointMedia, crosswordLayout, extraCheckpointTypes, isCheckpointMaterial, markText, checkpointMarkProjection, type CrosswordPosition, type PublicMarkToken } from "./extra";
 import { sentenceBank, sentenceOrder, sentenceText } from "./sentence";
 import { checkpointPassPercent } from "./settings";
@@ -16,7 +17,7 @@ export const checkpointRemovedStatus = "custom-removed";
 export const checkpointTemplateSubject = "checkpoint-template:v1";
 export const maxImportBytes = 512_000;
 const task = z.object({
-  type: z.enum(["info", "text", "test", "gap", "dropdown", "errors", "pairs", "sentence", "open", "essay", "record", "tf", "translate", "transform", ...extraCheckpointTypes]),
+  type: z.enum(["info", "text", "test", "test-multi", "gap", "dropdown", "errors", "pairs", "sentence", "open", "essay", "record", "tf", "translate", "transform", ...extraCheckpointTypes]),
   media: checkpointMedia.optional(),
   fixed: z.array(z.number().int().min(0).max(199)).max(200).optional(),
   title: z.string().max(1500),
@@ -44,6 +45,7 @@ type Task = z.infer<typeof task>;
 type Item = { question: string; options?: string[]; accepted?: string[]; keyword?: string; context?: string; sentence?: string[]; fixed?: number[]; order?: true;
   mark?: PublicMarkToken[][]; targets?: number[]; crossword?: CrosswordPosition };
 export function itemsForTask(task: Task, seed = ""): Item[] {
+  if (task.type === "test-multi") return multipleChoiceSets(task.content).map(({ marked: _marked, ...item }) => item);
   const parsed = parse(task.type, task.content);
   switch (parsed.kind) {
     case "test":
@@ -144,6 +146,15 @@ export function checkpointTaskIssue(task: Task, items = itemsForTask(task)): str
   if (task.type === "crossword" && !items.length)
     return "Укажите до 30 английских слов (2–24 буквы), каждое с подсказкой через тире на отдельной строке.";
   if (task.type === "record" && !task.content.trim()) return "Добавьте инструкцию для голосового ответа.";
+  if (task.type === "test-multi") {
+    const sets = multipleChoiceSets(task.content);
+    if (!sets.length) return "Добавьте хотя бы один набор вариантов.";
+    for (const [index, set] of sets.entries()) {
+      if (set.options.length !== 4 || set.options.some(option => !option.trim()) || new Set(set.options).size !== 4)
+        return `Набор ${index + 1}. Укажите четыре разных варианта на отдельных строках. Разделите наборы пустой строкой.`;
+      if (!set.marked) return `Набор ${index + 1}. Поставьте звёздочку в конце каждого правильного варианта.`;
+    }
+  }
   if (task.type === "test") {
     const { blocks } = splitTestContent(task.content);
     if (!blocks.length) return "Добавьте вопрос и варианты ответа.";
@@ -224,9 +235,11 @@ export function importCheckpoint(text: string): Definition {
     throw new Error(`Ошибка синтаксиса JSON. ${location}${message.replace(/ at position \d+.*$/i, "")}`);
   }
   const issues: ImpIssue[] = [];
+  const explicitMulti = new Set<number>();
   const plan = parseImportValue(metadata, issues, (value, number) => {
     const source = value as Record<string, unknown> | null;
     if (!source || source.teacherOnly === true || (source.type === "note" && source.teacherOnly !== false)) return;
+    if (source.multi === true || (source.options as { multi?: unknown } | undefined)?.multi === true) explicitMulti.add(number);
     for (const [field, limit] of Object.entries({ content: 50000, title: 1500, part: 80, topic: 120 })) {
       const fieldValue = source[field];
       if (typeof fieldValue === "string" && fieldValue.length > limit)
@@ -253,7 +266,8 @@ export function importCheckpoint(text: string): Definition {
     const location = `Задание №${index + 1} в файле${rawTask.title ? ` «${rawTask.title.slice(0, 80)}»` : ""}.`;
     if (rawTask.section !== "lesson") throw new Error(`${location} Поменяйте section на lesson или удалите это поле.`);
     const checked = task.safeParse({
-      type: rawTask.type, title: rawTask.title, content: rawTask.content,
+      type: rawTask.type === "test" && (explicitMulti.has(index + 1) || isMultipleChoice(rawTask.content)) ? "test-multi" : rawTask.type,
+      title: rawTask.title, content: rawTask.content,
       topic: rawTask.options?.tags?.topicName, grammar: rawTask.options?.help?.grammar, key: rawTask.options?.teacherKey,
       nonum: rawTask.options?.nonum, media: rawTask.media, fixed: rawTask.options?.fixed,
     });
@@ -308,9 +322,10 @@ export function checkpointCards(definition: Definition) {
     const id = `${stageIndex}:${taskIndex}`;
     const items = itemsForTask(task, id).map((item, index) => ({ ...item, id: `${id}:${index}` }));
     const instruction = isCheckpointInstruction(task.type);
+    const title = task.type === "test-multi" ? task.title || multipleChoiceInstruction : task.title;
     return {
       id, stageIndex, taskIndex, stage: stage.title, graded: stage.graded && checkpointScored(task.type, items),
-      type: task.type, title: task.title, topic: task.topic, help: stage.hints && !stage.graded ? task.grammar : undefined,
+      type: task.type, title, topic: task.topic, help: stage.hints && !stage.graded ? task.grammar : undefined,
       instructions: instruction ? task.content : undefined, media: task.media, key: task.key, items,
     };
   }));
@@ -339,7 +354,7 @@ export function studentCards(definition: Definition) {
         : { id: items[input++].id, hint: part.hint }
     )) : undefined;
     return {
-      ...card, media, type: task.type, nonum: task.nonum, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
+      ...card, media, type: task.type === "test-multi" ? "test" as const : task.type, multi: task.type === "test-multi", nonum: task.nonum, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
       stageTotal: totals[card.stageIndex], dragBank: task.type === "drag" ? shuffle([...new Set(items.flatMap(item => item.accepted ?? []))].sort(), card.id) : undefined, lines, testContext: parsed?.kind === "test" ? parsed.context : undefined,
       items: items.map(({ accepted: _accepted, context: _context, targets: _targets, options, ...item }) => ({
         ...item, options: task.type === "errors" ? undefined : options,
@@ -362,9 +377,11 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
   const rows = checkpointCards(definition).flatMap(card => card.items.map(item => {
     const answer = answers[item.id];
     const raw = answer?.value ?? "";
-    const count = item.sentence?.length ?? item.mark?.flat().filter(token => token.t === "w").length ?? 0;
+    const multi = card.type === "test-multi";
+    const count = (multi ? item.options?.length : undefined) ?? item.sentence?.length ?? item.mark?.flat().filter(token => token.t === "w").length ?? 0;
     const decode = (input: string) => {
       const positions = sentenceOrder(input, count) ?? [];
+      if (multi) return positions.sort((a, b) => a - b).map(index => item.options![index]).join("\n");
       if (item.mark) return markText(item.mark, positions);
       if (item.sentence) return item.order ? positions.map(index => item.sentence![index]).join("\n") : sentenceText(item.sentence, positions);
       return item.crossword ? input.replaceAll(".", "").toUpperCase() : input;
@@ -377,9 +394,11 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     const manual = !item.accepted;
     const mark = marks[item.id];
     const custom = manual && typeof mark === "object" ? pointMark.safeParse(mark) : undefined;
-    const max = custom?.success ? custom.data.max : 1;
+    const max = custom?.success ? custom.data.max : multi ? item.accepted!.length : 1;
+    const multiScore = multi ? (answered ? scoreMultipleChoice(raw, item.options!, item.accepted!) : 0) : undefined;
     let automatic: boolean | null = null;
-    if (item.accepted) {
+    if (multiScore !== undefined) automatic = multiScore === max;
+    else if (item.accepted) {
       automatic = answered && (item.mark ? item.targets?.length === order?.length && item.targets!.every(index => order?.includes(index))
         : item.order ? order?.length === count && value === item.accepted[0]
           : item.crossword ? raw.toUpperCase() === item.accepted[0]
@@ -389,6 +408,7 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     }
     let score: number | null;
     if (!answered) score = 0;
+    else if (multiScore !== undefined) score = multiScore;
     else if (custom?.success) score = custom.data.score;
     else if (typeof mark === "boolean") score = Number(mark);
     else if (automatic !== null) score = Number(automatic);
@@ -408,7 +428,7 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
       graded: card.graded, topic: card.topic, questionTopic: card.topic?.trim() || definition.subtopic?.trim() || null,
       explanation: definition.stages[card.stageIndex].tasks[card.taskIndex].grammar, automatic, first, value, unknown: answer?.unknown === true,
       answered, manual, max, score, right: score === null ? null : score === max, recording,
-      expected: item.accepted?.join(" / "), key: card.key };
+      expected: item.accepted?.join(multi ? "\n" : " / "), key: card.key };
   }));
   return { rows: rows.filter(row => row.type !== "mark" || row.expected), correct: correct / 100, total: total / 100, pending,
     topics: [...topics].map(([topic, counts]) => ({ topic, correct: counts.correct / 100, total: counts.total / 100 })) };

@@ -318,4 +318,26 @@ if (process.argv[2]) {
   assert.deepEqual(cards.filter(card => card.number === 0).map(card => card.stageTotal), [36, 30, 12]);
   assert.equal(cards.filter(card => card.number === -1 && !card.graded).length, 3);
 }
+const optionSets = "She works.*\nHe work.\nThey work.*\nShe work.\n\n2.\nI leave.*\nI leaves.\nWe leaves.\nThey leaves.";
+const multiImport = (content: string, extra = {}) => importCheckpoint(JSON.stringify({ title: "Grammar", tasks: [{ type: "test", title: "", topic: "Agreement", content, ...extra }] }));
+const multi = multiImport(optionSets);
+assert.equal(multi.stages[0].tasks[0].type, "test-multi");
+const [publicMulti] = studentCards(multi);
+assert.equal(publicMulti.multi, true);
+assert.match(publicMulti.title, /^Choose all grammatically correct sentences\./);
+assert.deepEqual(publicMulti.items.map(item => item.options?.length), [4, 4]);
+assert(publicMulti.items.every(item => !("accepted" in item)));
+assert.equal(multiImport(optionSets.split("\n\n")[1], { options: { multi: true } }).stages[0].tasks[0].type, "test-multi");
+assert.equal(multiImport("Which?\nRight*\nWrong").stages[0].tasks[0].type, "test");
+assert.throws(() => multiImport("First*\nSecond*\nThird"), /Задание №1.*Набор 1.*четыре/);
+assert.throws(() => multiImport("First\nSecond\nThird\nFourth", { multi: true }), /Задание №1.*Набор 1.*звёздочку/);
+const pick = (indexes: number[]) => ({ value: JSON.stringify(indexes), unknown: false });
+for (const [indexes, score] of [[[], 0], [[0], 1], [[0, 2], 2], [[0, 1], 0], [[0, 1, 2], 1], [[0, 1, 2, 3], 0], [[0, 0], 0], [[4], 0]] as const) {
+  const result = checkpointResult(multi, { "0:0:0": pick([...indexes]), "0:0:1": pick([0]) });
+  assert.deepEqual(result.rows.map(row => [row.score, row.max]), [[score, 2], [1, 1]]);
+  assert.deepEqual([result.correct, result.total], [score + 1, 3]);
+}
+assert.equal(checkpointResult(multiImport("A*\nB*\nC*\nD"), { "0:0:0": pick([0, 1, 2, 3]) }).correct, 0);
+assert.equal(checkpointResult(multiImport("A*\nB*\nC*\nD*"), { "0:0:0": pick([0, 1, 2, 3]) }).correct, 4);
+
 console.log("Checkpoint import, privacy, optional stages, partial marks and rubric checks passed.");

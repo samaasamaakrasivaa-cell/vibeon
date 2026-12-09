@@ -7,6 +7,7 @@ import { Drop, Inl, LINK_COLORS, Num, Rich, GrowLine, TaskBody, TaskCard, TaskCh
 import { AnswerInput, AnswerTextarea } from "@/components/tasks/AnswerText";
 import { isCheckpointMaterial } from "@/lib/checkpoints/extra";
 import { CheckpointCrossword, CheckpointDictation, CheckpointDrag, CheckpointMark, CheckpointTextOrder } from "./CheckpointExtraExercise";
+import { sentenceOrder } from "@/lib/checkpoints/sentence";
 import { CheckpointSentence } from "./CheckpointSentence";
 import { CheckpointVoice } from "./CheckpointVoice";
 import { useT } from "@/lib/i18n/client";
@@ -134,6 +135,17 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, pr
       {card.testContext && <p className="m-0 italic"><Inl text={card.testContext} /></p>}
       {card.items.map((item, index) => {
         const value = answers[item.id]?.value ?? "";
+        if (card.multi && item.options) {
+          const selected = sentenceOrder(value, item.options.length) ?? [];
+          return <fieldset key={item.id} className="min-w-0 flex flex-col gap-1.5">
+            <legend className="mb-1"><Num i={index} o={{}} /></legend>
+            {item.options.map((option, i) => <TaskChoiceOption key={option} text={option} index={i}
+              name={`${group}-${index}`} multi checked={selected.includes(i)} onChange={() => {
+                const next = selected.includes(i) ? selected.filter(value => value !== i) : [...selected, i];
+                set(item.id, next.length ? JSON.stringify(next) : "");
+              }} />)}
+          </fieldset>;
+        }
         if (item.mark) return <CheckpointMark key={item.id} lines={item.mark} value={value} set={value => set(item.id, value)} />;
         if (item.order && item.sentence) return <CheckpointTextOrder key={item.id} tokens={item.sentence}
           fixed={item.fixed ?? []} value={value} set={value => set(item.id, value)} />;

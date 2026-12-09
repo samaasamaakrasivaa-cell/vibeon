@@ -11,6 +11,7 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children }: 
   row: CheckpointAnswer; number: number; audio?: ReactNode; actions?: ReactNode; children?: ReactNode;
 }) {
   const { t } = useT();
+  const showPoints = row.manual || row.type === "test-multi";
   const partial = row.score !== null && row.score > 0 && row.score < row.max;
   const status = !row.answered ? "st.checkpointSkipped" : partial ? "st.checkpointPartial" :
     row.right === null ? "st.checkpointUnmarked" :
@@ -26,7 +27,7 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children }: 
         <Icon name={partial ? "pencil" : row.right === null ? "clock" : row.right ? "check" : "close"} size="sm" />
         <div className="grow min-w-0">
           {row.context && <p className="small muted m-0 italic">{row.context}</p>}
-          <p className="m-0">{row.question}</p>
+          {row.type !== "test-multi" && <p className="m-0">{row.question}</p>}
           {!audio && <div className="small mt-1 [white-space:pre-wrap]">
             {row.right || !row.expected ? <b>{given}</b> : <><s className="muted">{given}</s> → <b>{row.expected}</b></>}
           </div>}
@@ -34,9 +35,9 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children }: 
           {(row.questionTopic || row.explanation) && <p className="small muted m-0 mt-1 [white-space:pre-wrap]">
             {[row.questionTopic, row.explanation].filter(Boolean).join(" · ")}
           </p>}
-          <div className={row.manual || !row.answered ? "small mt-1 flex flex-wrap items-baseline gap-2" : "sr-only"}>
+          <div className={showPoints || !row.answered ? "small mt-1 flex flex-wrap items-baseline gap-2" : "sr-only"}>
             <span>{t(status)}</span>
-            {row.manual && row.graded && row.score !== null && <b>{row.score} / {row.max}</b>}
+            {showPoints && row.graded && row.score !== null && <b>{row.score} / {row.max}</b>}
           </div>
           {children}
         </div>

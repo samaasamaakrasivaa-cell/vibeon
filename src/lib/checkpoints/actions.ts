@@ -19,6 +19,8 @@ const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.Inp
 const answerInput = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.object({ value: z.string().max(8000), unknown: z.boolean() }));
 const token = z.string().uuid();
 const reviewLink = (id: string) => `/teacher/placement/checkpoints/${id}`;
+// Enable writes after a released reader can open and score the new persisted type.
+const multipleChoiceWritesEnabled = false;
 const reviewNoticeKey = (id: string) => `checkpoint-submitted:${id}`;
 
 export async function checkpointDefaultDueDate(studentId: string) {
@@ -42,6 +44,9 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
   let definition;
   try { definition = validateDefinition(raw); }
   catch (error) { return { error: (error as Error).message }; }
+
+  if (!multipleChoiceWritesEnabled && definition.stages.some(stage => stage.tasks.some(task => task.type === "test-multi")))
+    return { error: "Сохранение тестов с множественным выбором станет доступно после обновления." };
 
   if (!studentId) {
     await db.note.upsert({
@@ -118,12 +123,12 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
       const item = card.items.find(item => item.id === key);
       if (!item || card.type === "record") return { error: "Ответ не соответствует заданию." };
       const value = answer.unknown ? "" : answer.value;
-      const count = item.sentence?.length ?? item.mark?.flat().filter(token => token.t === "w").length;
+      const count = (card.type === "test-multi" ? item.options?.length : undefined) ?? item.sentence?.length ?? item.mark?.flat().filter(token => token.t === "w").length;
       const order = count === undefined ? undefined : sentenceOrder(value, count);
       if (order === null || (item.order && value && (order?.length !== count || item.fixed?.some(index => order?.[index] !== index))) ||
         (item.crossword && !validCrosswordAnswer(value, item.crossword)) ||
         (card.type === "drag" && value && !card.items.some(row => row.accepted?.includes(value))) ||
-        (card.type !== "errors" && item.options && value && !item.options.includes(value)))
+        (card.type !== "errors" && card.type !== "test-multi" && item.options && value && !item.options.includes(value)))
         return { error: "Ответ не соответствует заданию." };
       state.answers[key] = { value, unknown: answer.unknown, first: state.answers[key]?.first ?? (value.trim() || undefined) };
     }
@@ -192,7 +197,7 @@ export async function confirmCheckpoint(id: string, input: unknown) {
     const marks: Marks = { ...data.marks };
     for (const [key, value] of Object.entries(parsed.data)) {
       const row = existing.rows.find(row => row.id === key);
-      if (!row || (value === null && row.manual) ||
+      if (!row || row.type === "test-multi" || (value === null && row.manual) ||
         (typeof value === "boolean" && !row.answered) ||
         (value !== null && typeof value === "object" && (!row.manual || (!row.answered && value.score !== 0))))
         return { error: "Проверьте балл и максимум для этого ответа." };
