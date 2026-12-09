@@ -112,6 +112,17 @@ function core() {
     style: [{ ...style[0], occurrence: 2 }, style[1]] }, reviewedPassage);
   assert.equal(laterOccurrence.marks.k1, 2);
   assert.equal(laterOccurrence.marks.k2, 2);
+  const independentText = "Why don't you give this a try? " + answer;
+  const contractionInput = ege38AssessmentMessages(independentText, condition, { correct: false, fields: {
+    text: { text: independentText, spans: [{ start: 4, end: 9, kind: "register", countsAsError: false, replacement: "do not" }] },
+  } }, [])!;
+  const independentStyle = parseEge38Assessment({ ...draft, style: [
+    { quote: "Why don't you give this a try?", occurrence: 1, kind: "rhetorical" },
+    { quote: "don't", occurrence: 1, kind: "contraction" },
+    { quote: "I has facts", occurrence: 1, kind: "informal" },
+  ] }, contractionInput);
+  assert.equal(independentStyle.marks.k1, 2);
+  assert.equal(parseEge38Assessment({ ...draft, organization: [{ ...organization, kind: "logic" }] }, reviewedPassage).marks.k2, 2);
   const typoText = "studnets make a photo.";
   const typoAndCollocation = acceptedCategoryFixture(typoText);
   assert.equal(typoAndCollocation.counts.spelling, 0);

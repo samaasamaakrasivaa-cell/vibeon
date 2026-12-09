@@ -19,7 +19,10 @@ const assessmentSchema = z.object({
   aspects: z.array(z.object({ status: z.enum(["full", "partial", "missing"]), quote: z.string().trim().max(280), note: brief })).length(5),
   style: z.array(z.object({ kind: z.enum(["rhetorical", "conversational", "informal", "contraction"]), quote: excerpt, occurrence: occurrence.optional() })).max(12),
   structure: z.object({ intro: z.boolean(), conclusion: z.boolean(), plan: z.boolean(), paragraphs: z.boolean() }),
-  organization: z.array(z.object({ quote: excerpt, occurrence: occurrence.optional(), note: brief })).max(20),
+  organization: z.array(z.object({
+    quote: excerpt, occurrence: occurrence.optional(), note: brief,
+    kind: z.enum(["logic", "paragraph", "cohesion", "reference", "numeric_notation"]).optional(),
+  })).max(20),
   additionalErrors: z.array(z.object({
     kind: z.enum(["grammar", "vocabulary", "spelling", "punctuation"]), quote: excerpt,
     occurrence, correction: z.string().max(280), note: z.string().trim().min(1).max(350),
@@ -31,6 +34,7 @@ const assessmentSchema = z.object({
 const categoryList = ["grammar", "vocabulary", "spelling", "punctuation", "cohesion"] as const;
 const maskedPlaceholder = /\[(?:имя|email|телефон)\]/iu;
 const normalize = (s: string) => s.trim().replace(/\s+/gu, " ").toLowerCase();
+const contraction = /(?:n['’]t|['’](?:m|re|ve|ll|d|s))\b/iu;
 
 function editIdentity(original: string, corrected: string, offset: number) {
   let first = 0, last = original.length, replacementEnd = corrected.length;
@@ -109,7 +113,8 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
     const offset = scrub(original.slice(begin, start), names).length;
     return !maskedPlaceholder.test(quote) && answer.slice(offset, offset + quote.length) === quote
       ? [{ kind, quote, start: offset, end: offset + quote.length,
-        identity: replacement === undefined ? undefined : editIdentity(quote, replacement, offset) }] : [];
+        identity: replacement === undefined ? undefined : editIdentity(quote, replacement, offset),
+        contractionOnly: kind === "register" && replacement !== undefined && contraction.test(quote) && !contraction.test(replacement) }] : [];
   };
   const approved = accepted.observations.flatMap(forMaskedAnswer);
   const excluded = accepted.excluded.flatMap(forMaskedAnswer);
@@ -146,7 +151,8 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       !draft.comments.k3.quotes.length || !draft.comments.k4.quotes.length) throw new Error("unverified evidence");
   const counts = { ...input.accepted.counts };
   const supplemental = new Map<string, typeof draft.additionalErrors[number]>();
-  const ranges = input.approved.filter(({ kind }) => kind !== "cohesion");
+  const ranges = input.approved.filter(({ kind }) => kind !== "cohesion")
+    .map(({ kind, quote, start, end, identity }) => ({ kind, quote, start, end, identity }));
   for (const candidate of draft.additionalErrors) {
     const { kind, occurrence, quote, correction } = candidate;
     if (!quoted(quote) || maskedPlaceholder.test(correction)) throw new Error("unverified error");
@@ -174,13 +180,15 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   }
   const language = ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, draft.ranges);
   const reviewedCohesion = [...input.approved, ...input.excluded].filter(({ kind }) => kind === "cohesion");
-  const organization = new Set(draft.organization.flatMap(({ quote, occurrence }) => {
+  const organization = new Set(draft.organization.flatMap(({ quote, occurrence, kind }) => {
     const range = sourceRange(input.answer, quote, occurrence);
-    return reviewedCohesion.some((known) => samePassage(range, known)) ? [] : [JSON.stringify(range)];
+    return (!kind || kind === "cohesion") && reviewedCohesion.some((known) => samePassage(range, known))
+      ? [] : [JSON.stringify([range, kind])];
   })).size + counts.cohesion;
-  const style = draft.style.filter(({ quote, occurrence }) => {
+  const style = draft.style.filter(({ quote, occurrence, kind }) => {
     const range = sourceRange(input.answer, quote, occurrence);
-    return !input.excluded.some((span) => span.kind === "register" && samePassage(span, range));
+    return !input.excluded.some((span) => span.kind === "register" && samePassage(span, range) &&
+      (span.contractionOnly ? kind === "contraction" : span.start === range.start));
   });
   const marks = ege38Result({
     k1: ege38Communication(draft.aspects.map(({ status }) => status), new Set(style.map(({ kind }) => kind)).size),
