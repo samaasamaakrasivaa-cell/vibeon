@@ -12,7 +12,7 @@ export const maxWritingText = 20_000;
 export const writingSpan = z.object({
   start: z.number().int().min(0), end: z.number().int().positive(),
   kind: z.enum(spanKinds), note: z.string().max(800).optional(),
-  replacement: z.string().max(500).optional(), ai: z.boolean().optional(), countsAsError: z.boolean().optional(),
+  replacement: z.string().max(500).optional(), ai: z.boolean().optional(), local: z.literal(true).optional(), countsAsError: z.boolean().optional(),
 });
 export const writingField = z.object({ text: z.string().max(maxWritingText), spans: z.array(writingSpan).max(400) })
   .refine(({ text, spans }) => spans.every(({ start, end }) => start < end && end <= text.length));

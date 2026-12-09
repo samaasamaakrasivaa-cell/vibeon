@@ -62,7 +62,8 @@ function localTypos(source: Record<string, ReturnType<typeof scrubWithMap>>, lan
       if (!remaining) break;
       const replacement = obviousTypos[match[0]];
       spans.push({ start: scrubbed.toOrig(match.index), end: scrubbed.toOrig(match.index + match[0].length, true),
-        kind: "typo", replacement, ai: true, note: lang === "ru" ? "Проверьте порядок букв." : "Check the order of the letters." });
+        kind: "typo", replacement, ai: true, local: true,
+        note: lang === "ru" ? "Проверьте порядок букв." : "Check the order of the letters." });
       remaining--;
     }
     if (spans.length) suggestions[field] = spans;
@@ -76,6 +77,7 @@ export async function suggestWritingEdits(
   if (Object.values(values).join("").length > 16_000) throw new WritingAiError("input_limit");
   const source = Object.fromEntries(Object.entries(values).map(([field, text]) => [field, scrubWithMap(text, names)]));
   const fields = Object.entries(source).map(([field, { text }]) => ({ field, text }));
+  const singleField = fields.length === 1 ? fields[0].field : undefined;
   const scope = essay
     ? 'Find English grammar, vocabulary, collocation, spelling, typing, punctuation and cohesion errors. Mark a misleading linker as "cohesion", an unsuitable word combination as "collocation", and an isolated typing slip (transposed characters or an extra space) as "typo". Keep systematic misspellings in "spelling". Use "register" only for a clear inconsistency visible in the text itself. Include adjacent words for missing punctuation or a whitespace correction. Avoid counting optional comma styles or valid English variants. Use categories "grammar", "vocabulary", "collocation", "spelling", "typo", "punctuation", "cohesion" and "register".'
     : 'Find only English grammar and vocabulary errors. Do not assess spelling, punctuation, organization or register. Do not mark valid English variants. Use categories "grammar" and "vocabulary".';
@@ -121,7 +123,8 @@ export async function suggestWritingEdits(
     const edit = parsed.data;
     if (!essay && edit.category !== "grammar" && edit.category !== "vocabulary") continue;
     if (edit.original === edit.correction) { partial = true; continue; }
-    const key = fields.length === 1 ? fields[0].field : edit.field;
+    const key = singleField && (edit.field === undefined || (essay && edit.field === "essay"))
+      ? singleField : edit.field;
     if (!key || !Object.hasOwn(source, key) || mask.test(edit.original) || mask.test(edit.correction)) { partial = true; continue; }
     const field = source[key];
     const position = locateSpeechQuote(field.text, edit.original, edit.occurrence);

@@ -46,6 +46,7 @@ const original = (task: Task): WritingFeedback => ({
 function AnnotationCard({ note, text, controls }: { note: WritingSpan; text: string; controls?: ReactNode }) {
   return <div className={`pl-correction ${styles.annotationCard}`} data-category={note.kind}>
     <strong>{labels[note.kind]}</strong>
+    {controls && note.local && <small className="muted">Локальная подсказка</small>}
     {note.countsAsError === false && <small className="muted">{controls ? "Исправление без зачёта ошибки" : "Рекомендация"}</small>}
     <span className="small muted">Исходный вариант</span>
     <mark className={styles.sourceQuote}>{text.slice(note.start, note.end)}</mark>
@@ -138,7 +139,7 @@ function sameWritingField(left?: WritingField, right?: WritingField) {
   return left.spans.every((span, i) => {
     const saved = right.spans[i];
     return span.start === saved.start && span.end === saved.end && span.kind === saved.kind &&
-      span.note === saved.note && span.replacement === saved.replacement && !!span.ai === !!saved.ai &&
+      span.note === saved.note && span.replacement === saved.replacement && !!span.ai === !!saved.ai && span.local === saved.local &&
       (span.countsAsError === false) === (saved.countsAsError === false);
   });
 }
@@ -370,17 +371,17 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     await send({ type: "ai", taskId: task.id }, ({ values, suggestions, partial, local }) => {
       let count = 0;
       const fields = Object.fromEntries(Object.entries(feedback.fields).map(([key, field]) => {
-        const manual = field.spans.filter((span) => !span.ai || span.countsAsError === false);
+        const preserved = local ? field.spans : field.spans.filter((span) => !span.ai || span.countsAsError === false);
         const sameMark = (left: WritingSpan, right: WritingSpan) =>
           left.kind === right.kind && left.start === right.start && left.end === right.end;
-        const canUse = (span: WritingSpan) => span.ai && !manual.some((saved) => sameMark(saved, span));
+        const canUse = (span: WritingSpan) => span.ai && !preserved.some((saved) => sameMark(saved, span));
         const marked = replaceWriting({ text: values[key], spans: suggestions[key] ?? [] }, field.text, color).spans
           .filter(canUse)
-          .slice(0, 400 - manual.length);
-        const retained = partial ? field.spans.filter((span) => canUse(span) &&
-          !marked.some((added) => sameMark(added, span))).slice(0, 400 - manual.length - marked.length) : [];
+          .slice(0, 400 - preserved.length);
+        const retained = partial && !local ? field.spans.filter((span) => canUse(span) &&
+          !marked.some((added) => sameMark(added, span))).slice(0, 400 - preserved.length - marked.length) : [];
         count += marked.length;
-        return [key, { ...field, spans: [...manual, ...marked, ...retained] }];
+        return [key, { ...field, spans: [...preserved, ...marked, ...retained] }];
       }));
       change(task, { ...feedback, fields });
       const hasSuggestions = Object.values(suggestions).some((spans) => spans.length);
@@ -437,7 +438,10 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       const languageReady = !!ege38?.languageReady && languageMatchesOriginal &&
         sameWritingField(languageField, task.published?.fields.text);
       const color = colors[task.id] ?? "green";
-      const aiCount = Object.values(feedback.fields).reduce((total, field) => total + field.spans.filter((span) => span.ai).length, 0);
+      const allSpans = Object.values(feedback.fields).flatMap(({ spans }) => spans);
+      const aiCount = allSpans.filter((span) => span.ai && !span.local).length;
+      const localCount = allSpans.filter((span) => span.local).length;
+      const aiStatus = [aiCount ? `Пометки ИИ: ${aiCount}.` : "", localCount ? `Локальные подсказки: ${localCount}.` : ""].filter(Boolean).join(" ");
       const filterable = filterKinds.filter((kind) =>
         Object.values((editing ? feedback : task.published)?.fields ?? {}).some((field) => field.spans.some((span) => span.kind === kind && isNote(span))));
       const fieldFilter = filterable.find((kind) => kind === filter[task.id]);
@@ -467,8 +471,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               onClick={() => setEgeModes((previous) => ({ ...previous, [task.id]: !egeMode }))}>
               Оценка ЕГЭ №38
             </button>}
-            {(aiMessages[task.id] || aiCount > 0) && <span className="small muted" role="status">
-              {aiMessages[task.id] || `Пометки ИИ: ${aiCount}.`}
+            {(aiMessages[task.id] || aiStatus) && <span className="small muted" role="status">
+              {aiMessages[task.id] || aiStatus}
             </span>}
           </div>
         </>}
