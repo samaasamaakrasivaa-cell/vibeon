@@ -141,7 +141,7 @@ export async function readEgeCondition(client: Prisma.TransactionClient, scope: 
       parts.push(output.text);
       const aligned = output.imageWords ? extractEgeImageTable(output.imageWords) : "";
       if (aligned) structuredTables.push(aligned);
-      else transcribedTables.push(extractEgeConditionData(output.text, false));
+      else if (aligned !== null) transcribedTables.push(extractEgeConditionData(output.text, false));
     }
   }
   const combined = parts.join("\n\n");

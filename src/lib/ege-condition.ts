@@ -81,6 +81,7 @@ export function extractEgeImageTable(words: Parameters<typeof outlineVisualLines
   const header = beforePlan.findIndex(({ text }, i) => /\boptions\b/iu.test(text) &&
     /\b(?:respondents|percentage)\b|%/iu.test(beforePlan.slice(i, i + 3).map((line) => line.text).join(" ")));
   if (ege38ChartReference.test(introduction) || (header < 0 && (choice < 0 || !ege38TableReference.test(introduction)))) return "";
+  let competingColumns = false;
   const rows = beforePlan.slice(Math.max(choice, header) + 1).flatMap(({ cells }) => {
     const numberIndex = cells.length - (cells.at(-1)?.text === "%" ? 2 : 1);
     const value = cells[numberIndex], previous = cells[numberIndex - 1];
@@ -91,11 +92,13 @@ export function extractEgeImageTable(words: Parameters<typeof outlineVisualLines
       const before = labelCells[index - 1];
       return /^\d+(?:[.,]\d+)?%?$/u.test(cell.text) && (!before || cell.left - before.left - before.width >= cell.height * 1.5);
     });
+    if (match && otherNumberCell) competingColumns = true;
     if (!match || Number(match[1].replace(",", ".")) > 100 || value.confidence < 45 ||
         value.left - previous.left - previous.width < value.height * 1.5 || otherNumberCell) return [];
     const label = labelCells.map(({ text }) => text).join(" ").trim();
     return /^[\p{L}][^?]{1,159}$/u.test(label) ? [{ label, amount: match[1], value }] : [];
   });
+  if (competingColumns) return null;
   if (rows.length < 2 || rows.length > 5 || new Set(rows.map(({ label }) => label.toLowerCase())).size !== rows.length) return "";
   const centers = rows.map(({ value }) => value.left + value.width / 2);
   if (Math.max(...centers) - Math.min(...centers) > Math.max(...rows.map(({ value }) => value.height)) * 1.5) return "";

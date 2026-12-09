@@ -49,7 +49,9 @@ async function main() {
   assert.equal(extractEgeImageTable(words.map((word) => word.line === "values:2" ? { ...word, left: 720 } : word)), "");
   const extraCells = options.flatMap((_, i) => [tableWord("51", 290, 240 + i * 36, `extra:${i}`),
     tableWord("%", 311, 240 + i * 36, `extra:${i}`)]);
-  assert.equal(extractEgeImageTable([...words, ...extraCells]), "");
+  assert.equal(extractEgeImageTable([...words, ...extraCells]), null);
+  const separators = options.map((_, i) => tableWord("—", 389, 240 + i * 36, `separator:${i}`));
+  assert.equal(extractEgeImageTable([...words, ...extraCells, ...separators]), null);
   const numberedLabel = words.map((word) => word.line === "labels:0"
     ? tableWord("Room 2", word.left, word.top, word.line) : word);
   assert.match(extractEgeImageTable(numberedLabel), /^Room 2 — 42%/u);
