@@ -27,6 +27,17 @@ const status = { accepted: "Всё верно", returned: "На доработк
 const filterKinds: WritingKind[] = ["grammar", "vocabulary", "punctuation", "spelling", "typo", "collocation", "register", "cohesion", "comment"];
 const isNote = (span: WritingSpan) => !!span.note || span.replacement !== undefined;
 const ege38Prompt = /^(?:\s*Задание\s*)?\s*(?:№\s*)?38\.[12](?=\s|[.:)]|$)/iu;
+const aiFailureReasons: Record<string, string> = {
+  limit: "Лимит проверок с ИИ исчерпан.",
+  tariff: "Проверка с ИИ недоступна на вашем тарифе.",
+  response: "ИИ вернул непригодный ответ. Повторите попытку или добавьте пометки вручную.",
+};
+const aiFailureStatuses: Record<number, string> = {
+  409: "Работа обновилась. Скопируйте несохранённый текст и перезагрузите страницу.",
+  413: "Текст слишком длинный для автоматической проверки. Вы можете добавить пометки вручную.",
+  429: "Слишком много запросов. Повторите проверку позже.",
+  504: "ИИ не успел завершить проверку. Повторите попытку или добавьте пометки вручную.",
+};
 const original = (task: Task): WritingFeedback => ({
   correct: task.state === "accepted",
   fields: Object.fromEntries(Object.entries(task.values).map(([key, text]) => [key, { text, spans: [] }])),
@@ -295,19 +306,26 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     window.scrollTo(0, 0);
   }
 
-  async function send(command: Record<string, unknown>, apply?: (result: { values: WritingValues; suggestions: Record<string, WritingSpan[]> }) => void) {
+  async function send(command: Record<string, unknown>,
+    apply?: (result: { values: WritingValues; suggestions: Record<string, WritingSpan[]>; partial?: boolean }) => void,
+    aiFailure?: (status?: number, reason?: string) => void,
+  ) {
     setBusy(true);
     setNotice("");
     try {
       const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...command, version: work.version, answerKey: work.answerKey, batchId }) });
+      if (!response.ok && aiFailure) {
+        const error = await response.json().catch(() => undefined);
+        aiFailure(response.status, error?.reason);
+        return false;
+      }
       const result = await response.json();
       if (response.status === 422 && Array.isArray(result.missing)) {
         setMissing(result.missing);
         return false;
       }
       if (!response.ok) {
-        if (command.type === "ai") return false;
         if (response.status === 409 && command.type === "publishManualEge38") {
           setNotice("Попытка или версия работы изменились. Перезагрузите страницу перед выставлением новых баллов.");
           return false;
@@ -329,7 +347,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       }
       return true;
     } catch {
-      if (command.type !== "ai") setNotice("Не удалось обновить работу. Проверьте соединение и повторите попытку.");
+      if (aiFailure) aiFailure();
+      else setNotice("Не удалось обновить работу. Проверьте соединение и повторите попытку.");
       return false;
     } finally { setBusy(false); }
   }
@@ -346,25 +365,37 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
 
   async function checkWithAi(task: Task, feedback: WritingFeedback, color: WritingColor) {
     setAiPending(task.id);
-    setAiMessages((before) => ({ ...before, [task.id]: "" }));
-    const done = await send({ type: "ai", taskId: task.id }, ({ values, suggestions }) => {
+    const show = (message: string) => setAiMessages((before) => ({ ...before, [task.id]: message }));
+    show("");
+    await send({ type: "ai", taskId: task.id }, ({ values, suggestions, partial }) => {
       let count = 0;
       const fields = Object.fromEntries(Object.entries(feedback.fields).map(([key, field]) => {
         const manual = field.spans.filter((span) => !span.ai || span.countsAsError === false);
+        const sameMark = (left: WritingSpan, right: WritingSpan) =>
+          left.kind === right.kind && left.start === right.start && left.end === right.end;
         const marked = replaceWriting({ text: values[key], spans: suggestions[key] ?? [] }, field.text, color).spans
           .filter((span) => span.ai && !manual.some((saved) => saved.countsAsError === false &&
-            saved.kind === span.kind && saved.start === span.start && saved.end === span.end))
+            sameMark(saved, span)))
           .slice(0, 400 - manual.length);
+        const retained = partial ? field.spans.filter((span) => span.ai && span.countsAsError !== false &&
+          !marked.some((added) => sameMark(added, span))).slice(0, 400 - manual.length - marked.length) : [];
         count += marked.length;
-        return [key, { ...field, spans: [...manual, ...marked] }];
+        return [key, { ...field, spans: [...manual, ...marked, ...retained] }];
       }));
       change(task, { ...feedback, fields });
       const hasSuggestions = Object.values(suggestions).some((spans) => spans.length);
-      setAiMessages((before) => ({ ...before, [task.id]: count > 0 ? ""
-        : hasSuggestions ? "ИИ нашёл замечания к исходнику. После редактирования они не совпали с текстом."
-        : "ИИ не нашёл замечаний по лексике и грамматике. Вы можете добавить свои пометки." }));
+      if (partial) {
+        show(count > 0 ? "ИИ вернул часть замечаний. Проверьте текст перед отправкой."
+          : "Разбор получился неполным. Прежние пометки сохранены.");
+      } else if (!count) {
+        show(hasSuggestions ? "ИИ нашёл замечания к исходнику. После редактирования они не совпали с текстом."
+          : "ИИ не нашёл языковых замечаний. Вы можете добавить свои пометки.");
+      }
+    }, (status, reason) => {
+      show((reason && Object.hasOwn(aiFailureReasons, reason) && aiFailureReasons[reason]) ||
+        (status && aiFailureStatuses[status]) ||
+        "Проверка с помощью ИИ недоступна. Повторите попытку или добавьте пометки вручную.");
     });
-    if (!done) setAiMessages((before) => ({ ...before, [task.id]: "Проверка с помощью ИИ недоступна. Повторите попытку или добавьте пометки вручную." }));
     setAiPending(undefined);
   }
 

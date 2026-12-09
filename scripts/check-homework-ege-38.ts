@@ -161,6 +161,60 @@ function core() {
     k2: { ...comment, quotes: ["That was never written."] } } }, input), /unverified evidence/u);
 }
 
+async function syntheticWritingProvider(teacherId: string) {
+  const savedFetch = globalThis.fetch;
+  const values = { text: 'FixtureName: I has plans. However the {draft} says "try". I has notes. Mail: sample@example.test.' };
+  const grammar = { field: "text", original: "I has", occurrence: 2, category: "grammar", explanation: 'Use "have" {here}.', correction: "I have" };
+  const punctuation = { ...grammar, original: "However the", occurrence: 1, category: "punctuation", correction: "However, the" };
+  let calls = 0;
+  const mockResponse = (content: string, finishReason = "stop") => {
+    globalThis.fetch = async (target, options) => {
+      calls++;
+      assert.equal(String(target), "https://llm.api.cloud.yandex.net/v1/chat/completions");
+      assert.equal(new Headers(options?.headers).get("x-data-logging-enabled"), "false");
+      const { max_tokens, messages } = JSON.parse(String(options?.body));
+      assert.equal(max_tokens, 1800);
+      assert.deepEqual(JSON.parse(messages[1].content),
+        [{ field: "text", text: '[имя]: I has plans. However the {draft} says "try". I has notes. Mail: [email]' }]);
+      return Response.json({ choices: [{ finish_reason: finishReason, message: { content } }], usage: { prompt_tokens: 540, completion_tokens: 230 } });
+    };
+  };
+  const review = (essay = true) => suggestWritingEdits(values, teacherId, ["FixtureName"], "ru", essay);
+  try {
+    process.env.AI_PROVIDER = "yandex";
+    mockResponse(`[${JSON.stringify(grammar)},${JSON.stringify(punctuation)},{"field":"text","original":"partial`, "length");
+    const partial = await review();
+    assert.equal(partial.partial, true);
+    assert.equal(calls, 1);
+    assert.deepEqual(partial.suggestions.text.map(({ start, kind }) => [start, kind]),
+      [[values.text.lastIndexOf("I has"), "grammar"], [values.text.indexOf("However the"), "punctuation"]]);
+    mockResponse(JSON.stringify([grammar, grammar, { ...grammar, original: "[имя]" }, { ...grammar, occurrence: 3 }, { ...grammar, category: "invalid" }]));
+    const filtered = await review();
+    assert.equal(filtered.partial, true);
+    assert.equal(filtered.suggestions.text.length, 1);
+    assert.equal(calls, 2);
+    mockResponse(JSON.stringify([grammar, punctuation]));
+    const open = await review(false);
+    assert.equal(open.partial, false);
+    assert.deepEqual(open.suggestions.text.map(({ kind }) => kind), ["grammar"]);
+    mockResponse("[]");
+    assert.deepEqual(await review(), { suggestions: {}, partial: false });
+    mockResponse("[{", "length");
+    await assert.rejects(review(), /response/);
+    mockResponse(JSON.stringify([grammar]), "content_filter");
+    await assert.rejects(review(), /response/);
+    mockResponse("invalid json");
+    await assert.rejects(review(), /response/);
+    globalThis.fetch = async () => { calls++; throw new DOMException("Synthetic timeout", "TimeoutError"); };
+    await assert.rejects(review(), { name: "TimeoutError" });
+    assert.equal(calls, 8);
+  } finally {
+    globalThis.fetch = savedFetch;
+    process.env.AI_PROVIDER = "mock";
+    await db.aiCall.deleteMany({ where: { teacherId } });
+  }
+}
+
 async function database() {
   const local = new URL(process.env.DATABASE_URL ?? "");
   assert.ok(["localhost", "127.0.0.1"].includes(local.hostname), "Isolated fixture database required");
@@ -189,12 +243,13 @@ async function database() {
       const { version, answerKey, batchId } = await view(a, true);
       return { version, answerKey, batchId };
     };
-    const generated = await suggestWritingEdits({ text: answer }, teacher.id, [], "ru", true);
+    const { suggestions: generated } = await suggestWritingEdits({ text: answer }, teacher.id, [], "ru", true);
     assert.ok(generated.text.some(({ kind }) => kind === "punctuation"));
     assert.ok(generated.text.some(({ kind }) => kind === "spelling"));
     assert.ok(generated.text.some(({ kind }) => kind === "grammar"));
-    const extras = await suggestWritingEdits({ text: "The studnets make a photo." }, teacher.id, [], "ru", true);
+    const { suggestions: extras } = await suggestWritingEdits({ text: "The studnets make a photo." }, teacher.id, [], "ru", true);
     assert.deepEqual(extras.text.map(({ kind }) => kind), ["typo", "collocation"]);
+    await syntheticWritingProvider(teacher.id);
     assert.equal(await loadWritingHomework(db, b.lesson.id, a.pupil), null);
     const language = { type: "publishLanguage" as const, taskId, feedback, ...await credentials() };
     assert.equal((await changeWritingHomework(a.lesson.id, a.pupil, language)).status, 403);
