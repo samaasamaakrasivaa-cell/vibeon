@@ -8,9 +8,10 @@
     "base_sha": "2da16a789ae039e2fbcf20dc822d4bc187e3edd7",
     "branch": "codex/ai-quality/ege-condition",
     "head_sha": "a601899767265720e1f741d71ade50cb7adeb3d3",
-    "next": "Подтвердить CI и выпустить источники ЕГЭ, ручные баллы и письменные пометки",
+    "next": "Подтвердить публикацию условий ЕГЭ и разметки на сайте через штатный CI",
     "pr": 374,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 48350269212
   },
   "release": null,
   "source": "direct",
