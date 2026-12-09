@@ -1,10 +1,15 @@
 {
   "claim_id": "2c31e137eda940cc9e172e941ae1a3e2",
   "handoff": null,
-  "issue": null,
+  "issue": 373,
   "key": "DIRECT-AI-EGE-CONDITION",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "2da16a789ae039e2fbcf20dc822d4bc187e3edd7",
+    "branch": "codex/ai-quality/ege-condition",
+    "next": "Подключить подтверждённое условие к оценке сочинения",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
