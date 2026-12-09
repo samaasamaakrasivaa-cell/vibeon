@@ -7,7 +7,7 @@
   "progress": {
     "base_sha": "d37be951be07bf2c6067fb71a0d4af165cb293a5",
     "branch": "codex/ai-quality/writing-ai-recovery",
-    "head_sha": "e5d0b09186de9ffde133520968388d5e6dea0527",
+    "head_sha": "9808fbd226a55263a78169264635c745cd11e09f",
     "next": "Проверить приоритет ручных пометок, CI и фактическую публикацию",
     "pr": 376,
     "stage": "review"
