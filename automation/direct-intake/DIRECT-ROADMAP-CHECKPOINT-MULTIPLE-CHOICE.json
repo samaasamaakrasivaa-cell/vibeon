@@ -1,10 +1,15 @@
 {
   "claim_id": "2a992879c85541f09ee50056f44e2dd8",
   "handoff": null,
-  "issue": null,
+  "issue": 368,
   "key": "DIRECT-ROADMAP-CHECKPOINT-MULTIPLE-CHOICE",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "b1a5339396a9b74104de46f140c73844f9756fc2",
+    "branch": "codex/roadmap/checkpoint-multiple-choice",
+    "next": "Реализовать импорт, проверку и экраны по ролям",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
