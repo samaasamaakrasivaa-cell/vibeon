@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/rate-limit";
 import { changeWritingHomework, loadWritingHomework, startHomeworkEge38, writingCommand, writingView } from "@/lib/homework-writing-server";
-import { suggestWritingEdits } from "@/lib/homework-writing-ai";
+import { suggestWritingEdits, WritingAiError } from "@/lib/homework-writing-ai";
+import { AiError } from "@/lib/ai/gateway";
 import { writingValues } from "@/lib/homework-writing";
 import { publishHomeworkChange } from "@/lib/homework-events";
 
@@ -41,9 +42,16 @@ export async function POST(request: Request, { params }: Context) {
     const values = writingValues(task, data.answerById.get(task.id)?.payload);
     if (!Object.values(values).some((text) => text.trim())) return reply(422);
     try {
-      return NextResponse.json({ values, suggestions: await suggestWritingEdits(values, user.id,
-        [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null], user.lang === "EN" ? "en" : "ru", task.type === "essay") });
-    } catch { return reply(503); }
+      const result = await suggestWritingEdits(values, user.id,
+        [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null], user.lang === "EN" ? "en" : "ru", task.type === "essay");
+      return NextResponse.json({ values, ...result });
+    } catch (error) {
+      const reason = error instanceof WritingAiError || error instanceof AiError ? error.code
+        : error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError") ? "timeout" : "provider";
+      const status = reason === "input_limit" ? 413 : reason === "tariff" ? 403 : reason === "limit" ? 429 : reason === "timeout" ? 504 : 503;
+      console.warn("[homework:writing-ai]", reason);
+      return NextResponse.json({ ok: false, reason }, { status });
+    }
   }
   if (command.type === "assessEge38") {
     if (user.role !== "TEACHER") return reply(403);
