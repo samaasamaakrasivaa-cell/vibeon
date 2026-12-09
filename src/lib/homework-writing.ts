@@ -53,6 +53,8 @@ export type WritingWork = {
   discussions?: HomeworkDiscussions;
   acceptedRows?: Record<string, ArrowAcceptances>;
   ege38ByTask?: Record<string, Ege38Workflow>;
+  ege38Approvals?: Record<string, { source: string; author: string; rules: string; draft: Ege38Draft; final: Ege38Report }>;
+
 };
 export const writingLiveKey = "homeworkWritingV1";
 

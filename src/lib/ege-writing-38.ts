@@ -37,16 +37,22 @@ export const ege38Materials = "https://doc.fipi.ru/ege/dlya-predmetnyh-komissiy-
 
 export function ege38Rows(condition: Ege38Condition) {
   const { text, data } = condition;
-  const lines = text.split(/\r?\n/u);
-  // A №38 task contains five instructions, including both scopes at the end.
-  const plan = lines.filter((line) => /^\s*(?:[-–—•*]|[1-5][.)])\s+/u.test(line));
-  if (plan.length !== 5 || !/\bcompar\w*/iu.test(plan[2]) || !/\bproblem\w*/iu.test(plan[3]) ||
-      !/\b(?:conclud\w*|opinion)\b/iu.test(plan[4])) return null;
+  const planStart = text.search(/\buse the following plan\s*:/iu);
+  const introduction = planStart >= 0 ? text.slice(0, planStart) : "";
+  const variants = new Set([...text.matchAll(/^\s*(38\.[12])(?:\s|[.:)]|$)/gmu)].map((match) => match[1]));
+  const question = introduction.match(/\b(?:the )?survey question\s*:\s*([^?]{8,500}\?)\s*choose one option\b/iu);
+  if (!question || !/\bproject on\s+\S/iu.test(introduction) ||
+      !/\bsurvey\b[^.!?]{0,180}\b(?:among|of)\s+[^.!?]{3,110}/iu.test(introduction) ||
+      (variants.size > 0 && (variants.size !== 1 || !variants.has(condition.variant)))) return null;
+  // Retain wrapped lines from pasted PDF instructions within their corresponding bullet.
+  const plan = text.slice(planStart).split(/\n\s*(?:[-–—•*]|[1-5][.)])\s+/u).slice(1);
+  if (plan.length !== 5 || !/\bfacts?\b/iu.test(plan[1]) || !/\bcompar\w*/iu.test(plan[2]) ||
+      !/\bproblem\w*/iu.test(plan[3]) || !/\b(?:conclud\w*|opinion)\b/iu.test(plan[4])) return null;
   const rows = data.split(/\r?\n/u).filter((line) => line.trim()).map((line) => {
     const match = line.trim().match(/^(.{1,160}?)\s*(?:[—–:|]|\s-)\s*(\d{1,3}(?:[.,]\d+)?)\s*%$/u);
     return match ? { option: match[1].trim(), percent: Number(match[2].replace(",", ".")) } : null;
   });
-  if (rows.length < 3 || rows.length > 10 || rows.some((row) => !row || !row.option || row.percent > 100)) return null;
+  if (rows.length !== 5 || rows.some((row) => !row || !row.option || row.percent > 100)) return null;
   const parsed = rows.filter((row): row is NonNullable<typeof row> => row !== null);
   if (new Set(parsed.map(({ option }) => option.toLowerCase())).size !== parsed.length) return null;
   return parsed;
@@ -66,9 +72,16 @@ export function ege38Volume(original: string) {
   const total = tokens.length;
   if (total < 180) return { words: total, evaluatedWords: 0, end: 0, volume: "short" as const };
   if (total <= 275) return { words: total, evaluatedWords: total, end: original.length, volume: "whole" as const };
-  // Demo 2027, Appendix 3: when exceeding 275 words, only the first 250 are assessed.
-  const end = tokens[250].index;
-  return { words: total, evaluatedWords: 250, end, volume: "truncated" as const };
+  // The 2027 scale sets the 250-word boundary. The expert guide explains its sentence boundary cases.
+  const word = tokens[249];
+  const sentence = [...new Intl.Segmenter("en", { granularity: "sentence" }).segment(original)]
+    .find(({ index, segment }) => word.index >= index && word.index < index + segment.length);
+  const end = sentence
+    ? (wordTokens(original.slice(word.index, sentence.index + sentence.segment.length)).length <= 3
+      ? sentence.index + sentence.segment.length : sentence.index)
+    : tokens[250].index;
+  return { words: total, evaluatedWords: wordTokens(original.slice(0, end)).length, end,
+    volume: "truncated" as const };
 }
 
 type Aspect = "full" | "partial" | "missing";

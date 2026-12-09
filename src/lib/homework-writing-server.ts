@@ -4,7 +4,7 @@ import { Prisma, type User } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
 import { ege38Comments, ege38Condition, ege38Marks, ege38Result, ege38Rows, ege38Rules, ege38Volume } from "./ege-writing-38";
-import { assessHomeworkEge38 } from "./homework-ege-assessment";
+import { assessHomeworkEge38, ege38ZeroComments } from "./homework-ege-assessment";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
 import { canReviewHomeworkTask, homeworkTaskDone, isAssignedHomeworkTask } from "./homework-review";
@@ -83,8 +83,10 @@ type EssayAnswer = { id: string; attempts: number; payload: unknown; status?: st
 function ege38Source(work: WritingWork, task: Essay, answer: EssayAnswer | undefined) {
   const text = answer && writingValues(task, answer.payload).text;
   if (task.type !== "essay" || !answer || answer.status === "DRAFT" || !text?.trim()) return null;
+  const rounds = (answer.payload as { rounds?: unknown } | null)?.rounds;
+  const lastRound = Array.isArray(rounds) ? rounds.at(-1)?.at : undefined;
   return createHash("sha256").update(JSON.stringify([
-    ege38Rules, task.id, task.content, answer.id, answer.attempts, work.exercises[task.id]?.attempts?.length ?? 0, text,
+    ege38Rules, task.id, task.content, answer.id, answer.attempts, lastRound, work.exercises[task.id]?.attempts?.length ?? 0, text,
   ])).digest("hex");
 }
 
@@ -169,10 +171,14 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           if (!existing || !draft || draft.id !== command.assessmentId) return { status: 409 } as const;
           if (draft.volume === "short" && command.marks.k1 > 0) return { status: 422 } as const;
           const { marks, total } = ege38Result(command.marks);
-          reviews[task.id] = { ...existing, publishedDraftId: draft.id, published: {
-            marks, total, comments: command.comments, words: draft.words, evaluatedWords: draft.evaluatedWords,
-            volume: draft.volume, ambiguity: draft.ambiguity, publishedAt: new Date().toISOString(),
-          } };
+          const published = {
+            marks, total, comments: marks.k1 === 0 ? { ...command.comments, ...ege38ZeroComments } : command.comments,
+            words: draft.words, evaluatedWords: draft.evaluatedWords,
+            volume: draft.volume, ambiguity: marks.k1 > 0 ? draft.ambiguity : undefined, publishedAt: new Date().toISOString(),
+          };
+          reviews[task.id] = { ...existing, publishedDraftId: draft.id, published };
+          const approvals = work.ege38Approvals ??= {};
+          approvals[`${task.id}:${source}`] = { source, author: user.id, rules: ege38Rules, draft, final: published };
         }
         work.version++;
         await tx.lessonInstance.update({ where: { id: lesson.id },

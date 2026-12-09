@@ -10,6 +10,13 @@ import styles from "./HomeworkWriting.module.css";
 
 const criterionName = (id: keyof Ege38Mark) => `К${id.slice(1)}`;
 
+function RubricExplanation({ explanation }: { explanation: string }) {
+  return <details>
+    <summary>Неоднозначная трактовка · узнать больше</summary>
+    <p>{explanation}</p>
+  </details>;
+}
+
 function VolumeInfo({ report }: { report: Ege38Report }) {
   const { words, evaluatedWords, volume } = report;
   return <p className={styles.muted}>
@@ -26,7 +33,7 @@ export function Ege38Published({ report }: { report: Ege38Report }) {
     <div className={styles.egeReport}>
       <p className={styles.muted}>Правила ФИПИ 2027</p>
       <VolumeInfo report={report} />
-      {report.ambiguity && <p className={styles.muted}>{report.ambiguity}</p>}
+      {report.ambiguity && <RubricExplanation explanation={report.ambiguity} />}
       <dl className={styles.egeReport}>
         {ege38Criteria.map(({ id, label, max }) => <div key={id} className={styles.egeCriterion}>
           <dt><strong>{criterionName(id)} · {label}</strong> · {report.marks[id]}/{max}</dt>
@@ -58,7 +65,7 @@ function AssessmentDraft({ draft, approved, disabled, publish }: {
         <output aria-live="polite" className={styles.status}>Итог · {result.total}/14</output>
       </div>
       <VolumeInfo report={draft} />
-      {draft.ambiguity && <p className={styles.muted}>{draft.ambiguity}</p>}
+      {draft.ambiguity && <RubricExplanation explanation={draft.ambiguity} />}
       {marks.k1 === 0 && !short && <p className={styles.muted}>При К1 = 0 итог и остальные баллы обнуляются.</p>}
       {ege38Criteria.map(({ id, label, max }) => <div key={id} className={styles.egeCriterion}>
         <label className={styles.egeScore}>
@@ -139,7 +146,7 @@ export function Ege38Review({ prompt, draft, published, publishedDraftId, langua
         <label className={styles.egeField}>Данные таблицы или диаграммы
           <textarea className="textarea" value={data} rows={3} maxLength={2500} required onChange={(event) => setData(event.target.value)} />
         </label>
-        <p className={styles.muted}>Сверьте условие и числа. Пять пунктов плана укажите на отдельных строках с маркерами. Для данных добавьте хотя бы три разные строки в формате «название — 23%».</p>
+        <p className={styles.muted}>Сверьте тему, участников опроса, вопрос и пять пунктов плана. Внесите все пять вариантов из таблицы или диаграммы в формате «название — 23%».</p>
         <p className={styles.muted}>Данные из PDF вводятся вручную. Сверьте числа в файле перед оцениванием.</p>
         {draft && !currentDraft && <p role="status" className={styles.muted}>Условие изменилось. Запустите оценивание заново.</p>}
         {!currentDraft && <button type="submit" className="btn primary" disabled={!valid || busy}>Оценить по критериям ЕГЭ</button>}
