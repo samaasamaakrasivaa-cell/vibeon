@@ -18,7 +18,7 @@ import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { summarizeDiscussions } from "@/lib/homework-discussion";
 import { homeworkFor, homeworkTimeline } from "@/lib/homework";
 import { readWritingWork, writingLiveKey, writingValues } from "@/lib/homework-writing";
-import { writingSourceKey } from "@/lib/homework-writing-server";
+import { currentEge38Publication, writingSourceKey } from "@/lib/homework-writing-server";
 import { currentHomeworkAnswers } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { restoreArchivedHomework } from "@/lib/class/apply-homework-template";
@@ -140,6 +140,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     ...task, options: { ...task.options, teacherKey: undefined, help: task.options?.help?.hidden ? undefined : task.options?.help },
   });
   const visibleIds = new Set(visibleTasks.map((task) => task.id));
+  const savedHomeworkAnswers = new Map((role === "student" ? currentHomeworkAnswers(rows0, lesson.id, lesson.studentId) : [])
+    .filter((answer) => visibleIds.has(answer.taskId) && !isEmptyPayload(answer.payload)).map((answer) => [answer.taskId, answer]));
   const discussionByLesson = Object.fromEntries((role === "teacher" ? slot : [lesson]).map((member) => {
     const assignment = member.studentId ? groupReviewAssignments?.[member.studentId] ?? homeworkAssignment : homeworkAssignment;
     const visible = new Set(assignedHomeworkTasks(visibleTasks, assignment)
@@ -181,17 +183,20 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     }
   }
   const writingCards = Object.fromEntries((role === "teacher" ? slot : [lesson]).map((member) => {
-    const exercises = readWritingWork(member.live).exercises;
+    const work = readWritingWork(member.live);
     const entries = visibleTasks.flatMap((task) => {
-      const exercise = exercises[task.id];
-      if (!exercise || (role === "student" && !assigned.has(task.id))) return [];
-      const answer = role === "teacher" && exercise.draft?.correct
+      if (role === "student" && !assigned.has(task.id)) return [];
+      const exercise = work.exercises[task.id];
+      const currentAnswer = role === "student" && !preview ? savedHomeworkAnswers.get(task.id) : undefined;
+      const ege38 = currentAnswer ? currentEge38Publication(work, task, currentAnswer) : undefined;
+      if (!exercise && !ege38) return [];
+      const answer = role === "teacher" && exercise?.draft?.correct
         ? allRows.find((row) => row.lessonInstanceId === member.id && row.studentId === member.studentId && row.taskId === task.id)
         : undefined;
-      const marked = role === "teacher" && (exercise.state === "accepted" || (!!exercise.draft?.correct &&
+      const marked = role === "teacher" && (exercise?.state === "accepted" || (!!exercise?.draft?.correct &&
         exercise.draftSource === writingSourceKey(writingValues(task, answer?.payload))));
-      const returned = exercise.state === "returned";
-      return exercise.comment || marked || returned ? [[task.id, { comment: exercise.comment, marked, returned }] as const] : [];
+      const returned = exercise?.state === "returned";
+      return exercise?.comment || marked || returned || ege38 ? [[task.id, { comment: exercise?.comment, marked, returned, ege38 }] as const] : [];
     });
     return [member.id, Object.fromEntries(entries)];
   }));
@@ -229,8 +234,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         crumbs: data ? `${data.l.unit.course.title} · Unit ${data.unitNo} · Lesson ${data.lessonNo}` : null,
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
-        savedHomeworkTaskIds: role === "student" ? currentHomeworkAnswers(rows0, lesson.id, lesson.studentId)
-          .filter((answer) => visibleIds.has(answer.taskId) && !isEmptyPayload(answer.payload)).map(({ taskId }) => taskId) : undefined,
+        savedHomeworkTaskIds: role === "student" ? Array.from(savedHomeworkAnswers.keys()) : undefined,
         live, initialHomeworkErrors: err === "1",
         board, homeworkLessonId: lesson.id, writingCards, discussionByLesson, initialHomeworkSid, homeworkHistory,
         homeworkHistoryMembers: role === "teacher" && group ? [...homeworkHistoryMembers].map(([sid, name]) => ({ sid, name })) : undefined,

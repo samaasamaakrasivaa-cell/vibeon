@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/rate-limit";
-import { changeWritingHomework, loadWritingHomework, writingCommand, writingView } from "@/lib/homework-writing-server";
+import { changeWritingHomework, loadWritingHomework, startHomeworkEge38, writingCommand, writingView } from "@/lib/homework-writing-server";
 import { suggestWritingEdits } from "@/lib/homework-writing-ai";
 import { writingValues } from "@/lib/homework-writing";
 import { publishHomeworkChange } from "@/lib/homework-events";
@@ -42,8 +42,14 @@ export async function POST(request: Request, { params }: Context) {
     if (!Object.values(values).some((text) => text.trim())) return reply(422);
     try {
       return NextResponse.json({ values, suggestions: await suggestWritingEdits(values, user.id,
-        [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null], user.lang === "EN" ? "en" : "ru") });
+        [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null], user.lang === "EN" ? "en" : "ru", task.type === "essay") });
     } catch { return reply(503); }
+  }
+  if (command.type === "assessEge38") {
+    if (user.role !== "TEACHER") return reply(403);
+    if (!(await rateLimit(`hw-writing-ai:${user.id}`, 12, 60))) return reply(429);
+    const result = await startHomeworkEge38(id, user, command);
+    return NextResponse.json(result, { status: result.status });
   }
   const result = await changeWritingHomework(id, user, command);
   if (result.status === 200 && command.type !== "save" && (command.type !== "revision" || command.submit)) {

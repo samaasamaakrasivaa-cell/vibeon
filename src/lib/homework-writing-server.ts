@@ -1,8 +1,10 @@
 import "server-only";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type User } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
+import { ege38Comments, ege38Condition, ege38Marks, ege38Result, ege38Rows, ege38Rules, ege38Volume } from "./ege-writing-38";
+import { assessHomeworkEge38, ege38ZeroComments } from "./homework-ege-assessment";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
 import { canReviewHomeworkTask, homeworkTaskDone, isAssignedHomeworkTask } from "./homework-review";
@@ -10,7 +12,7 @@ import { arrowHomeworkStatus, arrowKeyMatches, isHomeworkArrow } from "./homewor
 import { archiveDiscussionNote, exerciseDiscussion, priorDiscussionNote, summarizeDiscussions } from "./homework-discussion";
 import {
   maxWritingText, readWritingWork, writingComplete, writingFeedback, writingHasFeedback, writingLiveKey,
-  writingPrompts, writingValues, writtenTask, type WritingFeedback, type WritingValues,
+  writingPrompts, writingValues, writtenTask, type WritingFeedback, type WritingValues, type WritingWork,
 } from "./homework-writing";
 
 const taskId = z.string().min(1).max(100);
@@ -23,6 +25,9 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("return"), feedback: z.record(writingFeedback), allowMissing: z.boolean() }),
   z.object({ type: z.literal("revision"), taskId, values: valuesSchema, submit: z.boolean() }),
   z.object({ type: z.literal("ai"), taskId }),
+  z.object({ type: z.literal("publishLanguage"), taskId, feedback: writingFeedback }),
+  z.object({ type: z.literal("assessEge38"), taskId, condition: ege38Condition }),
+  z.object({ type: z.literal("publishEge38"), taskId, assessmentId: z.string().uuid(), marks: ege38Marks, comments: ege38Comments }),
 ]).and(z.object({ version: z.number().int().nonnegative(), answerKey: z.string().regex(/^[a-f0-9]{64}$/).optional(), batchId: z.string().min(1).max(80).optional() }));
 type Command = z.infer<typeof writingCommand>;
 type Owner = Pick<User, "id" | "role" | "name" | "lastName">;
@@ -73,6 +78,24 @@ export function writingSourceKey(source: WritingValues) {
   return createHash("sha256").update(JSON.stringify(source)).digest("hex");
 }
 
+type Essay = { id: string; type: string; content: string };
+type EssayAnswer = { id: string; attempts: number; payload: unknown; status?: string };
+function ege38Source(work: WritingWork, task: Essay, answer: EssayAnswer | undefined) {
+  const text = answer && writingValues(task, answer.payload).text;
+  if (task.type !== "essay" || !answer || answer.status === "DRAFT" || !text?.trim()) return null;
+  const rounds = (answer.payload as { rounds?: unknown } | null)?.rounds;
+  const lastRound = Array.isArray(rounds) ? rounds.at(-1)?.at : undefined;
+  return createHash("sha256").update(JSON.stringify([
+    ege38Rules, task.id, task.content, answer.id, answer.attempts, lastRound, work.exercises[task.id]?.attempts?.length ?? 0, text,
+  ])).digest("hex");
+}
+
+export function currentEge38Publication(work: WritingWork, task: Essay, answer: EssayAnswer | undefined) {
+  const review = work.ege38ByTask?.[task.id];
+  if (!review || review.source !== ege38Source(work, task, answer)) return;
+  return { language: review.language, report: review.published };
+}
+
 function feedbackFor(source: WritingValues, value?: WritingFeedback): WritingFeedback {
   if (value) return value;
   return { correct: false, fields: Object.fromEntries(Object.entries(source).map(([key, text]) => [key, { text, spans: [] }])) };
@@ -88,12 +111,19 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
       const current = answerById.get(task.id);
       const values = writingValues(task, current?.payload);
       const saved = work.exercises[task.id];
+      const publication = currentEge38Publication(work, task, current);
+      const ege38 = task.type === "essay" && (teacher || publication) ? {
+        languageReady: !!publication,
+        draft: teacher && publication ? work.ege38ByTask?.[task.id]?.draft : undefined,
+        published: publication?.report,
+        publishedDraftId: teacher && publication ? work.ege38ByTask?.[task.id]?.publishedDraftId : undefined,
+      } : undefined;
       const legacy = current?.teacherReview as { ok?: boolean; comment?: string } | null | undefined;
       return {
-        id: task.id, title: task.title, prompts: writingPrompts(task), values,
+        id: task.id, type: task.type, title: task.title, ege38, prompts: writingPrompts(task), values,
         state: saved?.state ?? (legacy?.ok === true ? "accepted" as const : undefined),
         acceptedRows: work.acceptedRows?.[task.id], keyMatches: arrowKeyMatches(task, values),
-        draft: teacher && saved?.draftSource === sources[task.id] ? saved?.draft : undefined, published: saved?.published,
+        draft: teacher && saved?.draftSource === sources[task.id] ? saved?.draft : undefined, published: publication?.language ?? saved?.published,
         attempts: saved?.attempts ?? [], revision: teacher ? undefined : saved?.revision,
         legacyComment: legacy?.comment ?? null, comment: saved?.comment,
       };
@@ -106,7 +136,7 @@ function sameKeys(expected: WritingValues, value: Record<string, unknown>) {
   return Object.keys(expected).length === Object.keys(value).length && Object.keys(expected).every((key) => Object.hasOwn(value, key));
 }
 
-export async function changeWritingHomework(lessonId: string, user: Owner, command: Exclude<Command, { type: "ai" }>) {
+export async function changeWritingHomework(lessonId: string, user: Owner, command: Exclude<Command, { type: "ai" | "assessEge38" }>) {
   try {
     return await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lessonId} FOR UPDATE`;
@@ -119,6 +149,42 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       if ((command.type === "revision") === teacher) return { status: 403 } as const;
       if (!data.batch && data.batches.length > 1 && (command.type === "accept" || command.type === "return" || command.type === "finish"))
         return { status: 409 } as const;
+      if (command.type === "publishLanguage" || command.type === "publishEge38") {
+        const task = tasks.find(({ id }) => id === command.taskId);
+        if (!task || task.type !== "essay") return { status: 404 } as const;
+        const answer = answerById.get(task.id);
+        const source = ege38Source(work, task, answer);
+        if (!source || !answer) return { status: 409 } as const;
+        const reviews = work.ege38ByTask ??= {};
+        const existing = reviews[task.id]?.source === source ? reviews[task.id] : undefined;
+        if (command.type === "publishLanguage") {
+          const values = writingValues(task, answer.payload);
+          if (!sameKeys(values, command.feedback.fields) || command.feedback.fields.text.text !== values.text)
+            return { status: 422 } as const;
+          const language = { correct: false, fields: command.feedback.fields };
+          if (existing && JSON.stringify(existing.language) === JSON.stringify(language)) return { status: 200, version: work.version } as const;
+          reviews[task.id] = { source, language, published: existing?.published, publishedDraftId: existing?.publishedDraftId };
+          const previous = work.exercises[task.id];
+          if (previous?.draft) work.exercises[task.id] = { ...previous, draft: undefined, draftSource: undefined };
+        } else {
+          const draft = existing?.draft;
+          if (!existing || !draft || draft.id !== command.assessmentId) return { status: 409 } as const;
+          if (draft.evaluatedWords === 0 && command.marks.k1 > 0) return { status: 422 } as const;
+          const { marks, total } = ege38Result(command.marks);
+          const published = {
+            marks, total, comments: marks.k1 === 0 ? { ...command.comments, ...ege38ZeroComments } : command.comments,
+            words: draft.words, evaluatedWords: draft.evaluatedWords,
+            volume: draft.volume, uncertainBoundary: draft.uncertainBoundary, ambiguity: marks.k1 > 0 ? draft.ambiguity : undefined, publishedAt: new Date().toISOString(),
+          };
+          reviews[task.id] = { ...existing, publishedDraftId: draft.id, published };
+          const approvals = work.ege38Approvals ??= {};
+          approvals[`${task.id}:${source}`] = { source, author: user.id, rules: ege38Rules, draft, final: published };
+        }
+        work.version++;
+        await tx.lessonInstance.update({ where: { id: lesson.id },
+          data: { live: json({ ...(lesson.live as object ?? {}), [writingLiveKey]: work }) } });
+        return { status: 200, version: work.version } as const;
+      }
       const exercises = work.exercises;
       let batches = readHomeworkBatches(lesson.live);
       const answerable = assigned.filter((task) => homeworkTaskDone(task, answerById.get(task.id)?.payload) !== null);
@@ -160,9 +226,12 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
             const discussions = work.discussions ??= {};
             for (const { key } of writingPrompts(task)) archiveDiscussionNote(discussions, task.id, key, priorDiscussionNote(oldAnswer?.payload, key));
             archiveDiscussionNote(discussions, task.id, exerciseDiscussion, saved.comment);
+            const exam = currentEge38Publication(work, task, oldAnswer);
             const attempts = [...(saved.attempts ?? []), {
-              values, feedback: saved.published, legacyComment, comment: saved.comment, returnedAt: saved.returnedAt ?? new Date().toISOString(),
+              values, feedback: exam?.language ?? saved.published, ege38: exam?.report,
+              legacyComment, comment: saved.comment, returnedAt: saved.returnedAt ?? new Date().toISOString(),
             }];
+            if (work.ege38ByTask) delete work.ege38ByTask[task.id];
             const payload = task.type === "essay" ? { text: command.values.text } : { val: command.values };
             const auto = isHomeworkArrow(task.type) && arrowHomeworkStatus(task, payload) === "AUTO_CHECKED";
             if (work.acceptedRows) delete work.acceptedRows[task.id];
@@ -231,6 +300,63 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") return { status: 409 } as const;
     throw error;
+  }
+}
+
+/** Reserve work under the same lesson lock as edits and recheck the exact attempt before saving. */
+export async function startHomeworkEge38(lessonId: string, user: Owner, command: Extract<Command, { type: "assessEge38" }>) {
+  if (user.role !== "TEACHER") return { status: 403 } as const;
+  const underLock = <T>(fn: (data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, tx: Prisma.TransactionClient) => Promise<T>) =>
+    db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lessonId} FOR UPDATE`;
+      const data = await loadWritingHomework(tx, lessonId, user, { batchId: command.batchId, taskId: command.taskId });
+      return data ? fn(data, tx) : null;
+    });
+  const save = (data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, tx: Prisma.TransactionClient) =>
+    tx.lessonInstance.update({ where: { id: lessonId },
+      data: { live: json({ ...(data.lesson.live as object ?? {}), [writingLiveKey]: data.work }) } });
+  const id = randomUUID();
+  const claim = await underLock(async (data, tx) => {
+    const task = data.tasks.find(({ id }) => id === command.taskId);
+    if (!task || task.type !== "essay") return { status: 404 } as const;
+    if (data.work.version !== command.version || data.answerKey !== command.answerKey) return { status: 409 } as const;
+    const answer = data.answerById.get(task.id);
+    const saved = data.work.ege38ByTask?.[task.id];
+    const source = ege38Source(data.work, task, answer);
+    if (!saved || !source || source !== saved.source || !answer) return { status: 409 } as const;
+    const text = writingValues(task, answer.payload).text;
+    if (text.length > 16_000 || (!ege38Rows(command.condition) && ege38Volume(text).volume !== "short")) return { status: 422 } as const;
+    if (saved.pending && Date.now() - saved.pending.startedAt < 90_000) return { status: 409 } as const;
+    if (saved.draft && JSON.stringify(saved.draft.condition) === JSON.stringify(command.condition)) return { status: 200 } as const;
+    saved.pending = { id, startedAt: Date.now() };
+    await save(data, tx);
+    return { status: 201, source, text, language: saved.language,
+      names: [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null] } as const;
+  });
+  if (!claim || claim.status !== 201) return { status: claim?.status ?? 404 } as const;
+  try {
+    const result = await assessHomeworkEge38(claim.text, command.condition, claim.language, user.id, [...claim.names]);
+    const stored = await underLock(async (data, tx) => {
+      const task = data.tasks.find(({ id }) => id === command.taskId);
+      const saved = data.work.ege38ByTask?.[command.taskId];
+      if (!task || !saved || saved.pending?.id !== id || saved.source !== claim.source ||
+          ege38Source(data.work, task, data.answerById.get(task.id)) !== claim.source) return false;
+      saved.draft = { ...result, id, condition: command.condition };
+      delete saved.pending;
+      data.work.version++;
+      await save(data, tx);
+      return true;
+    });
+    return { status: stored ? 200 : 409 } as const;
+  } catch {
+    return { status: 503 } as const;
+  } finally {
+    await underLock(async (data, tx) => {
+      const saved = data.work.ege38ByTask?.[command.taskId];
+      if (saved?.pending?.id !== id) return;
+      delete saved.pending;
+      await save(data, tx);
+    }).catch(() => undefined);
   }
 }
 
