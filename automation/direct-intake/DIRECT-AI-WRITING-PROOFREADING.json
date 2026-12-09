@@ -8,9 +8,10 @@
     "base_sha": "2866dc5d5404181904d586dcc1542452d6ed3008",
     "branch": "codex/ai-quality/writing-proofreading",
     "head_sha": "4675ce6334be72fd31b9c4f67ffa91d758d276b5",
-    "next": "Подтвердить публикацию исправленной языковой проверки на сайте через штатный CI",
+    "merge_sha": "838ede352dbd42d8ed5fa2973de5f3fc4fbbed59",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 381,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 48392102020
   },
   "release": null,
