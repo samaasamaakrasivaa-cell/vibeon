@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48356617842
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48356617842,
+      "sha": "9808fbd226a55263a78169264635c745cd11e09f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48358189981,
+      "sha": "6803c560bfbab3a5c500778a21059dc23d8c79ef"
+    },
+    "owner_note": "Для владельца: Домашние задания — письменная проверка сохраняет пригодные пометки при неполном ответе ИИ и отдельно сообщает о таймауте.",
+    "review": {
+      "comment": 6265325270,
+      "result": "success",
+      "sha": "9808fbd226a55263a78169264635c745cd11e09f"
+    },
+    "site_sha": "6803c560bfbab3a5c500778a21059dc23d8c79ef"
+  },
   "source": "direct",
   "version": 1
 }
