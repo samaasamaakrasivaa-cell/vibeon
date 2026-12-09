@@ -7,7 +7,7 @@
   "progress": {
     "base_sha": "838ede352dbd42d8ed5fa2973de5f3fc4fbbed59",
     "branch": "codex/ai-quality/ege-image",
-    "head_sha": "7678be6ddd9a6f244d1b172decdd7093d7445ab3",
+    "head_sha": "59f281ae74129f9384ddb5bdfb32827d2600a05a",
     "next": "Подтвердить точное ревью OCR, конфликтов вариантов, CI и фактическую публикацию",
     "pr": 383,
     "stage": "review"
