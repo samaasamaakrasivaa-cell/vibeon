@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "d64ac540dbccf0055c27339dcdcdb06934d1a4cf",
     "branch": "codex/ai-quality/ege-writing-38",
-    "next": "Реализовать шкалу и привязать черновик к точной письменной попытке",
-    "stage": "implementation"
+    "head_sha": "688a9bba1373cc8ea1da100484ed8f95bdfd9b70",
+    "next": "Подтвердить независимое ревью и CI точной головы, затем проверить публикацию на сайте",
+    "pr": 372,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
