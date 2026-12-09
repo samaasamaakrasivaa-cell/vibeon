@@ -8,9 +8,10 @@
     "base_sha": "d64ac540dbccf0055c27339dcdcdb06934d1a4cf",
     "branch": "codex/ai-quality/ege-writing-38",
     "head_sha": "688a9bba1373cc8ea1da100484ed8f95bdfd9b70",
-    "next": "Подтвердить публикацию проверки ЕГЭ №38 на сайте через штатный CI",
+    "merge_sha": "2da16a789ae039e2fbcf20dc822d4bc187e3edd7",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 372,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 48338541910
   },
   "release": null,
