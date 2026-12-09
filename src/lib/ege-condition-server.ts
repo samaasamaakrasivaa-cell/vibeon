@@ -6,10 +6,10 @@ import { isExerciseImage, readExerciseFile } from "./ai/exercise-file";
 import type { classroomHomework } from "./class/homework-template";
 import { readStoredWithinLimit } from "./storage";
 import {
-  egeConditionConfirmation, extractEgeConditionData,
+  egeConditionConfirmation, extractEgeConditionData, extractEgeImageTable, inferEgeConditionVariant,
   type EgeConditionConfirmation, type EgeConditionPreview, type EgeConditionState,
 } from "./ege-condition";
-import { ege38Rows, type Ege38Condition } from "./ege-writing-38";
+import { ege38Rows, inspectEge38Condition, type Ege38Condition } from "./ege-writing-38";
 import { assignedHomeworkTasks } from "./tasks/homework-selection";
 import type { TaskOptions } from "./tasks/catalog";
 
@@ -120,6 +120,8 @@ export async function readEgeCondition(client: Prisma.TransactionClient, scope: 
   const originalText = [source.content, ...attachments.map(({ caption }) => caption)].filter(Boolean).join("\n\n").slice(0, 6500).trim();
   const originalImages: string[] = [];
   const parts: string[] = originalText ? [originalText] : [];
+  const structuredTables: string[] = [];
+  const transcribedTables = [extractEgeConditionData(originalText)];
   // When OCR cannot parse an attached image, retain the original in the form for manual transcription.
   const bytes = files.reduce((total, file) => total + (file?.size ?? 0), 0);
   const deadline = Date.now() + 40_000;
@@ -134,14 +136,22 @@ export async function readEgeCondition(client: Prisma.TransactionClient, scope: 
     const image = await sharp(input, { limitInputPixels: 12_000_000, failOn: "error" }).metadata().catch(() => null);
     if (!image?.width || !image.height || image.width * image.height > 12_000_000 ||
         (image.pages ?? 1) !== 1 || image.format !== (ext === "jpg" ? "jpeg" : ext)) continue;
-    const output = await readExerciseFile(input, 1, { deadline });
-    if ("text" in output) parts.push(output.text);
+    const output = await readExerciseFile(input, 1, { deadline, imageLayout: true });
+    if ("text" in output) {
+      parts.push(output.text);
+      const aligned = output.imageWords ? extractEgeImageTable(output.imageWords) : "";
+      if (aligned) structuredTables.push(aligned);
+      else if (aligned !== null) transcribedTables.push(extractEgeConditionData(output.text, false));
+    }
   }
   const combined = parts.join("\n\n");
-  const variants = new Set([...combined.matchAll(/^\s*(38\.[12])(?:\s|[.:)]|$)/gmu)].map((match) => match[1]));
-  const variant = variants.size === 1 ? [...variants][0] as Ege38Condition["variant"] : undefined;
+  const tables = [...structuredTables, ...transcribedTables].filter(Boolean).map((table) => table.split("\n"));
+  const longest = tables.sort((a, b) => b.length - a.length)[0];
+  // Two conflicting tables in the source need a teacher's decision.
+  const data = longest && tables.every((table) => table.every((row) => longest.includes(row))) ? longest.join("\n") : "";
+  const variant = inferEgeConditionVariant(combined, structuredTables.length > 0 && !!data);
   return { sourceRevision, originalText, originalImages, text: combined.slice(0, 6500),
-    data: extractEgeConditionData(combined).slice(0, 2500), variant };
+    data: data.slice(0, 2500), variant };
 }
 
 export async function confirmEgeCondition(client: Prisma.TransactionClient, scope: Scope, input: {
@@ -150,7 +160,8 @@ export async function confirmEgeCondition(client: Prisma.TransactionClient, scop
   await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope.key}, 0))`;
   await client.$queryRaw`SELECT id FROM "Task" WHERE id IN (${scope.essay.id}, ${input.sourceId}) ORDER BY id FOR SHARE`;
   const source = scope.sources.find(({ id }) => id === input.sourceId);
-  if (!source || !ege38Rows(input.condition)) return { status: 422 } as const;
+  const { variantIssue, textIssue, dataIssue } = inspectEge38Condition(input.condition);
+  if (!source || textIssue || dataIssue) return { status: 422 } as const;
   const fresh = await client.task.findMany({ where: { id: { in: [source.id, scope.essay.id] }, templateId: scope.essay.templateId,
     template: { unit: { course: { teacherId: scope.teacherId } } } } });
   const essay = fresh.find(({ id }) => id === scope.essay.id);
@@ -164,6 +175,7 @@ export async function confirmEgeCondition(client: Prisma.TransactionClient, scop
   if (!hasVerifiedFiles(details)) return { status: 422 } as const;
   if (previous?.sourceRevision === input.sourceRevision && sameEgeCondition(previous.condition, input.condition))
     return { status: 200, confirmation: previous } as const;
+  if (variantIssue) return { status: 422 } as const;
   const confirmation: EgeConditionConfirmation = { sourceId: source.id, sourceRevision: details.sourceRevision,
     binding: randomUUID(), condition: input.condition };
   await client.aiCache.upsert({

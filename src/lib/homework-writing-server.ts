@@ -3,7 +3,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type User } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
-import { ege38Comments, ege38Condition, ege38ManualComments, ege38Marks, ege38Result, ege38Rows, ege38Rules, ege38Volume } from "./ege-writing-38";
+import { ege38Comments, ege38Condition, ege38ManualComments, ege38Marks, ege38Result, ege38Rows, ege38Rules, ege38Volume,
+  inspectEge38Condition } from "./ege-writing-38";
 import { assessHomeworkEge38, ege38ZeroComments } from "./homework-ege-assessment";
 import { checkEgeConditionBinding, egeConditionScope } from "./ege-condition-server";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
@@ -356,6 +357,7 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
     if (saved.pending && Date.now() - saved.pending.startedAt < 90_000) return { status: 409 } as const;
     if (saved.draft && saved.draft.conditionBinding === command.conditionBinding &&
         JSON.stringify(saved.draft.condition) === JSON.stringify(command.condition)) return { status: 200 } as const;
+    if (!command.conditionBinding && inspectEge38Condition(command.condition).variantIssue) return { status: 422 } as const;
     saved.pending = { id, startedAt: Date.now() };
     await save(data, tx);
     return { status: 201, source, text, language: saved.language,

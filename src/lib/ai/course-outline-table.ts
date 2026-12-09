@@ -42,7 +42,7 @@ export function outlineWordLines(words: Word[]) {
 
 const center = (word: Word) => word.top + word.height / 2;
 
-function visualLines(words: Word[]): Line[] {
+export function outlineVisualLines(words: Word[]): Line[] {
   const lines: Line[] = [];
   for (const word of [...words].sort((a, b) => center(a) - center(b))) {
     const line = lines.at(-1);
@@ -109,7 +109,7 @@ function pageNotes(text: string) {
 function formatLesson(title: string, topic: string, words: Word[], columns: Column[]) {
   const fields = new Map<Field, string[]>();
   for (const { left, right, field, label } of columns) {
-    const value = visualLines(words.filter((word) => word.left >= left && word.left < right))
+    const value = outlineVisualLines(words.filter((word) => word.left >= left && word.left < right))
       .map((line) => textOf(line.words)).join(" ");
     if (!value) continue;
     const values = fields.get(field) ?? [];
@@ -124,7 +124,7 @@ function tableRows(words: Word[], table: Table, units: Map<string, Unit>) {
   const inside = words.filter((word) => word.left >= table.left && word.left < table.right
     && word.top + word.height / 2 > table.bottom);
   const titleEnd = table.columns[0].left;
-  const left = visualLines(inside.filter((word) => word.left < titleEnd));
+  const left = outlineVisualLines(inside.filter((word) => word.left < titleEnd));
   const boundaries = left.flatMap((line) => {
     const text = textOf(line.words);
     const unit = unitNumber.exec(text);
@@ -186,7 +186,7 @@ function tableRows(words: Word[], table: Table, units: Map<string, Unit>) {
 }
 
 export function readCourseOutlineTable(words: Word[]): string | undefined {
-  const tables = findTables(visualLines(words));
+  const tables = findTables(outlineVisualLines(words));
   if (!tables.length) return undefined;
 
   const units = new Map<string, Unit>();
