@@ -166,6 +166,7 @@ async function syntheticWritingProvider(teacherId: string) {
   const values = { text: 'FixtureName: I has plans. However the {draft} says "try". I has notes. Mail: sample@example.test.' };
   const grammar = { field: "text", original: "I has", occurrence: 2, category: "grammar", explanation: 'Use "have" {here}.', correction: "I have" };
   const punctuation = { ...grammar, original: "However the", occurrence: 1, category: "punctuation", correction: "However, the" };
+  const essayText = "In my opinion the environment matter. I borrowed a book to my friend. The studnets wrote «a usefull plan».";
   let calls = 0;
   const mockResponse = (content: string, finishReason = "stop", fieldNames = ["text"]) => {
     globalThis.fetch = async (target, options) => {
@@ -174,6 +175,10 @@ async function syntheticWritingProvider(teacherId: string) {
       assert.equal(new Headers(options?.headers).get("x-data-logging-enabled"), "false");
       const { max_tokens, messages } = JSON.parse(String(options?.body));
       assert.equal(max_tokens, 1800);
+      assert.equal(messages.length, 2);
+      assert.equal(messages[0].role, "system");
+      assert.equal(messages[1].role, "user");
+      assert.doesNotMatch(messages[0].content, /\bK[1-5]\b|communicative task|survey data|exam score/iu);
       assert.deepEqual(JSON.parse(messages[1].content), fieldNames.map((field) =>
         ({ field, text: '[имя]: I has plans. However the {draft} says "try". I has notes. Mail: [email]' })));
       return Response.json({ choices: [{ finish_reason: finishReason, message: { content } }], usage: { prompt_tokens: 540, completion_tokens: 230 } });
@@ -214,9 +219,14 @@ async function syntheticWritingProvider(teacherId: string) {
     mockResponse(JSON.stringify({ edits: [{ ...punctuation, field: "essay", occurrence: undefined }] }));
     assert.equal((await review()).partial, false);
     mockResponse(JSON.stringify({ edits: [{ ...punctuation, field: "other", occurrence: undefined }] }));
-    await assert.rejects(review(), /response/);
+    await assert.rejects(review(), { detail: "anchor" });
     mockResponse(JSON.stringify({ edits: [{ ...punctuation, field: undefined, occurrence: undefined }] }), "stop", ["text", "second"]);
     await assert.rejects(suggestWritingEdits({ ...values, second: values.text }, teacherId, ["FixtureName"], "ru", true), /response/);
+    const masked = '[имя]: I has plans. However the {draft} says "try". I has notes. Mail: [email]';
+    mockResponse(JSON.stringify({ edits: [{ ...grammar, occurrence: "2", start: String(masked.lastIndexOf("I has")) }] }));
+    assert.equal((await review()).suggestions.text[0].start, values.text.lastIndexOf("I has"));
+    mockResponse(JSON.stringify({ edits: [{ ...grammar, occurrence: "2", start: masked.indexOf("I has") }] }));
+    await assert.rejects(review(), { detail: "anchor" });
     mockResponse(`{"edits":[${JSON.stringify(punctuation)},{"original":`, "length");
     const truncated = await review();
     assert.equal(truncated.partial, true);
@@ -225,21 +235,52 @@ async function syntheticWritingProvider(teacherId: string) {
     assert.deepEqual(await review(), { suggestions: {}, partial: false });
     mockResponse("I could not complete the review. []");
     await assert.rejects(review(), /response/);
+    globalThis.fetch = async (_target, options) => {
+      calls++;
+      const { messages } = JSON.parse(String(options?.body));
+      assert.deepEqual(JSON.parse(messages[1].content), [{ field: "text", text: essayText }]);
+      const edits = [
+        ["In my opinion the", "In my opinion, the", "punctuation"],
+        ['"a usefull plan"', "«a useful plan»", "orthography"],
+        ["matter", "matters", "word order"],
+        ["borrowed a book to", "lent a book to", "lexis"],
+        ["studnets", "students", "typo"],
+      ].map(([quote, corrected, category]) => ({ quote, corrected, category, explanation: "Language issue." }));
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ edits }) } }] });
+    };
+    const essayReview = await suggestWritingEdits({ text: essayText }, teacherId, [], "en", true);
+    assert.equal(essayReview.partial, false);
+    assert.deepEqual(essayReview.suggestions.text.map(({ kind }) => kind), ["punctuation", "spelling", "grammar", "vocabulary", "typo"]);
+    const typographic = essayReview.suggestions.text.find(({ kind }) => kind === "spelling")!;
+    assert.equal(essayText.slice(typographic.start, typographic.end), "«a usefull plan»");
+    const repeated = "The bus can't leave. The train can’t leave.";
+    const secondQuote = repeated.indexOf("can’t");
+    for (const location of [{ occurrence: 2, start: secondQuote }, {}]) {
+      globalThis.fetch = async () => {
+        calls++;
+        const content = JSON.stringify({ edits: [{ original: "can't", corrected: "cannot",
+          category: "grammar", explanation: "Synthetic evidence.", ...location }] });
+        return Response.json({ choices: [{ finish_reason: "stop", message: { content } }] });
+      };
+      const repeatedReview = suggestWritingEdits({ text: repeated }, teacherId, [], "en", true);
+      if ("start" in location) {
+        const span = (await repeatedReview).suggestions.text[0];
+        assert.equal(span.start, secondQuote);
+        assert.equal(repeated.slice(span.start, span.end), "can’t");
+      } else {
+        await assert.rejects(repeatedReview, { detail: "anchor" });
+      }
+    }
     globalThis.fetch = async () => {
       calls++;
       return Response.json({ choices: [{ finish_reason: "length", message: { content: "" } }] });
     };
-    const localText = "FixtureName is helping teh studnets and thier new friend.";
-    const fallback = await suggestWritingEdits({ text: localText }, teacherId, ["FixtureName"], "ru", true);
-    assert.equal(fallback.local, true);
-    assert.equal(fallback.partial, true);
-    assert.ok(fallback.suggestions.text.every((span) => span.local));
-    assert.deepEqual(fallback.suggestions.text.map(({ start, end, replacement }) => [localText.slice(start, end), replacement]),
-      [["teh", "the"], ["studnets", "students"], ["thier", "their"]]);
-    await assert.rejects(suggestWritingEdits({ text: localText }, teacherId, ["FixtureName"], "ru", false), /response/);
+    const textWithTypos = "FixtureName is helping teh studnets and thier new friend.";
+    await assert.rejects(suggestWritingEdits({ text: textWithTypos }, teacherId, ["FixtureName"], "ru", true), { detail: "empty" });
+    await assert.rejects(suggestWritingEdits({ text: textWithTypos }, teacherId, ["FixtureName"], "ru", false), { detail: "empty" });
     globalThis.fetch = async () => { calls++; throw new DOMException("Synthetic timeout", "TimeoutError"); };
     await assert.rejects(review(), { name: "TimeoutError" });
-    assert.equal(calls, 17);
+    assert.equal(calls, 22);
   } finally {
     globalThis.fetch = savedFetch;
     process.env.AI_PROVIDER = "mock";

@@ -308,7 +308,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   }
 
   async function send(command: Record<string, unknown>,
-    apply?: (result: { values: WritingValues; suggestions: Record<string, WritingSpan[]>; partial?: boolean; local?: true }) => void,
+    apply?: (result: { values: WritingValues; suggestions: Record<string, WritingSpan[]>; partial?: boolean }) => void,
     aiFailure?: (status?: number, reason?: string) => void,
   ) {
     setBusy(true);
@@ -368,26 +368,24 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     setAiPending(task.id);
     const show = (message: string) => setAiMessages((before) => ({ ...before, [task.id]: message }));
     show("");
-    await send({ type: "ai", taskId: task.id }, ({ values, suggestions, partial, local }) => {
+    await send({ type: "ai", taskId: task.id }, ({ values, suggestions, partial }) => {
       let count = 0;
       const fields = Object.fromEntries(Object.entries(feedback.fields).map(([key, field]) => {
-        const preserved = local ? field.spans : field.spans.filter((span) => !span.ai || span.countsAsError === false);
+        const preserved = field.spans.filter((span) => !span.ai || span.countsAsError === false);
         const sameMark = (left: WritingSpan, right: WritingSpan) =>
           left.kind === right.kind && left.start === right.start && left.end === right.end;
         const canUse = (span: WritingSpan) => span.ai && !preserved.some((saved) => sameMark(saved, span));
         const marked = replaceWriting({ text: values[key], spans: suggestions[key] ?? [] }, field.text, color).spans
           .filter(canUse)
           .slice(0, 400 - preserved.length);
-        const retained = partial && !local ? field.spans.filter((span) => canUse(span) &&
+        const retained = partial ? field.spans.filter((span) => canUse(span) &&
           !marked.some((added) => sameMark(added, span))).slice(0, 400 - preserved.length - marked.length) : [];
         count += marked.length;
         return [key, { ...field, spans: [...preserved, ...marked, ...retained] }];
       }));
       change(task, { ...feedback, fields });
       const hasSuggestions = Object.values(suggestions).some((spans) => spans.length);
-      if (local) {
-        show("ИИ не вернул разбор. Локальная проверка подсказывает только очевидные опечатки.");
-      } else if (partial) {
+      if (partial) {
         show(count > 0 ? "ИИ вернул часть замечаний. Проверьте текст перед отправкой."
           : "Разбор получился неполным. Прежние пометки сохранены.");
       } else if (!count) {
@@ -465,7 +463,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           <div className={styles.reviewBar}>
             <button className="btn primary" type="button" disabled={busy || !Object.values(task.values).some((text) => text.trim())}
               onClick={() => void checkWithAi(task, feedback, color)}>
-              <Icon name="spark" />{aiPending === task.id ? "ИИ проверяет…" : egeMode ? "Разобрать язык с ИИ" : "Проверить с помощью ИИ"}
+              <Icon name="spark" />{aiPending === task.id ? "ИИ проверяет…" : "Проверить ошибки с ИИ"}
             </button>
             {ege38 && <button className={`btn ${egeMode ? "tinted" : "secondary"} sm`} type="button" aria-pressed={egeMode}
               onClick={() => setEgeModes((previous) => ({ ...previous, [task.id]: !egeMode }))}>
