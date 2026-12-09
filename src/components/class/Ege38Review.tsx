@@ -359,8 +359,8 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
 
 type AssessmentMode = "manual" | "ai";
 
-export function Ege38Review({ originalText, publishManual, ...props }: {
-  endpoint: string; taskId: string; batchId?: string;
+export function Ege38Review({ originalText, attemptKey, publishManual, ...props }: {
+  endpoint: string; taskId: string; batchId?: string; attemptKey?: string;
   prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
   originalText: string; assess: (condition: Ege38Condition, conditionBinding?: string) => Promise<boolean>;
   publish: Publish; publishManual: PublishMarks;
@@ -385,13 +385,13 @@ export function Ege38Review({ originalText, publishManual, ...props }: {
     {!languageReady && <p className={styles.muted}>Подтвердите исходный текст и отправьте языковые пометки, чтобы открыть оценивание.</p>}
     <div className={`${styles.actions} ${styles.egeActions}`} role="group" aria-label="Способ выставления оценки">
       <button type="button" className={`btn ${flow.active === "manual" ? "tinted" : "secondary"}`} aria-pressed={flow.active === "manual"}
-        aria-controls={`${id}-manual`} disabled={busy || !languageReady} onClick={() => choose("manual")}>Выставить баллы</button>
+        aria-controls={`${id}-manual`} disabled={busy || !languageReady || !attemptKey} onClick={() => choose("manual")}>Выставить баллы</button>
       <button type="button" className={`btn ${flow.active === "ai" ? "tinted" : "secondary"}`} aria-pressed={flow.active === "ai"}
         aria-controls={`${id}-ai`} disabled={busy} onClick={() => choose("ai")}>Оценить с помощью ИИ</button>
     </div>
-    <div id={`${id}-manual`} className={styles.egeModePanel} hidden={flow.active !== "manual" || !languageReady}>
-      {flow.manual && <AssessmentForm key={modeKey} volume={ege38Volume(originalText)} approved={published?.manual ? published : undefined}
-        disabled={busy || !languageReady || flow.active !== "manual"} publish={publishManual} />}
+    <div id={`${id}-manual`} className={styles.egeModePanel} hidden={flow.active !== "manual" || !languageReady || !attemptKey}>
+      {flow.manual && <AssessmentForm key={`${modeKey}:${attemptKey ?? ""}`} volume={ege38Volume(originalText)} approved={published?.manual ? published : undefined}
+        disabled={busy || !languageReady || !attemptKey || flow.active !== "manual"} publish={publishManual} />}
     </div>
     <div id={`${id}-ai`} className={styles.egeModePanel} hidden={flow.active !== "ai"}>
       {flow.ai && <Ege38ConditionReview key={modeKey} {...props} />}

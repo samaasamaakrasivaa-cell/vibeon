@@ -202,7 +202,9 @@ async function database() {
     assert.equal((await view()).tasks[0].published?.fields.text.spans[0].kind, "punctuation");
     assert.equal((await view()).tasks[0].state, undefined);
     const emptyComments = { k1: "", k2: "", k3: "", k4: "", k5: "" };
-    const manual = { type: "publishManualEge38" as const, taskId, marks: { k1: 2, k2: 2, k3: 2, k4: 2, k5: 2 },
+    const attemptKey = (await view(a, true)).tasks[0].ege38?.attemptKey;
+    assert.ok(attemptKey);
+    const manual = { type: "publishManualEge38" as const, taskId, attemptKey, marks: { k1: 2, k2: 2, k3: 2, k4: 2, k5: 2 },
       comments: emptyComments, ...await credentials() };
     const callsBeforeManual = await db.aiCall.count({ where: { teacherId: teacher.id } });
     assert.equal((await changeWritingHomework(a.lesson.id, a.pupil, manual)).status, 403);
@@ -210,6 +212,7 @@ async function database() {
     assert.equal(await db.aiCall.count({ where: { teacherId: teacher.id } }), callsBeforeManual);
     const manuallyPublished = (await view()).tasks[0].ege38?.published;
     assert.equal(manuallyPublished?.manual, true);
+    assert.equal((await view()).tasks[0].ege38?.attemptKey, undefined);
     assert.equal(manuallyPublished?.total, 10);
     assert.deepEqual(manuallyPublished?.comments, emptyComments);
     assert.equal((await view(a, true)).tasks[0].ege38?.draft, undefined);
@@ -250,6 +253,8 @@ async function database() {
     assert.doesNotMatch(JSON.stringify(await view()), /Opening hours|ege38Approvals/u);
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...approval, ...await credentials() })).status, 409);
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...language, ...await credentials() })).status, 200);
+    assert.notEqual((await view(a, true)).tasks[0].ege38?.attemptKey, attemptKey);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...manual, ...await credentials() })).status, 409);
     const savedFetch = globalThis.fetch;
     try {
       process.env.AI_PROVIDER = "yandex";

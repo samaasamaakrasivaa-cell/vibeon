@@ -29,7 +29,8 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("publishLanguage"), taskId, feedback: writingFeedback }),
   z.object({ type: z.literal("assessEge38"), taskId, condition: ege38Condition, conditionBinding: z.string().uuid().optional() }),
   z.object({ type: z.literal("publishEge38"), taskId, assessmentId: z.string().uuid(), marks: ege38Marks, comments: ege38Comments }),
-  z.object({ type: z.literal("publishManualEge38"), taskId, marks: ege38Marks, comments: ege38ManualComments.default({}) }),
+  z.object({ type: z.literal("publishManualEge38"), taskId, attemptKey: z.string().regex(/^[a-f0-9]{64}$/u),
+    marks: ege38Marks, comments: ege38ManualComments.default({}) }),
 ]).and(z.object({ version: z.number().int().nonnegative(), answerKey: z.string().regex(/^[a-f0-9]{64}$/).optional(), batchId: z.string().min(1).max(80).optional() }));
 type Command = z.infer<typeof writingCommand>;
 type Owner = Pick<User, "id" | "role" | "name" | "lastName">;
@@ -123,6 +124,7 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
       const publication = currentEge38Publication(work, task, current);
       const ege38 = task.type === "essay" && (teacher || publication) ? {
         languageReady: !!publication,
+        attemptKey: teacher ? ege38Source(work, task, current) ?? undefined : undefined,
         draft: teacher && publication ? work.ege38ByTask?.[task.id]?.draft : undefined,
         published: publication?.report,
         publishedDraftId: teacher && publication ? work.ege38ByTask?.[task.id]?.publishedDraftId : undefined,
@@ -176,7 +178,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           const previous = work.exercises[task.id];
           if (previous?.draft) work.exercises[task.id] = { ...previous, draft: undefined, draftSource: undefined };
         } else if (command.type === "publishManualEge38") {
-          if (!existing) return { status: 409 } as const;
+          if (!existing || command.attemptKey !== source) return { status: 409 } as const;
           const original = writingValues(task, answer.payload).text;
           const { volume, words, evaluatedWords, uncertainBoundary } = ege38Volume(original);
           if (!evaluatedWords && command.marks.k1 > 0) return { status: 422 } as const;
