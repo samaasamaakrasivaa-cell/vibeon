@@ -5,10 +5,12 @@
   "key": "DIRECT-AI-WRITING-PROOFREADING",
   "owner": "ai-quality",
   "progress": {
-    "base_sha": "edf952e32987bad32d985494be51323c31d93064",
+    "base_sha": "2866dc5d5404181904d586dcc1542452d6ed3008",
     "branch": "codex/ai-quality/writing-proofreading",
-    "next": "Снять обезличенную причину отказа первой кнопки и проверить независимые контракты",
-    "stage": "implementation"
+    "head_sha": "5b1b512206d9178eef5299e765b23d94d047bce2",
+    "next": "Подтвердить CI, точную публикацию и сохранность независимой оценки",
+    "pr": 381,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
