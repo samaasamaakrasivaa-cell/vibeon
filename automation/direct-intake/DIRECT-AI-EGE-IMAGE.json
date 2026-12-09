@@ -1,10 +1,15 @@
 {
   "claim_id": "1fce6c573815499196127f8ccac0bab2",
   "handoff": null,
-  "issue": null,
+  "issue": 382,
   "key": "DIRECT-AI-EGE-IMAGE",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "838ede352dbd42d8ed5fa2973de5f3fc4fbbed59",
+    "branch": "codex/ai-quality/ege-image",
+    "next": "Воспроизвести OCR таблицы и проверить точную подсказку формы",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
