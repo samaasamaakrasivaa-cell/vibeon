@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48269012156
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48269012156,
+      "sha": "720dde045058ce200ef2f530bdfe48067f6b1ca1"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48271875363,
+      "sha": "d64ac540dbccf0055c27339dcdcdb06934d1a4cf"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — контрольные срезы поддерживают наборы с флажками, частичные баллы и вычет за неверный выбор.",
+    "review": {
+      "comment": 6257315952,
+      "result": "success",
+      "sha": "720dde045058ce200ef2f530bdfe48067f6b1ca1"
+    },
+    "site_sha": "d64ac540dbccf0055c27339dcdcdb06934d1a4cf"
+  },
   "source": "direct",
   "version": 1
 }
