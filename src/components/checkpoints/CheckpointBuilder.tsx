@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { CheckpointAssignmentSettings } from "@/lib/checkpoints/settings";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
 import { checkpointCards, checkpointDefinition, checkpointTaskIssue, CheckpointTaskError, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
+import { isMultipleChoice, multipleChoiceInstruction } from "@/lib/checkpoints/multiple-choice";
 import { isCheckpointMaterial } from "@/lib/checkpoints/extra";
 import { CheckpointStep } from "./CheckpointExercise";
 import { Icon } from "@/components/Icon";
@@ -18,6 +19,8 @@ const newTask = { type: "test" as const, title: "", content: "" };
 const example = {
   title: "Articles", level: "B1", subtopic: "Geographical names", tasks: [
     { type: "test", title: "Choose an article.", content: "She is ___ teacher.\na*\nan\nthe", topic: "a/an" },
+    { type: "test", multi: true, title: multipleChoiceInstruction, topic: "Articles",
+      content: "He bought a ticket.*\nShe is a engineer.\nWe waited an hour.*\nThey went to an university.\n\nI need an umbrella.*\nI have a advice.\nGive me an information.\nWe saw a elephant." },
     { type: "gap", title: "Complete the sentence.", content: "We waited [an] hour.", topic: "a/an", nonum: true },
     { type: "sentence", title: "Put the words in order.", content: "We waited for an hour.\nHe arrived on time." },
     { type: "pairs", title: "Match the words.", content: "both — and\either — or\nneither — nor", topic: "Quantifiers" },
@@ -26,6 +29,7 @@ const example = {
 
 const importInstructions = [
   "Подготовь один контрольный срез VibeOn в JSON. Добавь title, level и tasks. При необходимости добавь subtopic, например «Артикли в географических названиях».",
+  `Для множественного выбора укажите type: test, multi: true и общую инструкцию в title. Например, ${multipleChoiceInstruction} В content разместите по четыре варианта на отдельных строках, разделяйте наборы пустой строкой и отмечайте каждый правильный вариант звёздочкой в конце строки.`,
   "Порядок заданий в tasks — порядок прохождения. Можно указать part для этапа. Warm-up при импорте становится тренировкой с подсказками. Один блок тоже подходит.",
   "Типы заданий: test — вопрос, затем по одному варианту на строку, правильный со звёздочкой. gap — пропуски [ответ/другой вариант](подсказка). dropdown — [вариант/правильный*/вариант]. errors — [ошибка|исправление]. pairs — одна пара на строку через тире с пробелами. sentence — одно предложение в правильном порядке на строку. Соедини слова подчёркиванием, чтобы они отображались одной плиткой. tf — утверждение и T, F или NS через тире. translate и transform — задание → ответ. open, essay — письменный ответ. record — запись одного голосового ответа на задание из content. info, text — текст без поля ответа.",
   "Для каждого задания укажи type, title и content. Тему задания можно задать в topic. Правило для разминки укажи в help.grammar. Ключ к открытому ответу запиши в teacherKey.",
@@ -320,8 +324,9 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         </div>
       </div>
     </Dialog>}
-    {editing && draftTask && <TaskEditor lessonId="" checkpoint previewHelpBelow focusContent={editing.insert} initial={{ id: "checkpoint", type: draftTask.type, title: draftTask.title,
+    {editing && draftTask && <TaskEditor lessonId="" checkpoint previewHelpBelow focusContent={editing.insert} initial={{ id: "checkpoint", type: draftTask.type === "test-multi" ? "test" : draftTask.type, title: draftTask.title,
       content: draftTask.content, options: {
+        multi: draftTask.type === "test-multi",
         mode: draftTask.type === "drag" ? "drag" : undefined,
         fixed: "fixed" in draftTask ? draftTask.fixed : undefined,
         src: "media" in draftTask ? draftTask.media?.urls[0] : undefined,
@@ -342,7 +347,8 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         if (task.options.teacherOnly) { setEditError("Карточки только для преподавателя в срез не входят."); return; }
         const audio = (task.options.checkpointAudio ?? []).map(url => url.trim()).filter(Boolean);
         const parsed = checkpointDefinition.shape.stages.element.shape.tasks.element.safeParse({
-          type: task.type === "gap" && task.options.mode === "drag" ? "drag" : task.type,
+          type: task.type === "test" && (task.options.multi || isMultipleChoice(task.content)) ? "test-multi"
+            : task.type === "gap" && task.options.mode === "drag" ? "drag" : task.type,
           title: task.title, content: task.content, fixed: task.options.fixed,
           media: isCheckpointMaterial(task.type) && !["wordset", "vocab"].includes(task.type) ? {
             urls: task.type === "image" ? (task.options.images ?? []).map(image => image.src)

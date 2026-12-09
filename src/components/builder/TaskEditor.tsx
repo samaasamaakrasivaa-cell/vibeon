@@ -4,6 +4,8 @@ import { Catalog } from "./Catalog";
 import { VideoClip } from "./VideoClip";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
+import { isMultipleChoice } from "@/lib/checkpoints/multiple-choice";
+import { CheckpointMultipleChoicePreview } from "@/components/checkpoints/CheckpointExercise";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
@@ -78,6 +80,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
     setRetype(false);
   };
   const isGap = type === "gap" || type === "drag";
+  const checkpointMulti = checkpoint && type === "test" && (o.multi || isMultipleChoice(task.content));
   const invalidAttachmentKey = attachmentAnswers !== undefined && !exerciseKeyIsValid(type, task.content);
   const missingSource = invalidAttachmentKey && task.content.includes(EXERCISE_UNREADABLE);
   const oversizedAttachment = attachmentAnswers !== undefined && task.content.length > EXERCISE_TEXT_LIMIT;
@@ -232,7 +235,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
             <div className="field mt-4">
               <span className="flabel">{t("bld.content")}</span>
               <div className="tedbox">
-                <textarea ref={ta} className="tedta" value={task.content} onFocus={() => (lastField.current = "content")} onChange={(e) => setTask({ ...task, content: e.target.value })} spellCheck={false} placeholder={SAMPLE[type] ?? (L(HELP[type]) || t("bld.contentPh"))} aria-label={t("bld.content")} />
+                <textarea ref={ta} className="tedta" value={task.content} onFocus={() => (lastField.current = "content")} onChange={(e) => setTask({ ...task, content: e.target.value })} spellCheck={false} placeholder={checkpointMulti ? "Correct sentence.*\nAnother sentence.\nThird sentence.*\nFourth sentence." : SAMPLE[type] ?? (L(HELP[type]) || t("bld.contentPh"))} aria-label={t("bld.content")} />
                 <div className="flex flex-wrap items-center gap-2 px-2 pb-2">
                   {(isGap || type === "dropdown" || type === "errors") && <button type="button" className="pchip" onClick={() => wrap("gap")} title={t("bld.mkGap")}>[ ]</button>}
                   {(type === "dropdown" || type === "test" || type === "errors") && <button type="button" className="pchip" onClick={() => wrap("star")} title={t("bld.mkRight")}>✓</button>}
@@ -453,7 +456,8 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
             <button type="button" aria-pressed={!asTeacher} onClick={() => setAsTeacher(false)}>{t("bld.studentSees")}</button>
             <button type="button" aria-pressed={asTeacher} onClick={() => setAsTeacher(true)}>{t("bld.teacherSees")}</button>
           </div>
-          <div className="ted-prev"><KeyCtx.Provider value={asTeacher}><TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} helpBelow={previewHelpBelow} /></KeyCtx.Provider></div>
+          <div className="ted-prev"><KeyCtx.Provider value={asTeacher}>{checkpointMulti ? <CheckpointMultipleChoicePreview key={task.content} title={task.title} content={task.content} teacher={asTeacher} />
+              : <TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} helpBelow={previewHelpBelow} />}</KeyCtx.Provider></div>
           </>}
         </div>
       </div>

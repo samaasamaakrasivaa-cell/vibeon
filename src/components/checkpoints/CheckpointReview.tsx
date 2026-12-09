@@ -69,7 +69,7 @@ export function CheckpointReview({ id, result, published, language, questionNote
             recording={row.recording} answer={row.value} initial={language?.[row.id]} /> : undefined}
           actions={<>
             <CheckpointQuestionNote id={id} itemId={row.id} note={questionNotes?.[row.id]} />
-            {!row.manual && row.answered && <button className="plflag prcredit" type="button" disabled={pending}
+            {!row.manual && row.type !== "test-multi" && row.answered && <button className="plflag prcredit" type="button" disabled={pending}
               onClick={() => setDecisions(current => ({ ...current, [row.id]: overridden ? null : !row.right }))}>
               <Icon name={overridden ? "undo" : row.right ? "close" : "check"} size="sm" />{t(decisionLabel)}
             </button>}
