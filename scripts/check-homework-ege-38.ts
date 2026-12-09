@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
 import {
-  ege38Communication, ege38Language, ege38Organization, ege38Result, ege38Rows, ege38Volume, type Ege38Condition,
+  ege38Comments, ege38Communication, ege38Language, ege38ManualComments, ege38Organization, ege38Result, ege38Rows, ege38Volume, type Ege38Condition,
 } from "../src/lib/ege-writing-38";
 import {
   acceptedEge38Language, ege38AssessmentMessages, insufficientEge38, parseEge38Assessment,
@@ -24,7 +24,18 @@ const feedback: WritingFeedback = { correct: false, fields: { text: { text: answ
   { start: 0, end: 11, kind: "punctuation", note: "PRIVATE_TEACHER_CANARY", replacement: "However, the" },
 ] } } };
 
+function acceptedCategoryFixture(typoText: string) {
+  return acceptedEge38Language(typoText, typoText.length, {
+    correct: false, fields: { text: { text: typoText, spans: [
+      { start: 0, end: 8, kind: "typo", countsAsError: false, replacement: "students" },
+      { start: 9, end: 21, kind: "collocation", replacement: "take a photo" },
+    ] } },
+  });
+}
+
 function core() {
+  assert.equal(ege38Comments.safeParse({ k1: "", k2: "", k3: "", k4: "", k5: "" }).success, false);
+  assert.deepEqual(ege38ManualComments.parse({ k1: " Direction. " }), { k1: "Direction.", k2: "", k3: "", k4: "", k5: "" });
   assert.equal(ege38Rows(condition)?.length, 5);
   assert.equal(ege38Rows({ ...condition, data: "Opening hours — 101%\nStudy spaces — 13%" }), null);
   const word = (n: number) => "one ".repeat(n).trim();
@@ -77,6 +88,47 @@ function core() {
   assert.equal(supplemented.marks.k5, 1);
   assert.match(supplemented.comments.k5, /Synthetic additional/u);
   assert.doesNotMatch(supplemented.comments.k5, /Duplicate with approved/u);
+  const neutral = { ...feedback, fields: { text: { ...feedback.fields.text, text: named, spans: [
+    { ...feedback.fields.text.spans[0], countsAsError: false },
+    { ...feedback.fields.text.spans[0], countsAsError: true },
+  ] } } };
+  const neutralInput = ege38AssessmentMessages(named, condition, neutral, [])!;
+  assert.equal(neutralInput.accepted.counts.punctuation, 0);
+  assert.equal(neutralInput.payload.excluded.length, 1);
+  const neutralReport = parseEge38Assessment({ ...draft, additionalErrors: additionally }, neutralInput);
+  assert.equal(neutralReport.marks.k5, 2);
+  assert.match(neutralReport.comments.k5, /Synthetic additional/u);
+  assert.doesNotMatch(neutralReport.comments.k5, /Duplicate with approved/u);
+  const choices = { correct: false, fields: { text: { text: named, spans: [
+    { start: 0, end: 11, kind: "cohesion" as const, countsAsError: false, replacement: "In contrast the" },
+    { start: 0, end: 11, kind: "register" as const, countsAsError: false, replacement: "In contrast the" },
+  ] } } };
+  const reviewedPassage = ege38AssessmentMessages(named, condition, choices, [])!;
+  const pointer = { quote: "However the synthetic", occurrence: 1 };
+  const organization = { ...pointer, note: "Synthetic cohesion." };
+  const style = [{ ...pointer, kind: "informal" }, { quote: "I has facts", occurrence: 1, kind: "conversational" }];
+  const exempt = parseEge38Assessment({ ...draft, organization: [organization], style }, reviewedPassage);
+  assert.equal(exempt.marks.k1, 3);
+  assert.equal(exempt.marks.k2, 3);
+  const laterOccurrence = parseEge38Assessment({ ...draft, organization: [{ ...organization, occurrence: 2 }],
+    style: [{ ...style[0], occurrence: 2 }, style[1]] }, reviewedPassage);
+  assert.equal(laterOccurrence.marks.k1, 2);
+  assert.equal(laterOccurrence.marks.k2, 2);
+  const independentText = "Why don't you give this a try? " + answer;
+  const contractionInput = ege38AssessmentMessages(independentText, condition, { correct: false, fields: {
+    text: { text: independentText, spans: [{ start: 4, end: 9, kind: "register", countsAsError: false, replacement: "do not" }] },
+  } }, [])!;
+  const independentStyle = parseEge38Assessment({ ...draft, style: [
+    { quote: "Why don't you give this a try?", occurrence: 1, kind: "rhetorical" },
+    { quote: "don't", occurrence: 1, kind: "contraction" },
+    { quote: "I has facts", occurrence: 1, kind: "informal" },
+  ] }, contractionInput);
+  assert.equal(independentStyle.marks.k1, 2);
+  assert.equal(parseEge38Assessment({ ...draft, organization: [{ ...organization, kind: "logic" }] }, reviewedPassage).marks.k2, 2);
+  const typoText = "studnets make a photo.";
+  const typoAndCollocation = acceptedCategoryFixture(typoText);
+  assert.equal(typoAndCollocation.counts.spelling, 0);
+  assert.equal(typoAndCollocation.counts.vocabulary, 1);
   const independent = parseEge38Assessment({ ...draft, additionalErrors: [
     { kind: "grammar", quote: "the synthetic", occurrence: 1, correction: "a synthetic", note: "Independent fixture." },
   ] }, input);
@@ -141,12 +193,31 @@ async function database() {
     assert.ok(generated.text.some(({ kind }) => kind === "punctuation"));
     assert.ok(generated.text.some(({ kind }) => kind === "spelling"));
     assert.ok(generated.text.some(({ kind }) => kind === "grammar"));
+    const extras = await suggestWritingEdits({ text: "The studnets make a photo." }, teacher.id, [], "ru", true);
+    assert.deepEqual(extras.text.map(({ kind }) => kind), ["typo", "collocation"]);
     assert.equal(await loadWritingHomework(db, b.lesson.id, a.pupil), null);
     const language = { type: "publishLanguage" as const, taskId, feedback, ...await credentials() };
     assert.equal((await changeWritingHomework(a.lesson.id, a.pupil, language)).status, 403);
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, language)).status, 200);
     assert.equal((await view()).tasks[0].published?.fields.text.spans[0].kind, "punctuation");
     assert.equal((await view()).tasks[0].state, undefined);
+    const emptyComments = { k1: "", k2: "", k3: "", k4: "", k5: "" };
+    const attemptKey = (await view(a, true)).tasks[0].ege38?.attemptKey;
+    assert.ok(attemptKey);
+    const manual = { type: "publishManualEge38" as const, taskId, attemptKey, marks: { k1: 2, k2: 2, k3: 2, k4: 2, k5: 2 },
+      comments: emptyComments, ...await credentials() };
+    const callsBeforeManual = await db.aiCall.count({ where: { teacherId: teacher.id } });
+    assert.equal((await changeWritingHomework(a.lesson.id, a.pupil, manual)).status, 403);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, manual)).status, 200);
+    assert.equal(await db.aiCall.count({ where: { teacherId: teacher.id } }), callsBeforeManual);
+    const manuallyPublished = (await view()).tasks[0].ege38?.published;
+    assert.equal(manuallyPublished?.manual, true);
+    assert.equal((await view()).tasks[0].ege38?.attemptKey, undefined);
+    assert.equal(manuallyPublished?.total, 10);
+    assert.deepEqual(manuallyPublished?.comments, emptyComments);
+    assert.equal((await view(a, true)).tasks[0].ege38?.draft, undefined);
+    assert.equal((await view(b)).tasks[0].ege38, undefined);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, manual)).status, 409);
     const assessment = { type: "assessEge38" as const, taskId, condition, ...await credentials() };
     assert.equal((await startHomeworkEge38(a.lesson.id, teacher, { ...assessment, condition: { ...condition, data: "" } })).status, 422);
     const race = await Promise.all([startHomeworkEge38(a.lesson.id, teacher, assessment), startHomeworkEge38(a.lesson.id, teacher, assessment)]);
@@ -154,7 +225,7 @@ async function database() {
     const draft = (await view(a, true)).tasks[0].ege38?.draft;
     assert.ok(draft);
     assert.equal((await view()).tasks[0].ege38?.draft, undefined);
-    assert.equal((await view()).tasks[0].ege38?.published, undefined);
+    assert.equal((await view()).tasks[0].ege38?.published?.total, 10);
     assert.equal((await view(b)).tasks[0].ege38, undefined);
     const approval = { type: "publishEge38" as const, taskId, assessmentId: draft.id, marks: { ...draft.marks, k3: 2 }, comments: draft.comments, ...await credentials() };
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, approval)).status, 200);
@@ -172,13 +243,18 @@ async function database() {
     assert.equal(after.ege38, undefined);
     assert.equal(after.attempts[0].ege38?.total, 13);
     const persisted = await db.lessonInstance.findUniqueOrThrow({ where: { id: a.lesson.id }, select: { live: true } });
-    const [audit] = Object.values(readWritingWork(persisted.live).ege38Approvals ?? {});
-    assert.equal(audit.draft.total, 14);
+    const approvals = Object.values(readWritingWork(persisted.live).ege38Approvals ?? {});
+    const audit = approvals.find((entry) => entry.draft);
+    assert.ok(audit);
+    assert.ok(approvals.some(({ final }) => final.manual && final.total === 10));
+    assert.equal(audit.draft?.total, 14);
     assert.equal(audit.final.total, 13);
     assert.equal(audit.author, teacher.id);
     assert.doesNotMatch(JSON.stringify(await view()), /Opening hours|ege38Approvals/u);
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...approval, ...await credentials() })).status, 409);
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...language, ...await credentials() })).status, 200);
+    assert.notEqual((await view(a, true)).tasks[0].ege38?.attemptKey, attemptKey);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...manual, ...await credentials() })).status, 409);
     const savedFetch = globalThis.fetch;
     try {
       process.env.AI_PROVIDER = "yandex";

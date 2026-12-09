@@ -14,14 +14,18 @@ import type { WritingFeedback } from "./homework-writing";
 const excerpt = z.string().trim().min(1).max(280);
 const brief = z.string().trim().min(1).max(650);
 const comment = z.object({ text: brief, quotes: z.array(excerpt).max(3) });
+const occurrence = z.number().int().min(1).max(250);
 const assessmentSchema = z.object({
   aspects: z.array(z.object({ status: z.enum(["full", "partial", "missing"]), quote: z.string().trim().max(280), note: brief })).length(5),
-  style: z.array(z.object({ kind: z.enum(["rhetorical", "conversational", "informal", "contraction"]), quote: excerpt })).max(12),
+  style: z.array(z.object({ kind: z.enum(["rhetorical", "conversational", "informal", "contraction"]), quote: excerpt, occurrence: occurrence.optional() })).max(12),
   structure: z.object({ intro: z.boolean(), conclusion: z.boolean(), plan: z.boolean(), paragraphs: z.boolean() }),
-  organization: z.array(z.object({ quote: excerpt, note: brief })).max(20),
+  organization: z.array(z.object({
+    quote: excerpt, occurrence: occurrence.optional(), note: brief,
+    kind: z.enum(["logic", "paragraph", "cohesion", "reference", "numeric_notation"]).optional(),
+  })).max(20),
   additionalErrors: z.array(z.object({
     kind: z.enum(["grammar", "vocabulary", "spelling", "punctuation"]), quote: excerpt,
-    occurrence: z.number().int().min(1).max(250), correction: z.string().max(280), note: z.string().trim().min(1).max(350),
+    occurrence, correction: z.string().max(280), note: z.string().trim().min(1).max(350),
     reclassifySpelling: z.boolean().optional(),
   })).max(60),
   ranges: z.object({ grammar: z.enum(["adequate", "limited"]), vocabulary: z.enum(["adequate", "limited"]) }),
@@ -30,6 +34,7 @@ const assessmentSchema = z.object({
 const categoryList = ["grammar", "vocabulary", "spelling", "punctuation", "cohesion"] as const;
 const maskedPlaceholder = /\[(?:имя|email|телефон)\]/iu;
 const normalize = (s: string) => s.trim().replace(/\s+/gu, " ").toLowerCase();
+const contraction = /(?:n['’]t|['’](?:m|re|ve|ll|d|s))\b/iu;
 
 function editIdentity(original: string, corrected: string, offset: number) {
   let first = 0, last = original.length, replacementEnd = corrected.length;
@@ -44,22 +49,39 @@ function editIdentity(original: string, corrected: string, offset: number) {
 export function acceptedEge38Language(original: string, end: number, language: WritingFeedback, begin = 0) {
   const field = language.fields.text;
   const counts = { grammar: 0, vocabulary: 0, spelling: 0, punctuation: 0, cohesion: 0 };
-  const observations: { kind: typeof categoryList[number]; start: number; end: number; replacement?: string }[] = [];
-  if (field?.text !== original) return { counts, observations };
-  const seen = new Set<string>(), samePosition = new Set<string>();
-  for (const span of field.spans) {
-    const kind = categoryList.find((value) => value === span.kind);
-    if (!kind || span.start < begin || span.end > end || (!span.note?.trim() && !span.replacement?.trim())) continue;
+  type Observation = { kind: typeof categoryList[number] | "register"; start: number; end: number; replacement?: string };
+  const observations: Observation[] = [], excluded: Observation[] = [];
+  if (field?.text !== original) return { counts, observations, excluded };
+  const classified = field.spans.flatMap((span) => {
+    const kind: Observation["kind"] | undefined = span.kind === "typo" ? "spelling" : span.kind === "collocation" ? "vocabulary"
+      : span.kind === "register" && span.countsAsError === false ? "register" : categoryList.find((value) => value === span.kind);
+    if (!kind || span.start < begin || span.end > end || (!span.note?.trim() && span.replacement === undefined)) return [];
     const source = original.slice(span.start, span.end);
-    if (span.replacement !== undefined && span.replacement.trim() === source.trim()) continue;
-    const key = JSON.stringify([kind, normalize(source), normalize(span.replacement ?? "")]);
-    const action = span.replacement === undefined ? undefined : kind + editIdentity(source, span.replacement, span.start);
-    if (!seen.has(key) && (!action || !samePosition.has(action))) counts[kind]++;
-    if (action) samePosition.add(action);
-    seen.add(key);
-    observations.push({ kind, start: span.start, end: span.end, replacement: span.replacement });
+    const action = span.replacement === undefined ? undefined : editIdentity(source, span.replacement, span.start);
+    const observation = { kind, start: span.start, end: span.end, replacement: span.replacement };
+    return [{ observation, source, action, countsAsError: span.countsAsError !== false }];
+  });
+  const exclusionPositions = new Set<string>(), exclusionActions = new Set<string>();
+  for (const { observation, action, countsAsError } of classified) {
+    if (countsAsError) continue;
+    excluded.push(observation);
+    exclusionPositions.add(JSON.stringify([observation.kind, observation.start, observation.end]));
+    if (action) exclusionActions.add(action);
   }
-  return { counts, observations };
+  const seen = new Set<string>(), samePosition = new Set<string>();
+  for (const { observation, source, action, countsAsError } of classified) {
+    const { kind, replacement } = observation;
+    if (!countsAsError || kind === "register" || (replacement !== undefined && replacement.trim() === source.trim()) ||
+        exclusionPositions.has(JSON.stringify([kind, observation.start, observation.end])) ||
+        (action && exclusionActions.has(action))) continue;
+    const key = JSON.stringify([kind, normalize(source), normalize(replacement ?? "")]);
+    const categoryAction = action && kind + action;
+    if (!seen.has(key) && (!categoryAction || !samePosition.has(categoryAction))) counts[kind]++;
+    if (categoryAction) samePosition.add(categoryAction);
+    seen.add(key);
+    observations.push(observation);
+  }
+  return { counts, observations, excluded };
 }
 
 export const ege38ZeroComments = {
@@ -86,20 +108,38 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
   const raw = original.slice(begin, end);
   const accepted = acceptedEge38Language(original, end, language, begin);
   const answer = scrubWithMap(raw, names).text;
-  const approved = accepted.observations.flatMap(({ kind, start, end, replacement }) => {
+  const forMaskedAnswer = ({ kind, start, end, replacement }: typeof accepted.observations[number]) => {
     const quote = scrub(original.slice(start, end), names);
     const offset = scrub(original.slice(begin, start), names).length;
     return !maskedPlaceholder.test(quote) && answer.slice(offset, offset + quote.length) === quote
       ? [{ kind, quote, start: offset, end: offset + quote.length,
-        identity: replacement === undefined ? undefined : editIdentity(quote, replacement, offset) }] : [];
-  });
-  return { answer, accepted, approved, words, evaluatedWords, volume, uncertainBoundary,
+        identity: replacement === undefined ? undefined : editIdentity(quote, replacement, offset),
+        contractionOnly: kind === "register" && replacement !== undefined && contraction.test(quote) && !contraction.test(replacement) }] : [];
+  };
+  const approved = accepted.observations.flatMap(forMaskedAnswer);
+  const excluded = accepted.excluded.flatMap(forMaskedAnswer);
+  return { answer, accepted, approved, excluded, words, evaluatedWords, volume, uncertainBoundary,
     payload: { variant: condition.variant, assignment: scrub(condition.text, names),
       data: rows.map(({ option, percent }) => ({ option: scrub(option, names), percent })),
       answer, counts: accepted.counts, approved: approved.map(({ kind, quote, start, end }) => ({ kind, quote, start, end })),
+      excluded: excluded.map(({ kind, quote, start, end }) => ({ kind, quote, start, end })),
     },
   };
 }
+
+function sourceRange(answer: string, quote: string, occurrence?: number) {
+  let start = -quote.length;
+  for (let index = 0; index < (occurrence ?? 1); index++) {
+    start = answer.indexOf(quote, start + quote.length);
+    if (start < 0) throw new Error("unverified error occurrence");
+  }
+  if (occurrence === undefined && answer.indexOf(quote, start + quote.length) !== -1)
+    throw new Error("ambiguous error occurrence");
+  return { start, end: start + quote.length };
+}
+
+const samePassage = (a: { start: number; end: number }, b: { start: number; end: number }) =>
+  (a.start <= b.start && a.end >= b.end) || (b.start <= a.start && b.end >= a.end);
 
 export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnType<typeof ege38AssessmentMessages>>): Ege38Report {
   const draft = assessmentSchema.parse(value);
@@ -111,18 +151,16 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       !draft.comments.k3.quotes.length || !draft.comments.k4.quotes.length) throw new Error("unverified evidence");
   const counts = { ...input.accepted.counts };
   const supplemental = new Map<string, typeof draft.additionalErrors[number]>();
-  const ranges = input.approved.filter(({ kind }) => kind !== "cohesion");
+  const ranges = input.approved.filter(({ kind }) => kind !== "cohesion")
+    .map(({ kind, quote, start, end, identity }) => ({ kind, quote, start, end, identity }));
   for (const candidate of draft.additionalErrors) {
     const { kind, occurrence, quote, correction } = candidate;
     if (!quoted(quote) || maskedPlaceholder.test(correction)) throw new Error("unverified error");
     if (quote === correction) continue;
-    let start = -quote.length;
-    for (let i = 0; i < occurrence; i++) {
-      start = input.answer.indexOf(quote, start + quote.length);
-      if (start < 0) throw new Error("unverified error occurrence");
-    }
-    const end = start + quote.length;
+    const { start, end } = sourceRange(input.answer, quote, occurrence);
     const identity = editIdentity(quote, correction, start);
+    if (input.excluded.some((range) => range.identity === identity ||
+        (range.kind === kind && range.start === start && range.end === end))) continue;
     if (ranges.some((range) => range.kind === kind &&
         (range.identity === identity || (range.start === start && range.end === end)))) continue;
     const spelling = candidate.reclassifySpelling && kind === "vocabulary"
@@ -141,11 +179,19 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
     }
   }
   const language = ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, draft.ranges);
-  const organization = new Set(draft.organization.filter(({ quote }) =>
-    !input.payload.approved.some(({ kind, quote: known }) => kind === "cohesion" && (quote.includes(known) || known.includes(quote))))
-    .map(({ quote }) => normalize(quote))).size + counts.cohesion;
+  const reviewedCohesion = [...input.approved, ...input.excluded].filter(({ kind }) => kind === "cohesion");
+  const organization = new Set(draft.organization.flatMap(({ quote, occurrence, kind }) => {
+    const range = sourceRange(input.answer, quote, occurrence);
+    return (!kind || kind === "cohesion") && reviewedCohesion.some((known) => samePassage(range, known))
+      ? [] : [JSON.stringify([range, kind])];
+  })).size + counts.cohesion;
+  const style = draft.style.filter(({ quote, occurrence, kind }) => {
+    const range = sourceRange(input.answer, quote, occurrence);
+    return !input.excluded.some((span) => span.kind === "register" && samePassage(span, range) &&
+      (span.contractionOnly ? kind === "contraction" : span.start === range.start));
+  });
   const marks = ege38Result({
-    k1: ege38Communication(draft.aspects.map(({ status }) => status), new Set(draft.style.map(({ kind }) => kind)).size),
+    k1: ege38Communication(draft.aspects.map(({ status }) => status), new Set(style.map(({ kind }) => kind)).size),
     k2: ege38Organization(organization, draft.structure), k3: language.k3, k4: language.k4, k5: language.k5,
   });
   const comments = Object.fromEntries(ege38Criteria.map(({ id }) => {
