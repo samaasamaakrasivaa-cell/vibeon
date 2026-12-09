@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48338541910
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48338541910,
+      "sha": "688a9bba1373cc8ea1da100484ed8f95bdfd9b70"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48340654940,
+      "sha": "2da16a789ae039e2fbcf20dc822d4bc187e3edd7"
+    },
+    "owner_note": "Для владельца: Домашние задания — в ЕГЭ №38 учитель сначала публикует языковые пометки, затем отдельно утверждает оценку из 14. Ученик видит итог и раскрываемые критерии под своим ответом.",
+    "review": {
+      "comment": 6263627623,
+      "result": "success",
+      "sha": "688a9bba1373cc8ea1da100484ed8f95bdfd9b70"
+    },
+    "site_sha": "2da16a789ae039e2fbcf20dc822d4bc187e3edd7"
+  },
   "source": "direct",
   "version": 1
 }
