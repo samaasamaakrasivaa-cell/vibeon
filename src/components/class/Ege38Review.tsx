@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import type { EgeConditionConfirmation, EgeConditionPreview, EgeConditionState } from "@/lib/ege-condition";
 import {
-  ege38Comments, ege38Condition, ege38Criteria, ege38ManualComments, ege38Marks, ege38Result, ege38Rows, ege38Volume,
+  ege38Comments, ege38Condition, ege38Criteria, ege38ManualComments, ege38Marks, ege38Result, ege38Volume, inspectEge38Condition,
   ege38Materials, type Ege38Condition, type Ege38Draft, type Ege38Mark, type Ege38Report,
 } from "@/lib/ege-writing-38";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
@@ -212,8 +212,24 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
   const pending = busy || !!sourceAction;
   const loading = !sources && !loadError;
   const defaultSource = sources?.confirmed?.sourceId ?? sources?.previousSourceId ?? sources?.recommended ?? sources?.sources[0]?.id;
+  const fieldId = useId();
+  const { variantIssue, textIssue, dataIssue, rowCount, invalidRow } = inspectEge38Condition(fields);
   const parsed = ege38Condition.safeParse(fields);
-  const valid = parsed.success && !!ege38Rows(parsed.data);
+  const valid = parsed.success && !variantIssue && !textIssue && !dataIssue;
+  const variantHint = variantIssue === "conflict" ? "Сверьте выбранный вариант с номером в условии."
+    : variantIssue ? "Выберите 38.1 для таблицы или 38.2 для диаграммы." : undefined;
+  const textHint = textIssue && {
+    missing: "Добавьте полный текст задания с вопросом и планом.",
+    context: "Проверьте, указаны ли тема проекта и участники опроса.",
+    question: "Добавьте вопрос опроса и строку «Choose one option» после него.",
+    plan: "Проверьте заголовок «Use the following plan» и пять пунктов плана. Каждый пункт начните с новой строки и тире.",
+  }[textIssue];
+  const dataHint = dataIssue && {
+    count: `Нужно пять вариантов. Сейчас заполнено ${rowCount}. Сверьте строки с оригиналом.`,
+    format: `В строке ${invalidRow} укажите название и число от 0 до 100 в формате «название — 23%».`,
+    duplicate: "Один вариант указан дважды. Сверьте названия с оригиналом.",
+    length: "Оставьте в этом поле только пять строк с названиями и процентами.",
+  }[dataIssue];
   const currentDraft = draft && valid && sameCondition(fields, draft.condition) && draft.conditionBinding === binding &&
     languageReady && !loading && (!linked || !!binding);
 
@@ -328,24 +344,34 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
       }}>
         {preview && !binding && <h4>Черновик условия</h4>}
         {binding && !sourceConflict && <p role="status" className={styles.muted}>Условие подтверждено и сохранено.</p>}
-        <label className={styles.egeField}>Вариант задания
-          <select className="input" value={fields.variant} required disabled={!editable || pending}
+        <div className={styles.egeField}>
+          <label htmlFor={`${fieldId}-variant`}>Вариант задания</label>
+          <select id={`${fieldId}-variant`} className="input" value={fields.variant} required disabled={!editable || pending}
+            aria-invalid={!!variantHint} aria-describedby={variantHint ? `${fieldId}-variant-hint` : undefined}
             onChange={(event) => setFields({ ...fields, variant: event.target.value as ConditionFields["variant"] })}>
             <option value="" disabled>Выберите вариант</option>
             <option value="38.1">38.1</option>
             <option value="38.2">38.2</option>
           </select>
-        </label>
-        <label className={styles.egeField}>Условие задания
-          <textarea className="textarea" value={fields.text} rows={5} maxLength={6500} required readOnly={!editable || pending}
+          {variantHint && <small className={styles.muted} id={`${fieldId}-variant-hint`}>{variantHint}</small>}
+        </div>
+        <div className={styles.egeField}>
+          <label htmlFor={`${fieldId}-text`}>Условие задания</label>
+          <textarea id={`${fieldId}-text`} className="textarea" value={fields.text} rows={5} maxLength={6500} required readOnly={!editable || pending}
+            placeholder="Тема проекта, участники и вопрос опроса, пять пунктов плана"
+            aria-invalid={!!textHint} aria-describedby={textHint ? `${fieldId}-text-hint` : undefined}
             onChange={(event) => setFields({ ...fields, text: event.target.value })} />
-        </label>
-        <label className={styles.egeField}>Данные таблицы или диаграммы
-          <textarea className="textarea" value={fields.data} rows={3} maxLength={2500} required readOnly={!editable || pending}
+          {textHint && <small className={styles.muted} id={`${fieldId}-text-hint`}>{textHint}</small>}
+        </div>
+        <div className={styles.egeField}>
+          <label htmlFor={`${fieldId}-data`}>Данные таблицы или диаграммы</label>
+          <textarea id={`${fieldId}-data`} className="textarea" value={fields.data} rows={3} maxLength={2500} required readOnly={!editable || pending}
+            placeholder="Название варианта — 23%"
+            aria-invalid={!!dataHint} aria-describedby={dataHint ? `${fieldId}-data-hint` : undefined}
             onChange={(event) => setFields({ ...fields, data: event.target.value })} />
-        </label>
-        <p className={styles.muted}>Сверьте тему, участников опроса, вопрос и пять пунктов плана. Внесите все пять вариантов из таблицы или диаграммы в формате «название — 23%».</p>
-        {preview && !valid && <p className={styles.muted}>Черновик неполный. Проверьте вариант, условие и пять строк данных по оригиналу.</p>}
+          {dataHint && <small className={styles.muted} id={`${fieldId}-data-hint`}>{dataHint}</small>}
+        </div>
+        {preview && valid && !binding && <p className={styles.muted}>Сверьте условие и проценты с оригиналом перед подтверждением.</p>}
         {preview && !binding && <button type="button" className="btn primary" disabled={!valid || pending || sourceConflict}
           onClick={() => { if (valid) void confirmSource(parsed.data); }}>Подтвердить условие</button>}
         {languageReady && draft && !currentDraft && (!linked || binding) && <p role="status" className={styles.muted}>

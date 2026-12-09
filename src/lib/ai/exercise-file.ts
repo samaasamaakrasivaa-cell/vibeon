@@ -1,12 +1,13 @@
 import "server-only";
 import { execFile } from "node:child_process";
 import sharp from "sharp";
-import { readOutlineWords } from "./course-outline-table";
+import { outlineWordLines, readOutlineWords } from "./course-outline-table";
 import { exerciseColumnDivider, exerciseImageText, separateExerciseTextColumns } from "./exercise-image-layout";
 import { extractExerciseDocx } from "./extract";
 import { EXERCISE_PREVIEW_LIMIT } from "../tasks/exercise-attachment";
 
-type ReadResult = { text: string; ocr: boolean; uncertain: boolean; pagesRead: number; totalPages?: number } | { error: "type" | "exerciseRead" | "exercisePage" | "exerciseBusy" | "exercisePreviewSize" };
+type ImageWords = ReturnType<typeof readOutlineWords>;
+type ReadResult = { text: string; ocr: boolean; uncertain: boolean; pagesRead: number; totalPages?: number; imageWords?: ImageWords } | { error: "type" | "exerciseRead" | "exercisePage" | "exerciseBusy" | "exercisePreviewSize" };
 let activeReaders = 0;
 
 function local(command: string, args: string[], input: Buffer, timeout: number, maxBuffer: number): Promise<Buffer> {
@@ -54,7 +55,7 @@ async function desktopPage(png: Buffer, width: number, height: number) {
     .normalise().sharpen().png().toBuffer();
 }
 
-async function recognize(bitmap: Buffer, run: typeof local, deadline: number) {
+async function recognize(bitmap: Buffer, run: typeof local, deadline: number, imageLayout = false) {
   const image = sharp(bitmap, { limitInputPixels: 48_000_000, failOn: "error" });
   const { autoOrient, format, pages } = await image.metadata();
   if (!["png", "jpeg", "webp"].includes(format ?? "") || (pages ?? 1) !== 1) return null;
@@ -68,13 +69,14 @@ async function recognize(bitmap: Buffer, run: typeof local, deadline: number) {
     const args = ["stdin", "stdout", "-l", "eng+rus", "--psm", mode, "--dpi", "300", "tsv"];
     const words = readOutlineWords((await run("tesseract", args, input, 12_000, 2_000_000)).toString());
     const reliable = words.filter((word) => word.confidence >= 55).length;
-    return { text: await exerciseImageText(input, words, deadline), words, score: reliable, uncertain: !words.length || reliable / words.length < 0.85 };
+    const text = imageLayout ? outlineWordLines(words) : await exerciseImageText(input, words, deadline);
+    return { text, words, score: reliable, uncertain: !words.length || reliable / words.length < 0.85 };
   };
   const working = crop ?? prepared.data;
   const width = crop ? (await sharp(crop).metadata()).width : prepared.info.width;
   const height = crop ? (await sharp(crop).metadata()).height : prepared.info.height;
   const first = await read(working, "3");
-  const divider = exerciseColumnDivider(first.words, width);
+  const divider = imageLayout ? null : exerciseColumnDivider(first.words, width);
   if (divider) {
     const left = await sharp(working).extract({ left: 0, top: 0, width: divider, height }).png().toBuffer();
     const right = await sharp(working).extract({ left: divider, top: 0, width: width - divider, height }).png().toBuffer();
@@ -92,7 +94,7 @@ export function isExerciseImage(input: Buffer) {
     || (input.toString("ascii", 0, 4) === "RIFF" && input.toString("ascii", 8, 12) === "WEBP");
 }
 
-export async function readExerciseFile(input: Buffer, page: number, options?: { count?: number; name?: string; deadline?: number }): Promise<ReadResult> {
+export async function readExerciseFile(input: Buffer, page: number, options?: { count?: number; name?: string; deadline?: number; imageLayout?: boolean }): Promise<ReadResult> {
   const count = options?.count ?? 1;
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000 || (count !== 1 && count !== 2)) return { error: "exercisePage" };
   const pdf = input.subarray(0, 1024).includes("%PDF-");
@@ -110,13 +112,15 @@ export async function readExerciseFile(input: Buffer, page: number, options?: { 
   };
   try {
     let source = "", ocr = false, uncertain = false, pagesRead = 1, totalPages: number | undefined;
+    let imageWords: ImageWords | undefined;
     if (docx) source = extractExerciseDocx(input);
     else if (plain) {
       source = new TextDecoder("utf-8", { fatal: true }).decode(input);
       if (/[\u0000-\u0008\u000e-\u001f]/u.test(source)) return { error: "type" };
     } else if (image) {
-      const scan = await recognize(input, run, deadline);
+      const scan = await recognize(input, run, deadline, options?.imageLayout);
       source = scan?.text ?? "";
+      if (options?.imageLayout && scan && "words" in scan) imageWords = scan.words;
       ocr = true;
       uncertain = scan?.uncertain ?? true;
     } else {
@@ -149,7 +153,7 @@ export async function readExerciseFile(input: Buffer, page: number, options?: { 
     if (!readable(source)) return { error: "exerciseRead" };
     const text = source.trim();
     if (text.length > EXERCISE_PREVIEW_LIMIT) return { error: "exercisePreviewSize" };
-    return { text, ocr, uncertain, pagesRead, ...(totalPages !== undefined ? { totalPages } : {}) };
+    return { text, ocr, uncertain, pagesRead, ...(totalPages !== undefined ? { totalPages } : {}), ...(imageWords ? { imageWords } : {}) };
   } catch {
     return { error: "exerciseRead" };
   } finally {

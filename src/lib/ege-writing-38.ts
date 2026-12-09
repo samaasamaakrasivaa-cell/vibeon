@@ -42,27 +42,41 @@ export type Ege38Draft = Ege38Report & { id: string; condition: Ege38Condition; 
 export const ege38Rules = "fipi-2027-v1";
 export const ege38Materials = "https://doc.fipi.ru/ege/dlya-predmetnyh-komissiy-subektov-rf/2026/angl_yaz_pch_mr_ege_2026.pdf";
 
-export function ege38Rows(condition: Ege38Condition) {
-  const { text, data } = condition;
-  const planStart = text.search(/\buse the following plan\s*:/iu);
-  const introduction = planStart >= 0 ? text.slice(0, planStart) : "";
-  const variants = new Set([...text.matchAll(/^\s*(38\.[12])(?:\s|[.:)]|$)/gmu)].map((match) => match[1]));
-  const question = introduction.match(/\b(?:the )?survey question\s*:\s*([^?]{8,500}\?)\s*choose one option\b/iu);
-  if (!question || !/\bproject on\s+\S/iu.test(introduction) ||
-      !/\bsurvey\b[^.!?]{0,180}\b(?:among|of)\s+[^.!?]{3,110}/iu.test(introduction) ||
-      (variants.size > 0 && (variants.size !== 1 || !variants.has(condition.variant)))) return null;
+export function ege38NamedVariants(text: string) {
+  return new Set([...text.matchAll(/^\s*(?:(?:task|задание)\s+)?(38\.[12])(?:\s|[.:)]|$)/gimu)].map((match) => match[1]));
+}
+
+export function inspectEge38Condition({ text, data, variant }: { text: string; data: string; variant: string }) {
+  const planStart = text.search(/\buse the following plan[\t ]*:?/iu);
+  const introduction = planStart >= 0 ? text.slice(0, planStart) : text;
+  const variants = ege38NamedVariants(text);
+  const question = /(?:^|[.!?\n])\s*(?:(?:the )?survey question\s*:\s*)?([\p{L}][^?!]{6,499}\?)\s*choose\s+one\s+option\b/iu.test(introduction);
   // Retain wrapped lines from pasted PDF instructions within their corresponding bullet.
-  const plan = text.slice(planStart).split(/\n\s*(?:[-–—•*]|[1-5][.)])\s+/u).slice(1);
-  if (plan.length !== 5 || !/\bfacts?\b/iu.test(plan[1]) || !/\bcompar\w*/iu.test(plan[2]) ||
-      !/\bproblem\w*/iu.test(plan[3]) || !/\b(?:conclud\w*|opinion)\b/iu.test(plan[4])) return null;
-  const rows = data.split(/\r?\n/u).filter((line) => line.trim()).map((line) => {
+  const plan = planStart < 0 ? [] : text.slice(planStart).split(/\n\s*(?:[-–—−•*]|[1-5][.)])\s+/u).slice(1);
+  const validPlan = plan.length === 5 && /\bfacts?\b/iu.test(plan[1]) && /\bcompar\w*/iu.test(plan[2]) &&
+    /\bproblem\w*/iu.test(plan[3]) && /\b(?:conclud\w*|opinion)\b/iu.test(plan[4]);
+  const lines = data.split(/\r?\n/u).filter((line) => line.trim());
+  const rows = lines.map((line) => {
     const match = line.trim().match(/^(.{1,160}?)\s*(?:[—–:|]|\s-)\s*(\d{1,3}(?:[.,]\d+)?)\s*%$/u);
     return match ? { option: match[1].trim(), percent: Number(match[2].replace(",", ".")) } : null;
   });
-  if (rows.length !== 5 || rows.some((row) => !row || !row.option || row.percent > 100)) return null;
-  const parsed = rows.filter((row): row is NonNullable<typeof row> => row !== null);
-  if (new Set(parsed.map(({ option }) => option.toLowerCase())).size !== parsed.length) return null;
-  return parsed;
+  const validRow = (row: typeof rows[number]): row is NonNullable<typeof row> => !!row?.option && row.percent <= 100;
+  const parsed = rows.filter(validRow);
+  const invalidRow = rows.findIndex((row) => !validRow(row)) + 1;
+  const variantIssue = !ege38Condition.shape.variant.safeParse(variant).success ? "missing"
+    : variants.size > 0 && (variants.size !== 1 || !variants.has(variant)) ? "conflict" : undefined;
+  const textIssue = !ege38Condition.shape.text.safeParse(text).success ? "missing"
+    : !/\bproject on\s+\S/iu.test(introduction) || !/\bsurvey\b[^.!?]{0,180}\b(?:among|of)\s+[^.!?]{3,110}/iu.test(introduction) ? "context"
+    : !question ? "question" : !validPlan ? "plan" : undefined;
+  const dataIssue = parsed.length !== lines.length ? "format"
+    : new Set(parsed.map(({ option }) => option.toLowerCase())).size !== parsed.length ? "duplicate"
+    : !ege38Condition.shape.data.safeParse(data).success ? "length" : parsed.length !== 5 ? "count" : undefined;
+  return { variantIssue, textIssue, dataIssue, rowCount: parsed.length, invalidRow, rows: parsed };
+}
+
+export function ege38Rows(condition: Ege38Condition) {
+  const { rows, variantIssue, textIssue, dataIssue } = inspectEge38Condition(condition);
+  return variantIssue || textIssue || dataIssue ? null : rows;
 }
 
 const independentZero: Ege38Mark = { k1: 0, k2: 0, k3: 0, k4: 0, k5: 0 };

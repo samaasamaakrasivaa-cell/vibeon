@@ -6,7 +6,7 @@ import { isExerciseImage, readExerciseFile } from "./ai/exercise-file";
 import type { classroomHomework } from "./class/homework-template";
 import { readStoredWithinLimit } from "./storage";
 import {
-  egeConditionConfirmation, extractEgeConditionData,
+  egeConditionConfirmation, extractEgeConditionData, extractEgeImageTable, inferEgeConditionVariant,
   type EgeConditionConfirmation, type EgeConditionPreview, type EgeConditionState,
 } from "./ege-condition";
 import { ege38Rows, type Ege38Condition } from "./ege-writing-38";
@@ -120,6 +120,8 @@ export async function readEgeCondition(client: Prisma.TransactionClient, scope: 
   const originalText = [source.content, ...attachments.map(({ caption }) => caption)].filter(Boolean).join("\n\n").slice(0, 6500).trim();
   const originalImages: string[] = [];
   const parts: string[] = originalText ? [originalText] : [];
+  const structuredTables: string[] = [];
+  const transcribedTables = [extractEgeConditionData(originalText)];
   // When OCR cannot parse an attached image, retain the original in the form for manual transcription.
   const bytes = files.reduce((total, file) => total + (file?.size ?? 0), 0);
   const deadline = Date.now() + 40_000;
@@ -134,14 +136,22 @@ export async function readEgeCondition(client: Prisma.TransactionClient, scope: 
     const image = await sharp(input, { limitInputPixels: 12_000_000, failOn: "error" }).metadata().catch(() => null);
     if (!image?.width || !image.height || image.width * image.height > 12_000_000 ||
         (image.pages ?? 1) !== 1 || image.format !== (ext === "jpg" ? "jpeg" : ext)) continue;
-    const output = await readExerciseFile(input, 1, { deadline });
-    if ("text" in output) parts.push(output.text);
+    const output = await readExerciseFile(input, 1, { deadline, imageLayout: true });
+    if ("text" in output) {
+      parts.push(output.text);
+      const aligned = output.imageWords ? extractEgeImageTable(output.imageWords) : "";
+      if (aligned) structuredTables.push(aligned);
+      else transcribedTables.push(extractEgeConditionData(output.text, false));
+    }
   }
   const combined = parts.join("\n\n");
-  const variants = new Set([...combined.matchAll(/^\s*(38\.[12])(?:\s|[.:)]|$)/gmu)].map((match) => match[1]));
-  const variant = variants.size === 1 ? [...variants][0] as Ege38Condition["variant"] : undefined;
+  const tables = [...structuredTables, ...transcribedTables].filter(Boolean).map((table) => table.split("\n"));
+  const longest = tables.sort((a, b) => b.length - a.length)[0];
+  // Two conflicting tables in the source need a teacher's decision.
+  const data = longest && tables.every((table) => table.every((row) => longest.includes(row))) ? longest.join("\n") : "";
+  const variant = inferEgeConditionVariant(combined, structuredTables.length > 0 && !!data);
   return { sourceRevision, originalText, originalImages, text: combined.slice(0, 6500),
-    data: extractEgeConditionData(combined).slice(0, 2500), variant };
+    data: data.slice(0, 2500), variant };
 }
 
 export async function confirmEgeCondition(client: Prisma.TransactionClient, scope: Scope, input: {

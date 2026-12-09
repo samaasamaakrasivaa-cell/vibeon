@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { db } from "../src/lib/db";
-import { extractEgeConditionData } from "../src/lib/ege-condition";
+import { extractEgeConditionData, extractEgeImageTable, inferEgeConditionVariant } from "../src/lib/ege-condition";
 import { confirmEgeCondition, egeConditionState, readEgeCondition } from "../src/lib/ege-condition-server";
-import type { Ege38Condition } from "../src/lib/ege-writing-38";
+import { ege38Rows, inspectEge38Condition, type Ege38Condition } from "../src/lib/ege-writing-38";
 import {
   changeWritingHomework, loadWritingHomework, startHomeworkEge38, writingEgeConditionScope, writingView,
 } from "../src/lib/homework-writing-server";
@@ -27,6 +27,10 @@ const plan = [
 ];
 const condition = { variant: "38.1", text: [...opening, ...plan].join("\n"), data: options.join("\n") } satisfies Ege38Condition;
 
+function tableWord(text: string, left: number, top: number, line: string) {
+  return { text, left, top, line, width: text.length * 8, height: 16, confidence: 99 };
+}
+
 async function main() {
   const local = new URL(process.env.DATABASE_URL ?? "");
   assert.ok(["localhost", "127.0.0.1"].includes(local.hostname), "Isolated fixture database required");
@@ -35,6 +39,23 @@ async function main() {
   assert.equal(extractEgeConditionData(options.join("\n")), condition.data);
   assert.equal(extractEgeConditionData("Options Number of respondents (%)\nOpening hours 42\nStudy spaces 28\nWrite 200-250 words."), options.slice(0, 2).join("\n"));
   assert.equal(extractEgeConditionData("Legend\n1. Opening hours\n42%\n28%"), "");
+  const wordRows = options.flatMap((row, i) => {
+    const [label, value] = row.split(" — ");
+    return [tableWord(label, 30, 240 + i * 36, `labels:${i}`), tableWord(value.slice(0, -1), 430, 240 + i * 36, `values:${i}`)];
+  });
+  const words = [tableWord("Options", 90, 185, "heading"), tableWord("Number of respondents", 365, 181, "value-heading"), ...wordRows];
+  assert.equal(extractEgeImageTable(words.toReversed()), condition.data);
+  assert.equal(extractEgeImageTable(words.filter(({ line }) => line !== "values:2")), options.filter((_, i) => i !== 2).join("\n"));
+  assert.equal(extractEgeImageTable(words.map((word) => word.line === "values:2" ? { ...word, left: 720 } : word)), "");
+  assert.equal(extractEgeImageTable([tableWord("See the pie chart below.", 30, 120, "chart"), ...words]), "");
+  assert.equal(inferEgeConditionVariant("Task 38\n(See the pie chart below.)", false), "38.2");
+  assert.equal(inferEgeConditionVariant("Task 38.2\n(See the table below.)", true), "38.2");
+  assert.equal(inferEgeConditionVariant("Task 38.1\nTask 38.2", true), undefined);
+  assert.equal(inspectEge38Condition({ ...condition, text: condition.text.replace("What should local libraries prioritise?", "") }).textIssue, "question");
+  const unlabeled = condition.text.replace("The survey question: ", "");
+  assert.equal(ege38Rows({ ...condition, text: unlabeled })?.length, 5);
+  assert.equal(inspectEge38Condition({ ...condition, data: options.slice(0, 4).join("\n") }).rowCount, 4);
+  assert.equal(inspectEge38Condition({ ...condition, data: [...options.slice(0, 4), "Games 6"].join("\n") }).dataIssue, "format");
   const tag = randomUUID();
   const teacher = await db.user.create({ data: { name: "Synthetic teacher", email: `${tag}-t@example.test`, role: "TEACHER", teacherProfile: { create: {} } } });
   const otherTeacher = await db.user.create({ data: { name: "Synthetic teacher B", email: `${tag}-other@example.test`, role: "TEACHER" } });
@@ -47,10 +68,31 @@ async function main() {
     const template = await db.lessonTemplate.create({ data: { unitId: unit.id, title: "Synthetic EGE writing" } });
     const material = await db.task.create({ data: { templateId: template.id, type: "text", title: "Synthetic assignment text",
       order: 10, section: "homework", content: [...opening, ...options, ...plan].join("\n") } });
-    const svgLines = [...opening, ...options.map((line) => line.replace(" — ", " : ")), ...plan]
-      .map((line, i) => `<text x="50" y="${71 + i * 58}">${line}</text>`).join("");
-    const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1720" height="1000">
-      <rect width="100%" height="100%" fill="white"/><g fill="black" font-family="DejaVu Sans" font-size="35">${svgLines}</g></svg>`)).png().toBuffer();
+    const cells = options.map((row, i) => {
+      const [label, value] = row.split(" — ");
+      const y = 410 + i * 49;
+      return `<rect x="46" y="${y}" width="1087" height="49" fill="${i % 2 ? "#dadedc" : "#f0ebff"}"/>
+        <text x="74" y="${y + 32}">${label}</text><text x="985" y="${y + 32}" text-anchor="middle">${value.slice(0, -1)}</text>`;
+    }).join("");
+    const png = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="970">
+      <rect width="100%" height="100%" fill="#f3edff"/>
+      <rect x="46" y="339" width="1087" height="71" fill="#a5da90"/>
+      <g fill="#292336" font-family="DejaVu Sans" font-size="24">
+        <text x="490" y="58" font-size="40">Task 38</text>
+        <text x="67" y="117">Imagine that you are doing a project on local libraries in Testland.</text>
+        <text x="67" y="154">You found data from a survey conducted among Testland students</text>
+        <text x="67" y="191">(see the table below). Comment on the survey data.</text>
+        <text x="290" y="263">What should local libraries prioritise?</text>
+        <text x="480" y="297">Choose one option</text>
+        <text x="300" y="379">Options</text>
+        <text x="985" y="369" text-anchor="middle">Number of respondents</text>
+        <text x="985" y="396" text-anchor="middle">(%)</text>
+        ${cells}
+        <text x="67" y="705">Write 200-250 words.</text>
+        <text x="67" y="741">Use the following plan:</text>
+        ${plan.slice(1).map((line, i) => `<text x="67" y="${776 + i * 35}">— ${line.slice(2)}</text>`).join("")}
+      </g>
+    </svg>`)).png().toBuffer();
     async function upload(ownerId: string) {
       const path = await saveFile(png, "image/png");
       files.push(path);
@@ -104,9 +146,13 @@ async function main() {
       }))).status, 422);
       const image = await readEgeCondition(db, scope, picture.id);
       assert.deepEqual(image?.originalImages, [original]);
+      assert.equal(image?.variant, "38.1");
       assert.match(image?.text ?? "", /local libraries/u);
       assert.match(image?.text ?? "", /Use the following plan/u);
-      assert.match(image?.data ?? "", /Opening hours — 42%/u);
+      assert.match(image?.text ?? "", /What should local libraries prioritise\?\s+Choose one option/u);
+      assert.doesNotMatch(image?.text ?? "", /Survey question:/iu);
+      assert.equal(image?.data, condition.data);
+      assert.ok(image?.variant && ege38Rows({ variant: image.variant, text: image.text, data: image.data }));
       assert.match(image?.originalText ?? "", /Visible original caption./u);
       await db.task.update({ where: { id: picture.id }, data: { options: { images: [{ src: original, caption: "A new caption." }] } } });
       assert.equal((await db.$transaction((tx) => confirmEgeCondition(tx, scope, {
