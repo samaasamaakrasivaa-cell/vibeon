@@ -161,7 +161,7 @@ function SourceOriginal({ preview }: { preview: EgeConditionPreview }) {
 function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, published, publishedDraftId, languageReady, busy, assess, publish }: {
   endpoint: string; taskId: string; batchId?: string;
   prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
-  assess: (condition: Ege38Condition, conditionBinding?: string) => Promise<boolean>; publish: Publish;
+  assess: (condition: Ege38Condition, conditionBinding?: string) => Promise<string | undefined>; publish: Publish;
 }) {
   const manualDraft = draft?.conditionBinding ? undefined : draft?.condition;
   const [manualFields, setManualFields] = useState<ConditionFields>(() => manualDraft ?? {
@@ -178,6 +178,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
   const [loadError, setLoadError] = useState(false);
   const [sourceConflict, setSourceConflict] = useState(false);
   const [sourceError, setSourceError] = useState("");
+  const [assessmentError, setAssessmentError] = useState<string>();
   const [hasManualDraft] = useState(!!manualDraft);
 
   useEffect(() => {
@@ -204,7 +205,10 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
   const confirmed = sources?.confirmed?.sourceId === selectedSource ? sources.confirmed : undefined;
   const linked = selectedSource !== "";
   const fields = linked ? sourceFields : manualFields;
-  const setFields = linked ? setSourceFields : setManualFields;
+  function setFields(value: ConditionFields) {
+    setAssessmentError(undefined);
+    (linked ? setSourceFields : setManualFields)(value);
+  }
   const unavailable = linked && !source;
   const stale = (sources?.needsReview && selectedSource === sources.previousSourceId) ||
     (!!confirmed && (unavailable || (!!preview && preview.sourceRevision !== confirmed.sourceRevision)));
@@ -236,6 +240,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
     languageReady && !loading && (!linked || !!binding);
 
   function chooseSource(id: string) {
+    setAssessmentError(undefined);
     setSelectedSource(id);
     setSourceFields(sources?.confirmed?.sourceId === id ? sources.confirmed.condition : emptyCondition);
     setSourceError("");
@@ -243,6 +248,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
   }
 
   function reloadSources() {
+    setAssessmentError(undefined);
     setSources(undefined);
     setLoadError(false);
     setPreview(undefined);
@@ -257,6 +263,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
   }
 
   async function readSource() {
+    setAssessmentError(undefined);
     setSourceAction("read");
     setSourceError("");
     try {
@@ -342,7 +349,10 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
       {preview && <SourceOriginal preview={preview} />}
       {(!linked || confirmed || preview) && <form className={styles.egeReport} onSubmit={(event) => {
         event.preventDefault();
-        if (languageReady && valid && !currentDraft && !pending && !loading && (!linked || (binding && !sourceConflict))) void assess(parsed.data, binding);
+        if (languageReady && valid && !currentDraft && !pending && !loading && (!linked || (binding && !sourceConflict))) {
+          setAssessmentError(undefined);
+          void assess(parsed.data, binding).then(setAssessmentError);
+        }
       }}>
         {preview && !binding && <h4>Черновик условия</h4>}
         {binding && !sourceConflict && <p role="status" className={styles.muted}>Условие подтверждено и сохранено.</p>}
@@ -381,6 +391,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
         </p>}
         {languageReady && !currentDraft && (!linked || binding) && <button type="submit" className="btn primary"
           disabled={!valid || pending || loading || (linked && sourceConflict)}>Оценить по критериям ЕГЭ</button>}
+        {!currentDraft && assessmentError && <p role="alert" className={styles.muted}>{assessmentError}</p>}
       </form>}
     </div>
     {currentDraft && (!linked || !sourceConflict) && <AssessmentForm key={draft.id} draft={draft} volume={draft}
@@ -394,7 +405,7 @@ type AssessmentMode = "manual" | "ai";
 export function Ege38Review({ originalText, attemptKey, publishManual, ...props }: {
   endpoint: string; taskId: string; batchId?: string; attemptKey?: string;
   prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
-  originalText: string; assess: (condition: Ege38Condition, conditionBinding?: string) => Promise<boolean>;
+  originalText: string; assess: (condition: Ege38Condition, conditionBinding?: string) => Promise<string | undefined>;
   publish: Publish; publishManual: PublishMarks;
 }) {
   const [flow, setFlow] = useState<{ active?: AssessmentMode; manual: boolean; ai: boolean }>(() => {
