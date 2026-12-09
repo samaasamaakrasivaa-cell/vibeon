@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "838ede352dbd42d8ed5fa2973de5f3fc4fbbed59",
     "branch": "codex/ai-quality/ege-image",
-    "next": "Воспроизвести OCR таблицы и проверить точную подсказку формы",
-    "stage": "implementation"
+    "head_sha": "abadbbc0460733b295ea2520f23acddd92cd1935",
+    "next": "Подтвердить точное ревью OCR, CI и фактическую публикацию",
+    "pr": 383,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
