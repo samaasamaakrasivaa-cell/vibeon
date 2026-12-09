@@ -213,10 +213,12 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
   const loading = !sources && !loadError;
   const defaultSource = sources?.confirmed?.sourceId ?? sources?.previousSourceId ?? sources?.recommended ?? sources?.sources[0]?.id;
   const fieldId = useId();
-  const { variantIssue, textIssue, dataIssue, rowCount, invalidRow } = inspectEge38Condition(fields);
+  const { variantIssue, textIssue, dataIssue, rowCount, invalidRow } = inspectEge38Condition(fields, {
+    allowLegacyVariant: !!binding || (!linked && !!draft && !draft.conditionBinding && sameCondition(fields, draft.condition)),
+  });
   const parsed = ege38Condition.safeParse(fields);
   const valid = parsed.success && !variantIssue && !textIssue && !dataIssue;
-  const variantHint = variantIssue === "conflict" ? "Сверьте выбранный вариант с номером в условии."
+  const variantHint = variantIssue === "conflict" ? "Сверьте выбранный вариант с номером и видом данных в оригинале."
     : variantIssue ? "Выберите 38.1 для таблицы или 38.2 для диаграммы." : undefined;
   const textHint = textIssue && {
     missing: "Добавьте полный текст задания с вопросом и планом.",

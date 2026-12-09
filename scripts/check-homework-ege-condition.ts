@@ -47,6 +47,12 @@ async function main() {
   assert.equal(extractEgeImageTable(words.toReversed()), condition.data);
   assert.equal(extractEgeImageTable(words.filter(({ line }) => line !== "values:2")), options.filter((_, i) => i !== 2).join("\n"));
   assert.equal(extractEgeImageTable(words.map((word) => word.line === "values:2" ? { ...word, left: 720 } : word)), "");
+  const extraCells = options.flatMap((_, i) => [tableWord("51", 290, 240 + i * 36, `extra:${i}`),
+    tableWord("%", 311, 240 + i * 36, `extra:${i}`)]);
+  assert.equal(extractEgeImageTable([...words, ...extraCells]), "");
+  const numberedLabel = words.map((word) => word.line === "labels:0"
+    ? tableWord("Room 2", word.left, word.top, word.line) : word);
+  assert.match(extractEgeImageTable(numberedLabel), /^Room 2 — 42%/u);
   assert.equal(extractEgeImageTable([tableWord("See the pie chart below.", 30, 120, "chart"), ...words]), "");
   assert.equal(inferEgeConditionVariant("Task 38\n(See the pie chart below.)", false), "38.2");
   assert.equal(inferEgeConditionVariant("Task 38.2\n(See the table below.)", true), "38.2");
@@ -54,6 +60,10 @@ async function main() {
   assert.equal(inspectEge38Condition({ ...condition, text: condition.text.replace("What should local libraries prioritise?", "") }).textIssue, "question");
   const unlabeled = condition.text.replace("The survey question: ", "");
   assert.equal(ege38Rows({ ...condition, text: unlabeled })?.length, 5);
+  const unnumberedTable = { ...condition, variant: "38.2" as const,
+    text: unlabeled.replace("38.1 ", "").replace("among Testland students.", "among Testland students (see the table below).") };
+  assert.equal(inspectEge38Condition(unnumberedTable).variantIssue, "conflict");
+  assert.equal(ege38Rows(unnumberedTable)?.length, 5);
   assert.equal(inspectEge38Condition({ ...condition, data: options.slice(0, 4).join("\n") }).rowCount, 4);
   assert.equal(inspectEge38Condition({ ...condition, data: [...options.slice(0, 4), "Games 6"].join("\n") }).dataIssue, "format");
   const tag = randomUUID();
@@ -153,6 +163,10 @@ async function main() {
       assert.doesNotMatch(image?.text ?? "", /Survey question:/iu);
       assert.equal(image?.data, condition.data);
       assert.ok(image?.variant && ege38Rows({ variant: image.variant, text: image.text, data: image.data }));
+      assert.equal((await db.$transaction((tx) => confirmEgeCondition(tx, scope, {
+        sourceId: picture.id, sourceRevision: image!.sourceRevision,
+        condition: { variant: "38.2", text: image!.text, data: image!.data },
+      }))).status, 422);
       assert.match(image?.originalText ?? "", /Visible original caption./u);
       await db.task.update({ where: { id: picture.id }, data: { options: { images: [{ src: original, caption: "A new caption." }] } } });
       assert.equal((await db.$transaction((tx) => confirmEgeCondition(tx, scope, {

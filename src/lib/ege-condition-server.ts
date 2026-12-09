@@ -9,7 +9,7 @@ import {
   egeConditionConfirmation, extractEgeConditionData, extractEgeImageTable, inferEgeConditionVariant,
   type EgeConditionConfirmation, type EgeConditionPreview, type EgeConditionState,
 } from "./ege-condition";
-import { ege38Rows, type Ege38Condition } from "./ege-writing-38";
+import { ege38Rows, inspectEge38Condition, type Ege38Condition } from "./ege-writing-38";
 import { assignedHomeworkTasks } from "./tasks/homework-selection";
 import type { TaskOptions } from "./tasks/catalog";
 
@@ -160,7 +160,8 @@ export async function confirmEgeCondition(client: Prisma.TransactionClient, scop
   await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope.key}, 0))`;
   await client.$queryRaw`SELECT id FROM "Task" WHERE id IN (${scope.essay.id}, ${input.sourceId}) ORDER BY id FOR SHARE`;
   const source = scope.sources.find(({ id }) => id === input.sourceId);
-  if (!source || !ege38Rows(input.condition)) return { status: 422 } as const;
+  const { variantIssue, textIssue, dataIssue } = inspectEge38Condition(input.condition);
+  if (!source || variantIssue || textIssue || dataIssue) return { status: 422 } as const;
   const fresh = await client.task.findMany({ where: { id: { in: [source.id, scope.essay.id] }, templateId: scope.essay.templateId,
     template: { unit: { course: { teacherId: scope.teacherId } } } } });
   const essay = fresh.find(({ id }) => id === scope.essay.id);
