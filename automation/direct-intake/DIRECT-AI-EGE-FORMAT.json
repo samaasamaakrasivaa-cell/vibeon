@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "4e0859ec7d6fcece0c173739a02710504429b82f",
     "branch": "codex/ai-quality/ege-format",
-    "next": "Замерить расход и воспроизвести ошибку формата на вымышленных сочинениях",
-    "stage": "implementation"
+    "head_sha": "61fca811e11608224978588d4fefe4a82e813ea7",
+    "next": "Проверить исправление на действующей модели и пройти независимое ревью и CI",
+    "pr": 387,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
