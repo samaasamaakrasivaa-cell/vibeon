@@ -37,7 +37,11 @@ const categoryList = ["grammar", "vocabulary", "spelling", "punctuation", "cohes
 const maskedPlaceholder = /\[(?:имя|email|телефон)\]/iu;
 const normalize = (s: string) => s.trim().replace(/\s+/gu, " ").toLowerCase();
 const contraction = /(?:n['’]t|['’](?:m|re|ve|ll|d|s))\b/iu;
-const displayQuote = (text?: string) => text && text.length <= 280 && /[\p{L}\p{N}]/u.test(text) && !maskedPlaceholder.test(text) ? text : undefined;
+function displayQuote(text?: string) {
+  const quote = text?.replace(new RegExp(maskedPlaceholder, "giu"), "[…]").trim();
+  if (!quote || !/[\p{L}\p{N}]/u.test(quote)) return;
+  return quote.length <= 280 ? quote : `${quote.slice(0, 279).trimEnd()}…`;
+}
 
 export class Ege38AssessmentError extends Error {
   constructor(public reason: "format" | "evidence" | "truncated" | "timeout" | "provider" | "off" | "limit" | "tariff",

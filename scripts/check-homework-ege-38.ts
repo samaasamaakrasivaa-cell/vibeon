@@ -101,6 +101,14 @@ function core() {
   const privateSource = reference(input, "[имя]").source;
   assert.throws(() => parseEge38Assessment({ ...draft, comments: { ...draft.comments,
     k3: { ...comment, sources: [privateSource] } } }, input), { reason: "evidence", criterion: "k3" });
+  const maskedIntroduction = "After interviewing Test Learner, I started a project on local libraries for teens in Testland. " + answer;
+  const maskedInput = ege38AssessmentMessages(maskedIntroduction, condition, { correct: false, fields: {} }, ["Test Learner"])!;
+  const introduction = reference(maskedInput, "I started a project").source;
+  const maskedReport = parseEge38Assessment({ ...draft,
+    aspects: [{ status: "full", source: introduction, note: "Project topic." }, ...draft.aspects.slice(1)],
+  }, maskedInput);
+  assert.match(maskedReport.comments.k1, /\[…\], I started a project on local libraries/u);
+  assert.doesNotMatch(JSON.stringify(maskedReport), /Test Learner|\[имя\]/u);
   const additionally = [
     { kind: "punctuation", ...reference(input, "However the"), correction: "However, the", note: "Duplicate with approved." },
     { kind: "punctuation", ...reference(input, "facts on the"), correction: "facts, on the", note: "Synthetic additional." },
