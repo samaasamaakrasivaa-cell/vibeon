@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "6803c560bfbab3a5c500778a21059dc23d8c79ef",
     "branch": "codex/ai-quality/writing-ai-contract",
-    "next": "Воспроизвести и исправить контракт языкового разбора",
-    "stage": "implementation"
+    "head_sha": "ce9d04efc09e33891a638c7e6c26523989d4b432",
+    "next": "Проверить синтетический HTTP и независимое ревью, затем выпустить через CI",
+    "pr": 378,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
