@@ -114,7 +114,11 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
         <p>Ученик увидит {result.total}/14{commentsPresent ? " и заполненные комментарии" : ""}.</p>
         <div className={`${styles.actions} ${styles.egeActions}`}>
           <button type="button" className="btn primary sm" disabled={disabled || !valid}
-            onClick={async () => { if (checkedComments.success && await publish(result.marks, checkedComments.data)) setConfirming(false); }}>
+            onClick={async () => {
+              if (!checkedComments.success) return;
+              const published = await publish(result.marks, checkedComments.data);
+              if (published || manual) setConfirming(false);
+            }}>
             Утвердить и показать ученику
           </button>
           <button type="button" className="btn secondary sm" autoFocus disabled={disabled}

@@ -308,6 +308,10 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       }
       if (!response.ok) {
         if (command.type === "ai") return false;
+        if (response.status === 409 && command.type === "publishManualEge38") {
+          setNotice("Попытка или версия работы изменились. Перезагрузите страницу перед выставлением новых баллов.");
+          return false;
+        }
         setNotice(response.status === 409 ? command.conditionBinding || command.type === "publishEge38"
           ? "Условие задания или версия работы изменились. Скопируйте несохранённый текст, перезагрузите страницу и сверьте источник."
           : "Работа обновилась в другой вкладке. Скопируйте несохранённый текст и перезагрузите страницу."
