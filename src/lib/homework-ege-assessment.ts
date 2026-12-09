@@ -22,6 +22,7 @@ const assessmentSchema = z.object({
   additionalErrors: z.array(z.object({
     kind: z.enum(["grammar", "vocabulary", "spelling", "punctuation"]), quote: excerpt,
     occurrence: z.number().int().min(1).max(250), correction: z.string().max(280), note: z.string().trim().min(1).max(350),
+    reclassifySpelling: z.boolean().optional(),
   })).max(60),
   ranges: z.object({ grammar: z.enum(["adequate", "limited"]), vocabulary: z.enum(["adequate", "limited"]) }),
   comments: z.object({ k1: comment, k2: comment, k3: comment, k4: comment, k5: comment }),
@@ -30,7 +31,7 @@ const categoryList = ["grammar", "vocabulary", "spelling", "punctuation", "cohes
 const maskedPlaceholder = /\[(?:имя|email|телефон)\]/iu;
 const normalize = (s: string) => s.trim().replace(/\s+/gu, " ").toLowerCase();
 
-export function acceptedEge38Language(original: string, end: number, language: WritingFeedback) {
+export function acceptedEge38Language(original: string, end: number, language: WritingFeedback, begin = 0) {
   const field = language.fields.text;
   const counts = { grammar: 0, vocabulary: 0, spelling: 0, punctuation: 0, cohesion: 0 };
   const observations: { kind: typeof categoryList[number]; start: number; end: number }[] = [];
@@ -38,13 +39,12 @@ export function acceptedEge38Language(original: string, end: number, language: W
   const seen = new Set<string>();
   for (const span of field.spans) {
     const kind = categoryList.find((value) => value === span.kind);
-    if (!kind || span.end > end || (!span.note?.trim() && !span.replacement?.trim())) continue;
+    if (!kind || span.start < begin || span.end > end || (!span.note?.trim() && !span.replacement?.trim())) continue;
     const source = original.slice(span.start, span.end);
     if (span.replacement !== undefined && span.replacement.trim() === source.trim()) continue;
     const key = JSON.stringify([kind, normalize(source), normalize(span.replacement ?? "")]);
-    if (seen.has(key)) continue;
+    if (!seen.has(key)) counts[kind]++;
     seen.add(key);
-    counts[kind]++;
     observations.push({ kind, start: span.start, end: span.end });
   }
   return { counts, observations };
@@ -59,21 +59,26 @@ export const ege38ZeroComments = {
 
 export function insufficientEge38(original: string): Ege38Report | undefined {
   const { words, evaluatedWords, volume } = ege38Volume(original);
-  if (volume !== "short") return;
+  if (volume !== "short" && evaluatedWords > 0) return;
   return { ...ege38Result({ k1: 0, k2: 0, k3: 0, k4: 0, k5: 0 }), words, evaluatedWords, volume,
-    comments: { k1: `В тексте ${words} слов. Для оценки задания 38 требуется минимум 180 слов. Доработайте ответ по всем пяти пунктам плана.`, ...ege38ZeroComments } };
+    comments: {
+      k1: volume === "short"
+        ? `В тексте ${words} слов. Для оценки задания 38 требуется минимум 180 слов. Доработайте ответ по всем пяти пунктам плана.`
+        : "До границы объёма нет законченного предложения. Разделите текст на предложения и раскройте все пять пунктов плана.",
+      ...ege38ZeroComments,
+    } };
 }
 
 export function ege38AssessmentMessages(original: string, condition: Ege38Condition, language: WritingFeedback, names: (string | null)[]) {
-  const { words, evaluatedWords, end, volume } = ege38Volume(original);
+  const { words, evaluatedWords, begin, end, volume } = ege38Volume(original);
   const rows = ege38Rows(condition);
   if (!rows || volume === "short") return null;
-  const raw = original.slice(0, end);
-  const accepted = acceptedEge38Language(original, end, language);
+  const raw = original.slice(begin, end);
+  const accepted = acceptedEge38Language(original, end, language, begin);
   const answer = scrubWithMap(raw, names).text;
   const approved = accepted.observations.flatMap(({ kind, start, end }) => {
-    const quote = scrub(raw.slice(start, end), names);
-    const offset = scrub(raw.slice(0, start), names).length;
+    const quote = scrub(original.slice(start, end), names);
+    const offset = scrub(original.slice(begin, start), names).length;
     return !maskedPlaceholder.test(quote) && answer.slice(offset, offset + quote.length) === quote
       ? [{ kind, quote, start: offset, end: offset + quote.length }] : [];
   });
@@ -106,10 +111,18 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       if (start < 0) throw new Error("unverified error occurrence");
     }
     const end = start + quote.length;
-    if (ranges.some((range) => range.start < end && start < range.end)) continue;
+    if (ranges.some((range) => range.kind === kind && range.start === start && range.end === end)) continue;
+    const spelling = candidate.reclassifySpelling && kind === "vocabulary"
+      ? ranges.find((range) => range.kind === "spelling" && range.start === start && range.end <= end)
+      : undefined;
     const key = JSON.stringify([kind, normalize(quote), normalize(correction)]);
     if (!supplemental.has(key)) {
       counts[kind]++;
+      if (spelling) {
+        counts.spelling = Math.max(0, counts.spelling - 1);
+        for (let i = ranges.length - 1; i >= 0; i--)
+          if (ranges[i].kind === "spelling" && normalize(ranges[i].quote) === normalize(spelling.quote)) ranges.splice(i, 1);
+      }
       supplemental.set(key, candidate);
       ranges.push({ kind, quote, start, end });
     }

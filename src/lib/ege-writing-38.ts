@@ -67,20 +67,30 @@ export function ege38Result(marks: Ege38Mark) {
 const words = /\d{1,3}(?:[ \u00a0\u202f]\d{3})+(?:[.,]\d+)?(?:[ \u00a0\u202f]*%)?|\d+(?:[.,]\d+)?(?:[ \u00a0\u202f]*%)?|[\p{L}\p{M}][\p{L}\p{M}\d]*(?:(?:['’\-\u2010\u2011]|[ \u00a0]*\/[ \u00a0]*)[\p{L}\p{M}\d]+)*/gu;
 const wordTokens = (text: string) => [...text.matchAll(words)];
 
+const abbreviations = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|No|vs|etc)\.|\b(?:e\.g|i\.e|[A-Z])\.)$/iu;
+
 export function ege38Volume(original: string) {
-  const tokens = wordTokens(original);
+  const title = original.match(/^\s*(?:#{1,6}\s+[^\r\n]+|(?:Title|My project)\s*(?::[^\r\n]+)?)\r?\n[\t ]*\r?\n/iu);
+  const begin = title?.[0].length ?? 0;
+  const text = original.slice(begin);
+  const tokens = wordTokens(text);
   const total = tokens.length;
-  if (total < 180) return { words: total, evaluatedWords: 0, end: 0, volume: "short" as const };
-  if (total <= 275) return { words: total, evaluatedWords: total, end: original.length, volume: "whole" as const };
-  // The 2027 scale sets the 250-word boundary. The expert guide explains its sentence boundary cases.
+  if (total < 180) return { words: total, evaluatedWords: 0, begin, end: begin, volume: "short" as const };
+  if (total <= 275) return { words: total, evaluatedWords: total, begin, end: original.length, volume: "whole" as const };
+  // FIPI's expert guide explains the 250-word boundary at the level of sentences.
+  const breaks = new Set([0, ...[...new Intl.Segmenter("en", { granularity: "sentence" }).segment(text)]
+    .map(({ index, segment }) => index + segment.length)]);
+  // ICU requires a capital after some periods. Learner capitalization must not move this boundary.
+  for (const match of text.matchAll(/([!?]+|\.(?!\.))["'”’)]*\s+(?=[\p{L}\p{N}])/gu)) {
+    if (match[1] === "." && abbreviations.test(text.slice(Math.max(0, match.index - 12), match.index + 1))) continue;
+    breaks.add(match.index + match[0].length);
+  }
   const word = tokens[249];
-  const sentence = [...new Intl.Segmenter("en", { granularity: "sentence" }).segment(original)]
-    .find(({ index, segment }) => word.index >= index && word.index < index + segment.length);
-  const end = sentence
-    ? (wordTokens(original.slice(word.index, sentence.index + sentence.segment.length)).length <= 3
-      ? sentence.index + sentence.segment.length : sentence.index)
-    : tokens[250].index;
-  return { words: total, evaluatedWords: wordTokens(original.slice(0, end)).length, end,
+  const boundaries = [...breaks].sort((a, b) => a - b);
+  const next = boundaries.findIndex((position) => position > word.index);
+  const sentenceEnd = boundaries[next] ?? text.length;
+  const end = wordTokens(text.slice(word.index, sentenceEnd)).length <= 3 ? sentenceEnd : boundaries[next - 1] ?? 0;
+  return { words: total, evaluatedWords: wordTokens(text.slice(0, end)).length, begin, end: begin + end,
     volume: "truncated" as const };
 }
 

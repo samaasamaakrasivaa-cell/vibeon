@@ -32,6 +32,8 @@ function core() {
   assert.equal(ege38Volume(word(180)).volume, "whole");
   assert.equal(ege38Volume(word(275)).evaluatedWords, 275);
   assert.equal(ege38Volume(word(250) + ". Next " + word(25)).evaluatedWords, 250);
+  assert.equal(ege38Volume(word(250) + ". next " + word(25)).evaluatedWords, 250);
+  assert.equal(ege38Volume("My project\n\n" + word(179)).words, 179);
   assert.equal(ege38Volume(word(251) + ". Next " + word(24)).evaluatedWords, 251);
   assert.equal(ege38Volume(word(252) + ". Next " + word(23)).evaluatedWords, 252);
   assert.equal(ege38Volume(word(248) + ". Next " + word(27)).evaluatedWords, 248);
@@ -69,6 +71,20 @@ function core() {
   assert.equal(supplemented.marks.k5, 1);
   assert.match(supplemented.comments.k5, /Synthetic additional/u);
   assert.doesNotMatch(supplemented.comments.k5, /Duplicate with approved/u);
+  const independent = parseEge38Assessment({ ...draft, additionalErrors: [
+    { kind: "grammar", quote: "the synthetic", occurrence: 1, correction: "a synthetic", note: "Independent fixture." },
+  ] }, input);
+  assert.match(independent.comments.k4, /Independent fixture/u);
+  const loose = answer + " The aim is to loose weight.";
+  const offset = loose.indexOf("loose");
+  const looseInput = ege38AssessmentMessages(loose, condition, { correct: false, fields: { text: { text: loose, spans: [
+    { start: offset, end: offset + 5, kind: "spelling", replacement: "lose", note: "Spelling in language draft." },
+  ] } } }, [])!;
+  const reclassified = parseEge38Assessment({ ...draft, additionalErrors: [
+    { kind: "vocabulary", quote: "loose weight", occurrence: 1, correction: "lose weight", note: "Changes meaning.", reclassifySpelling: true },
+  ] }, looseInput);
+  assert.match(reclassified.comments.k3, /Changes meaning/u);
+  assert.match(reclassified.comments.k5, /орфографических замечаний: 0/u);
   assert.throws(() => parseEge38Assessment({ ...draft, aspects: [] }, input));
   assert.throws(() => parseEge38Assessment({ ...draft, comments: { ...draft.comments,
     k2: { ...comment, quotes: ["That was never written."] } } }, input), /unverified evidence/u);

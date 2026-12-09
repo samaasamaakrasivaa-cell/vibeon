@@ -169,7 +169,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         } else {
           const draft = existing?.draft;
           if (!existing || !draft || draft.id !== command.assessmentId) return { status: 409 } as const;
-          if (draft.volume === "short" && command.marks.k1 > 0) return { status: 422 } as const;
+          if (draft.evaluatedWords === 0 && command.marks.k1 > 0) return { status: 422 } as const;
           const { marks, total } = ege38Result(command.marks);
           const published = {
             marks, total, comments: marks.k1 === 0 ? { ...command.comments, ...ege38ZeroComments } : command.comments,

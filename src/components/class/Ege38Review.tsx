@@ -3,7 +3,7 @@
 import { useState } from "react";
 import {
   ege38Comments, ege38Condition, ege38Criteria, ege38Result, ege38Rows,
-  type Ege38Condition, type Ege38Draft, type Ege38Mark, type Ege38Report,
+  ege38Materials, type Ege38Condition, type Ege38Draft, type Ege38Mark, type Ege38Report,
 } from "@/lib/ege-writing-38";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
 import styles from "./HomeworkWriting.module.css";
@@ -14,6 +14,7 @@ function RubricExplanation({ explanation }: { explanation: string }) {
   return <details>
     <summary>Неоднозначная трактовка · узнать больше</summary>
     <p>{explanation}</p>
+    <a href={`${ege38Materials}#page=164`} target="_blank" rel="noreferrer">Разбор ФИПИ, с. 164</a>
   </details>;
 }
 
@@ -52,7 +53,7 @@ function AssessmentDraft({ draft, approved, disabled, publish }: {
   const [marks, setMarks] = useState(approved?.marks ?? draft.marks);
   const [comments, setComments] = useState(approved?.comments ?? draft.comments);
   const [confirming, setConfirming] = useState(false);
-  const short = draft.volume === "short";
+  const short = draft.evaluatedWords === 0;
   const result = ege38Result(short ? { ...marks, k1: 0 } : marks);
   const valid = ege38Comments.safeParse(comments).success;
   const isPublished = !!approved && ege38Criteria.every(({ id }) =>
@@ -65,6 +66,7 @@ function AssessmentDraft({ draft, approved, disabled, publish }: {
         <output aria-live="polite" className={styles.status}>Итог · {result.total}/14</output>
       </div>
       <VolumeInfo report={draft} />
+      <p className={styles.muted}>Совпадения с опубликованными источниками сверяет преподаватель.</p>
       {draft.ambiguity && <RubricExplanation explanation={draft.ambiguity} />}
       {marks.k1 === 0 && !short && <p className={styles.muted}>При К1 = 0 итог и остальные баллы обнуляются.</p>}
       {ege38Criteria.map(({ id, label, max }) => <div key={id} className={styles.egeCriterion}>
