@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "da1535d9e1a8d60d5598cf809cd36783f7415d51",
     "branch": "codex/ai-quality/ege-evidence",
-    "next": "Перенести ссылки на фрагменты и причины отказа, проверить на синтетике",
-    "stage": "implementation"
+    "head_sha": "e2e45479bc88269bcee80a182f59a29cc162d331",
+    "next": "Сверить ревью архитектора, проверку Teacher и CI на точном коммите",
+    "pr": 385,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
