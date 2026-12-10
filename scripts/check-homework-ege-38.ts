@@ -8,7 +8,7 @@ import {
   acceptedEge38Language, ege38AssessmentMessages, insufficientEge38, parseEge38Assessment,
 } from "../src/lib/homework-ege-assessment";
 import { suggestWritingEdits } from "../src/lib/homework-writing-ai";
-import { changeWritingHomework, loadWritingHomework, startHomeworkEge38, writingView } from "../src/lib/homework-writing-server";
+import { changeWritingHomework, currentWritingPublication, loadWritingHomework, startHomeworkEge38, writingView } from "../src/lib/homework-writing-server";
 import { readWritingWork, writingLiveKey, type WritingFeedback } from "../src/lib/homework-writing";
 
 const condition = {
@@ -433,6 +433,10 @@ async function database() {
     const [a, b] = ids;
     const taskId = task.id;
     const view = async (item = a, staff = false) => writingView((await loadWritingHomework(db, item.lesson.id, staff ? teacher : item.pupil))!, staff);
+    const publication = async (item = a) => {
+      const { work, answerById } = (await loadWritingHomework(db, item.lesson.id, teacher))!;
+      return currentWritingPublication(work, task, answerById.get(taskId));
+    };
     const credentials = async () => {
       const { version, answerKey, batchId } = await view(a, true);
       return { version, answerKey, batchId };
@@ -450,6 +454,8 @@ async function database() {
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, language)).status, 200);
     assert.equal((await view()).tasks[0].published?.fields.text.spans[0].kind, "punctuation");
     assert.equal((await view()).tasks[0].state, undefined);
+    assert.deepEqual(await publication(), { values: { text: answer }, feedback, report: undefined, managed: false });
+    assert.equal(await publication(b), undefined);
     const emptyComments = { k1: "", k2: "", k3: "", k4: "", k5: "" };
     const attemptKey = (await view(a, true)).tasks[0].ege38?.attemptKey;
     assert.ok(attemptKey);
@@ -476,12 +482,14 @@ async function database() {
     assert.equal(draft.method, ege38AssessmentMethod);
     assert.equal((await view()).tasks[0].ege38?.draft, undefined);
     assert.equal((await view()).tasks[0].ege38?.published?.total, 10);
+    assert.equal((await publication())?.report?.total, 10);
     assert.equal((await view(b)).tasks[0].ege38, undefined);
     const approval = { type: "publishEge38" as const, taskId, assessmentId: draft.id, marks: { ...draft.marks, k3: 2 },
       comments: draft.comments, overview: "Edited by the teacher.", ...await credentials() };
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, approval)).status, 200);
     assert.equal((await view()).tasks[0].ege38?.published?.total, 13);
     assert.equal((await view()).tasks[0].ege38?.published?.overview, "Edited by the teacher.");
+    assert.equal((await publication())?.report?.overview, "Edited by the teacher.");
     const oldState = (await loadWritingHomework(db, a.lesson.id, teacher))!;
     const oldDraft = oldState.work.ege38ByTask?.[taskId]?.draft;
     assert.ok(oldDraft);
@@ -498,6 +506,7 @@ async function database() {
     const legacy = { lessonInstanceId_taskId_studentId: { lessonInstanceId: a.lesson.id, taskId, studentId: a.student.id } };
     await db.answer.update({ where: legacy, data: { payload: { text: answer, rounds: [{ at: "2030-01-01T10:00:00Z", by: "student", p: { text: answer } }] } } });
     assert.equal((await view()).tasks[0].ege38, undefined);
+    assert.equal(await publication(), undefined);
     await db.answer.update({ where: legacy, data: { payload: { text: answer } } });
     const review = { type: "return" as const, feedback: { [taskId]: feedback }, allowMissing: true, ...await credentials() };
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, review)).status, 200);
@@ -506,6 +515,7 @@ async function database() {
     assert.equal((await changeWritingHomework(a.lesson.id, a.pupil, revise)).status, 200);
     const after = (await view()).tasks[0];
     assert.equal(after.ege38, undefined);
+    assert.equal(await publication(), undefined);
     assert.equal(after.attempts[0].ege38?.total, 13);
     const persisted = await db.lessonInstance.findUniqueOrThrow({ where: { id: a.lesson.id }, select: { live: true } });
     const approvals = Object.values(readWritingWork(persisted.live).ege38Approvals ?? {});

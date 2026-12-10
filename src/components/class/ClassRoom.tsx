@@ -6,7 +6,7 @@ import { markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
 import { writtenTask, writingPrompts, writingValues } from "@/lib/homework-writing";
-import type { currentEge38Publication } from "@/lib/homework-writing-server";
+import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import { HomeworkTimeline, homeworkHistoryLink, type HomeworkHistoryEntry } from "./HomeworkTimeline";
 import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
@@ -89,7 +89,7 @@ export type ClassData = {
   initialHomeworkErrors?: boolean;
   discussionByLesson?: Record<string, { summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
   writingCards?: Record<string, Record<string, {
-    comment?: string; marked: boolean; returned?: boolean; ege38?: NonNullable<ReturnType<typeof currentEge38Publication>>;
+    comment?: string; marked: boolean; returned?: boolean; publication?: ReturnType<typeof currentWritingPublication>;
   }>>;
   savedHomeworkTaskIds?: string[];
   completionNext?: { startsAt: number; initialNow: number; when: string };
@@ -533,7 +533,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (lastChatConnection.current === d.id) {
       if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: true };
       router.refresh();
-    } else if (!teacher && !d.preview && tab === "homework") router.refresh();
+    } else if (d.tasks.some((task) => writtenTask(task.type)) || (!teacher && !d.preview && tab === "homework")) router.refresh();
     lastChatConnection.current = d.id;
   });
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
@@ -1045,16 +1045,19 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const writing = inHw && !d.preview && writtenTask(task.type) && writingPrompts(task).length > 0;
         const managedWriting = inHw && !teacher && !d.preview && d.managedWriting?.includes(task.id);
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
-        const writingCard = d.writingCards?.[writingLessonId]?.[task.id];
-        const ege38 = writing && !teacher ? writingCard?.ege38 : undefined;
-        const original = ege38 ? writingValues(task, d.answers[task.id]).text : "";
-        const publishedField = ege38?.language?.fields.text;
-        const publishedWriting = ege38 && original && (managedWriting || original === answer?.text) ? (
+        const writingCard = !gTeacher || m ? d.writingCards?.[writingLessonId]?.[task.id] : undefined;
+        const publication = writingCard?.publication;
+        const matchesPublication = publication && (publication.managed ||
+          Object.entries(writingValues(task, answer)).every(([key, text]) => publication.values[key] === text));
+        const publishedWriting = publication && matchesPublication ? (
           <div className={styles.homeworkPublication} key={writingLessonId}>
-            {publishedField ? <PublishedWritingFeedback original={original} field={publishedField} /> :
-              <p className="m-0 whitespace-pre-wrap">{original}</p>}
-            {ege38.language?.note && ege38.language.note !== writingCard?.comment && <p className="m-0 whitespace-pre-wrap">{ege38.language.note}</p>}
-            {ege38.report && <Ege38Published report={ege38.report} />}
+            {Object.entries(publication.values).map(([key, original]) => {
+              const field = publication.feedback.fields[key];
+              return field && (original || field.text) ? <PublishedWritingFeedback key={key} original={original} field={field} /> : null;
+            })}
+            {publication.feedback.note && (!inHw || publication.feedback.note !== writingCard?.comment) &&
+              <p className="m-0 whitespace-pre-wrap">{publication.feedback.note}</p>}
+            {publication.report && <Ege38Published report={publication.report} />}
           </div>
         ) : null;
         const writingHref = `/homework/${writingLessonId}?task=${encodeURIComponent(task.id)}#exercise-${task.id}`;
@@ -1135,7 +1138,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             ? <StudentSpeechReview review={reviews[task.id]} source={speechAnswer?.source ?? null}>{card}</StudentSpeechReview>
             : taskWithReview}
           {publishedWriting && <div className={styles.homeworkPublishedCard}>
-            <Link href={writingHref}>Открыть ответ и пометки</Link>
+            {inHw && !d.preview && <Link href={writingHref}>Открыть ответ и пометки</Link>}
             {publishedWriting}
           </div>}
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t(inHw ? "grp.viewingHomework" : "grp.viewing", { name: m?.name ?? "" })}</div>}
