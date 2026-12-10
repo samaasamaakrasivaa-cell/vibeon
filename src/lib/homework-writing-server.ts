@@ -91,13 +91,16 @@ export function writingSourceKey(source: WritingValues) {
 
 type WritingTask = { id: string; type: string; content: string };
 type WritingAnswer = { id: string; attempts: number; payload: unknown; status?: string };
+function lastWritingRound(payload: unknown) {
+  const rounds = (payload as { rounds?: unknown } | null)?.rounds;
+  return Array.isArray(rounds) ? rounds.at(-1)?.at : undefined;
+}
+
 function ege38Source(work: WritingWork, task: WritingTask, answer: WritingAnswer | undefined) {
   const text = answer && writingValues(task, answer.payload).text;
   if (task.type !== "essay" || !answer || answer.status === "DRAFT" || !text?.trim()) return null;
-  const rounds = (answer.payload as { rounds?: unknown } | null)?.rounds;
-  const lastRound = Array.isArray(rounds) ? rounds.at(-1)?.at : undefined;
   return createHash("sha256").update(JSON.stringify([
-    ege38Rules, task.id, task.content, answer.id, answer.attempts, lastRound, work.exercises[task.id]?.attempts?.length ?? 0, text,
+    ege38Rules, task.id, task.content, answer.id, answer.attempts, lastWritingRound(answer.payload), work.exercises[task.id]?.attempts?.length ?? 0, text,
   ])).digest("hex");
 }
 
@@ -117,7 +120,10 @@ export function currentWritingPublication(work: WritingWork, task: WritingTask,
     (exercise?.state === "accepted" || exercise?.state === "returned");
   const feedback = exam?.language ?? (reviewed ? exercise.published : undefined);
   if (!feedback || (!exam && !writingHasFeedback(feedback, values))) return;
-  return { values, feedback, report: exam?.report, managed: !!exercise?.state };
+  const revision = createHash("sha256").update(JSON.stringify([
+    answer.id, answer.attempts, lastWritingRound(answer.payload), exercise?.attempts?.length ?? 0,
+  ])).digest("hex");
+  return { revision, values, feedback, report: exam?.report };
 }
 
 function feedbackFor(source: WritingValues, value?: WritingFeedback): WritingFeedback {
