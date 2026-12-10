@@ -152,12 +152,13 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
     cursor = start + text.length;
   }
   // A dependent survey phrase immediately before a numeric fact can be split by a stray full stop.
-  const match = /(?:^|\n)[\t ]*according to the (?:table|(?:pie )?chart|diagram)[,\t ]+when (?:asked|respondents were asked)\b[^.!?\n]{1,140}?([\p{L}]+)\.(?=[\t ]+\d+(?:[.,]\d+)?[\t ]*%)/iu.exec(answer);
+  const match = /(?:^|\n)[\t ]*according to the (?:table|(?:pie )?chart|diagram)[,\t ]+when (?:asked|respondents were asked)\b[^.!?\n]{1,140}?([\p{L}]+)\.(?=([\t ]+\d+(?:[.,]\d+)?[\t ]*%))/iu.exec(answer);
   const digitBoundary = match && match.index + match[0].length;
   const lead = digitBoundary ? [...passages].find(([, { text, start }]) => start + text.length === digitBoundary) : undefined;
   const boundary = match && lead ? {
     source: lead[0], quote: `${match[1]}.`, occurrence: 1, correction: `${match[1]},`, kind: "punctuation" as const,
     note: "Число продолжает вводную часть. Соедините части предложения запятой.",
+    percentEnd: lead[1].start + lead[1].text.length + match[2].length,
   } : undefined;
   const population = condition.text.replace(/\s+/gu, " ").match(/\bsurvey\b[^.!?]{0,180}?\b(?:among|of)\s+([^.!?(]{3,110})/iu)?.[1].trim();
   return { answer, passages, accepted, approved, excluded, boundary, words, evaluatedWords, volume, uncertainBoundary,
@@ -232,8 +233,13 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   const ranges = input.approved.filter(({ kind }) => kind !== "cohesion")
     .map(({ kind, quote, start, end, identity }) => ({ kind, quote, start, end, identity }));
   const boundaryRange = input.boundary && anchor("k5", input.boundary);
-  const reviewedBoundary = boundaryRange && [...input.approved, ...input.excluded].some(({ kind, start, end }) =>
-    kind === "punctuation" && start < boundaryRange.end && end === boundaryRange.end);
+  const reviewedBoundary = boundaryRange && [...input.approved, ...input.excluded].some(({ kind, quote, start, end, replacement }) => {
+    const position = boundaryRange.end - 1;
+    if (kind !== "punctuation" || start > position || end <= position) return false;
+    if (replacement === undefined) return true;
+    const [changedStart, changedEnd, inserted] = editRange(quote, replacement, start);
+    return changedStart <= position && changedEnd > position && (changedEnd - changedStart === 1 || !inserted.includes("."));
+  });
   const additional = input.boundary ? [input.boundary, ...draft.additionalErrors] : draft.additionalErrors;
   for (const candidate of additional) {
     const { kind, quote, correction } = candidate;
@@ -269,8 +275,8 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   const organization = new Map(draft.organization.flatMap((entry) => {
     const { kind } = entry;
     const range = anchor("k2", entry);
-    if (boundaryRange && entry.source === input.boundary?.source && (kind === "logic" || kind === "cohesion" || !kind) &&
-        range.end === boundaryRange.end && range.start <= boundaryRange.start) return [];
+    if (boundaryRange && input.boundary && entry.source === input.boundary.source && (kind === "logic" || kind === "cohesion" || !kind) &&
+        range.start < boundaryRange.end && range.end >= boundaryRange.end && range.end <= input.boundary.percentEnd) return [];
     return (!kind || kind === "cohesion") && reviewedCohesion.some((known) => samePassage(range, known))
       ? [] : [[JSON.stringify([range, kind]), entry] as const];
   }));

@@ -164,11 +164,27 @@ function core() {
       assert.match(report.comments.k5, new RegExp(`Пунктуационных: ${Number(countsAsError)}\\.`, "u"));
     }
   }
-  const crossBoundary = parseEge38Assessment({ ...draft, additionalErrors: [
+  const crossBoundary = parseEge38Assessment({ ...draft, organization: [
+    { ...splitBoundary, kind: "logic", quote: "they liked best. 42%", note: "Тот же стык рядом с числом." },
+  ], additionalErrors: [
     { ...splitBoundary, kind: "punctuation", quote: "they liked best. 42%", correction: "they liked best, 42%", note: "Та же точка на стыке." },
   ] }, splitInput);
+  assert.equal(crossBoundary.marks.k2, 3);
   assert.match(crossBoundary.comments.k5, /Пунктуационных: 1/u);
   assert.doesNotMatch(crossBoundary.comments.k5, /Та же точка на стыке/u);
+  const following = parseEge38Assessment({ ...draft, organization: [
+    { ...reference(splitInput, "42% of respondents"), kind: "logic", note: "Отдельное замечание после стыка." },
+  ] }, splitInput);
+  assert.equal(following.marks.k2, 2);
+  assert.match(following.comments.k2, /Отдельное замечание/u);
+  for (const countsAsError of [false, true]) {
+    const quote = "best. 42%";
+    const start = splitFact.indexOf(quote);
+    const reviewed = ege38AssessmentMessages(splitFact, condition, { correct: false, fields: { text: { text: splitFact, spans: [
+      { start, end: start + quote.length, kind: "punctuation", replacement: "best; 42%", countsAsError },
+    ] } } }, [])!;
+    assert.match(parseEge38Assessment(draft, reviewed).comments.k5, new RegExp(`Пунктуационных: ${Number(countsAsError)}\\.`, "u"));
+  }
   const additionally = [
     { kind: "punctuation", ...reference(input, "However the"), correction: "However, the", note: "Duplicate with approved." },
     { kind: "punctuation", ...reference(input, "facts on the"), correction: "facts, on the", note: "Synthetic additional." },
