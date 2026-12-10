@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "554e9cf708e478db4c7e2205ba696b3c29fbf132",
     "branch": "codex/ai-quality/classroom-writing-feedback",
-    "head_sha": "fd9f753af0c456b6de4b601362182e9001e3903c",
-    "next": "Независимо проверить права, текущую попытку, отображение и обновление открытого класса.",
+    "head_sha": "ee5f5ddfd26938e75b82b7361e9bcbf8dee6779c",
+    "next": "Проверить обновление опубликованной проверки и дословный повтор ответа после сброса.",
     "pr": 391,
     "stage": "review"
   },
