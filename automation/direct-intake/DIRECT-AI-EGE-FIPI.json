@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "b20de1a3b11932c41aaf1888f859e0dcf9768207",
     "branch": "codex/ai-quality/ege-fipi",
-    "head_sha": "bac6dd6e58cc1612b6a95f3fd9151842a684b859",
-    "next": "Повторить профильный прогон и сверить исправления с рецензентами",
+    "head_sha": "cfd973904a12a5970d2955e73c8aab72cba259dd",
+    "next": "Подтвердить точные смысловые сценарии после разделения сравнения и объяснения",
     "pr": 389,
     "stage": "review"
   },
