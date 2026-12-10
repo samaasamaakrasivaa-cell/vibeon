@@ -89,9 +89,9 @@ export function writingSourceKey(source: WritingValues) {
   return createHash("sha256").update(JSON.stringify(source)).digest("hex");
 }
 
-type Essay = { id: string; type: string; content: string };
-type EssayAnswer = { id: string; attempts: number; payload: unknown; status?: string };
-function ege38Source(work: WritingWork, task: Essay, answer: EssayAnswer | undefined) {
+type WritingTask = { id: string; type: string; content: string };
+type WritingAnswer = { id: string; attempts: number; payload: unknown; status?: string };
+function ege38Source(work: WritingWork, task: WritingTask, answer: WritingAnswer | undefined) {
   const text = answer && writingValues(task, answer.payload).text;
   if (task.type !== "essay" || !answer || answer.status === "DRAFT" || !text?.trim()) return null;
   const rounds = (answer.payload as { rounds?: unknown } | null)?.rounds;
@@ -101,10 +101,23 @@ function ege38Source(work: WritingWork, task: Essay, answer: EssayAnswer | undef
   ])).digest("hex");
 }
 
-export function currentEge38Publication(work: WritingWork, task: Essay, answer: EssayAnswer | undefined) {
+export function currentEge38Publication(work: WritingWork, task: WritingTask, answer: WritingAnswer | undefined) {
   const review = work.ege38ByTask?.[task.id];
   if (!review || review.source !== ege38Source(work, task, answer)) return;
   return { language: review.language, report: review.published };
+}
+
+export function currentWritingPublication(work: WritingWork, task: WritingTask,
+  answer: (WritingAnswer & { shownToStudent: boolean }) | undefined) {
+  if (!answer || !writtenTask(task.type)) return;
+  const exam = currentEge38Publication(work, task, answer);
+  const exercise = work.exercises[task.id];
+  const values = writingValues(task, answer.payload);
+  const reviewed = answer.status === "REVIEWED" && answer.shownToStudent &&
+    (exercise?.state === "accepted" || exercise?.state === "returned");
+  const feedback = exam?.language ?? (reviewed ? exercise.published : undefined);
+  if (!feedback || (!exam && !writingHasFeedback(feedback, values))) return;
+  return { values, feedback, report: exam?.report };
 }
 
 function feedbackFor(source: WritingValues, value?: WritingFeedback): WritingFeedback {

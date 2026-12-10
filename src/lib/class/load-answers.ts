@@ -1,4 +1,5 @@
 import "server-only";
+import type { Answer } from "@prisma/client";
 import { db } from "@/lib/db";
 import { carriedAnswers, isEmptyPayload } from "./carry";
 
@@ -6,8 +7,9 @@ type Participant = { id: string; studentId: string | null };
 
 export async function loadClassAnswers(
   slot: Participant[], ids: string[], templateId: string | null, before: Date,
+  savedRows?: Answer[],
 ) {
-  const rows = await db.answer.findMany({ where: { lessonInstanceId: { in: ids } } });
+  const rows = savedRows ?? await db.answer.findMany({ where: { lessonInstanceId: { in: ids } } });
   const allRows = [...rows];
   let carriedFrom: Date | null = null;
   if (templateId) {

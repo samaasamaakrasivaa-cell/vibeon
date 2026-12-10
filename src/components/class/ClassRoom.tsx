@@ -5,8 +5,8 @@ import { useVisibleReads } from "@/components/chat/useChatHistory";
 import { markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
-import { writtenTask, writingPrompts, writingValues } from "@/lib/homework-writing";
-import type { currentEge38Publication } from "@/lib/homework-writing-server";
+import { writtenTask, writingPrompts } from "@/lib/homework-writing";
+import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import { HomeworkTimeline, homeworkHistoryLink, type HomeworkHistoryEntry } from "./HomeworkTimeline";
 import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
@@ -89,8 +89,9 @@ export type ClassData = {
   initialHomeworkErrors?: boolean;
   discussionByLesson?: Record<string, { summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
   writingCards?: Record<string, Record<string, {
-    comment?: string; marked: boolean; returned?: boolean; ege38?: NonNullable<ReturnType<typeof currentEge38Publication>>;
+    comment?: string; marked: boolean; returned?: boolean; publication?: ReturnType<typeof currentWritingPublication>;
   }>>;
+  writingSnapshotAt: number;
   savedHomeworkTaskIds?: string[];
   completionNext?: { startsAt: number; initialNow: number; when: string };
   homeworkReviewStatuses?: Record<string, Record<string, string>>;
@@ -239,6 +240,30 @@ export function ClassRoom({ d }: { d: ClassData }) {
     clearTimeout(homeworkReviewRefresh.current);
     homeworkReviewRefresh.current = setTimeout(() => router.refresh(), 700);
   }, [router]);
+  const [writingChangedAt, setWritingChangedAt] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!d.preview) return;
+    const lessonId = d.homeworkLessonId ?? d.id;
+    const taskIds = d.tasks.filter((task) => writtenTask(task.type) &&
+      d.writingSnapshotAt > (writingChangedAt[`${lessonId}:${task.id}`] ?? 0)).map(({ id }) => id);
+    if (taskIds.length) setAnsBy((all) => ({ ...all, [own]: restoreVisibleHomework(all[own], d.answers, taskIds) }));
+  }, [d.preview, d.id, d.homeworkLessonId, d.tasks, d.answers, d.writingSnapshotAt, own, writingChangedAt]);
+  const refreshWriting = useCallback((taskId: string, studentId: string | null, changedAt: unknown, reset: boolean) => {
+    if (typeof changedAt !== "number") return;
+    const task = d.tasks.find((candidate) => candidate.id === taskId);
+    if (task && !writtenTask(task.type)) return;
+    const lessonIds = gTeacher ? d.group!.members.filter(({ sid }) => !studentId || sid === studentId).map(({ instanceId }) => instanceId)
+      : [d.homeworkLessonId ?? d.id];
+    setWritingChangedAt((previous) => {
+      const next = { ...previous };
+      for (const id of lessonIds) {
+        const key = `${id}:${taskId}`;
+        next[key] = Math.max(previous[key] ?? 0, changedAt);
+      }
+      return next;
+    });
+    if (reset || lessonIds.some((id) => d.writingCards?.[id]?.[taskId]?.publication)) refreshHomework();
+  }, [d.group, d.homeworkLessonId, d.id, d.tasks, d.writingCards, gTeacher, refreshHomework]);
   const [online, setOnline] = useState<string[]>([]);
   const [platformOnline, setPlatformOnline] = useState<string[]>([]);
   const [panel, setPanel] = useState<"chat" | "dict" | "timer" | null>(null);
@@ -406,7 +431,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const mineOnly = !teacher && x.sid !== undefined && x.sid !== own;
     if (ev === "answer") {
       const taskId = x.taskId as string, key = x.key as string;
-      if ((x.by !== d.me.id || x.persisted === true) && !mineOnly) setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: x.value } } }; });
+      if ((x.by !== d.me.id || x.persisted === true || (d.preview && typeof x.writingChangedAt === "number")) && !mineOnly) {
+        setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: x.value } } }; });
+      }
+      if (!mineOnly && (key === "text" || key === "val")) refreshWriting(taskId, sid, x.writingChangedAt, false);
       const assignment = reviewAssignmentFor(sid);
       if (!mineOnly && tab === "homework" && assignment && !["gnotes", "corr", "corrSent", "worked"].includes(key) &&
           d.tasks.some((task) => task.id === taskId && isAssignedHomeworkTask(task, assignment))) refreshHomework();
@@ -488,6 +516,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       // «Решить заново»: ответы задания — с чистого листа, прошлые — в попытках
       const taskId = x.taskId as string, who = x.sid as string;
       if (!teacher && who !== own) return;
+      refreshWriting(taskId, who, x.writingChangedAt, true);
       setAnsBy((all) => ({ ...all, [who]: { ...(all[who] ?? {}), [taskId]: x.payload as Record<string, unknown> } }));
       setRevBy((all) => ({ ...all, [who]: Object.fromEntries(Object.entries(all[who] ?? {}).filter(([tk]) => tk !== taskId)) }));
       setResetTick((r) => ({ ...r, [taskId]: (r[taskId] ?? 0) + 1 }));
@@ -496,6 +525,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       // учитель сбросил ответы задания: одному ученику (sid) или всем
       const taskId = x.taskId as string, who = x.sid as string | null;
       if (!teacher && who && who !== own) return;
+      refreshWriting(taskId, who, x.writingChangedAt, true);
       setAnsBy((all) => Object.fromEntries(Object.entries(all).map(([k, a]) => [k, who && k !== who ? a : Object.fromEntries(Object.entries(a).filter(([tk]) => tk !== taskId))])));
       setRevBy((all) => Object.fromEntries(Object.entries(all).map(([k, r]) => [k, who && k !== who ? r : Object.fromEntries(Object.entries(r).filter(([tk]) => tk !== taskId))])));
       setResetTick((r) => ({ ...r, [taskId]: (r[taskId] ?? 0) + 1 }));
@@ -526,14 +556,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (!d.preview) router.refresh();
     }
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
-  }, [d.id, d.live, d.me.id, d.preview, d.tasks, tab, reviewAssignmentFor, refreshHomework, teacher, router, own, showStudentSpotlight, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice]);
+  }, [d.id, d.live, d.me.id, d.preview, d.tasks, tab, reviewAssignmentFor, refreshHomework, refreshWriting, teacher, router, own, showStudentSpotlight, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice]);
   const lastChatConnection = useRef<string | null>(null);
   const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
     if (teacher) void recoverTeacherAnswers();
     if (lastChatConnection.current === d.id) {
       if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: true };
       router.refresh();
-    } else if (!teacher && !d.preview && tab === "homework") router.refresh();
+    } else if (d.tasks.some((task) => writtenTask(task.type)) || (!teacher && !d.preview && tab === "homework")) router.refresh();
     lastChatConnection.current = d.id;
   });
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
@@ -1045,16 +1075,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const writing = inHw && !d.preview && writtenTask(task.type) && writingPrompts(task).length > 0;
         const managedWriting = inHw && !teacher && !d.preview && d.managedWriting?.includes(task.id);
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
-        const writingCard = d.writingCards?.[writingLessonId]?.[task.id];
-        const ege38 = writing && !teacher ? writingCard?.ege38 : undefined;
-        const original = ege38 ? writingValues(task, d.answers[task.id]).text : "";
-        const publishedField = ege38?.language?.fields.text;
-        const publishedWriting = ege38 && original && (managedWriting || original === answer?.text) ? (
+        const writingCard = !gTeacher || m ? d.writingCards?.[writingLessonId]?.[task.id] : undefined;
+        const publication = writingCard?.publication;
+        const publishedWriting = publication && d.writingSnapshotAt > (writingChangedAt[`${writingLessonId}:${task.id}`] ?? 0) ? (
           <div className={styles.homeworkPublication} key={writingLessonId}>
-            {publishedField ? <PublishedWritingFeedback original={original} field={publishedField} /> :
-              <p className="m-0 whitespace-pre-wrap">{original}</p>}
-            {ege38.language?.note && ege38.language.note !== writingCard?.comment && <p className="m-0 whitespace-pre-wrap">{ege38.language.note}</p>}
-            {ege38.report && <Ege38Published report={ege38.report} />}
+            {Object.entries(publication.values).map(([key, original]) => {
+              const field = publication.feedback.fields[key];
+              return field && (original || field.text) ? <PublishedWritingFeedback key={key} original={original} field={field} /> : null;
+            })}
+            {publication.feedback.note && (!inHw || publication.feedback.note !== writingCard?.comment) &&
+              <p className="m-0 whitespace-pre-wrap">{publication.feedback.note}</p>}
+            {publication.report && <Ege38Published report={publication.report} />}
           </div>
         ) : null;
         const writingHref = `/homework/${writingLessonId}?task=${encodeURIComponent(task.id)}#exercise-${task.id}`;
@@ -1135,7 +1166,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             ? <StudentSpeechReview review={reviews[task.id]} source={speechAnswer?.source ?? null}>{card}</StudentSpeechReview>
             : taskWithReview}
           {publishedWriting && <div className={styles.homeworkPublishedCard}>
-            <Link href={writingHref}>Открыть ответ и пометки</Link>
+            {inHw && !d.preview && <Link href={writingHref}>Открыть ответ и пометки</Link>}
             {publishedWriting}
           </div>}
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t(inHw ? "grp.viewingHomework" : "grp.viewing", { name: m?.name ?? "" })}</div>}

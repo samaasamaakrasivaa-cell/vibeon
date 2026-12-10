@@ -119,7 +119,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const status = arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : key === "checked" && body.value
         ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
-      afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid }));
+      const writingChanged = writtenTask(task.type) && (key === "text" || key === "val") &&
+        JSON.stringify(previousPayload[key]) !== JSON.stringify(payload[key]);
+      afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid,
+        ...(writingChanged ? { writingChangedAt: Date.now() } : {}) }));
       const reviewer = tg.teacherId;
       if (key === "val" && arrowStatus && reviewer && (prev?.status !== status ||
         homeworkTaskDone(task, prev?.payload) !== homeworkTaskDone(task, payload))) {
@@ -159,7 +162,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         return true;
       });
       if (!reset) return NextResponse.json({ ok: false, error: "homework revision" }, { status: 409 });
-      publish(ch, "reset", { taskId, sid: who ?? (group ? null : lesson.studentId) });
+      publish(ch, "reset", { taskId, sid: who ?? (group ? null : lesson.studentId), writingChangedAt: Date.now() });
       return NextResponse.json({ ok: true });
     }
     // ── активное время ученика над заданиями (клиент шлёт раз в минуту): во время урока по расписанию — lessonMs, иначе — hwMs
@@ -206,7 +209,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const rounds = [...((p.rounds as unknown[]) ?? []), { at: new Date().toISOString(), by: teacher ? "teacher" : "student", p: snap }].slice(-10);
         const payload = { ...Object.fromEntries(Object.entries(p).filter(([k]) => KEEP.includes(k) && k !== "rounds")), rounds };
         await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status: "DRAFT" }, update: { payload: json(payload), status: "DRAFT", teacherReview: Prisma.DbNull, shownToStudent: false } });
-        afterCommit(() => publish(ch, "retry", { taskId, sid, payload, by }));
+        afterCommit(() => publish(ch, "retry", { taskId, sid, payload, by, writingChangedAt: Date.now() }));
         return NextResponse.json({ ok: true });
       }));
     }
