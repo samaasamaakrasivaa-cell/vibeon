@@ -186,9 +186,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [ansBy, setAnsBy] = useState<Record<string, Answers>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers }));
   const answersRef = useRef(ansBy);
   answersRef.current = ansBy;
-  useEffect(() => {
-    if (d.preview) setAnsBy({ [own]: d.answers });
-  }, [d.preview, d.answers, own]);
   const [revBy, setRevBy] = useState<Record<string, Record<string, Review>>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.reviews])) : { [own]: d.reviews }));
   // Смена урока обновляет страницу, но не сбрасывает память экрана. Подхватываем сохранённые ответы,
   // иначе после возврата к прошлому уроку видна пустая проба, хотя ответы учеников на месте.
@@ -244,8 +241,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
     homeworkReviewRefresh.current = setTimeout(() => router.refresh(), 700);
   }, [router]);
   const [writingChangedAt, setWritingChangedAt] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (d.preview && Object.values(writingChangedAt).every((at) => at < d.writingSnapshotAt)) setAnsBy({ [own]: d.answers });
+  }, [d.preview, d.answers, d.writingSnapshotAt, own, writingChangedAt]);
   const refreshWriting = useCallback((taskId: string, studentId: string | null, changedAt: unknown, reset: boolean) => {
-    if (typeof changedAt !== "number" || !d.tasks.some((task) => task.id === taskId && writtenTask(task.type))) return;
+    if (typeof changedAt !== "number") return;
+    const task = d.tasks.find((candidate) => candidate.id === taskId);
+    if (task && !writtenTask(task.type)) return;
     const lessonIds = gTeacher ? d.group!.members.filter(({ sid }) => !studentId || sid === studentId).map(({ instanceId }) => instanceId)
       : [d.homeworkLessonId ?? d.id];
     setWritingChangedAt((previous) => {
