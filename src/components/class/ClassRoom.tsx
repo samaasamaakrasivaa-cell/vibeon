@@ -242,8 +242,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
   }, [router]);
   const [writingChangedAt, setWritingChangedAt] = useState<Record<string, number>>({});
   useEffect(() => {
-    if (d.preview && Object.values(writingChangedAt).every((at) => at < d.writingSnapshotAt)) setAnsBy({ [own]: d.answers });
-  }, [d.preview, d.answers, d.writingSnapshotAt, own, writingChangedAt]);
+    if (!d.preview) return;
+    const lessonId = d.homeworkLessonId ?? d.id;
+    const taskIds = d.tasks.filter((task) => writtenTask(task.type) &&
+      d.writingSnapshotAt > (writingChangedAt[`${lessonId}:${task.id}`] ?? 0)).map(({ id }) => id);
+    if (taskIds.length) setAnsBy((all) => ({ ...all, [own]: restoreVisibleHomework(all[own], d.answers, taskIds) }));
+  }, [d.preview, d.id, d.homeworkLessonId, d.tasks, d.answers, d.writingSnapshotAt, own, writingChangedAt]);
   const refreshWriting = useCallback((taskId: string, studentId: string | null, changedAt: unknown, reset: boolean) => {
     if (typeof changedAt !== "number") return;
     const task = d.tasks.find((candidate) => candidate.id === taskId);
@@ -427,7 +431,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const mineOnly = !teacher && x.sid !== undefined && x.sid !== own;
     if (ev === "answer") {
       const taskId = x.taskId as string, key = x.key as string;
-      if ((x.by !== d.me.id || x.persisted === true || d.preview) && !mineOnly) setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: x.value } } }; });
+      if ((x.by !== d.me.id || x.persisted === true || (d.preview && typeof x.writingChangedAt === "number")) && !mineOnly) {
+        setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: x.value } } }; });
+      }
       if (!mineOnly && (key === "text" || key === "val")) refreshWriting(taskId, sid, x.writingChangedAt, false);
       const assignment = reviewAssignmentFor(sid);
       if (!mineOnly && tab === "homework" && assignment && !["gnotes", "corr", "corrSent", "worked"].includes(key) &&
