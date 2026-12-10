@@ -36,11 +36,11 @@ function acceptedCategoryFixture(typoText: string) {
 function rubricDraft(source: string) {
   const aspect = { status: "full", source, note: "Synthetic evidence." };
   return {
-    aspects: { opening: { ...aspect, population: "full" }, facts: aspect, comparison: aspect, problem: aspect, conclusion: aspect },
+    aspects: { opening: { ...aspect, population: "full" }, facts: aspect, comparison: { ...aspect, accuracy: "full", explanation: "full" }, problem: aspect, conclusion: aspect },
     dataUse: { facts: [1, 2, 3], comparisons: [4, 5] },
     style: [], structure: { intro: true, conclusion: true, plan: true, paragraphs: true },
     organization: [], additionalErrors: [], ranges: { grammar: "adequate", vocabulary: "adequate" },
-    overview: { summary: "Synthetic overall comment.", priority: "Synthetic next step." },
+    overview: { summary: "Synthetic overall comment.", priority: "Synthetic next step.", learner: "Your facts are clear. Explain the difference." },
   };
 }
 
@@ -108,6 +108,7 @@ function core() {
   assert.match(grounded.comments.k3, /словарный запас/u);
   assert.match(grounded.comments.k4, /грамматических конструкций/u);
   assert.match(grounded.overview ?? "", /Synthetic overall comment.[\s\S]*Рекомендация[\s\S]*Synthetic next step/u);
+  assert.match(grounded.overview ?? "", /Individual feedback\nYour facts are clear/u);
   assert.doesNotMatch(JSON.stringify(grounded), /WRONG|A1S\d+/u);
   assert.throws(() => parseEge38Assessment(rubricDraft("A9S9"), input), { reason: "evidence", criterion: "k1" });
   const privateSource = reference(input, "[имя]").source;
@@ -150,6 +151,18 @@ function core() {
   assert.equal(splitReport.marks.k2, 3);
   assert.match(splitReport.comments.k5, /Пунктуационных: 1[\s\S]*Число продолжает вводную часть/u);
   assert.doesNotMatch(splitReport.comments.k2, /Тот же стык/u);
+  const phrase = "According to the table when asked which option they liked best.";
+  for (const countsAsError of [false, true]) {
+    for (const replacement of [undefined, "According to the table, when asked which option they liked best,"]) {
+      const reviewed = ege38AssessmentMessages(splitFact, condition, { correct: false, fields: { text: { text: splitFact, spans: [
+        { start: 0, end: phrase.length, kind: "punctuation", note: "Решение преподавателя.", countsAsError, replacement },
+      ] } } }, [])!;
+      const report = parseEge38Assessment({ ...draft, additionalErrors: [
+        { ...splitBoundary, kind: "punctuation", correction: "they liked best,", note: "Тот же знак." },
+      ] }, reviewed);
+      assert.match(report.comments.k5, new RegExp(`Пунктуационных: ${Number(countsAsError)}\\.`, "u"));
+    }
+  }
   const additionally = [
     { kind: "punctuation", ...reference(input, "However the"), correction: "However, the", note: "Duplicate with approved." },
     { kind: "punctuation", ...reference(input, "facts on the"), correction: "facts, on the", note: "Synthetic additional." },
@@ -500,6 +513,7 @@ async function database() {
         assert.equal(new Headers(options?.headers).get("x-data-logging-enabled"), "false");
         const requested = JSON.parse(String(options?.body));
         assert.equal(requested.max_tokens, 3000);
+        assert.deepEqual(requested.response_format, { type: "json_object" });
         const payload = JSON.parse(requested.messages[1].content);
         assert.equal(payload.approved[0].quote, "However the");
         assert.equal(payload.data.length, 5);

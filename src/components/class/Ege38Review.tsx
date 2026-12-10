@@ -23,13 +23,13 @@ type Volume = Pick<Ege38Report, "words" | "evaluatedWords" | "volume" | "uncerta
 
 function VolumeInfo({ report, manual = false }: { report: Volume; manual?: boolean }) {
   const { words, evaluatedWords, volume } = report;
-  return <p className={styles.muted}>
+  return <div><strong>Формальные требования</strong><p className={styles.muted}>
     Объём по заданию — 200–250 слов, допустимый диапазон — 180–275. Слов в ответе — {words}.
     {volume === "short" && " Ответ короче допустимого объёма. Итог — 0 баллов."}
     {volume === "truncated" && ` Для оценки учтено слов — ${evaluatedWords}.`}
     {report.uncertainBoundary && (manual ? " Граница предложения неоднозначна. Сверьте первые 250 слов."
       : " Граница предложения неоднозначна. В черновике оценены первые 250 слов.")}
-  </p>;
+  </p></div>;
 }
 
 export function Ege38Published({ report }: { report: Ege38Report }) {
@@ -87,7 +87,6 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
     <div className={styles.egeReport}>
       <div className={styles.heading}>
         <h4>{isPublished ? "Утверждённая оценка" : manual ? "Ручная оценка" : "Черновик оценки"}</h4>
-        {result && <output aria-live="polite" className={styles.status}>Итог · {result.total}/14</output>}
       </div>
       <VolumeInfo report={volume} manual={manual} />
       {manual ? <p className={styles.muted}>Выберите баллы по каждому критерию. Комментарии необязательны.</p> :
@@ -110,6 +109,7 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
             onChange={(event) => setComments({ ...comments, [id]: event.target.value })} />
         </label>}
       </div>)}
+      {result && <output aria-live="polite" className={styles.status}>Итоговая оценка · {result.total}/14</output>}
       {draft && !short && <label className={styles.egeField}>Общий комментарий и рекомендации
         <textarea className="textarea" value={overview} rows={4} maxLength={1200} disabled={disabled}
           onChange={(event) => setOverview(event.target.value)} />

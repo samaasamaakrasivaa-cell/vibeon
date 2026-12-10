@@ -20,7 +20,8 @@ const aspect = z.object({ status: aspectStatus, source: sourceId.optional(), not
 const dataRows = z.array(z.number().int().min(1).max(5));
 const occurrence = z.number().int().min(1).max(250);
 const assessmentSchema = z.object({
-  aspects: z.object({ opening: aspect.extend({ population: aspectStatus }), facts: aspect, comparison: aspect, problem: aspect, conclusion: aspect }),
+  aspects: z.object({ opening: aspect.extend({ population: aspectStatus }), facts: aspect,
+    comparison: aspect.omit({ status: true }).extend({ accuracy: aspectStatus, explanation: aspectStatus }), problem: aspect, conclusion: aspect }),
   dataUse: z.object({ facts: dataRows, comparisons: dataRows }),
   style: z.array(z.object({ kind: z.enum(["rhetorical", "conversational", "informal", "contraction"]), source: sourceId, quote: excerpt, occurrence: occurrence.optional() })).max(12),
   structure: z.object({ intro: z.boolean(), conclusion: z.boolean(), plan: z.boolean(), paragraphs: z.boolean() }),
@@ -36,7 +37,7 @@ const assessmentSchema = z.object({
   ranges: z.object({ grammar: z.enum(["adequate", "limited"]), vocabulary: z.enum(["adequate", "limited"]) }),
   rangeEvidence: z.object({ grammar: z.object({ source: sourceId, note: brief }).optional(),
     vocabulary: z.object({ source: sourceId, note: brief }).optional() }).optional(),
-  overview: z.object({ summary: brief, priority: z.string().trim().min(1).max(470) }),
+  overview: z.object({ summary: brief, priority: z.string().trim().min(1).max(470), learner: z.string().trim().max(450).optional() }),
 });
 const categoryList = ["grammar", "vocabulary", "spelling", "punctuation", "cohesion"] as const;
 const aspectNames = ["Вступление", "2–3 факта из данных", "Сравнение и комментарий", "Проблема и решение", "Мнение в заключении"];
@@ -192,7 +193,7 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
     const text = source && input.passages.get(source)?.text.replace(new RegExp(maskedPlaceholder, "giu"), "");
     return !!text && /[\p{L}\p{N}]/u.test(text);
   };
-  for (const { status, source } of [opening, facts, comparison, problem, conclusion]) {
+  for (const { status, source } of [opening, facts, problem, conclusion]) {
     if (status !== "missing" && !hasEvidence(source)) throw new Ege38AssessmentError("evidence", "k1");
   }
   for (const [range, criterion] of [["vocabulary", "k3"], ["grammar", "k4"]] as const) {
@@ -203,14 +204,18 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   const incompletePopulation = opening.population !== "full" || missingZetland;
   const factRows = new Set(draft.dataUse.facts), comparisonRows = new Set(draft.dataUse.comparisons);
   const tooFewRows = new Set([...factRows, ...comparisonRows]).size < 3;
+  const completeComparison = comparison.accuracy === "full" && comparison.explanation === "full" && comparisonRows.size >= 2;
+  const comparisonStatus = completeComparison && !(tooFewRows && facts.status === "full" && factRows.size >= 2) ? "full" as const
+    : comparison.accuracy === "missing" && comparison.explanation === "missing" ? "missing" as const : "partial" as const;
+  if (comparisonStatus !== "missing" && !hasEvidence(comparison.source)) throw new Ege38AssessmentError("evidence", "k1");
   const aspects = [
     incompletePopulation && opening.status === "full" ? { ...opening, status: "partial" as const, note: missingZetland
       ? "Тема проекта обозначена. Во вступлении упущено, что опрос проводился в Зетланде."
       : "Тема проекта обозначена. Участники опроса указаны неполно." } : opening,
     facts.status === "full" && factRows.size < 2 ? { ...facts, status: "partial" as const, note: "Указано меньше двух разных фактов из таблицы или диаграммы." } : facts,
-    comparison.status === "full" && (comparisonRows.size < 2 || (tooFewRows && facts.status === "full" && factRows.size >= 2))
-      ? { ...comparison, status: "partial" as const, note: comparisonRows.size < 2 ? "Не подтверждено сравнение двух разных вариантов из данных."
-        : "Факты и сравнение вместе охватывают меньше трёх разных вариантов из данных." } : comparison,
+    { ...comparison, status: comparisonStatus, note: completeComparison && comparisonStatus === "partial"
+      ? "Сравнение верное. Факты и сравнение вместе охватывают меньше трёх разных вариантов из данных."
+      : comparison.note },
     problem, conclusion,
   ];
   function anchor(criterion: Ege38CriterionId, { source, quote, occurrence }: { source: string; quote: string; occurrence?: number }) {
@@ -225,6 +230,8 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
     .map(({ kind, quote, start, end, identity }) => ({ kind, quote, start, end, identity }));
   const boundaryRange = input.boundary && anchor("k5", input.boundary);
   const boundaryEdit = input.boundary && boundaryRange && editIdentity(input.boundary.quote, input.boundary.correction, boundaryRange.start);
+  const reviewedBoundary = boundaryRange && [...input.approved, ...input.excluded].some(({ kind, start, end }) =>
+    kind === "punctuation" && start < boundaryRange.end && end === boundaryRange.end);
   const additional = input.boundary ? [input.boundary, ...draft.additionalErrors] : draft.additionalErrors;
   for (const candidate of additional) {
     const { kind, quote, correction } = candidate;
@@ -233,7 +240,7 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
     if (maskedPlaceholder.test(correction)) throw new Ege38AssessmentError("evidence", criterion);
     const { start, end } = anchor(criterion, candidate);
     const identity = editIdentity(quote, correction, start);
-    if (kind !== "punctuation" && identity === boundaryEdit) continue;
+    if (identity === boundaryEdit && (kind !== "punctuation" || reviewedBoundary)) continue;
     if (input.excluded.some((range) => range.identity === identity ||
         (range.kind === kind && range.start === start && range.end === end))) continue;
     if (ranges.some((range) => range.kind === kind &&
@@ -313,8 +320,10 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   };
   return { ...marks, comments: marks.marks.k1 === 0 ? { ...comments, ...ege38ZeroComments } : comments,
     words: input.words, evaluatedWords: input.evaluatedWords, volume: input.volume, uncertainBoundary: input.uncertainBoundary,
-    overview: marks.marks.k1 === 0 ? "Начните с коммуникативной задачи. Доработайте пункты плана, отмеченные в К1." :
-      `${draft.overview.summary}\n\nРекомендация\n${draft.overview.priority}`,
+    overview: marks.marks.k1 === 0 ? "Начните с коммуникативной задачи. Доработайте пункты плана, отмеченные в К1." : [
+      compact(draft.overview.summary, 340), `Рекомендация\n${compact(draft.overview.priority, 320)}`,
+      draft.overview.learner && `Individual feedback\n${draft.overview.learner}`,
+    ].filter(Boolean).join("\n\n"),
     ...(language.ambiguity && marks.marks.k1 > 0 ? { ambiguity: language.ambiguity } : {}),
   };
 }
@@ -330,17 +339,19 @@ export async function assessHomeworkEge38(original: string, condition: Ege38Cond
     const sample = [...input.passages].find(([, { text }]) => /[\p{L}\p{N}]/u.test(text))?.[0] ?? "";
     const row = { status: "full", source: sample, note: "Синтетический разбор аспекта." };
     return parseEge38Assessment({
-      aspects: { opening: { ...row, population: "full" }, facts: row, comparison: row, problem: row, conclusion: row },
+      aspects: { opening: { ...row, population: "full" }, facts: row, comparison: { ...row, accuracy: "full", explanation: "full" }, problem: row, conclusion: row },
       dataUse: { facts: [1, 2, 3], comparisons: [4, 5] },
       style: [], structure: { intro: true, conclusion: true, plan: true, paragraphs: true }, organization: [],
       additionalErrors: [], ranges: { grammar: "adequate", vocabulary: "adequate" },
       overview: { summary: "Синтетическое резюме.", priority: "Сверьте с требованиями задания." },
     }, input);
   }
-  const result = await llmFor("check", { userId: teacherId, teacherId })(modelsFor("check")[0], [
+  const model = modelsFor("check")[0];
+  const jsonMode = /(?:^|\/)deepseek-v4\.1-flash\/latest(?:#|$)/iu.test(model);
+  const result = await llmFor("check", { userId: teacherId, teacherId })(model, [
     { role: "system", content: prompt("homework-ege-38") },
     { role: "user", content: JSON.stringify(input.payload) },
-  ], { json: true, maxTokens: 3000, timeoutMs: 35_000, temperature: 0, reasoning: "none", dataLogging: false }).catch((error: unknown) => {
+  ], { json: true, jsonMode, maxTokens: 3000, timeoutMs: 35_000, temperature: 0, reasoning: "none", dataLogging: false }).catch((error: unknown) => {
     if (error instanceof AiError && error.code !== "fail") throw new Ege38AssessmentError(error.code);
     if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) throw new Ege38AssessmentError("timeout");
     throw new Ege38AssessmentError("provider");
