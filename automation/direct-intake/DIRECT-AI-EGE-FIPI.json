@@ -1,10 +1,15 @@
 {
   "claim_id": "a6bf9a31e990436e8b1463c5b90d80e2",
   "handoff": null,
-  "issue": null,
+  "issue": 388,
   "key": "DIRECT-AI-EGE-FIPI",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "b20de1a3b11932c41aaf1888f859e0dcf9768207",
+    "branch": "codex/ai-quality/ege-fipi",
+    "next": "Согласовать формат отчёта, правила ФИПИ и проверку на синтетике",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
