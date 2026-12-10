@@ -159,10 +159,16 @@ function core() {
       ] } } }, [])!;
       const report = parseEge38Assessment({ ...draft, additionalErrors: [
         { ...splitBoundary, kind: "punctuation", correction: "they liked best,", note: "Тот же знак." },
+        { ...splitBoundary, kind: "punctuation", correction: "they liked best", note: "То же место, другая форма исправления." },
       ] }, reviewed);
       assert.match(report.comments.k5, new RegExp(`Пунктуационных: ${Number(countsAsError)}\\.`, "u"));
     }
   }
+  const crossBoundary = parseEge38Assessment({ ...draft, additionalErrors: [
+    { ...splitBoundary, kind: "punctuation", quote: "they liked best. 42%", correction: "they liked best, 42%", note: "Та же точка на стыке." },
+  ] }, splitInput);
+  assert.match(crossBoundary.comments.k5, /Пунктуационных: 1/u);
+  assert.doesNotMatch(crossBoundary.comments.k5, /Та же точка на стыке/u);
   const additionally = [
     { kind: "punctuation", ...reference(input, "However the"), correction: "However, the", note: "Duplicate with approved." },
     { kind: "punctuation", ...reference(input, "facts on the"), correction: "facts, on the", note: "Synthetic additional." },

@@ -57,15 +57,16 @@ export class Ege38AssessmentError extends Error {
     public criterion?: Ege38CriterionId) { super(reason); }
 }
 
-function editIdentity(original: string, corrected: string, offset: number) {
+function editRange(original: string, corrected: string, offset: number) {
   let first = 0, last = original.length, replacementEnd = corrected.length;
   while (first < last && first < replacementEnd && original[first] === corrected[first]) first++;
   while (first < last && first < replacementEnd && original[last - 1] === corrected[replacementEnd - 1]) {
     last--;
     replacementEnd--;
   }
-  return JSON.stringify([offset + first, offset + last, corrected.slice(first, replacementEnd)]);
+  return [offset + first, offset + last, corrected.slice(first, replacementEnd)] as const;
 }
+const editIdentity = (original: string, corrected: string, offset: number) => JSON.stringify(editRange(original, corrected, offset));
 
 export function acceptedEge38Language(original: string, end: number, language: WritingFeedback, begin = 0) {
   const field = language.fields.text;
@@ -159,7 +160,7 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
     note: "Число продолжает вводную часть. Соедините части предложения запятой.",
   } : undefined;
   const population = condition.text.replace(/\s+/gu, " ").match(/\bsurvey\b[^.!?]{0,180}?\b(?:among|of)\s+([^.!?(]{3,110})/iu)?.[1].trim();
-  return { passages, accepted, approved, excluded, boundary, words, evaluatedWords, volume, uncertainBoundary,
+  return { answer, passages, accepted, approved, excluded, boundary, words, evaluatedWords, volume, uncertainBoundary,
     payload: { variant: condition.variant, assignment: scrub(condition.text, names),
       ...(population ? { population: scrub(population, names) } : {}),
       data: rows.map(({ option, percent }, index) => ({ row: index + 1, option: scrub(option, names), percent })),
@@ -170,14 +171,14 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
   };
 }
 
-function sourceRange(answer: string, quote: string, occurrence?: number) {
+function sourceRange(answer: string, quote: string, maxStart: number, occurrence?: number) {
   let start = -quote.length;
   for (let index = 0; index < (occurrence ?? 1); index++) {
     start = answer.indexOf(quote, start + quote.length);
-    if (start < 0) return;
+    if (start < 0 || start >= maxStart) return;
   }
-  if (occurrence === undefined && answer.indexOf(quote, start + quote.length) !== -1)
-    return;
+  const next = answer.indexOf(quote, start + quote.length);
+  if (occurrence === undefined && next >= 0 && next < maxStart) return;
   return { start, end: start + quote.length };
 }
 
@@ -220,7 +221,9 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   ];
   function anchor(criterion: Ege38CriterionId, { source, quote, occurrence }: { source: string; quote: string; occurrence?: number }) {
     const passage = input.passages.get(source);
-    const range = passage && !maskedPlaceholder.test(quote) && sourceRange(passage.text, quote, occurrence);
+    // The quote can continue into the next part of the original, but it must start within its stated anchor.
+    const fragment = passage && input.answer.slice(passage.start, passage.start + passage.text.length + quote.length - 1);
+    const range = passage && fragment && !maskedPlaceholder.test(quote) && sourceRange(fragment, quote, passage.text.length, occurrence);
     if (!passage || !range) throw new Ege38AssessmentError("evidence", criterion);
     return { start: range.start + passage.start, end: range.end + passage.start };
   }
@@ -229,7 +232,6 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   const ranges = input.approved.filter(({ kind }) => kind !== "cohesion")
     .map(({ kind, quote, start, end, identity }) => ({ kind, quote, start, end, identity }));
   const boundaryRange = input.boundary && anchor("k5", input.boundary);
-  const boundaryEdit = input.boundary && boundaryRange && editIdentity(input.boundary.quote, input.boundary.correction, boundaryRange.start);
   const reviewedBoundary = boundaryRange && [...input.approved, ...input.excluded].some(({ kind, start, end }) =>
     kind === "punctuation" && start < boundaryRange.end && end === boundaryRange.end);
   const additional = input.boundary ? [input.boundary, ...draft.additionalErrors] : draft.additionalErrors;
@@ -239,8 +241,10 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
     const criterion = kind === "vocabulary" ? "k3" : kind === "grammar" ? "k4" : "k5";
     if (maskedPlaceholder.test(correction)) throw new Ege38AssessmentError("evidence", criterion);
     const { start, end } = anchor(criterion, candidate);
-    const identity = editIdentity(quote, correction, start);
-    if (identity === boundaryEdit && (kind !== "punctuation" || reviewedBoundary)) continue;
+    const edit = editRange(quote, correction, start);
+    if (boundaryRange && edit[0] === boundaryRange.end - 1 && edit[1] === boundaryRange.end && !/[\p{L}\p{N}]/u.test(edit[2]) &&
+        (candidate !== input.boundary || reviewedBoundary)) continue;
+    const identity = JSON.stringify(edit);
     if (input.excluded.some((range) => range.identity === identity ||
         (range.kind === kind && range.start === start && range.end === end))) continue;
     if (ranges.some((range) => range.kind === kind &&
