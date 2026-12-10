@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "554e9cf708e478db4c7e2205ba696b3c29fbf132",
     "branch": "codex/ai-quality/classroom-writing-feedback",
-    "next": "Проверить публикацию правок и оценок Writing в уроке для ученика, преподавателя и предпросмотра.",
-    "stage": "implementation"
+    "head_sha": "fd9f753af0c456b6de4b601362182e9001e3903c",
+    "next": "Независимо проверить права, текущую попытку, отображение и обновление открытого класса.",
+    "pr": 391,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
