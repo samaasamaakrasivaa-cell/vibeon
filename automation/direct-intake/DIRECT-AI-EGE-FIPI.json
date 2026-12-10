@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48485032574
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48485032574,
+      "sha": "b19f2cc090008e7b2327670af7e7e89db35ab7b5"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48485992027,
+      "sha": "554e9cf708e478db4c7e2205ba696b3c29fbf132"
+    },
+    "owner_note": "Для владельца: Домашние задания — оценка ЕГЭ №38 показывает формальные требования, шесть аспектов К1, К2–К5, итог и редактируемые рекомендации.",
+    "review": {
+      "comment": 6274734421,
+      "result": "success",
+      "sha": "b19f2cc090008e7b2327670af7e7e89db35ab7b5"
+    },
+    "site_sha": "554e9cf708e478db4c7e2205ba696b3c29fbf132"
+  },
   "source": "direct",
   "version": 1
 }
