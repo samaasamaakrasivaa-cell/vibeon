@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "b20de1a3b11932c41aaf1888f859e0dcf9768207",
     "branch": "codex/ai-quality/ege-fipi",
-    "head_sha": "cfd973904a12a5970d2955e73c8aab72cba259dd",
-    "next": "Подтвердить точные смысловые сценарии после разделения сравнения и объяснения",
+    "head_sha": "4ffb3fa3975dd63e4cfb300b29e63c45acb8aadd",
+    "next": "Сверить точные привязки, исключения преподавателя и реальные синтетические сценарии",
     "pr": 389,
     "stage": "review"
   },
