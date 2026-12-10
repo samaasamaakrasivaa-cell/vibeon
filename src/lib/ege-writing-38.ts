@@ -19,6 +19,7 @@ export const ege38ManualComments = z.object({
   k1: optionalComment.default(""), k2: optionalComment.default(""), k3: optionalComment.default(""),
   k4: optionalComment.default(""), k5: optionalComment.default(""),
 });
+export const ege38Overview = z.string().trim().max(1200);
 export type Ege38Mark = z.infer<typeof ege38Marks>;
 export const ege38Condition = z.object({
   variant: z.enum(["38.1", "38.2"]),
@@ -37,9 +38,11 @@ export type Ege38Report = {
   ambiguity?: string;
   publishedAt?: string;
   manual?: boolean;
+  overview?: string;
 };
-export type Ege38Draft = Ege38Report & { id: string; condition: Ege38Condition; conditionBinding?: string };
+export type Ege38Draft = Ege38Report & { id: string; condition: Ege38Condition; conditionBinding?: string; method?: string };
 export const ege38Rules = "fipi-2027-v1";
+export const ege38AssessmentMethod = "fipi-2027-structured-v1";
 export const ege38Materials = "https://doc.fipi.ru/ege/dlya-predmetnyh-komissiy-subektov-rf/2026/angl_yaz_pch_mr_ege_2026.pdf";
 
 export function ege38NamedVariants(text: string, includeTaskLabel = true) {
