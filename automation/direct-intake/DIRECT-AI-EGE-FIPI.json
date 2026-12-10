@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "b20de1a3b11932c41aaf1888f859e0dcf9768207",
     "branch": "codex/ai-quality/ege-fipi",
-    "next": "Согласовать формат отчёта, правила ФИПИ и проверку на синтетике",
-    "stage": "implementation"
+    "head_sha": "01fa0137f35c3bcdff8657bd79d3d3f797657e35",
+    "next": "Проверить смысловую оценку на действующей модели, затем CI и независимое ревью",
+    "pr": 389,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
