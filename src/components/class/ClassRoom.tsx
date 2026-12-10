@@ -91,6 +91,7 @@ export type ClassData = {
   writingCards?: Record<string, Record<string, {
     comment?: string; marked: boolean; returned?: boolean; publication?: ReturnType<typeof currentWritingPublication>;
   }>>;
+  writingSnapshotAt: number;
   savedHomeworkTaskIds?: string[];
   completionNext?: { startsAt: number; initialNow: number; when: string };
   homeworkReviewStatuses?: Record<string, Record<string, string>>;
@@ -185,6 +186,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [ansBy, setAnsBy] = useState<Record<string, Answers>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers }));
   const answersRef = useRef(ansBy);
   answersRef.current = ansBy;
+  useEffect(() => {
+    if (d.preview) setAnsBy({ [own]: d.answers });
+  }, [d.preview, d.answers, own]);
   const [revBy, setRevBy] = useState<Record<string, Record<string, Review>>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.reviews])) : { [own]: d.reviews }));
   // Смена урока обновляет страницу, но не сбрасывает память экрана. Подхватываем сохранённые ответы,
   // иначе после возврата к прошлому уроку видна пустая проба, хотя ответы учеников на месте.
@@ -239,18 +243,21 @@ export function ClassRoom({ d }: { d: ClassData }) {
     clearTimeout(homeworkReviewRefresh.current);
     homeworkReviewRefresh.current = setTimeout(() => router.refresh(), 700);
   }, [router]);
-  const [retiredWriting, setRetiredWriting] = useState<ReadonlySet<string>>(() => new Set());
-  const refreshWriting = useCallback((taskId: string, studentId: string | null, retire: boolean) => {
+  const [writingChangedAt, setWritingChangedAt] = useState<Record<string, number>>({});
+  const refreshWriting = useCallback((taskId: string, studentId: string | null, changedAt: unknown, reset: boolean) => {
+    if (typeof changedAt !== "number" || !d.tasks.some((task) => task.id === taskId && writtenTask(task.type))) return;
     const lessonIds = gTeacher ? d.group!.members.filter(({ sid }) => !studentId || sid === studentId).map(({ instanceId }) => instanceId)
       : [d.homeworkLessonId ?? d.id];
-    const revisions = lessonIds.flatMap((id) => {
-      const publication = d.writingCards?.[id]?.[taskId]?.publication;
-      return publication ? [`${id}:${taskId}:${publication.revision}`] : [];
+    setWritingChangedAt((previous) => {
+      const next = { ...previous };
+      for (const id of lessonIds) {
+        const key = `${id}:${taskId}`;
+        next[key] = Math.max(previous[key] ?? 0, changedAt);
+      }
+      return next;
     });
-    if (!revisions.length) return;
-    if (retire) setRetiredWriting((current) => new Set([...current, ...revisions]));
-    refreshHomework();
-  }, [d.group, d.homeworkLessonId, d.id, d.writingCards, gTeacher, refreshHomework]);
+    if (reset || lessonIds.some((id) => d.writingCards?.[id]?.[taskId]?.publication)) refreshHomework();
+  }, [d.group, d.homeworkLessonId, d.id, d.tasks, d.writingCards, gTeacher, refreshHomework]);
   const [online, setOnline] = useState<string[]>([]);
   const [platformOnline, setPlatformOnline] = useState<string[]>([]);
   const [panel, setPanel] = useState<"chat" | "dict" | "timer" | null>(null);
@@ -418,11 +425,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const mineOnly = !teacher && x.sid !== undefined && x.sid !== own;
     if (ev === "answer") {
       const taskId = x.taskId as string, key = x.key as string;
-      if ((x.by !== d.me.id || x.persisted === true) && !mineOnly) setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: x.value } } }; });
+      if ((x.by !== d.me.id || x.persisted === true || d.preview) && !mineOnly) setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: x.value } } }; });
+      if (!mineOnly && (key === "text" || key === "val")) refreshWriting(taskId, sid, x.writingChangedAt, false);
       const assignment = reviewAssignmentFor(sid);
       if (!mineOnly && tab === "homework" && assignment && !["gnotes", "corr", "corrSent", "worked"].includes(key) &&
           d.tasks.some((task) => task.id === taskId && isAssignedHomeworkTask(task, assignment))) refreshHomework();
-      else if (!mineOnly && (key === "text" || key === "val")) refreshWriting(taskId, sid, false);
     }
     else if (ev === "live") {
       setLive((l) => ({ ...l, ...x }));
@@ -501,7 +508,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       // «Решить заново»: ответы задания — с чистого листа, прошлые — в попытках
       const taskId = x.taskId as string, who = x.sid as string;
       if (!teacher && who !== own) return;
-      refreshWriting(taskId, who, true);
+      refreshWriting(taskId, who, x.writingChangedAt, true);
       setAnsBy((all) => ({ ...all, [who]: { ...(all[who] ?? {}), [taskId]: x.payload as Record<string, unknown> } }));
       setRevBy((all) => ({ ...all, [who]: Object.fromEntries(Object.entries(all[who] ?? {}).filter(([tk]) => tk !== taskId)) }));
       setResetTick((r) => ({ ...r, [taskId]: (r[taskId] ?? 0) + 1 }));
@@ -510,7 +517,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       // учитель сбросил ответы задания: одному ученику (sid) или всем
       const taskId = x.taskId as string, who = x.sid as string | null;
       if (!teacher && who && who !== own) return;
-      refreshWriting(taskId, who, true);
+      refreshWriting(taskId, who, x.writingChangedAt, true);
       setAnsBy((all) => Object.fromEntries(Object.entries(all).map(([k, a]) => [k, who && k !== who ? a : Object.fromEntries(Object.entries(a).filter(([tk]) => tk !== taskId))])));
       setRevBy((all) => Object.fromEntries(Object.entries(all).map(([k, r]) => [k, who && k !== who ? r : Object.fromEntries(Object.entries(r).filter(([tk]) => tk !== taskId))])));
       setResetTick((r) => ({ ...r, [taskId]: (r[taskId] ?? 0) + 1 }));
@@ -1062,7 +1069,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
         const writingCard = !gTeacher || m ? d.writingCards?.[writingLessonId]?.[task.id] : undefined;
         const publication = writingCard?.publication;
-        const publishedWriting = publication && !retiredWriting.has(`${writingLessonId}:${task.id}:${publication.revision}`) ? (
+        const publishedWriting = publication && d.writingSnapshotAt > (writingChangedAt[`${writingLessonId}:${task.id}`] ?? 0) ? (
           <div className={styles.homeworkPublication} key={writingLessonId}>
             {Object.entries(publication.values).map(([key, original]) => {
               const field = publication.feedback.fields[key];

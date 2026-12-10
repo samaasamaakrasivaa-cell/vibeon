@@ -459,7 +459,6 @@ async function database() {
     assert.deepEqual(languagePublication.values, { text: answer });
     assert.deepEqual(languagePublication.feedback, feedback);
     assert.equal(languagePublication.report, undefined);
-    assert.match(languagePublication.revision, /^[a-f0-9]{64}$/u);
     assert.equal(await publication(b), undefined);
     const emptyComments = { k1: "", k2: "", k3: "", k4: "", k5: "" };
     const attemptKey = (await view(a, true)).tasks[0].ege38?.attemptKey;
@@ -488,7 +487,6 @@ async function database() {
     assert.equal((await view()).tasks[0].ege38?.draft, undefined);
     assert.equal((await view()).tasks[0].ege38?.published?.total, 10);
     assert.equal((await publication())?.report?.total, 10);
-    assert.equal((await publication())?.revision, languagePublication.revision);
     assert.equal((await view(b)).tasks[0].ege38, undefined);
     const approval = { type: "publishEge38" as const, taskId, assessmentId: draft.id, marks: { ...draft.marks, k3: 2 },
       comments: draft.comments, overview: "Edited by the teacher.", ...await credentials() };
