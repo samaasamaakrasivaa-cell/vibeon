@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48499950756
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48499950756,
+      "sha": "69f6038bfba9bac57c814b82dfd0a3d0aa5435c9"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48500986296,
+      "sha": "477387f71f105fced49544f34a1ef4d706894580"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — под тем же назначенным упражнением видны опубликованные пометки к ответу и уже утверждённые баллы и комментарии ЕГЭ №38.",
+    "review": {
+      "comment": 6275887521,
+      "result": "success",
+      "sha": "69f6038bfba9bac57c814b82dfd0a3d0aa5435c9"
+    },
+    "site_sha": "477387f71f105fced49544f34a1ef4d706894580"
+  },
   "source": "direct",
   "version": 1
 }
