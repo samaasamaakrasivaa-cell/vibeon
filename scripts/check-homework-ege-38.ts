@@ -2,14 +2,14 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
 import {
-  ege38Comments, ege38Communication, ege38Language, ege38ManualComments, ege38Organization, ege38Result, ege38Rows, ege38Volume, type Ege38Condition,
+  ege38AssessmentMethod, ege38Comments, ege38Communication, ege38Language, ege38ManualComments, ege38Organization, ege38Result, ege38Rows, ege38Volume, type Ege38Condition,
 } from "../src/lib/ege-writing-38";
 import {
   acceptedEge38Language, ege38AssessmentMessages, insufficientEge38, parseEge38Assessment,
 } from "../src/lib/homework-ege-assessment";
 import { suggestWritingEdits } from "../src/lib/homework-writing-ai";
 import { changeWritingHomework, loadWritingHomework, startHomeworkEge38, writingView } from "../src/lib/homework-writing-server";
-import { readWritingWork, type WritingFeedback } from "../src/lib/homework-writing";
+import { readWritingWork, writingLiveKey, type WritingFeedback } from "../src/lib/homework-writing";
 
 const condition = {
   variant: "38.1", text: "38.1 You are doing a project on how to improve Planet Z libraries. You found data from a survey conducted among Planet Z students. Comment on the survey data.\n"
@@ -31,6 +31,17 @@ function acceptedCategoryFixture(typoText: string) {
       { start: 9, end: 21, kind: "collocation", replacement: "take a photo" },
     ] } },
   });
+}
+
+function rubricDraft(source: string) {
+  const aspect = { status: "full", source, note: "Synthetic evidence." };
+  return {
+    aspects: { opening: { ...aspect, population: "full" }, facts: aspect, comparison: aspect, problem: aspect, conclusion: aspect },
+    dataUse: { facts: [1, 2, 3], comparisons: [4, 5] },
+    style: [], structure: { intro: true, conclusion: true, plan: true, paragraphs: true },
+    organization: [], additionalErrors: [], ranges: { grammar: "adequate", vocabulary: "adequate" },
+    overview: { summary: "Synthetic overall comment.", priority: "Synthetic next step." },
+  };
 }
 
 function core() {
@@ -86,41 +97,48 @@ function core() {
   }
   const validQuote = "the synthetic library";
   const { source } = reference(input, validQuote);
-  const comment = { text: "A grounded explanation.", sources: [source] };
-  const draft = { aspects: Array(5).fill({ status: "full", source, note: "Synthetic evidence." }), style: [],
-    structure: { intro: true, conclusion: true, plan: true, paragraphs: true }, organization: [], additionalErrors: [], ranges: adequate,
-    comments: { k1: comment, k2: comment, k3: comment, k4: comment, k5: comment } };
-  assert.equal(parseEge38Assessment(draft, input).total, 14);
-  const grounded = parseEge38Assessment({ ...draft, comments: { ...draft.comments,
-    k3: { ...comment, quotes: ["That was never written."] }, k2: { ...comment, sources: ["A9S9"] } } }, input);
-  assert.match(grounded.comments.k3, /the synthetic library/u);
-  assert.doesNotMatch(grounded.comments.k3, /That was never written/u);
-  assert.doesNotMatch(grounded.comments.k2, /Примеры из ответа/u);
-  const examples = ["Pupils reported quiet study rooms.", "Weekends were less popular.", "Some readers preferred borrowing books.", "Ask for more feedback."];
-  const manySources = ege38AssessmentMessages(`${examples.join(" ")} ${answer}`, condition, { correct: false, fields: {} }, [])!;
-  const [first, secondId, third, fourth] = examples.map((quote) => reference(manySources, quote).source);
-  const many = parseEge38Assessment({ ...draft, comments: { ...draft.comments,
-    k1: { ...comment, sources: [first, secondId, third, fourth] },
-    k3: { ...comment, sources: ["A9S9", first, first, secondId, third, fourth] },
-    k4: { ...comment, sources: ["A9S9", "A9S8", "A9S7", first, secondId, third, fourth] },
-  } }, manySources);
-  assert.equal(many.total, 14);
-  for (const criterion of ["k3", "k4"] as const) {
-    assert.deepEqual([...many.comments[criterion].matchAll(/«([^»]+)»/gu)].map(([, quote]) => quote), examples.slice(0, 3));
-  }
-  assert.throws(() => parseEge38Assessment({ ...draft, comments: { ...draft.comments,
-    k4: { ...comment, sources: ["A9S9"] } } }, input), { reason: "evidence", criterion: "k4" });
+  const draft = rubricDraft(source);
+  const grounded = parseEge38Assessment({ ...draft, comments: {
+    k2: "WRONG CRITERION CONTENT", k3: "WRONG COMPARISON", k4: "WRONG PROBLEM SOLUTION",
+  } }, input);
+  assert.equal(grounded.total, 14);
+  assert.match(grounded.comments.k1, /Аспект 1 · Вступление · \+ раскрыт/u);
+  assert.match(grounded.comments.k1, /Аспект 6 · Нейтральный стиль · \+/u);
+  assert.match(grounded.comments.k2, /логика, план, абзацы и средства связи/u);
+  assert.match(grounded.comments.k3, /словарный запас/u);
+  assert.match(grounded.comments.k4, /грамматических конструкций/u);
+  assert.match(grounded.overview ?? "", /Synthetic overall comment.[\s\S]*Рекомендация[\s\S]*Synthetic next step/u);
+  assert.doesNotMatch(JSON.stringify(grounded), /WRONG|A1S\d+/u);
+  assert.throws(() => parseEge38Assessment(rubricDraft("A9S9"), input), { reason: "evidence", criterion: "k1" });
   const privateSource = reference(input, "[имя]").source;
-  assert.throws(() => parseEge38Assessment({ ...draft, comments: { ...draft.comments,
-    k3: { ...comment, sources: [privateSource] } } }, input), { reason: "evidence", criterion: "k3" });
+  assert.throws(() => parseEge38Assessment(rubricDraft(privateSource), input), { reason: "evidence", criterion: "k1" });
   const maskedIntroduction = "After interviewing Test Learner, I started a project on local libraries for teens in Testland. " + answer;
   const maskedInput = ege38AssessmentMessages(maskedIntroduction, condition, { correct: false, fields: {} }, ["Test Learner"])!;
   const introduction = reference(maskedInput, "I started a project").source;
-  const maskedReport = parseEge38Assessment({ ...draft,
-    aspects: [{ status: "full", source: introduction, note: "Project topic." }, ...draft.aspects.slice(1)],
-  }, maskedInput);
-  assert.match(maskedReport.comments.k1, /\[…\], I started a project on local libraries/u);
+  const maskedReport = parseEge38Assessment(rubricDraft(introduction), maskedInput);
   assert.doesNotMatch(JSON.stringify(maskedReport), /Test Learner|\[имя\]/u);
+
+  const zetland = { ...condition, text: condition.text.replaceAll("Planet Z students", "Zetland schoolchildren") };
+  const withoutPlace = "I am working on a project about what schoolchildren value in local libraries. " + answer;
+  const noPlaceInput = ege38AssessmentMessages(withoutPlace, zetland, { correct: false, fields: {} }, [])!;
+  assert.equal(noPlaceInput.payload.population, "Zetland schoolchildren");
+  const noPlace = parseEge38Assessment(rubricDraft("A1S1"), noPlaceInput);
+  assert.equal(noPlace.marks.k1, 3); // One incomplete content aspect is allowed.
+  assert.match(noPlace.comments.k1, /Вступление · ± раскрыт частично[\s\S]*among schoolchildren in Zetland/u);
+  assert.match(noPlace.comments.k1, /Сравнение и комментарий · \+ раскрыт/u); // Compares two rows outside A2.
+  const scopeComplete = ege38AssessmentMessages(withoutPlace.replace("schoolchildren value", "Zetland schoolchildren value"), zetland, { correct: false, fields: {} }, [])!;
+  assert.match(parseEge38Assessment(rubricDraft("A1S1"), scopeComplete).comments.k1, /Вступление · \+ раскрыт/u);
+  const twoRows = parseEge38Assessment({ ...draft, dataUse: { facts: [1, 2], comparisons: [1, 2] } }, input);
+  assert.match(twoRows.comments.k1, /Сравнение и комментарий · ± раскрыт частично[\s\S]*меньше трёх/u);
+  const splitFact = "According to the table when asked which option they liked best. 42% of respondents chose longer opening hours.\n" + answer;
+  const splitInput = ege38AssessmentMessages(splitFact, condition, { correct: false, fields: {} }, [])!;
+  const splitBoundary = reference(splitInput, "they liked best.");
+  const splitReport = parseEge38Assessment({ ...draft, additionalErrors: [
+    { ...splitBoundary, kind: "punctuation", correction: "they liked best,", note: "Факт продолжает вводную часть." },
+  ] }, splitInput);
+  assert.equal(splitReport.marks.k2, 3);
+  assert.match(splitReport.comments.k5, /Факт продолжает вводную часть/u);
+  assert.doesNotMatch(splitReport.comments.k2, /Факт продолжает вводную часть/u);
   const additionally = [
     { kind: "punctuation", ...reference(input, "However the"), correction: "However, the", note: "Duplicate with approved." },
     { kind: "punctuation", ...reference(input, "facts on the"), correction: "facts, on the", note: "Synthetic additional." },
@@ -177,10 +195,7 @@ function core() {
     text: { text: independentText, spans: [{ start: 4, end: 9, kind: "register", countsAsError: false, replacement: "do not" }] },
   } }, [])!;
   const contractionSource = reference(contractionInput, validQuote).source;
-  const contractionComment = { ...comment, sources: [contractionSource] };
-  const independentStyle = parseEge38Assessment({ ...draft,
-    aspects: Array(5).fill({ status: "full", source: contractionSource, note: "Synthetic evidence." }),
-    comments: { k1: contractionComment, k2: contractionComment, k3: contractionComment, k4: contractionComment, k5: contractionComment }, style: [
+  const independentStyle = parseEge38Assessment({ ...rubricDraft(contractionSource), style: [
     { ...reference(contractionInput, "Why don't you give this a try?"), kind: "rhetorical" },
     { ...reference(contractionInput, "don't"), kind: "contraction" },
     { ...reference(contractionInput, "I has facts"), kind: "informal" },
@@ -412,12 +427,28 @@ async function database() {
     assert.deepEqual(race.map(({ status }) => status).sort(), [200, 409]);
     const draft = (await view(a, true)).tasks[0].ege38?.draft;
     assert.ok(draft);
+    assert.equal(draft.method, ege38AssessmentMethod);
     assert.equal((await view()).tasks[0].ege38?.draft, undefined);
     assert.equal((await view()).tasks[0].ege38?.published?.total, 10);
     assert.equal((await view(b)).tasks[0].ege38, undefined);
-    const approval = { type: "publishEge38" as const, taskId, assessmentId: draft.id, marks: { ...draft.marks, k3: 2 }, comments: draft.comments, ...await credentials() };
+    const approval = { type: "publishEge38" as const, taskId, assessmentId: draft.id, marks: { ...draft.marks, k3: 2 },
+      comments: draft.comments, overview: "Edited by the teacher.", ...await credentials() };
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, approval)).status, 200);
     assert.equal((await view()).tasks[0].ege38?.published?.total, 13);
+    assert.equal((await view()).tasks[0].ege38?.published?.overview, "Edited by the teacher.");
+    const oldState = (await loadWritingHomework(db, a.lesson.id, teacher))!;
+    const oldDraft = oldState.work.ege38ByTask?.[taskId]?.draft;
+    assert.ok(oldDraft);
+    delete oldDraft.method;
+    await db.lessonInstance.update({ where: { id: a.lesson.id }, data: {
+      live: JSON.parse(JSON.stringify({ ...(oldState.lesson.live as object), [writingLiveKey]: oldState.work })),
+    } });
+    assert.equal((await startHomeworkEge38(a.lesson.id, teacher, { ...assessment, ...await credentials() })).status, 200);
+    const newDraft = (await view(a, true)).tasks[0].ege38?.draft;
+    assert.equal(newDraft?.method, ege38AssessmentMethod);
+    assert.notEqual(newDraft?.id, draft.id);
+    assert.equal((await view()).tasks[0].ege38?.published?.overview, "Edited by the teacher.");
+    assert.equal((await view()).tasks[0].ege38?.draft, undefined);
     const legacy = { lessonInstanceId_taskId_studentId: { lessonInstanceId: a.lesson.id, taskId, studentId: a.student.id } };
     await db.answer.update({ where: legacy, data: { payload: { text: answer, rounds: [{ at: "2030-01-01T10:00:00Z", by: "student", p: { text: answer } }] } } });
     assert.equal((await view()).tasks[0].ege38, undefined);
@@ -466,14 +497,12 @@ async function database() {
         const reason = failures[received - 1]?.reason;
         if (reason === "timeout") throw new DOMException("Synthetic timeout", "TimeoutError");
         if (reason === "provider") return Response.json({ details: "SYNTHETIC_PROVIDER_CANARY" }, { status: 429 });
-        const source = "A1S1";
-        const comment = { text: "Evidence grounded in this answer.", sources: ["A9S9", source, source, "A1S2", "A1S3", "A1S4"] };
-        const content = reason === "format" ? "[unreadable]" : "Here is the report.\n\x60\x60\x60json\n" + JSON.stringify({
-          aspects: Array(5).fill({ status: "full", source, note: "Evidence." }), style: [],
-          structure: { intro: true, conclusion: true, plan: true, paragraphs: true }, organization: [], additionalErrors: [],
-          ranges: { grammar: "adequate", vocabulary: "adequate" },
-          comments: { k1: comment, k2: comment, k3: comment, k4: reason === "evidence" ? { ...comment, sources: ["A9S9"] } : comment, k5: comment },
-        }) + "\n\x60\x60\x60";
+        const draft = rubricDraft("A1S1");
+        const response = reason === "evidence" ? { ...draft, additionalErrors: [
+          { kind: "grammar", source: "A9S9", quote: "I has facts", occurrence: 1, correction: "I have facts", note: "Synthetic." },
+        ] } : draft;
+        const content = reason === "format" ? "[unreadable]" : "Here is the report.\n\x60\x60\x60json\n" +
+          JSON.stringify(response) + "\n\x60\x60\x60";
         return Response.json({ choices: [{ finish_reason: reason === "truncated" ? "length" : "stop", message: { content } }],
           usage: { prompt_tokens: 1200, completion_tokens: 250 } });
       };

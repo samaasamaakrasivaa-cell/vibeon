@@ -600,8 +600,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               if (ok) setNotice("Черновик оценки готов.");
               return failure;
             }}
-            publish={async (assessmentId, marks, comments) => {
-              const ok = await send({ type: "publishEge38", taskId: task.id, assessmentId, marks, comments });
+            publish={async (assessmentId, marks, comments, overview) => {
+              const ok = await send({ type: "publishEge38", taskId: task.id, assessmentId, marks, comments, overview });
               if (ok) setNotice("Оценка опубликована.");
               return ok;
             }}

@@ -7,7 +7,7 @@ import { prompt } from "./ai/prompts";
 import { provider } from "./ai/providers";
 import { answerPassages } from "./placement/ai-feedback";
 import {
-  ege38Communication, ege38Criteria, ege38Language, ege38Organization, ege38Result, ege38Rows, ege38Volume,
+  ege38Communication, ege38Language, ege38Organization, ege38Result, ege38Rows, ege38Volume,
   type Ege38Condition, type Ege38CriterionId, type Ege38Report,
 } from "./ege-writing-38";
 import type { WritingFeedback } from "./homework-writing";
@@ -15,10 +15,13 @@ import type { WritingFeedback } from "./homework-writing";
 const excerpt = z.string().trim().min(1).max(280);
 const brief = z.string().trim().min(1).max(650);
 const sourceId = z.string().trim().max(24);
-const comment = z.object({ text: brief, sources: z.array(sourceId) });
+const aspectStatus = z.enum(["full", "partial", "missing"]);
+const aspect = z.object({ status: aspectStatus, source: sourceId.optional(), note: brief, example: z.string().trim().max(280).optional() });
+const dataRows = z.array(z.number().int().min(1).max(5));
 const occurrence = z.number().int().min(1).max(250);
 const assessmentSchema = z.object({
-  aspects: z.array(z.object({ status: z.enum(["full", "partial", "missing"]), source: sourceId, note: brief })).length(5),
+  aspects: z.object({ opening: aspect.extend({ population: aspectStatus }), facts: aspect, comparison: aspect, problem: aspect, conclusion: aspect }),
+  dataUse: z.object({ facts: dataRows, comparisons: dataRows }),
   style: z.array(z.object({ kind: z.enum(["rhetorical", "conversational", "informal", "contraction"]), source: sourceId, quote: excerpt, occurrence: occurrence.optional() })).max(12),
   structure: z.object({ intro: z.boolean(), conclusion: z.boolean(), plan: z.boolean(), paragraphs: z.boolean() }),
   organization: z.array(z.object({
@@ -31,17 +34,15 @@ const assessmentSchema = z.object({
     reclassifySpelling: z.boolean().optional(),
   })).max(60),
   ranges: z.object({ grammar: z.enum(["adequate", "limited"]), vocabulary: z.enum(["adequate", "limited"]) }),
-  comments: z.object({ k1: comment, k2: comment, k3: comment, k4: comment, k5: comment }),
+  overview: z.object({ summary: brief, priority: z.string().trim().min(1).max(470) }),
 });
 const categoryList = ["grammar", "vocabulary", "spelling", "punctuation", "cohesion"] as const;
+const aspectNames = ["Вступление", "2–3 факта из данных", "Сравнение и комментарий", "Проблема и решение", "Мнение в заключении"];
+const signs = { full: "+", partial: "±", missing: "−" } as const;
+const styleNames = { rhetorical: "риторический вопрос", conversational: "разговорный оборот", informal: "неформальная лексика", contraction: "сокращение" } as const;
 const maskedPlaceholder = /\[(?:имя|email|телефон)\]/iu;
 const normalize = (s: string) => s.trim().replace(/\s+/gu, " ").toLowerCase();
 const contraction = /(?:n['’]t|['’](?:m|re|ve|ll|d|s))\b/iu;
-function displayQuote(text?: string) {
-  const quote = text?.replace(new RegExp(maskedPlaceholder, "giu"), "[…]").trim();
-  if (!quote || !/[\p{L}\p{N}]/u.test(quote)) return;
-  return quote.length <= 280 ? quote : `${quote.slice(0, 279).trimEnd()}…`;
-}
 
 export class Ege38AssessmentError extends Error {
   constructor(public reason: "format" | "evidence" | "truncated" | "timeout" | "provider" | "off" | "limit" | "tariff",
@@ -124,7 +125,7 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
     const quote = scrub(original.slice(start, end), names);
     const offset = scrub(original.slice(begin, start), names).length;
     return !maskedPlaceholder.test(quote) && answer.slice(offset, offset + quote.length) === quote
-      ? [{ kind, quote, start: offset, end: offset + quote.length,
+      ? [{ kind, quote, start: offset, end: offset + quote.length, replacement: replacement === undefined ? undefined : scrub(replacement, names),
         identity: replacement === undefined ? undefined : editIdentity(quote, replacement, offset),
         contractionOnly: kind === "register" && replacement !== undefined && contraction.test(quote) && !contraction.test(replacement) }] : [];
   };
@@ -141,9 +142,11 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
     indexed += answer.slice(cursor, start) + `⟦${id}⟧ ` + text;
     cursor = start + text.length;
   }
+  const population = condition.text.replace(/\s+/gu, " ").match(/\bsurvey\b[^.!?]{0,180}?\b(?:among|of)\s+([^.!?(]{3,110})/iu)?.[1].trim();
   return { passages, accepted, approved, excluded, words, evaluatedWords, volume, uncertainBoundary,
     payload: { variant: condition.variant, assignment: scrub(condition.text, names),
-      data: rows.map(({ option, percent }) => ({ option: scrub(option, names), percent })),
+      ...(population ? { population: scrub(population, names) } : {}),
+      data: rows.map(({ option, percent }, index) => ({ row: index + 1, option: scrub(option, names), percent })),
       answer: indexed + answer.slice(cursor), counts: accepted.counts, approved: approved.map(({ kind, quote, start, end }) => ({ kind, quote, start, end })),
       excluded: excluded.map(({ kind, quote, start, end }) => ({ kind, quote, start, end })),
     },
@@ -168,17 +171,26 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   const parsed = assessmentSchema.safeParse(value);
   if (!parsed.success) throw new Ege38AssessmentError("format");
   const draft = parsed.data;
-  const quoteFor = (id: string) => displayQuote(input.passages.get(id)?.text);
-  const aspectQuotes = draft.aspects.map(({ status, source }) => {
-    if (status === "missing") return undefined;
-    const quote = quoteFor(source);
-    if (!quote) throw new Ege38AssessmentError("evidence", "k1");
-    return quote;
-  });
-  const quotesFor = (criterion: Ege38CriterionId) => Array.from(new Set(draft.comments[criterion].sources.flatMap((id) => quoteFor(id) ?? []))).slice(0, 3);
-  for (const criterion of ["k3", "k4"] as const) {
-    if (!quotesFor(criterion).length) throw new Ege38AssessmentError("evidence", criterion);
+  const { opening, facts, comparison, problem, conclusion } = draft.aspects;
+  for (const { status, source } of [opening, facts, comparison, problem, conclusion]) {
+    const text = source && input.passages.get(source)?.text.replace(new RegExp(maskedPlaceholder, "giu"), "");
+    if (status !== "missing" && (!text || !/[\p{L}\p{N}]/u.test(text))) throw new Ege38AssessmentError("evidence", "k1");
   }
+  const zetland = /\bzetland(?:ers?)?\b/iu;
+  const missingZetland = zetland.test(input.payload.population ?? "") && !zetland.test(input.payload.answer);
+  const incompletePopulation = opening.population !== "full" || missingZetland;
+  const factRows = new Set(draft.dataUse.facts), comparisonRows = new Set(draft.dataUse.comparisons);
+  const tooFewRows = new Set([...factRows, ...comparisonRows]).size < 3;
+  const aspects = [
+    incompletePopulation && opening.status === "full" ? { ...opening, status: "partial" as const, note: missingZetland
+      ? "Тема проекта обозначена. Во вступлении упущено, что опрос проводился в Зетланде."
+      : "Тема проекта обозначена. Участники опроса указаны неполно." } : opening,
+    facts.status === "full" && factRows.size < 2 ? { ...facts, status: "partial" as const, note: "Указано меньше двух разных фактов из таблицы или диаграммы." } : facts,
+    comparison.status === "full" && (comparisonRows.size < 2 || (tooFewRows && facts.status === "full" && factRows.size >= 2))
+      ? { ...comparison, status: "partial" as const, note: comparisonRows.size < 2 ? "Не подтверждено сравнение двух разных вариантов из данных."
+        : "Факты и сравнение вместе охватывают меньше трёх разных вариантов из данных." } : comparison,
+    problem, conclusion,
+  ];
   function anchor(criterion: Ege38CriterionId, { source, quote, occurrence }: { source: string; quote: string; occurrence?: number }) {
     const passage = input.passages.get(source);
     const range = passage && !maskedPlaceholder.test(quote) && sourceRange(passage.text, quote, occurrence);
@@ -217,12 +229,13 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   }
   const language = ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, draft.ranges);
   const reviewedCohesion = [...input.approved, ...input.excluded].filter(({ kind }) => kind === "cohesion");
-  const organization = new Set(draft.organization.flatMap((entry) => {
+  const organization = new Map(draft.organization.flatMap((entry) => {
     const { kind } = entry;
     const range = anchor("k2", entry);
     return (!kind || kind === "cohesion") && reviewedCohesion.some((known) => samePassage(range, known))
-      ? [] : [JSON.stringify([range, kind])];
-  })).size + counts.cohesion;
+      ? [] : [[JSON.stringify([range, kind]), entry] as const];
+  }));
+  const organizationCount = organization.size + counts.cohesion;
   const style = draft.style.filter((entry) => {
     const { kind } = entry;
     const range = anchor("k1", entry);
@@ -230,27 +243,48 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       (span.contractionOnly ? kind === "contraction" : span.start === range.start));
   });
   const marks = ege38Result({
-    k1: ege38Communication(draft.aspects.map(({ status }) => status), new Set(style.map(({ kind }) => kind)).size),
-    k2: ege38Organization(organization, draft.structure), k3: language.k3, k4: language.k4, k5: language.k5,
+    k1: ege38Communication(aspects.map(({ status }) => status), new Set(style.map(({ kind }) => kind)).size),
+    k2: ege38Organization(organizationCount, draft.structure), k3: language.k3, k4: language.k4, k5: language.k5,
   });
-  const comments = Object.fromEntries(ege38Criteria.map(({ id }) => {
-    const { text } = draft.comments[id];
-    const quotes = quotesFor(id);
-    return [id, text + (quotes.length ? "\nПримеры из ответа: " + quotes.map((quote) => `«${quote}»`).join(", ") + "." : "")];
-  })) as Ege38Report["comments"];
-  const aspects = draft.aspects.map(({ note }, index) => {
-    const quote = aspectQuotes[index];
-    return `${index + 1}. ${note}${quote ? ` «${quote}»` : ""}`;
-  }).join("\n");
-  comments.k1 = `${draft.comments.k1.text}\n${aspects}`.slice(0, 2500);
-  comments.k5 += `\nУчтено орфографических замечаний: ${counts.spelling}. Пунктуационных: ${counts.punctuation}.`;
-  for (const [criterion, kinds] of [["k3", ["vocabulary"]], ["k4", ["grammar"]], ["k5", ["spelling", "punctuation"]]] as const) {
-    const notes = [...supplemental.values()].filter(({ kind }) => (kinds as readonly string[]).includes(kind));
-    if (notes.length) comments[criterion] = [comments[criterion], "Дополнительно при оценивании:",
-      ...notes.slice(0, 3).map(({ quote, correction, note }) => `«${quote}» → «${correction}». ${note}`)].join("\n").slice(0, 2500);
+  const compact = (text: string, max: number) => text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
+  const statusText = { full: "раскрыт", partial: "раскрыт частично", missing: "отсутствует" } as const;
+  const aspectComments = aspects.map(({ status, note, example }, index) => {
+    const revision = index === 0 && missingZetland ? "Укажите место опроса, например «among schoolchildren in Zetland»." :
+      example && `Как доработать · ${compact(example, 140)}`;
+    return `Аспект ${index + 1} · ${aspectNames[index]} · ${signs[status]} ${statusText[status]}\n${compact(note, 225)}${revision && status !== "full" ? `\n${revision}` : ""}`;
+  });
+  const styleTypes = [...new Set(style.map(({ kind }) => styleNames[kind]))];
+  const structure = draft.structure;
+  const notes = [...supplemental.values()];
+  function languageExamples(kinds: (typeof notes[number]["kind"])[]) {
+    const proposals = [
+      ...notes.filter(({ kind }) => kinds.includes(kind)),
+      ...input.approved.flatMap(({ kind, quote, start, replacement }) => kind !== "cohesion" && kind !== "register" && kinds.includes(kind) &&
+        ranges.some((range) => range.kind === kind && range.start === start) && replacement !== undefined && !maskedPlaceholder.test(replacement)
+        ? [{ quote, correction: replacement, note: "" }] : []),
+    ];
+    const unique = [...new Map(proposals.map((entry) => [JSON.stringify([entry.quote, entry.correction]), entry])).values()];
+    return unique.length ? "\nЧто доработать\n" + unique.slice(0, 2).map(({ quote, correction, note }) =>
+      `«${compact(quote, 160)}» → ${correction ? `«${compact(correction, 160)}»` : "удалить фрагмент"}${note ? `. ${note}` : ""}`).join("\n") : "";
   }
+  const comments: Ege38Report["comments"] = {
+    k1: compact([...aspectComments, `Аспект 6 · Нейтральный стиль · ${styleTypes.length ? "±" : "+"}\n${styleTypes.length ? `Отмечены ${styleTypes.join(", ")}.` : "Нарушений нейтрального стиля не выявлено."}`].join("\n\n"), 2500),
+    k2: compact([
+      "Что проверялось · логика, план, абзацы и средства связи.",
+      `Вступление ${structure.intro ? "есть" : "отсутствует"}, заключение ${structure.conclusion ? "есть" : "отсутствует"}.`,
+      `План ${structure.plan ? "прослеживается" : "не соблюдён"}. Деление на абзацы ${structure.paragraphs ? "есть" : "отсутствует"}.`,
+      organizationCount ? `Учтено замечаний по организации · ${organizationCount}.` : "Замечаний по логике, делению на абзацы и связкам не выявлено.",
+      ...[...organization.values()].slice(0, 4).map(({ quote, note }) => `«${quote}» · ${note}`),
+      ...(counts.cohesion ? [`Учтены замечания по связности из языковой проверки · ${counts.cohesion}.`] : []),
+    ].join("\n"), 2500),
+    k3: `Что проверялось · точность словоупотребления и словарный запас.\nСловарный запас ${draft.ranges.vocabulary === "adequate" ? "соответствует уровню задания" : "ограничен"}. Учтено лексических ошибок · ${counts.vocabulary}.` + languageExamples(["vocabulary"]),
+    k4: `Что проверялось · точность и разнообразие грамматических конструкций.\nДиапазон конструкций ${draft.ranges.grammar === "adequate" ? "соответствует уровню задания" : "ограничен"}. Учтено грамматических ошибок · ${counts.grammar}.` + languageExamples(["grammar"]),
+    k5: `Что проверялось · написание слов и знаки препинания.\nУчтено орфографических замечаний: ${counts.spelling}. Пунктуационных: ${counts.punctuation}.` + languageExamples(["spelling", "punctuation"]),
+  };
   return { ...marks, comments: marks.marks.k1 === 0 ? { ...comments, ...ege38ZeroComments } : comments,
     words: input.words, evaluatedWords: input.evaluatedWords, volume: input.volume, uncertainBoundary: input.uncertainBoundary,
+    overview: marks.marks.k1 === 0 ? "Начните с коммуникативной задачи. Доработайте пункты плана, отмеченные в К1." :
+      `${draft.overview.summary}\n\nРекомендация\n${draft.overview.priority}`,
     ...(language.ambiguity && marks.marks.k1 > 0 ? { ambiguity: language.ambiguity } : {}),
   };
 }
@@ -263,12 +297,14 @@ export async function assessHomeworkEge38(original: string, condition: Ege38Cond
   if (!input) throw new Error("incomplete condition");
   if (provider() === "mock") {
     if (process.env.NODE_ENV === "production") throw new Ege38AssessmentError("off");
-    const sample = [...input.passages].find(([, { text }]) => displayQuote(text))?.[0] ?? "";
-    const row = { text: "Синтетический разбор. Сверьте пример с требованиями задания.", sources: [sample] };
+    const sample = [...input.passages].find(([, { text }]) => /[\p{L}\p{N}]/u.test(text))?.[0] ?? "";
+    const row = { status: "full", source: sample, note: "Синтетический разбор аспекта." };
     return parseEge38Assessment({
-      aspects: Array.from({ length: 5 }, () => ({ status: "full", source: sample, note: "Синтетический аспект." })),
+      aspects: { opening: { ...row, population: "full" }, facts: row, comparison: row, problem: row, conclusion: row },
+      dataUse: { facts: [1, 2, 3], comparisons: [4, 5] },
       style: [], structure: { intro: true, conclusion: true, plan: true, paragraphs: true }, organization: [],
-      additionalErrors: [], ranges: { grammar: "adequate", vocabulary: "adequate" }, comments: { k1: row, k2: row, k3: row, k4: row, k5: row },
+      additionalErrors: [], ranges: { grammar: "adequate", vocabulary: "adequate" },
+      overview: { summary: "Синтетическое резюме.", priority: "Сверьте с требованиями задания." },
     }, input);
   }
   const result = await llmFor("check", { userId: teacherId, teacherId })(modelsFor("check")[0], [

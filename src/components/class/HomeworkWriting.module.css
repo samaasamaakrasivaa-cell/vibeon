@@ -127,7 +127,7 @@
 .egeReport > button { justify-self: start; white-space: normal; }
 .egeActions > button { max-width: 100%; white-space: normal; }
 .egeCriterion { border-top: 1px solid var(--sep); padding-top: .65rem; }
-.egeCriterion dd { white-space: pre-wrap; }
+.egeCriterion dd, .egeOverview { white-space: pre-wrap; }
 .egeCompare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
 .egeOriginal { min-width: 0; align-self: start; }
 .egeOriginal summary { cursor: pointer; color: var(--accent-text); }

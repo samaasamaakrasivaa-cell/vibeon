@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import type { EgeConditionConfirmation, EgeConditionPreview, EgeConditionState } from "@/lib/ege-condition";
 import {
-  ege38Comments, ege38Condition, ege38Criteria, ege38ManualComments, ege38Marks, ege38Result, ege38Volume, inspectEge38Condition,
+  ege38AssessmentMethod, ege38Comments, ege38Condition, ege38Criteria, ege38ManualComments, ege38Marks, ege38Overview, ege38Result, ege38Volume, inspectEge38Condition,
   ege38Materials, type Ege38Condition, type Ege38Draft, type Ege38Mark, type Ege38Report,
 } from "@/lib/ege-writing-38";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
@@ -24,7 +24,7 @@ type Volume = Pick<Ege38Report, "words" | "evaluatedWords" | "volume" | "uncerta
 function VolumeInfo({ report, manual = false }: { report: Volume; manual?: boolean }) {
   const { words, evaluatedWords, volume } = report;
   return <p className={styles.muted}>
-    Слов в ответе — {words}.
+    Объём по заданию — 200–250 слов, допустимый диапазон — 180–275. Слов в ответе — {words}.
     {volume === "short" && " Ответ короче допустимого объёма. Итог — 0 баллов."}
     {volume === "truncated" && ` Для оценки учтено слов — ${evaluatedWords}.`}
     {report.uncertainBoundary && (manual ? " Граница предложения неоднозначна. Сверьте первые 250 слов."
@@ -34,7 +34,7 @@ function VolumeInfo({ report, manual = false }: { report: Volume; manual?: boole
 
 export function Ege38Published({ report }: { report: Ege38Report }) {
   const withComments = ege38Criteria.filter(({ id }) => report.comments[id]?.trim());
-  if (!withComments.length) return <div className={styles.egePublished}>ЕГЭ №38 · {report.total}/14</div>;
+  if (!withComments.length && !report.overview) return <div className={styles.egePublished}>ЕГЭ №38 · {report.total}/14</div>;
 
   return <details className={styles.egePublished}>
     <summary>ЕГЭ №38 · {report.total}/14 · <span className={styles.egeExpand}>Раскрыть комментарии</span>
@@ -49,12 +49,16 @@ export function Ege38Published({ report }: { report: Ege38Report }) {
           <dd>{report.comments[id]}</dd>
         </div>)}
       </dl>
+      {report.overview && <div className={styles.egeCriterion}>
+        <strong>Общий комментарий</strong>
+        <p className={styles.egeOverview}>{report.overview}</p>
+      </div>}
     </div>
   </details>;
 }
 
-type Publish = (id: string, marks: Ege38Mark, comments: Ege38Report["comments"]) => Promise<boolean>;
-type PublishMarks = (marks: Ege38Mark, comments: Ege38Report["comments"]) => Promise<boolean>;
+type Publish = (id: string, marks: Ege38Mark, comments: Ege38Report["comments"], overview?: string) => Promise<boolean>;
+type PublishMarks = (marks: Ege38Mark, comments: Ege38Report["comments"], overview?: string) => Promise<boolean>;
 const emptyComments: Ege38Report["comments"] = { k1: "", k2: "", k3: "", k4: "", k5: "" };
 const zeroMarks: Ege38Mark = { k1: 0, k2: 0, k3: 0, k4: 0, k5: 0 };
 
@@ -64,6 +68,7 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
   const manual = !draft;
   const [marks, setMarks] = useState<Partial<Ege38Mark>>(() => draft ? approved?.marks ?? draft.marks : {});
   const [comments, setComments] = useState(() => draft ? approved?.comments ?? draft.comments : emptyComments);
+  const [overview, setOverview] = useState(() => (approved ? approved.overview : draft?.overview) ?? "");
   const [confirming, setConfirming] = useState(false);
   const short = volume.volume === "short";
   const zero = short || marks.k1 === 0;
@@ -71,10 +76,12 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
   const result = zero ? ege38Result(zeroMarks) : checkedMarks.success ? ege38Result(checkedMarks.data) : undefined;
   const effectiveComments = manual && zero ? { ...emptyComments, k1: comments.k1 } : comments;
   const checkedComments = (manual ? ege38ManualComments : ege38Comments).safeParse(effectiveComments);
-  const commentsPresent = Object.values(effectiveComments).some((value) => value.trim());
-  const valid = !!result && checkedComments.success;
+  const checkedOverview = ege38Overview.safeParse(overview);
+  const commentsPresent = Object.values(effectiveComments).some((value) => value.trim()) || !!overview.trim();
+  const valid = !!result && checkedComments.success && checkedOverview.success;
   const isPublished = !!approved && !!result && ege38Criteria.every(({ id }) =>
-    result.marks[id] === approved.marks[id] && effectiveComments[id].trim() === approved.comments[id]?.trim());
+    result.marks[id] === approved.marks[id] && effectiveComments[id].trim() === approved.comments[id]?.trim()) &&
+    overview.trim() === (approved.overview ?? "").trim();
 
   return <>
     <div className={styles.egeReport}>
@@ -99,10 +106,14 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
           </select>
         </label>
         {(!manual || !zero || id === "k1") && <label className={styles.egeField}>Комментарий к {criterionName(id)}
-          <textarea className="textarea" value={comments[id]} rows={2} maxLength={2500} required={!manual} disabled={disabled}
+          <textarea className="textarea" value={comments[id]} rows={!manual && id === "k1" && !short ? 12 : 3} maxLength={2500} required={!manual} disabled={disabled}
             onChange={(event) => setComments({ ...comments, [id]: event.target.value })} />
         </label>}
       </div>)}
+      {draft && !short && <label className={styles.egeField}>Общий комментарий и рекомендации
+        <textarea className="textarea" value={overview} rows={4} maxLength={1200} disabled={disabled}
+          onChange={(event) => setOverview(event.target.value)} />
+      </label>}
       {isPublished ? <p className={styles.muted} role="status">Оценка показана ученику.</p> :
         <button type="button" className="btn primary" disabled={disabled || !valid}
           onClick={() => setConfirming(true)}>Утвердить оценку</button>}
@@ -115,8 +126,8 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
         <div className={`${styles.actions} ${styles.egeActions}`}>
           <button type="button" className="btn primary sm" disabled={disabled || !valid}
             onClick={async () => {
-              if (!checkedComments.success) return;
-              const published = await publish(result.marks, checkedComments.data);
+              if (!checkedComments.success || !checkedOverview.success) return;
+              const published = await publish(result.marks, checkedComments.data, checkedOverview.data);
               if (published || manual) setConfirming(false);
             }}>
             Утвердить и показать ученику
@@ -236,7 +247,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
     duplicate: "Один вариант указан дважды. Сверьте названия с оригиналом.",
     length: "Оставьте в этом поле только пять строк с названиями и процентами.",
   }[dataIssue];
-  const currentDraft = draft && valid && sameCondition(fields, draft.condition) && draft.conditionBinding === binding &&
+  const currentDraft = draft?.method === ege38AssessmentMethod && valid && sameCondition(fields, draft.condition) && draft.conditionBinding === binding &&
     languageReady && !loading && (!linked || !!binding);
 
   function chooseSource(id: string) {
@@ -387,7 +398,8 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
         {preview && !binding && <button type="button" className="btn primary" disabled={!valid || pending || sourceConflict}
           onClick={() => { if (valid) void confirmSource(parsed.data); }}>Подтвердить условие</button>}
         {languageReady && draft && !currentDraft && (!linked || binding) && <p role="status" className={styles.muted}>
-          Условие изменилось. Запустите оценивание заново.
+          {draft.method === ege38AssessmentMethod ? "Условие изменилось. Запустите оценивание заново."
+            : "Доступен новый разбор по ФИПИ. Запустите оценивание, чтобы получить его."}
         </p>}
         {languageReady && !currentDraft && (!linked || binding) && <button type="submit" className="btn primary"
           disabled={!valid || pending || loading || (linked && sourceConflict)}>Оценить по критериям ЕГЭ</button>}
@@ -396,7 +408,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
     </div>
     {currentDraft && (!linked || !sourceConflict) && <AssessmentForm key={draft.id} draft={draft} volume={draft}
       approved={publishedDraftId === draft.id ? published : undefined} disabled={pending}
-      publish={(marks, comments) => publish(draft.id, marks, comments)} />}
+      publish={(marks, comments, overview) => publish(draft.id, marks, comments, overview)} />}
   </>;
 }
 
