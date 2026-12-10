@@ -128,17 +128,28 @@ function core() {
   assert.match(noPlace.comments.k1, /Сравнение и комментарий · \+ раскрыт/u); // Compares two rows outside A2.
   const scopeComplete = ege38AssessmentMessages(withoutPlace.replace("schoolchildren value", "Zetland schoolchildren value"), zetland, { correct: false, fields: {} }, [])!;
   assert.match(parseEge38Assessment(rubricDraft("A1S1"), scopeComplete).comments.k1, /Вступление · \+ раскрыт/u);
+  const demonym = ege38AssessmentMessages(withoutPlace.replace("schoolchildren value", "Zetlandic schoolchildren value"), zetland, { correct: false, fields: {} }, [])!;
+  assert.match(parseEge38Assessment(rubricDraft("A1S1"), demonym).comments.k1, /Вступление · \+ раскрыт/u);
+  const noParagraphs = parseEge38Assessment({ ...draft, structure: { ...draft.structure, paragraphs: false } }, input);
+  assert.equal(noParagraphs.marks.k2, 0);
+  assert.match(noParagraphs.comments.k2, /Деление на абзацы отсутствует/u);
+  assert.match(noParagraphs.comments.k2, /Дополнительных замечаний/u);
+  assert.throws(() => parseEge38Assessment({ ...draft, ranges: { ...draft.ranges, grammar: "limited" } }, input),
+    { reason: "evidence", criterion: "k4" });
   const twoRows = parseEge38Assessment({ ...draft, dataUse: { facts: [1, 2], comparisons: [1, 2] } }, input);
   assert.match(twoRows.comments.k1, /Сравнение и комментарий · ± раскрыт частично[\s\S]*меньше трёх/u);
   const splitFact = "According to the table when asked which option they liked best. 42% of respondents chose longer opening hours.\n" + answer;
   const splitInput = ege38AssessmentMessages(splitFact, condition, { correct: false, fields: {} }, [])!;
   const splitBoundary = reference(splitInput, "they liked best.");
-  const splitReport = parseEge38Assessment({ ...draft, additionalErrors: [
+  assert.equal(splitInput.payload.factLeadIn, splitBoundary.source);
+  const splitReport = parseEge38Assessment({ ...draft, organization: [
+    { ...splitBoundary, kind: "logic", note: "Тот же стык вводной части и числа." },
+  ], additionalErrors: [
     { ...splitBoundary, kind: "punctuation", correction: "they liked best,", note: "Факт продолжает вводную часть." },
   ] }, splitInput);
   assert.equal(splitReport.marks.k2, 3);
-  assert.match(splitReport.comments.k5, /Факт продолжает вводную часть/u);
-  assert.doesNotMatch(splitReport.comments.k2, /Факт продолжает вводную часть/u);
+  assert.match(splitReport.comments.k5, /Пунктуационных: 1[\s\S]*Число продолжает вводную часть/u);
+  assert.doesNotMatch(splitReport.comments.k2, /Тот же стык/u);
   const additionally = [
     { kind: "punctuation", ...reference(input, "However the"), correction: "However, the", note: "Duplicate with approved." },
     { kind: "punctuation", ...reference(input, "facts on the"), correction: "facts, on the", note: "Synthetic additional." },
