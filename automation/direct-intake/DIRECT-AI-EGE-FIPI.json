@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "b20de1a3b11932c41aaf1888f859e0dcf9768207",
     "branch": "codex/ai-quality/ege-fipi",
-    "head_sha": "4ffb3fa3975dd63e4cfb300b29e63c45acb8aadd",
-    "next": "Сверить точные привязки, исключения преподавателя и реальные синтетические сценарии",
+    "head_sha": "b19f2cc090008e7b2327670af7e7e89db35ab7b5",
+    "next": "Сверить точный SHA после регрессий К2/К5 и пройти CI",
     "pr": 389,
     "stage": "review"
   },
