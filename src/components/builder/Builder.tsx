@@ -8,6 +8,8 @@ import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
 import { Brand, LogoMark } from "../Logo";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
+import { FittingTextarea } from "../tasks/AnswerText";
+import { SectionPicker } from "./SectionPicker";
 import { useRun } from "../courses/useRun";
 import { topicLabel } from "@/lib/tasks/tags";
 import { tagLesson } from "@/lib/tasks/tag-actions";
@@ -30,7 +32,7 @@ import { Catalog } from "./Catalog";
 import { BookDialog, ImportDialog } from "../ai/BookImport";
 import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
-import { emptyTaskFields, GROUPS, numbered, RTIPS, RUBRICS, TYPES, rubricKey, type Rubric, type TaskType } from "@/lib/tasks/catalog";
+import { emptyTaskFields, GROUPS, MAX_SECTION_TITLE, numbered, RTIPS, RUBRICS, TYPES, rubricKey, sectionTitle, type Rubric, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
 import { assignLesson, deleteTask, placeTasks, resetShare, saveTask, setFavourites, setRubrics, setShare, toggleStudentSees, updateLessonMeta, updateTeacherInfo } from "@/lib/teacher/courses";
 import { TeacherInfo } from "../lesson/TeacherInfo";
@@ -86,6 +88,7 @@ export function Builder({ d }: { d: BuilderData }) {
   const [active, setActive] = useState(d.rubrics[0]?.id ?? null);
   const [addSec, setAddSec] = useState(false); // «Новая секция»: своё название или готовое
   const [secName, setSecName] = useState("");
+  const [sectionError, setSectionError] = useState<string | null>(null);
   const inDest = (x: BTask, sec: Part, rid: string | null) => x.section === sec && (sec !== "lesson" || x.rubricId === rid || (!x.rubricId && rid === d.rubrics[0]?.id));
   const moveTo = (task: BTask, sec: Part, rid: string | null) => {
     go(() => placeTasks(d.id, sec, rid, [...d.tasks.filter((x) => x.id !== task.id && inDest(x, sec, rid)).map((x) => x.id), task.id]));
@@ -122,7 +125,16 @@ export function Builder({ d }: { d: BuilderData }) {
   const L = (x: [string, string]) => (lang === "en" ? x[0] : x[1]);
   const go = (fn: () => Promise<Awaited<ReturnType<typeof saveTask>>>, after?: () => void) => { setSaved(false); run(fn, after); };
 
-  const saveRubrics = (next: Rubric[]) => { setRub(next); go(() => setRubrics(d.id, next)); };
+  const saveRubrics = (next: Rubric[]) => {
+    if (next.some(rubric => sectionTitle(rubric.title).length > MAX_SECTION_TITLE)) {
+      setSectionError(t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }));
+      return false;
+    }
+    setSectionError(null);
+    setRub(next);
+    go(() => setRubrics(d.id, next));
+    return true;
+  };
   const newTask = (type: TaskType, index: number) =>
     setEditing({ index, task: { id: "new", ...emptyTaskFields(type), section: part, rubricId: part === "lesson" ? active : null, hidden: false } });
   const move = (i: number, dir: -1 | 1) => {
@@ -182,14 +194,19 @@ export function Builder({ d }: { d: BuilderData }) {
         </nav>
 
         <main className="bld-main">
-          <div className="mb-4 flex items-center gap-2">
+          <div className="mb-4 flex items-start gap-2">
             {part === "lesson" && cur && !studentView ? (
-              <input key={cur.id + cur.title} className="editable h1" defaultValue={cur.title} onBlur={(e) => e.target.value.trim() && e.target.value !== cur.title && saveRubrics(rubrics.map((r) => (r.id === cur.id ? { ...r, title: e.target.value.trim() } : r)))} aria-label={t("bld.rubric")} />
-            ) : <h1>{title}</h1>}
+              <FittingTextarea key={cur.id + cur.title} className="editable h1 bld-sec-title" defaultValue={cur.title}
+                onChange={() => setSectionError(null)} onBlur={(event) => {
+                  const title = sectionTitle(event.currentTarget.value);
+                  if (title && title !== cur.title) saveRubrics(rubrics.map(rubric => rubric.id === cur.id ? { ...rubric, title } : rubric));
+                }} aria-label={t("bld.rubric")} />
+            ) : <h1 className="bld-sec-title">{title}</h1>}
             {part === "lesson" && rubrics.length > 1 && !studentView && (
-              <button className="iconbtn" title={t("bld.delRubric")} aria-label={t("bld.delRubric")} onClick={() => confirm(t("bld.delRubricQ", { name: cur?.title ?? "" })) && saveRubrics(rubrics.filter((r) => r.id !== active))}><Icon name="close" size="sm" /></button>
+              <button className="iconbtn shrink-0" title={t("bld.delRubric")} aria-label={t("bld.delRubric")} onClick={() => confirm(t("bld.delRubricQ", { name: cur?.title ?? "" })) && saveRubrics(rubrics.filter((r) => r.id !== active))}><Icon name="close" size="sm" /></button>
             )}
           </div>
+          {sectionError && !addSec && <div className="alert mb-3" role="alert">{sectionError}</div>}
           {part === "words" && !studentView && <p className="hint mt-0">{t("bld.wordsHint")}</p>}
           {part === "homework" && !studentView && <p className="hint mt-0">{t("bld.hwHint")}</p>}
 
@@ -245,10 +262,8 @@ export function Builder({ d }: { d: BuilderData }) {
           {part === "lesson" && rubrics.length > 0 && (
             <div className="bld-foot">
               <button className="btn secondary" disabled={ri <= 0} onClick={() => setActive(rubrics[ri - 1]?.id)}><Icon name="chevl" size="sm" />{rubrics[ri - 1]?.title ?? ""}</button>
-              <div className="flex items-center gap-2">
-                <select className="select" value={active ?? ""} onChange={(e) => setActive(e.target.value)} aria-label={t("bld.rubric")}>
-                  {rubrics.map((r, i) => <option key={r.id} value={r.id}>{i + 1}. {r.title}</option>)}
-                </select>
+              <div className="flex min-w-0 max-w-full items-start gap-2">
+                <SectionPicker sections={rubrics} active={active} onPick={setActive} />
                 {!studentView && <button className="btn tinted" aria-label={t("bld.addRubric")} title={t("bld.addRubric")} onClick={() => { const r = { id: randomId(), title: t("bld.newRubric") }; saveRubrics([...rubrics, r]); setActive(r.id); }}>+</button>}
               </div>
               <button className="btn secondary" disabled={ri >= rubrics.length - 1} onClick={() => setActive(rubrics[ri + 1]?.id)}>{rubrics[ri + 1]?.title ?? ""}<Icon name="right" size="sm" /></button>
@@ -289,19 +304,27 @@ export function Builder({ d }: { d: BuilderData }) {
               {!studentView && !addSec && <button type="button" className="bs-row bs-addrow" onClick={() => setAddSec(true)}><span className="ln"><Icon name="plus" size="sm" /></span><span className="grow">{t("bld.addRubric")}</span></button>}
             </div>
             {!studentView && addSec && (() => {
-              const add = (title: string) => { const x = title.trim(); if (!x) return; const r = { id: randomId(), title: x.slice(0, 80) }; saveRubrics([...rubrics, r]); setPart("lesson"); setActive(r.id); setSecName(""); setAddSec(false); };
+              const add = (title: string) => {
+                const x = sectionTitle(title);
+                if (!x) return;
+                const r = { id: randomId(), title: x };
+                if (!saveRubrics([...rubrics, r])) return;
+                setPart("lesson"); setActive(r.id); setSecName(""); setAddSec(false);
+              };
               const ready = RUBRICS.filter((x) => !rubrics.some((r) => r.title.toLowerCase() === x.toLowerCase()));
               return (
                 <div className="bs-new">
-                  <input className="input" autoFocus value={secName} placeholder={t("bld.secName")} aria-label={t("bld.secName")} onChange={(e) => setSecName(e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") add(secName); if (e.key === "Escape") { setAddSec(false); setSecName(""); } }} />
+                  <FittingTextarea className="input w-full" autoFocus value={secName} placeholder={t("bld.secName")} aria-label={t("bld.secName")}
+                    onChange={(e) => { setSecName(e.target.value); setSectionError(null); }}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(secName); } if (e.key === "Escape") { setAddSec(false); setSecName(""); setSectionError(null); } }} />
+                  {sectionError && <div className="alert" role="alert">{sectionError}</div>}
                   {ready.length > 0 && <>
                     <div className="bs-hint">{t("bld.secPick")}</div>
                     <div className="flex flex-wrap gap-1.5">{ready.map((x) => <button key={x} type="button" className="pchip" onClick={() => add(x)}>{x}</button>)}</div>
                   </>}
                   <div className="flex gap-2">
                     <button type="button" className="btn primary sm" disabled={!secName.trim()} onClick={() => add(secName)}>{t("bld.secAdd")}</button>
-                    <button type="button" className="btn plain sm" onClick={() => { setAddSec(false); setSecName(""); }}>{t("common.cancel")}</button>
+                    <button type="button" className="btn plain sm" onClick={() => { setAddSec(false); setSecName(""); setSectionError(null); }}>{t("common.cancel")}</button>
                   </div>
                 </div>
               );

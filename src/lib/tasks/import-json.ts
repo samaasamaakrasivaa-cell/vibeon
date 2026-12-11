@@ -1,7 +1,7 @@
 // Импорт готового урока или курса из JSON (например, подготовленного Claude по PDF) — без ИИ-разбора на платформе.
 // Формат совпадает с заданиями конструктора: type + title + content в разметке платформы (см. HOWTO).
 
-import { HOWTO, isType, TYPES, type TaskType } from "./catalog";
+import { HOWTO, isType, sectionTitle, TYPES, type TaskType } from "./catalog";
 import { cleanInfo, type TInfo } from "./teacher-info";
 
 /** Опции из файла: в том числе режим пропусков и закреплённые строки (0-based). */
@@ -97,7 +97,8 @@ function task(x: unknown, bad?: (reason: ImpIssue["reason"]) => void, importOpti
   if (!["image", "audio", "video", "link", "divider"].includes(type) && !String(o.content ?? "").trim() && !String(o.title ?? "").trim()) { bad?.("empty"); return null; }
   const sec = o.section === "homework" || o.section === "words" ? o.section : "lesson";
   const privateInCheckpoint = importOptions?.keepMedia && (o.options as { teacherOnly?: unknown } | undefined)?.teacherOnly === true;
-  return { type, title: cleanTitle(s(o.title, 3000)), content: s(o.content, 50000), section: sec, teacherOnly: privateInCheckpoint || o.teacherOnly === true || (type === "note" && o.teacherOnly !== false) || undefined, /* заметки — по умолчанию только учителю */ part: s(o.part, 80) || undefined, options: opts(o, type), ...(importOptions?.keepMedia ? { media: mediaFrom(o, type) } : {}) };
+  const part = importOptions?.keepMedia ? s(o.part, 80) : sectionTitle(o.part);
+  return { type, title: cleanTitle(s(o.title, 3000)), content: s(o.content, 50000), section: sec, teacherOnly: privateInCheckpoint || o.teacherOnly === true || (type === "note" && o.teacherOnly !== false) || undefined, /* заметки — по умолчанию только учителю */ part: part || undefined, options: opts(o, type), ...(importOptions?.keepMedia ? { media: mediaFrom(o, type) } : {}) };
 }
 const tasksOf = (x: unknown, lesson = "", issues?: ImpIssue[], beforeTask?: (value: unknown, number: number) => void, importOptions?: ImportOptions) =>
   Array.isArray(x) ? x.map((t, i) => {

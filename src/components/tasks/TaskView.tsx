@@ -9,7 +9,7 @@ import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, 
 import { Icon } from "../Icon";
 import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
 import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThread";
-import { AnswerInput, AnswerTextarea } from "./AnswerText";
+import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
 import { useRecordingLesson, useSlot, useTaskRole } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
@@ -1234,16 +1234,23 @@ export function TaskBody({ task }: { task: TaskData }) {
     case "divider": return <hr className="tk-hr" />;
     case "wordset":
       return p.kind === "wordset" ? (
-        <div className="tk-words">
-          {p.items.map((w, i) => (
-            <div key={i} className="tk-wcard">
-              <div className="flex items-center gap-2"><b className="text-[17px]">{w.word}</b><button type="button" className="iconbtn" onClick={() => speak(w.word)} aria-label={t("tk.listen")}><Icon name="sound" size="sm" /></button></div>
-              {w.tr && <div className="muted">{w.tr}</div>}
-              {w.ex && <div className="small mt-1" dangerouslySetInnerHTML={{ __html: w.ex.replace(/[<>&]/g, "").replace(new RegExp(`\\b(${w.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"), "<b>$1</b>") }} />}
-              <input className="input mt-2" placeholder={t("tk.ownExample")} aria-label={t("tk.ownExample")} />
-            </div>
-          ))}
-        </div>
+        <ul className="tk-words">
+          {p.items.map((w, i) => {
+            const phrase = w.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const match = w.word && w.ex ? new RegExp(`\\b${phrase}`, "i").exec(w.ex) : null;
+            return <li key={i} className="tk-wcard">
+              <div className="tk-whead">
+                <b className="tk-wterm">{w.word}</b>
+                <button type="button" className="iconbtn tk-wsound" onClick={() => speak(w.word)}
+                  aria-label={`${t("tk.listen")}: ${w.word}`}><Icon name="sound" /></button>
+              </div>
+              {w.tr && <p className="tk-wtranslation">{w.tr}</p>}
+              {w.ex && <p className="tk-wexample">{match
+                ? <>{w.ex.slice(0, match.index)}<b>{match[0]}</b>{w.ex.slice(match.index + match[0].length)}</> : w.ex}</p>}
+              <FittingTextarea className="input tk-winput" placeholder={t("tk.ownExample")} aria-label={`${t("tk.ownExample")}: ${w.word}`} />
+            </li>;
+          })}
+        </ul>
       ) : null;
     case "speak":
       return (

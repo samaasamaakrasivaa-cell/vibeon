@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ComponentProps, type FocusEvent } from "react";
+import { useLayoutEffect, useRef, useState, type ComponentProps, type FocusEvent } from "react";
 import { useTaskRole } from "./store";
 
 type AnswerTextProps = {
@@ -49,4 +49,31 @@ export function AnswerTextarea({ value, onAnswer, onType, normalize, onBlur, ...
   const answer = useTextAnswer({ value, onAnswer, onType, normalize });
   return <textarea {...props} value={answer.value} onChange={(event) => answer.change(event.currentTarget.value)}
     onBlur={(event: FocusEvent<HTMLTextAreaElement>) => { answer.commit(); onBlur?.(event); }} />;
+}
+
+/** Grow with the text and recalculate when the available width changes. */
+export function FittingTextarea({ className, onChange, value, defaultValue, ...props }: Omit<ComponentProps<"textarea">, "ref">) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  function resize() {
+    const field = ref.current;
+    if (!field) return;
+    field.style.height = "auto";
+    const borders = field.offsetHeight - field.clientHeight;
+    field.style.height = `${field.scrollHeight + borders}px`;
+  }
+  useLayoutEffect(() => { resize(); }, [value, defaultValue]);
+  useLayoutEffect(() => {
+    const field = ref.current;
+    if (!field) return;
+    let width = field.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (field.clientWidth === width) return;
+      width = field.clientWidth;
+      resize();
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, []);
+  return <textarea {...props} ref={ref} rows={1} className={`fit-textarea ${className ?? ""}`} value={value}
+    defaultValue={defaultValue} onChange={event => { resize(); onChange?.(event); }} />;
 }

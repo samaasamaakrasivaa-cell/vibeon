@@ -15,7 +15,7 @@ export function ShareView({ title, course, groups, homework, words }: { title: s
         <div className="small muted">{course}</div>
         <h1 className="mb-2">{title}</h1>
         <div className="alert ok mb-6" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}>{t("shr.note")}</div>
-        {groups.map((g) => <section key={g.title} className="mb-8"><h2 className="mb-3">{g.title}</h2>{list(g.tasks)}</section>)}
+        {groups.map((g) => <section key={g.title} className="mb-8"><h2 className="bld-sec-title mb-3">{g.title}</h2>{list(g.tasks)}</section>)}
         {homework.length > 0 && <section className="mb-8"><h2 className="mb-3">{t("nav.homework")}</h2>{list(homework)}</section>}
         {words.length > 0 && <section className="mb-8"><h2 className="mb-3">{t("bld.newWords")}</h2>{list(words)}</section>}
       </div></main>

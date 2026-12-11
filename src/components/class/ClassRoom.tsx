@@ -26,8 +26,10 @@ import { hadWrongTry, isFinal, progressOf, summary, type Step } from "@/lib/task
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { canReviewHomeworkTask, countsAsAutoCheckedHomework, isAssignedHomeworkTask, needsHomeworkReview } from "@/lib/homework-review";
 import { AnswerProvider, type Answers } from "../tasks/store";
+import { FittingTextarea } from "../tasks/AnswerText";
 import { Catalog } from "../builder/Catalog";
 import { TaskEditor } from "../builder/TaskEditor";
+import { SectionPicker } from "../builder/SectionPicker";
 import { ExerciseAttachment } from "../builder/ExerciseAttachment";
 import type { ExerciseDraft } from "@/lib/tasks/exercise-attachment";
 import { Board, type BObj } from "./Board";
@@ -54,7 +56,7 @@ import { askAi, checkAnswer } from "@/lib/ai/actions";
 import { readableSpeechText } from "@/lib/ai/speech-review";
 import { refreshTeacherDashboard, setCallLink } from "@/lib/teacher/actions";
 import { useT } from "@/lib/i18n/client";
-import { emptyTaskFields, numbered, RUBRICS, TYPES, type Rubric, type TaskType } from "@/lib/tasks/catalog";
+import { emptyTaskFields, MAX_SECTION_TITLE, numbered, RUBRICS, sectionTitle, TYPES, type Rubric, type TaskType } from "@/lib/tasks/catalog";
 import { saveTask, setRubrics } from "@/lib/teacher/courses";
 import type { LiveState } from "@/lib/live/access";
 import { LessonCheer } from "../awards/LessonCheer";
@@ -724,12 +726,23 @@ export function ClassRoom({ d }: { d: ClassData }) {
   // новая секция прямо на уроке: сохраняется в урок, у всех обновляется
   const [addSec, setAddSec] = useState(false);
   const [secName, setSecName] = useState("");
+  const [sectionError, setSectionError] = useState<string | null>(null);
   const addSection = async (title: string) => {
-    const x = title.trim().slice(0, 80);
+    const x = sectionTitle(title);
     if (!x || !d.templateId) return;
+    if (x.length > MAX_SECTION_TITLE) {
+      setSectionError(t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }));
+      return;
+    }
     const r = { id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : String(Date.now()), title: x };
-    setAddSec(false); setSecName("");
-    await setRubrics(d.templateId, [...d.rubrics, r]);
+    setAddSec(false);
+    const result = await setRubrics(d.templateId, [...d.rubrics, r]).catch(() => null);
+    if (!result?.ok) {
+      setAddSec(true);
+      setSectionError(result?.error ?? t("bld.secSaveFailed"));
+      return;
+    }
+    setSecName(""); setSectionError(null);
     setRubric(r.id); setTab("lesson"); patchLive({ rubricId: r.id });
     await send("reload"); router.refresh();
   };
@@ -1402,9 +1415,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 </div>
               ) : (
                 <>
-                  <div className="mb-4 flex items-center gap-3">
+                  <div className="mb-4 flex items-start gap-3">
                     <span className="pill grey">{ri + 1}/{Math.max(1, d.rubrics.length)}</span>
-                    <h1>{cur?.title ?? t("bld.lesson")}</h1>
+                    <h1 className="bld-sec-title">{cur?.title ?? t("bld.lesson")}</h1>
                   </div>
                   {renderTasks(inRubric)}
                   <div className={`bld-foot ${styles.sectionFoot}`}>
@@ -1495,8 +1508,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 </div>
                 {teacher && templateId && addSec && (
                   <div className="bs-new mb-2">
-                    <input className="input" autoFocus value={secName} placeholder={t("bld.secName")} aria-label={t("bld.secName")} onChange={(e) => setSecName(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter") void addSection(secName); if (e.key === "Escape") setAddSec(false); }} />
+                    <FittingTextarea className="input w-full" autoFocus value={secName} placeholder={t("bld.secName")} aria-label={t("bld.secName")}
+                      onChange={(e) => { setSecName(e.target.value); setSectionError(null); }}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addSection(secName); } if (e.key === "Escape") setAddSec(false); }} />
+                    {sectionError && <div className="alert" role="alert">{sectionError}</div>}
                     <div className="flex flex-wrap gap-1.5">{RUBRICS.filter((x) => !d.rubrics.some((r) => r.title.toLowerCase() === x.toLowerCase())).map((x) => <button key={x} type="button" className="pchip" onClick={() => void addSection(x)}>{x}</button>)}</div>
                     <div className="flex gap-2"><button type="button" className="btn primary sm" disabled={!secName.trim()} onClick={() => void addSection(secName)}>{t("bld.secAdd")}</button><button type="button" className="btn plain sm" onClick={() => setAddSec(false)}>{t("common.cancel")}</button></div>
                   </div>
@@ -1533,12 +1548,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <button type="button" className="btn secondary" disabled={!previousSection} aria-label={t("cls.previousSection")} onClick={() => previousSection && go(previousSection.id)}>
                 <Icon name="chevl" size="sm" />
               </button>
-              <div className={styles.sectionSelect}>
-                <select className="input" aria-label={t("bld.sections")} value={cur.id} onChange={(event) => go(event.target.value)}>
-                  {d.rubrics.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}
-                </select>
-                <span aria-hidden="true"><Icon name="chevd" size="sm" /></span>
-              </div>
+              <SectionPicker className={styles.sectionSelect} sections={d.rubrics} active={cur.id} onPick={go} />
               <button type="button" className="btn secondary" disabled={!nextSection} aria-label={t("cls.nextSection")} onClick={() => nextSection && go(nextSection.id)}>
                 <Icon name="right" size="sm" />
               </button>

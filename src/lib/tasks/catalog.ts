@@ -183,6 +183,9 @@ export const SAMPLE: Partial<Record<TaskType, string>> = {
 };
 
 export type Rubric = { id: string; title: string };
+export const MAX_SECTION_TITLE = 1500;
+
+export const sectionTitle = (value: unknown) => typeof value === "string" ? value.trim() : "";
 export const RUBRICS = ["Lead-in", "Warm-up", "Revision", "Vocabulary", "Grammar", "Reading", "Listening", "Video", "Speaking", "Writing", "Pronunciation", "Game", "Wrap-up"];
 
 /** Подсказки по рубрикам (EN, RU) и подходящие типы заданий. */

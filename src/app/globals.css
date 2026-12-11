@@ -575,9 +575,31 @@ video.tk-img { max-height: 420px; }
 .tk-script { background: var(--surface2); border-radius: 12px; padding: 12px 14px; margin-top: 8px; font-size: 14px; }
 .tk-note { background: var(--warn-bg); color: var(--warn-text); border-radius: 12px; padding: 12px 14px; }
 .tk-hr { border: 0; border-top: 2px dashed var(--sep); margin: 18px 0; }
-.tk-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.tk-wcard { background: var(--surface2); border-radius: 14px; padding: 12px 14px; }
-.tk-wcard .input { background: var(--surface); font-size: 13px; padding: 7px 10px; }
+.tk-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.tk-wcard {
+  --word-tint: var(--accent-bg);
+  display: flex; flex-direction: column; min-width: 0; gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--sep)); border-radius: 18px; padding: 16px;
+  background: linear-gradient(155deg, var(--surface) 50%, color-mix(in srgb, var(--word-tint) 52%, var(--surface)));
+  box-shadow: var(--shadow);
+}
+.tk-wcard:nth-child(even) { --word-tint: var(--violet-bg); }
+.tk-whead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.tk-wterm {
+  min-width: 0; padding: 6px 10px; overflow-wrap: anywhere; font-size: 17px; line-height: 1.35; letter-spacing: -.015em;
+  color: var(--accent-text); background: var(--word-tint);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 10px;
+}
+.tk-wsound.iconbtn { flex: none; color: var(--accent-text); background: var(--surface); border: 1px solid var(--sep); }
+.tk-wsound.iconbtn:hover { background: var(--accent-bg); }
+.tk-wtranslation, .tk-wexample { margin: 0; overflow-wrap: anywhere; }
+.tk-wtranslation { font-size: 15px; line-height: 1.4; font-weight: 600; }
+.tk-wexample { padding-inline-start: 10px; border-inline-start: 2px solid var(--word-tint); color: var(--text2); font-size: 14px; }
+.tk-wexample b { color: var(--accent-text); }
+.tk-wcard .tk-winput { width: 100%; min-width: 0; min-height: 40px; margin-top: auto; padding: 7px 10px; background: var(--surface); border: 1px solid var(--sep); font-size: 14px; }
+.tk-wcard .tk-winput:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px; }
+.tk-winput::placeholder { color: var(--text2); }
+.fit-textarea { display: block; resize: none; overflow: hidden; overflow-wrap: anywhere; }
 .tk-ai { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; background: var(--surface2); border-radius: 14px; padding: 14px; }
 .tk-aiico { width: 34px; height: 34px; border-radius: 10px; color: #fff; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #A55CF5, #3D8BFF); }
 }
@@ -640,6 +662,8 @@ video.tk-img { max-height: 420px; }
 .bld-rail small { font-size: 11px; color: var(--text3); }
 .bld-main { background: var(--surface); border-radius: 22px; padding: 26px 28px; min-height: 60vh; min-width: 0; }
 .bld-main .h1 { font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+.bld-sec-title { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.editable.bld-sec-title { margin-inline: 0; }
 .bld-side { position: sticky; top: calc(var(--top-h) + 20px); background: var(--surface); border-radius: 22px; padding: 14px; max-height: calc(100vh - var(--top-h) - 40px); overflow-y: auto; }
 .bld-cover { height: 130px; border-radius: 16px; background: var(--accent-bg); color: var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
 .bld-sec { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; border-radius: 10px; padding: 8px 10px; text-align: left; font-size: 15px; }
@@ -703,6 +727,10 @@ video.tk-img { max-height: 420px; }
 .bplus:hover, .bplus:focus-within { opacity: 1; }
 .bplus button { width: 28px; height: 28px; border-radius: 50%; border: 1.5px dashed var(--accent); background: var(--surface); color: var(--accent); font-size: 18px; line-height: 1; }
 .bld-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-top: .5px solid var(--sep); margin-top: 24px; padding-top: 16px; flex-wrap: wrap; }
+.bld-foot > .btn { max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.bld-sec-nav { max-width: 100%; min-width: 0; }
+.bld-sec-nav summary { cursor: pointer; overflow-wrap: anywhere; }
+.bld-sec-nav .bld-sec { width: 100%; }
 .aitip { background: linear-gradient(135deg, var(--violet-bg), var(--surface)); border-radius: 14px; padding: 12px; }
 .bld-out { background: var(--surface2); border-radius: 14px; padding: 12px; }
 .bld-out .textarea { background: var(--surface); min-height: 90px; font-size: 14px; }
@@ -1797,7 +1825,7 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 /* скрытое от ученика задание: учителю — обычная читаемая карточка с пунктирной рамкой, без полупрозрачности */
 .tk-teacheronly > .tk { outline: 2px dashed color-mix(in srgb, var(--violet) 45%, transparent); outline-offset: -2px; }
 .bld-movemenu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 25; width: min(270px, calc(100vw - 64px)); max-height: min(320px, 50vh); overflow-y: auto; display: flex; flex-direction: column; padding: 8px 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--sep); box-shadow: 0 10px 30px rgba(0,0,0,.14); }
-.bld-movemenu button { display: flex; align-items: center; gap: 8px; text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 14px; }
+.bld-movemenu button { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 14px; }
 .bld-movemenu button svg { flex: none; }
 .bld-movemenu button:hover { background: var(--fill); }
 /* Отрывок видео: два бегунка на одной дорожке */

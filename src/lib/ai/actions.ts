@@ -6,7 +6,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { getT } from "../i18n/server";
-import { isType, type TaskType } from "../tasks/catalog";
+import { isType, MAX_SECTION_TITLE, sectionTitle, type TaskType } from "../tasks/catalog";
 import { cleanOpts, cleanTitle, MAX_TASKS, type ImpMeta } from "../tasks/import-json";
 import { cleanInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema, OUTLINE_SOURCE_LIMIT, type CourseOutline } from "../tasks/course-outline";
@@ -123,6 +123,10 @@ const lessonMeta = (m?: ImpMeta) => {
 };
 
 export async function addDraftTasks(lessonId: string, section: "lesson" | "homework" | "words", rubricId: string | null, tasks: DraftTask[], replace = false, meta?: ImpMeta, at?: number): Promise<Ok<{ n: number; by: Record<"lesson" | "homework" | "words", number>; failed: { title: string; error: string }[] }>> {
+  if (tasks.some(task => sectionTitle(task.part).length > MAX_SECTION_TITLE)) {
+    const { t } = await getT();
+    return { ok: false, error: t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }) };
+  }
   if (meta) {
     const user = await requireUser("TEACHER");
     const l = await db.lessonTemplate.findUnique({ where: { id: lessonId }, include: { unit: { include: { course: true } } } });
@@ -144,7 +148,8 @@ export async function addDraftTasks(lessonId: string, section: "lesson" | "homew
     const l = await db.lessonTemplate.findUnique({ where: { id: lessonId }, include: { unit: { include: { course: true } } } });
     if (!l || l.unit.course.teacherId !== user.id) return { ok: false, error: "not found" };
     old = await db.task.findMany({ where: { templateId: lessonId }, orderBy: { order: "asc" }, select: { id: true, type: true, title: true, section: true } });
-    if (tasks.some((x) => x.part)) await db.lessonTemplate.update({ where: { id: lessonId }, data: { sections: [{ id: randomUUID(), title: str(tasks.find((x) => x.part)?.part, 80) }] } });
+    const firstSection = tasks.map(task => sectionTitle(task.part)).find(Boolean);
+    if (firstSection) await db.lessonTemplate.update({ where: { id: lessonId }, data: { sections: [{ id: randomUUID(), title: firstSection }] } });
   }
   // готовый JSON с этапами («part») и разделами («section»): этап ищем среди рубрик урока по названию, нет — добавляем новую
   const withParts = tasks.some((x) => x.part || (x.section && x.section !== "lesson"));
@@ -157,7 +162,7 @@ export async function addDraftTasks(lessonId: string, section: "lesson" | "homew
     const secs = [...((l.sections ?? []) as { id: string; title: string }[])];
     // урок пустой (или заменяется целиком) и в нём одна рубрика — она становится первым этапом из файла
     let spare = secs.length === 1 && (replace || !(await db.task.count({ where: { templateId: lessonId, section: "lesson" } }))) ? secs[0] : null;
-    for (const part of [...new Set(tasks.filter((x) => (x.section ?? "lesson") === "lesson").map((x) => str(x.part, 80)).filter(Boolean))]) {
+    for (const part of new Set(tasks.filter((x) => (x.section ?? "lesson") === "lesson").map((x) => sectionTitle(x.part)).filter(Boolean))) {
       const same = secs.find((r) => r.title.trim().toLowerCase() === part.toLowerCase());
       if (same) { if (same === spare) spare = null; continue; }
       if (spare) { spare.title = part; spare = null; continue; }
@@ -165,7 +170,7 @@ export async function addDraftTasks(lessonId: string, section: "lesson" | "homew
     }
     await db.lessonTemplate.update({ where: { id: lessonId }, data: { sections: secs } });
     secOf = (x) => (x.section === "homework" || x.section === "words" ? x.section : x.section === "lesson" || x.part ? "lesson" : section);
-    rubricOf = (x) => (secOf(x) !== "lesson" ? null : secs.find((r) => r.title.trim().toLowerCase() === str(x.part, 80).toLowerCase())?.id ?? rubricId ?? secs[0]?.id ?? null);
+    rubricOf = (x) => (secOf(x) !== "lesson" ? null : secs.find((r) => r.title.trim().toLowerCase() === sectionTitle(x.part).toLowerCase())?.id ?? rubricId ?? secs[0]?.id ?? null);
   }
   let n = 0;
   const final: { id: string; section: string; rubricId: string | null }[] = [];
@@ -250,6 +255,8 @@ function splitUnits(files: { role: string; text: string }[]) {
 export async function bookCreate(plan: { units: { title: string; lessons: { title: string; tasks: DraftTask[]; meta?: ImpMeta }[] }[] }, f: { courseId?: string; title?: string; level?: string; category?: string }): Promise<Ok<{ id: string; firstLesson: string | null }>> {
   const user = await requireUser("TEACHER");
   const { t } = await getT();
+  if (plan.units.some(unit => unit.lessons.some(lesson => lesson.tasks.some(task => sectionTitle(task.part).length > MAX_SECTION_TITLE))))
+    return { ok: false, error: t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }) };
   let courseId = f.courseId;
   if (courseId) {
     const c = await db.course.findUnique({ where: { id: courseId } });
@@ -268,9 +275,9 @@ export async function bookCreate(plan: { units: { title: string; lessons: { titl
     for (const l of u.lessons.slice(0, 20)) {
       const tasks = l.tasks.filter((x) => isType(x.type)).slice(0, MAX_TASKS);
       // этапы урока: из «part» готового JSON (по порядку появления), иначе одна рубрика Lead-in
-      const parts = [...new Set(tasks.filter((x) => (x.section ?? "lesson") === "lesson").map((x) => str(x.part, 80)).filter(Boolean))];
+      const parts = [...new Set(tasks.filter((x) => (x.section ?? "lesson") === "lesson").map((x) => sectionTitle(x.part)).filter(Boolean))];
       const secs = (parts.length ? parts : ["Lead-in"]).map((title) => ({ id: randomUUID(), title }));
-      const rubricOf = (x: DraftTask) => secs.find((r) => r.title === str(x.part, 80))?.id ?? secs[0].id;
+      const rubricOf = (x: DraftTask) => secs.find((r) => r.title === sectionTitle(x.part))?.id ?? secs[0].id;
       const lesson = await db.lessonTemplate.create({ data: { unitId: unit.id, title: str(l.title, 160) || `Lesson ${lo + 1}`, order: lo++, sections: secs, ...lessonMeta(l.meta) } });
       first ??= lesson.id;
       const order: Record<string, number> = {};
