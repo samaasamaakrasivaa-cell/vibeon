@@ -1,10 +1,15 @@
 {
   "claim_id": "4f28bc640ab34ac8a6601f44d91ca498",
   "handoff": null,
-  "issue": null,
+  "issue": 394,
   "key": "DIRECT-CLASSROOM-HOMEWORK-WIDTH-IMAGE-TOOLS",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "80859ad9123f6a0379d334f528896d279192ece2",
+    "branch": "codex/live-classroom/homework-width-image-tools",
+    "next": "Проверить ширину Домашки и инструменты фото у учителя и ученика.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
