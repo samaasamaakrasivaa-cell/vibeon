@@ -2102,6 +2102,8 @@ button.grp-row:hover { background: var(--fill); }
 .tk-mk.tch.t3, .tk-mk-gap.tch.t3 { box-shadow: inset 0 -3px 0 #E5334B; }
 .tk-mk.on.tch, .tk-mk-gap.on.tch { border-radius: 4px; }
 .tk-mkbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tk-mk .tk-mark, .tk-mk-gap .tk-mark { padding: 0; }
+.tk-mk.on .tk-mark, .tk-mk-gap.on .tk-mark { background: transparent; text-decoration: underline #ad7900 2px; text-underline-offset: .15em; }
 .tk-mkcolors { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 999px; background: var(--fill); }
 .tk-mkc { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .tk-mkc.c0 { background: #FFD43B; } .tk-mkc.c1 { background: #34C759; } .tk-mkc.c2 { background: #0A84FF; } .tk-mkc.c3 { background: #FF3B30; }

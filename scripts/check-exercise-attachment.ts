@@ -10,6 +10,7 @@ import { safeExerciseSource } from "../src/lib/ai/exercise-privacy";
 import { applyExerciseSourceKey, exerciseKeyIsValid, parseExerciseDrafts } from "../src/lib/tasks/exercise-attachment";
 import { parse } from "../src/lib/tasks/parse";
 import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
+import { formattedMarkLines } from "../src/lib/tasks/rich-html";
 
 const testLines = ["Choose the correct answer.", "1. Which city is in France?", "a) Paris", "b) Dublin", "c) Oslo", "Answer key: 1 a"];
 const gapLines = ["Put the verbs in the past simple.", "1. We _____ (go) to the station yesterday.", "2. I _____ (see) a ship last week."];
@@ -63,6 +64,23 @@ assert.deepEqual(importedTasks.map(task => [task.type, task.options?.mode]), [
 ]);
 assert.deepEqual(cleanOpts(importedTasks[0].options, "gap"), { mode: "drag" });
 assert.deepEqual(cleanOpts({ mode: "drag" }, "text"), {});
+const authorText = "**Bold phrase**, (*italics*) and {blue}[two words]{/}.\r\n__underline__ ==marker== {red}a & b{/}";
+const authorLines = formattedMarkLines(authorText);
+const originalMarks = parse("mark", authorText);
+assert.equal(originalMarks.kind, "mark");
+if (originalMarks.kind === "mark") {
+  const words = (lines: typeof authorLines) => lines.flat().flatMap(token => token.t === "w" ? [[token.i, token.v, token.target]] : []);
+  assert.deepEqual(words(authorLines), words(originalMarks.lines));
+}
+assert.deepEqual(authorLines.flat().flatMap(({ html }) => html ?? []), [
+  "<b>Bold</b>", "<b> </b>", "<b>phrase</b>", "<i>italics</i>",
+  '<span class="tk-c-blue">two words</span>', "<u>underline</u>", '<mark class="tk-mark">marker</mark>',
+  '<span class="tk-c-red">a</span>', '<span class="tk-c-red"> &amp; </span>', '<span class="tk-c-red">b</span>',
+]);
+assert.equal(formattedMarkLines("**<b>literal</b>**")[0][0].html, "<b>&lt;</b>");
+assert.deepEqual(formattedMarkLines("[*Target*]")[0], [
+  { t: "w", v: "Target", target: true, i: 0, html: "<i>Target</i>" },
+]);
 assert.equal(parseAttachedJson(JSON.stringify({ type: "gap", content: "He ____ a ticket." }))?.draft, null);
 assert.equal(parseAttachedJson(JSON.stringify({ type: "text", content: "x".repeat(EXERCISE_TEXT_LIMIT + 1) }))?.draft, null);
 
