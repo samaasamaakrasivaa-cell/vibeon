@@ -8,9 +8,10 @@
     "base_sha": "477387f71f105fced49544f34a1ef4d706894580",
     "branch": "codex/live-classroom/image-annotations",
     "head_sha": "e16caf4fd6caa9c9cad3001d8a097079b58616cc",
-    "next": "Сверить вердикт и проверки на финальной версии, затем выпустить через штатный CI/CD.",
+    "merge_sha": "80859ad9123f6a0379d334f528896d279192ece2",
+    "next": "Подтвердить публикацию и точный SHA на сайте.",
     "pr": 393,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48756641810
   },
   "release": null,
