@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "80859ad9123f6a0379d334f528896d279192ece2",
     "branch": "codex/live-classroom/homework-width-image-tools",
-    "head_sha": "6958350fde2873f8755fee618a49f5655b666af3",
-    "next": "Сверить вердикт и проверки, затем выпустить через штатный CI/CD.",
+    "head_sha": "efaf16da7139f3864ea8ff5ca6d9f3b23e8d013a",
+    "next": "Сверить повторное ревью и результаты переподключения, затем выпустить через штатный CI/CD.",
     "pr": 395,
     "stage": "review",
-    "test_run": 48817959709
+    "test_run": 48818457866
   },
   "release": null,
   "source": "direct",
