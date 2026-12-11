@@ -1,10 +1,15 @@
 {
   "claim_id": "55c53f49ed1f7e1a73163d230004e019",
   "handoff": null,
-  "issue": null,
+  "issue": 400,
   "key": "DIRECT-BUILDER-MARK-FORMAT",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "8a741ede669665da898f959034f58e32bb2b25fd",
+    "branch": "codex/builder/mark-format",
+    "next": "Добавить оформление автора в интерактивный текст и проверить совместимость выделений.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
