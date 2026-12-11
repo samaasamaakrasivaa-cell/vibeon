@@ -1,10 +1,15 @@
 {
   "claim_id": "1aa99ee832098ab8189de6f52924cf57",
   "handoff": null,
-  "issue": null,
+  "issue": 398,
   "key": "DIRECT-BUILDER-IMAGE-FIT",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "a2f8fdca15f532a2e4ed9947d3f8b2a81f78fb07",
+    "branch": "codex/builder/image-fit",
+    "next": "Исправить высоту картинок и прокрутку предпросмотра, проверить PNG и анимацию GIF через загрузчик.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
