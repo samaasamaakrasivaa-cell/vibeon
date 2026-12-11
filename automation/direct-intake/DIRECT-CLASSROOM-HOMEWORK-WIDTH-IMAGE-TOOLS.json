@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48818457866
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48818457866,
+      "sha": "efaf16da7139f3864ea8ff5ca6d9f3b23e8d013a"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48819883870,
+      "sha": "ae2686be7af242b4fa17185d4cb7408e04db82cc"
+    },
+    "owner_note": "Для владельца: Домашние задания — Домашка использует всю ширину окна, фото сохраняют пропорции. На фото урока учитель и ученик могут менять толщину штриха, рисовать прямоугольники, перетаскивать текст и стирать пометки.",
+    "review": {
+      "comment": 7626238118,
+      "result": "success",
+      "sha": "efaf16da7139f3864ea8ff5ca6d9f3b23e8d013a"
+    },
+    "site_sha": "ae2686be7af242b4fa17185d4cb7408e04db82cc"
+  },
   "source": "direct",
   "version": 1
 }
