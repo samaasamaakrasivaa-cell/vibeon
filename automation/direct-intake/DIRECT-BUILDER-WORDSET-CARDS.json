@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "8a741ede669665da898f959034f58e32bb2b25fd",
     "branch": "codex/builder/wordset-cards",
-    "next": "Обновить внешний вид карточек wordset и проверить обе темы и узкий экран.",
-    "stage": "implementation"
+    "head_sha": "248940cf41399491f1bf83d6be890dda0b1ccd4d",
+    "next": "Проверить внешний вид и взаимодействия в Chromium, дождаться CI и очереди выпуска.",
+    "pr": 403,
+    "stage": "review",
+    "test_run": 48862737974
   },
   "release": null,
   "source": "direct",
