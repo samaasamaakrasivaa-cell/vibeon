@@ -50,14 +50,17 @@ const escapeText = (text: string) => text.replace(/[&<>]/g, char => escapedChars
 function inlineRuns(line: string) {
   const tags: string[] = [];
   let text = "";
-  const runs: { start: number; end: number; tags: string[] }[] = [];
+  const runs: { start: number; end: number; open: string; close: string }[] = [];
   for (const [part] of line.matchAll(/<\/?(?:span|b|i|u|mark)\b[^>]*>|[^<]+/g)) {
     if (part.startsWith("</")) tags.pop();
     else if (part.startsWith("<")) tags.push(part);
     else {
       const start = text.length;
       text += part.replace(/&(amp|lt|gt);/g, entity => decodedChars[entity]);
-      runs.push({ start, end: text.length, tags: [...tags] });
+      runs.push({
+        start, end: text.length,
+        open: tags.join(""), close: [...tags].reverse().map(tag => `</${tagNameOf(tag)}>`).join(""),
+      });
     }
   }
   return { text, runs };
@@ -100,8 +103,8 @@ export function formattedMarkLines(content: string): FormattedMark[][] {
         const run = runs[runIndex];
         if (run.end > start) {
           const part = escapeText(text.slice(Math.max(start, run.start), Math.min(offset, run.end)));
-          html += run.tags.join("") + part + run.tags.toReversed().map(tag => `</${tagNameOf(tag)}>`).join("");
-          styled ||= run.tags.length > 0;
+          html += run.open + part + run.close;
+          styled ||= Boolean(run.open);
         }
         if (run.end > offset) break;
         runIndex++;
