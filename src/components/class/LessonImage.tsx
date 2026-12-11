@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Icon } from "@/components/Icon";
 import {
   IMAGE_COORDINATES, IMAGE_STROKES, MAX_IMAGE_NOTE_LENGTH, MAX_IMAGE_STROKE_POINTS,
@@ -110,6 +110,16 @@ export function LessonImage({ src, alt, className, layer, onEdit }: {
   const gesture = useRef<{ pointer: number; mark: Drawing } | null>(null);
   const noteGesture = useRef<{ pointer: number; mark: TextMark; start: ImagePoint } | null>(null);
   const [moving, setMoving] = useState<TextMark | null>(null);
+  const canEdit = !!onEdit;
+  useEffect(() => {
+    if (canEdit) return;
+    gesture.current = null;
+    noteGesture.current = null;
+    setTool(null);
+    setDraft(null);
+    setMoving(null);
+    setLabel(null);
+  }, [canEdit]);
   const marks = ((saved?.revision ?? 0) > (layer?.revision ?? 0) ? saved : layer)?.marks ?? [];
   const visibleMarks = draft && !marks.some(({ id }) => id === draft.id) ? [...marks, draft]
     : moving ? marks.map((mark) => mark.id === moving.id ? moving : mark) : marks;

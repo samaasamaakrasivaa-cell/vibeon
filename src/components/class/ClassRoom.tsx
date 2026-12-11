@@ -364,7 +364,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const savedSpotlight = d.live?.spotlight;
   const lastStudentSpotlight = useRef({ lesson: d.id, at: savedSpotlight?.at ?? 0 });
   const spotlightRecovery = useRef<{
-    lesson: string; before: ClassData["live"]; useSaved: boolean; hidden?: string[]; pointer?: LiveState; retried?: boolean;
+    lesson: string; before: ClassData["live"]; useSaved: boolean; hidden?: string[]; lockBoard?: boolean; pointer?: LiveState; retried?: boolean;
   } | null>(null);
   const [pointBy, setPointBy] = useState<{ name: string; at: number } | null>(null); // ученик указал на задание
   const [noteFlash, setNoteFlash] = useState(false); // учитель показал на заметки урока
@@ -422,7 +422,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }
     spotlightRecovery.current = null;
     const visibility = recovery.hidden ?? d.live?.hidden;
-    if (recovery.hidden === undefined) setLive((current) => ({ ...current, hidden: visibility }));
+    if (recovery.hidden === undefined || recovery.lockBoard === undefined) setLive((current) => ({
+      ...current,
+      ...(recovery.hidden === undefined ? { hidden: visibility } : {}),
+      ...(recovery.lockBoard === undefined ? { lockBoard: d.live?.lockBoard } : {}),
+    }));
     if (!snapshotIsOlder && pointer?.spotlight) showStudentSpotlight(pointer.spotlight, { ...pointer, hidden: visibility }, d.homework);
     else if (recovery.useSaved && d.live) showStudentSpotlight(savedSpotlight, { ...d.live, hidden: visibility }, d.homework);
   }, [d.id, d.homework, d.live, router, savedSpotlight, showStudentSpotlight, teacher]);
@@ -448,6 +452,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const recovery = spotlightRecovery.current;
         if (recovery) {
           if (patch.hidden) recovery.hidden = patch.hidden;
+          if (typeof patch.lockBoard === "boolean") recovery.lockBoard = patch.lockBoard;
           if (patch.spotlight) {
             recovery.useSaved = false;
             if (patch.spotlight.at > (recovery.pointer?.spotlight?.at ?? 0)) recovery.pointer = patch;
@@ -553,7 +558,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
     else if (ev === "platformPresence") setPlatformOnline(x.online as string[]);
     else if (ev === "imageAnnotationsChanged") router.refresh();
     else if (ev === "reload") {
-      if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: false, hidden: spotlightRecovery.current?.hidden };
+      if (!teacher) spotlightRecovery.current = {
+        lesson: d.id, before: d.live, useSaved: false,
+        hidden: spotlightRecovery.current?.hidden, lockBoard: spotlightRecovery.current?.lockBoard,
+      };
       router.refresh();
     }
     else if (ev === "finished" && !teacher) {
@@ -569,7 +577,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: true };
       router.refresh();
     } else if (d.tasks.some((task) => writtenTask(task.type) || (task.section === "lesson" && task.options.images?.length))
-      || (!teacher && !d.preview && tab === "homework")) router.refresh();
+      || (!teacher && !d.preview && tab === "homework")) {
+      if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: false };
+      router.refresh();
+    }
     lastChatConnection.current = d.id;
   });
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
