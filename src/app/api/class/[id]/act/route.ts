@@ -1,4 +1,4 @@
-import { changeImageAnnotations, imageAnnotationRequest, taskPhotos } from "@/lib/class/image-annotations";
+import { changeImageAnnotations, imageAnnotationRequest, taskPhotos, visibleImageLayer } from "@/lib/class/image-annotations";
 import type { TaskOptions } from "@/lib/tasks/catalog";
 import { homeworkTaskDone } from "@/lib/homework-review";
 import { arrowHomeworkStatus, isHomeworkArrow } from "@/lib/homework-arrow";
@@ -338,33 +338,38 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ ok: true });
     }
     case "imageAnnotation": {
-      if (!teacher) return NextResponse.json({ ok: false }, { status: 403 });
       const parsed = imageAnnotationRequest.safeParse(body);
-      if (!parsed.success) return bad();
+      const teacherId = host.teacherId;
+      if (!parsed.success || !teacherId) return bad();
       const { taskId, src, edit } = parsed.data;
+      const actor = { id: user.id, teacher };
       return withLock(`board:${host.id}`, async () => {
         const result = await db.$transaction(async (tx) => {
-          const [current] = await tx.$queryRaw<{ board: Prisma.JsonValue; templateId: string | null }[]>`
-            SELECT "board", "templateId" FROM "LessonInstance" WHERE id = ${host.id} FOR UPDATE
+          const [current] = await tx.$queryRaw<{ board: Prisma.JsonValue; live: Prisma.JsonValue; templateId: string | null }[]>`
+            SELECT "board", "live", "templateId" FROM "LessonInstance" WHERE id = ${host.id} FOR UPDATE
           `;
           if (!current?.templateId) return null;
+          const live = (current.live ?? {}) as LiveState;
+          if (!teacher && (live.lockBoard || live.hidden?.includes(taskId))) return null;
           const task = await tx.task.findFirst({
             where: { id: taskId, templateId: current.templateId, section: "lesson", hidden: false,
-              template: { unit: { course: { teacherId: user.id } } } },
+              template: { unit: { course: { teacherId } } } },
             select: { type: true, options: true },
           });
-          if (!task || !taskPhotos({ ...task, options: (task.options ?? {}) as TaskOptions }).some((photo) => photo.src === src))
+          const options = (task?.options ?? {}) as TaskOptions;
+          if (!task || (!teacher && options.teacherOnly) || !taskPhotos({ type: task.type, options }).some((photo) => photo.src === src))
             return null;
-          const changed = changeImageAnnotations(current.board, taskId, src, edit);
+          const changed = changeImageAnnotations(current.board, taskId, src, edit, actor);
           if (changed?.changed)
             await tx.lessonInstance.update({ where: { id: host.id }, data: {
-              board: json({ ...((current.board as Board | null) ?? { pages: [[]] }), imageAnnotations: changed.annotations }),
+              board: json({ ...((current.board as Board | null) ?? { pages: [[]] }), imageAnnotations: changed.annotations,
+                imageAnnotationOwners: changed.owners }),
             } });
           return changed;
         });
         if (!result) return bad("image annotation");
         if (result.changed) publish(ch, "imageAnnotationsChanged", {});
-        return NextResponse.json({ ok: true, layer: result.layer });
+        return NextResponse.json({ ok: true, layer: visibleImageLayer(result.layer, result.owners, taskId, actor) });
       });
     }
     // ── доска
