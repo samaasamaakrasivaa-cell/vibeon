@@ -4,8 +4,7 @@ import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
 import { addDraftTasks, bookCreate, bookPlan, splitToTasks } from "@/lib/ai/actions";
 import type { DraftTask } from "@/lib/ai/tasks";
-import { TYPES } from "@/lib/tasks/catalog";
-import { COURSE_CATEGORIES } from "@/lib/tasks/catalog";
+import { COURSE_CATEGORIES, MAX_SECTION_TITLE, sectionTitle, TYPES } from "@/lib/tasks/catalog";
 import { countBySection, parseImport, wordCount, type ImpIssue, type ImpMeta, type ImpTask } from "@/lib/tasks/import-json";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
@@ -93,9 +92,15 @@ export function ImportDialog({ lessonId, section, rubricId, onClose, onDone, has
     if (r.ok) { setTasks(r.tasks); setPicked(new Set(r.tasks.map((_, i) => i))); } else setErr(r.error);
   };
   const add = async () => {
+    const selected = tasks?.filter((_, i) => picked.has(i)) ?? [];
+    if (selected.some(task => sectionTitle(task.part).length > MAX_SECTION_TITLE)) {
+      setErr(t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }));
+      return;
+    }
     setBusy(t("common.saving")); setErr(null);
     if (replace && !confirm(t("ai.replaceSure"))) { setBusy(null); return; }
-    const r = await addDraftTasks(lessonId, section, rubricId, tasks!.filter((_, i) => picked.has(i)), fromJson && replace && at === undefined, fromJson && at === undefined ? meta : undefined, at);
+    const r = await addDraftTasks(lessonId, section, rubricId, selected, fromJson && replace && at === undefined, fromJson && at === undefined ? meta : undefined, at)
+      .catch(() => ({ ok: false as const, error: t("bld.uploadErr") }));
     setBusy(null);
     if (!r.ok) { setErr(r.error === "answers" ? t("ai.replaceAnswers") : r.error); return; }
     onDone();
@@ -189,9 +194,13 @@ export function BookDialog({ courseId, onClose }: { courseId?: string; onClose: 
   };
   const create = async () => {
     if (!plan) return;
-    setBusy(t("common.saving")); setErr(null);
     const kept = { units: plan.units.map((u, ui) => ({ ...u, lessons: u.lessons.filter((_, li) => !off.has(`${ui}-${li}`)) })).filter((u) => u.lessons.length) };
-    const r = await bookCreate(kept, courseId ? { courseId } : f);
+    if (kept.units.some(unit => unit.lessons.some(lesson => lesson.tasks.some(task => sectionTitle(task.part).length > MAX_SECTION_TITLE)))) {
+      setErr(t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }));
+      return;
+    }
+    setBusy(t("common.saving")); setErr(null);
+    const r = await bookCreate(kept, courseId ? { courseId } : f).catch(() => ({ ok: false as const, error: t("bld.uploadErr") }));
     setBusy(null);
     if (r.ok) { onClose(); router.push(`/teacher/courses/${r.id}`); } else setErr(r.error);
   };

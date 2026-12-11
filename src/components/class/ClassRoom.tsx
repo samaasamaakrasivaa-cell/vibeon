@@ -29,6 +29,7 @@ import { AnswerProvider, type Answers } from "../tasks/store";
 import { FittingTextarea } from "../tasks/AnswerText";
 import { Catalog } from "../builder/Catalog";
 import { TaskEditor } from "../builder/TaskEditor";
+import { SectionPicker } from "../builder/SectionPicker";
 import { ExerciseAttachment } from "../builder/ExerciseAttachment";
 import type { ExerciseDraft } from "@/lib/tasks/exercise-attachment";
 import { Board, type BObj } from "./Board";
@@ -1547,12 +1548,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <button type="button" className="btn secondary" disabled={!previousSection} aria-label={t("cls.previousSection")} onClick={() => previousSection && go(previousSection.id)}>
                 <Icon name="chevl" size="sm" />
               </button>
-              <div className={styles.sectionSelect}>
-                <select className="input" aria-label={t("bld.sections")} value={cur.id} onChange={(event) => go(event.target.value)}>
-                  {d.rubrics.map((section) => <option key={section.id} value={section.id}>{section.title}</option>)}
-                </select>
-                <span aria-hidden="true"><Icon name="chevd" size="sm" /></span>
-              </div>
+              <SectionPicker className={styles.sectionSelect} sections={d.rubrics} active={cur.id} onPick={go} />
               <button type="button" className="btn secondary" disabled={!nextSection} aria-label={t("cls.nextSection")} onClick={() => nextSection && go(nextSection.id)}>
                 <Icon name="right" size="sm" />
               </button>

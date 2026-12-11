@@ -9,6 +9,7 @@ import { LangSwitch } from "../LangSwitch";
 import { Brand, LogoMark } from "../Logo";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { FittingTextarea } from "../tasks/AnswerText";
+import { SectionPicker } from "./SectionPicker";
 import { useRun } from "../courses/useRun";
 import { topicLabel } from "@/lib/tasks/tags";
 import { tagLesson } from "@/lib/tasks/tag-actions";
@@ -262,14 +263,7 @@ export function Builder({ d }: { d: BuilderData }) {
             <div className="bld-foot">
               <button className="btn secondary" disabled={ri <= 0} onClick={() => setActive(rubrics[ri - 1]?.id)}><Icon name="chevl" size="sm" />{rubrics[ri - 1]?.title ?? ""}</button>
               <div className="flex min-w-0 max-w-full items-start gap-2">
-                <details className="bld-sec-nav">
-                  <summary className="select">{t("bld.sections")}</summary>
-                  {rubrics.map((r, i) => <button type="button" key={r.id} className={`bld-sec ${active === r.id ? "on" : ""}`}
-                    aria-current={active === r.id ? "location" : undefined} onClick={event => {
-                      event.currentTarget.closest("details")?.removeAttribute("open");
-                      setActive(r.id);
-                    }}><span className="ln shrink-0">{i + 1}</span><span className="grow">{r.title}</span></button>)}
-                </details>
+                <SectionPicker sections={rubrics} active={active} onPick={setActive} />
                 {!studentView && <button className="btn tinted" aria-label={t("bld.addRubric")} title={t("bld.addRubric")} onClick={() => { const r = { id: randomId(), title: t("bld.newRubric") }; saveRubrics([...rubrics, r]); setActive(r.id); }}>+</button>}
               </div>
               <button className="btn secondary" disabled={ri >= rubrics.length - 1} onClick={() => setActive(rubrics[ri + 1]?.id)}>{rubrics[ri + 1]?.title ?? ""}<Icon name="right" size="sm" /></button>
