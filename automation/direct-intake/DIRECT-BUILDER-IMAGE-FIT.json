@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48859390367
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48859390367,
+      "sha": "03babc5aa9978c360872c4517d38fcb7afa7a7a3"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48860809958,
+      "sha": "8a741ede669665da898f959034f58e32bb2b25fd"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — изображения занимают ширину карточки и сохраняют пропорции. Высокие картинки видны при прокрутке, GIF воспроизводят анимацию.",
+    "review": {
+      "comment": 6305181191,
+      "result": "success",
+      "sha": "03babc5aa9978c360872c4517d38fcb7afa7a7a3"
+    },
+    "site_sha": "8a741ede669665da898f959034f58e32bb2b25fd"
+  },
   "source": "direct",
   "version": 1
 }
