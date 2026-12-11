@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "8a741ede669665da898f959034f58e32bb2b25fd",
     "branch": "codex/builder/wordset-cards",
-    "head_sha": "824aa73383e17588ef8934812d46d3c7c2ff38c2",
-    "next": "Повторить Chromium на совместном дереве с #401, дождаться CI и предшествующей выкладки.",
+    "head_sha": "6c9d3887310521dd914dfe1a6895880df8830c4d",
+    "next": "Подтвердить длинный пример и заголовки, повторить ревью/CI и дождаться предшествующей выкладки.",
     "pr": 403,
     "stage": "review",
-    "test_run": 48863635003
+    "test_run": 48865090783
   },
   "release": null,
   "source": "direct",
