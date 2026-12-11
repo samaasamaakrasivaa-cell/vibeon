@@ -8,9 +8,10 @@
     "base_sha": "8a741ede669665da898f959034f58e32bb2b25fd",
     "branch": "codex/builder/wordset-cards",
     "head_sha": "7ea5107821fbb59aef6b50143528560598bf0c5c",
-    "next": "Проверить мобильный список секций, длинные поля и JSON, дождаться CI и выпуска #401.",
+    "merge_sha": "9ddbafad8064fe1fd8def11d01dd52c65d10eead",
+    "next": "Дождаться штатного CI/CD и подтвердить ревизию VibeOn.",
     "pr": 403,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48865499074
   },
   "release": null,
