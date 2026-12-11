@@ -8,9 +8,10 @@
     "base_sha": "8a741ede669665da898f959034f58e32bb2b25fd",
     "branch": "codex/builder/mark-format",
     "head_sha": "639d069c4ecb5d2a40a10a6e07e183ccdf402599",
-    "next": "Проверить авторское оформление и независимость отметок ученика. Дождаться CI и завершения выпуска #399.",
+    "merge_sha": "5f0d8c0de7d6f05b7773f5af171583957fffa21c",
+    "next": "Дождаться штатного CI/CD и подтвердить ревизию VibeOn.",
     "pr": 401,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48861977272
   },
   "release": null,
