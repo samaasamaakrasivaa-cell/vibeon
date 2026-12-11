@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48861977272
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48861977272,
+      "sha": "639d069c4ecb5d2a40a10a6e07e183ccdf402599"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48863471482,
+      "sha": "5f0d8c0de7d6f05b7773f5af171583957fffa21c"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — оформление преподавателя видно в тексте, а ученик может добавлять и снимать свои выделения.",
+    "review": {
+      "comment": 6305379461,
+      "result": "success",
+      "sha": "639d069c4ecb5d2a40a10a6e07e183ccdf402599"
+    },
+    "site_sha": "5f0d8c0de7d6f05b7773f5af171583957fffa21c"
+  },
   "source": "direct",
   "version": 1
 }
