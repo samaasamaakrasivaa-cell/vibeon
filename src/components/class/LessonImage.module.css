@@ -55,8 +55,19 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.label {
+.movable,
+.erasable {
   z-index: 1;
+  pointer-events: auto;
+  user-select: none;
+}
+.movable { cursor: grab; touch-action: none; }
+.movable:active { cursor: grabbing; }
+.inkTarget { pointer-events: stroke; }
+.erasable,
+.inkTarget { cursor: crosshair; }
+.label {
+  z-index: 2;
   display: flex;
   align-items: center;
   padding: 3px;
@@ -74,9 +85,20 @@
 .tools {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
   margin-top: 6px;
 }
 .tools button[aria-pressed="true"] { background: var(--accent-bg); color: var(--accent-text); }
 .tools button:disabled { opacity: .4; }
 .tools span { font-size: 15px; font-weight: 600; }
+.thickness {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-inline-start: 4px;
+  font-size: 13px;
+  color: var(--text2);
+}
+.thickness input { min-width: 0; width: 96px; accent-color: var(--accent); }

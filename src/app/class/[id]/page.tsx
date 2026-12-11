@@ -230,7 +230,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const hiddenOnLesson = new Set(live.hidden);
   const imageAnnotations = projectImageAnnotations(host.board, visibleTasks.filter((task) =>
     task.section === "lesson" && !task.hidden && (role === "teacher" || !hiddenOnLesson.has(task.id)),
-  ));
+  ), { id: user.id, teacher: role === "teacher" });
   return (
     <>
     {role === "student" && !preview && <ActivityPing cls presence />}

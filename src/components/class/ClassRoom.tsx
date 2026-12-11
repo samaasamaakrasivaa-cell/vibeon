@@ -1110,7 +1110,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           <LessonImageContext.Provider value={!inHw ? (image, className) => <LessonImage
             key={`${d.id}:${image.src}`} src={image.src} alt={image.caption ?? task.title} className={className}
             layer={d.imageAnnotations?.[task.id]?.find(({ src }) => src === image.src)}
-            onEdit={teacher && !d.preview ? async (edit) => {
+            onEdit={!d.preview && (teacher || !live.lockBoard) ? async (edit) => {
               const result = await rawSend("imageAnnotation", { taskId: task.id, src: image.src, edit });
               return result.ok ? result.layer as ImageLayer : null;
             } : undefined} /> : null}>
@@ -1280,7 +1280,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {translationFailed && dlg !== "class" && <div className={styles.translationError} role="alert">{t("cls.contextToggleError")}</div>}
         </div>
 
-        <div className={`cls-grid ${styles.grid} ${tab === "lesson" && cur ? styles.withSectionSwitcher : ""}`}>
+        <div className={`cls-grid ${styles.grid} ${tab === "homework" ? styles.homeworkGrid : tab === "lesson" && cur ? styles.withSectionSwitcher : ""}`}>
           <nav className="cls-rail">
             <button aria-pressed={panel === "chat"} onClick={() => { setPanel(panel === "chat" ? null : "chat"); setChatNotice(null); }}>
               <Icon name="msg" /><span>{d.group ? t("grp.chat") : t("nav.chat")}</span>
@@ -1341,6 +1341,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
               </button>
             ))}
           </nav>
+
+          {tab === "homework" && <HomeworkTimeline
+            history={d.homeworkHistory ?? []} members={d.homeworkHistoryMembers} learner={historyLearner}
+            selectLearner={selectHomeworkLearner} currentLesson={homeworkLessonId} currentStudent={homeworkSid}
+            historyFrom={teacher ? historyFrom : undefined} preview={d.preview} navigate={(href) => { void navigateHomework(href); }} />}
 
           <main className={`cls-main ${styles.main}`}>
             {!d.preview && (tab === "lesson" || tab === "homework") && (teacher || translationEnabled) && (
@@ -1445,10 +1450,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 {teacher && <CallLinkEdit lessonId={d.id} value={d.callOwn ? d.callLink ?? "" : ""} group={!!d.group} hasLink={!!d.callLink} />}
               </section>
             </div>
-            {tab === "homework" && <HomeworkTimeline
-              history={d.homeworkHistory ?? []} members={d.homeworkHistoryMembers} learner={historyLearner}
-              selectLearner={selectHomeworkLearner} currentLesson={homeworkLessonId} currentStudent={homeworkSid}
-              historyFrom={teacher ? historyFrom : undefined} preview={d.preview} navigate={(href) => { void navigateHomework(href); }} />}
+
             <div className={styles.stickyNotes}>
               <SharedNotes
                 key={noteSid}
