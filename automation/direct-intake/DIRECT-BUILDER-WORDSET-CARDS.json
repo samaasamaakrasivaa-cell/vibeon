@@ -1,10 +1,15 @@
 {
   "claim_id": "e245769702e7770aaee331c3916ba1e4",
   "handoff": null,
-  "issue": null,
+  "issue": 402,
   "key": "DIRECT-BUILDER-WORDSET-CARDS",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "8a741ede669665da898f959034f58e32bb2b25fd",
+    "branch": "codex/builder/wordset-cards",
+    "next": "Обновить внешний вид карточек wordset и проверить обе темы и узкий экран.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
