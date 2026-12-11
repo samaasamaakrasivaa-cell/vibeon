@@ -26,9 +26,12 @@ function markPoint(event: PointerEvent<HTMLElement>): ImagePoint {
 }
 
 function pinStyle([x, y]: ImagePoint) {
+  const horizontal = 100 * x / IMAGE_COORDINATES;
+  const vertical = 100 * y / IMAGE_COORDINATES;
+  // Anchor the same relative point of the label and the photo so a label that fits does not cross an edge.
   return {
-    left: `${100 * x / IMAGE_COORDINATES}%`, top: `${100 * y / IMAGE_COORDINATES}%`,
-    transform: `translate(${x > 6500 ? "-100%" : "0"}, ${y > 8500 ? "-100%" : "0"})`,
+    left: `${horizontal}%`, top: `${vertical}%`,
+    transform: `translate(${-horizontal}%, ${-vertical}%)`,
   };
 }
 
@@ -63,7 +66,7 @@ export function LessonImage({ src, alt, className, layer, onEdit }: {
   const [tool, setTool] = useState<Tool | null>(null);
   const [zoom, setZoom] = useState(false);
   const [draft, setDraft] = useState<Drawing | null>(null);
-  const [label, setLabel] = useState<{ at: ImagePoint; text: string } | null>(null);
+  const [label, setLabel] = useState<{ id: string; at: ImagePoint; text: string } | null>(null);
   const [saved, setSaved] = useState<ImageLayer>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -90,8 +93,8 @@ export function LessonImage({ src, alt, className, layer, onEdit }: {
   const start = (event: PointerEvent<HTMLDivElement>) => {
     if (!active || busy || gesture.current || event.button !== 0 || !event.isPrimary) return;
     const at = markPoint(event);
-    if (active === "text") { setLabel({ at, text: "" }); return; }
     const id = crypto.randomUUID();
+    if (active === "text") { setLabel({ id, at, text: "" }); return; }
     const mark: Drawing = active === "ellipse"
       ? { kind: active, id, start: at, end: at }
       : { kind: active, id, points: [at] };
@@ -137,7 +140,7 @@ export function LessonImage({ src, alt, className, layer, onEdit }: {
       {label && <form className={styles.label} style={pinStyle(label.at)} onSubmit={async (event) => {
         event.preventDefault();
         const text = label.text.trim();
-        if (text && await save({ op: "add", mark: { id: crypto.randomUUID(), kind: "text", at: label.at, text } })) setLabel(null);
+        if (text && await save({ op: "add", mark: { id: label.id, kind: "text", at: label.at, text } })) setLabel(null);
       }} onKeyDown={(event) => { if (!busy && event.key === "Escape") setLabel(null); }}>
         <input autoFocus aria-label={t("bd.text")} placeholder={t("bd.text")} className="input" value={label.text}
           readOnly={busy} maxLength={MAX_IMAGE_NOTE_LENGTH} onChange={(event) => setLabel({ ...label, text: event.target.value })} />

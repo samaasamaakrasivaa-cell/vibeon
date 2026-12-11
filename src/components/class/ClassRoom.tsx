@@ -568,7 +568,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (lastChatConnection.current === d.id) {
       if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: true };
       router.refresh();
-    } else if (d.tasks.some((task) => writtenTask(task.type)) || (!teacher && !d.preview && tab === "homework")) router.refresh();
+    } else if (d.tasks.some((task) => writtenTask(task.type) || (task.section === "lesson" && task.options.images?.length))
+      || (!teacher && !d.preview && tab === "homework")) router.refresh();
     lastChatConnection.current = d.id;
   });
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
