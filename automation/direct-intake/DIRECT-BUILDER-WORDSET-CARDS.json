@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48865499074
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48865499074,
+      "sha": "7ea5107821fbb59aef6b50143528560598bf0c5c"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48868435945,
+      "sha": "9ddbafad8064fe1fd8def11d01dd52c65d10eead"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — слова выделены в карточках, поле примера растёт при вводе, а длинные заголовки секций видны целиком.",
+    "review": {
+      "comment": 6305697887,
+      "result": "success",
+      "sha": "7ea5107821fbb59aef6b50143528560598bf0c5c"
+    },
+    "site_sha": "9ddbafad8064fe1fd8def11d01dd52c65d10eead"
+  },
   "source": "direct",
   "version": 1
 }
