@@ -8,9 +8,10 @@
     "base_sha": "a2f8fdca15f532a2e4ed9947d3f8b2a81f78fb07",
     "branch": "codex/builder/image-fit",
     "head_sha": "03babc5aa9978c360872c4517d38fcb7afa7a7a3",
-    "next": "Проверить загрузку и прокрутку портретной картинки, анимацию GIF и дождаться CI.",
+    "merge_sha": "8a741ede669665da898f959034f58e32bb2b25fd",
+    "next": "Дождаться штатного CI/CD и подтвердить ревизию VibeOn.",
     "pr": 399,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48859390367
   },
   "release": null,
