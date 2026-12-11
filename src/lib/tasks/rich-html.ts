@@ -81,8 +81,10 @@ export function formattedMarkLines(content: string): FormattedMark[][] {
     const tokens = formatted.lines[index];
     const words = line.filter(token => token.t === "w");
     const formattedWords = tokens.filter(token => token.t === "w");
-    if (words.length !== formattedWords.length ||
-      words.some((word, i) => word.i !== formattedWords[i].i || word.v !== formattedWords[i].v || word.target !== formattedWords[i].target))
+    if (words.length !== formattedWords.length || words.some((word, i) => {
+      const shown = formattedWords[i];
+      return word.i !== shown.i || word.target !== shown.target || (!word.target && word.v !== shown.v);
+    }))
       return line;
 
     let offset = 0;

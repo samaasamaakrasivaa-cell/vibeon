@@ -78,6 +78,9 @@ assert.deepEqual(authorLines.flat().flatMap(({ html }) => html ?? []), [
   '<span class="tk-c-red">a</span>', '<span class="tk-c-red"> &amp; </span>', '<span class="tk-c-red">b</span>',
 ]);
 assert.equal(formattedMarkLines("**<b>literal</b>**")[0][0].html, "<b>&lt;</b>");
+assert.deepEqual(formattedMarkLines("[*Target*]")[0], [
+  { t: "w", v: "Target", target: true, i: 0, html: "<i>Target</i>" },
+]);
 assert.equal(parseAttachedJson(JSON.stringify({ type: "gap", content: "He ____ a ticket." }))?.draft, null);
 assert.equal(parseAttachedJson(JSON.stringify({ type: "text", content: "x".repeat(EXERCISE_TEXT_LIMIT + 1) }))?.draft, null);
 
