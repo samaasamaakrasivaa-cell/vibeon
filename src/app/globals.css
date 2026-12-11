@@ -575,9 +575,29 @@ video.tk-img { max-height: 420px; }
 .tk-script { background: var(--surface2); border-radius: 12px; padding: 12px 14px; margin-top: 8px; font-size: 14px; }
 .tk-note { background: var(--warn-bg); color: var(--warn-text); border-radius: 12px; padding: 12px 14px; }
 .tk-hr { border: 0; border-top: 2px dashed var(--sep); margin: 18px 0; }
-.tk-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
-.tk-wcard { background: var(--surface2); border-radius: 14px; padding: 12px 14px; }
-.tk-wcard .input { background: var(--surface); font-size: 13px; padding: 7px 10px; }
+.tk-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.tk-wcard {
+  --word-tint: var(--accent-bg);
+  display: flex; flex-direction: column; min-width: 0; gap: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--sep)); border-radius: 18px; padding: 16px;
+  background: linear-gradient(155deg, var(--surface) 50%, color-mix(in srgb, var(--word-tint) 52%, var(--surface)));
+  box-shadow: var(--shadow);
+}
+.tk-wcard:nth-child(even) { --word-tint: var(--violet-bg); }
+.tk-whead { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.tk-wterm {
+  min-width: 0; padding: 6px 10px; overflow-wrap: anywhere; font-size: 17px; line-height: 1.35; letter-spacing: -.015em;
+  color: var(--accent-text); background: var(--word-tint);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent); border-radius: 10px;
+}
+.tk-wsound.iconbtn { flex: none; color: var(--accent-text); background: var(--surface); border: 1px solid var(--sep); }
+.tk-wsound.iconbtn:hover { background: var(--accent-bg); }
+.tk-wtranslation, .tk-wexample { margin: 0; overflow-wrap: anywhere; }
+.tk-wtranslation { font-size: 15px; line-height: 1.4; font-weight: 600; }
+.tk-wexample { padding-inline-start: 10px; border-inline-start: 2px solid var(--word-tint); color: var(--text2); font-size: 14px; }
+.tk-wexample b { color: var(--accent-text); }
+.tk-wcard .tk-winput { width: 100%; min-width: 0; min-height: 40px; margin-top: auto; padding: 7px 10px; background: var(--surface); border: 1px solid var(--sep); font-size: 14px; }
+.tk-winput::placeholder { color: var(--text2); }
 .tk-ai { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; background: var(--surface2); border-radius: 14px; padding: 14px; }
 .tk-aiico { width: 34px; height: 34px; border-radius: 10px; color: #fff; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #A55CF5, #3D8BFF); }
 }
