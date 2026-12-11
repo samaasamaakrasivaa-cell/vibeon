@@ -9,6 +9,7 @@ import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, parseAttachedJson } from "../
 import { safeExerciseSource } from "../src/lib/ai/exercise-privacy";
 import { applyExerciseSourceKey, exerciseKeyIsValid, parseExerciseDrafts } from "../src/lib/tasks/exercise-attachment";
 import { parse } from "../src/lib/tasks/parse";
+import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
 
 const testLines = ["Choose the correct answer.", "1. Which city is in France?", "a) Paris", "b) Dublin", "c) Oslo", "Answer key: 1 a"];
 const gapLines = ["Put the verbs in the past simple.", "1. We _____ (go) to the station yesterday.", "2. I _____ (see) a ship last week."];
@@ -48,6 +49,20 @@ assert.equal(parseAttachedJson(JSON.stringify([quiz, quiz]))?.draft, null);
 const gap = parseAttachedJson(JSON.stringify({ type: "gap", content: "He [has] a ticket.", teacherOnly: true, teacherKey: "has" }))?.draft;
 assert.equal(gap?.type, "gap");
 assert.deepEqual(gap?.options, { teacherOnly: true, teacherKey: "has" });
+const importedLesson = parseImport(JSON.stringify({ title: "Verb forms", tasks: [
+  { type: "gap", content: "She [has] a ticket.", options: { mode: "drag" } },
+  { type: "gap", content: "They [have] tickets." },
+  { type: "gap", content: "We [have] tickets.", options: { mode: "invalid" } },
+  { type: "gap", content: "He [has] a ticket.", options: { mode: "gap" } },
+  { type: "text", content: "A ticket.", options: { mode: "drag" } },
+] }));
+assert.ok(importedLesson);
+const importedTasks = importedLesson.units[0].lessons[0].tasks;
+assert.deepEqual(importedTasks.map(task => [task.type, task.options?.mode]), [
+  ["gap", "drag"], ["gap", undefined], ["gap", undefined], ["gap", undefined], ["text", undefined],
+]);
+assert.deepEqual(cleanOpts(importedTasks[0].options, "gap"), { mode: "drag" });
+assert.deepEqual(cleanOpts({ mode: "drag" }, "text"), {});
 assert.equal(parseAttachedJson(JSON.stringify({ type: "gap", content: "He ____ a ticket." }))?.draft, null);
 assert.equal(parseAttachedJson(JSON.stringify({ type: "text", content: "x".repeat(EXERCISE_TEXT_LIMIT + 1) }))?.draft, null);
 
