@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "477387f71f105fced49544f34a1ef4d706894580",
     "branch": "codex/live-classroom/image-annotations",
-    "head_sha": "5235ff4d96208215bb227b173df6220305a0092b",
+    "head_sha": "e16caf4fd6caa9c9cad3001d8a097079b58616cc",
     "next": "Сверить вердикт и проверки на финальной версии, затем выпустить через штатный CI/CD.",
     "pr": 393,
     "stage": "review",
-    "test_run": 48756375373
+    "test_run": 48756641810
   },
   "release": null,
   "source": "direct",
