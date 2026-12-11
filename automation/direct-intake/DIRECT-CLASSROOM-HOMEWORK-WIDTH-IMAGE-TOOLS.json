@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "80859ad9123f6a0379d334f528896d279192ece2",
     "branch": "codex/live-classroom/homework-width-image-tools",
-    "next": "Проверить ширину Домашки и инструменты фото у учителя и ученика.",
-    "stage": "implementation"
+    "head_sha": "6958350fde2873f8755fee618a49f5655b666af3",
+    "next": "Сверить вердикт и проверки, затем выпустить через штатный CI/CD.",
+    "pr": 395,
+    "stage": "review",
+    "test_run": 48817959709
   },
   "release": null,
   "source": "direct",
