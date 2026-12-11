@@ -597,6 +597,7 @@ video.tk-img { max-height: 420px; }
 .tk-wexample { padding-inline-start: 10px; border-inline-start: 2px solid var(--word-tint); color: var(--text2); font-size: 14px; }
 .tk-wexample b { color: var(--accent-text); }
 .tk-wcard .tk-winput { width: 100%; min-width: 0; min-height: 40px; margin-top: auto; padding: 7px 10px; background: var(--surface); border: 1px solid var(--sep); font-size: 14px; }
+.tk-wcard .tk-winput:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 1px; }
 .tk-winput::placeholder { color: var(--text2); }
 .tk-ai { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; background: var(--surface2); border-radius: 14px; padding: 14px; }
 .tk-aiico { width: 34px; height: 34px; border-radius: 10px; color: #fff; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #A55CF5, #3D8BFF); }
