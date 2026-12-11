@@ -9,7 +9,7 @@ import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, 
 import { Icon } from "../Icon";
 import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
 import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThread";
-import { AnswerInput, AnswerTextarea } from "./AnswerText";
+import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
 import { useRecordingLesson, useSlot, useTaskRole } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
@@ -1247,7 +1247,7 @@ export function TaskBody({ task }: { task: TaskData }) {
               {w.tr && <p className="tk-wtranslation">{w.tr}</p>}
               {w.ex && <p className="tk-wexample">{match
                 ? <>{w.ex.slice(0, match.index)}<b>{match[0]}</b>{w.ex.slice(match.index + match[0].length)}</> : w.ex}</p>}
-              <input className="input tk-winput" placeholder={t("tk.ownExample")} aria-label={`${t("tk.ownExample")}: ${w.word}`} />
+              <FittingTextarea className="input tk-winput" placeholder={t("tk.ownExample")} aria-label={`${t("tk.ownExample")}: ${w.word}`} />
             </li>;
           })}
         </ul>

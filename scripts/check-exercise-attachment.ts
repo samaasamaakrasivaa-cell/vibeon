@@ -64,6 +64,9 @@ assert.deepEqual(importedTasks.map(task => [task.type, task.options?.mode]), [
 ]);
 assert.deepEqual(cleanOpts(importedTasks[0].options, "gap"), { mode: "drag" });
 assert.deepEqual(cleanOpts({ mode: "drag" }, "text"), {});
+const longPart = "A long section title that stays readable on a small screen. ".repeat(3).trim();
+const partLesson = parseImport(JSON.stringify({ tasks: [{ type: "text", content: "Read the text.", part: longPart }] }));
+assert.equal(partLesson?.units[0].lessons[0].tasks[0].part, longPart);
 const authorText = "**Bold phrase**, (*italics*) and {blue}[two words]{/}.\r\n__underline__ ==marker== {red}a & b{/}";
 const authorLines = formattedMarkLines(authorText);
 const originalMarks = parse("mark", authorText);

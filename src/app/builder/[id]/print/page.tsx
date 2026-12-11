@@ -23,7 +23,7 @@ export default async function Print({ params, searchParams }: { params: Promise<
       <div className="small">{data.l.unit.course.title} · Unit {data.unitNo} · Lesson {data.lessonNo}</div>
       <h1>{data.l.title}</h1>
       {data.l.subtitle && <p>{data.l.subtitle}</p>}
-      {g.lesson.map((sec) => <div key={sec.title}><h2>{sec.title}</h2>{sec.tasks.map((task) => <PrintTask key={task.id} task={task} n={numbered(task) ? ++n : 0} keys={keys} />)}</div>)}
+      {g.lesson.map((sec) => <div key={sec.title}><h2 className="bld-sec-title">{sec.title}</h2>{sec.tasks.map((task) => <PrintTask key={task.id} task={task} n={numbered(task) ? ++n : 0} keys={keys} />)}</div>)}
       {g.homework.length > 0 && <><h2>{t("nav.homework")}</h2>{g.homework.map((task) => <PrintTask key={task.id} task={task} n={numbered(task) ? ++n : 0} keys={keys} />)}</>}
       {g.words.length > 0 && <><h2>{t("bld.newWords")}</h2>{g.words.map((task) => <PrintTask key={task.id} task={task} n={numbered(task) ? ++n : 0} keys={keys} />)}</>}
     </main>

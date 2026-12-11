@@ -12,7 +12,7 @@ import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { randomToken } from "../auth/crypto";
 import { getT } from "../i18n/server";
-import { COURSE_CATEGORIES, emptyTaskFields, isType, type Rubric, type TaskOptions, type TaskType } from "../tasks/catalog";
+import { COURSE_CATEGORIES, emptyTaskFields, isType, MAX_SECTION_TITLE, sectionTitle, type Rubric, type TaskOptions, type TaskType } from "../tasks/catalog";
 import { cleanInfo, type TInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema } from "../tasks/course-outline";
 import { appendCourseUnit, orderCourseUnits, saveCourseOutlineUnits, withCourseUnits } from "./course-units";
@@ -268,7 +268,11 @@ export async function assignLesson(templateId: string, studentId: string, lesson
 export async function setRubrics(lessonId: string, rubrics: Rubric[]): Promise<R> {
   const teacher = await me();
   await ownLesson(lessonId, teacher.id);
-  const list = rubrics.map((r) => ({ id: clean(r.id, 60) || randomUUID(), title: clean(r.title, 60) || "Section" })).slice(0, 30);
+  const list = rubrics.map((r) => ({ id: clean(r.id, 60) || randomUUID(), title: sectionTitle(r.title) || "Section" })).slice(0, 30);
+  if (list.some(rubric => rubric.title.length > MAX_SECTION_TITLE)) {
+    const { t } = await getT();
+    return { ok: false, error: t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }) };
+  }
   if (!list.length) list.push({ id: randomUUID(), title: "Lead-in" });
   await db.lessonTemplate.update({ where: { id: lessonId }, data: { sections: list } });
   // задания удалённых рубрик переходят в первую
