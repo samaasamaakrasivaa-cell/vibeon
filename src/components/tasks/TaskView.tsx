@@ -17,7 +17,7 @@ import { transcribe } from "../ai/audio";
 import { fixSpeech } from "@/lib/ai/actions";
 import { readableSpeechText, speechRemarks, type SpeechReport } from "@/lib/ai/speech-review";
 import { wordDiff } from "@/lib/ai/diff";
-import { inlineHtml, richHtml } from "@/lib/tasks/rich-html";
+import { formattedMarkLines, inlineHtml, richHtml } from "@/lib/tasks/rich-html";
 export { inlineHtml };
 
 export type TaskData = { id: string; type: TaskType; title: string; content: string; options: TaskOptions };
@@ -345,7 +345,7 @@ export const markMap = (x: unknown): MarkMap => (Array.isArray(x) ? Object.fromE
 
 function MarkWords({ task, content }: { task: TaskData; content?: string }) {
   const { t } = useT();
-  const p = useMemo(() => parse("mark", content ?? task.content), [content, task.content]);
+  const lines = useMemo(() => formattedMarkLines(content ?? task.content), [content, task.content]);
   const [sel, setSel] = useSlot<Record<number, boolean | number>>(task.id, "sel", {});
   const ctx = useContext(MarkCtx);
   const role = useTaskRole();
@@ -390,7 +390,6 @@ function MarkWords({ task, content }: { task: TaskData; content?: string }) {
     return () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", cancel); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [drag !== null]);
-  if (p.kind !== "mark") return null;
   const inDrag = (i: number) => !!drag && i >= Math.min(drag.from, drag.to) && i <= Math.max(drag.from, drag.to);
   // заливка — свои выделения (ученика или учителя); подчёркивание — выделения учителя, показанные ученику
   const layers = (i: number): { fill?: number; line?: number } => {
@@ -431,23 +430,24 @@ function MarkWords({ task, content }: { task: TaskData; content?: string }) {
       </div>
       {!teacher && <p className="hint m-0">{t("tk.markFree")}{shown && Object.keys(mine).length ? ` ${t("tk.markTeacherOn")}` : ""}</p>}
       <div className={`tk-marktext ${canEdit ? "" : "ro"}`} onPointerMove={onMove}>
-        {p.lines.map((line, li) => (
+        {lines.map((line, li) => (
           <p key={li} className="m-0">
             {line.length === 0 ? "\u00a0" : line.map((x, k) => {
+              const label = x.html ? <span dangerouslySetInnerHTML={{ __html: x.html }} /> : x.v;
               if (x.t === "x") {
                 // промежуток внутри фрагмента закрашивается вместе со словами — фрагмент выглядит одной плашкой
                 const a = line[k - 1], b = line[k + 1];
-                if (a?.t !== "w" || b?.t !== "w") return <span key={k}>{x.v}</span>;
+                if (a?.t !== "w" || b?.t !== "w") return <span key={k}>{label}</span>;
                 const la = layers(a.i), lb = layers(b.i);
                 const g = { fill: la.fill !== undefined && la.fill === lb.fill ? la.fill : undefined, line: la.line !== undefined && la.line === lb.line ? la.line : undefined };
                 const c = `${cls(g)} ${inDrag(a.i) && inDrag(b.i) ? "drag" : ""}`.trim();
-                return <span key={k} className={c ? `tk-mk-gap ${c}` : undefined}>{x.v}</span>;
+                return <span key={k} className={c ? `tk-mk-gap ${c}` : undefined}>{label}</span>;
               }
               const l = layers(x.i);
               return (
                 <span key={k} data-w={x.i} role="button" tabIndex={0} aria-pressed={l.fill !== undefined || l.line !== undefined} className={`tk-mk ${cls(l)} ${inDrag(x.i) ? "drag" : ""}`}
                   onPointerDown={(e) => { if (!canEdit || e.button > 0) return; e.preventDefault(); setDrag({ from: x.i, to: x.i }); }}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(x.i); } }}>{x.v}</span>
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); tap(x.i); } }}>{label}</span>
               );
             })}
           </p>

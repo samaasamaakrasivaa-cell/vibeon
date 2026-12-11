@@ -1,9 +1,14 @@
 /** Строчное оформление: **жирный**, *курсив*, __подчёркнутый__, ==маркер==, {blue}цвет{/}. */
+import { parse, type MarkTok } from "./parse";
+
 const COLORS = ["blue", "red", "green", "purple", "orange"];
 
 export function inlineHtml(text: string) {
+  return applyInlineMarkup(text);
+}
+
+function applyInlineMarkup(text: string) {
   return text
-    .replace(/&/g, "&").replace(/</g, "<").replace(/>/g, ">")
     .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*(?!\s)(.+?)\*/g, "$1<i>$2</i>").replace(/__(.+?)__/g, "<u>$1</u>")
     .replace(/==(.+?)==/g, '<mark class="tk-mark">$1</mark>')
     .replace(/\{(\w+)\}([\s\S]+?)\{\/\w*\}/g, (m, c: string, x: string) => (COLORS.includes(c) ? `<span class="tk-c-${c}">${x}</span>` : m));
@@ -36,6 +41,73 @@ function splitHtmlLines(html: string) {
   }
   lines.push(buf + html.slice(i));
   return lines;
+}
+
+const escapedChars: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;" };
+const decodedChars: Record<string, string> = { "&amp;": "&", "&lt;": "<", "&gt;": ">" };
+const escapeText = (text: string) => text.replace(/[&<>]/g, char => escapedChars[char]);
+
+function inlineRuns(line: string) {
+  const tags: string[] = [];
+  let text = "";
+  const runs: { start: number; end: number; tags: string[] }[] = [];
+  for (const [part] of line.matchAll(/<\/?(?:span|b|i|u|mark)\b[^>]*>|[^<]+/g)) {
+    if (part.startsWith("</")) tags.pop();
+    else if (part.startsWith("<")) tags.push(part);
+    else {
+      const start = text.length;
+      text += part.replace(/&(amp|lt|gt);/g, entity => decodedChars[entity]);
+      runs.push({ start, end: text.length, tags: [...tags] });
+    }
+  }
+  return { text, runs };
+}
+
+type FormattedMark = MarkTok & { html?: string };
+
+/** Reuse the text formatting while keeping the word IDs used by saved highlights. */
+export function formattedMarkLines(content: string): FormattedMark[][] {
+  const original = parse("mark", content);
+  if (original.kind !== "mark") return [];
+  const escaped = escapeText(content.replace(/\r\n/g, "\n"));
+  const html = applyInlineMarkup(escaped);
+  if (html === escaped) return original.lines;
+  const lines = splitHtmlLines(html).map(inlineRuns);
+  const formatted = parse("mark", lines.map(line => line.text).join("\n"));
+  if (formatted.kind !== "mark") return original.lines;
+
+  return original.lines.map((line, index) => {
+    const { text, runs } = lines[index];
+    const tokens = formatted.lines[index];
+    const words = line.filter(token => token.t === "w");
+    const formattedWords = tokens.filter(token => token.t === "w");
+    if (words.length !== formattedWords.length ||
+      words.some((word, i) => word.i !== formattedWords[i].i || word.v !== formattedWords[i].v || word.target !== formattedWords[i].target))
+      return line;
+
+    let offset = 0;
+    let runIndex = 0;
+    const result: FormattedMark[] = [];
+    for (const token of tokens) {
+      const start = text.indexOf(token.v, offset);
+      if (start < 0) return line;
+      offset = start + token.v.length;
+      let html = "";
+      let styled = false;
+      while (runIndex < runs.length && runs[runIndex].start < offset) {
+        const run = runs[runIndex];
+        if (run.end > start) {
+          const part = escapeText(text.slice(Math.max(start, run.start), Math.min(offset, run.end)));
+          html += run.tags.join("") + part + run.tags.toReversed().map(tag => `</${tagNameOf(tag)}>`).join("");
+          styled ||= run.tags.length > 0;
+        }
+        if (run.end > offset) break;
+        runIndex++;
+      }
+      result.push(styled ? { ...token, html } : token);
+    }
+    return result;
+  });
 }
 
 /** Каждая жёсткая строка — отдельный блок. Один абзац с <br> захватывал соседние строки. */
