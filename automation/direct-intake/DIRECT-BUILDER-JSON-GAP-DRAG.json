@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48852478323
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48852478323,
+      "sha": "75150fe38f3e4688646198547022b1c73552c83d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48853864103,
+      "sha": "a2f8fdca15f532a2e4ed9947d3f8b2a81f78fb07"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — импорт JSON сохраняет режим «Перетаскивает слово». Ученик видит банк слов и переносит слова в пропуски.",
+    "review": {
+      "comment": 6304633257,
+      "result": "success",
+      "sha": "75150fe38f3e4688646198547022b1c73552c83d"
+    },
+    "site_sha": "a2f8fdca15f532a2e4ed9947d3f8b2a81f78fb07"
+  },
   "source": "direct",
   "version": 1
 }
