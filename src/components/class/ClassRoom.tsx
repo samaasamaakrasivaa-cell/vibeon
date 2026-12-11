@@ -18,7 +18,7 @@ import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
-import { ErrOnlyCtx, HomeworkSpeakingCtx, KeyCtx, MarkCtx, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
+import { ErrOnlyCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap } from "@/lib/class/lesson-answers";
 import { loadTeacherAnswers } from "@/lib/class/teacher-answers";
 import { liveWriteDelay } from "@/lib/class/live-write";
@@ -31,6 +31,8 @@ import { TaskEditor } from "../builder/TaskEditor";
 import { ExerciseAttachment } from "../builder/ExerciseAttachment";
 import type { ExerciseDraft } from "@/lib/tasks/exercise-attachment";
 import { Board, type BObj } from "./Board";
+import { LessonImage } from "./LessonImage";
+import type { ImageLayer } from "@/lib/class/image-annotations";
 import { useLive } from "./useLive";
 import { ClassWritingActions } from "./ClassWritingActions";
 import { Ege38Published } from "./Ege38Review";
@@ -100,7 +102,7 @@ export type ClassData = {
   tgLinked?: boolean | null; // ученик: подключён ли Telegram-бот (кнопка под сообщением «подключите бот»)
   carriedFrom?: string | null; // тот же урок продолжаем с прошлого занятия — ответы оттуда
   prevHw?: { id: string; date: string; done: number; total: number; errors: number } | null; // домашка прошлого урока (разобрать ошибки)
-  board: BObj[][]; homework: { extraTaskIds: string[]; taskIds?: string[]; wordTraining: string[]; teacherComment: string | null; taskOrder?: string[]; removedTaskIds?: string[]; manual?: boolean; batches?: HomeworkBatch[] };
+  board: BObj[][]; imageAnnotations?: Record<string, ImageLayer[]>; homework: { extraTaskIds: string[]; taskIds?: string[]; wordTraining: string[]; teacherComment: string | null; taskOrder?: string[]; removedTaskIds?: string[]; manual?: boolean; batches?: HomeworkBatch[] };
   lessonWords: { word: string; tr: string; ex: string }[]; words: Word[]; messages: Msg[];
   note: string | null; studentNote: string | null; callLink: string | null; callOwn?: boolean; when: string; durationMin: number; status: string; goal: string | null;
   templates: { id: string; label: string }[]; homeHref: string;
@@ -459,6 +461,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
           if (patch.tab) setTab(patch.tab as typeof tab);
         }
         if ("page" in x && typeof x.page === "number") setPage(x.page);
+        if (patch.hidden && d.tasks.some((task) => task.section === "lesson" && task.options.images?.length &&
+          live.hidden?.includes(task.id) && !patch.hidden!.includes(task.id))) router.refresh();
         if (typeof patch.hwErr === "boolean") {
           const next = { lesson: d.id, at: patch.hwErrAt ?? 0, errors: patch.hwErr };
           setHomeworkMode((current) => current.lesson === d.id && next.at < current.at ? current : next);
@@ -547,6 +551,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }
     else if (ev === "presence") setOnline(x.online as string[]);
     else if (ev === "platformPresence") setPlatformOnline(x.online as string[]);
+    else if (ev === "imageAnnotationsChanged") router.refresh();
     else if (ev === "reload") {
       if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: false, hidden: spotlightRecovery.current?.hidden };
       router.refresh();
@@ -1101,9 +1106,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </div>
         );
         const taskCard = <WritingReviewCtx.Provider value={writing}>
+          <LessonImageContext.Provider value={!inHw ? (image, className) => <LessonImage
+            key={`${d.id}:${image.src}`} src={image.src} alt={image.caption ?? task.title} className={className}
+            layer={d.imageAnnotations?.[task.id]?.find(({ src }) => src === image.src)}
+            onEdit={teacher && !d.preview ? async (edit) => {
+              const result = await rawSend("imageAnnotation", { taskId: task.id, src: image.src, edit });
+              return result.ok ? result.layer as ImageLayer : null;
+            } : undefined} /> : null}>
           <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
             actions={!teacher && inHw ? actions : undefined} toolbar={teacher || !inHw ? actions : undefined}
             compactToolbar afterHeading={lessonDetails} footer={footer} />
+          </LessonImageContext.Provider>
         </WritingReviewCtx.Provider>;
         const card0 = inHw && teacher && speaking
           ? <HomeworkSpeakingCtx.Provider value="homework">{taskCard}</HomeworkSpeakingCtx.Provider>

@@ -1,3 +1,4 @@
+import { projectImageAnnotations } from "@/lib/class/image-annotations";
 import { chatReadReceipts, messageForViewer, type ChatScope } from "@/lib/chat/reads";
 import { getCatalog } from "@/lib/awards/catalog-db";
 import { personalMessage } from "@/lib/chat/messages";
@@ -226,6 +227,10 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     ? await nextStudentLesson(user.id, now) : null;
   const roadmap = lesson.studentId && !group ? await db.roadmap.findFirst({ where: { studentId: lesson.studentId, approvedAt: { not: null } }, orderBy: { createdAt: "desc" } }) : null;
   const board = (host.board as { pages?: BObj[][] })?.pages ?? [[]];
+  const hiddenOnLesson = new Set(live.hidden);
+  const imageAnnotations = projectImageAnnotations(host.board, visibleTasks.filter((task) =>
+    task.section === "lesson" && !task.hidden && (role === "teacher" || !hiddenOnLesson.has(task.id)),
+  ));
   return (
     <>
     {role === "student" && !preview && <ActivityPing cls presence />}
@@ -242,7 +247,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
         savedHomeworkTaskIds: role === "student" ? Array.from(savedHomeworkAnswers.keys()) : undefined,
         live, initialHomeworkErrors: err === "1",
-        board, homeworkLessonId: lesson.id, writingCards, writingSnapshotAt, discussionByLesson, initialHomeworkSid, homeworkHistory,
+        board, imageAnnotations, homeworkLessonId: lesson.id, writingCards, writingSnapshotAt, discussionByLesson, initialHomeworkSid, homeworkHistory,
         homeworkHistoryMembers: role === "teacher" && group ? [...homeworkHistoryMembers].map(([sid, name]) => ({ sid, name })) : undefined,
         homeworkHistoryLearner: role === "teacher" && group && learner && homeworkHistoryMembers.has(learner) ? learner : undefined,
         homeworkHistoryFrom: role === "teacher" && typeof historyFrom === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(historyFrom) ? historyFrom : undefined,
