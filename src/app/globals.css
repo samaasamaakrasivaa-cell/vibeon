@@ -575,7 +575,7 @@ video.tk-img { max-height: 420px; }
 .tk-script { background: var(--surface2); border-radius: 12px; padding: 12px 14px; margin-top: 8px; font-size: 14px; }
 .tk-note { background: var(--warn-bg); color: var(--warn-text); border-radius: 12px; padding: 12px 14px; }
 .tk-hr { border: 0; border-top: 2px dashed var(--sep); margin: 18px 0; }
-.tk-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.tk-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .tk-wcard {
   --word-tint: var(--accent-bg);
   display: flex; flex-direction: column; min-width: 0; gap: 10px;
