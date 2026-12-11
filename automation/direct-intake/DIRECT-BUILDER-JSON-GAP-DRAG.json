@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "ae2686be7af242b4fa17185d4cb7408e04db82cc",
     "branch": "codex/builder/json-gap-drag",
-    "next": "Сохранить options.mode в обычном импорте и проверить оба режима в Chromium с PostgreSQL.",
-    "stage": "implementation"
+    "head_sha": "75150fe38f3e4688646198547022b1c73552c83d",
+    "next": "Дождаться независимого ревью, сценария Chromium и CI.",
+    "pr": 397,
+    "stage": "review",
+    "test_run": 48852478323
   },
   "release": null,
   "source": "direct",
