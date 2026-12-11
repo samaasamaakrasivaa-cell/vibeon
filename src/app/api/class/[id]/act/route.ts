@@ -1,3 +1,5 @@
+import { changeImageAnnotations, imageAnnotationRequest, taskPhotos } from "@/lib/class/image-annotations";
+import type { TaskOptions } from "@/lib/tasks/catalog";
 import { homeworkTaskDone } from "@/lib/homework-review";
 import { arrowHomeworkStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
@@ -334,6 +336,36 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       for (const lid of slotIds) await db.homework.upsert({ where: { lessonInstanceId: lid }, create: { lessonInstanceId: lid, taskIds: [], teacherComment: text || null }, update: { teacherComment: text || null } });
       publish(ch, "hw", { teacherComment: text || null });
       return NextResponse.json({ ok: true });
+    }
+    case "imageAnnotation": {
+      if (!teacher) return NextResponse.json({ ok: false }, { status: 403 });
+      const parsed = imageAnnotationRequest.safeParse(body);
+      if (!parsed.success) return bad();
+      const { taskId, src, edit } = parsed.data;
+      return withLock(`board:${host.id}`, async () => {
+        const result = await db.$transaction(async (tx) => {
+          const [current] = await tx.$queryRaw<{ board: Prisma.JsonValue; templateId: string | null }[]>`
+            SELECT "board", "templateId" FROM "LessonInstance" WHERE id = ${host.id} FOR UPDATE
+          `;
+          if (!current?.templateId) return null;
+          const task = await tx.task.findFirst({
+            where: { id: taskId, templateId: current.templateId, section: "lesson", hidden: false,
+              template: { unit: { course: { teacherId: user.id } } } },
+            select: { type: true, options: true },
+          });
+          if (!task || !taskPhotos({ ...task, options: (task.options ?? {}) as TaskOptions }).some((photo) => photo.src === src))
+            return null;
+          const changed = changeImageAnnotations(current.board, taskId, src, edit);
+          if (changed?.changed)
+            await tx.lessonInstance.update({ where: { id: host.id }, data: {
+              board: json({ ...((current.board as Board | null) ?? { pages: [[]] }), imageAnnotations: changed.annotations }),
+            } });
+          return changed;
+        });
+        if (!result) return bad("image annotation");
+        if (result.changed) publish(ch, "imageAnnotationsChanged", {});
+        return NextResponse.json({ ok: true, layer: result.layer });
+      });
     }
     // ── доска
     case "board": {

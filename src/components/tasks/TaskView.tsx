@@ -992,9 +992,14 @@ export function Rich({ text, flow = false }: { text: string; flow?: boolean }) {
   return <div className="tk-rich" dangerouslySetInnerHTML={{ __html: richHtml(text, flow) }} />;
 }
 
+type TaskPhoto = NonNullable<TaskOptions["images"]>[number];
+export const LessonImageContext = createContext<((image: TaskPhoto, className: string) => React.ReactNode) | null>(null);
+
 /** Картинка: размер (s — поменьше, l — во всю ширину), по нажатию — увеличить на весь экран. */
-function Pic({ im, cls = "" }: { im: { src: string; caption?: string; size?: "s" | "l" }; cls?: string }) {
+function Pic({ im, cls = "" }: { im: TaskPhoto; cls?: string }) {
   const [zoom, setZoom] = useState(false);
+  const lessonImage = useContext(LessonImageContext);
+  if (lessonImage) return lessonImage(im, cls);
   return (
     <>
       <img src={im.src} alt={im.caption ?? ""} className={`tk-img ${im.size ? `sz-${im.size}` : ""} ${cls}`} onClick={() => setZoom(true)} />
