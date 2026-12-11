@@ -279,10 +279,12 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
                       onDragStart={() => setDragImg(i)} onDragOver={(e) => { e.preventDefault(); setOverImg(i); }} onDragLeave={() => setOverImg(null)}
                       onDrop={() => { if (dragImg !== null) move(dragImg, i); setDragImg(null); setOverImg(null); }} onDragEnd={() => { setDragImg(null); setOverImg(null); }}>
                       {many && <span className="grip" title={t("bld.imgDrag")}><Icon name="move" size="sm" /></span>}
-                      <img src={im.src} alt="" className="h-12 w-16 rounded-lg object-cover" draggable={false} />
+                      <img src={im.src} alt="" className="h-12 w-16 shrink-0 rounded-lg object-contain" draggable={false} />
                       <input className="input" value={im.caption ?? ""} placeholder={t("bld.caption")} onChange={(e) => setImgs(imgs.map((x, j) => (j === i ? { ...x, caption: e.target.value } : x)))} />
                       <div className="seg shrink-0" role="group" aria-label={t("bld.imgSize")} title={t("bld.imgSize")}>
-                        {([["s", "S"], [undefined, "M"], ["l", "L"]] as const).map(([v, lab]) => <button key={lab} type="button" aria-pressed={im.size === v} onClick={() => setImgs(imgs.map((x, j) => (j === i ? { ...x, size: v } : x)))}>{lab}</button>)}
+                        {([["s", "S", "bld.imgSmall"], ["l", "L", "bld.imgFull"]] as const).map(([size, label, name]) =>
+                          <button key={size} type="button" title={t(name)} aria-label={t(name)} aria-pressed={size === (im.size ?? "l")}
+                            onClick={() => setImgs(imgs.map((x, j) => (j === i ? { ...x, size } : x)))}>{label}</button>)}
                       </div>
                       {many && imgs.length > 1 && <>
                         <button type="button" className="iconbtn" aria-label="up" disabled={i === 0} onClick={() => move(i, i - 1)}>↑</button>
