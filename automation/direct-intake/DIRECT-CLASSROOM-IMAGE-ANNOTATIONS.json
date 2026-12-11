@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48756641810
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48756641810,
+      "sha": "e16caf4fd6caa9c9cad3001d8a097079b58616cc"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48757886182,
+      "sha": "80859ad9123f6a0379d334f528896d279192ece2"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — Фото в уроке занимают всю ширину карточки и сохраняют пропорции. Преподаватель может рисовать, выделять, обводить и добавлять текст к фото, ученики видят пометки на открытом задании.",
+    "review": {
+      "comment": 7616402979,
+      "result": "success",
+      "sha": "e16caf4fd6caa9c9cad3001d8a097079b58616cc"
+    },
+    "site_sha": "80859ad9123f6a0379d334f528896d279192ece2"
+  },
   "source": "direct",
   "version": 1
 }
