@@ -1,10 +1,15 @@
 {
   "claim_id": "cd8c7f2a56fa3745df8a4041d7adc1b1",
   "handoff": null,
-  "issue": null,
+  "issue": 396,
   "key": "DIRECT-BUILDER-JSON-GAP-DRAG",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "ae2686be7af242b4fa17185d4cb7408e04db82cc",
+    "branch": "codex/builder/json-gap-drag",
+    "next": "Сохранить options.mode в обычном импорте и проверить оба режима в Chromium с PostgreSQL.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
