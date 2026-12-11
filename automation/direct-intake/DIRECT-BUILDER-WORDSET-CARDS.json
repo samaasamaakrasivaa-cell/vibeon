@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "8a741ede669665da898f959034f58e32bb2b25fd",
     "branch": "codex/builder/wordset-cards",
-    "head_sha": "248940cf41399491f1bf83d6be890dda0b1ccd4d",
-    "next": "Проверить внешний вид и взаимодействия в Chromium, дождаться CI и очереди выпуска.",
+    "head_sha": "824aa73383e17588ef8934812d46d3c7c2ff38c2",
+    "next": "Повторить Chromium на совместном дереве с #401, дождаться CI и предшествующей выкладки.",
     "pr": 403,
     "stage": "review",
-    "test_run": 48862737974
+    "test_run": 48863635003
   },
   "release": null,
   "source": "direct",
