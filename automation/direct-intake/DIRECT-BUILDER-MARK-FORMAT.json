@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "8a741ede669665da898f959034f58e32bb2b25fd",
     "branch": "codex/builder/mark-format",
-    "next": "Добавить оформление автора в интерактивный текст и проверить совместимость выделений.",
-    "stage": "implementation"
+    "head_sha": "69f1a39cbcc147be518976e7a9531e9956e5f1f4",
+    "next": "Проверить авторское оформление и независимость отметок ученика. Дождаться CI и завершения выпуска #399.",
+    "pr": 401,
+    "stage": "review",
+    "test_run": 48861805722
   },
   "release": null,
   "source": "direct",
