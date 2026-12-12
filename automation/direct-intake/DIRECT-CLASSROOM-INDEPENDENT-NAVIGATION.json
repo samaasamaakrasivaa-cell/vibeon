@@ -8,9 +8,10 @@
     "base_sha": "9ddbafad8064fe1fd8def11d01dd52c65d10eead",
     "branch": "codex/live-classroom/independent-navigation",
     "head_sha": "2524a034e0d4a33cec4f3be68a6f90efeb301352",
-    "next": "Сверить повторное ревью и результаты параллельной навигации.",
+    "merge_sha": "a98f487ccc8a32340be133586e7323ebfeadda11",
+    "next": "Подтвердить публикацию и точный SHA на сайте.",
     "pr": 405,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 48981444799
   },
   "release": null,
