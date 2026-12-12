@@ -281,7 +281,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             const position = classLocation(patch);
             clean.spotlight = {
               taskId: patch.spotlight.taskId, templateId: fresh.templateId, at: Math.max(Date.now(), navigationTime(previous) + 1),
-              ...(position?.tab === "lesson" || position?.tab === "homework" ? position : {}),
+              ...(position?.tab === "lesson" || position?.tab === "homework" ? { tab: position.tab, rubricId: position.rubricId } : {}),
             };
           }
           if ("hwErr" in clean) clean.hwErrAt = Math.max(Date.now(), (previous.hwErrAt ?? 0) + 1);
