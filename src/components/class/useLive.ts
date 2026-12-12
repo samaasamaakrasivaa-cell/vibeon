@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type Handler = (event: string, data: Record<string, unknown>) => void;
-const EVENTS = ["answer", "live", "hw", "board", "imageAnnotationsChanged", "chat", "chatRead", "note", "question", "review", "word", "presence", "platformPresence", "reload", "finished", "reset", "snote", "point", "notepoint", "cheer", "retry", "goto"];
+const EVENTS = ["answer", "live", "classPosition", "classPositionRequest", "hw", "board", "imageAnnotationsChanged", "chat", "chatRead", "note", "question", "review", "word", "presence", "platformPresence", "reload", "finished", "reset", "snote", "point", "notepoint", "cheer", "retry", "goto"];
 
 /** Подключение к классу: события с сервера (SSE) и отправка действий. Переподключается само. */
 export function useLive(lessonId: string, onEvent: Handler, onConnect?: () => void) {
@@ -28,7 +28,7 @@ export function useLive(lessonId: string, onEvent: Handler, onConnect?: () => vo
     open();
     return () => { stop = true; clearTimeout(retry); es?.close(); };
   }, [lessonId]);
-  const send = (type: string, data: Record<string, unknown> = {}, keepalive = false) => {
+  const send = useCallback((type: string, data: Record<string, unknown> = {}, keepalive = false) => {
     const body = JSON.stringify({ type, ...data });
     const size = keepalive ? new TextEncoder().encode(body).byteLength : 0;
     // Leave room for smaller lifecycle requests such as the activity ping.
@@ -43,6 +43,6 @@ export function useLive(lessonId: string, onEvent: Handler, onConnect?: () => vo
         return response.ok ? result : { ...result, ok: false };
       }).catch(() => ({ ok: false }))
       .finally(() => { keepaliveBytes.current -= reserved; });
-  };
+  }, [lessonId]);
   return { connected, send };
 }
