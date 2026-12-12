@@ -1,10 +1,15 @@
 {
   "claim_id": "264779b97b1d45acadd206edbc02a772",
   "handoff": null,
-  "issue": null,
+  "issue": 404,
   "key": "DIRECT-CLASSROOM-INDEPENDENT-NAVIGATION",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "9ddbafad8064fe1fd8def11d01dd52c65d10eead",
+    "branch": "codex/live-classroom/independent-navigation",
+    "next": "Проверить личную навигацию, указку и перенос в Chromium.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
