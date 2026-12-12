@@ -23,6 +23,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       const send = (event: string, data: unknown) => {
         if (acc.role === "student" && ["word", "answer", "review", "retry"].includes(event) &&
             (data as { sid: string }).sid !== acc.own.studentId) return;
+        if (event === "classPosition" && acc.role !== "teacher") return;
+        if (event === "classPositionRequest" && acc.role !== "student") return;
         if (event === "chatRead") {
           const { reader, sender } = data as { reader?: string; sender?: string };
           if (reader !== user.id && sender !== user.id) return;
@@ -59,6 +61,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         : groupId ? subscribe(`group-chat-read:${groupId}`, send) : undefined;
       join(ch, user.id, conn);
       publish(ch, "presence", { online: online(ch) });
+      if (acc.role === "teacher") publish(ch, "classPositionRequest", {});
       void sendPlatformPresence();
       // раз в 20 секунд — пинг; заодно напоминаем всем, кто в классе (если чьё-то событие о входе потерялось)
       const ping = setInterval(() => {

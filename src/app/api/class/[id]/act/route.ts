@@ -1,3 +1,4 @@
+import { classLocation, navigationTime } from "@/lib/class/navigation";
 import { changeImageAnnotations, imageAnnotationRequest, taskPhotos, visibleImageLayer } from "@/lib/class/image-annotations";
 import type { TaskOptions } from "@/lib/tasks/catalog";
 import { homeworkTaskDone } from "@/lib/homework-review";
@@ -222,6 +223,43 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!await startLessonSession(host.id, user.id, host.startsAt, revision)) return bad("stale lesson");
       return NextResponse.json({ ok: true });
     }
+    case "classPosition": {
+      if (teacher) return bad();
+      const position = classLocation(body.location);
+      if (!position || body.templateId !== host.templateId) return bad();
+      publish(ch, "classPosition", { ...position, by, templateId: host.templateId });
+      return NextResponse.json({ ok: true });
+    }
+    case "classNavigate": {
+      if (!teacher) return bad();
+      const destination = classLocation(body.location);
+      if (!destination) return bad();
+      return withLock(`live:${host.id}`, async () => {
+        const patch = await db.$transaction(async (tx) => {
+          const [current] = await tx.$queryRaw<{ live: Prisma.JsonValue; templateId: string | null }[]>`
+            SELECT "live", "templateId" FROM "LessonInstance" WHERE id = ${host.id} FOR UPDATE
+          `;
+          if (!current || body.templateId !== current.templateId) return null;
+          if (destination.tab === "lesson") {
+            if (!current.templateId) return null;
+            const template = await tx.lessonTemplate.findUnique({ where: { id: current.templateId }, select: { sections: true } });
+            const sections = Array.isArray(template?.sections) ? template.sections as { id?: string }[] : [];
+            const ids = sections.flatMap((section) => section?.id ? [section.id] : []);
+            if (destination.rubricId === null ? ids.length : !ids.includes(destination.rubricId)) return null;
+          }
+          const previous = (current.live ?? {}) as LiveState;
+          const classNavigation = { ...destination, templateId: current.templateId, at: Math.max(Date.now(), navigationTime(previous) + 1) };
+          // Keep the older live fields for browsers that predate the one-shot classroom command.
+          const patch = { classNavigation, spotlight: null, tab: destination.tab,
+            ...(destination.tab === "lesson" ? { rubricId: destination.rubricId } : {}) };
+          await tx.lessonInstance.update({ where: { id: host.id }, data: { live: json({ ...previous, ...patch }) } });
+          return patch;
+        });
+        if (!patch) return bad("stale destination");
+        publish(ch, "live", patch);
+        return NextResponse.json({ ok: true });
+      });
+    }
     // ── состояние урока: рубрика, «показать ученику», скрытые, таймер, доска…
     case "live": {
       if (!teacher) return bad("teacher only");
@@ -230,13 +268,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const clean = Object.fromEntries(Object.entries(patch).filter(([k, v]) =>
         allowed.includes(k as keyof LiveState) && ((k !== "contextTranslation" && k !== "hwErr") || typeof v === "boolean")));
       if (JSON.stringify(clean).length > 60000) return bad("big");
-      await withLock(`live:${host.id}`, async () => {
+      if ("spotlight" in clean && patch.spotlight !== null &&
+        (typeof patch.spotlight?.taskId !== "string" || !/^[A-Za-z0-9_-]{1,60}$/.test(patch.spotlight.taskId))) return bad();
+      return withLock(`live:${host.id}`, async () => {
         await db.$transaction(async (tx) => {
-          const [fresh] = await tx.$queryRaw<{ live: Prisma.JsonValue; startedAt: Date | null }[]>`
-            SELECT "live", "startedAt" FROM "LessonInstance" WHERE "id" = ${host.id} FOR UPDATE
+          const [fresh] = await tx.$queryRaw<{ live: Prisma.JsonValue; startedAt: Date | null; templateId: string | null }[]>`
+            SELECT "live", "startedAt", "templateId" FROM "LessonInstance" WHERE "id" = ${host.id} FOR UPDATE
           `;
           if (!fresh) throw new Error("lesson not found");
           const previous = (fresh.live ?? {}) as LiveState;
+          if (patch.spotlight) {
+            const position = classLocation(patch);
+            clean.spotlight = {
+              taskId: patch.spotlight.taskId, templateId: fresh.templateId, at: Math.max(Date.now(), navigationTime(previous) + 1),
+              ...(position?.tab === "lesson" || position?.tab === "homework" ? position : {}),
+            };
+          }
           if ("hwErr" in clean) clean.hwErrAt = Math.max(Date.now(), (previous.hwErrAt ?? 0) + 1);
           const live = { ...previous, ...clean };
           const startsLesson = Object.keys(clean).some((key) => key !== "hwErr" && key !== "hwErrAt");
@@ -245,9 +292,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             data: { live: json(live), ...(startsLesson ? { startedAt: fresh.startedAt ?? new Date() } : {}) },
           });
         });
+        publish(ch, "live", clean);
+        return NextResponse.json({ ok: true });
       });
-      publish(ch, "live", clean);
-      return NextResponse.json({ ok: true });
     }
     // ── задание урока → в домашку (и обратно)
     case "hw": case "hwRemove": {

@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "../db";
 import type { User } from "@prisma/client";
+import type { ClassNavigation } from "@/lib/class/navigation";
 
 /** Кто может войти в класс: учитель урока и его ученик; у группового занятия — все ученики группы.
  *  Групповое занятие — уроки учеников с общим slotId: класс у них общий (host — первый урок занятия: состояние урока, доска, канал),
@@ -21,7 +22,8 @@ export async function classAccess(lessonId: string, user: User) {
 
 export type LiveState = {
   contextTranslation?: boolean;
-  rubricId?: string | null; spotlight?: { taskId: string; at: number } | null; hidden?: string[]; follow?: boolean;
+  classNavigation?: ClassNavigation;
+  rubricId?: string | null; spotlight?: { taskId: string; at: number; templateId?: string | null; tab?: "lesson" | "homework"; rubricId?: string | null } | null; hidden?: string[]; follow?: boolean;
   // timer: left — стоит на паузе (сколько секунд осталось); taskId — таймер к заданию
   lockBoard?: boolean; page?: number; timer?: { endsAt: number; left?: number; taskId?: string } | null; tab?: string; scriptOpen?: string[];
   marks?: Record<string, number[] | Record<string, number>>; marksShown?: string[];
