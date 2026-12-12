@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "9ddbafad8064fe1fd8def11d01dd52c65d10eead",
     "branch": "codex/live-classroom/independent-navigation",
-    "next": "Проверить личную навигацию, указку и перенос в Chromium.",
-    "stage": "implementation"
+    "head_sha": "77406393762380acffd3cbaa71145371e363265e",
+    "next": "Сверить точное ревью и результаты проверок, затем выпустить.",
+    "pr": 405,
+    "stage": "review",
+    "test_run": 48981218577
   },
   "release": null,
   "source": "direct",
