@@ -129,6 +129,10 @@ function restoreVisibleHomework<T>(current: Record<string, T>, saved: Record<str
   return next;
 }
 
+function locationScrollKey(lesson: string, tab: ClassTab, rubricId: string | null) {
+  return `${lesson}:${tab}:${tab === "lesson" ? rubricId ?? "" : ""}`;
+}
+
 export function ClassRoom({ d }: { d: ClassData }) {
   const { t, lang } = useT();
   const { notice: wordSavedNotice, showWordSaved } = useWordSavedNotice();
@@ -326,6 +330,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [wordPickerOpen, setWordPickerOpen] = useState(false);
   const [cheers, setCheers] = useState<NewAward[]>([]); // «приятности» от учителя — праздничное окно прямо на уроке
   const [rubric, setRubric] = useState<string | null>(d.rubrics[0]?.id ?? null);
+  const visibleRubricId = d.rubrics.find((section) => section.id === rubric)?.id ?? d.rubrics[0]?.id ?? null;
   // прокрутка по разделам: вернулись в раздел — туда, где остановились; новый раздел — с начала
   const scrollMem = useRef<Record<string, number>>({});
   const scrollKey = useRef("");
@@ -337,7 +342,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   }, []);
   // Explicit navigation and local scroll restoration share one effect so they cannot override each other.
   useLayoutEffect(() => {
-    const key = `${d.id}:${tab}:${tab === "lesson" ? rubric : ""}`;
+    const key = locationScrollKey(d.id, tab, visibleRubricId);
     const previousKey = scrollKey.current;
     scrollKey.current = key;
     if (scrollTarget?.lesson === d.id) {
@@ -347,7 +352,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       window.scrollTo({ top: scrollMem.current[key] ?? 0, behavior: "instant" });
     }
     if (scrollTarget) setScrollTarget(null);
-  }, [d.id, rubric, scrollTarget, tab]);
+  }, [d.id, scrollTarget, tab, visibleRubricId]);
   const [flash, setFlash] = useState<string | null>(null);
   // подсказки правильных ответов у учителя (запоминаем выбор на этом устройстве)
   const [showKeys, setShowKeys] = useState(true);
@@ -374,8 +379,19 @@ export function ClassRoom({ d }: { d: ClassData }) {
 
   // «Показать ученику» (указка): ученика переносит туда, где задание, — вкладка, секция, прокрутка; задание мигает зелёным 3 раза
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flashFrame = useRef<number | null>(null);
   const lastStudentNavigation = useRef({ lesson: d.id, at: navigationTime(d.live) });
-  useEffect(() => () => clearTimeout(flashTimer.current ?? undefined), [d.id]);
+  const cancelFlash = useCallback(() => {
+    clearTimeout(flashTimer.current ?? undefined);
+    if (flashFrame.current !== null) cancelAnimationFrame(flashFrame.current);
+  }, []);
+  const flashTask = useCallback((taskId: string) => {
+    cancelFlash();
+    setFlash(null);
+    flashFrame.current = requestAnimationFrame(() => { flashFrame.current = null; setFlash(taskId); });
+    flashTimer.current = setTimeout(() => setFlash(null), 3600);
+  }, [cancelFlash]);
+  useEffect(() => cancelFlash, [cancelFlash, d.id]);
   const spotlightRecovery = useRef<{
     lesson: string; before: ClassData["live"]; useSaved: boolean; hidden?: string[]; lockBoard?: boolean; pointer?: LiveState; retried?: boolean;
   } | null>(null);
@@ -404,12 +420,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
       const rid = spotlightRubric(task);
       if (rid) setRubric(rid);
     }
-    setFlash(null); // повторная указка на то же задание — мигание начинается заново
-    if (flashTimer.current) clearTimeout(flashTimer.current);
-    requestAnimationFrame(() => setFlash(taskId));
+    flashTask(taskId);
     setScrollTarget({ lesson: d.id, taskId });
-    flashTimer.current = setTimeout(() => setFlash(null), 3600);
-  }, [d.id, d.tasks, spotlightRubric, teacher]);
+  }, [d.id, d.tasks, flashTask, spotlightRubric, teacher]);
   const showStudentNavigation = useCallback((view: LiveState, assignment: ClassData["homework"]) => {
     const last = lastStudentNavigation.current;
     const at = navigationTime(view);
@@ -419,12 +432,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (destination.templateId !== d.templateId ||
         (destination.tab === "lesson" && destination.rubricId !== null && !d.rubrics.some((section) => section.id === destination.rubricId))) return;
       lastStudentNavigation.current = { lesson: d.id, at };
-      const currentRubric = d.rubrics.find((section) => section.id === rubric)?.id ?? d.rubrics[0]?.id ?? null;
-      if (tab === destination.tab && (tab !== "lesson" || currentRubric === destination.rubricId)) return;
+      const alreadyHere = scrollKey.current === locationScrollKey(d.id, destination.tab, destination.rubricId);
+      // Always enqueue the latest destination. An earlier command may still be waiting for React to commit.
       setTab(destination.tab);
       if (destination.tab === "lesson") setRubric(destination.rubricId);
+      cancelFlash();
       setFlash(null);
-      setScrollTarget({ lesson: d.id });
+      setScrollTarget(alreadyHere ? null : { lesson: d.id });
       return;
     }
     const target = view.spotlight;
@@ -439,7 +453,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       (targetRubric !== undefined && targetRubric !== spotlightRubric(task))) return;
     lastStudentNavigation.current = { lesson: d.id, at };
     spotlight(task.id, targetTab);
-  }, [d.id, d.rubrics, d.tasks, d.templateId, rubric, tab, spotlight, spotlightRubric]);
+  }, [cancelFlash, d.id, d.rubrics, d.tasks, d.templateId, spotlight, spotlightRubric]);
   useEffect(() => {
     if (lastStudentNavigation.current.lesson !== d.id) {
       lastStudentNavigation.current = { lesson: d.id, at: navigationTime(d.live) };
@@ -889,7 +903,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const lessonTasks = d.tasks.filter((x) => x.section === "lesson" && !x.hidden && (teacher || !hidden.has(x.id)));
   const ri = Math.max(0, d.rubrics.findIndex((r) => r.id === rubric));
   const cur = d.rubrics[ri];
-  const locationRubric = tab === "lesson" ? cur?.id ?? null : null;
+  const locationRubric = tab === "lesson" ? visibleRubricId : null;
   useEffect(() => {
     if (teacher || d.preview || !connected) return;
     let current = true;
@@ -1054,7 +1068,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const hwIndex = inHw ? hwTasks.findIndex((x) => x.id === task.id) : -1;
     return (
       <div className="bld-acts">
-        {!task.options?.teacherOnly && <button type="button" className={`iconbtn ${flash === task.id ? "bd-on" : ""}`} title={showLabel} aria-label={showLabel} disabled={!inHw && isHidden} onClick={() => { patchLive({ spotlight: { taskId: task.id, at: Date.now() }, ...(inHw ? { tab: "homework" } : { rubricId: cur?.id ?? null, tab: "lesson" }) }); setFlash(null); if (flashTimer.current) clearTimeout(flashTimer.current); requestAnimationFrame(() => setFlash(task.id)); flashTimer.current = setTimeout(() => setFlash(null), 3600); }}><Icon name="pointer" size="sm" /></button>}
+        {!task.options?.teacherOnly && <button type="button" className={`iconbtn ${flash === task.id ? "bd-on" : ""}`} title={showLabel} aria-label={showLabel} disabled={!inHw && isHidden} onClick={() => { patchLive({ spotlight: { taskId: task.id, at: Date.now() }, ...(inHw ? { tab: "homework" } : { rubricId: cur?.id ?? null, tab: "lesson" }) }); flashTask(task.id); }}><Icon name="pointer" size="sm" /></button>}
         {!inHw && <>
           {homeworkHouse(task)}
           <button type="button" className={`iconbtn ${isHidden ? "text-violet" : ""}`} title={t(isHidden ? "bld.eyeOff" : "bld.eyeOn")} aria-label={t(isHidden ? "bld.eyeOff" : "bld.eyeOn")} aria-pressed={isHidden} onClick={() => patchLive({ hidden: isHidden ? [...hidden].filter((x) => x !== task.id) : [...hidden, task.id] })}><Icon name={isHidden ? "eyeoff" : "eye"} size="sm" /></button>
