@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 48981444799
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 48981444799,
+      "sha": "2524a034e0d4a33cec4f3be68a6f90efeb301352"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 48982105533,
+      "sha": "a98f487ccc8a32340be133586e7323ebfeadda11"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — Указка один раз открывает упражнение. При обычных переходах учителя ученик остаётся на своём экране. Кнопка «Перенести сюда» открывает текущую секцию или вкладку.",
+    "review": {
+      "comment": 7652680243,
+      "result": "success",
+      "sha": "2524a034e0d4a33cec4f3be68a6f90efeb301352"
+    },
+    "site_sha": "a98f487ccc8a32340be133586e7323ebfeadda11"
+  },
   "source": "direct",
   "version": 1
 }
