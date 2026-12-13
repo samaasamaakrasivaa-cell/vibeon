@@ -23,7 +23,7 @@ const reviewLink = (id: string) => `/teacher/placement/checkpoints/${id}`;
 // Enable writes after a released reader can open and score the new persisted type.
 const multipleChoiceWritesEnabled = true;
 // Enable recording of the new metadata after the compatible reader is live.
-const explanationWritesEnabled = false;
+const explanationWritesEnabled = true;
 const reviewNoticeKey = (id: string) => `checkpoint-submitted:${id}`;
 
 export async function checkpointDefaultDueDate(studentId: string) {
