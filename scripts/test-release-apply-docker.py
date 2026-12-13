@@ -183,6 +183,9 @@ def main():
                 if (root / "REVISION").read_text().strip() != CANDIDATE_SHA:
                     raise RuntimeError("revision_not_verified")
                 app_id = run(compose_args + ["ps", "--quiet", "app"]).decode().strip()
+                log = json.loads(run(["docker", "inspect", "--format", "{{json .HostConfig.LogConfig}}", app_id]))
+                if log["Type"] != "json-file" or log["Config"].get("max-size") != "10m" or log["Config"].get("max-file") != "3":
+                    raise RuntimeError("app_log_rotation_missing")
                 run(["docker", "exec", db_id, "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "vibeon", "-d", "vibeon", "-c", "INSERT INTO fixture_answers VALUES (2,'after-first-release');"])
                 run(["docker", "exec", app_id, "node", "-e", "require('fs').writeFileSync('/app/uploads/second.txt','after-first-release')"])
 

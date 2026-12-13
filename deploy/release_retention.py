@@ -218,7 +218,7 @@ def inspect_image(docker, tag):
     return values
 
 
-def rotate(root, image, sha, protected, *, docker, write_json):
+def rotate(root, image, sha, protected, *, docker, write_json, sweep_images=True):
     now = datetime.datetime.now(datetime.timezone.utc)
     verified, backup_candidates, recovery_images = full_backup_plan(root, now)
     if any(backup.timestamp > now for backup in verified):
@@ -269,7 +269,12 @@ def rotate(root, image, sha, protected, *, docker, write_json):
                 break
         if report["full_backups_removed"] and report["status"] == "ok":
             _, _, recovery_images = full_backup_plan(root)
-    protected = set(protected) | recovery_images | {image}
+    release_images = set(protected) | {image}
+    protected = release_images | recovery_images
+    if not sweep_images:
+        report["status"] = "attention"
+        report["image_sweep_deferred"] = 1
+        return report
     present = set(docker("image", "ls", "--filter", "reference=vibeon-retained:*",
                          "--format", "{{.Repository}}:{{.Tag}}").splitlines())
     removed = set()
@@ -303,4 +308,15 @@ def rotate(root, image, sha, protected, *, docker, write_json):
             write_json(history_path, [row for row in history if row["image"] not in removed])
         except OSError:
             report["status"] = "attention"
+    # Observation only. Neither a matching label nor a tag proves ownership.
+    try:
+        labelled = docker("image", "ls", "--no-trunc", "--quiet", "--filter",
+                          "label=io.vibeon.recipe-revision").splitlines()
+        tagged = {"sha256:" + tag[len(TAG_PREFIX):] for tag in present if tag.startswith(TAG_PREFIX)}
+        observed = {value for value in tagged | set(labelled) if IMAGE.fullmatch(value)} - removed
+        report["extra_backup_images"] = len((observed & recovery_images) - release_images)
+        report["unregistered_images"] = len(observed - protected - indexed.keys())
+        report["other_retained_images"] = len((observed & indexed.keys()) - protected)
+    except Exception:
+        report["status"] = "attention"
     return report

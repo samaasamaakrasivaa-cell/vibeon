@@ -38,6 +38,8 @@ class RetentionTest(unittest.TestCase):
 
     def docker(self, action, command, *args):
         if (action, command) == ("image", "ls"):
+            if "--quiet" in args:
+                return "\n".join([row(999)["image"], row(1000)["image"], row(1000)["image"]])
             return "\n".join(map(tag, self.history + [row(999)]))
         if (action, command) == ("image", "inspect"):
             (record,) = [item for item in self.history if tag(item) == args[-1]]
@@ -76,6 +78,21 @@ class RetentionTest(unittest.TestCase):
         self.assertEqual(self.removed, [tag(r) for r in self.history])
         self.assertEqual(report["images_removed"], len(self.history))
         self.assertNotIn(tag(self.current), self.removed)
+
+    def test_two_release_images_and_separate_recovery_inventory(self):
+        self.backup(28, row(1))
+        self.used.add(row(2)["image"])
+        report = self.rotate(protected={row(8)["image"]})
+        self.assertEqual(self.removed, [tag(row(i)) for i in range(3, 8)])
+        self.assertEqual(report["unregistered_images"], 2)
+        self.assertEqual(report["extra_backup_images"], 1)
+        self.assertEqual(report["other_retained_images"], 1)
+
+    def test_no_sweep_without_distinct_fallback(self):
+        report = retention.rotate(self.root, self.current["image"], self.current["sha"], set(),
+                                  docker=self.docker, write_json=self.write, sweep_images=False)
+        self.assertEqual(report["image_sweep_deferred"], 1)
+        self.assertFalse(self.removed)
 
     def test_image_sweep_stops_at_the_limit(self):
         with patch.object(retention, "SWEEP_LIMIT", 3):
