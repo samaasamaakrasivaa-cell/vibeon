@@ -382,4 +382,8 @@ assert.doesNotMatch(JSON.stringify(studentCards(explained)), /Specific rule|Gene
 assert.throws(() => multiImport(optionSets, { multi: true, explanations: ["First only"] }), /Задание №1.*2 значений/);
 assert.throws(() => multiImport(optionSets, { multi: true, explanations: [null, 15] }), /Задание №1.*explanations/);
 
+assert.throws(() => importCheckpoint(JSON.stringify({
+  title: "Invalid material feedback", tasks: [{ type: "info", title: "Read", content: "Read this", explanation: "Unsupported" }],
+})), /Задание №1.*только в карточки с ответами/);
+
 console.log("Checkpoint import, privacy, optional stages, partial marks and rubric checks passed.");
