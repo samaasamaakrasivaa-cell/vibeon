@@ -3804,3 +3804,13 @@ svg.i { pointer-events: none; }
   body.print-one > .checkpoint-export[data-print-on] { display: block; position: static; width: 100%; margin: 0; }
   .checkpoint-export .plans { break-inside: avoid; }
 }
+
+@media (min-width: 760px) {
+  .checkpoint-report .checkpoint-result-banner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(160px, 30%);
+    align-items: start;
+    gap: 20px;
+  }
+  .checkpoint-report .checkpoint-result-banner .checkpoint-result-score { text-align: right; }
+}
