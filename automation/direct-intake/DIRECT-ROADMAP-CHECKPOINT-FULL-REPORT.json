@@ -1,10 +1,15 @@
 {
   "claim_id": "01f13d6449a241eca5be8cd78a05e11e",
   "handoff": null,
-  "issue": null,
+  "issue": 406,
   "key": "DIRECT-ROADMAP-CHECKPOINT-FULL-REPORT",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "a98f487ccc8a32340be133586e7323ebfeadda11",
+    "branch": "codex/roadmap/checkpoint-full-report",
+    "next": "Собрать единый отчёт и проверить обе роли",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
