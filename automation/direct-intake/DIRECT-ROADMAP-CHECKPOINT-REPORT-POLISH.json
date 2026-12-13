@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49110549945
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49110549945,
+      "sha": "ed277c73adb1fb8d0c92a99d6ec12f170903c57e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49111274734,
+      "sha": "7679246a4caf706cf7c17937bf523010bf34d7a9"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — обновлены плашка и темы среза. Без порога преподаватель выбирает зачёт или доработку при публикации.",
+    "review": {
+      "comment": 6319760827,
+      "result": "success",
+      "sha": "ed277c73adb1fb8d0c92a99d6ec12f170903c57e"
+    },
+    "site_sha": "7679246a4caf706cf7c17937bf523010bf34d7a9"
+  },
   "source": "direct",
   "version": 1
 }
