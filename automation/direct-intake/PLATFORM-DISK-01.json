@@ -1,10 +1,15 @@
 {
   "claim_id": "6c0e171f951df122b64e0cf4459e3d92",
   "handoff": null,
-  "issue": null,
+  "issue": 411,
   "key": "PLATFORM-DISK-01",
   "owner": "platform-access",
-  "progress": null,
+  "progress": {
+    "base_sha": "04b07c255a6eb43662175e7d9419acb0b16427ae",
+    "branch": "codex/platform/storage-rotation",
+    "next": "Test isolated rotation and rollback",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
