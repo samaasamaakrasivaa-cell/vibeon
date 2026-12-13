@@ -120,9 +120,9 @@ export function CheckpointReview({ id, result, published, language, questionNote
       {error && <p className="alert m-0" role="alert">{error}</p>}
       <button type="button" className="btn primary self-start" disabled={pending || unmarked || (needsDecision && !choice)} onClick={() => start(async () => {
         try {
-          const response = await confirmCheckpoint(id, input, needsDecision ? manual : undefined);
+          const response = await confirmCheckpoint(id, input, needsDecision && manual !== meta.verdict ? manual : undefined);
           if (response.error) return setError(response.error);
-          setDecisions({}); setPoints({}); setError(""); router.refresh();
+          setDecisions({}); setPoints({}); setManual(undefined); setError(""); router.refresh();
         } catch { setError(ru ? "Не удалось сохранить оценки. Попробуйте ещё раз." : "Couldn't save the grades. Try again."); }
       })}>{ru ? "Утвердить и опубликовать" : "Approve and publish"}</button>
     </section>
