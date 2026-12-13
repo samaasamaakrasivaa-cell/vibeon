@@ -34,4 +34,3 @@ export function toWord(el: HTMLElement | null, name: string) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-
