@@ -208,15 +208,15 @@ export function validateDefinition(value: unknown, fileNumbers?: number[][]): De
   definition.stages.forEach((stage, stageIndex) => {
     let exercise = 0;
     stage.tasks.forEach((task, taskIndex) => {
-      if (task.type === "info" || task.type === "text") return;
-      exercise++;
+      const textOnly = task.type === "info" || task.type === "text";
+      if (!textOnly) exercise++;
       const items = itemsForTask(task);
       const issue = checkpointTaskIssue(task, items);
       if (issue) {
         const title = (task.title.trim() || task.content.trim()).split("\n")[0].slice(0, 100);
         const label = title ? ` «${title}»` : "";
         const fileNumber = fileNumbers?.[stageIndex]?.[taskIndex];
-        const location = fileNumber ? `Задание №${fileNumber} в файле · ${stage.title}` : `${stage.title}, задание ${exercise}`;
+        const location = fileNumber ? `Задание №${fileNumber} в файле · ${stage.title}` : textOnly ? `${stage.title}, карточка ${taskIndex + 1}` : `${stage.title}, задание ${exercise}`;
         throw new CheckpointTaskError(`${location}${label}. ${issue}`, stageIndex, taskIndex);
       }
       total += items.length;

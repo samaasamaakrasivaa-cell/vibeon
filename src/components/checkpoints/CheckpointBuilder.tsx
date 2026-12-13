@@ -156,12 +156,12 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   }
   async function load(file?: File) {
     if (!file) return;
-    setShowInstructions(false);
     setLoading(true);
     setImportError("");
     try {
       if (file.size > maxImportBytes) throw new Error("Файл слишком большой.");
       const imported = importCheckpoint(await file.text());
+      setShowInstructions(false);
       setDefinition({ ...imported, subtopic: imported.subtopic ?? definition.subtopic });
       const previousTopic = automaticTopic.current;
       automaticTopic.current = imported.title;
@@ -337,6 +337,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
           <Icon name="clip" size="sm" />Импортировать JSON
         </button>
         {copyStatus && <span className="small muted" role="status">{copyStatus}</span>}
+        {importError && <p className="alert whitespace-pre-line m-0" role="alert">{importError}</p>}
       </div>
     </Dialog>
     {preview !== undefined && previewCard && !editing && <Dialog open title="Предпросмотр для ученика" onClose={() => setPreview(undefined)} wide>
