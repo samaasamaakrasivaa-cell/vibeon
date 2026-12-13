@@ -8,9 +8,10 @@
     "base_sha": "0f27c043063232ffefb3fdea8647c355db06a14e",
     "branch": "codex/roadmap/checkpoint-answer-explanations",
     "head_sha": "b26f1c24cb72e37cf6b88cb49aa7899f9c5afcae",
-    "next": "Подтвердить CI и выпустить чтение #410, затем запись #409",
+    "merge_sha": "04b07c255a6eb43662175e7d9419acb0b16427ae",
+    "next": "Подтвердить версию сайта и образ",
     "pr": 409,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 49103064778
   },
   "release": null,
