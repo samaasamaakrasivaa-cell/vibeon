@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "0f27c043063232ffefb3fdea8647c355db06a14e",
     "branch": "codex/roadmap/checkpoint-answer-explanations",
-    "next": "Добавить формат пояснений, инструкцию и разбор после выпуска #406",
-    "stage": "implementation"
+    "head_sha": "49c91e54327b036f39b033cf143f1edbf8fdea19",
+    "next": "Подтвердить CI и выпустить чтение #410, затем запись #409",
+    "pr": 409,
+    "stage": "review",
+    "test_run": 49102105847
   },
   "release": null,
   "source": "direct",
