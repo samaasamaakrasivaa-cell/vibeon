@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49103064778
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49103064778,
+      "sha": "b26f1c24cb72e37cf6b88cb49aa7899f9c5afcae"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49103942105,
+      "sha": "04b07c255a6eb43662175e7d9419acb0b16427ae"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — пояснения к ошибкам можно задать в JSON или редакторе. В инструкции появился прямой импорт.",
+    "review": {
+      "comment": 6319448457,
+      "result": "success",
+      "sha": "b26f1c24cb72e37cf6b88cb49aa7899f9c5afcae"
+    },
+    "site_sha": "04b07c255a6eb43662175e7d9419acb0b16427ae"
+  },
   "source": "direct",
   "version": 1
 }
