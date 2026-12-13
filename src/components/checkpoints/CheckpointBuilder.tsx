@@ -27,7 +27,9 @@ function explanationQuestions(task: CheckpointTask) {
   const counts = new Map<string, number>();
   return itemsForTask(task).map((item, index) => ({ ...item, index: item.sourceIndex ?? index }))
     .sort((a, b) => a.index - b.index).map(item => {
-      const signature = JSON.stringify([task.type, item.question, item.options, item.accepted]);
+      const text = task.type === "crossword" ? item.question.replace(/^\d+\. /, "")
+        : task.type === "test-multi" ? "" : item.question;
+      const signature = JSON.stringify([task.type, text, task.type === "columns" ? undefined : item.options, item.accepted]);
       const occurrence = counts.get(signature) ?? 0;
       counts.set(signature, occurrence + 1);
       return { ...item, key: `${signature}:${occurrence}` };
