@@ -1,19 +1,22 @@
 import "server-only";
 import { db } from "../db";
 import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointQuestionTopics, type Definition, type Answers, type Marks } from "./definition";
+import { maxCheckpointCardTime, type CheckpointTimes } from "./report";
 import type { CheckpointLanguage } from "./language";
 import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 
 export type Snapshot = { definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
-  language?: Record<string, CheckpointLanguage>; questionNotes?: Record<string, string>; assignment?: CheckpointAssignmentSettings };
+  language?: Record<string, CheckpointLanguage>; questionNotes?: Record<string, string>; assignment?: CheckpointAssignmentSettings; times?: CheckpointTimes };
 export type Progress = { cursor: number; answers: Answers };
 
 export function snapshot(value: unknown): Snapshot | null {
   const x = value as Snapshot | null;
   if (!x || typeof x.topic !== "string" || !checkpointDefinition.safeParse(x.definition).success) return null;
-  if (x.assignment === undefined) return x;
+  const times = x.times && Object.fromEntries(Object.entries(x.times).filter(([key, ms]) =>
+    /^\d+:\d+$/.test(key) && Number.isSafeInteger(ms) && ms >= 0 && ms <= maxCheckpointCardTime));
+  if (x.assignment === undefined) return { ...x, times };
   const assignment = checkpointAssignmentSettings.safeParse(x.assignment);
-  return { ...x, assignment: assignment.success ? assignment.data : { dueDate: null, passPercent: null } };
+  return { ...x, times, assignment: assignment.success ? assignment.data : { dueDate: null, passPercent: null } };
 }
 
 export function progress(value: unknown): Progress {

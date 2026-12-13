@@ -3796,3 +3796,11 @@ svg.i { pointer-events: none; }
 .checkpoint-result-banner > .btn.plwhite {
   grid-area: auto; width: auto; min-height: 44px; padding-inline: 16px; color: #52229a;
 }
+
+
+.checkpoint-export { display: none; }
+@media print {
+  body.print-one:has(> .checkpoint-export[data-print-on]) > :not(.checkpoint-export[data-print-on]) { display: none !important; }
+  body.print-one > .checkpoint-export[data-print-on] { display: block; position: static; width: 100%; margin: 0; }
+  .checkpoint-export .plans { break-inside: avoid; }
+}

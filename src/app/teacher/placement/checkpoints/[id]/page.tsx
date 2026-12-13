@@ -1,4 +1,4 @@
-import { formatCheckpointDueDate } from "@/lib/checkpoints/settings";
+import { checkpointPassPercent, formatCheckpointDueDate } from "@/lib/checkpoints/settings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { checkpointHistoryStatus } from "@/components/checkpoints/CheckpointAssignmentHistory";
@@ -26,11 +26,14 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
   const assignedDate = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
     dateStyle: "medium", timeStyle: "short", timeZone: teacher.timezone,
   });
+  const student = [checkpoint.student.name, checkpoint.student.lastName].filter(Boolean).join(" ");
+  const state = progress(checkpoint.answers);
   return <div className="page max-w-5xl min-w-0">
     <nav className="flex flex-wrap gap-x-4 gap-y-2 mb-3">
       <Link className="alink" href="/teacher/placement/templates#checkpoint-history">{t("pl.assignmentHistory")}</Link>
       <Link className="alink" href={`/teacher/students/${checkpoint.studentId}?tab=tests`}>{lang === "ru" ? "Карточка ученика" : "Student profile"}</Link>
     </nav>
+    {pending && <>
     <h1 className="[overflow-wrap:anywhere]">{data.topic}</h1>
     {data.definition.subtopic && <p className="muted [overflow-wrap:anywhere]">{data.definition.subtopic}</p>}
     <section className="card flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -45,8 +48,11 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
         </span>}
       </div>
       <span className={`pill ${tone} capitalize`}>{t(status)}</span>
-    </section>
-    {!pending && <CheckpointReview id={id} result={checkpointResult(data.definition, progress(checkpoint.answers).answers, data.marks)}
-      language={data.language} questionNotes={data.questionNotes} published={checkpoint.status === checkpointStatus.done} />}
+    </section></>}
+    {!pending && <CheckpointReview id={id} result={checkpointResult(data.definition, state.answers, data.marks)}
+      meta={{ topic: data.topic, title: data.definition.title, student, studentHref: `/teacher/students/${checkpoint.studentId}?tab=tests`,
+        submittedAt: checkpoint.takenAt?.toISOString(), timeZone: teacher.timezone, times: data.times,
+        passPercent: data.assignment ? data.assignment.passPercent : checkpointPassPercent }}
+      publishedScores={data.scores} language={data.language} questionNotes={data.questionNotes} published={checkpoint.status === checkpointStatus.done} />}
   </div>;
 }

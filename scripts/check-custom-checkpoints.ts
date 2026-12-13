@@ -1,3 +1,4 @@
+import { checkpointPercent, checkpointReportStats } from "../src/lib/checkpoints/report";
 import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -344,5 +345,26 @@ for (const [indexes, score] of [[[], 0], [[0], 1], [[0, 2], 2], [[0, 1], 0], [[0
 }
 assert.equal(checkpointResult(multiImport("A*\nB*\nC*\nD"), { "0:0:0": pick([0, 1, 2, 3]) }).correct, 0);
 assert.equal(checkpointResult(multiImport("A*\nB*\nC*\nD*"), { "0:0:0": pick([0, 1, 2, 3]) }).correct, 4);
+
+const reportFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
+assert.equal(checkpointPercent(5, 8, reportFormat), "62.5%");
+assert.equal(checkpointPercent(6.96, 10, reportFormat, 70), "69.6%");
+assert.equal(checkpointPercent(699.99, 1000, reportFormat, 70), "<70%");
+assert.equal(checkpointPercent(700, 1000, reportFormat, 70), "70%");
+assert.equal(checkpointPercent(0, 0, reportFormat), "—");
+const reportBase = checkpointResult(multi, {}).rows[0];
+const sampleTopic = (questionTopic: string, states: (boolean | null)[]) =>
+  states.map(right => ({ ...reportBase, questionTopic, right, max: 2, score: right === null ? null : right ? 2 : 1 }));
+const reportStats = checkpointReportStats([
+  ...sampleTopic("Priority", [false, false, true]),
+  ...sampleTopic("Polish", [false, true, true]),
+  ...sampleTopic("Strong", [true, true]),
+  ...sampleTopic("Pending", [false, null]),
+  { ...reportBase, graded: false, right: false, questionTopic: "Practice" },
+]);
+assert.deepEqual(reportStats.priority.map(x => x.name), ["Priority"]);
+assert.deepEqual(reportStats.polish.map(x => x.name), ["Polish"]);
+assert.deepEqual(reportStats.strengths.map(x => x.name), ["Strong"]);
+assert.equal(reportStats.stages[0].count, 10);
 
 console.log("Checkpoint import, privacy, optional stages, partial marks and rubric checks passed.");

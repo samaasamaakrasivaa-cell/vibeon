@@ -7,10 +7,10 @@ import { Icon } from "../Icon";
 
 export type CheckpointAnswer = Omit<ReturnType<typeof checkpointResult>["rows"][number], "key" | "first" | "recording" | "automatic">;
 
-export function CheckpointAnswerCard({ row, number, audio, actions, children }: {
-  row: CheckpointAnswer; number: number; audio?: ReactNode; actions?: ReactNode; children?: ReactNode;
+export function CheckpointAnswerCard({ row, number, audio, actions, children, duration }: {
+  row: CheckpointAnswer; number: number; audio?: ReactNode; actions?: ReactNode; children?: ReactNode; duration?: string;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const showPoints = row.manual || row.type === "test-multi";
   const partial = row.score !== null && row.score > 0 && row.score < row.max;
   const status = !row.answered ? "st.checkpointSkipped" : partial ? "st.checkpointPartial" :
@@ -18,7 +18,9 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children }: 
     row.right ? (row.graded ? "st.checkpointCorrect" : "st.checkpointPracticeCorrect") :
       (row.graded ? "st.checkpointIncorrect" : "st.checkpointPracticeIncorrect");
   const tone = partial ? "partial" : row.right === null ? "" : row.right ? "ok" : "bad";
-  const given = row.unknown ? t("pl.dontKnow") : row.value || t("pl.noAnswer");
+  const given = row.unknown ? t("pl.dontKnow") : row.type === "record" && row.answered
+    ? (lang === "ru" ? "Голосовой ответ записан" : "Voice answer recorded")
+    : row.value || t("pl.noAnswer");
 
   return <li className={`plans checkpoint-answer ${tone}`}>
     <div className="pranswer-line">
@@ -28,7 +30,7 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children }: 
         <div className="grow min-w-0">
           {row.context && <p className="small muted m-0 italic">{row.context}</p>}
           {row.type !== "test-multi" && <p className="m-0">{row.question}</p>}
-          {!audio && <div className="small mt-1 [white-space:pre-wrap]">
+          {!audio && <div className="small mt-1 checkpoint-answer-text [white-space:pre-wrap]">
             {row.right || !row.expected ? <b>{given}</b> : <><s className="muted">{given}</s> → <b>{row.expected}</b></>}
           </div>}
           {audio}
@@ -42,6 +44,7 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children }: 
           {children}
         </div>
       </div>
+      {duration && <span className="plms">{duration}</span>}
       {actions && <div className="pranswer-actions noprint">{actions}</div>}
     </div>
   </li>;

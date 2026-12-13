@@ -12,6 +12,7 @@ import { completeNotes, notify } from "../notify";
 import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointRemovedStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
 import { crosswordCells, validCrosswordAnswer } from "./extra";
 import { sentenceOrder } from "./sentence";
+import { maxCheckpointCardTime } from "./report";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
 
@@ -90,7 +91,7 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
   return result;
 }
 
-export async function updateCheckpointAttempt(id: string, index: number, inputs: unknown, mode: "save" | "submit", next: number) {
+export async function updateCheckpointAttempt(id: string, index: number, inputs: unknown, mode: "save" | "submit", next: number, timingMs?: number) {
   const user = await requireUser("STUDENT");
   if (JSON.stringify(inputs)?.length > maxImportBytes) return { error: "Слишком длинный ответ." };
   const incoming = answerInput.safeParse(inputs);
@@ -144,8 +145,15 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
         }
       }
     }
+    if (timingMs !== undefined && (!Number.isSafeInteger(timingMs) || timingMs < 0 || timingMs > maxCheckpointCardTime))
+      return { error: "Не удалось сохранить время задания." };
+    // The snapshot is spread by publication and note writers, including on the rollback image.
+    // Cumulative times prevent retries or overlapping tabs from adding an interval twice.
+    const times = timingMs === undefined ? undefined :
+      { ...data.times, [card.id]: Math.max(data.times?.[card.id] ?? 0, timingMs) };
     await tx.checkpoint.update({ where: { id }, data: {
       answers: json({ ...state, cursor: next }),
+      ...(times ? { results: json({ ...data, times }) } : {}),
       ...(mode === "submit" ? { status: checkpointStatus.review, takenAt: new Date() } : {}),
     } });
     return { ok: true, started: !checkpointStarted(cp.answers), submission: mode === "submit" ? submission : undefined };
