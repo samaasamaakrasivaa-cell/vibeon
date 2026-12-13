@@ -8,9 +8,10 @@
     "base_sha": "04b07c255a6eb43662175e7d9419acb0b16427ae",
     "branch": "codex/platform/storage-rotation",
     "head_sha": "b398ad34a7a8779f3b18a772c7a1613f206fdb79",
-    "next": "Merge reviewed head after successful CI",
+    "merge_sha": "18c157b8a24d5e64688144a783d1dd88e9a1a61c",
+    "next": "Check production deployment and storage counters",
     "pr": 412,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 49105781968
   },
   "release": null,
