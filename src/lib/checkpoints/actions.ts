@@ -7,12 +7,12 @@ import { requireUser } from "../auth/session";
 import { db } from "../db";
 import { getT } from "../i18n/server";
 import { isoDay } from "../time";
-import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
+import { checkpointAssignmentSettings, checkpointPassPercent, type CheckpointAssignmentSettings } from "./settings";
 import { completeNotes, notify } from "../notify";
 import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointRemovedStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
 import { crosswordCells, validCrosswordAnswer } from "./extra";
 import { sentenceOrder } from "./sentence";
-import { maxCheckpointCardTime } from "./report";
+import { checkpointVerdicts, maxCheckpointCardTime } from "./report";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
 
@@ -196,15 +196,21 @@ async function lockCheckpointReview(tx: Prisma.TransactionClient, id: string, te
   return Boolean(locked);
 }
 
-export async function confirmCheckpoint(id: string, input: unknown) {
+export async function confirmCheckpoint(id: string, input: unknown, rawVerdict?: unknown) {
   const teacher = await requireUser("TEACHER");
   const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.union([z.boolean(), pointMark, z.null()])).safeParse(input);
   if (!parsed.success) return { error: "Проверьте оценки." };
+  const verdict = z.enum(checkpointVerdicts).optional().safeParse(rawVerdict);
+  if (!verdict.success) return { error: "Проверьте решение по срезу." };
   return db.$transaction(async tx => {
     if (!await lockCheckpointReview(tx, id, teacher.id)) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
     if (!data || (cp.status !== checkpointStatus.done && cp.status !== checkpointStatus.review)) return { error: "Ученик ещё не отправил ответы." };
+    const threshold = data.assignment ? data.assignment.passPercent : checkpointPassPercent;
+    const manual = threshold === null ? verdict.data ?? data.verdict : undefined;
+    if (threshold === null && !manual) return { error: "Выберите, зачесть срез или отправить на доработку." };
+    if (threshold !== null && verdict.data) return { error: "Для этого среза решение определяется порогом зачёта." };
     const answers = progress(cp.answers).answers;
     const existing = checkpointResult(data.definition, answers);
     const marks: Marks = { ...data.marks };
@@ -219,7 +225,7 @@ export async function confirmCheckpoint(id: string, input: unknown) {
     }
     const result = checkpointResult(data.definition, answers, marks);
     if (result.pending) return { error: "Оцените все открытые ответы перед публикацией." };
-    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, marks, scores: summary(result) }) } });
+    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, verdict: manual, marks, scores: summary(result) }) } });
     const now = new Date();
     await tx.notification.updateMany({ where: { userId: teacher.id, dedupe: reviewNoticeKey(id), doneAt: null },
       data: { doneAt: now, readAt: now } });

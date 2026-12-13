@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { checkpointHistoryStatus } from "@/components/checkpoints/CheckpointAssignmentHistory";
 import { CheckpointReview } from "@/components/checkpoints/CheckpointReview";
+import { guessGender } from "@/lib/student/gender";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { checkpointAssignmentState, checkpointStarted, progress, snapshot } from "@/lib/checkpoints/data";
@@ -16,7 +17,7 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
     getT(),
     db.checkpoint.findFirst({
       where: { id, kind: checkpointKind, student: { teacherId: teacher.id }, status: { in: Object.values(checkpointStatus) } },
-      include: { student: { select: { name: true, lastName: true } } },
+      include: { student: { select: { name: true, lastName: true, gender: true } } },
     }),
   ]);
   const data = snapshot(checkpoint?.results);
@@ -29,16 +30,15 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
   const student = [checkpoint.student.name, checkpoint.student.lastName].filter(Boolean).join(" ");
   const state = progress(checkpoint.answers);
   return <div className="page max-w-5xl min-w-0">
-    <nav className="flex flex-wrap gap-x-4 gap-y-2 mb-3">
-      <Link className="alink" href="/teacher/placement/templates#checkpoint-history">{t("pl.assignmentHistory")}</Link>
-      <Link className="alink" href={`/teacher/students/${checkpoint.studentId}?tab=tests`}>{lang === "ru" ? "Карточка ученика" : "Student profile"}</Link>
+    <nav className="flex flex-wrap gap-2 mb-3">
+      <Link className="alink" href={`/teacher/students/${checkpoint.studentId}?tab=tests`}>{lang === "ru" ? "Другие тесты" : "Other tests"}</Link>
     </nav>
     {pending && <>
     <h1 className="[overflow-wrap:anywhere]">{data.topic}</h1>
     {data.definition.subtopic && <p className="muted [overflow-wrap:anywhere]">{data.definition.subtopic}</p>}
     <section className="card flex flex-wrap items-center justify-between gap-3 mb-4">
       <div className="min-w-0 [overflow-wrap:anywhere]">
-        <strong>{[checkpoint.student.name, checkpoint.student.lastName].filter(Boolean).join(" ")}</strong>
+        <Link className="alink font-semibold" href={`/teacher/students/${checkpoint.studentId}`}>{student}</Link>
         <time className="block small muted" dateTime={checkpoint.assignedAt.toISOString()}>{assignedDate.format(checkpoint.assignedAt)}</time>
         {data.assignment?.dueDate && <time className="block small" dateTime={data.assignment.dueDate}>
           {t("st.checkpointDueOn", { date: formatCheckpointDueDate(data.assignment.dueDate, lang) })}
@@ -49,8 +49,9 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
       </div>
       <span className={`pill ${tone} capitalize`}>{t(status)}</span>
     </section></>}
-    {!pending && <CheckpointReview id={id} result={checkpointResult(data.definition, state.answers, data.marks)}
-      meta={{ topic: data.topic, title: data.definition.title, student, studentHref: `/teacher/students/${checkpoint.studentId}?tab=tests`,
+    {!pending && <CheckpointReview key={id} id={id} result={checkpointResult(data.definition, state.answers, data.marks)}
+      meta={{ topic: data.topic, title: data.definition.title, student, studentHref: `/teacher/students/${checkpoint.studentId}`,
+        gender: checkpoint.student.gender || guessGender(checkpoint.student.name), verdict: data.verdict,
         submittedAt: checkpoint.takenAt?.toISOString(), timeZone: teacher.timezone, times: data.times,
         passPercent: data.assignment ? data.assignment.passPercent : checkpointPassPercent }}
       publishedScores={data.scores} language={data.language} questionNotes={data.questionNotes} published={checkpoint.status === checkpointStatus.done} />}

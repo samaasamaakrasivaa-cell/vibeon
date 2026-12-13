@@ -2,8 +2,8 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { checkpointQuestionTopics, checkpointRecommendation } from "@/lib/checkpoints/definition";
-import { checkpointCardTime, checkpointDuration, checkpointPercent, checkpointReportStats, type CheckpointTimes } from "@/lib/checkpoints/report";
+import { checkpointQuestionTopics } from "@/lib/checkpoints/definition";
+import { checkpointCardTime, checkpointDuration, checkpointOutcome, checkpointPercent, checkpointReportStats, type CheckpointTimes, type CheckpointVerdict } from "@/lib/checkpoints/report";
 import { useT } from "@/lib/i18n/client";
 import { printPart, toWord } from "@/lib/report-export";
 import { Icon } from "@/components/Icon";
@@ -13,8 +13,24 @@ import { CheckpointTopics } from "./CheckpointTopics";
 export type ReportRow = CheckpointAnswer & { audio?: string };
 export type CheckpointReportMeta = {
   topic: string; title: string; student: string; studentHref?: string; submittedAt?: string;
+  gender?: string | null; verdict?: CheckpointVerdict;
   timeZone: string; times?: CheckpointTimes; passPercent: number | null;
 };
+
+function ReportSection({ title, children, print = false }: { title: string; children: ReactNode; print?: boolean }) {
+  if (print) return <section className="card"><h2 className="mt-0">{title}</h2>{children}</section>;
+  return <details open className="card checkpoint-report-section">
+    <summary><span>{title}</span><Icon name="chevd" size="sm" /></summary>
+    <div className="checkpoint-report-section-content">{children}</div>
+  </details>;
+}
+
+function TopicNames({ title, names, print }: { title: string; names: string[]; print: boolean }) {
+  if (!names.length) return null;
+  const list = <ul className="checkpoint-topic-names">{names.map(name => <li key={name}>{name}</li>)}</ul>;
+  return print ? <section><h3>{title}</h3>{list}</section> :
+    <details open className="checkpoint-nested-section"><summary>{title}</summary>{list}</details>;
+}
 
 export function CheckpointReport({ meta, rows, correct, total, pending, draft, renderRow }: {
   meta: CheckpointReportMeta; rows: ReportRow[]; correct: number; total: number; pending?: boolean; draft?: boolean;
@@ -28,11 +44,18 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
   const locale = ru ? "ru-RU" : "en-GB";
   const score = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const date = meta.submittedAt && new Date(meta.submittedAt).toLocaleString(locale, { dateStyle: "long", timeStyle: "short", timeZone: meta.timeZone });
-  const recommendation = pending ? null : checkpointRecommendation(correct, total, meta.passPercent);
+  const recommendation = pending ? null : checkpointOutcome(correct, total, meta.passPercent, meta.verdict);
+  const feminine = meta.gender === "f";
+  const masculine = meta.gender === "m";
+  const completed = ru
+    ? feminine ? "Выполнила контрольный срез" : masculine ? "Выполнил контрольный срез" : "Контрольный срез выполнен"
+    : "Completed the checkpoint";
+  const accepted = ru ? feminine ? "Сдала" : masculine ? "Сдал" : "Сдано" : "Passed";
+  const needsWork = ru ? feminine ? "Не сдала · на доработку" : masculine ? "Не сдал · на доработку" : "На доработку" : "Needs revision";
   const questions = rows.map((row, index) => ({ row, index }));
   const errors = questions.filter(({ row }) => row.right === false);
   const selected = errorsOnly ? errors : questions;
-  const { stages, priority, polish, strengths } = checkpointReportStats(rows);
+  const { stages, growth, blockGrowth, strengths } = checkpointReportStats(rows);
   const topics = checkpointQuestionTopics(rows);
   const recorded = Object.values(meta.times ?? {});
   const duration = recorded.length ? checkpointDuration(recorded.reduce((a, b) => a + b, 0), lang) : undefined;
@@ -42,6 +65,11 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
   const errorLabel = ru ? "Только ошибки" : t("st.checkpointErrorsOnly");
   const answersTitle = errorsOnly ? errorLabel : t("st.checkpointAllQuestions");
   const draftLabel = ru ? "Предварительный результат" : "Provisional result";
+  const rowsByCard = new Map<string, number>();
+  for (const { row } of questions) {
+    const card = row.id.slice(0, row.id.lastIndexOf(":"));
+    rowsByCard.set(card, (rowsByCard.get(card) ?? 0) + 1);
+  }
   const stageGroups = (entries: typeof questions, interactive: boolean) => {
     const blocks = new Map<number, typeof entries>();
     for (const entry of entries) {
@@ -55,7 +83,9 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
       <ol className="m-0 flex list-none flex-col gap-2 p-0">
         {stage.map(({ row, index }) => {
           const time = checkpointCardTime(meta.times ?? {}, row.id);
-          const label = time === undefined ? undefined : `${ru ? "Время задания" : "Task time"} · ${checkpointDuration(time, lang)}`;
+          const shared = (rowsByCard.get(row.id.slice(0, row.id.lastIndexOf(":"))) ?? 0) > 1;
+          const timeLabel = ru ? shared ? "Время карточки" : "Время задания" : shared ? "Card time" : "Task time";
+          const label = time === undefined ? undefined : `${timeLabel} · ${checkpointDuration(time, lang)}`;
           return interactive && renderRow ? renderRow(row, index, label) :
             <CheckpointAnswerCard key={row.id} row={row} number={index + 1} duration={label}
               audio={interactive && row.audio ? <audio controls preload="none" src={row.audio} className="w-full mt-2"
@@ -81,29 +111,31 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
         <Icon name="dl" size="sm" />Word
       </button>
     </div>;
-  const banner = (interactive: boolean) => <section className="student-home-task student-home-placement-active student-home-checkpoint checkpoint-result-banner">
-    <header className="student-home-task-head">
-      <span className="student-home-task-icon" aria-hidden="true"><Icon name="target" /></span>
-      <div className="student-home-checkpoint-copy min-w-0">
-        <p className="muted">{meta.studentHref ? (ru ? "Ученик выполнил контрольный срез" : "Student completed the checkpoint") : t("st.checkpointFinished")}</p>
-        {interactive ? <h1 className="student-home-checkpoint-topic">{meta.title}</h1> : <h2 className="student-home-checkpoint-topic">{meta.title}</h2>}
-        {meta.topic !== meta.title && <p className="m-0">{meta.topic}</p>}
-        <div className="flex flex-wrap gap-x-3 gap-y-1 small">
-          {interactive && meta.studentHref ? <a className="underline underline-offset-2" href={meta.studentHref}>{meta.student}</a> : meta.student && <strong>{meta.student}</strong>}
-          {date && <time className="muted" dateTime={meta.submittedAt}>{date}</time>}
+  const banner = (interactive: boolean) => <section className="checkpoint-report-hero">
+    <div className="checkpoint-report-identity">
+      <span className="checkpoint-report-icon" aria-hidden="true"><Icon name="target" /></span>
+      <div className="checkpoint-report-nameblock">
+        {interactive ? <h1 className="checkpoint-report-name">
+          {meta.studentHref ? <a href={meta.studentHref}>{meta.student}</a> : meta.student}
+        </h1> : <h2 className="checkpoint-report-name">{meta.student}</h2>}
+        <p className="checkpoint-report-caption">{completed}</p>
+        <div className="checkpoint-report-topic">
+          <strong>{meta.topic}</strong>
+          {meta.topic !== meta.title && <span>{meta.title}</span>}
         </div>
-        {draft && <span className="pill orange self-start mt-1">{draftLabel}</span>}
       </div>
-    </header>
-    <div className="checkpoint-result-score">
-      <span>{meta.studentHref ? (ru ? "Результат" : "Result") : t("st.checkpointScore")}</span>
+    </div>
+    <div className="checkpoint-report-score">
+      <span className="checkpoint-report-caption">{ru ? "Результат" : "Result"}</span>
       {pending ? <span>{ru ? "Ожидает оценки" : "Awaiting grading"}</span> : <>
-        <strong>{checkpointPercent(correct, total, score, meta.passPercent)}</strong>
+        <strong className="checkpoint-report-percent">{checkpointPercent(correct, total, score, meta.passPercent)}</strong>
         <span>{t("st.checkpointOutOf", { correct: score.format(correct), total: score.format(total) })}</span>
       </>}
-      {recommendation && <p className="m-0">{meta.studentHref
-      ? recommendation === "passed" ? (ru ? "Порог зачёта достигнут" : "Pass threshold reached") : (ru ? "Нужна пересдача" : "Retake required")
-        : recommendation === "passed" ? t("st.checkpointPass") : t("st.checkpointRetake", { percent: meta.passPercent ?? 0 })}</p>}
+      {recommendation && <span className={`pill ${recommendation === "passed" ? "green" : "orange"} self-start`}>
+        {recommendation === "passed" ? accepted : needsWork}
+      </span>}
+      {draft && <span className="small checkpoint-report-caption">{draftLabel}</span>}
+      {date && <time className="small checkpoint-report-caption" dateTime={meta.submittedAt}>{date}</time>}
     </div>
   </section>;
   const breakdown = <>
@@ -119,38 +151,45 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
       <CheckpointTopics topics={topics} />
     </section>}
   </>;
-  const topicList = (items: typeof priority, title: string, tone: string) => items.length > 0 &&
-    <section><h3 className="mb-2">{title}</h3><ul className="list-none p-0 m-0 flex flex-col gap-2">
-      {items.map(item => <li key={item.name} className={`plans ${tone} flex flex-wrap items-start justify-between gap-2`}>
-        <strong>{item.name}</strong>
-        <span>{ru ? "Верно" : "Correct"} · {item.count - item.errors}/{item.count}</span>
-      </li>)}
-    </ul></section>;
-  const conclusions = <>
-    {(priority.length > 0 || polish.length > 0) && <section className="card">
-      <h2 className="mt-0">{ru ? "Темы с ошибками" : "Topics with errors"}</h2>
-      {topicList(priority, ru ? "Разобрать в первую очередь" : "Review first", "bad")}
-      {topicList(polish, ru ? "Закрепить" : "Practise again", "partial")}
-    </section>}
-    <section className="card">
-      <h2 className="mt-0">{ru ? "Итоговая сводка" : "Summary"}</h2>
-      <dl className="m-0 grid gap-2">
-        <div><dt className="font-semibold">{ru ? "Активное время" : "Active time"}</dt>
-          <dd className="m-0">{duration ?? (ru ? "Нет данных" : "No data")}
-            {timingIncomplete && <span className="muted"> · {ru ? "замер есть не для всех заданий" : "timing is missing for some tasks"}</span>}</dd></div>
-        {strengths.length > 0 && <div><dt className="font-semibold">{ru ? "Темы без ошибок" : "Topics answered correctly"}</dt>
-          <dd className="m-0">{strengths.map(item => item.name).join(", ")}</dd></div>}
-        {priority.length + polish.length > 0 && <div><dt className="font-semibold">{ru ? "Темы для повторения" : "Topics to review"}</dt>
-          <dd className="m-0">{[...priority, ...polish].map(item => item.name).join(", ")}</dd></div>}
+  const errorTopics = new Map<number, typeof growth>();
+  for (const item of blockGrowth) {
+    const block = errorTopics.get(item.stageIndex) ?? [];
+    block.push(item);
+    errorTopics.set(item.stageIndex, block);
+  }
+  const topicList = [...errorTopics].map(([stageIndex, items]) =>
+    <section key={stageIndex}>
+      <h3 className="mb-2">{items[0].stage}</h3>
+      <ul className="list-none p-0 m-0 flex flex-col gap-2">
+        {items.map(item => {
+          const priority = item.errors * 2 >= item.count;
+          return <li key={item.name} className={`checkpoint-topic-issue ${priority ? "needs-review" : "to-practise"}`}>
+            <strong>{item.name}</strong>
+            <span>{item.count - item.errors}/{item.count}</span>
+            <small>{priority ? (ru ? "Нужно повторить" : "Needs review") : (ru ? "Стоит закрепить" : "Worth practising")}</small>
+          </li>;
+        })}
+      </ul>
+    </section>);
+  const conclusions = (print: boolean) => <>
+    {blockGrowth.length > 0 && <ReportSection title={ru ? "Темы с ошибками" : "Topics with errors"} print={print}>
+      {topicList}
+    </ReportSection>}
+    <ReportSection title={ru ? "Итоговая сводка" : "Summary"} print={print}>
+      <dl className="m-0"><dt className="font-semibold">{ru ? "Активное время" : "Active time"}</dt>
+        <dd className="m-0 mt-1">{duration ?? (ru ? "Нет данных" : "No data")}
+          {timingIncomplete && <span className="muted"> · {ru ? "замер есть не для всех заданий" : "timing is missing for some tasks"}</span>}</dd>
       </dl>
-    </section>
+      <TopicNames print={print} title={ru ? "Темы без ошибок" : "Topics answered correctly"} names={strengths.map(item => item.name)} />
+      <TopicNames print={print} title={ru ? "Темы для повторения" : "Topics to review"} names={growth.map(item => item.name)} />
+    </ReportSection>
   </>;
   return <div className="flex flex-col gap-4 checkpoint-report">
     {banner(true)}
     {downloads("report", fileName, ru ? "Скачать отчёт" : "Download report")}
     {breakdown}
-    <section className="flex flex-col gap-3" aria-labelledby="checkpoint-answers-title">
-      <h2 className="m-0" id="checkpoint-answers-title">{t("pl.answers")}</h2>
+    <ReportSection title={t("pl.answers")}>
+      <div className="flex flex-col gap-3">
       <div className="flex flex-wrap justify-between items-center gap-2">
         <div className="seg xs">
           <button type="button" aria-pressed={!errorsOnly} onClick={() => setErrorsOnly(false)}>{t("st.checkpointAllQuestions")} · {rows.length}</button>
@@ -160,14 +199,15 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
       </div>
       {!selected.length && errorsOnly && <p className="card m-0" role="status">{t("st.checkpointNoErrors")}</p>}
       {stageGroups(selected, true)}
-    </section>
-    {conclusions}
+      </div>
+    </ReportSection>
+    {conclusions(false)}
     {exportKind === "report" && <div className="checkpoint-export" ref={exportTarget}>
       {banner(false)}
       {breakdown}
       <h2>{t("pl.answers")}</h2>
       {stageGroups(questions, false)}
-      {conclusions}
+      {conclusions(true)}
     </div>}
     {exportKind === "answers" && <div className="checkpoint-export" ref={exportTarget}>
       <p>{meta.title} · {meta.student}{date ? ` · ${date}` : ""}</p>

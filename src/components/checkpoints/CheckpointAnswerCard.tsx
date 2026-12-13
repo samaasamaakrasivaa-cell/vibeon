@@ -46,8 +46,10 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children, du
           {children}
         </div>
       </div>
-      {duration && <span className="plms">{duration}</span>}
-      {actions && <div className="pranswer-actions noprint">{actions}</div>}
+      {(actions || duration) && <div className="checkpoint-answer-side">
+        {actions && <div className="pranswer-actions noprint">{actions}</div>}
+        {duration && <span className="checkpoint-answer-time">{duration}</span>}
+      </div>}
     </div>
   </li>;
 }
