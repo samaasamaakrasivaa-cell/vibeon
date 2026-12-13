@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49105781968
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49105781968,
+      "sha": "b398ad34a7a8779f3b18a772c7a1613f206fdb79"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49106709180,
+      "sha": "18c157b8a24d5e64688144a783d1dd88e9a1a61c"
+    },
+    "owner_note": "Для владельца: Стабильность и безопасность — образ уменьшен на 247 МБ, логи ограничены. Очистка сохраняет образ копии и откладывается без отдельного отката. Три кандидата требуют сверки на сервере.",
+    "review": {
+      "comment": 6319566019,
+      "result": "success",
+      "sha": "b398ad34a7a8779f3b18a772c7a1613f206fdb79"
+    },
+    "site_sha": "18c157b8a24d5e64688144a783d1dd88e9a1a61c"
+  },
   "source": "direct",
   "version": 1
 }
