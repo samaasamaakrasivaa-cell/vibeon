@@ -22,6 +22,8 @@ const token = z.string().uuid();
 const reviewLink = (id: string) => `/teacher/placement/checkpoints/${id}`;
 // Enable writes after a released reader can open and score the new persisted type.
 const multipleChoiceWritesEnabled = true;
+// Enable recording of the new metadata after the compatible reader is live.
+const explanationWritesEnabled = false;
 const reviewNoticeKey = (id: string) => `checkpoint-submitted:${id}`;
 
 export async function checkpointDefaultDueDate(studentId: string) {
@@ -48,6 +50,9 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
 
   if (!multipleChoiceWritesEnabled && definition.stages.some(stage => stage.tasks.some(task => task.type === "test-multi")))
     return { error: "Сохранение тестов с множественным выбором станет доступно после обновления." };
+
+  if (!explanationWritesEnabled && definition.stages.some(stage => stage.tasks.some(task => task.explanation || task.explanations?.some(Boolean))))
+    return { error: "Сохранение пояснений станет доступно после обновления." };
 
   if (!studentId) {
     await db.note.upsert({

@@ -35,9 +35,9 @@ let MY_TITLES: Record<string, string[]> | null = null; // свои формул�
 /** Useful phrases — у заданий, где ученик работает с текстом, пишет или говорит (не у медиа, заметок и разделителей). */
 const HELP_TYPES = (x: TaskType) => !["divider", "vocab", "info", "note", "image", "audio", "video", "link", "wordset", "picture"].includes(x);
 
-export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pending, error, attachmentAnswers, previewHelpBelow, focusContent, checkpoint }: {
+export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pending, error, attachmentAnswers, previewHelpBelow, focusContent, checkpoint, extraFields }: {
   lessonId: string; initial: TaskData; onSave: (t: TaskData) => void; onClose: () => void; pending: boolean; error: string | null; attachmentAnswers?: ExerciseDraft["answers"];
-  previewHelpBelow?: boolean; onDelete?: () => void; focusContent?: boolean; checkpoint?: boolean;
+  previewHelpBelow?: boolean; onDelete?: () => void; focusContent?: boolean; checkpoint?: boolean; extraFields?: (task: TaskData) => React.ReactNode;
 }) {
   const { t, lang } = useT();
   const L = (x?: [string, string]) => (x ? (lang === "en" ? x[0] : x[1]) : "");
@@ -322,6 +322,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
               {type === "audio" && <VoiceScript script={o.script ?? ""} onSrc={(u) => setO({ src: u })} />}
             </div>
           )}
+          {extraFields?.(task)}
           {checkpoint && type === "dictation" && <label className="field mt-4">
             {lang === "ru" ? "Записи диктанта, по одной HTTPS-ссылке на строку" : "Dictation recordings, one HTTPS URL per line"}
             <textarea className="textarea" value={o.checkpointAudio?.join("\n") ?? ""} onChange={event => {
