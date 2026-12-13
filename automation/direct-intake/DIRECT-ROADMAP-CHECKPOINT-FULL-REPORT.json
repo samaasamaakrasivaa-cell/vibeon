@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49101446155
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49101446155,
+      "sha": "0f27c043063232ffefb3fdea8647c355db06a14e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49102044455,
+      "sha": "96e3ac878ab40e21c6efca4df4d66b5ccbf3c3c2"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — отчёт контрольного среза показывает процент, темы, разбор, время и экспорт. Ученик открывает опубликованный результат из истории.",
+    "review": {
+      "comment": 6319385086,
+      "result": "success",
+      "sha": "0f27c043063232ffefb3fdea8647c355db06a14e"
+    },
+    "site_sha": "96e3ac878ab40e21c6efca4df4d66b5ccbf3c3c2"
+  },
   "source": "direct",
   "version": 1
 }
