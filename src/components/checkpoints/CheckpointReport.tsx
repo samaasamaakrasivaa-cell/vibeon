@@ -89,22 +89,22 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
         {interactive ? <h1 className="student-home-checkpoint-topic">{meta.title}</h1> : <h2 className="student-home-checkpoint-topic">{meta.title}</h2>}
         {meta.topic !== meta.title && <p className="m-0">{meta.topic}</p>}
         <div className="flex flex-wrap gap-x-3 gap-y-1 small">
-          {interactive && meta.studentHref ? <a className="alink" href={meta.studentHref}>{meta.student}</a> : meta.student && <strong>{meta.student}</strong>}
+          {interactive && meta.studentHref ? <a className="underline underline-offset-2" href={meta.studentHref}>{meta.student}</a> : meta.student && <strong>{meta.student}</strong>}
           {date && <time className="muted" dateTime={meta.submittedAt}>{date}</time>}
         </div>
+        {draft && <span className="pill orange self-start mt-1">{draftLabel}</span>}
       </div>
     </header>
-    {draft && <span className="pill orange self-start">{draftLabel}</span>}
     <div className="checkpoint-result-score">
-      <span>{t("st.checkpointScore")}</span>
+      <span>{meta.studentHref ? (ru ? "Результат" : "Result") : t("st.checkpointScore")}</span>
       {pending ? <span>{ru ? "Ожидает оценки" : "Awaiting grading"}</span> : <>
         <strong>{checkpointPercent(correct, total, score, meta.passPercent)}</strong>
         <span>{t("st.checkpointOutOf", { correct: score.format(correct), total: score.format(total) })}</span>
       </>}
-    </div>
-    {recommendation && <p className="m-0">{meta.studentHref
+      {recommendation && <p className="m-0">{meta.studentHref
       ? recommendation === "passed" ? (ru ? "Порог зачёта достигнут" : "Pass threshold reached") : (ru ? "Нужна пересдача" : "Retake required")
-      : recommendation === "passed" ? t("st.checkpointPass") : t("st.checkpointRetake", { percent: meta.passPercent ?? 0 })}</p>}
+        : recommendation === "passed" ? t("st.checkpointPass") : t("st.checkpointRetake", { percent: meta.passPercent ?? 0 })}</p>}
+    </div>
   </section>;
   const breakdown = <>
     {stages.length > 0 && <section className="card min-w-0"><h2 className="mt-0">{ru ? "Результаты по блокам" : "Results by section"}</h2>
