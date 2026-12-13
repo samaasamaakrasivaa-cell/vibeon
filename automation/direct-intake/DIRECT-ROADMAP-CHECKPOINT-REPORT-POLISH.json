@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "18c157b8a24d5e64688144a783d1dd88e9a1a61c",
     "branch": "codex/roadmap/checkpoint-report-polish",
-    "next": "Обновить плашку, таблицы и публикацию",
-    "stage": "implementation"
+    "head_sha": "ed277c73adb1fb8d0c92a99d6ec12f170903c57e",
+    "next": "Подтвердить CI и выпустить обновлённый отчёт",
+    "pr": 414,
+    "stage": "review",
+    "test_run": 49110549945
   },
   "release": null,
   "source": "direct",
