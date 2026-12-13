@@ -1,10 +1,15 @@
 {
   "claim_id": "0b356d2c8e2444589b3135856b93d11a",
   "handoff": null,
-  "issue": null,
+  "issue": 413,
   "key": "DIRECT-ROADMAP-CHECKPOINT-REPORT-POLISH",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "18c157b8a24d5e64688144a783d1dd88e9a1a61c",
+    "branch": "codex/roadmap/checkpoint-report-polish",
+    "next": "Обновить плашку, таблицы и публикацию",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
