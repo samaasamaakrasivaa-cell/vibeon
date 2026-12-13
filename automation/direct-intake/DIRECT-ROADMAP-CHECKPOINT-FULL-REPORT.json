@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "a98f487ccc8a32340be133586e7323ebfeadda11",
     "branch": "codex/roadmap/checkpoint-full-report",
-    "next": "Собрать единый отчёт и проверить обе роли",
-    "stage": "implementation"
+    "head_sha": "0f27c043063232ffefb3fdea8647c355db06a14e",
+    "next": "Подтвердить CI и выпустить полный отчёт",
+    "pr": 407,
+    "stage": "review",
+    "test_run": 49101446155
   },
   "release": null,
   "source": "direct",
