@@ -24,6 +24,8 @@ const task = z.object({
   content: z.string().max(50000),
   topic: z.string().max(120).optional(),
   grammar: z.string().max(3000).optional(),
+  explanation: z.string().trim().max(1500).optional(),
+  explanations: z.array(z.string().trim().max(1500).nullable()).max(1000).optional(),
   key: z.string().max(5000).optional(),
   nonum: z.boolean().optional(),
 });
@@ -42,7 +44,7 @@ export const checkpointDefinition = z.object({
 export type Definition = z.infer<typeof checkpointDefinition>;
 type Task = z.infer<typeof task>;
 
-type Item = { question: string; options?: string[]; accepted?: string[]; keyword?: string; context?: string; sentence?: string[]; fixed?: number[]; order?: true;
+type Item = { question: string; sourceIndex?: number; options?: string[]; accepted?: string[]; keyword?: string; context?: string; sentence?: string[]; fixed?: number[]; order?: true;
   mark?: PublicMarkToken[][]; targets?: number[]; crossword?: CrosswordPosition };
 export function itemsForTask(task: Task, seed = ""): Item[] {
   if (task.type === "test-multi") return multipleChoiceSets(task.content).map(({ marked: _marked, ...item }) => item);
@@ -64,12 +66,18 @@ export function itemsForTask(task: Task, seed = ""): Item[] {
     case "columns": {
       const options = parsed.cols.map(col => col.name).sort();
       const words = parsed.cols.flatMap(col => col.words.map(word => ({ question: word, accepted: [col.name], options })));
-      return shuffle(words.sort((a, b) => a.question < b.question ? -1 : a.question > b.question ? 1 : 0), seed);
+      return shuffle(words.map((item, sourceIndex) => ({ ...item, sourceIndex })).sort((a, b) => a.question < b.question ? -1 : a.question > b.question ? 1 : 0), seed);
     }
     case "words": {
       const crossword = task.type === "crossword" ? crosswordLayout(parsed) : null;
-      return crossword?.words.map(word => ({ question: `${word.n}. ${word.clue}`, accepted: [word.word],
-        crossword: { row: word.row, col: word.col, across: word.across, length: word.word.length, number: word.n } })) ?? [];
+      const used = new Set<number>();
+      return crossword?.words.map(word => {
+        const sourceIndex = parsed.items.findIndex((item, index) => !used.has(index) &&
+          item.word.toUpperCase() === word.word && item.hint === word.clue);
+        used.add(sourceIndex);
+        return { question: `${word.n}. ${word.clue}`, accepted: [word.word], sourceIndex,
+          crossword: { row: word.row, col: word.col, across: word.across, length: word.word.length, number: word.n } };
+      }) ?? [];
     }
     case "mark": {
       const { lines: mark, targets } = checkpointMarkProjection(parsed.lines);
@@ -109,6 +117,10 @@ export function itemsForTask(task: Task, seed = ""): Item[] {
 }
 
 export function checkpointTaskIssue(task: Task, items = itemsForTask(task)): string | undefined {
+  if ((task.explanation || task.explanations?.length) && !items.length)
+    return "Добавляйте пояснения только в карточки с ответами.";
+  if (task.explanations && task.explanations.length !== items.length)
+    return `В explanations должно быть ${items.length} значений по порядку вопросов. Для пропуска укажите null.`;
   if (isCheckpointMaterial(task.type)) {
     if (task.type === "wordset") {
       const parsed = parse(task.type, task.content);
@@ -236,9 +248,12 @@ export function importCheckpoint(text: string): Definition {
   }
   const issues: ImpIssue[] = [];
   const explicitMulti = new Set<number>();
+  const feedback = new Map<number, { explanation?: unknown; explanations?: unknown }>();
   const plan = parseImportValue(metadata, issues, (value, number) => {
     const source = value as Record<string, unknown> | null;
     if (!source || source.teacherOnly === true || (source.type === "note" && source.teacherOnly !== false)) return;
+    if (source.explanation !== undefined || source.explanations !== undefined)
+      feedback.set(number, { explanation: source.explanation, explanations: source.explanations });
     if (source.multi === true || (source.options as { multi?: unknown } | undefined)?.multi === true) explicitMulti.add(number);
     for (const [field, limit] of Object.entries({ content: 50000, title: 1500, part: 80, topic: 120 })) {
       const fieldValue = source[field];
@@ -267,7 +282,7 @@ export function importCheckpoint(text: string): Definition {
     if (rawTask.section !== "lesson") throw new Error(`${location} Поменяйте section на lesson или удалите это поле.`);
     const checked = task.safeParse({
       type: rawTask.type === "test" && (explicitMulti.has(index + 1) || isMultipleChoice(rawTask.content)) ? "test-multi" : rawTask.type,
-      title: rawTask.title, content: rawTask.content,
+      title: rawTask.title, content: rawTask.content, ...feedback.get(index + 1),
       topic: rawTask.options?.tags?.topicName, grammar: rawTask.options?.help?.grammar, key: rawTask.options?.teacherKey,
       nonum: rawTask.options?.nonum, media: rawTask.media, fixed: rawTask.options?.fixed,
     });
@@ -279,6 +294,8 @@ export function importCheckpoint(text: string): Definition {
       if (issue.path[0] === "media") {
         throw new Error(`${location} Укажите рабочую ссылку HTTPS в src, url или content. Для image можно передать массив images.`);
       }
+      if (issue.path[0] === "explanations" || issue.path[0] === "explanation")
+        throw new Error(`${location} В explanation укажите текст до 1500 символов. В explanations передайте массив до 1000 элементов. На каждый ответ укажите строку до 1500 символов или null.`);
       const limit = issue.code === "too_big" ? ` Сократите текст до ${issue.maximum} символов.` : "";
       throw new Error(`${location} Проверьте поле ${issue.path.join(".")}.${limit}`);
     }
@@ -320,7 +337,9 @@ function checkpointScored(type: Task["type"], items: Item[]) {
 export function checkpointCards(definition: Definition) {
   return definition.stages.flatMap((stage, stageIndex) => stage.tasks.map((task, taskIndex) => {
     const id = `${stageIndex}:${taskIndex}`;
-    const items = itemsForTask(task, id).map((item, index) => ({ ...item, id: `${id}:${index}` }));
+    const items = itemsForTask(task, id).map(({ sourceIndex, ...item }, index) => ({
+      ...item, id: `${id}:${index}`, explanation: task.explanations?.[sourceIndex ?? index] || task.explanation || task.grammar,
+    }));
     const instruction = isCheckpointInstruction(task.type);
     const title = task.type === "test-multi" ? task.title || multipleChoiceInstruction : task.title;
     return {
@@ -356,7 +375,7 @@ export function studentCards(definition: Definition) {
     return {
       ...card, media, type: task.type === "test-multi" ? "test" as const : task.type, multi: task.type === "test-multi", nonum: task.nonum, number: items.length > 0 ? positions[card.stageIndex]++ : -1,
       stageTotal: totals[card.stageIndex], dragBank: task.type === "drag" ? shuffle([...new Set(items.flatMap(item => item.accepted ?? []))].sort(), card.id) : undefined, lines, testContext: parsed?.kind === "test" ? parsed.context : undefined,
-      items: items.map(({ accepted: _accepted, context: _context, targets: _targets, options, ...item }) => ({
+      items: items.map(({ accepted: _accepted, context: _context, targets: _targets, explanation: _explanation, options, ...item }) => ({
         ...item, options: task.type === "errors" ? undefined : options,
       })),
     };
@@ -426,7 +445,7 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     }
     return { id: item.id, type: card.type, question: item.question, context: item.context, stage: card.stage, stageIndex: card.stageIndex,
       graded: card.graded, topic: card.topic, questionTopic: card.topic?.trim() || definition.subtopic?.trim() || null,
-      explanation: definition.stages[card.stageIndex].tasks[card.taskIndex].grammar, automatic, first, value, unknown: answer?.unknown === true,
+      explanation: item.explanation, automatic, first, value, unknown: answer?.unknown === true,
       answered, manual, max, score, right: score === null ? null : score === max, recording,
       expected: item.accepted?.join(multi ? "\n" : " / "), key: card.key };
   }));

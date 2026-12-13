@@ -367,4 +367,19 @@ assert.deepEqual(reportStats.polish.map(x => x.name), ["Polish"]);
 assert.deepEqual(reportStats.strengths.map(x => x.name), ["Strong"]);
 assert.equal(reportStats.stages[0].count, 10);
 
+const explained = importCheckpoint(JSON.stringify({ title: "Explanations", tasks: [
+  { type: "test", content: "First?\nRight*\nWrong\n\nSecond?\nYes*\nNo", explanation: "General rule", explanations: ["Specific rule", null] },
+  { type: "columns", content: "Place: zoo, port\nAnimal: cat", explanations: ["Zoo rule", "Port rule", "Cat rule"] },
+  { type: "crossword", content: "cat — A pet\ntraffic — Cars on a road", explanations: ["Cat clue", "Traffic clue"] },
+] }));
+assert.deepEqual(checkpointResult(explained, {}).rows.slice(0, 2).map(row => row.explanation), ["Specific rule", "General rule"]);
+const byQuestion = new Map(checkpointResult(explained, {}).rows.map(row => [row.question.replace(/^\d+\. /, ""), row.explanation]));
+assert.equal(byQuestion.get("port"), "Port rule");
+assert.equal(byQuestion.get("cat"), "Cat rule");
+assert.equal(byQuestion.get("A pet"), "Cat clue");
+assert.equal(byQuestion.get("Cars on a road"), "Traffic clue");
+assert.doesNotMatch(JSON.stringify(studentCards(explained)), /Specific rule|General rule|Cat clue|explanation/);
+assert.throws(() => multiImport(optionSets, { multi: true, explanations: ["First only"] }), /Задание №1.*2 значений/);
+assert.throws(() => multiImport(optionSets, { multi: true, explanations: [null, 15] }), /Задание №1.*explanations/);
+
 console.log("Checkpoint import, privacy, optional stages, partial marks and rubric checks passed.");

@@ -4,11 +4,12 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { CheckpointAssignmentSettings } from "@/lib/checkpoints/settings";
 import { saveCheckpointDraft } from "@/lib/checkpoints/actions";
-import { checkpointCards, checkpointDefinition, checkpointTaskIssue, CheckpointTaskError, importCheckpoint, isCheckpointInstruction, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
+import { checkpointCards, checkpointDefinition, checkpointTaskIssue, CheckpointTaskError, importCheckpoint, isCheckpointInstruction, itemsForTask, matchesCheckpointTemplate, maxImportBytes, studentCards, validateDefinition, type Answers, type Definition } from "@/lib/checkpoints/definition";
 import { isMultipleChoice, multipleChoiceInstruction } from "@/lib/checkpoints/multiple-choice";
 import { isCheckpointMaterial } from "@/lib/checkpoints/extra";
 import { CheckpointStep } from "./CheckpointExercise";
 import { Icon } from "@/components/Icon";
+import type { TaskData } from "@/components/tasks/TaskView";
 import { TaskEditor } from "@/components/builder/TaskEditor";
 import { Dialog } from "@/components/Dialog";
 import { useT } from "@/lib/i18n/client";
@@ -16,11 +17,29 @@ import { CheckpointAssignmentDialog } from "./CheckpointAssignmentDialog";
 
 const initialDefinition: Definition = { version: 1, title: "", level: "", stages: [{ title: "Тест", graded: true, hints: false, tasks: [] }] };
 const newTask = { type: "test" as const, title: "", content: "" };
+type CheckpointTask = Definition["stages"][number]["tasks"][number];
+const checkpointTaskSchema = checkpointDefinition.shape.stages.element.shape.tasks.element;
+const draftType = ({ type, content, options }: TaskData) =>
+  type === "test" && (options.multi || isMultipleChoice(content)) ? "test-multi"
+    : type === "gap" && options.mode === "drag" ? "drag" : type;
+
+function explanationQuestions(task: CheckpointTask) {
+  const counts = new Map<string, number>();
+  return itemsForTask(task).map((item, index) => ({ ...item, index: item.sourceIndex ?? index }))
+    .sort((a, b) => a.index - b.index).map(item => {
+      const signature = JSON.stringify([task.type, item.question, item.options, item.accepted]);
+      const occurrence = counts.get(signature) ?? 0;
+      counts.set(signature, occurrence + 1);
+      return { ...item, key: `${signature}:${occurrence}` };
+    });
+}
+
 const example = {
   title: "Articles", level: "B1", subtopic: "Geographical names", tasks: [
-    { type: "test", title: "Choose an article.", content: "She is ___ teacher.\na*\nan\nthe", topic: "a/an" },
+    { type: "test", title: "Choose an article.", content: "She is ___ teacher.\na*\nan\nthe", topic: "a/an", explanation: "Перед teacher ставим a. Слово начинается с согласного звука." },
     { type: "test", multi: true, title: multipleChoiceInstruction, topic: "Articles",
-      content: "He bought a ticket.*\nShe is a engineer.\nWe waited an hour.*\nThey went to an university.\n\nI need an umbrella.*\nI have a advice.\nGive me an information.\nWe saw a elephant." },
+      content: "He bought a ticket.*\nShe is a engineer.\nWe waited an hour.*\nThey went to an university.\n\nI need an umbrella.*\nI have a advice.\nGive me an information.\nWe saw a elephant.",
+      explanations: ["Перед ticket ставим a, а перед hour — an, потому что h в hour не произносится.", "Umbrella начинается с гласного звука, поэтому нужен an."] },
     { type: "gap", title: "Complete the sentence.", content: "We waited [an] hour.", topic: "a/an", nonum: true },
     { type: "sentence", title: "Put the words in order.", content: "We waited for an hour.\nHe arrived on time." },
     { type: "pairs", title: "Match the words.", content: "both — and\either — or\nneither — nor", topic: "Quantifiers" },
@@ -30,6 +49,7 @@ const example = {
 const importInstructions = [
   "Подготовь один контрольный срез VibeOn в JSON. Добавь title, level и tasks. При необходимости добавь subtopic, например «Артикли в географических названиях».",
   `Для множественного выбора укажите type: test, multi: true и общую инструкцию в title. Например, ${multipleChoiceInstruction} В content разместите по четыре варианта на отдельных строках, разделяйте наборы пустой строкой и отмечайте каждый правильный вариант звёздочкой в конце строки.`,
+  "Для разбора ошибок добавьте explanation — общее пояснение к карточке. Если пояснения разные, заполните explanations — массив строк по порядку ответов. Для пропуска поставьте null. Для test и test с multi это порядок вопросов или наборов, для пропусков — порядок чтения, для колонок и кроссворда — порядок слов в content. Если пояснение к вопросу пропущено, используется общее. Пишите, почему ответ верен, и укажите правило. Пояснения показываются после ошибки или частичного зачёта.",
   "Порядок заданий в tasks — порядок прохождения. Можно указать part для этапа. Warm-up при импорте становится тренировкой с подсказками. Один блок тоже подходит.",
   "Типы заданий: test — вопрос, затем по одному варианту на строку, правильный со звёздочкой. gap — пропуски [ответ/другой вариант](подсказка). dropdown — [вариант/правильный*/вариант]. errors — [ошибка|исправление]. pairs — одна пара на строку через тире с пробелами. sentence — одно предложение в правильном порядке на строку. Соедини слова подчёркиванием, чтобы они отображались одной плиткой. tf — утверждение и T, F или NS через тире. translate и transform — задание → ответ. open, essay — письменный ответ. record — запись одного голосового ответа на задание из content. info, text — текст без поля ответа.",
   "Для каждого задания укажи type, title и content. Тему задания можно задать в topic. Правило для разминки укажи в help.grammar. Ключ к открытому ответу запиши в teacherKey.",
@@ -62,6 +82,8 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const automaticTopic = useRef(template?.topic ?? "");
   const [fileName, setFileName] = useState("");
   const [loading, setLoading] = useState(false);
+  const [explanation, setExplanation] = useState("");
+  const [questionExplanations, setQuestionExplanations] = useState<Record<string, string>>({});
   const [importError, setImportError] = useState("");
   const [showInstructions, setShowInstructions] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
@@ -77,6 +99,10 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   }));
   function openEditor(stage: number, task: number, insert = false) {
     setEditError("");
+    const current = insert ? undefined : definition.stages[stage]?.tasks[task];
+    setExplanation(current?.explanation ?? "");
+    setQuestionExplanations(current?.explanations ? Object.fromEntries(explanationQuestions(current)
+      .map(({ key, index }) => [key, current.explanations?.[index] ?? ""])) : {});
     setEditing({ stage, task, insert });
   }
   function moveStage(index: number, offset: number) {
@@ -128,6 +154,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   }
   async function load(file?: File) {
     if (!file) return;
+    setShowInstructions(false);
     setLoading(true);
     setImportError("");
     try {
@@ -304,6 +331,9 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
             setCopyStatus("Инструкция скопирована.");
           } catch { setCopyStatus("Буфер обмена недоступен. Выделите текст инструкции, чтобы скопировать его."); }
         }}><Icon name="copy" size="sm" />Скопировать инструкцию</button>
+        <button type="button" className="btn primary self-start" disabled={loading || pending} onClick={() => fileInput.current?.click()}>
+          <Icon name="clip" size="sm" />Импортировать JSON
+        </button>
         {copyStatus && <span className="small muted" role="status">{copyStatus}</span>}
       </div>
     </Dialog>
@@ -343,12 +373,29 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         nonum: "nonum" in draftTask ? draftTask.nonum : undefined,
         teacherKey: "key" in draftTask ? draftTask.key : undefined, tags: "topic" in draftTask && draftTask.topic ? { topicName: draftTask.topic } : undefined } }}
       pending={pending} error={editError || null}
+      extraFields={task => {
+        const parsed = checkpointTaskSchema.safeParse({ type: draftType(task), title: task.title, content: task.content });
+        const questions = parsed.success ? explanationQuestions(parsed.data) : [];
+        if (!questions.length) return null;
+        return <details className="tile mt-4">
+          <summary>Пояснения к ошибкам</summary>
+          <div className="mt-3 flex flex-col gap-3">
+            <label className="field">Общее пояснение
+              <textarea className="textarea" rows={2} maxLength={1500} value={explanation} onChange={event => setExplanation(event.target.value)} />
+            </label>
+            {(questions.length > 1 || questions.some(({ key }) => questionExplanations[key])) && questions.map(({ key, index, question }) => <label className="field" key={key}>
+              {index + 1}. {question.slice(0, 180)}
+              <textarea className="textarea" rows={2} maxLength={1500} value={questionExplanations[key] ?? ""}
+                onChange={event => setQuestionExplanations(values => ({ ...values, [key]: event.target.value }))} />
+            </label>)}
+          </div>
+        </details>;
+      }}
       onDelete={previewCard && !editing.insert ? removePreviewTask : undefined} onClose={() => setEditing(undefined)} onSave={task => {
         if (task.options.teacherOnly) { setEditError("Карточки только для преподавателя в срез не входят."); return; }
         const audio = (task.options.checkpointAudio ?? []).map(url => url.trim()).filter(Boolean);
-        const parsed = checkpointDefinition.shape.stages.element.shape.tasks.element.safeParse({
-          type: task.type === "test" && (task.options.multi || isMultipleChoice(task.content)) ? "test-multi"
-            : task.type === "gap" && task.options.mode === "drag" ? "drag" : task.type,
+        const parsed = checkpointTaskSchema.safeParse({
+          type: draftType(task),
           title: task.title, content: task.content, fixed: task.options.fixed,
           media: isCheckpointMaterial(task.type) && !["wordset", "vocab"].includes(task.type) ? {
             urls: task.type === "image" ? (task.options.images ?? []).map(image => image.src)
@@ -366,12 +413,18 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
             ? "Проверьте ссылки HTTPS и настройки материала." : "Проверьте тип задания, формулировку и длину полей.");
           return;
         }
-        const issue = checkpointTaskIssue(parsed.data);
+        const questions = explanationQuestions(parsed.data);
+        const explanations = questions.map(({ key }) => questionExplanations[key]?.trim() || null);
+        const savedTask = { ...parsed.data,
+          explanation: questions.length ? explanation.trim() || undefined : undefined,
+          explanations: explanations.some(Boolean) ? explanations : undefined,
+        };
+        const issue = checkpointTaskIssue(savedTask);
         if (issue) { setEditError(issue); return; }
         const tasks = [...definition.stages[editing.stage].tasks];
         const previous = tasks[editing.task];
         if (editing.insert) {
-          tasks.splice(editing.task, 0, parsed.data);
+          tasks.splice(editing.task, 0, savedTask);
           setPreviewAnswers(current => Object.fromEntries(Object.entries(current).map(([id, answer]) => {
             const [stage, task, item] = id.split(":").map(Number);
             return [stage === editing.stage && task >= editing.task ? `${stage}:${task + 1}:${item}` : id, answer];
@@ -385,7 +438,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
             const prefix = `${editing.stage}:${editing.task}:`;
             setPreviewAnswers(current => Object.fromEntries(Object.entries(current).filter(([id]) => !id.startsWith(prefix))));
           }
-          tasks[editing.task] = parsed.data;
+          tasks[editing.task] = savedTask;
         }
         editStage(editing.stage, { tasks }); setEditing(undefined);
       }} />}

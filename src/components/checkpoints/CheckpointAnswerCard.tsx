@@ -34,9 +34,11 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children, du
             {row.right || !row.expected ? <b>{given}</b> : <><s className="muted">{given}</s> → <b>{row.expected}</b></>}
           </div>}
           {audio}
-          {(row.questionTopic || row.explanation) && <p className="small muted m-0 mt-1 [white-space:pre-wrap]">
-            {[row.questionTopic, row.explanation].filter(Boolean).join(" · ")}
-          </p>}
+          {row.questionTopic && <p className="small muted m-0 mt-1">{row.questionTopic}</p>}
+          {row.right === false && row.explanation && <div className="small mt-2">
+            <strong>{lang === "ru" ? "Почему так" : "Why this is the answer"}</strong>
+            <p className="m-0 checkpoint-answer-text [white-space:pre-wrap]">{row.explanation}</p>
+          </div>}
           <div className={showPoints || !row.answered ? "small mt-1 flex flex-wrap items-baseline gap-2" : "sr-only"}>
             <span>{t(status)}</span>
             {showPoints && row.graded && row.score !== null && <b>{row.score} / {row.max}</b>}
