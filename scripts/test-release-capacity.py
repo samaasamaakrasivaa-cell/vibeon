@@ -361,6 +361,14 @@ class CapacityTest(unittest.TestCase):
             self.assertIn("| Lowest filesystem headroom (bytes) | -50 |", text)
             self.assertIn("1 GiB warning margin", text)
 
+    def test_inventory_only_reports_nonnegative_counts(self):
+        summary = dict.fromkeys(delivery.RETENTION_METRICS, 0)
+        summary.update(status="ok", unregistered_images=2, extra_backup_images=-1,
+                       image_sweep_deferred=True, other_retained_images="sensitive")
+        safe = delivery.retention_reply({"storage_retention": summary})
+        self.assertEqual(safe.keys() & delivery.INVENTORY_METRICS, {"unregistered_images"})
+        self.assertEqual(safe["unregistered_images"], 2)
+
     def test_block_reason_and_retention_metrics_are_allowlisted(self):
         raw = json.dumps({"status": "blocked", "reason": ["synthetic unrelated data"]}).encode()
         with self.assertRaisesRegex(delivery.CapacityBlocked, "capacity_reply_invalid"):

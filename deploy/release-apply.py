@@ -204,7 +204,7 @@ class Release:
             if self.override.exists():
                 existing = json.loads(self.override.read_text())
                 app = existing["services"]["app"]
-                if existing != self.override_content(app["image"], app["environment"]["APP_VERSION"]) or not DIGEST.fullmatch(app["image"]) or not SHA.fullmatch(app["environment"]["APP_VERSION"]):
+                if not self.valid_override(existing, app["image"], app["environment"]["APP_VERSION"]) or not DIGEST.fullmatch(app["image"]) or not SHA.fullmatch(app["environment"]["APP_VERSION"]):
                     raise ReleaseError("unknown_release_override")
             raw_ids = command(["docker", "ps", "--quiet", "--no-trunc"], reason="container_inventory_unavailable").decode().split()
             if not raw_ids or any(not HEX.fullmatch(i) for i in raw_ids):
@@ -400,7 +400,20 @@ class Release:
 
     @staticmethod
     def override_content(image, sha):
-        return {"services": {"app": {"image": image, "entrypoint": ["node"], "command": ["server.js"], "environment": {"APP_VERSION": sha}}}}
+        return {"services": {"app": {
+            "image": image, "entrypoint": ["node"], "command": ["server.js"],
+            "environment": {"APP_VERSION": sha},
+            "logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}},
+        }}}
+
+    @classmethod
+    def valid_override(cls, actual, image, sha):
+        expected = cls.override_content(image, sha)
+        if actual == expected:
+            return True
+        # Accept the exact pre-rotation format until the next application switch.
+        del expected["services"]["app"]["logging"]
+        return actual == expected
 
     def switch(self, image, sha):
         atomic_json(self.override, self.override_content(image, sha))
@@ -435,8 +448,11 @@ class Release:
         def docker(*args):
             return command(["docker", *args], reason="storage_inventory_failed").decode().strip()
 
-        return rotate(self.root, self.image, self.sha, {self.current_image, self.rollback_image, *protected},
-                      docker=docker, write_json=atomic_json)
+        keep = {self.current_image, self.rollback_image, *protected}
+        # After a failed switch the journal can name the live image in every
+        # role. Never infer which older release is expendable in that state.
+        return rotate(self.root, self.image, self.sha, keep, docker=docker, write_json=atomic_json,
+                      sweep_images=bool(keep - {self.image}))
 
     def retention_report(self, status, protected=()):
         report = {"status": status, "sha": self.sha, "image": self.image}
@@ -462,7 +478,7 @@ class Release:
             live = (journal.get("sha"), journal.get("image")) if status == "released" else (
                 journal.get("rollback_sha"), journal.get("rollback_image"))
             if (journal.get("schema_version") != 1 or status not in ("released", "rolled_back", "unchanged")
-                    or live != (self.sha, self.image) or override != self.override_content(self.image, self.sha)):
+                    or live != (self.sha, self.image) or not self.valid_override(override, self.image, self.sha)):
                 raise ValueError()
             protected = {journal["rollback_image"], journal["previous_image"]}
             if (not all(isinstance(image, str) and DIGEST.fullmatch(image) for image in protected)

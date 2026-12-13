@@ -48,6 +48,7 @@ CAPACITY_ERRORS = {"capacity_inventory_unavailable", "insufficient_pretransfer_s
                    "release_already_running", "image_transfer_failed", "daily_backup_not_fresh", "daily_backup_interrupted", "daily_backup_verification_failed"}
 CAPACITY_WARNING_MARGIN = 1024**3
 RETENTION_METRICS = {"images_removed", "verified_full_backups", "full_backup_candidates", "full_backup_candidate_bytes"}
+INVENTORY_METRICS = {"extra_backup_images", "unregistered_images", "other_retained_images", "image_sweep_deferred"}
 OPTIONAL_RETENTION_METRICS = {"full_backups_removed", "full_backups_removed_bytes"}
 ENGINE_CODES = {"unexpected_current_image", "migration_set_mismatch", "schema_change_requires_separate_release", "configuration_changed_during_backup", "database_clients_still_connected", "insufficient_backup_space", "database_backup_failed", "uploads_backup_failed", "database_restore_verification_failed", "uploads_restore_verification_failed", "uploads_restore_content_mismatch", "restore_cleanup_failed", "app_switch_failed", "app_health_failed", "rollback_failed", "release_already_running", "interrupted_release_requires_recovery", "unknown_database_peer", "unsupported_volume_topology", "compose_contract_mismatch", "release_interrupted", "storage_only_identity_invalid", "daily_backup_identity_invalid", "daily_backup_not_fresh",
                 "daily_backup_interrupted", "daily_backup_verification_failed"}
@@ -168,6 +169,8 @@ def retention_reply(report):
         safe = {key: summary[key] for key in RETENTION_METRICS | {"status"}}
         if all(type(summary.get(key)) is int and summary[key] >= 0 for key in OPTIONAL_RETENTION_METRICS):
             safe.update({key: summary[key] for key in OPTIONAL_RETENTION_METRICS})
+        safe.update({key: summary[key] for key in INVENTORY_METRICS
+                     if type(summary.get(key)) is int and summary[key] >= 0})
         return safe
     return None
 
@@ -759,6 +762,10 @@ def job_summary(report, measurement=False):
     if (retention := retention_reply(report)):
         lines.extend(["", f"Retention result: `{retention['status']}`."])
         for key, label in (("images_removed", "Old images removed"),
+                           ("extra_backup_images", "Additional images required by recovery"),
+                           ("unregistered_images", "Unregistered image candidates (manual review only)"),
+                           ("other_retained_images", "Other tracked images outside the release pair"),
+                           ("image_sweep_deferred", "Cleanup deferred without distinct fallback"),
                            ("verified_full_backups", "Verified full backups"),
                            ("full_backups_removed", "Old full backups removed"),
                            ("full_backups_removed_bytes", "Logical size of removed full backups (bytes)")):
@@ -821,6 +828,11 @@ def main():
         print("::warning::VibeOn CD stopped at a storage check. Confirm free space and inode counts "
               "in issue #67 before retrying. The storage_capacity fields show the limiting margins.",
               flush=True)
+    if retention := retention_reply(report):
+        if retention["status"] == "attention" or any(retention.get(key) for key in INVENTORY_METRICS):
+            print("::warning::Review VibeOn storage summary before manual cleanup. Preserve recovery images.", flush=True)
+    if measurement and report.get("archive_bytes", 0) > 1_300_000_000:
+        print("::warning::VibeOn expanded archive exceeds the 1.30 GB release budget. Review layer growth.", flush=True)
     job_summary(report, measurement)
     print(json.dumps(report, sort_keys=True, separators=(",", ":")))
     return 0 if report["status"] in {"released", "already_current", "disabled", "measured", "storage_maintained",

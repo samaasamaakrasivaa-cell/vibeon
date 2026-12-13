@@ -7,11 +7,13 @@ import json
 import os
 from pathlib import Path
 import signal
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 script = Path(__file__).resolve().parents[1] / "deploy/release-apply.py"
+sys.path.insert(0, str(script.parent))
 spec = importlib.util.spec_from_file_location("release_apply", script)
 release_apply = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release_apply)
@@ -106,6 +108,19 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual(json.loads(self.release.journal.read_text())["status"], "released")
         self.assertNotIn("switch_fallback", self.release.events)
 
+    def test_bounded_logs_and_exact_legacy_override(self):
+        override = self.release.override_content(PREVIOUS, SHA)
+        valid = lambda: self.release.valid_override(override, PREVIOUS, SHA)
+        self.assertTrue(valid())
+        app = override["services"]["app"]
+        self.assertEqual(app["logging"], {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}})
+        app["logging"]["options"]["max-file"] = "300"
+        self.assertFalse(valid())
+        del app["logging"]
+        self.assertTrue(valid())
+        app["volumes"] = ["/other"]
+        self.assertFalse(valid())
+
     def prepare_storage_only(self, status="released"):
         self.release.image = self.release.rollback_image = PREVIOUS
         self.release.rollback_sha = SHA
@@ -115,6 +130,15 @@ class ReleaseTest(unittest.TestCase):
                                   "image": PREVIOUS, "rollback_image": FALLBACK, "previous_image": CANDIDATE,
                                   "rollback_sha": FALLBACK_SHA})
         return self.release.journal.read_bytes()
+
+    def test_maintenance_defers_image_sweep_after_rollback_to_only_known_image(self):
+        self.prepare_storage_only("rolled_back")
+        release_apply.atomic_json(self.release.journal, {"schema_version": 1, "status": "rolled_back",
+                                  "rollback_image": PREVIOUS, "previous_image": PREVIOUS, "rollback_sha": SHA})
+        with (patch.object(release_apply, "command", side_effect=lambda args, **_: args[-1].encode()),
+              patch.object(release_apply, "json_command", return_value=SHA)):
+            report = self.release.maintain_storage()
+        self.assertEqual(report["storage_retention"]["image_sweep_deferred"], 1)
 
     def test_storage_only_preserves_running_app_journal_and_prior_images(self):
         before = self.prepare_storage_only()
@@ -202,7 +226,7 @@ class ReleaseTest(unittest.TestCase):
         override = json.loads(self.release.override.read_text())
         self.assertEqual(override["services"]["app"]["image"], FALLBACK)
         self.assertEqual(override["services"]["app"]["environment"]["APP_VERSION"], FALLBACK_SHA)
-        self.assertEqual(set(override["services"]["app"]), {"image", "entrypoint", "command", "environment"})
+        self.assertEqual(set(override["services"]["app"]), {"image", "entrypoint", "command", "environment", "logging"})
 
     def test_migration_mismatch_never_stops_current_site(self):
         self.release.fail = "migration"
