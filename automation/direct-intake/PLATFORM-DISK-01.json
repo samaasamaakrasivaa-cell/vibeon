@@ -8,9 +8,10 @@
     "base_sha": "04b07c255a6eb43662175e7d9419acb0b16427ae",
     "branch": "codex/platform/storage-rotation",
     "head_sha": "b398ad34a7a8779f3b18a772c7a1613f206fdb79",
-    "next": "Independent architecture review and GitHub CI",
+    "next": "Merge reviewed head after successful CI",
     "pr": 412,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 49105781968
   },
   "release": null,
   "source": "direct",
