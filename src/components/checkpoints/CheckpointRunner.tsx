@@ -1,15 +1,16 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateCheckpointAttempt } from "@/lib/checkpoints/actions";
+import { maxCheckpointCardTime, type CheckpointTimes } from "@/lib/checkpoints/report";
 import type { Answers } from "@/lib/checkpoints/definition";
 import { Icon } from "@/components/Icon";
 import { useT } from "@/lib/i18n/client";
 import { CheckpointStep, type StudentCard } from "./CheckpointExercise";
 
-export function CheckpointRunner({ id, cards, initial, initialIndex, initiallyStarted }: {
-  id: string; cards: StudentCard[]; initial: Answers; initialIndex: number; initiallyStarted: boolean;
+export function CheckpointRunner({ id, cards, initial, initialIndex, initiallyStarted, initialTimes }: {
+  id: string; cards: StudentCard[]; initial: Answers; initialIndex: number; initiallyStarted: boolean; initialTimes?: CheckpointTimes;
 }) {
   const router = useRouter();
   const { t } = useT();
@@ -20,13 +21,39 @@ export function CheckpointRunner({ id, cards, initial, initialIndex, initiallySt
   const [pending, start] = useTransition();
   const [voiceBusy, setVoiceBusy] = useState(false);
   const card = cards[index];
+  const times = useRef<CheckpointTimes>({ ...initialTimes });
+  const activeSince = useRef<number | null>(null);
+  const cardId = card?.id;
+  useEffect(() => {
+    if (!started || pending || !cardId) return;
+    function update() {
+      const now = performance.now();
+      if (activeSince.current !== null) {
+        times.current[cardId!] = Math.min(maxCheckpointCardTime, (times.current[cardId!] ?? 0) + now - activeSince.current);
+      }
+      activeSince.current = document.visibilityState === "visible" && document.hasFocus() ? now : null;
+    }
+    update();
+    document.addEventListener("visibilitychange", update);
+    window.addEventListener("focus", update);
+    window.addEventListener("blur", update);
+    return () => {
+      update();
+      activeSince.current = null;
+      document.removeEventListener("visibilitychange", update);
+      window.removeEventListener("focus", update);
+      window.removeEventListener("blur", update);
+    };
+  }, [started, pending, cardId]);
   const last = index === cards.length - 1;
   const save = (next: number, mode: "save" | "submit" = "save", exit = false) => start(async () => {
     setError("");
     try {
       const current = card.type === "record" ? {} :
         Object.fromEntries(card.items.flatMap(item => answers[item.id] ? [[item.id, answers[item.id]]] : []));
-      const response = await updateCheckpointAttempt(id, index, current, mode, next);
+      const elapsed = activeSince.current === null ? 0 : performance.now() - activeSince.current;
+      const timingMs = started ? Math.min(maxCheckpointCardTime, Math.round((times.current[card.id] ?? 0) + elapsed)) : undefined;
+      const response = await updateCheckpointAttempt(id, index, current, mode, next, timingMs);
       if (response.error) return setError(response.error);
       if (exit) router.push("/student/tests");
       else if (mode === "submit") router.refresh();

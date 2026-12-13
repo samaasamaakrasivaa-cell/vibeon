@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/Icon";
 import { CheckpointRunner } from "@/components/checkpoints/CheckpointRunner";
-import { CheckpointStudentReport } from "@/components/checkpoints/CheckpointStudentReport";
+import { CheckpointReport } from "@/components/checkpoints/CheckpointReport";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
@@ -15,23 +15,27 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   const { t, lang } = await getT();
   const me = await requireUser("STUDENT");
   const { id } = await params;
-  const c = await db.checkpoint.findFirst({ where: { id, kind: checkpointKind, status: { in: Object.values(checkpointStatus) }, student: { userId: me.id } } });
+  const c = await db.checkpoint.findFirst({
+    where: { id, kind: checkpointKind, status: { in: Object.values(checkpointStatus) }, student: { userId: me.id } },
+    include: { student: { select: { name: true, lastName: true } } },
+  });
   if (!c) notFound();
   const data = snapshot(c.results);
   if (!data) notFound();
   const passPercent = data.assignment ? data.assignment.passPercent : checkpointPassPercent;
   const dueDate = data.assignment?.dueDate;
+  const state = progress(c.answers);
   let content;
   if (c.status === checkpointStatus.done) {
-    const { rows, correct, total } = checkpointResult(data.definition, progress(c.answers).answers, data.marks);
+    const { rows, correct, total } = checkpointResult(data.definition, state.answers, data.marks);
     const published = rows.map(({ key: _key, first: _first, automatic: _automatic, recording, ...row }) => ({
       ...row, audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
     }));
-    content = <CheckpointStudentReport topic={data.topic} correct={data.scores?.correct ?? correct} total={data.scores?.total ?? total}
-      rows={published} submittedAt={c.takenAt} timeZone={me.timezone} passPercent={passPercent} />;
+    content = <CheckpointReport correct={data.scores?.correct ?? correct} total={data.scores?.total ?? total} rows={published}
+      meta={{ topic: data.topic, title: data.definition.title, student: [c.student.name, c.student.lastName].filter(Boolean).join(" "),
+        submittedAt: c.takenAt?.toISOString(), timeZone: me.timezone, times: data.times, passPercent }} />;
   } else if (c.status === checkpointStatus.assigned) {
-    const state = progress(c.answers);
-    content = <CheckpointRunner id={id} cards={studentCards(data.definition)} initial={state.answers} initialIndex={state.cursor}
+    content = <CheckpointRunner id={id} cards={studentCards(data.definition)} initial={state.answers} initialIndex={state.cursor} initialTimes={data.times}
       initiallyStarted={checkpointStarted(c.answers)} />;
   } else {
     content = <section className="card checkpoint-intro" aria-labelledby="checkpoint-submitted-title">

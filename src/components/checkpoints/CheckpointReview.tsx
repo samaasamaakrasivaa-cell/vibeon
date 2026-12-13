@@ -3,18 +3,19 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmCheckpoint } from "@/lib/checkpoints/actions";
-import { checkpointQuestionTopics, pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
+import { pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
 import type { CheckpointLanguage } from "@/lib/checkpoints/language";
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "../Icon";
 import { CheckpointAnswerCard } from "./CheckpointAnswerCard";
 import { CheckpointQuestionNote } from "./CheckpointQuestionNote";
 import { CheckpointResponseLanguage } from "./CheckpointResponseLanguage";
-import { CheckpointTopics } from "./CheckpointTopics";
+import { CheckpointReport, type CheckpointReportMeta } from "./CheckpointReport";
 
 type Result = ReturnType<typeof checkpointResult>;
 
-export function CheckpointReview({ id, result, published, language, questionNotes }: {
+export function CheckpointReview({ id, result, published, language, questionNotes, meta, publishedScores }: {
+  meta: CheckpointReportMeta; publishedScores?: { correct: number; total: number };
   id: string; result: Result; published: boolean; language?: Record<string, CheckpointLanguage>;
   questionNotes?: Record<string, string>;
 }) {
@@ -44,17 +45,14 @@ export function CheckpointReview({ id, result, published, language, questionNote
   const total = graded.reduce((sum, row) => sum + Math.round(row.max * 100), 0) / 100;
   const correct = graded.reduce((sum, row) => sum + Math.round((row.score ?? 0) * 100), 0) / 100;
 
+  const changed = Object.keys(decisions).length > 0 || Object.keys(points).length > 0;
+
   return <div className="flex flex-col gap-3">
-    <section className="card">
-      <h2 className="mt-0">{published ? "Результат опубликован" : "Проверка среза"}</h2>
-      {!published && <p className="muted mt-0">{unmarked ? "Оцените открытые ответы и опубликуйте результат." :
-        "Проверьте ответы и опубликуйте результат. Он появится у ученика в «Моих тестах» и в прогрессе."}</p>}
-      {!unmarked && <p className="mt-0">Баллы · {correct} / {total}</p>}
-      <CheckpointTopics topics={checkpointQuestionTopics(rows)} />
-    </section>
-    <h2 className="m-0">{t("pl.answers")}</h2>
-    <ol className="m-0 flex list-none flex-col gap-2 p-0">
-      {rows.map((row, index) => {
+    <CheckpointReport meta={meta} rows={rows}
+      correct={!changed ? publishedScores?.correct ?? correct : correct}
+      total={!changed ? publishedScores?.total ?? total : total}
+      pending={unmarked} draft={!published || changed} renderRow={(_row, index, duration) => {
+        const row = rows[index];
         const original = result.rows[index];
         const fields = points[row.id] ?? {
           max: original.score === null ? "" : String(original.max), score: original.score === null ? "" : String(original.score),
@@ -64,7 +62,7 @@ export function CheckpointReview({ id, result, published, language, questionNote
         const overridden = row.right !== row.automatic;
         const decisionLabel = overridden ? (row.right ? "pl.creditUndo" : "st.checkpointRestoreAnswer") :
           row.right ? "st.checkpointRejectAnswer" : "pl.creditAccept";
-        return <CheckpointAnswerCard key={row.id} row={row} number={index + 1}
+        return <CheckpointAnswerCard key={row.id} row={row} number={index + 1} duration={duration}
           audio={row.recording ? <CheckpointResponseLanguage id={id} itemId={row.id}
             recording={row.recording} answer={row.value} initial={language?.[row.id]} /> : undefined}
           actions={<>
@@ -94,8 +92,12 @@ export function CheckpointReview({ id, result, published, language, questionNote
               <p className="small muted sm:col-span-2 m-0">Укажите максимум больше нуля и балл от нуля до максимума.</p>}
           </div>}
         </CheckpointAnswerCard>;
-      })}
-    </ol>
+      }} />
+    <section className="card">
+      <h2 className="mt-0">{published ? "Результат опубликован" : "Проверка среза"}</h2>
+      {!published && <p className="muted m-0">{unmarked ? "Оцените открытые ответы и опубликуйте результат." :
+        "После публикации результат появится у ученика в «Моих тестах» и в прогрессе."}</p>}
+    </section>
     {error && <p className="alert" role="alert">{error}</p>}
     <button className="btn primary self-start" disabled={pending || unmarked} onClick={() => start(async () => {
       try {
