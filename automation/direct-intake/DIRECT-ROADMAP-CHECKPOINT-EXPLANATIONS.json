@@ -1,10 +1,15 @@
 {
   "claim_id": "90aed835024144a497bf582d03cc48a7",
   "handoff": null,
-  "issue": null,
+  "issue": 408,
   "key": "DIRECT-ROADMAP-CHECKPOINT-EXPLANATIONS",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "0f27c043063232ffefb3fdea8647c355db06a14e",
+    "branch": "codex/roadmap/checkpoint-answer-explanations",
+    "next": "Добавить формат пояснений, инструкцию и разбор после выпуска #406",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
