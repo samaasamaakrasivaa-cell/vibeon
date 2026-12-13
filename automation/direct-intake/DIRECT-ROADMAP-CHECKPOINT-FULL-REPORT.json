@@ -8,9 +8,10 @@
     "base_sha": "a98f487ccc8a32340be133586e7323ebfeadda11",
     "branch": "codex/roadmap/checkpoint-full-report",
     "head_sha": "0f27c043063232ffefb3fdea8647c355db06a14e",
-    "next": "Подтвердить CI и выпустить полный отчёт",
+    "merge_sha": "96e3ac878ab40e21c6efca4df4d66b5ccbf3c3c2",
+    "next": "Подтвердить версию сайта и образ",
     "pr": 407,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 49101446155
   },
   "release": null,
