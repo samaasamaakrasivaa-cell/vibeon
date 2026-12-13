@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "0f27c043063232ffefb3fdea8647c355db06a14e",
     "branch": "codex/roadmap/checkpoint-answer-explanations",
-    "head_sha": "49c91e54327b036f39b033cf143f1edbf8fdea19",
+    "head_sha": "b26f1c24cb72e37cf6b88cb49aa7899f9c5afcae",
     "next": "Подтвердить CI и выпустить чтение #410, затем запись #409",
     "pr": 409,
     "stage": "review",
-    "test_run": 49102105847
+    "test_run": 49103064778
   },
   "release": null,
   "source": "direct",
