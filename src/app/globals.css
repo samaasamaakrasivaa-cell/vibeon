@@ -3786,18 +3786,6 @@ svg.i { pointer-events: none; }
 .checkpoint-answer { background: var(--surface); }
 .checkpoint-answer.partial { border-left-color: var(--warn-text); }
 .checkpoint-answer .plflag { white-space: normal; text-align: left; }
-.checkpoint-result-banner {
-  --student-home-inner-inset: 20px;
-  grid-template-columns: minmax(0, 1fr);
-}
-.checkpoint-result-banner .student-home-checkpoint-topic { margin: 0; color: inherit; }
-.checkpoint-result-score { display: grid; gap: 2px; }
-.checkpoint-result-score strong { font-size: clamp(26px, 4vw, 38px); line-height: 1.1; font-variant-numeric: tabular-nums; }
-.checkpoint-result-banner > .btn.plwhite {
-  grid-area: auto; width: auto; min-height: 44px; padding-inline: 16px; color: #52229a;
-}
-
-
 .checkpoint-export { display: none; }
 @media print {
   body.print-one:has(> .checkpoint-export[data-print-on]) > :not(.checkpoint-export[data-print-on]) { display: none !important; }
@@ -3805,12 +3793,69 @@ svg.i { pointer-events: none; }
   .checkpoint-export .plans { break-inside: avoid; }
 }
 
-@media (min-width: 760px) {
-  .checkpoint-report .checkpoint-result-banner {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(160px, 30%);
-    align-items: start;
-    gap: 20px;
-  }
-  .checkpoint-report .checkpoint-result-banner .checkpoint-result-score { text-align: right; }
+.checkpoint-report-hero {
+  display: grid;
+  gap: 18px;
+  padding: clamp(18px, 3.5vw, 30px);
+  border-radius: 24px;
+  border: 1px solid color-mix(in srgb, var(--violet) 18%, var(--sep));
+  background: linear-gradient(120deg, color-mix(in srgb, var(--surface) 43%, var(--violet-bg)),
+    color-mix(in srgb, var(--surface) 74%, var(--accent-bg)));
+  color: var(--text);
+  min-width: 0;
 }
+.checkpoint-report-identity { display: flex; min-width: 0; gap: 12px; align-items: start; }
+.checkpoint-report-icon {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px;
+  border-radius: 13px; color: var(--accent-text); background: var(--surface);
+}
+.checkpoint-report-nameblock { min-width: 0; display: grid; justify-items: start; gap: 6px; }
+.checkpoint-report-name { margin: 0; font-size: clamp(21px, 4vw, 35px); line-height: 1.13; overflow-wrap: anywhere; }
+.checkpoint-report-name a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent-text) 40%, transparent); text-underline-offset: .16em; }
+.checkpoint-report-name a:hover, .checkpoint-report-name a:focus-visible { color: var(--accent-text); text-decoration-color: currentColor; }
+.checkpoint-report-caption { margin: 0; color: var(--text2); }
+.checkpoint-report-topic {
+  display: grid; gap: 4px; max-width: 100%; padding: 8px 12px; margin-top: 5px;
+  border-radius: 12px; background: var(--accent-bg); color: var(--text); overflow-wrap: anywhere;
+}
+.checkpoint-report-topic strong { font-size: clamp(16px, 2.3vw, 22px); line-height: 1.25; }
+.checkpoint-report-topic span { color: var(--text2); font-size: .875rem; }
+.checkpoint-report-score {
+  display: grid; gap: 5px; align-content: start; justify-items: start; border-radius: 16px;
+  padding: 14px 16px; background: color-mix(in srgb, var(--surface) 82%, transparent);
+  border: 1px solid color-mix(in srgb, var(--surface) 58%, var(--sep));
+}
+.checkpoint-report-percent { font-size: clamp(29px, 4vw, 46px); line-height: 1.03; color: var(--accent-text); font-variant-numeric: tabular-nums; }
+@media (min-width: 760px) {
+  .checkpoint-report-hero { grid-template-columns: minmax(0, 1fr) clamp(185px, 28%, 265px); align-items: start; }
+}
+.checkpoint-report-section > summary {
+  list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: clamp(17px, 2.2vw, 22px); font-weight: 700; cursor: pointer;
+}
+.checkpoint-report-section > summary::-webkit-details-marker { display: none; }
+.checkpoint-report-section > summary svg { color: var(--text2); flex: none; }
+.checkpoint-report-section[open] > summary svg { transform: rotate(180deg); }
+.checkpoint-report-section-content { display: grid; gap: 14px; padding-top: 14px; }
+.checkpoint-nested-section { border-top: 1px solid var(--sep); padding-top: 10px; }
+.checkpoint-nested-section > summary { cursor: pointer; font-weight: 600; }
+.checkpoint-topic-names { margin: 8px 0 0; padding-left: 1.4rem; display: grid; gap: 5px; }
+.checkpoint-topic-rate { display: inline-block; min-width: 3.3em; text-align: center; padding: 2px 7px; border-radius: 8px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.checkpoint-topic-rate.strong { background: var(--ok-bg); color: var(--ok-text); }
+.checkpoint-topic-rate.steady { background: var(--warn-bg); color: var(--warn-text); }
+.checkpoint-topic-rate.review { background: var(--bad-bg); color: var(--bad-text); }
+.checkpoint-topic-issue {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px;
+  border-inline-start: 3px solid; padding: 9px 12px; border-radius: 10px; overflow-wrap: anywhere;
+}
+.checkpoint-topic-issue.needs-review { border-color: var(--bad); background: color-mix(in srgb, var(--bad-bg) 62%, var(--surface)); }
+.checkpoint-topic-issue.to-practise { border-color: var(--warn); background: color-mix(in srgb, var(--warn-bg) 65%, var(--surface)); }
+.checkpoint-topic-issue small { color: var(--text2); }
+.checkpoint-topic-issue > span { font-weight: 650; font-variant-numeric: tabular-nums; }
+.checkpoint-answer-side { display: grid; gap: 5px; justify-items: end; }
+.checkpoint-answer-time { color: var(--text2); font-size: .78rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.checkpoint-review-publish { display: flex; flex-direction: column; gap: 16px; }
+.checkpoint-verdict-choices { display: flex; gap: 8px; flex-wrap: wrap; min-width: 0; margin: 0; border: 0; padding: 0; }
+.checkpoint-verdict-choices legend { margin-bottom: 7px; font-weight: 650; }
+.checkpoint-verdict-option { cursor: pointer; display: inline-flex; align-items: center; gap: 8px; background: var(--surface2); border: 1px solid var(--sep); border-radius: 12px; padding: 8px 12px; }
+.checkpoint-verdict-option:has(input:checked) { border-color: var(--accent); background: var(--accent-bg); color: var(--accent-text); }

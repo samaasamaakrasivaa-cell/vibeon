@@ -14,12 +14,16 @@ export function CheckpointTopics({ topics }: { topics: ReturnType<typeof checkpo
         <th scope="col">{t("st.checkpointTopicCorrect")}</th>
         <th scope="col">{t("st.checkpointTopicPercent")}</th>
       </tr></thead>
-      <tbody>{topics.map(topic => <tr key={topic.topic ?? ""}>
-        <th scope="row">{topic.topic ?? t("st.checkpointTopicUnset")}</th>
-        <td>{topic.assigned}</td>
-        <td>{topic.pending ? "—" : topic.correct}</td>
-        <td>{topic.pending ? "—" : `${Math.round(100 * topic.correct / topic.assigned)}%`}</td>
-      </tr>)}</tbody>
+      <tbody>{topics.map(topic => {
+        const percent = topic.pending ? null : Math.round(100 * topic.correct / topic.assigned);
+        const tone = percent === null ? "" : percent >= 90 ? "strong" : percent >= 75 ? "steady" : "review";
+        return <tr key={topic.topic ?? ""}>
+          <th scope="row">{topic.topic ?? t("st.checkpointTopicUnset")}</th>
+          <td>{topic.assigned}</td>
+          <td>{topic.pending ? "—" : topic.correct}</td>
+          <td>{percent === null ? "—" : <span className={`checkpoint-topic-rate ${tone}`}>{percent}%</span>}</td>
+        </tr>;
+      })}</tbody>
     </table>
     {topics.some(topic => topic.pending > 0) && <p className="small muted mb-0">{t("st.checkpointTopicsPending")}</p>}
   </>;

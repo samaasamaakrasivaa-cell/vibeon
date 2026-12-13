@@ -1,4 +1,4 @@
-import { checkpointPercent, checkpointReportStats } from "../src/lib/checkpoints/report";
+import { checkpointOutcome, checkpointPercent, checkpointReportStats } from "../src/lib/checkpoints/report";
 import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -356,15 +356,25 @@ const reportBase = checkpointResult(multi, {}).rows[0];
 const sampleTopic = (questionTopic: string, states: (boolean | null)[]) =>
   states.map(right => ({ ...reportBase, questionTopic, right, max: 2, score: right === null ? null : right ? 2 : 1 }));
 const reportStats = checkpointReportStats([
-  ...sampleTopic("Priority", [false, false, true]),
   ...sampleTopic("Polish", [false, true, true]),
+  ...sampleTopic("Priority", [false, false, true]),
   ...sampleTopic("Strong", [true, true]),
   ...sampleTopic("Pending", [false, null]),
   { ...reportBase, graded: false, right: false, questionTopic: "Practice" },
 ]);
-assert.deepEqual(reportStats.priority.map(x => x.name), ["Priority"]);
-assert.deepEqual(reportStats.polish.map(x => x.name), ["Polish"]);
+assert.deepEqual(reportStats.growth.map(x => x.name), ["Polish", "Priority"]);
+assert.equal(checkpointOutcome(1, 4, null, "passed"), "passed");
+assert.equal(checkpointOutcome(4, 4, null, "retake"), "retake");
+assert.equal(checkpointOutcome(4, 4, null), null);
+assert.equal(checkpointOutcome(3, 4, 75), "passed");
+assert.equal(checkpointOutcome(3, 4, 76, "passed"), "retake");
 assert.deepEqual(reportStats.strengths.map(x => x.name), ["Strong"]);
+const repeatedTopic = checkpointReportStats([
+  { ...reportBase, questionTopic: "Same topic", stageIndex: 1, stage: "Earlier", right: true },
+  { ...reportBase, questionTopic: "Same topic", stageIndex: 2, stage: "Later", right: false },
+]);
+assert.deepEqual(repeatedTopic.blockGrowth.map(({ stage, count, errors }) => [stage, count, errors]), [["Later", 1, 1]]);
+assert.equal(repeatedTopic.growth.length, 1);
 assert.equal(reportStats.stages[0].count, 10);
 
 const explained = importCheckpoint(JSON.stringify({ title: "Explanations", tasks: [

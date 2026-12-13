@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmCheckpoint } from "@/lib/checkpoints/actions";
 import { pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
+import type { CheckpointVerdict } from "@/lib/checkpoints/report";
 import type { CheckpointLanguage } from "@/lib/checkpoints/language";
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "../Icon";
@@ -19,7 +20,11 @@ export function CheckpointReview({ id, result, published, language, questionNote
   id: string; result: Result; published: boolean; language?: Record<string, CheckpointLanguage>;
   questionNotes?: Record<string, string>;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const ru = lang === "ru";
+  const [manual, setManual] = useState<CheckpointVerdict>();
+  const choice = manual ?? meta.verdict;
+  const needsDecision = meta.passPercent === null;
   const [decisions, setDecisions] = useState<Record<string, boolean | null>>({});
   const [points, setPoints] = useState<Record<string, { max: string; score: string }>>({});
   const [error, setError] = useState("");
@@ -45,10 +50,10 @@ export function CheckpointReview({ id, result, published, language, questionNote
   const total = graded.reduce((sum, row) => sum + Math.round(row.max * 100), 0) / 100;
   const correct = graded.reduce((sum, row) => sum + Math.round((row.score ?? 0) * 100), 0) / 100;
 
-  const changed = Object.keys(decisions).length > 0 || Object.keys(points).length > 0;
+  const changed = Object.keys(decisions).length > 0 || Object.keys(points).length > 0 || (manual !== undefined && manual !== meta.verdict);
 
   return <div className="flex flex-col gap-3">
-    <CheckpointReport meta={meta} rows={rows}
+    <CheckpointReport meta={{ ...meta, verdict: choice }} rows={rows}
       correct={!changed ? publishedScores?.correct ?? correct : correct}
       total={!changed ? publishedScores?.total ?? total : total}
       pending={unmarked} draft={!published || changed} renderRow={(_row, index, duration) => {
@@ -93,18 +98,33 @@ export function CheckpointReview({ id, result, published, language, questionNote
           </div>}
         </CheckpointAnswerCard>;
       }} />
-    <section className="card">
-      <h2 className="mt-0">{published ? "Результат опубликован" : "Проверка среза"}</h2>
-      {!published && <p className="muted m-0">{unmarked ? "Оцените открытые ответы и опубликуйте результат." :
-        "После публикации результат появится у ученика в «Моих тестах» и в прогрессе."}</p>}
+    <section className="card checkpoint-review-publish">
+      <div>
+        <h2 className="m-0">{ru ? "Проверка среза" : "Checkpoint review"}</h2>
+        <p className="muted mb-0 mt-2">{published && !changed
+          ? (ru ? "Результат опубликован" : "Result published")
+          : unmarked ? (ru ? "Оцените открытые ответы перед публикацией." : "Grade the open answers before publishing.")
+          : (ru ? "После утверждения результат появится у ученика в «Моих тестах»." : "Publishing makes the result available in the student's test history.")}</p>
+      </div>
+      {needsDecision && <fieldset className="checkpoint-verdict-choices" disabled={pending}>
+        <legend>{ru ? "Решение по срезу" : "Checkpoint decision"}</legend>
+        <label className="checkpoint-verdict-option">
+          <input type="radio" name="checkpoint-verdict" checked={choice === "passed"} onChange={() => setManual("passed")} />
+          <span>{ru ? meta.gender === "f" ? "Сдала" : meta.gender === "m" ? "Сдал" : "Зачесть" : "Pass"}</span>
+        </label>
+        <label className="checkpoint-verdict-option">
+          <input type="radio" name="checkpoint-verdict" checked={choice === "retake"} onChange={() => setManual("retake")} />
+          <span>{ru ? "На доработку" : "Needs revision"}</span>
+        </label>
+      </fieldset>}
+      {error && <p className="alert m-0" role="alert">{error}</p>}
+      <button type="button" className="btn primary self-start" disabled={pending || unmarked || (needsDecision && !choice)} onClick={() => start(async () => {
+        try {
+          const response = await confirmCheckpoint(id, input, needsDecision && manual !== meta.verdict ? manual : undefined);
+          if (response.error) return setError(response.error);
+          setDecisions({}); setPoints({}); setManual(undefined); setError(""); router.refresh();
+        } catch { setError(ru ? "Не удалось сохранить оценки. Попробуйте ещё раз." : "Couldn't save the grades. Try again."); }
+      })}>{ru ? "Утвердить и опубликовать" : "Approve and publish"}</button>
     </section>
-    {error && <p className="alert" role="alert">{error}</p>}
-    <button className="btn primary self-start" disabled={pending || unmarked} onClick={() => start(async () => {
-      try {
-        const response = await confirmCheckpoint(id, input);
-        if (response.error) return setError(response.error);
-        setDecisions({}); setPoints({}); setError(""); router.refresh();
-      } catch { setError("Не удалось сохранить оценки. Попробуйте ещё раз."); }
-    })}>Сохранить и опубликовать результат</button>
   </div>;
 }

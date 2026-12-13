@@ -1,4 +1,12 @@
+import { checkpointRecommendation } from "./definition";
 import type { CheckpointAnswer } from "@/components/checkpoints/CheckpointAnswerCard";
+
+export const checkpointVerdicts = ["passed", "retake"] as const;
+export type CheckpointVerdict = typeof checkpointVerdicts[number];
+
+export function checkpointOutcome(points: number, max: number, threshold: number | null, manual?: CheckpointVerdict) {
+  return threshold === null ? manual ?? null : checkpointRecommendation(points, max, threshold);
+}
 
 export type CheckpointTimes = Record<string, number>;
 export const maxCheckpointCardTime = 24 * 60 * 60 * 1000;
@@ -8,11 +16,12 @@ export function checkpointCardTime(times: CheckpointTimes, id: string) {
 }
 
 export function checkpointReportStats(rows: CheckpointAnswer[]) {
-  type Group = { name: string; points: number; max: number; count: number; errors: number; pending: number };
+  type Group = { name: string; stage: string; stageIndex: number; points: number; max: number; count: number; errors: number; pending: number };
   const stages = new Map<number, Group>();
   const topics = new Map<string, Group>();
+  const blockTopics = new Map<string, Group>();
   function add<Key>(map: Map<Key, Group>, key: Key, name: string, row: CheckpointAnswer) {
-    const group = map.get(key) ?? { name, points: 0, max: 0, count: 0, errors: 0, pending: 0 };
+    const group = map.get(key) ?? { name, stage: row.stage, stageIndex: row.stageIndex, points: 0, max: 0, count: 0, errors: 0, pending: 0 };
     group.points += Math.round((row.score ?? 0) * 100);
     group.max += Math.round(row.max * 100);
     group.count++;
@@ -23,15 +32,17 @@ export function checkpointReportStats(rows: CheckpointAnswer[]) {
   for (const row of rows) {
     if (!row.graded) continue;
     add(stages, row.stageIndex, row.stage, row);
-    if (row.questionTopic) add(topics, row.questionTopic, row.questionTopic, row);
+    if (row.questionTopic) {
+      add(topics, row.questionTopic, row.questionTopic, row);
+      add(blockTopics, `${row.stageIndex}:${row.questionTopic}`, row.questionTopic, row);
+    }
   }
   const assessed = [...topics.values()].filter(group => !group.pending);
-  const growth = assessed.filter(group => group.errors).sort((a, b) =>
-    b.errors / b.count - a.errors / a.count || b.errors - a.errors || a.name.localeCompare(b.name));
+  const growth = assessed.filter(group => group.errors);
   return {
     stages: [...stages.values()],
-    priority: growth.filter(group => group.errors * 2 >= group.count),
-    polish: growth.filter(group => group.errors * 2 < group.count),
+    growth,
+    blockGrowth: [...blockTopics.values()].filter(group => !group.pending && group.errors > 0),
     strengths: assessed.filter(group => group.errors === 0),
   };
 }
@@ -47,6 +58,7 @@ export function checkpointPercent(points: number, max: number, format: Intl.Numb
 export function checkpointDuration(ms: number, lang: string) {
   const locale = lang === "ru" ? "ru-RU" : "en-GB";
   const clock = (unit: "hour" | "minute" | "second") => new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "short" });
+  if (ms > 0 && ms < 1000) return `<${clock("second").format(1)}`;
   const seconds = Math.round(ms / 1000);
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
