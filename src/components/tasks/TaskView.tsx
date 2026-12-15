@@ -4,7 +4,7 @@
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
-import { numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
+import { isTaskTimerSeconds, numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, videoEmbed, type Seg } from "@/lib/tasks/parse";
 import { Icon } from "../Icon";
 import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
@@ -1059,7 +1059,7 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
   const role = useTaskRole();
   const teacher = role === "teacher" || teacherPreview;
   const lessonId = useRecordingLesson();
-  const limit = task.options.limitSec;
+  const limit = isTaskTimerSeconds(task.options.limitSec) ? task.options.limitSec : undefined;
   const [starting, setStarting] = useState(false);
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
@@ -1096,12 +1096,12 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
   }, [blob]);
   useEffect(() => {
     if (!rec || deadline === null) return;
-    const timer = window.setInterval(() => setRemaining(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), 200);
+    const timer = window.setInterval(() => setRemaining(Math.max(0, Math.ceil((deadline - performance.now()) / 1000))), 200);
     const stop = window.setTimeout(() => {
       if (rec.state !== "recording") return;
       setLimitReached(true);
       rec.stop();
-    }, Math.max(0, deadline - Date.now()));
+    }, Math.max(0, deadline - performance.now()));
     return () => { window.clearInterval(timer); window.clearTimeout(stop); };
   }, [rec, deadline]);
 
@@ -1146,7 +1146,7 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
       r.start();
       if (limit) {
         setRemaining(limit);
-        setDeadline(Date.now() + limit * 1000);
+        setDeadline(performance.now() + limit * 1000);
       }
       setRec(r);
     } catch {

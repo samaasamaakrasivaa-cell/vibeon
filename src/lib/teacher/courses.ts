@@ -12,7 +12,7 @@ import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { randomToken } from "../auth/crypto";
 import { getT } from "../i18n/server";
-import { COURSE_CATEGORIES, emptyTaskFields, isType, MAX_SECTION_TITLE, MAX_TASK_TIMER_SECONDS, sectionTitle, type Rubric, type TaskOptions, type TaskType } from "../tasks/catalog";
+import { COURSE_CATEGORIES, emptyTaskFields, isTaskTimerSeconds, isType, MAX_SECTION_TITLE, MAX_TASK_TIMER_SECONDS, sectionTitle, type Rubric, type TaskOptions, type TaskType } from "../tasks/catalog";
 import { cleanInfo, type TInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema } from "../tasks/course-outline";
 import { appendCourseUnit, orderCourseUnits, saveCourseOutlineUnits, withCourseUnits } from "./course-units";
@@ -319,6 +319,11 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
   const teacher = await me();
   await ownLesson(lessonId, teacher.id);
   if (!isType(input.type)) return { ok: false, error: "type" };
+  const voiceAnswer = input.type === "record" || (input.type === "speak" && !input.options?.aiTalk);
+  if (voiceAnswer && input.options?.limitSec !== undefined && !isTaskTimerSeconds(input.options.limitSec)) {
+    const { t } = await getT();
+    return { ok: false, error: t("bld.recordLimitInvalid", { max: MAX_TASK_TIMER_SECONDS }) };
+  }
   if (attachment) {
     const { t } = await getT();
     if (typeof input.content !== "string" || input.content.length > EXERCISE_TEXT_LIMIT) return { ok: false, error: t("ai.exerciseTextSize") };

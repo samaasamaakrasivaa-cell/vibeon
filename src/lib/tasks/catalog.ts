@@ -185,6 +185,8 @@ export const SAMPLE: Partial<Record<TaskType, string>> = {
 export type Rubric = { id: string; title: string };
 export const MAX_SECTION_TITLE = 1500;
 export const MAX_TASK_TIMER_SECONDS = 600;
+export const isTaskTimerSeconds = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= MAX_TASK_TIMER_SECONDS;
 
 export const sectionTitle = (value: unknown) => typeof value === "string" ? value.trim() : "";
 export const RUBRICS = ["Lead-in", "Warm-up", "Revision", "Vocabulary", "Grammar", "Reading", "Listening", "Video", "Speaking", "Writing", "Pronunciation", "Game", "Wrap-up"];

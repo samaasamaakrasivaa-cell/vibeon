@@ -10,7 +10,7 @@ import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
 import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, exerciseKeyIsValid, testQuestionsNeedingKeys, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
-import { HELP, HOWTO, MAX_TASK_TIMER_SECONDS, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
+import { HELP, HOWTO, isTaskTimerSeconds, MAX_TASK_TIMER_SECONDS, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
 import { fileToTask, helpTask } from "@/lib/ai/actions";
 import { getBuilderPrefs, saveMyTitle } from "@/lib/teacher/courses";
@@ -81,8 +81,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
   };
   const isGap = type === "gap" || type === "drag";
   const canSetRecordingLimit = !checkpoint && (type === "record" || (type === "speak" && !o.aiTalk));
-  const invalidRecordingLimit = canSetRecordingLimit && o.limitSec !== undefined &&
-    (!Number.isInteger(o.limitSec) || o.limitSec < 1 || o.limitSec > MAX_TASK_TIMER_SECONDS);
+  const invalidRecordingLimit = canSetRecordingLimit && o.limitSec !== undefined && !isTaskTimerSeconds(o.limitSec);
   const checkpointMulti = checkpoint && type === "test" && (o.multi || isMultipleChoice(task.content));
   const invalidAttachmentKey = attachmentAnswers !== undefined && !exerciseKeyIsValid(type, task.content);
   const missingSource = invalidAttachmentKey && task.content.includes(EXERCISE_UNREADABLE);
