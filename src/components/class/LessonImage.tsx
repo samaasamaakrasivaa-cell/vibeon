@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { Icon } from "@/components/Icon";
 import {
   IMAGE_COORDINATES, IMAGE_STROKES, MAX_IMAGE_NOTE_LENGTH, MAX_IMAGE_STROKE_POINTS,
@@ -22,7 +22,7 @@ type Drawing = Extract<ImageMark, { kind: "pen" | "marker" | "rect" }>;
 type TextMark = Extract<ImageMark, { kind: "text" }>;
 type NotePointer = (event: PointerEvent<HTMLSpanElement>, mark: TextMark) => void;
 
-function photoPoint(event: PointerEvent<HTMLElement>, photo = event.currentTarget): ImagePoint {
+function photoPoint(event: MouseEvent<HTMLElement>, photo = event.currentTarget): ImagePoint {
   const box = photo.getBoundingClientRect();
   return [
     Math.round(((event.clientX - box.left) / box.width) * IMAGE_COORDINATES),
@@ -97,6 +97,7 @@ export function LessonImage({ src, alt, className, layer, onEdit }: {
 }) {
   const { t } = useT();
   const [tool, setTool] = useState<Tool | null>(null);
+  const [touchDraw, setTouchDraw] = useState(false);
   const [widths, setWidths] = useState<Record<keyof typeof IMAGE_STROKES, number>>({
     pen: IMAGE_STROKES.pen.defaultWidth, marker: IMAGE_STROKES.marker.defaultWidth,
   });
@@ -116,6 +117,7 @@ export function LessonImage({ src, alt, className, layer, onEdit }: {
     gesture.current = null;
     noteGesture.current = null;
     setTool(null);
+    setTouchDraw(false);
     setDraft(null);
     setMoving(null);
     setLabel(null);
@@ -143,10 +145,10 @@ export function LessonImage({ src, alt, className, layer, onEdit }: {
   };
 
   const start = (event: PointerEvent<HTMLDivElement>) => {
-    if (!active || active === "eraser" || busy || label || gesture.current || noteGesture.current || event.button !== 0 || !event.isPrimary) return;
+    if (!active || active === "eraser" || active === "text" || busy || label || gesture.current || noteGesture.current ||
+      event.button !== 0 || !event.isPrimary || (event.pointerType === "touch" && !touchDraw)) return;
     const at = insidePhoto(photoPoint(event));
     const id = crypto.randomUUID();
-    if (active === "text") { setLabel({ id, at, text: "" }); return; }
     const mark: Drawing = active === "rect"
       ? { kind: active, id, start: at, end: at }
       : { kind: active, id, points: [at], width: widths[active] };
@@ -217,7 +219,12 @@ export function LessonImage({ src, alt, className, layer, onEdit }: {
     <div className={styles.picture} ref={picture}>
       <img src={src} alt={alt} draggable={false} />
       <Marks marks={visibleMarks} drag={drag} erase={erase} />
-      {active && active !== "eraser" && <div className={styles.draw} aria-hidden="true" onPointerDown={start} onPointerMove={update} onPointerUp={complete}
+      {active && active !== "eraser" && <div className={`${styles.draw} ${touchDraw ? styles.touchDraw : ""}`} aria-hidden="true" onPointerDown={start}
+        onClick={(event) => {
+          if (active === "text" && !busy && !label) {
+            setLabel({ id: crypto.randomUUID(), at: insidePhoto(photoPoint(event)), text: "" });
+          }
+        }} onPointerMove={update} onPointerUp={complete}
         onLostPointerCapture={(event) => {
           if (gesture.current?.pointer !== event.pointerId) return;
           gesture.current = null;
@@ -238,12 +245,20 @@ export function LessonImage({ src, alt, className, layer, onEdit }: {
     {onEdit && <div role="group" aria-label={t("cls.photoTools")} className={styles.tools}>
       {tools.map(([kind, key, icon]) => (
         <button key={kind} type="button" className="iconbtn" title={t(key)} aria-label={t(key)} aria-pressed={kind === tool}
-          disabled={busy || !!label} onClick={() => setTool(tool === kind ? null : kind)}>
+          disabled={busy || !!label} onClick={() => {
+            setTool(tool === kind ? null : kind);
+            setTouchDraw(false);
+          }}>
           {icon ? <Icon name={icon} size="sm" /> : <span aria-hidden="true">T</span>}
         </button>
       ))}
       <button type="button" className="iconbtn" title={t("bd.undo")} aria-label={t("bd.undo")} disabled={busy || !lastEditable || !!label}
         onClick={() => { if (lastEditable) void save({ op: "remove", id: lastEditable.id }); }}><Icon name="undo" size="sm" /></button>
+      {active && active !== "text" && active !== "eraser" &&
+        <button type="button" className={`btn secondary sm ${styles.touchMode}`} aria-pressed={touchDraw}
+          disabled={busy} onClick={() => setTouchDraw(!touchDraw)}>
+          {t(touchDraw ? "cls.photoTouchScroll" : "cls.photoTouchDraw")}
+        </button>}
       {strokeTool && <label className={styles.thickness}>
         {t("cls.photoThickness")}
         <input type="range" min={IMAGE_STROKES[strokeTool].min} max={IMAGE_STROKES[strokeTool].max} value={widths[strokeTool]}

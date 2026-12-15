@@ -28,7 +28,12 @@
 .note { pointer-events: none; }
 .draw {
   cursor: crosshair;
-  touch-action: none;
+  touch-action: pan-y;
+}
+.touchDraw { touch-action: none; }
+.touchMode { display: none; }
+@media (any-pointer: coarse) {
+  .touchMode { display: inline-flex; }
 }
 .zoomTarget {
   padding: 0;
@@ -61,7 +66,8 @@
   pointer-events: auto;
   user-select: none;
 }
-.movable { cursor: grab; touch-action: none; }
+.movable { cursor: grab; touch-action: pan-y; }
+.picture:has(.touchDraw) .movable { touch-action: none; }
 .movable:active { cursor: grabbing; }
 .inkTarget { pointer-events: stroke; }
 .erasable,
