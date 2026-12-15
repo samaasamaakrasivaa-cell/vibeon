@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "e6764f9f54dedfadf355344eada5efa0cc20290a",
     "branch": "codex/ai-quality/ege-sources",
-    "next": "Согласовать общий выбор источников, проверить запись условия и доступ.",
-    "stage": "implementation"
+    "head_sha": "fce7a9a831173ec1977a4a2d79000ff848ca724b",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "pr": 428,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
