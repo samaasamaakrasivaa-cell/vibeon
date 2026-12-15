@@ -249,6 +249,7 @@ export function Builder({ d }: { d: BuilderData }) {
                 <div className={task.hidden || task.options?.teacherOnly ? "tk-teacheronly" : ""}>
                   <KeyCtx.Provider value={!studentView}><TaskCard
                     task={task}
+                    teacherPreview={!studentView}
                     index={visible.filter((x, j) => j <= i && numbered(x)).length - 1}
                     toolbar={actions}
                     footer={topic ? <div className="bld-task-topic"><span className="tchip" title={t("tg.topic")}>{topic}</span></div> : undefined}
