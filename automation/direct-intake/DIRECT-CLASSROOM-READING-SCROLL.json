@@ -1,10 +1,15 @@
 {
   "claim_id": "f218a469c4ab4a8aba69e73bfa195dcd",
   "handoff": null,
-  "issue": null,
+  "issue": 415,
   "key": "DIRECT-CLASSROOM-READING-SCROLL",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "7679246a4caf706cf7c17937bf523010bf34d7a9",
+    "branch": "codex/live-classroom/reading-scroll",
+    "next": "Исправить потерю позиции и проверить во всех трёх движках.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
