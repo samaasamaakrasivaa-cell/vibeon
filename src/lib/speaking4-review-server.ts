@@ -1,0 +1,141 @@
+import "server-only";
+import { createHash, randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
+import { db } from "./db";
+import { speechAnswerSource } from "./ai/speech-answer-source";
+import { speaking4Scope, speaking4State } from "./ege-speaking-4-server";
+import { readWritingWork, writingLiveKey, type WritingWork } from "./homework-writing";
+import { acceptedMarks, previewSpeaking4, speaking4Report, type Speaking4Action, type Speaking4Draft, type Speaking4Mark,
+  type Speaking4ReviewState } from "./speaking4-review";
+import { analyzeSpeaking4 } from "./speaking4-analysis";
+
+type Client = Prisma.TransactionClient;
+type Task = { id: string; type: string; content: string };
+type Answer = { id: string; attempts: number; status?: string; payload: unknown };
+type Selection = { taskId: string; batchId?: string };
+type Language = { text: string; marks: Speaking4Mark[]; until: number; reviewId?: string };
+export type Speaking4Workflow = Speaking4ReviewState & {
+  language?: Language; binding?: string; pending?: { id: string; at: number };
+};
+
+function sourceKey(work: WritingWork, task: Task, answer?: Answer) {
+  if (!answer || answer.status === "DRAFT" || !["essay","record","speak"].includes(task.type)) return;
+  const payload = answer.payload as { text?: unknown; rounds?: { at?: unknown }[]; recording?: unknown } | null;
+  const identity = task.type === "essay" ? payload?.text : speechAnswerSource(payload)?.fingerprint;
+  if (typeof identity !== "string" || !identity.trim()) return;
+  return createHash("sha256").update(JSON.stringify([task.id, task.type, task.content, answer.id, answer.attempts,
+    Array.isArray(payload?.rounds) ? payload.rounds.at(-1)?.at : null,
+    work.exercises[task.id]?.attempts?.length ?? 0,identity])).digest("hex");
+}
+
+// Only for an authorized snapshot, after scoping the assignment to this learner.
+export function currentSpeaking4Publication(work: WritingWork, task: Task, answer?: Answer) {
+  const record = work.speaking4ByTask?.[task.id];
+  if (!record?.published || !record.source || record.source !== sourceKey(work,task,answer)) return;
+  const report = speaking4Report.safeParse(record.published);
+  return report.success ? report.data : undefined;
+}
+
+async function context(client: Client, id: string, teacherId: string, selection: Selection, lock = false) {
+  const { taskId } = selection;
+  if (lock) await client.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${id} AND "teacherId" = ${teacherId} FOR UPDATE`;
+  const lesson = await client.lessonInstance.findFirst({ where: { id,teacherId }, select: { live:true,
+    student: {select: {id:true,name:true,teacherId:true}} } });
+  if (!lesson?.student || lesson.student.teacherId !== teacherId) return;
+  const studentId = lesson.student.id;
+  const scope = await speaking4Scope(client,id,teacherId,selection);
+  if (!scope) return;
+  if (lock) {
+    await client.$queryRaw`SELECT id FROM "Answer" WHERE "lessonInstanceId"=${id} AND "studentId"=${studentId} AND "taskId"=${taskId} FOR UPDATE`;
+    await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope.key},0))`;
+  }
+  const answer = await client.answer.findUnique({where:{lessonInstanceId_taskId_studentId:{lessonInstanceId:id,studentId,taskId}}});
+  const work = readWritingWork(lesson.live);
+  const source = sourceKey(work,scope.essay,answer ?? undefined);
+  if (!source || !answer) return;
+  const mode = scope.essay.type === "essay" ? "typed" as const : "audio" as const;
+  const prior = work.speaking4ByTask?.[taskId];
+  const row: Speaking4Workflow = prior?.source === source ? prior : {source, version:"new"};
+  const confirmed = (await speaking4State(client,scope)).confirmed;
+  const teacher=await client.user.findUnique({where:{id:teacherId},select:{name:true}});
+  const names = [lesson.student.name,teacher?.name].flatMap(n => n ? [n,...n.split(/\s+/u)] : []);
+  const save = async (value: Speaking4Workflow) => {
+    value.version = randomUUID();
+    work.speaking4ByTask = {...work.speaking4ByTask,[taskId]:value};
+    await client.lessonInstance.update({where:{id},data:{live:JSON.parse(JSON.stringify({
+      ...lesson.live as object,[writingLiveKey]:work,
+    })) as Prisma.InputJsonValue}});
+  };
+  return { mode,answer,confirmed,row,names,save };
+}
+
+function state(row: Speaking4Workflow, binding?: string): Speaking4ReviewState {
+  return { source:row.source, version:row.version, approved:row.approved, published:row.published,
+    draft:binding && binding===row.binding ? row.draft : undefined, marks:row.language?.marks, until:row.language?.until };
+}
+export async function getSpeaking4Review(id:string,teacherId:string,selection:Selection) {
+  const data = await context(db,id,teacherId,selection);
+  return data && state(data.row,data.confirmed?.binding);
+}
+
+async function validLanguage(client:Client, teacherId:string, answer:Answer & {lessonInstanceId:string;studentId:string}, mode:"audio"|"typed",
+  command:Extract<Speaking4Action,{action:"language"}>) {
+  const {text,marks,until}=command;
+  if (!text.slice(0,until).trim() || until>text.length || marks.some(m=>m.end>text.length || m.start>=m.end ||
+      (m.start<until && m.end>until))) return false;
+  if (mode==="typed") return !command.reviewId && until===text.length && text===(answer.payload as {text:string}).text &&
+    !marks.some(m=>["pronunciation","transcription"].includes(m.kind));
+  const fingerprint=speechAnswerSource(answer.payload)?.fingerprint;
+  if (!command.reviewId || !fingerprint) return false;
+  const row=await client.aiReview.findFirst({where:{teacherId,lessonInstanceId:answer.lessonInstanceId,studentId:answer.studentId,
+    taskId:command.taskId,taskType:"speech_transcript",draft:{path:["speech","mode"],equals:"grammar"},input:{path:["speech_source"],equals:fingerprint}},
+    orderBy:{createdAt:"desc"},select:{id:true,input:true}});
+  return row?.id===command.reviewId && (row.input as {student_text?:string}).student_text===text;
+}
+
+const conflict = { status:409, error:"stale" } as const;
+export async function changeSpeaking4(id:string,teacherId:string,cmd:Speaking4Action) {
+  const first = await db.$transaction(async tx => {
+    const data = await context(tx,id,teacherId,cmd,true);
+    if (!data) return { status:404 } as const;
+    const {row,mode,answer,confirmed,save}=data;
+    if (cmd.source!==row.source || cmd.version!==row.version) return conflict;
+    if (cmd.action==="language") {
+      if (!await validLanguage(tx,teacherId,answer,mode,cmd)) return conflict;
+      const language = {text:cmd.text,marks:acceptedMarks(cmd.marks,cmd.text,cmd.until),until:cmd.until,reviewId:cmd.reviewId};
+      const next = {source:row.source,version:row.version,published:row.published,language,approved:randomUUID()};
+      await save(next);
+      return { status:200, data:state(next) } as const;
+    }
+    const language=row.language;
+    if (!confirmed || cmd.binding!==confirmed.binding || !language || cmd.approved!==row.approved) return conflict;
+    const text=language.text.slice(0,language.until);
+    if (cmd.action==="publish") {
+      const draft=cmd.draft;
+      if (draft.input.mode!==mode || draft.input.alternatives?.length || (!draft.manual && (!row.draft || row.binding!==cmd.binding)))
+        return conflict;
+      const score=previewSpeaking4(draft);
+      if (!score) return {status:422,error:"incomplete"} as const;
+      const published=speaking4Report.parse({...draft,...score,mode,text,marks:language.marks});
+      const next={...row,published,draft,binding:cmd.binding,pending:undefined};
+      await save(next);
+      return {status:200,data:state(next,cmd.binding)} as const;
+    }
+    if (row.pending && Date.now()-row.pending.at<65_000) return {status:429} as const;
+    const pending={id:randomUUID(),at:Date.now()};
+    await save({...row,pending});
+    return {status:202,pending,params:{teacherId,mode,names:data.names,condition:confirmed.condition,text,marks:language.marks}} as const;
+  });
+  if (first.status!==202 || cmd.action!=="analyze") return first;
+  let draft: Speaking4Draft | undefined, error = "provider";
+  try { draft=await analyzeSpeaking4(first.params); }
+  catch(e) { if(e instanceof Error && /^(format|evidence|truncated|timeout|off|limit|tariff)$/.test(e.message)) error=e.message; }
+  return db.$transaction(async tx=>{
+    const data=await context(tx,id,teacherId,cmd,true);
+    if (!data || data.row.source!==cmd.source || data.row.pending?.id!==first.pending.id ||
+        data.row.approved!==cmd.approved || data.confirmed?.binding!==cmd.binding) return conflict;
+    const next={...data.row,pending:undefined,...(draft ? {draft,binding:cmd.binding} : {})};
+    await data.save(next);
+    return { status:draft ? 200 : 422, data:state(next,cmd.binding), error:draft ? undefined : error };
+  });
+}

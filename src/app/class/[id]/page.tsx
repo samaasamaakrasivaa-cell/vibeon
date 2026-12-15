@@ -20,6 +20,7 @@ import { summarizeDiscussions } from "@/lib/homework-discussion";
 import { homeworkFor, homeworkTimeline } from "@/lib/homework";
 import { readWritingWork, writingLiveKey, writingValues } from "@/lib/homework-writing";
 import { currentWritingPublication, writingSourceKey } from "@/lib/homework-writing-server";
+import { currentSpeaking4Publication } from "@/lib/speaking4-review-server";
 import { currentHomeworkAnswers, isAssignedHomeworkTask } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { restoreArchivedHomework } from "@/lib/class/apply-homework-template";
@@ -198,12 +199,13 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       const exercise = work.exercises[task.id];
       const answer = answers.get(task.id);
       const publication = currentWritingPublication(work, task, answer);
-      if (!exercise && !publication) return [];
+      const speaking4 = currentSpeaking4Publication(work, task, answer);
+      if (!exercise && !publication && !speaking4) return [];
       const marked = role === "teacher" && (exercise?.state === "accepted" || (!!exercise?.draft?.correct &&
         exercise.draftSource === writingSourceKey(writingValues(task, answer?.payload))));
       const returned = exercise?.state === "returned";
-      return exercise?.comment || marked || returned || publication
-        ? [[task.id, { comment: exercise?.comment, marked, returned, publication }] as const] : [];
+      return exercise?.comment || marked || returned || publication || speaking4
+        ? [[task.id, { comment: exercise?.comment, marked, returned, publication, speaking4 }] as const] : [];
     });
     return [member.id, Object.fromEntries(entries)];
   }));

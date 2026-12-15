@@ -1,0 +1,61 @@
+.publication {
+  display: grid;
+  gap: .75rem;
+  margin-block: .75rem;
+  padding: .85rem;
+  border: 1px solid var(--sep);
+  border-radius: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.criteria > summary {
+  cursor: pointer;
+  color: var(--accent-text);
+  font-weight: 650;
+}
+
+.report, .transcript, .notes {
+  display: grid;
+  gap: .6rem;
+}
+
+.report {
+  margin: .75rem 0 0;
+}
+
+.report dd, .script {
+  margin: .3rem 0 0;
+  white-space: pre-wrap;
+}
+
+.text {
+  white-space: pre-wrap;
+  padding: .7rem;
+  border-radius: 8px;
+  background: var(--surface2);
+}
+
+.mark {
+  text-align: inherit;
+  white-space: inherit;
+}
+
+.notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.notes li {
+  padding: .65rem;
+  border: 1px solid var(--sep);
+  border-inline-start: 3px solid var(--edit-color);
+  border-radius: 8px;
+  white-space: pre-wrap;
+}
+
+.muted {
+  color: var(--text3);
+  font-weight: 400;
+}

@@ -1,0 +1,106 @@
+"use client";
+import {useEffect,useState} from "react";
+import {speaking4Mark,acceptedMarks, type Speaking4Draft, type Speaking4Mark, type Speaking4ReviewState} from "@/lib/speaking4-review";
+import {Speaking4Scoring} from "./Speaking4Scoring";
+import styles from "./Speaking4Condition.module.css";
+
+export type LanguageInput = {text:string; reviewId?:string; marks:Speaking4Mark[]};
+const errors: Record<string,string> = {
+  format:"Не удалось разобрать результат. Проверьте объём ответа или выставьте баллы вручную.",
+  incomplete:"Подтвердите границы фраз, аспекты и все обязательные параметры расчёта.",
+  evidence:"Не удалось сверить примеры с ответом. Проверьте текст и повторите оценивание.",
+  truncated:"Разбор оборвался. Можно повторить оценивание или выставить баллы вручную.",
+  timeout:"Время ожидания истекло. Попробуйте позже.",
+  off:"ИИ сейчас отключён. Доступно ручное оценивание.",
+  limit:"Лимит ИИ исчерпан. Доступно ручное оценивание.",
+  tariff:"Оценивание с ИИ недоступно на этом тарифе.",
+  provider:"Сервис оценки не ответил. Сохранённые результаты не изменились.",
+  stale:"Ответ, условие или проверка изменились. Обновите страницу для сверки.",
+};
+export function Speaking4Review({endpoint,query,taskId,batchId,language,mode,binding,disabled}:{
+  endpoint:string;query:string;taskId:string;batchId?:string;language:LanguageInput;mode:"typed"|"audio";binding?:string;disabled?:boolean;
+}) {
+  const [state,setState]=useState<Speaking4ReviewState>();
+  const [busy,setBusy]=useState("");
+  const [error,setError]=useState("");
+  const [notice,setNotice]=useState("");
+  const [until,cut]=useState(language.text.length);
+  const [limit,limitTime]=useState(false);
+  const [decisions,decide]=useState<Record<number,string>>({});
+  useEffect(()=>{
+    let current=true;
+    fetch(endpoint+"?"+query,{cache:"no-store"}).then(async r=>{
+      if(!r.ok) throw new Error();
+      const data:Speaking4ReviewState=await r.json();
+      if(!current) return;
+      setState(data);
+      if(data.until && data.until<language.text.length) {cut(data.until);limitTime(true);}
+      const choices: Record<number,string>={};
+      language.marks.forEach((m,i)=>{
+        if(m.kind!=="transcription") return;
+        const old=data.marks?.find(x=>x.kind===m.kind && x.start===m.start && x.end===m.end);
+        if(old) choices[i]=old.replacement;
+      });
+      decide(choices);
+    }).catch(()=>{if(current)setError("Нужен отправленный ответ. Для аудио сначала проверьте расшифровку.");});
+    return ()=>{current=false;};
+  },[endpoint,query,language.text,language.reviewId]);
+  const stop=limit?until:language.text.length;
+  const uncertain=language.marks.map((m,i)=>({...m,i})).filter(m=>m.kind==="transcription" && m.start<stop);
+  const marks=acceptedMarks(language.marks.map((m,i)=>m.kind==="transcription"?{...m,replacement:decisions[i]??""}:m),language.text,stop);
+  const ready=!!state?.approved && state.until===stop && JSON.stringify(marks)===JSON.stringify(state.marks?.map(m=>speaking4Mark.parse(m)));
+  const unresolved=uncertain.some(m=>decisions[m.i]===undefined);
+  const invalidCut=stop<=0 || language.marks.some(m=>m.start<stop && m.end>stop);
+  async function send(action:"language"|"analyze"|"publish",draft?:Speaking4Draft) {
+    if(!state || busy || disabled) return;
+    setBusy(action);setError("");setNotice("");
+    try {
+      const command={taskId,batchId,source:state.source,version:state.version,action,...(action==="language"?
+        {...language,marks,until:stop}:{binding,approved:state.approved,draft})};
+      const response=await fetch(endpoint,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(command)});
+      const result=await response.json();
+      if(result.version) setState(old=>!response.ok && old ? {...old,version:result.version}:result);
+      if(!response.ok) {
+        setError(response.status===429?"Проверка уже запущена или исчерпан лимит запросов. Повторите позже.":
+          errors[result.error]??errors.stale);
+        return;
+      }
+      if(action==="publish") {
+        setNotice("Результат опубликован для ученика.");
+        window.dispatchEvent(new CustomEvent("speaking4-published"));
+      }
+    } catch {setError("Не удалось получить подтверждение. Обновите страницу перед повторной отправкой.");}
+    finally {setBusy("");}
+  }
+  return <section className={styles.card}>
+    <strong>Языковая проверка · Speaking №4</strong>
+    <fieldset className={styles.panel} disabled={!!busy || disabled}>
+      {mode==="audio" && <>
+        <label><span><input type="checkbox" checked={limit} onChange={e=>{limitTime(e.target.checked);cut(e.target.checked?0:language.text.length);}}/> Запись длиннее трёх минут</span></label>
+        {limit && <label>Поставьте курсор после последнего слова, сказанного за 180 секунд
+          <textarea className="textarea" rows={6} readOnly value={language.text} onSelect={e=>cut(e.currentTarget.selectionEnd)}/>
+          {stop>0 && <span>Конец оцениваемого отрывка — …{language.text.slice(Math.max(0,stop-70),stop)}</span>}
+          {invalidCut && "Укажите границу вне пометок."}
+        </label>}
+        {uncertain.length>0 && <p>Сверьте серые фрагменты с записью. Они не считаются ошибками.</p>}
+        {uncertain.map(m=><div key={m.i} className={styles.bar}>
+          <span>«{language.text.slice(m.start,m.end)}»</span>
+          <button type="button" className="btn secondary sm" aria-pressed={decisions[m.i]===""} onClick={()=>decide({...decisions,[m.i]:""})}>Оставить как есть</button>
+          {m.replacement && <button type="button" className="btn secondary sm" aria-pressed={decisions[m.i]===m.replacement}
+            onClick={()=>decide({...decisions,[m.i]:m.replacement})}>Подтвердить «{m.replacement}»</button>}
+          {decisions[m.i]!==undefined && <small>✓ {decisions[m.i] || "Без замены"}</small>}
+        </div>)}
+      </>}
+      {ready && !unresolved ? <span role="status">Языковые пометки утверждены.</span> :
+        <button type="button" className="btn secondary sm" disabled={!state || unresolved || invalidCut}
+          onClick={()=>void send("language")}>{marks.length?"Утвердить языковые пометки":"Подтвердить отсутствие ошибок"}</button>}
+      {ready && !binding && <span>Для оценки подтвердите условие выше.</span>}
+    </fieldset>
+    {ready && !unresolved && binding && <Speaking4Scoring key={state?.approved+binding} mode={mode} busy={!!busy || !!disabled}
+      lgTotal={marks.filter(m=>m.countsAsError && m.kind!=="pronunciation").length} pTotal={marks.filter(m=>m.countsAsError && m.kind==="pronunciation").length}
+      published={state?.published} draft={state?.draft} onAnalyze={()=>void send("analyze")} onPublish={d=>void send("publish",d)} />}
+    {busy && <span role="status">{busy==="analyze"?"Разбираем ответ по критериям…":"Сохраняем…"}</span>}
+    {error && <span role="alert">{error}</span>}
+    {notice && <span role="status">{notice}</span>}
+  </section>;
+}

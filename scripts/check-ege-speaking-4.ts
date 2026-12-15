@@ -8,6 +8,12 @@ import { checkWith, cleanFinal } from "../src/lib/ai/check-core";
 import { speaking4Condition, speaking4Draft } from "../src/lib/ege-speaking-4";
 import { speaking4Scope, speaking4State, readSpeaking4, confirmSpeaking4 } from "../src/lib/ege-speaking-4-server";
 
+import { speaking4Payload, parseSpeaking4 } from "../src/lib/speaking4-analysis";
+import { previewSpeaking4, speaking4Action } from "../src/lib/speaking4-review";
+import { currentSpeaking4Publication, changeSpeaking4, getSpeaking4Review } from "../src/lib/speaking4-review-server";
+import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
+import { readWritingWork } from "../src/lib/homework-writing";
+
 const prompt = [
   'Imagine that you and your friend are doing a project on “Outdoor activities”.',
   'Leave a voice message to your friend.',
@@ -136,6 +142,70 @@ async function main() {
       const state = await speaking4State(db, scope);
       assert.deepEqual(state.confirmed?.condition, condition);
       previous.push({ ...command, expectedBinding: state.confirmed?.binding });
+    }
+    const sample = "Hello, Robin! I took a picture. My address is peer@example.test.";
+    const marks = [{ start: 0, end: 5, kind: "grammar" as const, replacement: "Hi", note:"Private note", countsAsError:true }];
+    const payload = speaking4Payload({ mode:"typed",teacherId:teacher.id,names:["Robin"],condition,text:sample,marks });
+    assert.doesNotMatch(JSON.stringify(payload), /Robin|peer@|Private note|teacherId/u);
+    assert.throws(()=>parseSpeaking4({},"typed",payload),/format/);
+    const fact = { reason:"Проверено",refs:["A1S1"] };
+    const generated = { phrases:15,volume:"Достаточно.",aspects:Array(4).fill({...fact,mark:"+"}),
+      organization:{opening:true,closing:true,logicErrors:0,...fact},language:{gross:[],qualityCap:3,...fact},
+      summary:"Достаточно.",recommendations:"Уточнить.",feedback:"Practise!",script:"Try this." };
+    assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,refs:["A1S999"]}},"typed",payload),/evidence/);
+    assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,gross:[2]}},"typed",payload),/evidence/);
+    assert.deepEqual(previewSpeaking4(parseSpeaking4(generated,"typed",payload))?.range,[4,10]);
+    for (const task of [essay, audio]) {
+      const typed = task === essay;
+      const taskId=task.id;
+      const answer = await db.answer.create({ data:{lessonInstanceId:lesson.id,taskId,studentId:student.id,status:"NEEDS_REVIEW",
+        payload:typed?{text:sample}:{recording:"latest",rec:{recording:"latest",transcript:sample}}} });
+      const binding=(await speaking4State(db,(await scopeFor(taskId))!)).confirmed!.binding;
+      const reviewId=typed?undefined:(await db.aiReview.create({data:{lessonInstanceId:lesson.id,teacherId:teacher.id,studentId:student.id,
+        taskId,taskType:"speech_transcript",model:"mock",draft:{speech:{mode:"grammar"}},
+        input:{student_text:sample,speech_source:speechAnswerSource(answer.payload)!.fingerprint}}})).id;
+      const load=async()=> (await getSpeaking4Review(lesson.id,teacher.id,{taskId}))!;
+      const post=(command:unknown)=>changeSpeaking4(lesson.id,teacher.id,speaking4Action.parse(command));
+      const view=async()=>currentSpeaking4Publication(readWritingWork((await db.lessonInstance.findUniqueOrThrow({where:{id:lesson.id}})).live),
+        task,await db.answer.findUniqueOrThrow({where:{id:answer.id}}));
+      assert.equal(await getSpeaking4Review(lesson.id,user.id,{taskId}),undefined);
+      const {version,source}=await load();
+      const language={action:"language",taskId,source,version,reviewId,text:sample,until:sample.length,marks};
+      assert.equal((await post({...language,text:sample+"!"})).status,409);
+      assert.equal((await post(language)).status,200);
+      assert.equal((await post(language)).status,409);
+      const approved=await load();
+      const analyze={action:"analyze",binding,taskId,source,version:approved.version,approved:approved.approved};
+      assert.equal((await post({...analyze,binding:randomUUID()})).status,409);
+      assert.equal((await post(analyze)).status,200);
+      assert.equal(await view(),undefined);
+      const checked=await load();
+      const draft=checked.draft!;
+      if (!typed) {
+        draft.input.audioReviewed=true;
+        draft.input.language.phonetics={total:0,gross:0};
+      }
+      draft.input.aspects=["+","+","+","+"];
+      const publish={...analyze,action:"publish",draft,version:checked.version};
+      assert.equal((await post(publish)).status,200);
+      const report=await view();
+      assert.deepEqual(report?.range,typed?[4,10]:[10,10]);
+      assert.equal(report?.k3,typed?null:3);
+      assert.equal((await post(publish)).status,409);
+      const replace={...language,version:(await load()).version,marks:[]};
+      assert.equal((await post(replace)).status,200);
+      assert.deepEqual(await view(),report);
+      const changed=await load();
+      const manual={...publish,approved:changed.approved,version:changed.version,
+        draft:{...draft,manual:{k1:0,k2:3,k3:3},comments:["","",""]}};
+      assert.equal((await post(manual)).status,200);
+      assert.deepEqual((await view())?.range,[0,0]);
+      const old=await load();
+      await db.answer.update({where:{id:answer.id},data:typed?{attempts:{increment:1}}:{payload:{recording:"new",rec:{transcript:sample,recording:"new"}}}});
+      assert.equal(await view(),undefined);
+      assert.equal((await post({...manual,version:old.version})).status,409);
+      await db.answer.delete({where:{id:answer.id}});
+      if(reviewId) await db.aiReview.delete({where:{id:reviewId}});
     }
     await db.task.update({ where: { id: material.id }, data: { content: "Other project" } });
     for (const input of previous) {

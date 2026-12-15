@@ -259,7 +259,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
       </div>
       {speaking && speaking4 && <>
         <p className="small muted">Проверка включает грамматику, лексику и сочетаемость. Сомнительные слова сверьте с записью.</p>
-        <Speaking4Condition key={`${lessonId}:${taskId}`} lessonId={lessonId} taskId={taskId} />
+
       </>}
       {(busy === "check" || busy === "compare") && <p className="small muted m-0 mt-2">{t("air.wait")}</p>}
       {busy === "analyze" && <p role="status" className="small muted m-0 mt-2">{t("air.speechAnalyzing")}</p>}
@@ -360,6 +360,15 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
           <p className="small muted m-0 mt-2">{t("air.okHint")} <a className="alink" href="/teacher/ai-quality">{t("aq.title")} →</a></p>
         </fieldset>
       )}
+      {speaking && speaking4 && <Speaking4Condition key={`${lessonId}:${taskId}`} lessonId={lessonId} taskId={taskId}
+        mode="audio" disabled={!!busy || saved==="saving"} language={cur && work && !comparing ? {
+          text:cur.text,reviewId:cur.id,marks:[
+            ...work.edits.map(e=>({ start:e.start,end:e.end,kind:e.category,note:e.explanation,replacement:e.corrected,
+              countsAsError:e.type!=="improvement" })),
+            ...(work.speech?.uncertain ?? []).filter(m=>!work.edits.some(e=>e.category==="transcription" && e.start<=m.start && e.end>=m.end))
+              .map(m=>({start:m.start,end:m.end,kind:m.category,note:m.explanation,replacement:m.corrected,countsAsError:false})),
+          ],
+        }:undefined}/>}
     </div>
   );
 }

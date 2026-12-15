@@ -9,7 +9,9 @@ export default async function HomeworkWritingPage({ params, searchParams }: { pa
   const { id } = await params;
   const { edit, task, historyFrom } = await searchParams;
   const teacher = user.role === "TEACHER";
-  const data = await loadWritingHomework(db, id, user, { taskId: teacher ? edit ?? task : task, latestWriting: true });
+  const data = await db.$transaction((client) => loadWritingHomework(client, id, user, {
+    taskId: teacher ? edit ?? task : task, latestWriting: true,
+  }), { isolationLevel: "RepeatableRead" });
   if (!data || !data.tasks.length) notFound();
   const origin = typeof historyFrom === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(historyFrom) ? historyFrom : id;
   const classHref = teacher

@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Speaking4Condition } from "../ai/Speaking4Condition";
 import { Icon } from "../Icon";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
 import { HomeworkArrowReview } from "./HomeworkArrowReview";
 import { Ege38Published, Ege38Review } from "./Ege38Review";
+import { Speaking4Published } from "./Speaking4Published";
 import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
 import { exerciseDiscussion } from "@/lib/homework-discussion";
 import { applyEdits } from "@/lib/ai/check-core";
@@ -325,6 +326,29 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const [aiPending, setAiPending] = useState<string>();
   const endpoint = `/api/homework/${work.id}`;
   const batchId = work.batchId;
+  useEffect(() => {
+    let active: AbortController | undefined;
+    function refreshPublished(event: Event) {
+      const lessonId = (event as CustomEvent<{ lessonId?: string }>).detail?.lessonId;
+      if (lessonId && lessonId !== work.id) return;
+      active?.abort();
+      const request = new AbortController();
+      active = request;
+      const query = batchId ? `?batch=${encodeURIComponent(batchId)}` : "";
+      void fetch(endpoint + query, { cache: "no-store", signal: request.signal })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const latest: WritingView = await response.json();
+          if (!request.signal.aborted) setWork((current) => latest.version >= current.version ? latest : current);
+        })
+        .catch(() => undefined);
+    }
+    window.addEventListener("speaking4-published", refreshPublished);
+    return () => {
+      active?.abort();
+      window.removeEventListener("speaking4-published", refreshPublished);
+    };
+  }, [batchId, endpoint, work.id]);
   const guidance = "Если упражнение выполнено верно, отметьте его кнопкой «Всё верно». Остальные упражнения вернутся ученику на доработку.";
 
   function draft(task: Task) {
@@ -578,7 +602,13 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {task.legacyComment && task.legacyComment !== task.comment && <p className={styles.note}>{task.legacyComment}</p>}
         {task.published?.note && task.published.note !== task.comment && <p className={styles.note}>{task.published.note}</p>}
         {ege38?.published && <Ege38Published report={ege38.published} />}
-        {editing && oral && <Speaking4Condition key={`${work.id}:${batchId}:${task.id}`} lessonId={work.id} taskId={task.id} batchId={batchId} />}
+        {task.speaking4Published && <Speaking4Published report={task.speaking4Published} />}
+        {editing && oral && <Speaking4Condition key={`${work.id}:${batchId}:${task.id}`} lessonId={work.id} taskId={task.id} batchId={batchId}
+          mode="typed" disabled={!!busy} language={languageMatchesOriginal ? {text:originalText,
+            marks:languageField.spans.flatMap(m=>m.kind==="bold" || m.kind==="italic" || m.kind==="highlight" ||
+              m.kind==="red" || m.kind==="green" || m.kind==="orange" ? [] : [{
+                start:m.start,end:m.end,kind:m.kind,note:m.note??"",replacement:m.replacement??"",countsAsError:m.countsAsError!==false,
+              }])}:undefined}/>}
         {editing && ege38 && egeMode && <>
           {languageMatchesOriginal ? <div className={`${styles.actions} ${styles.egeActions}`}>
             {languageReady ? <p role="status" className={styles.muted}>Языковые пометки отправлены.</p> :

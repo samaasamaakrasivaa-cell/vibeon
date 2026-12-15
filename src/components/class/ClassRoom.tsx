@@ -8,6 +8,7 @@ import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
 import { writtenTask, writingPrompts } from "@/lib/homework-writing";
 import type { currentWritingPublication } from "@/lib/homework-writing-server";
+import type { Speaking4Report } from "@/lib/speaking4-review";
 import { HomeworkTimeline, homeworkHistoryLink, type HomeworkHistoryEntry } from "./HomeworkTimeline";
 import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
@@ -41,6 +42,7 @@ import { useLive } from "./useLive";
 import { ClassWritingActions } from "./ClassWritingActions";
 import { Ege38Published } from "./Ege38Review";
 import { PublishedWritingFeedback } from "./HomeworkWriting";
+import { Speaking4Published } from "./Speaking4Published";
 import { FinishHomeworkReview } from "./FinishHomeworkReview";
 import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
 import { exerciseDiscussion, type DiscussionSummary } from "@/lib/homework-discussion";
@@ -95,7 +97,7 @@ export type ClassData = {
   initialHomeworkErrors?: boolean;
   discussionByLesson?: Record<string, { summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
   writingCards?: Record<string, Record<string, {
-    comment?: string; marked: boolean; returned?: boolean; publication?: ReturnType<typeof currentWritingPublication>;
+    comment?: string; marked: boolean; returned?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report;
   }>>;
   writingSnapshotAt: number;
   savedHomeworkTaskIds?: string[];
@@ -128,6 +130,10 @@ function restoreVisibleHomework<T>(current: Record<string, T>, saved: Record<str
     else next[id] = value;
   }
   return next;
+}
+
+function isRecordingTask(task: Pick<CTask, "type" | "options">) {
+  return task.type === "record" || (task.type === "speak" && !task.options.aiTalk);
 }
 
 function locationScrollKey(lesson: string, tab: ClassTab, rubricId: string | null) {
@@ -199,6 +205,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   [openedSid, d.homework, d.groupReviewAssignments]);
   const viewRef = useRef(viewSid); viewRef.current = tab === "homework" && gTeacher ? homeworkSid : viewSid;
   const [ansBy, setAnsBy] = useState<Record<string, Answers>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers }));
+  const [writingChangedAt, setWritingChangedAt] = useState<Record<string, number>>({});
   const answersRef = useRef(ansBy);
   answersRef.current = ansBy;
   const [revBy, setRevBy] = useState<Record<string, Record<string, Review>>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.reviews])) : { [own]: d.reviews }));
@@ -219,7 +226,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
   if (!teacher && lessonStampSeen === lessonStamp && previousTasks !== d.tasks) {
     setPreviousTasks(d.tasks);
     const previousIds = new Set(previousTasks.map((task) => task.id));
-    const newlyVisible = d.tasks.filter((task) => task.section === "homework" && !previousIds.has(task.id)).map((task) => task.id);
+    const lessonId = d.homeworkLessonId ?? d.id;
+    const newlyVisible = d.tasks.filter((task) => task.section === "homework" && !previousIds.has(task.id) &&
+      (!d.preview || d.writingSnapshotAt > (writingChangedAt[`${lessonId}:${task.id}`] ?? 0))).map((task) => task.id);
     if (newlyVisible.length) {
       // Restore saved data before the new cards mount, keeping local edits to open tasks.
       setAnsBy((all) => ({ ...all, [own]: restoreVisibleHomework(all[own], d.answers, newlyVisible) }));
@@ -255,18 +264,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
     clearTimeout(homeworkReviewRefresh.current);
     homeworkReviewRefresh.current = setTimeout(() => router.refresh(), 700);
   }, [router]);
-  const [writingChangedAt, setWritingChangedAt] = useState<Record<string, number>>({});
   useEffect(() => {
     if (!d.preview) return;
     const lessonId = d.homeworkLessonId ?? d.id;
-    const taskIds = d.tasks.filter((task) => writtenTask(task.type) &&
+    const taskIds = d.tasks.filter((task) => (writtenTask(task.type) || (isRecordingTask(task) && isAssignedHomeworkTask(task, d.homework))) &&
       d.writingSnapshotAt > (writingChangedAt[`${lessonId}:${task.id}`] ?? 0)).map(({ id }) => id);
     if (taskIds.length) setAnsBy((all) => ({ ...all, [own]: restoreVisibleHomework(all[own], d.answers, taskIds) }));
-  }, [d.preview, d.id, d.homeworkLessonId, d.tasks, d.answers, d.writingSnapshotAt, own, writingChangedAt]);
+  }, [d.preview, d.id, d.homeworkLessonId, d.homework, d.tasks, d.answers, d.writingSnapshotAt, own, writingChangedAt]);
   const refreshWriting = useCallback((taskId: string, studentId: string | null, changedAt: unknown, reset: boolean) => {
     if (typeof changedAt !== "number") return;
     const task = d.tasks.find((candidate) => candidate.id === taskId);
-    if (task && !writtenTask(task.type)) return;
+    if (task && !writtenTask(task.type) && !isRecordingTask(task)) return;
     const lessonIds = gTeacher ? d.group!.members.filter(({ sid }) => !studentId || sid === studentId).map(({ instanceId }) => instanceId)
       : [d.homeworkLessonId ?? d.id];
     setWritingChangedAt((previous) => {
@@ -277,7 +285,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
       }
       return next;
     });
-    if (reset || lessonIds.some((id) => d.writingCards?.[id]?.[taskId]?.publication)) refreshHomework();
+    if (reset || lessonIds.some((id) => {
+      const card = d.writingCards?.[id]?.[taskId];
+      return card?.publication || card?.speaking4;
+    })) refreshHomework();
   }, [d.group, d.homeworkLessonId, d.id, d.tasks, d.writingCards, gTeacher, refreshHomework]);
   const [online, setOnline] = useState<string[]>([]);
   const [classPositions, setClassPositions] = useState<Record<string, ClassLocation & { lesson: string; templateId: string | null }>>({});
@@ -512,7 +523,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if ((x.by !== d.me.id || x.persisted === true || (d.preview && typeof x.writingChangedAt === "number")) && !mineOnly) {
         setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: x.value } } }; });
       }
-      if (!mineOnly && (key === "text" || key === "val")) refreshWriting(taskId, sid, x.writingChangedAt, false);
+      if (!mineOnly && (key === "text" || key === "val" || key === "recording" || key === "rec")) {
+        refreshWriting(taskId, sid, x.writingChangedAt, false);
+      }
       const assignment = reviewAssignmentFor(sid);
       if (!mineOnly && tab === "homework" && assignment && !["gnotes", "corr", "corrSent", "worked"].includes(key) &&
           d.tasks.some((task) => task.id === taskId && isAssignedHomeworkTask(task, assignment))) refreshHomework();
@@ -648,7 +661,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (lastChatConnection.current === d.id) {
       if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: true };
       router.refresh();
-    } else if (d.tasks.some((task) => writtenTask(task.type) || (task.section === "lesson" && task.options.images?.length))
+    } else if (d.tasks.some((task) => writtenTask(task.type) || isRecordingTask(task) || (task.section === "lesson" && task.options.images?.length))
       || (!teacher && !d.preview && tab === "homework")) {
       if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: false };
       router.refresh();
@@ -1197,7 +1210,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           : null;
         const m = sid ? d.group?.members.find((member) => member.sid === sid) : undefined;
         const answer = ansOf(task);
-        const speaking = task.type === "record" || (task.type === "speak" && !task.options.aiTalk);
+        const speaking = isRecordingTask(task);
         const speechAnswer = speaking ? speechAnswerIdentity(answer) : null;
         const assignment = speaking && sid ? reviewAssignmentFor(sid) : undefined;
         const canReview = speaking
@@ -1208,7 +1221,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
         const writingCard = !gTeacher || m ? d.writingCards?.[writingLessonId]?.[task.id] : undefined;
         const publication = writingCard?.publication;
-        const publishedWriting = publication && d.writingSnapshotAt > (writingChangedAt[`${writingLessonId}:${task.id}`] ?? 0) ? (
+        const freshPublication = d.writingSnapshotAt > (writingChangedAt[`${writingLessonId}:${task.id}`] ?? 0);
+        const speaking4 = freshPublication ? writingCard?.speaking4 : undefined;
+        const publishedWriting = publication && freshPublication ? (
           <div className={styles.homeworkPublication} key={writingLessonId}>
             {Object.entries(publication.values).map(([key, original]) => {
               const field = publication.feedback.fields[key];
@@ -1249,9 +1264,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
           : taskCard;
         const card = errOnly ? <ErrCard key={`e${resetTick[task.id] ?? 0}`}>{card0}</ErrCard> : card0;
         if (managedWriting) return <HomeworkDiscussionContext.Provider value={discussion} key={task.id}>
-          <div id={`task-${task.id}`} className={publishedWriting ? styles.homeworkPublishedCard : "alert"}>
+          <div id={`task-${task.id}`} className={publishedWriting || speaking4 ? styles.homeworkPublishedCard : "alert"}>
             <b>{task.title}</b> · <Link href={writingHref}>Открыть ответ и пометки</Link>
             {publishedWriting}
+            {speaking4 && <Speaking4Published report={speaking4} />}
             {writingPrompts(task).map(({ key }, index) => <HomeworkThread key={key} taskId={task.id} row={key}
               label={t("tk.rowComment", { n: index + 1 })} />)}
             <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={writingCard?.comment} label="Комментарий к упражнению" />
@@ -1308,6 +1324,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {inHw && !d.preview && <Link href={writingHref}>Открыть ответ и пометки</Link>}
             {publishedWriting}
           </div>}
+          {speaking4 && <Speaking4Published report={speaking4} />}
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t(inHw ? "grp.viewingHomework" : "grp.viewing", { name: m?.name ?? "" })}</div>}
           {inHw && teacher && !d.preview && (gTeacher ? !!homeworkMember : !!d.student) && unfinishedHomework.has(task.id) &&
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}

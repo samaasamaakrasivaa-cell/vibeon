@@ -1,4 +1,4 @@
-export async function boundedBody(request: Request) {
+export async function boundedBody(request: Request, limit = 48_000) {
   const reader = request.body?.getReader();
   if (!reader) return null;
   let bytes = 0;
@@ -9,7 +9,7 @@ export async function boundedBody(request: Request) {
       const result = await reader.read();
       if (result.done) return JSON.parse(text + decode.decode()) as unknown;
       bytes += result.value.byteLength;
-      if (bytes > 48_000) {
+      if (bytes > limit) {
         await reader.cancel();
         return null;
       }

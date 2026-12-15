@@ -14,8 +14,9 @@ const reply = (status: number) => NextResponse.json({ ok: false }, { status });
 export async function GET(request: Request, { params }: Context) {
   const user = await getSessionUser();
   if (!user) return reply(401);
+  const { id } = await params;
   const batchId = new URL(request.url).searchParams.get("batch") ?? undefined;
-  const data = await loadWritingHomework(db, (await params).id, user, { batchId });
+  const data = await db.$transaction((client) => loadWritingHomework(client, id, user, { batchId }), { isolationLevel: "RepeatableRead" });
   return data ? NextResponse.json(writingView(data, user.role === "TEACHER"), { headers: { "Cache-Control": "private, no-store" } }) : reply(404);
 }
 

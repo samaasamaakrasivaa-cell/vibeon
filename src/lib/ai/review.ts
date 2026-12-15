@@ -159,10 +159,11 @@ export async function aiReviewTranscribe(lessonInstanceId: string, taskId: strin
         const prior = source ? row.payload.rec as Prisma.JsonObject : {};
         const value = { ...prior, ...rec };
         await tx.answer.update({ where: { id: fresh.answerId }, data: { payload: json({ ...row.payload, rec: value }) } });
-        return value;
+        return { value, transcriptChanged: !source };
       });
       const access = await classAccess(lessonInstanceId, c.user);
-      if (access) publish(`class:${access.host.id}`, "answer", { taskId, key: "rec", value: saved, by: c.user.id, sid: c.student.id, persisted: true });
+      if (access) publish(`class:${access.host.id}`, "answer", { taskId, key: "rec", value: saved.value, by: c.user.id, sid: c.student.id, persisted: true,
+        ...(saved.transcriptChanged ? { writingChangedAt: Date.now() } : {}) });
       return { ok: true, rec };
     } catch (e) {
       return { ok: false, error: e instanceof StaleSpeech ? t("air.speechRecordingChanged") : t(`ai.err.${aiCode(e)}`) };

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { speaking4Condition, type Speaking4Condition as Condition, type Speaking4Confirmation, type Speaking4Preview, type Speaking4State } from "@/lib/ege-speaking-4";
+import { Speaking4Review, type LanguageInput } from "./Speaking4Review";
+import { Speaking4PhotoDraft } from "./Speaking4PhotoDraft";
 import styles from "./Speaking4Condition.module.css";
 
 const fields = [
@@ -24,7 +26,7 @@ async function request<T>(url: string, command?: unknown): Promise<T> {
   return res.json();
 }
 
-export function Speaking4Condition({ lessonId, taskId, batchId }: { lessonId: string; taskId: string; batchId?: string }) {
+export function Speaking4Condition({ lessonId, taskId, batchId, language, mode, disabled }: { lessonId: string; taskId: string; batchId?: string; language?: LanguageInput; mode:"audio"|"typed";disabled?:boolean }) {
   const endpoint = `/api/homework/${encodeURIComponent(lessonId)}/speaking4`;
   const query = new URLSearchParams({ task: taskId, ...(batchId ? { batch: batchId } : {}) }).toString();
   const [state, setState] = useState<Speaking4State>();
@@ -80,7 +82,7 @@ export function Speaking4Condition({ lessonId, taskId, batchId }: { lessonId: st
       fields.find(([key]) => key === path[0])?.[1];
     return code === "too_big" ? `Сократите «${label}»` : label;
   });
-  return <fieldset disabled={busy} className={styles.panel}>
+  return <><fieldset disabled={busy} className={styles.panel}>
     <legend>Условие ЕГЭ · Speaking №4</legend>
     {state && <>
       <div className={styles.bar}>
@@ -98,7 +100,7 @@ export function Speaking4Condition({ lessonId, taskId, batchId }: { lessonId: st
         </button>
       </div>
       {state.previousBinding && !confirmed && <p role="status">Источник изменился. Подтвердите условие заново.</p>}
-      {saved && <p role="status">Условие сохранено для этого упражнения. Баллы не выставлены.</p>}
+      {saved && <p role="status">Условие сохранено для этого упражнения.</p>}
     </>}
     {busy && <p role="status">Обработка…</p>}
     {error && <div role="alert">{error} <button type="button" className="btn secondary sm" onClick={() => reload(refresh + 1)}>Обновить данные</button></div>}
@@ -109,6 +111,12 @@ export function Speaking4Condition({ lessonId, taskId, batchId }: { lessonId: st
         <label key={name}>{label}<textarea className="textarea" rows={name === "plan" ? 5 : 2}
           value={draft[name]} placeholder={hint} onChange={(e) => setDraft({ ...draft, [name]: e.target.value })} /></label>)}</div>
       <p className="small muted">Сверьте обе фотографии. Укажите видимые факты, без догадок о возрасте, месте и намерениях людей. Действие можно описать в Present Continuous.</p>
+      {preview.originalImages.length>0 && !saved && <Speaking4PhotoDraft key={preview.sourceRevision} images={preview.originalImages} onResult={photos=>setDraft(current=>{
+        if (!current) return current;
+        const next: Condition["photos"]=[{...current.photos[0]},{...current.photos[1]}];
+        next.forEach((photo,i)=>{for(const [field] of facts) if(!photo[field].trim()) photo[field]=photos[i][field];});
+        return {...current,photos:next};
+      })}/>}
       <div className={styles.grid}>{draft.photos.map((picture, index) => <div className={styles.card} key={index}>
         <b>Фото {index + 1}</b>
         {preview.originalImages.length === 2 && <img className={styles.image} src={preview.originalImages[index]} alt={`Фото ${index + 1}`} />}
@@ -123,5 +131,10 @@ export function Speaking4Condition({ lessonId, taskId, batchId }: { lessonId: st
       {!saved && <button className="btn primary sm" type="button" disabled={!parsed.success}
         onClick={() => void run("confirm")}>Подтвердить условие</button>}
     </>}
-  </fieldset>;
+  </fieldset>
+  {language?.text.trim() ? <Speaking4Review key={`${query}:${language.reviewId ?? "typed"}:${confirmed?.binding ?? ""}`}
+    mode={mode} endpoint={endpoint+"/review"} query={query} taskId={taskId} batchId={batchId} language={language}
+    disabled={disabled || busy} binding={saved ? confirmed?.binding : undefined} /> :
+    <p className="small muted">{mode==="audio"?"Сначала расшифруйте запись и проверьте языковые ошибки.":"Добавляйте пометки на исходном тексте без замены слов."}</p>}
+  </>;
 }
