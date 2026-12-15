@@ -124,8 +124,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
       const writingChanged = writtenTask(task.type) && (key === "text" || key === "val") &&
         JSON.stringify(previousPayload[key]) !== JSON.stringify(payload[key]);
+      const transcriptChanged = key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk)) &&
+        speechAnswerSource(previousPayload)?.fingerprint !== speechAnswerSource(payload)?.fingerprint;
       afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid,
-        ...(writingChanged ? { writingChangedAt: Date.now() } : {}) }));
+        ...(writingChanged || transcriptChanged ? { writingChangedAt: Date.now() } : {}) }));
       const reviewer = tg.teacherId;
       if (key === "val" && arrowStatus && reviewer && (prev?.status !== status ||
         homeworkTaskDone(task, prev?.payload) !== homeworkTaskDone(task, payload))) {

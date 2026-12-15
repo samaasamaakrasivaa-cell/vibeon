@@ -54,8 +54,9 @@ export async function POST(req: NextRequest, { params }: Route) {
       throw error;
     }
     const channel = `class:${access.host.id}`;
-    publish(channel, "answer", { taskId, key: "rec", value: null, by: user.id, sid, persisted: true });
-    publish(channel, "answer", { taskId, key: "recording", value: recording, by: user.id, sid, persisted: true });
+    const writingChangedAt = Date.now();
+    publish(channel, "answer", { taskId, key: "rec", value: null, by: user.id, sid, persisted: true, writingChangedAt });
+    publish(channel, "answer", { taskId, key: "recording", value: recording, by: user.id, sid, persisted: true, writingChangedAt });
     return NextResponse.json({ ok: true, recording });
   });
 }

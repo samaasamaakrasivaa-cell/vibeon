@@ -48,6 +48,7 @@ export type Ege38Workflow = {
   pending?: { id: string; startedAt: number };
 };
 export type WritingWork = {
+  speaking4ByTask?: Record<string, import("./speaking4-review-server").Speaking4Workflow>;
   version: number;
   exercises: Record<string, WritingExercise>;
   discussions?: HomeworkDiscussions;

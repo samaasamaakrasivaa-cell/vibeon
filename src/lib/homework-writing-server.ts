@@ -6,6 +6,7 @@ import { db } from "./db";
 import { ege38AssessmentMethod, ege38Comments, ege38Condition, ege38ManualComments, ege38Marks, ege38Overview, ege38Result, ege38Rows, ege38Rules, ege38Volume,
   inspectEge38Condition } from "./ege-writing-38";
 import { assessHomeworkEge38, Ege38AssessmentError, ege38ZeroComments } from "./homework-ege-assessment";
+import { currentSpeaking4Publication } from "./speaking4-review-server";
 import { checkEgeConditionBinding, egeConditionScope } from "./ege-condition-server";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
@@ -26,7 +27,7 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("finish") }),
   z.object({ type: z.literal("return"), feedback: z.record(writingFeedback), allowMissing: z.boolean() }),
   z.object({ type: z.literal("revision"), taskId, values: valuesSchema, submit: z.boolean() }),
-  z.object({ type: z.literal("ai"), taskId }),
+  z.object({ type: z.literal("ai"), taskId, speaking4: z.boolean().optional() }),
   z.object({ type: z.literal("publishLanguage"), taskId, feedback: writingFeedback }),
   z.object({ type: z.literal("assessEge38"), taskId, condition: ege38Condition, conditionBinding: z.string().uuid().optional() }),
   z.object({ type: z.literal("publishEge38"), taskId, assessmentId: z.string().uuid(), marks: ege38Marks, comments: ege38Comments, overview: ege38Overview.optional() }),
@@ -146,6 +147,7 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
       const legacy = current?.teacherReview as { ok?: boolean; comment?: string } | null | undefined;
       return {
         id: task.id, type: task.type, title: task.title, ege38, prompts: writingPrompts(task), values,
+        speaking4Published: currentSpeaking4Publication(work, task, current),
         state: saved?.state ?? (legacy?.ok === true ? "accepted" as const : undefined),
         acceptedRows: work.acceptedRows?.[task.id], keyMatches: arrowKeyMatches(task, values),
         draft: teacher && saved?.draftSource === sources[task.id] ? saved?.draft : undefined, published: publication?.language ?? saved?.published,

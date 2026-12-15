@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Speaking4Condition } from "../ai/Speaking4Condition";
 import { Icon } from "../Icon";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
 import { HomeworkArrowReview } from "./HomeworkArrowReview";
 import { Ege38Published, Ege38Review } from "./Ege38Review";
+import { Speaking4Published } from "./Speaking4Published";
 import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
 import { exerciseDiscussion } from "@/lib/homework-discussion";
 import { applyEdits } from "@/lib/ai/check-core";
@@ -313,6 +315,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const [revisions, setRevisions] = useState<Record<string, WritingValues>>({});
   const [filter, setFilter] = useState<Record<string, WritingKind | undefined>>({});
   const [colors, setColors] = useState<Record<string, WritingColor>>({});
+  const [oralTask, setOralTask] = useState<string>();
   const [egeModes, setEgeModes] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -323,6 +326,29 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const [aiPending, setAiPending] = useState<string>();
   const endpoint = `/api/homework/${work.id}`;
   const batchId = work.batchId;
+  useEffect(() => {
+    let active: AbortController | undefined;
+    function refreshPublished(event: Event) {
+      const lessonId = (event as CustomEvent<{ lessonId?: string }>).detail?.lessonId;
+      if (lessonId && lessonId !== work.id) return;
+      active?.abort();
+      const request = new AbortController();
+      active = request;
+      const query = batchId ? `?batch=${encodeURIComponent(batchId)}` : "";
+      void fetch(endpoint + query, { cache: "no-store", signal: request.signal })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const latest: WritingView = await response.json();
+          if (!request.signal.aborted) setWork((current) => latest.version >= current.version ? latest : current);
+        })
+        .catch(() => undefined);
+    }
+    window.addEventListener("speaking4-published", refreshPublished);
+    return () => {
+      active?.abort();
+      window.removeEventListener("speaking4-published", refreshPublished);
+    };
+  }, [batchId, endpoint, work.id]);
   const guidance = "Если упражнение выполнено верно, отметьте его кнопкой «Всё верно». Остальные упражнения вернутся ученику на доработку.";
 
   function draft(task: Task) {
@@ -403,7 +429,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     setAiPending(task.id);
     const show = (message: string) => setAiMessages((before) => ({ ...before, [task.id]: message }));
     show("");
-    await send({ type: "ai", taskId: task.id }, ({ values, suggestions, partial }) => {
+    await send({ type: "ai", taskId: task.id, speaking4: task.id === oralTask }, ({ values, suggestions, partial }) => {
       let count = 0;
       const fields = Object.fromEntries(Object.entries(feedback.fields).map(([key, field]) => {
         const preserved = field.spans.filter((span) => !span.ai || span.countsAsError === false);
@@ -463,7 +489,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       const feedback = editing ? { ...draft(task), correct: false } : draft(task);
       const ege38 = task.type === "essay" ? task.ege38 : undefined;
       const egePrompt = task.prompts[0]?.prompt ?? "";
-      const egeMode = !!ege38 && (egeModes[task.id] ??
+      const oral = task.type === "essay" && task.id === oralTask;
+      const egeMode = !oral && !!ege38 && (egeModes[task.id] ??
         !!(ege38.languageReady || ege38.draft || ege38.published || ege38Prompt.test(egePrompt)));
       const originalText = task.values.text ?? "";
       const languageField = feedback.fields.text;
@@ -501,9 +528,11 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               <Icon name="spark" />{aiPending === task.id ? "ИИ проверяет…" : "Проверить ошибки с ИИ"}
             </button>
             {ege38 && <button className={`btn ${egeMode ? "tinted" : "secondary"} sm`} type="button" aria-pressed={egeMode}
-              onClick={() => setEgeModes((previous) => ({ ...previous, [task.id]: !egeMode }))}>
+              onClick={() => { setOralTask(undefined); setEgeModes((previous) => ({ ...previous, [task.id]: !egeMode })); }}>
               Оценка ЕГЭ №38
             </button>}
+            {task.type === "essay" && <button className={`btn ${oral ? "tinted" : "secondary"} sm`} type="button" aria-pressed={oral}
+              onClick={() => setOralTask(oral ? undefined : task.id)}>ЕГЭ · Speaking №4</button>}
             {(aiMessages[task.id] || aiStatus) && <span className="small muted" role="status">
               {aiMessages[task.id] || aiStatus}
             </span>}
@@ -546,7 +575,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               </div>
               {rowEditing && <div>
                 <div className={styles.columnHeading}>
-                  {egeMode ? <h3>Пометки к исходному ответу</h3> : <label className={styles.inkControl}><Icon name="palette" size="sm" /><span>Цвет вставок</span>
+                  {egeMode || oral ? <h3>Пометки к исходному ответу</h3> : <label className={styles.inkControl}><Icon name="palette" size="sm" /><span>Цвет вставок</span>
                     <select className="input" value={color}
                       onChange={(event) => setColors({ ...colors, [task.id]: event.target.value as WritingColor })}>
                       {writingColors.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
@@ -554,7 +583,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                   </label>}
                 </div>
                 <FieldEditor field={feedback.fields[key] ?? { text: task.values[key], spans: [] }} label={`Правки · строка ${fieldIndex + 1}`} color={color} filter={fieldFilter}
-                  readOnly={egeMode}
+                  readOnly={egeMode || oral}
                   update={(field) => change(task, { ...feedback, fields: { ...feedback.fields, [key]: field } })} />
               </div>}
             </div>}
@@ -573,6 +602,17 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {task.legacyComment && task.legacyComment !== task.comment && <p className={styles.note}>{task.legacyComment}</p>}
         {task.published?.note && task.published.note !== task.comment && <p className={styles.note}>{task.published.note}</p>}
         {ege38?.published && <Ege38Published report={ege38.published} />}
+        {task.speaking4Published && <Speaking4Published report={task.speaking4Published} />}
+        {editing && oral && <Speaking4Condition key={`${work.id}:${batchId}:${task.id}`} lessonId={work.id} taskId={task.id} batchId={batchId}
+          mode="typed" disabled={!!busy} language={languageMatchesOriginal ? {text:originalText,
+            restore:marks=>change(task,{...feedback,fields:{...feedback.fields,text:{text:originalText,
+              spans:marks.map(({start,end,kind,note,replacement,countsAsError})=>({start,end,
+                kind:kind==="word_order" || kind==="phrasing" || kind==="task" || kind==="style" || kind==="pronunciation" || kind==="transcription" ? "comment" as const : kind,
+                note,replacement,countsAsError}))}}}),
+            marks:languageField.spans.flatMap(m=>m.kind==="bold" || m.kind==="italic" || m.kind==="highlight" ||
+              m.kind==="red" || m.kind==="green" || m.kind==="orange" ? [] : [{
+                start:m.start,end:m.end,kind:m.kind,note:m.note??"",replacement:m.replacement??"",countsAsError:m.countsAsError!==false,
+              }])}:undefined}/>}
         {editing && ege38 && egeMode && <>
           {languageMatchesOriginal ? <div className={`${styles.actions} ${styles.egeActions}`}>
             {languageReady ? <p role="status" className={styles.muted}>Языковые пометки отправлены.</p> :

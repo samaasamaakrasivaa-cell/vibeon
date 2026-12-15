@@ -159,10 +159,11 @@ export async function aiReviewTranscribe(lessonInstanceId: string, taskId: strin
         const prior = source ? row.payload.rec as Prisma.JsonObject : {};
         const value = { ...prior, ...rec };
         await tx.answer.update({ where: { id: fresh.answerId }, data: { payload: json({ ...row.payload, rec: value }) } });
-        return value;
+        return { value, transcriptChanged: !source };
       });
       const access = await classAccess(lessonInstanceId, c.user);
-      if (access) publish(`class:${access.host.id}`, "answer", { taskId, key: "rec", value: saved, by: c.user.id, sid: c.student.id, persisted: true });
+      if (access) publish(`class:${access.host.id}`, "answer", { taskId, key: "rec", value: saved.value, by: c.user.id, sid: c.student.id, persisted: true,
+        ...(saved.transcriptChanged ? { writingChangedAt: Date.now() } : {}) });
       return { ok: true, rec };
     } catch (e) {
       return { ok: false, error: e instanceof StaleSpeech ? t("air.speechRecordingChanged") : t(`ai.err.${aiCode(e)}`) };
@@ -171,7 +172,7 @@ export async function aiReviewTranscribe(lessonInstanceId: string, taskId: strin
 }
 
 /** «Проверить через ИИ» (compare — сразу двумя моделями, рядом). Черновик видит только учитель. */
-export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts: { exam?: string; compare?: boolean }): Promise<Ok<{ reviews: ReviewDTO[] }>> {
+export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts: { exam?: string; compare?: boolean; speaking4?: boolean }): Promise<Ok<{ reviews: ReviewDTO[] }>> {
   const { t } = await getT();
   let c;
   try { c = await load(lessonInstanceId, taskId); } catch { return { ok: false, error: t("ai.err.fail") }; }
@@ -200,7 +201,7 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
   const withManual = prior && prior.edits.some((edit) => edit.by === "teacher");
   const reviewText = withManual && priorText ? priorText : formatted;
   const llm = llmFor("check", { ...(await aiCtx(user)) });
-  const P = { check: prompt("check-1"), review: prompt("check-2-review"), speechGrammarOnly: speaking,
+  const P = { check: prompt("check-1"), review: prompt("check-2-review"), speechGrammarOnly: speaking, speaking4: speaking && opts.speaking4 === true,
     ...(reviewText ? { readableSpeech: clean(reviewText) } : {}) };
   const models = modelsFor("check", student.level);
   const stored = { ...input, exam_criteria: criteria ? "(критерии учителя)" : "", task_prompt: taskPrompt, lesson_focus: focus, teacher_notes: notes ? "(заметки учителя)" : "", ...(source ? { speech_source: source.fingerprint } : {}) };

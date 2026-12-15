@@ -1,0 +1,77 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import type { Prisma } from "@prisma/client";
+import { egeConditionScope, hasVerifiedFiles, readEgeCondition, sourceDetails, type Scope } from "./ege-condition-server";
+import { speaking4Confirmation, speaking4Draft, type Speaking4Condition, type Speaking4Preview, type Speaking4State } from "./ege-speaking-4";
+import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
+import { homeworkBatchesForTasks } from "./class/homework-batches";
+import { isAssignedHomeworkTask } from "./homework-review";
+
+type Client = Prisma.TransactionClient;
+type Selection = { taskId: string; batchId?: string };
+
+export async function speaking4Scope(client: Client, lessonId: string, teacherId: string, selection: Selection) {
+  // The condition belongs to an exercise. No student answer or teacher feedback is needed.
+  const lesson = await client.lessonInstance.findFirst({
+    where: { id: lessonId, teacherId, studentId: { not: null }, status: { in: ["DONE", "PLANNED"] } },
+    select: { templateId: true, live: true, homework: true },
+  });
+  if (!lesson?.homework) return null;
+  const homework = classroomHomework(lesson.homework, lesson.live, lesson.templateId);
+  const target = await client.task.findFirst({ where: { id: selection.taskId, hidden: false,
+    template: { unit: { course: { teacherId } } }, type: { in: ["essay", "record", "speak"] } } });
+  if (!target || (target.templateId !== lesson.templateId && !homeworkTaskIds(homework).includes(target.id))
+      || !isAssignedHomeworkTask(target, homework) ||
+      (target.type === "speak" && (target.options as { aiTalk?: boolean } | null)?.aiTalk)) return null;
+  const batch = homeworkBatchesForTasks(homework.batches, [target.id])[0];
+  if (!batch || (selection.batchId && selection.batchId !== batch.id)) return null;
+  return egeConditionScope(client, teacherId, target, homework, undefined, true);
+}
+
+export async function speaking4State(client: Client, scope: Scope): Promise<Speaking4State> {
+  const cache = await client.aiCache.findUnique({ where: { key: scope.key }, select: { value: true } });
+  const previous = speaking4Confirmation.safeParse(cache?.value);
+  const saved = previous.success ? previous.data : undefined;
+  const source = saved && await sourceDetails(client, scope, saved.sourceId);
+  const confirmed = saved && source && source.sourceRevision === saved.sourceRevision && hasVerifiedFiles(source) ? saved : undefined;
+  return {
+    sources: scope.sources.map(({ id, title, type }) => ({ id, title: title ||
+      (id === scope.essay.id ? "Само упражнение" : type === "image" ? "Изображение" : "Текст задания") })),
+    recommended: scope.recommended, confirmed, previousBinding: saved?.binding,
+  };
+}
+
+export async function readSpeaking4(client: Client, scope: Scope, sourceId: string): Promise<Speaking4Preview | null> {
+  const source = await sourceDetails(client, scope, sourceId);
+  if (!source || !hasVerifiedFiles(source) || source.files.length > 2) return null;
+  const preview = await readEgeCondition(client, scope, sourceId);
+  if (!preview || preview.sourceRevision !== source.sourceRevision) return null;
+  const ownPrompt = scope.essay.id === sourceId ? "" : [scope.essay.title, scope.essay.content].join("\n");
+  const text = [ownPrompt, preview.text].filter(Boolean).join("\n").trim();
+  return { text, originalImages: preview.originalImages, sourceRevision: preview.sourceRevision,
+    draft: speaking4Draft(text, source.attachments.map(({ caption }) => caption)) };
+}
+
+// Called inside the lesson transaction. Re-read the assignment and sources after locking.
+export async function confirmSpeaking4(tx: Client, lessonId: string, teacherId: string, input: Selection & {
+  sourceId: string; sourceRevision: string; expectedBinding?: string; condition: Speaking4Condition;
+}) {
+  await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lessonId} AND "teacherId" = ${teacherId} FOR SHARE`;
+  await tx.$queryRaw`SELECT t.id FROM "Task" t
+    JOIN "LessonTemplate" l ON l.id = t."templateId" JOIN "Unit" u ON u.id = l."unitId"
+    JOIN "Course" c ON c.id = u."courseId" WHERE c."teacherId" = ${teacherId}
+    AND t.id IN (${input.taskId}, ${input.sourceId}) ORDER BY t.id FOR SHARE OF t`;
+  const scope = await speaking4Scope(tx, lessonId, teacherId, input);
+  if (!scope) return { status: 404 } as const;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope.key}, 0))`;
+  const source = await sourceDetails(tx, scope, input.sourceId);
+  if (!source || !hasVerifiedFiles(source) || source.files.length > 2 || source.sourceRevision !== input.sourceRevision)
+    return { status: 409 } as const;
+  const cache = await tx.aiCache.findUnique({ where: { key: scope.key }, select: { value: true } });
+  const saved = speaking4Confirmation.safeParse(cache?.value);
+  if ((saved.success ? saved.data.binding : undefined) !== input.expectedBinding) return { status: 409 } as const;
+  const confirmation = { sourceId: input.sourceId, sourceRevision: source.sourceRevision,
+    binding: randomUUID(), condition: input.condition };
+  await tx.aiCache.upsert({ where: { key: scope.key }, create: { key: scope.key, value: confirmation }, update: { value: confirmation } });
+  return { status: 200, confirmation } as const;
+}

@@ -7,6 +7,8 @@ import { useT } from "@/lib/i18n/client";
 import { aiReviewAnalyze, aiReviewChoose, aiReviewLoad, aiReviewRun, aiReviewSave, aiReviewTranscribe, type ReviewDTO } from "@/lib/ai/review";
 import { correctedReviewText, CATEGORIES, EXAMS, SEVERITIES, type CheckResult, type Edit, type Exam } from "@/lib/ai/check-core";
 import { RawSpeakingTranscript, SpeakingFeedback, speakingReviewAnnotations } from "./SpeakingFeedback";
+import { audioLanguageMarks } from "@/lib/speaking4-review";
+import { Speaking4Condition } from "./Speaking4Condition";
 import { SpeakingAnnotationEditor } from "./SpeakingAnnotationEditor";
 
 type TT = ReturnType<typeof useT>["t"];
@@ -95,6 +97,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
   const [reviews, setReviews] = useState<ReviewDTO[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [work, setWork] = useState<CheckResult | null>(null);
+  const [speaking4, setSpeaking4] = useState(false);
   const [exam, setExam] = useState<Exam>("none");
   const [crit, setCrit] = useState({ oge: false, ege: false });
   const [models, setModels] = useState<string[]>([]);
@@ -111,6 +114,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
     setReviews(list);
     const a = list.find((r) => r.chosen) ?? list[0];
     setActive(a?.id ?? null);
+    if (a?.draft.speech?.speaking4) setSpeaking4(true);
     setWork(a ? a.final ?? a.draft : null);
     setComparing(compare && list.length > 1);
     setSel(null);
@@ -150,7 +154,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
 
   const run = async (compare: boolean) => {
     setBusy(compare ? "compare" : "check"); setErr(null);
-    const r = await aiReviewRun(lessonId, taskId, { exam: speaking ? "none" : exam, compare }).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
+    const r = await aiReviewRun(lessonId, taskId, { exam: speaking ? "none" : exam, compare, speaking4: speaking && speaking4 }).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
     setBusy(null);
     if (!r.ok) { setErr(r.error); return; }
     adopt(r.reviews, compare);
@@ -242,6 +246,8 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
       <div className="aireview-bar">
         <span className="tk-aiico"><Icon name="spark" size="sm" /></span>
         <b className="grow">{t("air.title")}</b>
+        {speaking && <button type="button" className={`btn ${speaking4 ? "tinted" : "secondary"} sm`} disabled={!!busy}
+          aria-pressed={speaking4} onClick={() => setSpeaking4(!speaking4)}>ЕГЭ · Speaking №4</button>}
         {speechPreparation && !speechPreparation.readable && <button type="button" className="btn secondary sm" disabled={!!busy} onClick={prepareSpeech}>
           <Icon name="sound" size="sm" />{t(busy === "transcribe" ? "air.speechTranscribing" : "air.speechTranscribe")}
         </button>}
@@ -252,6 +258,10 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
         <button type="button" className="btn tinted sm" disabled={!!busy || !answered} onClick={() => run(false)}><Icon name="spark" size="sm" />{busy === "check" ? t("air.checking") : reviews.length ? t("ai.recheck") : t("ai.check")}</button>
         {models.length > 1 && <button type="button" className="btn secondary sm" disabled={!!busy || !answered} onClick={() => run(true)} title={models.join(" + ")}>{busy === "compare" ? t("air.checking") : t("air.compare")}</button>}
       </div>
+      {speaking && speaking4 && <>
+        <p className="small muted">Проверка включает грамматику, лексику и сочетаемость. Сомнительные слова сверьте с записью.</p>
+
+      </>}
       {(busy === "check" || busy === "compare") && <p className="small muted m-0 mt-2">{t("air.wait")}</p>}
       {busy === "analyze" && <p role="status" className="small muted m-0 mt-2">{t("air.speechAnalyzing")}</p>}
       {!answered && speechPreparation && !busy && !err && <p className="small muted m-0 mt-2">{t("air.speechTranscribeFirst")}</p>}
@@ -351,6 +361,10 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
           <p className="small muted m-0 mt-2">{t("air.okHint")} <a className="alink" href="/teacher/ai-quality">{t("aq.title")} →</a></p>
         </fieldset>
       )}
+      {speaking && speaking4 && <Speaking4Condition key={`${lessonId}:${taskId}`} lessonId={lessonId} taskId={taskId}
+        mode="audio" disabled={!!busy || saved==="saving"} language={cur && work && !comparing ? {
+          text:cur.text,reviewId:cur.id,marks:audioLanguageMarks(work),
+        }:undefined}/>}
     </div>
   );
 }

@@ -14,8 +14,9 @@ const reply = (status: number) => NextResponse.json({ ok: false }, { status });
 export async function GET(request: Request, { params }: Context) {
   const user = await getSessionUser();
   if (!user) return reply(401);
+  const { id } = await params;
   const batchId = new URL(request.url).searchParams.get("batch") ?? undefined;
-  const data = await loadWritingHomework(db, (await params).id, user, { batchId });
+  const data = await db.$transaction((client) => loadWritingHomework(client, id, user, { batchId }), { isolationLevel: "RepeatableRead" });
   return data ? NextResponse.json(writingView(data, user.role === "TEACHER"), { headers: { "Cache-Control": "private, no-store" } }) : reply(404);
 }
 
@@ -43,7 +44,7 @@ export async function POST(request: Request, { params }: Context) {
     if (!Object.values(values).some((text) => text.trim())) return reply(422);
     try {
       const result = await suggestWritingEdits(values, user.id,
-        [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null], user.lang === "EN" ? "en" : "ru", task.type === "essay");
+        [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null], user.lang === "EN" ? "en" : "ru", task.type === "essay", task.type === "essay" && command.speaking4);
       return NextResponse.json({ values, ...result });
     } catch (error) {
       const reason = error instanceof WritingAiError || error instanceof AiError ? error.code

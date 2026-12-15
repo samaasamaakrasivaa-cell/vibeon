@@ -1,0 +1,274 @@
+"use client";
+
+import { useId, useState } from "react";
+import { WritingAnnotationDialog } from "@/components/class/WritingAnnotationDialog";
+import { previewSpeaking4, speaking4DraftSchema, type Speaking4Draft, type Speaking4Report } from "@/lib/speaking4-review";
+import { scoreSpeaking4 } from "@/lib/speaking4-score";
+import styles from "./Speaking4Scoring.module.css";
+
+type Input = Speaking4Draft["input"];
+type ScoreProps = {
+  mode: Input["mode"];
+  lgTotal: number;
+  pTotal: number;
+  busy: boolean;
+  draft?: Speaking4Draft;
+  published?: Speaking4Report;
+  onAnalyze: () => void;
+  onPublish: (value: Speaking4Draft) => void;
+};
+
+const criteria = [
+  { key: "k1", label: "К1 · Решение коммуникативной задачи", max: 4 },
+  { key: "k2", label: "К2 · Организация высказывания", max: 3 },
+  { key: "k3", label: "К3 · Языковое оформление", max: 3 },
+] as const;
+const aspectNames = ["Описание и сравнение фотографий", "Преимущества обоих типов", "Недостатки обоих типов", "Мнение и его обоснование"];
+const aspectOptions = [["unknown", "Требуется проверка"], ["+", "+ раскрыт"], ["±", "± раскрыт частично"], ["−", "− отсутствует"]] as const;
+const textFields = [
+  ["summary", "Общий комментарий"], ["recommendations", "Рекомендации"],
+  ["feedback", "Обратная связь ученику (EN)"], ["script", "Пример исправленного ответа"],
+] as const;
+
+function emptyDraft(mode: Input["mode"]): Speaking4Draft {
+  return {
+    input: { mode, aspects: ["unknown", "unknown", "unknown", "unknown"], phrases: null,
+      organization: { opening: null, closing: null, logicErrors: null },
+      language: { lg: null, phonetics: null, qualityCap: null } },
+    comments: ["", "", ""], summary: "", recommendations: "", feedback: "", script: "",
+  };
+}
+
+function Count({ label, value, max, disabled, update }: {
+  label: string; value: number | null; max?: number; disabled?: boolean; update: (value: number | null) => void;
+}) {
+  return <label className={styles.field}>{label}
+    <input className="input" type="number" min={0} max={max} step={1} value={value ?? ""} disabled={disabled}
+      placeholder="Неизвестно" onChange={({ currentTarget: field }) => {
+        if (!field.value) update(null);
+        else if (Number.isSafeInteger(field.valueAsNumber) && field.validity.valid) update(field.valueAsNumber);
+      }} />
+  </label>;
+}
+
+function Interval({ label, value, update }: { label: string; value: Input["phrases"]; update: (value: Input["phrases"]) => void }) {
+  const min = typeof value === "object" && value !== null ? value.min : value;
+  const max = typeof value === "object" && value !== null ? value.max : null;
+  return <div className={styles.grid}>
+    <Count label={label} value={min} update={(next) => update(next === null || max === null ? next : { min: next, max: Math.max(next, max) })} />
+    <Count label={`${label} · верхняя граница диапазона`} value={max} disabled={min === null} update={(next) => {
+      if (min !== null) update(next === null ? min : { min: Math.min(min, next), max: next });
+    }} />
+  </div>;
+}
+
+function Presence({ label, value, update }: { label: string; value: boolean | null; update: (value: boolean | null) => void }) {
+  return <label className={styles.field}>{label}
+    <select className="input" value={value === null ? "" : String(value)}
+      onChange={(event) => update(event.target.value === "" ? null : event.target.value === "true")}>
+      <option value="">Требуется проверка</option><option value="true">Есть</option><option value="false">Отсутствует</option>
+    </select>
+  </label>;
+}
+
+type Counts = Input["language"]["lg"];
+
+function ErrorCounts({ title, initial, update }: { title: string; initial: Counts; update: (value: Counts) => void }) {
+  const [values, setValues] = useState<{total: number | null; gross: number | null}>(() => initial ?? { total: null, gross: null });
+  function change(total: number | null, gross: number | null) {
+    setValues({ total, gross });
+    update(total !== null && gross !== null && gross <= total ? { total, gross } : null);
+  }
+  return <fieldset className={styles.record}>
+    <legend>{title}</legend>
+    <div className={styles.grid}>
+      <Count label={`${title} · всего ошибок`} value={values.total} update={(total) => change(total, values.gross)} />
+      <Count label={`${title} · из них грубых`} value={values.gross} max={values.total ?? undefined} update={(gross) => change(values.total, gross)} />
+    </div>
+    {values.total !== null && values.gross !== null && values.gross > values.total && <p role="alert">Грубых ошибок должно быть не больше общего числа.</p>}
+  </fieldset>;
+}
+
+function ScoringInputs({ input, update }: { input: Input; update: (input: Input) => void }) {
+  const { organization, language } = input;
+  return <>
+    <div className={styles.section}>
+      <h4>Формальные требования</h4>
+      <p className={styles.muted}>Ориентир — 12–15 фраз. Для предварительной оценки укажите диапазон. Перед публикацией подтвердите точное число фраз и ошибок связи, очистив верхние границы.</p>
+      <Interval label="Число фраз" value={input.phrases} update={(phrases) => update({ ...input, phrases })} />
+      {input.mode === "audio" && <label className={styles.field}>Наличие ответа
+        <select className="input" value={input.response ?? "present"} onChange={(event) => {
+          const response = event.target.value as Input["response"];
+          update({ ...input, response, audioReviewed: response !== "unavailable" && !!input.audioReviewed });
+        }}>
+          <option value="present">Ответ доступен</option><option value="none">Подтверждено отсутствие ответа</option>
+          <option value="unavailable">Ответ недоступен для проверки</option>
+        </select>
+      </label>}
+    </div>
+    <div className={styles.section}>
+      <h4>{criteria[0].label}</h4>
+      <div className={styles.grid}>
+        {input.aspects.map((aspect, index) => <label className={styles.field} key={aspectNames[index]}>
+          А{index + 1} · {aspectNames[index]}
+          <select className="input" value={aspect} onChange={(event) => {
+            const aspects: Input["aspects"] = [...input.aspects];
+            aspects[index] = event.target.value as Input["aspects"][number];
+            update({ ...input, aspects });
+          }}>{aspectOptions.map(([value, title]) => <option value={value} key={value}>{title}</option>)}</select>
+        </label>)}
+      </div>
+    </div>
+    <div className={styles.section}>
+      <h4>{criteria[1].label}</h4>
+      <div className={styles.grid}>
+        <Presence label="Вступление с обращением" value={organization.opening}
+          update={(opening) => update({ ...input, organization: { ...organization, opening } })} />
+        <Presence label="Подходящее завершение" value={organization.closing}
+          update={(closing) => update({ ...input, organization: { ...organization, closing } })} />
+      </div>
+      <Interval label="Число ошибок логики и связок" value={organization.logicErrors}
+        update={(logicErrors) => update({ ...input, organization: { ...organization, logicErrors } })} />
+    </div>
+    <div className={styles.section}>
+      <h4>{criteria[2].label}</h4>
+      <ErrorCounts title="Лексика и грамматика" initial={language.lg} update={(lg) => update({ ...input, language: { ...language, lg } })} />
+      {input.mode === "audio" && input.audioReviewed ? <ErrorCounts title="Фонетика" initial={language.phonetics}
+        update={(phonetics) => update({ ...input, language: { ...language, phonetics } })} /> :
+        <p className={styles.muted}>Произношение требует проверки по записи.</p>}
+      <label className={styles.field}>Предел по качеству языка
+        <select className="input" value={language.qualityCap ?? ""} onChange={(event) => update({ ...input,
+          language: { ...language, qualityCap: event.target.value === "" ? null : Number(event.target.value) as Input["language"]["qualityCap"] } })}>
+          <option value="">Требуется проверка</option>
+          {[0, 1, 2, 3].map((value) => <option key={value} value={value}>{value}/3</option>)}
+        </select>
+      </label>
+      <label className={styles.check}><input type="checkbox" checked={!!language.wordSalad}
+        onChange={(event) => update({ ...input, language: { ...language, wordSalad: event.target.checked } })} />
+        Ответ состоит из несвязанных слов</label>
+    </div>
+  </>;
+}
+
+function ScoreEditor({ initial, manual, busy, onPublish }: {
+  initial: Speaking4Draft; manual: boolean; busy: boolean; onPublish: ScoreProps["onPublish"];
+}) {
+  const [draft, setDraft] = useState(initial);
+  const [marks, setMarks] = useState<Partial<NonNullable<Speaking4Draft["manual"]>>>(() => initial.manual ?? {});
+  const [override, setOverride] = useState(!!initial.manual);
+  const [confirm, setConfirm] = useState(false);
+  const { k1, k2, k3 } = marks;
+  const editMarks = manual || override;
+  const manualScore = k1 === 0 ? { k1: 0, k2: 0, k3: 0 } :
+    k1 !== undefined && k2 !== undefined && k3 !== undefined ? { k1, k2, k3 } : undefined;
+  const value = { ...draft, manual: editMarks ? manualScore : undefined };
+  const parsed = speaking4DraftSchema.safeParse(value);
+  const preview = parsed.success && (!editMarks || manualScore) ? previewSpeaking4(parsed.data) : null;
+  const conditional = value.input.mode === "typed" || !value.input.audioReviewed;
+  const scored = !manual && parsed.success ? scoreSpeaking4(parsed.data.input) : null;
+  const range = preview?.range;
+  const outcome = range ? `${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`}/10` : "";
+  function update(input: Input) {
+    setDraft((current) => ({ ...current, comments:[
+      current.comments[0].replace(/^Аспект ([1-4])\. (.+?) · (?:[+±−]|unknown)$/gmu,
+        (_,number,title)=>`Аспект ${number}. ${title} · ${input.aspects[Number(number)-1]}`),
+      current.comments[1],current.comments[2]], input: input.audioReviewed ? input : {
+      ...input, language: { ...input.language, phonetics: null },
+      alternatives: input.alternatives?.map((alternative) => ({ ...alternative, evidence: { ...alternative.evidence,
+        language: { ...alternative.evidence.language, phonetics: null } } })),
+    } }));
+  }
+
+  return <>
+    <fieldset className={styles.editor} disabled={busy}>
+      <legend>{manual ? "Ручная оценка" : "Черновик оценки"}</legend>
+      {value.input.mode === "audio" && <label className={styles.check}>
+        <input type="checkbox" checked={!!value.input.audioReviewed} disabled={value.input.response === "unavailable"} onChange={(event) => {
+          const audioReviewed = event.target.checked;
+          update({ ...value.input, audioReviewed, language: { ...value.input.language,
+            phonetics: audioReviewed ? value.input.language.phonetics : null } });
+        }} />Я прослушал запись и проверил устное исполнение
+      </label>}
+      {conditional && <p className={styles.muted}>Оценка условна до проверки устного исполнения по записи.</p>}
+      {!manual && <ScoringInputs input={value.input} update={update} />}
+      {!manual && <label className={styles.check}>
+        <input type="checkbox" checked={override} onChange={(event) => {
+          if (event.target.checked && !Object.keys(marks).length && preview) setMarks({ k1: preview.k1, k2: preview.k2, k3: preview.k3 ?? undefined });
+          setOverride(event.target.checked);
+        }} />Выставить свои баллы
+      </label>}
+      {editMarks && <div className={styles.grid}>{criteria.map(({ key, label, max }) => <label className={styles.field} key={key}>{label}
+        <select className="input" value={k1 === 0 ? 0 : marks[key] ?? ""} disabled={key !== "k1" && k1 === 0}
+          onChange={(event) => setMarks({ ...marks, [key]: event.target.value === "" ? undefined : Number(event.target.value) })}>
+          <option value="">Выберите балл</option>
+          {Array.from({ length: max + 1 }, (_, score) => <option key={score} value={score}>{score}/{max}</option>)}
+        </select>
+      </label>)}</div>}
+      {scored && !editMarks && <p className={styles.muted}>
+        К1 · {scored.k1 ?? scored.k1Text ?? "требуется проверка"} · К2 · {scored.k2 ?? scored.k2Text ?? "требуется проверка"} ·
+        К3 · {scored.k3 ?? (scored.k3LgCeiling === null ? "требуется проверка" : `по лексике и грамматике до ${scored.k3LgCeiling}`)}
+      </p>}
+      {scored?.range && !preview && !editMarks && <p className={styles.muted}>Предварительные границы — {scored.range.total.min}–{scored.range.total.max} из 10. Уточните данные перед утверждением.</p>}
+      {scored?.limitations.length ? <ul className={styles.limitations}>{scored.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul> : null}
+      {value.evidence?.length ? <details><summary>Проверенные фрагменты ответа</summary>
+        <ul className={styles.limitations}>{value.evidence.map((quote, index) => <li key={index}>{quote}</li>)}</ul>
+      </details> : null}
+      {criteria.map(({ key, label }, index) => <label className={styles.field} key={key}>Комментарий к {label.split(" · ")[0]}
+        <textarea className="textarea" rows={manual ? 2 : 4} maxLength={6000} value={value.comments[index]} onChange={(event) => {
+          const comments: Speaking4Draft["comments"] = [...value.comments];
+          comments[index] = event.target.value;
+          setDraft({ ...draft, comments });
+        }} />
+      </label>)}
+      <output className={styles.summaryOutput} aria-live="polite">{outcome ? `${conditional ? "Условный результат" : "Итоговая оценка"} · ${outcome}` :
+        "Уточните данные для оценки"}</output>
+      {textFields.map(([name, label]) => <label className={styles.field} key={name}>{label}
+        <textarea className="textarea" rows={name === "script" ? 5 : 3} maxLength={6000} value={value[name]}
+          onChange={(event) => setDraft({ ...draft, [name]: event.target.value })} />
+      </label>)}
+      <div className={styles.actions}>
+        <button type="button" className="btn primary" disabled={!preview} onClick={() => setConfirm(true)}>Утвердить результат</button>
+      </div>
+    </fieldset>
+    {confirm && preview && parsed.success && <WritingAnnotationDialog title="Утвердить результат Speaking №4" anchor={undefined} onClose={() => setConfirm(false)}>
+      <div className={styles.report}>
+        <p>Ученик увидит {conditional ? "условный результат" : "оценку"} {outcome} и заполненные комментарии.</p>
+        <div className={styles.actions}>
+          <button type="button" className="btn primary sm" disabled={busy} onClick={() => { setConfirm(false); onPublish(parsed.data); }}>
+            Утвердить и показать ученику
+          </button>
+          <button type="button" className="btn secondary sm" autoFocus onClick={() => setConfirm(false)}>Отмена</button>
+        </div>
+      </div>
+    </WritingAnnotationDialog>}
+  </>;
+}
+
+export function Speaking4Scoring({ mode, lgTotal, pTotal, busy, draft, published, onAnalyze, onPublish }: ScoreProps) {
+  const [modeView, show] = useState<"manual" | "ai" | null>(() => draft ? "ai" : null);
+  const [openedManual, openManual] = useState(false);
+  const [incomingDraft, setIncomingDraft] = useState(draft);
+  const [draftKey, bumpDraftKey] = useState(0);
+  const hint = useId();
+  if (incomingDraft !== draft) {
+    setIncomingDraft(draft);
+    bumpDraftKey(draftKey + 1);
+    if (draft) show("ai");
+  }
+
+  return <section className={styles.panel} aria-label="Оценивание ЕГЭ · Speaking №4">
+    <h3>Оценивание ЕГЭ · Speaking №4</h3>
+    <p className={styles.muted}>Утверждённые языковые пометки: лексика и грамматика — {lgTotal}{mode === "audio" ? `, произношение — ${pTotal}` : ""}.</p>
+    {published && <p role="status">Опубликованный результат доступен ученику.</p>}
+    <div className={styles.actions}>
+      <button type="button" className={`btn ${modeView === "manual" ? "tinted" : "secondary"}`} aria-pressed={modeView === "manual"}
+        disabled={busy} onClick={() => { openManual(true); show("manual"); }}>Выставить баллы</button>
+      <button type="button" className="btn secondary" disabled={busy} aria-describedby={hint}
+        onClick={() => { show("ai"); onAnalyze(); }}>Оценить с помощью ИИ</button>
+      {draft && modeView !== "ai" && <button type="button" className="btn plain" disabled={busy} onClick={() => show("ai")}>Открыть черновик ИИ</button>}
+    </div>
+    <p className={styles.muted} id={hint}>ИИ получает обезличенный текст ответа и описания фотографий. Запись и сами фотографии остаются в VibeOn.</p>
+    {openedManual && <div hidden={modeView !== "manual"}><ScoreEditor key={mode} initial={emptyDraft(mode)} manual busy={busy} onPublish={onPublish} /></div>}
+    {draft && <div hidden={modeView !== "ai"}><ScoreEditor key={draftKey} initial={draft} manual={false} busy={busy} onPublish={onPublish} /></div>}
+  </section>;
+}

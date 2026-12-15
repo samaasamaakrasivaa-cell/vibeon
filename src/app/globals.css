@@ -1577,7 +1577,9 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 .pl-review-fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
 .pl-annotated { display: grid; gap: .5rem; }
 .pl-annotated [data-category] { --edit-color: #c23b56; }
-.pl-annotated :is([data-category="vocabulary"], [data-category="collocation"]) { --edit-color: #b96b14; }
+.pl-annotated [data-category="vocabulary"] { --edit-color: light-dark(#904400, #ffbd76); }
+.pl-annotated [data-category="collocation"] { --edit-color: light-dark(#3349a8, #b6c2ff); }
+.pl-annotated .pl-error-mark[data-category="collocation"] { text-decoration-style: double; text-decoration-thickness: 1px; }
 .pl-annotated [data-category="punctuation"] { --edit-color: #1a7a4c; }
 .pl-annotated [data-category="spelling"] { --edit-color: #717783; }
 .pl-annotated [data-category="register"] { --edit-color: #7a4db8; }
