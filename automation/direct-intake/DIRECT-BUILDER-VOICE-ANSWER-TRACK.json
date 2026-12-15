@@ -8,9 +8,10 @@
     "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
     "branch": "codex/builder/voice-answer-track",
     "head_sha": "7e4ab1a62c54b5e059b504297e21000e2e3d5ac1",
-    "next": "Завершить Chromium, независимое ревью и CI перед штатным выпуском.",
+    "merge_sha": "e81073568235bee4efde360108bb7f38df77909d",
+    "next": "Дождаться штатного CI/CD и подтвердить ревизию VibeOn.",
     "pr": 421,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 49573172915
   },
   "release": null,
