@@ -5,10 +5,13 @@
   "key": "DIRECT-HOMEWORK-CABINET-DETAILS",
   "owner": "homework",
   "progress": {
-    "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
+    "base_sha": "e81073568235bee4efde360108bb7f38df77909d",
     "branch": "codex/homework/cabinet-details",
-    "next": "Проверить карточки истории на двух языках и кнопку Here на четырёх вкладках.",
-    "stage": "implementation"
+    "head_sha": "277e7fa5fe2fae0ec6004d482c2bb86f4e70cc95",
+    "next": "Проверить сборку, присутствие и опубликованную версию сайта.",
+    "pr": 424,
+    "stage": "review",
+    "test_run": 49575234176
   },
   "release": null,
   "source": "direct",
