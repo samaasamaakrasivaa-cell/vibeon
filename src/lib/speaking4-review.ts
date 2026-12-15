@@ -50,7 +50,7 @@ export type Speaking4Mark = z.infer<typeof speaking4Mark>;
 export const speaking4Report = prose.extend({
   mode,
   text: z.string().max(20000),
-  marks: z.array(speaking4Mark).max(400),
+  marks: z.array(speaking4Mark.omit({suggestion:true})).max(400),
   k1: points.max(4),
   k2: score,
   k3: score.nullable(),

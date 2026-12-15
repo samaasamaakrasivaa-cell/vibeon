@@ -9,7 +9,7 @@ import { speaking4Condition, speaking4Draft } from "../src/lib/ege-speaking-4";
 import { speaking4Scope, speaking4State, readSpeaking4, confirmSpeaking4 } from "../src/lib/ege-speaking-4-server";
 
 import { speaking4Payload, parseSpeaking4 } from "../src/lib/speaking4-analysis";
-import { previewSpeaking4, recognitionId, speaking4Action } from "../src/lib/speaking4-review";
+import { previewSpeaking4, recognitionId, speaking4Action, speaking4Report } from "../src/lib/speaking4-review";
 import { currentSpeaking4Publication, changeSpeaking4, getSpeaking4Review } from "../src/lib/speaking4-review-server";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
 import { readWritingWork } from "../src/lib/homework-writing";
@@ -194,6 +194,8 @@ async function main() {
       const report=await view();
       assert.deepEqual(report?.range,typed?[4,10]:[10,10]);
       assert.equal(report?.k3,typed?null:3);
+      const visible=speaking4Report.parse({...report,marks:[{...marks[0],kind:"transcription",replacement:"",suggestion:"REJECTED_ASR"}]});
+      assert.ok(!JSON.stringify(visible).includes("REJECTED_ASR"));
       assert.equal((await post(publish)).status,409);
       if (reviewId) {
         await db.aiReview.update({where:{id:reviewId},data:{final:{edits:[],speech:{mode:"grammar"}}}});
