@@ -10,7 +10,7 @@ import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
 import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, exerciseKeyIsValid, testQuestionsNeedingKeys, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
-import { HELP, HOWTO, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
+import { HELP, HOWTO, isTaskTimerSeconds, MAX_TASK_TIMER_SECONDS, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
 import { fileToTask, helpTask } from "@/lib/ai/actions";
 import { getBuilderPrefs, saveMyTitle } from "@/lib/teacher/courses";
@@ -80,6 +80,8 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
     setRetype(false);
   };
   const isGap = type === "gap" || type === "drag";
+  const canSetRecordingLimit = !checkpoint && (type === "record" || (type === "speak" && !o.aiTalk));
+  const invalidRecordingLimit = canSetRecordingLimit && o.limitSec !== undefined && !isTaskTimerSeconds(o.limitSec);
   const checkpointMulti = checkpoint && type === "test" && (o.multi || isMultipleChoice(task.content));
   const invalidAttachmentKey = attachmentAnswers !== undefined && !exerciseKeyIsValid(type, task.content);
   const missingSource = invalidAttachmentKey && task.content.includes(EXERCISE_UNREADABLE);
@@ -435,6 +437,12 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
                 {type === "essay" && <label className="setting"><span>{t("bld.wordLimitOn")}</span><span className="switch"><input type="checkbox" checked={limitOn} onChange={(e) => { setLimitOn(e.target.checked); if (!e.target.checked) setO({ limitWords: undefined }); }} /><span /></span></label>}
                 {type === "essay" && limitOn && <div className="setting"><span className="small muted">{t("bld.wordLimit")}</span><input className="input" style={{ width: 90 }} inputMode="numeric" value={o.limitWords ?? ""} placeholder="150" autoFocus onChange={(e) => setO({ limitWords: Number(e.target.value.replace(/\D/g, "")) || undefined })} /></div>}
                 {type === "letters" && <div className="setting"><span>{t("bld.timer")}</span><input className="input" style={{ width: 90 }} inputMode="numeric" value={o.limitSec ?? ""} placeholder="—" onChange={(e) => setO({ limitSec: Number(e.target.value.replace(/\D/g, "")) || undefined })} /></div>}
+                {canSetRecordingLimit && <label className="setting">
+                  <span>{t("bld.recordLimit")}<br /><span className="small muted">{t("bld.recordLimitHint")}</span></span>
+                  <input className="input" style={{ width: 90 }} type="number" min={1} max={MAX_TASK_TIMER_SECONDS} step={1}
+                    aria-label={t("bld.recordLimit")} aria-invalid={invalidRecordingLimit || undefined} value={o.limitSec ?? ""}
+                    onChange={event => setO({ limitSec: event.target.value === "" ? undefined : Number(event.target.value) })} />
+                </label>}
                 {(type === "video" || type === "audio") && <label className="setting"><span>{t("bld.showScript")}</span><span className="switch"><input type="checkbox" checked={!!o.showScript} onChange={(e) => setO({ showScript: e.target.checked })} /><span /></span></label>}
                 {type === "speak" && <label className="setting"><span>{t("bld.aiTalkOn")}<br /><span className="small muted">{t("bld.aiTalkHint")}</span></span><span className="switch"><input type="checkbox" checked={!!o.aiTalk} onChange={(e) => setO({ aiTalk: e.target.checked || undefined })} /><span /></span></label>}
                 {type === "speak" && o.aiTalk && (
@@ -460,7 +468,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
             <button type="button" aria-pressed={asTeacher} onClick={() => setAsTeacher(true)}>{t("bld.teacherSees")}</button>
           </div>
           <div className="ted-prev"><KeyCtx.Provider value={asTeacher}>{checkpointMulti ? <CheckpointMultipleChoicePreview key={task.content} title={task.title} content={task.content} teacher={asTeacher} />
-              : <TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} helpBelow={previewHelpBelow} />}</KeyCtx.Provider></div>
+              : <TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} helpBelow={previewHelpBelow} teacherPreview={asTeacher} />}</KeyCtx.Provider></div>
           </>}
         </div>
       </div>
@@ -472,7 +480,8 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
         {invalidAttachmentKey && <p className="small text-bad" role="status">{missingChoiceKeys.length
           ? t("ai.exerciseQuestionsNeedKey", { numbers: missingChoiceKeys.slice(0, 15).join(", ") }) : t("ai.exerciseKeyInvalid")}</p>}
         {oversizedAttachment && <p className="small text-bad" role="status">{t("ai.exerciseTextSize")}</p>}
-        <button className="btn primary" disabled={pending || uploading || invalidAttachmentKey || oversizedAttachment} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
+        {invalidRecordingLimit && <p className="small text-bad" role="status">{t("bld.recordLimitInvalid", { max: MAX_TASK_TIMER_SECONDS })}</p>}
+        <button className="btn primary" disabled={pending || uploading || invalidAttachmentKey || oversizedAttachment || invalidRecordingLimit} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
       </div>
     </Dialog>
     </>
