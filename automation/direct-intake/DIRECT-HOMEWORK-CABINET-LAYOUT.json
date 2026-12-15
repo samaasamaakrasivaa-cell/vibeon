@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49568694253
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49568694253,
+      "sha": "4c571aecbc8bcc22ddbed9ed3eb9f762dc41ce2d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49570289203,
+      "sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e"
+    },
+    "owner_note": "Для владельца: Домашние задания — У учителя и ученика задания прокручиваются в центре. Инструменты под логотипом, а история работ со статусами справа.",
+    "review": {
+      "comment": 6353696411,
+      "result": "success",
+      "sha": "4c571aecbc8bcc22ddbed9ed3eb9f762dc41ce2d"
+    },
+    "site_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e"
+  },
   "source": "direct",
   "version": 1
 }
