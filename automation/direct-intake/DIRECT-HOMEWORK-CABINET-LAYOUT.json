@@ -8,9 +8,10 @@
     "base_sha": "ff9f35a1212f66a36994dd8cf69de0b9135b27fe",
     "branch": "codex/homework/cabinet-layout",
     "head_sha": "4c571aecbc8bcc22ddbed9ed3eb9f762dc41ce2d",
-    "next": "Проверить сборку кабинета и подтвердить итоговую версию сайта.",
+    "merge_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
+    "next": "Подтвердить опубликованную версию и записать результат в задачу.",
     "pr": 418,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 49568694253
   },
   "release": null,
