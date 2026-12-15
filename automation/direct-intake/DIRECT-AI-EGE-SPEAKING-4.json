@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
     "branch": "codex/ai-quality/ege-speaking-4",
-    "next": "Подготовить карточку условия и проверку двух видов ответа на синтетике",
-    "stage": "implementation"
+    "head_sha": "21eb51b61d850c990fd135e800a71e656b33db2a",
+    "next": "Проверить подготовительный этап, затем подключить критериальное оценивание после получения методики.",
+    "pr": 423,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
