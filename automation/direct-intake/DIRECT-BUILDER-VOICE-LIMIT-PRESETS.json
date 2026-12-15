@@ -5,13 +5,13 @@
   "key": "DIRECT-BUILDER-VOICE-LIMIT-PRESETS",
   "owner": "builder",
   "progress": {
-    "base_sha": "e81073568235bee4efde360108bb7f38df77909d",
+    "base_sha": "c4be644912940a8c64f2a1a917b038083e586413",
     "branch": "codex/builder/voice-limit-presets",
-    "head_sha": "663993afe0b7d117b5e086017ffb99a5c9398e52",
-    "next": "Завершить браузерную проверку и дождаться независимого ревью и CI",
+    "head_sha": "f398251ac9ea6a2f2d83ec20b85ff47d65efa87e",
+    "next": "Повторить браузерную проверку и дождаться независимого ревью, CI и предыдущего CD",
     "pr": 426,
     "stage": "review",
-    "test_run": 49576172293
+    "test_run": 49577183374
   },
   "release": null,
   "source": "direct",
