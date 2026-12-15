@@ -1,10 +1,15 @@
 {
   "claim_id": "55d82667f99349b6be2b86793d8e7f75",
   "handoff": null,
-  "issue": null,
+  "issue": 422,
   "key": "DIRECT-HOMEWORK-CABINET-DETAILS",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
+    "branch": "codex/homework/cabinet-details",
+    "next": "Проверить карточки истории на двух языках и кнопку Here на четырёх вкладках.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
