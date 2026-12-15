@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49573172915
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49573172915,
+      "sha": "7e4ab1a62c54b5e059b504297e21000e2e3d5ac1"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49576849722,
+      "sha": "c4be644912940a8c64f2a1a917b038083e586413"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — учитель видит дорожку голосового ответа до записи и может прослушать ответ после сохранения. Лимит записи задаётся по желанию.",
+    "review": {
+      "comment": 6354028354,
+      "result": "success",
+      "sha": "7e4ab1a62c54b5e059b504297e21000e2e3d5ac1"
+    },
+    "site_sha": "c4be644912940a8c64f2a1a917b038083e586413"
+  },
   "source": "direct",
   "version": 1
 }
