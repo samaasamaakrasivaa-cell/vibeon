@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49600713191
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49600713191,
+      "sha": "c853c122bdc4215fc0fcd9608121b0ee84b9d03e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49602383111,
+      "sha": "e8d30c32e727c1fb9ae1774aac5466a220302e20"
+    },
+    "owner_note": "Для владельца: Домашние задания — для ЕГЭ Writing №38 и Speaking №4 можно просмотреть и выбрать материалы урока, загрузить изображение или страницы PDF и подтвердить условие.",
+    "review": {
+      "comment": 6356418837,
+      "result": "success",
+      "sha": "c853c122bdc4215fc0fcd9608121b0ee84b9d03e"
+    },
+    "site_sha": "e8d30c32e727c1fb9ae1774aac5466a220302e20"
+  },
   "source": "direct",
   "version": 1
 }
