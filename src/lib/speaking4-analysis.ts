@@ -8,77 +8,159 @@ import { answerPassages } from "./placement/ai-feedback";
 import type { Speaking4Condition } from "./ege-speaking-4";
 import { speaking4DraftSchema, type Speaking4Mark } from "./speaking4-review";
 
-type Input = {teacherId:string; names:string[]; mode:"audio"|"typed"; condition:Speaking4Condition; text:string; marks:Speaking4Mark[]};
-const brief=z.string().trim().min(1).max(1200);
-const fact=z.object({refs:z.array(z.string().max(20)).max(4), reason:brief});
-const response=z.object({
-  phrases:z.number().int().min(0).max(500), volume:brief,
-  aspects:z.array(fact.extend({mark:z.enum(["+","±","−","-","unknown","+/-"]),example:z.string().max(400).optional()})).length(4),
-  organization:fact.extend({opening:z.boolean(),closing:z.boolean(),logicErrors:z.number().int().nonnegative()}),
-  language:fact.extend({gross:z.array(z.number().int().positive()).max(400),qualityCap:z.number().int().min(0).max(3)}),
-  summary:brief,script:z.string().trim().min(1).max(6000),recommendations:brief,feedback:brief,
+type Input = {
+  teacherId: string;
+  names: string[];
+  mode: "audio" | "typed";
+  condition: Speaking4Condition;
+  text: string;
+  marks: Speaking4Mark[];
+};
+const brief = z.string().trim().min(1).max(1200);
+const fact = z.object({ refs: z.array(z.string().max(20)).max(4), reason: brief });
+const response = z.object({
+  phrases: z.number().int().min(0).max(500),
+  volume: brief,
+  aspects: z
+    .array(fact.extend({ mark: z.enum(["+", "±", "−", "-", "unknown", "+/-"]), example: z.string().max(400).optional() }))
+    .length(4),
+  organization: fact.extend({ opening: z.boolean(), closing: z.boolean(), logicErrors: z.number().int().nonnegative() }),
+  language: fact.extend({
+    gross: z.array(z.number().int().positive()).max(400),
+    qualityCap: z.number().int().min(0).max(3),
+  }),
+  summary: brief,
+  script: z.string().trim().min(1).max(6000),
+  recommendations: brief,
+  feedback: brief,
 });
 
-export function speaking4Payload({names,text,marks,condition}:Input) {
-  const clean=(s:string)=>scrub(s,names).replace(/(?:https?:\/\/|www\.)\S+/giu,"[link]");
+export function speaking4Payload({ names, text, marks, condition }: Input) {
+  const clean = (s: string) => scrub(s, names).replace(/(?:https?:\/\/|www\.)\S+/giu, "[link]");
   // Apply only explicitly verified recognition corrections, never suggested language edits.
-  const source=marks.filter(m=>m.kind==="transcription" && m.replacement).sort((a,b)=>b.start-a.start)
-    .reduce((s,m)=>s.slice(0,m.start)+m.replacement+s.slice(m.end),text);
-  const passages=answerPassages([clean(source)])[0];
-  const lg=marks.filter(m=>m.countsAsError && m.kind!=="pronunciation");
-  const assignment=JSON.parse(JSON.stringify(condition,(_,v:unknown)=>typeof v==="string"?clean(v):v)) as Speaking4Condition;
-  return {assignment,passages, LG:lg.map((m,i)=>({id:i+1,kind:m.kind,original:clean(text.slice(m.start,m.end)),replacement:clean(m.replacement)}))};
+  const source = marks
+    .filter((m) => m.kind === "transcription" && m.replacement)
+    .sort((a, b) => b.start - a.start)
+    .reduce((s, m) => s.slice(0, m.start) + m.replacement + s.slice(m.end), text);
+  const passages = answerPassages([clean(source)])[0];
+  const lg = marks.filter((m) => m.countsAsError && m.kind !== "pronunciation");
+  const assignment = JSON.parse(
+    JSON.stringify(condition, (_, v: unknown) => (typeof v === "string" ? clean(v) : v)),
+  ) as Speaking4Condition;
+  return {
+    assignment,
+    passages,
+    LG: lg.map((m, i) => ({
+      id: i + 1,
+      kind: m.kind,
+      original: clean(text.slice(m.start, m.end)),
+      replacement: clean(m.replacement),
+    })),
+  };
 }
 
-export function parseSpeaking4(value:unknown, mode:Input["mode"],payload:ReturnType<typeof speaking4Payload>) {
-  const parsed=response.safeParse(value);
+export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: ReturnType<typeof speaking4Payload>) {
+  const parsed = response.safeParse(value);
   if (!parsed.success) throw new Error("format");
-  const {aspects,organization,language,phrases,summary,recommendations,script,feedback,volume}=parsed.data;
-  const passages=new Map(payload.passages.map(p=>[p.id,p.text]));
-  const evidence=new Set<string>();
-  const cite=(fact:{refs:string[];reason:string})=> {
-    const quotes=fact.refs.map(id=>{
-      const quote=passages.get(id);
+  const { aspects, organization, language, phrases, summary, recommendations, script, feedback, volume } = parsed.data;
+  const passages = new Map(payload.passages.map((p) => [p.id, p.text]));
+  const evidence = new Set<string>();
+  const cite = (fact: { refs: string[]; reason: string }) => {
+    const quotes = fact.refs.map((id) => {
+      const quote = passages.get(id);
       if (!quote) throw new Error("evidence");
       evidence.add(id);
-      return "«"+quote+"»";
+      return "«" + quote + "»";
     });
-    return [fact.reason,...quotes].join("\n");
+    return [fact.reason, ...quotes].join("\n");
   };
-  if (language.gross.some(n=>n>payload.LG.length)) throw new Error("evidence");
-  const tags=aspects.map(a=>a.mark==="-"?"−":a.mark==="+/-"?"±":a.mark);
-  const titles=["Выбор фотографий и различия","Преимущества","Недостатки","Мнение и обоснование"];
-  const comments=[aspects.map((a,i)=>[`Аспект ${i+1}. ${titles[i]} · ${tags[i]}`,cite(a),a.example && "Пример улучшения — "+a.example]
-    .filter(Boolean).join("\n")).join("\n\n")+"\n\n"+volume,cite(organization),cite(language)];
-  const result=speaking4DraftSchema.safeParse({input:{mode,aspects:tags,phrases,
-    organization:{opening:organization.opening,closing:organization.closing,logicErrors:organization.logicErrors},
-    language:{lg:{total:payload.LG.length,gross:new Set(language.gross).size},phonetics:null,qualityCap:language.qualityCap}},
-    comments,summary,script,feedback,recommendations,evidence:[...evidence].map(id=>passages.get(id)!.slice(0,400))});
+  if (language.gross.some((n) => n > payload.LG.length)) throw new Error("evidence");
+  const tags = aspects.map((a) => (a.mark === "-" ? "−" : a.mark === "+/-" ? "±" : a.mark));
+  const titles = ["Выбор фотографий и различия", "Преимущества", "Недостатки", "Мнение и обоснование"];
+  const comments = [
+    aspects
+      .map((a, i) =>
+        [`Аспект ${i + 1}. ${titles[i]} · ${tags[i]}`, cite(a), a.example && "Пример улучшения — " + a.example]
+          .filter(Boolean)
+          .join("\n"),
+      )
+      .join("\n\n") +
+      "\n\n" +
+      volume,
+    cite(organization),
+    cite(language),
+  ];
+  const result = speaking4DraftSchema.safeParse({
+    input: {
+      mode,
+      aspects: tags,
+      phrases,
+      organization: { opening: organization.opening, closing: organization.closing, logicErrors: organization.logicErrors },
+      language: {
+        lg: { total: payload.LG.length, gross: new Set(language.gross).size },
+        phonetics: null,
+        qualityCap: language.qualityCap,
+      },
+    },
+    comments,
+    summary,
+    script,
+    feedback,
+    recommendations,
+    evidence: [...evidence].map((id) => passages.get(id)!.slice(0, 400)),
+  });
   if (!result.success) throw new Error("format");
   return result.data;
 }
 
-export async function analyzeSpeaking4(input:Input) {
-  const payload=speaking4Payload(input);
-  const content=JSON.stringify(payload);
-  if (!payload.passages.length || content.length>32000) throw new Error("format");
-  if (provider()==="mock") {
-    const fact={reason:"Тестовый комментарий для проверки интерфейса.",refs:[payload.passages[0].id]};
-    return parseSpeaking4({phrases:12,volume:"Проверьте границы фраз.",aspects:["+","±","+","+"].map(mark=>({...fact,mark})),
-      organization:{...fact,opening:true,closing:true,logicErrors:1},language:{...fact,gross:[],qualityCap:3},
-      summary:"Демонстрационный разбор.",script:"Example script.",recommendations:"Потренируйте сравнение.",feedback:"Practise comparing the photos."},input.mode,payload);
+export async function analyzeSpeaking4(input: Input) {
+  const payload = speaking4Payload(input);
+  const content = JSON.stringify(payload);
+  if (!payload.passages.length || content.length > 32000) throw new Error("format");
+  if (provider() === "mock") {
+    const fact = { reason: "Тестовый комментарий для проверки интерфейса.", refs: [payload.passages[0].id] };
+    return parseSpeaking4(
+      {
+        phrases: 12,
+        volume: "Проверьте границы фраз.",
+        aspects: ["+", "±", "+", "+"].map((mark) => ({ ...fact, mark })),
+        organization: { ...fact, opening: true, closing: true, logicErrors: 1 },
+        language: { ...fact, gross: [], qualityCap: 3 },
+        summary: "Демонстрационный разбор.",
+        script: "Example script.",
+        recommendations: "Потренируйте сравнение.",
+        feedback: "Practise comparing the photos.",
+      },
+      input.mode,
+      payload,
+    );
   }
-  const model=modelsFor("check")[0];
-  const answer=await llmFor("check",{userId:input.teacherId,teacherId:input.teacherId})(model,[
-    {role:"system",content:prompt("homework-speaking-4")},{role:"user",content},
-  ],{json:true,jsonMode:/(?:^|\/)deepseek-v4\.1-flash\/latest(?:#|$)/iu.test(model),maxTokens:3000,
-    timeoutMs:35000,temperature:0,reasoning:"none",dataLogging:false}).catch((e:unknown)=>{
+  const model = modelsFor("check")[0];
+  const answer = await llmFor("check", { userId: input.teacherId, teacherId: input.teacherId })(
+    model,
+    [
+      { role: "system", content: prompt("homework-speaking-4") },
+      { role: "user", content },
+    ],
+    {
+      json: true,
+      jsonMode: /(?:^|\/)deepseek-v4\.1-flash\/latest(?:#|$)/iu.test(model),
+      maxTokens: 3000,
+      timeoutMs: 35000,
+      temperature: 0,
+      reasoning: "none",
+      dataLogging: false,
+    },
+  ).catch((e: unknown) => {
     if (e instanceof AiError) throw new Error(e.code);
-    throw new Error(e instanceof Error && /Timeout|Abort/u.test(e.name)?"timeout":"provider");
+    throw new Error(e instanceof Error && /Timeout|Abort/u.test(e.name) ? "timeout" : "provider");
   });
-  if (answer.incomplete) throw new Error(answer.incomplete==="truncated"?"truncated":"provider");
-  let value:unknown;
-  try { value=JSON.parse(answer.text.slice(answer.text.indexOf("{"),answer.text.lastIndexOf("}")+1)); }
-  catch { throw new Error("format"); }
-  return parseSpeaking4(value,input.mode,payload);
+  if (answer.incomplete) throw new Error(answer.incomplete === "truncated" ? "truncated" : "provider");
+  let value: unknown;
+  try {
+    value = JSON.parse(answer.text.slice(answer.text.indexOf("{"), answer.text.lastIndexOf("}") + 1));
+  } catch {
+    throw new Error("format");
+  }
+  return parseSpeaking4(value, input.mode, payload);
 }

@@ -7,44 +7,97 @@ const score = points.max(3);
 const manual = z.object({ k1: points.max(4), k2: score, k3: score }).strict();
 const comment = z.string().trim().max(6000);
 const prose = z.object({
-  comments: z.tuple([comment, comment, comment]), summary: comment, recommendations: comment, feedback: comment, script: comment,
+  comments: z.tuple([comment, comment, comment]),
+  summary: comment,
+  recommendations: comment,
+  feedback: comment,
+  script: comment,
 });
-export const speaking4DraftSchema = prose.extend({
-  input: scoringInput, manual: manual.optional(), evidence: z.array(z.string().max(400)).max(30).optional(),
-}).strict();
+export const speaking4DraftSchema = prose
+  .extend({
+    input: scoringInput,
+    manual: manual.optional(),
+    evidence: z.array(z.string().max(400)).max(30).optional(),
+  })
+  .strict();
 export type Speaking4Draft = z.infer<typeof speaking4DraftSchema>;
 export const speaking4Mark = z.object({
-  start: z.number().int().nonnegative(), end: z.number().int().positive(),
-  kind: z.enum(["grammar","vocabulary","collocation","pronunciation","transcription","word_order","phrasing","typo",
-    "spelling","punctuation","register","cohesion","comment","style","task"]),
-  note: z.string().max(1600), replacement: z.string().max(1000), countsAsError: z.boolean(),
+  start: z.number().int().nonnegative(),
+  end: z.number().int().positive(),
+  kind: z.enum([
+    "grammar",
+    "vocabulary",
+    "collocation",
+    "pronunciation",
+    "transcription",
+    "word_order",
+    "phrasing",
+    "typo",
+    "spelling",
+    "punctuation",
+    "register",
+    "cohesion",
+    "comment",
+    "style",
+    "task",
+  ]),
+  note: z.string().max(1600),
+  replacement: z.string().max(1000),
+  countsAsError: z.boolean(),
+  suggestion: z.string().max(1000).optional(),
 });
 export type Speaking4Mark = z.infer<typeof speaking4Mark>;
 export const speaking4Report = prose.extend({
-  mode, text: z.string().max(20000), marks: z.array(speaking4Mark).max(400),
-  k1: points.max(4), k2: score, k3: score.nullable(), range: z.tuple([points.max(10), points.max(10)]), formal: comment,
+  mode,
+  text: z.string().max(20000),
+  marks: z.array(speaking4Mark).max(400),
+  k1: points.max(4),
+  k2: score,
+  k3: score.nullable(),
+  range: z.tuple([points.max(10), points.max(10)]),
+  formal: comment,
 });
 export type Speaking4Report = z.infer<typeof speaking4Report>;
 export type Speaking4ReviewState = {
-  source: string; version: string; approved?: string; published?: Speaking4Report; draft?: Speaking4Draft;
-  marks?: Speaking4Mark[]; until?: number;
+  source: string;
+  version: string;
+  approved?: string;
+  published?: Speaking4Report;
+  draft?: Speaking4Draft;
+  reviewId?: string;
+  marks?: Speaking4Mark[];
+  until?: number;
 };
 
-const base = z.object({ taskId: z.string().min(1).max(100), batchId: z.string().max(100).optional(),
-  version: z.string().min(1).max(100), source: z.string().length(64) });
+const base = z.object({
+  taskId: z.string().min(1).max(100),
+  batchId: z.string().max(100).optional(),
+  version: z.string().min(1).max(100),
+  source: z.string().length(64),
+});
 const confirmed = base.extend({ approved: z.string().uuid(), binding: z.string().uuid() });
 export const speaking4Action = z.discriminatedUnion("action", [
-  base.extend({ action: z.literal("language"), text: z.string().min(1).max(20000),
-    reviewId: z.string().max(100).optional(), marks: z.array(speaking4Mark).max(400),
-    until: z.number().int().positive().max(20000) }).strict(),
+  base
+    .extend({
+      action: z.literal("language"),
+      text: z.string().min(1).max(20000),
+      reviewId: z.string().max(100).optional(),
+      marks: z.array(speaking4Mark).max(400),
+      until: z.number().int().positive().max(20000),
+    })
+    .strict(),
   confirmed.extend({ action: z.literal("analyze") }).strict(),
   confirmed.extend({ action: z.literal("publish"), draft: speaking4DraftSchema }).strict(),
 ]);
 export type Speaking4Action = z.infer<typeof speaking4Action>;
 
-export function previewSpeaking4(draft: Speaking4Draft): Pick<Speaking4Report,"k1"|"k2"|"k3"|"range"|"formal"> | null {
+export function previewSpeaking4(
+  draft: Speaking4Draft,
+): Pick<Speaking4Report, "k1" | "k2" | "k3" | "range" | "formal"> | null {
   const { input, manual } = draft;
   const heard = input.mode === "audio" && input.audioReviewed === true;
+  if (input.response === "none" && input.mode === "audio")
+    return { k1: 0, k2: 0, k3: 0, range: [0, 0], formal: "Преподаватель подтвердил отсутствие устного ответа." };
   if (input.response && input.response !== "present") return null;
   let formal = "ЕГЭ · Speaking №4 · 2027. ";
   let k1: number, k2: number, k3: number | null, max: number, min: number;
@@ -57,9 +110,17 @@ export function previewSpeaking4(draft: Speaking4Draft): Pick<Speaking4Report,"k
     formal += "Оценка преподавателя.";
   } else {
     const { organization, language, phrases, aspects } = input;
-    if (typeof phrases !== "number" || aspects.includes("unknown") || (heard && !language.phonetics)
-      || typeof organization.logicErrors !== "number" || organization.opening == null || organization.closing == null
-      || !language.lg || language.qualityCap == null) return null;
+    if (
+      typeof phrases !== "number" ||
+      aspects.includes("unknown") ||
+      (heard && !language.phonetics) ||
+      typeof organization.logicErrors !== "number" ||
+      organization.opening == null ||
+      organization.closing == null ||
+      !language.lg ||
+      language.qualityCap == null
+    )
+      return null;
     const result = scoreSpeaking4(input);
     if (!result.range || result.k1Text == null || result.k2Text == null) return null;
     k1 = result.k1Text;
@@ -67,24 +128,46 @@ export function previewSpeaking4(draft: Speaking4Draft): Pick<Speaking4Report,"k
     k3 = k1 ? result.k3 : 0;
     min = result.range.total.min;
     max = result.range.total.max;
-    formal += `Фраз — ${phrases} (ориентир 12–15). К1 по аспектам — ${aspects.join(" / ")}. ` +
+    formal +=
+      `Фраз — ${phrases} (ориентир 12–15). К1 по аспектам — ${aspects.join(" / ")}. ` +
       `Ошибок в логике и связках — ${organization.logicErrors}. Лексика и грамматика — ${language.lg.total}, из них грубых — ${language.lg.gross}.`;
-    if (heard && language.phonetics) formal += ` Фонетика — ${language.phonetics.total}, из них грубых — ${language.phonetics.gross}.`;
+    if (heard && language.phonetics)
+      formal += ` Фонетика — ${language.phonetics.total}, из них грубых — ${language.phonetics.gross}.`;
   }
   if (!k1) formal += " При нуле за К1 итог обнуляется.";
-  if (!heard) formal += " Условный результат по тексту при произнесении в пределах 3 минут. К2 показывает структуру текста. Паузы и фонетика не проверены.";
-  return { k1, k2, k3, range: [min,max], formal };
+  if (!heard)
+    formal +=
+      " Условный результат по тексту при произнесении в пределах 3 минут. К2 показывает структуру текста. Паузы и фонетика не проверены.";
+  return { k1, k2, k3, range: [min, max], formal };
 }
 
+export function recognitionId(reviewId: string | undefined, mark: Speaking4Mark) {
+  return JSON.stringify([reviewId, mark.start, mark.end, mark.suggestion ?? mark.replacement]);
+}
 export function acceptedMarks(marks: Speaking4Mark[], text: string, until: number) {
   const seen = new Set<string>();
-  return marks.filter(({ end }) => end <= until).map((mark) => {
-    const key = JSON.stringify([mark.start, mark.end, mark.kind, mark.replacement, mark.note]);
-    const countsAsError = mark.countsAsError && !seen.has(key)
-      && ["grammar","vocabulary","collocation","pronunciation","word_order","phrasing"].includes(mark.kind)
-      && (mark.kind === "pronunciation" || !mark.replacement ||
-        mark.replacement.trim() !== text.slice(mark.start, mark.end).trim());
-    if (countsAsError) seen.add(key);
-    return { ...mark, countsAsError };
-  });
+  return marks
+    .filter(({ end }) => end <= until)
+    .map((mark) => {
+      const key = JSON.stringify([mark.start, mark.end, mark.kind, mark.replacement, mark.note]);
+      const countsAsError =
+        mark.countsAsError &&
+        !seen.has(key) &&
+        ["grammar", "vocabulary", "collocation", "pronunciation", "word_order", "phrasing"].includes(mark.kind) &&
+        (mark.kind === "pronunciation" ||
+          !mark.replacement ||
+          mark.replacement.trim() !== text.slice(mark.start, mark.end).trim());
+      if (countsAsError) seen.add(key);
+      return { ...mark, countsAsError };
+    });
+}
+
+export function audioLanguageMarks(work: import("./ai/check-core").CheckResult): Speaking4Mark[] {
+  return [
+    ...work.edits.map((e) => ({
+      start:e.start,end:e.end,kind:e.category,note:e.explanation,replacement:e.corrected,countsAsError:e.type!=="improvement",
+    })),
+    ...(work.speech?.uncertain ?? []).filter(m=>!work.edits.some(e=>e.category==="transcription" && e.start<=m.start && e.end>=m.end))
+      .map(m=>({start:m.start,end:m.end,kind:m.category,note:m.explanation,replacement:m.corrected,countsAsError:false})),
+  ];
 }

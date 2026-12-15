@@ -94,7 +94,7 @@ function ScoringInputs({ input, update }: { input: Input; update: (input: Input)
   return <>
     <div className={styles.section}>
       <h4>Формальные требования</h4>
-      <p className={styles.muted}>Ориентир — 12–15 фраз. Если точное количество неизвестно, укажите диапазон.</p>
+      <p className={styles.muted}>Ориентир — 12–15 фраз. Для предварительной оценки укажите диапазон. Перед публикацией подтвердите точное число фраз и ошибок связи, очистив верхние границы.</p>
       <Interval label="Число фраз" value={input.phrases} update={(phrases) => update({ ...input, phrases })} />
       {input.mode === "audio" && <label className={styles.field}>Наличие ответа
         <select className="input" value={input.response ?? "present"} onChange={(event) => {
@@ -169,7 +169,10 @@ function ScoreEditor({ initial, manual, busy, onPublish }: {
   const range = preview?.range;
   const outcome = range ? `${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`}/10` : "";
   function update(input: Input) {
-    setDraft((current) => ({ ...current, input: input.audioReviewed ? input : {
+    setDraft((current) => ({ ...current, comments:[
+      current.comments[0].replace(/^Аспект ([1-4])\. (.+?) · (?:[+±−]|unknown)$/gmu,
+        (_,number,title)=>`Аспект ${number}. ${title} · ${input.aspects[Number(number)-1]}`),
+      current.comments[1],current.comments[2]], input: input.audioReviewed ? input : {
       ...input, language: { ...input.language, phonetics: null },
       alternatives: input.alternatives?.map((alternative) => ({ ...alternative, evidence: { ...alternative.evidence,
         language: { ...alternative.evidence.language, phonetics: null } } })),
@@ -205,6 +208,7 @@ function ScoreEditor({ initial, manual, busy, onPublish }: {
         К1 · {scored.k1 ?? scored.k1Text ?? "требуется проверка"} · К2 · {scored.k2 ?? scored.k2Text ?? "требуется проверка"} ·
         К3 · {scored.k3 ?? (scored.k3LgCeiling === null ? "требуется проверка" : `по лексике и грамматике до ${scored.k3LgCeiling}`)}
       </p>}
+      {scored?.range && !preview && !editMarks && <p className={styles.muted}>Предварительные границы — {scored.range.total.min}–{scored.range.total.max} из 10. Уточните данные перед утверждением.</p>}
       {scored?.limitations.length ? <ul className={styles.limitations}>{scored.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul> : null}
       {value.evidence?.length ? <details><summary>Проверенные фрагменты ответа</summary>
         <ul className={styles.limitations}>{value.evidence.map((quote, index) => <li key={index}>{quote}</li>)}</ul>

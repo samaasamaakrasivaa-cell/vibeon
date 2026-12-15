@@ -9,7 +9,7 @@ import styles from "./Speaking4Condition.module.css";
 const fields = [
   ["topic", "Тема проекта", "Точная формулировка из задания"],
   ["situation", "Ситуация и адресат", "Кому и зачем нужно оставить сообщение?"],
-  ["plan", "План ответа", "Сверьте все пункты с заданием"],
+  ["plan", "План ответа", "Четыре пункта, каждый с новой строки"],
   ["question", "Заключительный вопрос", "О чём нужно высказать мнение и что объяснить?"],
 ] as const;
 const facts = [
@@ -80,6 +80,7 @@ export function Speaking4Condition({ lessonId, taskId, batchId, language, mode, 
   const missing = parsed.success || !draft ? [] : parsed.error.issues.map(({ path, code }) => {
     const label = path[0] === "photos" ? `Фото ${Number(path[1]) + 1} · ${facts.find(([key]) => key === path[2])?.[1]}` :
       fields.find(([key]) => key === path[0])?.[1];
+    if (path[0]==="plan" && code==="custom") return "План ответа — четыре пункта, каждый с новой строки";
     return code === "too_big" ? `Сократите «${label}»` : label;
   });
   return <><fieldset disabled={busy} className={styles.panel}>

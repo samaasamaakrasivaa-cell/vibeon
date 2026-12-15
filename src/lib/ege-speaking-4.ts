@@ -12,7 +12,7 @@ const photo = z.object({
 export const speaking4Condition = z.object({
   topic: z.string().trim().min(1).max(400),
   situation: z.string().trim().min(1).max(1700),
-  plan: z.string().trim().min(1).max(2500),
+  plan: z.string().trim().min(1).max(2500).refine(plan=>plan.split(/\n/u).filter(line=>line.trim()).length===4),
   question: z.string().trim().min(1).max(600),
   photos: z.tuple([photo, photo]),
 }).strict();
@@ -42,11 +42,12 @@ export function speaking4Draft(text: string, captions: string[] = []): Speaking4
   const clean = text.replace(/\*\*|__|==/gu, "").replace(/\r/g, "").trim();
   const topic = clean.match(/\bproject\s*(?:on\s+|about\s+|entitled\s+|called\s+|[:–—]\s*)?["“«]([^"”»]{1,400})["”»]/iu)?.[1]
     ?? clean.match(/\bproject\s+(?:on|about)\s+([^.!?\n]{1,400})/iu)?.[1];
-  const body = clean.split(/\b(?:you (?:will )?have \d|you have [a-z]+ minutes?|you will have to speak for|remember to speak for)/iu)[0];
-  const start = body.search(/(?:^|\n)\s*(?:[•·●▪*–—-]|\d[.)])\s*(?:explain|describe|mention|say|give|express|compare|state|talk|justify|comment)\b/imu);
-  const items = start < 0 ? [] : body.slice(start).split(/(?:^|\n)\s*(?:[•·●▪*–—-]|\d[.)])\s*/u)
+  const body = clean.split(/\b(?:you (?:will )?have \d|you have [a-z]+ minutes?|you will (?:have to )?speak for|remember to speak for)/iu)[0];
+  const lines = body.replace(/\s*[•●▪]\s*/gu, "\n• ");
+  const start = lines.search(/(?:^|\n)\s*(?:[•·●▪*–—-]|\d[.)])\s*(?:explain|describe|mention|say|give|express|compare|state|talk|justify|comment)\b/imu);
+  const items = start < 0 ? [] : lines.slice(start).split(/(?:^|\n)\s*(?:[•·●▪*–—-]|\d[.)])\s*/u)
     .map((item) => item.replace(/\s+/gu, " ").trim()).filter(Boolean);
-  const situation = (start < 0 ? body : body.slice(0, start)).replace(/^task\s*4[.:]?\s*/iu, "").trim();
+  const situation = (start < 0 ? body : lines.slice(0, start)).replace(/^task\s*4[.:]?\s*/iu, "").trim();
   const last = items.at(-1) ?? "";
   const picture = (index: number) => ({ who: "", action: "", place: "", details: captions.length === 2 ? captions[index] : "" });
   return { topic: topic?.replace(/\s+/gu, " ").trim() ?? "", situation, plan: items.join("\n"),

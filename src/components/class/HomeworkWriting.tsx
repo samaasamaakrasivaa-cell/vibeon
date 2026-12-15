@@ -605,6 +605,10 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {task.speaking4Published && <Speaking4Published report={task.speaking4Published} />}
         {editing && oral && <Speaking4Condition key={`${work.id}:${batchId}:${task.id}`} lessonId={work.id} taskId={task.id} batchId={batchId}
           mode="typed" disabled={!!busy} language={languageMatchesOriginal ? {text:originalText,
+            restore:marks=>change(task,{...feedback,fields:{...feedback.fields,text:{text:originalText,
+              spans:marks.map(({start,end,kind,note,replacement,countsAsError})=>({start,end,
+                kind:kind==="word_order" || kind==="phrasing" || kind==="task" || kind==="style" || kind==="pronunciation" || kind==="transcription" ? "comment" as const : kind,
+                note,replacement,countsAsError}))}}}),
             marks:languageField.spans.flatMap(m=>m.kind==="bold" || m.kind==="italic" || m.kind==="highlight" ||
               m.kind==="red" || m.kind==="green" || m.kind==="orange" ? [] : [{
                 start:m.start,end:m.end,kind:m.kind,note:m.note??"",replacement:m.replacement??"",countsAsError:m.countsAsError!==false,

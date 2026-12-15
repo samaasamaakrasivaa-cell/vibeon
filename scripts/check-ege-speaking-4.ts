@@ -9,7 +9,7 @@ import { speaking4Condition, speaking4Draft } from "../src/lib/ege-speaking-4";
 import { speaking4Scope, speaking4State, readSpeaking4, confirmSpeaking4 } from "../src/lib/ege-speaking-4-server";
 
 import { speaking4Payload, parseSpeaking4 } from "../src/lib/speaking4-analysis";
-import { previewSpeaking4, speaking4Action } from "../src/lib/speaking4-review";
+import { previewSpeaking4, recognitionId, speaking4Action } from "../src/lib/speaking4-review";
 import { currentSpeaking4Publication, changeSpeaking4, getSpeaking4Review } from "../src/lib/speaking4-review-server";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
 import { readWritingWork } from "../src/lib/homework-writing";
@@ -145,6 +145,9 @@ async function main() {
     }
     const sample = "Hello, Robin! I took a picture. My address is peer@example.test.";
     const marks = [{ start: 0, end: 5, kind: "grammar" as const, replacement: "Hi", note:"Private note", countsAsError:true }];
+    assert.notEqual(recognitionId("a",marks[0]),recognitionId("b",marks[0]));
+    assert.notEqual(recognitionId("a",marks[0]),recognitionId("a",{...marks[0],replacement:"Hey"}));
+    assert.equal(speaking4Condition.safeParse({...condition,plan:"only one"}).success,false);
     const payload = speaking4Payload({ mode:"typed",teacherId:teacher.id,names:["Robin"],condition,text:sample,marks });
     assert.doesNotMatch(JSON.stringify(payload), /Robin|peer@|Private note|teacherId/u);
     assert.throws(()=>parseSpeaking4({},"typed",payload),/format/);
@@ -162,7 +165,7 @@ async function main() {
         payload:typed?{text:sample}:{recording:"latest",rec:{recording:"latest",transcript:sample}}} });
       const binding=(await speaking4State(db,(await scopeFor(taskId))!)).confirmed!.binding;
       const reviewId=typed?undefined:(await db.aiReview.create({data:{lessonInstanceId:lesson.id,teacherId:teacher.id,studentId:student.id,
-        taskId,taskType:"speech_transcript",model:"mock",draft:{speech:{mode:"grammar"}},
+        taskId,taskType:"speech_transcript",model:"mock",draft:{edits:[{start:0,end:5,category:"grammar",corrected:"Hi",explanation:"Private note",type:"error"}],speech:{mode:"grammar"}},
         input:{student_text:sample,speech_source:speechAnswerSource(answer.payload)!.fingerprint}}})).id;
       const load=async()=> (await getSpeaking4Review(lesson.id,teacher.id,{taskId}))!;
       const post=(command:unknown)=>changeSpeaking4(lesson.id,teacher.id,speaking4Action.parse(command));
@@ -192,6 +195,10 @@ async function main() {
       assert.deepEqual(report?.range,typed?[4,10]:[10,10]);
       assert.equal(report?.k3,typed?null:3);
       assert.equal((await post(publish)).status,409);
+      if (reviewId) {
+        await db.aiReview.update({where:{id:reviewId},data:{final:{edits:[],speech:{mode:"grammar"}}}});
+        assert.equal((await post({...language,version:(await load()).version})).status,409);
+      }
       const replace={...language,version:(await load()).version,marks:[]};
       assert.equal((await post(replace)).status,200);
       assert.deepEqual(await view(),report);

@@ -7,6 +7,7 @@ import { useT } from "@/lib/i18n/client";
 import { aiReviewAnalyze, aiReviewChoose, aiReviewLoad, aiReviewRun, aiReviewSave, aiReviewTranscribe, type ReviewDTO } from "@/lib/ai/review";
 import { correctedReviewText, CATEGORIES, EXAMS, SEVERITIES, type CheckResult, type Edit, type Exam } from "@/lib/ai/check-core";
 import { RawSpeakingTranscript, SpeakingFeedback, speakingReviewAnnotations } from "./SpeakingFeedback";
+import { audioLanguageMarks } from "@/lib/speaking4-review";
 import { Speaking4Condition } from "./Speaking4Condition";
 import { SpeakingAnnotationEditor } from "./SpeakingAnnotationEditor";
 
@@ -362,12 +363,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
       )}
       {speaking && speaking4 && <Speaking4Condition key={`${lessonId}:${taskId}`} lessonId={lessonId} taskId={taskId}
         mode="audio" disabled={!!busy || saved==="saving"} language={cur && work && !comparing ? {
-          text:cur.text,reviewId:cur.id,marks:[
-            ...work.edits.map(e=>({ start:e.start,end:e.end,kind:e.category,note:e.explanation,replacement:e.corrected,
-              countsAsError:e.type!=="improvement" })),
-            ...(work.speech?.uncertain ?? []).filter(m=>!work.edits.some(e=>e.category==="transcription" && e.start<=m.start && e.end>=m.end))
-              .map(m=>({start:m.start,end:m.end,kind:m.category,note:m.explanation,replacement:m.corrected,countsAsError:false})),
-          ],
+          text:cur.text,reviewId:cur.id,marks:audioLanguageMarks(work),
         }:undefined}/>}
     </div>
   );
