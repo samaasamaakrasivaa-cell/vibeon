@@ -794,62 +794,43 @@
   }
 }
 
-.homeworkGrid {
-  --classroom-reading-inset: var(--classroom-header-height, 72px);
-  max-inline-size: none;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: none;
+@media (min-width: 821px) and (min-height: 401px) {
+  .homeworkGrid {
+    --classroom-reading-inset: 0px;
+    block-size: calc(100dvh - var(--classroom-header-height, 72px));
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .homeworkGrid .main {
+    align-self: stretch;
+    min-block-size: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+
+  .homeworkGrid .stickyNotes :global(.cls-snote) {
+    max-block-size: min(34dvh, 208px);
+  }
+
+  .homeworkGrid .stickyNotes :global(.cls-snote textarea) {
+    min-block-size: 64px;
+    block-size: 64px;
+    flex: none;
+  }
 }
 
-@media (max-height: 400px) {
-  .homeworkGrid { --classroom-reading-inset: 0px; }
+.homeworkHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-block-end: 16px;
 }
 
-.homeworkGrid > :global(.cls-rail) {
-  grid-row: auto;
-  position: static;
-  flex-direction: row;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 12px;
-}
-
-.homeworkGrid > :global(.cls-rail) button {
-  min-inline-size: 56px;
-  padding-inline: 8px;
-}
-
-.homeworkGrid > :global(.cls-panel) {
-  inset-inline-start: var(--layout-padding);
-  top: 76px;
-}
-
-.homeworkGrid > :global(.cls-panel).chatPanel {
-  inset-inline-start: var(--layout-padding);
-}
-
-.homeworkGrid .tabs,
-.homeworkGrid .main {
-  grid-column: 1;
-  grid-row: auto;
-  order: 0;
-}
-
-.homeworkGrid .sidebar {
-  display: contents;
-}
-
-.homeworkGrid .sidebar > * {
-  order: 1;
-}
-
-.homeworkGrid .stickyNotes {
-  position: static;
-}
-
-.homeworkGrid .homeworkHistoryList {
-  max-block-size: min(36dvh, 280px);
-  overflow-y: auto;
+.homeworkHeading h1 {
+  margin: 0;
 }
 
 .homeworkGrid .main :global(img.tk-img) {
@@ -926,10 +907,11 @@
 
 .homeworkHistoryList > a {
   display: grid;
-  justify-items: start;
-  gap: 5px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 5px 8px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 8px 6px;
   border: 1px solid transparent;
   border-radius: 10px;
   color: var(--text);
@@ -958,12 +940,26 @@
   font-size: 12px;
 }
 
-.homeworkHistoryTitle {
+.homeworkHistoryStatus {
+  justify-self: end;
+  font-size: 11px;
+  gap: 3px;
+  padding: 2px 6px;
+}
+
+.homeworkHistoryTitle,
+.homeworkHistoryTopic,
+.homeworkHistoryProgress {
+  grid-column: 1 / -1;
   overflow-wrap: anywhere;
+}
+
+.homeworkHistoryTitle {
   font-size: 13px;
   line-height: 1.3;
 }
 
+.homeworkHistoryTopic,
 .homeworkHistoryProgress {
   font-size: 12px;
 }
@@ -1004,6 +1000,7 @@
 
 @media (max-width: 820px) {
   .homeworkHistory {
+    order: 2;
     margin: 0;
   }
 

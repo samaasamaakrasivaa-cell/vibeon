@@ -179,14 +179,14 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       ...(role === "teacher" && group ? {} : { studentId: lesson.studentId }),
     });
     const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
-      day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: user.timezone,
+      day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: user.timezone,
     });
     for (const item of timeline) {
       const { id, slotId, startsAt, student } = item.lesson;
       if (!student) continue;
       if (role === "teacher" && group) homeworkHistoryMembers.set(student.id, [student.name, student.lastName].filter(Boolean).join(" "));
       homeworkHistory.push({ id, slotId, sid: student.id, done: item.done, total: item.total, remaining: item.remaining, title: item.title,
-        state: item.state, needsRevision: item.needsRevision, date: dateFormat.format(startsAt) });
+        course: item.lesson.template?.unit.course.title, state: item.state, needsRevision: item.needsRevision, date: dateFormat.format(startsAt) });
     }
   }
   const writingCards = Object.fromEntries(memberSnapshots.map((member) => {

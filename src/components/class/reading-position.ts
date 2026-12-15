@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 
 type Position = { top: number; task?: string; paragraph?: number; fraction?: number };
 type SavedReading = { rubric: string | null; position: Position };
@@ -24,12 +24,22 @@ function readingTop() {
   return headerHeight + notesHeight + 12;
 }
 
-function readPosition(): Position {
-  const position: Position = { top: window.scrollY };
-  const top = readingTop() + 16;
+function scrollRegion(ref?: RefObject<HTMLElement | null>) {
+  const region = ref?.current;
+  return region && getComputedStyle(region).overflowY === "auto" ? region : undefined;
+}
+
+function viewportTop(region?: HTMLElement) {
+  return region ? region.getBoundingClientRect().top + 12 : readingTop();
+}
+
+function readPosition(region?: HTMLElement): Position {
+  const position: Position = { top: region?.scrollTop ?? window.scrollY };
+  const top = viewportTop(region) + 16;
+  const bottom = region?.getBoundingClientRect().bottom ?? window.innerHeight;
   const task = Array.from(document.querySelectorAll<HTMLElement>(taskSelector)).find((element) => {
     const box = element.getBoundingClientRect();
-    return box.bottom > top && box.top < window.innerHeight;
+    return box.bottom > top && box.top < bottom;
   });
   if (!task || !position.top) return position;
 
@@ -44,15 +54,17 @@ function readPosition(): Position {
   return { ...position, task: task.id, fraction: box.height ? (top - box.top) / box.height : 0 };
 }
 
-function restorePosition(position?: Position) {
+function restorePosition(region: HTMLElement | undefined, position?: Position) {
+  if (region && window.scrollY) window.scrollTo({ top: 0, behavior: "instant" });
   let top = position?.top ?? 0;
   if (position?.task) {
     const task = document.getElementById(position.task);
     const anchor = (position.paragraph === undefined ? task : task?.querySelectorAll(paragraphSelector)[position.paragraph])
       ?.getBoundingClientRect();
-    if (anchor) top = window.scrollY + anchor.top + (position.fraction ?? 0) * anchor.height - readingTop() - 16;
+    if (anchor) top = (region?.scrollTop ?? window.scrollY) + anchor.top +
+      (position.fraction ?? 0) * anchor.height - viewportTop(region) - 16;
   }
-  window.scrollTo({ top, behavior: "instant" });
+  (region ?? window).scrollTo({ top, behavior: "instant" });
 }
 
 function restoreAfterImages(taskId: string, move: () => void, complete: () => void) {
@@ -98,7 +110,7 @@ function viewport() {
 }
 
 export function useReadingPosition({
-  location, storageKey, rubric, reading, waiting, target, clearTarget,
+  location, storageKey, rubric, reading, waiting, target, clearTarget, regionRef,
 }: {
   location: string;
   storageKey: string | null;
@@ -107,6 +119,7 @@ export function useReadingPosition({
   waiting: boolean;
   target: { taskId?: string } | null;
   clearTarget: () => void;
+  regionRef?: RefObject<HTMLElement | null>;
 }) {
   const memory = useRef(new Map<string, Position>());
   const current = useRef("");
@@ -131,7 +144,7 @@ export function useReadingPosition({
     const anchorWhenLoaded = (taskId: string, move: () => void) => {
       imageRestore.current = restoreAfterImages(taskId, move, () => {
         imageRestore.current = undefined;
-        memory.current.set(location, readPosition());
+        memory.current.set(location, readPosition(scrollRegion(regionRef)));
       });
     };
     if (target) {
@@ -139,27 +152,29 @@ export function useReadingPosition({
         const taskId = `task-${target.taskId}`;
         const move = () => document.getElementById(taskId)?.scrollIntoView({ behavior: "instant", block: "start" });
         move();
-        memory.current.set(location, readPosition());
+        memory.current.set(location, readPosition(scrollRegion(regionRef)));
         anchorWhenLoaded(taskId, move);
-      } else restorePosition();
+      } else restorePosition(scrollRegion(regionRef));
       clearTarget();
     } else if (previous !== location) {
       const session = reading && restored.current !== storageKey ? readSavedReading(storageKey) : undefined;
       if (reading) restored.current = storageKey;
       const position = memory.current.get(location) ?? (session?.rubric === rubric ? session?.position : undefined);
-      if (position || previous) restorePosition(position);
+      if (position || previous) restorePosition(scrollRegion(regionRef), position);
       if (position?.task) {
-        anchorWhenLoaded(position.task, () => restorePosition(position));
+        anchorWhenLoaded(position.task, () => restorePosition(scrollRegion(regionRef), position));
         if (imageRestore.current) memory.current.set(location, position);
       }
     }
-    if ((previous !== location || target) && !imageRestore.current) memory.current.set(location, readPosition());
-  }, [clearTarget, location, reading, rubric, storageKey, target, waiting]);
+    if ((previous !== location || target) && !imageRestore.current)
+      memory.current.set(location, readPosition(scrollRegion(regionRef)));
+  }, [clearTarget, location, reading, rubric, storageKey, target, waiting, regionRef]);
 
   useLayoutEffect(() => {
     if (waiting) return;
     const remember = () => {
-      if (!imageRestore.current && current.current === location && size.current === viewport()) memory.current.set(location, readPosition());
+      if (!imageRestore.current && current.current === location && size.current === viewport())
+        memory.current.set(location, readPosition(scrollRegion(regionRef)));
     };
     const persist = () => {
       if (!storageKey || !reading) return;
@@ -173,7 +188,7 @@ export function useReadingPosition({
       frame.current = requestAnimationFrame(remember);
     };
     const resize = () => {
-      if (!reading || size.current === viewport()) {
+      if ((!reading && !regionRef) || size.current === viewport()) {
         size.current = viewport();
         return;
       }
@@ -182,7 +197,8 @@ export function useReadingPosition({
       clearTimeout(resizeTimer.current);
       resizeTimer.current = setTimeout(() => {
         size.current = viewport();
-        if (position?.task && !document.activeElement?.matches("textarea, input, [contenteditable=true]")) restorePosition(position);
+        if (position && (position.task || regionRef) && !document.activeElement?.matches("textarea, input, [contenteditable=true]"))
+          restorePosition(scrollRegion(regionRef), position);
         remember();
       }, 100);
     };
@@ -191,7 +207,9 @@ export function useReadingPosition({
       size.current = viewport();
     };
     const pageHide = () => { remember(); persist(); };
+    const region = regionRef?.current;
     window.addEventListener("scroll", onScroll, { passive: true });
+    region?.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", resize);
     window.addEventListener("wheel", userInput, { passive: true });
     window.addEventListener("pointerdown", userInput, { passive: true });
@@ -200,6 +218,7 @@ export function useReadingPosition({
     window.addEventListener("pagehide", pageHide);
     return () => {
       window.removeEventListener("scroll", onScroll);
+      region?.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", resize);
       window.removeEventListener("wheel", userInput);
       window.removeEventListener("pointerdown", userInput);
@@ -212,5 +231,5 @@ export function useReadingPosition({
       imageRestore.current = undefined;
       persist();
     };
-  }, [location, reading, rubric, storageKey, waiting]);
+  }, [location, reading, rubric, storageKey, waiting, regionRef]);
 }

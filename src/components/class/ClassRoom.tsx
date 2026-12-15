@@ -141,6 +141,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const teacher = d.role === "teacher";
   const headerRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const roomRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const header = headerRef.current;
@@ -352,6 +353,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const committedScrollLocation = useRef(currentScrollLocation);
   useLayoutEffect(() => { committedScrollLocation.current = currentScrollLocation; }, [currentScrollLocation]);
   useReadingPosition({
+    regionRef: tab === "homework" ? mainRef : undefined,
     location: currentScrollLocation,
     storageKey: readingStorageKey,
     rubric: visibleRubricId,
@@ -1465,12 +1467,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             ))}
           </nav>
 
-          {tab === "homework" && <HomeworkTimeline
-            history={d.homeworkHistory ?? []} members={d.homeworkHistoryMembers} learner={historyLearner}
-            selectLearner={selectHomeworkLearner} currentLesson={homeworkLessonId} currentStudent={homeworkSid}
-            historyFrom={teacher ? historyFrom : undefined} preview={d.preview} navigate={(href) => { void navigateHomework(href); }} />}
-
-          <main className={`cls-main ${styles.main}`}>
+          <main ref={mainRef} className={`cls-main ${styles.main}`} tabIndex={tab === "homework" ? 0 : undefined}>
             {!d.preview && (tab === "lesson" || tab === "homework") && (teacher || translationEnabled) && (
               <ClassContextDictionary
                 lessonId={d.id}
@@ -1495,9 +1492,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 })}
               </div>
             )}
-            {gTeacher && tab === "homework" && homeworkMember && <p className="small muted mb-3 flex items-center gap-2">
-              <Icon name="user" size="sm" />{t("cls.hwTimelineViewing", { name: homeworkMember.name })}
-            </p>}
             {tab === "homework" && !teacher && !d.preview && <HomeworkCommentToast lessonId={homeworkLessonId} latest={d.discussionByLesson?.[homeworkLessonId]?.latest} />}
             {teacher && addHwTip && tab === "lesson" && (
               <div className="alert ok mb-4 flex items-start justify-between gap-3">
@@ -1530,6 +1524,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {teacher && assignmentFailed && <p role="alert" className="alert bad">{t("cls.hwAssignmentError")}</p>}
             {tab === "homework" && (
               <Homework key={homeworkLessonId} teacher={teacher} hwTime={hwTime}
+                learnerName={gTeacher ? homeworkMember?.name : undefined}
                 historyHref={historyHref} unfinished={unfinishedHomework} batches={batches} completed={completedHomework} returned={returnedHomework}
                 timeZone={d.chatTimeZone}
                 finishReview={teacher && (!gTeacher || !!homeworkMember)
@@ -1607,7 +1602,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 hint={teacher ? (d.group ? t("cls.snoteHintGroup") : t("cls.snoteHintTeacher", { name: d.student?.name ?? "" })) : t("cls.snoteHint")}
               />
             </div>
-            {tab !== "homework" && (cur || (teacher && templateId)) && (
+            {tab === "homework" ? <HomeworkTimeline
+              history={d.homeworkHistory ?? []} members={d.homeworkHistoryMembers} learner={historyLearner}
+              selectLearner={selectHomeworkLearner} currentLesson={homeworkLessonId} currentStudent={homeworkSid}
+              historyFrom={teacher ? historyFrom : undefined} preview={d.preview} navigate={(href) => { void navigateHomework(href); }} />
+            : (cur || (teacher && templateId)) && (
               <section className={`${styles.sideCard} ${styles.sections}`} aria-label={t("bld.sections")}>
                 <div className={styles.sectionHeading}>
                   <h2>{t("bld.sections")}</h2>
@@ -1744,8 +1743,10 @@ function TaskActionMenu({ children }: { children: React.ReactNode }) {
     const fit = () => {
       if (!trigger.current || !panel.current) return;
       const rect = trigger.current.getBoundingClientRect();
-      const below = window.innerHeight - rect.bottom - 12;
-      const above = rect.top - 12;
+      const main = trigger.current.closest("main.cls-main");
+      const bounds = main && getComputedStyle(main).overflowY === "auto" ? main.getBoundingClientRect() : undefined;
+      const below = Math.min(window.innerHeight, bounds?.bottom ?? window.innerHeight) - rect.bottom - 12;
+      const above = rect.top - Math.max(0, bounds?.top ?? 0) - 12;
       const openAbove = below < panel.current.scrollHeight && above > below;
       panel.current.dataset.above = String(openAbove);
       panel.current.style.maxBlockSize = `${Math.max(0, openAbove ? above : below)}px`;
@@ -1755,11 +1756,11 @@ function TaskActionMenu({ children }: { children: React.ReactNode }) {
     };
     fit();
     window.addEventListener("resize", fit);
-    window.addEventListener("scroll", fit);
+    window.addEventListener("scroll", fit, true);
     document.addEventListener("pointerdown", closeOutside);
     return () => {
       window.removeEventListener("resize", fit);
-      window.removeEventListener("scroll", fit);
+      window.removeEventListener("scroll", fit, true);
       document.removeEventListener("pointerdown", closeOutside);
     };
   }, [open]);
@@ -1977,10 +1978,11 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   );
 }
 
-function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId, historyHref, finishReview, batches, completed, returned, timeZone }: {
+function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId, historyHref, finishReview, batches, completed, returned, timeZone, learnerName }: {
   hwTime?: number; errOnly: boolean; setErrOnly: (v: boolean) => void; goPrev: (url: string, together: boolean) => void; back: string | null; selfId: string; onBack: () => void;
   removed?: number; onRestore?: () => void; prepared: CTask[]; renderHouse: (task: CTask) => React.ReactNode;
   historyHref?: string;
+  learnerName?: string;
   finishReview?: (batchId: string) => React.ReactNode;
   batches: HomeworkBatch[]; completed: Set<string>; returned: Set<string>; timeZone?: string;
   errTasks: Set<string>; prevHw: ClassData["prevHw"] | null;
@@ -2025,7 +2027,12 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
   });
   return (
     <>
-      <h1 className="mb-4">{t("nav.homework")}</h1>
+      <header className={styles.homeworkHeading}>
+        <h1>{t("nav.homework")}</h1>
+        {learnerName && <p className="small muted m-0 flex items-center gap-2">
+          <Icon name="user" size="sm" />{t("cls.hwTimelineViewing", { name: learnerName })}
+        </p>}
+      </header>
       {teacher && (
         <nav className="seg mb-5" aria-label={t("nav.homework")}>
           <button type="button" aria-pressed={showPrepared} onClick={() => setSection("prepared")}>{t("cls.prepTitle")}</button>
