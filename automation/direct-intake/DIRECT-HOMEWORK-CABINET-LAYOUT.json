@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "ff9f35a1212f66a36994dd8cf69de0b9135b27fe",
     "branch": "codex/homework/cabinet-layout",
-    "next": "Вернуть общую раскладку кабинета и проверить прокрутку и историю у обеих ролей.",
-    "stage": "implementation"
+    "head_sha": "4c571aecbc8bcc22ddbed9ed3eb9f762dc41ce2d",
+    "next": "Проверить сборку кабинета и подтвердить итоговую версию сайта.",
+    "pr": 418,
+    "stage": "review",
+    "test_run": 49568694253
   },
   "release": null,
   "source": "direct",
