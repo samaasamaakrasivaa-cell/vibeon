@@ -8,8 +8,8 @@
     "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
     "branch": "codex/builder/voice-answer-track",
     "head_sha": "7e4ab1a62c54b5e059b504297e21000e2e3d5ac1",
-    "merge_sha": "e81073568235bee4efde360108bb7f38df77909d",
-    "next": "Дождаться штатного CI/CD и подтвердить ревизию VibeOn.",
+    "merge_sha": "c4be644912940a8c64f2a1a917b038083e586413",
+    "next": "Ревизия e8107356 уступила выпуск следующей main c4be6449, которая содержит правку #421. CD и публичный health подтвердили c4be6449.",
     "pr": 421,
     "stage": "publication",
     "test_run": 49573172915
