@@ -1,10 +1,15 @@
 {
   "claim_id": "48b077d2b09f4861b9f7234eadfbb393",
   "handoff": null,
-  "issue": null,
+  "issue": 417,
   "key": "DIRECT-HOMEWORK-CABINET-LAYOUT",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "ff9f35a1212f66a36994dd8cf69de0b9135b27fe",
+    "branch": "codex/homework/cabinet-layout",
+    "next": "Вернуть общую раскладку кабинета и проверить прокрутку и историю у обеих ролей.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
