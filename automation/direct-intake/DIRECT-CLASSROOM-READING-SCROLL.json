@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49564033222
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49564033222,
+      "sha": "46252d7acab081a26242d534bf24a3d6be335dcf"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49565688046,
+      "sha": "ff9f35a1212f66a36994dd8cf69de0b9135b27fe"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — Ученик свободно листает урок после указки. Класс открывает начало упражнения и восстанавливает место чтения при изменении окна или обновлении страницы.",
+    "review": {
+      "comment": 7738441578,
+      "result": "success",
+      "sha": "46252d7acab081a26242d534bf24a3d6be335dcf"
+    },
+    "site_sha": "ff9f35a1212f66a36994dd8cf69de0b9135b27fe"
+  },
   "source": "direct",
   "version": 1
 }
