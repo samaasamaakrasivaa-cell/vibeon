@@ -72,10 +72,13 @@ function imageSize(bytes: Uint8Array, format: keyof typeof mimes) {
   }
 }
 
+const renderedPage = (path: string) => path.startsWith("data:image/jpeg;base64,") && path.length <= sizeLimit * 4 / 3 + 23;
 async function loadPhoto(path: string, signal: AbortSignal) {
-  const format = imagePath.exec(path)?.[1] as keyof typeof mimes | undefined;
+  const format = renderedPage(path) ? "jpg" : imagePath.exec(path)?.[1] as keyof typeof mimes | undefined;
   if (!format) throw new Error(fileError);
-  const response = await fetch(path, { credentials: "same-origin", redirect: "error", signal });
+  const response = renderedPage(path)
+    ? new Response(Uint8Array.from(atob(path.slice(23)), char => char.charCodeAt(0)), { headers: { "content-type": "image/jpeg" } })
+    : await fetch(path, { credentials: "same-origin", redirect: "error", signal });
   const mime = response.headers.get("content-type")?.split(";")[0];
   if (!response.ok || mime !== mimes[format] || Number(response.headers.get("content-length")) > sizeLimit || !response.body)
     throw new Error(fileError);
@@ -175,7 +178,7 @@ export function Speaking4PhotoDraft({ images, onResult }: { images: string[]; on
     }
   }
 
-  if (!images.length || images.length > 2 || images.some((path) => !imagePath.test(path))) return null;
+  if (!images.length || images.length > 2 || images.some((path) => !imagePath.test(path) && !renderedPage(path))) return null;
   const ready = draft?.source === source ? draft.photos : undefined;
   return <section aria-label="Черновик описаний фотографий" className="field" style={{ minWidth: 0, overflowWrap: "anywhere" }}>
     <div className="flex flex-wrap gap-2">

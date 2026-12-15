@@ -129,11 +129,6 @@
 .egeCriterion { border-top: 1px solid var(--sep); padding-top: .65rem; }
 .egeCriterion dd, .egeOverview { white-space: pre-wrap; }
 .egeCompare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }
-.egeOriginal { min-width: 0; align-self: start; grid-column: 1 / -1; }
-.egeOriginal summary { cursor: pointer; color: var(--accent-text); }
-.egeOriginal[open] > div { margin-top: .75rem; }
-.egeOriginal pre { margin: 0; max-height: 24rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.egeOriginal img { display: block; width: 100%; height: auto; }
 .egeScore { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center; }
 .egeScore strong { flex: 1 1 9rem; }
 .egeScore select { width: auto; }

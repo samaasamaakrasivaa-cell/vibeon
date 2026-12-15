@@ -17,7 +17,7 @@ RUN npx prisma generate && npm run build
 
 FROM base AS runner
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
-RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus poppler-utils ffmpeg && rm -rf /var/lib/apt/lists/* \
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus poppler-utils util-linux ffmpeg && rm -rf /var/lib/apt/lists/* \
   && npm install --global --no-audit --no-fund --cache=/tmp/npm-cache prisma@6.19.3 \
   && rm -rf /tmp/npm-cache /root/.cache/prisma /var/log/apt/* /var/log/dpkg.log \
   && groupadd -r app && useradd -r -g app app

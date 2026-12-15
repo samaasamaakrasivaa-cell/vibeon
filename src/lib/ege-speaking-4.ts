@@ -1,3 +1,4 @@
+import { egeSourceId, type SourceCard } from "./ege-source";
 import { z } from "zod";
 
 const id = z.string().trim().min(1).max(100);
@@ -18,16 +19,17 @@ export const speaking4Condition = z.object({
 }).strict();
 export type Speaking4Condition = z.infer<typeof speaking4Condition>;
 export const speaking4Confirmation = z.object({
-  binding: z.string().uuid(), sourceId: id, sourceRevision: revision, condition: speaking4Condition,
+  binding: z.string().uuid(), sourceId: egeSourceId, sourceRevision: revision, condition: speaking4Condition,
 });
 export type Speaking4Confirmation = z.infer<typeof speaking4Confirmation>;
-const base = z.object({ taskId: id, batchId: id.optional(), sourceId: id });
+const base = z.object({ taskId: id, batchId: id.optional(), sourceId: egeSourceId });
 export const speaking4Command = z.discriminatedUnion("action", [
   base.extend({ action: z.literal("read") }).strict(),
   base.extend({ action: z.literal("confirm"), sourceRevision: revision, expectedBinding: z.string().uuid().optional(),
     condition: speaking4Condition }).strict(),
 ]);
 export type Speaking4State = {
+  cards?: SourceCard[];
   sources: { id: string; title: string }[];
   recommended?: string;
   confirmed?: Speaking4Confirmation;

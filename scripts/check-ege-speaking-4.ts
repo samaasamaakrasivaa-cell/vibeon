@@ -7,6 +7,7 @@ import { db } from "../src/lib/db";
 import { checkWith, cleanFinal } from "../src/lib/ai/check-core";
 import { speaking4Condition, speaking4Draft } from "../src/lib/ege-speaking-4";
 import { speaking4Scope, speaking4State, readSpeaking4, confirmSpeaking4 } from "../src/lib/ege-speaking-4-server";
+import { lessonSourceId } from "../src/lib/ege-source";
 
 import { speaking4Payload, parseSpeaking4 } from "../src/lib/speaking4-analysis";
 import { previewSpeaking4, recognitionId, speaking4Action, speaking4Report } from "../src/lib/speaking4-review";
@@ -125,6 +126,24 @@ async function main() {
       { ...bind, expectedBinding: changed.previousBinding }))).status, 409);
     await setTargetPhotos([{ src: "https://example.test/foreign.jpg", caption: "" }]);
     assert.equal(await readSpeaking4(db, (await scopeFor(record.id))!, material.id), null);
+    await setTargetPhotos(images);
+    const explicit = (await scopeFor(record.id))!;
+    const latest = await speaking4State(db, explicit);
+    assert.deepEqual(latest.cards?.filter(({ recommended }) => recommended).map(({ taskId, slide }) => [taskId, slide]),
+      [[record.id, 0], [record.id, 1]]);
+    const selected = lessonSourceId([{ taskId: material.id, slide: -1 }, { taskId: record.id, slide: 1 }, { taskId: record.id, slide: 0 }]);
+    const ordered = await readSpeaking4(db, explicit, selected);
+    assert.deepEqual(ordered?.originalImages, [images[1].src, images[0].src]);
+    assert.deepEqual(ordered?.draft.photos.map(({ details }) => details), ["Scene 2", "Scene 1"]);
+    assert.equal(ordered?.draft.topic, "Outdoor activities");
+    assert.match(ordered?.text ?? "", /Outdoor activities/u);
+    assert.doesNotMatch(ordered?.text ?? "", /^Test\s+Answer/u);
+    assert.ok(ordered);
+    const confirm = { taskId: record.id, sourceId: selected, sourceRevision: ordered.sourceRevision, condition,
+      expectedBinding: latest.previousBinding };
+    assert.equal((await db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, confirm))).status, 200);
+    await setTargetPhotos([...images].reverse());
+    assert.equal((await speaking4State(db, (await scopeFor(record.id))!)).confirmed, undefined);
     await setTargetPhotos([]);
     await db.aiCache.delete({ where: { key: mixed.key } });
     for (const { id: taskId } of [essay, audio, record]) {

@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { db } from "../src/lib/db";
 import { extractEgeConditionData, extractEgeImageTable, inferEgeConditionVariant } from "../src/lib/ege-condition";
-import { confirmEgeCondition, egeConditionState, readEgeCondition } from "../src/lib/ege-condition-server";
+import { checkEgeConditionBinding, confirmEgeCondition, egeConditionState, readEgeCondition } from "../src/lib/ege-condition-server";
+import { fileSourceId, lessonSourceId, manualSourceId } from "../src/lib/ege-source";
 import { ege38Rows, inspectEge38Condition, type Ege38Condition } from "../src/lib/ege-writing-38";
 import {
   changeWritingHomework, loadWritingHomework, startHomeworkEge38, writingEgeConditionScope, writingView,
@@ -147,6 +148,8 @@ async function main() {
     assert.equal(initial.recommended, picture.id);
     assert.deepEqual(initial.sources.map(({ id }) => id), [material.id, picture.id, forbiddenPicture.id]);
     assert.doesNotMatch(JSON.stringify(initial), /TEACHER_ONLY_CANARY/u);
+    assert.deepEqual(initial.cards?.filter(({ recommended }) => recommended).map(({ taskId, slide }) => [taskId, slide]), [[picture.id, 0]]);
+    assert.ok(!initial.cards?.some(({ image }) => image === foreign));
     const priorFetch = globalThis.fetch;
     try {
       globalThis.fetch = () => { throw new Error("The OCR scenario must not call the network."); };
@@ -218,6 +221,35 @@ async function main() {
       await db.aiCache.delete({ where: { key: scope.key } });
       const readPupil = await loadWritingHomework(db, a.lesson.id, a.user, { taskId: essay.id });
       assert.equal(writingView(readPupil!, false).tasks[0].ege38?.published?.total, draft.total);
+
+      const sourceParts = await Promise.all([opening, options.slice(0, 2), options.slice(2), plan].map((lines, index) =>
+        db.task.create({ data: { templateId: template.id, type: "text", section: "homework", order: 50 + index,
+          title: `Synthetic part ${index + 1}`, content: lines.join("\n") } })));
+      const selectedIds = sourceParts.map(({ id }) => id);
+      await db.homework.updateMany({ where: { lessonInstanceId: { in: [a.lesson.id, b.lesson.id] } }, data: {
+        taskIds: [...ordered, ...selectedIds], taskOrder: [material.id, picture.id, ...selectedIds, essay.id, forbiddenPicture.id],
+      } });
+      const selectedScope = await scopeFor();
+      const sourceId = lessonSourceId(selectedIds.map((taskId) => ({ taskId, slide: -1 })));
+      const composite = await readEgeCondition(db, selectedScope, sourceId);
+      assert.equal(composite?.data, condition.data);
+      assert.equal(composite?.variant, "38.1");
+      assert.match(composite?.text ?? "", /local libraries[\s\S]*Use the following plan/u);
+      assert.equal((await egeConditionState(db, selectedScope)).cards?.find(({ taskId }) => taskId === essay.id)?.number, 7);
+      assert.equal(await readEgeCondition(db, selectedScope, lessonSourceId([{ taskId: hidden.id, slide: -1 }])), null);
+      for (const reference of [manualSourceId, fileSourceId("a".repeat(64))]) {
+        const blank = await readEgeCondition(db, selectedScope, reference);
+        assert.deepEqual([blank?.text, blank?.data, blank?.originalImages], ["", "", []]);
+      }
+      assert.ok(composite);
+      const linked = await db.$transaction((tx) => confirmEgeCondition(tx, selectedScope, { sourceId, sourceRevision: composite.sourceRevision, condition }));
+      assert.equal(linked.status, 200);
+      if (linked.status !== 200) throw new Error("Composite source must confirm");
+      const { binding } = linked.confirmation;
+      const verify = () => db.$transaction((tx) => checkEgeConditionBinding(tx, selectedScope, binding, condition));
+      assert.equal(await verify(), true);
+      await db.task.update({ where: { id: selectedIds[1] }, data: { content: options.slice(1, 2).join("\n") } });
+      assert.equal(await verify(), false);
     } finally { globalThis.fetch = priorFetch; }
   } finally {
     if (cacheKey) await db.aiCache.deleteMany({ where: { key: cacheKey } });

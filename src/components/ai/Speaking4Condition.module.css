@@ -5,8 +5,8 @@
 .panel button { justify-self: start; white-space: normal; }
 .panel summary { color: var(--accent-text); cursor: pointer; }
 .bar { display: flex; align-items: end; flex-wrap: wrap; gap: .75rem; }
-.bar label { flex: 1 1 15rem; }
 .grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 16rem),1fr)); gap: .85rem; align-items: start; }
 .card { background: var(--surface2); padding: .8rem; border-radius: 12px; }
-.source { white-space: pre-wrap; }
 .image { display: block; width: 100%; height: auto; }
+.compare { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)); gap:1rem; }
+.fields { display:grid; gap:.8rem; min-width:0; }
