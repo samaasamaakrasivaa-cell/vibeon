@@ -7,7 +7,7 @@
   "progress": {
     "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
     "branch": "codex/ai-quality/ege-speaking-4",
-    "head_sha": "fdd783b2db0ed388d630305ffff576bc529d163b",
+    "head_sha": "7494a4f9904479575f8e14a2ae5532c4a6b3c37e",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
     "pr": 423,
     "stage": "review"
