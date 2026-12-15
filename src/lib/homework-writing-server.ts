@@ -26,7 +26,7 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("finish") }),
   z.object({ type: z.literal("return"), feedback: z.record(writingFeedback), allowMissing: z.boolean() }),
   z.object({ type: z.literal("revision"), taskId, values: valuesSchema, submit: z.boolean() }),
-  z.object({ type: z.literal("ai"), taskId }),
+  z.object({ type: z.literal("ai"), taskId, speaking4: z.boolean().optional() }),
   z.object({ type: z.literal("publishLanguage"), taskId, feedback: writingFeedback }),
   z.object({ type: z.literal("assessEge38"), taskId, condition: ege38Condition, conditionBinding: z.string().uuid().optional() }),
   z.object({ type: z.literal("publishEge38"), taskId, assessmentId: z.string().uuid(), marks: ege38Marks, comments: ege38Comments, overview: ege38Overview.optional() }),

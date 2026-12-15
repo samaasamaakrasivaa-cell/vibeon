@@ -10,11 +10,12 @@ import {
   type EgeConditionConfirmation, type EgeConditionPreview, type EgeConditionState,
 } from "./ege-condition";
 import { ege38Rows, inspectEge38Condition, type Ege38Condition } from "./ege-writing-38";
+import { homeworkBatchesForTasks } from "./class/homework-batches";
 import { assignedHomeworkTasks } from "./tasks/homework-selection";
 import type { TaskOptions } from "./tasks/catalog";
 
 type Material = Pick<Task, "id" | "type" | "templateId" | "title" | "content" | "options" | "order" | "section" | "hidden" | "rubricId">;
-type Scope = { teacherId: string; essay: Material; sources: Material[]; recommended?: string; key: string };
+export type Scope = { speaking4?: boolean; teacherId: string; essay: Material; sources: Material[]; recommended?: string; key: string };
 type ClassHomework = ReturnType<typeof classroomHomework>;
 const allowedTypes = new Set(["text", "info", "note", "image"]);
 const localImageKey = /^\/api\/files\/(\d{4}\/(?:0[1-9]|1[0-2])\/[\w-]{24}\.(?:png|jpg|webp))$/u;
@@ -34,18 +35,22 @@ function visible(source: Material) {
 }
 
 export async function egeConditionScope(client: Prisma.TransactionClient, teacherId: string, essay: Material,
-  homework: ClassHomework, batchIdOrder?: string[]): Promise<Scope | null> {
+  homework: ClassHomework, batchIdOrder?: string[], speaking4 = false): Promise<Scope | null> {
   const template = await client.lessonTemplate.findFirst({
     where: { id: essay.templateId, unit: { course: { teacherId } } },
     select: { sections: true, tasks: { orderBy: [{ order: "asc" }, { id: "asc" }] } },
   });
-  const currentEssay = template?.tasks.find((task) => task.id === essay.id && task.type === "essay");
+  const currentEssay = template?.tasks.find((task) => task.id === essay.id && task.type === (speaking4 ? essay.type : "essay"));
   if (!template || !currentEssay || !visible(currentEssay)) return null;
   const valid = template.tasks.filter(visible);
   const removed = new Set(homework.removedTaskIds);
-  const batch = batchIdOrder ? new Set(batchIdOrder) : null;
+  const assigned = assignedHomeworkTasks(valid, homework);
+  const batchIds = speaking4 ? homeworkBatchesForTasks(homework.batches, assigned.map(task => task.id))
+    .find(batch => batch.taskIds.includes(essay.id))?.taskIds : batchIdOrder;
+  if (speaking4 && !batchIds) return null;
+  const batch = batchIds ? new Set(batchIds) : null;
   const rank = new Map(homework.taskOrder.map((id, index) => [id, index]));
-  const homeworkOrder = assignedHomeworkTasks(valid, homework)
+  const homeworkOrder = assigned
     .filter(({ id }) => !batch || batch.has(id))
     .sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
   const sections = Array.isArray(template.sections)
@@ -62,12 +67,18 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
     (!images(currentEssay).length && currentEssay.section === "homework" ? lessonOrder.findLast(eligible)?.id : undefined);
   const candidates = [...homeworkOrder, ...lessonOrder].filter(eligible);
   const sources = [...new Map(candidates.map((source) => [source.id, source])).values()];
+  if (speaking4) {
+    sources.unshift(currentEssay);
+    return { speaking4, teacherId, essay: currentEssay, sources,
+      key: `ege-speaking4-condition:v1:${teacherId}:${essay.templateId}:${essay.id}`,
+      recommended: images(currentEssay).length || !recommended ? currentEssay.id : recommended };
+  }
   if (images(currentEssay).length) sources.unshift(currentEssay);
   const key = `ege38-condition:v1:${teacherId}:${essay.templateId}:${essay.id}`;
   return { teacherId, essay: currentEssay, sources, key, recommended: recommended ?? (images(currentEssay).length ? currentEssay.id : undefined) };
 }
 
-async function sourceDetails(client: Prisma.TransactionClient, scope: Scope, sourceId: string) {
+export async function sourceDetails(client: Prisma.TransactionClient, scope: Scope, sourceId: string) {
   const source = scope.sources.find(({ id }) => id === sourceId);
   if (!source) return null;
   const attachments = images(source);
@@ -78,7 +89,7 @@ async function sourceDetails(client: Prisma.TransactionClient, scope: Scope, sou
   }) : [];
   const files = keys.map((key) => rows.find((row) => row.path === key));
   const sourceRevision = createHash("sha256").update(JSON.stringify([
-    "ege-source-v1", scope.essay.id, scope.essay.content, scope.essay.templateId, source.id, source.type, source.content, source.section,
+    ...(scope.speaking4 ? ["speaking4-v1", scope.essay.title, scope.essay.type, source.title] : ["ege-source-v1"]), scope.essay.id, scope.essay.content, scope.essay.templateId, source.id, source.type, source.content, source.section,
     source.rubricId, attachments, files.map((file) => file && [file.id, file.mime, file.size]),
   ])).digest("hex");
   return { source, attachments, sourceRevision, files };
@@ -88,7 +99,7 @@ export async function egeConditionSourceRevision(client: Prisma.TransactionClien
   return (await sourceDetails(client, scope, sourceId))?.sourceRevision;
 }
 
-function hasVerifiedFiles(details: NonNullable<Awaited<ReturnType<typeof sourceDetails>>>) {
+export function hasVerifiedFiles(details: NonNullable<Awaited<ReturnType<typeof sourceDetails>>>) {
   return details.files.every((file) => file && verifiedImageTypes[file.path.split(".").at(-1) as keyof typeof verifiedImageTypes] === file.mime);
 }
 
@@ -117,7 +128,7 @@ export async function readEgeCondition(client: Prisma.TransactionClient, scope: 
   const details = await sourceDetails(client, scope, sourceId);
   if (!details) return null;
   const { sourceRevision, source, attachments, files } = details;
-  const originalText = [source.content, ...attachments.map(({ caption }) => caption)].filter(Boolean).join("\n\n").slice(0, 6500).trim();
+  const originalText = (scope.speaking4 ? [source.title, source.content] : [source.content, ...attachments.map(({ caption }) => caption)]).filter(Boolean).join("\n\n").slice(0, 6500).trim();
   const originalImages: string[] = [];
   const parts: string[] = originalText ? [originalText] : [];
   const structuredTables: string[] = [];
@@ -139,12 +150,14 @@ export async function readEgeCondition(client: Prisma.TransactionClient, scope: 
     const output = await readExerciseFile(input, 1, { deadline, imageLayout: true });
     if ("text" in output) {
       parts.push(output.text);
+      if (scope.speaking4) continue;
       const aligned = output.imageWords ? extractEgeImageTable(output.imageWords) : "";
       if (aligned) structuredTables.push(aligned);
       else if (aligned !== null) transcribedTables.push(extractEgeConditionData(output.text, false));
     }
   }
   const combined = parts.join("\n\n");
+  if (scope.speaking4) return { sourceRevision, originalText, originalImages, text: combined.slice(0, 6500), data: "" };
   const tables = [...structuredTables, ...transcribedTables].filter(Boolean).map((table) => table.split("\n"));
   const longest = tables.sort((a, b) => b.length - a.length)[0];
   // Two conflicting tables in the source need a teacher's decision.

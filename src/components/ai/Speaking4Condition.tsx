@@ -1,0 +1,127 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { speaking4Condition, type Speaking4Condition as Condition, type Speaking4Confirmation, type Speaking4Preview, type Speaking4State } from "@/lib/ege-speaking-4";
+import styles from "./Speaking4Condition.module.css";
+
+const fields = [
+  ["topic", "Тема проекта", "Точная формулировка из задания"],
+  ["situation", "Ситуация и адресат", "Кому и зачем нужно оставить сообщение?"],
+  ["plan", "План ответа", "Сверьте все пункты с заданием"],
+  ["question", "Заключительный вопрос", "О чём нужно высказать мнение и что объяснить?"],
+] as const;
+const facts = [
+  ["who", "Кто или что изображено", "Например, two people. Возраст укажите только при уверенности."],
+  ["action", "Что происходит", "Например, they are riding bikes"],
+  ["place", "Где", "Если видно на снимке"],
+  ["details", "Важные детали", "Что связано с темой проекта?"],
+] as const;
+
+async function request<T>(url: string, command?: unknown): Promise<T> {
+  const res = await fetch(url, { cache: "no-store", ...(command ? { method: "POST",
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) } : {}) });
+  if (!res.ok) throw new Error(String(res.status));
+  return res.json();
+}
+
+export function Speaking4Condition({ lessonId, taskId, batchId }: { lessonId: string; taskId: string; batchId?: string }) {
+  const endpoint = `/api/homework/${encodeURIComponent(lessonId)}/speaking4`;
+  const query = new URLSearchParams({ task: taskId, ...(batchId ? { batch: batchId } : {}) }).toString();
+  const [state, setState] = useState<Speaking4State>();
+  const [selected, select] = useState("");
+  const [preview, show] = useState<Speaking4Preview>();
+  const [draft, setDraft] = useState<Condition>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [refresh, reload] = useState(0);
+  useEffect(() => {
+    let current = true;
+    setError("");
+    request<Speaking4State>(endpoint + "?" + query).then((value) => {
+      if (!current) return;
+      setState(value);
+      select(value.confirmed?.sourceId ?? value.recommended ?? taskId);
+      setDraft(value.confirmed?.condition);
+      show(undefined);
+    }).catch(() => { if (current) setError("Не удалось открыть условие. Проверьте доступ к упражнению."); });
+    return () => { current = false; };
+  }, [endpoint, query, taskId, refresh]);
+
+  const confirmed = state?.confirmed;
+  const saved = !!confirmed && selected === confirmed.sourceId && (!preview || preview.sourceRevision === confirmed.sourceRevision)
+    && JSON.stringify(draft) === JSON.stringify(confirmed.condition);
+  async function run(action: "read" | "confirm") {
+    if (!state || busy || !selected) return;
+    const command = { taskId, batchId, sourceId: selected, action };
+    setBusy(true);
+    setError("");
+    try {
+      if (action === "read") {
+        const data = await request<Speaking4Preview>(endpoint, command);
+        show(data);
+        setDraft(confirmed?.sourceId === selected && confirmed.sourceRevision === data.sourceRevision ? confirmed.condition : data.draft);
+      } else {
+        const value = await request<Speaking4Confirmation>(endpoint, { ...command, sourceRevision: preview?.sourceRevision,
+          expectedBinding: state.previousBinding, condition: draft });
+        setState({ ...state, confirmed: value, previousBinding: value.binding });
+        setDraft(value.condition);
+      }
+    } catch (e) {
+      const code = e instanceof Error ? e.message : "";
+      setError(code === "409" ? "Условие изменилось. Обновите данные и сверьте их ещё раз." :
+        code === "429" ? "Слишком много запросов. Попробуйте позже." :
+        code === "422" ? "Проверьте доступ к вложениям и выберите источник с одной или двумя картинками." :
+        "Не удалось обработать условие. Попробуйте ещё раз.");
+    } finally { setBusy(false); }
+  }
+  const parsed = speaking4Condition.safeParse(draft);
+  const missing = parsed.success || !draft ? [] : parsed.error.issues.map(({ path, code }) => {
+    const label = path[0] === "photos" ? `Фото ${Number(path[1]) + 1} · ${facts.find(([key]) => key === path[2])?.[1]}` :
+      fields.find(([key]) => key === path[0])?.[1];
+    return code === "too_big" ? `Сократите «${label}»` : label;
+  });
+  return <fieldset disabled={busy} className={styles.panel}>
+    <legend>Условие ЕГЭ · Speaking №4</legend>
+    {state && <>
+      <div className={styles.bar}>
+        <label>Источник
+          <select className="select" value={selected} onChange={(e) => {
+            if (draft && !saved && !window.confirm("Заменить несохранённый черновик?")) return;
+            select(e.target.value); setError(""); show(undefined);
+            setDraft(e.target.value === confirmed?.sourceId ? confirmed.condition : undefined);
+          }}>
+            {state.sources.map(({ id, title }, i) => <option key={id} value={id}>{i+1}. {title}</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn secondary sm" onClick={() => void run("read")}>
+          {saved ? "Сверить с оригиналом" : "Загрузить условие"}
+        </button>
+      </div>
+      {state.previousBinding && !confirmed && <p role="status">Источник изменился. Подтвердите условие заново.</p>}
+      {saved && <p role="status">Условие сохранено для этого упражнения. Баллы не выставлены.</p>}
+    </>}
+    {busy && <p role="status">Обработка…</p>}
+    {error && <div role="alert">{error} <button type="button" className="btn secondary sm" onClick={() => reload(refresh + 1)}>Обновить данные</button></div>}
+    {preview && draft && <>
+      {preview.text && <details><summary>Текст упражнения</summary><p className={styles.source}>{preview.text}</p></details>}
+      {preview.originalImages.length === 1 && <img className={styles.image} alt="Оригинал задания" src={preview.originalImages[0]} />}
+      <div className={styles.grid}>{fields.map(([name, label, hint]) =>
+        <label key={name}>{label}<textarea className="textarea" rows={name === "plan" ? 5 : 2}
+          value={draft[name]} placeholder={hint} onChange={(e) => setDraft({ ...draft, [name]: e.target.value })} /></label>)}</div>
+      <p className="small muted">Сверьте обе фотографии. Укажите видимые факты, без догадок о возрасте, месте и намерениях людей. Действие можно описать в Present Continuous.</p>
+      <div className={styles.grid}>{draft.photos.map((picture, index) => <div className={styles.card} key={index}>
+        <b>Фото {index + 1}</b>
+        {preview.originalImages.length === 2 && <img className={styles.image} src={preview.originalImages[index]} alt={`Фото ${index + 1}`} />}
+        {facts.map(([name, label, hint]) => <label key={name}>{label}{(name === "place" || name === "details") && " · необязательно"}
+          <textarea className="textarea" rows={2} placeholder={hint} value={picture[name]} onChange={(e) => {
+            const photos: Condition["photos"] = [...draft.photos];
+            photos[index] = { ...picture, [name]: e.target.value };
+            setDraft({ ...draft, photos });
+          }} /></label>)}
+      </div>)}</div>
+      {!!missing.length && <p className="small muted">Проверьте поля — {missing.join(", ")}.</p>}
+      {!saved && <button className="btn primary sm" type="button" disabled={!parsed.success}
+        onClick={() => void run("confirm")}>Подтвердить условие</button>}
+    </>}
+  </fieldset>;
+}

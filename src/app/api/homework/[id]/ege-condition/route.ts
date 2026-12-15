@@ -1,3 +1,4 @@
+import { boundedBody } from "@/lib/homework-condition-body";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -22,30 +23,6 @@ export async function GET(request: Request, { params }: Context) {
   const data = await loadWritingHomework(db, id, user, { taskId, batchId });
   const scope = data && await writingEgeConditionScope(db, data, taskId);
   return scope ? privateJson(await egeConditionState(db, scope)) : reply(404);
-}
-
-async function boundedBody(request: Request) {
-  const reader = request.body?.getReader();
-  if (!reader) return null;
-  let bytes = 0;
-  let text = "";
-  const decode = new TextDecoder("utf-8", { fatal: true });
-  try {
-    while (true) {
-      const result = await reader.read();
-      if (result.done) return JSON.parse(text + decode.decode()) as unknown;
-      bytes += result.value.byteLength;
-      if (bytes > 48_000) {
-        await reader.cancel();
-        return null;
-      }
-      text += decode.decode(result.value, { stream: true });
-    }
-  } catch {
-    return null;
-  } finally {
-    reader.releaseLock();
-  }
 }
 
 export async function POST(request: Request, { params }: Context) {

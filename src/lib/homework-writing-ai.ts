@@ -78,7 +78,7 @@ function readModelEdits(text: string, truncated: boolean): unknown[] {
 }
 
 export async function suggestWritingEdits(
-  values: WritingValues, teacherId: string, names: (string | null)[], lang: "ru" | "en", essay = false,
+  values: WritingValues, teacherId: string, names: (string | null)[], lang: "ru" | "en", essay = false, speaking4 = false,
 ): Promise<{ suggestions: Record<string, WritingSpan[]>; partial: boolean }> {
   if (Object.values(values).join("").length > 16_000) throw new WritingAiError("input_limit");
   const source = Object.fromEntries(Object.entries(values).map(([field, text]) => {
@@ -87,7 +87,9 @@ export async function suggestWritingEdits(
   }));
   const fields = Object.entries(source).map(([field, { text }]) => ({ field, text }));
   const singleField = fields.length === 1 ? fields[0].field : undefined;
-  const scope = essay
+  const scope = speaking4
+    ? 'Proofread a typed script for an English spoken monologue. Accept natural conversational English and contractions. Use "grammar", "vocabulary" for wrong word meaning, "collocation" for words used together incorrectly, "cohesion" for misleading linking words. Report "punctuation", "spelling" and "typo" only as writing suggestions. Use one category per error. Never assess pronunciation, timing, task completion or exam scores.'
+    : essay
     ? 'Find English grammar, vocabulary, collocation, spelling, typing, punctuation and cohesion errors. Mark a misleading linker as "cohesion", an unsuitable word combination as "collocation", and an isolated typing slip (transposed characters or an extra space) as "typo". Keep systematic misspellings in "spelling". Use "register" only for a clear inconsistency visible in the text itself. Include adjacent words for missing punctuation or a whitespace correction. Avoid counting optional comma styles or valid English variants. Use categories "grammar", "vocabulary", "collocation", "spelling", "typo", "punctuation", "cohesion" and "register".'
     : 'Find only English grammar and vocabulary errors. Do not assess spelling, punctuation, organization or register. Do not mark valid English variants. Use categories "grammar" and "vocabulary".';
   const mockRules = [
@@ -129,8 +131,10 @@ export async function suggestWritingEdits(
     const quoted = field.text.slice(position, position + edit.original.length);
     if (mask.test(quoted) || values[key].slice(start, end) !== quoted || quoted === edit.correction) { partial = true; continue; }
     const spans = byField.get(key) ?? [];
-    if (!spans.some((span) => span.start === start && span.end === end && span.kind === edit.category)) {
-      spans.push({ start, end, kind: edit.category, note: edit.explanation, replacement: edit.correction, ai: true });
+    if (!spans.some((span) => span.start === start && span.end === end && (span.kind === edit.category ||
+        (speaking4 && ["vocabulary", "collocation"].includes(span.kind) && ["vocabulary", "collocation"].includes(edit.category))))) {
+      spans.push({ start, end, kind: edit.category, note: edit.explanation, replacement: edit.correction, ai: true,
+        ...(speaking4 && ["typo", "spelling", "punctuation"].includes(edit.category) ? { countsAsError: false } : {}) });
       byField.set(key, spans);
     }
   }

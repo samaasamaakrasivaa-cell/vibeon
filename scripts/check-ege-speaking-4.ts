@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { suggestWritingEdits } from "../src/lib/homework-writing-ai";
+import sharp from "sharp";
+import { fileUrl, removeStored, saveFile } from "../src/lib/storage";
+import { db } from "../src/lib/db";
+import { checkWith, cleanFinal } from "../src/lib/ai/check-core";
+import { speaking4Condition, speaking4Draft } from "../src/lib/ege-speaking-4";
+import { speaking4Scope, speaking4State, readSpeaking4, confirmSpeaking4 } from "../src/lib/ege-speaking-4-server";
+
+const prompt = [
+  'Imagine that you and your friend are doing a project on “Outdoor activities”.',
+  'Leave a voice message to your friend.',
+  '• explain your choice of pictures;',
+  '• mention advantages of each activity;',
+  '• mention disadvantages;',
+  '• express your opinion on which activity you prefer and why.',
+  'You have 3 minutes to speak.',
+].join("\n");
+
+async function main() {
+  const local = new URL(process.env.DATABASE_URL ?? "");
+  assert.ok(["localhost", "127.0.0.1"].includes(local.hostname));
+  assert.equal(process.env.AI_PROVIDER, "mock");
+  const draft = speaking4Draft(prompt);
+  assert.equal(draft.topic, "Outdoor activities");
+  assert.equal(draft.plan.split("\n").length, 4);
+  assert.equal(draft.question, "express your opinion on which activity you prefer and why.");
+  assert.equal(speaking4Condition.safeParse(draft).success, false);
+  assert.equal(speaking4Draft("Unknown").question, "");
+  const condition = speaking4Condition.parse({ ...draft, photos: [
+    { ...draft.photos[0], who: "two people", action: "They are cycling." },
+    { ...draft.photos[1], who: "one person", action: "The person is running." },
+  ] });
+  assert.equal(speaking4Condition.safeParse({ ...condition, photos: condition.photos.slice(1) }).success, false);
+  const text = "We was late. They do a decision. I borrowed him a bike. We saw a small drink.";
+  let calls = 0;
+  const { result } = await checkWith(async (model, messages, options) => {
+    calls++;
+    assert.match(messages[0].content, /collocation/);
+    assert.equal(options?.dataLogging, false);
+    return { model, tokensIn: 100, tokensOut: 120, text: JSON.stringify({
+      edits: [
+        ["We was", "We were", "grammar"], ["do a decision", "make a decision", "collocation"],
+        ["borrowed", "lent", "vocabulary"], ["late", "Late.", "grammar"], ["drink", "ring", "vocabulary"],
+      ].map(([original, corrected, category]) => ({ original, corrected, category, explanation: "Check." })),
+      uncertain: [{ original: "small drink", corrected: "smart ring", explanation: "Listen again." }],
+      scores: { overall: 9 }, summary: { comment_to_student: "Not approved" },
+    }) };
+  }, "synthetic", { task_type: "speech_transcript", level: "B1", exam: "none", task_prompt: "Speak.",
+    student_text: text, teacher_notes: "", lesson_focus: "", exam_criteria: "" },
+  { check: "", review: "", speechGrammarOnly: true, speaking4: true, readableSpeech: text });
+  assert.equal(calls, 1);
+  assert.equal(result.scores, null);
+  assert.equal(result.summary.comment_to_student, "");
+  assert.equal(result.speech?.uncertain[0]?.original, "small drink");
+  assert.deepEqual(cleanFinal(result, text, result.speech)?.edits.map(e => e.category), ["grammar", "collocation", "vocabulary"]);
+  const tag = randomUUID();
+  const teacher = await db.user.create({ data: { email: tag + "@example.test", role: "TEACHER", name: "Synthetic", teacherProfile: { create: {} } } });
+  assert.ok(process.env.UPLOAD_DIR);
+  const files: string[] = [];
+  const keys: string[] = [];
+  const users = [teacher.id];
+  try {
+    const typed = await suggestWritingEdits({ text: "However the studnets make a photo of the enviroment." }, teacher.id, [], "ru", true, true);
+    assert.deepEqual(typed.suggestions.text.filter(s => s.countsAsError !== false).map(s => s.kind), ["collocation"]);
+    assert.equal(typed.suggestions.text.length, 4);
+    const course = await db.course.create({ data: { teacherId: teacher.id, title: tag } });
+    const unit = await db.unit.create({ data: { courseId: course.id, title: tag } });
+    const template = await db.lessonTemplate.create({ data: { unitId: unit.id, title: tag } });
+    const [material, essay, audio, record, hidden, dialog] = await Promise.all(["text", "essay", "speak", "record", "text", "speak"]
+      .map((type, order) => db.task.create({ data: { type, order, templateId: template.id, section: "homework",
+        title: "Test", content: order === 0 ? prompt : "Answer", options: order === 4 ? { teacherOnly: true } : { aiTalk: order === 5 } } })));
+    const user = await db.user.create({ data: { email: tag + "-test@example.test", role: "STUDENT", name: "Test" } });
+    users.push(user.id);
+    const student = await db.student.create({ data: { userId: user.id, teacherId: teacher.id, name: "Test", status: "ACTIVE" } });
+    const taskIds = [material, essay, audio, record, hidden, dialog].map(t => t.id);
+    const lesson = await db.lessonInstance.create({ data: { teacherId: teacher.id, studentId: student.id, templateId: template.id,
+      status: "DONE", startsAt: new Date(), homework: { create: { taskIds, taskOrder: taskIds, manual: true } } } });
+    const scopeFor = (taskId: string, owner = teacher.id) => speaking4Scope(db, lesson.id, owner, { taskId });
+    assert.equal(await scopeFor(audio.id, user.id), null);
+    assert.equal(await scopeFor(dialog.id), null);
+    const previous = [];
+    const images: { src: string; caption: string }[] = [];
+    for (const [index, color] of ["#e6ecff", "#dceefe"].entries()) {
+      const png = await sharp({ create: { width: 360, height: 240, channels: 3, background: color } }).png().toBuffer();
+      const path = await saveFile(png, "image/png");
+      files.push(path);
+      await db.upload.create({ data: { path, mime: "image/png", name: "test.png", size: png.length, ownerId: teacher.id } });
+      images.push({ src: fileUrl(path), caption: "Scene " + (index + 1) });
+    }
+    const changePhotos = (list: typeof images) => db.task.update({ where: { id: material.id }, data: { options: { images: list } } });
+    await changePhotos(images);
+    const photoScope = (await scopeFor(audio.id))!;
+    const photos = await readSpeaking4(db, photoScope, material.id);
+    assert.deepEqual(photos?.originalImages, images.map(i => i.src));
+    assert.deepEqual(photos?.draft.photos.map(item => item.details), ["Scene 1", "Scene 2"]);
+    assert.equal(photos?.draft.photos[0].who, "");
+    await changePhotos([...images].reverse());
+    assert.equal((await db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, {
+      taskId: audio.id, sourceId: material.id, sourceRevision: photos!.sourceRevision, condition,
+    }))).status, 409);
+    await changePhotos([{ src: "https://example.test/foreign.jpg", caption: "" }]);
+    assert.equal(await readSpeaking4(db, (await scopeFor(audio.id))!, material.id), null);
+    await changePhotos([]);
+    for (const { id: taskId } of [essay, audio, record]) {
+      const scope = await scopeFor(taskId);
+      assert.ok(scope);
+      keys.push(scope.key);
+      assert.equal((await speaking4State(db, scope)).confirmed, undefined);
+      assert.equal(await readSpeaking4(db, scope, hidden.id), null);
+      const preview = await readSpeaking4(db, scope, material.id);
+      assert.equal(preview?.draft.topic, draft.topic);
+      const command = { taskId, sourceId: material.id, sourceRevision: preview!.sourceRevision, condition };
+      const save = () => db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, command));
+      const results = await Promise.all([save(), save()]);
+      assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+      const state = await speaking4State(db, scope);
+      assert.deepEqual(state.confirmed?.condition, condition);
+      previous.push({ ...command, expectedBinding: state.confirmed?.binding });
+    }
+    await db.task.update({ where: { id: material.id }, data: { content: "Other project" } });
+    for (const input of previous) {
+      assert.equal((await speaking4State(db, (await scopeFor(input.taskId))!)).confirmed, undefined);
+      assert.equal((await db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, input))).status, 409);
+    }
+    assert.equal(await db.aiReview.count({ where: { lessonInstanceId: lesson.id } }), 0);
+    assert.equal(await db.answer.count({ where: { lessonInstanceId: lesson.id } }), 0);
+  } finally {
+    await db.upload.deleteMany({ where: { ownerId: teacher.id } });
+    await Promise.all(files.map(removeStored));
+    await db.aiCache.deleteMany({ where: { key: { in: keys } } });
+    await db.user.deleteMany({ where: { id: { in: users } } });
+  }
+}
+main().then(() => console.log("Speaking 4: language, uncertain audio, sources, isolation and conflicts passed."))
+  .catch(error => { console.error(error); process.exitCode = 1; }).finally(() => db.$disconnect());
