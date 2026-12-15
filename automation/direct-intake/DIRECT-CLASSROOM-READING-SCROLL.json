@@ -8,9 +8,10 @@
     "base_sha": "7679246a4caf706cf7c17937bf523010bf34d7a9",
     "branch": "codex/live-classroom/reading-scroll",
     "head_sha": "46252d7acab081a26242d534bf24a3d6be335dcf",
-    "next": "Дождаться CI и завершить проверку итоговой сборки в браузерах.",
+    "merge_sha": "ff9f35a1212f66a36994dd8cf69de0b9135b27fe",
+    "next": "Дождаться штатной выкладки и подтверждения точной версии сайтом.",
     "pr": 416,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 49564033222
   },
   "release": null,
