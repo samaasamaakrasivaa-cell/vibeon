@@ -55,8 +55,8 @@ function restorePosition(position?: Position) {
   window.scrollTo({ top, behavior: "instant" });
 }
 
-function restoreAfterImages(position: Position, complete: () => void) {
-  const task = position.task && document.getElementById(position.task);
+function restoreAfterImages(taskId: string, move: () => void, complete: () => void) {
+  const task = document.getElementById(taskId);
   if (!task) return;
   const images = Array.from(document.querySelectorAll<HTMLImageElement>("main.cls-main img")).filter((image) =>
     !image.complete && (task.contains(image) || !!(image.compareDocumentPosition(task) & Node.DOCUMENT_POSITION_FOLLOWING)),
@@ -77,7 +77,7 @@ function restoreAfterImages(position: Position, complete: () => void) {
   };
   const finish = (restore: boolean) => {
     cancel();
-    if (restore) restorePosition(position);
+    if (restore) move();
     complete();
   };
   const onInput = () => finish(false);
@@ -128,9 +128,20 @@ export function useReadingPosition({
     }
     const previous = current.current;
     current.current = location;
+    const anchorWhenLoaded = (taskId: string, move: () => void) => {
+      imageRestore.current = restoreAfterImages(taskId, move, () => {
+        imageRestore.current = undefined;
+        memory.current.set(location, readPosition());
+      });
+    };
     if (target) {
-      if (target.taskId) document.getElementById(`task-${target.taskId}`)?.scrollIntoView({ behavior: "instant", block: "start" });
-      else restorePosition();
+      if (target.taskId) {
+        const taskId = `task-${target.taskId}`;
+        const move = () => document.getElementById(taskId)?.scrollIntoView({ behavior: "instant", block: "start" });
+        move();
+        memory.current.set(location, readPosition());
+        anchorWhenLoaded(taskId, move);
+      } else restorePosition();
       clearTarget();
     } else if (previous !== location) {
       const session = reading && restored.current !== storageKey ? readSavedReading(storageKey) : undefined;
@@ -138,10 +149,7 @@ export function useReadingPosition({
       const position = memory.current.get(location) ?? (session?.rubric === rubric ? session?.position : undefined);
       if (position || previous) restorePosition(position);
       if (position?.task) {
-        imageRestore.current = restoreAfterImages(position, () => {
-          imageRestore.current = undefined;
-          memory.current.set(location, readPosition());
-        });
+        anchorWhenLoaded(position.task, () => restorePosition(position));
         if (imageRestore.current) memory.current.set(location, position);
       }
     }
@@ -186,6 +194,7 @@ export function useReadingPosition({
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", resize);
     window.addEventListener("wheel", userInput, { passive: true });
+    window.addEventListener("pointerdown", userInput, { passive: true });
     window.addEventListener("touchstart", userInput, { passive: true });
     window.addEventListener("keydown", userInput);
     window.addEventListener("pagehide", pageHide);
@@ -193,6 +202,7 @@ export function useReadingPosition({
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", resize);
       window.removeEventListener("wheel", userInput);
+      window.removeEventListener("pointerdown", userInput);
       window.removeEventListener("touchstart", userInput);
       window.removeEventListener("keydown", userInput);
       window.removeEventListener("pagehide", pageHide);
