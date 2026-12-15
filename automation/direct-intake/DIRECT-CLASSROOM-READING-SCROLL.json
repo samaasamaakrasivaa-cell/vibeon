@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "7679246a4caf706cf7c17937bf523010bf34d7a9",
     "branch": "codex/live-classroom/reading-scroll",
-    "next": "Исправить потерю позиции и проверить во всех трёх движках.",
-    "stage": "implementation"
+    "head_sha": "36be5e769d2ec8681b92bf67da5531a7ae885af9",
+    "next": "Завершить браузерные проверки и ревью этого коммита.",
+    "pr": 416,
+    "stage": "review",
+    "test_run": 49563518715
   },
   "release": null,
   "source": "direct",
