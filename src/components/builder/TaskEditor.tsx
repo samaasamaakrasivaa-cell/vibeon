@@ -21,6 +21,7 @@ import { TopicTag } from "./TopicTag";
 const CONTENT_TYPES: TaskType[] = ["gap", "drag", "dropdown", "test", "tf", "pairs", "columns", "picture", "sentence", "textorder", "letters", "essay", "open", "record", "speak", "errors", "mark", "transform", "translate", "dictation", "crossword", "wordset", "vocab", "info", "text", "note"];
 /** Где в содержании работает оформление (жирный, курсив, цвет, маркер): тексты, вопросы, утверждения, строки с пропусками. */
 const FMT_TYPES: TaskType[] = ["text", "mark", "info", "note", "vocab", "speak", "open", "essay", "record", "gap", "drag", "dropdown", "test", "tf"];
+const RECORDING_LIMITS = [30, 60, 90, 120, 150, 180, 240, 300, 360, 420, 480, 540, MAX_TASK_TIMER_SECONDS];
 const FMT_COLORS = ["blue", "red", "green", "purple", "orange"] as const;
 const CHECK_TYPES = (t: TaskType) => !!TYPES[t].checkable;
 /** Смена типа: внутри одной «семьи» содержание подходит без правок и сохраняется; иначе поле очищается. */
@@ -82,6 +83,18 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
   const isGap = type === "gap" || type === "drag";
   const canSetRecordingLimit = !checkpoint && (type === "record" || (type === "speak" && !o.aiTalk));
   const invalidRecordingLimit = canSetRecordingLimit && o.limitSec !== undefined && !isTaskTimerSeconds(o.limitSec);
+  const savedLimit = initial.options.limitSec;
+  const recordingLimits = isTaskTimerSeconds(savedLimit) && !RECORDING_LIMITS.includes(savedLimit)
+    ? [...RECORDING_LIMITS, savedLimit].sort((a, b) => a - b)
+    : RECORDING_LIMITS;
+  const recordingLimitLabel = (duration: number) => {
+    const minutes = Math.floor(duration / 60);
+    const seconds = duration % 60;
+    return [
+      minutes ? t("bld.recordLimitMinutes", { n: minutes }) : "",
+      seconds ? t("bld.recordLimitSeconds", { n: seconds }) : "",
+    ].filter(Boolean).join(" ");
+  };
   const checkpointMulti = checkpoint && type === "test" && (o.multi || isMultipleChoice(task.content));
   const invalidAttachmentKey = attachmentAnswers !== undefined && !exerciseKeyIsValid(type, task.content);
   const missingSource = invalidAttachmentKey && task.content.includes(EXERCISE_UNREADABLE);
@@ -438,10 +451,15 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
                 {type === "essay" && limitOn && <div className="setting"><span className="small muted">{t("bld.wordLimit")}</span><input className="input" style={{ width: 90 }} inputMode="numeric" value={o.limitWords ?? ""} placeholder="150" autoFocus onChange={(e) => setO({ limitWords: Number(e.target.value.replace(/\D/g, "")) || undefined })} /></div>}
                 {type === "letters" && <div className="setting"><span>{t("bld.timer")}</span><input className="input" style={{ width: 90 }} inputMode="numeric" value={o.limitSec ?? ""} placeholder="—" onChange={(e) => setO({ limitSec: Number(e.target.value.replace(/\D/g, "")) || undefined })} /></div>}
                 {canSetRecordingLimit && <label className="setting">
-                  <span>{t("bld.recordLimit")}<br /><span className="small muted">{t("bld.recordLimitHint")}</span></span>
-                  <input className="input" style={{ width: 90 }} type="number" min={1} max={MAX_TASK_TIMER_SECONDS} step={1}
-                    aria-label={t("bld.recordLimit")} aria-invalid={invalidRecordingLimit || undefined} value={o.limitSec ?? ""}
-                    onChange={event => setO({ limitSec: event.target.value === "" ? undefined : Number(event.target.value) })} />
+                  <span>{t("bld.recordLimit")}</span>
+                  <select className="select" style={{ width: "auto", maxWidth: "100%" }}
+                    aria-label={t("bld.recordLimit")} aria-invalid={invalidRecordingLimit || undefined}
+                    value={invalidRecordingLimit ? "invalid" : o.limitSec ?? ""}
+                    onChange={event => setO({ limitSec: event.target.value === "" ? undefined : Number(event.target.value) })}>
+                    {invalidRecordingLimit && <option value="invalid" disabled>{t("bld.recordLimitSelect")}</option>}
+                    <option value="">{t("bld.recordLimitNone")}</option>
+                    {recordingLimits.map(duration => <option key={duration} value={duration}>{recordingLimitLabel(duration)}</option>)}
+                  </select>
                 </label>}
                 {(type === "video" || type === "audio") && <label className="setting"><span>{t("bld.showScript")}</span><span className="switch"><input type="checkbox" checked={!!o.showScript} onChange={(e) => setO({ showScript: e.target.checked })} /><span /></span></label>}
                 {type === "speak" && <label className="setting"><span>{t("bld.aiTalkOn")}<br /><span className="small muted">{t("bld.aiTalkHint")}</span></span><span className="switch"><input type="checkbox" checked={!!o.aiTalk} onChange={(e) => setO({ aiTalk: e.target.checked || undefined })} /><span /></span></label>}
@@ -480,7 +498,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
         {invalidAttachmentKey && <p className="small text-bad" role="status">{missingChoiceKeys.length
           ? t("ai.exerciseQuestionsNeedKey", { numbers: missingChoiceKeys.slice(0, 15).join(", ") }) : t("ai.exerciseKeyInvalid")}</p>}
         {oversizedAttachment && <p className="small text-bad" role="status">{t("ai.exerciseTextSize")}</p>}
-        {invalidRecordingLimit && <p className="small text-bad" role="status">{t("bld.recordLimitInvalid", { max: MAX_TASK_TIMER_SECONDS })}</p>}
+        {invalidRecordingLimit && <p className="small text-bad" role="status">{t("bld.recordLimitInvalidChoice")}</p>}
         <button className="btn primary" disabled={pending || uploading || invalidAttachmentKey || oversizedAttachment || invalidRecordingLimit} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
       </div>
     </Dialog>
