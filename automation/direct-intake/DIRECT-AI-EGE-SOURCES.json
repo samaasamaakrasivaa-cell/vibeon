@@ -1,10 +1,15 @@
 {
   "claim_id": "037c1343d2f51ab9f68f78eb8eac2f6b",
   "handoff": null,
-  "issue": null,
+  "issue": 427,
   "key": "DIRECT-AI-EGE-SOURCES",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "e6764f9f54dedfadf355344eada5efa0cc20290a",
+    "branch": "codex/ai-quality/ege-sources",
+    "next": "Согласовать общий выбор источников, проверить запись условия и доступ.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
