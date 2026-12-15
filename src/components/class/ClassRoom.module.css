@@ -808,6 +808,16 @@
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
   }
+
+  .homeworkGrid .stickyNotes :global(.cls-snote) {
+    max-block-size: min(34dvh, 208px);
+  }
+
+  .homeworkGrid .stickyNotes :global(.cls-snote textarea) {
+    min-block-size: 64px;
+    block-size: 64px;
+    flex: none;
+  }
 }
 
 .homeworkHeading {
