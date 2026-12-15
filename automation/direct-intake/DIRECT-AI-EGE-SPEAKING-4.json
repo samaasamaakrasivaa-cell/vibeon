@@ -8,9 +8,10 @@
     "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
     "branch": "codex/ai-quality/ege-speaking-4",
     "head_sha": "7494a4f9904479575f8e14a2ae5532c4a6b3c37e",
-    "next": "Подтвердить выпуск устного ЕГЭ №4 через штатный CI и сверить версию сайта",
+    "merge_sha": "e6764f9f54dedfadf355344eada5efa0cc20290a",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 423,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 49580649825
   },
   "release": null,
