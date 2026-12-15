@@ -7,10 +7,10 @@
   "progress": {
     "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
     "branch": "codex/ai-quality/ege-speaking-4",
-    "head_sha": "2f2a6ea3c2a0c7a3d588e6510b7f35b61521cff8",
-    "next": "Методика получена. Подключить раздельную проверку, расчёт, подтверждение преподавателем и показ в классе.",
+    "head_sha": "fdd783b2db0ed388d630305ffff576bc529d163b",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
     "pr": 423,
-    "stage": "implementation"
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
