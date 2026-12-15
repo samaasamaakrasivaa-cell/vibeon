@@ -45,10 +45,14 @@ export function AnswerInput({ value, onAnswer, onType, normalize, onBlur, ...pro
     onBlur={(event: FocusEvent<HTMLInputElement>) => { answer.commit(); onBlur?.(event); }} />;
 }
 
-export function AnswerTextarea({ value, onAnswer, onType, normalize, onBlur, ...props }: Textarea) {
+export function AnswerTextarea({ value, onAnswer, onType, normalize, onBlur, fit, ...props }: Textarea & { fit?: boolean }) {
   const answer = useTextAnswer({ value, onAnswer, onType, normalize });
-  return <textarea {...props} value={answer.value} onChange={(event) => answer.change(event.currentTarget.value)}
-    onBlur={(event: FocusEvent<HTMLTextAreaElement>) => { answer.commit(); onBlur?.(event); }} />;
+  const input = {
+    ...props, value: answer.value,
+    onChange: (event: React.ChangeEvent<HTMLTextAreaElement>) => answer.change(event.currentTarget.value),
+    onBlur: (event: FocusEvent<HTMLTextAreaElement>) => { answer.commit(); onBlur?.(event); },
+  };
+  return fit ? <FittingTextarea {...input} /> : <textarea {...input} />;
 }
 
 /** Grow with the text and recalculate when the available width changes. */

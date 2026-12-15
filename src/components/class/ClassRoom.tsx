@@ -13,6 +13,7 @@ import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homewor
 import styles from "./ClassRoom.module.css";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { readSavedReading, useReadingPosition } from "./reading-position";
 import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
@@ -149,11 +150,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const measure = () => {
       room.style.setProperty("--classroom-header-height", `${header.offsetHeight}px`);
       room.style.setProperty("--classroom-sidebar-scrollbar", `${sidebar.offsetWidth - sidebar.clientWidth}px`);
+      const notes = room.querySelector<HTMLElement>("[data-classroom-sticky-notes]");
+      room.style.setProperty("--classroom-notes-height", `${notes?.offsetHeight ?? 0}px`);
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     observer.observe(sidebar);
+    const notes = room.querySelector("[data-classroom-sticky-notes]");
+    if (notes) observer.observe(notes);
     return () => observer.disconnect();
   }, []);
   const [tab, setTab] = useState<ClassTab>(d.initialTab ?? "lesson");
@@ -331,28 +336,30 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [cheers, setCheers] = useState<NewAward[]>([]); // «приятности» от учителя — праздничное окно прямо на уроке
   const [rubric, setRubric] = useState<string | null>(d.rubrics[0]?.id ?? null);
   const visibleRubricId = d.rubrics.find((section) => section.id === rubric)?.id ?? d.rubrics[0]?.id ?? null;
-  // прокрутка по разделам: вернулись в раздел — туда, где остановились; новый раздел — с начала
-  const scrollMem = useRef<Record<string, number>>({});
-  const scrollKey = useRef("");
-  const [scrollTarget, setScrollTarget] = useState<{ lesson: string; taskId?: string } | null>(null);
-  useEffect(() => {
-    const on = () => { if (scrollKey.current) scrollMem.current[scrollKey.current] = window.scrollY; };
-    window.addEventListener("scroll", on, { passive: true });
-    return () => window.removeEventListener("scroll", on);
-  }, []);
-  // Explicit navigation and local scroll restoration share one effect so they cannot override each other.
+  const readingStorageKey = !teacher && !d.preview && d.templateId && !d.initialHomeworkErrors &&
+    (!d.initialTab || d.initialTab === "lesson") ? `vibeon.reading:${d.me.id}:${d.id}:${d.templateId}` : null;
+  const [loadedReading, setLoadedReading] = useState<string | null>(null);
+  const waitingForReading = !!readingStorageKey && loadedReading !== readingStorageKey;
   useLayoutEffect(() => {
-    const key = locationScrollKey(d.id, tab, visibleRubricId);
-    const previousKey = scrollKey.current;
-    scrollKey.current = key;
-    if (scrollTarget?.lesson === d.id) {
-      if (scrollTarget.taskId) document.getElementById(`task-${scrollTarget.taskId}`)?.scrollIntoView({ behavior: "instant", block: "center" });
-      else window.scrollTo({ top: 0, behavior: "instant" });
-    } else if (previousKey && previousKey !== key) {
-      window.scrollTo({ top: scrollMem.current[key] ?? 0, behavior: "instant" });
-    }
-    if (scrollTarget) setScrollTarget(null);
-  }, [d.id, scrollTarget, tab, visibleRubricId]);
+    if (!readingStorageKey || !waitingForReading) return;
+    const saved = readSavedReading(readingStorageKey);
+    if (saved && d.rubrics.some((section) => section.id === saved.rubric)) setRubric(saved.rubric);
+    setLoadedReading(readingStorageKey);
+  }, [d.rubrics, readingStorageKey, waitingForReading]);
+  const [scrollTarget, setScrollTarget] = useState<{ lesson: string; taskId?: string } | null>(null);
+  const clearScrollTarget = useCallback(() => setScrollTarget(null), []);
+  const currentScrollLocation = locationScrollKey(lessonStamp, tab, visibleRubricId);
+  const committedScrollLocation = useRef(currentScrollLocation);
+  useLayoutEffect(() => { committedScrollLocation.current = currentScrollLocation; }, [currentScrollLocation]);
+  useReadingPosition({
+    location: currentScrollLocation,
+    storageKey: readingStorageKey,
+    rubric: visibleRubricId,
+    reading: tab === "lesson",
+    waiting: waitingForReading,
+    target: scrollTarget?.lesson === d.id ? scrollTarget : null,
+    clearTarget: clearScrollTarget,
+  });
   const [flash, setFlash] = useState<string | null>(null);
   // подсказки правильных ответов у учителя (запоминаем выбор на этом устройстве)
   const [showKeys, setShowKeys] = useState(true);
@@ -362,7 +369,18 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [snotes, setSnotes] = useState<Record<string, string>>(() => (d.group && teacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.note ?? ""])) : { [d.student?.id ?? "_"]: d.studentNote ?? "" }));
   const [noteSid, setNoteSid] = useState<string>(d.group && teacher ? d.group.members[0]?.sid ?? "_" : d.student?.id ?? "_");
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
+  const timerDeadline = live.timer?.left === undefined ? live.timer?.endsAt : undefined;
+  useEffect(() => {
+    if (!timerDeadline) return;
+    setNow(Date.now());
+    if (timerDeadline <= Date.now()) return;
+    const interval = setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= timerDeadline + 500) clearInterval(interval);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [timerDeadline]);
   const queuedAnswers = useRef<Record<string, { firstEditAt: number; timer: ReturnType<typeof setTimeout>; run: (keepalive?: boolean, serialize?: boolean) => Promise<unknown> }>>({});
   const answerWrites = useRef<Promise<unknown>[]>([]);
   const latestAnswerWrites = useRef(new Map<string, { job: Promise<unknown>; retryOnExit?: () => unknown }>());
@@ -432,7 +450,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (destination.templateId !== d.templateId ||
         (destination.tab === "lesson" && destination.rubricId !== null && !d.rubrics.some((section) => section.id === destination.rubricId))) return;
       lastStudentNavigation.current = { lesson: d.id, at };
-      const alreadyHere = scrollKey.current === locationScrollKey(d.id, destination.tab, destination.rubricId);
+      const alreadyHere = committedScrollLocation.current === locationScrollKey(lessonStamp, destination.tab, destination.rubricId);
       // Always enqueue the latest destination. An earlier command may still be waiting for React to commit.
       setTab(destination.tab);
       if (destination.tab === "lesson") setRubric(destination.rubricId);
@@ -453,7 +471,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       (targetRubric !== undefined && targetRubric !== spotlightRubric(task))) return;
     lastStudentNavigation.current = { lesson: d.id, at };
     spotlight(task.id, targetTab);
-  }, [cancelFlash, d.id, d.rubrics, d.tasks, d.templateId, spotlight, spotlightRubric]);
+  }, [cancelFlash, d.rubrics, d.tasks, d.templateId, lessonStamp, spotlight, spotlightRubric]);
   useEffect(() => {
     if (lastStudentNavigation.current.lesson !== d.id) {
       lastStudentNavigation.current = { lesson: d.id, at: navigationTime(d.live) };
@@ -1568,7 +1586,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               </section>
             </div>
 
-            <div className={styles.stickyNotes}>
+            <div className={styles.stickyNotes} data-classroom-sticky-notes>
               <SharedNotes
                 key={noteSid}
                 value={snotes[noteSid] ?? ""}

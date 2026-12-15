@@ -163,6 +163,7 @@
 }
 
 .grid {
+  --classroom-reading-inset: var(--classroom-header-height, 72px);
   grid-template-rows: auto 1fr;
   gap: 10px var(--layout-gap);
   padding: var(--layout-padding);
@@ -415,6 +416,7 @@
   }
 
   .grid {
+    --classroom-reading-inset: calc(var(--classroom-header-height, 72px) + var(--classroom-notes-height, 0px) + 4px);
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
     gap: 10px;
@@ -553,6 +555,17 @@
   }
 }
 
+/* Keep control bars from taking over the reading area in a short lesson window. */
+@media (max-width: 820px) and (max-height: 620px) {
+  .grid { --classroom-reading-inset: var(--classroom-header-height, 72px); }
+  .stickyNotes { position: static; }
+}
+
+@media (max-height: 400px) {
+  .header { position: static; }
+  .grid { --classroom-reading-inset: 0px; }
+}
+
 @media (max-width: 540px) {
   .top {
     grid-template-columns: 56px minmax(0, 1fr) clamp(172px, 52vw, 220px);
@@ -662,6 +675,10 @@
 .main :global(.tk-compact-toolbar .tk-num) {
   float: inline-start;
   margin-inline-end: 10px;
+}
+
+.main :global([id^="task-"]) {
+  scroll-margin-block-start: calc(var(--classroom-reading-inset) + 12px);
 }
 
 .lessonTask {
@@ -778,9 +795,14 @@
 }
 
 .homeworkGrid {
+  --classroom-reading-inset: var(--classroom-header-height, 72px);
   max-inline-size: none;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: none;
+}
+
+@media (max-height: 400px) {
+  .homeworkGrid { --classroom-reading-inset: 0px; }
 }
 
 .homeworkGrid > :global(.cls-rail) {
@@ -844,10 +866,6 @@
 
 .homeworkTasks :global(.tk-viewing-note) {
   margin-block-start: 12px;
-}
-
-.homeworkTasks > div {
-  scroll-margin-block-start: calc(var(--classroom-header-height, 72px) + 12px);
 }
 
 .homeworkPublishedCard {

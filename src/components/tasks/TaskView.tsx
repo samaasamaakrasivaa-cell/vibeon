@@ -1,7 +1,7 @@
 "use client";
 // Задание глазами ученика: показ и проверка для всех типов конструктора.
 // Используется в превью конструктора («Ученик увидит»), в «Поделиться», а на этапах 5–6 — в уроке и кабинете ученика.
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
@@ -433,7 +433,7 @@ function MarkWords({ task, content }: { task: TaskData; content?: string }) {
         {lines.map((line, li) => (
           <p key={li} className="m-0">
             {line.length === 0 ? "\u00a0" : line.map((x, k) => {
-              const label = x.html ? <span dangerouslySetInnerHTML={{ __html: x.html }} /> : x.v;
+              const label = x.html ? <InlineMarkup html={x.html} /> : x.v;
               if (x.t === "x") {
                 // промежуток внутри фрагмента закрашивается вместе со словами — фрагмент выглядит одной плашкой
                 const a = line[k - 1], b = line[k + 1];
@@ -985,12 +985,18 @@ function CrosswordView({ task }: { task: TaskData }) {
 }
 
 /** Короткий текст с оформлением (вопрос, утверждение, строка задания). */
+const InlineMarkup = memo(function InlineMarkup({ html }: { html: string }) {
+  return <span dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
 export function Inl({ text }: { text: string }) {
-  return /[*_={]/.test(text) ? <span dangerouslySetInnerHTML={{ __html: inlineHtml(text) }} /> : <>{text}</>;
+  return /[*_={]/.test(text) ? <InlineMarkup html={inlineHtml(text)} /> : <>{text}</>;
 }
-export function Rich({ text, flow = false }: { text: string; flow?: boolean }) {
+
+// Replacing identical HTML invalidates the reader's scroll anchor and selection in WebKit.
+export const Rich = memo(function Rich({ text, flow = false }: { text: string; flow?: boolean }) {
   return <div className="tk-rich" dangerouslySetInnerHTML={{ __html: richHtml(text, flow) }} />;
-}
+});
 
 type TaskPhoto = NonNullable<TaskOptions["images"]>[number];
 export const LessonImageContext = createContext<((image: TaskPhoto, className: string) => React.ReactNode) | null>(null);
@@ -1276,7 +1282,7 @@ function Open({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-4">
       {p.kind === "lines" && p.items.map((q, i) => (
         <div key={i}><div className="mb-1.5">{p.items.length > 1 && <Num i={i} o={task.options} />} <Inl text={q} /></div>
-          <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={4}><AnswerTextarea className="textarea" aria-label={q} value={val[i] ?? ""} onAnswer={(value) => setVal((x) => ({ ...x, [i]: value }))} /></Fixable>
+          <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={4}><AnswerTextarea fit className="textarea" aria-label={q} value={val[i] ?? ""} onAnswer={(value) => setVal((x) => ({ ...x, [i]: value }))} /></Fixable>
           <AnswerDiscussion taskId={task.id} row={String(i)} value={val[i]} /></div>
       ))}
       <span className="hint">{t("tk.teacherChecks")}</span>
@@ -1293,7 +1299,7 @@ function Essay({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-2">
       {task.content && <Rich text={task.content} />}
       <Fixable tid={task.id} k="text" src={v} rows={6}>
-        <AnswerTextarea className="textarea" style={{ minHeight: 180 }} value={v} onAnswer={setV} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
+        <AnswerTextarea fit className="textarea" style={{ minHeight: 180 }} value={v} onAnswer={setV} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
         <span className={`small ${lim && words > lim ? "text-bad" : "text-text3"}`}>{t("tk.words", { n: words })}{lim ? ` / ${lim}` : ""} · {t("tk.teacherChecks")}</span>
       </Fixable>
       <AnswerDiscussion taskId={task.id} row="text" value={v} />
