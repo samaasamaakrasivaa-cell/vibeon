@@ -12,6 +12,7 @@ export type HomeworkHistoryEntry = {
   slotId: string | null;
   sid: string;
   title: string;
+  course?: string;
   date: string;
   done: number;
   total: number;
@@ -22,7 +23,7 @@ export type HomeworkHistoryEntry = {
 
 const stateStyle = { checked: "green", review: "orange", partial: "blue", notdone: "grey" };
 const stateLabel = {
-  checked: "cls.hwTimelineDone", review: "hwT.review", partial: "hwT.partial", notdone: "cls.hwTimelineNotStarted",
+  checked: "cls.hwTimelineDone", review: "hwT.review", partial: "cls.hwTimelineInProgress", notdone: "cls.hwTimelineNotStarted",
 } as const;
 
 const submitted = (entry: HomeworkHistoryEntry) => entry.total > 0 && entry.done === entry.total && !entry.needsRevision;
@@ -86,11 +87,12 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
             <Link key={lessons[0].id} href={href} prefetch={false} aria-current={selected ? "page" : undefined}
               onNavigate={(event) => { event.preventDefault(); navigate(href); }}>
               <span className={styles.homeworkHistoryDate}>{entry.date}</span>
-              <b className={styles.homeworkHistoryTitle}>{entry.title}</b>
-              <span className={`pill ${!group && entry.needsRevision ? "orange" : counted.length ? stateStyle[state] : "grey"}`}>
+              <span className={`pill ${styles.homeworkHistoryStatus} ${!group && entry.needsRevision ? "orange" : counted.length ? stateStyle[state] : "grey"}`}>
                 {state === "checked" && !entry.needsRevision && <Icon name="check" size="sm" />}
                 {t(label)}
               </span>
+              <b className={styles.homeworkHistoryTitle}>{entry.course ?? entry.title}</b>
+              {!!entry.course && entry.course !== entry.title && <span className={`muted ${styles.homeworkHistoryTopic}`}>{entry.title}</span>}
               {counted.length > 0 && <span className={`small muted ${styles.homeworkHistoryProgress}`}>
                 {group ? t("cls.hwTimelineGroupProgress", { n: done, total: counted.length, left: counted.length - done })
                   : entry.remaining > 0
