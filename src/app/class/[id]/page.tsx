@@ -179,8 +179,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       teacherId: teacherUser.id, groupId: historyGroup,
       ...(role === "teacher" && group ? {} : { studentId: lesson.studentId }),
     });
-    const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
-      day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: user.timezone,
+    const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-US", {
+      day: "numeric", month: "short", timeZone: user.timezone,
     });
     for (const item of timeline) {
       const { id, slotId, startsAt, student } = item.lesson;

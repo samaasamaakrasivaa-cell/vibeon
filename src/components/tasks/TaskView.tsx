@@ -4,7 +4,7 @@
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
-import { numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
+import { isTaskTimerSeconds, numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, videoEmbed, type Seg } from "@/lib/tasks/parse";
 import { Icon } from "../Icon";
 import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
@@ -1052,12 +1052,14 @@ const MAX_SAVED_SPEECH = 20_000;
 export const HomeworkSpeakingCtx = createContext<"homework" | "published" | null>(null);
 export const TeacherSpeakingReviewCtx = createContext<React.ReactNode>(null);
 
-function Recorder({ task }: { task: TaskData }) {
+function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: boolean }) {
   const { t } = useT();
   const homeworkSpeaking = useContext(HomeworkSpeakingCtx);
   const teacherSpeakingReview = useContext(TeacherSpeakingReviewCtx);
   const role = useTaskRole();
+  const teacher = role === "teacher" || teacherPreview;
   const lessonId = useRecordingLesson();
+  const limit = isTaskTimerSeconds(task.options.limitSec) ? task.options.limitSec : undefined;
   const [starting, setStarting] = useState(false);
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
@@ -1066,7 +1068,9 @@ function Recorder({ task }: { task: TaskData }) {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploaded, setUploaded] = useState<string | null>(null);
-  const [listen, setListen] = useState(false);
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [remaining, setRemaining] = useState(0);
+  const [limitReached, setLimitReached] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const mounted = useRef(false);
   const [saved, setSaved] = useSlot<SavedSpeech | null>(task.id, "rec", null);
@@ -1090,6 +1094,16 @@ function Recorder({ task }: { task: TaskData }) {
     setPreviewUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [blob]);
+  useEffect(() => {
+    if (!rec || deadline === null) return;
+    const timer = window.setInterval(() => setRemaining(Math.max(0, Math.ceil((deadline - performance.now()) / 1000))), 200);
+    const stop = window.setTimeout(() => {
+      if (rec.state !== "recording") return;
+      setLimitReached(true);
+      rec.stop();
+    }, Math.max(0, deadline - performance.now()));
+    return () => { window.clearInterval(timer); window.clearTimeout(stop); };
+  }, [rec, deadline]);
 
   const uploadAudio = async (audio: Blob) => {
     if (!lessonId) return;
@@ -1109,6 +1123,7 @@ function Recorder({ task }: { task: TaskData }) {
   const start = async () => {
     setStarting(true);
     setErr(null);
+    setLimitReached(false);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!mounted.current) { stream.getTracks().forEach((track) => track.stop()); return; }
@@ -1122,12 +1137,18 @@ function Recorder({ task }: { task: TaskData }) {
         if (!mounted.current) return;
         const audio = new Blob(chunks, { type: r.mimeType });
         setRec(null);
+        setDeadline(null);
         if (!audio.size) { setErr(t("ai.notHeard")); return; }
         if (!lessonId) setSaved(null);
         setBlob(audio); setUploaded(null);
         void uploadAudio(audio);
       };
-      r.start(); setRec(r);
+      r.start();
+      if (limit) {
+        setRemaining(limit);
+        setDeadline(performance.now() + limit * 1000);
+      }
+      setRec(r);
     } catch {
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -1157,18 +1178,21 @@ function Recorder({ task }: { task: TaskData }) {
   const url = previewUrl ?? uploaded ?? savedUrl;
   return (
     <div className="flex flex-col gap-2">
-      {role === "teacher" ? savedUrl && <>
-        <button type="button" className="btn tinted sm self-start" aria-expanded={listen} onClick={() => setListen((open) => !open)}>
-          <Icon name="sound" size="sm" />{t(listen ? "tk.hidePlayer" : "tk.listenAnswer")}
-        </button>
-        {listen && <audio key={savedUrl} controls autoPlay preload="metadata" src={savedUrl} className="w-full" aria-label={t("tk.listenAnswer")} onError={() => setErr(t("tk.recordPlayError"))} />}
-      </> : <>
+      {limit ? <div className="small muted" role={deadline !== null ? "timer" : undefined}>
+        {deadline !== null ? t("tk.recordRemaining", { time: fmtTime(remaining) }) : t("tk.recordTimeLimit", { time: fmtTime(limit) })}
+      </div> : null}
+      {teacher ? savedUrl
+        ? <audio key={savedUrl} controls preload="none" src={savedUrl} className="w-full" aria-label={t("tk.listenAnswer")} onError={() => setErr(t("tk.recordPlayError"))} />
+        : <div role="group" tabIndex={0} title={t("tk.recordAwaiting")} aria-label={t("tk.recordAwaiting")}>
+          <audio controls tabIndex={-1} aria-hidden="true" className="w-full pointer-events-none opacity-60" />
+        </div> : <>
         {rec ? (
           <button type="button" className="btn danger lg w-full" onClick={() => { if (rec.state === "recording") rec.stop(); }}><span className="dot" style={{ background: "var(--bad)" }} />{t("tk.stop")}</button>
         ) : (
           <button type="button" className="btn primary lg w-full" disabled={starting || uploading || busy} onClick={start}><Icon name="mic" />{url ? t("tk.recordAgain") : t("tk.record")}</button>
         )}
         {url && <audio key={url} controls src={url} className="w-full" />}
+        {limitReached && !rec && <span className="small muted" role="status">{t("tk.recordTimeReached")}</span>}
         {uploading && <span className="small muted" role="status">{t("tk.recordSaving")}</span>}
         {blob && lessonId && !uploaded && !uploading && !rec && <button type="button" className="btn secondary sm self-start" onClick={() => void uploadAudio(blob)}>{t("tk.recordRetrySave")}</button>}
         {blob && !rec && (homeworkSpeaking ? !transcript : !speechText) && (!lessonId || uploaded) && <button type="button" className="btn tinted sm self-start" disabled={busy} onClick={decode}>
@@ -1195,7 +1219,7 @@ function Recorder({ task }: { task: TaskData }) {
 }
 
 // ───────── Задание целиком ─────────
-export function TaskBody({ task }: { task: TaskData }) {
+export function TaskBody({ task, teacherPreview }: { task: TaskData; teacherPreview?: boolean }) {
   const { t } = useT();
   const o = task.options ?? {};
   const p = parse(task.type, task.content);
@@ -1264,12 +1288,12 @@ export function TaskBody({ task }: { task: TaskData }) {
           {/* один вопрос — без номера строки */}
           {p.kind === "lines" && p.items.map((q, i) => <div key={i}>{p.items.length > 1 && <Num i={i} o={o} />} <Inl text={q} /></div>)}
           {/* по умолчанию — запись ответа (монолог); диалог с ИИ — только если учитель включил */}
-          {o.aiTalk ? <AiTalk task={task} /> : <Recorder task={task} />}
+          {o.aiTalk ? <AiTalk task={task} /> : <Recorder key={String(teacherPreview)} task={task} teacherPreview={teacherPreview} />}
         </div>
       );
     case "open": return <Open task={task} />;
     case "essay": return <Essay task={task} />;
-    case "record": return <div className="flex flex-col gap-3">{task.content && <Rich text={task.content} />}<Recorder task={task} /></div>;
+    case "record": return <div className="flex flex-col gap-3">{task.content && <Rich text={task.content} />}<Recorder key={String(teacherPreview)} task={task} teacherPreview={teacherPreview} /></div>;
     default: return null;
   }
 }
@@ -1453,8 +1477,8 @@ function TaskShell({ className, head, actions, toolbar, compactToolbar, afterHea
   );
 }
 
-export function TaskCard({ task, index, body, helpLabel, helpBelow, ...controls }: TaskControls & {
-  task: TaskData; index: number; body?: React.ReactNode; helpLabel?: string; helpBelow?: boolean;
+export function TaskCard({ task, index, body, helpLabel, helpBelow, teacherPreview, ...controls }: TaskControls & {
+  task: TaskData; index: number; body?: React.ReactNode; helpLabel?: string; helpBelow?: boolean; teacherPreview?: boolean;
 }) {
   if (task.type === "divider") return <hr className="tk-hr" />;
   if (task.type === "vocab")
@@ -1478,7 +1502,7 @@ export function TaskCard({ task, index, body, helpLabel, helpBelow, ...controls 
       <h3 className="tk-title"><TitleText text={task.title} /></h3>
     </header> : undefined}>
       {!helpBelow && <HelpPhrases task={task} label={helpLabel} />}
-      {body ?? <TaskBody task={task} />}
+      {body ?? <TaskBody task={task} teacherPreview={teacherPreview} />}
       {helpBelow && <HelpPhrases task={task} label={helpLabel} below />}
       <TeacherKey task={task} />
     </TaskShell>
