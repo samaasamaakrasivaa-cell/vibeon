@@ -8,9 +8,10 @@
     "base_sha": "c4be644912940a8c64f2a1a917b038083e586413",
     "branch": "codex/builder/voice-limit-presets",
     "head_sha": "f398251ac9ea6a2f2d83ec20b85ff47d65efa87e",
-    "next": "Повторить браузерную проверку и дождаться независимого ревью, CI и предыдущего CD",
+    "merge_sha": "9360bb80a68ea10600863096352198aebfb40f6b",
+    "next": "Дождаться штатного CI/CD 49579478197 и подтвердить публичную ревизию.",
     "pr": 426,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 49577183374
   },
   "release": null,
