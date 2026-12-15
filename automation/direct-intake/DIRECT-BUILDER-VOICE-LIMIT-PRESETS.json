@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "e81073568235bee4efde360108bb7f38df77909d",
     "branch": "codex/builder/voice-limit-presets",
-    "next": "Добавить список длительностей и проверить сохранение в браузере",
-    "stage": "implementation"
+    "head_sha": "663993afe0b7d117b5e086017ffb99a5c9398e52",
+    "next": "Завершить браузерную проверку и дождаться независимого ревью и CI",
+    "pr": 426,
+    "stage": "review",
+    "test_run": 49576172293
   },
   "release": null,
   "source": "direct",
