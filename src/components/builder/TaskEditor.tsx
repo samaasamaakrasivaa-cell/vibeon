@@ -498,7 +498,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
         {invalidAttachmentKey && <p className="small text-bad" role="status">{missingChoiceKeys.length
           ? t("ai.exerciseQuestionsNeedKey", { numbers: missingChoiceKeys.slice(0, 15).join(", ") }) : t("ai.exerciseKeyInvalid")}</p>}
         {oversizedAttachment && <p className="small text-bad" role="status">{t("ai.exerciseTextSize")}</p>}
-        {invalidRecordingLimit && <p className="small text-bad" role="status">{t("bld.recordLimitInvalid", { max: MAX_TASK_TIMER_SECONDS })}</p>}
+        {invalidRecordingLimit && <p className="small text-bad" role="status">{t("bld.recordLimitInvalidChoice")}</p>}
         <button className="btn primary" disabled={pending || uploading || invalidAttachmentKey || oversizedAttachment || invalidRecordingLimit} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
       </div>
     </Dialog>
