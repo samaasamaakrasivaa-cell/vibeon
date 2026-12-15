@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49575234176
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49575234176,
+      "sha": "277e7fa5fe2fae0ec6004d482c2bb86f4e70cc95"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49576849722,
+      "sha": "c4be644912940a8c64f2a1a917b038083e586413"
+    },
+    "owner_note": "Для владельца: Домашние задания — в истории сначала видно название урока, а длинный список прокручивается справа. Кнопка Here в центре появляется только при подключённых учениках.",
+    "review": {
+      "comment": 6354261749,
+      "result": "success",
+      "sha": "277e7fa5fe2fae0ec6004d482c2bb86f4e70cc95"
+    },
+    "site_sha": "c4be644912940a8c64f2a1a917b038083e586413"
+  },
   "source": "direct",
   "version": 1
 }
