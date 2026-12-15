@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49580649825
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49580649825,
+      "sha": "7494a4f9904479575f8e14a2ae5532c4a6b3c37e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49582761902,
+      "sha": "e6764f9f54dedfadf355344eada5efa0cc20290a"
+    },
+    "owner_note": "Для владельца: Домашние задания — в ЕГЭ Speaking №4 после сверки пометок и условия доступна ручная и ИИ-оценка, в классе виден утверждённый разбор.",
+    "review": {
+      "comment": 6354707915,
+      "result": "success",
+      "sha": "7494a4f9904479575f8e14a2ae5532c4a6b3c37e"
+    },
+    "site_sha": "e6764f9f54dedfadf355344eada5efa0cc20290a"
+  },
   "source": "direct",
   "version": 1
 }
