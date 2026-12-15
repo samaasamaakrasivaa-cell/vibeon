@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
     "branch": "codex/builder/voice-answer-track",
-    "next": "Добавить дорожку и необязательный таймер, проверить запись и воспроизведение в обеих ролях.",
-    "stage": "implementation"
+    "head_sha": "7e4ab1a62c54b5e059b504297e21000e2e3d5ac1",
+    "next": "Завершить Chromium, независимое ревью и CI перед штатным выпуском.",
+    "pr": 421,
+    "stage": "review",
+    "test_run": 49573172915
   },
   "release": null,
   "source": "direct",
