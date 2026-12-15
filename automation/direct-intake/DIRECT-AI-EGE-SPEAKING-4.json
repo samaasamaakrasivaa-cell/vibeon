@@ -7,10 +7,10 @@
   "progress": {
     "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
     "branch": "codex/ai-quality/ege-speaking-4",
-    "head_sha": "21eb51b61d850c990fd135e800a71e656b33db2a",
-    "next": "Проверить подготовительный этап, затем подключить критериальное оценивание после получения методики.",
+    "head_sha": "2f2a6ea3c2a0c7a3d588e6510b7f35b61521cff8",
+    "next": "Методика получена. Подключить раздельную проверку, расчёт, подтверждение преподавателем и показ в классе.",
     "pr": 423,
-    "stage": "review"
+    "stage": "implementation"
   },
   "release": null,
   "source": "direct",
