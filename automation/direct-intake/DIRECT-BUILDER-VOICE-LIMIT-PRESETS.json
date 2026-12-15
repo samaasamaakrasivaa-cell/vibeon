@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49577183374
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49577183374,
+      "sha": "f398251ac9ea6a2f2d83ec20b85ff47d65efa87e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49579478197,
+      "sha": "9360bb80a68ea10600863096352198aebfb40f6b"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — запись по умолчанию без ограничения. В настройках выбираются целые минуты или полминуты. Ранее сохранённые значения доступны.",
+    "review": {
+      "comment": 6354385979,
+      "result": "success",
+      "sha": "f398251ac9ea6a2f2d83ec20b85ff47d65efa87e"
+    },
+    "site_sha": "9360bb80a68ea10600863096352198aebfb40f6b"
+  },
   "source": "direct",
   "version": 1
 }
