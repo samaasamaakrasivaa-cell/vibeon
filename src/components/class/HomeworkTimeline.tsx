@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { HwState } from "@/lib/homework";
 import { Icon } from "../Icon";
@@ -61,6 +61,33 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
     return [...rows.values()];
   }, [group, history, learner]);
   const actionable = useMemo(() => group ? [] : entries.map(([entry]) => entry).filter((entry) => entry.total > 0), [group, entries]);
+  const listRef = useRef<HTMLElement>(null);
+  const scrollable = entries.length > 3;
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list || !scrollable) return;
+    const first = Array.from(list.children).slice(0, 3);
+    const size = () => {
+      const height = first[2].getBoundingClientRect().bottom - first[0].getBoundingClientRect().top;
+      list.style.setProperty("--homework-history-list-height", `${Math.ceil(height)}px`);
+    };
+    size();
+    const observer = new ResizeObserver(size);
+    first.forEach((card) => observer.observe(card));
+    return () => {
+      observer.disconnect();
+      list.style.removeProperty("--homework-history-list-height");
+    };
+  }, [entries, scrollable]);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const selected = list?.querySelector('[aria-current="page"]');
+    if (!scrollable || !list || !selected) return;
+    const bounds = list.getBoundingClientRect();
+    const row = selected.getBoundingClientRect();
+    if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bounds.bottom) list.scrollTop += row.bottom - bounds.bottom;
+  }, [currentLesson, learner, scrollable]);
   return (
     <section id="homework-assignment-history" className={`${styles.sideCard} ${styles.homeworkHistory}`} aria-labelledby="homework-timeline-title">
       <h2 id="homework-timeline-title"><Icon name="home" size="sm" />{t("cls.hwTimelineTitle")}</h2>
@@ -72,7 +99,9 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
         </select>
       </label>}
       {!!actionable.length && <p className="small muted m-0">{t("cls.hwTimelineSummary", { n: actionable.filter(submitted).length, total: actionable.length })}</p>}
-      {entries.length ? <nav className={styles.homeworkHistoryList} aria-labelledby="homework-timeline-title">
+      {entries.length ? <nav ref={listRef}
+        className={`${styles.homeworkHistoryList} ${scrollable ? styles.homeworkHistoryScrollable : ""}`}
+        aria-labelledby="homework-timeline-title" tabIndex={scrollable ? 0 : undefined}>
         {entries.map((lessons) => {
           const entry = lessons.find((lesson) => lesson.sid === currentStudent) ?? lessons[0];
           const counted = lessons.filter((lesson) => lesson.total > 0);
@@ -91,8 +120,8 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
                 {state === "checked" && !entry.needsRevision && <Icon name="check" size="sm" />}
                 {t(label)}
               </span>
-              <b className={styles.homeworkHistoryTitle}>{entry.course ?? entry.title}</b>
-              {!!entry.course && entry.course !== entry.title && <span className={`muted ${styles.homeworkHistoryTopic}`}>{entry.title}</span>}
+              <b className={styles.homeworkHistoryTitle}>{entry.title}</b>
+              {!!entry.course && entry.course !== entry.title && <span className={`muted ${styles.homeworkHistoryCourse}`}>{entry.course}</span>}
               {counted.length > 0 && <span className={`small muted ${styles.homeworkHistoryProgress}`}>
                 {group ? t("cls.hwTimelineGroupProgress", { n: done, total: counted.length, left: counted.length - done })
                   : entry.remaining > 0
