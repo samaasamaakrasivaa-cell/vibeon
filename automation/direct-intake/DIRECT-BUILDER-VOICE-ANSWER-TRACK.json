@@ -1,10 +1,15 @@
 {
   "claim_id": "566dcaabfe0dbf57ee22b85c18addbe9",
   "handoff": null,
-  "issue": null,
+  "issue": 420,
   "key": "DIRECT-BUILDER-VOICE-ANSWER-TRACK",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "226f7b4e368e5a99293ff7ed56c84dd34020979e",
+    "branch": "codex/builder/voice-answer-track",
+    "next": "Добавить дорожку и необязательный таймер, проверить запись и воспроизведение в обеих ролях.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
