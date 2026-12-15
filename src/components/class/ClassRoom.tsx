@@ -279,7 +279,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
     });
     if (reset || lessonIds.some((id) => d.writingCards?.[id]?.[taskId]?.publication)) refreshHomework();
   }, [d.group, d.homeworkLessonId, d.id, d.tasks, d.writingCards, gTeacher, refreshHomework]);
-  const [online, setOnline] = useState<string[]>([]);
+  const [classPresence, setClassPresence] = useState<{ lesson: string; viewers: string[] }>();
+  const online = classPresence?.lesson === d.id ? classPresence.viewers : [];
   const [classPositions, setClassPositions] = useState<Record<string, ClassLocation & { lesson: string; templateId: string | null }>>({});
   const [positionRequest, setPositionRequest] = useState(0);
   const positionWrite = useRef<Promise<unknown>>(Promise.resolve());
@@ -625,7 +626,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         return { ...all, [sid]: updated };
       });
     }
-    else if (ev === "presence") setOnline(x.online as string[]);
+    else if (ev === "presence") setClassPresence({ lesson: d.id, viewers: x.online as string[] });
     else if (ev === "platformPresence") setPlatformOnline(x.online as string[]);
     else if (ev === "imageAnnotationsChanged") router.refresh();
     else if (ev === "reload") {
@@ -999,11 +1000,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
       : d.student?.userId ? [{ id: d.student.userId, name: d.student.name }] : []),
   ];
   const viewers = people.slice(1);
+  const presentViewers = connected ? viewers.filter(({ id }) => online.includes(id)) : [];
   const viewerLocation = (id: string) => {
     const current = classPositions[id];
     return online.includes(id) && current?.lesson === d.id && current.templateId === d.templateId ? current : undefined;
   };
-  const viewersHere = viewers.length > 0 && viewers.every(({ id }) => {
+  const viewersHere = presentViewers.length > 0 && presentViewers.every(({ id }) => {
     const current = viewerLocation(id);
     return current?.tab === tab && current.rubricId === locationRubric;
   });
@@ -1550,15 +1552,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <Board pages={board} setPages={setBoard} page={page} setPage={setPage} role={d.role} me={d.me.id} locked={!!live.lockBoard} follow={!!live.follow}
                 send={(type, data) => send(type, data)} onLive={(p) => patchLive(p as LiveState)} />
             )}
-            {teacher && people.length > 1 && (tab !== "lesson" || templateId) && (
+            {teacher && presentViewers.length > 0 && (tab !== "lesson" || templateId) && (
               <div className={styles.transferBar}>
                 {transferError && <p className="small text-bad m-0" role="alert">{t("cls.transferFailed")}</p>}
                 <button type="button" className={`btn sm ${viewersHere ? "secondary" : "primary"}`}
                   disabled={viewersHere || transferPending}
-                  title={viewersHere ? t(gTeacher ? "cls.transferGroupHere" : "cls.transferHere") : undefined}
+                  aria-label={t("cls.transfer")}
+                  title={viewersHere ? t(gTeacher ? "cls.transferGroupHere" : "cls.transferHere") : t("cls.transfer")}
                   onClick={() => void transferHere()}>
                   <Icon name="users" size="sm" />
-                  {t("cls.transfer")}
+                  Here
                 </button>
               </div>
             )}
@@ -2034,7 +2037,7 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
         </p>}
       </header>
       {teacher && (
-        <nav className="seg mb-5" aria-label={t("nav.homework")}>
+        <nav className={`seg mb-5 ${styles.homeworkAssignmentTabs}`} aria-label={t("nav.homework")}>
           <button type="button" aria-pressed={showPrepared} onClick={() => setSection("prepared")}>{t("cls.prepTitle")}</button>
           <button type="button" aria-pressed={!showPrepared} onClick={() => { setSection("assigned"); setF("all"); }}>{t("cls.hwAssignedTab")}</button>
         </nav>

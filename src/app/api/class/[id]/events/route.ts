@@ -20,6 +20,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   let cleanup = () => {};
   const stream = new ReadableStream({
     start(ctrl) {
+      if (req.signal.aborted) {
+        ctrl.close();
+        return;
+      }
       const send = (event: string, data: unknown) => {
         if (acc.role === "student" && ["word", "answer", "review", "retry"].includes(event) &&
             (data as { sid: string }).sid !== acc.own.studentId) return;
@@ -69,7 +73,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       }, 20000);
       // закрыть соединение — один раз (обрыв и отмена потока приходят оба)
       cleanup = () => { if (done) return; done = true; clearInterval(ping); unsub(); unsubChat?.(); leave(ch, user.id, conn); publish(ch, "presence", { online: online(ch) }); };
-      req.signal.addEventListener("abort", () => { cleanup(); try { ctrl.close(); } catch { /* уже закрыто */ } });
+      const abort = () => { cleanup(); try { ctrl.close(); } catch { /* уже закрыто */ } };
+      req.signal.addEventListener("abort", abort, { once: true });
+      if (req.signal.aborted) abort();
     },
     cancel() { cleanup(); },
   });
