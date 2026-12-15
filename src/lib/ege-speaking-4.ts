@@ -36,7 +36,7 @@ export type Speaking4State = {
   previousBinding?: string;
 };
 export type Speaking4Preview = {
-  sourceRevision: string; originalImages: string[]; text: string; draft: Speaking4Condition;
+  sourceRevision: string; originalImages: string[]; originalText?: string; text: string; draft: Speaking4Condition;
 };
 
 // Keep the original instructions for comparison. Missing facts are for the teacher to verify.

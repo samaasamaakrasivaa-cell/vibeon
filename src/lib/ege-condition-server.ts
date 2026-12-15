@@ -79,7 +79,7 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   const counters = new Map<string, number>();
   const numbers = new Map(sorted.map((task) => {
     const key = sectionKey(task);
-    if (!numbered(task)) return [task.id, 0] as const;
+    if (!numbered({ type: task.type, title: task.title })) return [task.id, 0] as const;
     const number = (counters.get(key) ?? 0) + 1;
     counters.set(key, number);
     return [task.id, number] as const;

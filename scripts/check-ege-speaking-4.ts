@@ -7,6 +7,7 @@ import { db } from "../src/lib/db";
 import { checkWith, cleanFinal } from "../src/lib/ai/check-core";
 import { speaking4Condition, speaking4Draft } from "../src/lib/ege-speaking-4";
 import { speaking4Scope, speaking4State, readSpeaking4, confirmSpeaking4 } from "../src/lib/ege-speaking-4-server";
+import { sourceDetails } from "../src/lib/ege-condition-server";
 import { lessonSourceId } from "../src/lib/ege-source";
 
 import { speaking4Payload, parseSpeaking4 } from "../src/lib/speaking4-analysis";
@@ -144,6 +145,11 @@ async function main() {
     assert.equal((await db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, confirm))).status, 200);
     await setTargetPhotos([...images].reverse());
     assert.equal((await speaking4State(db, (await scopeFor(record.id))!)).confirmed, undefined);
+    await setTargetPhotos(Array.from({ length: 6 }, (_, index) => ({ ...images[index % 2], caption: `Slide ${index + 1}` })));
+    const carousel = (await scopeFor(record.id))!;
+    const sixSlides = lessonSourceId(Array.from({ length: 6 }, (_, slide) => ({ taskId: record.id, slide })));
+    assert.equal((await sourceDetails(db, carousel, sixSlides))?.files.length, 6);
+    assert.ok(!(await speaking4State(db, carousel)).cards?.some(({ taskId, recommended }) => taskId === record.id && recommended));
     await setTargetPhotos([]);
     await db.aiCache.delete({ where: { key: mixed.key } });
     for (const { id: taskId } of [essay, audio, record]) {

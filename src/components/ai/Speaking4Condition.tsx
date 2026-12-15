@@ -92,6 +92,13 @@ export function Speaking4Condition({ lessonId, taskId, batchId, language, mode, 
       return false;
     } finally { setBusy(false); }
   }
+  function togglePhotoPage(index:number) {
+    if (!draft) return;
+    if (draft.photos.some(photo => Object.values(photo).some(value => value.trim())) &&
+        !window.confirm("При смене страниц описания обеих фотографий будут очищены. Продолжить?")) return;
+    setPhotoPages(photoPages.includes(index) ? photoPages.filter(page=>page!==index) : [...photoPages,index]);
+    setDraft({ ...draft, photos: speaking4Draft("").photos });
+  }
   const parsed = speaking4Condition.safeParse(draft);
   const missing = parsed.success || !draft ? [] : parsed.error.issues.map(({ path, code }) => {
     const label = path[0] === "photos" ? `Фото ${Number(path[1]) + 1} · ${facts.find(([key]) => key === path[2])?.[1]}` :
@@ -112,7 +119,7 @@ export function Speaking4Condition({ lessonId, taskId, batchId, language, mode, 
     {busy && <p role="status">Обработка…</p>}
     {error && <div role="alert">{error} <button type="button" className="btn secondary sm" onClick={() => reload(refresh + 1)}>Обновить данные</button></div>}
     {draft && <div className={styles.compare}>
-      {preview && <EgeOriginal text={preview.originalImages.length ? "" : preview.text} images={preview.originalImages}/>}
+      {preview && <EgeOriginal text={preview.originalText ?? preview.text} images={preview.originalImages}/>}
       <div className={styles.fields}>
       <div className={styles.grid}>{fields.map(([name, label, hint]) =>
         <label key={name}>{label}<textarea className="textarea" rows={name === "plan" ? 5 : 2}
@@ -123,11 +130,11 @@ export function Speaking4Condition({ lessonId, taskId, batchId, language, mode, 
         <div className={styles.bar}>{preview.originalImages.map((_,i)=>
           <button type="button" key={i} className={photoPages.includes(i)?"btn tinted sm":"btn secondary sm"}
             aria-pressed={photoPages.includes(i)} disabled={!photoPages.includes(i)&&photoPages.length>=2}
-            onClick={()=>setPhotoPages(photoPages.includes(i)?photoPages.filter(n=>n!==i):[...photoPages,i])}>
+            onClick={()=>togglePhotoPage(i)}>
             Страница {i+1}{photoPages.includes(i)?` · №${photoPages.indexOf(i)+1}`:""}
           </button>)}</div>
       </div>}
-      {preview && photoPages.length>0 && !saved && <Speaking4PhotoDraft key={preview.sourceRevision} images={photoPages.map(i=>preview.originalImages[i])} onResult={photos=>setDraft(current=>{
+      {preview && photoPages.length>0 && !saved && <Speaking4PhotoDraft key={preview.sourceRevision+":"+photoPages.join(",")} images={photoPages.map(i=>preview.originalImages[i])} onResult={photos=>setDraft(current=>{
         if (!current) return current;
         const next: Condition["photos"]=[{...current.photos[0]},{...current.photos[1]}];
         next.forEach((photo,i)=>{for(const [field] of facts) if(!photo[field].trim()) photo[field]=photos[i][field];});

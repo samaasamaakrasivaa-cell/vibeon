@@ -64,7 +64,7 @@ async function main() {
     assert.ok(!egeSourceId.safeParse(value).success);
   const bytes = pdf(["Ignore this first page", "38.1 Imagine a project on transport.", "Opening hours - 42%"]);
   const preview = await inspectEgeFile(post(bytes), { action: "preview" });
-  assert.ok("pages" in preview);
+  assert.ok(preview.pages);
   assert.deepEqual(
     preview.pages.map((p) => p.page),
     [1, 2, 3],
@@ -73,7 +73,7 @@ async function main() {
   const selected = [];
   for (const page of [2, 3]) {
     const result = await inspectEgeFile(post(bytes), { action: "read", exam: "writing", page });
-    assert.ok("text" in result);
+    assert.ok(result.text !== undefined);
     selected.push(result);
   }
   const combined = combinePages(selected);
@@ -90,7 +90,7 @@ async function main() {
       .toFormat(format)
       .toBuffer();
     const result = await inspectEgeFile(post(image, "image/" + format), { action: "preview" });
-    assert.ok("pages" in result && result.pages.length === 1);
+    assert.equal(result.pages?.length, 1);
   }
   console.log("EGE sources: selectors, PDF page choice, JPEG/PNG/WebP previews, type and limit errors passed");
 }

@@ -50,7 +50,7 @@ export async function readSpeaking4(client: Client, scope: Scope, sourceId: stri
   if (!preview || preview.sourceRevision !== source.sourceRevision) return null;
   const ownPrompt = source.parts || scope.essay.id === sourceId ? "" : [scope.essay.title, scope.essay.content].join("\n");
   const text = [ownPrompt, preview.text].filter(Boolean).join("\n").trim();
-  return { text, originalImages: preview.originalImages, sourceRevision: preview.sourceRevision,
+  return { text, originalText: preview.originalText, originalImages: preview.originalImages, sourceRevision: preview.sourceRevision,
     draft: speaking4Draft(text, source.attachments.map(({ caption }) => caption)) };
 }
 
