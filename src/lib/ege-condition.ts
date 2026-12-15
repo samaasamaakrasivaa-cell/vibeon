@@ -1,3 +1,4 @@
+import { egeSourceId, type SourceCard } from "./ege-source";
 import { z } from "zod";
 import { outlineVisualLines } from "./ai/course-outline-table";
 import { ege38ChartReference, ege38Condition, ege38NamedVariants, ege38TableReference, type Ege38Condition } from "./ege-writing-38";
@@ -5,7 +6,7 @@ import { ege38ChartReference, ege38Condition, ege38NamedVariants, ege38TableRefe
 const id = z.string().min(1).max(100);
 export const egeConditionRevision = z.string().regex(/^[a-f0-9]{64}$/u);
 export const egeConditionConfirmation = z.object({
-  sourceId: id,
+  sourceId: egeSourceId,
   sourceRevision: egeConditionRevision,
   binding: z.string().uuid(),
   condition: ege38Condition,
@@ -13,6 +14,7 @@ export const egeConditionConfirmation = z.object({
 export type EgeConditionConfirmation = z.infer<typeof egeConditionConfirmation>;
 export type EgeConditionSource = { id: string; title: string; section: "lesson" | "homework"; hasImages: boolean };
 export type EgeConditionState = {
+  cards?: SourceCard[];
   sources: EgeConditionSource[];
   recommended?: string;
   confirmed?: EgeConditionConfirmation;
@@ -29,8 +31,8 @@ export type EgeConditionPreview = {
   variant?: Ege38Condition["variant"];
 };
 export const egeConditionCommand = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("read"), taskId: id, batchId: id.optional(), sourceId: id }),
-  z.object({ action: z.literal("confirm"), taskId: id, batchId: id.optional(), sourceId: id,
+  z.object({ action: z.literal("read"), taskId: id, batchId: id.optional(), sourceId: egeSourceId }),
+  z.object({ action: z.literal("confirm"), taskId: id, batchId: id.optional(), sourceId: egeSourceId,
     sourceRevision: egeConditionRevision, expectedBinding: z.string().uuid().optional(), condition: ege38Condition }),
 ]);
 

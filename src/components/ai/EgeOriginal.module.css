@@ -1,0 +1,61 @@
+.original {
+  min-width: 0;
+  align-self: start;
+}
+.original summary {
+  cursor: pointer;
+  color: var(--accent-text);
+}
+.original pre {
+  margin: 0.75rem 0 0;
+  max-height: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.image {
+  display: block;
+  cursor: zoom-in;
+  width: 100%;
+  margin-top: 0.75rem;
+  background: var(--surface2);
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 0;
+}
+.image img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.image span {
+  display: block;
+  padding: 0.45rem;
+  color: var(--accent-text);
+  font-size: 0.875rem;
+}
+.modal {
+  margin: auto;
+  width: min(94vw, 64rem);
+  border: 0;
+  border-radius: 16px;
+  background: var(--surface);
+  padding: 0;
+}
+.modal::backdrop {
+  background: rgba(0, 0, 0, 0.5);
+}
+.modal header {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.75rem;
+}
+.modal div {
+  max-height: 78dvh;
+  overflow: auto;
+}
+.modal img {
+  max-width: none;
+  height: auto;
+}

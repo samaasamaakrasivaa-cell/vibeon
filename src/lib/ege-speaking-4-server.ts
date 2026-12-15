@@ -1,7 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
-import { egeConditionScope, hasVerifiedFiles, readEgeCondition, sourceDetails, type Scope } from "./ege-condition-server";
+import { conditionCards, conditionTaskIds, egeConditionScope, hasVerifiedFiles, lockConditionTasks, readEgeCondition,
+  sourceDetails, type Scope } from "./ege-condition-server";
 import { speaking4Confirmation, speaking4Draft, type Speaking4Condition, type Speaking4Preview, type Speaking4State } from "./ege-speaking-4";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { homeworkBatchesForTasks } from "./class/homework-batches";
@@ -38,17 +39,18 @@ export async function speaking4State(client: Client, scope: Scope): Promise<Spea
     sources: scope.sources.map(({ id, title, type }) => ({ id, title: title ||
       (id === scope.essay.id ? "Само упражнение" : type === "image" ? "Изображение" : "Текст задания") })),
     recommended: scope.recommended, confirmed, previousBinding: saved?.binding,
+    cards: await conditionCards(client, scope, saved?.sourceId),
   };
 }
 
 export async function readSpeaking4(client: Client, scope: Scope, sourceId: string): Promise<Speaking4Preview | null> {
   const source = await sourceDetails(client, scope, sourceId);
-  if (!source || !hasVerifiedFiles(source) || source.files.length > 2) return null;
+  if (!source || !hasVerifiedFiles(source) || (!source.parts && source.files.length > 2)) return null;
   const preview = await readEgeCondition(client, scope, sourceId);
   if (!preview || preview.sourceRevision !== source.sourceRevision) return null;
-  const ownPrompt = scope.essay.id === sourceId ? "" : [scope.essay.title, scope.essay.content].join("\n");
+  const ownPrompt = source.parts || scope.essay.id === sourceId ? "" : [scope.essay.title, scope.essay.content].join("\n");
   const text = [ownPrompt, preview.text].filter(Boolean).join("\n").trim();
-  return { text, originalImages: preview.originalImages, sourceRevision: preview.sourceRevision,
+  return { text, originalText: preview.originalText, originalImages: preview.originalImages, sourceRevision: preview.sourceRevision,
     draft: speaking4Draft(text, source.attachments.map(({ caption }) => caption)) };
 }
 
@@ -57,15 +59,14 @@ export async function confirmSpeaking4(tx: Client, lessonId: string, teacherId: 
   sourceId: string; sourceRevision: string; expectedBinding?: string; condition: Speaking4Condition;
 }) {
   await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lessonId} AND "teacherId" = ${teacherId} FOR SHARE`;
-  await tx.$queryRaw`SELECT t.id FROM "Task" t
-    JOIN "LessonTemplate" l ON l.id = t."templateId" JOIN "Unit" u ON u.id = l."unitId"
-    JOIN "Course" c ON c.id = u."courseId" WHERE c."teacherId" = ${teacherId}
-    AND t.id IN (${input.taskId}, ${input.sourceId}) ORDER BY t.id FOR SHARE OF t`;
+  const ids = conditionTaskIds(input.taskId, input.sourceId);
+  if (!ids) return { status: 409 } as const;
+  await lockConditionTasks(tx, teacherId, ids);
   const scope = await speaking4Scope(tx, lessonId, teacherId, input);
   if (!scope) return { status: 404 } as const;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope.key}, 0))`;
   const source = await sourceDetails(tx, scope, input.sourceId);
-  if (!source || !hasVerifiedFiles(source) || source.files.length > 2 || source.sourceRevision !== input.sourceRevision)
+  if (!source || !hasVerifiedFiles(source) || (!source.parts && source.files.length > 2) || source.sourceRevision !== input.sourceRevision)
     return { status: 409 } as const;
   const cache = await tx.aiCache.findUnique({ where: { key: scope.key }, select: { value: true } });
   const saved = speaking4Confirmation.safeParse(cache?.value);

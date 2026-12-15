@@ -1,6 +1,10 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { useT } from "@/lib/i18n/client";
+import { EgeOriginal } from "../ai/EgeOriginal";
+import { EgeSourcePicker } from "../ai/EgeSourcePicker";
+import { fileEndpoint, manualSourceId, parseSourceId, type SourceUpload } from "@/lib/ege-source";
 import type { EgeConditionConfirmation, EgeConditionPreview, EgeConditionState } from "@/lib/ege-condition";
 import {
   ege38AssessmentMethod, ege38Comments, ege38Condition, ege38Criteria, ege38ManualComments, ege38Marks, ege38Overview, ege38Result, ege38Volume, inspectEge38Condition,
@@ -155,25 +159,12 @@ function sameCondition(condition: ConditionFields, selected: Ege38Condition) {
   return condition.variant === selected.variant && condition.text.trim() === selected.text && condition.data.trim() === selected.data;
 }
 
-function SourceOriginal({ preview }: { preview: EgeConditionPreview }) {
-  const images = preview.originalImages.filter((url) => url.startsWith("/") && !url.startsWith("//") && !url.includes("\\"));
-  return <details className={styles.egeOriginal} open>
-    <summary>Оригинал упражнения</summary>
-    <div className={styles.egeReport}>
-      {preview.originalText && <pre tabIndex={0} aria-label="Текст упражнения">{preview.originalText}</pre>}
-      {images.map((url, index) => <a key={`${index}:${url}`} href={url} target="_blank" rel="noreferrer"
-        aria-label={`Открыть изображение ${index + 1} в новой вкладке`}>
-        <img src={url} alt={`Изображение упражнения ${index + 1}`} loading="lazy" />
-      </a>)}
-    </div>
-  </details>;
-}
-
 function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, published, publishedDraftId, languageReady, busy, assess, publish }: {
   endpoint: string; taskId: string; batchId?: string;
   prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
   assess: (condition: Ege38Condition, conditionBinding?: string) => Promise<string | undefined>; publish: Publish;
 }) {
+  const { lang } = useT();
   const manualDraft = draft?.conditionBinding ? undefined : draft?.condition;
   const [manualFields, setManualFields] = useState<ConditionFields>(() => manualDraft ?? {
     variant: (prompt.match(/(?:^|\s)(38\.[12])(?=\s|[.:)]|$)/u)?.[1] as Ege38Condition["variant"] | undefined) ?? "",
@@ -203,7 +194,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
         const state: EgeConditionState = await response.json();
         if (controller.signal.aborted) return;
         setSources(state);
-        setSelectedSource(state.confirmed?.sourceId ?? state.previousSourceId ?? (hasManualDraft ? "" : state.recommended) ?? "");
+        setSelectedSource(state.confirmed?.sourceId ?? state.previousSourceId ?? (hasManualDraft ? "" : state.recommended ?? manualSourceId));
         setSourceFields(state.confirmed?.condition ?? emptyCondition);
       } catch {
         if (!controller.signal.aborted) setLoadError(true);
@@ -220,13 +211,12 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
     setAssessmentError(undefined);
     (linked ? setSourceFields : setManualFields)(value);
   }
-  const unavailable = linked && !source;
+  const unavailable = linked && !source && !parseSourceId(selectedSource);
   const stale = (sources?.needsReview && selectedSource === sources.previousSourceId) ||
     (!!confirmed && (unavailable || (!!preview && preview.sourceRevision !== confirmed.sourceRevision)));
   const binding = confirmed && !stale && sameCondition(fields, confirmed.condition) ? confirmed.binding : undefined;
   const pending = busy || !!sourceAction;
   const loading = !sources && !loadError;
-  const defaultSource = sources?.confirmed?.sourceId ?? sources?.previousSourceId ?? sources?.recommended ?? sources?.sources[0]?.id;
   const fieldId = useId();
   const { variantIssue, textIssue, dataIssue, rowCount, invalidRow } = inspectEge38Condition(fields, {
     allowLegacyVariant: !!binding || (!linked && !!draft && !draft.conditionBinding && sameCondition(fields, draft.condition)),
@@ -250,14 +240,6 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
   const currentDraft = draft?.method === ege38AssessmentMethod && valid && sameCondition(fields, draft.condition) && draft.conditionBinding === binding &&
     languageReady && !loading && (!linked || !!binding);
 
-  function chooseSource(id: string) {
-    setAssessmentError(undefined);
-    setSelectedSource(id);
-    setSourceFields(sources?.confirmed?.sourceId === id ? sources.confirmed.condition : emptyCondition);
-    setSourceError("");
-    setPreview(undefined);
-  }
-
   function reloadSources() {
     setAssessmentError(undefined);
     setSources(undefined);
@@ -273,38 +255,53 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
       body: JSON.stringify({ action, taskId, batchId, sourceId: selectedSource, ...values }) });
   }
 
-  async function readSource() {
+  async function readSource(id: string, upload?: SourceUpload) {
+    if (!sources && id === manualSourceId) {
+      setSelectedSource("");
+      return true;
+    }
+    if ((preview || confirmed) && !binding && !window.confirm("Заменить несохранённый черновик?")) return false;
     setAssessmentError(undefined);
     setSourceAction("read");
     setSourceError("");
     try {
-      const response = await sendSource("read");
+      const response = await sendSource("read", { sourceId: id });
       if (response.status === 404 || response.status === 409) {
         setSourceConflict(true);
         setSourceError("Упражнение изменилось или недоступно. Обновите список источников.");
-        return;
+        return false;
       }
       if (response.status === 429) {
-        setSourceError("Слишком много попыток чтения. Попробуйте позже или введите условие вручную.");
-        return;
+        setSourceError("Слишком много попыток чтения. Попробуйте позже.");
+        return false;
       }
       if (!response.ok) throw new Error("read condition");
       const result: EgeConditionPreview = await response.json();
-      if (result.sourceRevision !== (preview?.sourceRevision ?? confirmed?.sourceRevision)) {
-        setSourceFields({ variant: result.variant ?? "", text: result.text, data: result.data });
+      if (upload) {
+        result.originalImages = upload.originalImages;
+        result.text = upload.text;
+        result.data = upload.data;
+        result.variant = upload.variant;
       }
+      const saved = sources?.confirmed;
+      setSelectedSource(id);
+      setSourceConflict(false);
+      setSourceFields(saved && saved.sourceId === id && saved.sourceRevision === result.sourceRevision
+        ? saved.condition : id === manualSourceId ? manualFields : { variant: result.variant ?? "", text: result.text, data: result.data });
       setPreview(result);
+      return true;
     } catch {
       setSourceError("Не удалось прочитать упражнение. Повторите попытку или введите условие вручную.");
+      return false;
     } finally { setSourceAction(undefined); }
   }
 
   async function confirmSource(condition: Ege38Condition) {
-    if (!sources || !preview) return;
+    if (!sources || !(preview ?? confirmed)) return;
     setSourceAction("confirm");
     setSourceError("");
     try {
-      const response = await sendSource("confirm", { sourceRevision: preview.sourceRevision,
+      const response = await sendSource("confirm", { sourceRevision: preview?.sourceRevision ?? confirmed?.sourceRevision,
         expectedBinding: sources.confirmed?.binding ?? sources.previousBinding, condition });
       if (response.status === 404 || response.status === 409) {
         setSourceConflict(true);
@@ -321,43 +318,31 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
   }
 
   const sourceBusyText = sourceAction === "read" ? "Читаем упражнение…" : sourceAction === "confirm" ? "Сохраняем условие…" : "";
-  const editable = !linked || !!preview;
+  const editable = !linked || !!preview || !!confirmed;
+  const hasOriginal = preview && (preview.originalText || preview.originalImages.length > 0);
 
   return <>
     <div className={styles.egeReport}>
-      <div className={`${styles.actions} ${styles.egeActions}`} role="group" aria-label="Как добавить условие">
-        <button type="button" className={`btn sm ${linked ? "tinted" : "secondary"}`} aria-pressed={linked}
-          disabled={pending || loading || !defaultSource} onClick={() => { if (!linked && defaultSource) chooseSource(defaultSource); }}>
-          Выбрать задание
-        </button>
-        <button type="button" className={`btn sm ${linked ? "secondary" : "tinted"}`} aria-pressed={!linked}
-          disabled={pending || loading} onClick={() => { if (linked) chooseSource(""); }}>Добавить свой текст</button>
-      </div>
-      {linked && <label className={styles.egeField}>Источник условия
-        <select className="input" value={selectedSource} disabled={pending || loading} onChange={(event) => chooseSource(event.target.value)}>
-          {unavailable && <option value={selectedSource} disabled>Ранее выбранное упражнение недоступно</option>}
-          {sources?.sources.map(({ id, title, section }) => <option key={id} value={id}>
-            {title} · {section === "homework" ? "Домашняя работа" : "Урок"}{id === sources.recommended ? " · Предложено" : ""}
-          </option>)}
-        </select>
-      </label>}
+      <EgeSourcePicker cards={sources?.cards ?? []} busy={pending || loading} speaking={false} en={lang==="en"}
+        value={confirmed?.sourceId ?? (preview ? selectedSource : "")}
+        endpoint={fileEndpoint(endpoint, taskId, batchId, "writing")} onPick={readSource} />
       {loading && <p role="status" className={styles.muted}>Загружаем список упражнений…</p>}
       {loadError && <p role="alert" className={styles.muted}>Список упражнений недоступен. Можно ввести условие вручную.</p>}
       {sources && !sources.sources.length && <p className={styles.muted}>Подходящих упражнений для условия пока нет.</p>}
       {(stale || (sources?.needsReview && !sources.confirmed)) && <p role="status" className={styles.muted}>
         Сохранённый источник изменился или недоступен. Сверьте и подтвердите условие заново либо введите его вручную.
       </p>}
-      {source && <button type="button" className="btn secondary" disabled={pending || sourceConflict} onClick={() => void readSource()}>
-        {stale || preview ? "Обновить из упражнения" : confirmed ? "Сверить с оригиналом" : "Прочитать упражнение"}
-      </button>}
+      {confirmed && !preview && parseSourceId(selectedSource)?.mode !== "file" &&
+        <button type="button" className="btn secondary sm" disabled={pending || sourceConflict}
+          onClick={() => void readSource(selectedSource)}>{selectedSource === manualSourceId ? "Редактировать условие" : "Сверить с оригиналом"}</button>}
       {(loadError || sourceConflict) && <button type="button" className="btn secondary" disabled={pending} onClick={reloadSources}>
         Обновить список упражнений
       </button>}
       {sourceBusyText && <p role="status" className={styles.muted}>{sourceBusyText}</p>}
       {sourceError && <p role="alert" className={styles.muted}>{sourceError}</p>}
     </div>
-    <div className={preview ? styles.egeCompare : styles.egeReport}>
-      {preview && <SourceOriginal preview={preview} />}
+    <div className={hasOriginal ? styles.egeCompare : styles.egeReport}>
+      {preview && <EgeOriginal text={preview.originalText} images={preview.originalImages} />}
       {(!linked || confirmed || preview) && <form className={styles.egeReport} onSubmit={(event) => {
         event.preventDefault();
         if (languageReady && valid && !currentDraft && !pending && !loading && (!linked || (binding && !sourceConflict))) {
@@ -365,7 +350,8 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
           void assess(parsed.data, binding).then(setAssessmentError);
         }
       }}>
-        {preview && !binding && <h4>Черновик условия</h4>}
+        {(preview || confirmed) && !binding && <h4>Черновик условия</h4>}
+        {fields.text.length > 6500 && <p role="alert">Сократите условие до 6500 символов. Оставьте только относящиеся к заданию страницы.</p>}
         {binding && !sourceConflict && <p role="status" className={styles.muted}>Условие подтверждено и сохранено.</p>}
         <div className={styles.egeField}>
           <label htmlFor={`${fieldId}-variant`}>Вариант задания</label>
@@ -394,8 +380,8 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
             onChange={(event) => setFields({ ...fields, data: event.target.value })} />
           {dataHint && <small className={styles.muted} id={`${fieldId}-data-hint`}>{dataHint}</small>}
         </div>
-        {preview && valid && !binding && <p className={styles.muted}>Сверьте условие и проценты с оригиналом перед подтверждением.</p>}
-        {preview && !binding && <button type="button" className="btn primary" disabled={!valid || pending || sourceConflict}
+        {(preview || confirmed) && valid && !binding && <p className={styles.muted}>Сверьте условие и проценты с оригиналом перед подтверждением.</p>}
+        {(preview || confirmed) && !binding && <button type="button" className="btn primary" disabled={!valid || pending || sourceConflict}
           onClick={() => { if (valid) void confirmSource(parsed.data); }}>Подтвердить условие</button>}
         {languageReady && draft && !currentDraft && (!linked || binding) && <p role="status" className={styles.muted}>
           {draft.method === ege38AssessmentMethod ? "Условие изменилось. Запустите оценивание заново."
