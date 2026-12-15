@@ -677,8 +677,11 @@
   margin-inline-end: 10px;
 }
 
-.lessonTask {
+.main :global([id^="task-"]) {
   scroll-margin-block-start: calc(var(--classroom-reading-inset) + 12px);
+}
+
+.lessonTask {
   container-type: inline-size;
 }
 
@@ -792,9 +795,14 @@
 }
 
 .homeworkGrid {
+  --classroom-reading-inset: var(--classroom-header-height, 72px);
   max-inline-size: none;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: none;
+}
+
+@media (max-height: 400px) {
+  .homeworkGrid { --classroom-reading-inset: 0px; }
 }
 
 .homeworkGrid > :global(.cls-rail) {
@@ -858,10 +866,6 @@
 
 .homeworkTasks :global(.tk-viewing-note) {
   margin-block-start: 12px;
-}
-
-.homeworkTasks > div {
-  scroll-margin-block-start: calc(var(--classroom-header-height, 72px) + 12px);
 }
 
 .homeworkPublishedCard {

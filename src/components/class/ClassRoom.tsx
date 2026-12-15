@@ -348,7 +348,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   }, [d.rubrics, readingStorageKey, waitingForReading]);
   const [scrollTarget, setScrollTarget] = useState<{ lesson: string; taskId?: string } | null>(null);
   const clearScrollTarget = useCallback(() => setScrollTarget(null), []);
-  const currentScrollLocation = locationScrollKey(d.id, tab, visibleRubricId);
+  const currentScrollLocation = locationScrollKey(lessonStamp, tab, visibleRubricId);
   const committedScrollLocation = useRef(currentScrollLocation);
   useLayoutEffect(() => { committedScrollLocation.current = currentScrollLocation; }, [currentScrollLocation]);
   useReadingPosition({
@@ -450,7 +450,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (destination.templateId !== d.templateId ||
         (destination.tab === "lesson" && destination.rubricId !== null && !d.rubrics.some((section) => section.id === destination.rubricId))) return;
       lastStudentNavigation.current = { lesson: d.id, at };
-      const alreadyHere = committedScrollLocation.current === locationScrollKey(d.id, destination.tab, destination.rubricId);
+      const alreadyHere = committedScrollLocation.current === locationScrollKey(lessonStamp, destination.tab, destination.rubricId);
       // Always enqueue the latest destination. An earlier command may still be waiting for React to commit.
       setTab(destination.tab);
       if (destination.tab === "lesson") setRubric(destination.rubricId);
@@ -471,7 +471,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       (targetRubric !== undefined && targetRubric !== spotlightRubric(task))) return;
     lastStudentNavigation.current = { lesson: d.id, at };
     spotlight(task.id, targetTab);
-  }, [cancelFlash, d.id, d.rubrics, d.tasks, d.templateId, spotlight, spotlightRubric]);
+  }, [cancelFlash, d.rubrics, d.tasks, d.templateId, lessonStamp, spotlight, spotlightRubric]);
   useEffect(() => {
     if (lastStudentNavigation.current.lesson !== d.id) {
       lastStudentNavigation.current = { lesson: d.id, at: navigationTime(d.live) };
