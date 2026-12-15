@@ -81,7 +81,11 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
 export async function sourceDetails(client: Prisma.TransactionClient, scope: Scope, sourceId: string) {
   const source = scope.sources.find(({ id }) => id === sourceId);
   if (!source) return null;
-  const attachments = images(source);
+  // A separate text instruction can refer to the two pictures attached to the monologue.
+  // Never mix two different sets of pictures. Prefer those belonging to the selected source.
+  const sourceImages = images(source);
+  const targetImages = scope.speaking4 && source.id !== scope.essay.id ? images(scope.essay) : [];
+  const attachments = sourceImages.length ? sourceImages : targetImages;
   const keys = attachments.map(({ src }) => localImageKey.exec(src)?.[1]);
   const rows = keys.length ? await client.upload.findMany({
     where: { ownerId: scope.teacherId, path: { in: keys.filter((key): key is string => key !== undefined) } },
@@ -89,7 +93,7 @@ export async function sourceDetails(client: Prisma.TransactionClient, scope: Sco
   }) : [];
   const files = keys.map((key) => rows.find((row) => row.path === key));
   const sourceRevision = createHash("sha256").update(JSON.stringify([
-    ...(scope.speaking4 ? ["speaking4-v1", scope.essay.title, scope.essay.type, source.title] : ["ege-source-v1"]), scope.essay.id, scope.essay.content, scope.essay.templateId, source.id, source.type, source.content, source.section,
+    ...(scope.speaking4 ? ["speaking4-v2", scope.essay.title, scope.essay.type, source.title, targetImages] : ["ege-source-v1"]), scope.essay.id, scope.essay.content, scope.essay.templateId, source.id, source.type, source.content, source.section,
     source.rubricId, attachments, files.map((file) => file && [file.id, file.mime, file.size]),
   ])).digest("hex");
   return { source, attachments, sourceRevision, files };

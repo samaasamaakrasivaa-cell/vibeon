@@ -103,6 +103,24 @@ async function main() {
     await changePhotos([{ src: "https://example.test/foreign.jpg", caption: "" }]);
     assert.equal(await readSpeaking4(db, (await scopeFor(audio.id))!, material.id), null);
     await changePhotos([]);
+    const setTargetPhotos = (list: typeof images) => db.task.update({ where: { id: record.id }, data: { options: { images: list } } });
+    await setTargetPhotos(images);
+    const mixed = (await scopeFor(record.id))!;
+    const mixedPreview = await readSpeaking4(db, mixed, material.id);
+    assert.deepEqual(mixedPreview?.originalImages, images.map(i => i.src));
+    assert.equal(mixedPreview?.draft.topic, "Outdoor activities");
+    const bind = { taskId: record.id, sourceId: material.id, sourceRevision: mixedPreview!.sourceRevision, condition };
+    keys.push(mixed.key);
+    assert.equal((await db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, bind))).status, 200);
+    await setTargetPhotos([...images].reverse());
+    const changed = await speaking4State(db, (await scopeFor(record.id))!);
+    assert.equal(changed.confirmed, undefined);
+    assert.equal((await db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id,
+      { ...bind, expectedBinding: changed.previousBinding }))).status, 409);
+    await setTargetPhotos([{ src: "https://example.test/foreign.jpg", caption: "" }]);
+    assert.equal(await readSpeaking4(db, (await scopeFor(record.id))!, material.id), null);
+    await setTargetPhotos([]);
+    await db.aiCache.delete({ where: { key: mixed.key } });
     for (const { id: taskId } of [essay, audio, record]) {
       const scope = await scopeFor(taskId);
       assert.ok(scope);
