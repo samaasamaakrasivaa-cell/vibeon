@@ -8,9 +8,10 @@
     "base_sha": "c322694024618034e4ca62f6ae93bc13a28ab8c0",
     "branch": "codex/roadmap/student-test-overview",
     "head_sha": "c52be8fc0427feddcb91a0067831eeef95c60e21",
-    "next": "Дождаться CI на проверенном SHA и объединить PR",
+    "merge_sha": "93dcbaf82d28730269ff2b1581c531dbca0d65cb",
+    "next": "Подтвердить версию сайта и образ",
     "pr": 435,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 49877668814
   },
   "release": null,
