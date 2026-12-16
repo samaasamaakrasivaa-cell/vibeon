@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49877668814
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49877668814,
+      "sha": "c52be8fc0427feddcb91a0067831eeef95c60e21"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49879117096,
+      "sha": "93dcbaf82d28730269ff2b1581c531dbca0d65cb"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — преподаватель и ученик видят уровни, навыки и результаты в отдельных карточках Placement и контрольных срезов.",
+    "review": {
+      "comment": 7782111876,
+      "result": "success",
+      "sha": "c52be8fc0427feddcb91a0067831eeef95c60e21"
+    },
+    "site_sha": "93dcbaf82d28730269ff2b1581c531dbca0d65cb"
+  },
   "source": "direct",
   "version": 1
 }
