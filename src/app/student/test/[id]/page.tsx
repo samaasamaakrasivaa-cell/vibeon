@@ -13,7 +13,7 @@ import { withManualCredit } from "@/lib/placement/manual-credit";
 import { reviewData } from "@/lib/placement/review";
 import { stateOf } from "@/lib/placement/run";
 import { ReportSheet } from "@/components/placement/ReportSheet";
-import { PrintButton } from "@/components/placement/PrintButton";
+import { StudentPlacementReport } from "@/components/placement/StudentPlacementReport";
 import { resolve } from "@/lib/placement/report";
 import { reportData } from "@/lib/placement/report-data";
 import { lastPublication, storedReport, studentAnswers } from "@/lib/placement/report-publication";
@@ -35,7 +35,7 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
     // A new diagnostic can reopen the attempt while its previously shared report remains available.
     const publication = sentReport.sent && sentReport.resultVisible === true && pa.status !== "new" ? last : undefined;
     if (pa.status === "new" || (pa.status === "active" && !publication)) redirect(`/placement/${pa.id}`);
-    if (!publication && (pa.status !== "reviewed" || !pa.showResult))
+    if (!publication && (last || pa.status !== "reviewed" || !pa.showResult))
       return (
         <div className="page" style={{ maxWidth: 760 }}>
           <section className="card text-center"><h2 className="mt-0">{t("pl.checking")}</h2><p className="muted">{t("pl.checkingSub")}</p><Link className="btn primary" href="/student">{t("pl.toCabinet")}</Link></section>
@@ -51,14 +51,11 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
       if (!sheet || !cfg || !answers) notFound();
       return (
         <div className="page print" style={{ maxWidth: 900 }}>
-          <div className="mb-4 flex flex-wrap items-center gap-3 noprint"><h1 className="m-0 grow">{t("pl.title")}</h1><PrintButton label={t("rp.download")} /></div>
+          <h1 className="mt-0 mb-4 noprint">{t("pl.title")}</h1>
           {pa.status === "active" && <Link className="btn primary noprint mb-4" href={`/placement/${pa.id}`}>{t("pl.continue")}</Link>}
-          <ReportSheet r={sheet} v="student" lang={cfg.lang} on={{ ...cfg.on, answers: false }} texts={cfg.texts} timeZone={publication?.timeZone} />
-          <div className="noprint mt-6">
-            <h2 className="mb-1">{t("pl.answers")}</h2>
-            <p className="small muted mt-0 mb-3">{t("pl.studentAnswersHint")}</p>
-            <PlacementAnswers key={publication?.id} id={pa.id} d={answers} teacher={false} reveal={[]} publicationId={publication?.id} />
-          </div>
+          <StudentPlacementReport key={publication?.id} id={pa.id} name={sheet.input.name} answers={answers} publicationId={publication?.id}>
+            <ReportSheet r={sheet} v="student" lang={cfg.lang} on={{ ...cfg.on, answers: false }} texts={cfg.texts} timeZone={publication?.timeZone} />
+          </StudentPlacementReport>
         </div>
       );
     }
@@ -75,7 +72,7 @@ export default async function TestPage({ params }: { params: Promise<{ id: strin
         </section>
         <h2 className="mb-1">{t("pl.answers")}</h2>
         <p className="small muted mt-0 mb-3">{t("pl.studentAnswersHint")}</p>
-        <PlacementAnswers id={pa.id} d={reviewData(pa.id, withManualCredit(pa, stateOf(pa.state), "student"), false)} teacher={false} reveal={[]} />
+        <PlacementAnswers id={pa.id} d={studentAnswers(reviewData(pa.id, withManualCredit(pa, stateOf(pa.state), "student"), false))} teacher={false} reveal={[]} />
       </div>
     );
   }
