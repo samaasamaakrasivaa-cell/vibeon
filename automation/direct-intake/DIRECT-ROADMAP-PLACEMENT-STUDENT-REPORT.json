@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "534b584dfb3d858c6f338213109fb5b35a7a7e6c",
     "branch": "codex/roadmap/placement-student-report-downloads",
-    "next": "Проверить публикацию, фильтр и экспорт из истории ученика",
-    "stage": "implementation"
+    "head_sha": "95284f05bcfeacb56d180f8283778de6576aca85",
+    "next": "Дождаться CI на проверенном SHA и объединить PR",
+    "pr": 433,
+    "stage": "review",
+    "test_run": 49871444346
   },
   "release": null,
   "source": "direct",
