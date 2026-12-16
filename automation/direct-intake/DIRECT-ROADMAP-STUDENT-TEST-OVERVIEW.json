@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "c322694024618034e4ca62f6ae93bc13a28ab8c0",
     "branch": "codex/roadmap/student-test-overview",
-    "next": "Проверить общие карточки и право чтения опубликованных данных",
-    "stage": "implementation"
+    "head_sha": "c52be8fc0427feddcb91a0067831eeef95c60e21",
+    "next": "Дождаться CI на проверенном SHA и объединить PR",
+    "pr": 435,
+    "stage": "review",
+    "test_run": 49877668814
   },
   "release": null,
   "source": "direct",
