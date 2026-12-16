@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49864458251
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49864458251,
+      "sha": "c5c36e8de40efc62b2452198c3f09aa1ce487d0e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49868061928,
+      "sha": "534b584dfb3d858c6f338213109fb5b35a7a7e6c"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — в проверке среза можно дать полный балл за один выбранный верный вариант или считать варианты по отдельности.",
+    "review": {
+      "comment": 6377058446,
+      "result": "success",
+      "sha": "c5c36e8de40efc62b2452198c3f09aa1ce487d0e"
+    },
+    "site_sha": "534b584dfb3d858c6f338213109fb5b35a7a7e6c"
+  },
   "source": "direct",
   "version": 1
 }
