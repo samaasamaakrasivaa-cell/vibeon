@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "e8d30c32e727c1fb9ae1774aac5466a220302e20",
     "branch": "codex/roadmap/checkpoint-rescore",
-    "next": "Реализовать переключатель, проверить и опубликовать",
-    "stage": "implementation"
+    "head_sha": "c5c36e8de40efc62b2452198c3f09aa1ce487d0e",
+    "next": "Подтвердить CI и выпустить чтение #430, затем включить пересчёт #431",
+    "pr": 431,
+    "stage": "review",
+    "test_run": 49864458251
   },
   "release": null,
   "source": "direct",
