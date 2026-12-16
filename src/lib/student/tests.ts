@@ -2,7 +2,7 @@ import "server-only";
 import { checkpointKind, checkpointStatus } from "../checkpoints/definition";
 import { db } from "../db";
 import { lastPublication, storedReport } from "../placement/report-publication";
-import { checkpointOverview, placementOverview, type TestOverview } from "../checkpoints/test-overview";
+import { checkpointOverview, legacyCheckpointOverview, placementOverview, type TestOverview } from "../checkpoints/test-overview";
 
 export async function studentTests(studentId: string) {
   const checkpoints = await db.checkpoint.findMany({
@@ -52,12 +52,7 @@ export async function studentTests(studentId: string) {
     if (assigned && checkpoint.source !== "test") return [];
     const href = `/student/test/${checkpoint.id}`;
     return [{
-      id: checkpoint.id, category: checkpoint.kind === "entry" ? "placement" : "checkpoint",
-      title: checkpoint.kind === "entry" ? "rm.entry" : checkpoint.kind === "final" ? "rt.finalTest" : "rt.sliceTest",
-      state: assigned ? "assigned" : "reviewed",
-      at: checkpoint.takenAt ?? checkpoint.assignedAt,
-      submitted: !!checkpoint.takenAt,
-      level: assigned ? undefined : checkpoint.level,
+      ...legacyCheckpointOverview(checkpoint),
       start: assigned ? href : undefined,
       result: assigned ? undefined : href,
     }];

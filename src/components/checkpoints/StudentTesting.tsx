@@ -9,7 +9,7 @@ import { testPack } from "@/lib/roadmap/pack";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { confirmedCheckpointTopics, snapshot } from "@/lib/checkpoints/data";
-import { checkpointOverview, placementOverview, type TestOverview } from "@/lib/checkpoints/test-overview";
+import { checkpointOverview, legacyCheckpointOverview, placementOverview, type TestOverview } from "@/lib/checkpoints/test-overview";
 import { checkpointKind, checkpointStatus, checkpointTemplateSubject } from "@/lib/checkpoints/definition";
 import { doneOf, partsOf, stateOf } from "@/lib/placement/run";
 import { isOwner, TEEN_READY } from "@/lib/placement/bank";
@@ -65,12 +65,13 @@ export async function StudentTesting({ studentId, teacherId, email, age, timezon
       result: state === "assigned" ? undefined : `/teacher/placement/${attempt.id}`,
     };
   });
+  const pairedEntries = new Set(placement.map(attempt => attempt.checkpointId));
+  const legacyEntries = [...entries.values()].filter(entry => entry.status === "done" &&
+    entry.source !== "placement" && !pairedEntries.has(entry.id));
+  placementCards.push(...legacyEntries.map(legacyCheckpointOverview));
+  placementCards.sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id));
   const slices = [
-    ...checkpoints.filter(({ kind }) => kind !== "entry").map<TestOverview>(slice => ({
-      id: slice.id, category: "checkpoint", title: slice.kind === "final" ? "rt.finalTest" : "rt.sliceTest",
-      state: slice.status === "done" ? "reviewed" : slice.status === "review" ? "submitted" : "assigned",
-      at: slice.takenAt ?? slice.assignedAt, submitted: !!slice.takenAt, level: slice.status === "done" ? slice.level : undefined,
-    })),
+    ...checkpoints.filter(({ kind }) => kind !== "entry").map(legacyCheckpointOverview),
     ...custom.flatMap<TestOverview>(slice => {
       const overview = checkpointOverview(slice);
       if (!overview) return [];

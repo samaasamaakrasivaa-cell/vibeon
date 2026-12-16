@@ -35,7 +35,10 @@ export function TestOverviewCards({ tests, lang, timezone, empty, teacher = fals
 
   return <ul className="test-overview-list m-0 p-0">
     {tests.map(test => {
-      const { score, level, outcome } = test;
+      const { score, level, outcome, percent } = test;
+      const result = score ? checkpointPercent(score.points, score.total, number, score.threshold)
+        : percent !== undefined ? `${number.format(percent)}%` : level;
+      const isScore = score || percent !== undefined;
       const [color, label] = status[test.state];
       const resultText = test.state === "submitted" && teacher ? "stl.reviewTest" : "stl.openResult";
       const stateLabel = outcome === "passed" ? "stl.testPassed" : outcome === "retake" ? "stl.testRetake" : label;
@@ -49,7 +52,7 @@ export function TestOverviewCards({ tests, lang, timezone, empty, teacher = fals
           </div>
           <h3 className="m-0">{test.name ?? translate(lang, test.title)}</h3>
           {test.subtitle && <p className="small muted m-0">{test.subtitle}</p>}
-          {test.state !== "reviewed" && test.dueDate && <p className="small m-0">
+          {(test.state === "assigned" || test.state === "active") && test.dueDate && <p className="small m-0">
             {translate(lang, "st.checkpointDueOn", { date: formatCheckpointDueDate(test.dueDate, lang) })}
           </p>}
           {!!test.skills?.length && <dl className="test-overview-skills m-0">
@@ -58,11 +61,12 @@ export function TestOverviewCards({ tests, lang, timezone, empty, teacher = fals
             </div>)}
           </dl>}
         </div>
-        {(level || score || test.start || test.result) && <div className="test-overview-result">
-          {(level || score) && <div className="test-overview-metric">
-            <span>{score ? translate(lang, "stl.testScore") : R_TITLES[lang].level}</span>
-            <strong>{score ? checkpointPercent(score.points, score.total, number, score.threshold) : level}</strong>
+        {(result || test.start || test.result) && <div className="test-overview-result">
+          {result && <div className="test-overview-metric">
+            <span>{isScore ? translate(lang, "stl.testScore") : R_TITLES[lang].level}</span>
+            <strong>{result}</strong>
             {score && <span>{number.format(score.points)} / {number.format(score.total)}</span>}
+            {isScore && level && <span>{R_TITLES[lang].level} · {level}</span>}
           </div>}
           {test.start && <Link href={test.start} className="btn primary sm">
             {translate(lang, test.state === "active" ? "pl.continue" : "pl.start")}

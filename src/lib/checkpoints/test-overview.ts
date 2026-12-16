@@ -20,6 +20,7 @@ export type TestOverview = {
   level?: string | null;
   skills?: { skill: RSkill; value: string }[];
   score?: { points: number; total: number; threshold: number | null };
+  percent?: number;
   outcome?: ReturnType<typeof checkpointOutcome>;
   start?: string;
   result?: string;
@@ -29,6 +30,18 @@ const checkpointSkill: Record<RSkill, string> = {
   core: "grammar", vocab: "vocabulary", reading: "reading",
   listening: "listening", writing: "writing", speaking: "speaking",
 };
+
+function isPercentage(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100;
+}
+
+function recordedSkills(results: unknown) {
+  const percentages = (results as { skills?: Record<string, unknown> } | null)?.skills;
+  return R_SKILLS.flatMap(skill => {
+    const value = percentages?.[checkpointSkill[skill]];
+    return isPercentage(value) ? [{ skill, value: `${value}%` }] : [];
+  });
+}
 
 export function placementOverview(
   attempt: { status: string; createdAt: Date; submittedAt: Date | null; level: string | null; review: unknown },
@@ -51,15 +64,27 @@ export function placementOverview(
     return { at: submittedAt ?? attempt.createdAt, submitted: !!submittedAt };
   }
   // The legacy result page uses these stored percentages from the paired entry checkpoint.
-  const percentages = checkpoint?.status === "done" &&
+  const skills = checkpoint?.status === "done" &&
     (audience === "teacher" || !report.sent || report.student?.on?.skills !== false)
-    ? (checkpoint.results as { skills?: Record<string, unknown> } | null)?.skills : undefined;
-  const skills = R_SKILLS.flatMap(skill => {
-    const value = percentages?.[checkpointSkill[skill]];
-    return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100
-      ? [{ skill, value: `${value}%` }] : [];
-  });
+    ? recordedSkills(checkpoint.results) : [];
   return { at: submittedAt ?? attempt.createdAt, submitted: !!submittedAt, level: attempt.level, skills };
+}
+
+export function legacyCheckpointOverview(checkpoint: {
+  id: string; kind: string; status: string; results: unknown; level: string | null; takenAt: Date | null; assignedAt: Date;
+}): TestOverview {
+  const entry = checkpoint.kind === "entry";
+  const reviewed = checkpoint.status === "done";
+  const percent = (checkpoint.results as { score?: unknown } | null)?.score;
+  return {
+    id: checkpoint.id, category: entry ? "placement" : "checkpoint",
+    title: entry ? "rm.entry" : checkpoint.kind === "final" ? "rt.finalTest" : "rt.sliceTest",
+    state: reviewed ? "reviewed" : checkpoint.status === "review" ? "submitted" : "assigned",
+    at: checkpoint.takenAt ?? checkpoint.assignedAt, submitted: !!checkpoint.takenAt,
+    level: reviewed ? checkpoint.level : undefined,
+    skills: reviewed && entry ? recordedSkills(checkpoint.results) : undefined,
+    percent: reviewed && !entry && isPercentage(percent) ? percent : undefined,
+  };
 }
 
 function checkpointOverviewResult(data: NonNullable<ReturnType<typeof snapshot>>, answers: unknown) {
