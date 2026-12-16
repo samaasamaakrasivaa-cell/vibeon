@@ -1,10 +1,15 @@
 {
   "claim_id": "732f371e35ee452194aa4dc19960fd69",
   "handoff": null,
-  "issue": null,
+  "issue": 434,
   "key": "DIRECT-ROADMAP-STUDENT-TEST-OVERVIEW",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "c322694024618034e4ca62f6ae93bc13a28ab8c0",
+    "branch": "codex/roadmap/student-test-overview",
+    "next": "Проверить общие карточки и право чтения опубликованных данных",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
