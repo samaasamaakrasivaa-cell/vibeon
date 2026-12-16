@@ -8,9 +8,10 @@
     "base_sha": "e8d30c32e727c1fb9ae1774aac5466a220302e20",
     "branch": "codex/roadmap/checkpoint-rescore",
     "head_sha": "c5c36e8de40efc62b2452198c3f09aa1ce487d0e",
-    "next": "Подтвердить CI и выпустить чтение #430, затем включить пересчёт #431",
+    "merge_sha": "534b584dfb3d858c6f338213109fb5b35a7a7e6c",
+    "next": "Подтвердить версию сайта и образ",
     "pr": 431,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 49864458251
   },
   "release": null,
