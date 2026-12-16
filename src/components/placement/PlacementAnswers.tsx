@@ -27,7 +27,7 @@ type Answers = {
 };
 
 /** only — показать один раздел (разбор под своим блоком в выводе системы), без карточки и заголовка. */
-export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongOnly = false, publicationId, manualCredits }: { id: string; d: Answers; teacher: boolean; reveal: string[]; only?: "core" | "vocab" | "reading" | "listening"; wrongOnly?: boolean; publicationId?: string; manualCredits?: ManualCredits }) {
+export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongOnly = false, publicationId, manualCredits, forExport = false }: { id: string; d: Answers; teacher: boolean; reveal: string[]; only?: "core" | "vocab" | "reading" | "listening"; wrongOnly?: boolean; publicationId?: string; manualCredits?: ManualCredits; forExport?: boolean }) {
   const { t } = useT();
   const router = useRouter();
   const [open, setOpen] = useState<Record<string, string>>({});
@@ -43,13 +43,13 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
     else setCreditError(itemId);
   });
   useEffect(() => {
-    if (teacher) return;
+    if (teacher || forExport) return;
     let stop = false;
     const tick = async () => { const r = await revealState(id, publicationId).catch(() => null); if (!stop && r) setOpen(r); };
     void tick();
     const h = setInterval(tick, 3000);
     return () => { stop = true; clearInterval(h); };
-  }, [id, teacher, publicationId]);
+  }, [id, teacher, publicationId, forExport]);
   const flip = (itemId: string) => start(async () => {
     setRevealError(null);
     const result = await toggleReveal(id, itemId).catch(() => null);
@@ -122,7 +122,7 @@ export function PlacementAnswers({ id, d, teacher, reveal: initial, only, wrongO
             )}
           </div>
           {x.passage && <details><summary className="small">{t("pl.textShow")}</summary><div className="tpassage plpassage mt-2">{x.passage}</div></details>}
-          {x.audio && <audio controls src={x.audio} className="w-full" preload="none" />}
+          {!forExport && x.audio && <audio controls src={x.audio} className="w-full" preload="none" />}
           {revealError === x.id && <p className="small text-bad m-0" role="alert">{t("pl.scriptUpdateFailed")}</p>}
           {teacher && x.script && <details>
             <summary className="btn secondary sm w-fit">{t("pl.readScript")}</summary>

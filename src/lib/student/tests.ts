@@ -48,7 +48,7 @@ export async function studentTests(studentId: string) {
     const report = storedReport(attempt.review);
     const snapshot = lastPublication(report);
     const published = snapshot?.schema === 1 && report.sent === true && report.resultVisible === true && state !== "assigned";
-    const visible = (!snapshot || snapshot.schema === 1) && (published || (state === "reviewed" && attempt.showResult));
+    const visible = snapshot ? published : state === "reviewed" && attempt.showResult;
     return [{
       id: attempt.id, title: attempt.track === "teen" ? "plt.title" : "pl.title", state,
       at: ongoing ? attempt.createdAt : attempt.reviewedAt ?? attempt.submittedAt ?? attempt.createdAt,

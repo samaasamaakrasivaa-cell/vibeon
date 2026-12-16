@@ -3788,11 +3788,13 @@ svg.i { pointer-events: none; }
 .checkpoint-answer { background: var(--surface); }
 .checkpoint-answer.partial { border-left-color: var(--warn-text); }
 .checkpoint-answer .plflag { white-space: normal; text-align: left; }
-.checkpoint-export { display: none; }
+.checkpoint-export, .placement-report-export { display: none; }
 @media print {
-  body.print-one:has(> .checkpoint-export[data-print-on]) > :not(.checkpoint-export[data-print-on]) { display: none !important; }
-  body.print-one > .checkpoint-export[data-print-on] { display: block; position: static; width: 100%; margin: 0; }
-  .checkpoint-export .plans { break-inside: avoid; }
+  body.print-one:has(> :is(.checkpoint-export, .placement-report-export)[data-print-on]) > :not([data-print-on]) { display: none !important; }
+  body.print-one > :is(.checkpoint-export, .placement-report-export)[data-print-on] { display: block; position: static; width: 100%; margin: 0; }
+  :is(.checkpoint-export, .placement-report-export) .plans { break-inside: avoid; }
+  .placement-report-export .rpt-sheet { position: static; }
+  .placement-report-export h2, .placement-report-export h3 { break-after: avoid; }
 }
 
 .checkpoint-report-hero {
