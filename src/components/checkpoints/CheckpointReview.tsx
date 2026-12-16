@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmCheckpoint } from "@/lib/checkpoints/actions";
 import { pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
+import { multipleChoiceRescoreEnabled, type MultipleChoiceScoringMode } from "@/lib/checkpoints/multiple-choice";
 import type { CheckpointVerdict } from "@/lib/checkpoints/report";
 import type { CheckpointLanguage } from "@/lib/checkpoints/language";
 import { useT } from "@/lib/i18n/client";
@@ -15,13 +16,19 @@ import { CheckpointReport, type CheckpointReportMeta } from "./CheckpointReport"
 
 type Result = ReturnType<typeof checkpointResult>;
 
-export function CheckpointReview({ id, result, published, language, questionNotes, meta, publishedScores }: {
+export function CheckpointReview({ id, result, published, language, questionNotes, meta, publishedScores, savedMultiMode }: {
+  savedMultiMode?: MultipleChoiceScoringMode;
   meta: CheckpointReportMeta; publishedScores?: { correct: number; total: number };
   id: string; result: Result; published: boolean; language?: Record<string, CheckpointLanguage>;
   questionNotes?: Record<string, string>;
 }) {
   const { t, lang } = useT();
   const ru = lang === "ru";
+  const [multiMode, setMultiMode] = useState<MultipleChoiceScoringMode>();
+  const currentMultiMode = savedMultiMode ?? "per-option";
+  const selectedMultiMode = multiMode ?? currentMultiMode;
+  const changedMultiMode = selectedMultiMode !== currentMultiMode;
+  const canRescore = multipleChoiceRescoreEnabled && !published && result.rows.some(row => row.graded && row.multiScores);
   const [manual, setManual] = useState<CheckpointVerdict>();
   const choice = manual ?? meta.verdict;
   const needsDecision = meta.passPercent === null;
@@ -32,6 +39,10 @@ export function CheckpointReview({ id, result, published, language, questionNote
   const router = useRouter();
   const input: Record<string, boolean | PointMark | null> = {};
   const rows = result.rows.map(row => {
+    if (canRescore && changedMultiMode && row.multiScores) {
+      const score = row.multiScores[selectedMultiMode];
+      return { ...row, score, right: score === row.max };
+    }
     const change = points[row.id];
     if (change) {
       const parsed = pointMark.safeParse({ max: Number(change.max), score: Number(change.score) });
@@ -50,9 +61,31 @@ export function CheckpointReview({ id, result, published, language, questionNote
   const total = graded.reduce((sum, row) => sum + Math.round(row.max * 100), 0) / 100;
   const correct = graded.reduce((sum, row) => sum + Math.round((row.score ?? 0) * 100), 0) / 100;
 
-  const changed = Object.keys(decisions).length > 0 || Object.keys(points).length > 0 || (manual !== undefined && manual !== meta.verdict);
+  const changed = (canRescore && changedMultiMode) || Object.keys(decisions).length > 0 || Object.keys(points).length > 0 || (manual !== undefined && manual !== meta.verdict);
 
   return <div className="flex flex-col gap-3">
+    {canRescore && <section className="card">
+      <fieldset className="checkpoint-verdict-choices" disabled={pending}>
+        <legend>{ru ? "Пересчитать ответы" : "Rescore answers"}</legend>
+        <label className="checkpoint-verdict-option">
+          <input type="radio" name="checkpoint-multi-scoring" checked={selectedMultiMode === "per-option"}
+            onChange={() => setMultiMode("per-option")} />
+          <span>{ru ? "Считать каждый вариант отдельно" : "Score each option separately"}</span>
+        </label>
+        <label className="checkpoint-verdict-option">
+          <input type="radio" name="checkpoint-multi-scoring" checked={selectedMultiMode === "any-correct"}
+            onChange={() => setMultiMode("any-correct")} />
+          <span>{ru ? "Хотя бы один верный вариант" : "At least one correct option"}</span>
+        </label>
+      </fieldset>
+      <p className="muted mt-2 mb-0">
+        {selectedMultiMode === "any-correct"
+          ? (ru ? "Если в вопросе несколько правильных вариантов, одного верного выбора достаточно для полного балла."
+            : "For a question with several correct options, selecting one correct option earns full points.")
+          : (ru ? "В вопросах с несколькими верными вариантами каждый выбранный ответ учитывается отдельно."
+            : "Each selected answer in a question with several correct options is scored separately.")}
+      </p>
+    </section>}
     <CheckpointReport meta={{ ...meta, verdict: choice }} rows={rows}
       correct={!changed ? publishedScores?.correct ?? correct : correct}
       total={!changed ? publishedScores?.total ?? total : total}
@@ -120,9 +153,10 @@ export function CheckpointReview({ id, result, published, language, questionNote
       {error && <p className="alert m-0" role="alert">{error}</p>}
       <button type="button" className="btn primary self-start" disabled={pending || unmarked || (needsDecision && !choice)} onClick={() => start(async () => {
         try {
-          const response = await confirmCheckpoint(id, input, needsDecision && manual !== meta.verdict ? manual : undefined);
+          const response = await confirmCheckpoint(id, input, needsDecision && manual !== meta.verdict ? manual : undefined,
+            canRescore && changedMultiMode ? selectedMultiMode : undefined);
           if (response.error) return setError(response.error);
-          setDecisions({}); setPoints({}); setManual(undefined); setError(""); router.refresh();
+          setDecisions({}); setPoints({}); setManual(undefined); setMultiMode(undefined); setError(""); router.refresh();
         } catch { setError(ru ? "Не удалось сохранить оценки. Попробуйте ещё раз." : "Couldn't save the grades. Try again."); }
       })}>{ru ? "Утвердить и опубликовать" : "Approve and publish"}</button>
     </section>

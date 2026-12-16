@@ -1,4 +1,4 @@
-import { isMultipleChoice, multipleChoiceInstruction, multipleChoiceSets, scoreMultipleChoice } from "./multiple-choice";
+import { isMultipleChoice, multipleChoiceInstruction, multipleChoiceSets, multipleChoiceScores, type MultipleChoiceScoringMode } from "./multiple-choice";
 import { checkpointMedia, crosswordLayout, extraCheckpointTypes, isCheckpointMaterial, markText, checkpointMarkProjection, type CrosswordPosition, type PublicMarkToken } from "./extra";
 import { sentenceBank, sentenceOrder, sentenceText } from "./sentence";
 import { checkpointPassPercent } from "./settings";
@@ -390,7 +390,7 @@ export function matchesCheckpointTemplate(template: { title: string; topic: stri
   return normalize(query).trim().split(/\s+/).every(term => search.includes(term));
 }
 
-export function checkpointResult(definition: Definition, answers: Answers, marks: Marks = {}) {
+export function checkpointResult(definition: Definition, answers: Answers, marks: Marks = {}, multiMode: MultipleChoiceScoringMode = "per-option") {
   const topics = new Map<string, { correct: number; total: number }>();
   let correct = 0, total = 0, pending = 0;
   const rows = checkpointCards(definition).flatMap(card => card.items.map(item => {
@@ -414,7 +414,9 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     const mark = marks[item.id];
     const custom = manual && typeof mark === "object" ? pointMark.safeParse(mark) : undefined;
     const max = custom?.success ? custom.data.max : multi ? item.accepted!.length : 1;
-    const multiScore = multi ? (answered ? scoreMultipleChoice(raw, item.options!, item.accepted!) : 0) : undefined;
+    const scoresForMultipleChoice = multi
+      ? multipleChoiceScores(answered ? raw : "", item.options!, item.accepted!) : undefined;
+    const multiScore = scoresForMultipleChoice?.[max > 1 ? multiMode : "per-option"];
     let automatic: boolean | null = null;
     if (multiScore !== undefined) automatic = multiScore === max;
     else if (item.accepted) {
@@ -446,7 +448,7 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     return { id: item.id, type: card.type, question: item.question, context: item.context, stage: card.stage, stageIndex: card.stageIndex,
       graded: card.graded, topic: card.topic, questionTopic: card.topic?.trim() || definition.subtopic?.trim() || null,
       explanation: item.explanation, automatic, first, value, unknown: answer?.unknown === true,
-      answered, manual, max, score, right: score === null ? null : score === max, recording,
+      answered, manual, max, score, multiScores: max > 1 ? scoresForMultipleChoice : undefined, right: score === null ? null : score === max, recording,
       expected: item.accepted?.join(multi ? "\n" : " / "), key: card.key };
   }));
   return { rows: rows.filter(row => row.type !== "mark" || row.expected), correct: correct / 100, total: total / 100, pending,
