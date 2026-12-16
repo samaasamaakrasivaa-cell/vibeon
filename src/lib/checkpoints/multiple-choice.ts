@@ -1,7 +1,7 @@
 import { parse, splitTestContent } from "../tasks/parse";
 import { sentenceOrder } from "./sentence";
 
-export const multipleChoiceRescoreEnabled = false;
+export const multipleChoiceRescoreEnabled = true;
 export const multipleChoiceScoringModes = ["per-option", "any-correct"] as const;
 export type MultipleChoiceScoringMode = typeof multipleChoiceScoringModes[number];
 
