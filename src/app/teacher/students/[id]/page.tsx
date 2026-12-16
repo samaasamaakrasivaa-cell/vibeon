@@ -2,6 +2,8 @@ import { CheckpointProgress, StudentTesting } from "@/components/checkpoints/Stu
 import { teacherVocabularyStats } from "@/lib/teacher/vocabulary-stats";
 import { VocabularyStatsCard } from "@/components/teacher/VocabularyStatsCard";
 import { ProgressStats } from "@/components/student/ProgressStats";
+import { AccountDynamics } from "@/components/roadmap/TestPack";
+import { accountStats } from "@/lib/roadmap/pack";
 import { StudyTab } from "@/components/student/StudyTab";
 import { levelsOf } from "@/lib/teacher/levels";
 import { packEndsAt } from "@/lib/teacher/pack";
@@ -141,7 +143,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
   };
 
   return (
-    <div className="page">
+    <div className={tab === "tests" ? "page test-overview-page" : "page"}>
       <Link href="/teacher/students" className="mb-4 inline-flex items-center gap-1 text-[14px] font-semibold text-accent"><Icon name="chevl" size="sm" />{t("nav.students")}</Link>
       {/* шапка анкеты: аватар на одной линии с именем; под именем — уровни и статус, ниже — связь (Telegram ученика и плательщика) */}
       <div className="prof-hd mb-5">
@@ -352,6 +354,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
         <CheckpointProgress studentId={s.id} teacher />
         {vocabulary && <VocabularyStatsCard stats={vocabulary} scope="student" lang={lang} timezone={tz} />}
         <ProgressStats studentId={s.id} tz={tz} lang={lang} t={t} topics={held.filter((l) => l.templateId).length} />
+        <AccountDynamics stats={await accountStats(s.id)} />
       </>}
       {tab === "feedback" && <FeedbackTab studentId={s.id} tz={tz} lang={lang} t={t} />}
 
