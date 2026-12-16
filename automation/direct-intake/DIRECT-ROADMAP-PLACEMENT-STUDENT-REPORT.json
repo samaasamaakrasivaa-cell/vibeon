@@ -8,9 +8,10 @@
     "base_sha": "534b584dfb3d858c6f338213109fb5b35a7a7e6c",
     "branch": "codex/roadmap/placement-student-report-downloads",
     "head_sha": "95284f05bcfeacb56d180f8283778de6576aca85",
-    "next": "Дождаться CI на проверенном SHA и объединить PR",
+    "merge_sha": "c322694024618034e4ca62f6ae93bc13a28ab8c0",
+    "next": "Подтвердить версию сайта и образ",
     "pr": 433,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 49871444346
   },
   "release": null,
