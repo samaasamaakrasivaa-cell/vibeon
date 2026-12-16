@@ -12,6 +12,7 @@ import { completeNotes, notify } from "../notify";
 import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, checkpointRemovedStatus, checkpointTemplateSubject, maxImportBytes, pointMark, validateDefinition, type Marks } from "./definition";
 import { crosswordCells, validCrosswordAnswer } from "./extra";
 import { sentenceOrder } from "./sentence";
+import { multipleChoiceRescoreEnabled, multipleChoiceScoringModes } from "./multiple-choice";
 import { checkpointVerdicts, maxCheckpointCardTime } from "./report";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
@@ -196,12 +197,15 @@ async function lockCheckpointReview(tx: Prisma.TransactionClient, id: string, te
   return Boolean(locked);
 }
 
-export async function confirmCheckpoint(id: string, input: unknown, rawVerdict?: unknown) {
+export async function confirmCheckpoint(id: string, input: unknown, rawVerdict?: unknown, rawMultiMode?: unknown) {
   const teacher = await requireUser("TEACHER");
   const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.union([z.boolean(), pointMark, z.null()])).safeParse(input);
   if (!parsed.success) return { error: "Проверьте оценки." };
   const verdict = z.enum(checkpointVerdicts).optional().safeParse(rawVerdict);
   if (!verdict.success) return { error: "Проверьте решение по срезу." };
+  const multiMode = z.enum(multipleChoiceScoringModes).optional().safeParse(rawMultiMode);
+  if (!multiMode.success || (!multipleChoiceRescoreEnabled && multiMode.data))
+    return { error: "Режим пересчёта недоступен." };
   return db.$transaction(async tx => {
     if (!await lockCheckpointReview(tx, id, teacher.id)) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
@@ -213,6 +217,9 @@ export async function confirmCheckpoint(id: string, input: unknown, rawVerdict?:
     if (threshold !== null && verdict.data) return { error: "Для этого среза решение определяется порогом зачёта." };
     const answers = progress(cp.answers).answers;
     const existing = checkpointResult(data.definition, answers);
+    if (multiMode.data && (cp.status !== checkpointStatus.review || !existing.rows.some(row => row.graded && row.multiScores)))
+      return { error: "Пересчёт доступен до публикации для срезов с несколькими верными вариантами." };
+    const mode = multiMode.data ?? data.multiMode;
     const marks: Marks = { ...data.marks };
     for (const [key, value] of Object.entries(parsed.data)) {
       const row = existing.rows.find(row => row.id === key);
@@ -223,9 +230,9 @@ export async function confirmCheckpoint(id: string, input: unknown, rawVerdict?:
       if (value === null) delete marks[key];
       else marks[key] = value;
     }
-    const result = checkpointResult(data.definition, answers, marks);
+    const result = checkpointResult(data.definition, answers, marks, mode);
     if (result.pending) return { error: "Оцените все открытые ответы перед публикацией." };
-    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, verdict: manual, marks, scores: summary(result) }) } });
+    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, verdict: manual, multiMode: mode, marks, scores: summary(result) }) } });
     const now = new Date();
     await tx.notification.updateMany({ where: { userId: teacher.id, dedupe: reviewNoticeKey(id), doneAt: null },
       data: { doneAt: now, readAt: now } });

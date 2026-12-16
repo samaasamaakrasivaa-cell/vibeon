@@ -28,8 +28,8 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   const state = progress(c.answers);
   let content;
   if (c.status === checkpointStatus.done) {
-    const { rows, correct, total } = checkpointResult(data.definition, state.answers, data.marks);
-    const published = rows.map(({ key: _key, first: _first, automatic: _automatic, recording, ...row }) => ({
+    const { rows, correct, total } = checkpointResult(data.definition, state.answers, data.marks, data.multiMode);
+    const published = rows.map(({ key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row }) => ({
       ...row, explanation: row.right === false ? row.explanation : undefined, audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
     }));
     content = <CheckpointReport correct={data.scores?.correct ?? correct} total={data.scores?.total ?? total} rows={published}

@@ -1,6 +1,10 @@
 import { parse, splitTestContent } from "../tasks/parse";
 import { sentenceOrder } from "./sentence";
 
+export const multipleChoiceRescoreEnabled = false;
+export const multipleChoiceScoringModes = ["per-option", "any-correct"] as const;
+export type MultipleChoiceScoringMode = typeof multipleChoiceScoringModes[number];
+
 export const multipleChoiceInstruction = "Choose all grammatically correct sentences. Some sets have more than one correct answer.";
 
 const setHeading = /^(?:set\s+|набор\s+)?\d+[.):]?$/i;
@@ -27,8 +31,12 @@ export function multipleChoiceSets(content: string) {
   });
 }
 
-export function scoreMultipleChoice(value: string, options: string[], accepted: string[]) {
+export function multipleChoiceScores(value: string, options: string[], accepted: string[]): Record<MultipleChoiceScoringMode, number> {
   const selected = sentenceOrder(value, options.length) ?? [];
-  if (selected.length === options.length && accepted.length < options.length) return 0;
-  return Math.max(0, selected.reduce((sum, index) => sum + (accepted.includes(options[index]) ? 1 : -1), 0));
+  const correct = selected.filter(index => accepted.includes(options[index])).length;
+  return {
+    "per-option": selected.length === options.length && accepted.length < options.length
+      ? 0 : Math.max(0, correct - (selected.length - correct)),
+    "any-correct": accepted.length > 1 && correct > 0 ? accepted.length : 0,
+  };
 }

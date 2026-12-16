@@ -5,7 +5,7 @@ import type { checkpointResult } from "@/lib/checkpoints/definition";
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "../Icon";
 
-export type CheckpointAnswer = Omit<ReturnType<typeof checkpointResult>["rows"][number], "key" | "first" | "recording" | "automatic">;
+export type CheckpointAnswer = Omit<ReturnType<typeof checkpointResult>["rows"][number], "key" | "first" | "recording" | "automatic" | "multiScores">;
 
 export function CheckpointAnswerCard({ row, number, audio, actions, children, duration }: {
   row: CheckpointAnswer; number: number; audio?: ReactNode; actions?: ReactNode; children?: ReactNode; duration?: string;

@@ -346,6 +346,17 @@ for (const [indexes, score] of [[[], 0], [[0], 1], [[0, 2], 2], [[0, 1], 0], [[0
 assert.equal(checkpointResult(multiImport("A*\nB*\nC*\nD"), { "0:0:0": pick([0, 1, 2, 3]) }).correct, 0);
 assert.equal(checkpointResult(multiImport("A*\nB*\nC*\nD*"), { "0:0:0": pick([0, 1, 2, 3]) }).correct, 4);
 
+const rescoreAnswers = { "0:0:0": pick([0]), "0:0:1": pick([0]) };
+const rescored = checkpointResult(multi, rescoreAnswers, {}, "any-correct");
+assert.deepEqual([rescored.correct, rescored.total], [3, 3]);
+assert.deepEqual(rescored.rows.map(row => [row.score, row.max, row.right]), [[2, 2, true], [1, 1, true]]);
+assert.equal(checkpointResult(multi, rescoreAnswers, {}, "per-option").correct, 2);
+// Only the teacher's explicit alternate mode removes the per-option deduction.
+assert.equal(checkpointResult(multi, { "0:0:0": pick([0, 1, 2, 3]) }, {}, "any-correct").correct, 2);
+assert.equal(checkpointResult(multi, { "0:0:0": pick([1, 3]) }, {}, "any-correct").correct, 0);
+assert.equal(checkpointResult(multi, { "0:0:1": pick([0, 1]) }, {}, "any-correct").correct, 0);
+assert.equal(checkpointResult(multi, { "0:0:0": { ...pick([0]), unknown: true } }, {}, "any-correct").correct, 0);
+
 const reportFormat = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
 assert.equal(checkpointPercent(5, 8, reportFormat), "62.5%");
 assert.equal(checkpointPercent(6.96, 10, reportFormat, 70), "69.6%");

@@ -2,11 +2,12 @@ import "server-only";
 import { db } from "../db";
 import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointQuestionTopics, type Definition, type Answers, type Marks } from "./definition";
 import { maxCheckpointCardTime, type CheckpointTimes, type CheckpointVerdict } from "./report";
+import type { MultipleChoiceScoringMode } from "./multiple-choice";
 import type { CheckpointLanguage } from "./language";
 import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 
 export type Snapshot = { definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
-  language?: Record<string, CheckpointLanguage>; questionNotes?: Record<string, string>; assignment?: CheckpointAssignmentSettings; times?: CheckpointTimes; verdict?: CheckpointVerdict };
+  language?: Record<string, CheckpointLanguage>; questionNotes?: Record<string, string>; assignment?: CheckpointAssignmentSettings; times?: CheckpointTimes; verdict?: CheckpointVerdict; multiMode?: MultipleChoiceScoringMode };
 export type Progress = { cursor: number; answers: Answers };
 
 export function snapshot(value: unknown): Snapshot | null {
@@ -15,9 +16,10 @@ export function snapshot(value: unknown): Snapshot | null {
   const times = x.times && Object.fromEntries(Object.entries(x.times).filter(([key, ms]) =>
     /^\d+:\d+$/.test(key) && Number.isSafeInteger(ms) && ms >= 0 && ms <= maxCheckpointCardTime));
   const verdict = x.verdict === "passed" || x.verdict === "retake" ? x.verdict : undefined;
-  if (x.assignment === undefined) return { ...x, times, verdict };
+  const multiMode = x.multiMode === "any-correct" || x.multiMode === "per-option" ? x.multiMode : undefined;
+  if (x.assignment === undefined) return { ...x, times, verdict, multiMode };
   const assignment = checkpointAssignmentSettings.safeParse(x.assignment);
-  return { ...x, times, verdict, assignment: assignment.success ? assignment.data : { dueDate: null, passPercent: null } };
+  return { ...x, times, verdict, multiMode, assignment: assignment.success ? assignment.data : { dueDate: null, passPercent: null } };
 }
 
 export function progress(value: unknown): Progress {
@@ -61,7 +63,7 @@ export async function teacherCheckpointAssignments(teacherId: string) {
   }) : [];
   const olderRates = new Map(older.map(row => {
     const data = snapshot(row.results);
-    return [row.id, data ? scoreRate(checkpointResult(data.definition, progress(row.answers).answers, data.marks)) : undefined];
+    return [row.id, data ? scoreRate(checkpointResult(data.definition, progress(row.answers).answers, data.marks, data.multiMode)) : undefined];
   }));
   return assigned.map(row => ({
     id: row.id,
@@ -86,7 +88,7 @@ export async function confirmedCheckpointTopics(studentId: string) {
   return records.flatMap(row => {
     const data = snapshot(row.results);
     if (!data?.scores) return [];
-    const result = checkpointResult(data.definition, progress(row.answers).answers, data.marks);
+    const result = checkpointResult(data.definition, progress(row.answers).answers, data.marks, data.multiMode);
     return [{ id: row.id, at: row.takenAt, topic: data.topic, correct: data.scores.correct, total: data.scores.total,
       topics: checkpointQuestionTopics(result.rows) }];
   });
