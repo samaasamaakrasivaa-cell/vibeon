@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 49871444346
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 49871444346,
+      "sha": "95284f05bcfeacb56d180f8283778de6576aca85"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 49872930042,
+      "sha": "c322694024618034e4ca62f6ae93bc13a28ab8c0"
+    },
+    "owner_note": "Для владельца: Placement Test — в «Моих тестах» ученик открывает опубликованный Placement, фильтрует вопросы и скачивает отчёт или разбор в PDF и Word.",
+    "review": {
+      "comment": 7781309409,
+      "result": "success",
+      "sha": "95284f05bcfeacb56d180f8283778de6576aca85"
+    },
+    "site_sha": "c322694024618034e4ca62f6ae93bc13a28ab8c0"
+  },
   "source": "direct",
   "version": 1
 }
