@@ -69,6 +69,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const router = useRouter();
   const { t } = useT();
   const [open, setOpen] = useState(!studentId);
+  const [chooseSource, setChooseSource] = useState(false);
   const [definition, setDefinition] = useState(template?.definition ?? initialDefinition);
   const [topic, setTopic] = useState(template?.topic ?? "");
   const [stage, setStage] = useState<number>();
@@ -199,11 +200,21 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
     setSaved("");
   }
   return <div className="flex flex-col gap-3">
-    {studentId && <div className="flex flex-wrap gap-2">
-      <button className="btn primary" disabled={pending} onClick={() => { setOpen(value => !value); setSaved(""); }}>{open ? "Свернуть конструктор" : "Назначить контрольный срез"}</button>
-      {templates.length > 0 && <button type="button" className="btn secondary" disabled={pending || loading}
-        onClick={() => openAssignment("template")}>Назначить из готовых</button>}
-    </div>}
+    {studentId && <button type="button" className="btn primary self-start" disabled={pending || loading}
+      aria-haspopup={!open && templates.length > 0 ? "dialog" : undefined}
+      onClick={() => {
+        setSaved("");
+        if (open || !templates.length) setOpen(!open);
+        else setChooseSource(true);
+      }}>{t(open ? "stl.testCloseBuilder" : "stl.testAssignCheckpoint")}</button>}
+    {chooseSource && <Dialog open title={t("stl.testAssignCheckpoint")} onClose={() => setChooseSource(false)}>
+      <div className="flex flex-col gap-2">
+        <button type="button" className="btn primary" onClick={() => { setChooseSource(false); setOpen(true); }}>{t("stl.testCreateCheckpoint")}</button>
+        <button type="button" className="btn secondary" onClick={() => {
+          setChooseSource(false); openAssignment("template");
+        }}>{t("stl.testChooseCheckpoint")}</button>
+      </div>
+    </Dialog>}
     {saved && <p className="alert ok m-0" role="status">{saved}</p>}
     {open && <div className="card flex flex-col gap-4">
       {recipients && <button type="button" className="btn primary self-start" disabled={pending || loading || !cards.length}

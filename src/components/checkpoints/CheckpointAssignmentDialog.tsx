@@ -24,7 +24,7 @@ export function CheckpointAssignmentDialog({ mode, title, choices, fixedStudentI
   const selectId = useId();
   const student = mode === "student";
   const chooseRecipient = student && !fixedStudentId;
-  const name = student ? "Назначить тест" : "Назначить из готовых";
+  const name = student ? "Назначить тест" : t("stl.testChooseCheckpoint");
   const normalized = query.trim().toLocaleLowerCase();
   const visible = choices.filter(choice => match ? match(choice.id, query) : choice.label.toLocaleLowerCase().includes(normalized));
   const choice = visible.find(item => item.id === choiceId);
