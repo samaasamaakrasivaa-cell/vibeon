@@ -1,10 +1,15 @@
 {
   "claim_id": "279b69d1c3874be08188f340fc897dfe",
   "handoff": null,
-  "issue": null,
+  "issue": 432,
   "key": "DIRECT-ROADMAP-PLACEMENT-STUDENT-REPORT",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "534b584dfb3d858c6f338213109fb5b35a7a7e6c",
+    "branch": "codex/roadmap/placement-student-report-downloads",
+    "next": "Проверить публикацию, фильтр и экспорт из истории ученика",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
