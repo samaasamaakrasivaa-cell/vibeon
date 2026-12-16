@@ -1,10 +1,15 @@
 {
   "claim_id": "d8179224c02043dcbeece9cffefb4a0c",
   "handoff": null,
-  "issue": null,
+  "issue": 429,
   "key": "DIRECT-ROADMAP-CHECKPOINT-RESCORE",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "e8d30c32e727c1fb9ae1774aac5466a220302e20",
+    "branch": "codex/roadmap/checkpoint-rescore",
+    "next": "Реализовать переключатель, проверить и опубликовать",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
