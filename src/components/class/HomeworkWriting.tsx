@@ -19,6 +19,8 @@ import {
 import styles from "./HomeworkWriting.module.css";
 
 type Task = WritingView["tasks"][number];
+type Criteria = "choose" | "writing" | "speaking";
+const reviewKey = (task: Task) => task.ege38?.attemptKey ?? task.id;
 const labels: Record<string, string> = {
   grammar: "Грамматика", vocabulary: "Лексика", register: "Регистр и стиль", punctuation: "Пунктуация",
   spelling: "Орфография", typo: "Опечатки", collocation: "Сочетаемость", cohesion: "Связность",
@@ -28,7 +30,9 @@ const labels: Record<string, string> = {
 const status = { accepted: "Всё верно", returned: "На доработку", submitted: "Повторно отправлено" };
 const filterKinds: WritingKind[] = ["grammar", "vocabulary", "punctuation", "spelling", "typo", "collocation", "register", "cohesion", "comment"];
 const isNote = (span: WritingSpan) => !!span.note || span.replacement !== undefined;
-const ege38Prompt = /^(?:\s*Задание\s*)?\s*(?:№\s*)?38\.[12](?=\s|[.:)]|$)/iu;
+const noteKey = (key: string, span: WritingSpan) => JSON.stringify([
+  key, span.start, span.end, span.kind, span.note, span.replacement, span.countsAsError === false,
+]);
 const aiFailureReasons: Record<string, string> = {
   limit: "Лимит проверок с ИИ исчерпан.",
   tariff: "Проверка с ИИ недоступна на вашем тарифе.",
@@ -175,8 +179,9 @@ function sameWritingField(left?: WritingField, right?: WritingField) {
   });
 }
 
-function FieldEditor({ field, update, label, filter, color, readOnly = false }: {
+function FieldEditor({ field, update, label, filter, color, readOnly = false, accept, isAccepted }: {
   field: WritingField; update: (value: WritingField) => void; label: string; filter?: WritingKind; color: WritingColor; readOnly?: boolean;
+  accept?: (span: WritingSpan) => void; isAccepted?: (span: WritingSpan) => boolean;
 }) {
   const [range, setRange] = useState<{ start: number; end: number; top: number; anchor?: DOMRect }>();
   const mirror = useRef<HTMLDivElement>(null);
@@ -244,6 +249,10 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
       </div>}
     </div>}
     <div className={styles.actions}>
+      {readOnly && <button className="btn secondary sm" type="button" disabled={!range || !!editor}
+        onMouseDown={(event) => event.preventDefault()} onClick={() => {
+          if (range) setEditor({ ...range, kind: "grammar", note: "" });
+        }}>Добавить пометку</button>}
       <button className="btn plain sm" type="button" onClick={() => { setPreview(!preview); setRange(undefined); }}>
         <Icon name={preview ? "pencil" : "eye"} size="sm" />{preview ? "Продолжить редактирование" : "Посмотреть разметку"}
       </button>
@@ -272,10 +281,13 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false }: 
         </div>
       </form>
     </WritingAnnotationDialog>}
+    {readOnly && !field.spans.some(isNote) && <p className={styles.muted}>Пометок пока нет. Чтобы добавить свою, выделите фрагмент ответа.</p>}
     <ul className={`pl-annotated ${styles.marks}`} aria-label="Пометки к ответу">
       {field.spans.map((span, index) => ({ span, index })).filter(({ span }) => isNote(span) && (!filter || filter === span.kind))
         .sort((a, b) => a.span.start - b.span.start || a.span.end - b.span.end).map(({ span, index }) => <li key={index}>
           <AnnotationCard note={span} text={field.text} controls={<div className={styles.actions}>
+            {span.ai && accept && (isAccepted?.(span) ? <span className={styles.muted}>Принято</span> :
+              <button className="btn secondary sm" type="button" onClick={() => accept(span)}>Принять</button>)}
             {span.kind !== "comment" && <button className="btn secondary sm" type="button"
               onClick={() => update({ ...field, spans: field.spans.map((item, position) => position === index
                 ? { ...item, countsAsError: item.countsAsError === false ? undefined : false } : item) })}>
@@ -315,8 +327,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const [revisions, setRevisions] = useState<Record<string, WritingValues>>({});
   const [filter, setFilter] = useState<Record<string, WritingKind | undefined>>({});
   const [colors, setColors] = useState<Record<string, WritingColor>>({});
-  const [oralTask, setOralTask] = useState<string>();
-  const [egeModes, setEgeModes] = useState<Record<string, boolean>>({});
+  const [criteria, setCriteria] = useState<Record<string, Criteria | undefined>>({});
+  const [acceptedNotes, setAcceptedNotes] = useState<Record<string, string[]>>({});
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [confirm, setConfirm] = useState<"accept" | "return">();
@@ -352,10 +364,20 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const guidance = "Если упражнение выполнено верно, отметьте его кнопкой «Всё верно». Остальные упражнения вернутся ученику на доработку.";
 
   function draft(task: Task) {
-    return drafts[task.id] ?? task.draft ?? (task.published && Object.keys(task.published.fields).every((key) => Object.hasOwn(task.values, key))
+    return drafts[reviewKey(task)] ?? task.draft ?? (task.published && Object.keys(task.published.fields).every((key) => Object.hasOwn(task.values, key))
       ? task.published : original(task));
   }
-  function change(task: Task, feedback: WritingFeedback) { setDrafts((before) => ({ ...before, [task.id]: feedback })); }
+  function change(task: Task, feedback: WritingFeedback) { setDrafts((before) => ({ ...before, [reviewKey(task)]: feedback })); }
+  function chooseCriteria(task: Task, next?: Criteria) { setCriteria((before) => ({ ...before, [reviewKey(task)]: next })); }
+  function noteIsAccepted(task: Task, key: string, span: WritingSpan) {
+    const identity = noteKey(key, span);
+    return !!acceptedNotes[reviewKey(task)]?.includes(identity) || (!!task.ege38?.languageReady &&
+      !!task.published?.fields[key]?.spans.some((saved) => noteKey(key, saved) === identity));
+  }
+  function acceptNote(task: Task, key: string, span: WritingSpan) {
+    const attempt = reviewKey(task);
+    setAcceptedNotes((before) => ({ ...before, [attempt]: [...(before[attempt] ?? []), noteKey(key, span)] }));
+  }
   function open(task: Task) {
     change(task, { ...draft(task), correct: false });
     setFocused(task.id);
@@ -416,8 +438,14 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   }
 
   async function finish(action: "accept" | "return", allowMissing = false) {
-    if (await send({ type: action, feedback: drafts, allowMissing })) {
+    const feedback = Object.fromEntries(work.tasks.flatMap((task) => {
+      const current = drafts[reviewKey(task)];
+      return current ? [[task.id, current]] : [];
+    }));
+    if (await send({ type: action, feedback, allowMissing })) {
       setDrafts({});
+      setAcceptedNotes({});
+      setCriteria({});
       setFocused(undefined);
       setMissing([]);
       setConfirm(undefined);
@@ -425,14 +453,25 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     }
   }
 
+  async function saveLanguage(task: Task, feedback: WritingFeedback) {
+    const attemptKey = task.ege38?.attemptKey;
+    if (!attemptKey || !await send({ type: "publishLanguage", taskId: task.id, attemptKey, feedback })) return;
+    setDrafts((before) => {
+      const next = { ...before };
+      delete next[reviewKey(task)];
+      return next;
+    });
+    setNotice("Исправления сохранены и доступны ученику.");
+  }
+
   async function checkWithAi(task: Task, feedback: WritingFeedback, color: WritingColor) {
     setAiPending(task.id);
     const show = (message: string) => setAiMessages((before) => ({ ...before, [task.id]: message }));
     show("");
-    await send({ type: "ai", taskId: task.id, speaking4: task.id === oralTask }, ({ values, suggestions, partial }) => {
+    await send({ type: "ai", taskId: task.id }, ({ values, suggestions, partial }) => {
       let count = 0;
       const fields = Object.fromEntries(Object.entries(feedback.fields).map(([key, field]) => {
-        const preserved = field.spans.filter((span) => !span.ai || span.countsAsError === false);
+        const preserved = field.spans.filter((span) => !span.ai || span.countsAsError === false || noteIsAccepted(task, key, span));
         const sameMark = (left: WritingSpan, right: WritingSpan) =>
           left.kind === right.kind && left.start === right.start && left.end === right.end;
         const canUse = (span: WritingSpan) => span.ai && !preserved.some((saved) => sameMark(saved, span));
@@ -461,7 +500,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     setAiPending(undefined);
   }
 
-  const actionable = work.tasks.some((task) => task.state !== "accepted") || Object.keys(drafts).length > 0;
+  const actionable = work.tasks.some((task) => task.state !== "accepted" || drafts[reviewKey(task)]);
   const discussion = { lessonId: work.id, role: teacher ? "teacher" as const : "student" as const, summaries: work.discussion.summaries };
   return <HomeworkDiscussionContext.Provider value={discussion}>
   <main className={`${styles.workspace} ${focused ? styles.fullscreen : ""}`}>
@@ -487,16 +526,16 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       if (focused && focused !== task.id) return null;
       const editing = teacher && focused === task.id;
       const feedback = editing ? { ...draft(task), correct: false } : draft(task);
-      const ege38 = task.type === "essay" ? task.ege38 : undefined;
+      const essay = task.type === "essay";
+      const ege38 = essay ? task.ege38 : undefined;
       const egePrompt = task.prompts[0]?.prompt ?? "";
-      const oral = task.type === "essay" && task.id === oralTask;
-      const egeMode = !oral && !!ege38 && (egeModes[task.id] ??
-        !!(ege38.languageReady || ege38.draft || ege38.published || ege38Prompt.test(egePrompt)));
       const originalText = task.values.text ?? "";
       const languageField = feedback.fields.text;
+      const savedLanguage = task.published?.fields.text;
       const languageMatchesOriginal = languageField?.text === originalText;
       const languageReady = !!ege38?.languageReady && languageMatchesOriginal &&
-        sameWritingField(languageField, task.published?.fields.text);
+        sameWritingField(languageField, savedLanguage);
+      const assessment = languageReady ? criteria[reviewKey(task)] : undefined;
       const color = colors[task.id] ?? "green";
       const allSpans = Object.values(feedback.fields).flatMap(({ spans }) => spans);
       const aiCount = allSpans.filter((span) => span.ai && !span.local).length;
@@ -508,9 +547,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       const hasCountedTypo = Object.values(feedback.fields).some(({ spans }) =>
         spans.some((span) => span.kind === "typo" && span.countsAsError !== false && isNote(span)));
       const revision = revisions[task.id] ?? task.revision;
-      const draftStatus = teacher && (drafts[task.id] || task.draft) ? (feedback.correct ? "Всё верно · черновик" : "Черновик проверки") : null;
+      const draftStatus = teacher && (drafts[reviewKey(task)] || task.draft) ? (feedback.correct ? "Всё верно · черновик" : "Черновик проверки") : null;
       const currentStatus = draftStatus ?? (task.state && status[task.state]);
-      return <section className={styles.card} key={task.id} id={`exercise-${task.id}`}>
+      return <section className={styles.card} key={`${task.id}:${reviewKey(task)}`} id={`exercise-${task.id}`}>
         <div className={styles.heading}>
           <h2>{index + 1}. {task.title || "Письменное упражнение"}</h2>
           {currentStatus && <span className={`${styles.status} ${feedback.correct ? styles.correct : ""}`}>{currentStatus}</span>}
@@ -527,12 +566,6 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               onClick={() => void checkWithAi(task, feedback, color)}>
               <Icon name="spark" />{aiPending === task.id ? "ИИ проверяет…" : "Проверить ошибки с ИИ"}
             </button>
-            {ege38 && <button className={`btn ${egeMode ? "tinted" : "secondary"} sm`} type="button" aria-pressed={egeMode}
-              onClick={() => { setOralTask(undefined); setEgeModes((previous) => ({ ...previous, [task.id]: !egeMode })); }}>
-              Оценка ЕГЭ №38
-            </button>}
-            {task.type === "essay" && <button className={`btn ${oral ? "tinted" : "secondary"} sm`} type="button" aria-pressed={oral}
-              onClick={() => setOralTask(oral ? undefined : task.id)}>ЕГЭ · Speaking №4</button>}
             {(aiMessages[task.id] || aiStatus) && <span className="small muted" role="status">
               {aiMessages[task.id] || aiStatus}
             </span>}
@@ -575,7 +608,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               </div>
               {rowEditing && <div>
                 <div className={styles.columnHeading}>
-                  {egeMode || oral ? <h3>Пометки к исходному ответу</h3> : <label className={styles.inkControl}><Icon name="palette" size="sm" /><span>Цвет вставок</span>
+                  {essay ? <h3>Пометки к исходному ответу</h3> : <label className={styles.inkControl}><Icon name="palette" size="sm" /><span>Цвет вставок</span>
                     <select className="input" value={color}
                       onChange={(event) => setColors({ ...colors, [task.id]: event.target.value as WritingColor })}>
                       {writingColors.map((value) => <option key={value} value={value}>{labels[value]}</option>)}
@@ -583,7 +616,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                   </label>}
                 </div>
                 <FieldEditor field={feedback.fields[key] ?? { text: task.values[key], spans: [] }} label={`Правки · строка ${fieldIndex + 1}`} color={color} filter={fieldFilter}
-                  readOnly={egeMode || oral}
+                  readOnly={essay}
+                  accept={essay ? (span) => acceptNote(task, key, span) : undefined}
+                  isAccepted={essay ? (span) => noteIsAccepted(task, key, span) : undefined}
                   update={(field) => change(task, { ...feedback, fields: { ...feedback.fields, [key]: field } })} />
               </div>}
             </div>}
@@ -596,41 +631,48 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                   else delete acceptedRows[key];
                   return { ...item, acceptedRows };
                 }),
-              }))} /> : <HomeworkThread taskId={task.id} row={key} answered={!!task.values[key]?.trim()} />}
+              }))} /> : (!editing || !essay) && <HomeworkThread taskId={task.id} row={key} answered={!!task.values[key]?.trim()} />}
           </div>;
         })}
-        {task.legacyComment && task.legacyComment !== task.comment && <p className={styles.note}>{task.legacyComment}</p>}
-        {task.published?.note && task.published.note !== task.comment && <p className={styles.note}>{task.published.note}</p>}
-        {ege38?.published && <Ege38Published report={ege38.published} />}
-        {task.speaking4Published && <Speaking4Published report={task.speaking4Published} />}
-        {editing && oral && <Speaking4Condition key={`${work.id}:${batchId}:${task.id}`} lessonId={work.id} taskId={task.id} batchId={batchId}
-          mode="typed" disabled={!!busy} language={languageMatchesOriginal ? {text:originalText,
-            restore:marks=>change(task,{...feedback,fields:{...feedback.fields,text:{text:originalText,
-              spans:marks.map(({start,end,kind,note,replacement,countsAsError})=>({start,end,
-                kind:kind==="word_order" || kind==="phrasing" || kind==="task" || kind==="style" || kind==="pronunciation" || kind==="transcription" ? "comment" as const : kind,
-                note,replacement,countsAsError}))}}}),
-            marks:languageField.spans.flatMap(m=>m.kind==="bold" || m.kind==="italic" || m.kind==="highlight" ||
-              m.kind==="red" || m.kind==="green" || m.kind==="orange" ? [] : [{
-                start:m.start,end:m.end,kind:m.kind,note:m.note??"",replacement:m.replacement??"",countsAsError:m.countsAsError!==false,
-              }])}:undefined}/>}
-        {editing && ege38 && egeMode && <>
-          {languageMatchesOriginal ? <div className={`${styles.actions} ${styles.egeActions}`}>
-            {languageReady ? <p role="status" className={styles.muted}>Языковые пометки отправлены.</p> :
-              <button type="button" className="btn secondary" disabled={busy || !originalText.trim()} onClick={async () => {
-                if (await send({ type: "publishLanguage", taskId: task.id, feedback }))
-                  setNotice("Языковые пометки отправлены ученику.");
-              }}>Подтвердить текст и отправить пометки</button>}
-          </div> : <div className={styles.field}>
-            <p className={styles.muted}>Пометки для оценки №38 должны относиться к исходному ответу.</p>
+        {editing && ege38 && <div className={styles.reviewStages}>
+          {languageMatchesOriginal ? <div className={styles.reviewStage}>
             <div className={styles.actions}>
-              <button type="button" className="btn secondary sm" disabled={busy} onClick={() => {
-                if (window.confirm("Вернуть исходный текст? Пометки исправленной версии в этом черновике будут сброшены.")) {
-                  change(task, { ...feedback, fields: { ...feedback.fields, text: { text: originalText, spans: [] } } });
-                }
-              }}>Вернуть исходный текст</button>
+              {!languageReady && <button type="button" className="btn primary" disabled={!ege38.attemptKey}
+                onClick={() => void saveLanguage(task, feedback)}>Сохранить исправления</button>}
+              {languageReady && <p role="status" className={styles.muted}>Исправления сохранены и доступны ученику.</p>}
+            </div>
+            {!languageReady && <p className={styles.muted}>{ege38.languageReady ?
+              "Пометки изменились. Сохраните исправления ещё раз перед проверкой по критериям." :
+              "Сохранение отправит оставшиеся пометки ученику и откроет проверку по критериям. Если ошибок нет, сохраните без пометок."}</p>}
+          </div> : <div className={styles.reviewStage}>
+            <p className={styles.muted}>В черновике изменён текст ответа. Для проверки по критериям пометки должны относиться к исходному ответу.</p>
+            <button type="button" className="btn secondary sm" onClick={() => {
+              if (window.confirm("Вернуть исходный текст? Пометки исправленной версии в этом черновике будут сброшены.")) {
+                const field = savedLanguage?.text === originalText ? savedLanguage : { text: originalText, spans: [] };
+                change(task, { ...feedback, fields: { ...feedback.fields, text: field } });
+              }
+            }}>Вернуть исходный текст</button>
+          </div>}
+          {languageReady && <div className={styles.reviewStage}>
+            <button type="button" className={`btn ${assessment ? "tinted" : "primary"} lg`} aria-expanded={!!assessment}
+              aria-controls={`criteria-${task.id}`} onClick={() => chooseCriteria(task, assessment ? undefined : "choose")}>
+              Проверить работу по критериям
+            </button>
+            <div id={`criteria-${task.id}`} hidden={!assessment}>
+              <div className={styles.actions} role="group" aria-label="Вид проверки по критериям">
+                <button type="button" className={`btn ${assessment === "writing" ? "tinted" : "secondary"}`} aria-pressed={assessment === "writing"}
+                  onClick={() => chooseCriteria(task, "writing")}>ЕГЭ · Writing №38</button>
+                <button type="button" className={`btn ${assessment === "speaking" ? "tinted" : "secondary"}`} aria-pressed={assessment === "speaking"}
+                  onClick={() => chooseCriteria(task, "speaking")}>ЕГЭ · Speaking №4</button>
+              </div>
             </div>
           </div>}
-          <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={ege38.attemptKey}
+        </div>}
+        {task.legacyComment && task.legacyComment !== task.comment && <p className={styles.note}>{task.legacyComment}</p>}
+        {task.published?.note && task.published.note !== task.comment && <p className={styles.note}>{task.published.note}</p>}
+        {editing && assessment === "speaking" && <Speaking4Condition key={ege38?.attemptKey} lessonId={work.id} taskId={task.id} batchId={batchId}
+          mode="typed" disabled={busy} language={{ text: originalText, revision: JSON.stringify(savedLanguage?.spans ?? []), marks: [] }} />}
+        {editing && ege38 && assessment === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={ege38.attemptKey}
             originalText={originalText} prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
             languageReady={languageReady} busy={busy}
             assess={async (condition, conditionBinding) => {
@@ -650,8 +692,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               const ok = await send({ type: "publishManualEge38", taskId: task.id, attemptKey: ege38.attemptKey, marks, comments });
               if (ok) setNotice("Оценка опубликована.");
               return ok;
-            }} />
-        </>}
+            }} />}
+        {ege38?.published && <Ege38Published report={ege38.published} />}
+        {task.speaking4Published && <Speaking4Published report={task.speaking4Published} />}
 
         {teacher && <div className={`${styles.actions} ${styles.taskActions}`}>
           {!editing && <>
@@ -662,6 +705,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           {editing && <button className="btn secondary sm" type="button" disabled={busy} onClick={async () => {
             if (await send({ type: "save", taskId: task.id, feedback })) setNotice("Черновик проверки сохранён.");
           }}>Сохранить черновик проверки</button>}
+          {editing && essay && task.prompts.map(({ key }) => <HomeworkThread key={key} taskId={task.id} row={key} answered={!!task.values[key]?.trim()} />)}
           <HomeworkThread taskId={task.id} row={exerciseDiscussion} answered legacy={task.comment}
             label="Комментарий к упражнению" openRequest={commentTarget?.id === task.id ? commentTarget.request : 0} />
         </div>}

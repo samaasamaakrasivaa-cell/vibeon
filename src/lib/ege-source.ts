@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeWriting38Prompt } from "./ege-prompt-structure";
 
 export type SourceCard = {
   taskId: string;
@@ -134,10 +135,12 @@ export function combinePages(pages: PageReading[]): PageReading {
     ),
   );
   return {
-    text: pages
-      .map(({ text }) => text.trim())
-      .filter(Boolean)
-      .join("\n"),
+    text: normalizeWriting38Prompt(
+      pages
+        .map(({ text }) => text.trim())
+        .filter(Boolean)
+        .join("\n"),
+    ),
     data: [...rows].join("\n"),
     variant: variants.size === 1 ? [...variants][0] : undefined,
   };

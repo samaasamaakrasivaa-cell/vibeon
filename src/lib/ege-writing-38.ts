@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseWriting38Prompt } from "./ege-prompt-structure";
 
 export const ege38Criteria = [
   { id: "k1", label: "Решение коммуникативной задачи", max: 3 },
@@ -48,7 +49,9 @@ export const ege38Materials = "https://doc.fipi.ru/ege/dlya-predmetnyh-komissiy-
 export function ege38NamedVariants(text: string, includeTaskLabel = true) {
   const marker = includeTaskLabel ? /^\s*(?:(?:task|задание)\s+)?(38\.[12])(?:\s|[.:)]|$)/gimu
     : /^\s*(38\.[12])(?:\s|[.:)]|$)/gmu;
-  return new Set([...text.matchAll(marker)].map((match) => match[1]));
+  // The official spread can have the other variant's heading midway through the same extracted line.
+  const adjoining = /[\t ]{5,}(38\.[12])\s+(?=(?:imagine|you\s+are\s+doing)\b)/giu;
+  return new Set([...text.matchAll(marker), ...text.matchAll(adjoining)].map((match) => match[1]));
 }
 
 export const ege38TableReference = /\b(?:see\s+the\s+table|(?:the\s+)?table\s+below)\b/iu;
@@ -56,15 +59,8 @@ export const ege38ChartReference = /\b(?:see\s+the\s+(?:pie\s+)?(?:chart|diagram
 
 export function inspectEge38Condition({ text, data, variant }: { text: string; data: string; variant: string },
   { allowLegacyVariant = false }: { allowLegacyVariant?: boolean } = {}) {
-  const planStart = text.search(/\buse the following plan[\t ]*:?/iu);
-  const introduction = planStart >= 0 ? text.slice(0, planStart) : text;
+  const { introduction, validQuestion, validPlan } = parseWriting38Prompt(text);
   const variants = ege38NamedVariants(text, !allowLegacyVariant);
-  const question = /\b(?:the )?survey question\s*:\s*[^?]{8,500}\?\s*choose\s+one\s+option\b/iu.test(introduction) ||
-    /(?:^|[.!?\n])\s*[\p{L}][^?!]{6,499}\?\s*choose\s+one\s+option\b/iu.test(introduction);
-  // Retain wrapped lines from pasted PDF instructions within their corresponding bullet.
-  const plan = planStart < 0 ? [] : text.slice(planStart).split(/\n\s*(?:[-–—−•*]|[1-5][.)])\s+/u).slice(1);
-  const validPlan = plan.length === 5 && /\bfacts?\b/iu.test(plan[1]) && /\bcompar\w*/iu.test(plan[2]) &&
-    /\bproblem\w*/iu.test(plan[3]) && /\b(?:conclud\w*|opinion)\b/iu.test(plan[4]);
   const lines = data.split(/\r?\n/u).filter((line) => line.trim());
   const rows = lines.map((line) => {
     const match = line.trim().match(/^(.{1,160}?)\s*(?:[—–:|]|\s-)\s*(\d{1,3}(?:[.,]\d+)?)\s*%$/u);
@@ -81,7 +77,7 @@ export function inspectEge38Condition({ text, data, variant }: { text: string; d
     : conflictingVariant ? "conflict" : undefined;
   const textIssue = !ege38Condition.shape.text.safeParse(text).success ? "missing"
     : !/\bproject on\s+\S/iu.test(introduction) || !/\bsurvey\b[^.!?]{0,180}\b(?:among|of)\s+[^.!?]{3,110}/iu.test(introduction) ? "context"
-    : !question ? "question" : !validPlan ? "plan" : undefined;
+    : !validQuestion ? "question" : !validPlan ? "plan" : undefined;
   const dataIssue = parsed.length !== lines.length ? "format"
     : new Set(parsed.map(({ option }) => option.toLowerCase())).size !== parsed.length ? "duplicate"
     : !ege38Condition.shape.data.safeParse(data).success ? "length" : parsed.length !== 5 ? "count" : undefined;

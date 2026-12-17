@@ -196,7 +196,9 @@ async function main() {
       assert.ok(shared);
       const context = (await load())!;
       const keys = { version: context.work.version, answerKey: context.answerKey, taskId: essay.id, batchId: context.batch?.id };
-      assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...keys, type: "publishLanguage",
+      const attemptKey = writingView(context, true).tasks.find(({ id }) => id === essay.id)?.ege38?.attemptKey;
+      assert.ok(attemptKey);
+      assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...keys, type: "publishLanguage", attemptKey,
         feedback: { correct: false, fields: { text: { text: answer, spans: [] } } } })).status, 200);
       const next = (await load())!;
       const assess = { ...keys, version: next.work.version, type: "assessEge38" as const, condition, conditionBinding: shared.binding };

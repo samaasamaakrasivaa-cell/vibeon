@@ -1,5 +1,6 @@
 import { egeSourceId, type SourceCard } from "./ege-source";
 import { z } from "zod";
+import { parseSpeaking4Prompt } from "./ege-prompt-structure";
 
 const id = z.string().trim().min(1).max(100);
 const revision = z.string().regex(/^[a-f0-9]{64}$/u);
@@ -16,8 +17,15 @@ export const speaking4Condition = z.object({
   plan: z.string().trim().min(1).max(2500).refine(plan=>plan.split(/\n/u).filter(line=>line.trim()).length===4),
   question: z.string().trim().min(1).max(600),
   photos: z.tuple([photo, photo]),
+  differences: z.string().trim().max(1200).optional(),
 }).strict();
 export type Speaking4Condition = z.infer<typeof speaking4Condition>;
+
+const photoDraft = photo.extend({ who: z.string().trim().max(240), action: z.string().trim().max(400) });
+export const speaking4PhotoDescription = z.object({
+  photos: z.tuple([photoDraft, photoDraft]),
+  differences: z.string().trim().max(1200).optional(),
+});
 export const speaking4Confirmation = z.object({
   binding: z.string().uuid(), sourceId: egeSourceId, sourceRevision: revision, condition: speaking4Condition,
 });
@@ -41,18 +49,14 @@ export type Speaking4Preview = {
 
 // Keep the original instructions for comparison. Missing facts are for the teacher to verify.
 export function speaking4Draft(text: string, captions: string[] = []): Speaking4Condition {
-  const clean = text.replace(/\*\*|__|==/gu, "").replace(/\r/g, "").trim();
-  const topic = clean.match(/\bproject\s*(?:on\s+|about\s+|entitled\s+|called\s+|[:–—]\s*)?["“«]([^"”»]{1,400})["”»]/iu)?.[1]
-    ?? clean.match(/\bproject\s+(?:on|about)\s+([^.!?\n]{1,400})/iu)?.[1];
-  const body = clean.split(/\b(?:you (?:will )?have \d|you have [a-z]+ minutes?|you will (?:have to )?speak for|remember to speak for)/iu)[0];
-  const lines = body.replace(/\s*[•●▪]\s*/gu, "\n• ");
-  const start = lines.search(/(?:^|\n)\s*(?:[•·●▪*–—-]|\d[.)])\s*(?:explain|describe|mention|say|give|express|compare|state|talk|justify|comment)\b/imu);
-  const items = start < 0 ? [] : lines.slice(start).split(/(?:^|\n)\s*(?:[•·●▪*–—-]|\d[.)])\s*/u)
-    .map((item) => item.replace(/\s+/gu, " ").trim()).filter(Boolean);
-  const situation = (start < 0 ? body : lines.slice(0, start)).replace(/^task\s*4[.:]?\s*/iu, "").trim();
-  const last = items.at(-1) ?? "";
-  const picture = (index: number) => ({ who: "", action: "", place: "", details: captions.length === 2 ? captions[index] : "" });
-  return { topic: topic?.replace(/\s+/gu, " ").trim() ?? "", situation, plan: items.join("\n"),
-    question: /\b(?:opinion|prefer|would|think|choose|whether|why|which)\b/iu.test(last) ? last : "",
-    photos: [picture(0), picture(1)] };
+  const parsed = parseSpeaking4Prompt(text);
+  const picture = (index: 0 | 1) => ({
+    who: "", action: "", place: "", details: (captions.length === 2 && captions[index].trim()) || parsed.captions[index],
+  });
+  return { topic: parsed.topic, situation: parsed.situation, plan: parsed.plan.some(Boolean) ? parsed.plan.join("\n") : "",
+    question: parsed.question, photos: [picture(0), picture(1)] };
+}
+
+export function speaking4Requirements(text: string) {
+  return parseSpeaking4Prompt(text).requirements;
 }

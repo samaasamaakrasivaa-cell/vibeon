@@ -8,6 +8,7 @@ import { dictionaryOptions, dictionaryPrompt, mockDictionary } from "./dictionar
 import { mockWordCard, parseWordCard, wordCardPrompt, type WordCardDetails, type WordCardInput } from "./word-card";
 import { SpeakingLanguageReplyError } from "../placement/speaking-language";
 import { SPECS, type Kind, type SpecIn, type SpecOut } from "./tasks";
+import { photoDraftInstructions, readPhotoDraftResult } from "../speaking4-photo-server";
 import { LESSON_ANALYSIS_MODEL, LESSON_ANALYSIS_OUTPUT_TOKENS, lessonAnalysisInput, parseLessonWriteup } from "./lesson-analysis-plan";
 
 // ИИ-шлюз: все функции платформы обращаются к ИИ только через него.
@@ -251,6 +252,71 @@ export async function lessonAnalysisChat(input: ReturnType<typeof lessonAnalysis
   } catch {
     await db.aiCall.update({ where: { id: reservationId }, data: { ms: Date.now() - started } }).catch(() => undefined);
     return null;
+  }
+}
+
+const SPEAKING4_PHOTO_KIND = "speaking4-photo";
+const SPEAKING4_PHOTO_MODEL = "qwen3.6-35b-a3b";
+const SPEAKING4_PHOTO_MONTHLY_LIMIT = 30;
+
+export async function describeSpeaking4Photos(images: string[], ctx: Ctx) {
+  await guard("check", ctx);
+  const mock = provider() === "mock";
+  if (!mock && !yandexReady()) throw new AiError("off");
+  const callProvider = mock ? "mock" : "yandex";
+  const model = mock ? "mock" : SPEAKING4_PHOTO_MODEL;
+  const reservation = await db.$transaction(async (client) => {
+    await client.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${SPEAKING4_PHOTO_KIND}, 0))`;
+    const now = new Date();
+    const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+    const calls = await client.aiCall.count({
+      where: { kind: SPEAKING4_PHOTO_KIND, provider: callProvider, createdAt: { gte: start } },
+    });
+    if (calls >= SPEAKING4_PHOTO_MONTHLY_LIMIT) throw new AiError("limit");
+    return client.aiCall.create({
+      data: {
+        kind: SPEAKING4_PHOTO_KIND, provider: callProvider, model, teacherId: ctx.teacherId, userId: ctx.userId,
+        createdAt: now, ok: false,
+      },
+      select: { id: true },
+    });
+  });
+  const began = Date.now();
+  let tokensIn = 0;
+  let tokensOut = 0;
+  let ok = false;
+  try {
+    if (mock) {
+      ok = true;
+      return {
+        photos: [
+          { who: "Two cyclists", action: "They are cycling", place: "Outdoors", details: "They are wearing helmets" },
+          { who: "One person", action: "They are reading", place: "Indoors", details: "They are sitting in a chair" },
+        ],
+        differences: "A group activity outdoors and an individual activity indoors.",
+      };
+    }
+    const result = await studioChat(model, [{
+      role: "user",
+      content: [
+        { type: "text", text: photoDraftInstructions },
+        ...images.map((url) => ({ type: "image_url" as const, image_url: { url } })),
+      ],
+    }], { maxTokens: 1000, timeoutMs: 30_000, temperature: 0.1, reasoning: "none", dataLogging: false, store: false });
+    tokensIn = result.tokensIn;
+    tokensOut = result.tokensOut;
+    const draft = result.incomplete ? null : readPhotoDraftResult(result.text);
+    if (!draft) throw new AiError("fail");
+    ok = true;
+    return draft;
+  } catch {
+    // The provider can return parts of a prompt or image payload in its errors.
+    throw new AiError("fail");
+  } finally {
+    await db.aiCall.update({
+      where: { id: reservation.id },
+      data: { ok, tokensIn, tokensOut, ms: Date.now() - began },
+    }).catch(() => undefined);
   }
 }
 

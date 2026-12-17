@@ -441,6 +441,12 @@ async function database() {
       const { version, answerKey, batchId } = await view(a, true);
       return { version, answerKey, batchId };
     };
+    const languageCredentials = async () => {
+      const { version, answerKey, batchId, tasks } = await view(a, true);
+      const attemptKey = tasks[0].ege38?.attemptKey;
+      assert.ok(attemptKey);
+      return { version, answerKey, batchId, attemptKey };
+    };
     const { suggestions: generated } = await suggestWritingEdits({ text: answer }, teacher.id, [], "ru", true);
     assert.ok(generated.text.some(({ kind }) => kind === "punctuation"));
     assert.ok(generated.text.some(({ kind }) => kind === "spelling"));
@@ -449,7 +455,7 @@ async function database() {
     assert.deepEqual(extras.text.map(({ kind }) => kind), ["typo", "collocation"]);
     await syntheticWritingProvider(teacher.id);
     assert.equal(await loadWritingHomework(db, b.lesson.id, a.pupil), null);
-    const language = { type: "publishLanguage" as const, taskId, feedback, ...await credentials() };
+    const language = { type: "publishLanguage" as const, taskId, feedback, ...await languageCredentials() };
     assert.equal((await changeWritingHomework(a.lesson.id, a.pupil, language)).status, 403);
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, language)).status, 200);
     assert.equal((await view()).tasks[0].published?.fields.text.spans[0].kind, "punctuation");
@@ -531,7 +537,8 @@ async function database() {
     assert.equal(audit.author, teacher.id);
     assert.doesNotMatch(JSON.stringify(await view()), /Opening hours|ege38Approvals/u);
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...approval, ...await credentials() })).status, 409);
-    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...language, ...await credentials() })).status, 200);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...language, ...await credentials() })).status, 409);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...language, ...await languageCredentials() })).status, 200);
     assert.notEqual((await view(a, true)).tasks[0].ege38?.attemptKey, attemptKey);
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...manual, ...await credentials() })).status, 409);
     const savedFetch = globalThis.fetch;

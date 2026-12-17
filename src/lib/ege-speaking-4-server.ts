@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { conditionCards, conditionTaskIds, egeConditionScope, hasVerifiedFiles, lockConditionTasks, readEgeCondition,
   sourceDetails, type Scope } from "./ege-condition-server";
-import { speaking4Confirmation, speaking4Draft, type Speaking4Condition, type Speaking4Preview, type Speaking4State } from "./ege-speaking-4";
+import { speaking4Confirmation, speaking4Draft, type Speaking4Condition, type Speaking4Confirmation,
+  type Speaking4Preview, type Speaking4State } from "./ege-speaking-4";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { homeworkBatchesForTasks } from "./class/homework-batches";
 import { isAssignedHomeworkTask } from "./homework-review";
@@ -29,12 +30,20 @@ export async function speaking4Scope(client: Client, lessonId: string, teacherId
   return egeConditionScope(client, teacherId, target, homework, undefined, true);
 }
 
-export async function speaking4State(client: Client, scope: Scope): Promise<Speaking4State> {
+export async function savedSpeaking4Condition(client: Client, scope: Scope) {
   const cache = await client.aiCache.findUnique({ where: { key: scope.key }, select: { value: true } });
-  const previous = speaking4Confirmation.safeParse(cache?.value);
-  const saved = previous.success ? previous.data : undefined;
+  const parsed = speaking4Confirmation.safeParse(cache?.value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+export async function currentSpeaking4Condition(client: Client, scope: Scope, saved?: Speaking4Confirmation) {
   const source = saved && await sourceDetails(client, scope, saved.sourceId);
-  const confirmed = saved && source && source.sourceRevision === saved.sourceRevision && hasVerifiedFiles(source) ? saved : undefined;
+  return saved && source && source.sourceRevision === saved.sourceRevision && hasVerifiedFiles(source) ? saved : undefined;
+}
+
+export async function speaking4State(client: Client, scope: Scope): Promise<Speaking4State> {
+  const saved = await savedSpeaking4Condition(client, scope);
+  const confirmed = await currentSpeaking4Condition(client, scope, saved);
   return {
     sources: scope.sources.map(({ id, title, type }) => ({ id, title: title ||
       (id === scope.essay.id ? "Само упражнение" : type === "image" ? "Изображение" : "Текст задания") })),
@@ -68,9 +77,8 @@ export async function confirmSpeaking4(tx: Client, lessonId: string, teacherId: 
   const source = await sourceDetails(tx, scope, input.sourceId);
   if (!source || !hasVerifiedFiles(source) || (!source.parts && source.files.length > 2) || source.sourceRevision !== input.sourceRevision)
     return { status: 409 } as const;
-  const cache = await tx.aiCache.findUnique({ where: { key: scope.key }, select: { value: true } });
-  const saved = speaking4Confirmation.safeParse(cache?.value);
-  if ((saved.success ? saved.data.binding : undefined) !== input.expectedBinding) return { status: 409 } as const;
+  const saved = await savedSpeaking4Condition(tx, scope);
+  if (saved?.binding !== input.expectedBinding) return { status: 409 } as const;
   const confirmation = { sourceId: input.sourceId, sourceRevision: source.sourceRevision,
     binding: randomUUID(), condition: input.condition };
   await tx.aiCache.upsert({ where: { key: scope.key }, create: { key: scope.key, value: confirmation }, update: { value: confirmation } });

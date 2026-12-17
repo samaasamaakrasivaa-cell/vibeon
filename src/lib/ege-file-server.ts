@@ -5,6 +5,7 @@ import { readExerciseFile } from "./ai/exercise-file";
 import { separateExerciseTextColumns } from "./ai/exercise-image-layout";
 import { extractEgeConditionData, extractEgeImageTable, inferEgeConditionVariant } from "./ege-condition";
 import { mergeEgeConditionTables } from "./ege-condition-server";
+import { normalizeWriting38Prompt } from "./ege-prompt-structure";
 
 const fileLimit = 10 * 1024 * 1024;
 export const EGE_FILE_PAGE_LIMIT = 10;
@@ -199,7 +200,7 @@ export async function inspectEgeFile(request: Request, selection: FileAction) {
     const allowEmpty = selection.exam === "speaking";
     const output = image ? { ...await readImage(input, deadline, allowEmpty, () => image.stats()), nativeText: "" }
       : await readPdf(input, selection.page, deadline, allowEmpty);
-    const { text } = output;
+    const text = allowEmpty ? output.text : normalizeWriting38Prompt(output.text);
     if (text.length > 6500) throw new EgeFileError(413, "textSize");
     if (allowEmpty) return { text, data: "" };
     const aligned = output.imageWords ? extractEgeImageTable(output.imageWords) : "";
@@ -207,7 +208,8 @@ export async function inspectEgeFile(request: Request, selection: FileAction) {
       aligned || extractEgeConditionData(text, false), extractEgeConditionData(output.nativeText),
     ]);
     if (data.length > 2500) throw new EgeFileError(413, "textSize");
-    return { text, data, variant: inferEgeConditionVariant(text, !!aligned && !!data) };
+    const variantEvidence = output.nativeText && output.nativeText !== text ? `${text}\n\n${output.nativeText}` : text;
+    return { text, data, variant: inferEgeConditionVariant(variantEvidence, !!aligned && !!data) };
   } catch (error) {
     if (error instanceof EgeFileError) throw error;
     throw new EgeFileError(422, "fileRead");

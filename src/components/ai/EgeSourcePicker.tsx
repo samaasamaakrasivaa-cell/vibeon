@@ -32,6 +32,7 @@ export function EgeSourcePicker({ cards, value, busy, speaking, endpoint, en, on
   const t = (ru: string, enText: string) => en ? enText : ru;
   const [mode, setMode] = useState<Mode>();
   const [selected, setSelected] = useState<string[]>([]);
+  const [suggestedSelection, setSuggestedSelection] = useState(false);
   const [focused, setFocused] = useState<string>();
   const [zoom, setZoom] = useState(false);
   const [pages, setPages] = useState<Page[]>([]);
@@ -76,6 +77,7 @@ export function EgeSourcePicker({ cards, value, busy, speaking, endpoint, en, on
     const recommended = cards.filter((card) => card.recommended).map(lessonKey);
     const initial = available.length ? available : recommended.length <= maxSelected ? recommended : [];
     setSelected(next === "lesson" ? initial.slice(0, maxSelected) : []);
+    setSuggestedSelection(next === "lesson" && !available.length && !!initial.length);
     setFocused(next === "lesson" ? initial[0] ?? (cards[0] && lessonKey(cards[0])) : undefined);
     setMode(next);
   }
@@ -157,6 +159,11 @@ export function EgeSourcePicker({ cards, value, busy, speaking, endpoint, en, on
 
   function toggle(key: string) {
     setNotice(undefined);
+    if (suggestedSelection) {
+      setSuggestedSelection(false);
+      setSelected(selected.includes(key) ? selected.filter((id) => id !== key) : [key]);
+      return;
+    }
     if (selected.includes(key)) setSelected(selected.filter((id) => id !== key));
     else if (chosen.length < maxSelected) setSelected([...chosen, key]);
     else setNotice(t("Можно выбрать до 6 материалов. Снимите отметку с одного, чтобы добавить новый.",
@@ -168,6 +175,7 @@ export function EgeSourcePicker({ cards, value, busy, speaking, endpoint, en, on
     const target = index + step;
     if (target < 0 || target >= order.length) return;
     [order[index], order[target]] = [order[target], order[index]];
+    setSuggestedSelection(false);
     setSelected(order);
   }
 

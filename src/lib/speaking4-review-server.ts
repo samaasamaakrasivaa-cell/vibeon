@@ -3,13 +3,17 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { speechAnswerSource } from "./ai/speech-answer-source";
-import { speaking4Scope, speaking4State } from "./ege-speaking-4-server";
-import { readWritingWork, writingLiveKey, type WritingWork } from "./homework-writing";
+import { conditionTaskIds, lockConditionTasks } from "./ege-condition-server";
+import { currentSpeaking4Condition, savedSpeaking4Condition, speaking4Scope } from "./ege-speaking-4-server";
+import { readWritingWork, writingField, writingLiveKey, type WritingWork } from "./homework-writing";
+import { currentEge38Publication } from "./homework-writing-publication";
 import {
   audioLanguageMarks,
   acceptedMarks,
   previewSpeaking4,
   speaking4Report,
+  speaking4WritingApproval,
+  writtenLanguageMarks,
   type Speaking4Action,
   type Speaking4Draft,
   type Speaking4Mark,
@@ -57,6 +61,21 @@ export function currentSpeaking4Publication(work: WritingWork, task: Task, answe
   return report.success ? report.data : undefined;
 }
 
+function typedWorkflow(row: Speaking4Workflow, work: WritingWork, task: Task, answer: Answer): Speaking4Workflow {
+  const approval = currentEge38Publication(work, task, answer)?.language;
+  const field = writingField.safeParse(approval?.fields?.text);
+  const text = (answer.payload as { text: string }).text;
+  if (!field.success || field.data.text !== text) {
+    // Keep an approval saved by the previous teacher workflow for this exact attempt.
+    if (!speaking4WritingApproval.safeParse(row.approved).success) return row;
+    return { source: row.source, version: row.version, published: row.published };
+  }
+  const language = { text, marks: writtenLanguageMarks(field.data), until: text.length };
+  const approved = createHash("sha256").update(JSON.stringify([row.source, language])).digest("hex");
+  if (row.approved === approved) return { ...row, language };
+  return { source: row.source, version: row.version, published: row.published, approved, language };
+}
+
 async function context(client: Client, id: string, teacherId: string, selection: Selection, lock = false) {
   const { taskId } = selection;
   if (lock)
@@ -67,9 +86,15 @@ async function context(client: Client, id: string, teacherId: string, selection:
   });
   if (!lesson?.student || lesson.student.teacherId !== teacherId) return;
   const studentId = lesson.student.id;
-  const scope = await speaking4Scope(client, id, teacherId, selection);
+  let scope = await speaking4Scope(client, id, teacherId, selection);
   if (!scope) return;
+  const candidate = lock ? await savedSpeaking4Condition(client, scope) : undefined;
   if (lock) {
+    // Keep the confirm lock order. Re-read all source Tasks after their locks are held.
+    const ids = conditionTaskIds(taskId, candidate?.sourceId ?? taskId);
+    await lockConditionTasks(client, teacherId, ids ?? [taskId]);
+    scope = await speaking4Scope(client, id, teacherId, selection);
+    if (!scope) return;
     await client.$queryRaw`SELECT id FROM "Answer" WHERE "lessonInstanceId"=${id} AND "studentId"=${studentId} AND "taskId"=${taskId} FOR UPDATE`;
     await client.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope.key},0))`;
   }
@@ -81,8 +106,12 @@ async function context(client: Client, id: string, teacherId: string, selection:
   if (!source || !answer) return;
   const mode = scope.essay.type === "essay" ? ("typed" as const) : ("audio" as const);
   const prior = work.speaking4ByTask?.[taskId];
-  const row: Speaking4Workflow = prior?.source === source ? prior : { source, version: "new" };
-  const confirmed = (await speaking4State(client, scope)).confirmed;
+  const current: Speaking4Workflow = prior?.source === source ? prior : { source, version: "new" };
+  const row = mode === "typed" ? typedWorkflow(current, work, scope.essay, answer) : current;
+  const saved = await savedSpeaking4Condition(client, scope);
+  const confirmed = !lock || candidate?.binding === saved?.binding
+    ? await currentSpeaking4Condition(client, scope, saved)
+    : undefined;
   const teacher = await client.user.findUnique({ where: { id: teacherId }, select: { name: true, lastName: true } });
   const names = [lesson.student.name, lesson.student.lastName, teacher?.name, teacher?.lastName].flatMap((n) =>
     n ? [n, ...n.split(/\s+/u)] : [],
@@ -122,11 +151,10 @@ export async function getSpeaking4Review(id: string, teacherId: string, selectio
   return data && state(data.row, data.confirmed?.binding);
 }
 
-async function validLanguage(
+async function validAudioLanguage(
   client: Client,
   teacherId: string,
   answer: Answer & { lessonInstanceId: string; studentId: string },
-  mode: "audio" | "typed",
   command: Extract<Speaking4Action, { action: "language" }>,
 ) {
   const { text, marks, until } = command;
@@ -138,13 +166,6 @@ async function validLanguage(
     marks.some((m) => m.end > text.length || m.start >= m.end || (m.start < until && m.end > until))
   )
     return false;
-  if (mode === "typed")
-    return (
-      !command.reviewId &&
-      until === text.length &&
-      text === (answer.payload as { text: string }).text &&
-      !marks.some((m) => ["pronunciation", "transcription"].includes(m.kind))
-    );
   const fingerprint = speechAnswerSource(answer.payload)?.fingerprint;
   if (!command.reviewId || !fingerprint) return false;
   const row = await client.aiReview.findFirst({
@@ -181,7 +202,7 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
     const { row, mode, answer, confirmed, save } = data;
     if (cmd.source !== row.source || cmd.version !== row.version) return conflict;
     if (cmd.action === "language") {
-      if (!(await validLanguage(tx, teacherId, answer, mode, cmd))) return conflict;
+      if (mode !== "audio" || !(await validAudioLanguage(tx, teacherId, answer, cmd))) return conflict;
       const language = {
         text: cmd.text,
         marks: acceptedMarks(cmd.marks, cmd.text, cmd.until),
@@ -196,7 +217,7 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
     if (!confirmed || cmd.binding !== confirmed.binding || !language || cmd.approved !== row.approved) return conflict;
     if (
       mode === "audio" &&
-      !(await validLanguage(tx, teacherId, answer, mode, {
+      !(await validAudioLanguage(tx, teacherId, answer, {
         ...language,
         action: "language",
         taskId: cmd.taskId,
@@ -251,7 +272,7 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
     if (
       data.mode === "audio" &&
       (!data.row.language ||
-        !(await validLanguage(tx, teacherId, data.answer, data.mode, {
+        !(await validAudioLanguage(tx, teacherId, data.answer, {
           ...data.row.language,
           action: "language",
           taskId: cmd.taskId,

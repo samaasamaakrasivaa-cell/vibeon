@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { speechSurfaceOnly } from "./ai/speech-review";
+import type { WritingField } from "./homework-writing";
 import { scoringInput, scoreSpeaking4 } from "./speaking4-score";
 
 const mode = z.enum(["typed", "audio"]);
@@ -75,7 +77,8 @@ const base = z.object({
   version: z.string().min(1).max(100),
   source: z.string().length(64),
 });
-const confirmed = base.extend({ approved: z.string().uuid(), binding: z.string().uuid() });
+export const speaking4WritingApproval = z.string().regex(/^[a-f0-9]{64}$/u);
+const confirmed = base.extend({ approved: z.union([z.string().uuid(), speaking4WritingApproval]), binding: z.string().uuid() });
 export const speaking4Action = z.discriminatedUnion("action", [
   base
     .extend({
@@ -160,6 +163,23 @@ export function acceptedMarks(marks: Speaking4Mark[], text: string, until: numbe
       if (countsAsError) seen.add(key);
       return { ...mark, countsAsError };
     });
+}
+
+export function writtenLanguageMarks({ text, spans }: WritingField): Speaking4Mark[] {
+  const marks = spans.flatMap((span): Speaking4Mark[] => {
+    const { start, end, kind } = span;
+    if (kind !== "grammar" && kind !== "vocabulary" && kind !== "collocation") return [];
+    if (speechSurfaceOnly(text.slice(start, end), span.replacement ?? "")) return [];
+    return [{
+      start,
+      end,
+      kind,
+      note: span.note ?? "",
+      replacement: span.replacement ?? "",
+      countsAsError: span.countsAsError !== false,
+    }];
+  });
+  return acceptedMarks(marks, text, text.length);
 }
 
 export function audioLanguageMarks(work: import("./ai/check-core").CheckResult): Speaking4Mark[] {
