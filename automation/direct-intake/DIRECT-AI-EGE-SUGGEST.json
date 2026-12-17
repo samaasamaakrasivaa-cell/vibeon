@@ -1,10 +1,15 @@
 {
   "claim_id": "b2443e2b3a0901d7fc8c5203d0f0df30",
   "handoff": null,
-  "issue": null,
+  "issue": 462,
   "key": "DIRECT-AI-EGE-SUGGEST",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "8b0da0b7fa93361ff7667f1d02be652753f830d1",
+    "branch": "codex/ai-quality/ege-suggest",
+    "next": "Проверить генерацию и повторное открытие сохранённых условий.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
