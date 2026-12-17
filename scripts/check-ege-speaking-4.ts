@@ -180,13 +180,55 @@ async function main() {
     assert.doesNotMatch(JSON.stringify(payload), /Robin|peer@|Private note|teacherId/u);
     assert.throws(()=>parseSpeaking4({},"typed",payload),/format/);
     const fact = { reason:"Проверено",refs:["A1S1"] };
-    const generated = { phrases:15,volume:"Достаточно.",aspects:Array(4).fill({...fact,mark:"+"}),
+    const description = { ...fact, mark: "+", observation: "Описаны обе сцены.", coaching: "Раскройте характер опыта." };
+    const pair = { mark: "+", sides: [fact, fact] };
+    const opinion = { ...fact, mark: "+" };
+    const generated = { phrases:15,volume:"Достаточно.",aspects:[description, pair, pair, opinion],
       organization:{opening:true,closing:true,logicErrors:0,...fact},language:{gross:[],qualityCap:3,...fact},
       summary:"Достаточно.",recommendations:"Уточнить.",feedback:"Practise!",script:"Try this." };
     assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,refs:["A1S999"]}},"typed",payload),/evidence/);
     assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,gross:[2]}},"typed",payload),/evidence/);
     const example = parseSpeaking4(generated, "typed", payload);
     assert.deepEqual(previewSpeaking4(example)?.range, [4, 10]);
+    // Exercise the new provider contract, including an independently supported comparison.
+    const film = speaking4Payload({
+      mode: "typed", teacherId: teacher.id, names: [], marks: [],
+      condition: { ...condition, topic: "Ways to watch films", differences: "Shared vs private viewing",
+        situation: "Leave a voice message for a friend.",
+        plan: "Describe and compare.\nBenefits to viewers.\nDrawbacks to viewers.\nWhich would you prefer and why?",
+        question: "Which would you prefer and why?",
+        photos: [{who:"Viewers",action:"Watching a film",place:"Cinema",details:""},
+          {who:"Two viewers",action:"Watching a film",place:"Home",details:""}] },
+      text: "Screenings start at a fixed time. At home we choose when to start. Both can help us relax. Tickets cost money. Home can be noisy. I prefer home because I can pause.",
+    });
+    const scene = { ...description, reason: "Фиксированное и свободное время начала.", refs: ["A1S1", "A1S2"] };
+    const shared = { reason: "Даёт отдохнуть.", refs: ["A1S3"] };
+    const pros = { mark: "+", sides: [shared, shared] };
+    const cons = { mark: "+", sides: [{reason:"Цена билета.", refs:["A1S4"]}, {reason:"Шум.", refs:["A1S5"]}] };
+    const check = (a1 = scene, a2 = pros, a3 = cons, a4 = {...opinion, refs:["A1S6"]}) =>
+      parseSpeaking4({...generated, aspects:[a1,a2,a3,a4]}, "typed", film);
+    const original = check();
+    const text = original.comments[0];
+    assert.match(text, /Наблюдение — .*\nСмысловое различие — Фиксированное/u);
+    assert.ok(text.includes("«At home we choose when to start.»"));
+    assert.ok(text.includes("Фото 2 — Шум.\n«Home can be noisy.»"));
+    assert.equal(original.evidence?.filter((q) => q === "Both can help us relax.").length, 1);
+    assert.deepEqual(original.input, check({...scene, coaching:"Простой контраст достаточен."}).input);
+    const absent = {reason:"Второй довод не приведён.", refs:[]};
+    const partial = check(scene, {mark:"±", sides:[shared, absent]});
+    assert.equal(partial.input.aspects[1], "±");
+    assert.ok(partial.comments[0].includes("Фото 2 — Второй довод не приведён.\n\nАспект 3"));
+    assert.equal(check(scene, {mark:"+", sides:[shared, absent]}).input.aspects[1], "unknown");
+    assert.equal(previewSpeaking4(check({...scene, mark:"unknown"})), null);
+    assert.equal(check({...scene, mark:"±"}).input.aspects.join(""), "±+++");
+    assert.equal(check(scene, pros, cons, {...opinion, refs:[], mark:"−"}).input.aspects.join(""), "+++−");
+    assert.throws(() => check(scene, {mark:"+", sides:[shared, {...shared, refs:["A1S888"]}]}), /evidence/);
+    assert.throws(() => check(scene, {mark:"+", sides:[shared]}), /format/);
+    const long = {reason:"А".repeat(780), refs:["A1S1","A1S2","A1S3","A1S4"]};
+    const dense = check({...scene,...long}, {mark:"+",sides:[long,long]}, {mark:"+",sides:[long,long]},
+      {...opinion, ...long});
+    assert.ok(aspectSections(dense.comments[0]));
+    assert.ok(dense.comments[0].length <= 6000 && dense.evidence?.includes("Tickets cost money."));
     const sections = aspectSections(example.comments[0]);
     assert.ok(sections);
     const { titles, bodies } = sections;
