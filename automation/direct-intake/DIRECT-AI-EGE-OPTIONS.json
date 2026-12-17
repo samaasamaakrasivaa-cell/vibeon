@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50136360850
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50136360850,
+      "sha": "d877a6a07a2a2451ee700cda7aef296c3f78fa07"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50138068584,
+      "sha": "8b0da0b7fa93361ff7667f1d02be652753f830d1"
+    },
+    "owner_note": "Для владельца: Домашние задания — в Speaking №4 выберите основание сравнения, чтобы заполнить четыре поля. Под баллом К2 видно, как на него повлияли вступление, завершение и логика.",
+    "review": {
+      "comment": 6398445597,
+      "result": "success",
+      "sha": "d877a6a07a2a2451ee700cda7aef296c3f78fa07"
+    },
+    "site_sha": "8b0da0b7fa93361ff7667f1d02be652753f830d1"
+  },
   "source": "direct",
   "version": 1
 }
