@@ -53,7 +53,6 @@ function speakingAspect(text: string) {
 
 const speakingStart = /\b(?:in\s+\d+(?:[.,]\d+)?\s+minutes?\s+be\s+ready\s+to\s*:|(?:use|follow)\s+the\s+(?:following\s+)?plan\s*:|be\s+ready\s+to\s*:)/iu;
 const speakingFooter = /\b(?:you\s+(?:(?:will\s+)?have\s+(?:up\s+to\s+)?\d+(?:[.,]\d+)?\s+(?:minutes?|seconds?)\s+to\s+(?:speak|talk)|(?:will\s+)?(?:have\s+to\s+)?speak\s+for)|remember\s+to\s+speak\s+for|you\s+(?:will\s+)?(?:have\s+to|should|must)\s+(?:talk|speak)\s+continuously)\b/iu;
-const preparation = /\byou\s+(?:will\s+)?have\s+(?:up\s+to\s+)?\d+(?:[.,]\d+)?\s+(?:minutes?|seconds?)\s+to\s+prepare\b[^.!?]*(?:[.!?]|$)/giu;
 const requirement = /\b(?:in\s+\d+(?:[.,]\d+)?\s+minutes?\s+be\s+ready\s+to\s*:|you\s+(?:(?:will\s+)?have\s+(?:up\s+to\s+)?\d+(?:[.,]\d+)?\s+(?:minutes?|seconds?)|(?:will\s+)?(?:have\s+to\s+)?speak\s+for)\b[^.!?]*(?:[.!?]|$)|(?:remember\s+to\s+speak\s+for|you\s+(?:will\s+)?(?:have\s+to|should|must)\s+(?:talk|speak)\s+continuously)\b[^.!?]*(?:[.!?]|$))/giu;
 const photoLabel = /^(?:\s*\[\s*)?\s*(?:photo(?:graph)?|picture|image|фото)\s*(?:no\.?\s*|№\s*)?([12abаб])\s*(?:\]\s*)?(?:[.:)–—-]\s*(.*))?$/imu;
 const photoPair = /^[\t ]*\[?[\t ]*(?:photo(?:graph)?|picture|image|фото)\s*[1aа][\t ]*\]?[\t ]+\[?[\t ]*(?:photo(?:graph)?|picture|image|фото)\s*[2bб][\t ]*\]?[\t ]*$/gimu;
@@ -81,12 +80,12 @@ export function parseSpeaking4Prompt(source: string) {
     return "";
   }).trim();
   const requirements = [...new Set([...body.matchAll(requirement)].map(([line]) => spaced(line)))];
-  const footer = body.search(speakingFooter);
-  const instructions = footer < 0 ? body : body.slice(0, footer);
-  const start = speakingStart.exec(instructions);
-  const { intro, plan: rawPlan } = start ? {
-    intro: instructions.slice(0, start.index), plan: instructions.slice(start.index + start[0].length),
-  } : planAt(instructions);
+  const start = speakingStart.exec(body);
+  const { intro, plan: listedText } = start ? {
+    intro: body.slice(0, start.index), plan: body.slice(start.index + start[0].length),
+  } : planAt(body);
+  const footer = listedText.search(speakingFooter);
+  const rawPlan = footer < 0 ? listedText : listedText.slice(0, footer);
   const finalQuestion = /(?:^|\n|(?<=[.;])\s+)\s*(?:final\s+)?question\s*:\s*([^?]{1,600}\?)/iu.exec(rawPlan);
   const listed = listItems(finalQuestion ? rawPlan.slice(0, finalQuestion.index) : rawPlan, speakingCommands, speakingAspect);
   const plan: [string, string, string, string] = ["", "", "", ""];
@@ -101,9 +100,10 @@ export function parseSpeaking4Prompt(source: string) {
   }
   const quoted = /\bproject\s*(?:on\s+|about\s+|entitled\s+|called\s+|named\s+|[:–—]\s*)?["“«]([^"”»]{1,400})["”»]/iu.exec(intro);
   const plain = /\bproject\s+(?:on|about|entitled|called|named)\s+([^.!?;]{1,400})/iu.exec(intro);
+  const plainTopic = plain?.[1].split(/\s+(?=(?:you\s+(?:have|found|cannot|can\x27t|can’t)|leave\s+a\s+voice\s+message)\b)/iu)[0];
   return {
-    topic: spaced(quoted?.[1] ?? plain?.[1] ?? ""),
-    situation: intro.replace(preparation, "").trim(),
+    topic: spaced(quoted?.[1] ?? plainTopic ?? ""),
+    situation: intro.replace(requirement, "").trim(),
     plan,
     question: finalQuestion ? spaced(finalQuestion[1]) : plan[3],
     requirements,

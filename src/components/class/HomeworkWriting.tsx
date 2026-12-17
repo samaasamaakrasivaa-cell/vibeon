@@ -465,8 +465,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   }
 
   async function checkWithAi(task: Task, feedback: WritingFeedback, color: WritingColor) {
-    setAiPending(task.id);
-    const show = (message: string) => setAiMessages((before) => ({ ...before, [task.id]: message }));
+    const attempt = reviewKey(task);
+    setAiPending(attempt);
+    const show = (message: string) => setAiMessages((before) => ({ ...before, [attempt]: message }));
     show("");
     await send({ type: "ai", taskId: task.id }, ({ values, suggestions, partial }) => {
       let count = 0;
@@ -564,10 +565,10 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           <div className={styles.reviewBar}>
             <button className="btn primary" type="button" disabled={busy || !Object.values(task.values).some((text) => text.trim())}
               onClick={() => void checkWithAi(task, feedback, color)}>
-              <Icon name="spark" />{aiPending === task.id ? "ИИ проверяет…" : "Проверить ошибки с ИИ"}
+              <Icon name="spark" />{aiPending === reviewKey(task) ? "ИИ проверяет…" : "Проверить ошибки с ИИ"}
             </button>
-            {(aiMessages[task.id] || aiStatus) && <span className="small muted" role="status">
-              {aiMessages[task.id] || aiStatus}
+            {(aiMessages[reviewKey(task)] || aiStatus) && <span className="small muted" role="status">
+              {aiMessages[reviewKey(task)] || aiStatus}
             </span>}
           </div>
         </>}

@@ -49,6 +49,9 @@ assert.equal(speaking4Draft(explicitQuestion).question, "Which space feels more 
 const prepared = speaking.replace("In 2.5 minutes be ready to:", "You have 2.5 minutes to prepare.\r\nUse the following plan:");
 assert.equal(speaking4Draft(prepared).situation, oral.situation);
 assert.equal(speaking4Draft(prepared).plan, oral.plan);
+const earlyTime = prepared.replace("You have 2.5 minutes to prepare.", "You have 3 minutes to speak.");
+assert.equal(speaking4Draft(earlyTime).situation, oral.situation);
+assert.equal(speaking4Draft(earlyTime).plan, oral.plan);
 assert.deepEqual(parseSpeaking4Prompt("Photo 1\nPhoto 2").captions, ["", ""]);
 assert.equal(speaking4Draft("Photo 1\nPhoto 2").situation, "");
 assert.equal(speaking4Draft("Task 4\n[Photo 1]             [Photo 2]").situation, "");
