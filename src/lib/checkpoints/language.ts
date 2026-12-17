@@ -41,9 +41,19 @@ export type CheckpointLanguage = {
 };
 export const checkpointDraftRevision = (draft: ResponseEdit[]) => JSON.stringify(draft.map(annotationRevision));
 
+const typography: Record<string, string> = {
+  "'": "['‘’]", "‘": "['‘’]", "’": "['‘’]",
+  '"': '["“”]', "“": '["“”]', "”": '["“”]',
+};
+
+function quotePattern(quote: string) {
+  return quote.split(/\s+/u).map(term => Array.from(term, character =>
+    typography[character] ?? character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("")).join("\\s+");
+}
+
 export function checkpointQuote(quote: string, original: string, scrubbed: Scrubbed): string | undefined {
   if (!quote) return "";
-  const pattern = quote.split(/\s+/u).map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  const pattern = quotePattern(quote);
   const masks = [...scrubbed.text.matchAll(/\[(?:имя|email|телефон)\]/gu)];
   const matches = new Set([...scrubbed.text.matchAll(new RegExp(`(?=(${pattern}))`, "gu"))].flatMap(match => {
     const start = match.index, end = start + match[1].length;
@@ -82,16 +92,33 @@ export function checkpointTaskReview(raw: unknown, prompt: string, answer: strin
   if (!parsed.success) return null;
   const { requirements } = parsed.data;
   const seen = new Set<string>();
-  const hasQuote = (text: string, quote: string) => text.replace(/\s+/gu, " ").includes(quote.replace(/\s+/gu, " "));
-  let max = 0, deduction = 0;
+  const hasQuote = (text: string, quote: string) => new RegExp(quotePattern(quote), "u").test(text);
   for (const row of requirements) {
-    if (seen.has(row.instruction) || !hasQuote(prompt, row.instruction) || row.deduction > row.max ||
-        (row.status !== "missing" && !row.evidence) || (row.evidence && !hasQuote(answer, row.evidence)) ||
-        (row.status === "met" && row.deduction !== 0) || (row.status === "missing" && row.deduction !== row.max)) return null;
-    seen.add(row.instruction);
-    max += Math.round(row.max * 100);
-    deduction += Math.round(row.deduction * 100);
+    const key = quotePattern(row.instruction);
+    if (seen.has(key) || !hasQuote(prompt, row.instruction) || row.deduction > row.max ||
+        (row.status !== "missing" && !row.evidence) || (row.evidence && !hasQuote(answer, row.evidence))) return null;
+    seen.add(key);
   }
-  if (max > 100000 || (requestedMax !== undefined && max !== Math.round(requestedMax * 100))) return null;
-  return { requirements, max: max / 100, score: (max - deduction) / 100 };
+  const weights = requirements.map(row => Math.round(row.max * 100));
+  const weightTotal = weights.reduce((sum, weight) => sum + weight, 0);
+  const max = requestedMax === undefined ? weightTotal : Math.round(requestedMax * 100);
+  if (!Number.isSafeInteger(max) || max <= 0 || max > 100000) return null;
+
+  // Distribute whole hundredths by fractional remainder, breaking ties in task order.
+  const scaled = weights.map(weight => weight * max);
+  const maxima = scaled.map(value => Math.floor(value / weightTotal));
+  const left = max - maxima.reduce((sum, value) => sum + value, 0);
+  const largest = scaled.map((value, index) => ({ index, remainder: value % weightTotal }))
+    .sort((a, b) => b.remainder - a.remainder || a.index - b.index);
+  for (const { index } of largest.slice(0, left)) maxima[index]++;
+
+  let totalDeduction = 0;
+  const scored = requirements.map((row, index) => {
+    const maximum = maxima[index];
+    const deduction = row.status === "met" ? 0 : row.status === "missing" ? maximum :
+      Math.round(maximum * Math.round(row.deduction * 100) / weights[index]);
+    totalDeduction += deduction;
+    return { ...row, max: maximum / 100, deduction: deduction / 100 };
+  });
+  return { requirements: scored, max: max / 100, score: (max - totalDeduction) / 100 };
 }
