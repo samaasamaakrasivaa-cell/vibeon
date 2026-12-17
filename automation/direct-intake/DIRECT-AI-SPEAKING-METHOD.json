@@ -8,7 +8,7 @@
     "base_sha": "dc7c52ac505e958ee9c951993aa6f4ae168ceacb",
     "branch": "codex/ai-quality/speaking-method",
     "head_sha": "af82a7625604d92c097525bfecd6fd4929814a47",
-    "merge_sha": "913339f06427882ed480f545c29fc0bd684656ed",
+    "merge_sha": "e2f3c859208d09c45f0984bc4ab4d1a36bf6e37d",
     "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 443,
     "stage": "publication",
