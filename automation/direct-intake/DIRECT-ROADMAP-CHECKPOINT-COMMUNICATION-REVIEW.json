@@ -1,10 +1,15 @@
 {
   "claim_id": "0f0efdb5fb8a48be99056581fb240cfd",
   "handoff": null,
-  "issue": null,
+  "issue": 452,
   "key": "DIRECT-ROADMAP-CHECKPOINT-COMMUNICATION-REVIEW",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "b7399981e4af10daf8c4b64057a07e4c579f3a63",
+    "branch": "codex/roadmap/checkpoint-communication-review",
+    "next": "Проверить два шага на синтетических открытых ответах и сохранённых расшифровках",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
