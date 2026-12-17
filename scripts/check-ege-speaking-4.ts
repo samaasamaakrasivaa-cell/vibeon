@@ -248,6 +248,18 @@ async function main() {
       assert.doesNotMatch(guarded.comments[0], /видимую обстановку|не совпадает с видимым|stargazing/u);
       assert.equal(guarded.script,"");
       assert.equal(guarded.input.aspects[0],"+");
+      const partialReason = "Не названа вторая сторона. Уточни место съёмки.";
+      const partialComparison = { ...downgrade, mark: "±", reason: partialReason };
+      const kept = parseSpeaking4({...generated, aspects:[partialComparison,pair,pair,opinion]},mode,science);
+      assert.ok(kept.comments[0].includes(partialReason));
+      assert.equal(kept.input.aspects[0], "±");
+      const unrelated = { ...science, passages: [
+        { id: "A1S1", text: "In both photos people are working together." },
+        { id: "A1S2", text: "I never work alone." },
+      ] };
+      const noContrast = parseSpeaking4({...generated, aspects:[partialComparison,pair,pair,opinion]},mode,unrelated);
+      assert.doesNotMatch(noContrast.comments[0], /самостоятельной и совместной/u);
+      assert.ok(noContrast.comments[0].includes(partialReason));
       assert.equal(science.passages.length, 2);
       assert.equal(science.passages[1].text, contrast);
       const reasoning = { ...description, refs: ["A1S2"], reason: "Самостоятельное и совместное исследование.",

@@ -47,12 +47,19 @@ export function onlySetting(text: string) {
     !/\b(?:independent\w*|individual\w*|alone|together|team\w*|collaborat\w*|collective\w*|group\w*|private\w*|public\w*|shared|distant|microscopic|guided|on (?:their|his|her|your) own)\b/iu.test(text);
 }
 
-export function comparisonAdvice(plan: string, answer: string) {
+export function comparisonAdvice(plan: string, passages: { text: string }[]) {
   if (locationIsSubject(plan)) return;
   const individual = /\b(?:independent\w*|individual\w*|alone|on (?:their|his|her|your) own)\b/iu;
   const shared = /\b(?:collaborat\w*|collective\w*|together|in (?:a |small )?groups?|teamwork)\b/iu;
-  const continuous = answer.replace(/\s+/gu, " ");
-  if (individual.test(continuous) && shared.test(continuous)) {
-    return "Сохрани сравнение самостоятельной и совместной работы. Покажи, как этот способ влияет на темп работы и возможность обмениваться идеями. Место можно уточнить в описании фото.";
+  // A preference elsewhere in the answer is not evidence of a contrast.
+  const contrast = passages.some(({ text }) => {
+    const sentence = text.replace(/\s+/gu, " ");
+    if (/\b(?:never|neither|not|cannot|no one)\b|n['’]t\b/iu.test(sentence)) return false;
+    const halves = sentence.split(/\b(?:whereas|while|but|as opposed to|compared (?:to|with)|versus|vs)\b/iu);
+    return halves.length === 2 && ((individual.test(halves[0]) && shared.test(halves[1])) ||
+      (shared.test(halves[0]) && individual.test(halves[1])));
+  });
+  if (contrast) {
+    return "Если речь о самостоятельной и совместной работе, покажи, как выбранный способ влияет на темп работы и обмен идеями. Место можно уточнить в описании фото.";
   }
 }

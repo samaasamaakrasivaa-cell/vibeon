@@ -131,16 +131,16 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
     start: id, quote: original, correction: replacement, rule: hints.get(id), gross: language.gross.includes(id),
   })));
   const grouped = groupCounts(review)!;
-  const guidance = comparisonAdvice(payload.evaluationPlan.join(" "), payload.passages.map(p => p.text).join(" "));
+  const guidance = comparisonAdvice(payload.evaluationPlan.join(" "), payload.passages);
   const comparison = aspects[0];
   if (guidance) {
     const weakAdvice = (text: string) => onlySetting(text) ||
       /(?:опереться|опирайся|ориентируйся) на (?:видимую )?обстановку|(?:замени|сравни|укажи|уточни|назови)[^.]{0,40}(?:помещени|улиц|место съёмки)/iu.test(text);
     if (comparison.stronger && onlySetting(comparison.stronger)) comparison.stronger = undefined;
     if (weakAdvice(comparison.coaching)) comparison.coaching = guidance;
-    if (weakAdvice(comparison.reason) || (comparison.mark === "+" &&
+    if (comparison.mark === "+" && comparison.refs.length && (weakAdvice(comparison.reason) ||
       /(?:не совпадает с видим|не соответствует видим)/iu.test(comparison.reason))) {
-      comparison.reason = "Сопоставлены самостоятельная и совместная работа. Проверьте, как различие связано с темой и доводами в пользу каждого способа.";
+      comparison.reason = "При сравнении способов работы важно, как люди выполняют задачу. Обстановку можно описать отдельно.";
     }
     if (comparison.example && onlySetting(comparison.example)) {
       comparison.example = "";
