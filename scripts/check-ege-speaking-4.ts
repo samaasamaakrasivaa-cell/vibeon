@@ -215,6 +215,17 @@ async function main() {
     assert.equal(ruleHints([{ ids: [1, 99], rule: "Unsupported" }], 3).size, 0);
     const example = parseSpeaking4(generated, "typed", payload);
     assert.deepEqual(previewSpeaking4(example)?.range, [4, 10]);
+    const maxMarks = { k1: 4, k2: 3, k3: 3 };
+    for (const [restriction, ceiling] of [
+      [{ qualityCap: 1 }, 1], [{ wordSalad: true }, 0], [{ lg: { total: 8, gross: 0 } }, 0],
+    ] as const) {
+      for (const heard of [true, false]) {
+        const input = { ...example.input, mode: heard ? "audio" as const : "typed" as const, audioReviewed: heard,
+          language: { ...example.input.language, phoneticsCap: heard ? 3 as const : undefined, ...restriction } };
+        assert.equal(previewSpeaking4({ ...example, input, manual: maxMarks }), null);
+        assert.equal(previewSpeaking4({ ...example, input, manual: { ...maxMarks, k3: ceiling } })?.range[1], 7 + ceiling);
+      }
+    }
     // Exercise the new provider contract, including an independently supported comparison.
     const contrast = "The main difference is that the former illustrates an independent way of exploring the natural world, whereas the latter shows students exploring it in\nsmall groups.";
     for (const mode of ["audio", "typed"] as const) {

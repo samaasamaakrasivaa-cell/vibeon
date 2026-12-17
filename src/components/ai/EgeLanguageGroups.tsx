@@ -47,7 +47,7 @@ export function EgeLanguageGroups({ review, choices, change, speaking, disabled 
               <select className="input" value={group} onChange={(event) => change(movePosition(choices, index, Number(event.target.value)))}>
                 <option value={index}>{group === index && repeats ? "Начало группы" : "Отдельная ошибка"}</option>
                 {choices.slice(0, index).map((other, i) => other.group === i && review.entries[i].kind === kind &&
-                  !roots.get(i)?.has(start) &&
+                  (i === group || !roots.get(i)?.has(start)) &&
                   <option key={i} value={i}>Повтор №{i + 1} · {review.entries[i].quote.slice(0, 40)}</option>)}
                 <option value={-1}>Не учитывать</option>
               </select>

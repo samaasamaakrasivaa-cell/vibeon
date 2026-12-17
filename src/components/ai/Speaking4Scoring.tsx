@@ -192,7 +192,7 @@ function ScoreEditor({ initial, manual, busy, onPublish, recordingUrl, review }:
   const result = <span className={styles.summaryOutput}>
     {outcome ? <>{conditional ? "Условный результат" : "Итоговая оценка"} <strong>{outcome}</strong></> :
       tooLong ? "Сократите комментарии к К1" : input.response === "unavailable" ? "Запись недоступна" :
-      !conditional && manualScore && manualScore.k3 > limit ? `По числу ошибок максимум за К3 — ${limit}/3. Уточните балл или проверьте подсчёт.` :
+      manualScore && manualScore.k3 > limit ? `По текущим данным максимум за К3 — ${limit}/3. Уточните балл или проверьте подсчёт.` :
       !conditional && !manual && !language.phonetics && language.phoneticsCap == null && !editMarks ? "Выберите оценку произношения или введите число ошибок" :
       editMarks ? "Выберите баллы по каждому критерию" : "Уточните данные для оценки"}
   </span>;
@@ -292,7 +292,6 @@ function ScoreEditor({ initial, manual, busy, onPublish, recordingUrl, review }:
               if (!counts) return;
               const lg = { total: counts.total, gross: counts.gross };
               setDraft({ ...draft, choices, input: { ...input, language: { ...language, lg } } });
-              setOverride(false);
             }} /> : <ErrorCounts title="Лексика и грамматика" initial={language.lg} update={(lg) => update({ ...input, language: { ...language, lg } })} />}
             {input.mode === "audio" && input.audioReviewed && <>
               <fieldset className={styles.record}>

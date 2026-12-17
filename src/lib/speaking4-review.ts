@@ -97,8 +97,8 @@ export const speaking4Action = z.discriminatedUnion("action", [
 ]);
 export type Speaking4Action = z.infer<typeof speaking4Action>;
 
-export function manualLanguageLimit({ phoneticsCap, phonetics, lg }: Speaking4Draft["input"]["language"]) {
-  return Math.min(phoneticsCap ?? (phonetics ? penaltyCap(phonetics) : 3), lg ? penaltyCap(lg) : 3);
+export function manualLanguageLimit({ phoneticsCap, phonetics, lg, qualityCap, wordSalad }: Speaking4Draft["input"]["language"]) {
+  return Math.min(wordSalad ? 0 : qualityCap ?? 3, phoneticsCap ?? (phonetics ? penaltyCap(phonetics) : 3), lg ? penaltyCap(lg) : 3);
 }
 
 export function previewSpeaking4(
@@ -113,7 +113,7 @@ export function previewSpeaking4(
   let k1: number, k2: number, k3: number | null, max: number, min: number;
   if (manual) {
     const ceiling = manualLanguageLimit(input.language);
-    if (manual.k1 > 0 && heard && manual.k3 > ceiling) return null;
+    if (manual.k1 > 0 && manual.k3 > ceiling) return null;
     k1 = manual.k1;
     k2 = k1 ? manual.k2 : 0;
     k3 = !k1 ? 0 : heard ? manual.k3 : null;
