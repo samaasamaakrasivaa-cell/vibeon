@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50046359412
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50046359412,
+      "sha": "5361129ecf20b164279c3b19be8bc5309aeeee6d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50047916675,
+      "sha": "e2f3c859208d09c45f0984bc4ab4d1a36bf6e37d"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — В чате урока белая отметка «изменено» стала компактной и находится над временем сообщения.",
+    "review": {
+      "comment": 7805046181,
+      "result": "success",
+      "sha": "5361129ecf20b164279c3b19be8bc5309aeeee6d"
+    },
+    "site_sha": "e2f3c859208d09c45f0984bc4ab4d1a36bf6e37d"
+  },
   "source": "direct",
   "version": 1
 }
