@@ -8,9 +8,10 @@
     "base_sha": "2bb31419d697e696480d9197251115957a4186f9",
     "branch": "codex/ai-quality/speaking-ui",
     "head_sha": "c1fc53f6299bc2e93452fbf73107835f777ead3e",
-    "next": "Подтвердить выпуск редактора Speaking №4 через штатный CI и сверить версию сайта",
+    "merge_sha": "dc7c52ac505e958ee9c951993aa6f4ae168ceacb",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 441,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50042590641
   },
   "release": null,
