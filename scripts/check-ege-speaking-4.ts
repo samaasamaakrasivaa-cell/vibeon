@@ -10,6 +10,7 @@ import { speaking4Scope, speaking4State, readSpeaking4, confirmSpeaking4 } from 
 import { sourceDetails } from "../src/lib/ege-condition-server";
 import { lessonSourceId } from "../src/lib/ege-source";
 
+import { aspectSections, joinAspectSections } from "../src/components/ai/speaking4-comments";
 import { speaking4Payload, parseSpeaking4 } from "../src/lib/speaking4-analysis";
 import { previewSpeaking4, recognitionId, speaking4Action, speaking4Report } from "../src/lib/speaking4-review";
 import { currentSpeaking4Publication, changeSpeaking4, getSpeaking4Review } from "../src/lib/speaking4-review-server";
@@ -184,7 +185,19 @@ async function main() {
       summary:"Достаточно.",recommendations:"Уточнить.",feedback:"Practise!",script:"Try this." };
     assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,refs:["A1S999"]}},"typed",payload),/evidence/);
     assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,gross:[2]}},"typed",payload),/evidence/);
-    assert.deepEqual(previewSpeaking4(parseSpeaking4(generated,"typed",payload))?.range,[4,10]);
+    const example = parseSpeaking4(generated, "typed", payload);
+    assert.deepEqual(previewSpeaking4(example)?.range, [4, 10]);
+    const sections = aspectSections(example.comments[0]);
+    assert.ok(sections);
+    const { titles, bodies } = sections;
+    assert.equal(bodies[4], generated.volume);
+    assert.equal(joinAspectSections(titles, bodies, example.input.aspects), example.comments[0]);
+    bodies[1] = "Уточнить пример.\nВторой абзац.";
+    const edited = joinAspectSections(titles, bodies, ["+", "±", "−", "+"]);
+    assert.ok(edited.includes("Аспект 2. Преимущества · ±\n" + bodies[1]));
+    assert.ok(edited.endsWith(generated.volume));
+    assert.equal(aspectSections("Произвольный комментарий"), null);
+    assert.equal(aspectSections(example.comments[0] + "\n\nЕщё один абзац."), null);
     for (const task of [essay, audio]) {
       const typed = task === essay;
       const taskId=task.id;
