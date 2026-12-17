@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "b7399981e4af10daf8c4b64057a07e4c579f3a63",
     "branch": "codex/ai-quality/ege-oral",
-    "next": "Проверить распознавание смысловой оси, письменный ответ, пересмотр и прежние оценки.",
-    "stage": "implementation"
+    "head_sha": "a7e2ec6375ec3d296fd1ac62c4d7af5e2418106c",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
