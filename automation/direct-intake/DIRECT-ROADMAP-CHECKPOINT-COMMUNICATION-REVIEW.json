@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50071633503
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50071633503,
+      "sha": "1785979f699ac6d3db5bc6671b1b622cec0c7cd7"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50073122124,
+      "sha": "bf9ce45b75a78627b937dea5f5a15f58cab42900"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — в контрольном срезе преподаватель утверждает языковой разбор, отдельно проверяет выполнение задания и может скорректировать рекомендованные ИИ баллы.",
+    "review": {
+      "comment": 7808589540,
+      "result": "success",
+      "sha": "1785979f699ac6d3db5bc6671b1b622cec0c7cd7"
+    },
+    "site_sha": "bf9ce45b75a78627b937dea5f5a15f58cab42900"
+  },
   "source": "direct",
   "version": 1
 }
