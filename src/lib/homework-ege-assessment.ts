@@ -43,8 +43,8 @@ const categoryList = ["grammar", "vocabulary", "spelling", "punctuation", "cohes
 const aspectNames = ["Вступление", "2–3 факта из данных", "Сравнение и комментарий", "Проблема и решение", "Мнение в заключении"];
 const aspectAdvice = ["Назовите тему проекта, уточните, где и кого опросили, и укажите источник данных.",
   "Назовите 2–3 разных варианта из данных и приведите точные показатели.",
-  "Сопоставьте показатели двух вариантов и объясните возможную причину различия.",
-  "Назовите конкретное затруднение по теме и объясните, как предложенная мера его решит.",
+  "Сопоставьте две доли и поясните, почему это сравнение важно для темы проекта.",
+  "Покажите, кому и что мешает, кто может помочь и как конкретное действие уменьшит трудность.",
   "Выскажите мнение по вопросу из последнего пункта плана и обоснуйте его."];
 const signs = { full: "+", partial: "±", missing: "−" } as const;
 const styleNames = { rhetorical: "риторический вопрос", conversational: "разговорный оборот", informal: "неформальная лексика", contraction: "сокращение" } as const;
@@ -123,6 +123,20 @@ export function insufficientEge38(original: string): Ege38Report | undefined {
     } };
 }
 
+// These are reference values for verification, never evidence of what the pupil wrote.
+// Keep row IDs even when shares are equal. No relative factor exists for a zero base.
+export function surveyContrasts(rows: { percent: number }[]) {
+  return rows.flatMap(({ percent: a }, i) => rows.slice(i + 1).map(({ percent: b }, offset) => {
+    const j = i + offset + 2;
+    const low = Math.min(a, b), high = Math.max(a, b);
+    return {
+      rows: a >= b ? [i + 1, j] : [j, i + 1],
+      gapPP: Number((high - low).toFixed(6)),
+      ratio: low === 0 ? null : Number((high / low).toFixed(4)),
+    };
+  }));
+}
+
 export function ege38AssessmentMessages(original: string, condition: Ege38Condition, language: WritingFeedback, names: (string | null)[]) {
   const { words, evaluatedWords, begin, end, volume, uncertainBoundary } = ege38Volume(original);
   const rows = ege38Rows(condition);
@@ -152,11 +166,12 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
     cursor = start + text.length;
   }
   // A dependent survey phrase immediately before a numeric fact can be split by a stray full stop.
-  const match = /(?:^|\n)[\t ]*according to the (?:table|(?:pie )?chart|diagram)[,\t ]+when (?:asked|respondents were asked)\b[^.!?\n]{1,140}?([\p{L}]+)\.(?=([\t ]+\d+(?:[.,]\d+)?[\t ]*%))/iu.exec(answer);
+  const match = /(?:^|\n)[\t ]*according to the ((?:table|(?:pie )?chart|diagram)(?:[ \t]+below)?(?:[,\t ]+when (?:asked|respondents were asked)\b[^.!?\n]{1,140}\p{L})?)\.(?=((?:[\t ]+|[\t ]*\r?\n[\t ]*)\d+(?:[.,]\d+)?[\t ]*%))/iu.exec(answer);
   const digitBoundary = match && match.index + match[0].length;
   const lead = digitBoundary ? [...passages].find(([, { text, start }]) => start + text.length === digitBoundary) : undefined;
-  const boundary = match && lead ? {
-    source: lead[0], quote: `${match[1]}.`, occurrence: 1, correction: `${match[1]},`, kind: "punctuation" as const,
+  const lastWord = match?.[1].match(/\p{L}+$/u)?.[0];
+  const boundary = match && lead && lastWord ? {
+    source: lead[0], quote: lastWord + ".", occurrence: 1, correction: lastWord + ",", kind: "punctuation" as const,
     note: "Число продолжает вводную часть. Соедините части предложения запятой.",
     percentEnd: lead[1].start + lead[1].text.length + match[2].length,
   } : undefined;
@@ -164,6 +179,7 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
   return { answer, passages, accepted, approved, excluded, boundary, words, evaluatedWords, volume, uncertainBoundary,
     payload: { variant: condition.variant, assignment: scrub(condition.text, names),
       ...(population ? { population: scrub(population, names) } : {}),
+      contrasts: surveyContrasts(rows),
       data: rows.map(({ option, percent }, index) => ({ row: index + 1, option: scrub(option, names), percent })),
       ...(boundary ? { factLeadIn: boundary.source } : {}),
       answer: indexed + answer.slice(cursor), counts: accepted.counts, approved: approved.map(({ kind, quote, start, end }) => ({ kind, quote, start, end })),
@@ -207,7 +223,8 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   const factRows = new Set(draft.dataUse.facts), comparisonRows = new Set(draft.dataUse.comparisons);
   const tooFewRows = new Set([...factRows, ...comparisonRows]).size < 3;
   const completeComparison = comparison.accuracy === "full" && comparison.explanation === "full" && comparisonRows.size >= 2;
-  const comparisonStatus = completeComparison && !(tooFewRows && facts.status === "full" && factRows.size >= 2) ? "full" as const
+  const coverageGap = completeComparison && tooFewRows && facts.status === "full" && factRows.size >= 2;
+  const comparisonStatus = completeComparison && !coverageGap ? "full" as const
     : comparison.accuracy === "missing" && comparison.explanation === "missing" ? "missing" as const : "partial" as const;
   if (comparisonStatus !== "missing" && !hasEvidence(comparison.source)) throw new Ege38AssessmentError("evidence", "k1");
   const aspects = [
@@ -215,7 +232,9 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       ? "Тема проекта обозначена. Во вступлении упущено, что опрос проводился в Зетланде."
       : "Тема проекта обозначена. Участники опроса указаны неполно." } : opening,
     facts.status === "full" && factRows.size < 2 ? { ...facts, status: "partial" as const, note: "Указано меньше двух разных фактов из таблицы или диаграммы." } : facts,
-    { ...comparison, status: comparisonStatus, note: completeComparison && comparisonStatus === "partial"
+    { ...comparison, status: comparisonStatus,
+      example: coverageGap ? "Сохраните сравнение и добавьте третий вариант в описание фактов." : comparison.example,
+      note: coverageGap
       ? "Сравнение верное. Факты и сравнение вместе охватывают меньше трёх разных вариантов из данных."
       : comparison.note },
     problem, conclusion,

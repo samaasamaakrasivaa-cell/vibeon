@@ -1,5 +1,7 @@
 "use client";
 
+import { EgeComment, EgeReportText } from "../ai/EgeReportText";
+
 import { useEffect, useId, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { EgeOriginal } from "../ai/EgeOriginal";
@@ -50,12 +52,12 @@ export function Ege38Published({ report }: { report: Ege38Report }) {
       <dl className={styles.egeReport}>
         {withComments.map(({ id, label, max }) => <div key={id} className={styles.egeCriterion}>
           <dt><strong>{criterionName(id)} · {label}</strong> · {report.marks[id]}/{max}</dt>
-          <dd>{report.comments[id]}</dd>
+          <dd><EgeReportText text={report.comments[id] ?? ""} /></dd>
         </div>)}
       </dl>
       {report.overview && <div className={styles.egeCriterion}>
         <strong>Общий комментарий</strong>
-        <p className={styles.egeOverview}>{report.overview}</p>
+        <p className={styles.egeOverview}><EgeReportText text={report.overview} /></p>
       </div>}
     </div>
   </details>;
@@ -108,16 +110,13 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
             {Array.from({ length: max + 1 }, (_, n) => <option key={n} value={n}>{n}/{max}</option>)}
           </select>
         </label>
-        {(!manual || !zero || id === "k1") && <label className={styles.egeField}>Комментарий к {criterionName(id)}
-          <textarea className="textarea" value={comments[id]} rows={!manual && id === "k1" && !short ? 12 : 3} maxLength={2500} required={!manual} disabled={disabled}
-            onChange={(event) => setComments({ ...comments, [id]: event.target.value })} />
-        </label>}
+        {(!manual || !zero || id === "k1") && <EgeComment label={"Комментарий к " + criterionName(id)}
+          value={comments[id]} rows={!manual && id === "k1" && !short ? 12 : 3} maxLength={2500} required={!manual} disabled={disabled}
+          change={(text) => setComments({ ...comments, [id]: text })} />}
       </div>)}
       {result && <output aria-live="polite" className={styles.status}>Итоговая оценка · {result.total}/14</output>}
-      {draft && !short && <label className={styles.egeField}>Общий комментарий и рекомендации
-        <textarea className="textarea" value={overview} rows={4} maxLength={1200} disabled={disabled}
-          onChange={(event) => setOverview(event.target.value)} />
-      </label>}
+      {draft && !short && <EgeComment label="Общий комментарий и рекомендации"
+        value={overview} rows={4} maxLength={1200} disabled={disabled} change={setOverview} />}
       {isPublished ? <p className={styles.muted} role="status">Оценка показана ученику.</p> :
         <button type="button" className="btn primary" disabled={disabled || !valid}
           onClick={() => setConfirming(true)}>Утвердить оценку</button>}

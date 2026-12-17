@@ -4,7 +4,6 @@ import { AiError, llmFor, scrub } from "./ai/gateway";
 import { modelsFor } from "./ai/models";
 import { prompt } from "./ai/prompts";
 import { provider } from "./ai/providers";
-import { answerPassages } from "./placement/ai-feedback";
 import type { Speaking4Condition } from "./ege-speaking-4";
 import { speaking4DraftSchema, type Speaking4Mark } from "./speaking4-review";
 
@@ -43,6 +42,27 @@ const response = z.object({
   feedback: brief,
 });
 
+// Keep both halves of a comparison under one reference, including soft line wraps.
+// Mask punctuation only for segmentation. Evidence always comes from the scrubbed answer.
+function speakingPassages(text: string) {
+  const view = text.replace(/(?<=\d)\.(?=\d)|\b(?:e\.g|i\.e|mr|mrs|ms|dr|prof)\./giu,
+    (abbr) => abbr.replaceAll(".", "·"));
+  const passages = [];
+  let start = 0;
+  for (const boundary of view.matchAll(/[.!?]+["'”’»)]*(?=\s|$)|\n[ \t]*\n|$/gu)) {
+    const end = boundary.index + boundary[0].length;
+    const sentence = text.slice(start, end).trim();
+    if (sentence) passages.push({ id: "A1S" + (passages.length + 1), text: sentence });
+    start = end;
+  }
+  return passages;
+}
+
+function excerpt(text: string) {
+  if (text.length <= 400) return text;
+  return text.slice(0, 198).trimEnd() + " … " + text.slice(-198).trimStart();
+}
+
 export function speaking4Payload({ names, text, marks, condition }: Input) {
   const clean = (s: string) => scrub(s, names).replace(/(?:https?:\/\/|www\.)\S+/giu, "[link]");
   // Apply only explicitly verified recognition corrections, never suggested language edits.
@@ -50,12 +70,14 @@ export function speaking4Payload({ names, text, marks, condition }: Input) {
     .filter((m) => m.kind === "transcription" && m.replacement)
     .sort((a, b) => b.start - a.start)
     .reduce((s, m) => s.slice(0, m.start) + m.replacement + s.slice(m.end), text);
-  const passages = answerPassages([clean(source)])[0];
+  const passages = speakingPassages(clean(source));
   const lg = marks.filter((m) => m.countsAsError && m.kind !== "pronunciation");
   const assignment = JSON.parse(
     JSON.stringify(condition, (_, v: unknown) => (typeof v === "string" ? clean(v) : v)),
   ) as Speaking4Condition;
   return {
+    // Give the task's own object of evaluation priority over a suggested visual difference.
+    evaluationPlan: assignment.plan.split(/\n/u).filter((line) => line.trim()).slice(1, 3),
     assignment,
     passages,
     LG: lg.map((m, i) => ({
@@ -80,7 +102,7 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
       const quote = passages.get(id);
       if (!quote) throw new Error("evidence");
       evidence.add(id);
-      return "«" + quote + "»";
+      return "«" + (quote.length > 1200 ? excerpt(quote) : quote) + "»";
     });
     return [line(fact.reason), ...quotes.slice(0, perClaim)].join("\n");
   };
@@ -106,7 +128,7 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
     } else {
       parts.push(cite(a, perClaim));
     }
-    if (a.example) parts.push("Пример улучшения — " + line(a.example));
+    if (a.example && !(i === 0 && tags[i] === "+")) parts.push("Пример улучшения — " + line(a.example));
     return parts.join("\n");
   }
   // Keep the reasoning and exact quotes intact. Extra quotes remain in the evidence drawer.
@@ -137,7 +159,7 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
     script,
     feedback,
     recommendations,
-    evidence: [...evidence].map((id) => passages.get(id)!.slice(0, 400)),
+    evidence: [...evidence].map((id) => excerpt(passages.get(id)!)),
   });
   if (!result.success) throw new Error("format");
   return result.data;

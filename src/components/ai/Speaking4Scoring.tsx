@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Icon } from "../Icon";
+import { EgeComment as Comment } from "./EgeReportText";
 import { WritingAnnotationDialog } from "@/components/class/WritingAnnotationDialog";
 import { previewSpeaking4, speaking4DraftSchema, type Speaking4Draft, type Speaking4Report } from "@/lib/speaking4-review";
 import { scoreSpeaking4 } from "@/lib/speaking4-score";
@@ -89,16 +89,6 @@ function ErrorCounts({ title, initial, update }: { title: string; initial: Count
     </div>
     {values.total !== null && values.gross !== null && values.gross > values.total && <p role="alert">Грубых ошибок должно быть не больше общего числа.</p>}
   </fieldset>;
-}
-
-function Comment({ label, value, change, rows = 3 }: {
-  label: string; value: string; change: (value: string) => void; rows?: number;
-}) {
-  return <label className={styles.field}>
-    <span className={styles.editLabel}><Icon name="pencil" size="sm" />{label}</span>
-    <textarea className="textarea" rows={rows} maxLength={6000} value={value}
-      placeholder="Добавьте комментарий для ученика" onChange={(event) => change(event.target.value)} />
-  </label>;
 }
 
 function Aspects({ input, update, notes, change }: {
