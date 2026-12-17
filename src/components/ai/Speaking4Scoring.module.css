@@ -15,7 +15,7 @@
   line-height: 1.5;
 }
 .panel :is(h3, h4, p), .report p { margin: 0; }
-.panel h4, .editLabel, .actions, .row, .footer, .summaryOutput {
+.panel h4, .actions, .row, .footer, .summaryOutput {
   display: flex;
   align-items: center;
   gap: .55rem;
@@ -90,8 +90,6 @@
 }
 .panel .field :is(select, input, textarea):focus { border-color: var(--accent); }
 .panel .field input:disabled { background: var(--surface2); }
-.field textarea { field-sizing: content; min-height: 6rem; max-height: 28rem; resize: vertical; }
-.editLabel svg { flex: none; color: var(--accent-text); }
 .panel .check { display: flex; align-items: flex-start; gap: .5rem; cursor: pointer; }
 .check input[type="checkbox"] { width: 18px; height: 18px; flex: none; margin: .15rem 0 0; accent-color: var(--accent); }
 .record { min-width: 0; padding: 0; border: 0; margin: 0; }

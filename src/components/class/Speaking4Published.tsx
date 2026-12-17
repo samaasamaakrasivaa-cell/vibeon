@@ -1,5 +1,7 @@
 "use client";
 
+import { EgeReportText } from "../ai/EgeReportText";
+
 import { useId, useState } from "react";
 import type { Speaking4Report } from "@/lib/speaking4-review";
 import styles from "./Speaking4Published.module.css";
@@ -83,11 +85,11 @@ export function Speaking4Published({ report }: { report: Speaking4Report }) {
       <dl className={styles.report}>
         {criteria.map(({ label, score, note }) => <div key={label}>
           <dt><strong>{label}</strong> · {score}</dt>
-          {note && <dd>{note}</dd>}
+          {note && <dd><EgeReportText text={note} /></dd>}
         </div>)}
         {sections.filter(({ body }) => body.trim()).map(({ title, body }) => <div key={title}>
           <dt><strong>{title}</strong></dt>
-          <dd>{body}</dd>
+          <dd><EgeReportText text={body} /></dd>
         </div>)}
       </dl>
     </details>

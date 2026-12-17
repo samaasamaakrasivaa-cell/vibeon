@@ -5,7 +5,7 @@ import {
   ege38AssessmentMethod, ege38Comments, ege38Communication, ege38Language, ege38ManualComments, ege38Organization, ege38Result, ege38Rows, ege38Volume, type Ege38Condition,
 } from "../src/lib/ege-writing-38";
 import {
-  acceptedEge38Language, ege38AssessmentMessages, insufficientEge38, parseEge38Assessment,
+  acceptedEge38Language, ege38AssessmentMessages, insufficientEge38, parseEge38Assessment, surveyContrasts,
 } from "../src/lib/homework-ege-assessment";
 import { suggestWritingEdits } from "../src/lib/homework-writing-ai";
 import { changeWritingHomework, currentWritingPublication, loadWritingHomework, startHomeworkEge38, writingView } from "../src/lib/homework-writing-server";
@@ -69,6 +69,16 @@ function core() {
   assert.equal(insufficientEge38(word(179))?.total, 0);
   assert.equal(ege38Result({ k1: 0, k2: 3, k3: 3, k4: 3, k5: 2 }).total, 0);
   assert.equal(ege38Result({ k1: 3, k2: 0, k3: 3, k4: 3, k5: 2 }).total, 11);
+  // All five content decisions and the independent cap for 0–4 types of style issue.
+  const states = ["full", "partial", "missing"] as const;
+  for (let pattern = 0; pattern < 3 ** 5; pattern++) {
+    const vector = Array.from({ length: 5 }, (_, i) => states[Math.floor(pattern / 3 ** i) % 3]);
+    const missing = vector.filter((status) => status === "missing").length;
+    const partial = vector.filter((status) => status === "partial").length;
+    for (const [style, ceiling] of [3, 3, 2, 2, 1].entries()) {
+      assert.equal(ege38Communication(vector, style), Math.max(0, Math.min(ceiling, 3 - missing - Math.floor(partial / 2))));
+    }
+  }
   assert.equal(ege38Communication(["full", "full", "full", "full", "partial"], 1), 3);
   assert.equal(ege38Communication(["full", "full", "full", "partial", "partial"], 0), 2);
   assert.equal(ege38Communication(["full", "full", "full", "missing", "missing"], 0), 1);
@@ -139,6 +149,38 @@ function core() {
     { reason: "evidence", criterion: "k4" });
   const twoRows = parseEge38Assessment({ ...draft, dataUse: { facts: [1, 2], comparisons: [1, 2] } }, input);
   assert.match(twoRows.comments.k1, /Сравнение и комментарий · ± раскрыт частично[\s\S]*меньше трёх/u);
+  assert.match(twoRows.comments.k1, /Сохраните сравнение/u);
+  for (const [a, b, gapPP, ratio] of [[48, 7, 41, 6.8571], [7, 5, 2, 1.4], [30, 8, 22, 3.75],
+    [25, 25, 0, 1], [2, 1, 1, 2], [5, 0, 5, null]] as const) {
+    for (const [x, y] of [[a, b], [b, a]]) {
+      assert.deepEqual(surveyContrasts([{ percent: x }, { percent: y }]), [{ rows: x >= y ? [1, 2] : [2, 1], gapPP, ratio }]);
+    }
+  }
+  for (const variant of ["38.1", "38.2"] as const) {
+    const task = { variant, text: zetland.text.replace("38.1", variant)
+      .replace("how to improve Planet Z libraries", "what schoolchildren like about New Year celebrations")
+      .replace("What should libraries prioritise?", "What makes New Year special for you?"),
+      data: "Gifts — 48%\nBreak — 30%\nAtmosphere — 10%\nFamily — 7%\nActivities — 5%" };
+    const essay = "Zetland schoolchildren chose a break (30%), atmosphere (10%) and activities (5%). "
+      + "Gifts led family time by 41 percentage points (48% vs 7%). " + answer;
+    const message = ege38AssessmentMessages(essay, task, { correct: false, fields: {} }, [])!;
+    assert.equal(message.payload.contrasts.length, 10);
+    for (const note of ["Подарки получают реже.", "У школьников мало карманных денег."]) {
+      const result = parseEge38Assessment({ ...draft, dataUse: { facts: [2, 3, 5], comparisons: [1, 4] },
+        aspects: { ...draft.aspects, comparison: { ...draft.aspects.comparison, source: "A1S2", note } } }, message);
+      assert.match(result.comments.k1, /Сравнение и комментарий · \+ раскрыт/u);
+      assert.ok(result.comments.k1.includes(note));
+    }
+  }
+  for (const location of ["", " below"]) {
+    const lead = "According to the table" + location + ". 30% chose a break. ";
+    const message = ege38AssessmentMessages(lead + answer, condition, { correct: false, fields: {} }, [])!;
+    const report = parseEge38Assessment({ ...draft, organization: location
+      ? [{ ...reference(message, "below"), kind: "reference", note: "В работе нет таблицы ниже." }]
+      : [{ ...reference(message, "table."), kind: "logic", note: "Ошибка на стыке." }] }, message);
+    assert.equal(report.marks.k2, location ? 2 : 3);
+    assert.match(report.comments.k5, /Пунктуационных: 1/u);
+  }
   const splitFact = "According to the table when asked which option they liked best. 42% of respondents chose longer opening hours.\n" + answer;
   const splitInput = ege38AssessmentMessages(splitFact, condition, { correct: false, fields: {} }, [])!;
   const splitBoundary = reference(splitInput, "they liked best.");

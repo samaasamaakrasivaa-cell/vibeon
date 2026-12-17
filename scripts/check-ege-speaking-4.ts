@@ -191,6 +191,27 @@ async function main() {
     const example = parseSpeaking4(generated, "typed", payload);
     assert.deepEqual(previewSpeaking4(example)?.range, [4, 10]);
     // Exercise the new provider contract, including an independently supported comparison.
+    const contrast = "The main difference is that the former illustrates an independent way of exploring the natural world, whereas the latter shows students exploring it in\nsmall groups.";
+    for (const mode of ["audio", "typed"] as const) {
+      const science = speaking4Payload({
+        mode, teacherId: teacher.id, names: [], marks: [],
+        condition: { ...condition, topic: "Ways of exploring the natural world", differences: "Outdoors vs indoors",
+          plan: "Describe.\nAdvantages of each way of exploring the natural world.\nDisadvantages of each way.\nYour opinion." },
+        text: "Mr. Jones has a telescope, e.g. a 2.5 inch refractor. " + contrast,
+      });
+      assert.deepEqual(science.evaluationPlan, ["Advantages of each way of exploring the natural world.", "Disadvantages of each way."]);
+      assert.equal(science.passages.length, 2);
+      assert.equal(science.passages[1].text, contrast);
+      const reasoning = { ...description, refs: ["A1S2"], reason: "Самостоятельное и совместное исследование.",
+        example: "One person is outdoors, others are indoors." };
+      const review = parseSpeaking4({ ...generated, aspects: [reasoning, pair, pair, opinion] }, mode, science);
+      assert.ok(review.comments[0].includes(contrast));
+      assert.doesNotMatch(review.comments[0], /others are indoors/u);
+      assert.ok(aspectSections(review.comments[0]));
+      const revised = { ...reasoning, mark: "±", example: "The students explore the natural world together." };
+      assert.ok(parseSpeaking4({ ...generated, aspects: [revised, pair, pair, opinion] }, mode, science)
+        .comments[0].includes(revised.example));
+    }
     const film = speaking4Payload({
       mode: "typed", teacherId: teacher.id, names: [], marks: [],
       condition: { ...condition, topic: "Ways to watch films", differences: "Shared vs private viewing",
