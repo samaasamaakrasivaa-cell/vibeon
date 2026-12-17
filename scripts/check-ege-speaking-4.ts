@@ -170,7 +170,16 @@ async function main() {
       assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
       const state = await speaking4State(db, scope);
       assert.deepEqual(state.confirmed?.condition, condition);
-      previous.push({ ...command, expectedBinding: state.confirmed?.binding });
+      const edit = { ...command, expectedBinding: state.previousBinding,
+        condition: { ...condition, guide: { subject:"A", axis:"B", categories:"C", statement:"D" } } };
+      const update = () => db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, edit));
+      assert.equal((await update()).status,200);
+      const refreshed = await speaking4State(db,scope);
+      assert.equal(refreshed.confirmed?.binding,state.confirmed?.binding);
+      assert.deepEqual(refreshed.confirmed?.condition.guide,edit.condition.guide);
+      assert.notEqual(refreshed.previousBinding,state.previousBinding);
+      assert.equal((await update()).status,409);
+      previous.push({ ...command, expectedBinding: refreshed.previousBinding });
     }
     const sample = "Hello, Robin! I took a picture. My address is peer@example.test.";
     const marks = [{ start: 0, end: 5, kind: "grammar" as const, replacement: "Hi", note:"Private note", countsAsError:true }];
@@ -236,15 +245,37 @@ async function main() {
       const science = speaking4Payload({
         mode, teacherId: teacher.id, names: [], marks: [],
         condition: { ...condition, topic: "Ways of exploring the natural world", differences: "Outdoors vs indoors",
+          guide: { subject:"Private guide", axis:"Private axis", categories:"Private pair", statement:"Private sentence" },
           plan: "Describe.\nAdvantages of each way of exploring the natural world.\nDisadvantages of each way.\nYour opinion." },
         text: "Mr. Jones has a telescope, e.g. a 2.5 inch refractor. " + contrast,
       });
       assert.deepEqual(science.evaluationPlan, ["Advantages of each way of exploring the natural world.", "Disadvantages of each way."]);
-      assert.ok(!JSON.stringify(science).includes("Outdoors vs indoors"));
+      assert.doesNotMatch(JSON.stringify(science),/Outdoors vs indoors|Private/u);
+      const argument = (n: number, link: string) => ({refs:["A1S"+n],reason:"Довод дан.",link});
+      const answer = { ...science, passages:[...science.passages, ...[
+        "I can work at my own pace.", "Group work lets us exchange ideas.",
+        "Organising things alone is hard.", "Others may distract me in a group.",
+      ].map((text,i)=>({text,id:"A1S"+(i+3)}))] };
+      const evaluate = (alignment:string) => parseSpeaking4({...generated,aspects:[
+        {...description,refs:["A1S2"],depth:"developed",basis:{axis:"Кто участвует?",first:"independent",second:"in a group",
+          explanation:"Группа тоже может работать самостоятельно.",alignment},
+          coaching:"Сопоставь форматы участия.",stronger:"One person explores alone, whereas the others explore in a group."},
+        {mark:"+",sides:[argument(3,"Свой темп без согласования."),argument(4,"Можно обмениваться идеями.")]},
+        {mark:"+",sides:[argument(5,"Вся организация на одном человеке."),argument(6,"Участники могут отвлекать.")]},opinion,
+      ]},mode,answer);
+      const mixed = evaluate("mixed");
+      assert.equal(mixed.depth,"basic");
+      assert.match(mixed.comments[0],/Группа тоже может работать самостоятельно/u);
+      assert.match(mixed.comments[0],/One person explores alone/u);
+      assert.equal(mixed.comments[0].match(/Связь с различием/gu)?.length,4);
+      assert.deepEqual(mixed.input.aspects,["+","+","+","+"]);
+      assert.equal(previewSpeaking4(mixed)?.k1,4);
+      assert.equal(previewSpeaking4({...mixed,rubricMode:"vibeon"})?.k1,3);
+      assert.equal(previewSpeaking4({...evaluate("clarified"),rubricMode:"vibeon"})?.k1,4);
       const visual = "One photo shows a person stargazing outdoors, while the other shows students working indoors.";
       const downgrade = { ...description, reason: "Различие не совпадает с видимым.", coaching: "Опереться на видимую обстановку.", example: visual };
       const guarded = parseSpeaking4({...generated,aspects:[downgrade,pair,pair,opinion],script:visual},mode,science);
-      assert.match(guarded.comments[0], /самостоятельной и совместной/u);
+      assert.match(guarded.comments[0], /степень самостоятельности/u);
       assert.doesNotMatch(guarded.comments[0], /видимую обстановку|не совпадает с видимым|stargazing/u);
       assert.equal(guarded.script,"");
       assert.equal(guarded.input.aspects[0],"+");
@@ -258,7 +289,7 @@ async function main() {
         { id: "A1S2", text: "I never work alone." },
       ] };
       const noContrast = parseSpeaking4({...generated, aspects:[partialComparison,pair,pair,opinion]},mode,unrelated);
-      assert.doesNotMatch(noContrast.comments[0], /самостоятельной и совместной/u);
+      assert.doesNotMatch(noContrast.comments[0], /степень самостоятельности/u);
       assert.ok(noContrast.comments[0].includes(partialReason));
       assert.equal(science.passages.length, 2);
       assert.equal(science.passages[1].text, contrast);

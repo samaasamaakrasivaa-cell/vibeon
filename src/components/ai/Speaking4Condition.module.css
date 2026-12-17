@@ -14,3 +14,14 @@
 .fields > fieldset legend { padding-inline: 0; margin-bottom: .55rem; }
 
 .warning { padding: .8rem 1rem; border-radius: 12px; color: var(--warn-text); background: var(--warn-bg); }
+.guide {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
+  padding: 1rem;
+  border: 1px solid var(--sep);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+}
+.guide p { margin: 0; }
+.guide textarea { background: var(--surface); line-height: 1.5; }

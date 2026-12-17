@@ -5,10 +5,9 @@ import { z } from "zod";
 export const comparisonInstruction = [
   "Observation: fill photos with visible facts only. Keep the two scenes separate.",
   "Generalisation: first read the END of both 'mention the advantages' and 'mention the disadvantages' bullets. Extract their common object, including its audience. This takes priority over topic, location and equipment.",
-  "Complete the same phrase twice: two ways of X -> a ___ way of X and a ___ way of X. Use conceptual terms, short and neutral. Test that each could explain different benefits and drawbacks.",
-  "For ways of exploring the natural world, prefer independent exploration vs collaborative exploration if one person works alone and others together. Only use teacher-guided if someone visibly instructs the learners. Astronomy vs biology and telescope vs microscope are observations, not how exploration is organised.",
-  "Identify one shared dimension of the two ways of doing that activity. In comparison give a short axis and two parallel neutral noun phrases.",
-  "For example, for exploring nature alone vs in a group, compare independent investigation with collaborative investigation, if supported.",
+  "Fill comparison in English. subject = shared object of the two bullets. axis = ONE dimension answering how the activity is organised or experienced. first and second = parallel noun phrases on that dimension in photo order. statement = a complete neutral sentence comparing those categories, starting The main difference is that ... .",
+  "Check both categories answer the same question. Do not mix independent (autonomy) with group-based (participation). A group can work independently. For autonomy use self-directed vs teacher-guided only if guidance is supported by the scene. For participation use individual vs group-based, or collaborative when they cooperate.",
+  "Example for two ways of exploring the natural world: if a teacher is instructing the group, the axis can be degree of learner autonomy. If no guidance is visible, consider individual vs group exploration. Do not default to outdoor astronomy vs indoor biology or a list of instruments.",
   "For films, a shared public screening and private home entertainment can be contrasted.",
   "Use the actual task, never copy an example as a default. Do not equate group work with teacher guidance without evidence.",
   "Avoid a list of people, equipment or locations. If the plan asks about settings, compare the nature of these settings. Otherwise do not substitute outdoors vs indoors for the underlying contrast.",
@@ -16,10 +15,20 @@ export const comparisonInstruction = [
 ].join(" ");
 
 export const comparisonSchema = z.object({
+  subject: z.string().trim().max(500).optional().catch(undefined),
+  statement: z.string().trim().max(1200).optional().catch(undefined),
   axis: z.string().trim().max(180),
   first: z.string().trim().max(400),
   second: z.string().trim().max(400),
 }).nullish().catch(undefined);
+
+export const guideSchema = z.object({
+  subject: z.string().trim().max(500),
+  axis: z.string().trim().max(180),
+  categories: z.string().trim().max(820),
+  statement: z.string().trim().max(1200),
+}).strict();
+export type ComparisonGuide = z.infer<typeof guideSchema>;
 
 export function evaluationPlan(plan: string) {
   return plan.split(/\n/u).map(s => s.trim()).filter(Boolean).slice(1, 3);
@@ -38,43 +47,72 @@ export function comparisonSubject(plan: string) {
 type Scene = { who: string; action: string; place: string; details: string };
 function approach(photo: Scene) {
   const action = [photo.who, photo.action, photo.details].join(" ");
-  if (/\b(?:teacher|tutor|instructor|guide|mentor)\b/iu.test(action) &&
+  const uncertain = /\b(?:no|not|never|without|possibly|perhaps|unclear)\b|n['’]t\b/iu.test(action);
+  if (!uncertain && /\b(?:teacher|tutor|instructor|guide|mentor)\b/iu.test(action) &&
       /\b(?:explaining|instructing|guiding|teaching|demonstrating|guided by|under the guidance)\b/iu.test(action)) return "teacher-guided";
-  if (/\b(?:together|collaborating|teamwork|jointly|sharing|cooperating|in groups)\b/iu.test(action)) return "collaborative";
+  if (!uncertain && /\b(?:together|collaborating|teamwork|jointly|sharing|cooperating|in groups)\b/iu.test(action)) return "collaborative";
   if (/\b(?:students|pupils|people|children|group|several|two|classmates|friends|boys|girls|teenagers|researchers)\b/iu.test(photo.who)) return "group-based";
   if (/\b(?:alone|single|one|individual|person|man|woman|boy|girl|student|child|teenager|researcher)\b/iu.test(photo.who)
     && !/\b(?:and|teacher|with (?:another|his|her|their))\b/iu.test(photo.who)) return "independent";
 }
 
-// This is an optional teaching hypothesis, never an answer key. In particular,
-// a group at adjacent desks need not be collaborating or supervised.
-export function planComparison(plan: string, photos: Scene[], previous = "") {
-  const subject = comparisonSubject(plan);
+// An example for the teacher, never a rubric key. Old worksheets may have
+// only observations or a flattened "axis — first vs second" string.
+export function mixedDimensions(left: string, right: string) {
+  const autonomy = /\b(?:independent(?:ly)?|self[- ]directed|autonomous|teacher[- ](?:guided|led))\b/iu;
+  const participation = /\b(?:group(?:s|-based)?|collaborat\w*|jointly|together|individual(?:ly)?|alone|teamwork)\b/iu;
+  const crossed = (a: string, b: string) => autonomy.test(a) && !participation.test(a) && participation.test(b) && !autonomy.test(b);
+  return crossed(left, right) || crossed(right, left);
+}
+
+function parallel(subject: string, axis: string, first: string, second: string, statement = ""): ComparisonGuide {
+  const categories = first + " vs " + second;
+  const sentence = "The main difference is that the first photo illustrates " + first +
+    ", whereas the second illustrates " + second + ".";
+  const parts = statement.split(/\b(?:whereas|while|but|as opposed to|compared (?:to|with))\b/iu);
+  const mixed = parts.length === 2 && mixedDimensions(parts[0], parts[1]);
+  return { subject, axis, categories, statement: /[.!?]$/u.test(statement) && !onlySetting(statement) && !mixed ? statement : sentence };
+}
+
+export function comparisonGuide(plan: string, photos: Scene[], previous = "", c?: z.infer<typeof comparisonSchema>): ComparisonGuide {
+  const subject = (comparisonSubject(plan) || c?.subject || "").slice(0, 500);
   const object = subject.match(/^(?:ways?|methods?|forms?|types?) of (.+)$/iu)?.[1];
-  const scenes = photos.map(p => Object.values(p).join(" ")).join(" ");
-  const settingTask = locationIsSubject(subject || evaluationPlan(plan).join(" "));
-  const visual = !settingTask && (onlySetting(previous) ||
-    /\b(?:telescope|astronomy)\w*\b/iu.test(previous) && /\b(?:microscope|biology)\w*\b/iu.test(previous) &&
-    !/\b(?:independent|collaborative|guided|individually|teamwork|group-based)\b/iu.test(previous));
-  const unsupportedGuidance = /\b(?:teacher[- ]guided|teacher[- ]led|guided by (?:a |the )?teacher)\b/iu.test(previous) &&
-    !photos.some(p => approach(p) === "teacher-guided");
-  if (previous.trim() && !visual && !unsupportedGuidance) return previous;
-  if (!subject || settingTask || !photos.every(p => p.who.trim() && p.action.trim())) return "";
-  const [a, b] = photos.map(approach);
-  if (object && object.length <= 420 && /^(?:exploring|studying|learning|researching|investigating|doing|working|training|practising|travelling|traveling|exercising|playing)\b/iu.test(object) &&
-      a && b && (a === "independent") !== (b === "independent")) {
-    return (a === "independent" ? "An " : "A ") + a + " way of " + object + " vs " +
-      (b === "independent" ? "an " : "a ") + b + " way of " + object;
+  const empty = { subject, axis: "", categories: "", statement: "" };
+  if (photos.length !== 2 || !photos.every(p => p.who.trim() && p.action.trim())) return empty;
+  const methods = photos.map(approach);
+  const settingTask = locationIsSubject(subject);
+  const legacy = previous.match(/^(?:(.{1,180}) — )?(.{1,400}?)\s+vs\.?\s+(.{1,400})$/iu);
+  const pair = c ?? (legacy ? { axis: legacy[1] ?? "", first: legacy[2], second: legacy[3], statement: "" } : undefined);
+  const unsupported = (part: string, i: number) =>
+    (/\b(?:teacher[- ](?:guided|led)|guided by (?:a |the )?teacher)\b/iu.test(part) && methods[i] !== "teacher-guided") ||
+    (/\bcollaborat\w*\b/iu.test(part) && methods[i] === "group-based");
+  if (pair && pair.axis && suggestedComparison({ comparison: pair }, subject) &&
+      !unsupported(pair.first, 0) && !unsupported(pair.second, 1) &&
+      !(!settingTask && /\b(?:telescopes?|astronomy|microscopes?|biology)\b/iu.test(pair.first + " " + pair.second))) {
+    const sentence = pair.statement ?? "";
+    const ungrounded = /\b(?:teacher|instructor|teacher-guided)\b/iu.test(sentence) && !methods.includes("teacher-guided");
+    return parallel(subject, pair.axis, pair.first, pair.second, ungrounded ? "" : sentence);
   }
-  if (/\b(?:films?|movies?)\b/iu.test(subject) && /\b(?:cinema|movie theat(?:er|re))\b/iu.test(scenes) && /\bhome\b/iu.test(scenes)) {
-    const pair = photos.map(p => {
+  if (/\b(?:films?|movies?)\b/iu.test(subject)) {
+    const films = photos.map(p => {
       const scene = Object.values(p).join(" ");
       if (/\bhome\b/iu.test(scene)) return "private home viewing";
       if (/\b(?:cinema|movie theat(?:er|re))\b/iu.test(scene)) return "a shared public screening";
     });
-    if (pair.every(Boolean) && pair[0] !== pair[1]) return pair.join(" vs ");
+    if (films[0] && films[1] && films[0] !== films[1])
+      return parallel(subject, "the social setting of the viewing experience", films[0], films[1]);
   }
-  return "";
+  if (object && !settingTask && object.length <= 340 && /^\w+ing\b/iu.test(object) &&
+      methods.every(Boolean) && methods.filter(m => m === "independent").length === 1) {
+    const guided = methods.includes("teacher-guided");
+    const categories = methods.map(m => {
+      const label = guided ? (m === "independent" ? "a self-directed" : "a teacher-guided")
+        : m === "independent" ? "an individual" : m === "collaborative" ? "a collaborative" : "a group-based";
+      return label + " way of " + object;
+    });
+    return parallel(subject, guided ? "degree of learner autonomy" : "individual or group participation", categories[0], categories[1]);
+  }
+  return empty;
 }
 
 // A legacy vision model may still return only a description of the scenes.
@@ -83,6 +121,7 @@ export function suggestedComparison(result: { comparison?: z.infer<typeof compar
   const c = result.comparison;
   if (c) {
     if (!c.axis || !c.first || !c.second || c.first.toLowerCase() === c.second.toLowerCase()) return "";
+    if (mixedDimensions(c.first, c.second)) return "";
     if (!locationIsSubject(plan) && (onlySetting(c.first + " " + c.second) || /^(?:the )?(?:place|setting|location|equipment|indoors? (?:vs\.?|and) outdoors?)$/iu.test(c.axis))) return "";
     return c.axis + " — " + c.first + " vs " + c.second;
   }
@@ -114,6 +153,6 @@ export function comparisonAdvice(plan: string, passages: { text: string }[]) {
       (shared.test(halves[0]) && individual.test(halves[1])));
   });
   if (contrast) {
-    return "Если речь о самостоятельной и совместной работе, покажи, как выбранный способ влияет на темп работы и обмен идеями. Место можно уточнить в описании фото.";
+    return "Различай степень самостоятельности и формат участия. Для доводов про свой темп и обмен идеями сравни индивидуальную работу с работой в группе. Место можно уточнить в описании фото.";
   }
 }

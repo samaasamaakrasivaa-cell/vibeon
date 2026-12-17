@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { conditionCards, conditionTaskIds, egeConditionScope, hasVerifiedFiles, lockConditionTasks, readEgeCondition,
   sourceDetails, type Scope } from "./ege-condition-server";
-import { speaking4Confirmation, speaking4Draft, type Speaking4Condition, type Speaking4Confirmation,
+import { gradingFacts, speaking4Confirmation, speaking4Draft, type Speaking4Condition, type Speaking4Confirmation,
   type Speaking4Preview, type Speaking4State } from "./ege-speaking-4";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { homeworkBatchesForTasks } from "./class/homework-batches";
@@ -47,7 +47,7 @@ export async function speaking4State(client: Client, scope: Scope): Promise<Spea
   return {
     sources: scope.sources.map(({ id, title, type }) => ({ id, title: title ||
       (id === scope.essay.id ? "Само упражнение" : type === "image" ? "Изображение" : "Текст задания") })),
-    recommended: scope.recommended, confirmed, previousBinding: saved?.binding,
+    recommended: scope.recommended, confirmed, previousBinding: saved?.editRevision ?? saved?.binding,
     cards: await conditionCards(client, scope, saved?.sourceId),
   };
 }
@@ -78,9 +78,11 @@ export async function confirmSpeaking4(tx: Client, lessonId: string, teacherId: 
   if (!source || !hasVerifiedFiles(source) || (!source.parts && source.files.length > 2) || source.sourceRevision !== input.sourceRevision)
     return { status: 409 } as const;
   const saved = await savedSpeaking4Condition(tx, scope);
-  if (saved?.binding !== input.expectedBinding) return { status: 409 } as const;
+  if ((saved?.editRevision ?? saved?.binding) !== input.expectedBinding) return { status: 409 } as const;
+  const same = saved && saved.sourceId === input.sourceId && saved.sourceRevision === source.sourceRevision &&
+    JSON.stringify(gradingFacts(saved.condition)) === JSON.stringify(gradingFacts(input.condition));
   const confirmation = { sourceId: input.sourceId, sourceRevision: source.sourceRevision,
-    binding: randomUUID(), condition: input.condition };
+    ...(same ? { binding: saved.binding, editRevision: randomUUID() } : { binding: randomUUID() }), condition: input.condition };
   await tx.aiCache.upsert({ where: { key: scope.key }, create: { key: scope.key, value: confirmation }, update: { value: confirmation } });
   return { status: 200, confirmation } as const;
 }

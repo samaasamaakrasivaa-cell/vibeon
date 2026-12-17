@@ -1,11 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { comparisonInstruction, comparisonSchema, evaluationPlan, suggestedComparison } from "@/lib/speaking4-comparison";
-import { speaking4PhotoDescription, type Speaking4Condition } from "@/lib/ege-speaking-4";
+import { comparisonInstruction, evaluationPlan, suggestedComparison } from "@/lib/speaking4-comparison";
+import { speaking4PhotoDescription } from "@/lib/ege-speaking-4";
 
-type Photos = Speaking4Condition["photos"];
-type PhotoDescription = { photos: Photos; differences: string };
+type PhotoDescription = ReturnType<typeof speaking4PhotoDescription.parse>;
 type RemoteRequest = { endpoint: string; taskId: string; batchId?: string };
 type Part = { type: "text"; value: string } | { type: "image"; value: ImageBitmap };
 type Capability = { type: "text" | "image"; languages?: string[] };
@@ -38,7 +37,7 @@ const prompt =
   "Do not infer identity, age, origin, intentions, or missing details. Do not copy any names or other identifiers. " +
   "If there are not two distinguishable photographs, return an empty array in photos. Otherwise return only this JSON shape " +
   '{"photos":[{"who":"visible subjects","action":"visible action","place":"visible setting","details":"relevant visible details"},' +
-  '{"who":"visible subjects","action":"visible action","place":"visible setting","details":"relevant visible details"}],"comparison":{"axis":"","first":"","second":""}}. ' + comparisonInstruction + " " +
+  '{"who":"visible subjects","action":"visible action","place":"visible setting","details":"relevant visible details"}],"comparison":{"subject":"","axis":"","first":"","second":"","statement":""}}. ' + comparisonInstruction + " " +
   "Use brief English descriptions. Use an empty string for an uncertain fact or when there is no clear contrast.";
 
 function jpegSize(bytes: Uint8Array, view: DataView) {
@@ -178,6 +177,7 @@ export function Speaking4PhotoDraft({
   images,
   topic,
   plan,
+  photoRevision,
   autoFill,
   canFill,
   onResult,
@@ -186,6 +186,7 @@ export function Speaking4PhotoDraft({
   images: string[];
   topic: string;
   plan: string;
+  photoRevision: string;
   autoFill: boolean;
   canFill: boolean;
   remote: RemoteRequest;
@@ -195,16 +196,16 @@ export function Speaking4PhotoDraft({
   const supported =
     images.length > 0 && images.length <= 2 && images.every((path) => imagePath.test(path) || renderedPage(path));
   const active = useRef<AbortController | null>(null);
-  const inputs = useRef({ topic, plan, onResult });
+  const inputs = useRef({ topic, plan, photoRevision, onResult });
   useEffect(() => {
-    if (active.current && (inputs.current.topic !== topic || inputs.current.plan !== plan)) {
+    if (active.current && (inputs.current.topic !== topic || inputs.current.plan !== plan || inputs.current.photoRevision !== photoRevision)) {
       active.current.abort();
       active.current = null;
       setPending(false);
-      setNotice("План или тема изменились. Запустите распознавание ещё раз.");
+      setNotice("Условие изменилось. Запустите распознавание ещё раз.");
     }
-    inputs.current = { topic, plan, onResult };
-  }, [topic, plan, onResult]);
+    inputs.current = { topic, plan, photoRevision, onResult };
+  }, [topic, plan, photoRevision, onResult]);
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [permission, setPermission] = useState(false);
@@ -242,7 +243,7 @@ export function Speaking4PhotoDraft({
       }
       const result = speaking4PhotoDescription.parse(await response.json());
       if (active.current === running) {
-        inputs.current.onResult({ photos: result.photos, differences: result.differences ?? "" });
+        inputs.current.onResult(result);
         setNotice("Подставлены описания фотографий. Сверьте их с оригиналом.");
         setPermission(false);
       }
@@ -309,9 +310,9 @@ export function Speaking4PhotoDraft({
       const answer = await untilAbort(session.prompt([{ role: "user", content }], { signal }), signal);
       if (answer.length > 8000) throw new Error("unsupported reply");
       const parsed = JSON.parse(answer.trim().replace(/^\x60\x60\x60(?:json)?\s*|\s*\x60\x60\x60$/gi, ""));
-      const result = speaking4PhotoDescription.extend({ comparison: comparisonSchema }).parse(parsed);
+      const result = speaking4PhotoDescription.parse(parsed);
       if (active.current === running) {
-        inputs.current.onResult({ photos: result.photos, differences: suggestedComparison(result, evaluationPlan(inputs.current.plan).join(" ")) });
+        inputs.current.onResult({ ...result, differences: suggestedComparison(result, evaluationPlan(inputs.current.plan).join(" ")) });
         setNotice("Подставлены описания фотографий. Сверьте их с оригиналом.");
       }
     } catch (error) {
