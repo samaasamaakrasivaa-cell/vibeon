@@ -8,9 +8,10 @@
     "base_sha": "dc7c52ac505e958ee9c951993aa6f4ae168ceacb",
     "branch": "codex/ai-quality/speaking-method",
     "head_sha": "af82a7625604d92c097525bfecd6fd4929814a47",
-    "next": "Подтвердить выпуск анализа Speaking №4 через штатный CI и сверить версию сайта",
+    "merge_sha": "913339f06427882ed480f545c29fc0bd684656ed",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 443,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50045282002
   },
   "release": null,
