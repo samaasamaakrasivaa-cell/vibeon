@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50033542540
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50033542540,
+      "sha": "29f2ead0bf7ec8723790febf051a06e14e37d6df"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50034693957,
+      "sha": "2bb31419d697e696480d9197251115957a4186f9"
+    },
+    "owner_note": "Для владельца: Домашние задания — сохраните исправления письменной работы, чтобы открыть критерии ЕГЭ Writing №38 или Speaking №4. Условие Speaking заполняется из текста, описания фото можно получить локально или через согласованный пилот.",
+    "review": {
+      "comment": 6389526110,
+      "result": "success",
+      "sha": "29f2ead0bf7ec8723790febf051a06e14e37d6df"
+    },
+    "site_sha": "2bb31419d697e696480d9197251115957a4186f9"
+  },
   "source": "direct",
   "version": 1
 }
