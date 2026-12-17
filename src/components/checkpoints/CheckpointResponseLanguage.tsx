@@ -53,7 +53,7 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
         else {
           const result = kind === "review" ? await reviewCheckpointLanguage(id, itemId, source)
             : kind === "task" ? await assessCheckpointTask(id, itemId, source, max.trim() ? Number(max) : undefined)
-            : await updateCheckpointLanguageReview(id, itemId, checkpointDraftRevision(draft ?? []), decision);
+            : await updateCheckpointLanguageReview(id, itemId, source, checkpointDraftRevision(draft ?? []), decision);
           if (result.error) setError(result.error);
           else if (result.language) {
             setLanguage(result.language);

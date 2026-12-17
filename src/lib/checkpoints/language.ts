@@ -1,4 +1,4 @@
-import type { Category, Edit, Prompts } from "../ai/check-core";
+import type { Category, Edit, Prompts, Scrubbed } from "../ai/check-core";
 import { annotationRevision, surfaceEditCategory, type ResponseEdit } from "../placement/ai-feedback";
 import { z } from "zod";
 
@@ -40,6 +40,21 @@ export type CheckpointLanguage = {
   confirmed?: boolean; taskReview?: CheckpointTaskReview;
 };
 export const checkpointDraftRevision = (draft: ResponseEdit[]) => JSON.stringify(draft.map(annotationRevision));
+
+export function checkpointQuote(quote: string, original: string, scrubbed: Scrubbed): string | undefined {
+  if (!quote) return "";
+  const pattern = quote.split(/\s+/u).map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
+  const masks = [...scrubbed.text.matchAll(/\[(?:имя|email|телефон)\]/gu)];
+  const matches = new Set([...scrubbed.text.matchAll(new RegExp(pattern, "gu"))].flatMap(match => {
+    const start = match.index, end = start + match[0].length;
+    if (masks.some(mask => {
+      const last = mask.index + mask[0].length;
+      return start < last && end > mask.index && (start > mask.index || end < last);
+    })) return [];
+    return [original.slice(scrubbed.toOrig(start), scrubbed.toOrig(end, true))];
+  }));
+  return matches.size === 1 ? matches.values().next().value : undefined;
+}
 
 export function checkpointAnnotations(edits: Edit[], text = "", speech = false): ResponseEdit[] {
   return edits.flatMap(edit => {
