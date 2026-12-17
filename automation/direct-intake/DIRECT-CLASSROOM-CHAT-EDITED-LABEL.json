@@ -8,9 +8,10 @@
     "base_sha": "dc7c52ac505e958ee9c951993aa6f4ae168ceacb",
     "branch": "codex/live-classroom/chat-edited-label",
     "head_sha": "5361129ecf20b164279c3b19be8bc5309aeeee6d",
-    "next": "Дождаться независимого ревью и завершения проверок точного SHA.",
+    "merge_sha": "e2f3c859208d09c45f0984bc4ab4d1a36bf6e37d",
+    "next": "Подтвердить версию сайта по запуску 50047916675.",
     "pr": 445,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50046359412
   },
   "release": null,
