@@ -1,10 +1,15 @@
 {
   "claim_id": "4d3a738b56f24ecfa719cb4f26730c11",
   "handoff": null,
-  "issue": null,
+  "issue": 444,
   "key": "DIRECT-CLASSROOM-CHAT-EDITED-LABEL",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "dc7c52ac505e958ee9c951993aa6f4ae168ceacb",
+    "branch": "codex/live-classroom/chat-edited-label",
+    "next": "Проверить отметку над временем в чате урока.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
