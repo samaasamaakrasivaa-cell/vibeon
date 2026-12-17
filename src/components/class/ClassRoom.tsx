@@ -447,14 +447,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
     skipSaved?: boolean; verifySaved?: boolean;
   } | null>(null);
   const pinnedAt = d.live.templatePinnedAt ?? 0;
-  const prepareStudentRefresh = useCallback((useSaved: boolean) => {
+  const prepareStudentRefresh = useCallback((useSaved: boolean, reconnecting = false) => {
     // A refresh or reconnect can start while a newer command is already waiting.
     const pending = spotlightRecovery.current;
     if (pending?.lesson !== d.id) {
       spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved };
-    } else if (useSaved && !pending.useSaved && !pending.skipSaved) {
+    } else if (useSaved && !pending.skipSaved) {
       pending.useSaved = true;
-      pending.verifySaved = true;
+      if (reconnecting) pending.verifySaved = true;
     }
   }, [d.id, d.live]);
   const checkPinnedLesson = usePinnedLesson(d.id, d.templateId, pinnedAt, !teacher, () => {
@@ -537,7 +537,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       return;
     }
     const pointer = navigationTime(recovery.pointer) > pinnedAt ? recovery.pointer : undefined;
-    if (recovery.verifySaved && !pointer && navigationTime(d.live) <= Math.max(lastStudentNavigation.current.at, pinnedAt)) {
+    if (recovery.verifySaved && !pointer) {
       // The first snapshot may have started before the connection was interrupted.
       recovery.verifySaved = false;
       recovery.before = d.live;
@@ -720,7 +720,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (teacher) void recoverTeacherAnswers();
     else checkPinnedLesson();
     if (lastChatConnection.current === d.id) {
-      if (!teacher) prepareStudentRefresh(true);
+      if (!teacher) prepareStudentRefresh(true, true);
       router.refresh();
     } else if (d.tasks.some((task) => writtenTask(task.type) || isRecordingTask(task) || (task.section === "lesson" && task.options.images?.length))
       || (!teacher && !d.preview && tab === "homework")) {
