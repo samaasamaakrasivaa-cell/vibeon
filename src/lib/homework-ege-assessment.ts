@@ -166,7 +166,7 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
     cursor = start + text.length;
   }
   // A dependent survey phrase immediately before a numeric fact can be split by a stray full stop.
-  const match = /(?:^|\n)[\t ]*according to the ((?:table|(?:pie )?chart|diagram)(?:[ \t]+below)?(?:[,\t ]+when (?:asked|respondents were asked)\b[^.!?\n]{1,140}\p{L})?)\.(?=([\t ]+\d+(?:[.,]\d+)?[\t ]*%))/iu.exec(answer);
+  const match = /(?:^|\n)[\t ]*according to the ((?:table|(?:pie )?chart|diagram)(?:[ \t]+below)?(?:[,\t ]+when (?:asked|respondents were asked)\b[^.!?\n]{1,140}\p{L})?)\.(?=((?:[\t ]+|[\t ]*\r?\n[\t ]*)\d+(?:[.,]\d+)?[\t ]*%))/iu.exec(answer);
   const digitBoundary = match && match.index + match[0].length;
   const lead = digitBoundary ? [...passages].find(([, { text, start }]) => start + text.length === digitBoundary) : undefined;
   const lastWord = match?.[1].match(/\p{L}+$/u)?.[0];
@@ -295,7 +295,7 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
     const { kind } = entry;
     const range = anchor("k2", entry);
     if (boundaryRange && input.boundary && entry.source === input.boundary.source && (kind === "logic" || kind === "cohesion" || !kind) &&
-        !/\bbelow\b/iu.test(entry.quote) && range.start < boundaryRange.end && range.end >= boundaryRange.end && range.end <= input.boundary.percentEnd) return [];
+        range.start < boundaryRange.end && range.end >= boundaryRange.end && range.end <= input.boundary.percentEnd) return [];
     return (!kind || kind === "cohesion") && reviewedCohesion.some((known) => samePassage(range, known))
       ? [] : [[JSON.stringify([range, kind]), entry] as const];
   }));

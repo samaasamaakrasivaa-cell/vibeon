@@ -172,13 +172,16 @@ function core() {
       assert.ok(result.comments.k1.includes(note));
     }
   }
-  for (const location of ["", " below"]) {
-    const lead = "According to the table" + location + ". 30% chose a break. ";
+  for (const location of ["", " below"]) for (const gap of [" ", "\n"]) {
+    const lead = "According to the table" + location + "." + gap + "30% chose a break. ";
     const message = ege38AssessmentMessages(lead + answer, condition, { correct: false, fields: {} }, [])!;
     const report = parseEge38Assessment({ ...draft, organization: location
-      ? [{ ...reference(message, "below"), kind: "reference", note: "В работе нет таблицы ниже." }]
+      ? [{ ...reference(message, "below"), kind: "reference", note: "В работе нет таблицы ниже." },
+        { ...reference(message, "below."), kind: "logic", note: "Ошибка на стыке." }]
       : [{ ...reference(message, "table."), kind: "logic", note: "Ошибка на стыке." }] }, message);
     assert.equal(report.marks.k2, location ? 2 : 3);
+    assert.doesNotMatch(report.comments.k2, /Ошибка на стыке/u);
+    if (location) assert.match(report.comments.k2, /Учтено замечаний по организации · 1\.[\s\S]*В работе нет таблицы ниже/u);
     assert.match(report.comments.k5, /Пунктуационных: 1/u);
   }
   const splitFact = "According to the table when asked which option they liked best. 42% of respondents chose longer opening hours.\n" + answer;
