@@ -3831,6 +3831,22 @@ svg.i { pointer-events: none; }
 .checkpoint-topic-table thead th:first-child { overflow-wrap: anywhere; }
 .checkpoint-answer { background: var(--surface); }
 .checkpoint-answer.partial { border-left-color: var(--warn-text); }
+.checkpoint-question-prompt { overflow-wrap: anywhere; }
+.checkpoint-question-prompt p { margin: 0 0 .45em; }
+.checkpoint-question-prompt p:last-child { margin-bottom: 0; }
+.checkpoint-language-review { container-type: inline-size; }
+.checkpoint-language-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.checkpoint-language-columns > div, .checkpoint-task-review {
+  min-width: 0; padding: 12px; border: 1px solid var(--sep); border-radius: 12px; overflow-wrap: anywhere;
+}
+.checkpoint-task-review { display: grid; gap: 10px; }
+.checkpoint-language-notes { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.checkpoint-language-notes li { background: var(--surface2); border-radius: 10px; padding: 9px 11px; display: grid; gap: 5px; }
+.checkpoint-language-notes li[data-dismissed="true"] { color: var(--text2); }
+.checkpoint-language-notes blockquote { padding-inline-start: 9px; border-inline-start: 2px solid var(--accent); }
+@container (max-width: 520px) {
+  .checkpoint-language-columns { grid-template-columns: minmax(0, 1fr); }
+}
 .checkpoint-answer .plflag { white-space: normal; text-align: left; }
 .checkpoint-export, .placement-report-export { display: none; }
 @media print {

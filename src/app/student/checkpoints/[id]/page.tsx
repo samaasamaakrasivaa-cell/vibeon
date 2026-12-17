@@ -30,7 +30,8 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   if (c.status === checkpointStatus.done) {
     const { rows, correct, total } = checkpointResult(data.definition, state.answers, data.marks, data.multiMode);
     const published = rows.map(({ key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row }) => ({
-      ...row, explanation: row.right === false ? row.explanation : undefined, audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
+      ...row, explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
+      audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
     }));
     content = <CheckpointReport correct={data.scores?.correct ?? correct} total={data.scores?.total ?? total} rows={published}
       meta={{ topic: data.topic, title: data.definition.title, student: [c.student.name, c.student.lastName].filter(Boolean).join(" "),

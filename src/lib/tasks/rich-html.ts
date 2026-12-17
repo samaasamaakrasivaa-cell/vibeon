@@ -123,3 +123,11 @@ export function richHtml(text: string, flow = false) {
     return `<div class="tk-para">${lines.map((line) => `<div class="tk-line">${line || "<br>"}</div>`).join("")}</div>`;
   }).join("");
 }
+
+export function safeRichHtml(text: string) {
+  return richHtml(escapeText(text), true);
+}
+
+export function plainTaskText(text: string) {
+  return inlineRuns(inlineHtml(escapeText(text))).text;
+}

@@ -100,9 +100,13 @@ export function CheckpointReview({ id, result, published, language, questionNote
         const overridden = row.right !== row.automatic;
         const decisionLabel = overridden ? (row.right ? "pl.creditUndo" : "st.checkpointRestoreAnswer") :
           row.right ? "st.checkpointRejectAnswer" : "pl.creditAccept";
+        const languageReview = row.recording || (row.answered && (row.type === "open" || row.type === "essay"))
+          ? <CheckpointResponseLanguage id={id} itemId={row.id} recording={row.recording}
+            answer={row.value} initial={language?.[row.id]} max={fields.max}
+            onUseScore={(max, score) => setPoints(current => ({ ...current, [row.id]: { max: String(max), score: String(score) } }))} />
+          : undefined;
         return <CheckpointAnswerCard key={row.id} row={row} number={index + 1} duration={duration}
-          audio={row.recording ? <CheckpointResponseLanguage id={id} itemId={row.id}
-            recording={row.recording} answer={row.value} initial={language?.[row.id]} /> : undefined}
+          audio={languageReview}
           actions={<>
             <CheckpointQuestionNote id={id} itemId={row.id} note={questionNotes?.[row.id]} />
             {!row.manual && row.type !== "test-multi" && row.answered && <button className="plflag prcredit" type="button" disabled={pending}
@@ -112,8 +116,6 @@ export function CheckpointReview({ id, result, published, language, questionNote
           </>}>
           {row.stage !== row.questionTopic && <div className="small muted">{row.stage}</div>}
           {!row.graded && <div className="small muted">{t("st.checkpointPractice")}</div>}
-          {row.answered && (row.type === "open" || row.type === "essay") && <CheckpointResponseLanguage id={id} itemId={row.id}
-            answer={row.value} initial={language?.[row.id]} />}
           {row.right && row.expected && row.expected !== row.value && <p className="small mb-0">{t("pl.correct")} <b>{row.expected}</b></p>}
           {row.key && <p className="small">Ключ для преподавателя · {row.key}</p>}
           {row.first && row.first !== row.value && <p className="small muted">Первый ответ · {row.first}</p>}

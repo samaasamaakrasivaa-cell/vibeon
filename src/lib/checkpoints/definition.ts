@@ -338,14 +338,14 @@ export function checkpointCards(definition: Definition) {
   return definition.stages.flatMap((stage, stageIndex) => stage.tasks.map((task, taskIndex) => {
     const id = `${stageIndex}:${taskIndex}`;
     const items = itemsForTask(task, id).map(({ sourceIndex, ...item }, index) => ({
-      ...item, id: `${id}:${index}`, explanation: task.explanations?.[sourceIndex ?? index] || task.explanation || task.grammar,
+      ...item, id: `${id}:${index}`, explanation: task.explanations?.[sourceIndex ?? index] || task.explanation,
     }));
     const instruction = isCheckpointInstruction(task.type);
     const title = task.type === "test-multi" ? task.title || multipleChoiceInstruction : task.title;
     return {
       id, stageIndex, taskIndex, stage: stage.title, graded: stage.graded && checkpointScored(task.type, items),
       type: task.type, title, topic: task.topic, help: stage.hints && !stage.graded ? task.grammar : undefined,
-      instructions: instruction ? task.content : undefined, media: task.media, key: task.key, items,
+      instructions: instruction ? task.content : undefined, media: task.media, key: task.key, rule: task.grammar, items,
     };
   }));
 }
@@ -358,7 +358,7 @@ export function studentCards(definition: Definition) {
   for (const card of cards) {
     if (card.items.length > 0) totals[card.stageIndex]++;
   }
-  return cards.map(({ key: _key, topic: _topic, items, ...card }) => {
+  return cards.map(({ key: _key, topic: _topic, rule: _rule, items, ...card }) => {
     const task = definition.stages[card.stageIndex].tasks[card.taskIndex];
     const media = card.media && {
       ...card.media,
@@ -447,7 +447,7 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     }
     return { id: item.id, type: card.type, question: item.question, context: item.context, stage: card.stage, stageIndex: card.stageIndex,
       graded: card.graded, topic: card.topic, questionTopic: card.topic?.trim() || definition.subtopic?.trim() || null,
-      explanation: item.explanation, automatic, first, value, unknown: answer?.unknown === true,
+      explanation: item.explanation, rule: item.explanation ? undefined : card.rule, automatic, first, value, unknown: answer?.unknown === true,
       answered, manual, max, score, multiScores: max > 1 ? scoresForMultipleChoice : undefined, right: score === null ? null : score === max, recording,
       expected: item.accepted?.join(multi ? "\n" : " / "), key: card.key };
   }));

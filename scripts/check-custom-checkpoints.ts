@@ -209,7 +209,13 @@ const filtered = normalize({ edits: [
   { original: "fine", corrected: "okay", category: "other" },
   { original: "not in the response", corrected: "made up", category: "vocabulary" },
 ] }, { student_text: text, level: "B2", task_type: "essay" }, checkpointLanguagePrompts("ru").categories);
-assert.deepEqual(checkpointAnnotations(filtered.result.edits).map(edit => [edit.category, edit.original]), [["grammar", "He go"]]);
+assert.deepEqual(checkpointAnnotations(filtered.result.edits, text, true).map(edit => [edit.category, edit.original]), [["grammar", "He go"]]);
+assert.deepEqual(checkpointAnnotations(filtered.result.edits, text).map(edit => edit.category), ["grammar", "punctuation", "spelling"]);
+const optionalThat = "I don't think that they can guarantee it.";
+const optional = normalize({ edits: [
+  { original: "think that they", corrected: "think they", category: "grammar" },
+] }, { student_text: optionalThat, level: "B2", task_type: "essay" });
+assert.deepEqual(checkpointAnnotations(optional.result.edits, optionalThat), []);
 assert.throws(() => importCheckpoint(JSON.stringify({ title: "Broken", tasks: [
   { type: "test", title: "", content: "Question\nOne\nTwo" },
 ]})), /звёздочку в конце/);
