@@ -8,9 +8,10 @@
     "base_sha": "bf9ce45b75a78627b937dea5f5a15f58cab42900",
     "branch": "codex/roadmap/checkpoint-writing-coverage",
     "head_sha": "7d1a26246bae4574ce3b8096f93255abba9f1d2f",
-    "next": "Дождаться CI на проверенном SHA и объединить PR",
+    "merge_sha": "0d32e80d45978d3776ec30b805c48ef311773e96",
+    "next": "Подтвердить версию сайта и образ",
     "pr": 455,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50085703884
   },
   "release": null,
