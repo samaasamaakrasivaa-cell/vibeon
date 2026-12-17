@@ -5,10 +5,13 @@
   "key": "DIRECT-ROADMAP-CHECKPOINT-COMMUNICATION-REVIEW",
   "owner": "roadmap-progress",
   "progress": {
-    "base_sha": "b7399981e4af10daf8c4b64057a07e4c579f3a63",
+    "base_sha": "afb650e27e7a1826b9bbc3842f90c7ac39791253",
     "branch": "codex/roadmap/checkpoint-communication-review",
-    "next": "Проверить два шага на синтетических открытых ответах и сохранённых расшифровках",
-    "stage": "implementation"
+    "head_sha": "1785979f699ac6d3db5bc6671b1b622cec0c7cd7",
+    "next": "Дождаться CI на проверенном SHA и объединить PR",
+    "pr": 453,
+    "stage": "review",
+    "test_run": 50071633503
   },
   "release": null,
   "source": "direct",
