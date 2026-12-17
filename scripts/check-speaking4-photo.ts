@@ -56,6 +56,13 @@ async function main() {
   const metadata = await sharp(converted).metadata();
   assert.equal(metadata.width, 768);
   assert.equal(metadata.exif, undefined);
+  const visual = "The first photo shows outdoor astronomy using a telescope, while the second shows indoor biology using microscopes.";
+  assert.equal(readPhotoDraftResult(JSON.stringify({ ...draft, differences: visual }))?.differences, "");
+  const comparison = { axis: "How the research is organised", first: "Independent exploration", second: "Collaborative investigation" };
+  assert.equal(readPhotoDraftResult(JSON.stringify({ photos: draft.photos, comparison }))?.differences,
+    "How the research is organised — Independent exploration vs Collaborative investigation");
+  assert.equal(readPhotoDraftResult(JSON.stringify({ photos: draft.photos, comparison: { ...comparison, second: comparison.first } }))?.differences, "");
+  assert.equal(readPhotoDraftResult(JSON.stringify({ photos: draft.photos, comparison: { ...comparison, first: "indoor sport", second: "outdoor sport" } }))?.differences, "");
   assert.equal(readPhotoDraftResult("not json"), null);
   assert.equal(readPhotoDraftResult(JSON.stringify({ ...draft, photos: [draft.photos[0]] })), null);
   assert.deepEqual(readPhotoDraftResult(JSON.stringify({ photos: draft.photos })), { ...draft, differences: "" });

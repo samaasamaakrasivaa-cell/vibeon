@@ -16,7 +16,7 @@ import { speaking4Payload, parseSpeaking4 } from "../src/lib/speaking4-analysis"
 import { previewSpeaking4, recognitionId, speaking4Action, speaking4Report } from "../src/lib/speaking4-review";
 import { currentSpeaking4Publication, changeSpeaking4, getSpeaking4Review } from "../src/lib/speaking4-review-server";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
-import { readWritingWork } from "../src/lib/homework-writing";
+import { readWritingWork, writingLiveKey } from "../src/lib/homework-writing";
 import { changeWritingHomework, loadWritingHomework, writingView } from "../src/lib/homework-writing-server";
 import { ege38Source } from "../src/lib/homework-writing-publication";
 
@@ -189,6 +189,10 @@ async function main() {
       summary:"Достаточно.",recommendations:"Уточнить.",feedback:"Practise!",script:"Try this." };
     assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,refs:["A1S999"]}},"typed",payload),/evidence/);
     assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,gross:[2]}},"typed",payload),/evidence/);
+    const numeric = parseSpeaking4({...generated, phrases:"14", language:{...generated.language,qualityCap:"3",gross:["LG1"]},
+      aspects:[{...description,mark:" + ",refs:"A1S1",example:null},pair,pair,opinion]}, "typed",payload);
+    assert.equal(numeric.input.language.lg?.gross,1);
+    assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,gross:[null]}},"typed",payload),/format_language/);
     const repeatedText = "He work here. She play chess. It rain every day.";
     const repeatedPayload = speaking4Payload({ mode: "audio", teacherId: teacher.id, names: [], condition, text: repeatedText,
       marks: ["He work", "She play", "It rain"].map(quote => ({ ...marks[0], start: repeatedText.indexOf(quote),
@@ -236,6 +240,14 @@ async function main() {
         text: "Mr. Jones has a telescope, e.g. a 2.5 inch refractor. " + contrast,
       });
       assert.deepEqual(science.evaluationPlan, ["Advantages of each way of exploring the natural world.", "Disadvantages of each way."]);
+      assert.ok(!JSON.stringify(science).includes("Outdoors vs indoors"));
+      const visual = "One photo shows a person stargazing outdoors, while the other shows students working indoors.";
+      const downgrade = { ...description, reason: "Различие не совпадает с видимым.", coaching: "Опереться на видимую обстановку.", example: visual };
+      const guarded = parseSpeaking4({...generated,aspects:[downgrade,pair,pair,opinion],script:visual},mode,science);
+      assert.match(guarded.comments[0], /самостоятельной и совместной/u);
+      assert.doesNotMatch(guarded.comments[0], /видимую обстановку|не совпадает с видимым|stargazing/u);
+      assert.equal(guarded.script,"");
+      assert.equal(guarded.input.aspects[0],"+");
       assert.equal(science.passages.length, 2);
       assert.equal(science.passages[1].text, contrast);
       const reasoning = { ...description, refs: ["A1S2"], reason: "Самостоятельное и совместное исследование.",
@@ -265,6 +277,19 @@ async function main() {
     const check = (a1 = scene, a2 = pros, a3 = cons, a4 = {...opinion, refs:["A1S6"]}) =>
       parseSpeaking4({...generated, aspects:[a1,a2,a3,a4]}, "typed", film);
     const original = check();
+    const stronger = "At a cinema the audience follows a shared schedule, whereas at home viewers control the timing.";
+    const simple = { ...scene, depth:"basic", stronger, coaching:"Свяжи разницу мест с возможностью выбирать время." };
+    const accepted = check(simple);
+    assert.deepEqual(accepted.input.aspects, original.input.aspects);
+    assert.match(accepted.comments[0],/Как углубить сравнение/u);
+    assert.ok(accepted.comments[0].includes(stronger));
+    const noExample = { ...simple, stronger:"", example:"" };
+    assert.match(check(noExample).comments[0],/The two approaches differ/u);
+    assert.match(accepted.comments[0],/различие зачтено/u);
+    assert.doesNotMatch(accepted.comments[0],/Пример улучшения/u);
+    const good = { ...simple, depth:"developed", coaching:"Выбор времени объясняет возможность сделать паузу." };
+    assert.match(check(good).comments[0],/Почему сравнение удачно/u);
+    assert.ok(!check(good).comments[0].includes(stronger));
     const text = original.comments[0];
     assert.match(text, /Наблюдение — .*\nСмысловое различие — Фиксированное/u);
     assert.ok(text.includes("«At home we choose when to start.»"));
@@ -350,6 +375,26 @@ async function main() {
       assert.equal((await post({...analyze,binding:randomUUID()})).status,409);
       assert.equal((await post(analyze)).status,200);
       assert.equal(await view(),undefined);
+      if (typed) {
+        const original = await load();
+        const raw = await db.lessonInstance.findUniqueOrThrow({where:{id:lesson.id}});
+        const work = readWritingWork(raw.live);
+        delete work.speaking4ByTask![taskId].review;
+        await db.lessonInstance.update({where:{id:lesson.id},data:{live:JSON.parse(JSON.stringify({
+          ...(raw.live as object), [writingLiveKey]: work,
+        }))}});
+        const previous = await load();
+        assert.equal(previous.review,undefined);
+        assert.ok(previous.legacy?.entries.length);
+        assert.equal(previous.approved,original.approved);
+        assert.equal((await post({...analyze,version:previous.version})).status,200);
+        const refreshed = await load();
+        assert.equal(refreshed.approved,original.approved);
+        assert.deepEqual(refreshed.marks,original.marks);
+        assert.equal(refreshed.legacy,undefined);
+        assert.ok(refreshed.review?.entries.length);
+        assert.equal(await view(),undefined);
+      }
       const checked=await load();
       const draft=checked.draft!;
       if (!typed) {
@@ -363,7 +408,7 @@ async function main() {
       assert.equal((await post(publish)).status,200);
       assert.deepEqual((await load()).review?.confirmed, checked.review!.suggested);
       assert.ok(!JSON.stringify(await view()).includes("suggested"));
-      const report=await view();
+      let report=await view();
       assert.deepEqual(report?.range,typed?[4,10]:[10,10]);
       assert.equal(report?.k3,typed?null:3);
       const visible=speaking4Report.parse({...report,marks:[{...marks[0],kind:"transcription",replacement:"",suggestion:"REJECTED_ASR"}]});
@@ -374,6 +419,23 @@ async function main() {
         assert.equal((await post({...language,version:(await load()).version})).status,409);
       }
       if (typed) {
+        const withSource = (spokenSource: string, phoneticsCap?: number) => ({
+          ...draft, input: { ...draft.input, spokenSource, language: { ...draft.input.language, phoneticsCap } },
+        });
+        for (const spokenSource of ["estimate","live"]) {
+          const version = (await load()).version;
+          const missing = { ...withSource(spokenSource), manual: { k1: 4, k2: 3, k3: 3 } };
+          assert.equal((await post({...publish,draft:missing,version})).status,422);
+          assert.equal((await post({...publish,draft:withSource(spokenSource,2),version})).status,200);
+          report = await view();
+          assert.deepEqual(report?.range,spokenSource === "live" ? [9,9] : [4,9]);
+          assert.equal(report?.k3,spokenSource === "live" ? 2 : null);
+          assert.equal(report?.estimated,spokenSource === "live" ? undefined : true);
+          assert.match(report!.formal, spokenSource === "live" ? /слышал/ : /Ориентир/);
+          assert.doesNotMatch(JSON.stringify(report),/spokenSource|choices|legacy|suggested/);
+          assert.equal((await post({...analyze,version:(await load()).version})).status,200);
+          assert.deepEqual(await view(), report);
+        }
         assert.equal((await publishWriting([])).status,200);
         assert.deepEqual((await load()).marks,[]);
         assert.notEqual(await screenRevision(), approved.approved);

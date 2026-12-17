@@ -1,8 +1,8 @@
-import { languageChoices, type LanguageReview } from "./ege-language-groups";
+import { languageReview, languageChoices, type LanguageReview } from "./ege-language-groups";
 import { z } from "zod";
 import { speechSurfaceOnly } from "./ai/speech-review";
 import type { WritingField } from "./homework-writing";
-import { penaltyCap, scoringInput, scoreSpeaking4 } from "./speaking4-score";
+import { oralReviewed, penaltyCap, scoringInput, scoreSpeaking4 } from "./speaking4-score";
 
 const mode = z.enum(["typed", "audio"]);
 const points = z.number().int().min(0);
@@ -60,9 +60,22 @@ export const speaking4Report = prose.extend({
   k3: score.nullable(),
   range: z.tuple([points.max(10), points.max(10)]),
   formal: comment,
+  estimated: z.literal(true).optional(),
 });
 export type Speaking4Report = z.infer<typeof speaking4Report>;
+// Former drafts have aggregate counters only. Reconstruct the positions from
+// the approved revision; never infer which particular mistakes were gross.
+export function legacyPositions(text: string, marks: Speaking4Mark[]) {
+  const lg = marks.filter(m => m.countsAsError && m.kind !== "pronunciation");
+  if (!lg.length || lg.some(m => m.start >= m.end || m.end > text.length)) return;
+  return languageReview(lg.map(m => ({
+    kind: m.kind === "grammar" || m.kind === "word_order" ? "grammar" : "vocabulary",
+    start: m.start, quote: text.slice(m.start, m.end), correction: m.replacement,
+  })));
+}
+
 export type Speaking4ReviewState = {
+  legacy?: LanguageReview;
   review?: LanguageReview;
   source: string;
   version: string;
@@ -105,12 +118,15 @@ export function previewSpeaking4(
   draft: Speaking4Draft,
 ): Pick<Speaking4Report, "k1" | "k2" | "k3" | "range" | "formal"> | null {
   const { input, manual } = draft;
-  const heard = input.mode === "audio" && input.audioReviewed === true;
+  const heard = oralReviewed(input);
+  const estimate = input.spokenSource === "estimate";
   if (input.response === "none" && input.mode === "audio")
     return { k1: 0, k2: 0, k3: 0, range: [0, 0], formal: "Преподаватель подтвердил отсутствие устного ответа." };
   if (input.response && input.response !== "present") return null;
   let formal = "ЕГЭ · Speaking №4 · 2027. ";
   let k1: number, k2: number, k3: number | null, max: number, min: number;
+  if (input.spokenSource && input.language.phoneticsCap == null && !input.language.phonetics &&
+      (manual ? manual.k1 : scoreSpeaking4(input).k1Text) !== 0) return null;
   if (manual) {
     const ceiling = manualLanguageLimit(input.language);
     if (manual.k1 > 0 && manual.k3 > ceiling) return null;
@@ -143,14 +159,17 @@ export function previewSpeaking4(
     formal +=
       `Фраз — ${phrases} (ориентир 12–15). К1 по аспектам — ${aspects.join(" / ")}. ` +
       `Ошибок в логике и связках — ${organization.logicErrors}. Лексика и грамматика — ${language.lg.total}, из них грубых — ${language.lg.gross}.`;
-    if (heard && language.phoneticsCap != null)
-      formal += " По произношению преподаватель подтвердил предел " + language.phoneticsCap + " из 3.";
-    if (heard && language.phonetics)
-      formal += ` Фонетика — ${language.phonetics.total}, из них грубых — ${language.phonetics.gross}.`;
   }
+  const { language } = input;
+  if (input.spokenSource === "live") formal += " Преподаватель слышал этот ответ и проверил устное исполнение в пределах 3 минут.";
+  if (heard && language.phoneticsCap != null)
+    formal += " По произношению преподаватель подтвердил предел " + language.phoneticsCap + " из 3.";
+  if (heard && language.phonetics)
+    formal += ` Фонетика — ${language.phonetics.total}, из них грубых — ${language.phonetics.gross}.`;
   if (!k1) formal += " При нуле за К1 итог обнуляется.";
-  if (!heard)
-    formal +=
+  if (estimate && k1) {
+    formal += ` Ориентир преподавателя по опыту общения, до ${max}/10. Предел по произношению — ${language.phoneticsCap}/3. Устное исполнение этой работы не проверялось. К2 отражает структуру текста.`;
+  } else if (!heard) formal +=
       " Условный результат по тексту при произнесении в пределах 3 минут. К2 показывает структуру текста. Паузы и фонетика не проверены.";
   return { k1, k2, k3, range: [min, max], formal };
 }

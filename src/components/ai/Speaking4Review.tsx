@@ -19,7 +19,12 @@ export type LanguageInput = {
   marks: Speaking4Mark[];
 };
 const errors: Record<string, string> = {
-  format: "Не удалось разобрать результат. Проверьте объём ответа или выставьте баллы вручную.",
+  format: "ИИ вернул неполный разбор. Повторите оценку по критериям.",
+  format_json: "Ответ ИИ не удалось прочитать. Повторите оценку по критериям.",
+  format_aspects: "ИИ не заполнил все части разбора К1. Повторите оценку по критериям.",
+  format_language: "ИИ не вернул корректный разбор К3. Повторите оценку по критериям.",
+  input_size: "Проверьте границы ответа. Нет текста или превышен лимит объёма задания и пометок.",
+  invalid: "Не удалось проверить отправленные данные. Обновите страницу и сверьте поля.",
   incomplete: "Подтвердите границы фраз, аспекты и все обязательные параметры расчёта.",
   evidence: "Не удалось сверить примеры с ответом. Проверьте текст и повторите оценивание.",
   truncated: "Разбор оборвался. Можно повторить оценивание или выставить баллы вручную.",
@@ -138,13 +143,13 @@ export function Speaking4Review({
       const result = await response.json();
       if (result.version) setState((old) => (!response.ok && old ? { ...old, version: result.version } : result));
       if (!response.ok) {
-        setError(
-          response.status === 429
-            ? "Проверка уже запущена или исчерпан лимит запросов. Повторите позже."
-            : (errors[result.error] ?? errors.stale),
-        );
+        const explanation = response.status === 429 ? "Проверка уже запущена или исчерпан лимит запросов. Повторите позже."
+          : response.status === 400 ? errors.invalid : errors[result.error] ?? errors.stale;
+        setError(action === "analyze" && result.version && state.draft
+          ? "Новая оценка не получена. Ниже открыт предыдущий черновик. " + explanation : explanation);
         return;
       }
+      if (action === "analyze") setNotice("Новый черновик готов. Проверьте сравнение в К1 и языковые ошибки в К3.");
       if (action === "publish") {
         setNotice("Результат опубликован для ученика.");
         window.dispatchEvent(new CustomEvent("speaking4-published"));
@@ -235,6 +240,8 @@ export function Speaking4Review({
         ) : state && <span>{staleWriting ? errors.stale : "Сначала подтвердите пометки в письменном ответе."}</span>}
         {ready && !binding && <span>Для оценки подтвердите условие выше.</span>}
       </fieldset>
+      {error && <p className={styles.warning} role="alert">{error}</p>}
+      {notice && <span role="status">{notice}</span>}
       {ready && !unresolved && binding && (
         <Speaking4Scoring
           recordingUrl={recordingUrl}
@@ -246,13 +253,13 @@ export function Speaking4Review({
           published={state?.published}
           draft={state?.draft}
           review={state?.review}
+          legacy={state?.legacy}
           onAnalyze={() => void send("analyze")}
           onPublish={(d) => void send("publish", d)}
         />
       )}
       {busy && <span role="status">{busy === "analyze" ? "Разбираем ответ по критериям…" : "Сохраняем…"}</span>}
-      {error && <span role="alert">{error}</span>}
-      {notice && <span role="status">{notice}</span>}
+
     </section>
   );
 }
