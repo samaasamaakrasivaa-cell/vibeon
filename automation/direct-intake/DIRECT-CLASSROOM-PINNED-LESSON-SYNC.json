@@ -8,9 +8,10 @@
     "base_sha": "93dcbaf82d28730269ff2b1581c531dbca0d65cb",
     "branch": "codex/live-classroom/pinned-lesson-sync",
     "head_sha": "590b68631ffa11c598f9f9df9373a80ce7d1c830",
-    "next": "Завершить независимое ревью и проверки точного SHA перед интеграцией.",
+    "merge_sha": "7617c81a6111c1c25505ff391cf93d443bbbed69",
+    "next": "Подтвердить штатный выпуск 50029284092 и полный SHA сайта.",
     "pr": 437,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50027827804
   },
   "release": null,
