@@ -250,7 +250,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             if (destination.rubricId === null ? ids.length : !ids.includes(destination.rubricId)) return null;
           }
           const previous = (current.live ?? {}) as LiveState;
-          const classNavigation = { ...destination, templateId: current.templateId, at: Math.max(Date.now(), navigationTime(previous) + 1) };
+          if (body.pinnedAt !== undefined && body.pinnedAt !== (previous.templatePinnedAt ?? 0)) return null;
+          const classNavigation = { ...destination, templateId: current.templateId, pinnedAt: previous.templatePinnedAt ?? 0,
+            at: Math.max(Date.now(), navigationTime(previous) + 1, (previous.templatePinnedAt ?? 0) + 1) };
           // Keep the older live fields for browsers that predate the one-shot classroom command.
           const patch = { classNavigation, spotlight: null, tab: destination.tab,
             ...(destination.tab === "lesson" ? { rubricId: destination.rubricId } : {}) };
@@ -273,16 +275,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if ("spotlight" in clean && patch.spotlight !== null &&
         (typeof patch.spotlight?.taskId !== "string" || !/^[A-Za-z0-9_-]{1,60}$/.test(patch.spotlight.taskId))) return bad();
       return withLock(`live:${host.id}`, async () => {
-        await db.$transaction(async (tx) => {
+        const saved = await db.$transaction(async (tx) => {
           const [fresh] = await tx.$queryRaw<{ live: Prisma.JsonValue; startedAt: Date | null; templateId: string | null }[]>`
             SELECT "live", "startedAt", "templateId" FROM "LessonInstance" WHERE "id" = ${host.id} FOR UPDATE
           `;
           if (!fresh) throw new Error("lesson not found");
           const previous = (fresh.live ?? {}) as LiveState;
           if (patch.spotlight) {
+            if (body.pinnedAt !== undefined &&
+                (body.pinnedAt !== (previous.templatePinnedAt ?? 0) || body.templateId !== fresh.templateId)) return false;
             const position = classLocation(patch);
             clean.spotlight = {
-              taskId: patch.spotlight.taskId, templateId: fresh.templateId, at: Math.max(Date.now(), navigationTime(previous) + 1),
+              taskId: patch.spotlight.taskId, templateId: fresh.templateId, pinnedAt: previous.templatePinnedAt ?? 0,
+              at: Math.max(Date.now(), navigationTime(previous) + 1, (previous.templatePinnedAt ?? 0) + 1),
               ...(position?.tab === "lesson" || position?.tab === "homework" ? { tab: position.tab, rubricId: position.rubricId } : {}),
             };
           }
@@ -293,7 +298,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             where: { id: host.id },
             data: { live: json(live), ...(startsLesson ? { startedAt: fresh.startedAt ?? new Date() } : {}) },
           });
+          return true;
         });
+        if (!saved) return bad("stale spotlight");
         publish(ch, "live", clean);
         return NextResponse.json({ ok: true });
       });
@@ -758,14 +765,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const prev = body.prev === "done" || body.prev === "paused" ? body.prev : null;
       await withLessonLifecycleLock(user.id, host, () => db.$transaction(async (tx) => {
         await restoreArchivedHomework(tx, slotIds);
-        const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true } });
+        // restoreArchivedHomework holds the row locks until commit.
+        const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true, live: true } });
         if (owner && prev && current.templateId && current.templateId !== t.id) {
           await tx.lessonProgress.upsert({ where: { owner_templateId: { owner, templateId: current.templateId } }, create: { owner, templateId: current.templateId, state: prev }, update: { state: prev } });
         }
         if (owner) await tx.lessonProgress.deleteMany({ where: { owner, templateId: t.id, state: "paused" } });
+        if (current.templateId !== t.id) {
+          const live = (current.live ?? {}) as LiveState;
+          const templatePinnedAt = Math.max(Date.now(), navigationTime(live) + 1, (live.templatePinnedAt ?? 0) + 1);
+          await tx.lessonInstance.update({ where: { id: host.id }, data: { live: json({ ...live, templatePinnedAt }) } });
+        }
         await tx.lessonInstance.updateMany({ where: { id: { in: slotIds } }, data: { templateId: t.id } });
       }));
-      publish(ch, "reload", {});
+      publish(ch, "reload", { templateChanged: true });
       return NextResponse.json({ ok: true });
     }
     case "reload": {

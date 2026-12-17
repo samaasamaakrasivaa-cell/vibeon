@@ -1,7 +1,8 @@
 export const CLASS_TABS = ["lesson", "homework", "words", "board"] as const;
 export type ClassTab = (typeof CLASS_TABS)[number];
 export type ClassLocation = { tab: ClassTab; rubricId: string | null };
-export type ClassNavigation = ClassLocation & { at: number; templateId: string | null };
+export type ClassNavigation = ClassLocation & { at: number; templateId: string | null; pinnedAt?: number };
+type NavigationState = { spotlight?: { at: number; pinnedAt?: number } | null; classNavigation?: ClassNavigation };
 
 export function classLocation(value: unknown): ClassLocation | null {
   if (!value || typeof value !== "object") return null;
@@ -13,7 +14,12 @@ export function classLocation(value: unknown): ClassLocation | null {
   return null;
 }
 
-export function navigationTime(live: { spotlight?: { at: number } | null; classNavigation?: ClassNavigation } | undefined) {
+export function navigationTime(live: NavigationState | undefined) {
   const validTime = (at: unknown) => typeof at === "number" && Number.isSafeInteger(at) && at > 0 ? at : 0;
   return Math.max(validTime(live?.spotlight?.at), validTime(live?.classNavigation?.at));
+}
+
+export function navigationPin(live: NavigationState | undefined) {
+  const command = live?.classNavigation?.at === navigationTime(live) ? live?.classNavigation : live?.spotlight;
+  return command?.pinnedAt;
 }

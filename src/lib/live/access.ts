@@ -21,9 +21,10 @@ export async function classAccess(lessonId: string, user: User) {
 }
 
 export type LiveState = {
+  templatePinnedAt?: number;
   contextTranslation?: boolean;
   classNavigation?: ClassNavigation;
-  rubricId?: string | null; spotlight?: { taskId: string; at: number; templateId?: string | null; tab?: "lesson" | "homework"; rubricId?: string | null } | null; hidden?: string[]; follow?: boolean;
+  rubricId?: string | null; spotlight?: { taskId: string; at: number; pinnedAt?: number; templateId?: string | null; tab?: "lesson" | "homework"; rubricId?: string | null } | null; hidden?: string[]; follow?: boolean;
   // timer: left — стоит на паузе (сколько секунд осталось); taskId — таймер к заданию
   lockBoard?: boolean; page?: number; timer?: { endsAt: number; left?: number; taskId?: string } | null; tab?: string; scriptOpen?: string[];
   marks?: Record<string, number[] | Record<string, number>>; marksShown?: string[];
