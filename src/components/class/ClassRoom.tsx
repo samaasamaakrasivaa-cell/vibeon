@@ -446,12 +446,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
     lesson: string; before: ClassData["live"]; useSaved: boolean; hidden?: string[]; lockBoard?: boolean; pointer?: LiveState; retried?: boolean;
   } | null>(null);
   const pinnedAt = d.live.templatePinnedAt ?? 0;
+  const prepareStudentRefresh = useCallback((useSaved: boolean) => {
+    // A refresh or reconnect can start while a newer command is already waiting.
+    if (spotlightRecovery.current?.lesson !== d.id) {
+      spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved };
+    }
+  }, [d.id, d.live]);
   const checkPinnedLesson = usePinnedLesson(d.id, d.templateId, pinnedAt, !teacher, () => {
-    const pending = spotlightRecovery.current;
-    spotlightRecovery.current = {
-      ...(pending?.lesson === d.id ? pending : { lesson: d.id, useSaved: true }),
-      before: d.live,
-    };
+    prepareStudentRefresh(true);
     router.refresh();
   }, retryStudentText);
   const chooseTab = (next: ClassTab) => {
@@ -570,9 +572,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const patch = x as LiveState;
         const commandPin = navigationPin(patch);
         const waitingForPin = commandPin !== undefined && commandPin > pinnedAt;
-        if (waitingForPin && !spotlightRecovery.current) {
-          spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: true };
-        }
+        if (waitingForPin) prepareStudentRefresh(true);
         const recovery = spotlightRecovery.current;
         if (recovery) {
           if (patch.hidden) recovery.hidden = patch.hidden;
@@ -692,11 +692,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         checkPinnedLesson();
         return;
       }
-      if (!teacher) spotlightRecovery.current = {
-        lesson: d.id, before: d.live, useSaved: false,
-        hidden: spotlightRecovery.current?.hidden, lockBoard: spotlightRecovery.current?.lockBoard,
-        pointer: spotlightRecovery.current?.pointer,
-      };
+      if (!teacher) prepareStudentRefresh(false);
       router.refresh();
     }
     else if (ev === "finished" && !teacher) {
@@ -704,17 +700,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (!d.preview) router.refresh();
     }
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
-  }, [d.id, d.live, d.me.id, d.preview, d.tasks, d.templateId, pinnedAt, tab, reviewAssignmentFor, refreshHomework, refreshWriting, teacher, router, own, showStudentNavigation, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice, checkPinnedLesson]);
+  }, [d.id, d.me.id, d.preview, d.tasks, d.templateId, pinnedAt, tab, reviewAssignmentFor, refreshHomework, refreshWriting, teacher, router, own, showStudentNavigation, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice, checkPinnedLesson, prepareStudentRefresh]);
   const lastChatConnection = useRef<string | null>(null);
   const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
     if (teacher) void recoverTeacherAnswers();
     else checkPinnedLesson();
     if (lastChatConnection.current === d.id) {
-      if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: true };
+      if (!teacher) prepareStudentRefresh(true);
       router.refresh();
     } else if (d.tasks.some((task) => writtenTask(task.type) || isRecordingTask(task) || (task.section === "lesson" && task.options.images?.length))
       || (!teacher && !d.preview && tab === "homework")) {
-      if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: false };
+      if (!teacher) prepareStudentRefresh(false);
       router.refresh();
     }
     lastChatConnection.current = d.id;
