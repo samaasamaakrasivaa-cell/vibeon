@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "14926693f11dd25771894fdf807ae99f42ccd069",
     "branch": "codex/ai-quality/ege-language",
-    "next": "Проверить группы языковых ошибок, независимые каналы К3 и выбор учителя.",
-    "stage": "implementation"
+    "head_sha": "a6021c5168b920359a33b133b0e2228b980aa939",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
