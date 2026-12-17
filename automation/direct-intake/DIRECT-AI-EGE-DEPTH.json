@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50088435546
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50088435546,
+      "sha": "d524ef27ef5205f1cb27da89ac341bff6a234b4b"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50090188977,
+      "sha": "ba5420c72929d2e395f829c37dd40f09df3d4779"
+    },
+    "owner_note": "Для владельца: Домашние задания — в Speaking №4 выберите ФИПИ или строгую тренировку VibeOn. Сверьте способы по пунктам 2–3. После выбора произношения рекомендация появится на одной шкале К3.",
+    "review": {
+      "comment": 6394344041,
+      "result": "success",
+      "sha": "d524ef27ef5205f1cb27da89ac341bff6a234b4b"
+    },
+    "site_sha": "ba5420c72929d2e395f829c37dd40f09df3d4779"
+  },
   "source": "direct",
   "version": 1
 }
