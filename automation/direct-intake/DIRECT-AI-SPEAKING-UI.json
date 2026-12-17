@@ -9,6 +9,7 @@
     "branch": "codex/ai-quality/speaking-ui",
     "head_sha": "1bc137a64e7109d43f4205fe70273c5fadc0ee3a",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "pr": 441,
     "stage": "review"
   },
   "release": null,
