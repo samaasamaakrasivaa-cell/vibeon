@@ -289,6 +289,7 @@ export function Speaking4Condition({
                   key={preview.sourceRevision + ":" + photoPages.join(",")}
                   images={photoPages.map((i) => preview.originalImages[i])}
                   topic={draft.topic}
+                  plan={draft.plan}
                   autoFill
                   canFill={draft.photos.some((photo) => !photo.who.trim() || !photo.action.trim())}
                   remote={{ endpoint: endpoint + "/photo-draft", taskId, batchId }}
@@ -340,16 +341,17 @@ export function Speaking4Condition({
                 ))}
               </div>
               <label>
-                Существенные различия · необязательно
+                Смысловое различие · необязательный ориентир
                 <textarea
                   className="textarea"
                   rows={2}
                   value={draft.differences ?? ""}
                   maxLength={1200}
-                  placeholder="Что различает две фотографии и помогает раскрыть тему проекта?"
+                  placeholder="Какие два способа или вида опыта сравниваются в пунктах 2 и 3 плана?"
                   onChange={(event) => setDraft({ ...draft, differences: event.target.value || undefined })}
                 />
               </label>
+              <p className="small muted">Сопоставьте способы действия по одному признаку. Описание места и предметов остаётся в полях фото. Ученик может выбрать другое обоснованное различие. Это поле не передаётся в оценку.</p>
               {!!missing.length && <p className="small muted">Проверьте поля — {missing.join(", ")}.</p>}
               {!saved && (
                 <button

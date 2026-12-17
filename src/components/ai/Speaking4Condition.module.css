@@ -12,3 +12,5 @@
 .fields { display:grid; gap:.8rem; min-width:0; }
 .fields > fieldset { border: 0; padding: 0; margin: 0; }
 .fields > fieldset legend { padding-inline: 0; margin-bottom: .55rem; }
+
+.warning { padding: .8rem 1rem; border-radius: 12px; color: var(--warn-text); background: var(--warn-bg); }

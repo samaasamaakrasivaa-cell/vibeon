@@ -33,6 +33,26 @@ for (const phoneticsCap of [0, 1, 2, 3] as const) {
   assert.equal(scoringInput.safeParse({ ...base, language: { ...base.language, phoneticsCap } }).success, false);
   assert.equal(scoringInput.safeParse({ ...base, mode: "typed", audioReviewed: false, language }).success, false);
 }
+// A teacher's estimate is not evidence that the submitted script was performed.
+for (const phoneticsCap of [0, 1, 2, 3] as const) {
+  const language = { ...base.language, lg: { total: 3, gross: 2 }, phonetics: null, phoneticsCap };
+  const typed = { ...base, mode: "typed" as const, audioReviewed: false, language };
+  const target = Math.min(2, phoneticsCap);
+  const estimated = scoreSpeaking4({ ...typed, spokenSource: "estimate" });
+  assert.equal(estimated.status, "provisional");
+  assert.equal(estimated.k3, null);
+  assert.deepEqual(estimated.range?.total, { min: 4, max: 7 + target });
+  const live = scoreSpeaking4({ ...typed, spokenSource: "live" });
+  assert.equal(live.status, "proposed_complete");
+  assert.equal(live.k3, target);
+  assert.equal(live.total, 7 + target);
+  assert.ok(!scoringInput.safeParse({ ...base, spokenSource: "live" }).success);
+  assert.ok(!scoringInput.safeParse({ ...typed, spokenSource: "live", audioReviewed: true }).success);
+  assert.ok(!scoringInput.safeParse({ ...typed, spokenSource: "estimate", language: base.language }).success);
+  assert.ok(!scoringInput.safeParse({ ...typed, spokenSource: "estimate", alternatives: [{ reason: "test", evidence: {
+    aspects: base.aspects, phrases: 12, organization: base.organization, language: base.language,
+  } }] }).success);
+}
 const matrix = [[4, 3, 3, 2, 1], [3, 2, 1, 0], [1, 0, 0], [0, 0], [0]];
 const aspects = ["−", "±", "+"] as const;
 for (const a of aspects) for (const b of aspects) for (const c of aspects) for (const d of aspects) {

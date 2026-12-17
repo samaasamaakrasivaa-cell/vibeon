@@ -1,4 +1,5 @@
 import "server-only";
+import { comparisonInstruction, comparisonSchema, suggestedComparison } from "./speaking4-comparison";
 import sharp from "sharp";
 import { z } from "zod";
 import { speaking4PhotoDescription } from "./ege-speaking-4";
@@ -18,7 +19,7 @@ const photoDraftRequest = z
   })
   .strict();
 
-const photoDraftResult = speaking4PhotoDescription
+const photoDraftResult = speaking4PhotoDescription.extend({ comparison: comparisonSchema })
   .strict()
   .refine(({ photos }) => photos.some(({ who, action, place, details }) => who || action || place || details));
 
@@ -27,7 +28,7 @@ export function readPhotoDraftResult(text: string) {
   try {
     const value: unknown = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
     const parsed = photoDraftResult.safeParse(value);
-    return parsed.success ? { ...parsed.data, differences: parsed.data.differences ?? "" } : null;
+    return parsed.success ? { photos: parsed.data.photos, differences: suggestedComparison(parsed.data) } : null;
   } catch {
     return null;
   }
@@ -40,8 +41,9 @@ export const photoDraftInstructions = [
   "Refer only to visible subjects, actions, settings, and relevant details. Describe people without names or identifying information.",
   "Never infer identity, nationality, age, or intentions. Use empty strings for facts you cannot establish.",
   "Use the project theme visible in the task when choosing relevant contrasts. Ignore names and personal details in any surrounding text.",
-  "Return only a JSON object with photos and differences. Do not copy the task text or personal information.",
-  'Example shape: {"photos":[{"who":"","action":"","place":"","details":""},{"who":"","action":"","place":"","details":""}],"differences":""}.',
+  comparisonInstruction,
+  "Return only a JSON object with photos and comparison. Do not copy the task text or personal information.",
+  'Example shape: {"photos":[{"who":"","action":"","place":"","details":""},{"who":"","action":"","place":"","details":""}],"comparison":{"axis":"","first":"","second":""}}.',
   "Write in concise English. If the two scenes cannot be identified, leave the corresponding objects empty.",
 ].join(" ");
 

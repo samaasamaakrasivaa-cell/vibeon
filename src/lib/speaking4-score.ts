@@ -26,13 +26,22 @@ const evidence = z.object({
   }).strict(),
 });
 
+const spokenSource = z.enum(["live", "estimate"]);
+export function oralReviewed(input: { mode: "typed" | "audio"; audioReviewed?: boolean; spokenSource?: z.infer<typeof spokenSource> }) {
+  return input.mode === "audio" ? !!input.audioReviewed : input.spokenSource === "live";
+}
+
 export const scoringInput = evidence.extend({
   mode: z.enum(["typed", "audio"]),
   audioReviewed: z.boolean().optional(),
+  spokenSource: spokenSource.optional(),
   response: z.enum(["present", "none", "unavailable"]).optional(),
   needsReview: z.boolean().optional(),
   alternatives: z.array(z.object({ reason: z.string().trim().min(1).max(600), evidence: evidence.strict() }).strict()).max(12).optional(),
 }).strict().superRefine((input, ctx) => {
+  if (input.spokenSource && (input.mode !== "typed" || (input.response && input.response !== "present"))) {
+    ctx.addIssue({ code: "custom", path: ["spokenSource"], message: "Источник устной оценки доступен только для текста." });
+  }
   if (input.audioReviewed && (input.mode === "typed" || input.response === "unavailable")) {
     ctx.addIssue({ code: "custom", path: ["audioReviewed"], message: "Для подтверждения прослушивания нужна доступная запись." });
   }
@@ -41,7 +50,8 @@ export const scoringInput = evidence.extend({
   }
   for (const { language } of [input, ...(input.alternatives ?? []).map((item) => item.evidence)]) {
     if ((language.phonetics || language.phoneticsCap != null) &&
-        (input.mode !== "audio" || !input.audioReviewed || (language.phoneticsCap != null && input.response && input.response !== "present"))) {
+        ((!oralReviewed(input) && !(input.spokenSource === "estimate" && !language.phonetics)) ||
+          (language.phoneticsCap != null && input.response && input.response !== "present"))) {
       ctx.addIssue({ code: "custom", path: ["language", "phonetics"], message: "Подтвердите прослушивание доступной записи." });
     }
     if (language.phonetics && language.phoneticsCap != null) {
@@ -111,7 +121,7 @@ function scoreEvidence({ aspects, phrases, organization, language }: Evidence, t
     : logicErrors ? { min: logicCap(logicErrors.max), max: logicCap(logicErrors.min) } : { min: 0, max: 3 };
   const k2 = minOf(composition, logic);
   const lg = language.lg ? exact(penaltyCap(language.lg)) : { min: 0, max: 3 };
-  const sound = language.phoneticsCap != null ? exact(language.phoneticsCap) : language.phonetics ? exact(penaltyCap(language.phonetics)) : { min: 0, max: 3 };
+  const sound = language.phoneticsCap != null ? { min: textOnly ? 0 : language.phoneticsCap, max: language.phoneticsCap } : language.phonetics ? exact(penaltyCap(language.phonetics)) : { min: 0, max: 3 };
   const cap = language.wordSalad ? exact(0) : language.qualityCap !== null ? exact(language.qualityCap) : { min: 0, max: 3 };
   const lgCeiling = minOf(lg, cap);
   const marks = totals({ k1, k2: textOnly ? { min: 0, max: k2.max } : k2, k3: minOf(lgCeiling, sound) });
@@ -132,7 +142,7 @@ const certainMarks = ({ k1, k2, k3, total }: Marks<Range>): Marks<number | null>
 /** Count only teacher-confirmed evidence for the evaluated interval. This proposes a score and never approves it. */
 export function scoreSpeaking4(input: ScoringInput): Score {
   const checked = scoringInput.parse(input);
-  const textOnly = checked.mode === "typed" || !checked.audioReviewed;
+  const textOnly = !oralReviewed(checked);
   const primary = scoreEvidence(checked, textOnly);
   const alternatives = (checked.alternatives ?? []).map(({ reason, evidence }) => ({ reason, range: scoreEvidence(evidence, textOnly).marks }));
   const scenarios = [primary.marks, ...alternatives.map(({ range }) => range)];
@@ -150,7 +160,8 @@ export function scoreSpeaking4(input: ScoringInput): Score {
   const limitations = [
     "Границы фраз подтверждает преподаватель. Объём ограничивает содержательный балл по принятой интерпретации шкалы ФИПИ.",
     "Грубость ошибок, повторы, самоисправления и качественный предел определяет преподаватель по конкретным фрагментам.",
-    ...(textOnly ? ["Диапазон условный. Он предполагает, что текст произнесён полностью в пределах 180 секунд. Связность исполнения и фонетику проверяют по записи."] : []),
+    ...(checked.spokenSource === "estimate" ? ["Ориентир преподавателя по опыту общения. Само выступление не проверено."] :
+      textOnly ? ["Диапазон условный. Он предполагает, что текст произнесён полностью в пределах 180 секунд. Связность исполнения и фонетику проверяют по записи."] : []),
     ...(!textOnly && missingEvidence ? ["Часть исходных признаков не подтверждена. Точный результат показан только там, где он не зависит от них."] : []),
     ...(range.total.max - range.total.min >= 3 ? ["Разброс в три балла и более требует ручной сверки."] : []),
     ...(alternatives.length ? ["Альтернативы рассчитаны целиком. При равной сумме и разных баллах критериев выбор остаётся за преподавателем."] : []),

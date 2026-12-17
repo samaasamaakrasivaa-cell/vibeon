@@ -9,6 +9,7 @@ import { currentSpeaking4Condition, savedSpeaking4Condition, speaking4Scope } fr
 import { readWritingWork, writingField, writingLiveKey, type WritingWork } from "./homework-writing";
 import { currentEge38Publication, ege38Source, writingLanguageRevision } from "./homework-writing-publication";
 import {
+  legacyPositions,
   audioLanguageMarks,
   acceptedMarks,
   previewSpeaking4,
@@ -142,6 +143,8 @@ function state(row: Speaking4Workflow, binding?: string): Speaking4ReviewState {
     approved: row.approved,
     published: row.published,
     review: binding && binding === row.binding ? row.review : undefined,
+    legacy: binding && binding === row.binding && row.draft && row.language && !row.review
+      ? legacyPositions(row.language.text.slice(0, row.language.until), row.language.marks) : undefined,
     draft: binding && binding === row.binding ? row.draft : undefined,
     marks: row.language?.marks,
     until: row.language?.until,
@@ -237,7 +240,9 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
         (!draft.manual && (!row.draft || row.binding !== cmd.binding))
       )
         return conflict;
-      const review = row.binding === cmd.binding ? row.review : undefined;
+      const review = row.binding === cmd.binding
+        ? row.review ?? (draft.choices && row.draft ? legacyPositions(text, language.marks) : undefined)
+        : undefined;
       if (review && !draft.manual && !draft.choices) draft.choices = review.confirmed ?? review.suggested;
       if (draft.choices) {
         if (!review) return conflict;
@@ -247,7 +252,8 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
       }
       const score = previewSpeaking4(draft);
       if (!score) return { status: 422, error: "incomplete" } as const;
-      const published = speaking4Report.parse({ ...draft, ...score, mode, text, marks: language.marks });
+      const published = speaking4Report.parse({ ...draft, ...score, mode, text, marks: language.marks,
+        estimated: draft.input.spokenSource === "estimate" && score.k1 > 0 ? true : undefined });
       const keepProposal = draft.manual && !draft.choices && !!review;
       const next = { ...row, published, draft: keepProposal ? row.draft : draft,
         review: review && draft.choices ? { ...review, confirmed: draft.choices } : review,
@@ -271,7 +277,7 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
   try {
     draft = await analyzeSpeaking4(first.params, (value) => { review = value; });
   } catch (e) {
-    if (e instanceof Error && /^(format|evidence|truncated|timeout|off|limit|tariff)$/.test(e.message)) error = e.message;
+    if (e instanceof Error && /^(format|format_aspects|format_language|format_json|input_size|evidence|truncated|timeout|off|limit|tariff)$/.test(e.message)) error = e.message;
   }
   return db.$transaction(async (tx) => {
     const data = await context(tx, id, teacherId, cmd, true);

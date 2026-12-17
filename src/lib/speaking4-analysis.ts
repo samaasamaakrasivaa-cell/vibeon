@@ -1,4 +1,5 @@
 import "server-only";
+import { comparisonAdvice, evaluationPlan, onlySetting } from "./speaking4-comparison";
 import { languageReview, groupCounts, ruleHints, type LanguageReview } from "./ege-language-groups";
 import { z } from "zod";
 import { AiError, llmFor, scrub } from "./ai/gateway";
@@ -17,26 +18,38 @@ type Input = {
   marks: Speaking4Mark[];
 };
 const brief = z.string().trim().min(1).max(1200);
-const fact = z.object({ refs: z.array(z.string().max(20)).max(4), reason: brief });
+// Accept equivalent scalar encodings only. An absent score, invented evidence
+// or a missing side of a comparison must never turn into a passing grade.
+const whole = (max: number, min = 0) => z.preprocess(
+  value => typeof value === "string" && /^\d+$/u.test(value.trim()) ? Number(value) : value,
+  z.number().int().min(min).max(max),
+);
+const refs = z.preprocess(value => typeof value === "string" ? value.split(/[,;\s]+/u).filter(Boolean) : value,
+  z.array(z.string().trim().max(20)).max(30).transform(ids => [...new Set(ids)]));
+const fact = z.object({ refs, reason: brief });
+const flag = z.preprocess(v => v === "true" ? true : v === "false" ? false : v, z.boolean());
 const assessment = z.object({
-  mark: z.enum(["+", "±", "−", "-", "unknown", "+/-"]),
-  example: z.string().max(400).optional(),
+  mark: z.preprocess(value => typeof value === "string" ? value.trim().replace(/^[–—]$/u, "−").replace(/^\+[-−]$/u, "±") : value,
+    z.enum(["+", "±", "−", "-", "unknown", "+/-"])),
+  example: z.string().max(1200).nullish(),
 });
 const evaluation = assessment.extend({ sides: z.tuple([fact, fact]) });
 const response = z.object({
   rules: z.unknown().optional(),
-  phrases: z.number().int().min(0).max(500),
+  phrases: whole(500),
   volume: brief,
   aspects: z.tuple([
-    assessment.merge(fact).extend({ observation: brief, coaching: brief }),
+    assessment.merge(fact).extend({ observation: brief, coaching: brief,
+      depth: z.enum(["basic", "developed"]).optional().catch(undefined),
+      stronger: z.string().trim().max(800).optional().catch(undefined) }),
     evaluation,
     evaluation,
     assessment.merge(fact),
   ]),
-  organization: fact.extend({ opening: z.boolean(), closing: z.boolean(), logicErrors: z.number().int().nonnegative() }),
+  organization: fact.extend({ opening: flag, closing: flag, logicErrors: whole(500) }),
   language: fact.extend({
-    gross: z.array(z.number().int().positive()).max(400),
-    qualityCap: z.number().int().min(0).max(3),
+    gross: z.array(z.preprocess(v => typeof v === "string" ? v.replace(/^LG[-_ ]?/iu, "") : v, whole(400, 1))).max(400),
+    qualityCap: whole(3),
   }),
   summary: brief,
   script: z.string().trim().min(1).max(6000),
@@ -75,11 +88,11 @@ export function speaking4Payload({ names, text, marks, condition }: Input) {
   const passages = speakingPassages(clean(source));
   const lg = marks.filter((m) => m.countsAsError && m.kind !== "pronunciation");
   const assignment = JSON.parse(
-    JSON.stringify(condition, (_, v: unknown) => (typeof v === "string" ? clean(v) : v)),
+    JSON.stringify({ ...condition, differences: undefined }, (_, v: unknown) => (typeof v === "string" ? clean(v) : v)),
   ) as Speaking4Condition;
   return {
     // Give the task's own object of evaluation priority over a suggested visual difference.
-    evaluationPlan: assignment.plan.split(/\n/u).filter((line) => line.trim()).slice(1, 3),
+    evaluationPlan: evaluationPlan(assignment.plan),
     assignment,
     passages,
     LG: lg.map((m, i) => ({
@@ -93,7 +106,10 @@ export function speaking4Payload({ names, text, marks, condition }: Input) {
 
 export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: ReturnType<typeof speaking4Payload>, record?: (review: LanguageReview) => void) {
   const parsed = response.safeParse(value);
-  if (!parsed.success) throw new Error("format");
+  if (!parsed.success) {
+    const field = parsed.error.issues[0]?.path[0];
+    throw new Error(field === "aspects" ? "format_aspects" : field === "language" ? "format_language" : "format");
+  }
   const { aspects, organization, language, phrases, summary, recommendations, script, feedback, volume } = parsed.data;
   const passages = new Map(payload.passages.map((p) => [p.id, p.text]));
   const evidence = new Set<string>();
@@ -115,6 +131,22 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
     start: id, quote: original, correction: replacement, rule: hints.get(id), gross: language.gross.includes(id),
   })));
   const grouped = groupCounts(review)!;
+  const guidance = comparisonAdvice(payload.evaluationPlan.join(" "), payload.passages);
+  const comparison = aspects[0];
+  if (guidance) {
+    const weakAdvice = (text: string) => onlySetting(text) ||
+      /(?:опереться|опирайся|ориентируйся) на (?:видимую )?обстановку|(?:замени|сравни|укажи|уточни|назови)[^.]{0,40}(?:помещени|улиц|место съёмки)/iu.test(text);
+    if (comparison.stronger && onlySetting(comparison.stronger)) comparison.stronger = undefined;
+    if (weakAdvice(comparison.coaching)) comparison.coaching = guidance;
+    if (comparison.mark === "+" && comparison.refs.length && (weakAdvice(comparison.reason) ||
+      /(?:не совпадает с видим|не соответствует видим)/iu.test(comparison.reason))) {
+      comparison.reason = "При сравнении способов работы важно, как люди выполняют задачу. Обстановку можно описать отдельно.";
+    }
+    if (comparison.example && onlySetting(comparison.example)) {
+      comparison.example = "";
+      comparison.coaching = guidance;
+    }
+  }
   const tags = aspects.map((a) => {
     const tag = a.mark === "-" ? "−" : a.mark === "+/-" ? "±" : a.mark;
     const claims = "sides" in a ? a.sides : [a];
@@ -129,14 +161,21 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
     if (tags[i] === "unknown") parts.push("Недостаточно данных. Сверьте вывод с ответом и условием.");
     if ("observation" in a) {
       parts.push("Наблюдение — " + line(a.observation), "Смысловое различие — " + cite(a, perClaim),
-        "Совет без снижения балла — " + line(a.coaching));
+        (a.depth === "basic" ? "Как углубить сравнение — " : a.depth === "developed" ? "Почему сравнение удачно — " :
+          "Совет без снижения балла — ") + line(a.coaching));
+      if (a.depth === "basic") {
+        const stronger = a.stronger || a.example;
+        if (stronger && !onlySetting(stronger)) parts.push("Пример более глубокого сравнения — " + line(stronger));
+        else parts.push("Как доработать — Выбери один признак из своих доводов и сопоставь по нему оба способа. Можно начать так — The two approaches differ in how … . In the first case, …, whereas in the second, … .");
+        if (tags[i] === "+") parts.push("Совет без снижения балла — различие зачтено.");
+      }
     } else if ("sides" in a) {
       const [first, second] = a.sides;
       parts.push("Фото 1 — " + cite(first, perClaim), "Фото 2 — " + cite(second, perClaim));
     } else {
       parts.push(cite(a, perClaim));
     }
-    if (a.example && !(i === 0 && tags[i] === "+")) parts.push("Пример улучшения — " + line(a.example));
+    if (a.example && !(i === 0 && (tags[i] === "+" || comparison.depth === "basic"))) parts.push("Пример улучшения — " + line(a.example));
     return parts.join("\n");
   }
   // Keep the reasoning and exact quotes intact. Extra quotes remain in the evidence drawer.
@@ -164,10 +203,11 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
     },
     comments,
     summary,
-    script,
+    // Optional sample answers must not replace a supported axis with location.
+    script: guidance && onlySetting(script) ? "" : script,
     feedback,
-    recommendations,
-    evidence: [...evidence].map((id) => excerpt(passages.get(id)!)),
+    recommendations: guidance && onlySetting(recommendations) ? guidance : recommendations,
+    evidence: [...evidence].slice(0, 30).map((id) => excerpt(passages.get(id)!)),
   });
   if (!result.success) throw new Error("format");
   if (review.entries.length) record?.(review);
@@ -177,7 +217,7 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
 export async function analyzeSpeaking4(input: Input, record?: (review: LanguageReview) => void) {
   const payload = speaking4Payload(input);
   const content = JSON.stringify(payload);
-  if (!payload.passages.length || content.length > 32000) throw new Error("format");
+  if (!payload.passages.length || content.length > 32000) throw new Error("input_size");
   if (provider() === "mock") {
     const fact = { reason: "Тестовый комментарий для проверки интерфейса.", refs: [payload.passages[0].id] };
     return parseSpeaking4(
@@ -226,7 +266,7 @@ export async function analyzeSpeaking4(input: Input, record?: (review: LanguageR
   try {
     value = JSON.parse(answer.text.slice(answer.text.indexOf("{"), answer.text.lastIndexOf("}") + 1));
   } catch {
-    throw new Error("format");
+    throw new Error("format_json");
   }
   return parseSpeaking4(value, input.mode, payload, record);
 }
