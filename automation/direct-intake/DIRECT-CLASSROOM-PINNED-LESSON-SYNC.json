@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "93dcbaf82d28730269ff2b1581c531dbca0d65cb",
     "branch": "codex/live-classroom/pinned-lesson-sync",
-    "next": "Реализация и браузерные проверки на синтетических занятиях.",
-    "stage": "implementation"
+    "head_sha": "590b68631ffa11c598f9f9df9373a80ce7d1c830",
+    "next": "Завершить независимое ревью и проверки точного SHA перед интеграцией.",
+    "pr": 437,
+    "stage": "review",
+    "test_run": 50027827804
   },
   "release": null,
   "source": "direct",
