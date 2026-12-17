@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "7617c81a6111c1c25505ff391cf93d443bbbed69",
     "branch": "codex/ai-quality/ege-review-flow",
-    "next": "Согласовать языковую проверку и подготовку условия.",
-    "stage": "implementation"
+    "head_sha": "aafc90474e4bd48c8349e170e20a5216f2d56fcc",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "pr": 439,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
