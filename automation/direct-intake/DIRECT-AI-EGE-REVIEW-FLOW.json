@@ -1,10 +1,15 @@
 {
   "claim_id": "f8a9e75267534f86996b27da02679555",
   "handoff": null,
-  "issue": null,
+  "issue": 438,
   "key": "DIRECT-AI-EGE-REVIEW-FLOW",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "7617c81a6111c1c25505ff391cf93d443bbbed69",
+    "branch": "codex/ai-quality/ege-review-flow",
+    "next": "Согласовать языковую проверку и подготовку условия.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
