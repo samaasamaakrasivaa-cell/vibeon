@@ -396,8 +396,9 @@ export function Speaking4Condition({
                   <div className={styles.choices} role="group" aria-label="Варианты смыслового различия">
                     {choices.map((choice, i) => <button key={choice.guide.axis} type="button"
                       aria-pressed={selectedChoice === choice} onClick={() => {
-                        if (selectedChoice === choice && undo) return;
-                        setUndo(edits);
+                        // Keep the teacher's baseline while browsing several options.
+                        // A new manual edit starts a new selection sequence.
+                        setUndo(baseline => selectedChoice && baseline ? baseline : edits);
                         setEdits(choice.guide);
                       }}>
                       <span>{i === 0 ? "Рекомендуемый вариант" : "Вариант " + (i + 1)}</span>
