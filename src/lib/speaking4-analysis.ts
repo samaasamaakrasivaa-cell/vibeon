@@ -18,12 +18,20 @@ type Input = {
 };
 const brief = z.string().trim().min(1).max(1200);
 const fact = z.object({ refs: z.array(z.string().max(20)).max(4), reason: brief });
+const assessment = z.object({
+  mark: z.enum(["+", "±", "−", "-", "unknown", "+/-"]),
+  example: z.string().max(400).optional(),
+});
+const evaluation = assessment.extend({ sides: z.tuple([fact, fact]) });
 const response = z.object({
   phrases: z.number().int().min(0).max(500),
   volume: brief,
-  aspects: z
-    .array(fact.extend({ mark: z.enum(["+", "±", "−", "-", "unknown", "+/-"]), example: z.string().max(400).optional() }))
-    .length(4),
+  aspects: z.tuple([
+    assessment.merge(fact).extend({ observation: brief, coaching: brief }),
+    evaluation,
+    evaluation,
+    assessment.merge(fact),
+  ]),
   organization: fact.extend({ opening: z.boolean(), closing: z.boolean(), logicErrors: z.number().int().nonnegative() }),
   language: fact.extend({
     gross: z.array(z.number().int().positive()).max(400),
@@ -65,28 +73,50 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
   const { aspects, organization, language, phrases, summary, recommendations, script, feedback, volume } = parsed.data;
   const passages = new Map(payload.passages.map((p) => [p.id, p.text]));
   const evidence = new Set<string>();
-  const cite = (fact: { refs: string[]; reason: string }) => {
-    const quotes = fact.refs.map((id) => {
+  // Preserve the single stored K1 field and its blank-line boundaries for the editor.
+  const line = (text: string) => text.replace(/\s*\n\s*/gu, " ").trim();
+  const cite = (fact: { refs: string[]; reason: string }, perClaim = 4) => {
+    const quotes = [...new Set(fact.refs)].map((id) => {
       const quote = passages.get(id);
       if (!quote) throw new Error("evidence");
       evidence.add(id);
       return "«" + quote + "»";
     });
-    return [fact.reason, ...quotes].join("\n");
+    return [line(fact.reason), ...quotes.slice(0, perClaim)].join("\n");
   };
   if (language.gross.some((n) => n > payload.LG.length)) throw new Error("evidence");
-  const tags = aspects.map((a) => (a.mark === "-" ? "−" : a.mark === "+/-" ? "±" : a.mark));
+  const tags = aspects.map((a) => {
+    const tag = a.mark === "-" ? "−" : a.mark === "+/-" ? "±" : a.mark;
+    const claims = "sides" in a ? a.sides : [a];
+    // An unsupported positive conclusion needs review, never a new penalty.
+    if (tag === "+" && claims.some((claim) => !claim.refs.length)) return "unknown";
+    if (tag === "±" && !claims.some((claim) => claim.refs.length)) return "unknown";
+    return tag;
+  });
   const titles = ["Выбор фотографий и различия", "Преимущества", "Недостатки", "Мнение и обоснование"];
+  function aspectComment(a: typeof aspects[number], i: number, perClaim: number) {
+    const parts = [`Аспект ${i + 1}. ${titles[i]} · ${tags[i]}`];
+    if (tags[i] === "unknown") parts.push("Недостаточно данных. Сверьте вывод с ответом и условием.");
+    if ("observation" in a) {
+      parts.push("Наблюдение — " + line(a.observation), "Смысловое различие — " + cite(a, perClaim),
+        "Совет без снижения балла — " + line(a.coaching));
+    } else if ("sides" in a) {
+      const [first, second] = a.sides;
+      parts.push("Фото 1 — " + cite(first, perClaim), "Фото 2 — " + cite(second, perClaim));
+    } else {
+      parts.push(cite(a, perClaim));
+    }
+    if (a.example) parts.push("Пример улучшения — " + line(a.example));
+    return parts.join("\n");
+  }
+  // Keep the reasoning and exact quotes intact. Extra quotes remain in the evidence drawer.
+  const compose = (limit: number) =>
+    [...aspects.map((a, i) => aspectComment(a, i, limit)), line(volume)].join("\n\n");
+  let k1 = compose(4);
+  if (k1.length > 6000) k1 = compose(1);
+  if (k1.length > 6000) k1 = compose(0);
   const comments = [
-    aspects
-      .map((a, i) =>
-        [`Аспект ${i + 1}. ${titles[i]} · ${tags[i]}`, cite(a), a.example && "Пример улучшения — " + a.example]
-          .filter(Boolean)
-          .join("\n"),
-      )
-      .join("\n\n") +
-      "\n\n" +
-      volume,
+    k1,
     cite(organization),
     cite(language),
   ];
@@ -123,7 +153,12 @@ export async function analyzeSpeaking4(input: Input) {
       {
         phrases: 12,
         volume: "Проверьте границы фраз.",
-        aspects: ["+", "±", "+", "+"].map((mark) => ({ ...fact, mark })),
+        aspects: [
+          { ...fact, mark: "+", observation: "Описание двух сцен.", coaching: "Уточните характер различия." },
+          { mark: "±", sides: [fact, { reason: "Не названа вторая выгода.", refs: [] }] },
+          { mark: "+", sides: [fact, fact] },
+          { ...fact, mark: "+" },
+        ],
         organization: { ...fact, opening: true, closing: true, logicErrors: 1 },
         language: { ...fact, gross: [], qualityCap: 3 },
         summary: "Демонстрационный разбор.",

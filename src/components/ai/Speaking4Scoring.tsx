@@ -260,6 +260,9 @@ function ScoreEditor({ initial, manual, busy, onPublish }: {
               scored?.k3LgCeiling != null ? `По лексике и грамматике — до ${scored.k3LgCeiling} из 3. Произношение проверяется по записи.` :
                 "Произношение проверяется по записи."}
           </p>}
+          {key === "k3" && conditional && preview && preview.k1 > 0 && preview.k2 > 0 && !input.alternatives?.length &&
+            <p className={styles.muted}>Если после прослушивания К1 и К2 сохранятся, итог составит {preview.k1 + preview.k2}
+              {preview.range[1] > preview.k1 + preview.k2 && `–${preview.range[1]}`} из 10.</p>}
           {!manual && key === "k1" && <Aspects input={input} update={update} notes={notes} change={changeNote} />}
           {key === "k1" && tooLong && <p role="alert">Комментарии к аспектам и объёму занимают {comments[0].length} из 6000 знаков. Сократите текст.</p>}
           {!manual && key === "k2" && <>
