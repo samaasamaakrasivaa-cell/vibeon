@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50045282002
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50045282002,
+      "sha": "af82a7625604d92c097525bfecd6fd4929814a47"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50047916675,
+      "sha": "e2f3c859208d09c45f0984bc4ab4d1a36bf6e37d"
+    },
+    "owner_note": "Для владельца: Домашние задания — в ЕГЭ Speaking №4 отдельно видны описание, смысловое различие и совет. Преимущества и недостатки разобраны для каждого типа. Проверьте выводы и утвердите результат.",
+    "review": {
+      "comment": 6390586831,
+      "result": "success",
+      "sha": "af82a7625604d92c097525bfecd6fd4929814a47"
+    },
+    "site_sha": "e2f3c859208d09c45f0984bc4ab4d1a36bf6e37d"
+  },
   "source": "direct",
   "version": 1
 }
