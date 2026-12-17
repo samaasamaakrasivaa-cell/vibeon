@@ -156,7 +156,7 @@ export async function assessCheckpointTask(id: string, itemId: string, expectedT
       const reply = await llm(model, [
         { role: "system", content: system },
         { role: "user", content: JSON.stringify({ prompt: prompt.text, answer: answer.text, maximum: requestedMax ?? null }) },
-      ], { json: true, jsonMode: true, temperature: 0.1, maxTokens: 3300, dataLogging: false, store: false }).catch(error => {
+      ], { json: true, temperature: 0.1, maxTokens: 3300, dataLogging: false, store: false }).catch(error => {
         if (aiCode(error) !== "fail") throw error;
       });
       if (!reply) continue;
