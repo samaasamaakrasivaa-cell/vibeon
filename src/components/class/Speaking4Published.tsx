@@ -81,7 +81,7 @@ export function Speaking4Published({ report }: { report: Speaking4Report }) {
 
   return <section className={styles.publication} aria-label="Опубликованный разбор ЕГЭ Speaking №4">
     <details className={styles.criteria}>
-      <summary>ЕГЭ · Speaking №4 · {score} <span className={styles.muted}> · Комментарии</span></summary>
+      <summary>{report.rubricMode ? "Тренировка VibeOn" : "ЕГЭ"} · Speaking №4 · {score} <span className={styles.muted}> · Комментарии</span></summary>
       <dl className={styles.report}>
         {criteria.map(({ label, score, note }) => <div key={label}>
           <dt><strong>{label}</strong> · {score}</dt>

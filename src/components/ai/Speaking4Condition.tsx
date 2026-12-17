@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { comparisonSubject, planComparison } from "@/lib/speaking4-comparison";
 import { useT } from "@/lib/i18n/client";
 import { EgeSourcePicker } from "./EgeSourcePicker";
 import { EgeOriginal } from "./EgeOriginal";
@@ -63,6 +64,7 @@ export function Speaking4Condition({
   const [selected, select] = useState("");
   const [preview, show] = useState<Speaking4Preview>();
   const [photoPages, setPhotoPages] = useState<number[]>([]);
+  const [editingGuide, editGuide] = useState(false);
   const [draft, setDraft] = useState<Condition>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -75,6 +77,7 @@ export function Speaking4Condition({
         if (!current) return;
         setState(value);
         select(value.confirmed?.sourceId ?? value.recommended ?? taskId);
+        editGuide(false);
         setDraft(value.confirmed?.condition);
         show(undefined);
       })
@@ -87,6 +90,9 @@ export function Speaking4Condition({
   }, [endpoint, query, taskId, refresh]);
 
   const confirmed = state?.confirmed;
+  const subject = draft && comparisonSubject(draft.plan);
+  const guide = draft ? (editingGuide ? draft.differences ?? "" :
+    planComparison(draft.plan, draft.photos, draft.differences)) : "";
   const saved =
     !!confirmed &&
     selected === confirmed.sourceId &&
@@ -110,6 +116,7 @@ export function Speaking4Condition({
         select(id);
         setPhotoPages(data.originalImages.length > 2 ? [] : data.originalImages.map((_, i) => i));
         show(data);
+        editGuide(false);
         setDraft(
           confirmed?.sourceId === id && confirmed.sourceRevision === data.sourceRevision ? confirmed.condition : data.draft,
         );
@@ -118,9 +125,10 @@ export function Speaking4Condition({
           ...command,
           sourceRevision: preview?.sourceRevision ?? confirmed?.sourceRevision,
           expectedBinding: state.previousBinding,
-          condition: draft,
+          condition: draft && { ...draft, differences: guide || undefined },
         });
         setState({ ...state, confirmed: value, previousBinding: value.binding });
+        editGuide(false);
         setDraft(value.condition);
       }
       return true;
@@ -150,7 +158,7 @@ export function Speaking4Condition({
     setPhotoPages(photoPages.includes(index) ? photoPages.filter((page) => page !== index) : [...photoPages, index]);
     setDraft({ ...draft, photos: speaking4Draft("").photos, differences: undefined });
   }
-  const parsed = speaking4Condition.safeParse(draft);
+  const parsed = speaking4Condition.safeParse(draft && { ...draft, differences: guide || undefined });
   const missing =
     parsed.success || !draft
       ? []
@@ -340,18 +348,23 @@ export function Speaking4Condition({
                   </div>
                 ))}
               </div>
-              <label>
-                Смысловое различие · необязательный ориентир
-                <textarea
-                  className="textarea"
-                  rows={2}
-                  value={draft.differences ?? ""}
-                  maxLength={1200}
-                  placeholder="Какие два способа или вида опыта сравниваются в пунктах 2 и 3 плана?"
-                  onChange={(event) => setDraft({ ...draft, differences: event.target.value || undefined })}
-                />
-              </label>
-              <p className="small muted">Сопоставьте способы действия по одному признаку. Описание места и предметов остаётся в полях фото. Ученик может выбрать другое обоснованное различие. Это поле не передаётся в оценку.</p>
+              <div className={styles.card}>
+                <strong>Что сравниваем по пунктам 2 и 3</strong>
+                <span>{subject || "Проверьте, о чьих преимуществах и недостатках говорится в плане."}</span>
+                <label>
+                  Смысловое различие · пример для учителя
+                  <textarea className="textarea" rows={3} value={guide} maxLength={1200}
+                    placeholder="Назовите два способа по общему признаку. Например, самостоятельное и совместное исследование."
+                    onChange={(event) => {
+                      editGuide(true);
+                      setDraft({ ...draft, differences: event.target.value || undefined });
+                    }}
+                  />
+                </label>
+                {draft.differences && draft.differences !== guide &&
+                  <details><summary>Прежнее описание фотографий</summary>{draft.differences}</details>}
+                <p className="small muted">Сверьте с фото, как люди выполняют задачу. Группа на снимке ещё не означает, что работой руководит преподаватель. Ученик может обосновать другой вариант. Этот пример не влияет на балл.</p>
+              </div>
               {!!missing.length && <p className="small muted">Проверьте поля — {missing.join(", ")}.</p>}
               {!saved && (
                 <button
