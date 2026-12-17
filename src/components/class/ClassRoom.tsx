@@ -2556,7 +2556,7 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, readIds, showNames, o
   useLayoutEffect(() => {
     const node = list.current;
     if (node && followLatest.current) node.scrollTop = node.scrollHeight;
-  }, [msgs.length]);
+  }, [msgs]);
   const byId = new Map(msgs.map((m) => [m.id, m]));
   const perform = async (type: string, data: Record<string, unknown>, onSuccess?: () => void) => {
     if (submitting.current) return;
