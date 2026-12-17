@@ -9,6 +9,7 @@
     "branch": "codex/ai-quality/ege-reasoning",
     "head_sha": "d5787047c8cf3d5d6cede01f720a1b8093c9e00b",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "pr": 447,
     "stage": "review"
   },
   "release": null,
