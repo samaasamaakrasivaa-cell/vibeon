@@ -7,6 +7,7 @@ import { ege38AssessmentMethod, ege38Comments, ege38Condition, ege38ManualCommen
   inspectEge38Condition } from "./ege-writing-38";
 import { assessHomeworkEge38, Ege38AssessmentError, ege38ZeroComments } from "./homework-ege-assessment";
 import { currentSpeaking4Publication } from "./speaking4-review-server";
+import { currentEge38Publication, ege38Source, writingLanguageRevision, type WritingAnswer } from "./homework-writing-publication";
 import { checkEgeConditionBinding, egeConditionScope } from "./ege-condition-server";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
@@ -28,7 +29,7 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("return"), feedback: z.record(writingFeedback), allowMissing: z.boolean() }),
   z.object({ type: z.literal("revision"), taskId, values: valuesSchema, submit: z.boolean() }),
   z.object({ type: z.literal("ai"), taskId, speaking4: z.boolean().optional() }),
-  z.object({ type: z.literal("publishLanguage"), taskId, feedback: writingFeedback }),
+  z.object({ type: z.literal("publishLanguage"), taskId, attemptKey: z.string().regex(/^[a-f0-9]{64}$/u), feedback: writingFeedback }),
   z.object({ type: z.literal("assessEge38"), taskId, condition: ege38Condition, conditionBinding: z.string().uuid().optional() }),
   z.object({ type: z.literal("publishEge38"), taskId, assessmentId: z.string().uuid(), marks: ege38Marks, comments: ege38Comments, overview: ege38Overview.optional() }),
   z.object({ type: z.literal("publishManualEge38"), taskId, attemptKey: z.string().regex(/^[a-f0-9]{64}$/u),
@@ -91,22 +92,6 @@ export function writingSourceKey(source: WritingValues) {
 }
 
 type WritingTask = { id: string; type: string; content: string };
-type WritingAnswer = { id: string; attempts: number; payload: unknown; status?: string };
-function ege38Source(work: WritingWork, task: WritingTask, answer: WritingAnswer | undefined) {
-  const text = answer && writingValues(task, answer.payload).text;
-  if (task.type !== "essay" || !answer || answer.status === "DRAFT" || !text?.trim()) return null;
-  const rounds = (answer.payload as { rounds?: unknown } | null)?.rounds;
-  const lastRound = Array.isArray(rounds) ? rounds.at(-1)?.at : undefined;
-  return createHash("sha256").update(JSON.stringify([
-    ege38Rules, task.id, task.content, answer.id, answer.attempts, lastRound, work.exercises[task.id]?.attempts?.length ?? 0, text,
-  ])).digest("hex");
-}
-
-export function currentEge38Publication(work: WritingWork, task: WritingTask, answer: WritingAnswer | undefined) {
-  const review = work.ege38ByTask?.[task.id];
-  if (!review || review.source !== ege38Source(work, task, answer)) return;
-  return { language: review.language, report: review.published };
-}
 
 export function currentWritingPublication(work: WritingWork, task: WritingTask,
   answer: (WritingAnswer & { shownToStudent: boolean }) | undefined) {
@@ -137,9 +122,11 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
       const values = writingValues(task, current?.payload);
       const saved = work.exercises[task.id];
       const publication = currentEge38Publication(work, task, current);
+      const attemptKey = teacher ? ege38Source(work, task, current) : null;
       const ege38 = task.type === "essay" && (teacher || publication) ? {
-        languageReady: !!publication,
-        attemptKey: teacher ? ege38Source(work, task, current) ?? undefined : undefined,
+        languageReady: !!publication?.language,
+        attemptKey: attemptKey ?? undefined,
+        languageRevision: writingLanguageRevision(attemptKey, publication?.language?.fields.text),
         draft: teacher && publication ? work.ege38ByTask?.[task.id]?.draft : undefined,
         published: publication?.report,
         publishedDraftId: teacher && publication ? work.ege38ByTask?.[task.id]?.publishedDraftId : undefined,
@@ -170,6 +157,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       const data = await loadWritingHomework(tx, lessonId, user, { batchId: command.batchId });
       if (!data) return { status: 404 } as const;
       const { lesson, assigned, tasks, answerById, work, sources, answerKey } = data;
+      const answerFor = (id: string) => ({ lessonInstanceId: lesson.id, studentId: lesson.student!.id, taskId: id });
       if (command.version !== work.version || (command.answerKey && command.answerKey !== answerKey))
         return { status: 409 } as const;
       const teacher = user.role === "TEACHER";
@@ -179,12 +167,19 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       if (command.type === "publishLanguage" || command.type === "publishEge38" || command.type === "publishManualEge38") {
         const task = tasks.find(({ id }) => id === command.taskId);
         if (!task || task.type !== "essay") return { status: 404 } as const;
-        const answer = answerById.get(task.id);
+        const key = answerFor(task.id);
+        if (command.type === "publishLanguage")
+          await tx.$queryRaw`SELECT id FROM "Answer" WHERE "lessonInstanceId" = ${key.lessonInstanceId}
+            AND "studentId" = ${key.studentId} AND "taskId" = ${key.taskId} FOR UPDATE`;
+        const answer = command.type === "publishLanguage"
+          ? await tx.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: key } }) ?? undefined
+          : answerById.get(task.id);
         const source = ege38Source(work, task, answer);
         if (!source || !answer) return { status: 409 } as const;
         const reviews = work.ege38ByTask ??= {};
         const existing = reviews[task.id]?.source === source ? reviews[task.id] : undefined;
         if (command.type === "publishLanguage") {
+          if (command.attemptKey !== source) return { status: 409 } as const;
           const values = writingValues(task, answer.payload);
           if (!sameKeys(values, command.feedback.fields) || command.feedback.fields.text.text !== values.text)
             return { status: 422 } as const;
@@ -234,7 +229,6 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       const requiresRevision = (id: string) => exercises[id]?.state === "returned" ||
         (answerById.get(id)?.teacherReview as { ok?: boolean } | null)?.ok === false;
       if (command.type === "finish" && (!complete || answerable.some(({ id }) => requiresRevision(id)))) return { status: 422 } as const;
-      const answerFor = (id: string) => ({ lessonInstanceId: lesson.id, studentId: lesson.student!.id, taskId: id });
       async function writeAnswer(id: string, flags: Prisma.AnswerUncheckedUpdateInput, payload?: Prisma.InputJsonValue) {
         const key = answerFor(id);
         await tx.answer.upsert({

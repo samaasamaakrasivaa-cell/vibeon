@@ -1,6 +1,7 @@
 import { egeSourceId, type SourceCard } from "./ege-source";
 import { z } from "zod";
 import { outlineVisualLines } from "./ai/course-outline-table";
+import { writingPlanStart } from "./ege-prompt-structure";
 import { ege38ChartReference, ege38Condition, ege38NamedVariants, ege38TableReference, type Ege38Condition } from "./ege-writing-38";
 
 const id = z.string().min(1).max(100);
@@ -46,7 +47,7 @@ export function extractEgeConditionData(text: string, allowPlainTableRows = true
       table = true;
       continue;
     }
-    if (/\b(?:write\s+\d|use the following plan)\b/iu.test(line)) table = false;
+    if (planStart.test(line)) table = false;
     const match = line.match(/^([\p{L}][^?]{1,158}?)\s*(?:[—–:|]|\s-)\s*(\d{1,3}(?:[.,]\d+)?)\s*%$/u) ??
       (table && allowPlainTableRows ? line.match(/^([\p{L}][^?]{1,158}?)\s+(\d{1,3}(?:[.,]\d+)?)\s*%?$/u) : null);
     if (!match || Number(match[2].replace(",", ".")) > 100) continue;
@@ -56,7 +57,7 @@ export function extractEgeConditionData(text: string, allowPlainTableRows = true
     ? values.join("\n") : "";
 }
 
-const planStart = /\b(?:write\s+\d|use the following plan)\b/iu;
+const planStart = new RegExp(`\\bwrite\\s+\\d|${writingPlanStart.source}`, "iu");
 const numberCell = /^(\d{1,3}(?:[.,]\d+)?)%?$/u;
 
 /** Match separate number cells by their visual row, never by the order of the OCR blocks. */

@@ -15,6 +15,8 @@ import { previewSpeaking4, recognitionId, speaking4Action, speaking4Report } fro
 import { currentSpeaking4Publication, changeSpeaking4, getSpeaking4Review } from "../src/lib/speaking4-review-server";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
 import { readWritingWork } from "../src/lib/homework-writing";
+import { changeWritingHomework, loadWritingHomework, writingView } from "../src/lib/homework-writing-server";
+import { ege38Source } from "../src/lib/homework-writing-publication";
 
 const prompt = [
   'Imagine that you and your friend are doing a project on “Outdoor activities”.',
@@ -194,15 +196,44 @@ async function main() {
         input:{student_text:sample,speech_source:speechAnswerSource(answer.payload)!.fingerprint}}})).id;
       const load=async()=> (await getSpeaking4Review(lesson.id,teacher.id,{taskId}))!;
       const post=(command:unknown)=>changeSpeaking4(lesson.id,teacher.id,speaking4Action.parse(command));
-      const view=async()=>currentSpeaking4Publication(readWritingWork((await db.lessonInstance.findUniqueOrThrow({where:{id:lesson.id}})).live),
+      const readWork=async()=>readWritingWork((await db.lessonInstance.findUniqueOrThrow({where:{id:lesson.id}})).live);
+      const view=async()=>currentSpeaking4Publication(await readWork(),
         task,await db.answer.findUniqueOrThrow({where:{id:answer.id}}));
+      const publishWriting=async(spans: import("../src/lib/homework-writing").WritingSpan[]) => {
+        const work=await readWork();
+        const attemptKey=ege38Source(work,task,answer);
+        assert.ok(attemptKey);
+        return changeWritingHomework(lesson.id,teacher,{
+          type:"publishLanguage",taskId,attemptKey,version:work.version,feedback:{correct:false,fields:{text:{text:sample,spans}}},
+        });
+      };
       assert.equal(await getSpeaking4Review(lesson.id,user.id,{taskId}),undefined);
       const {version,source}=await load();
       const language={action:"language",taskId,source,version,reviewId,text:sample,until:sample.length,marks};
       assert.equal((await post({...language,text:sample+"!"})).status,409);
-      assert.equal((await post(language)).status,200);
-      assert.equal((await post(language)).status,409);
+      if (typed) {
+        assert.equal((await post(language)).status,409);
+        assert.equal((await load()).approved,undefined);
+        const writingSpans = [
+          ...marks,
+          ...(["punctuation", "spelling", "typo", "register"] as const).map(kind => ({ ...marks[0], kind })),
+          { ...marks[0], replacement:"hello," },
+        ];
+        assert.equal((await publishWriting(writingSpans)).status,200);
+        assert.deepEqual((await readWork()).ege38ByTask?.[taskId]?.language.fields.text.spans,writingSpans);
+        assert.deepEqual((await load()).marks,marks);
+        assert.equal((await readWork()).speaking4ByTask?.[taskId],undefined);
+      } else {
+        assert.equal((await post(language)).status,200);
+        assert.equal((await post(language)).status,409);
+      }
       const approved=await load();
+      const screenRevision = async () => {
+        const data = await loadWritingHomework(db, lesson.id, teacher, { taskId });
+        assert.ok(data);
+        return writingView(data, true).tasks.find(entry => entry.id === taskId)?.ege38?.languageRevision;
+      };
+      if (typed) assert.equal(await screenRevision(), approved.approved);
       const analyze={action:"analyze",binding,taskId,source,version:approved.version,approved:approved.approved};
       assert.equal((await post({...analyze,binding:randomUUID()})).status,409);
       assert.equal((await post(analyze)).status,200);
@@ -226,8 +257,16 @@ async function main() {
         await db.aiReview.update({where:{id:reviewId},data:{final:{edits:[],speech:{mode:"grammar"}}}});
         assert.equal((await post({...language,version:(await load()).version})).status,409);
       }
-      const replace={...language,version:(await load()).version,marks:[]};
-      assert.equal((await post(replace)).status,200);
+      if (typed) {
+        assert.equal((await publishWriting([])).status,200);
+        assert.deepEqual((await load()).marks,[]);
+        assert.notEqual(await screenRevision(), approved.approved);
+        assert.equal(await screenRevision(), (await load()).approved);
+        assert.equal((await post({...publish,version:(await load()).version})).status,409);
+      } else {
+        const replace={...language,version:(await load()).version,marks:[]};
+        assert.equal((await post(replace)).status,200);
+      }
       assert.deepEqual(await view(),report);
       const changed=await load();
       const manual={...publish,approved:changed.approved,version:changed.version,
@@ -237,6 +276,8 @@ async function main() {
       const old=await load();
       await db.answer.update({where:{id:answer.id},data:typed?{attempts:{increment:1}}:{payload:{recording:"new",rec:{transcript:sample,recording:"new"}}}});
       assert.equal(await view(),undefined);
+      assert.equal((await load()).approved,undefined);
+      if (typed) assert.equal((await publishWriting(marks)).status,409);
       assert.equal((await post({...manual,version:old.version})).status,409);
       await db.answer.delete({where:{id:answer.id}});
       if(reviewId) await db.aiReview.delete({where:{id:reviewId}});

@@ -126,6 +126,10 @@
 .egeField :is(textarea, select) { min-width: 0; max-width: 100%; }
 .egeReport > button { justify-self: start; white-space: normal; }
 .egeActions > button { max-width: 100%; white-space: normal; }
+.reviewStages, .reviewStage { display: grid; gap: 12px; min-width: 0; }
+.reviewStage { border-top: 1px solid var(--sep); padding-top: 12px; }
+.reviewStage p { margin: 0; }
+.reviewStage button { justify-self: start; max-width: 100%; white-space: normal; }
 .egeCriterion { border-top: 1px solid var(--sep); padding-top: .65rem; }
 .egeCriterion dd, .egeOverview { white-space: pre-wrap; }
 .egeCompare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 1rem; }

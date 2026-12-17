@@ -10,6 +10,7 @@ import {
   type EgeConditionConfirmation, type EgeConditionPreview, type EgeConditionState,
 } from "./ege-condition";
 import { ege38Rows, inspectEge38Condition, type Ege38Condition } from "./ege-writing-38";
+import { normalizeWriting38Prompt } from "./ege-prompt-structure";
 import { parseSourceId, type SourceCard } from "./ege-source";
 import { homeworkBatchesForTasks } from "./class/homework-batches";
 import { assignedHomeworkTasks } from "./tasks/homework-selection";
@@ -307,7 +308,8 @@ async function readSelectedSources(scope: Scope, details: SourceDetails & { part
     if (table) aligned = true;
     if (table !== null) tables.push(table || extractEgeConditionData(output.text, false));
   }
-  const text = parts.join("\n\n");
+  const combined = parts.join("\n\n");
+  const text = scope.speaking4 ? combined : normalizeWriting38Prompt(combined);
   const data = scope.speaking4 ? "" : mergeEgeConditionTables(tables);
   return { sourceRevision: details.sourceRevision, originalText, originalImages, text, data,
     ...(scope.speaking4 ? {} : { variant: inferEgeConditionVariant(text, aligned && !!data) }) };
@@ -346,7 +348,7 @@ export async function readEgeCondition(client: Prisma.TransactionClient, scope: 
   // Two conflicting tables in the source need a teacher's decision.
   const data = longest && tables.every((table) => table.every((row) => longest.includes(row))) ? longest.join("\n") : "";
   const variant = inferEgeConditionVariant(combined, structuredTables.length > 0 && !!data);
-  return { sourceRevision, originalText, originalImages, text: combined.slice(0, 6500),
+  return { sourceRevision, originalText, originalImages, text: normalizeWriting38Prompt(combined).slice(0, 6500),
     data: data.slice(0, 2500), variant };
 }
 

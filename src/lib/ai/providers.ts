@@ -114,7 +114,11 @@ async function anthropicChat(q: ChatReq): Promise<ChatRes> {
 // Открытые модели (DeepSeek, Qwen) работают только через этот адрес, не через foundationModels/v1/completion.
 
 export type LlmMsg = { role: "system" | "user" | "assistant"; content: string };
-export type LlmOpts = { json?: boolean; jsonMode?: boolean; temperature?: number; maxTokens?: number; timeoutMs?: number; /** «размышления» DeepSeek/Qwen для этого вызова (иначе AI_REASONING_EFFORT) */ reasoning?: string; dataLogging?: false };
+type StudioVisionMessage = {
+  role: "user";
+  content: ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } })[];
+};
+export type LlmOpts = { json?: boolean; jsonMode?: boolean; temperature?: number; maxTokens?: number; timeoutMs?: number; /** «размышления» DeepSeek/Qwen для этого вызова (иначе AI_REASONING_EFFORT) */ reasoning?: string; dataLogging?: false; store?: false };
 
 /** Полное имя модели: «deepseek-v32/latest» → gpt://<каталог>/deepseek-v32/latest (полный URI оставляем как есть). */
 export const modelUri = (name: string) => (name.includes("://") ? name : `gpt://${Y().folder}/${name.replace(/^\/+/, "")}`);
@@ -122,16 +126,19 @@ export const modelUri = (name: string) => (name.includes("://") ? name : `gpt://
 /** Размышления модели (<think>…</think>) в ответ не попадают. */
 export const stripThink = (s: string) => s.replace(/<think>[\s\S]*?<\/think>/gi, "").replace(/^[\s\S]*<\/think>/i, "").trim();
 
-export async function studioChat(spec: string, messages: LlmMsg[], o: LlmOpts = {}): Promise<ChatRes> {
+export async function studioChat(spec: string, messages: (LlmMsg | StudioVisionMessage)[], o: LlmOpts = {}): Promise<ChatRes> {
   // «deepseek-v32/latest#low» — модель и глубина «размышлений»; размышлениям нужен запас токенов и времени
   const [model, think] = spec.split("#");
   const reasoning = o.reasoning || think || "";
   if (reasoning && reasoning !== "none") o = { ...o, reasoning, maxTokens: Math.max(o.maxTokens ?? 0, 20000), timeoutMs: Math.max(o.timeoutMs ?? 0, 300000) };
-  const j = await fetchJson("https://llm.api.cloud.yandex.net/v1/chat/completions", {
+  const multimodal = messages.some(({ content }) => Array.isArray(content));
+  const endpoint = multimodal ? "https://ai.api.cloud.yandex.net/v1/chat/completions" : "https://llm.api.cloud.yandex.net/v1/chat/completions";
+  const j = await fetchJson(endpoint, {
     method: "POST",
+    ...(multimodal ? { redirect: "error", cache: "no-store" } : {}),
     headers: { Authorization: `Api-Key ${Y().key}`, "OpenAI-Project": Y().folder, "Content-Type": "application/json", ...(o.dataLogging === false ? { "x-data-logging-enabled": "false" } : {}) },
     body: JSON.stringify({
-      model: modelUri(model), messages, temperature: o.temperature ?? 0.2, max_tokens: o.maxTokens ?? 4000,
+      model: modelUri(model), messages, ...(o.store === false ? { store: false } : {}), temperature: o.temperature ?? 0.2, max_tokens: o.maxTokens ?? 4000,
       // По умолчанию разбор опирается на промпт: Alice AI может зацикливаться в режиме JSON.
       // Сценарий может включить этот режим для проверенной модели, схема по-прежнему проверяется в приложении.
       ...(o.json && (o.jsonMode || process.env.AI_JSON_MODE === "1") ? { response_format: { type: "json_object" } } : {}),

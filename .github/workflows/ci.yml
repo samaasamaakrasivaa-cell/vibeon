@@ -31,6 +31,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus poppler-utils fonts-dejavu-core ffmpeg
           node --conditions=react-server --import tsx scripts/check-course-outline-ocr.ts
           node --conditions=react-server --import tsx scripts/check-exercise-attachment.ts
+          node --conditions=react-server --import tsx scripts/check-ege-prompt-structure.ts
+          node --conditions=react-server --import tsx scripts/check-ege-source-files.ts
           node --conditions=react-server --import tsx scripts/check-homework-speech-audio.ts
       - name: Check course outline import on PostgreSQL
         run: |
@@ -49,6 +51,8 @@ jobs:
           node --conditions=react-server --import tsx scripts/check-homework-writing.ts
           AI_PROVIDER=mock node --conditions=react-server --import tsx scripts/check-homework-ege-38.ts
           UPLOAD_DIR="$RUNNER_TEMP/vibeon-ege-condition" AI_PROVIDER=mock node --conditions=react-server --import tsx scripts/check-homework-ege-condition.ts
+          UPLOAD_DIR="$RUNNER_TEMP/vibeon-ege-speaking" AI_PROVIDER=mock node --conditions=react-server --import tsx scripts/check-ege-speaking-4.ts
+          AI_PROVIDER=mock node --conditions=react-server --import tsx scripts/check-speaking4-photo.ts
           node --conditions=react-server --import tsx scripts/check-homework-discussion.ts
           node --conditions=react-server --import tsx scripts/check-homework-speaking.ts
           node --conditions=react-server --import tsx scripts/check-speaking-grammar-feedback.ts
