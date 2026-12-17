@@ -1,7 +1,8 @@
+import { languageChoices, type LanguageReview } from "./ege-language-groups";
 import { z } from "zod";
 import { speechSurfaceOnly } from "./ai/speech-review";
 import type { WritingField } from "./homework-writing";
-import { scoringInput, scoreSpeaking4 } from "./speaking4-score";
+import { penaltyCap, scoringInput, scoreSpeaking4 } from "./speaking4-score";
 
 const mode = z.enum(["typed", "audio"]);
 const points = z.number().int().min(0);
@@ -19,6 +20,7 @@ export const speaking4DraftSchema = prose
   .extend({
     input: scoringInput,
     manual: manual.optional(),
+    choices: languageChoices.optional(),
     evidence: z.array(z.string().max(400)).max(30).optional(),
   })
   .strict();
@@ -61,6 +63,7 @@ export const speaking4Report = prose.extend({
 });
 export type Speaking4Report = z.infer<typeof speaking4Report>;
 export type Speaking4ReviewState = {
+  review?: LanguageReview;
   source: string;
   version: string;
   approved?: string;
@@ -94,6 +97,10 @@ export const speaking4Action = z.discriminatedUnion("action", [
 ]);
 export type Speaking4Action = z.infer<typeof speaking4Action>;
 
+export function manualLanguageLimit({ phoneticsCap, phonetics, lg, qualityCap, wordSalad }: Speaking4Draft["input"]["language"]) {
+  return Math.min(wordSalad ? 0 : qualityCap ?? 3, phoneticsCap ?? (phonetics ? penaltyCap(phonetics) : 3), lg ? penaltyCap(lg) : 3);
+}
+
 export function previewSpeaking4(
   draft: Speaking4Draft,
 ): Pick<Speaking4Report, "k1" | "k2" | "k3" | "range" | "formal"> | null {
@@ -105,6 +112,8 @@ export function previewSpeaking4(
   let formal = "ЕГЭ · Speaking №4 · 2027. ";
   let k1: number, k2: number, k3: number | null, max: number, min: number;
   if (manual) {
+    const ceiling = manualLanguageLimit(input.language);
+    if (manual.k1 > 0 && manual.k3 > ceiling) return null;
     k1 = manual.k1;
     k2 = k1 ? manual.k2 : 0;
     k3 = !k1 ? 0 : heard ? manual.k3 : null;
@@ -116,7 +125,7 @@ export function previewSpeaking4(
     if (
       typeof phrases !== "number" ||
       aspects.includes("unknown") ||
-      (heard && !language.phonetics) ||
+      (heard && !language.phonetics && language.phoneticsCap == null && scoreSpeaking4(input).k1Text !== 0) ||
       typeof organization.logicErrors !== "number" ||
       organization.opening == null ||
       organization.closing == null ||
@@ -134,6 +143,8 @@ export function previewSpeaking4(
     formal +=
       `Фраз — ${phrases} (ориентир 12–15). К1 по аспектам — ${aspects.join(" / ")}. ` +
       `Ошибок в логике и связках — ${organization.logicErrors}. Лексика и грамматика — ${language.lg.total}, из них грубых — ${language.lg.gross}.`;
+    if (heard && language.phoneticsCap != null)
+      formal += " По произношению преподаватель подтвердил предел " + language.phoneticsCap + " из 3.";
     if (heard && language.phonetics)
       formal += ` Фонетика — ${language.phonetics.total}, из них грубых — ${language.phonetics.gross}.`;
   }
@@ -152,7 +163,7 @@ export function acceptedMarks(marks: Speaking4Mark[], text: string, until: numbe
   return marks
     .filter(({ end }) => end <= until)
     .map((mark) => {
-      const key = JSON.stringify([mark.start, mark.end, mark.kind, mark.replacement, mark.note]);
+      const key = JSON.stringify([mark.start, mark.end, mark.kind, mark.replacement, mark.kind === "pronunciation" ? mark.note : undefined]);
       const countsAsError =
         mark.countsAsError &&
         !seen.has(key) &&

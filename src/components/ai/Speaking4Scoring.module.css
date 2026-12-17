@@ -130,3 +130,17 @@
   .notice, .mode { padding: .75rem; }
 }
 .breakdown { display: flex; flex-wrap: wrap; column-gap: .9rem; font-variant-numeric: tabular-nums; }
+.sound {
+  text-align: left;
+  display: grid;
+  align-content: start;
+  padding: .8rem 1rem;
+  gap: .3rem;
+  border-radius: .9rem;
+  border: 1px solid var(--sep);
+  color: var(--text);
+  background: var(--surface);
+  cursor: pointer;
+}
+.sound span { font-size: .86rem; color: var(--text2); }
+.sound[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); color: var(--accent-text); }

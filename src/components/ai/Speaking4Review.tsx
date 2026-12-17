@@ -31,6 +31,7 @@ const errors: Record<string, string> = {
   stale: "Ответ, условие или проверка изменились. Обновите страницу для сверки.",
 };
 export function Speaking4Review({
+  recordingUrl,
   endpoint,
   query,
   taskId,
@@ -45,6 +46,7 @@ export function Speaking4Review({
   taskId: string;
   batchId?: string;
   language: LanguageInput;
+  recordingUrl?: string;
   mode: "typed" | "audio";
   binding?: string;
   disabled?: boolean;
@@ -235,6 +237,7 @@ export function Speaking4Review({
       </fieldset>
       {ready && !unresolved && binding && (
         <Speaking4Scoring
+          recordingUrl={recordingUrl}
           key={state?.approved + binding}
           mode={mode}
           busy={!!busy || !!disabled}
@@ -242,6 +245,7 @@ export function Speaking4Review({
           pTotal={marks.filter((m) => m.countsAsError && m.kind === "pronunciation").length}
           published={state?.published}
           draft={state?.draft}
+          review={state?.review}
           onAnalyze={() => void send("analyze")}
           onPublish={(d) => void send("publish", d)}
         />

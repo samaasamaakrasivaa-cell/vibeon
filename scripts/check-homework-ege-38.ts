@@ -184,6 +184,29 @@ function core() {
     if (location) assert.match(report.comments.k2, /Учтено замечаний по организации · 1\.[\s\S]*В работе нет таблицы ниже/u);
     assert.match(report.comments.k5, /Пунктуационных: 1/u);
   }
+  const grammarText = "He work. She play. It rain. They is. " + answer;
+  const groupedInput = ege38AssessmentMessages(grammarText, condition, { correct: false, fields: { text: {
+    text: grammarText, spans: ["He work", "She play", "It rain", "They is"].map((item, index) => ({
+      start: grammarText.indexOf(item), end: grammarText.indexOf(item) + item.length, kind: "grammar" as const,
+      replacement: index === 3 ? "They are" : item + "s", note: "Check agreement",
+    })) } } }, [])!;
+  const groupedReport = parseEge38Assessment(draft, groupedInput);
+  assert.equal(groupedReport.marks.k4, 3);
+  assert.deepEqual(groupedReport.review?.suggested.map(x => x.group), [0, 0, 0, 3]);
+  assert.match(groupedReport.comments.k4, /грамматических ошибок · 2/u);
+  const articles = ["in table provided", "in a chart provided", "of respondents", "of participants"];
+  const articlesText = articles.join(". ") + ". " + answer;
+  const articleInput = ege38AssessmentMessages(articlesText, condition, { correct: false, fields: { text: {
+    text: articlesText, spans: articles.map((item, i) => ({ kind: "grammar" as const, note: "Article",
+      start: articlesText.indexOf(item), end: articlesText.indexOf(item) + item.length,
+      replacement: ["in the table provided", "in the chart provided", "of the respondents", "of the participants"][i],
+    })) } } }, [])!;
+  const articleReport = parseEge38Assessment({ ...draft, rules: [
+    { ids: [1, 2], rule: "G01 · конкретное единственное" },
+    { ids: [3, 4], rule: "G02 · конкретное множественное" },
+  ] }, articleInput);
+  assert.deepEqual(articleReport.review?.suggested.map(x => x.group), [0, 0, 2, 2]);
+  assert.match(articleReport.comments.k4, /грамматических ошибок · 2/u);
   const splitFact = "According to the table when asked which option they liked best. 42% of respondents chose longer opening hours.\n" + answer;
   const splitInput = ege38AssessmentMessages(splitFact, condition, { correct: false, fields: {} }, [])!;
   const splitBoundary = reference(splitInput, "they liked best.");
@@ -541,7 +564,11 @@ async function database() {
     assert.equal((await view(b)).tasks[0].ege38, undefined);
     const approval = { type: "publishEge38" as const, taskId, assessmentId: draft.id, marks: { ...draft.marks, k3: 2 },
       comments: draft.comments, overview: "Edited by the teacher.", ...await credentials() };
-    assert.equal((await changeWritingHomework(a.lesson.id, teacher, approval)).status, 200);
+    assert.ok(draft.review?.entries.length);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...approval, choices: [{ group: 80, gross: false }] })).status, 422);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { ...approval, choices: draft.review!.suggested })).status, 200);
+    assert.deepEqual((await view(a, true)).tasks[0].ege38?.draft?.review?.confirmed, draft.review!.suggested);
+    assert.ok(!JSON.stringify((await view()).tasks[0].ege38).includes("suggested"));
     assert.equal((await view()).tasks[0].ege38?.published?.total, 13);
     assert.equal((await view()).tasks[0].ege38?.published?.overview, "Edited by the teacher.");
     assert.equal((await publication())?.report?.overview, "Edited by the teacher.");

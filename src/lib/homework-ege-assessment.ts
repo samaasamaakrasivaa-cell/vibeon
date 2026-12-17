@@ -1,3 +1,4 @@
+import { languageReview, groupCounts, ruleHints, type LanguageReview, type Position } from "./ege-language-groups";
 import "server-only";
 import { z } from "zod";
 import { scrubWithMap } from "./ai/check-core";
@@ -20,6 +21,7 @@ const aspect = z.object({ status: aspectStatus, source: sourceId.optional(), not
 const dataRows = z.array(z.number().int().min(1).max(5));
 const occurrence = z.number().int().min(1).max(250);
 const assessmentSchema = z.object({
+  rules: z.unknown().optional(),
   aspects: z.object({ opening: aspect.extend({ population: aspectStatus }), facts: aspect,
     comparison: aspect.omit({ status: true }).extend({ accuracy: aspectStatus, explanation: aspectStatus }), problem: aspect, conclusion: aspect }),
   dataUse: z.object({ facts: dataRows, comparisons: dataRows }),
@@ -32,7 +34,7 @@ const assessmentSchema = z.object({
   additionalErrors: z.array(z.object({
     kind: z.enum(["grammar", "vocabulary", "spelling", "punctuation"]), source: sourceId, quote: excerpt,
     occurrence, correction: z.string().max(280), note: z.string().trim().min(1).max(350),
-    reclassifySpelling: z.boolean().optional(),
+    reclassifySpelling: z.boolean().optional(), rule: z.unknown().optional(),
   })).max(60),
   ranges: z.object({ grammar: z.enum(["adequate", "limited"]), vocabulary: z.enum(["adequate", "limited"]) }),
   rangeEvidence: z.object({ grammar: z.object({ source: sourceId, note: brief }).optional(),
@@ -98,7 +100,8 @@ export function acceptedEge38Language(original: string, end: number, language: W
         (action && exclusionActions.has(action))) continue;
     const key = JSON.stringify([kind, normalize(source), normalize(replacement ?? "")]);
     const categoryAction = action && kind + action;
-    if (!seen.has(key) && (!categoryAction || !samePosition.has(categoryAction))) counts[kind]++;
+    if (categoryAction && samePosition.has(categoryAction)) continue;
+    if (!seen.has(key)) counts[kind]++;
     if (categoryAction) samePosition.add(categoryAction);
     seen.add(key);
     observations.push(observation);
@@ -153,6 +156,8 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
         contractionOnly: kind === "register" && replacement !== undefined && contraction.test(quote) && !contraction.test(replacement) }] : [];
   };
   const approved = accepted.observations.flatMap(forMaskedAnswer);
+  const hidden = accepted.observations.flatMap((entry, i) => entry.kind === "register" || entry.kind === "cohesion" ||
+    forMaskedAnswer(entry).length ? [] : [{ kind: entry.kind, start: -1 - i, quote: "Скрытый фрагмент" }]);
   const excluded = accepted.excluded.flatMap(forMaskedAnswer);
   // Keep decimal values and common abbreviations in one passage. Restore the exact text at the same offsets.
   const segmentation = answer.replace(/(?<=\d)\.(?=\d)|\b(?:e\.g\.|i\.e\.)/giu, (match) => match.replace(/\./gu, "·"));
@@ -176,13 +181,13 @@ export function ege38AssessmentMessages(original: string, condition: Ege38Condit
     percentEnd: lead[1].start + lead[1].text.length + match[2].length,
   } : undefined;
   const population = condition.text.replace(/\s+/gu, " ").match(/\bsurvey\b[^.!?]{0,180}?\b(?:among|of)\s+([^.!?(]{3,110})/iu)?.[1].trim();
-  return { answer, passages, accepted, approved, excluded, boundary, words, evaluatedWords, volume, uncertainBoundary,
+  return { answer, passages, accepted, approved, excluded, hidden, boundary, words, evaluatedWords, volume, uncertainBoundary,
     payload: { variant: condition.variant, assignment: scrub(condition.text, names),
       ...(population ? { population: scrub(population, names) } : {}),
       contrasts: surveyContrasts(rows),
       data: rows.map(({ option, percent }, index) => ({ row: index + 1, option: scrub(option, names), percent })),
       ...(boundary ? { factLeadIn: boundary.source } : {}),
-      answer: indexed + answer.slice(cursor), counts: accepted.counts, approved: approved.map(({ kind, quote, start, end }) => ({ kind, quote, start, end })),
+      answer: indexed + answer.slice(cursor), counts: accepted.counts, approved: approved.map(({ kind, quote, start, end }, i) => ({ id: i + 1, kind, quote, start, end })),
       excluded: excluded.map(({ kind, quote, start, end }) => ({ kind, quote, start, end })),
     },
   };
@@ -202,7 +207,7 @@ function sourceRange(answer: string, quote: string, maxStart: number, occurrence
 const samePassage = (a: { start: number; end: number }, b: { start: number; end: number }) =>
   (a.start <= b.start && a.end >= b.end) || (b.start <= a.start && b.end >= a.end);
 
-export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnType<typeof ege38AssessmentMessages>>): Ege38Report {
+export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnType<typeof ege38AssessmentMessages>>): Ege38Report & { review?: LanguageReview } {
   const parsed = assessmentSchema.safeParse(value);
   if (!parsed.success) throw new Ege38AssessmentError("format");
   const draft = parsed.data;
@@ -247,7 +252,9 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
     if (!passage || !range) throw new Ege38AssessmentError("evidence", criterion);
     return { start: range.start + passage.start, end: range.end + passage.start };
   }
-  const counts = { ...input.accepted.counts };
+  const rules = ruleHints(draft.rules, input.approved.length);
+  const positions: Position[] = input.approved.flatMap(({ kind, quote, replacement, start }, i) =>
+    kind === "cohesion" || kind === "register" ? [] : [{ kind, quote, start, correction: replacement, rule: rules.get(i + 1) }]);
   const supplemental = new Map<string, typeof draft.additionalErrors[number]>();
   const ranges = input.approved.filter(({ kind }) => kind !== "cohesion")
     .map(({ kind, quote, start, end, identity }) => ({ kind, quote, start, end, identity }));
@@ -278,17 +285,18 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       ? ranges.find((range) => range.kind === "spelling" && range.start === start && range.end <= end)
       : undefined;
     const key = JSON.stringify([kind, normalize(quote), normalize(correction)]);
-    if (!supplemental.has(key)) {
-      counts[kind]++;
-      if (spelling) {
-        counts.spelling = Math.max(0, counts.spelling - 1);
-        for (let i = ranges.length - 1; i >= 0; i--)
-          if (ranges[i].kind === "spelling" && normalize(ranges[i].quote) === normalize(spelling.quote)) ranges.splice(i, 1);
-      }
-      supplemental.set(key, candidate);
-      ranges.push({ kind, quote, start, end, identity });
+    if (spelling) {
+      const index = positions.findIndex(p => p.kind === "spelling" && p.start === spelling.start);
+      if (index >= 0) positions.splice(index, 1);
+      ranges.splice(ranges.indexOf(spelling), 1);
     }
+    const rule = "rule" in candidate && typeof candidate.rule === "string" ? candidate.rule.trim().slice(0, 140) : undefined;
+    positions.push({ kind, quote, start, correction, rule });
+    ranges.push({ kind, quote, start, end, identity });
+    if (!supplemental.has(key)) supplemental.set(key, candidate);
   }
+  const review = languageReview([...positions, ...input.hidden], draft.ranges);
+  const counts = { ...groupCounts(review)!, cohesion: input.accepted.counts.cohesion };
   const language = ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, draft.ranges);
   const reviewedCohesion = [...input.approved, ...input.excluded].filter(({ kind }) => kind === "cohesion");
   const organization = new Map(draft.organization.flatMap((entry) => {
@@ -347,7 +355,7 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       (draft.ranges.grammar === "limited" ? `\n${draft.rangeEvidence?.grammar?.note}` : "") + languageExamples(["grammar"]),
     k5: `Что проверялось · написание слов и знаки препинания.\nУчтено орфографических замечаний: ${counts.spelling}. Пунктуационных: ${counts.punctuation}.` + languageExamples(["spelling", "punctuation"]),
   };
-  return { ...marks, comments: marks.marks.k1 === 0 ? { ...comments, ...ege38ZeroComments } : comments,
+  return { ...marks, ...(review.entries.length ? { review } : {}), comments: marks.marks.k1 === 0 ? { ...comments, ...ege38ZeroComments } : comments,
     words: input.words, evaluatedWords: input.evaluatedWords, volume: input.volume, uncertainBoundary: input.uncertainBoundary,
     overview: marks.marks.k1 === 0 ? "Начните с коммуникативной задачи. Доработайте пункты плана, отмеченные в К1." : [
       compact(draft.overview.summary, 340), `Рекомендация\n${compact(draft.overview.priority, 320)}`,
