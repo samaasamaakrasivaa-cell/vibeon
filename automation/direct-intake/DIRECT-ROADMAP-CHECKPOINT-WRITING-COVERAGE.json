@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "bf9ce45b75a78627b937dea5f5a15f58cab42900",
     "branch": "codex/roadmap/checkpoint-writing-coverage",
-    "next": "Воспроизвести расхождение цитат и шкалы в письменном ответе",
-    "stage": "implementation"
+    "head_sha": "7d1a26246bae4574ce3b8096f93255abba9f1d2f",
+    "next": "Дождаться CI на проверенном SHA и объединить PR",
+    "pr": 455,
+    "stage": "review",
+    "test_run": 50085703884
   },
   "release": null,
   "source": "direct",
