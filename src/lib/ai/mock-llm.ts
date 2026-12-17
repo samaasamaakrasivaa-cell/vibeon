@@ -108,6 +108,11 @@ export async function mockLlm(model: string, messages: LlmMsg[]): Promise<ChatRe
   let out: unknown;
   if (sys.startsWith("Format the speaking transcript for reading.")) {
     out = { text: readableSpeechText(user) };
+  } else if (sys.startsWith("Assess fulfillment of this English checkpoint task.")) {
+    const { prompt, answer, maximum } = JSON.parse(user) as { prompt: string; answer: string; maximum: number | null };
+    const max = maximum ?? 2;
+    out = { requirements: [{ instruction: prompt.trim().slice(0, 150), status: "partial", evidence: answer.trim().slice(0, 80),
+      explanation: "Тестовый пример проверки задания.", max, deduction: Math.round(max * 50) / 100 }] };
   } else if (sys.startsWith("Write a short learning summary of English Speaking homework.")) {
     out = sys.includes("Reply in Russian") ? {
       comment_to_student: "Основная мысль понятна. На следующей записи проверьте формы глаголов.",

@@ -3,9 +3,9 @@ import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
-import { checkpointAnnotations, checkpointLanguagePrompts } from "../src/lib/checkpoints/language";
+import { checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
-import { normalize } from "../src/lib/ai/check-core";
+import { normalize, scrubWithMap } from "../src/lib/ai/check-core";
 import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
 
 // An older deployment must not claim, replace or score a new checkpoint.
@@ -209,7 +209,29 @@ const filtered = normalize({ edits: [
   { original: "fine", corrected: "okay", category: "other" },
   { original: "not in the response", corrected: "made up", category: "vocabulary" },
 ] }, { student_text: text, level: "B2", task_type: "essay" }, checkpointLanguagePrompts("ru").categories);
-assert.deepEqual(checkpointAnnotations(filtered.result.edits).map(edit => [edit.category, edit.original]), [["grammar", "He go"]]);
+assert.deepEqual(checkpointAnnotations(filtered.result.edits, text, true).map(edit => [edit.category, edit.original]), [["grammar", "He go"]]);
+assert.deepEqual(checkpointAnnotations(filtered.result.edits, text).map(edit => edit.category), ["grammar", "punctuation", "spelling"]);
+const optionalThat = "I don't think that they can guarantee it.";
+const optional = normalize({ edits: [
+  { original: "think that they", corrected: "think they", category: "grammar" },
+] }, { student_text: optionalThat, level: "B2", task_type: "essay" });
+assert.deepEqual(checkpointAnnotations(optional.result.edits, optionalThat), []);
+const prompt = "Give one objection. Use one reporting passive construction.";
+const evidence = "People often say that the app helps. I don't think it can guarantee sleep.";
+const requirements = [
+  { instruction: "Give one objection.", status: "met", evidence: "I don't think it can guarantee sleep.", explanation: "Есть возражение.", max: 1, deduction: 0 },
+  { instruction: "Use one reporting passive construction.", status: "missing", evidence: "People often say that the app helps.", explanation: "Употреблена активная конструкция.", max: 2, deduction: 2 },
+];
+assert.deepEqual(checkpointTaskReview({ requirements }, prompt, evidence, 3), { requirements, max: 3, score: 1 });
+assert.equal(checkpointTaskReview({ requirements }, prompt, evidence, 4), null);
+assert.equal(checkpointTaskReview({ requirements: [{ ...requirements[0], evidence: "Made up quote." }] }, prompt, evidence), null);
+const originalNames = "Liam agreed. Nora disagreed. Liam reported it. Nora reported it.";
+const maskedNames = scrubWithMap(originalNames, ["Liam", "Nora"]);
+assert.equal(checkpointQuote("[имя] disagreed.", originalNames, maskedNames), "Nora disagreed.");
+assert.equal(checkpointQuote("[имя] reported it.", originalNames, maskedNames), undefined);
+assert.equal(checkpointQuote("мя] disagreed.", originalNames, maskedNames), undefined);
+const adjacentNames = "Liam Nora Alex";
+assert.equal(checkpointQuote("[имя] [имя]", adjacentNames, scrubWithMap(adjacentNames, ["Liam", "Nora", "Alex"])), undefined);
 assert.throws(() => importCheckpoint(JSON.stringify({ title: "Broken", tasks: [
   { type: "test", title: "", content: "Question\nOne\nTwo" },
 ]})), /звёздочку в конце/);

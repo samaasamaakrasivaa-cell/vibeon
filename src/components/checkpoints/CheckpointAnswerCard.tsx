@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import type { checkpointResult } from "@/lib/checkpoints/definition";
 import { useT } from "@/lib/i18n/client";
+import { safeRichHtml } from "@/lib/tasks/rich-html";
 import { Icon } from "../Icon";
 
 export type CheckpointAnswer = Omit<ReturnType<typeof checkpointResult>["rows"][number], "key" | "first" | "recording" | "automatic" | "multiScores">;
@@ -29,7 +30,7 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children, du
         <Icon name={partial ? "pencil" : row.right === null ? "clock" : row.right ? "check" : "close"} size="sm" />
         <div className="grow min-w-0">
           {row.context && <p className="small muted m-0 italic">{row.context}</p>}
-          {row.type !== "test-multi" && <p className="m-0">{row.question}</p>}
+          {row.type !== "test-multi" && <div className="checkpoint-question-prompt" dangerouslySetInnerHTML={{ __html: safeRichHtml(row.question) }} />}
           {!audio && <div className="small mt-1 checkpoint-answer-text [white-space:pre-wrap]">
             {row.right || !row.expected ? <b>{given}</b> : <><s className="muted">{given}</s> → <b>{row.expected}</b></>}
           </div>}
@@ -37,8 +38,12 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children, du
           {row.questionTopic && <p className="small muted m-0 mt-1">{row.questionTopic}</p>}
           {row.right === false && row.explanation && <div className="small mt-2">
             <strong>{lang === "ru" ? "Почему так" : "Why this is the answer"}</strong>
-            <p className="m-0 checkpoint-answer-text [white-space:pre-wrap]">{row.explanation}</p>
+            <div className="checkpoint-question-prompt" dangerouslySetInnerHTML={{ __html: safeRichHtml(row.explanation) }} />
           </div>}
+          {row.right === false && row.rule && <details className="small mt-2">
+            <summary>{lang === "ru" ? "Правило для повторения" : "Rule to review"}</summary>
+            <div className="checkpoint-question-prompt" dangerouslySetInnerHTML={{ __html: safeRichHtml(row.rule) }} />
+          </details>}
           <div className={showPoints || !row.answered ? "small mt-1 flex flex-wrap items-baseline gap-2" : "sr-only"}>
             <span>{t(status)}</span>
             {showPoints && row.graded && row.score !== null && <b>{row.score} / {row.max}</b>}
