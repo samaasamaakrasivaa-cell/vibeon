@@ -4,7 +4,12 @@
   "issue": 448,
   "key": "DIRECT-AI-EGE-LANGUAGE",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "14926693f11dd25771894fdf807ae99f42ccd069",
+    "branch": "codex/ai-quality/ege-language",
+    "next": "Проверить группы языковых ошибок, независимые каналы К3 и выбор учителя.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
