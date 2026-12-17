@@ -45,8 +45,8 @@ export function checkpointQuote(quote: string, original: string, scrubbed: Scrub
   if (!quote) return "";
   const pattern = quote.split(/\s+/u).map(term => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
   const masks = [...scrubbed.text.matchAll(/\[(?:имя|email|телефон)\]/gu)];
-  const matches = new Set([...scrubbed.text.matchAll(new RegExp(pattern, "gu"))].flatMap(match => {
-    const start = match.index, end = start + match[0].length;
+  const matches = new Set([...scrubbed.text.matchAll(new RegExp(`(?=(${pattern}))`, "gu"))].flatMap(match => {
+    const start = match.index, end = start + match[1].length;
     if (masks.some(mask => {
       const last = mask.index + mask[0].length;
       return start < last && end > mask.index && (start > mask.index || end < last);

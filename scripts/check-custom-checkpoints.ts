@@ -230,6 +230,8 @@ const maskedNames = scrubWithMap(originalNames, ["Liam", "Nora"]);
 assert.equal(checkpointQuote("[имя] disagreed.", originalNames, maskedNames), "Nora disagreed.");
 assert.equal(checkpointQuote("[имя] reported it.", originalNames, maskedNames), undefined);
 assert.equal(checkpointQuote("мя] disagreed.", originalNames, maskedNames), undefined);
+const adjacentNames = "Liam Nora Alex";
+assert.equal(checkpointQuote("[имя] [имя]", adjacentNames, scrubWithMap(adjacentNames, ["Liam", "Nora", "Alex"])), undefined);
 assert.throws(() => importCheckpoint(JSON.stringify({ title: "Broken", tasks: [
   { type: "test", title: "", content: "Question\nOne\nTwo" },
 ]})), /звёздочку в конце/);
