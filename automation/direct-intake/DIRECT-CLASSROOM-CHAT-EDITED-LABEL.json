@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "dc7c52ac505e958ee9c951993aa6f4ae168ceacb",
     "branch": "codex/live-classroom/chat-edited-label",
-    "next": "Проверить отметку над временем в чате урока.",
-    "stage": "implementation"
+    "head_sha": "5361129ecf20b164279c3b19be8bc5309aeeee6d",
+    "next": "Дождаться независимого ревью и завершения проверок точного SHA.",
+    "pr": 445,
+    "stage": "review",
+    "test_run": 50046359412
   },
   "release": null,
   "source": "direct",
