@@ -250,7 +250,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             if (destination.rubricId === null ? ids.length : !ids.includes(destination.rubricId)) return null;
           }
           const previous = (current.live ?? {}) as LiveState;
-          const classNavigation = { ...destination, templateId: current.templateId,
+          if (body.pinnedAt !== undefined && body.pinnedAt !== (previous.templatePinnedAt ?? 0)) return null;
+          const classNavigation = { ...destination, templateId: current.templateId, pinnedAt: previous.templatePinnedAt ?? 0,
             at: Math.max(Date.now(), navigationTime(previous) + 1, (previous.templatePinnedAt ?? 0) + 1) };
           // Keep the older live fields for browsers that predate the one-shot classroom command.
           const patch = { classNavigation, spotlight: null, tab: destination.tab,
@@ -274,16 +275,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if ("spotlight" in clean && patch.spotlight !== null &&
         (typeof patch.spotlight?.taskId !== "string" || !/^[A-Za-z0-9_-]{1,60}$/.test(patch.spotlight.taskId))) return bad();
       return withLock(`live:${host.id}`, async () => {
-        await db.$transaction(async (tx) => {
+        const saved = await db.$transaction(async (tx) => {
           const [fresh] = await tx.$queryRaw<{ live: Prisma.JsonValue; startedAt: Date | null; templateId: string | null }[]>`
             SELECT "live", "startedAt", "templateId" FROM "LessonInstance" WHERE "id" = ${host.id} FOR UPDATE
           `;
           if (!fresh) throw new Error("lesson not found");
           const previous = (fresh.live ?? {}) as LiveState;
           if (patch.spotlight) {
+            if (body.pinnedAt !== undefined &&
+                (body.pinnedAt !== (previous.templatePinnedAt ?? 0) || body.templateId !== fresh.templateId)) return false;
             const position = classLocation(patch);
             clean.spotlight = {
-              taskId: patch.spotlight.taskId, templateId: fresh.templateId,
+              taskId: patch.spotlight.taskId, templateId: fresh.templateId, pinnedAt: previous.templatePinnedAt ?? 0,
               at: Math.max(Date.now(), navigationTime(previous) + 1, (previous.templatePinnedAt ?? 0) + 1),
               ...(position?.tab === "lesson" || position?.tab === "homework" ? { tab: position.tab, rubricId: position.rubricId } : {}),
             };
@@ -295,7 +298,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             where: { id: host.id },
             data: { live: json(live), ...(startsLesson ? { startedAt: fresh.startedAt ?? new Date() } : {}) },
           });
+          return true;
         });
+        if (!saved) return bad("stale spotlight");
         publish(ch, "live", clean);
         return NextResponse.json({ ok: true });
       });
