@@ -6,7 +6,7 @@ import { AiError, llmFor, scrub } from "./ai/gateway";
 import { modelsFor } from "./ai/models";
 import { prompt } from "./ai/prompts";
 import { provider } from "./ai/providers";
-import type { Speaking4Condition } from "./ege-speaking-4";
+import { gradingFacts, type Speaking4Condition } from "./ege-speaking-4";
 import { speaking4DraftSchema, type Speaking4Mark } from "./speaking4-review";
 
 type Input = {
@@ -33,13 +33,20 @@ const assessment = z.object({
     z.enum(["+", "±", "−", "-", "unknown", "+/-"])),
   example: z.string().max(1200).nullish(),
 });
-const evaluation = assessment.extend({ sides: z.tuple([fact, fact]) });
+const short = z.string().trim().max(350);
+const basis = z.object({
+  axis: short, first: short, second: short, explanation: short.min(1),
+  alignment: z.enum(["parallel", "clarified", "mixed", "unclear"]),
+});
+const argument = fact.extend({ link: short.optional().catch(undefined) });
+const evaluation = assessment.extend({ sides: z.tuple([argument, argument]) });
 const response = z.object({
   rules: z.unknown().optional(),
   phrases: whole(500),
   volume: brief,
   aspects: z.tuple([
     assessment.merge(fact).extend({ observation: brief, coaching: brief,
+      basis: basis.optional().catch(undefined),
       depth: z.enum(["basic", "developed"]).optional().catch(undefined),
       stronger: z.string().trim().max(800).optional().catch(undefined) }),
     evaluation,
@@ -88,7 +95,7 @@ export function speaking4Payload({ names, text, marks, condition }: Input) {
   const passages = speakingPassages(clean(source));
   const lg = marks.filter((m) => m.countsAsError && m.kind !== "pronunciation");
   const assignment = JSON.parse(
-    JSON.stringify({ ...condition, differences: undefined }, (_, v: unknown) => (typeof v === "string" ? clean(v) : v)),
+    JSON.stringify(gradingFacts(condition), (_, v: unknown) => (typeof v === "string" ? clean(v) : v)),
   ) as Speaking4Condition;
   return {
     // Give the task's own object of evaluation priority over a suggested visual difference.
@@ -123,7 +130,7 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
       evidence.add(id);
       return "«" + (quote.length > 1200 ? excerpt(quote) : quote) + "»";
     });
-    return [line(fact.reason), ...quotes.slice(0, perClaim)].join("\n");
+    return [line(fact.reason), ...quotes.slice(0, Math.max(0, perClaim))].join("\n");
   };
   if (language.gross.some((n) => n > payload.LG.length)) throw new Error("evidence");
   const hints = ruleHints(parsed.data.rules, payload.LG.length);
@@ -134,6 +141,10 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
   const grouped = groupCounts(review)!;
   const guidance = comparisonAdvice(payload.evaluationPlan.join(" "), payload.passages);
   const comparison = aspects[0];
+  // Only an evidenced judgement about the whole answer can affect training.
+  // The exam mark and each of the four arguments stay independent.
+  if (comparison.basis?.alignment === "mixed") comparison.depth = comparison.refs.length ? "basic" : undefined;
+  if (comparison.basis?.alignment === "unclear") comparison.depth = undefined;
   if (guidance) {
     const weakAdvice = (text: string) => onlySetting(text) ||
       /(?:опереться|опирайся|ориентируйся) на (?:видимую )?обстановку|(?:замени|сравни|укажи|уточни|назови)[^.]{0,40}(?:помещени|улиц|место съёмки)/iu.test(text);
@@ -161,8 +172,14 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
     const parts = [`Аспект ${i + 1}. ${titles[i]} · ${tags[i]}`];
     if (tags[i] === "unknown") parts.push("Недостаточно данных. Сверьте вывод с ответом и условием.");
     if ("observation" in a) {
-      parts.push("Наблюдение — " + line(a.observation), "Смысловое различие — " + cite(a, perClaim),
-        (a.depth === "basic" ? "Как углубить сравнение — " : a.depth === "developed" ? "Почему сравнение удачно — " :
+      parts.push("Наблюдение — " + line(a.observation), "Смысловое различие — " + cite(a, perClaim));
+      if (a.basis && a.refs.length && perClaim >= 0) {
+        const { axis, first, second, explanation } = a.basis;
+        if (axis) parts.push("Общее основание — " + line(axis));
+        if (first && second) parts.push("Категории — " + line(first) + " / " + line(second));
+        parts.push("Сопоставимость — " + line(explanation));
+      }
+      parts.push((a.depth === "basic" ? "Как углубить сравнение — " : a.depth === "developed" ? "Почему сравнение удачно — " :
           "Совет без снижения балла — ") + line(a.coaching));
       if (a.depth === "basic") {
         const stronger = a.stronger || a.example;
@@ -171,8 +188,10 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
         if (tags[i] === "+") parts.push("Совет без снижения балла — различие зачтено.");
       }
     } else if ("sides" in a) {
-      const [first, second] = a.sides;
-      parts.push("Фото 1 — " + cite(first, perClaim), "Фото 2 — " + cite(second, perClaim));
+      a.sides.forEach((side, index) => {
+        parts.push("Фото " + (index + 1) + " — " + cite(side, perClaim));
+        if (side.link && side.refs.length && perClaim >= 0) parts.push("Связь с различием — " + line(side.link));
+      });
     } else {
       parts.push(cite(a, perClaim));
     }
@@ -185,6 +204,7 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
   let k1 = compose(4);
   if (k1.length > 6000) k1 = compose(1);
   if (k1.length > 6000) k1 = compose(0);
+  if (k1.length > 6000) k1 = compose(-1);
   const comments = [
     k1,
     cite(organization),

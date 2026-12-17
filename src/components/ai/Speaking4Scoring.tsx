@@ -322,7 +322,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
               {input.aspects[0] === "unknown" && <p role="alert">Сверьте ответ и выберите статус аспекта 1 перед утверждением.</p>}
               {contentLimit != null && contentLimit < 4 && <p className={styles.muted}>По текущим аспектам и объёму максимум за К1 — {contentLimit}/4.</p>}
               <div className={styles.actions}>
-                {([["basic", "Только видимые детали"], ["developed", "Раскрыто различие способов"]] as const)
+                {([["basic", "Поверхностное или смешанное"], ["developed", "Раскрыто различие способов"]] as const)
                   .map(([level, title]) => <button key={level} type="button" className={`btn sm ${depth === level ? "tinted" : "secondary"}`}
                     aria-pressed={depth === level} onClick={() => {
                       if (depth === level) return;

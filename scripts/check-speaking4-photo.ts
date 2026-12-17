@@ -1,4 +1,4 @@
-import { comparisonSubject, planComparison } from "../src/lib/speaking4-comparison";
+import { comparisonSubject, comparisonGuide } from "../src/lib/speaking4-comparison";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
@@ -62,20 +62,29 @@ async function main() {
   const alone = { who:"One young man", action:"using a telescope", place:"outside", details:"" };
   const students = { who:"Several students", action:"using microscopes", place:"in a classroom", details:"" };
   assert.equal(comparisonSubject(plan), "ways of exploring the natural world");
-  assert.equal(planComparison(plan, [alone,students], visual),
-    "An independent way of exploring the natural world vs a group-based way of exploring the natural world");
-  assert.match(planComparison(plan, [students,alone]), /^A group-based way.* vs an independent/u);
-  assert.match(planComparison(plan, [alone,{...students,details:"A teacher is guiding the students."}]), /teacher-guided/u);
-  assert.match(planComparison(plan, [alone,{...students,action:"working together"}]), /collaborative/u);
-  assert.equal(planComparison(plan, [alone,alone], visual), "");
-  assert.match(planComparison(plan, [alone,students], "independent vs teacher-guided"), /group-based/u);
-  assert.match(planComparison(plan, [{...alone,who:"A boy with a telescope"},students], visual), /independent/u);
-  assert.equal(planComparison(plan, [alone,students], "Direct observation vs controlled experimentation"), "Direct observation vs controlled experimentation");
-  assert.equal(planComparison(plan.replaceAll("ways of exploring the natural world", "places for research"),[alone,students],visual),visual);
+  const guide = comparisonGuide(plan, [alone,students], visual);
+  assert.equal(guide.subject, "ways of exploring the natural world");
+  assert.equal(guide.axis, "individual or group participation");
+  assert.match(guide.categories, /^an individual way.* vs a group-based way/u);
+  assert.match(guide.statement, /^The main difference is that .*individual.*whereas .*group-based.*\.$/u);
+  assert.match(comparisonGuide(plan, [students,alone]).categories, /^a group-based way.* vs an individual/u);
+  const led = {...students,details:"A teacher is guiding the students."};
+  assert.match(comparisonGuide(plan, [alone,led]).categories, /self-directed.*teacher-guided/u);
+  assert.match(comparisonGuide(plan, [alone,{...students,action:"working together"}]).categories, /collaborative/u);
+  assert.equal(comparisonGuide(plan, [alone,alone], visual).axis, "");
+  const mixed = { axis: "How the research is organised", first: "Independent exploration", second: "Collaborative investigation" };
+  assert.deepEqual(comparisonGuide(plan,[alone,students],"",mixed),guide);
+  assert.deepEqual(comparisonGuide(plan,[alone,students],"",{...mixed,second:"Teacher-guided exploration"}),guide);
+  assert.match(comparisonGuide(plan.replaceAll("exploring the natural world","watching films"),
+    [{...alone,place:"at home"},{...students,place:"in a cinema"}]).categories, /private.*shared/u);
+  assert.equal(readPhotoDraftResult(JSON.stringify({ photos:draft.photos, comparison:mixed }))?.differences, "");
   assert.equal(readPhotoDraftResult(JSON.stringify({ ...draft, differences: visual }))?.differences, "");
-  const comparison = { axis: "How the research is organised", first: "Independent exploration", second: "Collaborative investigation" };
-  assert.equal(readPhotoDraftResult(JSON.stringify({ photos: draft.photos, comparison }))?.differences,
-    "How the research is organised — Independent exploration vs Collaborative investigation");
+  const comparison = { axis:"degree of learner autonomy", first:"self-directed exploration", second:"teacher-guided exploration",
+    subject:guide.subject, statement:"The first learner works independently, whereas the others follow their teacher’s instructions." };
+  const structured = readPhotoDraftResult(JSON.stringify({photos:[alone,led],comparison}));
+  assert.deepEqual(comparisonGuide(plan,[alone,led],"",structured?.comparison),{
+    subject:guide.subject,axis:comparison.axis,categories:"self-directed exploration vs teacher-guided exploration",statement:comparison.statement,
+  });
   assert.equal(readPhotoDraftResult(JSON.stringify({ photos: draft.photos, comparison: { ...comparison, second: comparison.first } }))?.differences, "");
   assert.equal(readPhotoDraftResult(JSON.stringify({ photos: draft.photos, comparison: { ...comparison, first: "indoor sport", second: "outdoor sport" } }))?.differences, "");
   assert.equal(readPhotoDraftResult("not json"), null);

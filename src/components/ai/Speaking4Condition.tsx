@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { comparisonSubject, planComparison } from "@/lib/speaking4-comparison";
+import { comparisonGuide, type ComparisonGuide } from "@/lib/speaking4-comparison";
 import { useT } from "@/lib/i18n/client";
 import { EgeSourcePicker } from "./EgeSourcePicker";
 import { EgeOriginal } from "./EgeOriginal";
 import { fileEndpoint, parseSourceId, type SourceUpload } from "@/lib/ege-source";
 import {
+  gradingFacts,
   speaking4Draft,
   speaking4Requirements,
   speaking4Condition,
@@ -22,6 +23,12 @@ import styles from "./Speaking4Condition.module.css";
 const fields = [
   ["topic", "Тема проекта", "Точная формулировка из задания"],
   ["situation", "Ситуация и адресат", "Кому и зачем нужно оставить сообщение?"],
+] as const;
+const guideFields = [
+  ["subject", "Предмет сравнения", 500],
+  ["axis", "Основание сравнения", 180],
+  ["categories", "Сопоставляемые категории", 820],
+  ["statement", "Формулировка различия", 1200],
 ] as const;
 const planLabels = ["Описание и различия", "Преимущества", "Недостатки", "Мнение"];
 const facts = [
@@ -64,7 +71,7 @@ export function Speaking4Condition({
   const [selected, select] = useState("");
   const [preview, show] = useState<Speaking4Preview>();
   const [photoPages, setPhotoPages] = useState<number[]>([]);
-  const [editingGuide, editGuide] = useState(false);
+  const [edits, setEdits] = useState<Partial<ComparisonGuide>>({});
   const [draft, setDraft] = useState<Condition>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -77,7 +84,7 @@ export function Speaking4Condition({
         if (!current) return;
         setState(value);
         select(value.confirmed?.sourceId ?? value.recommended ?? taskId);
-        editGuide(false);
+        setEdits({});
         setDraft(value.confirmed?.condition);
         show(undefined);
       })
@@ -90,14 +97,14 @@ export function Speaking4Condition({
   }, [endpoint, query, taskId, refresh]);
 
   const confirmed = state?.confirmed;
-  const subject = draft && comparisonSubject(draft.plan);
-  const guide = draft ? (editingGuide ? draft.differences ?? "" :
-    planComparison(draft.plan, draft.photos, draft.differences)) : "";
-  const saved =
-    !!confirmed &&
-    selected === confirmed.sourceId &&
+  const generated = draft && (draft.guide ?? comparisonGuide(draft.plan, draft.photos, draft.differences));
+  const guide = generated && { ...generated, ...edits };
+  const sameTask = !!confirmed && !!draft && selected === confirmed.sourceId &&
     (!preview || preview.sourceRevision === confirmed.sourceRevision) &&
-    JSON.stringify(draft) === JSON.stringify(confirmed.condition);
+    JSON.stringify(gradingFacts(draft)) === JSON.stringify(gradingFacts(confirmed.condition));
+  const saved = sameTask && !Object.keys(edits).length && JSON.stringify(draft) === JSON.stringify(confirmed?.condition);
+  const missingGuide = !guide || guideFields.some(([key]) => !guide[key].trim());
+  const condition = draft && { ...draft, guide };
   async function run(action: "read" | "confirm", id = selected, upload?: SourceUpload) {
     if (!state || busy || !id) return false;
     if (action === "read" && draft && !saved && !window.confirm("Заменить несохранённый черновик?")) return false;
@@ -116,7 +123,7 @@ export function Speaking4Condition({
         select(id);
         setPhotoPages(data.originalImages.length > 2 ? [] : data.originalImages.map((_, i) => i));
         show(data);
-        editGuide(false);
+        setEdits({});
         setDraft(
           confirmed?.sourceId === id && confirmed.sourceRevision === data.sourceRevision ? confirmed.condition : data.draft,
         );
@@ -125,10 +132,10 @@ export function Speaking4Condition({
           ...command,
           sourceRevision: preview?.sourceRevision ?? confirmed?.sourceRevision,
           expectedBinding: state.previousBinding,
-          condition: draft && { ...draft, differences: guide || undefined },
+          condition,
         });
-        setState({ ...state, confirmed: value, previousBinding: value.binding });
-        editGuide(false);
+        setState({ ...state, confirmed: value, previousBinding: value.editRevision ?? value.binding });
+        setEdits({});
         setDraft(value.condition);
       }
       return true;
@@ -155,10 +162,11 @@ export function Speaking4Condition({
       !window.confirm("При смене страниц описания обеих фотографий будут очищены. Продолжить?")
     )
       return;
+    setEdits({});
     setPhotoPages(photoPages.includes(index) ? photoPages.filter((page) => page !== index) : [...photoPages, index]);
-    setDraft({ ...draft, photos: speaking4Draft("").photos, differences: undefined });
+    setDraft({ ...draft, photos: speaking4Draft("").photos, differences: undefined, guide: undefined });
   }
-  const parsed = speaking4Condition.safeParse(draft && { ...draft, differences: guide || undefined });
+  const parsed = speaking4Condition.safeParse(condition);
   const missing =
     parsed.success || !draft
       ? []
@@ -170,6 +178,7 @@ export function Speaking4Condition({
                 ? "Заключительный вопрос"
                 : fields.find(([key]) => key === path[0])?.[1];
           if (path[0] === "plan") return "четыре пункта плана ответа";
+          if (path[0] === "guide") return "сократите текст ориентира";
           if (path[0] === "differences") return "сократите описание различий";
           return code === "too_big" ? `Сократите «${label}»` : label;
         });
@@ -179,7 +188,7 @@ export function Speaking4Condition({
     if (!draft) return;
     const next = Array.from({ length: 4 }, (_, position) => planItems[position] ?? "");
     next[index] = value.replace(/\s*\r?\n\s*/gu, " ");
-    setDraft({ ...draft, plan: next.join("\n") });
+    setDraft({ ...draft, guide: undefined, differences: undefined, plan: next.join("\n") });
   }
   return (
     <>
@@ -292,27 +301,29 @@ export function Speaking4Condition({
                   </div>
                 </details>
               )}
-              {preview && photoPages.length > 0 && !saved && (
+              {preview && photoPages.length > 0 && (!saved || missingGuide) && (
                 <Speaking4PhotoDraft
                   key={preview.sourceRevision + ":" + photoPages.join(",")}
                   images={photoPages.map((i) => preview.originalImages[i])}
                   topic={draft.topic}
                   plan={draft.plan}
-                  autoFill
-                  canFill={draft.photos.some((photo) => !photo.who.trim() || !photo.action.trim())}
+                  photoRevision={JSON.stringify(draft.photos)}
+                  autoFill={!sameTask}
+                  canFill={missingGuide || draft.photos.some((photo) => !photo.who.trim() || !photo.action.trim())}
                   remote={{ endpoint: endpoint + "/photo-draft", taskId, batchId }}
-                  onResult={({ photos, differences }) =>
+                  onResult={({ photos, differences, comparison }) =>
                     setDraft((current) => {
                       if (!current) return current;
                       const next: Condition["photos"] = [{ ...current.photos[0] }, { ...current.photos[1] }];
                       next.forEach((photo, i) => {
                         for (const [field] of facts) if (!photo[field].trim()) photo[field] = photos[i][field];
                       });
-                      return {
-                        ...current,
-                        photos: next,
-                        differences: current.differences?.trim() ? current.differences : differences || undefined,
-                      };
+                      const suggestion = comparisonGuide(current.plan, next, differences, comparison);
+                      const prior = current.guide;
+                      if (prior) {
+                        for (const [key] of guideFields) if (prior[key].trim()) suggestion[key] = prior[key];
+                      }
+                      return { ...current, photos: next, guide: suggestion };
                     })
                   }
                 />
@@ -340,7 +351,7 @@ export function Speaking4Condition({
                           onChange={(e) => {
                             const photos: Condition["photos"] = [...draft.photos];
                             photos[index] = { ...picture, [name]: e.target.value };
-                            setDraft({ ...draft, photos });
+                            setDraft({ ...draft, photos, guide: undefined, differences: undefined });
                           }}
                         />
                       </label>
@@ -348,23 +359,24 @@ export function Speaking4Condition({
                   </div>
                 ))}
               </div>
-              <div className={styles.card}>
-                <strong>Что сравниваем по пунктам 2 и 3</strong>
-                <span>{subject || "Проверьте, о чьих преимуществах и недостатках говорится в плане."}</span>
-                <label>
-                  Смысловое различие · пример для учителя
-                  <textarea className="textarea" rows={3} value={guide} maxLength={1200}
-                    placeholder="Назовите два способа по общему признаку. Например, самостоятельное и совместное исследование."
-                    onChange={(event) => {
-                      editGuide(true);
-                      setDraft({ ...draft, differences: event.target.value || undefined });
-                    }}
-                  />
-                </label>
-                {draft.differences && draft.differences !== guide &&
+              {guide && <section className={styles.guide} aria-label="Общее основание сравнения">
+                <strong>Смысловое различие</strong>
+                <p className="small muted">Сверьте с пунктами 2 и 3 плана. Это пример для учителя. Ученик может обосновать другое сравнение.</p>
+                {guideFields.map(([key, title, maxLength]) =>
+                  <label key={key}>{title}
+                    <textarea className="textarea" rows={key === "statement" ? 4 : 2}
+                      value={guide[key]} maxLength={maxLength}
+                      onChange={(event) => {
+                        const text = event.target.value;
+                        setEdits(previous => ({ ...previous, [key]: text }));
+                      }} />
+                  </label>)}
+                {missingGuide && <p className="small muted">Для заполнения ориентира нужны план и описания обеих сцен. Если данных мало, сверьте фото с оригиналом. Пустое поле не мешает проверке.</p>}
+                {draft.differences && draft.differences !== guide.statement &&
                   <details><summary>Прежнее описание фотографий</summary>{draft.differences}</details>}
-                <p className="small muted">Сверьте с фото, как люди выполняют задачу. Группа на снимке ещё не означает, что работой руководит преподаватель. Ученик может обосновать другой вариант. Этот пример не влияет на балл.</p>
-              </div>
+                {!!Object.keys(edits).length && <button type="button" className="btn secondary sm"
+                  onClick={() => setEdits({})}>Отменить правки ориентира</button>}
+              </section>}
               {!!missing.length && <p className="small muted">Проверьте поля — {missing.join(", ")}.</p>}
               {!saved && (
                 <button
@@ -373,7 +385,7 @@ export function Speaking4Condition({
                   disabled={!parsed.success}
                   onClick={() => void run("confirm")}
                 >
-                  Подтвердить условие
+                  {sameTask ? "Сохранить ориентир" : "Подтвердить условие"}
                 </button>
               )}
             </div>
@@ -392,7 +404,7 @@ export function Speaking4Condition({
           batchId={batchId}
           language={language}
           disabled={disabled || busy}
-          binding={saved ? confirmed?.binding : undefined}
+          binding={sameTask ? confirmed?.binding : undefined}
         />
       ) : (
         <p className="small muted">

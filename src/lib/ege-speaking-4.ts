@@ -1,4 +1,5 @@
 import { egeSourceId, type SourceCard } from "./ege-source";
+import { comparisonSchema, guideSchema } from "./speaking4-comparison";
 import { z } from "zod";
 import { parseSpeaking4Prompt } from "./ege-prompt-structure";
 
@@ -12,6 +13,7 @@ const photo = z.object({
 }).strict();
 
 export const speaking4Condition = z.object({
+  guide: guideSchema.optional(),
   topic: z.string().trim().min(1).max(400),
   situation: z.string().trim().min(1).max(1700),
   plan: z.string().trim().min(1).max(2500).refine(plan=>plan.split(/\n/u).filter(line=>line.trim()).length===4),
@@ -21,12 +23,20 @@ export const speaking4Condition = z.object({
 }).strict();
 export type Speaking4Condition = z.infer<typeof speaking4Condition>;
 
+// Only these facts affect the assessment. The optional teacher guide is private.
+export function gradingFacts({ topic, situation, plan, question, photos }: Speaking4Condition) {
+  return { topic, situation, plan, question, photos: photos.map(({ who, action, place, details }) =>
+    ({ who, action, place, details })) };
+}
+
 const photoDraft = photo.extend({ who: z.string().trim().max(240), action: z.string().trim().max(400) });
 export const speaking4PhotoDescription = z.object({
+  comparison: comparisonSchema,
   photos: z.tuple([photoDraft, photoDraft]),
   differences: z.string().trim().max(1200).optional(),
 });
 export const speaking4Confirmation = z.object({
+  editRevision: z.string().uuid().optional(),
   binding: z.string().uuid(), sourceId: egeSourceId, sourceRevision: revision, condition: speaking4Condition,
 });
 export type Speaking4Confirmation = z.infer<typeof speaking4Confirmation>;
