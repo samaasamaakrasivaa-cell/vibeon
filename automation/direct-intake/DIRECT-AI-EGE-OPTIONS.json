@@ -9,6 +9,7 @@
     "branch": "codex/ai-quality/ege-options",
     "head_sha": "5b75749fd4ea08ee2033e89177b39ccac2888a33",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "pr": 461,
     "stage": "review"
   },
   "release": null,
