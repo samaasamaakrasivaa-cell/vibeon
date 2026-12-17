@@ -13,7 +13,7 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
   id: string; itemId: string; recording?: string; answer: string; initial?: CheckpointLanguage;
   max: string; onUseScore: (max: number, score: number) => void;
 }) {
-  const { lang } = useT();
+  const { lang, t } = useT();
   const ru = lang === "ru";
   const [language, setLanguage] = useState(initial ?? {});
   const [transcript, setTranscript] = useState(initial?.transcript ?? "");
