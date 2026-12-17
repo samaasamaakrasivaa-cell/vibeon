@@ -444,12 +444,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
   useEffect(() => cancelFlash, [cancelFlash, lessonStamp]);
   const spotlightRecovery = useRef<{
     lesson: string; before: ClassData["live"]; useSaved: boolean; hidden?: string[]; lockBoard?: boolean; pointer?: LiveState; retried?: boolean;
+    skipSaved?: boolean; verifySaved?: boolean;
   } | null>(null);
   const pinnedAt = d.live.templatePinnedAt ?? 0;
   const prepareStudentRefresh = useCallback((useSaved: boolean) => {
     // A refresh or reconnect can start while a newer command is already waiting.
-    if (spotlightRecovery.current?.lesson !== d.id) {
+    const pending = spotlightRecovery.current;
+    if (pending?.lesson !== d.id) {
       spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved };
+    } else if (useSaved && !pending.useSaved && !pending.skipSaved) {
+      pending.useSaved = true;
+      pending.verifySaved = true;
     }
   }, [d.id, d.live]);
   const checkPinnedLesson = usePinnedLesson(d.id, d.templateId, pinnedAt, !teacher, () => {
@@ -461,6 +466,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const recovery = spotlightRecovery.current;
     if (!teacher && recovery) {
       recovery.useSaved = false;
+      recovery.skipSaved = true;
+      recovery.verifySaved = false;
       recovery.pointer = undefined;
     }
     setTab(next);
@@ -530,6 +537,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
       return;
     }
     const pointer = navigationTime(recovery.pointer) > pinnedAt ? recovery.pointer : undefined;
+    if (recovery.verifySaved && !pointer && navigationTime(d.live) <= Math.max(lastStudentNavigation.current.at, pinnedAt)) {
+      // The first snapshot may have started before the connection was interrupted.
+      recovery.verifySaved = false;
+      recovery.before = d.live;
+      router.refresh();
+      return;
+    }
     // A snapshot started before an incoming command may not contain the new section or assignment.
     const snapshotIsOlder = navigationTime(pointer) > navigationTime(d.live);
     if (snapshotIsOlder && !recovery.retried) {
