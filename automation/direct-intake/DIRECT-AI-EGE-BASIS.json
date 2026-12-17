@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50096570297
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50096570297,
+      "sha": "b4a59883f544bfebe38f7f211ec87bab1294f8f0"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50098182024,
+      "sha": "d1604d5515f01190d4f411d17eefec6455a44a96"
+    },
+    "owner_note": "Для владельца: Домашние задания — в Speaking №4 сверьте четыре поля сравнения. Проверьте в К1 основание и связь преимуществ и недостатков с выбранными способами.",
+    "review": {
+      "comment": 6395013765,
+      "result": "success",
+      "sha": "b4a59883f544bfebe38f7f211ec87bab1294f8f0"
+    },
+    "site_sha": "d1604d5515f01190d4f411d17eefec6455a44a96"
+  },
   "source": "direct",
   "version": 1
 }
