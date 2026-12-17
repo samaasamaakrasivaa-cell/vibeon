@@ -53,8 +53,13 @@ async function current(lessonId: string, teacherId: string, input: Command) {
   if (!source || !hasVerifiedFiles(source) || source.sourceRevision !== input.sourceRevision) return;
   const saved = await savedSpeaking4Condition(db, scope);
   if ((saved?.editRevision ?? saved?.binding) !== input.expectedBinding) return;
-  if (!input.draft && saved?.sourceId !== input.sourceId) return;
-  if (!input.draft && saved?.sourceRevision !== input.sourceRevision) return;
+  if (!input.draft) {
+    if (!saved || saved.sourceId !== input.sourceId || saved.sourceRevision !== input.sourceRevision) return;
+    const { guide, plan, photos } = saved.condition;
+    // A repeat or stale auto request must not spend quota on a resolved comparison.
+    if (guide?.axis || guide?.categories || guide?.statement ||
+        comparisonChoices(plan, photos, saved.options, guide?.subject).length) return;
+  }
   const facts = input.draft ?? saved?.condition;
   if (!facts) return;
   return { scope, facts };

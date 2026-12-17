@@ -175,18 +175,9 @@ async function main() {
         options:[{axis:"PRIVATE_AXIS",first:"A",second:"B",statement:"Private.",
           pros:["PRIVATE_ARGUMENT","P"] as [string,string],cons:["A","B"] as [string,string]}],
         condition: { ...condition, guide: { subject:"A", axis:"B", categories:"C", statement:"D" } } };
-      const update = () => db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, edit));
-      assert.equal((await update()).status,200);
-      const refreshed = await speaking4State(db,scope);
-      assert.equal(refreshed.confirmed?.binding,state.confirmed?.binding);
-      assert.deepEqual(refreshed.confirmed?.condition.guide,edit.condition.guide);
-      assert.deepEqual(refreshed.confirmed?.options,edit.options);
-      const safe = speaking4Payload({ mode:"typed", teacherId:teacher.id, names:[], marks:[],
-        text:"Synthetic.",condition:refreshed.confirmed!.condition });
-      assert.doesNotMatch(JSON.stringify(safe), /PRIVATE_|guide|options/);
       if (taskId === essay.id) {
         const input = { taskId, sourceId: material.id, sourceRevision: preview!.sourceRevision,
-          expectedBinding: refreshed.previousBinding };
+          expectedBinding: state.previousBinding };
         const clean = comparisonPayload({ ...edit.condition, topic: "Robin https://example.test/secret a@b.test" }, ["Robin"]);
         assert.doesNotMatch(JSON.stringify(clean), /PRIVATE_|Robin|example|a@b|situation|question|guide/);
         assert.equal(suggestionCommand.safeParse({ ...input, draft: edit.condition }).success, false);
@@ -205,7 +196,7 @@ async function main() {
           return { text:JSON.stringify(answer),model,tokensIn:5,tokensOut:4 };
         });
         assert.equal((await run({ ...input, sourceRevision:"0".repeat(64) })).status,409);
-        assert.equal((await run({ ...input, expectedBinding: state.previousBinding })).status,409);
+        assert.equal((await run({ ...input, expectedBinding: randomUUID() })).status,409);
         assert.equal((await suggestSpeaking4(lesson.id, teacher.id, { ...input, batchId:"wrong" })).status,409);
         assert.equal(calls,0);
         const parallel = await Promise.all([run(),run()]);
@@ -222,8 +213,20 @@ async function main() {
         assert.equal(calls,1);
         assert.equal((await run(manual)).status,200);
         assert.equal(calls,2);
-        assert.deepEqual((await speaking4State(db,scope)).confirmed,refreshed.confirmed);
+        assert.deepEqual((await speaking4State(db,scope)).confirmed,state.confirmed);
       }
+      const update = () => db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, edit));
+      assert.equal((await update()).status,200);
+      const refreshed = await speaking4State(db,scope);
+      assert.equal(refreshed.confirmed?.binding,state.confirmed?.binding);
+      assert.deepEqual(refreshed.confirmed?.condition.guide,edit.condition.guide);
+      assert.deepEqual(refreshed.confirmed?.options,edit.options);
+      const safe = speaking4Payload({ mode:"typed", teacherId:teacher.id, names:[], marks:[],
+        text:"Synthetic.",condition:refreshed.confirmed!.condition });
+      assert.doesNotMatch(JSON.stringify(safe), /PRIVATE_|guide|options/);
+      assert.equal((await suggestSpeaking4(lesson.id, teacher.id, {
+        taskId, sourceId: material.id, sourceRevision: preview!.sourceRevision, expectedBinding: refreshed.previousBinding,
+      })).status,409);
       assert.notEqual(refreshed.previousBinding,state.previousBinding);
       assert.equal((await update()).status,409);
       previous.push({ ...command, expectedBinding: refreshed.previousBinding });
