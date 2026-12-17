@@ -8,9 +8,10 @@
     "base_sha": "b7399981e4af10daf8c4b64057a07e4c579f3a63",
     "branch": "codex/ai-quality/ege-oral",
     "head_sha": "58b3cb9399569aa8e7506818a0c7cf1d35a6f6c1",
-    "next": "Подтвердить выпуск пояснений ЕГЭ через штатный CI и сверить версию сайта",
+    "merge_sha": "afb650e27e7a1826b9bbc3842f90c7ac39791253",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 451,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50068888331
   },
   "release": null,
