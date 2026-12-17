@@ -18,6 +18,7 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
   const [language, setLanguage] = useState(initial ?? {});
   const [transcript, setTranscript] = useState(initial?.transcript ?? "");
   const [error, setError] = useState("");
+  const [taskError, setTaskError] = useState("");
   const [operation, setOperation] = useState<"speech" | "save" | "review" | "confirm" | "decision" | "task">();
   const [pending, start] = useTransition();
   const audio = recording && checkpointRecordingUrl(id, itemId, recording);
@@ -41,6 +42,8 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
   function run(kind: NonNullable<typeof operation>, decision?: { index: number; dismissed: boolean }) {
     setOperation(kind);
     setError("");
+    setTaskError("");
+    const showError = kind === "task" ? setTaskError : setError;
     start(async () => {
       try {
         if (kind === "speech" && audio) {
@@ -54,14 +57,14 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
           const result = kind === "review" ? await reviewCheckpointLanguage(id, itemId, source)
             : kind === "task" ? await assessCheckpointTask(id, itemId, source, max.trim() ? Number(max) : undefined)
             : await updateCheckpointLanguageReview(id, itemId, source, checkpointDraftRevision(draft ?? []), decision);
-          if (result.error) setError(result.error);
+          if (result.error) showError(result.error);
           else if (result.language) {
             setLanguage(result.language);
             if (audio) setTranscript(result.language.transcript ?? "");
           }
         }
       } catch {
-        setError(kind === "speech"
+        showError(kind === "speech"
           ? ru ? "Не удалось расшифровать запись. Прослушайте её и при необходимости внесите текст вручную." : "Transcription failed. Play the recording and enter the text manually if needed."
           : ru ? "Не удалось выполнить действие. Попробуйте ещё раз." : "This action failed. Try again.");
       } finally {
@@ -142,6 +145,7 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
         </button>
       </div>
       {!language.confirmed && <p className="muted small m-0">{text("Сначала утвердите языковой разбор.", "Confirm the language review first.")}</p>}
+      {taskError && <p className="alert m-0" role="alert">{taskError}</p>}
       {!dirty && task && <>
         <ul className="checkpoint-language-notes">
           {task.requirements.map(row => <li key={row.instruction}>

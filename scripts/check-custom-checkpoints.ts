@@ -223,8 +223,23 @@ const requirements = [
   { instruction: "Use one reporting passive construction.", status: "missing", evidence: "People often say that the app helps.", explanation: "Употреблена активная конструкция.", max: 2, deduction: 2 },
 ];
 assert.deepEqual(checkpointTaskReview({ requirements }, prompt, evidence, 3), { requirements, max: 3, score: 1 });
-assert.equal(checkpointTaskReview({ requirements }, prompt, evidence, 4), null);
+assert.deepEqual(checkpointTaskReview({ requirements }, prompt, evidence, 4)?.requirements.map(row => [row.max, row.deduction]),
+  [[1.33, 0], [2.67, 2.67]]);
 assert.equal(checkpointTaskReview({ requirements: [{ ...requirements[0], evidence: "Made up quote." }] }, prompt, evidence), null);
+const writingPrompt = "Question the claim. Give a personal example. Use a reporting passive.";
+const writingAnswer = "I don’t think it guarantees anything. For example, I sometimes wake up tired.";
+const writingRequirements = [
+  { instruction: "Question the claim.", status: "met", evidence: "I don't think it guarantees anything.", explanation: "Есть возражение.", max: 0.33, deduction: 0 },
+  { instruction: "Give a personal example.", status: "partial", evidence: "I sometimes wake up tired.", explanation: "Есть наблюдение, но связь можно уточнить.", max: 0.33, deduction: 0.11 },
+  { instruction: "Use a reporting passive.", status: "missing", evidence: "", explanation: "Форма отсутствует.", max: 0.33, deduction: 0.12 },
+];
+const writingReview = checkpointTaskReview({ requirements: writingRequirements }, writingPrompt, writingAnswer, 1);
+assert.ok(writingReview);
+assert.deepEqual([writingReview.max, writingReview.score], [1, 0.56]);
+assert.deepEqual(writingReview.requirements.map(row => [row.max, row.deduction]), [[0.34, 0], [0.33, 0.11], [0.33, 0.33]]);
+const quote = (phrase: string) => checkpointQuote(phrase, writingAnswer, scrubWithMap(writingAnswer));
+assert.equal(quote(writingRequirements[0].evidence), "I don’t think it guarantees anything.");
+assert.equal(quote("I don't think it guarantees better sleep."), undefined);
 const originalNames = "Liam agreed. Nora disagreed. Liam reported it. Nora reported it.";
 const maskedNames = scrubWithMap(originalNames, ["Liam", "Nora"]);
 assert.equal(checkpointQuote("[имя] disagreed.", originalNames, maskedNames), "Nora disagreed.");
