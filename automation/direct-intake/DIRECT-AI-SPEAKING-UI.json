@@ -1,10 +1,15 @@
 {
   "claim_id": "01991fb27b024cdead64ceb8dd4fb510",
   "handoff": null,
-  "issue": null,
+  "issue": 440,
   "key": "DIRECT-AI-SPEAKING-UI",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "2bb31419d697e696480d9197251115957a4186f9",
+    "branch": "codex/ai-quality/speaking-ui",
+    "next": "Проверить выбор баллов, редактирование и отображение на узком экране.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
