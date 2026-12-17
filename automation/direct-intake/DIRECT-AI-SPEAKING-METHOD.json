@@ -1,10 +1,15 @@
 {
   "claim_id": "84ff6e61d765420db038446c05eecf8e",
   "handoff": null,
-  "issue": null,
+  "issue": 442,
   "key": "DIRECT-AI-SPEAKING-METHOD",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "dc7c52ac505e958ee9c951993aa6f4ae168ceacb",
+    "branch": "codex/ai-quality/speaking-method",
+    "next": "Проверить смысловые компоненты, сохранность цитат, статусы и обратимость сборки комментариев.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
