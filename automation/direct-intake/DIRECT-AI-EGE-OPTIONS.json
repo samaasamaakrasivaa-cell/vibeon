@@ -1,10 +1,15 @@
 {
   "claim_id": "3c70fe2326deb1b81493560c70138672",
   "handoff": null,
-  "issue": null,
+  "issue": 460,
   "key": "DIRECT-AI-EGE-OPTIONS",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "d1604d5515f01190d4f411d17eefec6455a44a96",
+    "branch": "codex/ai-quality/ege-options",
+    "next": "Проверить пояснение К2, выбор подсказок и прежние условия.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
