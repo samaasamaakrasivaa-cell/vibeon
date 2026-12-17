@@ -298,6 +298,7 @@ async function main() {
     assert.equal(previewSpeaking4(strict)?.k1,3);
     const max = { k1:4, k2:3, k3:3 };
     assert.equal(previewSpeaking4({...strict,manual:max}),null);
+    assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,aspects:["unknown","+","+","+"]}}),null);
     assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,aspects:["−","+","+","+"]}}),null);
     assert.equal(previewSpeaking4({...strict,manual:{...max,k1:1},input:{...strict.input,phrases:7}}),null);
     assert.equal(previewSpeaking4({...strict,manual:{...max,k1:3}})?.k1,3);

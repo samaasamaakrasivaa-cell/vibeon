@@ -148,7 +148,7 @@ export function needsDepth(draft: Speaking4Draft) {
 export function previewSpeaking4(
   draft: Speaking4Draft,
 ): Pick<Speaking4Report, "k1" | "k2" | "k3" | "range" | "formal"> | null {
-  if (needsDepth(draft)) return null;
+  if (needsDepth(draft) || (draft.rubricMode && draft.input.aspects[0] === "unknown" && draft.input.response !== "none")) return null;
   const { manual } = draft;
   const input = rubricInput(draft);
   const heard = oralReviewed(input);

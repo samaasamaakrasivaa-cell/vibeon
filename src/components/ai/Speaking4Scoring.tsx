@@ -215,6 +215,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
   </p>;
   const result = <span className={styles.summaryOutput}>
     {outcome ? <>{estimating ? "Ориентир" : conditional ? "Условный результат" : "Итоговая оценка"} <strong>{outcome}</strong></> :
+      strict && input.aspects[0] === "unknown" ? "Уточните статус аспекта 1 в К1" :
       needsDepth(selected) ? "Уточните глубину сравнения в К1" :
       manualScore && contentLimit != null && manualScore.k1 > contentLimit ? "Сверьте балл К1 с аспектами и объёмом" :
       tooLong ? "Сократите комментарии к К1" : input.response === "unavailable" ? "Запись недоступна" :
@@ -318,6 +319,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
           {!manual && key === "k1" && <>
             {strict && <fieldset className={styles.record}>
               <legend>Глубина сравнения · аспект 1</legend>
+              {input.aspects[0] === "unknown" && <p role="alert">Сверьте ответ и выберите статус аспекта 1 перед утверждением.</p>}
               {contentLimit != null && contentLimit < 4 && <p className={styles.muted}>По текущим аспектам и объёму максимум за К1 — {contentLimit}/4.</p>}
               <div className={styles.actions}>
                 {([["basic", "Только видимые детали"], ["developed", "Раскрыто различие способов"]] as const)
