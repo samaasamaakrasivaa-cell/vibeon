@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "ba5420c72929d2e395f829c37dd40f09df3d4779",
     "branch": "codex/ai-quality/ege-basis",
-    "next": "Проверить четыре поля, сравнение и связь доводов в обоих режимах.",
-    "stage": "implementation"
+    "head_sha": "d5f531b6efea3ee0bc1cff23011677d9de8d9d91",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
