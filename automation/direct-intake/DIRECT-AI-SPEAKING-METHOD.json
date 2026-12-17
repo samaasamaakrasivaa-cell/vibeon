@@ -9,6 +9,7 @@
     "branch": "codex/ai-quality/speaking-method",
     "head_sha": "af82a7625604d92c097525bfecd6fd4929814a47",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "pr": 443,
     "stage": "review"
   },
   "release": null,
