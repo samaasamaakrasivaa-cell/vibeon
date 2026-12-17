@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50068888331
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50068888331,
+      "sha": "58b3cb9399569aa8e7506818a0c7cf1d35a6f6c1"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50070184350,
+      "sha": "afb650e27e7a1826b9bbc3842f90c7ac39791253"
+    },
+    "owner_note": "Для владельца: Домашние задания — в ЕГЭ Speaking №4 выберите «Оценить заново с помощью ИИ». В первом аспекте проверьте совет по глубине сравнения. В К3 можно оценить произношение и для текстового ответа.",
+    "review": {
+      "comment": 6392650017,
+      "result": "success",
+      "sha": "58b3cb9399569aa8e7506818a0c7cf1d35a6f6c1"
+    },
+    "site_sha": "afb650e27e7a1826b9bbc3842f90c7ac39791253"
+  },
   "source": "direct",
   "version": 1
 }
