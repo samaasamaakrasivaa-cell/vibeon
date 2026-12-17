@@ -153,16 +153,23 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
   const depth = draft.teacherDepth ?? draft.depth;
   const [savedMarks, setMarks] = useState<Partial<NonNullable<Speaking4Draft["manual"]>>>(() => initial.manual ?? {});
   const [markScope, setMarkScope] = useState(!!initial.rubricMode);
-  const marks = !manual && markScope !== strict
-    ? { ...savedMarks, k1: scoreSpeaking4(effective).k1Text ?? undefined } : savedMarks;
+  const [followSound, setFollowSound] = useState(false);
+  const { input } = draft;
+  const { organization, language } = input;
+  const sound = language.phoneticsCap ?? (language.phonetics ? penaltyCap(language.phonetics) : null);
+  const recommended = sound != null && language.lg && language.qualityCap != null
+    ? manualLanguageLimit(language) : undefined;
+  const marks = { ...savedMarks };
+  if (!manual && markScope !== strict) {
+    marks.k1 = speaking4DraftSchema.safeParse(selected).success ? scoreSpeaking4(effective).k1Text ?? undefined : undefined;
+  }
+  if (followSound && !manual) marks.k3 = recommended;
   const [override, setOverride] = useState(!!initial.manual);
   const [confirm, setConfirm] = useState(false);
   const { k1, k2, k3 } = marks;
   const editMarks = manual || override;
   const manualScore = k1 === 0 ? { k1: 0, k2: 0, k3: 0 } :
     k1 !== undefined && k2 !== undefined && k3 !== undefined ? { k1, k2, k3 } : undefined;
-  const { input } = draft;
-  const { organization, language } = input;
   const [sections] = useState(() => manual ? null : aspectSections(initial.comments[0]));
   const [notes, setNotes] = useState(sections?.bodies);
   const comments: Speaking4Draft["comments"] = [...draft.comments];
@@ -181,14 +188,13 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
   const range = preview?.range;
   const outcome = range && estimating && preview?.k1 ? `до ${range[1]}/10` : range ? `${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`}/10` : "";
   const noAnswer = input.response === "none";
-  const recommended = estimating && language.phoneticsCap != null && language.lg && language.qualityCap != null
-    ? manualLanguageLimit(language) : undefined;
-  const automatic = { k1: scored?.k1 ?? scored?.k1Text, k2: scored?.k2 ?? scored?.k2Text, k3: recommended ?? scored?.k3 };
+  const automatic = { k1: scored?.k1 ?? scored?.k1Text, k2: scored?.k2 ?? scored?.k2Text, k3: sound == null ? undefined : recommended ?? scored?.k3 };
   const zeroK1 = (editMarks ? k1 : automatic.k1) === 0;
   function choose(key: typeof criteria[number]["key"], score: number) {
     const previous = editMarks ? marks : {
       k1: automatic.k1 ?? undefined, k2: zeroK1 ? undefined : automatic.k2 ?? undefined, k3: zeroK1 ? undefined : automatic.k3 ?? undefined,
     };
+    if (key === "k3") setFollowSound(false);
     if (!editMarks || key === "k1") setMarkScope(strict);
     setMarks({ ...(editMarks && key !== "k1" ? savedMarks : previous), [key]: score });
     setOverride(true);
@@ -222,6 +228,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
   }
 
   function selectSound(next: Input["language"]) {
+    setFollowSound(true);
     update({ ...input, language: next });
     if (editMarks && input.mode === "typed" && (next.phonetics || next.phoneticsCap != null)) {
       // Preserve K1 and K2 even if the teacher adjusted the proposal first.
@@ -295,6 +302,11 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
             <h4><span className={styles.badge}>{code}</span>{title}</h4>
             <PointScale label={code} value={points} max={max} disabled={locked} select={(n) => choose(key, n)} />
           </div>
+          {key === "k3" && !locked && recommended != null && <p className={styles.muted} aria-live="polite">
+            {editMarks && points !== recommended ? "Рекомендуем " + recommended + "/3. " : ""}
+            {estimating ? "Ориентир по опыту общения. " : ""}
+            Лексика и грамматика · {penaltyCap(language.lg!)}/3. Качество языка · {language.wordSalad ? 0 : language.qualityCap}/3. Произношение · {sound}/3. Берём меньший балл.
+          </p>}
           {key === "k3" && conditional && !estimating && !locked && scored?.k3LgCeiling != null &&
             <p className={styles.muted}>По лексике и грамматике — до {scored.k3LgCeiling} из 3.</p>}
           {key === "k3" && conditional && !estimating && preview && preview.k1 > 0 && preview.k2 > 0 && !input.alternatives?.length &&
@@ -385,19 +397,6 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
                 Перейти к точному подсчёту
               </button> : <ErrorCounts title="Фонетика" initial={language.phonetics}
                 update={(phonetics) => selectSound({ ...language, phonetics })} />)}
-              {!estimating && language.lg && (language.phonetics || language.phoneticsCap != null) && <p className={styles.notice} aria-live="polite">
-                Предел по лексике и грамматике · {penaltyCap(language.lg)}/3. По произношению · {language.phoneticsCap ?? penaltyCap(language.phonetics!)}/3.
-                {" "}С учётом качества языка К3 {estimating ? "ориентировочно " : ""}до {limit}/3.
-                {editMarks && " Сверьте ручной балл К3 после выбора произношения."}
-              </p>}
-              {recommended != null && <div className={styles.mode} aria-live="polite">
-                <div className={styles.row}>
-                  <strong>Рекомендуемый К3 · {recommended}/3</strong>
-                  <PointScale label="Ориентир К3" value={editMarks ? marks.k3 : recommended} max={3}
-                    select={(n) => choose("k3", n)} />
-                </div>
-                <span>Лексика и грамматика · {penaltyCap(language.lg!)}/3. Качество языка · {language.wordSalad ? 0 : language.qualityCap}/3. Произношение по опыту общения · {language.phoneticsCap}/3. Берём меньший балл.</span>
-              </div>}
           </>}
           {!manual && key === "k3" && <>
             <label className={styles.field}>Предел по качеству языка
