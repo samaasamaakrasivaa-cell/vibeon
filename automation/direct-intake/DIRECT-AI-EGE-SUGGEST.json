@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50144358151
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50144358151,
+      "sha": "ac94d91ec7562574bd9d00357e94d1853ea53130"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50145727957,
+      "sha": "e25c465f30315ff17ec08309a864f5ca86e91ccb"
+    },
+    "owner_note": "Для владельца: Домашние задания — в Speaking №4 открывайте сохранённое условие. Пустое сравнение заполняется автоматически. Кнопка «Предложить варианты сравнения с ИИ» позволяет запросить другие варианты.",
+    "review": {
+      "comment": 6399133502,
+      "result": "success",
+      "sha": "ac94d91ec7562574bd9d00357e94d1853ea53130"
+    },
+    "site_sha": "e25c465f30315ff17ec08309a864f5ca86e91ccb"
+  },
   "source": "direct",
   "version": 1
 }
