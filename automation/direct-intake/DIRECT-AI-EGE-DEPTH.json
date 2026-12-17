@@ -5,9 +5,9 @@
   "key": "DIRECT-AI-EGE-DEPTH",
   "owner": "ai-quality",
   "progress": {
-    "base_sha": "bf9ce45b75a78627b937dea5f5a15f58cab42900",
+    "base_sha": "0d32e80d45978d3776ec30b805c48ef311773e96",
     "branch": "codex/ai-quality/ege-depth",
-    "head_sha": "bea753cfad00c38f7f7eb13870fb977a1601e07f",
+    "head_sha": "7f988178ba05542f03869b57747111353664dc80",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
     "stage": "review"
   },
