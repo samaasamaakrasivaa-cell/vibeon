@@ -128,12 +128,13 @@ function Aspects({ input, update, notes, change, training }: {
   </div>;
 }
 
-function PointScale({ label, value, max, disabled, select }: {
+function PointScale({ label, value, max, ceiling = max, disabled, select }: {
+  ceiling?: number;
   label: string; value?: number | null; max: number; disabled?: boolean; select: (score: number) => void;
 }) {
   return <div role="group" aria-label={label} className={styles.scale}>
     {Array.from({ length: max + 1 }, (_, score) =>
-      <button key={score} type="button" disabled={disabled} aria-pressed={score === value}
+      <button key={score} type="button" disabled={disabled || score > ceiling} aria-pressed={score === value}
         aria-label={`${label} · ${score} из ${max}`} onClick={() => select(score)}>{score}</button>)}
   </div>;
 }
@@ -185,6 +186,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
   const conditional = !oralReviewed(input);
   const estimating = input.spokenSource === "estimate";
   const scored = !manual && parsed.success ? scoreSpeaking4(rubricInput(parsed.data)) : null;
+  const contentLimit = strict ? scored?.range?.k1.max : undefined;
   const range = preview?.range;
   const outcome = range && estimating && preview?.k1 ? `до ${range[1]}/10` : range ? `${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`}/10` : "";
   const noAnswer = input.response === "none";
@@ -214,6 +216,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
   const result = <span className={styles.summaryOutput}>
     {outcome ? <>{estimating ? "Ориентир" : conditional ? "Условный результат" : "Итоговая оценка"} <strong>{outcome}</strong></> :
       needsDepth(selected) ? "Уточните глубину сравнения в К1" :
+      manualScore && contentLimit != null && manualScore.k1 > contentLimit ? "Сверьте балл К1 с аспектами и объёмом" :
       tooLong ? "Сократите комментарии к К1" : input.response === "unavailable" ? "Запись недоступна" :
       manualScore && manualScore.k3 > limit ? `По текущим данным максимум за К3 — ${limit}/3. Уточните балл или проверьте подсчёт.` :
       (input.spokenSource || (!conditional && !editMarks)) && !language.phonetics && language.phoneticsCap == null ? "Выберите оценку произношения в К3" :
@@ -300,7 +303,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
         return <section key={key} className={styles.section} aria-label={label}>
           <div className={styles.row}>
             <h4><span className={styles.badge}>{code}</span>{title}</h4>
-            <PointScale label={code} value={points} max={max} disabled={locked} select={(n) => choose(key, n)} />
+            <PointScale label={code} ceiling={key === "k1" ? contentLimit : undefined} value={points} max={max} disabled={locked} select={(n) => choose(key, n)} />
           </div>
           {key === "k3" && !locked && recommended != null && <p className={styles.muted} aria-live="polite">
             {editMarks && points !== recommended ? "Рекомендуем " + recommended + "/3. " : ""}
@@ -315,6 +318,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
           {!manual && key === "k1" && <>
             {strict && <fieldset className={styles.record}>
               <legend>Глубина сравнения · аспект 1</legend>
+              {contentLimit != null && contentLimit < 4 && <p className={styles.muted}>По текущим аспектам и объёму максимум за К1 — {contentLimit}/4.</p>}
               <div className={styles.actions}>
                 {([["basic", "Только видимые детали"], ["developed", "Раскрыто различие способов"]] as const)
                   .map(([level, title]) => <button key={level} type="button" className={`btn sm ${depth === level ? "tinted" : "secondary"}`}

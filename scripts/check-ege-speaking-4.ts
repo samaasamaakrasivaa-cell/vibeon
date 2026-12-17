@@ -296,6 +296,11 @@ async function main() {
     const strict = { ...accepted, rubricMode:"vibeon" as const };
     assert.deepEqual(rubricInput(strict).aspects, ["−","+","+","+"]);
     assert.equal(previewSpeaking4(strict)?.k1,3);
+    const max = { k1:4, k2:3, k3:3 };
+    assert.equal(previewSpeaking4({...strict,manual:max}),null);
+    assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,aspects:["−","+","+","+"]}}),null);
+    assert.equal(previewSpeaking4({...strict,manual:{...max,k1:1},input:{...strict.input,phrases:7}}),null);
+    assert.equal(previewSpeaking4({...strict,manual:{...max,k1:3}})?.k1,3);
     assert.equal(previewSpeaking4(accepted)?.k1,4);
     assert.equal(previewSpeaking4({...strict,depth:undefined}),null);
     assert.equal(previewSpeaking4({...strict,teacherDepth:"developed"})?.k1,4);
@@ -440,6 +445,7 @@ async function main() {
       assert.equal(report?.rubricMode, undefined);
       const asTraining = { ...publish, version:(await load()).version, draft:{...draft,rubricMode:"vibeon"} };
       assert.equal((await post({...asTraining,draft:{...asTraining.draft,depth:"developed"}})).status,409);
+      assert.equal((await post({...asTraining,draft:{...asTraining.draft,manual:max}})).status,422);
       assert.equal((await post(asTraining)).status,200);
       const training = await view();
       assert.equal(training?.rubricMode,"vibeon");

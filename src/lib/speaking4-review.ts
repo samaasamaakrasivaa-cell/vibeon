@@ -123,13 +123,14 @@ export function manualLanguageLimit({ phoneticsCap, phonetics, lg, qualityCap, w
 // Keep the examination evidence intact so the teacher can compare both scales.
 export function rubricInput({ input, rubricMode, depth, teacherDepth }: Speaking4Draft): Speaking4Draft["input"] {
   const [first, advantages, disadvantages, opinion] = input.aspects;
-  if (!rubricMode || (teacherDepth ?? depth) !== "basic" || first === "unknown" || first === "−") return input;
+  if (!rubricMode || (teacherDepth ?? depth) !== "basic" || first === "unknown") return input;
   return { ...input, aspects: ["−", advantages, disadvantages, opinion] };
 }
 
 export const trainingNote = "VibeOn · Аспект 1 не зачтён в тренировке. Назови два способа по общему признаку из пунктов 2 и 3. Покажи, как из этого различия следуют плюсы и минусы.";
 export function trainingComment(note: string) {
-  return note.replace(/^Совет без снижения балла — различие зачтено\.\n?/mu, "");
+  return note.replace(/^Почему сравнение удачно — [^\n]*\n?/mu, "")
+    .replace(/^Совет без снижения балла — различие зачтено\.\n?/mu, "");
 }
 
 export function reportComments(draft: Speaking4Draft): Speaking4Draft["comments"] {
@@ -161,6 +162,7 @@ export function previewSpeaking4(
   if (input.spokenSource && input.language.phoneticsCap == null && !input.language.phonetics &&
       (manual ? manual.k1 : scoreSpeaking4(input).k1Text) !== 0) return null;
   if (manual) {
+    if (draft.rubricMode && manual.k1 > (scoreSpeaking4(input).range?.k1.max ?? 0)) return null;
     const ceiling = manualLanguageLimit(input.language);
     if (manual.k1 > 0 && manual.k3 > ceiling) return null;
     k1 = manual.k1;
