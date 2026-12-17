@@ -1,10 +1,15 @@
 {
   "claim_id": "47bc8706923c47e6bc0338b285652173",
   "handoff": null,
-  "issue": null,
+  "issue": 454,
   "key": "DIRECT-ROADMAP-CHECKPOINT-WRITING-COVERAGE",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "bf9ce45b75a78627b937dea5f5a15f58cab42900",
+    "branch": "codex/roadmap/checkpoint-writing-coverage",
+    "next": "Воспроизвести расхождение цитат и шкалы в письменном ответе",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
