@@ -165,9 +165,10 @@ function ScoreEditor({ initial, manual, busy, onPublish }: {
   const outcome = range ? `${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`}/10` : "";
   const noAnswer = input.response === "none";
   const automatic = { k1: scored?.k1 ?? scored?.k1Text, k2: scored?.k2 ?? scored?.k2Text, k3: scored?.k3 };
+  const zeroK1 = (editMarks ? k1 : automatic.k1) === 0;
   function choose(key: typeof criteria[number]["key"], score: number) {
     const previous = editMarks ? marks : {
-      k1: automatic.k1 ?? undefined, k2: automatic.k2 ?? undefined, k3: automatic.k3 ?? undefined,
+      k1: automatic.k1 ?? undefined, k2: zeroK1 ? undefined : automatic.k2 ?? undefined, k3: zeroK1 ? undefined : automatic.k3 ?? undefined,
     };
     setMarks({ ...previous, [key]: score });
     setOverride(true);
@@ -189,10 +190,7 @@ function ScoreEditor({ initial, manual, busy, onPublish }: {
       editMarks ? "Выберите баллы по каждому критерию" : "Уточните данные для оценки"}
   </span>;
   function update(input: Input) {
-    setDraft((current) => ({ ...current, comments:[
-      current.comments[0].replace(/^Аспект ([1-4])\. (.+?) · (?:[+±−]|unknown)$/gmu,
-        (_,number,title)=>`Аспект ${number}. ${title} · ${input.aspects[Number(number)-1]}`),
-      current.comments[1],current.comments[2]], input: input.audioReviewed ? input : {
+    setDraft((current) => ({ ...current, input: input.audioReviewed ? input : {
       ...input, language: { ...input.language, phonetics: null },
       alternatives: input.alternatives?.map((alternative) => ({ ...alternative, evidence: { ...alternative.evidence,
         language: { ...alternative.evidence.language, phonetics: null } } })),
@@ -227,7 +225,7 @@ function ScoreEditor({ initial, manual, busy, onPublish }: {
             update({ ...input, audioReviewed, language: { ...language, phonetics: audioReviewed ? language.phonetics : null } });
           }} />Я прослушал запись и проверил устное исполнение
         </label>}
-        {conditional && <p className={styles.notice}>Без проверки устного исполнения результат условный. Балл К3 задаёт верхнюю границу.</p>}
+        {conditional && !zeroK1 && !noAnswer && <p className={styles.notice}>Без проверки устного исполнения результат условный. Балл К3 задаёт верхнюю границу.</p>}
         {scored?.limitations.length ? <details><summary>Как учитываются объём и устное исполнение</summary>
           <ul className={styles.limitations}>{scored.limitations.map((item, index) => <li key={index}>{item}</li>)}</ul>
         </details> : null}
@@ -243,13 +241,13 @@ function ScoreEditor({ initial, manual, busy, onPublish }: {
           <button type="button" className="btn secondary sm" onClick={() => setOverride(false)}>Вернуть расчёт</button>
         </div> : <p>Для ручной оценки нажмите на нужный балл. Проверьте все три критерия.</p>)}
         {noAnswer ? <p>При отсутствии ответа все баллы равны нулю.</p> :
-          editMarks && k1 === 0 && <p>При нуле за К1 остальные критерии автоматически получают ноль.</p>}
+          zeroK1 && <p>При нуле за К1 остальные критерии автоматически получают ноль.</p>}
         {scored?.range && !preview && !editMarks && <p>Предварительно — {scored.range.total.min}–{scored.range.total.max} из 10.
           Укажите точное число фраз и ошибок связи, очистите верхние границы и проверьте заполнение полей.</p>}
       </div>
 
       {criteria.map(({ key, label, max }, index) => {
-        const locked = noAnswer || (editMarks && k1 === 0 && key !== "k1");
+        const locked = noAnswer || (zeroK1 && key !== "k1");
         const points = locked ? 0 : editMarks ? marks[key] : automatic[key];
         const [code, title] = label.split(" · ");
         return <section key={key} className={styles.section} aria-label={label}>
