@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50042590641
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50042590641,
+      "sha": "c1fc53f6299bc2e93452fbf73107835f777ead3e"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50043746779,
+      "sha": "dc7c52ac505e958ee9c951993aa6f4ae168ceacb"
+    },
+    "owner_note": "Для владельца: Домашние задания — в проверке ЕГЭ Speaking №4 каждый критерий получил шкалу баллов и отдельные поля комментариев. Выберите балл для ручной оценки или нажмите «Вернуть расчёт». Итог и разбивку видно перед утверждением.",
+    "review": {
+      "comment": 6390295034,
+      "result": "success",
+      "sha": "c1fc53f6299bc2e93452fbf73107835f777ead3e"
+    },
+    "site_sha": "dc7c52ac505e958ee9c951993aa6f4ae168ceacb"
+  },
   "source": "direct",
   "version": 1
 }
