@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50052537229
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50052537229,
+      "sha": "4daff25b399152964c6bbde7bb31bd421a11bc54"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50054000638,
+      "sha": "14926693f11dd25771894fdf807ae99f42ccd069"
+    },
+    "owner_note": "Для владельца: Домашние задания — в ЕГЭ Speaking №4 проверяется смысл сравнения, в Writing №38 — логика доводов и точность чисел. Для правки комментария нажмите «Изменить», затем «Просмотр».",
+    "review": {
+      "comment": 6391189214,
+      "result": "success",
+      "sha": "4daff25b399152964c6bbde7bb31bd421a11bc54"
+    },
+    "site_sha": "14926693f11dd25771894fdf807ae99f42ccd069"
+  },
   "source": "direct",
   "version": 1
 }
