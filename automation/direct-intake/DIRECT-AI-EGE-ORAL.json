@@ -4,7 +4,12 @@
   "issue": 450,
   "key": "DIRECT-AI-EGE-ORAL",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "b7399981e4af10daf8c4b64057a07e4c579f3a63",
+    "branch": "codex/ai-quality/ege-oral",
+    "next": "Проверить распознавание смысловой оси, письменный ответ, пересмотр и прежние оценки.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
