@@ -1,10 +1,15 @@
 {
   "claim_id": "9b28c7a5e6b5124e82d4c8c99f0549ef",
   "handoff": null,
-  "issue": null,
+  "issue": 458,
   "key": "DIRECT-AI-EGE-BASIS",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "ba5420c72929d2e395f829c37dd40f09df3d4779",
+    "branch": "codex/ai-quality/ege-basis",
+    "next": "Проверить четыре поля, сравнение и связь доводов в обоих режимах.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
