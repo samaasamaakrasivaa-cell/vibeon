@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50058613595
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50058613595,
+      "sha": "9258f5a8da94cca07587053411580a946917a62d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50060099366,
+      "sha": "b7399981e4af10daf8c4b64057a07e4c579f3a63"
+    },
+    "owner_note": "Для владельца: Домашние задания — в ЕГЭ Writing №38 и Speaking №4 откройте «Языковые ошибки» и сверьте повторы. Для устного ответа прослушайте запись и выберите оценку произношения или введите число ошибок.",
+    "review": {
+      "comment": 6391701878,
+      "result": "success",
+      "sha": "9258f5a8da94cca07587053411580a946917a62d"
+    },
+    "site_sha": "b7399981e4af10daf8c4b64057a07e4c579f3a63"
+  },
   "source": "direct",
   "version": 1
 }
