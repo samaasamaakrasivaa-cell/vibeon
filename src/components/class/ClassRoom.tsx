@@ -217,14 +217,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const lessonStampRef = useRef(lessonStamp);
   lessonStampRef.current = lessonStamp;
   const pendingStudentText = useRef(new Map<string, {
-    lesson: string; stamp: string; taskId: string; field: string; value: unknown;
+    stamp: string; taskId: string; field: string; value: unknown; retryAfter: number;
     write: (keepalive: boolean) => Promise<unknown>;
   }>());
-  const lessonGeneration = useRef(0);
   const answerRecovery = useRef(0);
   const [lessonSeen, setLessonSeen] = useState({ id: d.id, stamp: lessonStamp });
   if (lessonSeen.stamp !== lessonStamp) {
-    lessonGeneration.current += 1;
+    if (lessonSeen.id !== d.id) pendingStudentText.current.clear();
     setLessonSeen({ id: d.id, stamp: lessonStamp });
     if (!teacher && lessonSeen.id === d.id) {
       setTab("lesson");
@@ -446,14 +445,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const spotlightRecovery = useRef<{
     lesson: string; before: ClassData["live"]; useSaved: boolean; hidden?: string[]; lockBoard?: boolean; pointer?: LiveState; retried?: boolean;
   } | null>(null);
-  const checkPinnedLesson = usePinnedLesson(d.id, d.templateId, !teacher, () => {
+  const pinnedAt = d.live.templatePinnedAt ?? 0;
+  const checkPinnedLesson = usePinnedLesson(d.id, d.templateId, pinnedAt, !teacher, () => {
     const pending = spotlightRecovery.current;
     spotlightRecovery.current = {
-      lesson: d.id, before: d.live, useSaved: true,
-      pointer: pending?.lesson === d.id ? pending.pointer : undefined,
+      ...(pending?.lesson === d.id ? pending : { lesson: d.id, useSaved: true }),
+      before: d.live,
     };
     router.refresh();
-  });
+  }, retryStudentText);
   const chooseTab = (next: ClassTab) => {
     setScrollTarget(null);
     const recovery = spotlightRecovery.current;
@@ -485,7 +485,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const showStudentNavigation = useCallback((view: LiveState, assignment: ClassData["homework"]) => {
     const last = lastStudentNavigation.current;
     const at = navigationTime(view);
-    if (last.lesson !== d.id || at <= last.at) return;
+    if (last.lesson !== d.id || at <= Math.max(last.at, pinnedAt)) return;
     const destination = view.classNavigation;
     if (destination?.at === at) {
       if (destination.templateId !== d.templateId ||
@@ -512,7 +512,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       (targetRubric !== undefined && targetRubric !== spotlightRubric(task))) return;
     lastStudentNavigation.current = { lesson: d.id, at };
     spotlight(task.id, targetTab);
-  }, [cancelFlash, d.rubrics, d.tasks, d.templateId, lessonStamp, spotlight, spotlightRubric]);
+  }, [cancelFlash, d.id, d.rubrics, d.tasks, d.templateId, lessonStamp, pinnedAt, spotlight, spotlightRubric]);
   useEffect(() => {
     if (lastStudentNavigation.current.lesson !== d.id) {
       lastStudentNavigation.current = { lesson: d.id, at: navigationTime(d.live) };
@@ -521,7 +521,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }
     const recovery = spotlightRecovery.current;
     if (teacher || recovery?.lesson !== d.id || d.live === recovery.before) return;
-    const pointer = recovery.pointer;
+    const pointer = navigationTime(recovery.pointer) > pinnedAt ? recovery.pointer : undefined;
     // A snapshot started before an incoming command may not contain the new section or assignment.
     const snapshotIsOlder = navigationTime(pointer) > navigationTime(d.live);
     if (snapshotIsOlder && !recovery.retried) {
@@ -540,7 +540,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const latest = pointer && navigationTime(pointer) >= navigationTime(d.live) ? pointer
       : recovery.useSaved || pointer ? d.live : undefined;
     if (!snapshotIsOlder && latest) showStudentNavigation({ ...latest, hidden: visibility }, d.homework);
-  }, [d.id, d.homework, d.live, router, showStudentNavigation, teacher]);
+  }, [d.id, d.homework, d.live, pinnedAt, router, showStudentNavigation, teacher]);
 
   const onEvent = useCallback((ev: string, x: Record<string, unknown>) => {
     // чей ответ: sid; ученик группы получает только свои
@@ -937,29 +937,28 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (text && !d.preview && tab === "lesson") {
       // The teacher can switch templates before the debounce has reached the server.
       // Retain the edit in this tab, and retry it if the class returns to this template.
-      const draft = { lesson: d.id, stamp: lessonStamp, taskId, field: key, value, write: async (keepalive: boolean) => {
+      const draft = { stamp: lessonStamp, taskId, field: key, value, retryAfter: 0, write: async (keepalive: boolean) => {
         if (pendingStudentText.current.get(queueKey) !== draft) return;
-        const generation = lessonGeneration.current;
+        draft.retryAfter = performance.now() + 2_000;
         const result = await write(keepalive);
-        if (pendingStudentText.current.get(queueKey) !== draft) return;
-        if (result.ok) pendingStudentText.current.delete(queueKey);
-        // The rejected request can finish after the class already switched back.
-        else if (lessonStampRef.current === lessonStamp && lessonGeneration.current !== generation) {
-          queueAnswer(queueKey, KEYSTROKE_IDLE_MS, draft.write);
-        }
+        if (result.ok && pendingStudentText.current.get(queueKey) === draft) pendingStudentText.current.delete(queueKey);
       } };
       pendingStudentText.current.set(queueKey, draft);
       queueAnswer(queueKey, KEYSTROKE_IDLE_MS, draft.write);
-    } else queueAnswer(queueKey, text ? KEYSTROKE_IDLE_MS : 0, write);
+    } else {
+      pendingStudentText.current.delete(queueKey);
+      queueAnswer(queueKey, text ? KEYSTROKE_IDLE_MS : 0, write);
+    }
   }, [send, queueAnswer, teacher, d.id, d.preview, lessonStamp, tab]);
-  useEffect(() => {
+  function retryStudentText() {
+    const now = performance.now();
     for (const [key, draft] of pendingStudentText.current) {
-      if (draft.lesson !== d.id) pendingStudentText.current.delete(key);
-      else if (connected && draft.stamp === lessonStamp && !queuedAnswers.current[key] && !latestAnswerWrites.current.has(key)) {
+      if (draft.stamp === lessonStamp && now >= draft.retryAfter &&
+          !queuedAnswers.current[key] && !latestAnswerWrites.current.has(key)) {
         queueAnswer(key, KEYSTROKE_IDLE_MS, draft.write);
       }
     }
-  }, [connected, d.id, lessonStamp, queueAnswer]);
+  }
 
   const patchLive = (p: LiveState) => { setLive((l) => ({ ...l, ...p })); send("live", { patch: p }); };
   const toggleTranslation = async () => {

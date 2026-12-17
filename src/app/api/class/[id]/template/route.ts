@@ -1,5 +1,5 @@
 import { getSessionUser } from "@/lib/auth/session";
-import { classAccess } from "@/lib/live/access";
+import { classAccess, type LiveState } from "@/lib/live/access";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const headers = { "Cache-Control": "private, no-store" };
@@ -8,5 +8,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const access = await classAccess(id, user);
   if (!access) return new Response(null, { status: 403, headers });
-  return Response.json({ templateId: access.host.templateId }, { headers });
+  const live = access.host.live as LiveState | null;
+  return Response.json({ templateId: access.host.templateId, pinnedAt: live?.templatePinnedAt ?? 0 }, { headers });
 }

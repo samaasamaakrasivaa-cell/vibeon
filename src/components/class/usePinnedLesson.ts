@@ -5,9 +5,12 @@ import { useCallback, useEffect, useRef } from "react";
 const CHECK_INTERVAL_MS = 15_000;
 
 /** Recheck the pinned lesson even if a one-off stream event was lost. */
-export function usePinnedLesson(lessonId: string, templateId: string | null, enabled: boolean, refresh: () => void) {
-  const current = useRef({ templateId, refresh });
-  current.current = { templateId, refresh };
+export function usePinnedLesson(
+  lessonId: string, templateId: string | null, pinnedAt: number, enabled: boolean,
+  refresh: () => void, onCurrent: () => void,
+) {
+  const current = useRef({ lessonId, templateId, pinnedAt, refresh, onCurrent });
+  current.current = { lessonId, templateId, pinnedAt, refresh, onCurrent };
   const checkRef = useRef<() => void>(() => {});
   const check = useCallback(() => checkRef.current(), []);
 
@@ -29,9 +32,13 @@ export function usePinnedLesson(lessonId: string, templateId: string | null, ena
           signal: request.signal,
         });
         if (!response.ok) return;
-        const { templateId: pinned } = await response.json();
-        if (active && (pinned === null || typeof pinned === "string") &&
-            pinned !== current.current.templateId) current.current.refresh();
+        const result = await response.json();
+        const view = current.current;
+        if (!active || view.lessonId !== lessonId ||
+            (result.templateId !== null && typeof result.templateId !== "string") ||
+            !Number.isSafeInteger(result.pinnedAt) || result.pinnedAt < view.pinnedAt) return;
+        if (result.templateId !== view.templateId || result.pinnedAt !== view.pinnedAt) view.refresh();
+        else view.onCurrent();
       } catch {
         // The next connection, foreground event or interval will try again.
       } finally {
@@ -61,6 +68,6 @@ export function usePinnedLesson(lessonId: string, templateId: string | null, ena
   }, [enabled, lessonId]);
 
   // A refresh may have started before the teacher pinned a third lesson.
-  useEffect(check, [check, enabled, lessonId, templateId]);
+  useEffect(check, [check, enabled, lessonId, templateId, pinnedAt]);
   return check;
 }

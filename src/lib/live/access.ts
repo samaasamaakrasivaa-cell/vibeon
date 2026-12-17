@@ -21,6 +21,7 @@ export async function classAccess(lessonId: string, user: User) {
 }
 
 export type LiveState = {
+  templatePinnedAt?: number;
   contextTranslation?: boolean;
   classNavigation?: ClassNavigation;
   rubricId?: string | null; spotlight?: { taskId: string; at: number; templateId?: string | null; tab?: "lesson" | "homework"; rubricId?: string | null } | null; hidden?: string[]; follow?: boolean;
