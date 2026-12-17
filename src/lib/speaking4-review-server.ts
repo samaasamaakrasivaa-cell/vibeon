@@ -13,6 +13,7 @@ import {
   audioLanguageMarks,
   acceptedMarks,
   previewSpeaking4,
+  reportComments,
   speaking4Report,
   speaking4WritingApproval,
   writtenLanguageMarks,
@@ -240,6 +241,10 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
         (!draft.manual && (!row.draft || row.binding !== cmd.binding))
       )
         return conflict;
+      // AI depth belongs to the stored proposal. A teacher decision is explicit.
+      if (draft.rubricMode && (!row.draft || row.binding !== cmd.binding)) return conflict;
+      if (draft.rubricMode && draft.depth !== undefined && draft.depth !== row.draft?.depth) return conflict;
+      draft.depth = row.binding === cmd.binding ? row.draft?.depth : undefined;
       const review = row.binding === cmd.binding
         ? row.review ?? (draft.choices && row.draft ? legacyPositions(text, language.marks) : undefined)
         : undefined;
@@ -252,7 +257,7 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
       }
       const score = previewSpeaking4(draft);
       if (!score) return { status: 422, error: "incomplete" } as const;
-      const published = speaking4Report.parse({ ...draft, ...score, mode, text, marks: language.marks,
+      const published = speaking4Report.parse({ ...draft, ...score, comments: reportComments(draft), mode, text, marks: language.marks,
         estimated: draft.input.spokenSource === "estimate" && score.k1 > 0 ? true : undefined });
       const keepProposal = draft.manual && !draft.choices && !!review;
       const next = { ...row, published, draft: keepProposal ? row.draft : draft,

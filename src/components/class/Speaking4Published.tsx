@@ -70,7 +70,7 @@ export function Speaking4Published({ report }: { report: Speaking4Report }) {
   const criteria = [
     { label: "К1 · Решение коммуникативной задачи", score: `${report.k1}/4`, note: report.comments[0] },
     { label: "К2 · Организация высказывания", score: `${report.k2}/3`, note: report.comments[1] },
-    { label: "К3 · Языковое оформление", score: report.k3 === null ? "Точный балл не выставлен" : `${report.k3}/3`, note: report.comments[2] },
+    { label: "К3 · Языковое оформление", score: report.k3 === null ? (report.estimated ? "Ориентир до " + (upper - report.k1 - report.k2) + "/3" : "Точный балл не выставлен") : `${report.k3}/3`, note: report.comments[2] },
   ];
   const sections = [
     { title: "Формальные требования", body: report.formal },
@@ -81,7 +81,7 @@ export function Speaking4Published({ report }: { report: Speaking4Report }) {
 
   return <section className={styles.publication} aria-label="Опубликованный разбор ЕГЭ Speaking №4">
     <details className={styles.criteria}>
-      <summary>ЕГЭ · Speaking №4 · {score} <span className={styles.muted}> · Комментарии</span></summary>
+      <summary>{report.rubricMode ? "Тренировка VibeOn" : "ЕГЭ"} · Speaking №4 · {score} <span className={styles.muted}> · Комментарии</span></summary>
       <dl className={styles.report}>
         {criteria.map(({ label, score, note }) => <div key={label}>
           <dt><strong>{label}</strong> · {score}</dt>

@@ -1,5 +1,5 @@
 import "server-only";
-import { comparisonAdvice, evaluationPlan, onlySetting } from "./speaking4-comparison";
+import { comparisonSubject, comparisonAdvice, evaluationPlan, onlySetting } from "./speaking4-comparison";
 import { languageReview, groupCounts, ruleHints, type LanguageReview } from "./ege-language-groups";
 import { z } from "zod";
 import { AiError, llmFor, scrub } from "./ai/gateway";
@@ -92,6 +92,7 @@ export function speaking4Payload({ names, text, marks, condition }: Input) {
   ) as Speaking4Condition;
   return {
     // Give the task's own object of evaluation priority over a suggested visual difference.
+    comparisonSubject: comparisonSubject(assignment.plan),
     evaluationPlan: evaluationPlan(assignment.plan),
     assignment,
     passages,
@@ -190,6 +191,7 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
     cite(language),
   ];
   const result = speaking4DraftSchema.safeParse({
+    depth: comparison.depth,
     input: {
       mode,
       aspects: tags,
@@ -225,7 +227,7 @@ export async function analyzeSpeaking4(input: Input, record?: (review: LanguageR
         phrases: 12,
         volume: "Проверьте границы фраз.",
         aspects: [
-          { ...fact, mark: "+", observation: "Описание двух сцен.", coaching: "Уточните характер различия." },
+          { ...fact, mark: "+", depth: "basic", observation: "Описание двух сцен.", coaching: "Уточните характер различия." },
           { mark: "±", sides: [fact, { reason: "Не названа вторая выгода.", refs: [] }] },
           { mark: "+", sides: [fact, fact] },
           { ...fact, mark: "+" },

@@ -1,3 +1,4 @@
+import { comparisonSubject, planComparison } from "../src/lib/speaking4-comparison";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
@@ -57,6 +58,20 @@ async function main() {
   assert.equal(metadata.width, 768);
   assert.equal(metadata.exif, undefined);
   const visual = "The first photo shows outdoor astronomy using a telescope, while the second shows indoor biology using microscopes.";
+  const plan = "Explain your choice.\nMention the advantages of each of the two ways of exploring the natural world;\nMention the disadvantages of both ways of exploring the natural world.\nWhich way do you prefer?";
+  const alone = { who:"One young man", action:"using a telescope", place:"outside", details:"" };
+  const students = { who:"Several students", action:"using microscopes", place:"in a classroom", details:"" };
+  assert.equal(comparisonSubject(plan), "ways of exploring the natural world");
+  assert.equal(planComparison(plan, [alone,students], visual),
+    "An independent way of exploring the natural world vs a group-based way of exploring the natural world");
+  assert.match(planComparison(plan, [students,alone]), /^A group-based way.* vs an independent/u);
+  assert.match(planComparison(plan, [alone,{...students,details:"A teacher is guiding the students."}]), /teacher-guided/u);
+  assert.match(planComparison(plan, [alone,{...students,action:"working together"}]), /collaborative/u);
+  assert.equal(planComparison(plan, [alone,alone], visual), "");
+  assert.match(planComparison(plan, [alone,students], "independent vs teacher-guided"), /group-based/u);
+  assert.match(planComparison(plan, [{...alone,who:"A boy with a telescope"},students], visual), /independent/u);
+  assert.equal(planComparison(plan, [alone,students], "Direct observation vs controlled experimentation"), "Direct observation vs controlled experimentation");
+  assert.equal(planComparison(plan.replaceAll("ways of exploring the natural world", "places for research"),[alone,students],visual),visual);
   assert.equal(readPhotoDraftResult(JSON.stringify({ ...draft, differences: visual }))?.differences, "");
   const comparison = { axis: "How the research is organised", first: "Independent exploration", second: "Collaborative investigation" };
   assert.equal(readPhotoDraftResult(JSON.stringify({ photos: draft.photos, comparison }))?.differences,

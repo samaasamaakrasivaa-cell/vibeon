@@ -5,7 +5,7 @@ import { EgeLanguageGroups } from "./EgeLanguageGroups";
 import { groupCounts, type LanguageReview } from "@/lib/ege-language-groups";
 import { EgeComment as Comment } from "./EgeReportText";
 import { WritingAnnotationDialog } from "@/components/class/WritingAnnotationDialog";
-import { manualLanguageLimit, previewSpeaking4, speaking4DraftSchema, type Speaking4Draft, type Speaking4Report } from "@/lib/speaking4-review";
+import { rubricInput, needsDepth, trainingComment, trainingNote, manualLanguageLimit, previewSpeaking4, speaking4DraftSchema, type Speaking4Draft, type Speaking4Report } from "@/lib/speaking4-review";
 import { oralReviewed, penaltyCap, scoreSpeaking4 } from "@/lib/speaking4-score";
 import { aspectSections, joinAspectSections } from "./speaking4-comments";
 import styles from "./Speaking4Scoring.module.css";
@@ -103,57 +103,74 @@ function ErrorCounts({ title, initial, update }: { title: string; initial: Count
   </fieldset>;
 }
 
-function Aspects({ input, update, notes, change }: {
+function Aspects({ input, update, notes, change, training }: {
+  training: boolean;
   input: Input; update: (input: Input) => void;
   notes: string[] | undefined; change: (index: number, value: string) => void;
 }) {
   return <div className={styles.aspects}>
     {input.aspects.map((aspect, index) => {
       const title = `Аспект ${index + 1}`;
-      return <div className={styles.aspect} data-mark={aspect} key={title}>
+      return <div className={styles.aspect} data-mark={training && !index ? "−" : aspect} key={title}>
         <div className={styles.row}>
           <div><span className={styles.eyebrow}>{title}</span><strong>{aspectNames[index]}</strong></div>
-          <select className={styles.status} aria-label={`${title} · ${aspectNames[index]}`} value={aspect}
+          {training && !index ? <strong>− Не зачтён в VibeOn</strong> : <select className={styles.status} aria-label={`${title} · ${aspectNames[index]}`} value={aspect}
             onChange={(event) => {
               const aspects: Input["aspects"] = [...input.aspects];
               aspects[index] = event.target.value as Input["aspects"][number];
               update({ ...input, aspects });
-            }}>{aspectOptions.map(([value, name]) => <option value={value} key={value}>{name}</option>)}</select>
+            }}>{aspectOptions.map(([value, name]) => <option value={value} key={value}>{name}</option>)}</select>}
         </div>
+        {training && !index && <p>{trainingNote}</p>}
         {notes && <Comment label={`Комментарий к аспекту ${index + 1}`} value={notes[index]} change={(v) => change(index, v)} />}
       </div>;
     })}
   </div>;
 }
 
-function PointScale({ label, value, max, disabled, select }: {
+function PointScale({ label, value, max, ceiling = max, disabled, select }: {
+  ceiling?: number;
   label: string; value?: number | null; max: number; disabled?: boolean; select: (score: number) => void;
 }) {
   return <div role="group" aria-label={label} className={styles.scale}>
     {Array.from({ length: max + 1 }, (_, score) =>
-      <button key={score} type="button" disabled={disabled} aria-pressed={score === value}
+      <button key={score} type="button" disabled={disabled || score > ceiling} aria-pressed={score === value}
         aria-label={`${label} · ${score} из ${max}`} onClick={() => select(score)}>{score}</button>)}
   </div>;
 }
 
-function ScoreEditor({ initial, manual, busy, onPublish, recordingUrl, review: savedReview, legacy }: {
+function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordingUrl, review: savedReview, legacy }: {
   review?: LanguageReview;
   legacy?: LanguageReview;
   recordingUrl?: string;
-  initial: Speaking4Draft; manual: boolean; busy: boolean; onPublish: ScoreProps["onPublish"];
+  strict?: boolean; initial: Speaking4Draft; manual: boolean; busy: boolean; onPublish: ScoreProps["onPublish"];
 }) {
   const [audioFailed, failAudio] = useState(false);
   const [draft, setDraft] = useState(initial);
   const review = savedReview ?? (draft.choices ? legacy : undefined);
-  const [marks, setMarks] = useState<Partial<NonNullable<Speaking4Draft["manual"]>>>(() => initial.manual ?? {});
+  const selected: Speaking4Draft = { ...draft, rubricMode: strict ? "vibeon" : undefined };
+  const effective = rubricInput(selected);
+  const training = effective !== draft.input;
+  const depth = draft.teacherDepth ?? draft.depth;
+  const [savedMarks, setMarks] = useState<Partial<NonNullable<Speaking4Draft["manual"]>>>(() => initial.manual ?? {});
+  const [markScope, setMarkScope] = useState(!!initial.rubricMode);
+  const [followSound, setFollowSound] = useState(false);
+  const { input } = draft;
+  const { organization, language } = input;
+  const sound = language.phoneticsCap ?? (language.phonetics ? penaltyCap(language.phonetics) : null);
+  const recommended = sound != null && language.lg && language.qualityCap != null
+    ? manualLanguageLimit(language) : undefined;
+  const marks = { ...savedMarks };
+  if (!manual && markScope !== strict) {
+    marks.k1 = speaking4DraftSchema.safeParse(selected).success ? scoreSpeaking4(effective).k1Text ?? undefined : undefined;
+  }
+  if (followSound && !manual) marks.k3 = recommended;
   const [override, setOverride] = useState(!!initial.manual);
   const [confirm, setConfirm] = useState(false);
   const { k1, k2, k3 } = marks;
   const editMarks = manual || override;
   const manualScore = k1 === 0 ? { k1: 0, k2: 0, k3: 0 } :
     k1 !== undefined && k2 !== undefined && k3 !== undefined ? { k1, k2, k3 } : undefined;
-  const { input } = draft;
-  const { organization, language } = input;
   const [sections] = useState(() => manual ? null : aspectSections(initial.comments[0]));
   const [notes, setNotes] = useState(sections?.bodies);
   const comments: Speaking4Draft["comments"] = [...draft.comments];
@@ -163,22 +180,25 @@ function ScoreEditor({ initial, manual, busy, onPublish, recordingUrl, review: s
   function changeNote(index: number, text: string) {
     setNotes((current) => current?.map((note, i) => i === index ? text : note));
   }
-  const value = { ...draft, comments, choices: draft.choices ?? review?.confirmed ?? review?.suggested, manual: editMarks ? manualScore : undefined };
+  const value = { ...selected, comments, choices: draft.choices ?? review?.confirmed ?? review?.suggested, manual: editMarks ? manualScore : undefined };
   const parsed = speaking4DraftSchema.safeParse(value);
   const preview = parsed.success && (!editMarks || manualScore) ? previewSpeaking4(parsed.data) : null;
   const conditional = !oralReviewed(input);
   const estimating = input.spokenSource === "estimate";
-  const scored = !manual && parsed.success ? scoreSpeaking4(parsed.data.input) : null;
+  const scored = !manual && parsed.success ? scoreSpeaking4(rubricInput(parsed.data)) : null;
+  const contentLimit = strict ? scored?.range?.k1.max : undefined;
   const range = preview?.range;
   const outcome = range && estimating && preview?.k1 ? `до ${range[1]}/10` : range ? `${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`}/10` : "";
   const noAnswer = input.response === "none";
-  const automatic = { k1: scored?.k1 ?? scored?.k1Text, k2: scored?.k2 ?? scored?.k2Text, k3: scored?.k3 };
+  const automatic = { k1: scored?.k1 ?? scored?.k1Text, k2: scored?.k2 ?? scored?.k2Text, k3: sound == null ? undefined : recommended ?? scored?.k3 };
   const zeroK1 = (editMarks ? k1 : automatic.k1) === 0;
   function choose(key: typeof criteria[number]["key"], score: number) {
     const previous = editMarks ? marks : {
       k1: automatic.k1 ?? undefined, k2: zeroK1 ? undefined : automatic.k2 ?? undefined, k3: zeroK1 ? undefined : automatic.k3 ?? undefined,
     };
-    setMarks({ ...previous, [key]: score });
+    if (key === "k3") setFollowSound(false);
+    if (!editMarks || key === "k1") setMarkScope(strict);
+    setMarks({ ...(editMarks && key !== "k1" ? savedMarks : previous), [key]: score });
     setOverride(true);
   }
   function comment(index: number) {
@@ -195,6 +215,9 @@ function ScoreEditor({ initial, manual, busy, onPublish, recordingUrl, review: s
   </p>;
   const result = <span className={styles.summaryOutput}>
     {outcome ? <>{estimating ? "Ориентир" : conditional ? "Условный результат" : "Итоговая оценка"} <strong>{outcome}</strong></> :
+      strict && input.aspects[0] === "unknown" ? "Уточните статус аспекта 1 в К1" :
+      needsDepth(selected) ? "Уточните глубину сравнения в К1" :
+      manualScore && contentLimit != null && manualScore.k1 > contentLimit ? "Сверьте балл К1 с аспектами и объёмом" :
       tooLong ? "Сократите комментарии к К1" : input.response === "unavailable" ? "Запись недоступна" :
       manualScore && manualScore.k3 > limit ? `По текущим данным максимум за К3 — ${limit}/3. Уточните балл или проверьте подсчёт.` :
       (input.spokenSource || (!conditional && !editMarks)) && !language.phonetics && language.phoneticsCap == null ? "Выберите оценку произношения в К3" :
@@ -209,6 +232,7 @@ function ScoreEditor({ initial, manual, busy, onPublish, recordingUrl, review: s
   }
 
   function selectSound(next: Input["language"]) {
+    setFollowSound(true);
     update({ ...input, language: next });
     if (editMarks && input.mode === "typed" && (next.phonetics || next.phoneticsCap != null)) {
       // Preserve K1 and K2 even if the teacher adjusted the proposal first.
@@ -280,14 +304,38 @@ function ScoreEditor({ initial, manual, busy, onPublish, recordingUrl, review: s
         return <section key={key} className={styles.section} aria-label={label}>
           <div className={styles.row}>
             <h4><span className={styles.badge}>{code}</span>{title}</h4>
-            <PointScale label={code} value={points} max={max} disabled={locked} select={(n) => choose(key, n)} />
+            <PointScale label={code} ceiling={key === "k1" ? contentLimit : undefined} value={points} max={max} disabled={locked} select={(n) => choose(key, n)} />
           </div>
-          {key === "k3" && conditional && !locked && scored?.k3LgCeiling != null &&
+          {key === "k3" && !locked && recommended != null && <p className={styles.muted} aria-live="polite">
+            {editMarks && points !== recommended ? "Рекомендуем " + recommended + "/3. " : ""}
+            {estimating ? "Ориентир по опыту общения. " : ""}
+            Лексика и грамматика · {penaltyCap(language.lg!)}/3. Качество языка · {language.wordSalad ? 0 : language.qualityCap}/3. Произношение · {sound}/3. Берём меньший балл.
+          </p>}
+          {key === "k3" && conditional && !estimating && !locked && scored?.k3LgCeiling != null &&
             <p className={styles.muted}>По лексике и грамматике — до {scored.k3LgCeiling} из 3.</p>}
           {key === "k3" && conditional && !estimating && preview && preview.k1 > 0 && preview.k2 > 0 && !input.alternatives?.length &&
             <p className={styles.muted}>Если после прослушивания К1 и К2 сохранятся, итог составит {preview.k1 + preview.k2}
               {preview.range[1] > preview.k1 + preview.k2 && `–${preview.range[1]}`} из 10.</p>}
-          {!manual && key === "k1" && <Aspects input={input} update={update} notes={notes} change={changeNote} />}
+          {!manual && key === "k1" && <>
+            {strict && <fieldset className={styles.record}>
+              <legend>Глубина сравнения · аспект 1</legend>
+              {input.aspects[0] === "unknown" && <p role="alert">Сверьте ответ и выберите статус аспекта 1 перед утверждением.</p>}
+              {contentLimit != null && contentLimit < 4 && <p className={styles.muted}>По текущим аспектам и объёму максимум за К1 — {contentLimit}/4.</p>}
+              <div className={styles.actions}>
+                {([["basic", "Только видимые детали"], ["developed", "Раскрыто различие способов"]] as const)
+                  .map(([level, title]) => <button key={level} type="button" className={`btn sm ${depth === level ? "tinted" : "secondary"}`}
+                    aria-pressed={depth === level} onClick={() => {
+                      if (depth === level) return;
+                      setDraft({ ...draft, teacherDepth: level });
+                      if (override) setMarkScope(false);
+                    }}>{title}</button>)}
+              </div>
+              <p className={styles.muted}>{needsDepth(selected) ? "В черновике не указана глубина. Выберите вариант по ответу ученика." :
+                "Сверьте с подходом ученика. Пункты 2 и 3 задают общий предмет сравнения."}</p>
+            </fieldset>}
+            <Aspects input={input} training={training} update={update}
+              notes={training ? notes?.map((note, i) => i ? note : trainingComment(note)) : notes} change={changeNote} />
+          </>}
           {key === "k1" && tooLong && <p role="alert">Комментарии к аспектам и объёму занимают {comments[0].length} из 6000 знаков. Сократите текст.</p>}
           {!manual && key === "k2" && <>
             <div className={styles.grid}>
@@ -355,11 +403,6 @@ function ScoreEditor({ initial, manual, busy, onPublish, recordingUrl, review: s
                 Перейти к точному подсчёту
               </button> : <ErrorCounts title="Фонетика" initial={language.phonetics}
                 update={(phonetics) => selectSound({ ...language, phonetics })} />)}
-              {language.lg && (language.phonetics || language.phoneticsCap != null) && <p className={styles.notice} aria-live="polite">
-                Предел по лексике и грамматике · {penaltyCap(language.lg)}/3. По произношению · {language.phoneticsCap ?? penaltyCap(language.phonetics!)}/3.
-                {" "}С учётом качества языка К3 {estimating ? "ориентировочно " : ""}до {limit}/3.
-                {editMarks && " Сверьте ручной балл К3 после выбора произношения."}
-              </p>}
           </>}
           {!manual && key === "k3" && <>
             <label className={styles.field}>Предел по качеству языка
@@ -394,6 +437,7 @@ function ScoreEditor({ initial, manual, busy, onPublish, recordingUrl, review: s
     {confirm && preview && parsed.success && <WritingAnnotationDialog title="Утвердить результат Speaking №4" anchor={undefined} onClose={() => setConfirm(false)}>
       <div className={styles.report}>
         {breakdown}
+        {strict && <strong>Тренировка VibeOn · повышенные требования к сравнению</strong>}
         {editMarks && <strong>Баллы выставлены вручную.</strong>}
         {review && <p>Подтверждаю группировку повторов и тяжесть ошибок по текущему ответу.</p>}
         <p>Ученик увидит {conditional ? "условный результат" : "оценку"} {outcome} и заполненные комментарии.</p>
@@ -410,6 +454,7 @@ function ScoreEditor({ initial, manual, busy, onPublish, recordingUrl, review: s
 
 export function Speaking4Scoring({ recordingUrl, review, legacy, mode, lgTotal, pTotal, busy, draft, published, onAnalyze, onPublish }: ScoreProps) {
   const [modeView, show] = useState<"manual" | "ai" | null>(() => draft ? "ai" : null);
+  const [strict, setStrict] = useState(!!draft?.rubricMode);
   const [openedManual, openManual] = useState(false);
   const [incomingDraft, setIncomingDraft] = useState(draft);
   const [draftKey, bumpDraftKey] = useState(0);
@@ -423,6 +468,15 @@ export function Speaking4Scoring({ recordingUrl, review, legacy, mode, lgTotal, 
   return <section className={styles.panel} aria-label="Оценивание ЕГЭ · Speaking №4">
     <h3>Оценивание ЕГЭ · Speaking №4</h3>
     <p className={styles.muted}>Утверждённые языковые пометки: лексика и грамматика — {lgTotal}{mode === "audio" ? `, произношение — ${pTotal}` : ""}.</p>
+    {modeView !== "manual" && <fieldset className={styles.record} disabled={busy}>
+      <legend>Как оценивать сравнение</legend>
+      <div className={styles.actions}>
+        <button type="button" className={`btn sm ${!strict ? "primary" : "secondary"}`} aria-pressed={!strict} onClick={() => setStrict(false)}>ФИПИ · экзамен</button>
+        <button type="button" className={`btn sm ${strict ? "primary" : "secondary"}`} aria-pressed={strict} onClick={() => setStrict(true)}>VibeOn · строгая тренировка</button>
+      </div>
+      <p className={styles.muted}>{strict ? "Для зачёта аспекта 1 нужно назвать два способа по общему признаку. Одного описания деталей недостаточно. Это дополнительное требование VibeOn." :
+        "Простое, уместное различие можно зачесть. Совет о глубине сам по себе балл не снижает."} Режим можно сменить без повторного запроса к ИИ.</p>
+    </fieldset>}
     {published && <p role="status">Опубликованный результат доступен ученику.</p>}
     {draft && !review && lgTotal > 0 && <p className={styles.notice}>
       В этом черновике есть только общее число ошибок. Чтобы сверить повторы, запустите оценку заново или откройте ручной разбор в К3. Утверждённые языковые пометки сохранятся.
@@ -437,6 +491,6 @@ export function Speaking4Scoring({ recordingUrl, review, legacy, mode, lgTotal, 
     {draft && <p className={styles.muted}>После успешной оценки новый черновик заменит текущий, включая ручные изменения. Ученик увидит обновления только после утверждения.</p>}
     <p className={styles.muted} id={hint}>ИИ получает обезличенный текст ответа и описания фотографий. Запись и сами фотографии остаются в VibeOn.</p>
     {openedManual && <div hidden={modeView !== "manual"}><ScoreEditor recordingUrl={recordingUrl} key={mode} initial={emptyDraft(mode)} manual busy={busy} onPublish={onPublish} /></div>}
-    {draft && <div hidden={modeView !== "ai"}><ScoreEditor review={review} legacy={legacy} recordingUrl={recordingUrl} key={draftKey} initial={draft} manual={false} busy={busy} onPublish={onPublish} /></div>}
+    {draft && <div hidden={modeView !== "ai"}><ScoreEditor strict={strict} review={review} legacy={legacy} recordingUrl={recordingUrl} key={draftKey} initial={draft} manual={false} busy={busy} onPublish={onPublish} /></div>}
   </section>;
 }
