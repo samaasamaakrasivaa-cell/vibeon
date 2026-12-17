@@ -765,7 +765,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (owner) await tx.lessonProgress.deleteMany({ where: { owner, templateId: t.id, state: "paused" } });
         await tx.lessonInstance.updateMany({ where: { id: { in: slotIds } }, data: { templateId: t.id } });
       }));
-      publish(ch, "reload", {});
+      publish(ch, "reload", { templateChanged: true });
       return NextResponse.json({ ok: true });
     }
     case "reload": {

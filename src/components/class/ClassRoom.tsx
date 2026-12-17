@@ -39,6 +39,7 @@ import { Board, type BObj } from "./Board";
 import { LessonImage } from "./LessonImage";
 import type { ImageLayer } from "@/lib/class/image-annotations";
 import { useLive } from "./useLive";
+import { usePinnedLesson } from "./usePinnedLesson";
 import { ClassWritingActions } from "./ClassWritingActions";
 import { Ege38Published } from "./Ege38Review";
 import { PublishedWritingFeedback } from "./HomeworkWriting";
@@ -169,6 +170,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     return () => observer.disconnect();
   }, []);
   const [tab, setTab] = useState<ClassTab>(d.initialTab ?? "lesson");
+  const [rubric, setRubric] = useState<string | null>(d.rubrics[0]?.id ?? null);
   const [addHwTip, setAddHwTip] = useState(!!d.addHw); // пришли из «Домашки» по «+»: подсказать, как добавить задания
   const savedHomeworkMode = { lesson: d.id, at: d.live.hwErrAt ?? 0, errors: !!d.live.hwErr };
   const initialHomeworkMode = {
@@ -214,16 +216,34 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const lessonStamp = `${d.id}:${d.templateId ?? ""}`;
   const lessonStampRef = useRef(lessonStamp);
   lessonStampRef.current = lessonStamp;
+  const pendingStudentText = useRef(new Map<string, {
+    lesson: string; stamp: string; taskId: string; field: string; value: unknown;
+    write: (keepalive: boolean) => Promise<unknown>;
+  }>());
+  const lessonGeneration = useRef(0);
   const answerRecovery = useRef(0);
-  const [lessonStampSeen, setLessonStampSeen] = useState(lessonStamp);
-  if (lessonStampSeen !== lessonStamp) {
-    setLessonStampSeen(lessonStamp);
+  const [lessonSeen, setLessonSeen] = useState({ id: d.id, stamp: lessonStamp });
+  if (lessonSeen.stamp !== lessonStamp) {
+    lessonGeneration.current += 1;
+    setLessonSeen({ id: d.id, stamp: lessonStamp });
+    if (!teacher && lessonSeen.id === d.id) {
+      setTab("lesson");
+      setRubric(d.rubrics[0]?.id ?? null);
+    }
     const server = gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers };
-    setAnsBy((local) => Object.fromEntries([...new Set([...Object.keys(local), ...Object.keys(server)])].map((sid) => [sid, mergeAnswerMaps(local[sid], server[sid])])));
+    const pending = !teacher ? [...pendingStudentText.current.values()].filter((edit) => edit.stamp === lessonStamp) : [];
+    setAnsBy((local) => {
+      const merged = Object.fromEntries([...new Set([...Object.keys(local), ...Object.keys(server)])].map((sid) => [sid, mergeAnswerMaps(local[sid], server[sid])]));
+      for (const { taskId, field, value } of pending) {
+        const answers = merged[own] ??= {};
+        answers[taskId] = { ...answers[taskId], [field]: value };
+      }
+      return merged;
+    });
     setRevBy(gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.reviews])) : { [own]: d.reviews });
   }
   const [previousTasks, setPreviousTasks] = useState(d.tasks);
-  if (!teacher && lessonStampSeen === lessonStamp && previousTasks !== d.tasks) {
+  if (!teacher && lessonSeen.stamp === lessonStamp && previousTasks !== d.tasks) {
     setPreviousTasks(d.tasks);
     const previousIds = new Set(previousTasks.map((task) => task.id));
     const lessonId = d.homeworkLessonId ?? d.id;
@@ -245,7 +265,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [translationFailed, setTranslationFailed] = useState(false);
   const translationEnabled = live.contextTranslation !== false;
   const [hw, setHw] = useState(d.homework);
-  if (lessonStampSeen !== lessonStamp) setHw(d.homework);
+  if (lessonSeen.stamp !== lessonStamp) setHw(d.homework);
   useEffect(() => setHw(d.homework), [d.homework]);
   const [assignmentPending, setAssignmentPending] = useState(false);
   const [assignmentFailed, setAssignmentFailed] = useState(false);
@@ -347,7 +367,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [finished, setFinished] = useState(false);
   const [wordPickerOpen, setWordPickerOpen] = useState(false);
   const [cheers, setCheers] = useState<NewAward[]>([]); // «приятности» от учителя — праздничное окно прямо на уроке
-  const [rubric, setRubric] = useState<string | null>(d.rubrics[0]?.id ?? null);
   const visibleRubricId = d.rubrics.find((section) => section.id === rubric)?.id ?? d.rubrics[0]?.id ?? null;
   const readingStorageKey = !teacher && !d.preview && d.templateId && !d.initialHomeworkErrors &&
     (!d.initialTab || d.initialTab === "lesson") ? `vibeon.reading:${d.me.id}:${d.id}:${d.templateId}` : null;
@@ -423,10 +442,18 @@ export function ClassRoom({ d }: { d: ClassData }) {
     flashFrame.current = requestAnimationFrame(() => { flashFrame.current = null; setFlash(taskId); });
     flashTimer.current = setTimeout(() => setFlash(null), 3600);
   }, [cancelFlash]);
-  useEffect(() => cancelFlash, [cancelFlash, d.id]);
+  useEffect(() => cancelFlash, [cancelFlash, lessonStamp]);
   const spotlightRecovery = useRef<{
     lesson: string; before: ClassData["live"]; useSaved: boolean; hidden?: string[]; lockBoard?: boolean; pointer?: LiveState; retried?: boolean;
   } | null>(null);
+  const checkPinnedLesson = usePinnedLesson(d.id, d.templateId, !teacher, () => {
+    const pending = spotlightRecovery.current;
+    spotlightRecovery.current = {
+      lesson: d.id, before: d.live, useSaved: true,
+      pointer: pending?.lesson === d.id ? pending.pointer : undefined,
+    };
+    router.refresh();
+  });
   const chooseTab = (next: ClassTab) => {
     setScrollTarget(null);
     const recovery = spotlightRecovery.current;
@@ -610,6 +637,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
       // «Решить заново»: ответы задания — с чистого листа, прошлые — в попытках
       const taskId = x.taskId as string, who = x.sid as string;
       if (!teacher && who !== own) return;
+      if (!teacher) for (const [key, draft] of pendingStudentText.current) {
+        if (draft.taskId === taskId) pendingStudentText.current.delete(key);
+      }
       refreshWriting(taskId, who, x.writingChangedAt, true);
       setAnsBy((all) => ({ ...all, [who]: { ...(all[who] ?? {}), [taskId]: x.payload as Record<string, unknown> } }));
       setRevBy((all) => ({ ...all, [who]: Object.fromEntries(Object.entries(all[who] ?? {}).filter(([tk]) => tk !== taskId)) }));
@@ -619,6 +649,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
       // учитель сбросил ответы задания: одному ученику (sid) или всем
       const taskId = x.taskId as string, who = x.sid as string | null;
       if (!teacher && who && who !== own) return;
+      if (!teacher) for (const [key, draft] of pendingStudentText.current) {
+        if (draft.taskId === taskId) pendingStudentText.current.delete(key);
+      }
       refreshWriting(taskId, who, x.writingChangedAt, true);
       setAnsBy((all) => Object.fromEntries(Object.entries(all).map(([k, a]) => [k, who && k !== who ? a : Object.fromEntries(Object.entries(a).filter(([tk]) => tk !== taskId))])));
       setRevBy((all) => Object.fromEntries(Object.entries(all).map(([k, r]) => [k, who && k !== who ? r : Object.fromEntries(Object.entries(r).filter(([tk]) => tk !== taskId))])));
@@ -643,6 +676,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
     else if (ev === "platformPresence") setPlatformOnline(x.online as string[]);
     else if (ev === "imageAnnotationsChanged") router.refresh();
     else if (ev === "reload") {
+      if (!teacher && x.templateChanged === true) {
+        checkPinnedLesson();
+        return;
+      }
       if (!teacher) spotlightRecovery.current = {
         lesson: d.id, before: d.live, useSaved: false,
         hidden: spotlightRecovery.current?.hidden, lockBoard: spotlightRecovery.current?.lockBoard,
@@ -655,10 +692,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (!d.preview) router.refresh();
     }
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
-  }, [d.id, d.live, d.me.id, d.preview, d.tasks, d.templateId, tab, reviewAssignmentFor, refreshHomework, refreshWriting, teacher, router, own, showStudentNavigation, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice]);
+  }, [d.id, d.live, d.me.id, d.preview, d.tasks, d.templateId, tab, reviewAssignmentFor, refreshHomework, refreshWriting, teacher, router, own, showStudentNavigation, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice, checkPinnedLesson]);
   const lastChatConnection = useRef<string | null>(null);
   const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
     if (teacher) void recoverTeacherAnswers();
+    else checkPinnedLesson();
     if (lastChatConnection.current === d.id) {
       if (!teacher) spotlightRecovery.current = { lesson: d.id, before: d.live, useSaved: true };
       router.refresh();
@@ -893,8 +931,35 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const setAnswer = useCallback((taskId: string, key: string, value: unknown) => {
     const sid = viewRef.current;
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
-    queueAnswer(sid + taskId + key, !teacher && (key === "val" || key === "text" || key === "cell" || key === "fix") ? KEYSTROKE_IDLE_MS : 0, (keepalive) => send("answer", { taskId, key, value }, keepalive));
-  }, [send, queueAnswer, teacher]);
+    const text = !teacher && (key === "val" || key === "text" || key === "cell" || key === "fix");
+    const queueKey = teacher ? sid + taskId + key : JSON.stringify([d.id, sid, taskId, key]);
+    const write = (keepalive: boolean) => send("answer", { taskId, key, value }, keepalive);
+    if (text && !d.preview && tab === "lesson") {
+      // The teacher can switch templates before the debounce has reached the server.
+      // Retain the edit in this tab, and retry it if the class returns to this template.
+      const draft = { lesson: d.id, stamp: lessonStamp, taskId, field: key, value, write: async (keepalive: boolean) => {
+        if (pendingStudentText.current.get(queueKey) !== draft) return;
+        const generation = lessonGeneration.current;
+        const result = await write(keepalive);
+        if (pendingStudentText.current.get(queueKey) !== draft) return;
+        if (result.ok) pendingStudentText.current.delete(queueKey);
+        // The rejected request can finish after the class already switched back.
+        else if (lessonStampRef.current === lessonStamp && lessonGeneration.current !== generation) {
+          queueAnswer(queueKey, KEYSTROKE_IDLE_MS, draft.write);
+        }
+      } };
+      pendingStudentText.current.set(queueKey, draft);
+      queueAnswer(queueKey, KEYSTROKE_IDLE_MS, draft.write);
+    } else queueAnswer(queueKey, text ? KEYSTROKE_IDLE_MS : 0, write);
+  }, [send, queueAnswer, teacher, d.id, d.preview, lessonStamp, tab]);
+  useEffect(() => {
+    for (const [key, draft] of pendingStudentText.current) {
+      if (draft.lesson !== d.id) pendingStudentText.current.delete(key);
+      else if (connected && draft.stamp === lessonStamp && !queuedAnswers.current[key] && !latestAnswerWrites.current.has(key)) {
+        queueAnswer(key, KEYSTROKE_IDLE_MS, draft.write);
+      }
+    }
+  }, [connected, d.id, lessonStamp, queueAnswer]);
 
   const patchLive = (p: LiveState) => { setLive((l) => ({ ...l, ...p })); send("live", { patch: p }); };
   const toggleTranslation = async () => {
