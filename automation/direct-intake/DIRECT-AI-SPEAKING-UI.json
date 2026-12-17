@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "2bb31419d697e696480d9197251115957a4186f9",
     "branch": "codex/ai-quality/speaking-ui",
-    "next": "Проверить выбор баллов, редактирование и отображение на узком экране.",
-    "stage": "implementation"
+    "head_sha": "1bc137a64e7109d43f4205fe70273c5fadc0ee3a",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
