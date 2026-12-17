@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { scoreSpeaking4, scoringInput, type ScoringInput } from "../src/lib/speaking4-score";
 
+import { groupCounts, languageReview } from "../src/lib/ege-language-groups";
+
+const collocations = languageReview(["a mistake", "several mistakes", "a decision"].map((item, start) => ({
+  start, kind: "vocabulary", rule: "L02 · сочетаемость с make", quote: "do " + item, correction: "make " + item,
+})));
+assert.deepEqual(collocations.suggested.map(c => c.group), [0, 0, 2]);
+assert.equal(groupCounts(collocations)?.total, 2);
+const agreement = languageReview(["he work", "she play", "my friend read"].map((quote, start) => ({
+  start, kind: "grammar", rule: "G05 · пропущено окончание", quote, correction: quote + "s", gross: true,
+})));
+assert.equal(groupCounts(agreement)?.total, 1);
+assert.equal(groupCounts(agreement)?.gross, 1);
+
 const base: ScoringInput = {
   mode: "audio", audioReviewed: true, aspects: ["+", "+", "+", "+"], phrases: 13,
   organization: { opening: true, closing: true, logicErrors: 0 },
@@ -10,6 +23,16 @@ const score = (input: Partial<ScoringInput> = {}) => scoreSpeaking4({ ...base, .
 const marks = ({ k1, k2, k3, total }: ReturnType<typeof score>) => [k1, k2, k3, total];
 
 // Exhaust the 81 ordered combinations, with expectations keyed by the two relevant counts.
+for (const phoneticsCap of [0, 1, 2, 3] as const) {
+  const language = { ...base.language, phonetics: null, phoneticsCap };
+  assert.equal(score({ language }).k3, phoneticsCap);
+  assert.equal(score({ language: { ...language, lg: { total: 3, gross: 1 } } }).k3, Math.min(2, phoneticsCap));
+  assert.equal(score({ language: { ...language, qualityCap: 1 } }).k3, Math.min(1, phoneticsCap));
+  assert.equal(scoringInput.safeParse({ ...base, language, audioReviewed: false }).success, false);
+  assert.equal(scoringInput.safeParse({ ...base, language, response: "none" }).success, false);
+  assert.equal(scoringInput.safeParse({ ...base, language: { ...base.language, phoneticsCap } }).success, false);
+  assert.equal(scoringInput.safeParse({ ...base, mode: "typed", audioReviewed: false, language }).success, false);
+}
 const matrix = [[4, 3, 3, 2, 1], [3, 2, 1, 0], [1, 0, 0], [0, 0], [0]];
 const aspects = ["−", "±", "+"] as const;
 for (const a of aspects) for (const b of aspects) for (const c of aspects) for (const d of aspects) {

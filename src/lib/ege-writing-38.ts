@@ -1,3 +1,4 @@
+import type { LanguageReview } from "./ege-language-groups";
 import { z } from "zod";
 import { parseWriting38Prompt } from "./ege-prompt-structure";
 
@@ -41,9 +42,9 @@ export type Ege38Report = {
   manual?: boolean;
   overview?: string;
 };
-export type Ege38Draft = Ege38Report & { id: string; condition: Ege38Condition; conditionBinding?: string; method?: string };
+export type Ege38Draft = Ege38Report & { review?: LanguageReview; id: string; condition: Ege38Condition; conditionBinding?: string; method?: string };
 export const ege38Rules = "fipi-2027-v1";
-export const ege38AssessmentMethod = "fipi-2027-reasoning-v2";
+export const ege38AssessmentMethod = "fipi-2027-language-v3";
 export const ege38Materials = "https://doc.fipi.ru/ege/dlya-predmetnyh-komissiy-subektov-rf/2026/angl_yaz_pch_mr_ege_2026.pdf";
 
 export function ege38NamedVariants(text: string, includeTaskLabel = true) {
@@ -142,7 +143,7 @@ export function ege38Organization(errors: number, structure: { intro: boolean; c
 }
 
 export function ege38Language(grammar: number, vocabulary: number, spelling: number, punctuation: number,
-  ranges: { grammar: "adequate" | "limited"; vocabulary: "adequate" | "limited" }) {
+  ranges: { grammar: "adequate" | "limited"; vocabulary: "adequate" | "limited" } = { grammar: "adequate", vocabulary: "adequate" }) {
   const k3 = vocabulary >= 5 ? 0 : vocabulary === 4 ? 1 : vocabulary >= 2 || ranges.vocabulary === "limited" ? 2 : 3;
   const k4 = grammar >= 8 ? 0 : grammar >= 5 ? 1 : grammar >= 3 || ranges.grammar === "limited" ? 2 : 3;
   const largest = Math.max(spelling, punctuation);

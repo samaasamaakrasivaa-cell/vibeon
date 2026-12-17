@@ -1,0 +1,9 @@
+.panel { min-width: 0; border-radius: 1rem; background: var(--surface2); padding: .8rem 1rem; font-size: .93rem; overflow-wrap: anywhere; }
+.panel summary { color: var(--accent-text); cursor: pointer; font-weight: 600; }
+.panel p { margin: .45rem 0; }
+.panel small { color: var(--text2); line-height: 1.5; }
+.panel fieldset { border: 0; padding: 0; margin: .75rem 0; min-width: 0; }
+.row { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap: .75rem; background: var(--surface); padding: .85rem; border-radius: .8rem; margin-bottom: .6rem; }
+.row > div { min-width: 0; }
+.row select { width: 100%; max-width: 100%; margin-top: .25rem; }
+.actions, .check { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; }

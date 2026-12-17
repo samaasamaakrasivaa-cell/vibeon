@@ -20,6 +20,7 @@ const evidence = z.object({
   language: z.object({
     lg: penaltyGroup,
     phonetics: penaltyGroup,
+    phoneticsCap: quality.optional(),
     qualityCap: quality,
     wordSalad: z.boolean().optional(),
   }).strict(),
@@ -38,12 +39,14 @@ export const scoringInput = evidence.extend({
   if (input.response === "none" && input.mode === "typed") {
     ctx.addIssue({ code: "custom", path: ["response"], message: "Отсутствие устного ответа по скрипту не определяется." });
   }
-  if (input.mode === "typed" || !input.audioReviewed) {
-    if (input.language.phonetics) ctx.addIssue({ code: "custom", path: ["language", "phonetics"], message: "Фонетика подтверждается после прослушивания." });
-    input.alternatives?.forEach(({ evidence }, index) => {
-      if (evidence.language.phonetics) ctx.addIssue({ code: "custom", path: ["alternatives", index, "evidence", "language", "phonetics"],
-        message: "Фонетика подтверждается после прослушивания." });
-    });
+  for (const { language } of [input, ...(input.alternatives ?? []).map((item) => item.evidence)]) {
+    if ((language.phonetics || language.phoneticsCap != null) &&
+        (input.mode !== "audio" || !input.audioReviewed || (language.phoneticsCap != null && input.response && input.response !== "present"))) {
+      ctx.addIssue({ code: "custom", path: ["language", "phonetics"], message: "Подтвердите прослушивание доступной записи." });
+    }
+    if (language.phonetics && language.phoneticsCap != null) {
+      ctx.addIssue({ code: "custom", path: ["language", "phoneticsCap"], message: "Выберите один способ оценки произношения." });
+    }
   }
 });
 
@@ -94,7 +97,7 @@ function contentScore(aspects: Evidence["aspects"], optimistic: boolean) {
 const volumeCap = (phrases: number) => phrases >= 12 ? 4 : phrases >= 10 ? 2 : phrases >= 8 ? 1 : 0;
 const logicCap = (errors: number) => errors < 2 ? 3 : errors < 4 ? 2 : errors < 6 ? 1 : 0;
 const compositionCap = (opening: boolean, closing: boolean) => opening && closing ? 3 : opening || closing ? 1 : 0;
-const penaltyCap = ({ total, gross }: NonNullable<Evidence["language"]["lg"]>) =>
+export const penaltyCap = ({ total, gross }: NonNullable<Evidence["language"]["lg"]>) =>
   total <= 3 && gross === 0 ? 3 : total <= 5 && gross <= 2 ? 2 : total <= 7 && gross <= 3 ? 1 : 0;
 
 function scoreEvidence({ aspects, phrases, organization, language }: Evidence, textOnly: boolean) {
@@ -108,7 +111,7 @@ function scoreEvidence({ aspects, phrases, organization, language }: Evidence, t
     : logicErrors ? { min: logicCap(logicErrors.max), max: logicCap(logicErrors.min) } : { min: 0, max: 3 };
   const k2 = minOf(composition, logic);
   const lg = language.lg ? exact(penaltyCap(language.lg)) : { min: 0, max: 3 };
-  const sound = language.phonetics ? exact(penaltyCap(language.phonetics)) : { min: 0, max: 3 };
+  const sound = language.phoneticsCap != null ? exact(language.phoneticsCap) : language.phonetics ? exact(penaltyCap(language.phonetics)) : { min: 0, max: 3 };
   const cap = language.wordSalad ? exact(0) : language.qualityCap !== null ? exact(language.qualityCap) : { min: 0, max: 3 };
   const lgCeiling = minOf(lg, cap);
   const marks = totals({ k1, k2: textOnly ? { min: 0, max: k2.max } : k2, k3: minOf(lgCeiling, sound) });
@@ -139,7 +142,7 @@ export function scoreSpeaking4(input: ScoringInput): Score {
   const missingEvidence = [checked, ...(checked.alternatives ?? []).map(({ evidence }) => evidence)].some((entry) =>
     entry.aspects.includes("unknown") || entry.phrases === null || entry.organization.opening === null ||
     entry.organization.closing === null || entry.organization.logicErrors === null || entry.language.lg === null ||
-    entry.language.phonetics === null || entry.language.qualityCap === null);
+    (entry.language.phonetics === null && entry.language.phoneticsCap == null) || entry.language.qualityCap === null);
   const diagnostic = {
     k1Text: invariant(primary.diagnostic.k1), k2Text: invariant(primary.diagnostic.k2), k3LgCeiling: invariant(primary.diagnostic.lgCeiling),
   };

@@ -1,9 +1,10 @@
+import { languageChoices, groupCounts } from "./ege-language-groups";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type User } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
-import { ege38AssessmentMethod, ege38Comments, ege38Condition, ege38ManualComments, ege38Marks, ege38Overview, ege38Result, ege38Rows, ege38Rules, ege38Volume,
+import { ege38Language, ege38AssessmentMethod, ege38Comments, ege38Condition, ege38ManualComments, ege38Marks, ege38Overview, ege38Result, ege38Rows, ege38Rules, ege38Volume,
   inspectEge38Condition } from "./ege-writing-38";
 import { assessHomeworkEge38, Ege38AssessmentError, ege38ZeroComments } from "./homework-ege-assessment";
 import { currentSpeaking4Publication } from "./speaking4-review-server";
@@ -31,7 +32,7 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ai"), taskId, speaking4: z.boolean().optional() }),
   z.object({ type: z.literal("publishLanguage"), taskId, attemptKey: z.string().regex(/^[a-f0-9]{64}$/u), feedback: writingFeedback }),
   z.object({ type: z.literal("assessEge38"), taskId, condition: ege38Condition, conditionBinding: z.string().uuid().optional() }),
-  z.object({ type: z.literal("publishEge38"), taskId, assessmentId: z.string().uuid(), marks: ege38Marks, comments: ege38Comments, overview: ege38Overview.optional() }),
+  z.object({ type: z.literal("publishEge38"), taskId, assessmentId: z.string().uuid(), choices: languageChoices.optional(), marks: ege38Marks, comments: ege38Comments, overview: ege38Overview.optional() }),
   z.object({ type: z.literal("publishManualEge38"), taskId, attemptKey: z.string().regex(/^[a-f0-9]{64}$/u),
     marks: ege38Marks, comments: ege38ManualComments.default({}) }),
 ]).and(z.object({ version: z.number().int().nonnegative(), answerKey: z.string().regex(/^[a-f0-9]{64}$/).optional(), batchId: z.string().min(1).max(80).optional() }));
@@ -205,13 +206,21 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           if (!existing || !draft || draft.id !== command.assessmentId) return { status: 409 } as const;
           if (draft.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id),
               draft.conditionBinding, draft.condition)) return { status: 409 } as const;
+          let ambiguity = draft.ambiguity;
+          if (command.choices) {
+            const review = draft.review;
+            const c = review && groupCounts(review, command.choices);
+            if (!review || !c || command.choices.some(choice => choice.gross)) return { status: 422 } as const;
+            ambiguity = ege38Language(c.grammar, c.vocabulary, c.spelling, c.punctuation, review.ranges).ambiguity;
+            draft.review = { ...review, confirmed: command.choices };
+          }
           if (draft.evaluatedWords === 0 && command.marks.k1 > 0) return { status: 422 } as const;
           const { marks, total } = ege38Result(command.marks);
           const published = {
             marks, total, comments: marks.k1 === 0 ? { ...command.comments, ...ege38ZeroComments } : command.comments,
             overview: command.overview || undefined,
             words: draft.words, evaluatedWords: draft.evaluatedWords,
-            volume: draft.volume, uncertainBoundary: draft.uncertainBoundary, ambiguity: marks.k1 > 0 ? draft.ambiguity : undefined, publishedAt: new Date().toISOString(),
+            volume: draft.volume, uncertainBoundary: draft.uncertainBoundary, ambiguity: marks.k1 > 0 ? ambiguity : undefined, publishedAt: new Date().toISOString(),
           };
           reviews[task.id] = { ...existing, publishedDraftId: draft.id, published };
           const approvals = work.ege38Approvals ??= {};

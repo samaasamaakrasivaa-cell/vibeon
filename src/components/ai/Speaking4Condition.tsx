@@ -40,6 +40,7 @@ async function request<T>(url: string, command?: unknown): Promise<T> {
 }
 
 export function Speaking4Condition({
+  recordingUrl,
   lessonId,
   taskId,
   batchId,
@@ -51,6 +52,7 @@ export function Speaking4Condition({
   taskId: string;
   batchId?: string;
   language?: LanguageInput;
+  recordingUrl?: string;
   mode: "audio" | "typed";
   disabled?: boolean;
 }) {
@@ -365,6 +367,8 @@ export function Speaking4Condition({
       </fieldset>
       {language?.text.trim() ? (
         <Speaking4Review
+          recordingUrl={mode === "audio" && recordingUrl?.startsWith("/api/class/" + lessonId + "/recording/") &&
+            /^\/api\/class\/[\w-]{1,60}\/recording\/[\w-]{24}\.(webm|ogg|mp4|wav)$/u.test(recordingUrl) ? recordingUrl : undefined}
           key={`${query}:${language.reviewId ?? "typed"}:${confirmed?.binding ?? ""}`}
           mode={mode}
           endpoint={endpoint + "/review"}

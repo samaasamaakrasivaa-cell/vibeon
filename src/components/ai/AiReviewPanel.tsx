@@ -361,7 +361,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
           <p className="small muted m-0 mt-2">{t("air.okHint")} <a className="alink" href="/teacher/ai-quality">{t("aq.title")} →</a></p>
         </fieldset>
       )}
-      {speaking && speaking4 && <Speaking4Condition key={`${lessonId}:${taskId}`} lessonId={lessonId} taskId={taskId}
+      {speaking && speaking4 && <Speaking4Condition key={JSON.stringify([lessonId, taskId, speechPreparation?.recording])} recordingUrl={speechPreparation?.recording} lessonId={lessonId} taskId={taskId}
         mode="audio" disabled={!!busy || saved==="saving"} language={cur && work && !comparing ? {
           text:cur.text,reviewId:cur.id,marks:audioLanguageMarks(work),
         }:undefined}/>}

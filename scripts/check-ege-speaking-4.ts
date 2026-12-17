@@ -1,3 +1,4 @@
+import { languageReview, groupCounts, movePosition, ruleHints, type LanguageReview } from "../src/lib/ege-language-groups";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { suggestWritingEdits } from "../src/lib/homework-writing-ai";
@@ -188,6 +189,30 @@ async function main() {
       summary:"Достаточно.",recommendations:"Уточнить.",feedback:"Practise!",script:"Try this." };
     assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,refs:["A1S999"]}},"typed",payload),/evidence/);
     assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,gross:[2]}},"typed",payload),/evidence/);
+    const repeatedText = "He work here. She play chess. It rain every day.";
+    const repeatedPayload = speaking4Payload({ mode: "audio", teacherId: teacher.id, names: [], condition, text: repeatedText,
+      marks: ["He work", "She play", "It rain"].map(quote => ({ ...marks[0], start: repeatedText.indexOf(quote),
+        end: repeatedText.indexOf(quote) + quote.length, replacement: quote + "s" })) });
+    let groups: LanguageReview | undefined;
+    const repeatedResult = parseSpeaking4({ ...generated, language: { ...generated.language, gross: [1, 2, 3] } },
+      "audio", repeatedPayload, review => { groups = review; });
+    assert.ok(groups);
+    assert.deepEqual(repeatedResult.input.language.lg, { total: 1, gross: 1 });
+    assert.equal(previewSpeaking4({ ...repeatedResult, input: { ...repeatedResult.input, audioReviewed: true,
+      language: { ...repeatedResult.input.language, phoneticsCap: 3 } } })?.k3, 2);
+    const remaining = movePosition(groups.suggested, 0, -1);
+    assert.equal(groupCounts(groups, remaining)?.total, 1);
+    assert.equal(groupCounts(groups, movePosition(remaining, 2, 2))?.gross, 2);
+    const separate = languageReview([
+      { start: 0, quote: "However I", correction: "However, I", kind: "punctuation" },
+      { start: 34, quote: "In conclusion I", correction: "In conclusion, I", kind: "punctuation" },
+      { start: 92, quote: "However she", correction: "However, she", kind: "punctuation" },
+      { start: 96, quote: "teh", correction: "the", kind: "spelling" },
+      { start: 114, quote: "freind", correction: "friend", kind: "spelling" },
+    ]);
+    assert.deepEqual(separate.suggested.map(item => item.group), [0, 1, 0, 3, 4]);
+    assert.equal(groupCounts(separate, movePosition(separate.suggested, 3, 0)), null);
+    assert.equal(ruleHints([{ ids: [1, 99], rule: "Unsupported" }], 3).size, 0);
     const example = parseSpeaking4(generated, "typed", payload);
     assert.deepEqual(previewSpeaking4(example)?.range, [4, 10]);
     // Exercise the new provider contract, including an independently supported comparison.
@@ -322,7 +347,11 @@ async function main() {
       }
       draft.input.aspects=["+","+","+","+"];
       const publish={...analyze,action:"publish",draft,version:checked.version};
+      assert.ok(checked.review?.entries.length);
+      assert.equal((await post({ ...publish, draft: { ...draft, choices: [{ group: 99, gross: false }] } })).status, 409);
       assert.equal((await post(publish)).status,200);
+      assert.deepEqual((await load()).review?.confirmed, checked.review!.suggested);
+      assert.ok(!JSON.stringify(await view()).includes("suggested"));
       const report=await view();
       assert.deepEqual(report?.range,typed?[4,10]:[10,10]);
       assert.equal(report?.k3,typed?null:3);

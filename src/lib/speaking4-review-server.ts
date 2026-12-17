@@ -1,3 +1,4 @@
+import { groupCounts, type LanguageReview } from "./ege-language-groups";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
@@ -140,6 +141,7 @@ function state(row: Speaking4Workflow, binding?: string): Speaking4ReviewState {
     version: row.version,
     approved: row.approved,
     published: row.published,
+    review: binding && binding === row.binding ? row.review : undefined,
     draft: binding && binding === row.binding ? row.draft : undefined,
     marks: row.language?.marks,
     until: row.language?.until,
@@ -235,10 +237,21 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
         (!draft.manual && (!row.draft || row.binding !== cmd.binding))
       )
         return conflict;
+      const review = row.binding === cmd.binding ? row.review : undefined;
+      if (review && !draft.manual && !draft.choices) draft.choices = review.confirmed ?? review.suggested;
+      if (draft.choices) {
+        if (!review) return conflict;
+        const counts = groupCounts(review, draft.choices);
+        const lg = draft.input.language.lg;
+        if (!counts || !lg || counts.total !== lg.total || counts.gross !== lg.gross) return conflict;
+      }
       const score = previewSpeaking4(draft);
       if (!score) return { status: 422, error: "incomplete" } as const;
       const published = speaking4Report.parse({ ...draft, ...score, mode, text, marks: language.marks });
-      const next = { ...row, published, draft, binding: cmd.binding, pending: undefined };
+      const keepProposal = draft.manual && !draft.choices && !!review;
+      const next = { ...row, published, draft: keepProposal ? row.draft : draft,
+        review: review && draft.choices ? { ...review, confirmed: draft.choices } : review,
+        binding: cmd.binding, pending: undefined };
       await save(next);
       return { status: 200, data: state(next, cmd.binding) } as const;
     }
@@ -252,10 +265,11 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
     } as const;
   });
   if (first.status !== 202 || cmd.action !== "analyze") return first;
+  let review: LanguageReview | undefined;
   let draft: Speaking4Draft | undefined,
     error = "provider";
   try {
-    draft = await analyzeSpeaking4(first.params);
+    draft = await analyzeSpeaking4(first.params, (value) => { review = value; });
   } catch (e) {
     if (e instanceof Error && /^(format|evidence|truncated|timeout|off|limit|tariff)$/.test(e.message)) error = e.message;
   }
@@ -281,7 +295,7 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
         })))
     )
       return conflict;
-    const next = { ...data.row, pending: undefined, ...(draft ? { draft, binding: cmd.binding } : {}) };
+    const next = { ...data.row, pending: undefined, ...(draft ? { draft, review, binding: cmd.binding } : {}) };
     await data.save(next);
     return { status: draft ? 200 : 422, data: state(next, cmd.binding), error: draft ? undefined : error };
   });
