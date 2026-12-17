@@ -91,6 +91,9 @@ async function main() {
   assert.equal(readPhotoDraftResult(JSON.stringify({ photos: draft.photos, comparison: { ...comparison, first: "indoor sport", second: "outdoor sport" } }))?.differences, "");
   const scales = comparisonChoices(plan, [{...alone,who:"A young adult"}, students]);
   assert.equal(scales.length,2);
+  const old = plan.replaceAll("of each of the two ways of exploring the natural world", "(two ways of exploring the natural world)")
+    .replace("of both ways of exploring the natural world", "of both ways");
+  assert.deepEqual(comparisonChoices(old,[alone,students],[],""),scales);
   assert.match(scales[0].guide.categories,/individual.*group-based/);
   assert.match(scales[1].guide.categories,/distant.*microscopic/);
   assert.match(scales[1].pros[0],/distant/);

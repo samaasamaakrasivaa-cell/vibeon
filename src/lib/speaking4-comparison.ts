@@ -2,8 +2,7 @@ import { z } from "zod";
 
 // Both vision routes use this instruction. The external service receives only
 // the approved worksheet images. Context added by the browser stays local.
-export const comparisonInstruction = [
-  "Observation: fill photos with visible facts only. Keep the two scenes separate.",
+export const comparisonRules = [
   "Generalisation: first read the END of both 'mention the advantages' and 'mention the disadvantages' bullets. Extract their common object, including its audience. This takes priority over topic, location and equipment.",
   "Fill comparison in English. subject = shared object of the two bullets. axis = ONE dimension answering how the activity is organised or experienced. first and second = parallel noun phrases on that dimension in photo order. statement = a complete neutral sentence comparing those categories, starting The main difference is that ... .",
   "Check both categories answer the same question. Do not mix independent (autonomy) with group-based (participation). A group can work independently. For autonomy use self-directed vs teacher-guided only if guidance is supported by the scene. For participation use individual vs group-based, or collaborative when they cooperate.",
@@ -14,6 +13,9 @@ export const comparisonInstruction = [
   "Keep comparison neutral. In options suggest 2 or 3 DISTINCT supported axes, best first. Include the main comparison first. For each, pros and cons are possible consequences of this axis, one short phrase per photo in photo order. Use concise English. If only one contrast is supported give one. Never invent a second. If insufficient, leave options empty.",
   'Each item in options has shape {"axis":"","first":"","second":"","statement":"","pros":["",""],"cons":["",""]}. Keep each option under 65 words and the entire response under 300 words.',
 ].join(" ");
+
+export const comparisonInstruction =
+  "Observation: fill photos with visible facts only. Keep the two scenes separate. " + comparisonRules;
 
 export const comparisonSchema = z.object({
   subject: z.string().trim().max(500).optional().catch(undefined),
@@ -36,6 +38,16 @@ export function evaluationPlan(plan: string) {
 }
 
 // The common noun phrase is often only in bullet 2 ("each of these ways" in 3).
+export function suggestionSubject(plan: string) {
+  const bullets = evaluationPlan(plan);
+  // Old OCR can leave the actual object inside parentheses, after a colon
+  // or behind a second determiner. Prefer the explicit noun phrase.
+  const explicit = bullets.map(line => line.replace(/\s+/gu, " ").match(
+    /\b((?:ways?|methods?|types?|forms?|kinds?|modes?|styles?) of [^();:!?]+?)(?:[.;:!?)]|\s*\(|$)/iu,
+  )?.[1]?.trim()).filter((value): value is string => !!value);
+  return explicit[0] ?? comparisonSubject(plan);
+}
+
 export function comparisonSubject(plan: string) {
   const subjects = evaluationPlan(plan).map(line => line.replace(/\s+/gu, " ").replace(/\s*\([^)]*\)\s*[.;]?$/u, "")
     .replace(/^.*?\b(?:advantages?|disadvantages?|benefits?|drawbacks?|pros?|cons?|pluses|minuses)\s+(?:of|to|for)\s+/iu, "")

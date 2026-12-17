@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { approach, comparisonGuide, comparisonSubject, locationIsSubject, type ComparisonGuide } from "./speaking4-comparison";
+import { approach, comparisonGuide, suggestionSubject, locationIsSubject, type ComparisonGuide } from "./speaking4-comparison";
 
 const phrase = z.string().trim().min(1).max(170);
 const pair = z.tuple([phrase, phrase]);
@@ -16,8 +16,8 @@ export type ComparisonOption = z.infer<typeof option>;
 type Scene = Parameters<typeof comparisonGuide>[1][number];
 type Choice = { guide: ComparisonGuide; pros: string[]; cons: string[] };
 
-export function comparisonChoices(plan: string, photos: Scene[], options: ComparisonOption[] = [], fallback = "") {
-  const subject = comparisonSubject(plan) || fallback.trim();
+export function comparisonChoices(plan: string, photos: Scene[], options: ComparisonOption[] = [], fallback = "", includeLocal = true) {
+  const subject = suggestionSubject(plan) || fallback.trim();
   const choices: Choice[] = [];
   if (!subject || subject.length > 500 || photos.length !== 2 || photos.some(p => !p.who.trim() || !p.action.trim())) return choices;
   const seen = new Set<string>();
@@ -26,7 +26,7 @@ export function comparisonChoices(plan: string, photos: Scene[], options: Compar
   const scope = /\b(?:explor\w*|investigat\w*|studying|research\w*|observ\w*)\b/iu.test(subject) && !locationIsSubject(subject);
   function add(item: ComparisonOption, reverse = false) {
     const { axis, first, second, statement, pros, cons } = item;
-    const guide = comparisonGuide(plan, photos, "", { subject, axis, first, second, statement });
+    const guide = comparisonGuide("", photos, "", { subject, axis, first, second, statement });
     // Do not attach the model's pros and cons to a repaired or unrelated pair.
     if (guide.categories !== first + " vs " + second || guide.statement !== statement) return;
     const axisKey = axis.toLowerCase();
@@ -40,6 +40,7 @@ export function comparisonChoices(plan: string, photos: Scene[], options: Compar
     choices.push({ guide, pros: reverse ? [...pros].reverse() : pros, cons: reverse ? [...cons].reverse() : cons });
   }
   for (const item of options) add(item);
+  if (!includeLocal) return choices;
 
   // Local recovery for earlier confirmations. Keep the alternatives independent
   // of the learner's response and respect photo order, including for examples.

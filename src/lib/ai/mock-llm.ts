@@ -106,7 +106,15 @@ export async function mockLlm(model: string, messages: LlmMsg[]): Promise<ChatRe
   const user = messages.filter((m) => m.role === "user").map((m) => m.content).join("\n");
   if (/speech-recognition transcript/.test(sys)) return { text: user.replace(/презент перфект/gi, "Present Perfect").replace(/фрейзал вербс/gi, "phrasal verbs"), model: `mock:${model}`, tokensIn: 50, tokensOut: 50 };
   let out: unknown;
-  if (sys.startsWith("Format the speaking transcript for reading.")) {
+  if (sys.startsWith("Suggest comparisons for a teacher preparing Speaking Task 4.")) {
+    const { comparisonChoices } = await import("../speaking4-options");
+    const { plan, photos, topic } = JSON.parse(user);
+    const choices = comparisonChoices(plan, photos, [], topic);
+    out = { subject: choices[0]?.guide.subject, options: choices.map(({ guide, pros, cons }) => {
+      const [first, second] = guide.categories.split(" vs ");
+      return { axis: guide.axis, first, second, statement: guide.statement, pros, cons };
+    }) };
+  } else if (sys.startsWith("Format the speaking transcript for reading.")) {
     out = { text: readableSpeechText(user) };
   } else if (sys.startsWith("Assess fulfillment of this English checkpoint task.")) {
     const { prompt, answer, maximum } = JSON.parse(user) as { prompt: string; answer: string; maximum: number | null };
