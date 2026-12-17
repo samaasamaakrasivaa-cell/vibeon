@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { comparisonGuide, type ComparisonGuide } from "@/lib/speaking4-comparison";
+import { comparisonChoices } from "@/lib/speaking4-options";
 import { useT } from "@/lib/i18n/client";
 import { EgeSourcePicker } from "./EgeSourcePicker";
 import { EgeOriginal } from "./EgeOriginal";
@@ -72,6 +73,8 @@ export function Speaking4Condition({
   const [preview, show] = useState<Speaking4Preview>();
   const [photoPages, setPhotoPages] = useState<number[]>([]);
   const [edits, setEdits] = useState<Partial<ComparisonGuide>>({});
+  const [options, setOptions] = useState<Speaking4Confirmation["options"]>();
+  const [undo, setUndo] = useState<Partial<ComparisonGuide>>();
   const [draft, setDraft] = useState<Condition>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -85,6 +88,8 @@ export function Speaking4Condition({
         setState(value);
         select(value.confirmed?.sourceId ?? value.recommended ?? taskId);
         setEdits({});
+        setOptions(value.confirmed?.options);
+        setUndo(undefined);
         setDraft(value.confirmed?.condition);
         show(undefined);
       })
@@ -97,8 +102,14 @@ export function Speaking4Condition({
   }, [endpoint, query, taskId, refresh]);
 
   const confirmed = state?.confirmed;
-  const generated = draft && (draft.guide ?? comparisonGuide(draft.plan, draft.photos, draft.differences));
+  const choices = draft ? comparisonChoices(draft.plan, draft.photos, options, draft.guide?.subject) : [];
+  const priorGuide = draft?.guide;
+  // Recover a subject-only legacy record without mixing an edited pair with another axis.
+  const generated = draft && (priorGuide?.axis || priorGuide?.categories || priorGuide?.statement ? priorGuide :
+    choices[0]?.guide ?? priorGuide ?? comparisonGuide(draft.plan, draft.photos, draft.differences));
+
   const guide = generated && { ...generated, ...edits };
+  const selectedChoice = choices.find(choice => guideFields.every(([key]) => choice.guide[key] === guide?.[key]));
   const sameTask = !!confirmed && !!draft && selected === confirmed.sourceId &&
     (!preview || preview.sourceRevision === confirmed.sourceRevision) &&
     JSON.stringify(gradingFacts(draft)) === JSON.stringify(gradingFacts(confirmed.condition));
@@ -128,18 +139,22 @@ export function Speaking4Condition({
         setPhotoPages(data.originalImages.length > 2 ? [] : data.originalImages.map((_, i) => i));
         show(data);
         setEdits({});
-        setDraft(
-          confirmed?.sourceId === id && confirmed.sourceRevision === data.sourceRevision ? confirmed.condition : data.draft,
-        );
+        const current = confirmed?.sourceId === id && confirmed.sourceRevision === data.sourceRevision;
+        setOptions(current ? confirmed.options : undefined);
+        setUndo(undefined);
+        setDraft(current ? confirmed.condition : data.draft);
       } else {
         const value = await request<Speaking4Confirmation>(endpoint, {
           ...command,
           sourceRevision: preview?.sourceRevision ?? confirmed?.sourceRevision,
           expectedBinding: state.previousBinding,
+          options,
           condition,
         });
         setState({ ...state, confirmed: value, previousBinding: value.editRevision ?? value.binding });
         setEdits({});
+        setOptions(value.options);
+        setUndo(undefined);
         setDraft(value.condition);
       }
       return true;
@@ -167,6 +182,8 @@ export function Speaking4Condition({
     )
       return;
     setEdits({});
+    setUndo(undefined);
+    setOptions(undefined);
     setPhotoPages(photoPages.includes(index) ? photoPages.filter((page) => page !== index) : [...photoPages, index]);
     setDraft({ ...draft, photos: speaking4Draft("").photos, differences: undefined, guide: undefined });
   }
@@ -192,6 +209,8 @@ export function Speaking4Condition({
     if (!draft) return;
     const next = Array.from({ length: 4 }, (_, position) => planItems[position] ?? "");
     next[index] = value.replace(/\s*\r?\n\s*/gu, " ");
+    setOptions(undefined);
+    setUndo(undefined);
     setDraft({ ...draft, guide: savedGuide, differences: undefined, plan: next.join("\n") });
   }
   return (
@@ -240,7 +259,11 @@ export function Speaking4Condition({
                       rows={2}
                       value={draft[name]}
                       placeholder={hint}
-                      onChange={(e) => setDraft({ ...draft, [name]: e.target.value })}
+                      onChange={(e) => {
+                        setOptions(undefined);
+                        setUndo(undefined);
+                        setDraft({ ...draft, guide: savedGuide, [name]: e.target.value });
+                      }}
                     />
                   </label>
                 ))}
@@ -315,21 +338,21 @@ export function Speaking4Condition({
                   autoFill={!sameTask}
                   canFill={missingGuide || draft.photos.some((photo) => !photo.who.trim() || !photo.action.trim())}
                   remote={{ endpoint: endpoint + "/photo-draft", taskId, batchId }}
-                  onResult={({ photos, differences, comparison }) =>
+                  onResult={({ photos, differences, comparison, options: variants }) => {
+                    setOptions(variants);
                     setDraft((current) => {
                       if (!current) return current;
                       const next: Condition["photos"] = [{ ...current.photos[0] }, { ...current.photos[1] }];
                       next.forEach((photo, i) => {
                         for (const [field] of facts) if (!photo[field].trim()) photo[field] = photos[i][field];
                       });
-                      const suggestion = comparisonGuide(current.plan, next, differences, comparison);
+                      const suggestion = comparisonChoices(current.plan, next, variants, comparison?.subject)[0]?.guide ??
+                        comparisonGuide(current.plan, next, differences, comparison);
                       const prior = current.guide;
-                      if (prior) {
-                        for (const [key] of guideFields) if (prior[key].trim()) suggestion[key] = prior[key];
-                      }
-                      return { ...current, photos: next, guide: suggestion };
-                    })
-                  }
+                      const keep = prior?.axis || prior?.categories || prior?.statement;
+                      return { ...current, photos: next, guide: keep ? prior : { ...suggestion, subject: prior?.subject || suggestion.subject } };
+                    });
+                  }}
                 />
               )}
               <div className={styles.grid}>
@@ -355,6 +378,8 @@ export function Speaking4Condition({
                           onChange={(e) => {
                             const photos: Condition["photos"] = [...draft.photos];
                             photos[index] = { ...picture, [name]: e.target.value };
+                            setOptions(undefined);
+                            setUndo(undefined);
                             setDraft({ ...draft, photos, guide: savedGuide, differences: undefined });
                           }}
                         />
@@ -367,6 +392,32 @@ export function Speaking4Condition({
                 <strong>Смысловое различие</strong>
                 <p className="small muted">Сверьте с пунктами 2 и 3 плана. Это пример для учителя. Ученик может обосновать другое сравнение.</p>
                 {savedGuide && !sameTask && <p role="status">Условие изменилось. Сохранённый ориентир оставлен для сверки. Проверьте его перед подтверждением.</p>}
+                {choices.length > 0 && <>
+                  <div className={styles.choices} role="group" aria-label="Варианты смыслового различия">
+                    {choices.map((choice, i) => <button key={choice.guide.axis} type="button"
+                      aria-pressed={selectedChoice === choice} onClick={() => {
+                        // Keep the teacher's baseline while browsing several options.
+                        // A new manual edit starts a new selection sequence.
+                        setUndo(baseline => selectedChoice && baseline ? baseline : edits);
+                        setEdits(choice.guide);
+                      }}>
+                      <span>{i === 0 ? "Рекомендуемый вариант" : "Вариант " + (i + 1)}</span>
+                      <b>{choice.guide.axis}</b>
+                      <span>{choice.guide.categories}</span>
+                    </button>)}
+                  </div>
+                  <p className="small muted">Выбор заполнит все четыре поля. Можете изменить любой текст.</p>
+                  {undo && <button className="btn secondary sm" type="button"
+                    onClick={() => { setEdits(undo); setUndo(undefined); }}>Отменить выбор</button>}
+                  {selectedChoice && <div className={styles.examples} aria-live="polite">
+                    <b>Возможные аргументы</b>
+                    {selectedChoice.pros.map((pro, i) => <div key={i}>
+                      <strong>Фото {i + 1}</strong>
+                      <span><b>Плюс</b> · {pro}</span>
+                      <span><b>Минус</b> · {selectedChoice.cons[i]}</span>
+                    </div>)}
+                  </div>}
+                </>}
                 {guideFields.map(([key, title, maxLength]) =>
                   <label key={key}>{title}
                     <textarea className="textarea" rows={key === "statement" ? 4 : 2}
@@ -380,7 +431,7 @@ export function Speaking4Condition({
                 {draft.differences && draft.differences !== guide.statement &&
                   <details><summary>Прежнее описание фотографий</summary>{draft.differences}</details>}
                 {!!Object.keys(edits).length && <button type="button" className="btn secondary sm"
-                  onClick={() => setEdits({})}>Отменить правки ориентира</button>}
+                  onClick={() => { setEdits({}); setUndo(undefined); }}>Отменить правки ориентира</button>}
               </section>}
               {!!missing.length && <p className="small muted">Проверьте поля — {missing.join(", ")}.</p>}
               {!saved && (

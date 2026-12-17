@@ -110,16 +110,20 @@ const compositionCap = (opening: boolean, closing: boolean) => opening && closin
 export const penaltyCap = ({ total, gross }: NonNullable<Evidence["language"]["lg"]>) =>
   total <= 3 && gross === 0 ? 3 : total <= 5 && gross <= 2 ? 2 : total <= 7 && gross <= 3 ? 1 : 0;
 
+export function organizationLimits(organization: Evidence["organization"]) {
+  const { opening, closing, logicErrors } = organization;
+  const composition = { min: compositionCap(opening === true, closing === true), max: compositionCap(opening !== false, closing !== false) };
+  const logic = typeof logicErrors === "number" ? exact(logicCap(logicErrors))
+    : logicErrors ? { min: logicCap(logicErrors.max), max: logicCap(logicErrors.min) } : { min: 0, max: 3 };
+  return { composition, logic, k2: minOf(composition, logic) };
+}
+
 function scoreEvidence({ aspects, phrases, organization, language }: Evidence, textOnly: boolean) {
   const content = { min: contentScore(aspects, false), max: contentScore(aspects, true) };
   const volume = typeof phrases === "number" ? exact(volumeCap(phrases))
     : phrases ? { min: volumeCap(phrases.min), max: volumeCap(phrases.max) } : { min: 0, max: 4 };
   const k1 = minOf(content, volume);
-  const { opening, closing, logicErrors } = organization;
-  const composition = { min: compositionCap(opening === true, closing === true), max: compositionCap(opening !== false, closing !== false) };
-  const logic = typeof logicErrors === "number" ? exact(logicCap(logicErrors))
-    : logicErrors ? { min: logicCap(logicErrors.max), max: logicCap(logicErrors.min) } : { min: 0, max: 3 };
-  const k2 = minOf(composition, logic);
+  const { k2 } = organizationLimits(organization);
   const lg = language.lg ? exact(penaltyCap(language.lg)) : { min: 0, max: 3 };
   const sound = language.phoneticsCap != null ? { min: textOnly ? 0 : language.phoneticsCap, max: language.phoneticsCap } : language.phonetics ? exact(penaltyCap(language.phonetics)) : { min: 0, max: 3 };
   const cap = language.wordSalad ? exact(0) : language.qualityCap !== null ? exact(language.qualityCap) : { min: 0, max: 3 };

@@ -37,7 +37,7 @@ const prompt =
   "Do not infer identity, age, origin, intentions, or missing details. Do not copy any names or other identifiers. " +
   "If there are not two distinguishable photographs, return an empty array in photos. Otherwise return only this JSON shape " +
   '{"photos":[{"who":"visible subjects","action":"visible action","place":"visible setting","details":"relevant visible details"},' +
-  '{"who":"visible subjects","action":"visible action","place":"visible setting","details":"relevant visible details"}],"comparison":{"subject":"","axis":"","first":"","second":"","statement":""}}. ' + comparisonInstruction + " " +
+  '{"who":"visible subjects","action":"visible action","place":"visible setting","details":"relevant visible details"}],"comparison":{"subject":"","axis":"","first":"","second":"","statement":""},"options":[]}. ' + comparisonInstruction + " " +
   "Use brief English descriptions. Use an empty string for an uncertain fact or when there is no clear contrast.";
 
 function jpegSize(bytes: Uint8Array, view: DataView) {

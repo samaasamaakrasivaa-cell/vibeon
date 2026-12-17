@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { scoreSpeaking4, scoringInput, type ScoringInput } from "../src/lib/speaking4-score";
+import { organizationLimits, scoreSpeaking4, scoringInput, type ScoringInput } from "../src/lib/speaking4-score";
 
 import { groupCounts, languageReview } from "../src/lib/ege-language-groups";
 
@@ -21,6 +21,20 @@ const base: ScoringInput = {
 };
 const score = (input: Partial<ScoringInput> = {}) => scoreSpeaking4({ ...base, ...input });
 const marks = ({ k1, k2, k3, total }: ReturnType<typeof score>) => [k1, k2, k3, total];
+
+for (const opening of [true,false]) for (const closing of [true,false]) {
+  const cap = opening && closing ? 3 : opening || closing ? 1 : 0;
+  [3,3,2,2,1,1,0].forEach((logicLimit,logicErrors)=>{
+    const organization = {opening,closing,logicErrors};
+    const shown = organizationLimits(organization);
+    assert.equal(shown.composition.max,cap);
+    assert.equal(shown.logic.max,logicLimit);
+    assert.equal(shown.k2.min,Math.min(cap,logicLimit));
+    assert.equal(score({organization}).k2,shown.k2.min);
+    assert.equal(score({mode:"typed",audioReviewed:false,language:{...base.language,phonetics:null}, organization}).k2Text,shown.k2.min);
+  });
+}
+assert.deepEqual(organizationLimits({opening:true,closing:null,logicErrors:{min:1,max:4}}).k2,{min:1,max:3});
 
 // Exhaust the 81 ordered combinations, with expectations keyed by the two relevant counts.
 for (const phoneticsCap of [0, 1, 2, 3] as const) {

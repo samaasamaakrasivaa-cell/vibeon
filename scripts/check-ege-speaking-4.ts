@@ -171,12 +171,18 @@ async function main() {
       const state = await speaking4State(db, scope);
       assert.deepEqual(state.confirmed?.condition, condition);
       const edit = { ...command, expectedBinding: state.previousBinding,
+        options:[{axis:"PRIVATE_AXIS",first:"A",second:"B",statement:"Private.",
+          pros:["PRIVATE_ARGUMENT","P"] as [string,string],cons:["A","B"] as [string,string]}],
         condition: { ...condition, guide: { subject:"A", axis:"B", categories:"C", statement:"D" } } };
       const update = () => db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, edit));
       assert.equal((await update()).status,200);
       const refreshed = await speaking4State(db,scope);
       assert.equal(refreshed.confirmed?.binding,state.confirmed?.binding);
       assert.deepEqual(refreshed.confirmed?.condition.guide,edit.condition.guide);
+      assert.deepEqual(refreshed.confirmed?.options,edit.options);
+      const safe = speaking4Payload({ mode:"typed", teacherId:teacher.id, names:[], marks:[],
+        text:"Synthetic.",condition:refreshed.confirmed!.condition });
+      assert.doesNotMatch(JSON.stringify(safe), /PRIVATE_|guide|options/);
       assert.notEqual(refreshed.previousBinding,state.previousBinding);
       assert.equal((await update()).status,409);
       previous.push({ ...command, expectedBinding: refreshed.previousBinding });
@@ -471,6 +477,7 @@ async function main() {
       let report=await view();
       assert.deepEqual(report?.range,typed?[4,10]:[10,10]);
       assert.equal(report?.k3,typed?null:3);
+      assert.doesNotMatch(JSON.stringify(report), /PRIVATE_AXIS|PRIVATE_ARGUMENT/);
       const visible=speaking4Report.parse({...report,marks:[{...marks[0],kind:"transcription",replacement:"",suggestion:"REJECTED_ASR"}]});
       assert.ok(!JSON.stringify(visible).includes("REJECTED_ASR"));
       assert.equal((await post(publish)).status,409);

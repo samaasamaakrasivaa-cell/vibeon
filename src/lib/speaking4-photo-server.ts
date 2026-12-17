@@ -28,7 +28,7 @@ export function readPhotoDraftResult(text: string) {
   try {
     const value: unknown = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/gi, ""));
     const parsed = photoDraftResult.safeParse(value);
-    return parsed.success ? { photos: parsed.data.photos, ...(parsed.data.comparison && { comparison: parsed.data.comparison }), differences: suggestedComparison(parsed.data) } : null;
+    return parsed.success ? { photos: parsed.data.photos, ...(parsed.data.options && { options: parsed.data.options }), ...(parsed.data.comparison && { comparison: parsed.data.comparison }), differences: suggestedComparison(parsed.data) } : null;
   } catch {
     return null;
   }
@@ -42,8 +42,8 @@ export const photoDraftInstructions = [
   "Never infer identity, nationality, age, or intentions. Use empty strings for facts you cannot establish.",
   "Use the project theme visible in the task when choosing relevant contrasts. Ignore names and personal details in any surrounding text.",
   comparisonInstruction,
-  "Return only a JSON object with photos and comparison. Do not copy the task text or personal information.",
-  'Example shape: {"photos":[{"who":"","action":"","place":"","details":""},{"who":"","action":"","place":"","details":""}],"comparison":{"subject":"","axis":"","first":"","second":"","statement":""}}.',
+  "Return only a JSON object with photos, comparison and options. Do not copy the task text or personal information.",
+  'Example shape: {"photos":[{"who":"","action":"","place":"","details":""},{"who":"","action":"","place":"","details":""}],"comparison":{"subject":"","axis":"","first":"","second":"","statement":""},"options":[]}.',
   "Write in concise English. If the two scenes cannot be identified, leave the corresponding objects empty.",
 ].join(" ");
 
