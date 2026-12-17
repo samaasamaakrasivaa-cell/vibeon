@@ -47,9 +47,10 @@ export function comparisonSubject(plan: string) {
 type Scene = { who: string; action: string; place: string; details: string };
 function approach(photo: Scene) {
   const action = [photo.who, photo.action, photo.details].join(" ");
-  if (/\b(?:teacher|tutor|instructor|guide|mentor)\b/iu.test(action) &&
+  const uncertain = /\b(?:no|not|never|without|possibly|perhaps|unclear)\b|n['’]t\b/iu.test(action);
+  if (!uncertain && /\b(?:teacher|tutor|instructor|guide|mentor)\b/iu.test(action) &&
       /\b(?:explaining|instructing|guiding|teaching|demonstrating|guided by|under the guidance)\b/iu.test(action)) return "teacher-guided";
-  if (/\b(?:together|collaborating|teamwork|jointly|sharing|cooperating|in groups)\b/iu.test(action)) return "collaborative";
+  if (!uncertain && /\b(?:together|collaborating|teamwork|jointly|sharing|cooperating|in groups)\b/iu.test(action)) return "collaborative";
   if (/\b(?:students|pupils|people|children|group|several|two|classmates|friends|boys|girls|teenagers|researchers)\b/iu.test(photo.who)) return "group-based";
   if (/\b(?:alone|single|one|individual|person|man|woman|boy|girl|student|child|teenager|researcher)\b/iu.test(photo.who)
     && !/\b(?:and|teacher|with (?:another|his|her|their))\b/iu.test(photo.who)) return "independent";

@@ -103,6 +103,10 @@ export function Speaking4Condition({
     (!preview || preview.sourceRevision === confirmed.sourceRevision) &&
     JSON.stringify(gradingFacts(draft)) === JSON.stringify(gradingFacts(confirmed.condition));
   const saved = sameTask && !Object.keys(edits).length && JSON.stringify(draft) === JSON.stringify(confirmed?.condition);
+  // Keep the confirmed teacher wording through edits to the underlying facts.
+  // Choosing a new source or changing pages explicitly clears the draft instead.
+  const savedGuide = draft?.guide && confirmed?.condition.guide && selected === confirmed.sourceId &&
+    (!preview || preview.sourceRevision === confirmed.sourceRevision) ? draft.guide : undefined;
   const missingGuide = !guide || guideFields.some(([key]) => !guide[key].trim());
   const condition = draft && { ...draft, guide };
   async function run(action: "read" | "confirm", id = selected, upload?: SourceUpload) {
@@ -188,7 +192,7 @@ export function Speaking4Condition({
     if (!draft) return;
     const next = Array.from({ length: 4 }, (_, position) => planItems[position] ?? "");
     next[index] = value.replace(/\s*\r?\n\s*/gu, " ");
-    setDraft({ ...draft, guide: undefined, differences: undefined, plan: next.join("\n") });
+    setDraft({ ...draft, guide: savedGuide, differences: undefined, plan: next.join("\n") });
   }
   return (
     <>
@@ -351,7 +355,7 @@ export function Speaking4Condition({
                           onChange={(e) => {
                             const photos: Condition["photos"] = [...draft.photos];
                             photos[index] = { ...picture, [name]: e.target.value };
-                            setDraft({ ...draft, photos, guide: undefined, differences: undefined });
+                            setDraft({ ...draft, photos, guide: savedGuide, differences: undefined });
                           }}
                         />
                       </label>
@@ -362,6 +366,7 @@ export function Speaking4Condition({
               {guide && <section className={styles.guide} aria-label="Общее основание сравнения">
                 <strong>Смысловое различие</strong>
                 <p className="small muted">Сверьте с пунктами 2 и 3 плана. Это пример для учителя. Ученик может обосновать другое сравнение.</p>
+                {savedGuide && !sameTask && <p role="status">Условие изменилось. Сохранённый ориентир оставлен для сверки. Проверьте его перед подтверждением.</p>}
                 {guideFields.map(([key, title, maxLength]) =>
                   <label key={key}>{title}
                     <textarea className="textarea" rows={key === "statement" ? 4 : 2}

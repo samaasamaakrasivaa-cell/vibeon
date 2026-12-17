@@ -68,6 +68,7 @@ async function main() {
   assert.match(guide.categories, /^an individual way.* vs a group-based way/u);
   assert.match(guide.statement, /^The main difference is that .*individual.*whereas .*group-based.*\.$/u);
   assert.match(comparisonGuide(plan, [students,alone]).categories, /^a group-based way.* vs an individual/u);
+  assert.deepEqual(comparisonGuide(plan, [alone, {...students,details:"No teacher is guiding the students."}]), guide);
   const led = {...students,details:"A teacher is guiding the students."};
   assert.match(comparisonGuide(plan, [alone,led]).categories, /self-directed.*teacher-guided/u);
   assert.match(comparisonGuide(plan, [alone,{...students,action:"working together"}]).categories, /collaborative/u);
