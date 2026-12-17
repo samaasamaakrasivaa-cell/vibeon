@@ -8,9 +8,10 @@
     "base_sha": "d1604d5515f01190d4f411d17eefec6455a44a96",
     "branch": "codex/ai-quality/ege-options",
     "head_sha": "d877a6a07a2a2451ee700cda7aef296c3f78fa07",
-    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "next": "Подтвердить выпуск пояснений ЕГЭ через штатный CI и сверить версию сайта",
     "pr": 461,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 50136360850
   },
   "release": null,
   "source": "direct",
