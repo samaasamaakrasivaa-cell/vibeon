@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50027827804
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50027827804,
+      "sha": "590b68631ffa11c598f9f9df9373a80ce7d1c830"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50029284092,
+      "sha": "7617c81a6111c1c25505ff391cf93d443bbbed69"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — При закреплении нового урока материал автоматически открывается в текущей вкладке ученика. После обрыва связи вкладка подхватывает актуальный урок.",
+    "review": {
+      "comment": 7802452146,
+      "result": "success",
+      "sha": "590b68631ffa11c598f9f9df9373a80ce7d1c830"
+    },
+    "site_sha": "7617c81a6111c1c25505ff391cf93d443bbbed69"
+  },
   "source": "direct",
   "version": 1
 }
