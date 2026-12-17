@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50085703884
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50085703884,
+      "sha": "7d1a26246bae4574ce3b8096f93255abba9f1d2f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50087363882,
+      "sha": "0d32e80d45978d3776ec30b805c48ef311773e96"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — проверка выполнения письменного задания принимает типографику цитат и правильно распределяет заданный максимум баллов.",
+    "review": {
+      "comment": 7810544247,
+      "result": "success",
+      "sha": "7d1a26246bae4574ce3b8096f93255abba9f1d2f"
+    },
+    "site_sha": "0d32e80d45978d3776ec30b805c48ef311773e96"
+  },
   "source": "direct",
   "version": 1
 }
