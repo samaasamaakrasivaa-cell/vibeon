@@ -65,7 +65,7 @@ export async function readSpeaking4(client: Client, scope: Scope, sourceId: stri
 
 // Called inside the lesson transaction. Re-read the assignment and sources after locking.
 export async function confirmSpeaking4(tx: Client, lessonId: string, teacherId: string, input: Selection & {
-  sourceId: string; sourceRevision: string; expectedBinding?: string; condition: Speaking4Condition;
+  sourceId: string; sourceRevision: string; expectedBinding?: string; condition: Speaking4Condition; options?: Speaking4Confirmation["options"];
 }) {
   await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lessonId} AND "teacherId" = ${teacherId} FOR SHARE`;
   const ids = conditionTaskIds(input.taskId, input.sourceId);
@@ -81,7 +81,8 @@ export async function confirmSpeaking4(tx: Client, lessonId: string, teacherId: 
   if ((saved?.editRevision ?? saved?.binding) !== input.expectedBinding) return { status: 409 } as const;
   const same = saved && saved.sourceId === input.sourceId && saved.sourceRevision === source.sourceRevision &&
     JSON.stringify(gradingFacts(saved.condition)) === JSON.stringify(gradingFacts(input.condition));
-  const confirmation = { sourceId: input.sourceId, sourceRevision: source.sourceRevision,
+  const options = input.options ?? (same ? saved.options : undefined);
+  const confirmation = { ...(options?.length ? { options } : {}), sourceId: input.sourceId, sourceRevision: source.sourceRevision,
     ...(same ? { binding: saved.binding, editRevision: randomUUID() } : { binding: randomUUID() }), condition: input.condition };
   await tx.aiCache.upsert({ where: { key: scope.key }, create: { key: scope.key, value: confirmation }, update: { value: confirmation } });
   return { status: 200, confirmation } as const;

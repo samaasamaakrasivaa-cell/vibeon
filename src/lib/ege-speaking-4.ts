@@ -1,4 +1,5 @@
 import { egeSourceId, type SourceCard } from "./ege-source";
+import { comparisonOptionsSchema, visionOptionsSchema } from "./speaking4-options";
 import { comparisonSchema, guideSchema } from "./speaking4-comparison";
 import { z } from "zod";
 import { parseSpeaking4Prompt } from "./ege-prompt-structure";
@@ -32,10 +33,12 @@ export function gradingFacts({ topic, situation, plan, question, photos }: Speak
 const photoDraft = photo.extend({ who: z.string().trim().max(240), action: z.string().trim().max(400) });
 export const speaking4PhotoDescription = z.object({
   comparison: comparisonSchema,
+  options: visionOptionsSchema,
   photos: z.tuple([photoDraft, photoDraft]),
   differences: z.string().trim().max(1200).optional(),
 });
 export const speaking4Confirmation = z.object({
+  options: comparisonOptionsSchema.optional().catch(undefined),
   editRevision: z.string().uuid().optional(),
   binding: z.string().uuid(), sourceId: egeSourceId, sourceRevision: revision, condition: speaking4Condition,
 });
@@ -44,7 +47,7 @@ const base = z.object({ taskId: id, batchId: id.optional(), sourceId: egeSourceI
 export const speaking4Command = z.discriminatedUnion("action", [
   base.extend({ action: z.literal("read") }).strict(),
   base.extend({ action: z.literal("confirm"), sourceRevision: revision, expectedBinding: z.string().uuid().optional(),
-    condition: speaking4Condition }).strict(),
+    options: comparisonOptionsSchema.optional(), condition: speaking4Condition }).strict(),
 ]);
 export type Speaking4State = {
   cards?: SourceCard[];

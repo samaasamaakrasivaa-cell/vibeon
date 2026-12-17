@@ -1,3 +1,4 @@
+import { comparisonChoices } from "../src/lib/speaking4-options";
 import { comparisonSubject, comparisonGuide } from "../src/lib/speaking4-comparison";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -88,6 +89,35 @@ async function main() {
   });
   assert.equal(readPhotoDraftResult(JSON.stringify({ photos: draft.photos, comparison: { ...comparison, second: comparison.first } }))?.differences, "");
   assert.equal(readPhotoDraftResult(JSON.stringify({ photos: draft.photos, comparison: { ...comparison, first: "indoor sport", second: "outdoor sport" } }))?.differences, "");
+  const scales = comparisonChoices(plan, [{...alone,who:"A young adult"}, students]);
+  assert.equal(scales.length,2);
+  assert.match(scales[0].guide.categories,/individual.*group-based/);
+  assert.match(scales[1].guide.categories,/distant.*microscopic/);
+  assert.match(scales[1].pros[0],/distant/);
+  for (const choice of scales) {
+    assert.ok(Object.values(choice.guide).every(Boolean));
+    assert.deepEqual([choice.pros.length,choice.cons.length],[2,2]);
+  }
+  assert.equal(comparisonChoices(plan,[{...alone,who:"Молодой человек"},students]).length,2);
+  const reversed = comparisonChoices(plan,[students,alone]);
+  assert.match(reversed[1].guide.categories,/microscopic.*distant/);
+  assert.deepEqual(reversed[1].pros,[...scales[1].pros].reverse());
+  assert.equal(comparisonChoices(plan,[alone,led]).length,3);
+  assert.equal(comparisonChoices(plan,[alone,{...students,details:"No teacher is guiding anyone."}]).length,2);
+  assert.deepEqual(comparisonChoices(plan,[alone,{...students,who:""}]),[]);
+  const aiOption = {axis:"Order of work",first:"an open inquiry",second:"a structured procedure",
+    statement:"One activity is open-ended, whereas the other follows a set procedure.",
+    pros:["Freedom","Structure"],cons:["Uncertainty","Rigidity"]};
+  const vision = readPhotoDraftResult(JSON.stringify({ photos:[alone,students],comparison,
+    options:[{...aiOption,axis:"x".repeat(900)},null,aiOption,aiOption,aiOption,aiOption] }));
+  assert.equal(vision?.options?.length,3);
+  const supplied = comparisonChoices(plan,[alone,students],vision?.options);
+  assert.equal(supplied.length,3);
+  assert.equal(supplied[0].guide.axis,aiOption.axis);
+  assert.deepEqual(supplied[0].cons,aiOption.cons);
+  assert.deepEqual(comparisonChoices(plan,[alone,students], [{...vision!.options![0], ...mixed}]),scales);
+  assert.deepEqual(comparisonChoices(plan,[alone,students], [{...vision!.options![0], ...comparison}]),scales);
+  assert.equal(readPhotoDraftResult(JSON.stringify({...draft,options:"malformed"}))?.photos.length,2);
   assert.equal(readPhotoDraftResult("not json"), null);
   assert.equal(readPhotoDraftResult(JSON.stringify({ ...draft, photos: [draft.photos[0]] })), null);
   assert.deepEqual(readPhotoDraftResult(JSON.stringify({ photos: draft.photos })), { ...draft, differences: "" });
@@ -132,6 +162,7 @@ async function main() {
     assert.equal(reasoning_effort, "none");
     assert.equal(store, false);
     assert.equal(messages.length, 1);
+    assert.match(messages[0].content[0].text,/2 or 3 DISTINCT supported axes/u);
     assert.equal(messages[0].role, "user");
     assert.deepEqual(
       messages[0].content.slice(1).map((part: { image_url: { url: string } }) => part.image_url.url),

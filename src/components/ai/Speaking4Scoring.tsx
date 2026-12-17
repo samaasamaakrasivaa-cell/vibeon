@@ -6,7 +6,7 @@ import { groupCounts, type LanguageReview } from "@/lib/ege-language-groups";
 import { EgeComment as Comment } from "./EgeReportText";
 import { WritingAnnotationDialog } from "@/components/class/WritingAnnotationDialog";
 import { rubricInput, needsDepth, trainingComment, trainingNote, manualLanguageLimit, previewSpeaking4, speaking4DraftSchema, type Speaking4Draft, type Speaking4Report } from "@/lib/speaking4-review";
-import { oralReviewed, penaltyCap, scoreSpeaking4 } from "@/lib/speaking4-score";
+import { organizationLimits, oralReviewed, penaltyCap, scoreSpeaking4 } from "@/lib/speaking4-score";
 import { aspectSections, joinAspectSections } from "./speaking4-comments";
 import styles from "./Speaking4Scoring.module.css";
 
@@ -136,6 +136,33 @@ function PointScale({ label, value, max, ceiling = max, disabled, select }: {
     {Array.from({ length: max + 1 }, (_, score) =>
       <button key={score} type="button" disabled={disabled || score > ceiling} aria-pressed={score === value}
         aria-label={`${label} · ${score} из ${max}`} onClick={() => select(score)}>{score}</button>)}
+  </div>;
+}
+
+function OrganizationHint({ input, manual, override }: { input: Input; manual: boolean; override: boolean }) {
+  const { opening, closing, logicErrors } = input.organization;
+  const { composition, logic, k2 } = organizationLimits(input.organization);
+  const show = ({ min, max }: typeof k2) => (min === max ? min : min + "–" + max) + "/3";
+  const missing = opening === false && closing === false ? "нет обращения к другу и завершения" :
+    closing === false ? "нет заключительной фразы" : opening === false ? "нет вступления с обращением к другу" : "";
+  const check = opening === null || closing === null;
+  const label = override ? "Расчётный ориентир" : oralReviewed(input) ? "Расчёт К2" : "К2 по тексту";
+  return <div className={styles.mode} aria-live="polite">
+    {manual || input.alternatives?.length ? <b>{manual ? "Шкала К2 · до 3 баллов" : "Сверьте К2 по каждому варианту ответа"}</b> : <>
+      <b>{label} · {show(k2)}</b>
+      <p>{check ? "Сверьте вступление и завершение" : missing ? "Композиция — " + missing : "Есть обращение к другу и завершение"}.
+        {" "}Предел за композицию — {show(composition)}. За логику и связки — {show(logic)}.</p>
+      {missing && !check && composition.max === 1 && logic.min > 1 &&
+        <p>Даже без других ошибок за К2 можно получить только 1 балл. {closing === false ?
+          "Завершить сообщение можно так — That’s all for now. Talk to you soon!" : "Можно начать с обращения — Hi, Alex!"}</p>}
+      {logicErrors == null && <p>Уточните число ошибок в логике и связках.</p>}
+      {override && <p>На шкале выбран балл преподавателя.</p>}
+    </>}
+    <details open={manual}>
+      <summary>Как считается К2</summary>
+      <p>Берём меньший из двух пределов. Вступление с обращением и подходящее завершение дают предел 3 балла. Если есть только один элемент, предел 1 балл. Если нет обоих, 0.</p>
+      <p>Логика и связки · 0–1 ошибка — 3 балла, 2–3 — 2, 4–5 — 1, от 6 — 0. Пропущенное вступление или завершение второй раз не учитываем.</p>
+    </details>
   </div>;
 }
 
@@ -337,6 +364,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
               notes={training ? notes?.map((note, i) => i ? note : trainingComment(note)) : notes} change={changeNote} />
           </>}
           {key === "k1" && tooLong && <p role="alert">Комментарии к аспектам и объёму занимают {comments[0].length} из 6000 знаков. Сократите текст.</p>}
+          {key === "k2" && !locked && <OrganizationHint input={input} manual={manual} override={override} />}
           {!manual && key === "k2" && <>
             <div className={styles.grid}>
               <Presence label="Вступление с обращением" value={organization.opening}

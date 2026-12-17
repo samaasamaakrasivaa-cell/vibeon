@@ -11,7 +11,8 @@ export const comparisonInstruction = [
   "For films, a shared public screening and private home entertainment can be contrasted.",
   "Use the actual task, never copy an example as a default. Do not equate group work with teacher guidance without evidence.",
   "Avoid a list of people, equipment or locations. If the plan asks about settings, compare the nature of these settings. Otherwise do not substitute outdoors vs indoors for the underlying contrast.",
-  "Evaluation comes later. Do not judge either way or include pros and cons. If context is insufficient leave comparison empty.",
+  "Keep comparison neutral. In options suggest 2 or 3 DISTINCT supported axes, best first. Include the main comparison first. For each, pros and cons are possible consequences of this axis, one short phrase per photo in photo order. Use concise English. If only one contrast is supported give one. Never invent a second. If insufficient, leave options empty.",
+  'Each item in options has shape {"axis":"","first":"","second":"","statement":"","pros":["",""],"cons":["",""]}. Keep each option under 65 words and the entire response under 300 words.',
 ].join(" ");
 
 export const comparisonSchema = z.object({
@@ -41,18 +42,19 @@ export function comparisonSubject(plan: string) {
     .replace(/^(?:(?:each|both)(?: of)? |the |these |those |two |different |above[- ]mentioned )+/iu, "")
     .replace(/[\s.;:!?]+$/u, "").trim());
   return subjects.find(s => /^(?:ways?|methods?|types?|forms?|kinds?|modes?|styles?) of .+/iu.test(s))
-    ?? subjects.find(s => s.length > 10 && !/^(?:ways?|methods?|options?|activities|types?)\b/iu.test(s)) ?? "";
+    ?? subjects.find(s => s.length > 10 && !/\b(?:advantages?|disadvantages?|drawbacks?|benefits?)\b/iu.test(s) && !/^(?:ways?|methods?|options?|activities|types?)\b/iu.test(s)) ?? "";
 }
 
 type Scene = { who: string; action: string; place: string; details: string };
-function approach(photo: Scene) {
+export function approach(photo: Scene) {
   const action = [photo.who, photo.action, photo.details].join(" ");
   const uncertain = /\b(?:no|not|never|without|possibly|perhaps|unclear)\b|n['’]t\b/iu.test(action);
   if (!uncertain && /\b(?:teacher|tutor|instructor|guide|mentor)\b/iu.test(action) &&
       /\b(?:explaining|instructing|guiding|teaching|demonstrating|guided by|under the guidance)\b/iu.test(action)) return "teacher-guided";
   if (!uncertain && /\b(?:together|collaborating|teamwork|jointly|sharing|cooperating|in groups)\b/iu.test(action)) return "collaborative";
-  if (/\b(?:students|pupils|people|children|group|several|two|classmates|friends|boys|girls|teenagers|researchers)\b/iu.test(photo.who)) return "group-based";
-  if (/\b(?:alone|single|one|individual|person|man|woman|boy|girl|student|child|teenager|researcher)\b/iu.test(photo.who)
+  if (/(?:^|\s)(?:студенты|группа|несколько|ученики|школьники|люди)(?:\s|$)/iu.test(photo.who) || /\b(?:students|pupils|people|children|group|several|two|adults|classmates|friends|boys|girls|teenagers|researchers|class|pair)\b/iu.test(photo.who)) return "group-based";
+  if ((/(?:^|\s)(?:человек|юноша|девушка|студент|школьник|мужчина|женщина)(?:\s|$)/iu.test(photo.who) ||
+    /\b(?:alone|single|one|individual|person|adult|man|woman|boy|girl|student|child|teenager|researcher)\b/iu.test(photo.who))
     && !/\b(?:and|teacher|with (?:another|his|her|their))\b/iu.test(photo.who)) return "independent";
 }
 
