@@ -7,7 +7,7 @@ import { ege38AssessmentMethod, ege38Comments, ege38Condition, ege38ManualCommen
   inspectEge38Condition } from "./ege-writing-38";
 import { assessHomeworkEge38, Ege38AssessmentError, ege38ZeroComments } from "./homework-ege-assessment";
 import { currentSpeaking4Publication } from "./speaking4-review-server";
-import { currentEge38Publication, ege38Source, type WritingAnswer } from "./homework-writing-publication";
+import { currentEge38Publication, ege38Source, writingLanguageRevision, type WritingAnswer } from "./homework-writing-publication";
 import { checkEgeConditionBinding, egeConditionScope } from "./ege-condition-server";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
@@ -122,9 +122,11 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
       const values = writingValues(task, current?.payload);
       const saved = work.exercises[task.id];
       const publication = currentEge38Publication(work, task, current);
+      const attemptKey = teacher ? ege38Source(work, task, current) : null;
       const ege38 = task.type === "essay" && (teacher || publication) ? {
         languageReady: !!publication?.language,
-        attemptKey: teacher ? ege38Source(work, task, current) ?? undefined : undefined,
+        attemptKey: attemptKey ?? undefined,
+        languageRevision: writingLanguageRevision(attemptKey, publication?.language?.fields.text),
         draft: teacher && publication ? work.ege38ByTask?.[task.id]?.draft : undefined,
         published: publication?.report,
         publishedDraftId: teacher && publication ? work.ege38ByTask?.[task.id]?.publishedDraftId : undefined,

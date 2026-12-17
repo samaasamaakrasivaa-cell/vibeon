@@ -6,7 +6,7 @@ import { speechAnswerSource } from "./ai/speech-answer-source";
 import { conditionTaskIds, lockConditionTasks } from "./ege-condition-server";
 import { currentSpeaking4Condition, savedSpeaking4Condition, speaking4Scope } from "./ege-speaking-4-server";
 import { readWritingWork, writingField, writingLiveKey, type WritingWork } from "./homework-writing";
-import { currentEge38Publication } from "./homework-writing-publication";
+import { currentEge38Publication, ege38Source, writingLanguageRevision } from "./homework-writing-publication";
 import {
   audioLanguageMarks,
   acceptedMarks,
@@ -71,7 +71,7 @@ function typedWorkflow(row: Speaking4Workflow, work: WritingWork, task: Task, an
     return { source: row.source, version: row.version, published: row.published };
   }
   const language = { text, marks: writtenLanguageMarks(field.data), until: text.length };
-  const approved = createHash("sha256").update(JSON.stringify([row.source, language])).digest("hex");
+  const approved = writingLanguageRevision(ege38Source(work, task, answer), field.data);
   if (row.approved === approved) return { ...row, language };
   return { source: row.source, version: row.version, published: row.published, approved, language };
 }

@@ -288,6 +288,7 @@ export function Speaking4Condition({
                   images={photoPages.map((i) => preview.originalImages[i])}
                   topic={draft.topic}
                   autoFill
+                  canFill={draft.photos.some((photo) => !photo.who.trim() || !photo.action.trim())}
                   remote={{ endpoint: endpoint + "/photo-draft", taskId, batchId }}
                   onResult={({ photos, differences }) =>
                     setDraft((current) => {

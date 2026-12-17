@@ -177,12 +177,14 @@ export function Speaking4PhotoDraft({
   images,
   topic,
   autoFill,
+  canFill,
   onResult,
   remote,
 }: {
   images: string[];
   topic: string;
   autoFill: boolean;
+  canFill: boolean;
   remote: RemoteRequest;
   onResult: (result: PhotoDescription) => void;
 }) {
@@ -199,7 +201,7 @@ export function Speaking4PhotoDraft({
   const [permission, setPermission] = useState(false);
 
   async function describeWithYandex() {
-    if (active.current || !permission || !supported) return;
+    if (active.current || !permission || !supported || !canFill) return;
     const running = new AbortController();
     const signal = AbortSignal.any([running.signal, AbortSignal.timeout(45_000)]);
     active.current = running;
@@ -350,28 +352,31 @@ export function Speaking4PhotoDraft({
         )}
       </div>
       {notice && <p role="status">{notice}</p>}
-      <details>
-        <summary>Описать фото через Yandex AI Studio</summary>
-        <label>
-          <span>
-            <input
-              type="checkbox"
-              checked={permission}
-              disabled={pending}
-              onChange={(event) => setPermission(event.target.checked)}
-            />{" "}
-            Подтверждаю, что выбраны учебные изображения без данных ученика. Они будут отправлены в Yandex AI Studio.
-          </span>
-        </label>
-        <button
-          type="button"
-          className="btn secondary sm"
-          disabled={!permission || pending}
-          onClick={() => void describeWithYandex()}
-        >
-          Отправить фото на анализ
-        </button>
-      </details>
+      {canFill && (
+        <details>
+          <summary>Описать фото через Yandex AI Studio</summary>
+          <label>
+            <span>
+              <input
+                type="checkbox"
+                checked={permission}
+                disabled={pending}
+                onChange={(event) => setPermission(event.target.checked)}
+              />{" "}
+              Подтверждаю, что это учебные изображения без данных ученика. В Yandex AI Studio отправятся выбранные
+              изображения целиком, включая текст на них.
+            </span>
+          </label>
+          <button
+            type="button"
+            className="btn secondary sm"
+            disabled={!permission || pending}
+            onClick={() => void describeWithYandex()}
+          >
+            Отправить фото на анализ
+          </button>
+        </details>
+      )}
     </section>
   );
 }

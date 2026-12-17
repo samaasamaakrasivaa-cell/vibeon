@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { ege38Rules } from "./ege-writing-38";
-import { writingValues, type WritingWork } from "./homework-writing";
+import { writingField, writingValues, type WritingWork } from "./homework-writing";
 
 type WritingTask = { id: string; type: string; content: string };
 export type WritingAnswer = { id: string; attempts: number; payload: unknown; status?: string };
@@ -20,4 +20,12 @@ export function currentEge38Publication(work: WritingWork, task: WritingTask, an
   const review = work.ege38ByTask?.[task.id];
   if (!review || review.source !== ege38Source(work, task, answer)) return;
   return { language: review.language, report: review.published };
+}
+
+
+// Derived from the exact published field and the current submission key.
+export function writingLanguageRevision(attemptKey: string | null, publishedField: unknown) {
+  const field = writingField.safeParse(publishedField);
+  if (!attemptKey || !field.success) return undefined;
+  return createHash("sha256").update(JSON.stringify([attemptKey, field.data])).digest("hex");
 }

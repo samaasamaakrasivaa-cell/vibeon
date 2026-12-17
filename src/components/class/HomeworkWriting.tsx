@@ -672,7 +672,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {task.legacyComment && task.legacyComment !== task.comment && <p className={styles.note}>{task.legacyComment}</p>}
         {task.published?.note && task.published.note !== task.comment && <p className={styles.note}>{task.published.note}</p>}
         {editing && assessment === "speaking" && <Speaking4Condition key={ege38?.attemptKey} lessonId={work.id} taskId={task.id} batchId={batchId}
-          mode="typed" disabled={busy} language={{ text: originalText, revision: JSON.stringify(savedLanguage?.spans ?? []), marks: [] }} />}
+          mode="typed" disabled={busy} language={{ text: originalText, revision: ege38?.languageRevision, marks: [] }} />}
         {editing && ege38 && assessment === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={ege38.attemptKey}
             originalText={originalText} prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
             languageReady={languageReady} busy={busy}

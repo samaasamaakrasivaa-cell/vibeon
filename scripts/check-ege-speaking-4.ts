@@ -15,7 +15,7 @@ import { previewSpeaking4, recognitionId, speaking4Action, speaking4Report } fro
 import { currentSpeaking4Publication, changeSpeaking4, getSpeaking4Review } from "../src/lib/speaking4-review-server";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
 import { readWritingWork } from "../src/lib/homework-writing";
-import { changeWritingHomework } from "../src/lib/homework-writing-server";
+import { changeWritingHomework, loadWritingHomework, writingView } from "../src/lib/homework-writing-server";
 import { ege38Source } from "../src/lib/homework-writing-publication";
 
 const prompt = [
@@ -228,6 +228,12 @@ async function main() {
         assert.equal((await post(language)).status,409);
       }
       const approved=await load();
+      const screenRevision = async () => {
+        const data = await loadWritingHomework(db, lesson.id, teacher, { taskId });
+        assert.ok(data);
+        return writingView(data, true).tasks.find(entry => entry.id === taskId)?.ege38?.languageRevision;
+      };
+      if (typed) assert.equal(await screenRevision(), approved.approved);
       const analyze={action:"analyze",binding,taskId,source,version:approved.version,approved:approved.approved};
       assert.equal((await post({...analyze,binding:randomUUID()})).status,409);
       assert.equal((await post(analyze)).status,200);
@@ -254,7 +260,8 @@ async function main() {
       if (typed) {
         assert.equal((await publishWriting([])).status,200);
         assert.deepEqual((await load()).marks,[]);
-        assert.notEqual((await load()).approved,approved.approved);
+        assert.notEqual(await screenRevision(), approved.approved);
+        assert.equal(await screenRevision(), (await load()).approved);
         assert.equal((await post({...publish,version:(await load()).version})).status,409);
       } else {
         const replace={...language,version:(await load()).version,marks:[]};

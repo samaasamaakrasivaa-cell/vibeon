@@ -101,8 +101,9 @@ export function Speaking4Review({
     language.text,
     stop,
   );
+  const staleWriting = mode === "typed" && !!state?.approved && state.approved !== language.revision;
   const ready = !!state?.approved && (mode === "typed"
-    ? state.until === language.text.length
+    ? !staleWriting && state.until === language.text.length
     : state.reviewId === language.reviewId &&
       state.until === stop &&
       JSON.stringify(marks) === JSON.stringify(state.marks?.map((m) => speaking4Mark.parse(m))));
@@ -112,7 +113,7 @@ export function Speaking4Review({
   const unresolved = mode === "audio" && (overlap || uncertain.some((m) => decisions[m.i] === undefined));
   const invalidCut = stop <= 0 || language.marks.some((m) => m.start < stop && m.end > stop);
   async function send(action: "language" | "analyze" | "publish", draft?: Speaking4Draft) {
-    if (!state || busy || disabled) return;
+    if (!state || busy || disabled || (action !== "language" && !ready)) return;
     setBusy(action);
     setError("");
     setNotice("");
@@ -229,7 +230,7 @@ export function Speaking4Review({
           >
             {marks.length ? "Утвердить языковые пометки" : "Подтвердить отсутствие ошибок"}
           </button>
-        ) : state && <span>Сначала подтвердите пометки в письменном ответе.</span>}
+        ) : state && <span>{staleWriting ? errors.stale : "Сначала подтвердите пометки в письменном ответе."}</span>}
         {ready && !binding && <span>Для оценки подтвердите условие выше.</span>}
       </fieldset>
       {ready && !unresolved && binding && (
