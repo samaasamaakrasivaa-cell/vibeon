@@ -8,9 +8,10 @@
     "base_sha": "afb650e27e7a1826b9bbc3842f90c7ac39791253",
     "branch": "codex/roadmap/checkpoint-communication-review",
     "head_sha": "1785979f699ac6d3db5bc6671b1b622cec0c7cd7",
-    "next": "Дождаться CI на проверенном SHA и объединить PR",
+    "merge_sha": "bf9ce45b75a78627b937dea5f5a15f58cab42900",
+    "next": "Подтвердить версию сайта и образ",
     "pr": 453,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50071633503
   },
   "release": null,
