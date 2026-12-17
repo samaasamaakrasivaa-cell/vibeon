@@ -55,5 +55,6 @@
 .examples span:last-child b { color: var(--warn-text); }
 .choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .choices button { align-content: start; }
-.examples { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+.examples { grid-template-columns: 1fr 1fr; container-type: inline-size; }
+@container (width < 30rem) { .examples > div { grid-column: 1 / -1; } }
 .examples > b { grid-column: 1 / -1; }

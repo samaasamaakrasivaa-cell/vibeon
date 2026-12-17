@@ -12,12 +12,14 @@ import {
   speaking4Draft,
   speaking4Requirements,
   speaking4Condition,
+  suggestionFacts,
   type Speaking4Condition as Condition,
   type Speaking4Confirmation,
   type Speaking4Preview,
   type Speaking4State,
 } from "@/lib/ege-speaking-4";
 import { Speaking4Review, type LanguageInput } from "./Speaking4Review";
+import { Speaking4Suggestions } from "./Speaking4Suggestions";
 import { Speaking4PhotoDraft } from "./Speaking4PhotoDraft";
 import styles from "./Speaking4Condition.module.css";
 
@@ -104,9 +106,9 @@ export function Speaking4Condition({
   const confirmed = state?.confirmed;
   const choices = draft ? comparisonChoices(draft.plan, draft.photos, options, draft.guide?.subject) : [];
   const priorGuide = draft?.guide;
-  // Recover a subject-only legacy record without mixing an edited pair with another axis.
+  // Recover an empty or subject-only legacy record without mixing an edited pair with another axis.
   const generated = draft && (priorGuide?.axis || priorGuide?.categories || priorGuide?.statement ? priorGuide :
-    choices[0]?.guide ?? priorGuide ?? comparisonGuide(draft.plan, draft.photos, draft.differences));
+    choices[0]?.guide ?? (priorGuide?.subject ? priorGuide : comparisonGuide(draft.plan, draft.photos, draft.differences)));
 
   const guide = generated && { ...generated, ...edits };
   const selectedChoice = choices.find(choice => guideFields.every(([key]) => choice.guide[key] === guide?.[key]));
@@ -114,6 +116,16 @@ export function Speaking4Condition({
     (!preview || preview.sourceRevision === confirmed.sourceRevision) &&
     JSON.stringify(gradingFacts(draft)) === JSON.stringify(gradingFacts(confirmed.condition));
   const saved = sameTask && !Object.keys(edits).length && JSON.stringify(draft) === JSON.stringify(confirmed?.condition);
+  const saveGuide = sameTask && (JSON.stringify(options) !== JSON.stringify(confirmed?.options) ||
+    (!!guide?.statement && !confirmed?.condition.guide?.statement));
+  const command = { taskId, batchId, sourceId: selected, sourceRevision: preview?.sourceRevision ?? confirmed?.sourceRevision,
+    expectedBinding: state?.previousBinding };
+  const factsForAI = draft && { topic: draft.topic, plan: draft.plan, photos: draft.photos };
+  const manual = JSON.stringify({ ...command, draft: factsForAI });
+  const hint = !draft?.topic.trim() ? "Укажите тему проекта." :
+    draft.plan.split("\n").filter(s => s.trim()).length !== 4 ? "Заполните четыре пункта плана, включая преимущества и недостатки." :
+    draft.photos.some(p => !p.who.trim() || !p.action.trim()) ? "Для каждого фото укажите, кто изображён и что происходит." :
+    !suggestionFacts.safeParse(factsForAI).success ? "Проверьте длину полей условия." : "";
   // Keep the confirmed teacher wording through edits to the underlying facts.
   // Choosing a new source or changing pages explicitly clears the draft instead.
   const savedGuide = draft?.guide && confirmed?.condition.guide && selected === confirmed.sourceId &&
@@ -221,14 +233,14 @@ export function Speaking4Condition({
           <>
             <EgeSourcePicker
               cards={state.cards ?? []}
-              value={preview || saved ? selected : ""}
+              value={preview || sameTask ? selected : ""}
               speaking
               busy={busy}
               en={lang === "en"}
               endpoint={fileEndpoint(endpoint, taskId, batchId, "speaking")}
               onPick={(id, upload) => run("read", id, upload)}
             />
-            {saved && !preview && parseSourceId(selected)?.mode !== "file" && parseSourceId(selected)?.mode !== "manual" && (
+            {sameTask && !preview && parseSourceId(selected)?.mode !== "file" && parseSourceId(selected)?.mode !== "manual" && (
               <button type="button" className="btn secondary sm" onClick={() => void run("read")}>
                 Сверить с оригиналом
               </button>
@@ -391,6 +403,19 @@ export function Speaking4Condition({
               {guide && <section className={styles.guide} aria-label="Общее основание сравнения">
                 <strong>Смысловое различие</strong>
                 <p className="small muted">Сверьте с пунктами 2 и 3 плана. Это пример для учителя. Ученик может обосновать другое сравнение.</p>
+                <Speaking4Suggestions key={endpoint + manual} endpoint={endpoint} command={JSON.stringify(command)}
+                  manual={manual} hint={hint} auto={saved && missingGuide && !choices.length && !busy && !priorGuide?.axis && !priorGuide?.categories && !priorGuide?.statement}
+                  onResult={({ subject, options: variants }) => {
+                    setOptions(variants);
+                    setDraft(current => {
+                      if (!current) return current;
+                      if (current.guide?.axis || current.guide?.categories || current.guide?.statement) {
+                        return current.guide.subject ? current : { ...current, guide: { ...current.guide, subject } };
+                      }
+                      const first = comparisonChoices(current.plan, current.photos, variants, current.guide?.subject || subject)[0];
+                      return first ? { ...current, guide: first.guide } : current;
+                    });
+                  }} />
                 {savedGuide && !sameTask && <p role="status">Условие изменилось. Сохранённый ориентир оставлен для сверки. Проверьте его перед подтверждением.</p>}
                 {choices.length > 0 && <>
                   <div className={styles.choices} role="group" aria-label="Варианты смыслового различия">
@@ -424,17 +449,17 @@ export function Speaking4Condition({
                       value={guide[key]} maxLength={maxLength}
                       onChange={(event) => {
                         const text = event.target.value;
-                        setEdits(previous => ({ ...previous, [key]: text }));
+                        setEdits({ ...guide, [key]: text });
                       }} />
                   </label>)}
-                {missingGuide && <p className="small muted">Для заполнения ориентира нужны план и описания обеих сцен. Если данных мало, сверьте фото с оригиналом. Пустое поле не мешает проверке.</p>}
+                {missingGuide && <p className="small muted">Ориентир можно дополнить вручную. Он не влияет на баллы.</p>}
                 {draft.differences && draft.differences !== guide.statement &&
                   <details><summary>Прежнее описание фотографий</summary>{draft.differences}</details>}
                 {!!Object.keys(edits).length && <button type="button" className="btn secondary sm"
                   onClick={() => { setEdits({}); setUndo(undefined); }}>Отменить правки ориентира</button>}
               </section>}
               {!!missing.length && <p className="small muted">Проверьте поля — {missing.join(", ")}.</p>}
-              {!saved && (
+              {(!saved || saveGuide) && (
                 <button
                   className="btn primary sm"
                   type="button"
