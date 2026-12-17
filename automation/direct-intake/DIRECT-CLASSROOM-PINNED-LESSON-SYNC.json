@@ -1,10 +1,15 @@
 {
   "claim_id": "4250a5c5fd834e84ba62516ce382db28",
   "handoff": null,
-  "issue": null,
+  "issue": 436,
   "key": "DIRECT-CLASSROOM-PINNED-LESSON-SYNC",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "93dcbaf82d28730269ff2b1581c531dbca0d65cb",
+    "branch": "codex/live-classroom/pinned-lesson-sync",
+    "next": "Реализация и браузерные проверки на синтетических занятиях.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
