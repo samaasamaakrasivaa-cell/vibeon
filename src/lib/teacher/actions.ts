@@ -574,6 +574,8 @@ export async function addPack(id: string, lessons: number, price: number, start?
   const added = await inTeacherSchedule(teacher.id, async tx => {
     const open = await tx.invoice.findFirst({ where: { studentId: id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } } });
     if (open) return false;
+    const packs = await tx.pack.findMany({ where: { studentId: id }, select: { lessonsLeft: true } });
+    if (packs.length && packs.every(pack => pack.lessonsLeft <= 0)) return false;
     await tx.pack.create({ data: { studentId: id, lessonsTotal: lessons, lessonsLeft: lessons, price: Math.round(price), startsAt } });
     return true;
   });

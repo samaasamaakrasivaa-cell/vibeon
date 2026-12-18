@@ -67,6 +67,8 @@ export async function createInvoice(s: Student, data: { amount: number; kind: "l
   const inv = await inTeacherSchedule(s.teacherId, async (tx) => {
     if (data.kind === "pack") {
       const student = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${s.id} AND "teacherId" = ${s.teacherId} FOR UPDATE`;
+      const packs = await tx.pack.findMany({ where: { studentId: s.id }, select: { lessonsLeft: true } });
+      if (packs.length && packs.every(pack => pack.lessonsLeft <= 0)) return null;
       if (!student.length || await tx.invoice.findFirst({
         where: { studentId: s.id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } }, select: { id: true },
       })) return null;

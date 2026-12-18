@@ -6,7 +6,7 @@ import { useT } from "@/lib/i18n/client";
 import { packDeduct, packFreeze, packLessonsForDate } from "@/lib/teacher/actions";
 import { useRun } from "../courses/useRun";
 
-export type PackInfo = { left: number; total: number; since?: string; ends?: string | null; used?: string[]; frozen?: string | null }; // used — даты списанных уроков; frozen — заморожен до
+export type PackInfo = { completedAt?: string; incomplete?: boolean; left: number; total: number; since?: string; ends?: string | null; used?: string[]; frozen?: string | null }; // used — даты списанных уроков; frozen — заморожен до
 
 /** Абонемент карточкой-«билетом»: сколько занятий из скольких осталось (кружки), когда куплен, когда примерно закончится
  *  по расписанию; «Списать занятие» — вручную по дате (например, абонемент оформили позже урока). */
@@ -50,9 +50,10 @@ export function PackTicket({ studentId, pack, today, packId, compact = false }: 
           {pack.used.map((u, i) => <span key={i}>{t("pay.lastFor", { d: u })}</span>)}
         </div>
       )}
+      {pack.incomplete && <span className="small">{lang === "ru" ? "Часть дат списаний недоступна" : "Some dates unavailable"}</span>}
       <div className="pt-dates">
         {pack.since && <span>{t("pt.bought", { d: pack.since })}</span>}
-        <span>{pack.left === 0 ? t("pt.over") : pack.ends ? t("pt.ends", { d: pack.ends }) : t("pt.endsUnknown")}</span>
+        <span>{pack.left === 0 ? [t("pt.over"), pack.completedAt].filter(Boolean).join(" · ") : pack.ends ? t("pt.ends", { d: pack.ends }) : t("pt.endsUnknown")}</span>
       </div>
       {/* обычно не нужно: проведённые по расписанию уроки списываются сами; вручную — если урока не было в расписании */}
       <div className="pt-actions">

@@ -6,6 +6,7 @@ import { DashboardGreeting } from "@/components/DashboardGreeting";
 import { Icon } from "@/components/Icon";
 import { NotificationList } from "@/components/NotificationList";
 import { NoteChecklist } from "@/components/student/NoteChecklist";
+import { StudentPackRenewal } from "@/components/student/PackRenewal";
 import { StudentHomeWeek } from "@/components/student/StudentHomeWeek";
 import { StudentLessonCard } from "@/components/student/StudentLessonCard";
 import { requireUser } from "@/lib/auth/session";
@@ -177,6 +178,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
         </DashboardGreeting>
 
         <div className="mt-5 flex flex-col gap-3">
+          {s?.payType === "PACK" && <StudentPackRenewal userId={me.id} timezone={tz} language={lang} />}
           {testLink && (
             <section className="student-home-task student-home-placement student-home-placement-active" aria-labelledby="student-placement-title">
               <header className="student-home-task-head">

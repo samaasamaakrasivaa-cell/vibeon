@@ -14,8 +14,8 @@ import { payable } from "./lesson-pay";
 import { closeRenewalNotice, detachOpenLessons, paymentReportKey, resolvePaymentReport } from "./payment-state";
 import { validInvoiceAmount, validLessonPrice, writeLessonPrices } from "./prices";
 import { inTeacherSchedule } from "../teacher/schedule-conflicts";
-import { packRenewalOffers } from "./pack-renewals";
-import { isRenewal } from "./renewal-details";
+import { renewalDraft } from "./pack-renewals";
+import { isRenewal, renewalPeriod, type RenewalSelection } from "./renewal-details";
 import { pluralForm } from "@/lib/i18n/dict";
 
 const zan = (n: number) => `${n} ${pluralForm("ru", n, ["занятие", "занятия", "занятий"])}`;
@@ -309,29 +309,52 @@ export async function requestPackPayment(studentId: string, lessons: number, amo
   return { ok: true };
 }
 
-/** Преподаватель принимает предложение о продлении из очереди оплат. */
+export async function readRenewal(studentId: string, packId: string, replace?: string) {
+  const teacher = await requireUser("TEACHER");
+  if (typeof studentId !== "string" || typeof packId !== "string" ||
+      (replace !== undefined && typeof replace !== "string")) return null;
+  return renewalDraft(db, teacher.id, studentId, packId, replace);
+}
+
 export async function renewFinishedPack(
   studentId: string, packId: string, lessons: number, amount: number, mode: "invoice" | "paid",
+  selection: RenewalSelection,
 ): Promise<R> {
   const { t } = await getT();
   const teacher = await requireUser("TEACHER");
-  if (typeof studentId !== "string" || typeof packId !== "string" || (mode !== "invoice" && mode !== "paid"))
-    return { ok: false, error: t("fin.renewalChanged") };
+  const invalid = { ok: false as const, error: t("fin.renewalChanged") };
+  if (typeof studentId !== "string" || typeof packId !== "string" || (mode !== "invoice" && mode !== "paid") ||
+      !Number.isInteger(lessons) || lessons < 1 || lessons > 100 || !validInvoiceAmount(amount) ||
+      !Array.isArray(selection?.selected) || selection.selected.length > lessons ||
+      new Set(selection.selected).size !== selection.selected.length ||
+      typeof selection.message !== "string" || selection.message.length > 600 ||
+      (selection.replace !== undefined && (mode !== "invoice" || typeof selection.replace !== "string"))) return invalid;
   const result = await inTeacherSchedule(teacher.id, async (tx) => {
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${teacher.id} FOR UPDATE`;
     if (!locked.length) return null;
-    const [offer] = await packRenewalOffers(tx, teacher.id, studentId);
-    if (!offer?.valid || offer.packId !== packId || offer.lessons !== lessons || offer.amount !== amount) return null;
-    const student = await tx.student.findUniqueOrThrow({ where: { id: studentId } });
+    const draft = await renewalDraft(tx, teacher.id, studentId, packId, selection.replace);
+    if (!draft || draft.revision !== selection.revision) return null;
+    const ids = new Set(selection.selected);
+    const included = draft.choices.filter(l => ids.has(l.id));
+    if (included.length !== ids.size) return null;
+    const period = renewalPeriod({
+      options: draft.options, previousId: packId, previous: draft.previous, completed: draft.completed, included,
+      excluded: draft.choices.filter(l => !ids.has(l.id)), message: mode === "invoice" ? selection.message.trim() : "",
+    });
+    const student = await tx.student.findUniqueOrThrow({ where: { id: studentId, teacherId: teacher.id } });
+    if (selection.replace) {
+      await tx.invoice.update({ where: { id: selection.replace, studentId, status: "SENT" }, data: { status: "CANCELLED" } });
+      await closeRenewalNotice(tx, selection.replace);
+    }
     const invoice = await tx.invoice.create({ data: {
-      studentId, kind: "pack", title: `Абонемент, ${zan(lessons)}`, packLessons: lessons, amount,
+      studentId, kind: "pack", title: `Абонемент, ${zan(lessons)}`, packLessons: lessons, amount, period,
       payerName: student.payerName, payerContact: student.payerContact,
       proofKind: mode === "paid" ? "teacher" : null,
     } });
     if (mode === "paid" && !(await acceptInvoiceInSchedule(tx, invoice, false))) throw new Error("Unable to record pack payment");
     return { student, invoice };
   });
-  if (!result) return { ok: false, error: t("fin.renewalChanged") };
+  if (!result) return invalid;
   if (mode === "invoice") await notifyInvoice(result.student, result.invoice, false, true);
   refresh();
   return { ok: true };

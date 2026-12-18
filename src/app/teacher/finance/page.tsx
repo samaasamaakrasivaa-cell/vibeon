@@ -1,9 +1,11 @@
-import { isRenewal } from "@/lib/billing/renewal-details";
+import { renewalDate } from "@/components/finance/RenewalSummary";
+import { PackRenewalActions } from "@/components/finance/PackRenewalActions";
+import { isRenewal, renewalTerms } from "@/lib/billing/renewal-details";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { FinTiles, type FinTile } from "@/components/finance/FinTiles";
 import { StudentAvatar } from "@/components/awards/Medal";
-import { CheckActions, InvoiceEdit, LessonPaidBtn, PayLaterBtn, PackRenewalActions, UndoPaidBtn, PayDetails, ResendLink } from "@/components/finance/FinanceParts";
+import { CheckActions, InvoiceEdit, LessonPaidBtn, PayLaterBtn, UndoPaidBtn, PayDetails, ResendLink } from "@/components/finance/FinanceParts";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
@@ -225,7 +227,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                     </span>
                     {valid && <>
                       <span className="payamt">{R(amount)}</span>
-                      <span className="payrow-act"><PackRenewalActions studentId={student.id} packId={packId} lessons={lessons} amount={amount} /></span>
+                      <span className="payrow-act"><PackRenewalActions studentId={student.id} packId={packId} /></span>
                     </>}
                   </div>
                 ))}
@@ -240,6 +242,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
           <div className="flex flex-col gap-2">
             {rows.length === 0 && !showPaymentQueue && <div className="card"><p className="hint m-0">{t("fin.c.empty")}</p></div>}
             {rows.map((i) => {
+              const terms = renewalTerms(i);
               return (
                 <div key={i.id} id={`inv-${i.id}`} className={`chkrow ${checkTab === "auto" ? "auto" : ""} ${sp.hl === i.id ? "hl" : ""}`}>
                   <span className="avatar lg">{initials(i.student.name, i.student.lastName)}</span>
@@ -255,7 +258,13 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                       </div>
                     )}
                   </div>
+                  {terms && i.packLessons && <details className="small">
+                    <summary className="cursor-pointer">{lang === "ru" ? "Состав абонемента" : "Pack details"}</summary>
+                    {terms.included.map(l => <div key={l.id}>{renewalDate(l.at, me.timezone, lang)}{l.missed && " · " + t("sch.st.missed")}</div>)}
+                    <b>{t("pay.leftOf", { n: i.packLessons - terms.included.length, total: i.packLessons })}</b>
+                  </details>}
                   <span className="amt">{R(i.amount)}</span>
+                  {terms && i.status === "SENT" && <PackRenewalActions studentId={i.studentId} packId={terms.previousId} replace={i.id} />}
                   {!isRenewal(i) && (i.status !== "PAID" || i.lessonIds.length > 0) && <InvoiceEdit id={i.id} />}
                   <CheckActions id={i.id} kind={checkTab} />
                 </div>
