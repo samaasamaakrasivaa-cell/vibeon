@@ -8,9 +8,9 @@
     "base_sha": "8d9434f7f7b3248293fc23670ad2ed5d12daf389",
     "branch": "codex/finance-admin/renewal-selection",
     "head_sha": "fea4fcbc8172a2ec9559129784629ac558c8112e",
-    "next": "Архитектурное ревью #471 и #472 в рабочей сессии по поручению владельца. Сначала подтвердить выпуск #471.",
+    "next": "#471 интегрирован в 2175e0c56f08ffd9241d639725af9f826a06baef. Подтвердить версию сайта и образ из CI перед сменой базы #472.",
     "pr": 472,
-    "stage": "review",
+    "stage": "integration",
     "test_run": 50258527254
   },
   "release": null,
