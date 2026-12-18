@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50365776351
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50365776351,
+      "sha": "a3a130af70f913d2d1ade67aa8ad8e77835a5b70"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50367111759,
+      "sha": "4a2b5643286b9997705b8dd7d3b272f8c99209cc"
+    },
+    "owner_note": "Для владельца: Словарь и тренировки — преподаватель и ученик добавляют слово из карточки урока вместе с собственным примером ученика.",
+    "review": {
+      "comment": 7850213669,
+      "result": "success",
+      "sha": "a3a130af70f913d2d1ade67aa8ad8e77835a5b70"
+    },
+    "site_sha": "4a2b5643286b9997705b8dd7d3b272f8c99209cc"
+  },
   "source": "direct",
   "version": 1
 }
