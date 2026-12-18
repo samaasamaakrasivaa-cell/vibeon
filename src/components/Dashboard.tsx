@@ -28,6 +28,7 @@ import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import type { LessonInstance, User } from "@prisma/client";
 
 type ScheduledLesson = Pick<LessonInstance, "startsAt" | "status" | "callLink" | "templateId">;
+const NOTICE_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 function teacherLessonCardStatus(lesson: LessonInstance, host: ScheduledLesson | undefined, now: Date) {
   if (!host || host.status !== lesson.status || +host.startsAt !== +lesson.startsAt) return;
@@ -49,6 +50,7 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
   const { t, lang } = await getT();
   const tz = user.timezone;
   const now = new Date();
+  const noticeCutoff = new Date(now.getTime() - NOTICE_RETENTION_MS);
   const todayIso = isoDay(now, tz);
   const { selected: sel, start: windowStart } = dashboardWeekWindow(todayIso, role === "STUDENT" && day && day < todayIso ? undefined : day);
   const isToday = sel === todayIso;
@@ -67,7 +69,7 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
     // сделанные (галочка) уходят из списка через сутки; непрочитанные висят, пока их не откроют;
     // прочитанные без действия (просто новость) — тоже через сутки после прочтения; с действием — пока не отмечены сделанными
     db.notification.findMany({
-      where: { userId: user.id, id: { notIn: dismissedNotifications }, OR: [{ doneAt: { gt: new Date(Date.now() - 864e5) } }, { doneAt: null, OR: [{ readAt: null }, { action: { not: null } }, { readAt: { gt: new Date(Date.now() - 864e5) } }] }] },
+      where: { userId: user.id, id: { notIn: dismissedNotifications }, OR: [{ doneAt: { gt: noticeCutoff } }, { doneAt: null, OR: [{ readAt: null }, { action: { not: null } }, { readAt: { gt: noticeCutoff } }] }] },
       orderBy: { createdAt: "desc" }, take: 15,
     }),
     role === "TEACHER" ? homeworkFor({ teacherId: user.id }) : Promise.resolve([]),
@@ -340,7 +342,10 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
       <section className="card">
         <NotificationList
           teacher={role === "TEACHER"}
-          items={notifications.map((n) => ({ id: n.id, title: n.title, when: ago(n.createdAt), unread: !n.readAt, done: !!n.doneAt, link: n.link, action: n.action }))}
+          items={notifications.map((n) => ({
+            id: n.id, title: n.title, when: ago(n.createdAt), unread: !n.readAt, done: !!n.doneAt, link: n.link, action: n.action,
+            expiresAt: role === "TEACHER" && n.doneAt ? n.doneAt.getTime() + NOTICE_RETENTION_MS : undefined,
+          }))}
         />
       </section>
       {/* под «Что нового» — события учеников: дни рождения, вехи, активность, свои события */}
