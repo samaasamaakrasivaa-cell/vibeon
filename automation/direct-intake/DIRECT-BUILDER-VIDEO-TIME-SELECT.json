@@ -8,9 +8,10 @@
     "base_sha": "4a2b5643286b9997705b8dd7d3b272f8c99209cc",
     "branch": "codex/builder/video-time-select",
     "head_sha": "a1fa22fe845cc3c156a8b768e9055995c8dcb6d5",
-    "next": "Независимое ревью и проверки SHA #489, затем интеграция и подтверждение выпуска.",
+    "merge_sha": "ad9cfb441e250f777d5025c5477da4610b7d3ffd",
+    "next": "Проверить публикацию #489 и SHA сервера в журнале штатного выпуска.",
     "pr": 489,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50371749709
   },
   "release": null,
