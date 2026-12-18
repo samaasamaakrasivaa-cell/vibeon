@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "ee553fe223a7c3d416e149ab047116a2ba2e0918",
     "branch": "codex/ai-quality/hw-audio313",
-    "next": "Проверить 5 минут 13 секунд и обработку хвоста.",
-    "stage": "implementation"
+    "head_sha": "62d0b741bc087d59dfb196e0dd2d9fee0775942a",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
