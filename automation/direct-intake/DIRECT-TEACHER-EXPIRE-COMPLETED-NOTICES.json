@@ -8,9 +8,10 @@
     "base_sha": "08010f6d66f19409f13a2929c2b9b703603c02f9",
     "branch": "codex/teacher/expire-completed-notices",
     "head_sha": "e79d2ecadfc04cf41b2a4f64e4b72534c5e2553c",
-    "next": "Подтвердить сценарий в браузере и CI.",
+    "merge_sha": "8d9434f7f7b3248293fc23670ad2ed5d12daf389",
+    "next": "Подтвердить штатную выкладку CI 50250865274 и версию на сайте.",
     "pr": 469,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50249817540
   },
   "release": null,
