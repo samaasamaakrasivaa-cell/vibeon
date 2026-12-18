@@ -1,10 +1,15 @@
 {
   "claim_id": "393e4893e45a4c7684d9f901060bd71c",
   "handoff": null,
-  "issue": null,
+  "issue": 470,
   "key": "DIRECT-FINANCE-RENEWAL-SELECTION",
   "owner": "finance-admin",
-  "progress": null,
+  "progress": {
+    "base_sha": "8d9434f7f7b3248293fc23670ad2ed5d12daf389",
+    "branch": "codex/finance-admin/renewal-selection",
+    "next": "Проверить выбор занятий и историю у обеих ролей.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
