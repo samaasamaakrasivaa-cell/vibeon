@@ -1,10 +1,15 @@
 {
   "claim_id": "d3a2fd1f03004a6da60bcccd790137dc",
   "handoff": null,
-  "issue": null,
+  "issue": 486,
   "key": "DIRECT-VOCABULARY-WORDSET-EXAMPLES",
   "owner": "vocabulary-training",
-  "progress": null,
+  "progress": {
+    "base_sha": "fcafa2abb528b87697a2b4ddf191472b1e7e9da3",
+    "branch": "codex/vocabulary-training/wordset-examples",
+    "next": "Подключить ответы по отдельным словам и сохранение через общий словарь.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
