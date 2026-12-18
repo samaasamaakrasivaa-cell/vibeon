@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
+import { FinishedPack, LessonDates } from "../finance/PackDates";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
 import { packDeduct, packFreeze, packLessonsForDate } from "@/lib/teacher/actions";
 import { useRun } from "../courses/useRun";
 
-export type PackInfo = { completedAt?: string; incomplete?: boolean; left: number; total: number; since?: string; ends?: string | null; used?: string[]; frozen?: string | null }; // used — даты списанных уроков; frozen — заморожен до
+export type PackInfo = { purchased?: boolean; completedAt?: string; incomplete?: boolean; left: number; total: number; since?: string; ends?: string | null; used?: string[]; frozen?: string | null }; // used — даты списанных уроков; frozen — заморожен до
 
 /** Абонемент карточкой-«билетом»: сколько занятий из скольких осталось (кружки), когда куплен, когда примерно закончится
  *  по расписанию; «Списать занятие» — вручную по дате (например, абонемент оформили позже урока). */
@@ -31,6 +32,14 @@ export function PackTicket({ studentId, pack, today, packId, compact = false }: 
   const price = new Intl.NumberFormat(lang === "ru" ? "ru-RU" : "en-GB");
   const [freeze, setFreeze] = useState<string | null>(null);
   const used = pack.total - pack.left;
+  if (pack.left === 0 && !compact) return <>
+    <FinishedPack language={lang} total={pack.total} since={pack.since} purchased={pack.purchased}
+      completedAt={pack.completedAt} dates={pack.used ?? []} incomplete={pack.incomplete} />
+    {pack.frozen && <>
+      <div className="small">{t("pt.frozenUntil", { d: pack.frozen })}</div>
+      <button type="button" className="btn secondary sm" disabled={pending} onClick={() => run(() => packFreeze(studentId, null))}>{t("pt.unfreeze")}</button>
+    </>}
+  </>;
   return (
     <div className={`pticket ${compact ? "sm" : ""} ${pack.left === 0 ? "empty" : pack.left <= 1 ? "low" : ""}`}>
       <div className="flex items-start justify-between gap-3">
@@ -43,11 +52,10 @@ export function PackTicket({ studentId, pack, today, packId, compact = false }: 
       <div className="pt-dots" aria-label={t("pt.left", { n: pack.left, total: pack.total })}>
         {Array.from({ length: pack.total }, (_, i) => <i key={i} className={i < used ? "used" : ""} />)}
       </div>
-      {/* что уже списано: «за урок 12 нояб (ср, 18:00)» — проведённые уроки списываются сами */}
       {!!pack.used?.length && (
         <div className="pt-used" title={t("pt.autoHint")}>
           <b><Icon name="check" size="sm" />{t("pt.usedTitle")}</b>
-          {pack.used.map((u, i) => <span key={i}>{t("pay.lastFor", { d: u })}</span>)}
+          <LessonDates dates={pack.used} />
         </div>
       )}
       {pack.incomplete && <span className="small">{lang === "ru" ? "Часть дат списаний недоступна" : "Some dates unavailable"}</span>}

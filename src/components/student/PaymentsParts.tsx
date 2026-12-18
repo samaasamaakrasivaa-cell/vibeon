@@ -27,8 +27,8 @@ export function PaidButton({ id, className = "btn light sm" }: { id: string; cla
 }
 
 /** Готовое сообщение преподавателю («Мне нужен чек», «Заморозить»). */
-export function MessageButton({ label, text, className = "btn glass lg", icon }: { label: string; text: string; className?: string; icon?: Parameters<typeof Icon>[0]["name"] }) {
-  const { t } = useT();
+export function MessageButton({ label, text, className = "btn glass lg", icon, placeholder }: { label: string; text: string; placeholder?: string; className?: string; icon?: Parameters<typeof Icon>[0]["name"] }) {
+  const { t, lang } = useT();
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(text);
   const [sent, setSent] = useState(false);
@@ -40,9 +40,9 @@ export function MessageButton({ label, text, className = "btn glass lg", icon }:
       <Dialog open={open} onClose={() => setOpen(false)} title={label}>
         {sent ? <p className="alert ok">✓ {t("sts.reqSent")}</p> : (
           <>
-            <p className="muted mt-0">{t("sts.reqLead")}</p>
+            <p className="muted mt-0">{placeholder ? (lang === "ru" ? "Укажите сумму перевода и количество оплаченных занятий." : "Enter the amount paid and the number of lessons.") : t("sts.reqLead")}</p>
             {failed && <div role="alert" className="alert">{t("pl.err.net")}</div>}
-            <textarea className="textarea" value={v} onChange={(e) => setV(e.target.value)} aria-label={label} />
+            <textarea className="textarea" placeholder={placeholder} value={v} onChange={(e) => setV(e.target.value)} aria-label={label} />
             <div className="actions"><button className="btn secondary" onClick={() => setOpen(false)}>{t("common.cancel")}</button>
               <button className="btn primary" disabled={pending || !v.trim()} onClick={() => start(async () => { setFailed(false); const r = await payMessage(v).catch(() => ({ ok: false })); if (r.ok) setSent(true); else setFailed(true); })}>{t("cls.send")}</button></div>
           </>

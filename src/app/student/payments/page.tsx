@@ -4,8 +4,9 @@ import { SectionTabs } from "@/components/student/SectionTabs";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
+import { LessonDates } from "@/components/finance/PackDates";
 import { PackRequest } from "@/components/student/PackRenewal";
-import { isRenewal } from "@/lib/billing/renewal-details";
+import { isRenewal, renewalTerms } from "@/lib/billing/renewal-details";
 import { packHistory } from "@/lib/billing/pack-history";
 import { packOptions } from "@/lib/billing/engine";
 import { rub } from "@/lib/teacher/data";
@@ -28,6 +29,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const history = s.invoices.filter((i) => i.status === "PAID");
   const pack = s.packs.find((p) => p.lessonsLeft > 0) ?? s.packs[0];
   const left = s.packs.reduce((a, p) => a + p.lessonsLeft, 0);
+  const renewals = open.filter(i => i.packLessons && renewalTerms(i));
   const opts = open.some(i => i.kind === "pack") ? [] : packOptions(s);
   const uses = tab === "tariff" && s.packs.length ? await db.lessonInstance.findMany({
     where: { studentId: s.id, deductedAt: { not: null } },
@@ -69,7 +71,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
 
       {tab === "tariff" && (s.payType === "PACK" ? (
         <>
-          <section>
+          {(left > 0 || !renewals.length) && <section>
             <div className="packhead">
               <div><div className="small opacity-90">{t("pay.yourPack")}</div><b className="text-[19px]">{pack ? t("pay.lessonsN", { n: pack.lessonsTotal }) : t("pay.noPack")}</b>{weekly ? <div className="small opacity-90">{t("pay.perWeek", { n: weekly })}</div> : null}</div>
               <div className="flex gap-2">
@@ -92,13 +94,15 @@ export default async function Payments({ searchParams }: { searchParams: Promise
                 <p className="mb-0 mt-1 muted">{t("pay.deductRule")}</p>
               </div>
             </div>
-          </section>
-          {open.filter(isRenewal).map(i => <div key={i.id} className="mt-4"><PackRequest invoice={i} language={lang} timezone={me.timezone} /></div>)}
+          </section>}
+          {renewals.map(i => <div key={i.id} className="mt-4"><PackRequest invoice={i} language={lang} timezone={me.timezone} /></div>)}
           {!!usage.length && <details className="card mt-4">
             <summary className="cursor-pointer font-semibold">{lang === "ru" ? "История абонементов" : "Pack history"}</summary>
             {usage.map(row => <div key={row.pack.id} className="mt-4">
               <b>{date(row.paidAt ?? row.pack.startsAt)} · {t("pay.lessonsN", { n: row.pack.lessonsTotal })} · {R(row.pack.price)}</b>
-              {row.used.map(l => <div className="small mt-1" key={l.id}>✓ {date(l.startsAt)} · {l.startsAt.toLocaleTimeString(loc, { timeZone: me.timezone, hour: "2-digit", minute: "2-digit" })}{l.status === "MISSED" && " · " + t("sch.st.missed")}</div>)}
+              <div className="small mt-1"><LessonDates dates={row.used.map(l =>
+                l.startsAt.toLocaleString(loc, { timeZone: me.timezone, day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) +
+                (l.status === "MISSED" ? " · " + t("sch.st.missed") : ""))} /></div>
               {!row.complete && <div className="small muted">{lang === "ru" ? "Часть дат недоступна" : "Some dates unavailable"}</div>}
             </div>)}
           </details>}
@@ -136,8 +140,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
           {open.length === 0 && <div className="card"><p className="m-0">✓ {t("pay.allPaid")}</p></div>}
           {open.map((i) => isRenewal(i) ? (
             <section key={i.id} id={`inv-${i.id}`} className="card mb-4">
-              <PackRequest invoice={i} language={lang} timezone={me.timezone} />
-              {i.status === "SENT" && <div className="mt-3 whitespace-pre-wrap" id={`details-${i.id}`}>{details || t("pay.noDetails")}</div>}
+              <PackRequest invoice={i} language={lang} timezone={me.timezone} paymentDetails={details || t("pay.noDetails")} />
             </section>
           ) : (
             <section key={i.id} id={`inv-${i.id}`} className="paycard mb-4">

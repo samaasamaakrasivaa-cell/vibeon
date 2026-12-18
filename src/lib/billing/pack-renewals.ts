@@ -2,7 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { packHistory, renewalCandidates } from "./pack-history";
 import { coverageEntry, payerEmail, renewalTerms, type RenewalDraft } from "./renewal-details";
-import type { Prisma } from "@prisma/client";
+import type { Pack, Prisma } from "@prisma/client";
 
 import { financeStudentScope } from "./students";
 
@@ -26,6 +26,23 @@ export async function packRenewalOffers(db: Prisma.TransactionClient, teacherId:
       Number.isInteger(option.price) && option.price > 0 && option.price < 10_000_000;
     return [{ student, packId: last.id, lessons: option.n, amount: option.price, valid }];
   });
+}
+
+function packSummary(pack: Pick<Pack, "lessonsTotal" | "startsAt">, paidAt?: Date | null) {
+  return { total: pack.lessonsTotal, since: (paidAt ?? pack.startsAt).toISOString(), purchased: !!paidAt };
+}
+
+// Supplement the approved dates without changing the saved invoice format.
+export async function previousPackSummary(tx: Prisma.TransactionClient, studentId: string, previousId: string) {
+  const pack = await tx.pack.findFirst({
+    where: { id: previousId, studentId },
+    select: { lessonsTotal: true, startsAt: true, invoiceId: true },
+  });
+  if (!pack) return null;
+  const payment = pack.invoiceId && await tx.invoice.findFirst({
+    where: { id: pack.invoiceId, studentId, kind: "pack", status: "PAID" }, select: { paidAt: true },
+  });
+  return packSummary(pack, payment ? payment.paidAt : null);
 }
 
 export async function renewalDraft(
@@ -56,6 +73,7 @@ export async function renewalDraft(
   const language = student.user?.lang === "EN" ? "en" : "ru";
   const timezone = student.user?.timezone ?? student.timezone;
   const previous = history.used.map(coverageEntry);
+  const previousPack = packSummary(pack, history.paidAt);
   const prices = new Map<number, number>();
   if (Array.isArray(student.packPrices)) {
     for (const item of student.packPrices) {
@@ -74,11 +92,11 @@ export async function renewalDraft(
   const reviewChanges = !!saved && (selected.length !== saved.included.length ||
     choices.length !== saved.included.length + saved.excluded.length);
   const revision = createHash("sha256").update(JSON.stringify([
-    packId, existing?.id, student.invoices.map(i => [i.id, i.status]), student.userId, student.teacher.user.timezone, student.payerContact, student.payerChatId, previous, history.complete, choices, language, timezone, lessons, amount, options,
+    packId, existing?.id, student.invoices.map(i => [i.id, i.status]), student.userId, student.teacher.user.timezone, student.payerContact, student.payerChatId, previousPack, previous, history.complete, choices, language, timezone, lessons, amount, options,
   ])).digest("hex");
-  return { lessons, amount, options, choices, selected, reviewChanges, previous, completed: history.complete, revision, timezone, language,
+  return { lessons, amount, options, choices, selected, reviewChanges, previousPack, previous, completed: history.complete, revision, timezone, language,
     teacherTimezone: student.teacher.user.timezone, otherPayer: !!student.payerChatId || payerEmail(student.payerContact),
     message: saved?.message ?? (language === "ru"
-      ? "После перевода нажмите «Я оплатил(а)». Я проверю оплату и обновлю ваш абонемент."
-      : "After transferring the payment, tap “I’ve paid”. I’ll check it and update your lesson pack.") };
+      ? "Если вы оплатили этот абонемент, нажмите «Я оплатил(а)». Я проверю оплату и обновлю ваш абонемент."
+      : "If you paid for this pack, tap “I’ve paid”. I’ll check it and update your lesson pack.") };
 }

@@ -56,10 +56,11 @@ export function PackRenewalActions({ studentId, packId, profile, replace }: Prop
     {form && <Dialog open locked={pending} onClose={() => setForm(null)}
       title={preview ? view : form.mode === "paid" ? t("prof.newPack") : replace ? edit : request}>
       {preview ? <>
-        <p className="small muted mt-0">{ru ? "Уведомление ученику" : "Student notification"}</p>
-        <p>{translate(form.language, "pay.packRenewalInvoice", { amount: form.amount.toLocaleString("ru-RU") + " ₽" })}</p>
         <RenewalSummary {...form} included={included} message={form.message.trim()} />
-
+        <details className="small mt-3">
+          <summary className="cursor-pointer font-semibold">{ru ? "Уведомление ученику" : "Student notification"}</summary>
+          {translate(form.language, "pay.packRenewalInvoice", { amount: form.amount.toLocaleString("ru-RU") + " ₽" })}
+        </details>
       </> : <>
         <div className="flex flex-wrap gap-3">
           <label className="field flex-1"><span className="flabel">{t("prof.packLessons")}</span>
