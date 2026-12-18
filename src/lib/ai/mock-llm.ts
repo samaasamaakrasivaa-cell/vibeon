@@ -108,9 +108,16 @@ export async function mockLlm(model: string, messages: LlmMsg[]): Promise<ChatRe
   let out: unknown;
   if (sys.startsWith("Suggest comparisons for a teacher preparing Speaking Task 4.")) {
     const { comparisonChoices } = await import("../speaking4-options");
-    const { plan, photos, topic } = JSON.parse(user);
+    const { plan, photos, topic, hint } = JSON.parse(user);
     const choices = comparisonChoices(plan, photos, [], topic);
-    out = { subject: choices[0]?.guide.subject, options: choices.map(({ guide, pros, cons }) => {
+    if (hint && /instructor-guided|под руководством/iu.test(hint)) {
+      out = { subject: choices[0]?.guide.subject || topic, options: [{
+        axis: "Degree of learner autonomy", first: "self-directed exploration", second: "teacher-guided exploration",
+        statement: "In one approach learners decide what to investigate, whereas in the other a teacher guides their investigation.",
+        pros: ["Choose questions that interest you", "Get feedback before drawing conclusions"],
+        cons: ["Mistakes may go unnoticed", "Less freedom to choose your own method"],
+      }] };
+    } else out = { subject: choices[0]?.guide.subject, options: choices.map(({ guide, pros, cons }) => {
       const [first, second] = guide.categories.split(" vs ");
       return { axis: guide.axis, first, second, statement: guide.statement, pros, cons };
     }) };

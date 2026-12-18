@@ -88,7 +88,7 @@ function parallel(subject: string, axis: string, first: string, second: string, 
   return { subject, axis, categories, statement: /[.!?]$/u.test(statement) && !onlySetting(statement) && !mixed ? statement : sentence };
 }
 
-export function comparisonGuide(plan: string, photos: Scene[], previous = "", c?: z.infer<typeof comparisonSchema>): ComparisonGuide {
+export function comparisonGuide(plan: string, photos: Scene[], previous = "", c?: z.infer<typeof comparisonSchema>, teacherIdea = false): ComparisonGuide {
   const subject = (comparisonSubject(plan) || c?.subject || "").slice(0, 500);
   const object = subject.match(/^(?:ways?|methods?|forms?|types?) of (.+)$/iu)?.[1];
   const empty = { subject, axis: "", categories: "", statement: "" };
@@ -101,11 +101,11 @@ export function comparisonGuide(plan: string, photos: Scene[], previous = "", c?
     (/\b(?:teacher[- ](?:guided|led)|guided by (?:a |the )?teacher)\b/iu.test(part) && methods[i] !== "teacher-guided") ||
     (/\bcollaborat\w*\b/iu.test(part) && methods[i] === "group-based");
   if (pair && pair.axis && suggestedComparison({ comparison: pair }, subject) &&
-      !unsupported(pair.first, 0) && !unsupported(pair.second, 1) &&
+      (teacherIdea || (!unsupported(pair.first, 0) && !unsupported(pair.second, 1))) &&
       !(!settingTask && /\b(?:telescopes?|astronomy|microscopes?|biology)\b/iu.test(pair.first + " " + pair.second))) {
     const sentence = pair.statement ?? "";
     const ungrounded = /\b(?:teacher|instructor|teacher-guided)\b/iu.test(sentence) && !methods.includes("teacher-guided");
-    return parallel(subject, pair.axis, pair.first, pair.second, ungrounded ? "" : sentence);
+    return parallel(subject, pair.axis, pair.first, pair.second, ungrounded && !teacherIdea ? "" : sentence);
   }
   if (/\b(?:films?|movies?)\b/iu.test(subject)) {
     const films = photos.map(p => {

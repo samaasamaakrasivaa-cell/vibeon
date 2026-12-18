@@ -1,4 +1,4 @@
-import { comparisonChoices } from "../src/lib/speaking4-options";
+import { comparisonChoices, refreshedOptions, withOptionSubjects, comparisonOptionsSchema } from "../src/lib/speaking4-options";
 import { comparisonSubject, comparisonGuide } from "../src/lib/speaking4-comparison";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -114,6 +114,23 @@ async function main() {
   const vision = readPhotoDraftResult(JSON.stringify({ photos:[alone,students],comparison,
     options:[{...aiOption,axis:"x".repeat(900)},null,aiOption,aiOption,aiOption,aiOption] }));
   assert.equal(vision?.options?.length,3);
+  const original = vision!.options![0];
+  const personal = { ...original, ...comparison, subject:undefined, teacherSubject:"ways of learning" };
+  const renewed = refreshedOptions([{ ...original, teacherSubject:"methods of research" }, personal],vision!.options!,personal.axis);
+  assert.equal(renewed.length,3);
+  assert.equal(renewed[0],personal);
+  const byTopic = comparisonChoices("", [alone,students], renewed, "earlier topic");
+  assert.equal(byTopic[0].guide.subject,personal.teacherSubject);
+  assert.equal(byTopic[1].guide.subject,"earlier topic");
+  const reopened = comparisonOptionsSchema.parse(JSON.parse(JSON.stringify(withOptionSubjects(renewed, "earlier topic"))));
+  assert.equal(comparisonChoices("", [alone,students], reopened, personal.teacherSubject)[1].guide.subject,"earlier topic");
+  const fresh = refreshedOptions(reopened,withOptionSubjects(vision!.options!, "new topic"),personal.axis);
+  assert.equal(comparisonChoices("", [alone,students], fresh, personal.teacherSubject)[1].guide.subject,"new topic");
+  const retained = comparisonChoices(plan, [alone,students], renewed)[0];
+  assert.equal(retained.guide.axis,personal.axis);
+  assert.deepEqual(retained.pros,personal.pros);
+  assert.deepEqual(retained.cons,personal.cons);
+  assert.deepEqual(refreshedOptions([personal], [{...original,axis:personal.axis}],personal.axis),[personal]);
   const supplied = comparisonChoices(plan,[alone,students],vision?.options);
   assert.equal(supplied.length,3);
   assert.equal(supplied[0].guide.axis,aiOption.axis);
