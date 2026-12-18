@@ -22,6 +22,12 @@ const prose = z.object({
 export const speaking4DraftSchema = prose
   .extend({
     input: scoringInput,
+    readings: z.array(z.object({
+      index: z.number().int().min(0).max(3),
+      proposed: z.enum(["+","±","−"]), other: z.enum(["+","±","−"]),
+      original: z.string().max(6000), alternative: z.string().max(6000),
+    })).max(4).optional(),
+    checkedReadings: z.boolean().optional(),
     rubricMode,
     depth: depth.optional(),
     teacherDepth: depth.optional(),
@@ -151,49 +157,28 @@ export function manualLanguageLimit({ phoneticsCap, phonetics, lg, qualityCap, w
   return Math.min(wordSalad ? 0 : qualityCap ?? 3, phoneticsCap ?? (phonetics ? penaltyCap(phonetics) : 3), lg ? penaltyCap(lg) : 3);
 }
 
-// Keep the examination evidence intact so the teacher can compare both scales.
-export function rubricInput({ input, rubricMode, depth, teacherDepth }: Speaking4Draft): Speaking4Draft["input"] {
-  const [first, advantages, disadvantages, opinion] = input.aspects;
-  if (!rubricMode || (teacherDepth ?? depth) !== "basic" || first === "unknown") return input;
-  return { ...input, aspects: ["−", advantages, disadvantages, opinion] };
-}
-
-export const trainingNote = "VibeOn · Аспект 1 не зачтён в тренировке. Назови два способа по общему признаку из пунктов 2 и 3. Покажи, как из этого различия следуют плюсы и минусы.";
-export function trainingComment(note: string) {
-  return note.replace(/^Почему сравнение удачно — [^\n]*\n?/mu, "")
-    .replace(/^Совет без снижения балла — различие зачтено\.\n?/mu, "");
-}
-
-export function reportComments(draft: Speaking4Draft): Speaking4Draft["comments"] {
-  if (rubricInput(draft) === draft.input) return draft.comments;
-  const [first, second, third] = draft.comments;
-  const k1 = trainingComment(first).replace(/^(Аспект 1\. [^\n]+ · )[+±]$/mu, "$1−");
-  return [k1, second, third];
-}
-
-export function needsDepth(draft: Speaking4Draft) {
-  return !!draft.rubricMode && !draft.teacherDepth && !draft.depth &&
-    ["+", "±"].includes(draft.input.aspects[0]) && draft.input.response !== "none";
-}
+// Training depth is feedback only. The same exam evidence drives both views.
+export const trainingNote = "Можно усилить · на балл не влияет. Сравни оба способа по общему признаку из пунктов 2 и 3. Покажи, как с ним связаны доводы.";
 
 export function previewSpeaking4(
   draft: Speaking4Draft,
 ): Pick<Speaking4Report, "k1" | "k2" | "k3" | "range" | "formal"> | null {
-  if (needsDepth(draft) || (draft.rubricMode && draft.input.aspects[0] === "unknown" && draft.input.response !== "none")) return null;
+
   const { manual } = draft;
-  const input = rubricInput(draft);
+  const input = draft.input;
   const heard = oralReviewed(input);
   const estimate = input.spokenSource === "estimate";
   if (input.response === "none" && input.mode === "audio")
     return { k1: 0, k2: 0, k3: 0, range: [0, 0], formal: "Преподаватель подтвердил отсутствие устного ответа." };
   if (input.response && input.response !== "present") return null;
+  if (draft.readings?.length && !draft.checkedReadings) return null;
   let formal = draft.rubricMode ? "Тренировка VibeOn · Speaking №4. " : "ЕГЭ · Speaking №4 · 2027. ";
-  if (input !== draft.input) formal += trainingNote + " ";
+
   let k1: number, k2: number, k3: number | null, max: number, min: number;
   if (input.spokenSource && input.language.phoneticsCap == null && !input.language.phonetics &&
       (manual ? manual.k1 : scoreSpeaking4(input).k1Text) !== 0) return null;
   if (manual) {
-    if (draft.rubricMode && manual.k1 > (scoreSpeaking4(input).range?.k1.max ?? 0)) return null;
+    if (typeof input.phrases === "number" && (input.aspects.includes("unknown") || manual.k1 > (scoreSpeaking4(input).range?.k1.max ?? 0))) return null;
     const ceiling = manualLanguageLimit(input.language);
     if (manual.k1 > 0 && manual.k3 > ceiling) return null;
     k1 = manual.k1;

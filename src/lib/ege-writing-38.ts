@@ -42,9 +42,9 @@ export type Ege38Report = {
   manual?: boolean;
   overview?: string;
 };
-export type Ege38Draft = Ege38Report & { review?: LanguageReview; id: string; condition: Ege38Condition; conditionBinding?: string; method?: string };
+export type Ege38Draft = Ege38Report & { repeats?: number[]; evidence?: WritingEvidence; review?: LanguageReview; id: string; condition: Ege38Condition; conditionBinding?: string; method?: string };
 export const ege38Rules = "fipi-2027-v1";
-export const ege38AssessmentMethod = "fipi-2027-language-v4";
+export const ege38AssessmentMethod = "fipi-2027-assessment-v5";
 export const ege38Materials = "https://doc.fipi.ru/ege/dlya-predmetnyh-komissiy-subektov-rf/2026/angl_yaz_pch_mr_ege_2026.pdf";
 
 export function ege38NamedVariants(text: string, includeTaskLabel = true) {
@@ -101,11 +101,21 @@ const wordTokens = (text: string) => [...text.matchAll(words)];
 
 const abbreviations = /(?:\b(?:Mr|Mrs|Ms|Dr|Prof|St|No|vs)\.|\b(?:e\.g|i\.e|[A-Z])\.)$/iu;
 
-export function ege38Volume(original: string) {
+// Give the teacher the original positions. Only explicitly selected adjacent
+// repetitions can be excluded. Retain the first word and every source offset.
+export function adjacentRepeats(text: string) {
+  const tokens = wordTokens(text);
+  return tokens.filter((token,i) => i > 0 && token[0].toLowerCase() === tokens[i-1][0].toLowerCase() &&
+    /^\s+$/u.test(text.slice(tokens[i-1].index + tokens[i-1][0].length,token.index)));
+}
+
+export function ege38Volume(original: string, repeats: number[] = []) {
   const title = original.match(/^\s*(?:#{1,6}\s+[^\r\n]+|(?:Title|My project)\s*(?::[^\r\n]+)?)\r?\n[\t ]*\r?\n/iu);
   const begin = title?.[0].length ?? 0;
   const text = original.slice(begin);
-  const tokens = wordTokens(text);
+  const selected = new Set(repeats);
+  const omit = new Set(repeats.length ? adjacentRepeats(text).map(t=>t.index).filter(i=>selected.has(begin+i)) : []);
+  const tokens = wordTokens(text).filter(t=>!omit.has(t.index));
   const total = tokens.length;
   if (total < 180) return { words: total, evaluatedWords: 0, begin, end: begin, volume: "short" as const };
   if (total <= 275) return { words: total, evaluatedWords: total, begin, end: original.length, volume: "whole" as const };
@@ -121,11 +131,11 @@ export function ege38Volume(original: string) {
     .sort((a, b) => a - b);
   const next = boundaries.findIndex((position) => position > word.index);
   const sentenceEnd = boundaries[next] ?? text.length;
-  const proposed = wordTokens(text.slice(word.index, sentenceEnd)).length <= 3 ? sentenceEnd : boundaries[next - 1] ?? 0;
+  const proposed = tokens.filter(t => t.index >= word.index && t.index < sentenceEnd).length <= 3 ? sentenceEnd : boundaries[next - 1] ?? 0;
   // If no safe sentence boundary precedes the cut, use the direct demo rule and ask the teacher to verify it.
   const uncertainBoundary = proposed === 0;
   const end = uncertainBoundary ? tokens[250].index : proposed;
-  return { words: total, evaluatedWords: wordTokens(text.slice(0, end)).length, begin, end: begin + end,
+  return { words: total, evaluatedWords: tokens.filter(t=>t.index<end).length, begin, end: begin + end,
     volume: "truncated" as const, uncertainBoundary };
 }
 
@@ -153,3 +163,41 @@ export function ege38Language(grammar: number, vocabulary: number, spelling: num
     : undefined;
   return { k3, k4, k5, ambiguity };
 }
+
+// Private evidence for the teacher. Never spread a draft into Ege38Report.
+export const writingAspects = ["Вступление", "Факты", "Сравнение", "Проблема и решение", "Мнение"] as const;
+export const writingDecision = z.object({
+  statuses: z.array(z.enum(["full", "partial", "missing"])).length(5),
+  styleTypes: z.number().int().min(0).max(4),
+  matchedWords: z.number().int().min(10).max(20000).optional(),
+  checkedData: z.boolean(),
+  checkedReadings: z.boolean(),
+}).strict();
+export type WritingDecision = z.infer<typeof writingDecision>;
+export type WritingEvidence = {
+  aspects: { status: Aspect; note: string; quote?: string; alternative?: { status: Aspect; reason: string } }[];
+  styleTypes: number;
+  dataWarning?: string;
+  otherMarks: Omit<Ege38Mark,"k1">;
+  diagnostics: Ege38Report["comments"];
+  confirmed?: WritingDecision;
+};
+
+export function dataIntegrity(rows: { percent: number }[], task: string) {
+  const sum = Number(rows.reduce((n, r) => n + r.percent, 0).toFixed(6));
+  if (sum === 100 || !/\b(?:choose|select|pick|give|mark)\s+(?:only\s+)?one\b/iu.test(task)) return;
+  return `При выборе одного ответа сумма долей равна ${sum}%. Сверьте строки и округление с оригиналом. Расхождение в условии нельзя засчитать ученику.`;
+}
+export function readyForWriting(evidence?: WritingEvidence, decision?: WritingDecision) {
+  return !evidence || ((!evidence.dataWarning || !!decision?.checkedData) &&
+    (!evidence.aspects.some(a => a.alternative) || !!decision?.checkedReadings));
+}
+export function proposedWriting(evidence: WritingEvidence): WritingDecision {
+  return { statuses: evidence.aspects.map(a => a.status), styleTypes: evidence.styleTypes, checkedData:false, checkedReadings:false };
+}
+
+
+// The teacher supplies a verified union of literal spans of at least ten
+// words each. A model judgement or an unverified cliche is never sufficient.
+export const exceedsSourceLimit = (words: number, matched?: number) =>
+  matched != null && matched >= 10 && matched <= words && matched * 10 > words * 3;

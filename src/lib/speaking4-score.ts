@@ -35,7 +35,7 @@ export const scoringInput = evidence.extend({
   mode: z.enum(["typed", "audio"]),
   audioReviewed: z.boolean().optional(),
   spokenSource: spokenSource.optional(),
-  response: z.enum(["present", "none", "unavailable"]).optional(),
+  response: z.enum(["present", "none", "unavailable", "fragment"]).optional(),
   needsReview: z.boolean().optional(),
   alternatives: z.array(z.object({ reason: z.string().trim().min(1).max(600), evidence: evidence.strict() }).strict()).max(12).optional(),
 }).strict().superRefine((input, ctx) => {
@@ -174,6 +174,10 @@ export function scoreSpeaking4(input: ScoringInput): Score {
     const zero = totals({ k1: exact(0), k2: exact(0), k3: exact(0) });
     return { ...common, ...certainMarks(zero), status: "no_response", range: zero, conditionalTarget: null,
       k1Text: null, k2Text: null, k3LgCeiling: null, limitsForTextOnly: false, ambiguity: false, alternatives: [], limitations: [] };
+  }
+  if (checked.response === "fragment") {
+    return { ...common, ...nullMarks, status: "unavailable", range: null, conditionalTarget: null,
+      k1Text: null, k2Text: null, k3LgCeiling: null, limitations: ["Сверьте полный ответ. Доступны только наблюдения по фрагменту."] };
   }
   if (checked.response === "unavailable") {
     const hasTextEvidence = Object.values(diagnostic).some((value) => value !== null) || range.total.min > 0 || range.total.max < 10;
