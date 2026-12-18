@@ -213,6 +213,31 @@ async function main() {
         assert.equal(calls,1);
         assert.equal((await run(manual)).status,200);
         assert.equal(calls,2);
+        const hint = "independent and teacher-based";
+        assert.equal(suggestionCommand.safeParse({ ...input, hint }).success, false);
+        assert.equal(suggestionCommand.safeParse({ ...manual, hint:"   " }).success, false);
+        assert.equal(suggestionCommand.safeParse({ ...manual, hint:"A".repeat(301) }).success, false);
+        const idea = suggestionCommand.parse({ ...manual, hint: "  " + hint + " Synthetic a@b.test +7 999 999 99 99 https://example.test/secret " });
+        assert.equal(comparisonPayload(manual.draft, ["Teacher"], "Teacher: independent vs teacher-based").hint,
+          "[имя]: independent vs instructor-guided");
+        const customAxis = "Autonomy " + randomUUID();
+        const option = { axis:customAxis, first:"self-directed learning", second:"teacher-guided learning",
+          statement:"One approach lets learners choose, whereas the other relies on teacher guidance.",
+          pros:["Freedom","Support"],cons:["Less guidance","Less choice"] };
+        const proposed = await suggestSpeaking4(lesson.id,teacher.id,idea,async (model,messages) => {
+          calls++;
+          const sent = JSON.parse(messages[1].content);
+          assert.deepEqual(Object.keys(sent),["topic","plan","photos","hint"]);
+          assert.match(sent.hint,/independent and instructor-guided/);
+          assert.doesNotMatch(sent.hint,/Synthetic|999|example.test|secret|a@b/);
+          assert.match(messages[0].content,/self-directed vs teacher-guided/);
+          return { text:JSON.stringify({subject:hint, options:[...answer.options,option]}),model,tokensIn:5,tokensOut:4 };
+        });
+        assert.equal(calls,3);
+        assert.deepEqual(proposed.data?.options,[option]);
+        assert.equal(await db.aiCache.count({where:{value:{path:["options","0","axis"],equals:customAxis}}}),0);
+        assert.equal((await run()).data?.options[0].axis,axis);
+        assert.equal(calls,3);
         assert.deepEqual((await speaking4State(db,scope)).confirmed,state.confirmed);
       }
       const update = () => db.$transaction(tx => confirmSpeaking4(tx, lesson.id, teacher.id, edit));

@@ -7,14 +7,17 @@ const option = z.object({
   axis: phrase, first: phrase, second: phrase, statement: z.string().trim().min(1).max(500),
   pros: pair, cons: pair,
 }).strict();
-export const comparisonOptionsSchema = z.array(option).max(3);
+// A teacher may explicitly choose a hypothetical interpretation after checking
+// the original photos. A model cannot set this flag in its response.
+const savedOption = option.extend({ teacherIdea: z.literal(true).optional() });
+export const comparisonOptionsSchema = z.array(savedOption).max(3);
 // A bad suggestion must never hide valid photo descriptions.
 export const visionOptionsSchema = z.array(option.nullable().catch(null))
   .transform(items => items.filter(item => item !== null).slice(0, 3)).optional().catch(undefined);
 
-export type ComparisonOption = z.infer<typeof option>;
+export type ComparisonOption = z.infer<typeof savedOption>;
 type Scene = Parameters<typeof comparisonGuide>[1][number];
-type Choice = { guide: ComparisonGuide; pros: string[]; cons: string[] };
+type Choice = { teacherIdea?: true; guide: ComparisonGuide; pros: string[]; cons: string[] };
 
 export function comparisonChoices(plan: string, photos: Scene[], options: ComparisonOption[] = [], fallback = "", includeLocal = true) {
   const subject = suggestionSubject(plan) || fallback.trim();
@@ -26,7 +29,7 @@ export function comparisonChoices(plan: string, photos: Scene[], options: Compar
   const scope = /\b(?:explor\w*|investigat\w*|studying|research\w*|observ\w*)\b/iu.test(subject) && !locationIsSubject(subject);
   function add(item: ComparisonOption, reverse = false) {
     const { axis, first, second, statement, pros, cons } = item;
-    const guide = comparisonGuide("", photos, "", { subject, axis, first, second, statement });
+    const guide = comparisonGuide("", photos, "", { subject, axis, first, second, statement }, item.teacherIdea);
     // Do not attach the model's pros and cons to a repaired or unrelated pair.
     if (guide.categories !== first + " vs " + second || guide.statement !== statement) return;
     const axisKey = axis.toLowerCase();
@@ -37,7 +40,7 @@ export function comparisonChoices(plan: string, photos: Scene[], options: Compar
     if (seen.has(axisKey) || seen.has(family)) return;
     seen.add(axisKey);
     seen.add(family);
-    choices.push({ guide, pros: reverse ? [...pros].reverse() : pros, cons: reverse ? [...cons].reverse() : cons });
+    choices.push({ ...(item.teacherIdea && { teacherIdea: true }), guide, pros: reverse ? [...pros].reverse() : pros, cons: reverse ? [...cons].reverse() : cons });
   }
   for (const item of options) add(item);
   if (!includeLocal) return choices;

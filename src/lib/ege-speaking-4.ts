@@ -45,11 +45,13 @@ export const speaking4Confirmation = z.object({
 export type Speaking4Confirmation = z.infer<typeof speaking4Confirmation>;
 const base = z.object({ taskId: id, batchId: id.optional(), sourceId: egeSourceId });
 export const suggestionFacts = speaking4Condition.pick({ topic: true, plan: true, photos: true });
+export const comparisonHintLimit = 300;
 export const suggestionCommand = base.extend({
   sourceRevision: revision, expectedBinding: z.string().uuid().optional(),
   // Automatic generation reads the confirmed facts on the server.
   draft: suggestionFacts.optional(),
-}).strict();
+  hint: z.string().trim().min(1).max(comparisonHintLimit).optional(),
+}).strict().refine(input => !input.hint || !!input.draft);
 export const speaking4Command = z.discriminatedUnion("action", [
   base.extend({ action: z.literal("read") }).strict(),
   base.extend({ action: z.literal("confirm"), sourceRevision: revision, expectedBinding: z.string().uuid().optional(),

@@ -19,7 +19,7 @@ import {
   type Speaking4State,
 } from "@/lib/ege-speaking-4";
 import { Speaking4Review, type LanguageInput } from "./Speaking4Review";
-import { Speaking4Suggestions } from "./Speaking4Suggestions";
+import { ComparisonExamples, Speaking4Suggestions } from "./Speaking4Suggestions";
 import { Speaking4PhotoDraft } from "./Speaking4PhotoDraft";
 import styles from "./Speaking4Condition.module.css";
 
@@ -76,7 +76,7 @@ export function Speaking4Condition({
   const [photoPages, setPhotoPages] = useState<number[]>([]);
   const [edits, setEdits] = useState<Partial<ComparisonGuide>>({});
   const [options, setOptions] = useState<Speaking4Confirmation["options"]>();
-  const [undo, setUndo] = useState<Partial<ComparisonGuide>>();
+  const [undo, setUndo] = useState<{ edits: Partial<ComparisonGuide>; options: Speaking4Confirmation["options"] }>();
   const [draft, setDraft] = useState<Condition>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -104,7 +104,7 @@ export function Speaking4Condition({
   }, [endpoint, query, taskId, refresh]);
 
   const confirmed = state?.confirmed;
-  const choices = draft ? comparisonChoices(draft.plan, draft.photos, options, draft.guide?.subject) : [];
+  const choices = draft ? comparisonChoices(draft.plan, draft.photos, options, draft.guide?.subject || edits.subject) : [];
   const priorGuide = draft?.guide;
   // Recover an empty or subject-only legacy record without mixing an edited pair with another axis.
   const generated = draft && (priorGuide?.axis || priorGuide?.categories || priorGuide?.statement ? priorGuide :
@@ -405,7 +405,14 @@ export function Speaking4Condition({
                 <p className="small muted">Сверьте с пунктами 2 и 3 плана. Это пример для учителя. Ученик может обосновать другое сравнение.</p>
                 <Speaking4Suggestions key={endpoint + manual} endpoint={endpoint} command={JSON.stringify(command)}
                   manual={manual} hint={hint} auto={saved && missingGuide && !choices.length && !busy && !priorGuide?.axis && !priorGuide?.categories && !priorGuide?.statement}
+                  onApply={({ option, subject }) => {
+                    const chosen = { ...option, teacherIdea: true as const };
+                    setUndo({ edits, options });
+                    setOptions([chosen, ...(options ?? []).filter(o => o.axis !== chosen.axis)].slice(0, 3));
+                    setEdits({ subject, axis: chosen.axis, categories: chosen.first + " vs " + chosen.second, statement: chosen.statement });
+                  }}
                   onResult={({ subject, options: variants }) => {
+                    setUndo(undefined);
                     setOptions(variants);
                     setDraft(current => {
                       if (!current) return current;
@@ -423,25 +430,18 @@ export function Speaking4Condition({
                       aria-pressed={selectedChoice === choice} onClick={() => {
                         // Keep the teacher's baseline while browsing several options.
                         // A new manual edit starts a new selection sequence.
-                        setUndo(baseline => selectedChoice && baseline ? baseline : edits);
+                        setUndo(baseline => selectedChoice && baseline ? baseline : { edits, options });
                         setEdits(choice.guide);
                       }}>
-                      <span>{i === 0 ? "Рекомендуемый вариант" : "Вариант " + (i + 1)}</span>
+                      <span>{choice.teacherIdea ? "Ваша идея" : i === 0 ? "Рекомендуемый вариант" : "Вариант " + (i + 1)}</span>
                       <b>{choice.guide.axis}</b>
                       <span>{choice.guide.categories}</span>
                     </button>)}
                   </div>
                   <p className="small muted">Выбор заполнит все четыре поля. Можете изменить любой текст.</p>
                   {undo && <button className="btn secondary sm" type="button"
-                    onClick={() => { setEdits(undo); setUndo(undefined); }}>Отменить выбор</button>}
-                  {selectedChoice && <div className={styles.examples} aria-live="polite">
-                    <b>Возможные аргументы</b>
-                    {selectedChoice.pros.map((pro, i) => <div key={i}>
-                      <strong>Фото {i + 1}</strong>
-                      <span><b>Плюс</b> · {pro}</span>
-                      <span><b>Минус</b> · {selectedChoice.cons[i]}</span>
-                    </div>)}
-                  </div>}
+                    onClick={() => { setEdits(undo.edits); setOptions(undo.options); setUndo(undefined); }}>Отменить выбор</button>}
+                  {selectedChoice && <ComparisonExamples {...selectedChoice} />}
                 </>}
                 {guideFields.map(([key, title, maxLength]) =>
                   <label key={key}>{title}
@@ -456,7 +456,7 @@ export function Speaking4Condition({
                 {draft.differences && draft.differences !== guide.statement &&
                   <details><summary>Прежнее описание фотографий</summary>{draft.differences}</details>}
                 {!!Object.keys(edits).length && <button type="button" className="btn secondary sm"
-                  onClick={() => { setEdits({}); setUndo(undefined); }}>Отменить правки ориентира</button>}
+                  onClick={() => { setEdits({}); if (undo) setOptions(undo.options); setUndo(undefined); }}>Отменить правки ориентира</button>}
               </section>}
               {!!missing.length && <p className="small muted">Проверьте поля — {missing.join(", ")}.</p>}
               {(!saved || saveGuide) && (

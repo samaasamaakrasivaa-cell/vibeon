@@ -58,3 +58,11 @@
 .examples { grid-template-columns: 1fr 1fr; container-type: inline-size; }
 @container (width < 30rem) { .examples > div { grid-column: 1 / -1; } }
 .examples > b { grid-column: 1 / -1; }
+.idea { font-weight: 600; }
+.idea input { background: var(--surface); width: 100%; min-width: 0; font-weight: 400; }
+.proposal { display: grid; min-width: 0; gap: .75rem; padding: 1rem; border-radius: 14px; background: var(--surface); border: 1px solid var(--accent); }
+.proposal > strong { color: var(--accent-text); }
+.proposal dl { display: grid; margin: 0; gap: .2rem; }
+.proposal dt { color: var(--text2); font-size: .86rem; }
+.proposal dd { margin: 0 0 .45rem; }
+.proposal .examples { background: var(--surface2); }
