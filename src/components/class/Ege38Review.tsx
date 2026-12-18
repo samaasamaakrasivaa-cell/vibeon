@@ -78,13 +78,15 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
   const manual = !draft;
   const review = draft?.review;
   const evidence = draft?.evidence;
-  const [decision, setDecision] = useState(() => evidence && (evidence.confirmed ?? proposedWriting(evidence)));
+  const confirmed = evidence && (evidence.confirmed ?? proposedWriting(evidence));
+  const beforeZero = confirmed?.beforeZero;
+  const [decision, setDecision] = useState<WritingDecision | undefined>(() => confirmed && {...confirmed, beforeZero:undefined});
   function revise(next: WritingDecision) {
     if (!decision || !evidence) return;
     setDecision(next);
     if (decision.styleTypes === next.styleTypes && decision.statuses.every((v,i)=>v===next.statuses[i])) return;
     const k1 = ege38Communication(next.statuses, next.styleTypes);
-    setMarks(old => ({ ...(old.k1 === 0 ? {...evidence.otherMarks, ...(language && { k3:language.k3,k4:language.k4,k5:language.k5 })} : old), k1 }));
+    setMarks(old => ({ ...old, k1 }));
     // Preserve edited explanations. Refresh generated text only where the judgement changed.
     setComments(old => {
       const sections = old.k1.split(/\n\n(?=Аспект [1-6] · )/u);
@@ -99,7 +101,7 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
       });
       if (decision.styleTypes !== next.styleTypes && sections[5]?.startsWith("Аспект 6 · "))
         sections[5] = next.styleTypes === evidence.styleTypes ? original[5] : "Аспект 6 · Нейтральный стиль · типов нарушений — " + next.styleTypes;
-      return { ...(marks.k1 === 0 && k1 ? evidence.diagnostics : old), k1:sections.join("\n\n") };
+      return { ...old, k1:sections.join("\n\n") };
     });
   }
   const [choices, setChoices] = useState(review?.confirmed ?? review?.suggested);
@@ -125,9 +127,18 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
         "Учтено орфографических замечаний: " + c.spelling + ". Пунктуационных: " + c.punctuation),
     }));
   }
-  const [marks, setMarks] = useState<Partial<Ege38Mark>>(() => draft ? approved?.marks ?? draft.marks : {});
-  const [comments, setComments] = useState(() => draft ? approved?.comments ?? draft.comments : emptyComments);
-  const [overview, setOverview] = useState(() => (approved ? approved.overview : draft?.overview) ?? "");
+  const [marks, setMarks] = useState<Partial<Ege38Mark>>(() => {
+    if (!draft) return {};
+    if (beforeZero) return beforeZero.marks;
+    const saved = approved?.marks ?? draft.marks;
+    return saved.k1 || !evidence ? saved : {...saved,...evidence.otherMarks};
+  });
+  const [comments, setComments] = useState(() => {
+    if (!draft) return emptyComments;
+    if (beforeZero) return beforeZero.comments;
+    return approved?.comments ?? evidence?.diagnostics ?? draft.comments;
+  });
+  const [overview, setOverview] = useState(() => beforeZero?.overview ?? (approved ? approved.overview : draft?.overview) ?? "");
   const [confirming, setConfirming] = useState(false);
   const short = volume.volume === "short";
   const sourceZero = exceedsSourceLimit(volume.words, decision?.matchedWords);
@@ -139,9 +150,9 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
   const checkedOverview = ege38Overview.safeParse(overview);
   const commentsPresent = Object.values(effectiveComments).some((value) => value.trim()) || !!overview.trim();
   const valid = (decision?.matchedWords == null || (Number.isInteger(decision.matchedWords) && decision.matchedWords>=10 && decision.matchedWords<=volume.words)) && readyForWriting(evidence, decision) && !!result && checkedComments.success && checkedOverview.success;
-  const isPublished = !!approved && (!evidence || JSON.stringify(evidence.confirmed ?? proposedWriting(evidence)) === JSON.stringify(decision)) && JSON.stringify(choices) === JSON.stringify(review?.confirmed ?? review?.suggested) && !!result && ege38Criteria.every(({ id }) =>
-    result.marks[id] === approved.marks[id] && effectiveComments[id].trim() === approved.comments[id]?.trim()) &&
-    overview.trim() === (approved.overview ?? "").trim();
+  const isPublished = !!approved && (!evidence || JSON.stringify({...confirmed,beforeZero:undefined}) === JSON.stringify(decision)) && JSON.stringify(choices) === JSON.stringify(review?.confirmed ?? review?.suggested) && !!result && ege38Criteria.every(({ id }) =>
+    result.marks[id] === approved.marks[id] && (zero && id !== "k1" || effectiveComments[id].trim() === approved.comments[id]?.trim())) &&
+    (sourceZero || overview.trim() === (approved.overview ?? "").trim());
 
   return <>
     <div className={styles.egeReport}>
@@ -184,7 +195,7 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
             {Array.from({ length: max + 1 }, (_, n) => <option key={n} value={n}>{n}/{max}</option>)}
           </select>
         </label>
-        {(!manual || !zero || id === "k1") && <EgeComment label={"Комментарий к " + criterionName(id)}
+        {(!zero || id === "k1") && <EgeComment label={"Комментарий к " + criterionName(id)}
           value={comments[id]} rows={!manual && id === "k1" && !short ? 12 : 3} maxLength={2500} required={!manual} disabled={disabled}
           change={(text) => setComments({ ...comments, [id]: text })} />}
       </div>)}
@@ -205,7 +216,9 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
           <button type="button" className="btn primary sm" disabled={disabled || !valid}
             onClick={async () => {
               if (!checkedComments.success || !checkedOverview.success) return;
-              const published = await publish(result.marks, checkedComments.data, sourceZero ? "" : checkedOverview.data, choices, decision);
+              const confirmation = decision && zero && checkedMarks.success && ege38Comments.safeParse(comments).success
+                ? {...decision, beforeZero:{marks:checkedMarks.data,comments,overview:checkedOverview.data}} : decision;
+              const published = await publish(result.marks, checkedComments.data, sourceZero ? "" : checkedOverview.data, choices, confirmation);
               if (published || manual) setConfirming(false);
             }}>
             Утвердить и показать ученику

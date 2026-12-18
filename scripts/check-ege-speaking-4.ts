@@ -15,7 +15,7 @@ import { lessonSourceId } from "../src/lib/ege-source";
 
 import { aspectSections, joinAspectSections } from "../src/components/ai/speaking4-comments";
 import { speaking4Payload, parseSpeaking4 } from "../src/lib/speaking4-analysis";
-import { soundPositions, soundConflict, previewSpeaking4, recognitionId, speaking4Action, speaking4Report } from "../src/lib/speaking4-review";
+import { publishedSpeakingMarks, soundPositions, soundConflict, previewSpeaking4, recognitionId, speaking4Action, speaking4Report } from "../src/lib/speaking4-review";
 import { currentSpeaking4Publication, changeSpeaking4, getSpeaking4Review } from "../src/lib/speaking4-review-server";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
 import { readWritingWork, writingLiveKey } from "../src/lib/homework-writing";
@@ -470,6 +470,14 @@ async function main() {
     assert.equal(previewSpeaking4(disputed),null);
     assert.equal(previewSpeaking4({...disputed,checkedReadings:true})?.k1,4);
     assert.equal(previewSpeaking4({...disputed,checkedReadings:true,input:{...disputed.input,aspects:["±","+","+","+"]}})?.k1,3);
+    const raw = {start:0,end:3,kind:"grammar" as const,replacement:"may be",note:"",countsAsError:true};
+    const exclusionMarks = [raw,{...raw,kind:"pronunciation" as const},{...raw,countsAsError:false},
+      {...raw,kind:"vocabulary" as const}];
+    assert.deepEqual(publishedSpeakingMarks("may occur less accessible",exclusionMarks,{
+      choices:[{group:-1,gross:false,excluded:"repair"},{group:1,gross:false}],
+      soundChoices:[{group:-1,gross:false,excluded:"asr"}],
+    }),exclusionMarks.slice(2));
+    assert.deepEqual(publishedSpeakingMarks("may occur less accessible",exclusionMarks,{}),exclusionMarks);
     const strict = { ...accepted, rubricMode:"vibeon" as const };
     const fragment = { ...strict, input: { ...strict.input, response: "fragment" as const, phrases: 6 } };
     assert.equal(previewSpeaking4(fragment),null);
@@ -478,6 +486,8 @@ async function main() {
     assert.equal(previewSpeaking4(strict)?.k1,4);
     const max = { k1:4, k2:3, k3:3 };
     assert.equal(previewSpeaking4({...strict,manual:max})?.k1,4);
+    assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,phrases:{min:6,max:7}}}),null);
+    assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,phrases:null,aspects:["unknown","+","+","+"]}}),null);
     assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,aspects:["unknown","+","+","+"]}}),null);
     assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,aspects:["−","+","+","+"]}}),null);
     assert.equal(previewSpeaking4({...strict,manual:{...max,k1:1},input:{...strict.input,phrases:7}}),null);

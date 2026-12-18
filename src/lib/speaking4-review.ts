@@ -109,6 +109,19 @@ export function soundPositions(text: string, marks: Speaking4Mark[]): LanguageRe
   return {version:regulation, sound:true, entries, suggested};
 }
 
+// languageReview preserves the order of the two approved lists. Text and
+// category can change during masking or classification and are not identifiers.
+export function publishedSpeakingMarks(text: string, marks: Speaking4Mark[], draft: Pick<Speaking4Draft,"choices"|"soundChoices">) {
+  let languageIndex = 0, soundIndex = 0;
+  return marks.filter(mark => {
+    if (!mark.countsAsError) return true;
+    const sound = mark.kind === "pronunciation";
+    if (sound && (mark.start >= mark.end || mark.end > text.length)) return true;
+    const decision = sound ? draft.soundChoices?.[soundIndex++] : draft.choices?.[languageIndex++];
+    return decision?.group !== -1 || (decision.excluded !== "asr" && decision.excluded !== "repair");
+  });
+}
+
 export function soundConflict(review: LanguageReview | undefined, input: Speaking4Draft["input"]) {
   if (!input.audioReviewed || !review) return false;
   const { phonetics, phoneticsCap } = input.language;
@@ -178,7 +191,14 @@ export function previewSpeaking4(
   if (input.spokenSource && input.language.phoneticsCap == null && !input.language.phonetics &&
       (manual ? manual.k1 : scoreSpeaking4(input).k1Text) !== 0) return null;
   if (manual) {
-    if (typeof input.phrases === "number" && (input.aspects.includes("unknown") || manual.k1 > (scoreSpeaking4(input).range?.k1.max ?? 0))) return null;
+    const { opening, closing, logicErrors } = input.organization;
+    const blank = input.phrases === null && input.aspects.every(a=>a==="unknown") &&
+      opening === null && closing === null && logicErrors === null && !input.language.lg && input.language.qualityCap === null;
+    // The standalone manual form intentionally has no machine evidence.
+    // Overriding a generated mark must not bypass incomplete source data.
+    if (!blank && (input.phrases === null || input.aspects.includes("unknown") ||
+        (manual.k1 > 0 && (opening === null || closing === null || logicErrors === null)) ||
+        manual.k1 > (scoreSpeaking4(input).range?.k1.max ?? 0))) return null;
     const ceiling = manualLanguageLimit(input.language);
     if (manual.k1 > 0 && manual.k3 > ceiling) return null;
     k1 = manual.k1;

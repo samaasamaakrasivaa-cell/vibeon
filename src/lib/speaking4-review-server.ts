@@ -9,7 +9,7 @@ import { currentSpeaking4Condition, savedSpeaking4Condition, speaking4Scope } fr
 import { readWritingWork, writingField, writingLiveKey, type WritingWork } from "./homework-writing";
 import { currentEge38Publication, ege38Source, writingLanguageRevision } from "./homework-writing-publication";
 import {
-  soundPositions, soundConflict,
+  publishedSpeakingMarks, soundPositions, soundConflict,
   legacyPositions,
   audioLanguageMarks,
   acceptedMarks,
@@ -272,15 +272,10 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
         const f = draft.input.language.phonetics;
         if (!actual || !f || f.total !== actual.total || f.gross !== actual.gross) return conflict;
       } else if (score.k1 > 0 && soundConflict(sound,draft.input) && !draft.soundNote?.trim()) return conflict;
-      const omitted = new Set<string>();
-      if (review && draft.choices) draft.choices.forEach((choice,i) => {
-        if (choice.group !== -1 || (choice.excluded !== "repair" && choice.excluded !== "asr")) return;
-        const {start,quote,correction,kind} = review.entries[i];
-        omitted.add(JSON.stringify([start,quote,correction,kind]));
+      const marks = publishedSpeakingMarks(text, language.marks, {
+        choices: draft.choices ?? review?.confirmed,
+        soundChoices: draft.soundChoices,
       });
-      const marks = language.marks.filter(m => !m.countsAsError || m.kind === "pronunciation" ||
-        !omitted.has(JSON.stringify([m.start,text.slice(m.start,m.end),m.replacement,
-          m.kind === "grammar" || m.kind === "word_order" ? "grammar" : "vocabulary"])));
       const published = speaking4Report.parse({ ...draft, ...score, mode, text, marks,
         estimated: draft.input.spokenSource === "estimate" && score.k1 > 0 ? true : undefined });
       const keepProposal = draft.manual && !draft.choices && !!review;

@@ -169,6 +169,8 @@ export const writingAspects = ["Вступление", "Факты", "Сравн
 export const writingDecision = z.object({
   statuses: z.array(z.enum(["full", "partial", "missing"])).length(5),
   styleTypes: z.number().int().min(0).max(4),
+  // Retain editable values behind a formal zero. Never project these to the learner.
+  beforeZero: z.object({ marks:ege38Marks, comments:ege38Comments, overview:ege38Overview }).optional(),
   matchedWords: z.number().int().min(10).max(20000).optional(),
   checkedData: z.boolean(),
   checkedReadings: z.boolean(),
