@@ -1,10 +1,15 @@
 {
   "claim_id": "4d36b6e32b18e33af05c46d05e8aa90d",
   "handoff": null,
-  "issue": null,
+  "issue": 464,
   "key": "DIRECT-AI-EGE-HINT",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "e25c465f30315ff17ec08309a864f5ca86e91ccb",
+    "branch": "codex/ai-quality/ege-hint",
+    "next": "Проверить предложение по идее учителя и сохранение.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
