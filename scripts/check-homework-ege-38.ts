@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
 import {
-  ege38AssessmentMethod, ege38Comments, ege38Communication, ege38Language, ege38ManualComments, ege38Organization, ege38Result, ege38Rows, ege38Volume, type Ege38Condition,
+  dataIntegrity, adjacentRepeats, exceedsSourceLimit, readyForWriting, proposedWriting, ege38AssessmentMethod, ege38Comments, ege38Communication, ege38Language, ege38ManualComments, ege38Organization, ege38Result, ege38Rows, ege38Volume, type Ege38Condition,
 } from "../src/lib/ege-writing-38";
 import {
-  acceptedEge38Language, ege38AssessmentMessages, insufficientEge38, parseEge38Assessment, surveyContrasts,
+  verifyGap, acceptedEge38Language, ege38AssessmentMessages, insufficientEge38, parseEge38Assessment, surveyContrasts,
 } from "../src/lib/homework-ege-assessment";
 import { suggestWritingEdits } from "../src/lib/homework-writing-ai";
 import { changeWritingHomework, currentWritingPublication, loadWritingHomework, startHomeworkEge38, writingView } from "../src/lib/homework-writing-server";
@@ -111,6 +111,26 @@ function core() {
   const grounded = parseEge38Assessment({ ...draft, comments: {
     k2: "WRONG CRITERION CONTENT", k3: "WRONG COMPARISON", k4: "WRONG PROBLEM SOLUTION",
   } }, input);
+  assert.equal(dataIntegrity([47,30,10,7,5].map(percent=>({percent})),condition.text)?.includes("99%"),true);
+  assert.equal(dataIntegrity([48,30,10,7,5].map(percent=>({percent})),condition.text),undefined);
+  assert.equal(verifyGap("a gap of 22% (30% versus 8%)",[30,8])?.status,"ambiguous");
+  assert.equal(verifyGap("a relative increase of 22% (30% versus 8%)",[30,8])?.status,"wrong");
+  assert.equal(verifyGap("a relative increase of 275% (30% versus 8%)",[30,8]),undefined);
+  assert.equal(exceedsSourceLimit(200,60),false);
+  assert.equal(exceedsSourceLimit(200,61),true);
+  const artificialSample = "I think think think that " + "word ".repeat(176);
+  const repeats = adjacentRepeats(artificialSample).slice(0,2).map(t=>t.index);
+  assert.equal(ege38Volume(artificialSample).words,181);
+  assert.equal(ege38Volume(artificialSample,repeats).volume,"short");
+  const contested = parseEge38Assessment({...draft,aspects:{...draft.aspects,problem:{
+    ...draft.aspects.problem,status:"partial",alternative:{status:"full",reason:"The implied actor is clear."}}}},input);
+  assert.equal(contested.evidence.aspects[3].status,"full");
+  assert.equal(contested.evidence.aspects[3].alternative?.status,"partial");
+  assert.equal(readyForWriting(contested.evidence),false);
+  assert.equal(readyForWriting(contested.evidence,{...proposedWriting(contested.evidence),checkedReadings:true}),true);
+  assert.doesNotMatch(JSON.stringify(contested.comments),/alternative|checkedReadings/u);
+  assert.throws(()=>parseEge38Assessment({...draft,organization:[{kind:"logic",source,quote:validQuote,
+    conflict:{source,quote:"invented text"},note:"Contradiction."}]},input),{reason:"evidence",criterion:"k2"});
   assert.equal(grounded.total, 14);
   assert.match(grounded.comments.k1, /Аспект 1 · Вступление · \+ раскрыт/u);
   assert.match(grounded.comments.k1, /Аспект 6 · Нейтральный стиль · \+/u);

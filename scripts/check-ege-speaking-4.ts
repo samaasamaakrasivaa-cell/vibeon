@@ -1,4 +1,5 @@
 import { decisionIssue, languageReview, groupCounts, movePosition, ruleHints, type LanguageReview } from "../src/lib/ege-language-groups";
+import { scoreSpeaking4 } from "../src/lib/speaking4-score";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { suggestWritingEdits } from "../src/lib/homework-writing-ai";
@@ -14,7 +15,7 @@ import { lessonSourceId } from "../src/lib/ege-source";
 
 import { aspectSections, joinAspectSections } from "../src/components/ai/speaking4-comments";
 import { speaking4Payload, parseSpeaking4 } from "../src/lib/speaking4-analysis";
-import { soundPositions, soundConflict, rubricInput, reportComments, previewSpeaking4, recognitionId, speaking4Action, speaking4Report } from "../src/lib/speaking4-review";
+import { publishedSpeakingMarks, soundPositions, soundConflict, previewSpeaking4, recognitionId, speaking4Action, speaking4Report } from "../src/lib/speaking4-review";
 import { currentSpeaking4Publication, changeSpeaking4, getSpeaking4Review } from "../src/lib/speaking4-review-server";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
 import { readWritingWork, writingLiveKey } from "../src/lib/homework-writing";
@@ -411,7 +412,7 @@ async function main() {
       assert.equal(mixed.comments[0].match(/Связь с различием/gu)?.length,4);
       assert.deepEqual(mixed.input.aspects,["+","+","+","+"]);
       assert.equal(previewSpeaking4(mixed)?.k1,4);
-      assert.equal(previewSpeaking4({...mixed,rubricMode:"vibeon"})?.k1,3);
+      assert.equal(previewSpeaking4({...mixed,rubricMode:"vibeon"})?.k1,4);
       assert.equal(previewSpeaking4({...evaluate("clarified"),rubricMode:"vibeon"})?.k1,4);
       const visual = "One photo shows a person stargazing outdoors, while the other shows students working indoors.";
       const downgrade = { ...description, reason: "Различие не совпадает с видимым.", coaching: "Опереться на видимую обстановку.", example: visual };
@@ -465,22 +466,37 @@ async function main() {
     const simple = { ...scene, depth:"basic", stronger, coaching:"Свяжи разницу мест с возможностью выбирать время." };
     const accepted = check(simple);
     assert.equal(accepted.depth,"basic");
+    const disputed = check({...simple,...{alternative:{mark:"±",reason:"Ambiguous",refs:["A1S1"]}}});
+    assert.equal(previewSpeaking4(disputed),null);
+    assert.equal(previewSpeaking4({...disputed,checkedReadings:true})?.k1,4);
+    assert.equal(previewSpeaking4({...disputed,checkedReadings:true,input:{...disputed.input,aspects:["±","+","+","+"]}})?.k1,3);
+    const raw = {start:0,end:3,kind:"grammar" as const,replacement:"may be",note:"",countsAsError:true};
+    const exclusionMarks = [raw,{...raw,kind:"pronunciation" as const},{...raw,countsAsError:false},
+      {...raw,kind:"vocabulary" as const}];
+    assert.deepEqual(publishedSpeakingMarks("may occur less accessible",exclusionMarks,{
+      choices:[{group:-1,gross:false,excluded:"repair"},{group:1,gross:false}],
+      soundChoices:[{group:-1,gross:false,excluded:"asr"}],
+    }),exclusionMarks.slice(2));
+    assert.deepEqual(publishedSpeakingMarks("may occur less accessible",exclusionMarks,{}),exclusionMarks);
     const strict = { ...accepted, rubricMode:"vibeon" as const };
-    assert.deepEqual(rubricInput(strict).aspects, ["−","+","+","+"]);
-    assert.equal(previewSpeaking4(strict)?.k1,3);
+    const fragment = { ...strict, input: { ...strict.input, response: "fragment" as const, phrases: 6 } };
+    assert.equal(previewSpeaking4(fragment),null);
+    assert.equal(scoreSpeaking4(fragment.input).range,null);
+    assert.equal(scoreSpeaking4(fragment.input).k2Text,null);
+    assert.equal(previewSpeaking4(strict)?.k1,4);
     const max = { k1:4, k2:3, k3:3 };
-    assert.equal(previewSpeaking4({...strict,manual:max}),null);
+    assert.equal(previewSpeaking4({...strict,manual:max})?.k1,4);
+    assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,phrases:{min:6,max:7}}}),null);
+    assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,phrases:null,aspects:["unknown","+","+","+"]}}),null);
     assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,aspects:["unknown","+","+","+"]}}),null);
     assert.equal(previewSpeaking4({...strict,manual:max,input:{...strict.input,aspects:["−","+","+","+"]}}),null);
     assert.equal(previewSpeaking4({...strict,manual:{...max,k1:1},input:{...strict.input,phrases:7}}),null);
     assert.equal(previewSpeaking4({...strict,manual:{...max,k1:3}})?.k1,3);
     assert.equal(previewSpeaking4(accepted)?.k1,4);
-    assert.equal(previewSpeaking4({...strict,depth:undefined}),null);
+    assert.equal(previewSpeaking4({...strict,depth:undefined})?.k1,4);
     assert.equal(previewSpeaking4({...strict,teacherDepth:"developed"})?.k1,4);
     assert.equal(previewSpeaking4({...strict,input:{...strict.input,aspects:["unknown","+","+","+"]}}),null);
-    assert.match(reportComments(strict)[0],/Аспект 1\..* · −/u);
-    assert.doesNotMatch(reportComments(strict)[0],/различие зачтено/u);
-    assert.match(previewSpeaking4(strict)!.formal,/не зачтён в тренировке/u);
+    assert.deepEqual(strict.comments, accepted.comments);
     assert.deepEqual(accepted.input.aspects, original.input.aspects);
     assert.match(accepted.comments[0],/Как углубить сравнение/u);
     assert.ok(accepted.comments[0].includes(stronger));
@@ -621,12 +637,12 @@ async function main() {
       assert.equal(report?.rubricMode, undefined);
       const asTraining = { ...publish, version:(await load()).version, draft:{...draft,rubricMode:"vibeon"} };
       assert.equal((await post({...asTraining,draft:{...asTraining.draft,depth:"developed"}})).status,409);
-      assert.equal((await post({...asTraining,draft:{...asTraining.draft,manual:max}})).status,422);
+      assert.equal((await post({...asTraining,draft:{...asTraining.draft,manual:max,input:{...draft.input,phrases:7}}})).status,422);
       assert.equal((await post(asTraining)).status,200);
       const training = await view();
       assert.equal(training?.rubricMode,"vibeon");
-      assert.deepEqual(training?.range,typed?[3,9]:[9,9]);
-      assert.equal(training?.k1,3);
+      assert.deepEqual(training?.range,typed?[4,10]:[10,10]);
+      assert.equal(training?.k1,4);
       assert.equal((await load()).draft!.input.aspects[0],"+");
       assert.equal((await post(asTraining)).status,409);
       assert.equal((await post({...publish,version:(await load()).version})).status,200);

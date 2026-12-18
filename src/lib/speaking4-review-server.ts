@@ -9,12 +9,12 @@ import { currentSpeaking4Condition, savedSpeaking4Condition, speaking4Scope } fr
 import { readWritingWork, writingField, writingLiveKey, type WritingWork } from "./homework-writing";
 import { currentEge38Publication, ege38Source, writingLanguageRevision } from "./homework-writing-publication";
 import {
-  soundPositions, soundConflict,
+  publishedSpeakingMarks, soundPositions, soundConflict,
   legacyPositions,
   audioLanguageMarks,
   acceptedMarks,
   previewSpeaking4,
-  reportComments,
+
   speaking4Report,
   speaking4WritingApproval,
   writtenLanguageMarks,
@@ -34,6 +34,8 @@ export type Speaking4Workflow = Speaking4ReviewState & {
   language?: Language;
   binding?: string;
   pending?: { id: string; at: number };
+  resolutions?: { author: string; at: string; binding: string; before: Speaking4Draft["input"]["aspects"];
+    after: Speaking4Draft["input"]["aspects"]; readings: Speaking4Draft["readings"]; range: [number, number] }[];
 };
 
 function sourceKey(work: WritingWork, task: Task, answer?: Answer) {
@@ -247,6 +249,8 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
       // AI depth belongs to the stored proposal. A teacher decision is explicit.
       if (draft.rubricMode && (!row.draft || row.binding !== cmd.binding)) return conflict;
       if (draft.rubricMode && draft.depth !== undefined && draft.depth !== row.draft?.depth) return conflict;
+      // Alternatives come only from the current proposal, never from a browser payload.
+      draft.readings = row.binding === cmd.binding && (!draft.manual || draft.checkedReadings || draft.readings) ? row.draft?.readings : undefined;
       draft.depth = row.binding === cmd.binding ? row.draft?.depth : undefined;
       const review = row.binding === cmd.binding
         ? row.review ?? (draft.choices && row.draft ? legacyPositions(text, language.marks) : undefined)
@@ -268,12 +272,20 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
         const f = draft.input.language.phonetics;
         if (!actual || !f || f.total !== actual.total || f.gross !== actual.gross) return conflict;
       } else if (score.k1 > 0 && soundConflict(sound,draft.input) && !draft.soundNote?.trim()) return conflict;
-      const published = speaking4Report.parse({ ...draft, ...score, comments: reportComments(draft), mode, text, marks: language.marks,
+      const marks = publishedSpeakingMarks(text, language.marks, {
+        choices: draft.choices ?? review?.confirmed,
+        soundChoices: draft.soundChoices,
+      });
+      const published = speaking4Report.parse({ ...draft, ...score, mode, text, marks,
         estimated: draft.input.spokenSource === "estimate" && score.k1 > 0 ? true : undefined });
       const keepProposal = draft.manual && !draft.choices && !!review;
       const next = { ...row, published, draft: keepProposal ? row.draft : draft,
         review: score.k1 > 0 && review && draft.choices ? { ...review, confirmed: draft.choices } : review,
         binding: cmd.binding, pending: undefined };
+      if (draft.readings?.length && row.draft && draft.checkedReadings) {
+        next.resolutions = [...(row.resolutions ?? []), { author:teacherId, at:new Date().toISOString(), binding:cmd.binding,
+          before:row.draft.input.aspects, after:draft.input.aspects, readings:draft.readings, range:score.range }];
+      }
       await save(next);
       return { status: 200, data: state(next, cmd.binding) } as const;
     }

@@ -676,15 +676,15 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {editing && ege38 && assessment === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={ege38.attemptKey}
             originalText={originalText} prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
             languageReady={languageReady} busy={busy}
-            assess={async (condition, conditionBinding) => {
+            assess={async (condition, conditionBinding, repeats) => {
               let failure: string | undefined;
-              const ok = await send({ type: "assessEge38", taskId: task.id, condition, conditionBinding }, undefined,
+              const ok = await send({ type: "assessEge38", taskId: task.id, condition, conditionBinding, repeats }, undefined,
                 (status, reason, criterion) => { failure = ege38AssessmentMessage(status, reason, criterion); });
               if (ok) setNotice("Черновик оценки готов.");
               return failure;
             }}
-            publish={async (assessmentId, marks, comments, overview, choices) => {
-              const ok = await send({ type: "publishEge38", taskId: task.id, assessmentId, marks, comments, overview, choices });
+            publish={async (assessmentId, marks, comments, overview, choices, decision) => {
+              const ok = await send({ type: "publishEge38", taskId: task.id, assessmentId, marks, comments, overview, choices, decision });
               if (ok) setNotice("Оценка опубликована.");
               return ok;
             }}
