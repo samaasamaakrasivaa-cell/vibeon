@@ -29,6 +29,7 @@ const refs = z.preprocess(value => typeof value === "string" ? value.split(/[,;\
 const fact = z.object({ refs, reason: brief });
 const flag = z.preprocess(v => v === "true" ? true : v === "false" ? false : v, z.boolean());
 const assessment = z.object({
+  alternative: fact.extend({ mark: z.enum(["+","±","−"]) }).optional().catch(undefined),
   mark: z.preprocess(value => typeof value === "string" ? value.trim().replace(/^[–—]$/u, "−").replace(/^\+[-−]$/u, "±") : value,
     z.enum(["+", "±", "−", "-", "unknown", "+/-"])),
   example: z.string().max(1200).nullish(),
@@ -169,6 +170,24 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
     if (tag === "±" && !claims.some((claim) => claim.refs.length)) return "unknown";
     return tag;
   });
+  const readings = aspects.flatMap((a,index) => {
+    const proposed = tags[index];
+    const other = a.alternative;
+    if (!other || proposed === "unknown" || proposed === other.mark || !other.refs.length) return [];
+    const original = ("sides" in a ? a.sides.map(side=>cite(side,1)).join("\n") : cite(a,1));
+    const alternative = cite(other,1);
+    if ((other.mark === "+" && proposed !== "+") || (other.mark === "±" && proposed === "−")) {
+      // Only a supported reading can replace the proposal. A single citation
+      // does not establish both sides of an advantage or disadvantage.
+      if ("sides" in a || ("observation" in a && !a.refs.length)) return [];
+      tags[index] = other.mark;
+      a.reason = other.reason;
+      a.refs = other.refs;
+      a.example = undefined;
+      return [{index, proposed:other.mark, other:proposed, original:alternative, alternative:original}];
+    }
+    return [{index, proposed, other:other.mark, original, alternative}];
+  });
   const titles = ["Выбор фотографий и различия", "Преимущества", "Недостатки", "Мнение и обоснование"];
   function aspectComment(a: typeof aspects[number], i: number, perClaim: number) {
     const parts = [`Аспект ${i + 1}. ${titles[i]} · ${tags[i]}`];
@@ -181,6 +200,7 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
         if (first && second) parts.push("Категории — " + line(first) + " / " + line(second));
         parts.push("Сопоставимость — " + line(explanation));
       }
+      parts.push("Можно усилить · на балл не влияет");
       parts.push((a.depth === "basic" ? "Как углубить сравнение — " : a.depth === "developed" ? "Почему сравнение удачно — " :
           "Совет без снижения балла — ") + line(a.coaching));
       if (a.depth === "basic") {
@@ -197,7 +217,7 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
     } else {
       parts.push(cite(a, perClaim));
     }
-    if (a.example && !(i === 0 && (tags[i] === "+" || comparison.depth === "basic"))) parts.push("Пример улучшения — " + line(a.example));
+    if (a.example && !(i === 0 && (tags[i] === "+" || comparison.depth === "basic"))) parts.push((tags[i] === "+" ? "Можно усилить · на балл не влияет — " : "Пример улучшения — ") + line(a.example));
     return parts.join("\n");
   }
   // Keep the reasoning and exact quotes intact. Extra quotes remain in the evidence drawer.
@@ -215,6 +235,7 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
       ? "Проверьте выбор слов и грамматические конструкции в приведённых фрагментах." : language.reason }),
   ];
   const result = speaking4DraftSchema.safeParse({
+    readings: readings.length ? readings : undefined,
     depth: comparison.depth,
     input: {
       mode,

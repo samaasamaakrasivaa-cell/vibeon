@@ -8,7 +8,7 @@ import { prompt } from "./ai/prompts";
 import { provider } from "./ai/providers";
 import { answerPassages } from "./placement/ai-feedback";
 import {
-  ege38Communication, ege38Language, ege38Organization, ege38Result, ege38Rows, ege38Volume,
+  dataIntegrity, type WritingEvidence, ege38Communication, ege38Language, ege38Organization, ege38Result, ege38Rows, ege38Volume,
   type Ege38Condition, type Ege38CriterionId, type Ege38Report,
 } from "./ege-writing-38";
 import type { WritingFeedback } from "./homework-writing";
@@ -17,7 +17,9 @@ const excerpt = z.string().trim().min(1).max(280);
 const brief = z.string().trim().min(1).max(650);
 const sourceId = z.string().trim().max(24);
 const aspectStatus = z.enum(["full", "partial", "missing"]);
-const aspect = z.object({ status: aspectStatus, source: sourceId.optional(), note: brief, example: z.string().trim().max(280).optional() });
+const aspect = z.object({
+  alternative: z.object({ status: aspectStatus, reason: brief }).optional().catch(undefined),
+  status: aspectStatus, source: sourceId.optional(), note: brief, example: z.string().trim().max(280).optional() });
 const dataRows = z.array(z.number().int().min(1).max(5));
 const occurrence = z.number().int().min(1).max(250);
 const assessmentSchema = z.object({
@@ -29,6 +31,7 @@ const assessmentSchema = z.object({
   structure: z.object({ intro: z.boolean(), conclusion: z.boolean(), plan: z.boolean(), paragraphs: z.boolean() }),
   organization: z.array(z.object({
     source: sourceId, quote: excerpt, occurrence: occurrence.optional(), note: brief,
+    conflict: z.object({ source: sourceId, quote: excerpt, occurrence: occurrence.optional() }).optional(),
     kind: z.enum(["logic", "paragraph", "cohesion", "reference", "numeric_notation"]).optional(),
   })).max(20),
   additionalErrors: z.array(z.object({
@@ -116,8 +119,8 @@ export const ege38ZeroComments = {
   k5: "Орфография и пунктуация отдельно не оценивались из-за нулевого результата К1.",
 };
 
-export function insufficientEge38(original: string): Ege38Report | undefined {
-  const { words, evaluatedWords, volume } = ege38Volume(original);
+export function insufficientEge38(original: string, repeats?: number[]): Ege38Report | undefined {
+  const { words, evaluatedWords, volume } = ege38Volume(original,repeats);
   if (volume !== "short") return;
   return { ...ege38Result({ k1: 0, k2: 0, k3: 0, k4: 0, k5: 0 }), words, evaluatedWords, volume,
     comments: {
@@ -140,8 +143,28 @@ export function surveyContrasts(rows: { percent: number }[]) {
   }));
 }
 
-export function ege38AssessmentMessages(original: string, condition: Ege38Condition, language: WritingFeedback, names: (string | null)[]) {
-  const { words, evaluatedWords, begin, end, volume, uncertainBoundary } = ege38Volume(original);
+// A relative change has a denominator. An explicitly shown subtraction in
+// percent notation instead admits two readings (FIPI 2026, pp. 64 and 71).
+export function verifyGap(text: string, shares: number[]) {
+  const match = /\b(gap of|difference of|increase of|relative increase of)\s+(\d+(?:\.\d+)?)\s*%\s*\(\s*(\d+(?:\.\d+)?)\s*%\s+(?:versus|vs\.?|to)\s+(\d+(?:\.\d+)?)\s*%\s*\)/iu.exec(text);
+  if (!match) return;
+  const [,kind,raw,first,second] = match;
+  const a = Number(first), b = Number(second);
+  if (!shares.includes(a) || !shares.includes(b) || a === b) return;
+  const low = Math.min(a,b), gap = Math.abs(a-b);
+  if (/increase/iu.test(kind)) {
+    if (low === 0 || !/^relative/iu.test(kind)) return;
+    if (Math.abs(gap * 100 / low - Number(raw)) > 0.00001)
+      return { status:"wrong", advice:`Относительный прирост от базы ${low}% составляет ${Number((gap*100/low).toFixed(2))}%. Сверьте единицу измерения.` } as const;
+    return;
+  }
+  return Math.abs(gap - Number(raw)) < 0.00001
+    ? {status:"ambiguous",advice:`The gap is ${raw} percentage points.`} as const
+    : {status:"wrong",advice:`Разница между ${a}% и ${b}% составляет ${Number(gap.toFixed(6))} п. п.`} as const;
+}
+
+export function ege38AssessmentMessages(original: string, condition: Ege38Condition, language: WritingFeedback, names: (string | null)[], repeats?: number[]) {
+  const { words, evaluatedWords, begin, end, volume, uncertainBoundary } = ege38Volume(original,repeats);
   const rows = ege38Rows(condition);
   if (!rows || volume === "short") return null;
   const raw = original.slice(begin, end);
@@ -207,7 +230,7 @@ function sourceRange(answer: string, quote: string, maxStart: number, occurrence
 const samePassage = (a: { start: number; end: number }, b: { start: number; end: number }) =>
   (a.start <= b.start && a.end >= b.end) || (b.start <= a.start && b.end >= a.end);
 
-export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnType<typeof ege38AssessmentMessages>>): Ege38Report & { review?: LanguageReview } {
+export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnType<typeof ege38AssessmentMessages>>): Ege38Report & { review?: LanguageReview; evidence: WritingEvidence } {
   const parsed = assessmentSchema.safeParse(value);
   if (!parsed.success) throw new Ege38AssessmentError("format");
   const draft = parsed.data;
@@ -227,6 +250,16 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   const incompletePopulation = opening.population !== "full" || missingZetland;
   const factRows = new Set(draft.dataUse.facts), comparisonRows = new Set(draft.dataUse.comparisons);
   const tooFewRows = new Set([...factRows, ...comparisonRows]).size < 3;
+  const verified = comparison.source ? verifyGap(input.passages.get(comparison.source)?.text ?? "",
+    input.payload.data.filter(row=>comparisonRows.has(row.row)).map(row=>row.percent)) : undefined;
+  if (verified?.status === "wrong") {
+    comparison.accuracy = "partial";
+    comparison.note = verified.advice;
+    comparison.alternative = undefined;
+  } else if (verified?.status === "ambiguous" && comparison.accuracy === "full" && comparison.explanation === "full") {
+    comparison.alternative = {status:"partial",reason:"Вычитание верно. Знак % вместо процентных пунктов можно прочитать как неточную единицу. " + verified.advice};
+    comparison.example = verified.advice;
+  }
   const completeComparison = comparison.accuracy === "full" && comparison.explanation === "full" && comparisonRows.size >= 2;
   const coverageGap = completeComparison && tooFewRows && facts.status === "full" && factRows.size >= 2;
   const comparisonStatus = completeComparison && !coverageGap ? "full" as const
@@ -302,6 +335,10 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   const organization = new Map(draft.organization.flatMap((entry) => {
     const { kind } = entry;
     const range = anchor("k2", entry);
+    if (entry.conflict) {
+      const other = anchor("k2", entry.conflict);
+      if (range.start === other.start || entry.kind !== "logic") throw new Ege38AssessmentError("evidence", "k2");
+    }
     if (boundaryRange && input.boundary && entry.source === input.boundary.source && (kind === "logic" || kind === "cohesion" || !kind) &&
         range.start < boundaryRange.end && range.end >= boundaryRange.end && range.end <= input.boundary.percentEnd) return [];
     return (!kind || kind === "cohesion") && reviewedCohesion.some((known) => samePassage(range, known))
@@ -311,18 +348,36 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   const style = draft.style.filter((entry) => {
     const { kind } = entry;
     const range = anchor("k1", entry);
+    if (kind === "contraction" && /^needn['’]t$/iu.test(entry.quote.trim())) return false;
     return !input.excluded.some((span) => span.kind === "register" && samePassage(span, range) &&
       (span.contractionOnly ? kind === "contraction" : span.start === range.start));
   });
-  const marks = ege38Result({
+  // A defensible alternative is a second interpretation of the same words,
+  // never a way to undo a confirmed arithmetic or coverage defect.
+  const rank = {full:2,partial:1,missing:0};
+  for (const [i,a] of aspects.entries()) {
+    if (!a.alternative) continue;
+    if (!hasEvidence(a.source) || (i === 0 && incompletePopulation) || (i === 1 && factRows.size < 2) ||
+        (i === 2 && (coverageGap || comparisonRows.size < 2 || verified?.status === "wrong")) || a.status === a.alternative.status) {
+      a.alternative = undefined;
+    } else if (rank[a.alternative.status] > rank[a.status]) {
+      const previous = {status:a.status,reason:a.note};
+      a.status = a.alternative.status;
+      a.note = a.alternative.reason;
+      a.example = undefined;
+      a.alternative = previous;
+    }
+  }
+  const independent = {
     k1: ege38Communication(aspects.map(({ status }) => status), new Set(style.map(({ kind }) => kind)).size),
     k2: ege38Organization(organizationCount, draft.structure), k3: language.k3, k4: language.k4, k5: language.k5,
-  });
+  };
+  const marks = ege38Result(independent);
   const compact = (text: string, max: number) => text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`;
   const statusText = { full: "раскрыт", partial: "раскрыт частично", missing: "отсутствует" } as const;
   const aspectComments = aspects.map(({ status, note, example }, index) => {
     const revision = index === 0 && missingZetland ? "Укажите место опроса, например «among schoolchildren in Zetland»." : example || aspectAdvice[index];
-    return `Аспект ${index + 1} · ${aspectNames[index]} · ${signs[status]} ${statusText[status]}\n${compact(note, 210)}${status !== "full" ? `\nКак доработать · ${compact(revision, 128)}` : ""}`;
+    return `Аспект ${index + 1} · ${aspectNames[index]} · ${signs[status]} ${statusText[status]}\n${compact(note, 210)}${status !== "full" ? `\nКак доработать · ${compact(revision, 128)}` : example ? `\nМожно усилить · на балл не влияет\n${compact(example, 115)}` : ""}`;
   });
   const styleTypes = [...new Set(style.map(({ kind }) => styleNames[kind]))];
   const structure = draft.structure;
@@ -345,7 +400,7 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       `Вступление ${structure.intro ? "есть" : "отсутствует"}, заключение ${structure.conclusion ? "есть" : "отсутствует"}.`,
       `План ${structure.plan ? "прослеживается" : "не соблюдён"}. Деление на абзацы ${structure.paragraphs ? "есть" : "отсутствует"}.`,
       organizationCount ? `Учтено замечаний по организации · ${organizationCount}.` : "Дополнительных замечаний по логике, делению на абзацы и связкам не выявлено.",
-      ...[...organization.values()].slice(0, 4).map(({ quote, note }) => `«${quote}» · ${note}`),
+      ...[...organization.values()].slice(0, 4).map(({ quote, note, conflict }) => `«${quote}»${conflict ? " и «" + conflict.quote + "»" : ""} · ${note}`),
       ...(counts.cohesion ? [`Учтены замечания по связности из языковой проверки · ${counts.cohesion}.`] : []),
     ].join("\n"), 2500),
     k3: `Что проверялось · точность словоупотребления и словарный запас.\nСловарный запас ${draft.ranges.vocabulary === "adequate" ? "соответствует уровню задания" : "ограничен"}. Учтено лексических ошибок · ${counts.vocabulary}.` +
@@ -354,7 +409,18 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
       (draft.ranges.grammar === "limited" ? `\n${draft.rangeEvidence?.grammar?.note}` : "") + languageExamples(["grammar"]),
     k5: `Что проверялось · написание слов и знаки препинания.\nУчтено орфографических замечаний: ${counts.spelling}. Пунктуационных: ${counts.punctuation}.` + languageExamples(["spelling", "punctuation"]),
   };
-  return { ...marks, ...(review.entries.length ? { review } : {}), comments: marks.marks.k1 === 0 ? { ...comments, ...ege38ZeroComments } : comments,
+  const evidence: WritingEvidence = {
+    aspects: aspects.map(({status, source, note, alternative}) => ({
+      status, note,
+      quote: source && hasEvidence(source) && !maskedPlaceholder.test(input.passages.get(source)!.text) ? input.passages.get(source)?.text : undefined,
+      alternative,
+    })),
+    styleTypes: styleTypes.length,
+    dataWarning: dataIntegrity(input.payload.data, input.payload.assignment),
+    otherMarks: {k2: independent.k2, k3: independent.k3, k4: independent.k4, k5: independent.k5},
+    diagnostics: comments,
+  };
+  return { ...marks, evidence, ...(review.entries.length ? { review } : {}), comments: marks.marks.k1 === 0 ? { ...comments, ...ege38ZeroComments } : comments,
     words: input.words, evaluatedWords: input.evaluatedWords, volume: input.volume, uncertainBoundary: input.uncertainBoundary,
     overview: marks.marks.k1 === 0 ? "Начните с коммуникативной задачи. Доработайте пункты плана, отмеченные в К1." : [
       compact(draft.overview.summary, 340), `Рекомендация\n${compact(draft.overview.priority, 320)}`,
@@ -365,10 +431,10 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
 }
 
 export async function assessHomeworkEge38(original: string, condition: Ege38Condition, language: WritingFeedback,
-  teacherId: string, names: (string | null)[]): Promise<Ege38Report> {
-  const short = insufficientEge38(original);
+  teacherId: string, names: (string | null)[], repeats?: number[]): Promise<Ege38Report> {
+  const short = insufficientEge38(original,repeats);
   if (short) return short;
-  const input = ege38AssessmentMessages(original, condition, language, names);
+  const input = ege38AssessmentMessages(original, condition, language, names,repeats);
   if (!input) throw new Error("incomplete condition");
   if (provider() === "mock") {
     if (process.env.NODE_ENV === "production") throw new Ege38AssessmentError("off");

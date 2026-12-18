@@ -7,6 +7,7 @@ import styles from "./EgeReportText.module.css";
 // Presentation only. Never round-trip rendered markup into a teacher's saved text.
 const label = /(?:^|(?<=\s))(Что проверялось|Проверялось|Что выполнено хорошо|Удалось|Что упущено|Упущено|Важно|Что доработать|Как доработать|Как улучшить|Исправление|Пример исправления|Пример улучшения|Общее основание|Категории|Сопоставимость|Связь с различием|Наблюдение|Смысловое различие|Совет без снижения балла|Как углубить сравнение|Почему сравнение удачно|Пример более глубокого сравнения|Фото [12]|Рекомендация|Individual feedback)(?:[ \t]*[:·—]|(?=[ \t]*$))/gu;
 function reportLine(line: string) {
+  if (line.startsWith("Можно усилить · на балл не влияет")) return <em>{line}</em>;
   if (/^Аспект [1-6](?:\. | · )/u.test(line)) return <strong className={styles.title}>{line}</strong>;
   const labels = Array.from(line.matchAll(label));
   if (!labels.length) {

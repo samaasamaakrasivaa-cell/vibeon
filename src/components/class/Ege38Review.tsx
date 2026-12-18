@@ -1,5 +1,7 @@
 "use client";
 
+import { WritingContentReview } from "./WritingContentReview";
+import { adjacentRepeats, exceedsSourceLimit, proposedWriting, readyForWriting, ege38Communication, type WritingDecision } from "@/lib/ege-writing-38";
 import { EgeLanguageGroups } from "../ai/EgeLanguageGroups";
 import { groupCounts, type LanguageChoices } from "@/lib/ege-language-groups";
 import { EgeComment, EgeReportText } from "../ai/EgeReportText";
@@ -65,8 +67,8 @@ export function Ege38Published({ report }: { report: Ege38Report }) {
   </details>;
 }
 
-type Publish = (id: string, marks: Ege38Mark, comments: Ege38Report["comments"], overview?: string, choices?: LanguageChoices) => Promise<boolean>;
-type PublishMarks = (marks: Ege38Mark, comments: Ege38Report["comments"], overview?: string, choices?: LanguageChoices) => Promise<boolean>;
+type Publish = (id: string, marks: Ege38Mark, comments: Ege38Report["comments"], overview?: string, choices?: LanguageChoices, decision?: WritingDecision) => Promise<boolean>;
+type PublishMarks = (marks: Ege38Mark, comments: Ege38Report["comments"], overview?: string, choices?: LanguageChoices, decision?: WritingDecision) => Promise<boolean>;
 const emptyComments: Ege38Report["comments"] = { k1: "", k2: "", k3: "", k4: "", k5: "" };
 const zeroMarks: Ege38Mark = { k1: 0, k2: 0, k3: 0, k4: 0, k5: 0 };
 
@@ -75,6 +77,33 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
 }) {
   const manual = !draft;
   const review = draft?.review;
+  const evidence = draft?.evidence;
+  const confirmed = evidence && (evidence.confirmed ?? proposedWriting(evidence));
+  const beforeZero = confirmed?.beforeZero;
+  const [decision, setDecision] = useState<WritingDecision | undefined>(() => confirmed && {...confirmed, beforeZero:undefined});
+  function revise(next: WritingDecision) {
+    if (!decision || !evidence) return;
+    setDecision(next);
+    if (decision.styleTypes === next.styleTypes && decision.statuses.every((v,i)=>v===next.statuses[i])) return;
+    const k1 = ege38Communication(next.statuses, next.styleTypes);
+    setMarks(old => ({ ...old, k1 }));
+    // Preserve edited explanations. Refresh generated text only where the judgement changed.
+    setComments(old => {
+      const sections = old.k1.split(/\n\n(?=Аспект [1-6] · )/u);
+      const original = evidence.diagnostics.k1.split(/\n\n(?=Аспект [1-6] · )/u);
+      next.statuses.forEach((v,i) => {
+        if (decision.statuses[i] === v || !sections[i]?.startsWith("Аспект " + (i+1) + " · ")) return;
+        const a = evidence.aspects[i];
+        const heading = sections[i].split(" · ").slice(0,2).join(" · ");
+        const label = {full:"+ раскрыт",partial:"± раскрыт частично",missing:"− отсутствует"}[v];
+        sections[i] = v === a.status ? original[i] : heading + " · " + label +
+          (a.alternative?.status === v ? "\n" + a.alternative.reason : "");
+      });
+      if (decision.styleTypes !== next.styleTypes && sections[5]?.startsWith("Аспект 6 · "))
+        sections[5] = next.styleTypes === evidence.styleTypes ? original[5] : "Аспект 6 · Нейтральный стиль · типов нарушений — " + next.styleTypes;
+      return { ...old, k1:sections.join("\n\n") };
+    });
+  }
   const [choices, setChoices] = useState(review?.confirmed ?? review?.suggested);
   const counts = review && choices && groupCounts(review, choices);
   const language = counts && ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, review?.ranges);
@@ -98,22 +127,41 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
         "Учтено орфографических замечаний: " + c.spelling + ". Пунктуационных: " + c.punctuation),
     }));
   }
-  const [marks, setMarks] = useState<Partial<Ege38Mark>>(() => draft ? approved?.marks ?? draft.marks : {});
-  const [comments, setComments] = useState(() => draft ? approved?.comments ?? draft.comments : emptyComments);
-  const [overview, setOverview] = useState(() => (approved ? approved.overview : draft?.overview) ?? "");
+  const [marks, setMarks] = useState<Partial<Ege38Mark>>(() => {
+    if (!draft) return {};
+    if (beforeZero) return beforeZero.marks;
+    const saved = approved?.marks ?? draft.marks;
+    return saved.k1 || !evidence ? saved : {...saved,...evidence.otherMarks};
+  });
+  const [comments, setComments] = useState(() => {
+    if (!draft) return emptyComments;
+    if (beforeZero) return beforeZero.comments;
+    return approved?.comments ?? evidence?.diagnostics ?? draft.comments;
+  });
+  const [overview, setOverview] = useState(() => beforeZero?.overview ?? (approved ? approved.overview : draft?.overview) ?? "");
   const [confirming, setConfirming] = useState(false);
   const short = volume.volume === "short";
-  const zero = short || marks.k1 === 0;
+  const sourceZero = exceedsSourceLimit(volume.words, decision?.matchedWords);
+  const zero = sourceZero || short || marks.k1 === 0;
   const checkedMarks = ege38Marks.safeParse(marks);
   const result = zero ? ege38Result(zeroMarks) : checkedMarks.success ? ege38Result(checkedMarks.data) : undefined;
-  const effectiveComments = manual && zero ? { ...emptyComments, k1: comments.k1 } : comments;
+  // Hidden fields cannot be edited while a formal zero applies. Restore
+  // cleared slots from the private assessment, before adding the public reason.
+  const restorable = { ...comments };
+  if (draft && zero) {
+    for (const {id} of ege38Criteria) {
+      if ((sourceZero || id !== "k1") && !restorable[id].trim())
+        restorable[id] = evidence?.diagnostics[id] || draft.comments[id];
+    }
+  }
+  const effectiveComments = sourceZero ? { ...restorable, k1:"Преподаватель подтвердил дословные совпадения с опубликованным источником на отрезках от 10 слов. Более 30% ответа совпадает, поэтому К1 и итог равны нулю." } : manual && zero ? { ...emptyComments, k1: comments.k1 } : restorable;
   const checkedComments = (manual ? ege38ManualComments : ege38Comments).safeParse(effectiveComments);
   const checkedOverview = ege38Overview.safeParse(overview);
   const commentsPresent = Object.values(effectiveComments).some((value) => value.trim()) || !!overview.trim();
-  const valid = !!result && checkedComments.success && checkedOverview.success;
-  const isPublished = !!approved && JSON.stringify(choices) === JSON.stringify(review?.confirmed ?? review?.suggested) && !!result && ege38Criteria.every(({ id }) =>
-    result.marks[id] === approved.marks[id] && effectiveComments[id].trim() === approved.comments[id]?.trim()) &&
-    overview.trim() === (approved.overview ?? "").trim();
+  const valid = (decision?.matchedWords == null || (Number.isInteger(decision.matchedWords) && decision.matchedWords>=10 && decision.matchedWords<=volume.words)) && readyForWriting(evidence, decision) && !!result && checkedComments.success && checkedOverview.success;
+  const isPublished = !!approved && (!evidence || JSON.stringify({...confirmed,beforeZero:undefined}) === JSON.stringify(decision)) && JSON.stringify(choices) === JSON.stringify(review?.confirmed ?? review?.suggested) && !!result && ege38Criteria.every(({ id }) =>
+    result.marks[id] === approved.marks[id] && (zero && id !== "k1" || effectiveComments[id].trim() === approved.comments[id]?.trim())) &&
+    (sourceZero || overview.trim() === (approved.overview ?? "").trim());
 
   return <>
     <div className={styles.egeReport}>
@@ -123,6 +171,18 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
       <VolumeInfo report={volume} manual={manual} />
       {manual ? <p className={styles.muted}>Выберите баллы по каждому критерию. Комментарии необязательны.</p> :
         <p className={styles.muted}>Искусственные повторы, спорные границы текста и совпадения с опубликованными источниками сверяет преподаватель.</p>}
+      {decision && <details>
+        <summary>Совпадения с опубликованным источником · {decision.matchedWords ? decision.matchedWords + " слов" : "не проверены"}</summary>
+        <label>Подтверждённое число совпавших слов
+          <input className="input" type="number" min={10} max={volume.words} disabled={disabled}
+            value={decision.matchedWords ?? ""} onChange={e=>revise({...decision, matchedWords:e.target.value ? Number(e.target.value) : undefined})}/>
+        </label>
+        <p>Учитывайте только проверенные дословные отрезки от 10 слов без двойного подсчёта. Порог обнуления строго выше 30%.</p>
+        {decision.matchedWords != null && (decision.matchedWords < 10 || decision.matchedWords > volume.words || !Number.isInteger(decision.matchedWords)) && <p role="alert">Введите целое число от 10 до {volume.words} или очистите поле.</p>}
+      </details>}
+      {sourceZero && <p role="alert">{effectiveComments.k1}</p>}
+      {evidence && decision && <WritingContentReview evidence={evidence} decision={decision} disabled={disabled} change={revise} />}
+      {draft && result && !short && <p role="status">Предложение ИИ · {draft.total}/14 → текущий итог · {result.total}/14. Сверьте пояснения перед утверждением.</p>}
       {review && choices && !zero && <>
         <EgeLanguageGroups review={review} choices={choices} change={regroup} disabled={disabled} />
         {language && <p className={styles.muted}>По группам ошибок · К3 {language.k3}/3 · К4 {language.k4}/3 · К5 {language.k5}/2.
@@ -134,7 +194,7 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
         <RubricExplanation explanation={(language ? language.ambiguity : draft?.ambiguity)!} />}
       {zero && manual && <p className={styles.muted}>При К1 = 0 итог равен 0. Критерии К2–К5 не оцениваются.</p>}
       {zero && !short && !manual && <p className={styles.muted}>При К1 = 0 итог и остальные баллы обнуляются.</p>}
-      {ege38Criteria.map(({ id, label, max }) => <div key={id} className={styles.egeCriterion}>
+      {!sourceZero && ege38Criteria.map(({ id, label, max }) => <div key={id} className={styles.egeCriterion}>
         <label className={styles.egeScore}>
           <strong>{criterionName(id)} · {label}</strong>
           <select className="input" aria-label={`${criterionName(id)} · Балл`} value={result?.marks[id] ?? marks[id] ?? ""}
@@ -144,17 +204,17 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
             {Array.from({ length: max + 1 }, (_, n) => <option key={n} value={n}>{n}/{max}</option>)}
           </select>
         </label>
-        {(!manual || !zero || id === "k1") && <EgeComment label={"Комментарий к " + criterionName(id)}
+        {(!zero || id === "k1") && <EgeComment label={"Комментарий к " + criterionName(id)}
           value={comments[id]} rows={!manual && id === "k1" && !short ? 12 : 3} maxLength={2500} required={!manual} disabled={disabled}
           change={(text) => setComments({ ...comments, [id]: text })} />}
       </div>)}
       {result && <output aria-live="polite" className={styles.status}>Итоговая оценка · {result.total}/14</output>}
-      {draft && !short && <EgeComment label="Общий комментарий и рекомендации"
+      {draft && !short && !sourceZero && <EgeComment label="Общий комментарий и рекомендации"
         value={overview} rows={4} maxLength={1200} disabled={disabled} change={setOverview} />}
       {isPublished ? <p className={styles.muted} role="status">Оценка показана ученику.</p> :
         <button type="button" className="btn primary" disabled={disabled || !valid}
           onClick={() => setConfirming(true)}>Утвердить оценку</button>}
-      {!valid && !manual && <p className={styles.muted}>Добавьте комментарий к каждому критерию.</p>}
+      {!valid && !manual && <p className={styles.muted}>{readyForWriting(evidence,decision) ? "Добавьте комментарий к каждому критерию." : "Подтвердите проверку спорных данных в К1."}</p>}
     </div>
     {confirming && result && <WritingAnnotationDialog title="Утвердить оценку ЕГЭ №38" anchor={undefined}
       onClose={() => { if (!disabled) setConfirming(false); }}>
@@ -165,7 +225,9 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
           <button type="button" className="btn primary sm" disabled={disabled || !valid}
             onClick={async () => {
               if (!checkedComments.success || !checkedOverview.success) return;
-              const published = await publish(result.marks, checkedComments.data, checkedOverview.data, choices);
+              const confirmation = decision && zero && checkedMarks.success
+                ? {...decision, beforeZero:{marks:checkedMarks.data,comments:restorable,overview:checkedOverview.data}} : decision;
+              const published = await publish(result.marks, checkedComments.data, sourceZero ? "" : checkedOverview.data, choices, confirmation);
               if (published || manual) setConfirming(false);
             }}>
             Утвердить и показать ученику
@@ -193,12 +255,14 @@ function sameCondition(condition: ConditionFields, selected: Ege38Condition) {
   return condition.variant === selected.variant && condition.text.trim() === selected.text && condition.data.trim() === selected.data;
 }
 
-function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, published, publishedDraftId, languageReady, busy, assess, publish }: {
+function Ege38ConditionReview({ originalText, endpoint, taskId, batchId, prompt, draft, published, publishedDraftId, languageReady, busy, assess, publish }: {
   endpoint: string; taskId: string; batchId?: string;
-  prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
-  assess: (condition: Ege38Condition, conditionBinding?: string) => Promise<string | undefined>; publish: Publish;
+  originalText: string; prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
+  assess: (condition: Ege38Condition, conditionBinding?: string, repeats?: number[]) => Promise<string | undefined>; publish: Publish;
 }) {
   const { lang } = useT();
+  const candidates = adjacentRepeats(originalText);
+  const [repeats,setRepeats] = useState<number[]>(draft?.repeats ?? []);
   const manualDraft = draft?.conditionBinding ? undefined : draft?.condition;
   const [manualFields, setManualFields] = useState<ConditionFields>(() => manualDraft ?? {
     variant: (prompt.match(/(?:^|\s)(38\.[12])(?=\s|[.:)]|$)/u)?.[1] as Ege38Condition["variant"] | undefined) ?? "",
@@ -271,7 +335,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
     duplicate: "Один вариант указан дважды. Сверьте названия с оригиналом.",
     length: "Оставьте в этом поле только пять строк с названиями и процентами.",
   }[dataIssue];
-  const currentDraft = draft?.method === ege38AssessmentMethod && valid && sameCondition(fields, draft.condition) && draft.conditionBinding === binding &&
+  const currentDraft = draft?.method === ege38AssessmentMethod && JSON.stringify(draft.repeats??[]) === JSON.stringify(repeats) && valid && sameCondition(fields, draft.condition) && draft.conditionBinding === binding &&
     languageReady && !loading && (!linked || !!binding);
 
   function reloadSources() {
@@ -381,7 +445,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
         event.preventDefault();
         if (languageReady && valid && !currentDraft && !pending && !loading && (!linked || (binding && !sourceConflict))) {
           setAssessmentError(undefined);
-          void assess(parsed.data, binding).then(setAssessmentError);
+          void assess(parsed.data, binding,repeats).then(setAssessmentError);
         }
       }}>
         {(preview || confirmed) && !binding && <h4>Черновик условия</h4>}
@@ -415,6 +479,15 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
           {dataHint && <small className={styles.muted} id={`${fieldId}-data-hint`}>{dataHint}</small>}
         </div>
         {(preview || confirmed) && valid && !binding && <p className={styles.muted}>Сверьте условие и проценты с оригиналом перед подтверждением.</p>}
+        {!!candidates.length && <details>
+          <summary>Возможные искусственные повторы · объём {ege38Volume(originalText,repeats).words} сл.</summary>
+          <p>Отметьте только слова, добавленные ради объёма. Обычные повторы учитываются.</p>
+          {candidates.slice(0,400).map(({index})=><label key={index} style={{display:"block"}}>
+            <input type="checkbox" checked={repeats.includes(index)} disabled={pending}
+              onChange={e=>setRepeats(e.target.checked ? [...repeats,index].sort((a,b)=>a-b) : repeats.filter(i=>i!==index))}/>
+            {originalText.slice(Math.max(0,index-24),index)}<strong>{originalText.slice(index,index+12)}</strong>…
+          </label>)}
+        </details>}
         {(preview || confirmed) && !binding && <button type="button" className="btn primary" disabled={!valid || pending || sourceConflict}
           onClick={() => { if (valid) void confirmSource(parsed.data); }}>Подтвердить условие</button>}
         {languageReady && draft && !currentDraft && (!linked || binding) && <p role="status" className={styles.muted}>
@@ -428,7 +501,7 @@ function Ege38ConditionReview({ endpoint, taskId, batchId, prompt, draft, publis
     </div>
     {currentDraft && (!linked || !sourceConflict) && <AssessmentForm key={draft.id} draft={draft} volume={draft}
       approved={publishedDraftId === draft.id ? published : undefined} disabled={pending}
-      publish={(marks, comments, overview, choices) => publish(draft.id, marks, comments, overview, choices)} />}
+      publish={(marks, comments, overview, choices, decision) => publish(draft.id, marks, comments, overview, choices, decision)} />}
   </>;
 }
 
@@ -437,9 +510,10 @@ type AssessmentMode = "manual" | "ai";
 export function Ege38Review({ originalText, attemptKey, publishManual, ...props }: {
   endpoint: string; taskId: string; batchId?: string; attemptKey?: string;
   prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
-  originalText: string; assess: (condition: Ege38Condition, conditionBinding?: string) => Promise<string | undefined>;
+  originalText: string; assess: (condition: Ege38Condition, conditionBinding?: string, repeats?: number[]) => Promise<string | undefined>;
   publish: Publish; publishManual: PublishMarks;
 }) {
+  const [fragment,setFragment] = useState(false);
   const [flow, setFlow] = useState<{ active?: AssessmentMode; manual: boolean; ai: boolean }>(() => {
     const showDraft = !!props.draft && !props.published?.manual;
     return { active: showDraft ? "ai" : undefined, manual: false, ai: showDraft };
@@ -458,6 +532,9 @@ export function Ege38Review({ originalText, attemptKey, publishManual, ...props 
       <span className={styles.muted}>Правила ФИПИ 2027</span>
     </div>
     {!languageReady && <p className={styles.muted}>Подтвердите исходный текст и отправьте языковые пометки, чтобы открыть оценивание.</p>}
+    <label><input type="checkbox" checked={fragment} disabled={busy} onChange={e=>setFragment(e.target.checked)} /> Это учебный фрагмент</label>
+    {fragment && <p role="status">Доступен языковой разбор выше. Объём, полноту задания и итоговый балл по фрагменту не оцениваем.</p>}
+    <div hidden={fragment}>
     <div className={`${styles.actions} ${styles.egeActions}`} role="group" aria-label="Способ выставления оценки">
       <button type="button" className={`btn ${flow.active === "manual" ? "tinted" : "secondary"}`} aria-pressed={flow.active === "manual"}
         aria-controls={`${id}-manual`} disabled={busy || !languageReady || !attemptKey} onClick={() => choose("manual")}>Выставить баллы</button>
@@ -469,7 +546,7 @@ export function Ege38Review({ originalText, attemptKey, publishManual, ...props 
         disabled={busy || !languageReady || !attemptKey || flow.active !== "manual"} publish={publishManual} />}
     </div>
     <div id={`${id}-ai`} className={styles.egeModePanel} hidden={flow.active !== "ai"}>
-      {flow.ai && <Ege38ConditionReview key={modeKey} {...props} />}
-    </div>
+      {flow.ai && <Ege38ConditionReview key={modeKey+attemptKey} originalText={originalText} {...props} />}
+    </div></div>
   </section>;
 }
