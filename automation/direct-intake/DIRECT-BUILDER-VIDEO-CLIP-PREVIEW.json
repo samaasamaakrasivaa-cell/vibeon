@@ -8,9 +8,10 @@
     "base_sha": "80cc9a0bb7b8eeeb212276a21e3fd6a91ea5d173",
     "branch": "codex/builder/video-clip-preview",
     "head_sha": "e7472e6fc326ecd79e93d804b517a2b823b8005c",
-    "next": "Подтвердить повторный Chromium, независимое ревью и CI на итоговом SHA.",
+    "merge_sha": "fcafa2abb528b87697a2b4ddf191472b1e7e9da3",
+    "next": "Дождаться штатного CI/CD и подтвердить выпущенный SHA в публичной проверке сайта.",
     "pr": 484,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50354813925
   },
   "release": null,
