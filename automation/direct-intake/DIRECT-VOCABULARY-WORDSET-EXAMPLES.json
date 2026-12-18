@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "fcafa2abb528b87697a2b4ddf191472b1e7e9da3",
     "branch": "codex/vocabulary-training/wordset-examples",
-    "next": "Подключить ответы по отдельным словам и сохранение через общий словарь.",
-    "stage": "implementation"
+    "head_sha": "9e8d2fa43c9089400e0ad4612bcc35454e726401",
+    "next": "Открыт PR. Проверить обе роли и редактирование в конструкторе, дождаться CI и ревью.",
+    "pr": 487,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
