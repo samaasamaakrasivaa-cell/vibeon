@@ -8,9 +8,10 @@
     "base_sha": "a36a938ab846cef62f4f90c33763509623d06a76",
     "branch": "codex/finance-admin/renewal-cards",
     "head_sha": "74ca09818a9f58c33538434a5d1e79266ac004f4",
-    "next": "Дождаться предшествующего выпуска #475 и успешного CI для #476 на актуальной базе. Проверить ревью.",
+    "merge_sha": "90ee51323e4064a60eed003ee623c2333e75ee72",
+    "next": "Подтвердить версию сайта по push CI, образ и переход открытой вкладки. Оставить заметку по #474.",
     "pr": 476,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50268780734
   },
   "release": null,
