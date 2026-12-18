@@ -7,7 +7,7 @@ import { accountStats } from "@/lib/roadmap/pack";
 import { StudyTab } from "@/components/student/StudyTab";
 import { levelsOf } from "@/lib/teacher/levels";
 import { packHistory, renewalCandidates } from "@/lib/billing/pack-history";
-import { isRenewal } from "@/lib/billing/renewal-details";
+import { isRenewal, renewalTerms } from "@/lib/billing/renewal-details";
 import { packEndsAt } from "@/lib/teacher/pack";
 import { InvoiceEdit } from "@/components/finance/FinanceParts";
 import Link from "next/link";
@@ -115,6 +115,10 @@ export default async function StudentProfile({ params, searchParams }: { params:
   const pinnedTitle = s.awards.find((a) => a.kind === "title" && a.pinned && a.onMain && (!a.until || a.until > new Date())) ?? null;
   const dateFmt = (d: Date, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" }) => d.toLocaleDateString(loc, { ...o, timeZone: tz });
   const [currentPack, ...olderPacks] = packHistory(s.packs, s.lessons, s.invoices);
+  const corrected = new Set(s.invoices.flatMap(i => {
+    const source = i.status === "PAID" && i.paidAt && renewalTerms(i)?.correctedFrom;
+    return source ? [source] : [];
+  }));
   const openPack = s.invoices.find(i => i.kind === "pack" && (i.status === "SENT" || i.status === "PROOF_SENT"));
   const finished = currentPack && s.packs.every(p => p.lessonsLeft <= 0);
   const outstanding = finished && tab === "profile" && s.payType === "PACK" && !openPack
@@ -349,10 +353,11 @@ export default async function StudentProfile({ params, searchParams }: { params:
               <p className="cardtitle">{t("prof.payments")}</p>
               {s.invoices.length === 0 ? <p className="hint m-0">{t("prof.noPayments")}</p> : s.invoices.map((iv) => (
                 <div key={iv.id} className="row">
-                  <b className="min-w-[60px]">{dateFmt(iv.createdAt, { day: "numeric", month: "short" })}</b>
+                  <b className="min-w-[60px]">{dateFmt(isRenewal(iv) && iv.status === "PAID" && iv.paidAt ? iv.paidAt : iv.createdAt, { day: "numeric", month: "short" })}</b>
                   <span className="grow">{isRenewal(iv) ? iv.title : iv.period ?? ""}</span>
                   <b>{rub(iv.amount, lang)}</b>
-                  <span className={`pill ${iv.status === "PAID" ? "green" : iv.status === "CANCELLED" ? "grey" : "orange"}`}>{t(`inv.${iv.status}` as "inv.PAID")}</span>
+                  <span className={`pill ${iv.status === "PAID" ? "green" : iv.status === "CANCELLED" ? "grey" : "orange"}`}>{iv.status === "CANCELLED" && isRenewal(iv) && corrected.has(iv.id)
+                    ? (lang === "ru" ? "Скорректирован" : "Adjusted") : t(`inv.${iv.status}` as "inv.PAID")}</span>
                   {iv.status !== "CANCELLED" && !isRenewal(iv) && <InvoiceEdit id={iv.id} />}
                 </div>
               ))}

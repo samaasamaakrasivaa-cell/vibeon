@@ -1,4 +1,5 @@
 import "server-only";
+import { isoDay } from "../time";
 import { createHash } from "node:crypto";
 import { packHistory, renewalCandidates } from "./pack-history";
 import { coverageEntry, payerEmail, renewalTerms, type RenewalDraft } from "./renewal-details";
@@ -46,7 +47,7 @@ export async function previousPackSummary(tx: Prisma.TransactionClient, studentI
 }
 
 export async function renewalDraft(
-  tx: Prisma.TransactionClient, teacherId: string, studentId: string, packId: string, replace?: string,
+  tx: Prisma.TransactionClient, teacherId: string, studentId: string, packId: string, replace?: string, correction = false,
 ): Promise<RenewalDraft | null> {
   const student = await tx.student.findFirst({
     where: { id: studentId, ...financeStudentScope(teacherId), payType: "PACK" },
@@ -55,7 +56,7 @@ export async function renewalDraft(
       teacher: { select: { user: { select: { timezone: true } } } }, user: { select: { lang: true, timezone: true } },
       packs: { orderBy: [{ startsAt: "desc" }, { id: "desc" }] },
       invoices: { where: { kind: "pack" }, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        select: { id: true, status: true, kind: true, period: true, paidAt: true, amount: true, packLessons: true } },
+        select: { id: true, status: true, proofAt: true, closedAt: true, kind: true, period: true, paidAt: true, amount: true, packLessons: true } },
       lessons: { where: { deductedAt: { not: null } }, select: { id: true, startsAt: true, status: true, deductedAt: true } },
     },
   });
@@ -64,8 +65,11 @@ export async function renewalDraft(
   const open = student.invoices.filter(i => i.status === "SENT" || i.status === "PROOF_SENT");
   const existing = open[0];
   const saved = existing && renewalTerms(existing);
+  if (correction && !replace) return null;
   if (replace) {
-    if (open.length !== 1 || existing.id !== replace || existing.status !== "SENT" || saved?.previousId !== packId) return null;
+    if (open.length !== 1 || existing.id !== replace || saved?.previousId !== packId ||
+        (!correction && existing.status !== "SENT") || existing.paidAt || existing.closedAt ||
+        !existing.packLessons || student.packs.some(p => p.invoiceId === replace)) return null;
   } else if (open.length) return null;
   const [history] = packHistory(student.packs, student.lessons, student.invoices);
   const candidates = await renewalCandidates(tx, studentId, teacherId, pack);
@@ -87,14 +91,16 @@ export async function renewalDraft(
   const lessons = existing?.packLessons ?? pack.lessonsTotal;
   const amount = existing?.amount ?? pack.price;
   const approved = new Map(saved?.included.map(l => [l.id, l]));
-  const selected = choices.filter(l => !saved ||
+  const excluded = new Set(saved?.excluded.map(l => l.id));
+  const selected = choices.filter(l => !saved || (correction && !approved.has(l.id) && !excluded.has(l.id)) ||
     (approved.get(l.id)?.at === l.at && approved.get(l.id)?.missed === l.missed)).map(l => l.id);
   const reviewChanges = !!saved && (selected.length !== saved.included.length ||
-    choices.length !== saved.included.length + saved.excluded.length);
+    choices.length !== saved.included.length + saved.excluded.length ||
+    choices.some(l => !approved.has(l.id) && !excluded.has(l.id)));
   const revision = createHash("sha256").update(JSON.stringify([
-    packId, existing?.id, student.invoices.map(i => [i.id, i.status]), student.userId, student.teacher.user.timezone, student.payerContact, student.payerChatId, previousPack, previous, history.complete, choices, language, timezone, lessons, amount, options,
+    correction, packId, existing?.id, existing?.period, existing?.proofAt, student.invoices.map(i => [i.id, i.status]), student.userId, student.teacher.user.timezone, student.payerContact, student.payerChatId, previousPack, previous, history.complete, choices, language, timezone, lessons, amount, options,
   ])).digest("hex");
-  return { lessons, amount, options, choices, selected, reviewChanges, previousPack, previous, completed: history.complete, revision, timezone, language,
+  return { hasAccount: !!student.userId, today: isoDay(new Date(), student.teacher.user.timezone), lessons, amount, options, choices, selected, reviewChanges, previousPack, previous, completed: history.complete, revision, timezone, language,
     teacherTimezone: student.teacher.user.timezone, otherPayer: !!student.payerChatId || payerEmail(student.payerContact),
     message: saved?.message ?? (language === "ru"
       ? "Если вы оплатили этот абонемент, нажмите «Я оплатил(а)». Я проверю оплату и обновлю ваш абонемент."

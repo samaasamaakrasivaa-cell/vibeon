@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import type { Invoice } from "@prisma/client";
 import { db } from "../db";
+import { fromZoned, isoDay, parseIsoDay } from "../time";
 import { requireUser } from "../auth/session";
 import { getT } from "../i18n/server";
 import { acceptInvoice, acceptInvoiceInSchedule, createInvoice, createPackWithUsage, notifyInvoice, packOptions, undoAccept } from "./engine";
@@ -20,7 +21,7 @@ import { pluralForm } from "@/lib/i18n/dict";
 
 const zan = (n: number) => `${n} ${pluralForm("ru", n, ["занятие", "занятия", "занятий"])}`;
 
-export type R = { ok: true; auto?: boolean } | { ok: false; error: string };
+export type R = { ok: true; auto?: boolean; deliveryWarning?: boolean } | { ok: false; error: string };
 const refresh = () => { revalidatePath("/teacher", "layout"); revalidatePath("/student", "layout"); };
 
 async function teacherInvoice(id: string) {
@@ -309,31 +310,47 @@ export async function requestPackPayment(studentId: string, lessons: number, amo
   return { ok: true };
 }
 
-export async function readRenewal(studentId: string, packId: string, replace?: string) {
+export async function readRenewal(studentId: string, packId: string, replace?: string, correction = false) {
   const teacher = await requireUser("TEACHER");
   if (typeof studentId !== "string" || typeof packId !== "string" ||
       (replace !== undefined && typeof replace !== "string")) return null;
-  return renewalDraft(db, teacher.id, studentId, packId, replace);
+  return renewalDraft(db, teacher.id, studentId, packId, replace, correction === true);
+}
+
+// Past dates use local noon to avoid midnight DST transitions. Today's payment keeps the confirmation time.
+function paymentDate(day: string, timezone: string) {
+  const parts = parseIsoDay(day);
+  const today = isoDay(new Date(), timezone);
+  if (!parts || day < "1970-01-01" || day > today) return null;
+  if (day === today) return undefined;
+  const date = fromZoned(parts.y, parts.m, parts.d, 12, 0, timezone);
+  return isoDay(date, timezone) === day && date.getTime() >= 0 ? date : null;
 }
 
 export async function renewFinishedPack(
-  studentId: string, packId: string, lessons: number, amount: number, mode: "invoice" | "paid" | "gift",
+  studentId: string, packId: string, lessons: number, amount: number, mode: "invoice" | "paid" | "gift" | "correct",
   selection: RenewalSelection,
 ): Promise<R> {
   const { t } = await getT();
   const teacher = await requireUser("TEACHER");
   const invalid = { ok: false as const, error: t("fin.renewalChanged") };
-  if (typeof studentId !== "string" || typeof packId !== "string" || (mode !== "invoice" && mode !== "paid" && mode !== "gift") ||
+  const correction = mode === "correct";
+  const paid = mode === "paid" || correction;
+  if (typeof studentId !== "string" || typeof packId !== "string" || (mode !== "invoice" && !paid && mode !== "gift") ||
       !Number.isInteger(lessons) || lessons < 1 || lessons > 100 || (mode === "gift" ? amount !== 0 : !validInvoiceAmount(amount)) ||
       !Array.isArray(selection?.selected) || selection.selected.length > lessons ||
       new Set(selection.selected).size !== selection.selected.length ||
       typeof selection.message !== "string" || selection.message.length > 600 ||
-      (selection.replace !== undefined && (mode !== "invoice" || typeof selection.replace !== "string"))) return invalid;
+      (selection.replace !== undefined && ((mode !== "invoice" && !correction) || typeof selection.replace !== "string" || !selection.replace)) ||
+      (selection.paymentDay !== undefined && (!paid || typeof selection.paymentDay !== "string")) ||
+      (correction && (!selection.replace || !selection.paymentDay))) return invalid;
   const result = await inTeacherSchedule(teacher.id, async (tx) => {
     const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${teacher.id} FOR UPDATE`;
     if (!locked.length) return null;
-    const draft = await renewalDraft(tx, teacher.id, studentId, packId, selection.replace);
+    const draft = await renewalDraft(tx, teacher.id, studentId, packId, selection.replace, correction);
     if (!draft || draft.revision !== selection.revision) return null;
+    const receivedAt = selection.paymentDay === undefined ? undefined : paymentDate(selection.paymentDay, draft.teacherTimezone);
+    if (receivedAt === null) return null;
     const ids = new Set(selection.selected);
     const included = draft.choices.filter(l => ids.has(l.id));
     if (included.length !== ids.size) return null;
@@ -345,23 +362,48 @@ export async function renewFinishedPack(
       return { invoice: null };
     }
     const period = renewalPeriod({
+      correctedFrom: correction ? selection.replace : undefined,
       options: draft.options, previousId: packId, previous: draft.previous, completed: draft.completed, included,
       excluded, message: mode === "invoice" ? selection.message.trim() : "",
     });
     const student = await tx.student.findUniqueOrThrow({ where: { id: studentId, teacherId: teacher.id } });
     if (selection.replace) {
-      await tx.invoice.update({ where: { id: selection.replace, studentId, status: "SENT" }, data: { status: "CANCELLED" } });
+      if (await tx.pack.findUnique({ where: { invoiceId: selection.replace } })) return null;
+      const closed = await tx.invoice.updateMany({
+        where: { id: selection.replace, studentId, kind: "pack", paidAt: null, amount: draft.amount,
+          status: correction ? { in: ["SENT", "PROOF_SENT"] } : "SENT" },
+        data: { status: "CANCELLED" },
+      });
+      if (!closed.count) return null;
+      if (correction) await resolvePaymentReport(tx, selection.replace);
       await closeRenewalNotice(tx, selection.replace);
     }
     const invoice = await tx.invoice.create({ data: {
       studentId, kind: "pack", title: `Абонемент, ${zan(lessons)}`, packLessons: lessons, amount, period,
       payerName: student.payerName, payerContact: student.payerContact,
-      proofKind: mode === "paid" ? "teacher" : null,
+      proofKind: paid ? "teacher" : null,
     } });
-    if (mode === "paid" && !(await acceptInvoiceInSchedule(tx, invoice, false))) throw new Error("Unable to record pack payment");
-    return { student, invoice };
+    if (paid && !(await acceptInvoiceInSchedule(tx, invoice, false, receivedAt))) throw new Error("Unable to record pack payment");
+    return { student, invoice, language: draft.language, left: lessons - included.length };
   });
   if (!result) return invalid;
+  if (correction && result.invoice) {
+    // Money is committed. A failed delivery must not invite the teacher to record it again.
+    const sum = amount.toLocaleString("ru-RU") + " ₽";
+    const title = result.language === "ru"
+      ? `Получено ${sum}. Абонемент обновлён. Осталось ${result.left} из ${lessons}.`
+      : `Payment received · ${sum}. Pack updated. ${result.left} of ${lessons} lessons left.`;
+    const sent = await Promise.allSettled([
+      checksDone(teacher.id),
+      result.student.userId ? notify({
+        userId: result.student.userId, kind: "paid", title, link: "/student/payments",
+        dedupe: `pack-confirmed:${result.invoice.id}`,
+      }) : undefined,
+      notifyPayer(studentId, `Оплата ${sum} за занятия английским (${result.student.name}) получена. Спасибо!`),
+    ]);
+    refresh();
+    return { ok: true, deliveryWarning: sent.some(r => r.status === "rejected" || r.value === null) };
+  }
   if (mode === "invoice" && result.invoice) await notifyInvoice(result.student, result.invoice, false, true);
   refresh();
   return { ok: true };

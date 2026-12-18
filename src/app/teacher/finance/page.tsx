@@ -264,7 +264,10 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                   <span className="amt">{R(i.amount)}</span>
                   {terms && i.status === "SENT" && <PackRenewalActions studentId={i.studentId} packId={terms.previousId} replace={i.id} />}
                   {!isRenewal(i) && (i.status !== "PAID" || i.lessonIds.length > 0) && <InvoiceEdit id={i.id} />}
-                  <CheckActions id={i.id} kind={checkTab} />
+                  {terms && (i.status === "SENT" || i.status === "PROOF_SENT") &&
+                    <PackRenewalActions studentId={i.studentId} packId={terms.previousId} replace={i.id}
+                      correction={{ name: [i.student.name, i.student.lastName].filter(Boolean).join(" ") }} />}
+                  <CheckActions id={i.id} kind={checkTab} renewal={!!terms} />
                 </div>
               );
             })}
