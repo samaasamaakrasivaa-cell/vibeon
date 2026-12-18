@@ -8,9 +8,10 @@
     "base_sha": "85496d0cc67d72520b5c76a1d255455efc29a245",
     "branch": "codex/ai-quality/ege-update",
     "head_sha": "43fb6b2ba3a4cc35404dc39c242c2d79b93942db",
-    "next": "Подтвердить выпуск пояснений ЕГЭ через штатный CI и сверить версию сайта",
+    "merge_sha": "a36a938ab846cef62f4f90c33763509623d06a76",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 475,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50267426390
   },
   "release": null,
