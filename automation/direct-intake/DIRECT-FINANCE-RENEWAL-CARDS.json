@@ -5,13 +5,13 @@
   "key": "DIRECT-FINANCE-RENEWAL-CARDS",
   "owner": "finance-admin",
   "progress": {
-    "base_sha": "85496d0cc67d72520b5c76a1d255455efc29a245",
+    "base_sha": "a36a938ab846cef62f4f90c33763509623d06a76",
     "branch": "codex/finance-admin/renewal-cards",
-    "head_sha": "d3b97d3d62584fdaf82d5264f86ff6e0a11c7478",
-    "next": "Повторное ревью подписи даты и подсказки для другой суммы, CI на актуальном SHA.",
+    "head_sha": "74ca09818a9f58c33538434a5d1e79266ac004f4",
+    "next": "Дождаться предшествующего выпуска #475 и успешного CI для #476 на актуальной базе. Проверить ревью.",
     "pr": 476,
     "stage": "review",
-    "test_run": 50268241837
+    "test_run": 50268780734
   },
   "release": null,
   "source": "direct",
