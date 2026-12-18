@@ -20,14 +20,14 @@ import { db } from "@/lib/db";
 import { addDaysIso, dayStart, hhmm, isoDay, mondayOf, weekRange } from "@/lib/time";
 import { lessonInclude, lessonWho, oneSlot, rub, syncSchedule } from "@/lib/teacher/data";
 import { initials } from "@/lib/invite";
-import { homeworkFor, type HwState } from "@/lib/homework";
+import type { HwState } from "@/lib/homework";
+import { dashboardHomework } from "@/lib/teacher/dashboard-homework";
 import { LessonCountdown } from "./LessonCountdown";
 import { LessonCall } from "./teacher/LessonCall";
 import { callLinkOf } from "@/lib/lessons/call-link";
-import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import type { LessonInstance, User } from "@prisma/client";
 
-type ScheduledLesson = Pick<LessonInstance, "startsAt" | "status" | "callLink" | "templateId">;
+type ScheduledLesson = Pick<LessonInstance, "startsAt" | "status" | "callLink">;
 const NOTICE_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 function teacherLessonCardStatus(lesson: LessonInstance, host: ScheduledLesson | undefined, now: Date) {
@@ -64,7 +64,7 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
     : [];
 
   const where = role === "TEACHER" ? { teacherId: user.id } : { student: { userId: user.id } };
-  const [lessonsAll, notifications, hws] = await Promise.all([
+  const [lessonsAll, notifications] = await Promise.all([
     db.lessonInstance.findMany({ where: { ...where, startsAt: { gte: from, lt: to }, status: { not: "CANCELLED" } }, include: lessonInclude, orderBy: { startsAt: "asc" } }),
     // сделанные (галочка) уходят из списка через сутки; непрочитанные висят, пока их не откроют;
     // прочитанные без действия (просто новость) — тоже через сутки после прочтения; с действием — пока не отмечены сделанными
@@ -72,21 +72,20 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
       where: { userId: user.id, id: { notIn: dismissedNotifications }, OR: [{ doneAt: { gt: noticeCutoff } }, { doneAt: null, OR: [{ readAt: null }, { action: { not: null } }, { readAt: { gt: noticeCutoff } }] }] },
       orderBy: { createdAt: "desc" }, take: 15,
     }),
-    role === "TEACHER" ? homeworkFor({ teacherId: user.id }) : Promise.resolve([]),
   ]);
   const lessons = role === "TEACHER" ? oneSlot(lessonsAll) : lessonsAll; // групповое занятие у учителя — одной строкой
-  // домашка к уроку = домашка с предыдущего занятия этого ученика
-  const hwBefore = (studentId: string | null, at: Date) => (studentId ? hws.find((h) => h.lesson.studentId === studentId && h.lesson.startsAt < at) ?? null : null);
-  const hwPill = { review: ["orange", "hwT.review"], partial: ["blue", "hwT.partial"], notdone: ["red", "hwT.notdone"], checked: ["green", "hwT.checked"] } as const satisfies Record<HwState, readonly [string, string]>;
+  const hwPill = { review: ["orange", "hwT.review"], partial: ["blue", "cls.hwTimelineInProgress"], notdone: ["grey", "cls.hwTimelineNotStarted"], checked: ["green", "hwT.checked"] } as const satisfies Record<HwState, readonly [string, string]>;
 
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
-  const todayLessons = lessons.filter((l) => isoDay(l.startsAt, tz) === sel);
+  const selectedLessons = lessonsAll.filter((l) => isoDay(l.startsAt, tz) === sel);
+  const todayLessons = role === "TEACHER" ? oneSlot(selectedLessons) : selectedLessons;
+  const homeworkByCard = await dashboardHomework(user.id, role === "TEACHER" ? selectedLessons : []);
   const slotIds = role === "TEACHER" ? todayLessons.flatMap((l) => l.slotId ? [l.slotId] : []) : [];
   // Как в classAccess: состояние группы принадлежит первому по id участнику этого слота.
   const slotMembers = slotIds.length ? await db.lessonInstance.findMany({
     where: { teacherId: user.id, slotId: { in: slotIds } },
     orderBy: { id: "asc" },
-    select: { slotId: true, status: true, startsAt: true, callLink: true, templateId: true },
+    select: { slotId: true, status: true, startsAt: true, callLink: true },
   }) : [];
   const hosts = new Map<string, ScheduledLesson>();
   const inconsistentSlots = new Set<string>();
@@ -108,30 +107,22 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
     where: { ...where, id: { in: todayLessons.map((l) => l.id) } },
     select: {
       id: true, movedFrom: true,
-      homework: { select: { manual: true, extraTaskIds: true, removedTaskIds: true, wordTraining: true } },
       template: { select: { title: true, subtitle: true, unit: { select: { title: true, course: { select: { title: true } } } } } },
       student: { select: { id: true, avatar: true, payType: true, birthday: true, form: true, packs: { orderBy: { startsAt: "desc" }, take: 1, select: { lessonsLeft: true, lessonsTotal: true } }, invoices: { where: { status: { in: ["SENT", "PROOF_SENT"] } }, select: { id: true, amount: true, status: true, kind: true } }, _count: { select: { lessons: { where: { status: "DONE" } } } } } },
     },
   })).map((x) => [x.id, x]));
   const canManageHomework = (lesson: LessonInstance) => role === "TEACHER" && lesson.status === "DONE" && !!lesson.studentId;
-  const homeworkTemplate = (lesson: LessonInstance) => (lesson.slotId ? hosts.get(lesson.slotId)?.templateId : null) ?? lesson.templateId;
-  const homeworkTemplateIds = new Set(todayLessons.filter((lesson) => canManageHomework(lesson) && extra.get(lesson.id)?.homework).map(homeworkTemplate).filter((id) => id !== null));
-  const homeworkMaterial = homeworkTemplateIds.size ? await db.lessonTemplate.findMany({
-    where: { id: { in: [...homeworkTemplateIds] } },
-    select: { id: true, tasks: { select: { id: true, section: true, hidden: true, options: true } } },
-  }) : [];
-  const tasksByTemplate = new Map(homeworkMaterial.map(({ id, tasks }) => [id, tasks]));
   const homeworkPlural = new Intl.PluralRules(lang);
   const homeworkAction = (lesson: LessonInstance) => {
-    const homework = extra.get(lesson.id)?.homework;
-    const template = homeworkTemplate(lesson);
-    const tasks = homework && template ? assignedHomeworkTasks(tasksByTemplate.get(template) ?? [], homework) : [];
-    const count = new Set(tasks.filter((task) => !(task.options as { teacherOnly?: boolean } | null)?.teacherOnly).map((task) => task.id)).size;
+    const current = homeworkByCard.get(lesson.slotId ?? lesson.id)?.filter(({ lesson: source }) =>
+      lesson.slotId ? source.slotId === lesson.slotId : source.id === lesson.id
+    ) ?? [];
+    const count = new Set(current.flatMap((hw) => hw.assignedTasks.map((task) => task.id))).size;
     if (count > 0) {
       const form = homeworkPlural.select(count);
       return { reminder: false, label: t(form === "one" ? "today.hwOne" : form === "few" ? "today.hwFew" : "today.hwMany", { n: count }) };
     }
-    if (homework?.wordTraining.length) return { reminder: false, label: t("today.hwWords") };
+    if (current.some((hw) => hw.words > 0)) return { reminder: false, label: t("today.hwWords") };
     return { reminder: true, label: t("today.hwAdd") };
   };
   // прошедшие уроки дня: следующий урок того же ученика (группы) — туда уходит «Комментарий после урока»
@@ -243,7 +234,7 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
               const debt = debtInvoices.reduce((sum, i) => sum + i.amount, 0);
               const packDue = packInvoices.reduce((sum, i) => sum + i.amount, 0);
               const nextInvoice = (items: typeof invoices) => items.find((i) => i.status === "PROOF_SENT") ?? items[0];
-              const hw = l.slotId ? null : hwBefore(l.studentId, l.startsAt);
+              const homework = homeworkByCard.get(l.slotId ?? l.id);
               const currentHomework = canManageHomework(l) ? homeworkAction(l) : null;
               const born = st ? birthdayDate(st.birthday, st.form) : null;
               const bday = !!born && isoDay(born, "UTC").slice(5) === sel.slice(5);
@@ -282,9 +273,22 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
                       {/* сменить или выбрать урок занятия — откроется класс с выбором урока */}
                       {role === "TEACHER" && <Link href={`/class/${l.id}?pick=1`} className="tl-pick">{x?.template ? t("today.changeLesson") : t("today.pickLesson")}</Link>}
                     </div>
-                    {(hw || pack || debt > 0 || packDue > 0 || x?.movedFrom) && (
+                    {(homework || pack || debt > 0 || packDue > 0 || x?.movedFrom) && (
                       <div className="tl-tags">
-                        {hw && <Link href={`/class/${hw.lesson.id}?tab=homework`} className={`pill ${hwPill[hw.state][0]}`} title={`${hw.title} · ${hw.done}/${hw.total}`}>{t("nav.homework")}: {t(hwPill[hw.state][1]).toLowerCase()}</Link>}
+                        {l.slotId && homework && <span className="small muted self-center">{t("nav.homework")}</span>}
+                        {homework?.map((hw) => {
+                          const student = hw.lesson.student;
+                          const name = l.slotId && student ? [student.name, student.lastName].filter(Boolean).join(" ") : t("nav.homework");
+                          const learner = l.slotId && student ? `&learner=${encodeURIComponent(student.id)}` : "";
+                          const [color, label] = hw.needsRevision ? ["orange", "cls.hwHistoryRevision"] as const
+                            : !hw.total ? ["grey", "cls.hwTimelineAssigned"] as const : hwPill[hw.state];
+                          return <Link key={hw.lesson.id} href={`/class/${hw.lesson.id}?tab=homework${learner}`} prefetch={false}
+                            className={`pill ${color}`} style={{ whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: "100%" }}
+                            title={`${hw.title} · ${hw.lesson.startsAt.toLocaleDateString(loc, { timeZone: tz })}`}>
+                            {name}: {t(label).toLowerCase()}
+                            {hw.remaining > 0 && ` · ${t("cls.hwTimelineRemaining", { n: hw.remaining, total: hw.total }).toLowerCase()}`}
+                          </Link>;
+                        })}
                         {pack && <span className={`pill ${pack.lessonsLeft <= 1 ? "orange" : "grey"}`}>{t("prof.left", { n: pack.lessonsLeft, total: pack.lessonsTotal })}</span>}
                         {debt > 0 && (role === "TEACHER" ? (
                           <Link href={financeInvoiceHref(nextInvoice(debtInvoices))} className="pill red" title={t("today.debtGo")}>{t("today.debt", { sum: rub(debt, lang) })} →</Link>
