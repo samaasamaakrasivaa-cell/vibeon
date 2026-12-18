@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "80cc9a0bb7b8eeeb212276a21e3fd6a91ea5d173",
     "branch": "codex/builder/video-clip-preview",
-    "head_sha": "b40603817b926969c87aaa4849b83733c31e0ed6",
-    "next": "Браузерный сценарий прошёл. Внести уточнение перезапуска RUTUBE из ревью и проверить новый SHA.",
+    "head_sha": "e7472e6fc326ecd79e93d804b517a2b823b8005c",
+    "next": "Подтвердить повторный Chromium, независимое ревью и CI на итоговом SHA.",
     "pr": 484,
     "stage": "review",
-    "test_run": 50353812897
+    "test_run": 50354813925
   },
   "release": null,
   "source": "direct",
