@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50276828735
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50276828735,
+      "sha": "d71846832428abd74d683bc8f9b90f2c3f2a8ba3"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50278051231,
+      "sha": "ee553fe223a7c3d416e149ab047116a2ba2e0918"
+    },
+    "owner_note": "Для владельца: Финансы — при подтверждении продления можно выбрать фактически оплаченный пакет, сумму, дату и проведённые занятия. До подтверждения виден остаток, повторный счёт ученику не отправляется.",
+    "review": {
+      "comment": 7837785209,
+      "result": "success",
+      "sha": "d71846832428abd74d683bc8f9b90f2c3f2a8ba3"
+    },
+    "site_sha": "ee553fe223a7c3d416e149ab047116a2ba2e0918"
+  },
   "source": "direct",
   "version": 1
 }
