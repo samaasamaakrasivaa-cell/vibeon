@@ -1,10 +1,15 @@
 {
   "claim_id": "9401141b055a3d3b814fee11f4831eab",
   "handoff": null,
-  "issue": null,
+  "issue": 479,
   "key": "DIRECT-AI-HW-AUDIO313",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "ee553fe223a7c3d416e149ab047116a2ba2e0918",
+    "branch": "codex/ai-quality/hw-audio313",
+    "next": "Проверить 5 минут 13 секунд и обработку хвоста.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
