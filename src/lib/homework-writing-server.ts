@@ -1,4 +1,4 @@
-import { languageChoices, groupCounts } from "./ege-language-groups";
+import { decisionIssue, languageChoices, groupCounts } from "./ege-language-groups";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type User } from "@prisma/client";
@@ -210,7 +210,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           if (command.choices) {
             const review = draft.review;
             const c = review && groupCounts(review, command.choices);
-            if (!review || !c || command.choices.some(choice => choice.gross)) return { status: 422 } as const;
+            if (!review || !c || decisionIssue(review,command.choices,false)) return { status: 422 } as const;
             ambiguity = ege38Language(c.grammar, c.vocabulary, c.spelling, c.punctuation, review.ranges).ambiguity;
             draft.review = { ...review, confirmed: command.choices };
           }

@@ -1,3 +1,4 @@
+import { regulation, normalize } from "./ege-error-regulation";
 import { languageReview, languageChoices, type LanguageReview } from "./ege-language-groups";
 import { z } from "zod";
 import { speechSurfaceOnly } from "./ai/speech-review";
@@ -26,6 +27,8 @@ export const speaking4DraftSchema = prose
     teacherDepth: depth.optional(),
     manual: manual.optional(),
     choices: languageChoices.optional(),
+    soundChoices: languageChoices.optional(),
+    soundNote: z.string().trim().max(300).optional(),
     evidence: z.array(z.string().max(400)).max(30).optional(),
   })
   .strict();
@@ -77,10 +80,38 @@ export function legacyPositions(text: string, marks: Speaking4Mark[]) {
   return languageReview(lg.map(m => ({
     kind: m.kind === "grammar" || m.kind === "word_order" ? "grammar" : "vocabulary",
     start: m.start, quote: text.slice(m.start, m.end), correction: m.replacement,
-  })));
+  })), undefined, true);
+}
+
+// Sound can only be judged after listening. Never combine different words
+// just because both received the same generic pronunciation label.
+export function soundPositions(text: string, marks: Speaking4Mark[]): LanguageReview | undefined {
+  const heard = marks.filter(m => m.countsAsError && m.kind === "pronunciation" && m.start < m.end && m.end <= text.length);
+  if (!heard.length) return;
+  const first = new Map<string,number>();
+  const entries = heard.map(m => ({
+    kind: "pronunciation" as const, start:m.start, quote:text.slice(m.start,m.end), correction:m.replacement || undefined,
+    rule:m.note, basis:"Сверьте звучание, ударение и значение в контексте. Подтвердите тяжесть после прослушивания.", severity:"?" as const,
+  }));
+  const suggested = entries.map(({quote,correction,rule,start},i) => {
+    const key = JSON.stringify([normalize(quote),normalize(correction),normalize(rule)]);
+    const root = first.get(key);
+    const repeat = root != null && entries[root].start !== start && rule.trim() && correction;
+    if (root == null) first.set(key,i);
+    return {group:repeat ? root : i, gross:false, severity:"?" as const};
+  });
+  return {version:regulation, sound:true, entries, suggested};
+}
+
+export function soundConflict(review: LanguageReview | undefined, input: Speaking4Draft["input"]) {
+  if (!input.audioReviewed || !review) return false;
+  const { phonetics, phoneticsCap } = input.language;
+  const n = review.entries.length;
+  return phonetics ? phonetics.total < n : phoneticsCap != null && phoneticsCap > penaltyCap({total:n,gross:0});
 }
 
 export type Speaking4ReviewState = {
+  soundReview?: LanguageReview;
   legacy?: LanguageReview;
   review?: LanguageReview;
   source: string;
@@ -191,18 +222,18 @@ export function previewSpeaking4(
     k3 = k1 ? result.k3 : 0;
     min = result.range.total.min;
     max = result.range.total.max;
-    formal +=
-      `Фраз — ${phrases} (ориентир 12–15). К1 по аспектам — ${aspects.join(" / ")}. ` +
+    formal += `Фраз — ${phrases} (ориентир 12–15). К1 по аспектам — ${aspects.join(" / ")}. `;
+    if (k1) formal +=
       `Ошибок в логике и связках — ${organization.logicErrors}. Лексика и грамматика — ${language.lg.total}, из них грубых — ${language.lg.gross}.`;
   }
+  if (!k1) return { k1, k2: 0, k3: 0, range: [0,0], formal: formal.trimEnd() + " При нуле за К1 итог обнуляется." };
   const { language } = input;
   if (input.spokenSource === "live") formal += " Преподаватель слышал этот ответ и проверил устное исполнение в пределах 3 минут.";
   if (heard && language.phoneticsCap != null)
     formal += " По произношению преподаватель подтвердил предел " + language.phoneticsCap + " из 3.";
   if (heard && language.phonetics)
     formal += ` Фонетика — ${language.phonetics.total}, из них грубых — ${language.phonetics.gross}.`;
-  if (!k1) formal += " При нуле за К1 итог обнуляется.";
-  if (estimate && k1) {
+  if (estimate) {
     formal += ` Ориентир преподавателя по опыту общения, до ${max}/10. Предел по произношению — ${language.phoneticsCap}/3. Устное исполнение этой работы не проверялось. К2 отражает структуру текста.`;
   } else if (!heard) formal +=
       " Условный результат по тексту при произнесении в пределах 3 минут. К2 показывает структуру текста. Паузы и фонетика не проверены.";

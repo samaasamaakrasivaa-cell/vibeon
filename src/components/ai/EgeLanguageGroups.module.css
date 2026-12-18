@@ -7,3 +7,8 @@
 .row > div { min-width: 0; }
 .row select { width: 100%; max-width: 100%; margin-top: .25rem; }
 .actions, .check { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .5rem; }
+.row label { display: block; font-weight: 500; }
+.row label + label { margin-top: .7rem; }
+.row textarea { width: 100%; margin-top: .25rem; resize: vertical; }
+.row .basis { padding: .55rem .75rem; background: var(--surface2); border-radius: .65rem; line-height: 1.5; }
+.panel [role=alert] { font-weight: 600; }

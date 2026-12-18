@@ -1,4 +1,4 @@
-import { groupCounts, type LanguageReview } from "./ege-language-groups";
+import { decisionIssue, groupCounts, type LanguageReview } from "./ege-language-groups";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
@@ -9,6 +9,7 @@ import { currentSpeaking4Condition, savedSpeaking4Condition, speaking4Scope } fr
 import { readWritingWork, writingField, writingLiveKey, type WritingWork } from "./homework-writing";
 import { currentEge38Publication, ege38Source, writingLanguageRevision } from "./homework-writing-publication";
 import {
+  soundPositions, soundConflict,
   legacyPositions,
   audioLanguageMarks,
   acceptedMarks,
@@ -143,6 +144,8 @@ function state(row: Speaking4Workflow, binding?: string): Speaking4ReviewState {
     version: row.version,
     approved: row.approved,
     published: row.published,
+    soundReview: binding && binding === row.binding && row.language && row.draft?.input.mode === "audio"
+      ? soundPositions(row.language.text.slice(0,row.language.until),row.language.marks) : undefined,
     review: binding && binding === row.binding ? row.review : undefined,
     legacy: binding && binding === row.binding && row.draft && row.language && !row.review
       ? legacyPositions(row.language.text.slice(0, row.language.until), row.language.marks) : undefined,
@@ -248,20 +251,28 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
       const review = row.binding === cmd.binding
         ? row.review ?? (draft.choices && row.draft ? legacyPositions(text, language.marks) : undefined)
         : undefined;
+      const score = previewSpeaking4(draft);
+      if (!score) return { status: 422, error: "incomplete" } as const;
       if (review && !draft.manual && !draft.choices) draft.choices = review.confirmed ?? review.suggested;
       if (draft.choices) {
-        if (!review) return conflict;
+        if (!review || (score.k1 > 0 && decisionIssue(review,draft.choices,true))) return conflict;
         const counts = groupCounts(review, draft.choices);
         const lg = draft.input.language.lg;
         if (!counts || !lg || counts.total !== lg.total || counts.gross !== lg.gross) return conflict;
       }
-      const score = previewSpeaking4(draft);
-      if (!score) return { status: 422, error: "incomplete" } as const;
+      const sound = mode === "audio" ? soundPositions(text,language.marks) : undefined;
+      if (draft.soundChoices) {
+        if (!sound || !draft.input.audioReviewed || draft.input.language.phoneticsCap != null ||
+            (score.k1 > 0 && decisionIssue(sound,draft.soundChoices,true))) return conflict;
+        const actual = groupCounts(sound,draft.soundChoices);
+        const f = draft.input.language.phonetics;
+        if (!actual || !f || f.total !== actual.total || f.gross !== actual.gross) return conflict;
+      } else if (score.k1 > 0 && soundConflict(sound,draft.input) && !draft.soundNote?.trim()) return conflict;
       const published = speaking4Report.parse({ ...draft, ...score, comments: reportComments(draft), mode, text, marks: language.marks,
         estimated: draft.input.spokenSource === "estimate" && score.k1 > 0 ? true : undefined });
       const keepProposal = draft.manual && !draft.choices && !!review;
       const next = { ...row, published, draft: keepProposal ? row.draft : draft,
-        review: review && draft.choices ? { ...review, confirmed: draft.choices } : review,
+        review: score.k1 > 0 && review && draft.choices ? { ...review, confirmed: draft.choices } : review,
         binding: cmd.binding, pending: undefined };
       await save(next);
       return { status: 200, data: state(next, cmd.binding) } as const;
@@ -306,6 +317,17 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
         })))
     )
       return conflict;
+    // Retain teacher decisions only for exactly the same binding and occurrences.
+    const prior = data.row.review;
+    if (draft && review && prior?.confirmed && prior.version === review.version && data.row.binding === cmd.binding &&
+        review.entries.length === prior.entries.length && review.entries.every((item,i) => {
+          const old = prior.entries[i];
+          return item.start === old.start && item.kind === old.kind && item.quote === old.quote && item.correction === old.correction;
+        }) && !decisionIssue(review,prior.confirmed,true)) {
+      review.confirmed = prior.confirmed;
+      const { total, gross } = groupCounts(review)!;
+      draft.input.language.lg = { total, gross };
+    }
     const next = { ...data.row, pending: undefined, ...(draft ? { draft, review, binding: cmd.binding } : {}) };
     await data.save(next);
     return { status: draft ? 200 : 422, data: state(next, cmd.binding), error: draft ? undefined : error };

@@ -1,19 +1,29 @@
+import { classify, regulation, repeatKey, type Severity } from "./ege-error-regulation";
 import { z } from "zod";
 
 export type LanguageKind = "grammar" | "vocabulary" | "spelling" | "punctuation";
 export type Position = {
-  kind: LanguageKind;
+  kind: LanguageKind | "pronunciation";
   start: number;
   quote: string;
   correction?: string;
   gross?: boolean;
   rule?: string;
+  severity?: Severity;
+  basis?: string;
 };
+const severity = z.enum(["E","C","EC","N","?"]);
 export const languageChoices = z.array(z.object({
   group: z.number().int().min(-1), gross: z.boolean(),
+  severity: severity.optional(),
+  reason: z.string().max(300).optional(),
+  excluded: z.enum(["teacher","valid","advice","asr","repair","duplicate"]).optional(),
+  mixed: z.boolean().optional(),
 }).strict()).max(600);
 export type LanguageChoices = z.infer<typeof languageChoices>;
 export type LanguageReview = {
+  version?: string;
+  sound?: boolean;
   entries: Position[];
   suggested: LanguageChoices;
   confirmed?: LanguageChoices;
@@ -37,57 +47,68 @@ export function ruleHints(value: unknown, total: number) {
   return hints;
 }
 
-const norm = (s?: string) => s?.trim().toLowerCase().replace(/\s+/gu, " ");
-function narrowRule(p: Position) {
-  const before = norm(p.quote), after = norm(p.correction);
-  // Only recognise visible, unambiguous forms locally. Other cases need context.
-  if (p.kind === "grammar" && before && after) {
-    if (/^(?:he|she|it) [a-z]+$/u.test(before) && after === before + "s")
-      return "G05 · Present Simple, окончание третьего лица единственного числа";
-    if (/^a [a-z]+$/u.test(before) && after === "an" + before.slice(1))
-      return "G04 · an перед гласным звуком";
+// Only proposals tied to one known occurrence may require a severity decision.
+export function severityHints(value: unknown, total: number) {
+  const result = new Map<number, { severity: Severity; basis: string }>();
+  if (!Array.isArray(value)) return result;
+  const schema = z.object({ id: z.number().int().min(1).max(total), severity, basis: z.string().trim().min(5).max(250) });
+  for (const item of value.slice(0,400)) {
+    const parsed = schema.safeParse(item);
+    if (!parsed.success || result.has(parsed.data.id)) continue;
+    const { id, severity, basis } = parsed.data;
+    result.set(id,{ severity, basis });
   }
-  if (p.kind === "punctuation" && before && after) {
-    const intro = /^(however|in conclusion|moreover|in addition|firstly|secondly|finally)\s/u.exec(before)?.[1];
-    if (intro && after === intro + "," + before.slice(intro.length)) return "Запятая после " + intro;
-  }
-  return p.rule;
+  return result;
 }
 
-export function languageReview(positions: Position[], ranges?: LanguageReview["ranges"]): LanguageReview {
-  const entries = positions.map(p => ({ ...p, rule: narrowRule(p) }));
+export function languageReview(positions: Position[], ranges?: LanguageReview["ranges"], speaking = false): LanguageReview {
+  const entries = positions.map(p => classify(p, speaking));
   const first = new Map<string, number>();
   const occupied = new Set<string>();
-  const suggested = entries.map(({ kind, quote, correction, start, rule, gross }, i) => {
-    const exact = [norm(quote), norm(correction)];
-    // A broad category never establishes equivalence. In particular do not merge
-    // different linkers, quoted options, auxiliaries, or words with similar typos.
-    const label = norm(rule) ?? "";
-    const specific = label.length >= 8 && !/^(?:ошибк[аи] (?:в )?)?(?:grammar|spelling|articles?|tense|артикл[ьяеи]|артиклях|времена|грамматика|лексика|орфография|пунктуация)$/u.test(label);
-    let identity: (string | number | undefined)[] = correction != null ? exact : [i];
-    if (kind === "grammar" && specific) {
-      // A locally recognised example and a contextual one can have different
-      // wording but the same documented, narrow condition.
-      identity = [label.match(/^g0[1-9]\b/u)?.[0] ?? label];
-    } else if (kind === "vocabulary" && specific && exact[1]) {
-      // Keep the lexical anchor even if the model gave two collocations
-      // the same broad label. "make a mistake" and "make decisions" differ.
-      const anchor = (text?: string) => text?.replace(/\b(?:a|an|the|several|some|many)\s+/gu, "").replace(/([a-z]{3,})s$/u, "$1");
-      identity = [label, ...exact.map(anchor)];
-    } else if (kind === "spelling" && specific && /^o0[23]\b/u.test(label)) {
-      identity = [label];
-    } else if (kind === "punctuation" && rule?.startsWith("Запятая после ") && exact[0]?.startsWith(label.slice("запятая после ".length) + " ")) {
-      identity = [label];
-    }
-    const key = JSON.stringify([kind, ...identity]);
-    if (!first.has(key)) first.set(key, i);
+  const duplicates = new Set<string>();
+  const suggested = entries.map((entry, i) => {
+    const { kind, start, quote, correction, severity } = entry;
+    const fingerprint = JSON.stringify([start, kind, quote, correction]);
+    if (duplicates.has(fingerprint)) return { group: -1, gross: severity === "E", ...(speaking && { severity }), excluded: "duplicate" as const };
+    duplicates.add(fingerprint);
+    const key = repeatKey(entry,i);
+    if (!first.has(key)) first.set(key,i);
     const root = first.get(key)!;
     const slot = root + ":" + start;
     const group = occupied.has(slot) ? i : root;
     occupied.add(slot);
-    return { group, gross: !!gross };
+    return { group, gross: severity === "E", ...(speaking && { severity }) };
   });
-  return { entries, suggested, ranges };
+  return { version: regulation, entries, suggested, ranges };
+}
+
+export function mixedGroups(choices: LanguageChoices) {
+  const mixed = new Set<number>();
+  for (const c of choices) if (c.group >= 0 && c.gross !== choices[c.group]?.gross) mixed.add(c.group);
+  return mixed;
+}
+
+// The same publication gate runs on both client and server. An uncertain
+// proposal can be explored without turning it into an approved penalty.
+export function decisionIssue(review: LanguageReview, choices: LanguageChoices, speaking: boolean) {
+  if (!groupCounts(review,choices)) return "Проверьте состав групп.";
+  const mixed = mixedGroups(choices);
+  const active = new Set<string>();
+  for (const [i, c] of choices.entries()) {
+    if (!speaking && (c.gross || c.severity || c.reason || c.mixed)) return "В письменной работе грубость не применяется.";
+    if (c.group < 0) continue;
+    const p = review.entries[i];
+    const key = JSON.stringify([p.start,p.kind,p.quote,p.correction,review.sound && p.rule]);
+    if (active.has(key)) return "Исключите дублирующую пометку №" + (i+1) + ".";
+    active.add(key);
+    if (!speaking || (!review.version && !c.severity)) continue;
+    if (c.severity === "?" || !c.severity || c.gross !== (c.severity !== "N"))
+      return "Уточните тяжесть ошибки №" + (i+1) + " или исключите её из зачёта.";
+    if (c.gross && !c.reason?.trim() && (c.severity !== "E" || p.severity !== "E"))
+      return "Укажите нарушенное элементарное правило или утраченный смысл для №" + (i+1) + ".";
+    if (mixed.has(c.group) && !choices[c.group].mixed)
+      return "Сверьте разную тяжесть в группе №" + (c.group+1) + " или разделите повторы.";
+  }
 }
 
 export function groupCounts(review: LanguageReview, choices = review.confirmed ?? review.suggested) {
@@ -101,7 +122,9 @@ export function groupCounts(review: LanguageReview, choices = review.confirmed ?
     if (!choices[group] || group > i || choices[group].group !== group || review.entries[group].kind !== kind) return null;
     const members = groups.get(group) ?? new Set<number>();
     if (members.has(start)) return null;
-    if (!members.size) counts[kind]++;
+    if (review.sound && review.entries[i].quote.trim().toLowerCase() !== review.entries[group].quote.trim().toLowerCase()) return null;
+    if (kind === "pronunciation" ? !review.sound : review.sound) return null;
+    if (!members.size && kind !== "pronunciation") counts[kind]++;
     members.add(start);
     groups.set(group, members);
     if (gross) severe.add(group);
@@ -116,5 +139,8 @@ export function movePosition(choices: LanguageChoices, index: number, next: numb
     for (const entry of updated) if (entry.group === index) entry.group = root;
   }
   updated[index].group = next;
+  if (next < 0) updated[index].excluded = "teacher";
+  else delete updated[index].excluded;
+  for (const item of updated) delete item.mixed;
   return updated;
 }
