@@ -145,7 +145,16 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
   const zero = sourceZero || short || marks.k1 === 0;
   const checkedMarks = ege38Marks.safeParse(marks);
   const result = zero ? ege38Result(zeroMarks) : checkedMarks.success ? ege38Result(checkedMarks.data) : undefined;
-  const effectiveComments = sourceZero ? { ...comments, k1:"Преподаватель подтвердил дословные совпадения с опубликованным источником на отрезках от 10 слов. Более 30% ответа совпадает, поэтому К1 и итог равны нулю." } : manual && zero ? { ...emptyComments, k1: comments.k1 } : comments;
+  // Hidden fields cannot be edited while a formal zero applies. Restore
+  // cleared slots from the private assessment, before adding the public reason.
+  const restorable = { ...comments };
+  if (draft && zero) {
+    for (const {id} of ege38Criteria) {
+      if ((sourceZero || id !== "k1") && !restorable[id].trim())
+        restorable[id] = evidence?.diagnostics[id] || draft.comments[id];
+    }
+  }
+  const effectiveComments = sourceZero ? { ...restorable, k1:"Преподаватель подтвердил дословные совпадения с опубликованным источником на отрезках от 10 слов. Более 30% ответа совпадает, поэтому К1 и итог равны нулю." } : manual && zero ? { ...emptyComments, k1: comments.k1 } : restorable;
   const checkedComments = (manual ? ege38ManualComments : ege38Comments).safeParse(effectiveComments);
   const checkedOverview = ege38Overview.safeParse(overview);
   const commentsPresent = Object.values(effectiveComments).some((value) => value.trim()) || !!overview.trim();
@@ -212,12 +221,12 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
       <div className={styles.noteForm}>
         {review && <p>Подтверждаю группировку повторов по текущей работе.</p>}
         <p>Ученик увидит {result.total}/14{commentsPresent ? " и заполненные комментарии" : ""}.</p>
-    <div className={`${styles.actions} ${styles.egeActions}`}>
+        <div className={`${styles.actions} ${styles.egeActions}`}>
           <button type="button" className="btn primary sm" disabled={disabled || !valid}
             onClick={async () => {
               if (!checkedComments.success || !checkedOverview.success) return;
-              const confirmation = decision && zero && checkedMarks.success && ege38Comments.safeParse(comments).success
-                ? {...decision, beforeZero:{marks:checkedMarks.data,comments,overview:checkedOverview.data}} : decision;
+              const confirmation = decision && zero && checkedMarks.success
+                ? {...decision, beforeZero:{marks:checkedMarks.data,comments:restorable,overview:checkedOverview.data}} : decision;
               const published = await publish(result.marks, checkedComments.data, sourceZero ? "" : checkedOverview.data, choices, confirmation);
               if (published || manual) setConfirming(false);
             }}>
