@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "80cc9a0bb7b8eeeb212276a21e3fd6a91ea5d173",
     "branch": "codex/builder/video-clip-preview",
-    "next": "Исправить источник и управление отрывком в общем плеере и проверить роли.",
-    "stage": "implementation"
+    "head_sha": "b40603817b926969c87aaa4849b83733c31e0ed6",
+    "next": "Браузерный сценарий прошёл. Внести уточнение перезапуска RUTUBE из ревью и проверить новый SHA.",
+    "pr": 484,
+    "stage": "review",
+    "test_run": 50353812897
   },
   "release": null,
   "source": "direct",
