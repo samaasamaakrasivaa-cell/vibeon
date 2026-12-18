@@ -1,4 +1,3 @@
-import { isRenewal } from "@/lib/billing/renewal-details";
 import { CheckpointProgress, StudentTesting } from "@/components/checkpoints/StudentTesting";
 import { teacherVocabularyStats } from "@/lib/teacher/vocabulary-stats";
 import { VocabularyStatsCard } from "@/components/teacher/VocabularyStatsCard";
@@ -7,6 +6,8 @@ import { AccountDynamics } from "@/components/roadmap/TestPack";
 import { accountStats } from "@/lib/roadmap/pack";
 import { StudyTab } from "@/components/student/StudyTab";
 import { levelsOf } from "@/lib/teacher/levels";
+import { packHistory, renewalCandidates } from "@/lib/billing/pack-history";
+import { isRenewal } from "@/lib/billing/renewal-details";
 import { packEndsAt } from "@/lib/teacher/pack";
 import { InvoiceEdit } from "@/components/finance/FinanceParts";
 import Link from "next/link";
@@ -56,7 +57,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
   const s = await db.student.findUnique({
     where: { id },
     include: {
-      packs: { orderBy: { startsAt: "desc" }, take: 1 },
+      packs: { orderBy: [{ startsAt: "desc" }, { id: "desc" }] },
       invoices: { orderBy: { createdAt: "desc" } },
       awards: { orderBy: { createdAt: "desc" } },
       user: { select: { telegramChatId: true } },
@@ -113,6 +114,14 @@ export default async function StudentProfile({ params, searchParams }: { params:
   if (tpls.some((x) => !x.nameRu || !x.nameEn)) void translateTemplates(me.id);
   const pinnedTitle = s.awards.find((a) => a.kind === "title" && a.pinned && a.onMain && (!a.until || a.until > new Date())) ?? null;
   const dateFmt = (d: Date, o: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" }) => d.toLocaleDateString(loc, { ...o, timeZone: tz });
+  const [currentPack, ...olderPacks] = packHistory(s.packs, s.lessons, s.invoices);
+  const openPack = s.invoices.find(i => i.kind === "pack" && (i.status === "SENT" || i.status === "PROOF_SENT"));
+  const finished = currentPack && s.packs.every(p => p.lessonsLeft <= 0);
+  const outstanding = finished && tab === "profile" && s.payType === "PACK" && !openPack
+    ? await renewalCandidates(db, s.id, me.id, currentPack.pack) : [];
+  const lessonLabel = (l: { startsAt: Date; status: string }) =>
+    `${dateFmt(l.startsAt, { day: "numeric", month: "short" })}, ${hhmm(l.startsAt, tz)}${l.status === "MISSED" ? " · " + t("sch.st.missed") : ""}`;
+
   const tr = (list: [string, string][], v: string) => (lang === "en" ? (list.find((x) => x[0] === v)?.[1] ?? v) : v);
 
   const held = s.lessons.filter((l) => l.status === "DONE");
@@ -235,9 +244,13 @@ export default async function StudentProfile({ params, searchParams }: { params:
                   id: s.packs[0].id, left: s.packs[0].lessonsLeft, total: s.packs[0].lessonsTotal, price: s.packs[0].price, since: dateFmt(s.packs[0].startsAt, { day: "numeric", month: "short" }),
                   frozen: s.packs[0].frozenUntil && s.packs[0].frozenUntil > now ? dateFmt(s.packs[0].frozenUntil, { day: "numeric", month: "short" }) : null,
                   ends: await packEndsAt(s.id, s.packs[0].lessonsLeft, s.packs[0].frozenUntil).then((d) => (d ? dateFmt(d, { day: "numeric", month: "short" }) : null)),
-                  // списанные уроки этого абонемента — последние по дате
-                  used: s.lessons.filter((l) => l.deductedAt && l.deductedAt.getTime() >= s.packs[0].startsAt.getTime() - 60000).slice(0, Math.max(0, s.packs[0].lessonsTotal - s.packs[0].lessonsLeft))
-                    .map((l) => ({ id: l.id, date: `${dateFmt(l.startsAt, { day: "numeric", month: "short" }).replace(".", "")} (${dateFmt(l.startsAt, { weekday: "short" }).replace(".", "")}, ${hhmm(l.startsAt, tz)})`, missed: l.status === "MISSED" })),
+                  used: currentPack.used.map(l => ({ id: l.id, date: lessonLabel(l), missed: l.status === "MISSED" })),
+                  completedAt: currentPack.finished ? dateFmt(currentPack.finished) : undefined,
+                  incomplete: !currentPack.complete,
+                  finished,
+                  outstanding: outstanding.map(lessonLabel),
+                  open: openPack ? { id: openPack.id, reported: openPack.status === "PROOF_SENT", editable: isRenewal(openPack) && openPack.status === "SENT" } : undefined,
+                  history: olderPacks.map(row => ({ id: row.pack.id, date: dateFmt(row.pack.startsAt), dates: row.used.map(lessonLabel), complete: row.complete })),
                 } : null,
                 today: isoDay(now, tz),
                 // последние проведённые уроки и их оплата — «Оплачено» можно отметить у любого, даже без счёта

@@ -9,7 +9,8 @@ import { publish } from "../live/bus";
 import { weeklyReports } from "../roadmap/jobs";
 import { notify, notifyPayer } from "../notify";
 import { packEndsAt } from "../teacher/pack";
-import { isGiftRenewal, pendingPackLesson, renewalCandidates } from "./pack-history";
+import { randomUUID } from "node:crypto";
+import { giftRenewalPrefix, isGiftRenewal, pendingPackLesson, renewalCandidates } from "./pack-history";
 import { isRenewal, payerEmail, renewalTerms, coverageEntry } from "./renewal-details";
 import { closeRenewalNotice, invoiceReminderPrefix, packRenewalInvoicePrefix, resolvePaymentReport } from "./payment-state";
 import { inTeacherSchedule } from "../teacher/schedule-conflicts";
@@ -67,6 +68,8 @@ export async function createInvoice(s: Student, data: { amount: number; kind: "l
   const inv = await inTeacherSchedule(s.teacherId, async (tx) => {
     if (data.kind === "pack") {
       const student = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${s.id} AND "teacherId" = ${s.teacherId} FOR UPDATE`;
+      const packs = await tx.pack.findMany({ where: { studentId: s.id }, select: { lessonsLeft: true } });
+      if (packs.length && packs.every(pack => pack.lessonsLeft <= 0)) return null;
       if (!student.length || await tx.invoice.findFirst({
         where: { studentId: s.id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } }, select: { id: true },
       })) return null;
@@ -162,25 +165,35 @@ export async function acceptInvoiceInSchedule(tx: Prisma.TransactionClient, inv:
   await resolvePaymentReport(tx, current.id);
   if (terms) await closeRenewalNotice(tx, current.id);
   if (current.kind === "pack" && current.packLessons) {
-    await tx.pack.create({ data: {
-      studentId: current.studentId, lessonsTotal: current.packLessons, startsAt: now,
-      lessonsLeft: current.packLessons - selected.length, price: current.amount, invoiceId: current.id,
-    } });
-    if (selected.length) {
-      const updated = await tx.lessonInstance.updateMany({
-        where: { id: { in: selected }, studentId: current.studentId, ...pendingPackLesson }, data: { deductedAt: now },
-      });
-      if (updated.count !== selected.length) throw new Error("Pack selection changed");
-    }
-    if (terms?.excluded.length) {
-      // Manual-only lessons stay available for a teacher correction. Preserve attendance and price.
-      await tx.lessonInstance.updateMany({
-        where: { studentId: current.studentId, id: { in: terms.excluded.map(l => l.id) }, ...pendingPackLesson },
-        data: { noBill: true },
-      });
-    }
+    await createPackWithUsage(tx, {
+      studentId: current.studentId, lessons: current.packLessons, amount: current.amount, invoiceId: current.id,
+      selected, excluded: terms?.excluded.map(l => l.id) ?? [], now,
+    });
   }
   return true;
+}
+
+export async function createPackWithUsage(tx: Prisma.TransactionClient, input: {
+  studentId: string; lessons: number; amount: number; invoiceId?: string;
+  selected: string[]; excluded: string[]; now: Date;
+}) {
+  const { studentId, lessons, amount, invoiceId, selected, excluded, now } = input;
+  await tx.pack.create({ data: {
+    id: invoiceId ? undefined : giftRenewalPrefix + randomUUID(),
+    studentId, lessonsTotal: lessons, startsAt: now, lessonsLeft: lessons - selected.length, price: amount, invoiceId,
+  } });
+  if (selected.length) {
+    const updated = await tx.lessonInstance.updateMany({
+      where: { id: { in: selected }, studentId, ...pendingPackLesson }, data: { deductedAt: now },
+    });
+    if (updated.count !== selected.length) throw new Error("Pack selection changed");
+  }
+  if (excluded.length) {
+    // Manual-only lessons stay available for a teacher correction. Preserve attendance and price.
+    await tx.lessonInstance.updateMany({
+      where: { studentId, id: { in: excluded }, ...pendingPackLesson }, data: { noBill: true },
+    });
+  }
 }
 
 /** Отменяет подтверждение в актуальной записи и возвращает состояние счёта. */

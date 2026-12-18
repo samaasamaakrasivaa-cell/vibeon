@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "../Icon";
 import { Dialog } from "../Dialog";
 import { useT } from "@/lib/i18n/client";
-import { cancelInvoice, closeInvoice, confirmLessonPaid, payLater, undoPaid, invoiceDetails, markPaid, updateInvoice, rejectProof, resendInvoice, savePayDetails, undoAuto, renewFinishedPack } from "@/lib/billing/actions";
+import { cancelInvoice, closeInvoice, confirmLessonPaid, payLater, undoPaid, invoiceDetails, markPaid, updateInvoice, rejectProof, resendInvoice, savePayDetails, undoAuto } from "@/lib/billing/actions";
 
 type Res = { ok: boolean; error?: string };
 function useAct() {
@@ -135,20 +135,6 @@ export function PayLaterBtn({ id, back, invoiceId }: { id: string; back?: boolea
   return <>
     <button type="button" className="btn secondary sm" disabled={pending} onClick={() => act(() => payLater(id, back, invoiceId))}>
       <Icon name={back ? "undo" : "clock"} size="sm" />{t(back ? "lp.laterBack" : "lp.later")}
-    </button>
-    {err && <span role="alert" className="small text-bad">{err}</span>}
-  </>;
-}
-
-export function PackRenewalActions({ studentId, packId, lessons, amount }: { studentId: string; packId: string; lessons: number; amount: number }) {
-  const { t } = useT();
-  const { pending, err, act } = useAct();
-  return <>
-    <button type="button" className="btn tinted sm" disabled={pending} onClick={() => {
-      if (confirm(t("fin.renewalPaidConfirm"))) act(() => renewFinishedPack(studentId, packId, lessons, amount, "paid"));
-    }}><Icon name="check" size="sm" />{t("fin.renewalPaid")}</button>
-    <button type="button" className="btn secondary sm" disabled={pending} onClick={() => act(() => renewFinishedPack(studentId, packId, lessons, amount, "invoice"))}>
-      {t("prof.requestPay")}
     </button>
     {err && <span role="alert" className="small text-bad">{err}</span>}
   </>;

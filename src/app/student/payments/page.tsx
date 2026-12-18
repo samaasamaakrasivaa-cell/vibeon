@@ -1,10 +1,12 @@
-import { isRenewal } from "@/lib/billing/renewal-details";
 import { Icon } from "@/components/Icon";
 import { RequestPack, MessageButton, PaidButton } from "@/components/student/PaymentsParts";
 import { SectionTabs } from "@/components/student/SectionTabs";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
+import { PackRequest } from "@/components/student/PackRenewal";
+import { isRenewal } from "@/lib/billing/renewal-details";
+import { packHistory } from "@/lib/billing/pack-history";
 import { packOptions } from "@/lib/billing/engine";
 import { rub } from "@/lib/teacher/data";
 import { roadmapView } from "@/lib/roadmap/progress";
@@ -16,7 +18,7 @@ export const dynamic = "force-dynamic";
 export default async function Payments({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
   const { t, lang } = await getT();
   const me = await requireUser("STUDENT");
-  const s = await db.student.findUnique({ where: { userId: me.id }, include: { packs: { orderBy: { startsAt: "desc" } }, invoices: { orderBy: { createdAt: "desc" } }, teacher: true } });
+  const s = await db.student.findUnique({ where: { userId: me.id }, include: { packs: { orderBy: [{ startsAt: "desc" }, { id: "desc" }] }, invoices: { orderBy: { createdAt: "desc" } }, teacher: true } });
   if (!s) return null;
   const tab = (await searchParams).tab === "bills" ? "bills" : "tariff";
   const R = (n: number) => rub(n, lang);
@@ -26,7 +28,13 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const history = s.invoices.filter((i) => i.status === "PAID");
   const pack = s.packs.find((p) => p.lessonsLeft > 0) ?? s.packs[0];
   const left = s.packs.reduce((a, p) => a + p.lessonsLeft, 0);
-  const opts = packOptions(s);
+  const opts = open.some(i => i.kind === "pack") ? [] : packOptions(s);
+  const uses = tab === "tariff" && s.packs.length ? await db.lessonInstance.findMany({
+    where: { studentId: s.id, deductedAt: { not: null } },
+    select: { id: true, startsAt: true, status: true, deductedAt: true },
+  }) : [];
+  const usage = packHistory(s.packs, uses, s.invoices);
+  const active = usage.find(row => row.pack.id === pack?.id);
   const details = ((s.teacher.settings as { payDetails?: string })?.payDetails) ?? "";
   const circ = 2 * Math.PI * 50;
   const weekly = await db.lessonInstance.count({ where: { studentId: s.id, status: "PLANNED", startsAt: { gt: new Date(), lt: new Date(Date.now() + 7 * 864e5) } } });
@@ -65,7 +73,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
             <div className="packhead">
               <div><div className="small opacity-90">{t("pay.yourPack")}</div><b className="text-[19px]">{pack ? t("pay.lessonsN", { n: pack.lessonsTotal }) : t("pay.noPack")}</b>{weekly ? <div className="small opacity-90">{t("pay.perWeek", { n: weekly })}</div> : null}</div>
               <div className="flex gap-2">
-                <MessageButton label={t("pay.freeze")} icon="clock" className="btn sm" text={t("pay.freezeText")} />
+                {left > 0 && <MessageButton label={t("pay.freeze")} icon="clock" className="btn sm" text={t("pay.freezeText")} />}
                 {opts.length > 0 && <RequestPack n={(opts.find((o) => o.n === pack?.lessonsTotal) ?? opts[opts.length - 1]).n} label={`+ ${t("pay.requestPackRenewal")}`} className="btn secondary sm" />}
               </div>
             </div>
@@ -78,11 +86,22 @@ export default async function Payments({ searchParams }: { searchParams: Promise
               </svg>
               <div>
                 <b className="text-[20px]">{pack ? t("pay.leftOf", { n: left, total: pack.lessonsTotal }) : t("pay.noPack")}</b>
+                {active?.paidAt && <div className="small">{t("pt.bought", { d: date(active.paidAt) })}</div>}
+                {active?.used.length ? <div className="small">{lang === "ru" ? "Первое занятие" : "First lesson"} · {date(active.used[0].startsAt)}</div> : null}
                 {pack?.frozenUntil && <div className="small muted">{t("pay.frozen", { d: date(pack.frozenUntil) })}</div>}
                 <p className="mb-0 mt-1 muted">{t("pay.deductRule")}</p>
               </div>
             </div>
           </section>
+          {open.filter(isRenewal).map(i => <div key={i.id} className="mt-4"><PackRequest invoice={i} language={lang} timezone={me.timezone} /></div>)}
+          {!!usage.length && <details className="card mt-4">
+            <summary className="cursor-pointer font-semibold">{lang === "ru" ? "История абонементов" : "Pack history"}</summary>
+            {usage.map(row => <div key={row.pack.id} className="mt-4">
+              <b>{date(row.paidAt ?? row.pack.startsAt)} · {t("pay.lessonsN", { n: row.pack.lessonsTotal })} · {R(row.pack.price)}</b>
+              {row.used.map(l => <div className="small mt-1" key={l.id}>✓ {date(l.startsAt)} · {l.startsAt.toLocaleTimeString(loc, { timeZone: me.timezone, hour: "2-digit", minute: "2-digit" })}{l.status === "MISSED" && " · " + t("sch.st.missed")}</div>)}
+              {!row.complete && <div className="small muted">{lang === "ru" ? "Часть дат недоступна" : "Some dates unavailable"}</div>}
+            </div>)}
+          </details>}
           {opts.length > 1 && (
             <section className="card mt-5" style={{ background: "linear-gradient(135deg, var(--accent-bg), var(--surface))" }}>
               <div className="cardtitle">{t("pay.faster")}</div>
@@ -115,15 +134,20 @@ export default async function Payments({ searchParams }: { searchParams: Promise
       {tab === "bills" && (
         <>
           {open.length === 0 && <div className="card"><p className="m-0">✓ {t("pay.allPaid")}</p></div>}
-          {open.map((i) => (
+          {open.map((i) => isRenewal(i) ? (
+            <section key={i.id} id={`inv-${i.id}`} className="card mb-4">
+              <PackRequest invoice={i} language={lang} timezone={me.timezone} />
+              {i.status === "SENT" && <div className="mt-3 whitespace-pre-wrap" id={`details-${i.id}`}>{details || t("pay.noDetails")}</div>}
+            </section>
+          ) : (
             <section key={i.id} id={`inv-${i.id}`} className="paycard mb-4">
               {i.status === "SENT" ? <span className="badge"><Icon name="bell" size="sm" /> {t("pay.billed")}</span> : <span className="badge">{t("pay.checking")}</span>}
               <div className="opacity-90">{t("pay.toPay")}</div>
               <div className="mt-1 text-[34px] font-bold tracking-tight">{R(i.amount)}</div>
               <div className="opacity-90">{i.title}{i.packLessons && s.price ? ` · ${i.packLessons} × ${R(Math.round(i.amount / i.packLessons))}` : ""}</div>
-              {!isRenewal(i) && i.period && <div className="mt-2 inline-flex rounded-full bg-white/20 px-3 py-1 text-[13px]"><Icon name="cal" size="sm" />&nbsp;{i.period}</div>}
+              {i.period && <div className="mt-2 inline-flex rounded-full bg-white/20 px-3 py-1 text-[13px]"><Icon name="cal" size="sm" />&nbsp;{i.period}</div>}
               {details ? <div className="det mt-3"><Icon name="card" size="sm" /> {details}</div> : <div className="det mt-3 opacity-80">{t("pay.noDetails")}</div>}
-              {i.status === "SENT" && (isRenewal(i) || (s.payType === "POSTPAID" && i.kind === "lessons" && i.lessonIds.length > 0)) && (
+              {i.status === "SENT" && s.payType === "POSTPAID" && i.kind === "lessons" && i.lessonIds.length > 0 && (
                 <div className="mt-4"><PaidButton id={i.id} /></div>
               )}
               {i.status === "PROOF_SENT" && <p className="small mt-4 mb-0">{t("pay.confirmByTeacher")}</p>}

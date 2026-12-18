@@ -5,6 +5,7 @@ import { payerLinkAction } from "@/lib/billing/actions";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog } from "../Dialog";
+import { PackRenewalActions } from "../finance/PackRenewalActions";
 import { PackTicket } from "./PackTicket";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
@@ -129,7 +130,11 @@ export function PrivateNote({ id, initial, notes = {} }: { id: string; initial: 
 export type PaymentData = {
   id: string; payType: "PACK" | "POSTPAID"; billRule: string; remindEveryDays: number | null; price: number | null;
   packPrices: { n: number; price: number; main?: boolean }[]; payerName: string; payerContact: string;
-  pack: { id: string; left: number; total: number; price: number; since?: string; ends?: string | null; frozen?: string | null; used?: { id: string; date: string; missed: boolean }[] } | null;
+  pack: {
+    finished: boolean; completedAt?: string; incomplete: boolean; outstanding: string[];
+    open?: { id: string; reported: boolean; editable: boolean };
+    history: { id: string; date: string; dates: string[]; complete: boolean }[];
+    id: string; left: number; total: number; price: number; since?: string; ends?: string | null; frozen?: string | null; used?: { id: string; date: string; missed: boolean }[] } | null;
   today?: string;
   payerLinked?: boolean; studentName?: string; teacherName?: string;
   lessonsPay?: { id: string; date: string; price: number; pay: { state: "paid" | "billed" | "pack" | "unpaid"; invId: string | null; quick: boolean } }[];
@@ -173,14 +178,14 @@ const POST_RULES = ["after_5", "after_15", "after_30", "after_60", "next_day", "
 const payerFirst = (s: string) => (s.split(/\s[—–-]\s/).pop() ?? s).trim();
 
 export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: string }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const { pending, error, run } = useRun();
   const [payType, setPayType] = useState(p.payType);
   const [rule, setRule] = useState(p.billRule || (p.payType === "PACK" ? "pack_left_1" : "after_15"));
   const [remind, setRemind] = useState<number | null>(p.remindEveryDays ?? 3);
   const [price, setPrice] = useState(p.price ? String(p.price) : "");
   // 4 / 8 / 12 и любые другие размеры, которые уже есть у ученика (например, 10) — чтобы не потерять их при сохранении
-  const [packs, setPacks] = useState(() => [...new Set([4, 8, 12, ...p.packPrices.map((x) => x.n)])].sort((a, b) => a - b).map((n) => ({ n, price: p.packPrices.find((x) => x.n === n)?.price ?? 0 })));
+  const [packs, setPacks] = useState(() => [...new Set([4, 8, 10, 12, ...p.packPrices.map((x) => x.n)])].sort((a, b) => a - b).map((n) => ({ n, price: p.packPrices.find((x) => x.n === n)?.price ?? 0 })));
   // основной абонемент: по нему выставляется счёт за новый абонемент
   const [mainN, setMainN] = useState<number>(() => p.packPrices.find((x) => x.main)?.n ?? (p.pack && p.packPrices.some((x) => x.n === p.pack!.total) ? p.pack.total : p.packPrices.find((x) => x.n === 8 && x.price > 0)?.n ?? p.packPrices.find((x) => x.price > 0)?.n ?? 8));
   const [payerOn, setPayerOn] = useState(!!(p.payerName || p.payerContact));
@@ -198,8 +203,7 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
   const switchType = (pt: "PACK" | "POSTPAID") => {
     if (pt === payType) return;
     const r = pt === "PACK" ? "pack_left_1" : "after_15";
-    setPayType(pt); setRule(r);
-    run(() => savePayment(p.id, payload(pt, r)));
+    run(() => savePayment(p.id, payload(pt, r)), () => { setPayType(pt); setRule(r); });
   };
   const packPrice = (n: number) => packs.find((x) => x.n === n)?.price || (Number(price) || 0) * n;
   const openNew = () => { setNp({ n: mainN, price: packPrice(mainN), start: p.today ?? "", other: ![4, 8, 12].includes(mainN) }); setNewPack(true); };
@@ -220,20 +224,35 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
 
       {payType === "PACK" && (p.pack ? (
         <>
-          <PackTicket studentId={p.id} packId={p.pack.id} today={p.today ?? ""} pack={{ left: p.pack.left, total: p.pack.total, since: p.pack.since, ends: p.pack.ends ?? null, frozen: p.pack.frozen ?? null, used: used.slice(0, 3).map((u) => u.date) }} />
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button className={`btn ${p.pack.left <= 1 ? "primary" : "secondary"} sm`} onClick={openNew}><Icon name="plus" size="sm" />{t("prof.newPack")}</button>
+          <PackTicket studentId={p.id} packId={p.pack.id} today={p.today ?? ""} pack={{ left: p.pack.left, total: p.pack.total, since: p.pack.since, ends: p.pack.ends ?? null, frozen: p.pack.frozen ?? null, completedAt: p.pack.completedAt, incomplete: p.pack.incomplete, used: used.map((u) => u.date) }} />
+          {!!p.pack.outstanding.length && <div className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+            <b>{lang === "ru" ? "После окончания абонемента" : "Since the last pack"}</b>
+            {p.pack.outstanding.map((date, index) => <div key={index}>{date}</div>)}
+          </div>}
+          <div className="mt-3 flex flex-col items-start gap-2">
+            {p.pack.open ? <>
+              <a className="btn tinted sm" href={`/teacher/finance?tab=check&c=${p.pack.open.reported ? "toCheck" : "waiting"}&hl=${p.pack.open.id}#inv-${p.pack.open.id}`}>
+                {p.pack.open.reported ? t("pay.reportedByStudent") : lang === "ru" ? "Запрос отправлен · Ожидаем оплату" : "Request sent · Awaiting payment"} →
+              </a>
+              {p.pack.open.editable && <PackRenewalActions studentId={p.id} packId={p.pack.id} replace={p.pack.open.id} />}
+            </> : p.pack.finished ? <PackRenewalActions profile studentId={p.id} packId={p.pack.id} /> :
+              <button className="btn secondary sm" onClick={openNew}><Icon name="plus" size="sm" />{t("prof.newPack")}</button>}
           </div>
           <details className="paymore">
             <summary><span>{t("pay.deductHistory")}</span><span className="small muted">{used.length}</span><Icon name="chevd" size="sm" /></summary>
             <div className="packused">
               {used.length === 0 ? <p className="hint m-0">{t("prof.packNoUsed")}</p> : used.map((u) => (
                 <div key={u.id} className="lprice">
-                  <span className="grow">{u.date}{u.missed ? ` · ${t("sch.st.missed")}` : ""}</span>
+                  <span className="grow">{u.date}</span>
                   <button type="button" className="btn plain sm" disabled={pending} onClick={() => confirm(t("prof.packReturnQ", { d: u.date })) && run(() => packReturn(u.id))}>{t("prof.packReturn")}</button>
                 </div>
               ))}
             </div>
+            {p.pack.history.map(row => <div key={row.id} className="mt-3 small">
+              <b>{t("prof.pack")} · {row.date}</b>
+              {row.dates.map((date, i) => <div key={i}>{date}</div>)}
+              {!row.complete && <span className="muted">{lang === "ru" ? "Часть дат недоступна" : "Some dates unavailable"}</span>}
+            </div>)}
           </details>
         </>
       ) : (
@@ -290,6 +309,9 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
               <option value={0}>{t("prof.never")}</option>
             </select>
           </div>
+          {payType === "PACK" && <p className="hint">{lang === "ru"
+            ? "Напоминание по запросу на продление можно отправить вручную в финансах."
+            : "Renewal reminders are sent manually from Finance."}</p>}
           <label className="setting">
             <span className="muted">{t("prof.payer")}</span>
             <span className="switch"><input type="checkbox" checked={payerOn} onChange={(e) => setPayerOn(e.target.checked)} /><span /></span>
