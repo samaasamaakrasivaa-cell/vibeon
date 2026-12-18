@@ -134,6 +134,8 @@ export async function aiReviewTranscribe(lessonInstanceId: string, taskId: strin
       let transcript = c.source?.transcript;
       if (!transcript) {
         const wav = await readHomeworkSpeechWav(lessonInstanceId, expectedRecording);
+        if (wav === "too-long") return { ok: false, error: t("air.speechAudioTooLong") };
+        if (wav === "busy") return { ok: false, error: t("air.speechAudioBusy") };
         if (!wav) return { ok: false, error: t("air.speechAudioReadFailed") };
         c = await current();
         transcript = c.source?.transcript ?? (await stt(wav, "en-US", ctx)).text.trim();

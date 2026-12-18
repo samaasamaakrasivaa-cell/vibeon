@@ -33,7 +33,7 @@ async function main() {
       const input = format === "wav" ? await readFile(fixture) : audio(format, options);
       const current = url(await saveFile(input, `audio/${format}`, namespace));
       const wav = await readHomeworkSpeechWav(lessonId, current);
-      assert.ok(wav, format);
+      assert.ok(Buffer.isBuffer(wav), format);
       assert.equal(wav.toString("ascii", 0, 4), "RIFF");
       assert.equal(wav.readUInt32LE(4), wav.length - 8);
       assert.equal(wav.toString("ascii", 8, 16), "WAVEfmt ");
@@ -52,7 +52,7 @@ async function main() {
     const mediaStart = mp4.indexOf("mdat"), indexStart = mp4.indexOf("moov");
     assert.ok(mediaStart > 0 && indexStart - mediaStart > 64_000, "the MP4 index follows audio larger than the pipe buffer");
     const mp4Wav = await readHomeworkSpeechWav(lessonId, url(await saveFile(mp4, "audio/mp4", namespace)));
-    assert.ok(mp4Wav);
+    assert.ok(Buffer.isBuffer(mp4Wav));
     assert.equal(mp4Wav.readUInt32LE(40), mp4Wav.length - 44);
     assert.ok(mp4Wav.length >= 448_000 && mp4Wav.length < 452_000);
 
@@ -66,13 +66,58 @@ async function main() {
     const oversized = await saveFile(webm, "audio/webm", namespace);
     await truncate(path.join(directory, oversized), 10 * 1024 * 1024 + 1);
     assert.equal(await readHomeworkSpeechWav(lessonId, url(oversized)), null);
-    const longFixture = path.join(directory, "long-fixture.wav");
-    audio("wav", ["-ar", "8000", "-ac", "1"], 301, longFixture);
-    const tooLong = await readFile(longFixture);
-    assert.ok(tooLong.length < 10 * 1024 * 1024);
-    assert.equal(await readHomeworkSpeechWav(lessonId, url(await saveFile(tooLong, "audio/wav", namespace))), null);
+    // A real WebM like a saved browser answer, silent except for the last 13 seconds.
+    const longWebm = audio("webm", ["-c:a", "libopus", "-b:a", "24k"], 313, "pipe:1",
+      "sine=frequency=440:sample_rate=16000:duration=13,adelay=300000");
+    const saved = url(await saveFile(longWebm, "audio/webm", namespace));
+    const full = await readHomeworkSpeechWav(lessonId, saved);
+    assert.ok(Buffer.isBuffer(full), "a saved 5:13 answer must be decoded");
+    const pcm = full.subarray(44);
+    assert.ok(Math.abs(pcm.length - 313 * 32_000) < 640);
+    assert.ok(pcm.subarray(-3200).some(byte => byte !== 0), "the final tone must survive");
 
-    console.log("Homework speech audio: local WAV, WebM, Ogg, ordinary and fragmented MP4, and input limits passed.");
+    // Exercise the real provider's chunking against a local stub, including the 5 s remainder.
+    const { yandexStt } = await import("../src/lib/ai/providers");
+    const originalFetch = globalThis.fetch;
+    try {
+      let bytes = 0, calls = 0;
+      globalThis.fetch = async (_, init) => {
+        assert.ok(init?.body instanceof Uint8Array);
+        assert.ok(init.body.length <= 28 * 32_000);
+        assert.deepEqual(init.body, new Uint8Array(pcm.subarray(bytes, bytes + init.body.length)));
+        bytes += init.body.length;
+        return Response.json({ result: String(++calls) });
+      };
+      assert.equal(await yandexStt(pcm, "en-US"), "1 2 3 4 5 6 7 8 9 10 11 12");
+      assert.equal(bytes, pcm.length);
+      calls = 0;
+      globalThis.fetch = async () => ++calls === 12 ? new Response("", { status: 503 }) : Response.json({ result: "partial" });
+      await assert.rejects(yandexStt(pcm, "en-US"), /503/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    // Input stays below 10 MiB even when decoded PCM is considerably larger.
+    const { MAX_TASK_TIMER_SECONDS } = await import("../src/lib/tasks/catalog");
+    for (const seconds of [300, MAX_TASK_TIMER_SECONDS, MAX_TASK_TIMER_SECONDS + 2, MAX_TASK_TIMER_SECONDS + 2 + 1 / 8000]) {
+      const fixture = path.join(directory, `long-${seconds}.wav`);
+      audio("wav", [], seconds, fixture, "anullsrc=r=8000:cl=mono");
+      const input = await readFile(fixture);
+      assert.ok(input.length < 10 * 1024 * 1024);
+      const result = await readHomeworkSpeechWav(lessonId, url(await saveFile(input, "audio/wav", namespace)));
+      if (seconds > MAX_TASK_TIMER_SECONDS + 2) {
+        assert.equal(result, "too-long");
+      } else {
+        assert.ok(Buffer.isBuffer(result));
+        assert.equal(result.readUInt32LE(40), seconds * 32_000);
+      }
+    }
+
+    const concurrent = await Promise.all([1, 2, 3].map(() => readHomeworkSpeechWav(lessonId, recording)));
+    assert.equal(concurrent[2], "busy");
+    assert.ok(Buffer.isBuffer(await readHomeworkSpeechWav(lessonId, recording)));
+
+    console.log("Homework audio: WAV, WebM, Ogg, MP4, 5:13 tail, STT failure, duration, file and concurrency limits passed.");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
