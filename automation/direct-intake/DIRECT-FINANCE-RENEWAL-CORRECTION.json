@@ -1,10 +1,15 @@
 {
   "claim_id": "b0ebd487adb048aea3c9708cf47ba2db",
   "handoff": null,
-  "issue": null,
+  "issue": 477,
   "key": "DIRECT-FINANCE-RENEWAL-CORRECTION",
   "owner": "finance-admin",
-  "progress": null,
+  "progress": {
+    "base_sha": "90ee51323e4064a60eed003ee623c2333e75ee72",
+    "branch": "codex/finance-admin/renewal-correction",
+    "next": "Коррекция оплаты продления, фактическая дата, выбор уроков.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
