@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50320219901
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50320219901,
+      "sha": "e34fb8080fd5d0fde3515c53ccdb5313abd18fcf"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50322044274,
+      "sha": "80cc9a0bb7b8eeeb212276a21e3fd6a91ea5d173"
+    },
+    "owner_note": "Для владельца: Финансы — в недавних оплатах и истории ученика можно исправить дату и размер оплаченного абонемента. До сохранения виден новый остаток, сумма и списанные занятия сохраняются.",
+    "review": {
+      "comment": 7844104927,
+      "result": "success",
+      "sha": "e34fb8080fd5d0fde3515c53ccdb5313abd18fcf"
+    },
+    "site_sha": "80cc9a0bb7b8eeeb212276a21e3fd6a91ea5d173"
+  },
   "source": "direct",
   "version": 1
 }
