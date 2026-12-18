@@ -8,9 +8,10 @@
     "base_sha": "20255838435a182f5627d86b1d1d9ffecdb1d00d",
     "branch": "codex/finance-admin/paid-pack-adjustment",
     "head_sha": "e34fb8080fd5d0fde3515c53ccdb5313abd18fcf",
-    "next": "Повторное ревью после исправления доступа в архиве, CI, очередь за #480.",
+    "merge_sha": "80cc9a0bb7b8eeeb212276a21e3fd6a91ea5d173",
+    "next": "Проверка фактической версии и публикации CI.",
     "pr": 482,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50320219901
   },
   "release": null,
