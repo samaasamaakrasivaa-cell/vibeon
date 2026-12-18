@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50261646845
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50261646845,
+      "sha": "06d684540699958258ae835f7d428caa7bfa2dba"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50262841762,
+      "sha": "85496d0cc67d72520b5c76a1d255455efc29a245"
+    },
+    "owner_note": "Для владельца: Финансы — преподаватель выбирает уроки и утверждает запрос на продление. Ученик видит списания и остаток, может сообщить об оплате, попросить другой пакет или постоплату.",
+    "review": {
+      "comment": 7835639965,
+      "result": "success",
+      "sha": "06d684540699958258ae835f7d428caa7bfa2dba"
+    },
+    "site_sha": "85496d0cc67d72520b5c76a1d255455efc29a245"
+  },
   "source": "direct",
   "version": 1
 }
