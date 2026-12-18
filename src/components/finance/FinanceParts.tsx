@@ -61,8 +61,8 @@ export function InvoiceEdit({ id }: { id: string }) {
   );
 }
 
-export function CheckActions({ id, kind }: { id: string; kind: "waiting" | "toCheck" | "auto" }) {
-  const { t } = useT();
+export function CheckActions({ id, kind, renewal }: { id: string; renewal?: boolean; kind: "waiting" | "toCheck" | "auto" }) {
+  const { t, lang } = useT();
   const { pending, err, act } = useAct();
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -73,7 +73,7 @@ export function CheckActions({ id, kind }: { id: string; kind: "waiting" | "toCh
         </>
       ) : (
         <>
-          <button className="btn primary sm" disabled={pending} onClick={() => act(() => markPaid(id))}><Icon name="check" size="sm" />{t("pay.markPaid")}</button>
+          <button className="btn primary sm" disabled={pending} onClick={() => act(() => markPaid(id))}><Icon name="check" size="sm" />{renewal ? (lang === "ru" ? "Подтвердить оплату" : "Confirm payment") : t("pay.markPaid")}</button>
           {kind === "toCheck" && <button className="btn secondary sm" disabled={pending} onClick={() => act(() => rejectProof(id))}>{t("pay.notFound")}</button>}
           <button className="iconbtn" title={t("pay.cancelInvoice")} aria-label={t("pay.cancelInvoice")} disabled={pending} onClick={() => confirm(t("pay.cancelQ")) && act(() => cancelInvoice(id))}>✕</button>
         </>

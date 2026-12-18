@@ -7,6 +7,7 @@ const alternative = z.object({ n: z.number().int().min(1).max(100), price: z.num
 const terms = z.object({
   options: z.array(alternative),
   previousId: z.string().min(1),
+  correctedFrom: z.string().min(1).optional(),
   previous: z.array(entry),
   completed: z.boolean(),
   included: z.array(choice).max(100),
@@ -18,12 +19,13 @@ export type RenewalChoice = z.infer<typeof choice>;
 export type PreviousPack = { total: number; since: string; purchased: boolean };
 export type RenewalDraft = {
   previousPack: PreviousPack;
+  today: string;
   options: RenewalTerms["options"]; lessons: number; amount: number; choices: RenewalChoice[]; selected: string[];
   previous: RenewalTerms["previous"]; completed: boolean;
   message: string; language: "ru" | "en"; timezone: string;
   revision: string; reviewChanges: boolean; teacherTimezone: string; otherPayer: boolean;
 };
-export type RenewalSelection = { revision: string; selected: string[]; message: string; replace?: string };
+export type RenewalSelection = { revision: string; selected: string[]; message: string; replace?: string; paymentDay?: string };
 
 // A pack's period describes the approved coverage. Keep Invoice.lessonIds
 // exclusively for postpaid bills, which are repriced when the schedule changes.

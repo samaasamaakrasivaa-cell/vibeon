@@ -355,9 +355,10 @@ async function correctionPackReturns(
     if (!deductedAt) continue;
     if (!studentId) return null;
     const packs = await tx.pack.findMany({ where: { studentId, startsAt: { lte: deductedAt } } });
-    // Renewal approval records the same timestamp on the invoice and each selected lesson.
+    // Payment may predate approval. The pack and its selected deductions share the approval time.
+    const issued = packs.flatMap(p => p.invoiceId && p.startsAt.getTime() === deductedAt.getTime() ? [p.invoiceId] : []);
     const bills = await tx.invoice.findMany({
-      where: { studentId, kind: "pack", status: "PAID", paidAt: deductedAt },
+      where: { studentId, kind: "pack", status: "PAID", id: { in: issued } },
       select: { id: true, kind: true, period: true },
     });
     const sources = bills.filter(b => renewalTerms(b)?.included.some(l => l.id === id));

@@ -131,7 +131,7 @@ export async function acceptInvoice(inv: Invoice, auto: boolean) {
   return inTeacherSchedule(student.teacherId, (tx) => acceptInvoiceInSchedule(tx, inv, auto));
 }
 
-export async function acceptInvoiceInSchedule(tx: Prisma.TransactionClient, inv: Invoice, auto: boolean) {
+export async function acceptInvoiceInSchedule(tx: Prisma.TransactionClient, inv: Invoice, auto: boolean, receivedAt?: Date) {
   const current = await tx.invoice.findFirst({
     where: { id: inv.id, studentId: inv.studentId, amount: inv.amount, status: { in: ["SENT", "PROOF_SENT"] } },
     include: { student: { select: { teacherId: true, payType: true } } },
@@ -159,7 +159,7 @@ export async function acceptInvoiceInSchedule(tx: Prisma.TransactionClient, inv:
   }
   const changed = await tx.invoice.updateMany({
     where: { id: current.id, amount: current.amount, status: current.status },
-    data: { status: "PAID", paidAt: now, autoAccepted: auto, closedAt: auto ? null : now },
+    data: { status: "PAID", paidAt: receivedAt ?? now, autoAccepted: auto, closedAt: auto ? null : now },
   });
   if (!changed.count) return false;
   await resolvePaymentReport(tx, current.id);

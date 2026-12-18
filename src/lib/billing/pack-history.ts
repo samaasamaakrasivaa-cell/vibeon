@@ -18,9 +18,11 @@ export function packHistory(packs: Pack[], lessons: Entry[], invoices: Bill[]) {
   const payments = new Map(invoices.filter(i => i.kind === "pack" && i.status === "PAID").map(i => [i.id, i]));
   const known = new Map<string, string>();
   const times = new Map(lessons.map(l => [l.id, l.deductedAt?.getTime()]));
-  for (const invoice of payments.values()) {
+  for (const pack of packs) {
+    const invoice = pack.invoiceId && payments.get(pack.invoiceId);
+    if (!invoice) continue;
     for (const entry of renewalTerms(invoice)?.included ?? []) {
-      if (invoice.paidAt && times.get(entry.id) === invoice.paidAt.getTime()) known.set(entry.id, invoice.id);
+      if (times.get(entry.id) === pack.startsAt.getTime()) known.set(entry.id, invoice.id);
     }
   }
   const ordered = lessons.filter(l => l.deductedAt).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
