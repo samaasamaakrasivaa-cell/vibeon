@@ -1,3 +1,4 @@
+import { isRenewal } from "@/lib/billing/renewal-details";
 import { Icon } from "@/components/Icon";
 import { RequestPack, MessageButton, PaidButton } from "@/components/student/PaymentsParts";
 import { SectionTabs } from "@/components/student/SectionTabs";
@@ -120,9 +121,9 @@ export default async function Payments({ searchParams }: { searchParams: Promise
               <div className="opacity-90">{t("pay.toPay")}</div>
               <div className="mt-1 text-[34px] font-bold tracking-tight">{R(i.amount)}</div>
               <div className="opacity-90">{i.title}{i.packLessons && s.price ? ` · ${i.packLessons} × ${R(Math.round(i.amount / i.packLessons))}` : ""}</div>
-              {i.period && <div className="mt-2 inline-flex rounded-full bg-white/20 px-3 py-1 text-[13px]"><Icon name="cal" size="sm" />&nbsp;{i.period}</div>}
+              {!isRenewal(i) && i.period && <div className="mt-2 inline-flex rounded-full bg-white/20 px-3 py-1 text-[13px]"><Icon name="cal" size="sm" />&nbsp;{i.period}</div>}
               {details ? <div className="det mt-3"><Icon name="card" size="sm" /> {details}</div> : <div className="det mt-3 opacity-80">{t("pay.noDetails")}</div>}
-              {i.status === "SENT" && s.payType === "POSTPAID" && i.kind === "lessons" && i.lessonIds.length > 0 && (
+              {i.status === "SENT" && (isRenewal(i) || (s.payType === "POSTPAID" && i.kind === "lessons" && i.lessonIds.length > 0)) && (
                 <div className="mt-4"><PaidButton id={i.id} /></div>
               )}
               {i.status === "PROOF_SENT" && <p className="small mt-4 mb-0">{t("pay.confirmByTeacher")}</p>}

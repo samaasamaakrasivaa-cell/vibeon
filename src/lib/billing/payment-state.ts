@@ -27,3 +27,11 @@ export async function detachOpenLessons(
   });
   if (amount === 0 || invoice.proofKind === "declared") await resolvePaymentReport(tx, invoice.id);
 }
+
+export async function closeRenewalNotice(tx: Prisma.TransactionClient, id: string) {
+  const now = new Date();
+  await tx.notification.updateMany({
+    where: { dedupe: { startsWith: `${packRenewalInvoicePrefix}${id}:` }, doneAt: null },
+    data: { doneAt: now, readAt: now },
+  });
+}

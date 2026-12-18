@@ -1,3 +1,4 @@
+import { isRenewal } from "@/lib/billing/renewal-details";
 import { CheckpointProgress, StudentTesting } from "@/components/checkpoints/StudentTesting";
 import { teacherVocabularyStats } from "@/lib/teacher/vocabulary-stats";
 import { VocabularyStatsCard } from "@/components/teacher/VocabularyStatsCard";
@@ -336,10 +337,10 @@ export default async function StudentProfile({ params, searchParams }: { params:
               {s.invoices.length === 0 ? <p className="hint m-0">{t("prof.noPayments")}</p> : s.invoices.map((iv) => (
                 <div key={iv.id} className="row">
                   <b className="min-w-[60px]">{dateFmt(iv.createdAt, { day: "numeric", month: "short" })}</b>
-                  <span className="grow">{iv.period ?? ""}</span>
+                  <span className="grow">{isRenewal(iv) ? iv.title : iv.period ?? ""}</span>
                   <b>{rub(iv.amount, lang)}</b>
                   <span className={`pill ${iv.status === "PAID" ? "green" : iv.status === "CANCELLED" ? "grey" : "orange"}`}>{t(`inv.${iv.status}` as "inv.PAID")}</span>
-                  {iv.status !== "CANCELLED" && <InvoiceEdit id={iv.id} />}
+                  {iv.status !== "CANCELLED" && !isRenewal(iv) && <InvoiceEdit id={iv.id} />}
                 </div>
               ))}
             </section>
