@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "08010f6d66f19409f13a2929c2b9b703603c02f9",
     "branch": "codex/teacher/expire-completed-notices",
-    "next": "Проверить срок показа событий.",
-    "stage": "implementation"
+    "head_sha": "e79d2ecadfc04cf41b2a4f64e4b72534c5e2553c",
+    "next": "Подтвердить сценарий в браузере и CI.",
+    "pr": 469,
+    "stage": "review",
+    "test_run": 50249817540
   },
   "release": null,
   "source": "direct",
