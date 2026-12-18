@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "90ee51323e4064a60eed003ee623c2333e75ee72",
     "branch": "codex/finance-admin/renewal-correction",
-    "head_sha": "5252b4101e0b31868596082c8d85f987ab501308",
-    "next": "Ревью, защита от искажений вводимой суммы и CI.",
+    "head_sha": "d71846832428abd74d683bc8f9b90f2c3f2a8ba3",
+    "next": "Повторное ревью, CI и решение об интеграции.",
     "pr": 478,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 50276828735
   },
   "release": null,
   "source": "direct",
