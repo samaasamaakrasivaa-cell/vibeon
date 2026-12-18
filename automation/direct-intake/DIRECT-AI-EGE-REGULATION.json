@@ -1,10 +1,15 @@
 {
   "claim_id": "57be2da65f48c348aad0396727a93903",
   "handoff": null,
-  "issue": null,
+  "issue": 466,
   "key": "DIRECT-AI-EGE-REGULATION",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "e25c465f30315ff17ec08309a864f5ca86e91ccb",
+    "branch": "codex/ai-quality/ege-regulation",
+    "next": "Проверить регламент ошибок.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
