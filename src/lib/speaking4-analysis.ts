@@ -1,6 +1,6 @@
 import "server-only";
 import { comparisonSubject, comparisonAdvice, evaluationPlan, onlySetting } from "./speaking4-comparison";
-import { languageReview, groupCounts, ruleHints, type LanguageReview } from "./ege-language-groups";
+import { languageReview, groupCounts, severityHints, ruleHints, type LanguageReview } from "./ege-language-groups";
 import { z } from "zod";
 import { AiError, llmFor, scrub } from "./ai/gateway";
 import { modelsFor } from "./ai/models";
@@ -41,6 +41,7 @@ const basis = z.object({
 const argument = fact.extend({ link: short.optional().catch(undefined) });
 const evaluation = assessment.extend({ sides: z.tuple([argument, argument]) });
 const response = z.object({
+  severity: z.unknown().optional(),
   rules: z.unknown().optional(),
   phrases: whole(500),
   volume: brief,
@@ -112,7 +113,7 @@ export function speaking4Payload({ names, text, marks, condition }: Input) {
   };
 }
 
-export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: ReturnType<typeof speaking4Payload>, record?: (review: LanguageReview) => void) {
+export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: ReturnType<typeof speaking4Payload>, record?: (review: LanguageReview) => void, positions?: Speaking4Mark[]) {
   const parsed = response.safeParse(value);
   if (!parsed.success) {
     const field = parsed.error.issues[0]?.path[0];
@@ -134,10 +135,11 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
   };
   if (language.gross.some((n) => n > payload.LG.length)) throw new Error("evidence");
   const hints = ruleHints(parsed.data.rules, payload.LG.length);
+  const reasons = severityHints(parsed.data.severity, payload.LG.length);
   const review = languageReview(payload.LG.map(({ id, kind, original, replacement }) => ({
     kind: kind === "grammar" || kind === "word_order" ? "grammar" : "vocabulary",
-    start: id, quote: original, correction: replacement, rule: hints.get(id), gross: language.gross.includes(id),
-  })));
+    start: positions?.[id-1]?.start ?? id, quote: original, correction: replacement, rule: hints.get(id), gross: language.gross.includes(id), ...reasons.get(id),
+  })), undefined, true);
   const grouped = groupCounts(review)!;
   const guidance = comparisonAdvice(payload.evaluationPlan.join(" "), payload.passages);
   const comparison = aspects[0];
@@ -208,7 +210,9 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
   const comments = [
     k1,
     cite(organization),
-    cite(language),
+    // Keep unverified model severity judgements out of the public comment.
+    cite({ ...language, reason: /груб|элементарн|сбо[йя] коммуникац|gross error/iu.test(language.reason)
+      ? "Проверьте выбор слов и грамматические конструкции в приведённых фрагментах." : language.reason }),
   ];
   const result = speaking4DraftSchema.safeParse({
     depth: comparison.depth,
@@ -238,6 +242,8 @@ export function parseSpeaking4(value: unknown, mode: Input["mode"], payload: Ret
 
 export async function analyzeSpeaking4(input: Input, record?: (review: LanguageReview) => void) {
   const payload = speaking4Payload(input);
+  const positions = input.marks.filter(m => m.countsAsError && m.kind !== "pronunciation");
+
   const content = JSON.stringify(payload);
   if (!payload.passages.length || content.length > 32000) throw new Error("input_size");
   if (provider() === "mock") {
@@ -260,7 +266,7 @@ export async function analyzeSpeaking4(input: Input, record?: (review: LanguageR
         feedback: "Practise comparing the photos.",
       },
       input.mode,
-      payload, record,
+      payload, record, positions,
     );
   }
   const model = modelsFor("check")[0];
@@ -290,5 +296,5 @@ export async function analyzeSpeaking4(input: Input, record?: (review: LanguageR
   } catch {
     throw new Error("format_json");
   }
-  return parseSpeaking4(value, input.mode, payload, record);
+  return parseSpeaking4(value, input.mode, payload, record, positions);
 }

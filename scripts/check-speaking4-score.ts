@@ -10,7 +10,7 @@ assert.deepEqual(collocations.suggested.map(c => c.group), [0, 0, 2]);
 assert.equal(groupCounts(collocations)?.total, 2);
 const agreement = languageReview(["he work", "she play", "my friend read"].map((quote, start) => ({
   start, kind: "grammar", rule: "G05 · пропущено окончание", quote, correction: quote + "s", gross: true,
-})));
+})), undefined, true);
 assert.equal(groupCounts(agreement)?.total, 1);
 assert.equal(groupCounts(agreement)?.gross, 1);
 

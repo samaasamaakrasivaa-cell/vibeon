@@ -254,6 +254,7 @@ export function Speaking4Review({
           draft={state?.draft}
           review={state?.review}
           legacy={state?.legacy}
+          soundReview={state?.soundReview}
           onAnalyze={() => void send("analyze")}
           onPublish={(d) => void send("publish", d)}
         />

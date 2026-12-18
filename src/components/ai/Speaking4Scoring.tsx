@@ -2,10 +2,10 @@
 
 import { useId, useState } from "react";
 import { EgeLanguageGroups } from "./EgeLanguageGroups";
-import { groupCounts, type LanguageReview } from "@/lib/ege-language-groups";
+import { decisionIssue, groupCounts, type LanguageReview } from "@/lib/ege-language-groups";
 import { EgeComment as Comment } from "./EgeReportText";
 import { WritingAnnotationDialog } from "@/components/class/WritingAnnotationDialog";
-import { rubricInput, needsDepth, trainingComment, trainingNote, manualLanguageLimit, previewSpeaking4, speaking4DraftSchema, type Speaking4Draft, type Speaking4Report } from "@/lib/speaking4-review";
+import { soundConflict, rubricInput, needsDepth, trainingComment, trainingNote, manualLanguageLimit, previewSpeaking4, speaking4DraftSchema, type Speaking4Draft, type Speaking4Report } from "@/lib/speaking4-review";
 import { organizationLimits, oralReviewed, penaltyCap, scoreSpeaking4 } from "@/lib/speaking4-score";
 import { aspectSections, joinAspectSections } from "./speaking4-comments";
 import styles from "./Speaking4Scoring.module.css";
@@ -13,6 +13,7 @@ import styles from "./Speaking4Scoring.module.css";
 type Input = Speaking4Draft["input"];
 type ScoreProps = {
   review?: LanguageReview;
+  soundReview?: LanguageReview;
   legacy?: LanguageReview;
   recordingUrl?: string;
   mode: Input["mode"];
@@ -166,8 +167,9 @@ function OrganizationHint({ input, manual, override }: { input: Input; manual: b
   </div>;
 }
 
-function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordingUrl, review: savedReview, legacy }: {
+function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordingUrl, review: savedReview, legacy, soundReview }: {
   review?: LanguageReview;
+  soundReview?: LanguageReview;
   legacy?: LanguageReview;
   recordingUrl?: string;
   strict?: boolean; initial: Speaking4Draft; manual: boolean; busy: boolean; onPublish: ScoreProps["onPublish"];
@@ -208,6 +210,9 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
     setNotes((current) => current?.map((note, i) => i === index ? text : note));
   }
   const value = { ...selected, comments, choices: draft.choices ?? review?.confirmed ?? review?.suggested, manual: editMarks ? manualScore : undefined };
+  const unresolved = (review && value.choices && decisionIssue(review,value.choices,true)) ||
+    (soundReview && draft.soundChoices && decisionIssue(soundReview,draft.soundChoices,true)) ||
+    (!draft.soundChoices && soundConflict(soundReview,input) && !draft.soundNote?.trim() && "Сверьте фонетические пометки и поясните расхождение.");
   const parsed = speaking4DraftSchema.safeParse(value);
   const preview = parsed.success && (!editMarks || manualScore) ? previewSpeaking4(parsed.data) : null;
   const conditional = !oralReviewed(input);
@@ -251,14 +256,22 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
       editMarks ? "Выберите баллы по каждому критерию" : "Уточните данные для оценки"}
   </span>;
   function update(input: Input) {
-    setDraft((current) => ({ ...current, input: input.audioReviewed || input.spokenSource ? input : {
+    setDraft((current) => ({ ...current, soundChoices: input.audioReviewed ? current.soundChoices : undefined, soundNote: current.input.language.phonetics === input.language.phonetics && current.input.language.phoneticsCap === input.language.phoneticsCap ? current.soundNote : undefined, input: input.audioReviewed || input.spokenSource ? input : {
       ...input, language: { ...input.language, phonetics: null, phoneticsCap: undefined },
       alternatives: input.alternatives?.map((alternative) => ({ ...alternative, evidence: { ...alternative.evidence,
         language: { ...alternative.evidence.language, phonetics: null, phoneticsCap: undefined } } })),
     } }));
   }
 
+  function applySound(choices: Speaking4Draft["soundChoices"]) {
+    if (!soundReview) return;
+    const counts = choices && groupCounts(soundReview,choices);
+    setFollowSound(true);
+    setDraft({ ...draft, soundChoices:choices, soundNote:undefined, input:{ ...input, language:{ ...language,
+      phoneticsCap:undefined, phonetics:counts ? { total:counts.total,gross:counts.gross } : null } } });
+  }
   function selectSound(next: Input["language"]) {
+    setDraft(current => ({ ...current, soundChoices:undefined }));
     setFollowSound(true);
     update({ ...input, language: next });
     if (editMarks && input.mode === "typed" && (next.phonetics || next.phoneticsCap != null)) {
@@ -396,6 +409,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
               const counts = groupCounts(review, choices);
               if (!counts) return;
               const lg = { total: counts.total, gross: counts.gross };
+              if (override && !manual) setFollowSound(true);
               setDraft({ ...draft, choices, input: { ...input, language: { ...language, lg } } });
             }} /> : <ErrorCounts title="Лексика и грамматика" initial={language.lg} update={(lg) => update({ ...input, language: { ...language, lg } })} />}
           </>}
@@ -426,7 +440,16 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
                 </div>
                 {!estimating && <p className={styles.muted}>Выберите наивысший подходящий вариант или введите точные числа. Грубые входят в общее количество. Акцент и помехи записи не считаются ошибками.</p>}
               </fieldset>
-              {!estimating && (language.phoneticsCap != null ? <button className="btn secondary sm" type="button"
+              {soundReview && input.audioReviewed && <>
+                <button className="btn secondary sm" type="button" onClick={() => applySound(draft.soundChoices ? undefined : soundReview.suggested)}>
+                  {draft.soundChoices ? "Вернуться к общему подсчёту" : "Разобрать повторы произношения по пометкам"}
+                </button>
+                {draft.soundChoices ? <EgeLanguageGroups speaking review={soundReview} choices={draft.soundChoices} change={applySound} />
+                  : soundConflict(soundReview,input) && <label className={styles.field}>Почему пометок больше, чем зачётных ошибок
+                    <textarea className="input" maxLength={300} value={draft.soundNote ?? ""} onChange={e=>setDraft({...draft,soundNote:e.target.value})}/>
+                  </label>}
+              </>}
+              {!estimating && !draft.soundChoices && (language.phoneticsCap != null ? <button className="btn secondary sm" type="button"
                 onClick={() => selectSound({ ...language, phoneticsCap: undefined })}>
                 Перейти к точному подсчёту
               </button> : <ErrorCounts title="Фонетика" initial={language.phonetics}
@@ -459,10 +482,11 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
         <div aria-live="polite">{result}{breakdown}</div>
         {!manual && override && <button type="button" className="btn secondary sm"
           onClick={() => setOverride(false)}>Вернуть автоматический расчёт</button>}
-        <button type="button" className="btn primary" disabled={!preview} onClick={() => setConfirm(true)}>Утвердить результат</button>
+        <button type="button" className="btn primary" disabled={!preview || !!unresolved} onClick={() => setConfirm(true)}>Утвердить результат</button>
       </div>
     </fieldset>
-    {confirm && preview && parsed.success && <WritingAnnotationDialog title="Утвердить результат Speaking №4" anchor={undefined} onClose={() => setConfirm(false)}>
+    {unresolved && <p role="alert">{unresolved}</p>}
+    {confirm && preview && !unresolved && parsed.success && <WritingAnnotationDialog title="Утвердить результат Speaking №4" anchor={undefined} onClose={() => setConfirm(false)}>
       <div className={styles.report}>
         {breakdown}
         {strict && <strong>Тренировка VibeOn · повышенные требования к сравнению</strong>}
@@ -480,7 +504,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
   </>;
 }
 
-export function Speaking4Scoring({ recordingUrl, review, legacy, mode, lgTotal, pTotal, busy, draft, published, onAnalyze, onPublish }: ScoreProps) {
+export function Speaking4Scoring({ recordingUrl, review, legacy, soundReview, mode, lgTotal, pTotal, busy, draft, published, onAnalyze, onPublish }: ScoreProps) {
   const [modeView, show] = useState<"manual" | "ai" | null>(() => draft ? "ai" : null);
   const [strict, setStrict] = useState(!!draft?.rubricMode);
   const [openedManual, openManual] = useState(false);
@@ -506,6 +530,9 @@ export function Speaking4Scoring({ recordingUrl, review, legacy, mode, lgTotal, 
         "Простое, уместное различие можно зачесть. Совет о глубине сам по себе балл не снижает."} Режим можно сменить без повторного запроса к ИИ.</p>
     </fieldset>}
     {published && <p role="status">Опубликованный результат доступен ученику.</p>}
+    {draft && review && !review.version && <p className={styles.notice}>
+      Черновик создан до регламента v2. Для новой рекомендации по тяжести и повторам выберите «Оценить заново с помощью ИИ». Сверьте изменения до публикации.
+    </p>}
     {draft && !review && lgTotal > 0 && <p className={styles.notice}>
       В этом черновике есть только общее число ошибок. Чтобы сверить повторы, запустите оценку заново или откройте ручной разбор в К3. Утверждённые языковые пометки сохранятся.
     </p>}
@@ -519,6 +546,6 @@ export function Speaking4Scoring({ recordingUrl, review, legacy, mode, lgTotal, 
     {draft && <p className={styles.muted}>После успешной оценки новый черновик заменит текущий, включая ручные изменения. Ученик увидит обновления только после утверждения.</p>}
     <p className={styles.muted} id={hint}>ИИ получает обезличенный текст ответа и описания фотографий. Запись и сами фотографии остаются в VibeOn.</p>
     {openedManual && <div hidden={modeView !== "manual"}><ScoreEditor recordingUrl={recordingUrl} key={mode} initial={emptyDraft(mode)} manual busy={busy} onPublish={onPublish} /></div>}
-    {draft && <div hidden={modeView !== "ai"}><ScoreEditor strict={strict} review={review} legacy={legacy} recordingUrl={recordingUrl} key={draftKey} initial={draft} manual={false} busy={busy} onPublish={onPublish} /></div>}
+    {draft && <div hidden={modeView !== "ai"}><ScoreEditor soundReview={soundReview} strict={strict} review={review} legacy={legacy} recordingUrl={recordingUrl} key={draftKey} initial={draft} manual={false} busy={busy} onPublish={onPublish} /></div>}
   </section>;
 }

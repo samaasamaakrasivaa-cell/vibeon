@@ -84,7 +84,12 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
     if (!c) return;
     const { k3, k4, k5 } = ege38Language(c.grammar, c.vocabulary, c.spelling, c.punctuation, review.ranges);
     setChoices(next);
-    setMarks(old => ({ ...old, k3, k4, k5 }));
+    setMarks(old => ({
+      ...old,
+      k3: old.k3 === language?.k3 ? k3 : old.k3,
+      k4: old.k4 === language?.k4 ? k4 : old.k4,
+      k5: old.k5 === language?.k5 ? k5 : old.k5,
+    }));
     setComments(old => ({
       ...old,
       k3: old.k3.replace(/Учтено лексических ошибок · \d+/u, "Учтено лексических ошибок · " + c.vocabulary),
@@ -121,7 +126,9 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
       {review && choices && !zero && <>
         <EgeLanguageGroups review={review} choices={choices} change={regroup} disabled={disabled} />
         {language && <p className={styles.muted}>По группам ошибок · К3 {language.k3}/3 · К4 {language.k4}/3 · К5 {language.k5}/2.
-          Изменение групп пересчитает эти баллы. Ручные поправки к баллам вносите после группировки.</p>}
+          При изменении групп отличающиеся ручные баллы сохранятся.
+          {(["k3","k4","k5"] as const).some(k => language[k] !== marks[k]) && <button type="button" className="btn secondary sm" disabled={disabled}
+            onClick={() => setMarks({ ...marks, k3: language.k3, k4: language.k4, k5: language.k5 })}>Применить расчёт К3–К5</button>}</p>}
       </>}
       {!zero && (language ? language.ambiguity : draft?.ambiguity) &&
         <RubricExplanation explanation={(language ? language.ambiguity : draft?.ambiguity)!} />}

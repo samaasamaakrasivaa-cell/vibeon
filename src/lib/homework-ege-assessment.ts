@@ -328,12 +328,11 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   const structure = draft.structure;
   const notes = [...supplemental.values()];
   function languageExamples(kinds: (typeof notes[number]["kind"])[]) {
-    const proposals = [
-      ...notes.filter(({ kind }) => kinds.includes(kind)),
-      ...input.approved.flatMap(({ kind, quote, start, replacement }) => kind !== "cohesion" && kind !== "register" && kinds.includes(kind) &&
-        ranges.some((range) => range.kind === kind && range.start === start) && replacement !== undefined && !maskedPlaceholder.test(replacement)
-        ? [{ quote, correction: replacement, note: "" }] : []),
-    ];
+    const proposals = review.entries.flatMap(({ kind, quote, correction, start }) => {
+      if (kind === "pronunciation" || !kinds.includes(kind) || start < 0 || correction === undefined || maskedPlaceholder.test(correction)) return [];
+      const note = notes.find(n => n.quote === quote && n.correction === correction)?.note ?? "";
+      return [{ quote, correction, note }];
+    });
     const unique = [...new Map(proposals.map((entry) => [JSON.stringify([entry.quote, entry.correction]), entry])).values()];
     return unique.length ? "\nЧто доработать\n" + unique.slice(0, 2).map(({ quote, correction, note }) =>
       `«${compact(quote, 160)}» → ${correction ? `«${compact(correction, 160)}»` : "удалить фрагмент"}${note ? `. ${note}` : ""}`).join("\n") : "";

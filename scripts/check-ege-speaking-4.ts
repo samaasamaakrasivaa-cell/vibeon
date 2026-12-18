@@ -1,4 +1,4 @@
-import { languageReview, groupCounts, movePosition, ruleHints, type LanguageReview } from "../src/lib/ege-language-groups";
+import { decisionIssue, languageReview, groupCounts, movePosition, ruleHints, type LanguageReview } from "../src/lib/ege-language-groups";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { suggestWritingEdits } from "../src/lib/homework-writing-ai";
@@ -14,7 +14,7 @@ import { lessonSourceId } from "../src/lib/ege-source";
 
 import { aspectSections, joinAspectSections } from "../src/components/ai/speaking4-comments";
 import { speaking4Payload, parseSpeaking4 } from "../src/lib/speaking4-analysis";
-import { rubricInput, reportComments, previewSpeaking4, recognitionId, speaking4Action, speaking4Report } from "../src/lib/speaking4-review";
+import { soundPositions, soundConflict, rubricInput, reportComments, previewSpeaking4, recognitionId, speaking4Action, speaking4Report } from "../src/lib/speaking4-review";
 import { currentSpeaking4Publication, changeSpeaking4, getSpeaking4Review } from "../src/lib/speaking4-review-server";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
 import { readWritingWork, writingLiveKey } from "../src/lib/homework-writing";
@@ -275,8 +275,66 @@ async function main() {
     assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,gross:[2]}},"typed",payload),/evidence/);
     const numeric = parseSpeaking4({...generated, phrases:"14", language:{...generated.language,qualityCap:"3",gross:["LG1"]},
       aspects:[{...description,mark:" + ",refs:"A1S1",example:null},pair,pair,opinion]}, "typed",payload);
-    assert.equal(numeric.input.language.lg?.gross,1);
+    assert.equal(numeric.input.language.lg?.gross,0); // An ID alone is not evidence.
     assert.throws(()=>parseSpeaking4({...generated,language:{...generated.language,gross:[null]}},"typed",payload),/format_language/);
+    const trio = ["allows a person work", "may occur less accessible", "enjoy explore", "allows teenagers choose"];
+    const fixes = ["allows a person to work", "may be less accessible", "enjoy exploring", "allows teenagers to choose"];
+    const scriptText = trio.join(". ");
+    const positions = trio.map((quote,i) => ({ ...marks[0], start:scriptText.indexOf(quote),
+      end:scriptText.indexOf(quote)+quote.length, replacement:fixes[i] }));
+    const trioPayload = speaking4Payload({ mode:"typed", teacherId:teacher.id, names:[], condition, text:scriptText, marks:positions });
+    let proposal: LanguageReview | undefined;
+    const overcalled = { ...generated, rules:[{ids:[1,2,3,4], rule:"Verb patterns"}],
+      language:{ ...generated.language, gross:[1,2,3,4], reason:"Все ошибки грубые." } };
+    const provisional = parseSpeaking4(overcalled,"typed",trioPayload, r => { proposal=r; },positions);
+    assert.ok(proposal);
+    assert.doesNotMatch(provisional.comments[2],/Все ошибки грубые/u);
+    assert.deepEqual(proposal.entries.map(p=>p.start),positions.map(p=>p.start));
+    assert.deepEqual(proposal.entries.map(p=>p.rule?.slice(0,3)),["G29","L06","G18","G29"]);
+    assert.deepEqual(proposal.suggested.map(c=>c.group),[0,1,2,0]);
+    assert.deepEqual(provisional.input.language.lg,{total:3,gross:0});
+    assert.equal(previewSpeaking4(provisional)?.k3,null);
+    const spoken = { ...provisional,input:{ ...provisional.input, spokenSource:"live" as const,
+      language:{...provisional.input.language,phoneticsCap:3 as const} } };
+    assert.equal(previewSpeaking4(spoken)?.k3,3);
+    const uncertain = proposal.suggested.map(c=>({...c}));
+    uncertain[0]={group:0,gross:false,severity:"?"};
+    assert.ok(decisionIssue(proposal,uncertain,true));
+    uncertain[0]={group:0,gross:true,severity:"C"};
+    assert.ok(decisionIssue(proposal,uncertain,true));
+    uncertain[0].reason="В контексте потерян смысл действия";
+    assert.ok(decisionIssue(proposal,uncertain,true));
+    uncertain[0].mixed=true;
+    assert.equal(decisionIssue(proposal,uncertain,true),undefined);
+    assert.equal(groupCounts(proposal,uncertain)?.gross,1);
+    assert.equal(groupCounts(proposal,movePosition(uncertain,0,-1))?.gross,0);
+    assert.equal(groupCounts(proposal,movePosition(uncertain,0,-1))?.total,3);
+    const writtenReview = languageReview(proposal.entries);
+    assert.equal(groupCounts(writtenReview)?.grammar,2);
+    assert.equal(groupCounts(writtenReview)?.vocabulary,1);
+    assert.ok(writtenReview.entries.every(entry=>entry.severity===undefined && entry.basis===undefined));
+    assert.ok(decisionIssue(writtenReview,uncertain,false));
+    const unresolved = languageReview([{start:0,kind:"grammar",quote:"a phrase",correction:"another",gross:true}],undefined,true);
+    assert.equal(unresolved.suggested[0].severity,"?");
+    assert.equal(groupCounts(unresolved)?.gross,0);
+    assert.ok(decisionIssue(unresolved,unresolved.suggested,true));
+    const ignored = movePosition(unresolved.suggested,0,-1);
+    ignored[0].excluded="repair";
+    assert.equal(decisionIssue(unresolved,ignored,true),undefined);
+    assert.equal(groupCounts(unresolved,ignored)?.total,0);
+    const recording = "telescope telescope microscope group";
+    const sounds = soundPositions(recording, [0,10,20,31].map((start,i) => ({
+      ...marks[0],kind:"pronunciation" as const, start, end:start+[9,9,10,5][i],
+      replacement:"correct stress", note:"Same stress shift",
+    })))!;
+    assert.equal(groupCounts(sounds)?.total,3);
+    assert.ok(decisionIssue(sounds,sounds.suggested,true));
+    const confirmedSound = sounds.suggested.map(c=>({...c,severity:"N" as const}));
+    assert.equal(decisionIssue(sounds,confirmedSound,true),undefined);
+    assert.equal(groupCounts(sounds,movePosition(confirmedSound,1,1))?.total,4);
+    assert.equal(groupCounts(sounds,movePosition(confirmedSound,2,0)),null);
+    assert.ok(soundConflict(sounds,{ ...provisional.input, mode:"audio", audioReviewed:true,
+      language:{...provisional.input.language,phoneticsCap:3} }));
     const repeatedText = "He work here. She play chess. It rain every day.";
     const repeatedPayload = speaking4Payload({ mode: "audio", teacherId: teacher.id, names: [], condition, text: repeatedText,
       marks: ["He work", "She play", "It rain"].map(quote => ({ ...marks[0], start: repeatedText.indexOf(quote),
@@ -540,6 +598,8 @@ async function main() {
       const publish={...analyze,action:"publish",draft,version:checked.version};
       assert.ok(checked.review?.entries.length);
       assert.equal((await post({ ...publish, draft: { ...draft, choices: [{ group: 99, gross: false }] } })).status, 409);
+      const unconfirmed = checked.review!.suggested.map(c=>({...c,severity:"?"}));
+      assert.equal((await post({ ...publish, draft: { ...draft, choices: unconfirmed } })).status,409);
       assert.equal((await post(publish)).status,200);
       assert.deepEqual((await load()).review?.confirmed, checked.review!.suggested);
       assert.ok(!JSON.stringify(await view()).includes("suggested"));
