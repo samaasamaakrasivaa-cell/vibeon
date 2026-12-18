@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50267426390
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50267426390,
+      "sha": "43fb6b2ba3a4cc35404dc39c242c2d79b93942db"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50268655537,
+      "sha": "a36a938ab846cef62f4f90c33763509623d06a76"
+    },
+    "owner_note": "Для владельца: Домашние задания — Writing №38 и Speaking №4. Сверьте статусы К1 и спорные трактовки. Глубина сравнения не снижает балл. Для существующей работы повторите оценивание и подтвердите результат.",
+    "review": {
+      "comment": 6408021229,
+      "result": "success",
+      "sha": "43fb6b2ba3a4cc35404dc39c242c2d79b93942db"
+    },
+    "site_sha": "a36a938ab846cef62f4f90c33763509623d06a76"
+  },
   "source": "direct",
   "version": 1
 }
