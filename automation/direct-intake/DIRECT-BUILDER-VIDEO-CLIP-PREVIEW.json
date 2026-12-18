@@ -1,10 +1,15 @@
 {
   "claim_id": "507fba50ccd6a5414f505d955fa4edcd",
   "handoff": null,
-  "issue": null,
+  "issue": 483,
   "key": "DIRECT-BUILDER-VIDEO-CLIP-PREVIEW",
   "owner": "builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "80cc9a0bb7b8eeeb212276a21e3fd6a91ea5d173",
+    "branch": "codex/builder/video-clip-preview",
+    "next": "Исправить источник и управление отрывком в общем плеере и проверить роли.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
