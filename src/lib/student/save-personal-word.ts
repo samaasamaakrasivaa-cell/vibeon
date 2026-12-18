@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { appendWordTranslation, wordTranslations } from "./word-translations";
 
 const selection = { id: true, word: true, translation: true, example: true, level: true } as const;
-type SavedWord = { id: string; word: string; translation: string | null; example: string | null; level: number };
+type SavedWord = { hasOwnExample?: boolean; id: string; word: string; translation: string | null; example: string | null; level: number };
 export type WordConfirmation = Pick<SavedWord, "id" | "translation">;
 type SaveResult =
   | { status: "added" | "updated"; saved: SavedWord; savedTranslation: string | null }
@@ -39,7 +39,7 @@ export async function savePersonalWord(studentId: string, input: {
 
   return withPersonalWordTransaction(studentId, async (tx) => {
     const matches = await tx.$queryRaw<SavedWord[]>`
-      SELECT "id", "word", "translation", "example", "level" FROM "Word"
+      SELECT "id", "word", "translation", "example", "level", COALESCE("ownExample", '') <> '' AS "hasOwnExample" FROM "Word"
       WHERE "studentId" = ${studentId}
         AND lower(btrim(regexp_replace("word", '[[:space:]]+', ' ', 'g'))) = lower(${word})
       ORDER BY "createdAt", "id"
@@ -55,19 +55,21 @@ export async function savePersonalWord(studentId: string, input: {
         },
         select: selection,
       });
-      return { status: "added", saved, savedTranslation: saved.translation };
+      return { status: "added", saved: { ...saved, hasOwnExample: !!ownExample }, savedTranslation: saved.translation };
     }
 
     const normalized = translation.toLowerCase();
     const seen = matches.find((match) => wordTranslations(match.translation).some((value) => collapse(value).toLowerCase() === normalized));
     // A personal sentence edited in the dictionary takes precedence over a lesson answer.
-    async function fillExample(id: string) {
-      if (ownExample) await tx.word.updateMany({
-        where: { id, studentId, ownExample: null }, data: { ownExample },
+    async function fillExample(target: SavedWord) {
+      if (!ownExample || target.hasOwnExample) return;
+      await tx.word.updateMany({
+        where: { id: target.id, studentId, OR: [{ ownExample: null }, { ownExample: "" }] }, data: { ownExample },
       });
+      target.hasOwnExample = true;
     }
     if (!translation || seen) {
-      await fillExample((seen ?? existing).id);
+      await fillExample(seen ?? existing);
       return { status: "existing", saved: seen ?? existing };
     }
     if (!input.confirmation || input.confirmation.translation !== existing.translation) {
@@ -79,7 +81,7 @@ export async function savePersonalWord(studentId: string, input: {
       where: { id: existing.id, studentId, translation: existing.translation },
       data: { translation: next },
     });
-    if (count) await fillExample(existing.id);
+    if (count) await fillExample(existing);
     return count ? { status: "updated", saved: { ...existing, translation: next }, savedTranslation: translation } : { status: "changed" };
   });
 }

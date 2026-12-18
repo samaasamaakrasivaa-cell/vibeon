@@ -52,7 +52,7 @@ import { homeworkTaskDone } from "@/lib/homework-review";
 import { HomeworkReminder } from "./HomeworkReminder";
 import { ClassContextDictionary } from "./ClassContextDictionary";
 import { WordSavedNotice, useWordSavedNotice } from "../WordSavedNotice";
-import { WordSetCard, WordSetContext } from "../tasks/WordSetCard";
+import { savedEntry, WordSetCard, WordSetContext } from "../tasks/WordSetCard";
 import { wordExampleKey } from "@/lib/tasks/word-example";
 import { ClassDictionary } from "./ClassDictionary";
 import { LessonWordPicker, type LessonWord } from "./LessonWordPicker";
@@ -80,7 +80,7 @@ const KEYSTROKE_IDLE_MS = 50;
 const KEYSTROKE_MAX_WAIT_MS = 100;
 const KEYSTROKE_MIN_INTERVAL_MS = 150;
 const dashboardChanges = new Set(["hw", "hwRemove", "hwRestore", "training", "finish"]);
-type Word = { id: string; word: string; translation: string | null; example: string | null; level: number };
+type Word = { hasOwnExample?: boolean; id: string; word: string; translation: string | null; example: string | null; level: number };
 type Msg = PersonalMessage;
 export type Review = { ok: boolean; comment: string | null; at?: string; ai?: AiCheck; ai2?: StudentCheckData; speechSource?: string };
 export type { AiCheck };
@@ -1296,7 +1296,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
         if (result.ok && result.saved) {
           setWordsBy(all => {
             const previous = all[sid] ?? [];
-            if (previous.some(item => item.id === result.saved.id)) return all;
+            if (previous.some(item => item.id === result.saved.id)) {
+              return { ...all, [sid]: previous.map(item => item.id === result.saved.id ? result.saved : item) };
+            }
             return { ...all, [sid]: [...previous, result.saved] };
           });
         }
@@ -1447,7 +1449,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {publishedWriting}
           </div>}
           {speaking4 && <Speaking4Published report={speaking4} />}
-          {gTeacher && sid && <div className="tk-viewing-note small muted">{t(inHw ? "grp.viewingHomework" : "grp.viewing", { name: m?.name ?? "" })}</div>}
+          {gTeacher && sid && <div className="tk-viewing-note small muted">{t(task.type === "wordset" && !inHw ? "grp.wordRecipient" : inHw ? "grp.viewingHomework" : "grp.viewing", { name: m?.name ?? "" })}</div>}
           {inHw && teacher && !d.preview && (gTeacher ? !!homeworkMember : !!d.student) && unfinishedHomework.has(task.id) &&
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}
           {/* ученик решал заново — учителю видно, что было до сброса */}
@@ -2372,12 +2374,11 @@ function Words({ teacher, lessonWords, words, training, send, setHw }: {
   const [q, setQ] = useState("");
   const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = accent; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
   const levels = [t("cls.lv0"), t("cls.lv1"), t("cls.lv2"), t("cls.lv3"), t("cls.lv4")];
-  const byWord = new Map(words.map((w) => [w.word.toLowerCase(), w]));
   const personal = words.filter((w) => !lessonWords.some((l) => l.word.toLowerCase() === w.word.toLowerCase())).map((w) => ({ key: w.id, word: w.word, tr: w.translation ?? "", ex: w.example ?? "", saved: w }));
   const toggle = (kind: "new" | "review") => { const on = !training.includes(kind); setHw((h) => ({ ...h, wordTraining: on ? [...h.wordTraining, kind] : h.wordTraining.filter((x) => x !== kind) })); send("training", { kind, on }); };
   const [train, setTrain] = useState(false);
   const cards = [...lessonWords, ...personal].filter((w) => w.tr || w.ex);
-  const unsaved = lessonWords.filter((w) => !byWord.get(w.word.toLowerCase()));
+  const unsaved = lessonWords.filter(entry => !savedEntry(words, entry));
   const actions = useContext(WordSetContext);
   const bold = (ex: string, w: string) => ex.split(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i")).map((p, i) => (p.toLowerCase() === w.toLowerCase() ? <b key={i}>{p}</b> : p));
   return (
@@ -2389,12 +2390,8 @@ function Words({ teacher, lessonWords, words, training, send, setHw }: {
         <button className="btn sm primary" disabled={!cards.length} onClick={() => setTrain(true)}><Icon name="cards" size="sm" />{t("cls.trainNew")}</button>
         {teacher && <button className={`btn sm ${training.includes("new") ? "tinted" : "secondary"}`} aria-pressed={training.includes("new")} title={t("cls.trainToHw")} onClick={() => toggle("new")}><Icon name="home" size="sm" />{training.includes("new") ? t("cls.trainInHw") : t("cls.trainToHw")}</button>}
       </div>
-      {actions && unsaved.length > 0 && (
-        <div className="wadd mb-3">
-          <span className="grow small">{teacher ? t("cls.wordsAddHintT") : t("cls.wordsAddHint")}</span>
-          <button type="button" className="btn tinted sm" onClick={() => unsaved.forEach(entry => void actions.save(entry, entry.taskId, entry.index))}><Icon name="plus" size="sm" />{t("cls.wordsAddAll", { n: unsaved.length })}</button>
-        </div>
-      )}
+      {actions && <LessonWordPicker words={unsaved} teacher={teacher}
+        save={(entry, confirmation) => actions.save(entry, entry.taskId, entry.index, confirmation)} />}
       {train && <WordTrainer cards={cards.map((w) => ({ word: w.word, tr: w.tr, ex: w.ex }))} say={say} onClose={() => setTrain(false)} />}
       <p className="muted mt-0">{teacher ? t("cls.wordsLead") : t("cls.wordsLeadS")}</p>
       <form className="mb-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); const [w, tr = "", ex = ""] = q.split(/\s+[—–-]\s+/); if (w.trim()) send("word", { op: "add", word: w.trim(), tr, ex }); setQ(""); }}>
@@ -2405,7 +2402,7 @@ function Words({ teacher, lessonWords, words, training, send, setHw }: {
       <div className="list" style={{ background: "transparent" }}>
         <ul className="tk-words">
           {lessonWords.map(entry => {
-            const saved = byWord.get(entry.word.toLowerCase());
+            const saved = savedEntry(words, entry);
             return <WordSetCard key={JSON.stringify([entry.taskId, entry.index, entry.word, entry.tr])}
               entry={entry} taskId={entry.taskId} index={entry.index} speak={say}>
               {saved && <div className="flex items-center justify-between">

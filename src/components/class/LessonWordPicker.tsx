@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
 import type { WordConfirmation } from "@/lib/student/save-personal-word";
 import { wordTranslations } from "@/lib/student/word-translations";
@@ -10,10 +11,11 @@ export type LessonWord = { word: string; tr: string; ex: string; taskId: string;
 type Confirmation = Extract<SavedWord, { status: "confirm" }>;
 const wordKey = (word: LessonWord) => JSON.stringify([word.word, word.tr]);
 
-export function LessonWordPicker({ words, save, close }: {
+export function LessonWordPicker({ words, save, close, teacher }: {
   words: LessonWord[];
   save: (word: LessonWord, confirmation?: WordConfirmation) => Promise<SavedWord>;
-  close: () => void;
+  close?: () => void;
+  teacher?: boolean;
 }) {
   const { t } = useT();
   const [selected, setSelected] = useState<string[]>([]);
@@ -46,8 +48,20 @@ export function LessonWordPicker({ words, save, close }: {
 
   const current = wordTranslations(confirmation?.existing.translation ?? null).join("; ");
   const checkedWords = words.filter((word) => selected.includes(wordKey(word)));
+  if (!close && !words.length && !confirmation && !failed) return null;
   return (
     <section className="mb-5" aria-label={t("cls.chooseLessonWords")}>
+      {!close && !confirmation && words.length > 0 && (
+        <div className="wadd mb-3">
+          <span className="grow small">{t(teacher ? "cls.wordsAddHintT" : "cls.wordsAddHint")}</span>
+          <button type="button" className="btn tinted sm" disabled={busy} onClick={() => {
+            setFailed(false);
+            setSaved(false);
+            void process(words);
+          }}><Icon name="plus" size="sm" />{t("cls.wordsAddAll", { n: words.length })}</button>
+        </div>
+      )}
+      {close && <>
       <h2>{t("cls.chooseLessonWords")}</h2>
       <fieldset className="list" disabled={busy || !!confirmation}>
         {words.map((word) => (
@@ -62,6 +76,7 @@ export function LessonWordPicker({ words, save, close }: {
           </label>
         ))}
       </fieldset>
+      </>}
       {confirmation && (
         <div className="alert mt-3">
           <p>{t("wd.addTranslation", { word: confirmation.existing.word, value: confirmation.value })}</p>
@@ -79,7 +94,7 @@ export function LessonWordPicker({ words, save, close }: {
       )}
       {failed && <p role="alert">{t("cls.lessonWordsSaveFailed")}</p>}
       {saved && !busy && !confirmation && !failed && <p role="status">{t("common.saved")}</p>}
-      <div className="flex gap-2 mt-3">
+      {close && <div className="flex gap-2 mt-3">
         <button type="button" className="btn secondary" disabled={busy} onClick={close}>{t(saved || confirmation ? "common.close" : "common.cancel")}</button>
         {!confirmation && (
           <button type="button" className="btn primary" disabled={busy || !checkedWords.length} onClick={() => {
@@ -88,7 +103,7 @@ export function LessonWordPicker({ words, save, close }: {
             void process(checkedWords);
           }}>{t("cls.saveLessonWords")}</button>
         )}
-      </div>
+      </div>}
     </section>
   );
 }

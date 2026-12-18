@@ -11,15 +11,24 @@ import { Icon } from "../Icon";
 import { FittingTextarea } from "./AnswerText";
 import { useSlot, useTaskRole } from "./store";
 
+type PersonalEntry = { word: string; translation: string | null; hasOwnExample?: boolean };
+
 type WordSetActions = {
   recipient?: string;
-  words: { word: string; translation: string | null }[];
+  words: PersonalEntry[];
   save: (entry: LessonEntry, taskId: string, index: number, confirmation?: WordConfirmation) => Promise<SavedWord>;
 };
 
 export const WordSetEditorContext = createContext<((index: number) => React.ReactNode) | null>(null);
 export const WordSetContext = createContext<WordSetActions | null>(null);
 const normalize = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+export function savedEntry<T extends PersonalEntry>(words: T[], entry: LessonEntry) {
+  const word = normalize(entry.word.slice(0, 120));
+  const translation = normalize(entry.tr.slice(0, 200));
+  return words.find(item => normalize(item.word) === word &&
+    (!translation || wordTranslations(item.translation).some(value => normalize(value) === translation)));
+}
 
 export function WordSetCard({ entry, taskId, index, speak, children }: {
   entry: LessonEntry; taskId: string; index: number; speak: (word: string) => void; children?: React.ReactNode;
@@ -34,8 +43,7 @@ export function WordSetCard({ entry, taskId, index, speak, children }: {
   const [failed, setFailed] = useState(false);
   const { word, tr, ex } = entry;
   const example = readWordExample(answer, entry) ?? "";
-  const inDictionary = actions?.words.some(item => normalize(item.word) === normalize(word) &&
-    (!tr || wordTranslations(item.translation).some(value => normalize(value) === normalize(tr))));
+  const inDictionary = actions && savedEntry(actions.words, entry);
   const phrase = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = word && ex ? new RegExp(`\\b${phrase}`, "i").exec(ex) : null;
   const addLabel = t("cls.wordToDict", { w: word }) + (actions?.recipient ? ` · ${actions.recipient}` : "");
@@ -78,6 +86,11 @@ export function WordSetCard({ entry, taskId, index, speak, children }: {
           aria-label={`${t(teacher ? "tk.studentExample" : "tk.ownExample")}: ${word}`}
           onChange={event => setAnswer({ word, tr, text: event.target.value })} />
       ) : <FittingTextarea className="input tk-winput" placeholder={t("tk.ownExample")} aria-label={`${t("tk.ownExample")}: ${word}`} />}
+      {inDictionary && !inDictionary.hasOwnExample && example.trim() && (
+        <button type="button" className="btn secondary sm" disabled={busy} onClick={() => void add()}>
+          {t("tk.transferExample")}
+        </button>
+      )}
       {children}
       {failed && <p role="alert" className="text-bad">{t("cls.dictSaveFailed")}</p>}
       {confirmation && <Dialog open title={t("wd.updateTranslation")} onClose={() => { if (!busy) setConfirmation(null); }}>
