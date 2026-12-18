@@ -8,9 +8,9 @@
     "base_sha": "fcafa2abb528b87697a2b4ddf191472b1e7e9da3",
     "branch": "codex/vocabulary-training/wordset-examples",
     "head_sha": "a3a130af70f913d2d1ade67aa8ad8e77835a5b70",
-    "next": "Исправлены оба замечания, проверяются поздний перенос и подтверждение при добавлении всех слов.",
+    "next": "Ревью и CI успешны. Подтвердить общий коммит и штатную публикацию.",
     "pr": 487,
-    "stage": "review",
+    "stage": "integration",
     "test_run": 50365776351
   },
   "release": null,
