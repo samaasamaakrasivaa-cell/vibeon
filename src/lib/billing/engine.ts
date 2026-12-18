@@ -9,7 +9,8 @@ import { publish } from "../live/bus";
 import { weeklyReports } from "../roadmap/jobs";
 import { notify, notifyPayer } from "../notify";
 import { packEndsAt } from "../teacher/pack";
-import { isGiftRenewal, pendingPackLesson, renewalCandidates } from "./pack-history";
+import { randomUUID } from "node:crypto";
+import { giftRenewalPrefix, isGiftRenewal, pendingPackLesson, renewalCandidates } from "./pack-history";
 import { isRenewal, payerEmail, renewalTerms, coverageEntry } from "./renewal-details";
 import { closeRenewalNotice, invoiceReminderPrefix, packRenewalInvoicePrefix, resolvePaymentReport } from "./payment-state";
 import { inTeacherSchedule } from "../teacher/schedule-conflicts";
@@ -178,6 +179,7 @@ export async function createPackWithUsage(tx: Prisma.TransactionClient, input: {
 }) {
   const { studentId, lessons, amount, invoiceId, selected, excluded, now } = input;
   await tx.pack.create({ data: {
+    id: invoiceId ? undefined : giftRenewalPrefix + randomUUID(),
     studentId, lessonsTotal: lessons, startsAt: now, lessonsLeft: lessons - selected.length, price: amount, invoiceId,
   } });
   if (selected.length) {

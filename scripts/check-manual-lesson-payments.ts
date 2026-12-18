@@ -116,10 +116,18 @@ async function checkInvitedStudents() {
   assert.equal((await read()).received, 9000);
   const gift = await db.student.create({ data: { ...regular, name: "Gift", status: "ACTIVE", payType: "PACK" } });
   const free = await db.pack.create({ data: { studentId: gift.id, lessonsTotal: 4, lessonsLeft: 0, price: 0 } });
+  await db.pack.update({ where: { id: free.id }, data: { startsAt: new Date(Date.now() - 3 * 86400000) } });
+  const held = await db.lessonInstance.create({ data: { ...common, studentId: gift.id, startsAt: new Date(Date.now() - 2 * 86400000) } });
+  const before = await db.lessonInstance.create({ data: { ...common, studentId: gift.id, startsAt: new Date(Date.now() - 5 * 86400000) } });
   const giftDraft = (await billing.readRenewal(gift.id, free.id))!;
+  assert.deepEqual(giftDraft.selected, [held.id]);
   assert.equal((await billing.renewFinishedPack(gift.id, free.id, 4, 0, "invoice", giftDraft)).ok, false);
   assert.ok((await billing.renewFinishedPack(gift.id, free.id, 4, 0, "gift", giftDraft)).ok);
   assert.equal(await db.invoice.count({ where: { studentId: gift.id } }), 0);
+  await deductPacks();
+  assert.equal((await db.lessonInstance.findUniqueOrThrow({ where: { id: before.id } })).deductedAt, null);
+  assert.equal(await db.pack.count({ where: { studentId: gift.id, lessonsLeft: 3 } }), 1);
+  assert.ok((await schedule.packReturn(held.id)).ok);
   assert.equal(await db.pack.count({ where: { studentId: gift.id, lessonsLeft: 4 } }), 1);
 }
 
