@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { comparisonGuide, type ComparisonGuide } from "@/lib/speaking4-comparison";
-import { comparisonChoices } from "@/lib/speaking4-options";
+import { comparisonChoices, refreshedOptions } from "@/lib/speaking4-options";
 import { useT } from "@/lib/i18n/client";
 import { EgeSourcePicker } from "./EgeSourcePicker";
 import { EgeOriginal } from "./EgeOriginal";
@@ -104,7 +104,7 @@ export function Speaking4Condition({
   }, [endpoint, query, taskId, refresh]);
 
   const confirmed = state?.confirmed;
-  const choices = draft ? comparisonChoices(draft.plan, draft.photos, options, draft.guide?.subject || edits.subject) : [];
+  const choices = draft ? comparisonChoices(draft.plan, draft.photos, options, edits.subject || draft.guide?.subject) : [];
   const priorGuide = draft?.guide;
   // Recover an empty or subject-only legacy record without mixing an edited pair with another axis.
   const generated = draft && (priorGuide?.axis || priorGuide?.categories || priorGuide?.statement ? priorGuide :
@@ -413,7 +413,7 @@ export function Speaking4Condition({
                   }}
                   onResult={({ subject, options: variants }) => {
                     setUndo(undefined);
-                    setOptions(variants);
+                    setOptions(previous => refreshedOptions(previous, variants, guide.axis));
                     setDraft(current => {
                       if (!current) return current;
                       if (current.guide?.axis || current.guide?.categories || current.guide?.statement) {

@@ -1,4 +1,4 @@
-import { comparisonChoices } from "../src/lib/speaking4-options";
+import { comparisonChoices, refreshedOptions } from "../src/lib/speaking4-options";
 import { comparisonSubject, comparisonGuide } from "../src/lib/speaking4-comparison";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -114,6 +114,16 @@ async function main() {
   const vision = readPhotoDraftResult(JSON.stringify({ photos:[alone,students],comparison,
     options:[{...aiOption,axis:"x".repeat(900)},null,aiOption,aiOption,aiOption,aiOption] }));
   assert.equal(vision?.options?.length,3);
+  const original = vision!.options![0];
+  const personal = { ...original, ...comparison, teacherIdea:true as const };
+  const renewed = refreshedOptions([{ ...original, teacherIdea:true }, personal],vision!.options!,personal.axis);
+  assert.equal(renewed.length,3);
+  assert.equal(renewed[0],personal);
+  const retained = comparisonChoices(plan, [alone,students], renewed)[0];
+  assert.equal(retained.guide.axis,personal.axis);
+  assert.deepEqual(retained.pros,personal.pros);
+  assert.deepEqual(retained.cons,personal.cons);
+  assert.deepEqual(refreshedOptions([personal], [{...original,axis:personal.axis}],personal.axis),[personal]);
   const supplied = comparisonChoices(plan,[alone,students],vision?.options);
   assert.equal(supplied.length,3);
   assert.equal(supplied[0].guide.axis,aiOption.axis);

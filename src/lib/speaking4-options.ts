@@ -19,6 +19,15 @@ export type ComparisonOption = z.infer<typeof savedOption>;
 type Scene = Parameters<typeof comparisonGuide>[1][number];
 type Choice = { teacherIdea?: true; guide: ComparisonGuide; pros: string[]; cons: string[] };
 
+// Refreshing ordinary suggestions must not detach the arguments of the
+// teacher's selected contrast. Reserve one slot for it, even on an axis clash.
+export function refreshedOptions(previous: ComparisonOption[] | undefined, incoming: ComparisonOption[], activeAxis: string) {
+  const personal = previous?.filter(item => item.teacherIdea);
+  const keep = personal?.find(item => item.axis === activeAxis) ?? personal?.[0];
+  if (!keep) return incoming;
+  return [keep, ...incoming.filter(item => item.axis.toLowerCase() !== keep.axis.toLowerCase())].slice(0, 3);
+}
+
 export function comparisonChoices(plan: string, photos: Scene[], options: ComparisonOption[] = [], fallback = "", includeLocal = true) {
   const subject = suggestionSubject(plan) || fallback.trim();
   const choices: Choice[] = [];
