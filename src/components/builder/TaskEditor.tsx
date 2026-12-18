@@ -6,6 +6,8 @@ import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { isMultipleChoice } from "@/lib/checkpoints/multiple-choice";
 import { CheckpointMultipleChoicePreview } from "@/components/checkpoints/CheckpointExercise";
+import { wordSetExampleFields } from "@/lib/tasks/parse";
+import { WordSetEditorContext } from "../tasks/WordSetCard";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
@@ -65,6 +67,18 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
   const [undo, setUndo] = useState<string | null>(null);
   const [retype, setRetype] = useState(false);
   const type = task.type;
+  const exampleFields = type === "wordset" && asTeacher && !checkpoint ? wordSetExampleFields(task.content) : null;
+  const editExample = exampleFields && ((index: number) => {
+    const field = exampleFields[index];
+    if (!field) return null;
+    return <label className="field">
+      <span className="flabel">{t("bld.wordExample")}</span>
+      <input className="input" lang="en" value={field.value} onChange={event => {
+        const value = event.target.value;
+        setTask({ ...task, content: task.content.slice(0, field.start) + (value ? field.prefix + value : "") + task.content.slice(field.end) });
+      }} />
+    </label>;
+  });
   // «Слово к картинке»: картинки ИИ для слов без картинки (хук вызывается всегда — правило хуков)
   const picWords = task.content.split("\n").map((w) => w.trim()).filter(Boolean);
   const setPic = (i: number, url: string) => setTask((x) => { const pics = [...(x.options.pics ?? [])]; pics[i] = url; return { ...x, options: { ...x.options, pics } }; });
@@ -490,8 +504,8 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
             <button type="button" aria-pressed={!asTeacher} onClick={() => setAsTeacher(false)}>{t("bld.studentSees")}</button>
             <button type="button" aria-pressed={asTeacher} onClick={() => setAsTeacher(true)}>{t("bld.teacherSees")}</button>
           </div>
-          <div className="ted-prev"><KeyCtx.Provider value={asTeacher}>{checkpointMulti ? <CheckpointMultipleChoicePreview key={task.content} title={task.title} content={task.content} teacher={asTeacher} />
-              : <TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} helpBelow={previewHelpBelow} teacherPreview={asTeacher} />}</KeyCtx.Provider></div>
+          <div className="ted-prev"><WordSetEditorContext.Provider value={editExample}><KeyCtx.Provider value={asTeacher}>{checkpointMulti ? <CheckpointMultipleChoicePreview key={task.content} title={task.title} content={task.content} teacher={asTeacher} />
+              : <TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} helpBelow={previewHelpBelow} teacherPreview={asTeacher} />}</KeyCtx.Provider></WordSetEditorContext.Provider></div>
           </>}
         </div>
       </div>

@@ -12,7 +12,7 @@ import type { Speaking4Report } from "@/lib/speaking4-review";
 import { HomeworkTimeline, homeworkHistoryLink, type HomeworkHistoryEntry } from "./HomeworkTimeline";
 import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { readSavedReading, useReadingPosition } from "./reading-position";
 import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
@@ -52,6 +52,8 @@ import { homeworkTaskDone } from "@/lib/homework-review";
 import { HomeworkReminder } from "./HomeworkReminder";
 import { ClassContextDictionary } from "./ClassContextDictionary";
 import { WordSavedNotice, useWordSavedNotice } from "../WordSavedNotice";
+import { WordSetCard, WordSetContext } from "../tasks/WordSetCard";
+import { wordExampleKey } from "@/lib/tasks/word-example";
 import { ClassDictionary } from "./ClassDictionary";
 import { LessonWordPicker, type LessonWord } from "./LessonWordPicker";
 import { parse } from "@/lib/tasks/parse";
@@ -110,7 +112,7 @@ export type ClassData = {
   carriedFrom?: string | null; // тот же урок продолжаем с прошлого занятия — ответы оттуда
   prevHw?: { id: string; date: string; done: number; total: number; errors: number } | null; // домашка прошлого урока (разобрать ошибки)
   board: BObj[][]; imageAnnotations?: Record<string, ImageLayer[]>; homework: { extraTaskIds: string[]; taskIds?: string[]; wordTraining: string[]; teacherComment: string | null; taskOrder?: string[]; removedTaskIds?: string[]; manual?: boolean; batches?: HomeworkBatch[] };
-  lessonWords: { word: string; tr: string; ex: string }[]; words: Word[]; messages: Msg[];
+  lessonWords: LessonWord[]; words: Word[]; messages: Msg[];
   note: string | null; studentNote: string | null; callLink: string | null; callOwn?: boolean; when: string; durationMin: number; status: string; goal: string | null;
   templates: { id: string; label: string }[]; homeHref: string;
   picker?: { courses: { id: string; title: string; cover: string | null; units: { id: string; title: string; topics?: string[]; lessons: { id: string; title: string; sub: string | null; cover: string | null }[] }[] }[]; used: string[]; progress?: Record<string, string> } | null; initialTab?: "lesson" | "homework" | "words" | "board"; addHw?: boolean;
@@ -953,10 +955,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const setAnswer = useCallback((taskId: string, key: string, value: unknown) => {
     const sid = viewRef.current;
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
-    const text = !teacher && (key === "val" || key === "text" || key === "cell" || key === "fix");
+    const text = !teacher && (key === "val" || key === "text" || key === "cell" || key === "fix" || key.startsWith("wordExample:"));
     const queueKey = teacher ? sid + taskId + key : JSON.stringify([d.id, sid, taskId, key]);
     const write = (keepalive: boolean) => send("answer", { taskId, key, value }, keepalive);
-    if (text && !d.preview && tab === "lesson") {
+    if (text && !d.preview && (tab === "lesson" || key.startsWith("wordExample:"))) {
       // The teacher can switch templates before the debounce has reached the server.
       // Retain the edit in this tab, and retry it if the class returns to this template.
       const draft = { stamp: lessonStamp, taskId, field: key, value, retryAfter: 0, write: async (keepalive: boolean) => {
@@ -1004,10 +1006,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (task.type !== "wordset" || task.section === "homework" || task.hidden || hiddenTasks.has(task.id)) continue;
       const parsed = parse("wordset", task.content);
       if (parsed.kind !== "wordset") continue;
-      for (const item of parsed.items) {
+      for (const [index, item] of parsed.items.entries()) {
         if (!item.tr) continue;
         const key = JSON.stringify([item.word, item.tr].map((part) => part.replace(/\s+/g, " ").toLowerCase()));
-        if (!words.has(key)) words.set(key, item);
+        if (!words.has(key)) words.set(key, { ...item, taskId: task.id, index });
       }
     }
     return [...words.values()];
@@ -1277,6 +1279,33 @@ export function ClassRoom({ d }: { d: ClassData }) {
       }
     }
   }
+  function wordSetActions(sid: string | null): React.ContextType<typeof WordSetContext> {
+    if (d.preview || !sid || sid === "_") return null;
+    const recipient = gTeacher ? d.group!.members.find(member => member.sid === sid)?.name : undefined;
+    if (gTeacher && !recipient) return null;
+    return {
+      recipient, words: wordsBy[sid] ?? [],
+      async save(entry, taskId, index, confirmation) {
+        await flushAnswers();
+        const queueKey = JSON.stringify([d.id, sid, taskId, wordExampleKey(index)]);
+        if (pendingStudentText.current.has(queueKey)) return { ok: false };
+        const result = await send("word", {
+          op: "add", studentId: sid, word: entry.word, tr: entry.tr, ex: entry.ex, dictionary: true,
+          wordSet: { taskId, index }, confirmation,
+        });
+        if (result.ok && result.saved) {
+          setWordsBy(all => {
+            const previous = all[sid] ?? [];
+            if (previous.some(item => item.id === result.saved.id)) return all;
+            return { ...all, [sid]: [...previous, result.saved] };
+          });
+        }
+        return result;
+      },
+    };
+  }
+
+  const tabWordActions = wordSetActions(viewSid);
   const renderTasks = (list: CTask[], inHw = false, errOnly = false) => (
     <>
       {teacher && !inHw && <Plus onClick={() => openTaskCatalog(0)} />}
@@ -1345,9 +1374,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
               const result = await rawSend("imageAnnotation", { taskId: task.id, src: image.src, edit });
               return result.ok ? result.layer as ImageLayer : null;
             } : undefined} /> : null}>
+          <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
           <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
             actions={!teacher && inHw ? actions : undefined} toolbar={teacher || !inHw ? actions : undefined}
             compactToolbar afterHeading={lessonDetails} footer={footer} />
+          </WordSetContext.Provider>
           </LessonImageContext.Provider>
         </WritingReviewCtx.Provider>;
         const card0 = inHw && teacher && speaking
@@ -1642,15 +1673,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 cards={[...d.lessonWords.map((w) => ({ word: w.word, tr: w.tr, ex: w.ex })), ...words.filter((w) => !d.lessonWords.some((l) => l.word.toLowerCase() === w.word.toLowerCase())).map((w) => ({ word: w.word, tr: w.translation ?? "", ex: w.example ?? "" }))].filter((w) => w.tr || w.ex)} />
             )}
             {tab === "words" && (
-              wordPickerOpen && suggestedWords.length > 0 ? (
+              wordPickerOpen && tabWordActions && suggestedWords.length > 0 ? (
                 <LessonWordPicker words={suggestedWords} close={() => setWordPickerOpen(false)}
-                  save={(word, confirmation) => send("word", { op: "add", word: word.word, tr: word.tr, ex: word.ex, dictionary: true, confirmation })} />
+                  save={(word, confirmation) => tabWordActions.save(word, word.taskId, word.index, confirmation)} />
               ) : (
                 <>
                   {d.canChooseLessonWords && suggestedWords.length > 0 && (
                     <button type="button" className="btn secondary mb-3" onClick={() => setWordPickerOpen(true)}>{t("cls.chooseLessonWords")}</button>
                   )}
-                  <Words key={viewSid} teacher={teacher} lessonWords={d.lessonWords} words={words} training={hw.wordTraining} send={send} setHw={setHw} />
+                  <WordSetContext.Provider value={tabWordActions}>
+                    <Words key={viewSid} teacher={teacher} lessonWords={d.lessonWords} words={words} training={hw.wordTraining} send={send} setHw={setHw} />
+                  </WordSetContext.Provider>
                 </>
               )
             )}
@@ -2331,7 +2364,7 @@ function WordTrainer({ cards, say, onClose }: { cards: { word: string; tr: strin
 }
 
 function Words({ teacher, lessonWords, words, training, send, setHw }: {
-  teacher: boolean; lessonWords: { word: string; tr: string; ex: string }[]; words: Word[]; training: string[];
+  teacher: boolean; lessonWords: LessonWord[]; words: Word[]; training: string[];
   send: (type: string, d: Record<string, unknown>) => Promise<unknown>; setHw: (fn: (h: ClassData["homework"]) => ClassData["homework"]) => void;
 }) {
   const { t } = useT();
@@ -2340,12 +2373,12 @@ function Words({ teacher, lessonWords, words, training, send, setHw }: {
   const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = accent; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
   const levels = [t("cls.lv0"), t("cls.lv1"), t("cls.lv2"), t("cls.lv3"), t("cls.lv4")];
   const byWord = new Map(words.map((w) => [w.word.toLowerCase(), w]));
-  const all = [...lessonWords.map((w) => ({ key: w.word, word: w.word, tr: w.tr, ex: w.ex, saved: byWord.get(w.word.toLowerCase()) })), ...words.filter((w) => !lessonWords.some((l) => l.word.toLowerCase() === w.word.toLowerCase())).map((w) => ({ key: w.id, word: w.word, tr: w.translation ?? "", ex: w.example ?? "", saved: w }))];
+  const personal = words.filter((w) => !lessonWords.some((l) => l.word.toLowerCase() === w.word.toLowerCase())).map((w) => ({ key: w.id, word: w.word, tr: w.translation ?? "", ex: w.example ?? "", saved: w }));
   const toggle = (kind: "new" | "review") => { const on = !training.includes(kind); setHw((h) => ({ ...h, wordTraining: on ? [...h.wordTraining, kind] : h.wordTraining.filter((x) => x !== kind) })); send("training", { kind, on }); };
   const [train, setTrain] = useState(false);
-  const cards = all.filter((w) => w.tr || w.ex);
+  const cards = [...lessonWords, ...personal].filter((w) => w.tr || w.ex);
   const unsaved = lessonWords.filter((w) => !byWord.get(w.word.toLowerCase()));
-  const add = (w: { word: string; tr: string; ex: string }) => send("word", { op: "add", word: w.word, tr: w.tr, ex: w.ex });
+  const actions = useContext(WordSetContext);
   const bold = (ex: string, w: string) => ex.split(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i")).map((p, i) => (p.toLowerCase() === w.toLowerCase() ? <b key={i}>{p}</b> : p));
   return (
     <>
@@ -2356,10 +2389,10 @@ function Words({ teacher, lessonWords, words, training, send, setHw }: {
         <button className="btn sm primary" disabled={!cards.length} onClick={() => setTrain(true)}><Icon name="cards" size="sm" />{t("cls.trainNew")}</button>
         {teacher && <button className={`btn sm ${training.includes("new") ? "tinted" : "secondary"}`} aria-pressed={training.includes("new")} title={t("cls.trainToHw")} onClick={() => toggle("new")}><Icon name="home" size="sm" />{training.includes("new") ? t("cls.trainInHw") : t("cls.trainToHw")}</button>}
       </div>
-      {unsaved.length > 0 && (
+      {actions && unsaved.length > 0 && (
         <div className="wadd mb-3">
           <span className="grow small">{teacher ? t("cls.wordsAddHintT") : t("cls.wordsAddHint")}</span>
-          <button type="button" className="btn tinted sm" onClick={() => unsaved.forEach(add)}><Icon name="plus" size="sm" />{t("cls.wordsAddAll", { n: unsaved.length })}</button>
+          <button type="button" className="btn tinted sm" onClick={() => unsaved.forEach(entry => void actions.save(entry, entry.taskId, entry.index))}><Icon name="plus" size="sm" />{t("cls.wordsAddAll", { n: unsaved.length })}</button>
         </div>
       )}
       {train && <WordTrainer cards={cards.map((w) => ({ word: w.word, tr: w.tr, ex: w.ex }))} say={say} onClose={() => setTrain(false)} />}
@@ -2368,9 +2401,21 @@ function Words({ teacher, lessonWords, words, training, send, setHw }: {
         <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("cls.addWordPh")} aria-label={t("cls.addWordPh")} />
         <button className="btn primary" disabled={!q.trim()}>{t("cls.addWord")}</button>
       </form>
-      {all.length === 0 && <p className="hint">{t("cls.noWords")}</p>}
+      {!lessonWords.length && !personal.length && <p className="hint">{t("cls.noWords")}</p>}
       <div className="list" style={{ background: "transparent" }}>
-        {all.map((w) => (
+        <ul className="tk-words">
+          {lessonWords.map(entry => {
+            const saved = byWord.get(entry.word.toLowerCase());
+            return <WordSetCard key={JSON.stringify([entry.taskId, entry.index, entry.word, entry.tr])}
+              entry={entry} taskId={entry.taskId} index={entry.index} speak={say}>
+              {saved && <div className="flex items-center justify-between">
+                <span className="small muted">{levels[saved.level]}</span>
+                {teacher && <button className="iconbtn" aria-label={t("common.delete")} onClick={() => send("word", { op: "del", wid: saved.id })}>✕</button>}
+              </div>}
+            </WordSetCard>;
+          })}
+        </ul>
+        {personal.map((w) => (
           <div key={w.key} className="row" style={{ alignItems: "flex-start" }}>
             <button className="iconbtn" style={{ background: "var(--fill)" }} onClick={() => say(w.word)} aria-label={t("tk.listen")}><Icon name="sound" size="sm" /></button>
             <div className="grow"><b className="block">{w.word}</b><span className="small muted">{w.tr}</span>{w.ex && <div className="small mt-1"><i>{bold(w.ex, w.word)}</i></div>}</div>
@@ -2378,9 +2423,7 @@ function Words({ teacher, lessonWords, words, training, send, setHw }: {
               <div className="flex justify-end gap-1">{[0, 1, 2, 3].map((i) => <i key={i} className="lvl" style={{ background: (w.saved?.level ?? 0) > i ? "var(--accent)" : "var(--fill)" }} />)}</div>
               <span className="small muted">{levels[w.saved?.level ?? 0]}</span>
             </div>
-            {/* «+» — в личный словарь ученика (там он их тренирует); ✓ — уже там */}
-            {!w.saved ? <button className="iconbtn wplus" aria-label={t("cls.wordToDict", { w: w.word })} title={t("cls.wordToDict", { w: w.word })} onClick={() => add(w)}><Icon name="plus" size="sm" /></button>
-              : <span className="iconbtn wsaved" title={t("cls.wordInDict")} aria-label={t("cls.wordInDict")}><Icon name="check" size="sm" /></span>}
+            <span className="iconbtn wsaved" title={t("cls.wordInDict")} aria-label={t("cls.wordInDict")}><Icon name="check" size="sm" /></span>
             {teacher && w.saved && <button className="iconbtn" aria-label={t("common.delete")} onClick={() => send("word", { op: "del", wid: w.saved!.id })}>✕</button>}
           </div>
         ))}
@@ -2872,6 +2915,12 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, beforePick, on
 function StudentChips({ task, members, ansBy, sel, online, onPick }: { task: CTask; members: NonNullable<ClassData["group"]>["members"]; ansBy: Record<string, Answers>; sel: string | null; online: string[]; onPick: (sid: string) => void }) {
   const { t } = useT();
   const rows = members.map((m) => ({ m, steps: progressOf(task, ansBy[m.sid]?.[task.id] as Record<string, unknown> | undefined) }));
+  if (task.type === "wordset") return (
+    <span className="schips" role="group" aria-label={t("grp.answersOf")}>
+      {members.map(member => <button key={member.sid} type="button" className={`schip ${sel === member.sid ? "on" : ""}`}
+        aria-pressed={sel === member.sid} onClick={() => { if (sel !== member.sid) onPick(member.sid); }}>{member.name}</button>)}
+    </span>
+  );
   if (rows.every((r) => r.steps === null)) return null; // у задания нет ответов (текст, картинка…)
   return (
     <span className="schips" role="group" aria-label={t("grp.answersOf")}>

@@ -11,6 +11,7 @@ import { Icon } from "../Icon";
 import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
 import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThread";
 import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
+import { WordSetCard } from "./WordSetCard";
 import { useRecordingLesson, useSlot, useTaskRole } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
@@ -1258,21 +1259,8 @@ export function TaskBody({ task, teacherPreview }: { task: TaskData; teacherPrev
     case "wordset":
       return p.kind === "wordset" ? (
         <ul className="tk-words">
-          {p.items.map((w, i) => {
-            const phrase = w.word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            const match = w.word && w.ex ? new RegExp(`\\b${phrase}`, "i").exec(w.ex) : null;
-            return <li key={i} className="tk-wcard">
-              <div className="tk-whead">
-                <b className="tk-wterm">{w.word}</b>
-                <button type="button" className="iconbtn tk-wsound" onClick={() => speak(w.word)}
-                  aria-label={`${t("tk.listen")}: ${w.word}`}><Icon name="sound" /></button>
-              </div>
-              {w.tr && <p className="tk-wtranslation">{w.tr}</p>}
-              {w.ex && <p className="tk-wexample">{match
-                ? <>{w.ex.slice(0, match.index)}<b>{match[0]}</b>{w.ex.slice(match.index + match[0].length)}</> : w.ex}</p>}
-              <FittingTextarea className="input tk-winput" placeholder={t("tk.ownExample")} aria-label={`${t("tk.ownExample")}: ${w.word}`} />
-            </li>;
-          })}
+          {p.items.map((entry, index) => <WordSetCard key={JSON.stringify([index, entry.word, entry.tr])}
+            taskId={task.id} entry={entry} index={index} speak={speak} />)}
         </ul>
       ) : null;
     case "speak":

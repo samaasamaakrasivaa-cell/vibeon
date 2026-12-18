@@ -218,7 +218,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const reviews = Object.fromEntries(answersRows.filter((a) => a.teacherReview).map((a) => [a.taskId, a.teacherReview as Review]));
   // черновики проверки ИИ видит только учитель
   const aiDrafts = role === "teacher" ? Object.fromEntries(answersRows.filter((a) => a.aiDraft).map((a) => [a.taskId, a.aiDraft as AiCheck])) : {};
-  const lessonWords = visibleTasks.filter((x) => x.type === "wordset" && !("homeworkOnly" in x)).flatMap((x) => { const p = parse("wordset", x.content); return p.kind === "wordset" ? p.items : []; });
+  const lessonWords = visibleTasks.filter((x) => x.type === "wordset" && !("homeworkOnly" in x)).flatMap((x) => { const p = parse("wordset", x.content); return p.kind === "wordset" ? p.items.map((item, index) => ({ ...item, taskId: x.id, index })) : []; });
   const chatGroupId = group ? host.groupId ?? lesson.groupId : null;
   const chatScope: ChatScope | null = chatGroupId ? `group:${chatGroupId}` : lesson.studentId ? `personal:${lesson.studentId}` : null;
   const chatReads = chatScope && !preview ? chatReadReceipts(user.notify, chatScope) : undefined;

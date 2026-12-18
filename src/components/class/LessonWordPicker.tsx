@@ -6,7 +6,7 @@ import type { WordConfirmation } from "@/lib/student/save-personal-word";
 import { wordTranslations } from "@/lib/student/word-translations";
 import type { SavedWord } from "./ClassDictionary";
 
-export type LessonWord = { word: string; tr: string; ex: string };
+export type LessonWord = { word: string; tr: string; ex: string; taskId: string; index: number };
 type Confirmation = Extract<SavedWord, { status: "confirm" }>;
 const wordKey = (word: LessonWord) => JSON.stringify([word.word, word.tr]);
 
