@@ -65,7 +65,7 @@ export async function generateComparisons(facts: Payload, model: string, call: L
         if (!(independent.test(item.first) && guided.test(item.second)) &&
             !(independent.test(item.second) && guided.test(item.first))) return false;
       }
-      return comparisonChoices(facts.plan, facts.photos, [{ ...item, teacherIdea: true }], subject, false).length;
+      return comparisonChoices(facts.plan, facts.photos, [{ ...item, teacherSubject: subject }], subject, false).length;
     });
     return option ? { subject, options: [option] } : undefined;
   }

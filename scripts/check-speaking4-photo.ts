@@ -115,10 +115,13 @@ async function main() {
     options:[{...aiOption,axis:"x".repeat(900)},null,aiOption,aiOption,aiOption,aiOption] }));
   assert.equal(vision?.options?.length,3);
   const original = vision!.options![0];
-  const personal = { ...original, ...comparison, teacherIdea:true as const };
-  const renewed = refreshedOptions([{ ...original, teacherIdea:true }, personal],vision!.options!,personal.axis);
+  const personal = { ...original, ...comparison, teacherSubject:"ways of learning" };
+  const renewed = refreshedOptions([{ ...original, teacherSubject:"methods of research" }, personal],vision!.options!,personal.axis);
   assert.equal(renewed.length,3);
   assert.equal(renewed[0],personal);
+  const byTopic = comparisonChoices("", [alone,students], renewed, "earlier topic");
+  assert.equal(byTopic[0].guide.subject,personal.teacherSubject);
+  assert.equal(byTopic[1].guide.subject,"earlier topic");
   const retained = comparisonChoices(plan, [alone,students], renewed)[0];
   assert.equal(retained.guide.axis,personal.axis);
   assert.deepEqual(retained.pros,personal.pros);

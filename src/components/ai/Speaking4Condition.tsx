@@ -104,7 +104,7 @@ export function Speaking4Condition({
   }, [endpoint, query, taskId, refresh]);
 
   const confirmed = state?.confirmed;
-  const choices = draft ? comparisonChoices(draft.plan, draft.photos, options, edits.subject || draft.guide?.subject) : [];
+  const choices = draft ? comparisonChoices(draft.plan, draft.photos, options, draft.guide?.subject) : [];
   const priorGuide = draft?.guide;
   // Recover an empty or subject-only legacy record without mixing an edited pair with another axis.
   const generated = draft && (priorGuide?.axis || priorGuide?.categories || priorGuide?.statement ? priorGuide :
@@ -406,7 +406,7 @@ export function Speaking4Condition({
                 <Speaking4Suggestions key={endpoint + manual} endpoint={endpoint} command={JSON.stringify(command)}
                   manual={manual} hint={hint} auto={saved && missingGuide && !choices.length && !busy && !priorGuide?.axis && !priorGuide?.categories && !priorGuide?.statement}
                   onApply={({ option, subject }) => {
-                    const chosen = { ...option, teacherIdea: true as const };
+                    const chosen = { ...option, teacherSubject: subject };
                     setUndo({ edits, options });
                     setOptions([chosen, ...(options ?? []).filter(o => o.axis !== chosen.axis)].slice(0, 3));
                     setEdits({ subject, axis: chosen.axis, categories: chosen.first + " vs " + chosen.second, statement: chosen.statement });
