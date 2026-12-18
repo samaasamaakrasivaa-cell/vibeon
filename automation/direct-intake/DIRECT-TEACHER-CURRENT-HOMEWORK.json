@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "ad9cfb441e250f777d5025c5477da4610b7d3ffd",
     "branch": "codex/teacher/current-homework",
-    "next": "Сверить выбор выдачи и статусы с классом на синтетических данных.",
-    "stage": "implementation"
+    "head_sha": "706ad59640312bec40918076e90b03742c44876d",
+    "next": "Сверить CI 50378520033. Проверены индивидуальные и групповые статусы и переходы в класс.",
+    "pr": 491,
+    "stage": "review",
+    "test_run": 50378520033
   },
   "release": null,
   "source": "direct",
