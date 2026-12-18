@@ -30,19 +30,19 @@ export type RenewalSelection = { revision: string; selected: string[]; message: 
 
 // A pack's period describes the approved coverage. Keep Invoice.lessonIds
 // exclusively for postpaid bills, which are repriced when the schedule changes.
-const prefix = "pack-period-v1:";
+export const renewalPrefix = "pack-period-v1:";
 export function renewalPeriod(data: RenewalTerms) {
-  return prefix + JSON.stringify(terms.parse(data));
+  return renewalPrefix + JSON.stringify(terms.parse(data));
 }
 
 export function isRenewal(invoice: Pick<Invoice, "kind" | "period">) {
-  return invoice.kind === "pack" && !!invoice.period?.startsWith(prefix);
+  return invoice.kind === "pack" && !!invoice.period?.startsWith(renewalPrefix);
 }
 
 export function renewalTerms(invoice: Pick<Invoice, "kind" | "period">): RenewalTerms | null {
   if (!isRenewal(invoice)) return null;
   try {
-    return terms.parse(JSON.parse(invoice.period!.slice(prefix.length)));
+    return terms.parse(JSON.parse(invoice.period!.slice(renewalPrefix.length)));
   } catch {
     return null;
   }

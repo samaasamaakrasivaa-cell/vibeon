@@ -10,12 +10,18 @@ assert.equal(process.env.BILLING_SCHEDULER, "off");
 assert.ok(!process.env.TELEGRAM_BOT_TOKEN && !process.env.SMTP_HOST);
 const db = new PrismaClient();
 const load = createRequire(import.meta.url);
+let failInvoice: string | null = null;
 let failPackFor: string | null = null;
 let actor: { id: string; timezone: string };
 for (const [module, exports] of [
   ["../src/lib/db", { db: db.$extends({ query: { pack: {
     async create({ args, query }) {
       if (failPackFor && args.data.studentId === failPackFor) throw new Error("Synthetic pack failure");
+      return query(args);
+    },
+  }, invoice: {
+    async update({ args, query }) {
+      if (failInvoice && args.where.id === failInvoice) throw new Error("Synthetic invoice failure");
       return query(args);
     },
   } } }) }],
@@ -367,11 +373,108 @@ async function checkPackCorrection(race: boolean) {
   for (const dedupe of [`payment-report:${bill.id}`, `pack-renewal-invoice:${bill.id}:8000`]) {
     assert.ok((await db.notification.findUniqueOrThrow({ where: { dedupe } })).doneAt);
   }
+  // An accepted renewal may be adjusted in place. Never replace the pack, source proof or usage.
+  const readPaid = () => billing.readPaidPack(paid.id);
+  const state = (await readPaid())!;
+  const adjust = (n: number, date = state.day) => billing.adjustPaidPack(paid.id, state.revision, n, date);
+  assert.deepEqual([state.day, state.left, state.total, state.locked], [paymentDay, 5, 8, false]);
+  actor = foreign;
+  assert.equal(await readPaid(), null);
+  assert.equal((await adjust(4)).ok, false);
+  actor = teacher;
+  assert.equal(await billing.readPaidPack(bill.id), null);
+  for (const n of [0, 2, 4.5, 101]) assert.equal((await adjust(n)).ok, false);
+  for (const date of ["", "2026-02-29", addDaysIso(state.today, 1)]) assert.equal((await adjust(4, date)).ok, false);
+  assert.ok((await adjust(8)).ok);
+  assert.equal((await readPaid())!.edits.length, 0);
+  failInvoice = paid.id;
+  try { await assert.rejects(adjust(4), /Synthetic invoice failure/); } finally { failInvoice = null; }
+  assert.deepEqual(await db.pack.findUniqueOrThrow({ where: { id: pack.id } }), pack);
+  assert.deepEqual(await db.invoice.findUniqueOrThrow({ where: { id: paid.id } }), paid);
+  assert.equal((await Promise.all([adjust(4), adjust(4)])).filter(r => r.ok).length, 1);
+  assert.equal((await adjust(6)).ok, false);
+  const reduced = (await readPaid())!;
+  assert.deepEqual([reduced.total, reduced.left, reduced.edits.length], [4, 1, 1]);
+  assert.ok((await billing.adjustPaidPack(paid.id, reduced.revision, 8, state.today)).ok);
+  const corrected = await db.invoice.findUniqueOrThrow({ where: { id: paid.id } });
+  assert.equal(isoDay(corrected.paidAt!, teacher.timezone), state.today);
+  assert.deepEqual(renewalTerms(corrected), renewalTerms(paid));
+  assert.deepEqual({ ...corrected, period: paid.period, paidAt: paid.paidAt }, paid);
+  assert.deepEqual(await db.pack.findUniqueOrThrow({ where: { id: pack.id } }), pack);
+  assert.equal((await readPaid())!.edits.length, 2);
+  assert.equal(await db.invoice.count({ where: { studentId } }), 2);
+  assert.equal(await db.notification.count({ where: { userId: learner.id, kind: "paid" } }), 1);
+  assert.equal((await financeData(teacher.id, teacher.timezone, "month", paymentDay.slice(0, 7))).received, 0);
+  assert.equal((await financeData(teacher.id, teacher.timezone, "month")).received, 18000);
+  await deductPacks();
+  assert.deepEqual(packHistory([pack, old], await db.lessonInstance.findMany({ where: { studentId } }), [corrected])
+    .map(h => h.used.map(l => l.id)), packHistory([pack, old], all, [paid]).map(h => h.used.map(l => l.id)));
   assert.equal((await billing.undoPaid(paid.id)).ok, false);
   assert.ok((await schedule.packReturn(second.id)).ok);
   assert.ok((await schedule.packReturn(second.id)).ok);
   assert.equal((await db.pack.findUniqueOrThrow({ where: { id: pack.id } })).lessonsLeft, 6);
   assert.equal((await db.pack.findUniqueOrThrow({ where: { id: old.id } })).lessonsLeft, 0);
+}
+
+async function checkOrdinaryPaidPack() {
+  const { isRenewal } = load("../src/lib/billing/renewal-details") as typeof import("../src/lib/billing/renewal-details");
+  const { addDaysIso } = load("../src/lib/time") as typeof import("../src/lib/time");
+  const teacherId = actor.id;
+  const { id: studentId } = await db.student.create({ data: { teacherId, name: "Ordinary", payType: "PACK", status: "ACTIVE" } });
+  const paidAt = new Date(Date.now() - 3 * 86400000);
+  const { id } = await db.invoice.create({ data: {
+    studentId, kind: "pack", amount: 8000, status: "PAID", packLessons: 4, paidAt, closedAt: new Date(),
+    proofFile: "synthetic-proof", receiptFile: "synthetic-receipt", proofAt: paidAt, autoAccepted: true,
+  } });
+  const read = () => billing.readPaidPack(id);
+  assert.equal(await read(), null);
+  const pack = await db.pack.create({ data: {
+    studentId, lessonsTotal: 4, lessonsLeft: 1, price: 8000, startsAt: paidAt, invoiceId: id,
+  } });
+  const bill = () => db.invoice.findUniqueOrThrow({ where: { id } });
+  const source = await bill();
+  for (const period of ["unknown", "pack-period-v1:{", "pack-edits-v1:{}"]) {
+    await db.invoice.update({ where: { id }, data: { period } });
+    assert.equal(await read(), null);
+  }
+  await db.invoice.update({ where: { id }, data: { period: null } });
+  const current = (await read())!;
+  const pending = await db.lessonInstance.create({ data: {
+    teacherId, studentId, startsAt: new Date(Date.now() - 86400000), status: "DONE", price: 2000,
+  } });
+  const [resize] = await Promise.all([billing.adjustPaidPack(id, current.revision, 8, current.day), deductPacks()]);
+  await deductPacks();
+  const after = (await read())!;
+  assert.ok((await db.lessonInstance.findUniqueOrThrow({ where: { id: pending.id } })).deductedAt);
+  assert.deepEqual([after.total, after.left], resize.ok ? [8, 4] : [4, 0]);
+  assert.equal((await billing.adjustPaidPack(id, current.revision, 7, current.day)).ok, false);
+  if (!resize.ok) assert.ok((await billing.adjustPaidPack(id, after.revision, 8, current.day)).ok);
+  const updated = await bill();
+  assert.equal(isRenewal(updated), false);
+  assert.match(updated.period!, /^pack-edits-v1:/);
+  assert.deepEqual({ ...updated, title: null, packLessons: 4, period: null }, source);
+  await db.student.update({ where: { id: studentId }, data: { status: "ARCHIVED" } });
+  const archived = (await read())!;
+  assert.equal(archived.lockReason, "archived");
+  assert.equal((await billing.adjustPaidPack(id, archived.revision, 9, archived.day)).ok, false);
+  assert.ok((await billing.adjustPaidPack(id, archived.revision, 8, addDaysIso(archived.day, -1))).ok);
+  await db.student.update({ where: { id: studentId }, data: { status: "ACTIVE" } });
+  const bigger = (await read())!;
+  assert.ok((await billing.adjustPaidPack(id, bigger.revision, 4, current.day)).ok);
+  const empty = (await read())!;
+  assert.equal(empty.left, 0);
+  const offer = await db.invoice.create({ data: { studentId, kind: "pack", amount: 8000, status: "SENT", packLessons: 4 } });
+  assert.equal((await billing.adjustPaidPack(id, empty.revision, 8, empty.day)).ok, false);
+  const locked = (await read())!;
+  assert.ok(locked.locked);
+  assert.equal((await billing.adjustPaidPack(id, locked.revision, 8, locked.day)).ok, false);
+  await db.invoice.update({ where: { id: offer.id }, data: { status: "CANCELLED" } });
+  await db.pack.create({ data: { studentId, lessonsTotal: 4, lessonsLeft: 0, price: 8000 } });
+  const older = (await read())!;
+  assert.ok(older.locked);
+  assert.equal((await billing.adjustPaidPack(id, older.revision, 8, older.day)).ok, false);
+  assert.ok((await billing.adjustPaidPack(id, older.revision, 4, addDaysIso(older.day, -1))).ok);
+  assert.equal((await db.pack.findUniqueOrThrow({ where: { id: pack.id } })).lessonsLeft, 0);
 }
 
 async function main() {
@@ -504,6 +607,7 @@ async function main() {
   await checkPackSelection();
   await checkPackCorrection(false);
   await checkPackCorrection(true);
+  await checkOrdinaryPaidPack();
   console.log("Manual payments, invited students, reminder guards, price scope, rollback and statistics passed");
 }
 void main().catch((error: unknown) => { console.error(error); process.exitCode = 1; }).finally(() => db.$disconnect());

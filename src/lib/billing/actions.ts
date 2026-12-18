@@ -15,6 +15,7 @@ import { payable } from "./lesson-pay";
 import { closeRenewalNotice, detachOpenLessons, paymentReportKey, resolvePaymentReport } from "./payment-state";
 import { validInvoiceAmount, validLessonPrice, writeLessonPrices } from "./prices";
 import { inTeacherSchedule } from "../teacher/schedule-conflicts";
+import { paidPackState } from "./paid-pack";
 import { renewalDraft } from "./pack-renewals";
 import { isRenewal, renewalPeriod, type RenewalSelection } from "./renewal-details";
 import { pluralForm } from "@/lib/i18n/dict";
@@ -325,6 +326,59 @@ function paymentDate(day: string, timezone: string) {
   if (day === today) return undefined;
   const date = fromZoned(parts.y, parts.m, parts.d, 12, 0, timezone);
   return isoDay(date, timezone) === day && date.getTime() >= 0 ? date : null;
+}
+
+export async function readPaidPack(id: string) {
+  const teacher = await requireUser("TEACHER");
+  if (typeof id !== "string" || !id) return null;
+  return (await paidPackState(db, teacher.id, id))?.draft ?? null;
+}
+
+export async function adjustPaidPack(id: string, revision: string, total: number, day: string): Promise<R> {
+  const teacher = await requireUser("TEACHER");
+  const { t } = await getT();
+  const invalid = { ok: false as const, error: t("pay.err.invoiceChanged") };
+  if (typeof id !== "string" || !id || typeof revision !== "string" ||
+      !Number.isInteger(total) || total < 1 || total > 100 || typeof day !== "string") return invalid;
+  const saved = await inTeacherSchedule(teacher.id, async tx => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT s.id FROM "Student" s JOIN "Invoice" i ON i."studentId" = s.id
+      WHERE i.id = ${id} AND s."teacherId" = ${teacher.id} FOR UPDATE OF s, i`;
+    if (!locked.length) return false;
+    const state = await paidPackState(tx, teacher.id, id);
+    if (!state || state.draft.revision !== revision) return false;
+    const { draft, pack, period, paidAt } = state;
+    const resize = total !== draft.total;
+    const left = total - (draft.total - draft.left);
+    if (left < 0 || (resize && draft.locked)) return false;
+    if (!resize && day === draft.day) return true;
+    const now = new Date();
+    const date = day === draft.day ? paidAt : paymentDate(day, draft.timezone);
+    if (date === null) return false;
+    const received = date ?? now;
+    const nextPeriod = period.append({
+      at: now.toISOString(),
+      before: { total: draft.total, left: draft.left, paidAt: paidAt.toISOString() },
+      after: { total, left, paidAt: received.toISOString() },
+    });
+    if (resize) {
+      const updated = await tx.pack.updateMany({
+        where: { id: pack.id, studentId: pack.studentId, invoiceId: id, lessonsTotal: draft.total, lessonsLeft: draft.left, price: draft.amount },
+        data: { lessonsTotal: total, lessonsLeft: left },
+      });
+      if (updated.count !== 1) return false;
+    }
+    // A failed invoice write must roll back the pack resize as well.
+    await tx.invoice.update({
+      where: { id, studentId: pack.studentId, status: "PAID", kind: "pack", paidAt, packLessons: draft.total },
+      data: { paidAt: received, period: nextPeriod,
+        ...(resize ? { packLessons: total, title: `Абонемент, ${zan(total)}` } : {}) },
+    });
+    return true;
+  });
+  if (!saved) return invalid;
+  refresh();
+  return { ok: true };
 }
 
 export async function renewFinishedPack(
