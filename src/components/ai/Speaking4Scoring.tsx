@@ -210,11 +210,11 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
     setNotes((current) => current?.map((note, i) => i === index ? text : note));
   }
   const value = { ...selected, comments, choices: draft.choices ?? review?.confirmed ?? review?.suggested, manual: editMarks ? manualScore : undefined };
-  const unresolved = (review && value.choices && decisionIssue(review,value.choices,true)) ||
-    (soundReview && draft.soundChoices && decisionIssue(soundReview,draft.soundChoices,true)) ||
-    (!draft.soundChoices && soundConflict(soundReview,input) && !draft.soundNote?.trim() && "Сверьте фонетические пометки и поясните расхождение.");
   const parsed = speaking4DraftSchema.safeParse(value);
   const preview = parsed.success && (!editMarks || manualScore) ? previewSpeaking4(parsed.data) : null;
+  const unresolved = preview?.k1 === 0 ? undefined : (review && value.choices && decisionIssue(review,value.choices,true)) ||
+    (soundReview && draft.soundChoices && decisionIssue(soundReview,draft.soundChoices,true)) ||
+    (!draft.soundChoices && soundConflict(soundReview,input) && !draft.soundNote?.trim() && "Сверьте фонетические пометки и поясните расхождение.");
   const conditional = !oralReviewed(input);
   const estimating = input.spokenSource === "estimate";
   const scored = !manual && parsed.success ? scoreSpeaking4(rubricInput(parsed.data)) : null;
@@ -491,7 +491,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
         {breakdown}
         {strict && <strong>Тренировка VibeOn · повышенные требования к сравнению</strong>}
         {editMarks && <strong>Баллы выставлены вручную.</strong>}
-        {review && <p>Подтверждаю группировку повторов и тяжесть ошибок по текущему ответу.</p>}
+        {review && preview.k1 > 0 && <p>Подтверждаю группировку повторов и тяжесть ошибок по текущему ответу.</p>}
         <p>Ученик увидит {conditional ? "условный результат" : "оценку"} {outcome} и заполненные комментарии.</p>
         <div className={styles.actions}>
           <button type="button" className="btn primary sm" disabled={busy} onClick={() => { setConfirm(false); onPublish(parsed.data); }}>

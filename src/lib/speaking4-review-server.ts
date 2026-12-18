@@ -251,9 +251,11 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
       const review = row.binding === cmd.binding
         ? row.review ?? (draft.choices && row.draft ? legacyPositions(text, language.marks) : undefined)
         : undefined;
+      const score = previewSpeaking4(draft);
+      if (!score) return { status: 422, error: "incomplete" } as const;
       if (review && !draft.manual && !draft.choices) draft.choices = review.confirmed ?? review.suggested;
       if (draft.choices) {
-        if (!review || decisionIssue(review,draft.choices,true)) return conflict;
+        if (!review || (score.k1 > 0 && decisionIssue(review,draft.choices,true))) return conflict;
         const counts = groupCounts(review, draft.choices);
         const lg = draft.input.language.lg;
         if (!counts || !lg || counts.total !== lg.total || counts.gross !== lg.gross) return conflict;
@@ -261,18 +263,16 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
       const sound = mode === "audio" ? soundPositions(text,language.marks) : undefined;
       if (draft.soundChoices) {
         if (!sound || !draft.input.audioReviewed || draft.input.language.phoneticsCap != null ||
-            decisionIssue(sound,draft.soundChoices,true)) return conflict;
+            (score.k1 > 0 && decisionIssue(sound,draft.soundChoices,true))) return conflict;
         const actual = groupCounts(sound,draft.soundChoices);
         const f = draft.input.language.phonetics;
         if (!actual || !f || f.total !== actual.total || f.gross !== actual.gross) return conflict;
-      } else if (soundConflict(sound,draft.input) && !draft.soundNote?.trim()) return conflict;
-      const score = previewSpeaking4(draft);
-      if (!score) return { status: 422, error: "incomplete" } as const;
+      } else if (score.k1 > 0 && soundConflict(sound,draft.input) && !draft.soundNote?.trim()) return conflict;
       const published = speaking4Report.parse({ ...draft, ...score, comments: reportComments(draft), mode, text, marks: language.marks,
         estimated: draft.input.spokenSource === "estimate" && score.k1 > 0 ? true : undefined });
       const keepProposal = draft.manual && !draft.choices && !!review;
       const next = { ...row, published, draft: keepProposal ? row.draft : draft,
-        review: review && draft.choices ? { ...review, confirmed: draft.choices } : review,
+        review: score.k1 > 0 && review && draft.choices ? { ...review, confirmed: draft.choices } : review,
         binding: cmd.binding, pending: undefined };
       await save(next);
       return { status: 200, data: state(next, cmd.binding) } as const;

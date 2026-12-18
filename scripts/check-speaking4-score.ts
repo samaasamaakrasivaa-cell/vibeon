@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { organizationLimits, scoreSpeaking4, scoringInput, type ScoringInput } from "../src/lib/speaking4-score";
 
-import { groupCounts, languageReview } from "../src/lib/ege-language-groups";
+import { decisionIssue, groupCounts, languageReview, movePosition } from "../src/lib/ege-language-groups";
 
 const collocations = languageReview(["a mistake", "several mistakes", "a decision"].map((item, start) => ({
   start, kind: "vocabulary", rule: "L02 · сочетаемость с make", quote: "do " + item, correction: "make " + item,
@@ -13,6 +13,23 @@ const agreement = languageReview(["he work", "she play", "my friend read"].map((
 })), undefined, true);
 assert.equal(groupCounts(agreement)?.total, 1);
 assert.equal(groupCounts(agreement)?.gross, 1);
+
+const mixed = languageReview([
+  {start:0,kind:"vocabulary",quote:"enjoy doing mistakes",correction:"enjoy making mistakes"},
+  {start:30,kind:"grammar",quote:"enjoy explore",correction:"enjoy exploring"},
+  {start:60,kind:"vocabulary",quote:"do a mistake",correction:"make a mistake"},
+]);
+assert.deepEqual(mixed.entries.map(p=>p.kind),["vocabulary","grammar","vocabulary"]);
+assert.deepEqual(mixed.suggested.map(c=>c.group),[0,1,0]);
+const duplicate = languageReview([mixed.entries[0],mixed.entries[0]],undefined,true);
+assert.equal(groupCounts(duplicate)?.total,1);
+const swapped = movePosition(movePosition(duplicate.suggested,0,-1),1,1);
+assert.equal(decisionIssue(duplicate,swapped,true),undefined);
+assert.ok(decisionIssue({...duplicate,version:undefined},[swapped[0],{...swapped[1],severity:"?"}],true));
+const compactAgreement = languageReview(["He work","She play","friend read"].map((quote,start) =>
+  ({start,kind:"grammar",quote,correction:quote+"s"})),undefined,true);
+assert.equal(groupCounts(compactAgreement)?.gross,1);
+assert.equal(groupCounts(compactAgreement)?.total,1);
 
 const base: ScoringInput = {
   mode: "audio", audioReviewed: true, aspects: ["+", "+", "+", "+"], phrases: 13,

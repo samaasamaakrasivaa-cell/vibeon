@@ -69,7 +69,7 @@ export function languageReview(positions: Position[], ranges?: LanguageReview["r
   const suggested = entries.map((entry, i) => {
     const { kind, start, quote, correction, severity } = entry;
     const fingerprint = JSON.stringify([start, kind, quote, correction]);
-    if (duplicates.has(fingerprint)) return { group: -1, gross: false, excluded: "duplicate" as const };
+    if (duplicates.has(fingerprint)) return { group: -1, gross: severity === "E", ...(speaking && { severity }), excluded: "duplicate" as const };
     duplicates.add(fingerprint);
     const key = repeatKey(entry,i);
     if (!first.has(key)) first.set(key,i);
@@ -101,7 +101,7 @@ export function decisionIssue(review: LanguageReview, choices: LanguageChoices, 
     const key = JSON.stringify([p.start,p.kind,p.quote,p.correction,review.sound && p.rule]);
     if (active.has(key)) return "Исключите дублирующую пометку №" + (i+1) + ".";
     active.add(key);
-    if (!speaking || !review.version) continue;
+    if (!speaking || (!review.version && !c.severity)) continue;
     if (c.severity === "?" || !c.severity || c.gross !== (c.severity !== "N"))
       return "Уточните тяжесть ошибки №" + (i+1) + " или исключите её из зачёта.";
     if (c.gross && !c.reason?.trim() && (c.severity !== "E" || p.severity !== "E"))

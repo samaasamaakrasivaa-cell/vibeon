@@ -20,7 +20,7 @@ function construction(p: Position) {
     return;
   }
   if (p.kind === "grammar") {
-    const verb = /^(?:he|she|it|my (?:brother|friend|sister)) ([a-z]+)\b/u.exec(a)?.[1];
+    const verb = /^(?:he|she|it|(?:(?:my|his|her) )?(?:brother|friend|sister)) ([a-z]+)\b/u.exec(a)?.[1];
     if (verb && !/^(?:can|may|might|must|will|would|could|should|shall|do|be|have|did|is|was|has)$/u.test(verb)) {
       const form = /[^aeiou]y$/u.test(verb) ? verb.slice(0,-1) + "ies" : verb + (/(?:ch|sh|s|x|z|o)$/u.test(verb) ? "es" : "s");
       if (b === a.replace(" " + verb, " " + form)) return "G05 · Present Simple, окончание третьего лица единственного числа";
@@ -35,14 +35,27 @@ function construction(p: Position) {
     if (/\b(?:can|must|should|could|may|might) to [a-z]+/u.test(a) && b === a.replace(" to "," "))
       return "G23 · После модального глагола инфинитив без to";
   }
-  if (/\ballow(?:s|ed|ing)? (?:[a-z]+ ){1,4}[a-z]+/u.test(a) && b.includes(" to ") && b.replace(" to "," ") === a)
+  const addedTo = /\ballow(?:s|ed|ing)? (?:[a-z]+ ){1,4}to [a-z]+/u.exec(b);
+  if (addedTo && b.replace(addedTo[0],addedTo[0].replace(" to "," ")) === a)
     return "G29 · После allow и дополнения требуется to + глагол";
-  if (/\benjoy(?:s|ed|ing)? (?:to )?[a-z]+/u.test(a) && /\benjoy(?:s|ed|ing)? [a-z]+ing\b/u.test(b))
-    return "G18 · После enjoy действие выражается формой на -ing";
-  if (/\boccur less [a-z]+/u.test(a) && /\b(?:be|seem|appear) less\b/u.test(b))
-    return "L06 · Выбор " + (b.includes("be less") ? "be" : "seem / appear") + " вместо occur перед признаком";
-  if (/^(?:do|did|does|doing) (?:a |several )?(?:mistakes?|decisions?)$/u.test(a) && /^(?:make|made|makes|making) /u.test(b))
-    return "L02 · Сочетаемость make + " + (a.includes("mistake") ? "mistake" : "decision");
+  const enjoy = /\b(enjoy(?:s|ed|ing)?) (?:to )?([a-z]+)\b/u.exec(a);
+  if (enjoy && !enjoy[2].endsWith("ing")) {
+    const verb = enjoy[2];
+    const stem = verb.endsWith("ie") ? verb.slice(0,-2) + "y" : verb.replace(/([^e])e$/u,"$1");
+    const forms = [stem,verb,verb+verb.slice(-1)];
+    if (forms.some(form => a.replace(enjoy[0],enjoy[1]+" "+form+"ing") === b))
+      return "G18 · После enjoy действие выражается формой на -ing";
+  }
+  if (/\boccur less [a-z]+/u.test(a)) {
+    for (const verb of ["be","seem","appear"]) if (b === a.replace("occur less",verb+" less"))
+      return "L06 · Выбор " + (verb === "be" ? "be" : "seem / appear") + " вместо occur перед признаком";
+  }
+  const collocation = /\b(do|did|does|doing) (?:a |several )?(mistakes?|decisions?)\b/u.exec(a);
+  if (collocation) {
+    const make = new Map([["do","make"],["did","made"],["does","makes"],["doing","making"]]).get(collocation[1])!;
+    if (b === a.replace(collocation[0],make+collocation[0].slice(collocation[1].length)))
+      return "L02 · Сочетаемость make + " + collocation[2].replace(/s$/u,"");
+  }
 }
 
 export function classify(p: Position, speaking: boolean) {
