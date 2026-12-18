@@ -328,7 +328,10 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
           {(type === "video" || type === "audio") && (
             <div className="field mt-4">
               <label htmlFor="te-src" className="flabel">{type === "video" ? t("bld.videoLink") : t("bld.audioLink")}</label>
-              <input id="te-src" className="input" value={o.src ?? ""} onChange={(e) => setO({ src: type === "video" ? e.target.value.trim() : e.target.value })} placeholder={type === "video" ? "https://youtu.be/… · rutube.ru/video/… · vk.com/video…" : "https://…/audio.mp3"} />
+              <input id="te-src" className="input" value={o.src ?? ""} onChange={(e) => {
+                const src = e.target.value;
+                setO({ src: type === "video" ? src.trim().replace(/^https?:\/\//i, scheme => scheme.toLowerCase()) : src });
+              }} placeholder={type === "video" ? "https://youtu.be/… · rutube.ru/video/… · vk.com/video…" : "https://…/audio.mp3"} />
               <label className="upl">
                 <Icon name="plus" />{uploading ? t("bld.uploading") : t("bld.orFile")}
                 <input type="file" accept={type === "video" ? "video/*" : "audio/*"} hidden onChange={(e) => doUpload(e.target.files, (u) => setO({ src: u[0] }))} />

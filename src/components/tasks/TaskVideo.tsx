@@ -20,7 +20,6 @@ export function TaskVideo({ title, options }: { title: string; options: TaskOpti
 
   const hasTime = !!(start || end);
   const automatic = source.timing === "clip" && !failed;
-  const canLaunch = !failed && (source.kind === "file" || source.host === "youtube");
   const launch = () => {
     const player = video.current;
     if (player) {
@@ -31,7 +30,7 @@ export function TaskVideo({ title, options }: { title: string; options: TaskOpti
     } else if (frame.current) {
       // Перезапуск всегда использует текущие границы. Автозапуск только по нажатию.
       const url = new URL(source.src);
-      url.searchParams.set("autoplay", "1");
+      url.searchParams.set("autoplay", source.host === "rutube" ? "true" : "1");
       frame.current.src = url.href;
     }
   };
@@ -44,8 +43,8 @@ export function TaskVideo({ title, options }: { title: string; options: TaskOpti
     }
   };
   return <div className="flex flex-col gap-2">
-    {(hasTime || canLaunch) && <div className="flex flex-wrap items-center gap-2">
-      {canLaunch && <button type="button" className="btn tinted sm" onClick={launch}>
+    {(hasTime || automatic) && <div className="flex flex-wrap items-center gap-2">
+      {automatic && <button type="button" className="btn tinted sm" onClick={launch}>
         <span aria-hidden="true">▶</span>{hasTime ? t("tk.playClip") : t("tk.playVideo")}
       </button>}
       {hasTime && <span className="small muted flex items-center gap-1">

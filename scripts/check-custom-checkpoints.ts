@@ -129,6 +129,8 @@ const youtube = videoEmbed("https://www.youtube.com/watch?feature=shared&v=01234
 assert.equal(youtube?.src, "https://www.youtube-nocookie.com/embed/0123456789A?rel=0&start=817&end=827");
 assert.equal(videoEmbed("https://rutube.ru/play/embed/abc123/?p=test", bounds)?.src,
   "https://rutube.ru/play/embed/abc123?p=test&t=817&stopTime=827");
+assert.equal(videoEmbed("https://rutube.ru/video/private/abc123/?p=CaseSensitive", bounds)?.src,
+  "https://rutube.ru/play/embed/abc123?p=CaseSensitive&t=817&stopTime=827");
 assert.equal(videoEmbed("https://vkvideo.ru/video-42_20", bounds)?.timing, "start");
 assert.equal(videoEmbed("https://vk.com/video_ext.php?oid=-42&id=20&hash=example", bounds)?.src,
   "https://vk.com/video_ext.php?oid=-42&id=20&hash=example&t=13m37s");

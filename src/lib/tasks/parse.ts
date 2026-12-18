@@ -324,7 +324,7 @@ export function videoEmbed(value: string, clip?: { start?: number; end?: number 
     }
   }
   if (host === "rutube.ru") {
-    const id = /^\/(?:video|play\/embed)\/([\w-]+)\/?$/.exec(path)?.[1];
+    const id = /^\/(?:video(?:\/private)?|play\/embed)\/([\w-]+)\/?$/.exec(path)?.[1];
     if (id) {
       const player = new URL(`https://rutube.ru/play/embed/${id}`);
       const access = params.get("p");
