@@ -1,10 +1,15 @@
 {
   "claim_id": "8e607ac6f6864a3f8d2405d1d20fc940",
   "handoff": null,
-  "issue": null,
+  "issue": 490,
   "key": "DIRECT-TEACHER-CURRENT-HOMEWORK",
   "owner": "teacher",
-  "progress": null,
+  "progress": {
+    "base_sha": "ad9cfb441e250f777d5025c5477da4610b7d3ffd",
+    "branch": "codex/teacher/current-homework",
+    "next": "Сверить выбор выдачи и статусы с классом на синтетических данных.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
