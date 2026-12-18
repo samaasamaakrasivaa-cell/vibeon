@@ -49,6 +49,7 @@ export function VideoClip({ src, start, end, onChange }: { src: string; start?: 
   const field = (val: number | undefined, put: (x: number) => void, label: string) => (
     <label className="vclip-f"><span className="small muted">{label}</span>
       <input className="input" defaultValue={val === undefined ? "" : fmtTime(val)} key={val ?? "empty"} placeholder="—"
+        onFocus={event => event.currentTarget.select()}
         onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); } }}
         onBlur={event => {
           const input = event.currentTarget;
