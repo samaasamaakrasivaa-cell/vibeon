@@ -1,0 +1,111 @@
+"use client";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { adjustPaidPack, readPaidPack } from "@/lib/billing/actions";
+import type { PaidPackDraft } from "@/lib/billing/paid-pack";
+import { renewalCount } from "@/lib/billing/renewal-details";
+import { useT } from "@/lib/i18n/client";
+import { Dialog } from "../Dialog";
+
+export function PaidPackEdit({ id }: { id: string }) {
+  const { t, lang } = useT();
+  const ru = lang === "ru";
+  const router = useRouter();
+  const [draft, setDraft] = useState<PaidPackDraft | null>(null);
+  const [count, setCount] = useState("");
+  const [day, setDay] = useState("");
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  const open = () => start(async () => {
+    setError("");
+    try {
+      const current = await readPaidPack(id);
+      if (!current) return setError(ru ? "Не удалось сверить платёж с абонементом. Обновите страницу." : "Couldn't match the payment to a pack. Refresh the page.");
+      setCount(String(current.total));
+      setDay(current.day);
+      setDraft(current);
+    } catch { setError(t("pl.err.net")); }
+  });
+  const total = renewalCount(count);
+  const used = draft ? draft.total - draft.left : 0;
+  const left = total - used;
+  const badDate = !!draft && (!day || day < "1970-01-01" || day > draft.today);
+  const changed = draft && (total !== draft.total || day !== draft.day);
+  const valid = changed && total > 0 && left >= 0 && !badDate;
+  const save = () => start(async () => {
+    if (!draft || !valid) return;
+    setError("");
+    try {
+      const result = await adjustPaidPack(id, draft.revision, total, day);
+      if (!result.ok) return setError(ru
+        ? "Данные изменились. Закройте окно и откройте корректировку заново, чтобы сверить остаток."
+        : "Details changed. Close and reopen the editor to review the current balance.");
+      setDraft(null);
+      router.refresh();
+    } catch { setError(t("pl.err.net")); }
+  });
+  const date = (value: string) => new Date(value.length === 10 ? value + "T12:00:00Z" : value).toLocaleDateString(ru ? "ru-RU" : "en-GB", {
+    timeZone: value.length === 10 ? "UTC" : draft?.timezone, day: "numeric", month: "short", year: "numeric",
+  });
+  const balance = (n: number, size: number) => ru ? `${n} из ${size}` : `${n} of ${size}`;
+  return <>
+    <button type="button" className="btn tinted sm" disabled={pending} onClick={open}>
+      {ru ? "Скорректировать" : "Adjust pack"}
+    </button>
+    {!draft && error && <span role="alert" className="small text-bad">{error}</span>}
+    {draft && <Dialog open locked={pending} onClose={() => { setDraft(null); setError(""); }}
+      title={<><span className="block small muted break-words">{draft.name}</span>
+        {ru ? "Исправить абонемент" : "Adjust paid pack"}</>}>
+      <div className="mb-4 rounded-2xl bg-[var(--fill)] px-4 py-3">
+        <div className="flex flex-wrap justify-between gap-1">
+          <b>{ru ? "Оплачено" : "Paid"} · {draft.amount.toLocaleString("ru-RU")} ₽</b>
+          <span>{date(draft.day)}</span>
+        </div>
+        <div className="small mt-1">{ru ? "Списано" : "Used"} · {t("pay.lessonsN", { n: used })}</div>
+      </div>
+      <label className="field mb-3">
+        <span className="flabel">{ru ? "Всего занятий в абонементе" : "Total lessons in pack"}</span>
+        <input className="input" inputMode="numeric" value={count} disabled={draft.locked}
+          aria-invalid={!total || left < 0} onChange={e => setCount(e.target.value)} />
+      </label>
+      {draft.locked && <p className="small muted">{ru
+        ? "Сейчас можно изменить только дату. Проверьте другие абонементы, открытые счета и способ оплаты ученика."
+        : "Only the date can be edited. Check other packs, open invoices and the payment plan."}</p>}
+      {!total ? <p className="small text-bad" role="alert">{ru ? "Укажите от 1 до 100 занятий." : "Enter 1 to 100 lessons."}</p>
+        : left < 0 && <p className="small text-bad" role="alert">{ru
+          ? `Уже списано ${used}. В абонементе не может быть меньше занятий.`
+          : `${used} lessons already used. The pack cannot be smaller.`}</p>}
+      <label className="field">
+        <span className="flabel">{ru ? "Фактическая дата оплаты" : "Actual payment date"}</span>
+        <input className="input min-w-0" type="date" min="1970-01-01" max={draft.today} value={day}
+          aria-invalid={badDate} onChange={e => setDay(e.target.value)} />
+        {badDate && <span className="small text-bad" role="alert">{ru ? "Укажите дату не позднее сегодняшней." : "Choose today or an earlier date."}</span>}
+      </label>
+      <div className="mt-4 rounded-2xl bg-[var(--accent-bg)] p-4" aria-live="polite">
+        <div className="small">{ru ? "Остаток сейчас" : "Current balance"} · {balance(draft.left, draft.total)}</div>
+        {!!total && left >= 0 && <b className="block mt-1 text-[var(--accent)]">
+          {ru ? "После исправления" : "New balance"} · {balance(left, total)}
+        </b>}
+        {!badDate && draft.day !== day && <div className="small mt-2">{ru ? "Дата в «Получено»" : "Income date"} · {date(day)}</div>}
+      </div>
+      <p className="hint mt-2">{ru
+        ? "Сумма и списанные занятия сохранятся. Новый счёт ученику не придёт."
+        : "The amount and used lessons stay the same. No new bill will be sent."}</p>
+      {draft.edits.length > 0 && <details className="small mt-3">
+        <summary className="cursor-pointer font-semibold">{ru ? "История исправлений" : "Edit history"} · {draft.edits.length}</summary>
+        {[...draft.edits].reverse().map(({ at, before, after }, index) => <div key={index} className="mt-2">
+          <b>{date(at)}</b>
+          {before.total !== after.total && <div>{ru ? "Остаток" : "Balance"} · {balance(before.left, before.total)} → {balance(after.left, after.total)}</div>}
+          {before.paidAt !== after.paidAt && <div>{ru ? "Оплата" : "Payment"} · {date(before.paidAt)} → {date(after.paidAt)}</div>}
+        </div>)}
+      </details>}
+      {error && <p className="alert" role="alert">{error}</p>}
+      <div className="actions">
+        <button type="button" className="btn secondary" disabled={pending} onClick={() => { setDraft(null); setError(""); }}>{t("common.cancel")}</button>
+        <button type="button" className="btn primary whitespace-normal" disabled={pending || !valid} onClick={save}>
+          {ru ? "Сохранить изменения" : "Save changes"}
+        </button>
+      </div>
+    </Dialog>}
+  </>;
+}

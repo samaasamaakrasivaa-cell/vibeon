@@ -1,3 +1,5 @@
+import { PaidPackEdit } from "@/components/finance/PaidPackEdit";
+import { confirmedPack } from "@/lib/billing/paid-pack";
 import { renewalDate } from "@/components/finance/RenewalSummary";
 import { PackRenewalActions } from "@/components/finance/PackRenewalActions";
 import { isRenewal, renewalTerms } from "@/lib/billing/renewal-details";
@@ -291,6 +293,7 @@ async function RecentPaid({ teacherId, R, loc, tz, t }: { teacherId: string; R: 
           <span className="pill green">✓</span>
           <div className="grow"><b className="block">{i.student.name} {i.student.lastName}</b><span className="small muted">{i.title} · {i.paidAt?.toLocaleDateString(loc, { day: "numeric", month: "short", timeZone: tz })}</span></div>
           <b>{R(i.amount)}</b>
+          {confirmedPack(i) && <PaidPackEdit id={i.id} />}
           {i.lessonIds.length > 0 && <InvoiceEdit id={i.id} />}
           {i.receiptFile && <a className="pill blue" href={i.receiptFile} target="_blank" rel="noreferrer">{t("pay.receipt" as never)}</a>}
           {/* подтвердили по ошибке — сутки можно отменить прямо здесь */}

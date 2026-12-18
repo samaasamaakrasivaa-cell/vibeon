@@ -9,6 +9,8 @@ import { levelsOf } from "@/lib/teacher/levels";
 import { packHistory, renewalCandidates } from "@/lib/billing/pack-history";
 import { isRenewal, renewalTerms } from "@/lib/billing/renewal-details";
 import { packEndsAt } from "@/lib/teacher/pack";
+import { PaidPackEdit } from "@/components/finance/PaidPackEdit";
+import { confirmedPack } from "@/lib/billing/paid-pack";
 import { InvoiceEdit } from "@/components/finance/FinanceParts";
 import Link from "next/link";
 import { AwardsCard } from "@/components/awards/AwardsCard";
@@ -353,12 +355,13 @@ export default async function StudentProfile({ params, searchParams }: { params:
               <p className="cardtitle">{t("prof.payments")}</p>
               {s.invoices.length === 0 ? <p className="hint m-0">{t("prof.noPayments")}</p> : s.invoices.map((iv) => (
                 <div key={iv.id} className="row">
-                  <b className="min-w-[60px]">{dateFmt(isRenewal(iv) && iv.status === "PAID" && iv.paidAt ? iv.paidAt : iv.createdAt, { day: "numeric", month: "short" })}</b>
-                  <span className="grow">{isRenewal(iv) ? iv.title : iv.period ?? ""}</span>
+                  <b className="min-w-[60px]">{dateFmt((isRenewal(iv) || confirmedPack(iv)) && iv.status === "PAID" && iv.paidAt ? iv.paidAt : iv.createdAt, { day: "numeric", month: "short" })}</b>
+                  <span className="grow">{isRenewal(iv) || (iv.kind === "pack" && iv.status === "PAID") ? iv.title : iv.period ?? ""}</span>
                   <b>{rub(iv.amount, lang)}</b>
                   <span className={`pill ${iv.status === "PAID" ? "green" : iv.status === "CANCELLED" ? "grey" : "orange"}`}>{iv.status === "CANCELLED" && isRenewal(iv) && corrected.has(iv.id)
                     ? (lang === "ru" ? "Скорректирован" : "Adjusted") : t(`inv.${iv.status}` as "inv.PAID")}</span>
-                  {iv.status !== "CANCELLED" && !isRenewal(iv) && <InvoiceEdit id={iv.id} />}
+                  {confirmedPack(iv) && <PaidPackEdit id={iv.id} />}
+                  {iv.status !== "CANCELLED" && !isRenewal(iv) && !(iv.kind === "pack" && iv.status === "PAID") && <InvoiceEdit id={iv.id} />}
                 </div>
               ))}
             </section>
