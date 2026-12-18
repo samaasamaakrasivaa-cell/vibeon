@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { Invoice, Prisma } from "@prisma/client";
 import { z } from "zod";
 import { isoDay } from "../time";
-import { financeStudentScope } from "./students";
+import { isFinanceStudent } from "./students";
 import { isRenewal, renewalTerms, renewalPrefix } from "./renewal-details";
 
 const editsPrefix = "pack-edits-v1:";
@@ -40,12 +40,13 @@ export function confirmedPack(i: Pick<Invoice, "status" | "kind" | "paidAt" | "c
 
 export async function paidPackState(tx: Prisma.TransactionClient, teacherId: string, id: string) {
   const invoice = await tx.invoice.findFirst({
-    where: { id, kind: "pack", status: "PAID", student: financeStudentScope(teacherId) },
+    where: { id, kind: "pack", status: "PAID", student: { teacherId } },
     select: {
       id: true, studentId: true, status: true, kind: true, amount: true, packLessons: true, lessonIds: true,
       title: true, paidAt: true, closedAt: true, period: true,
       student: { select: {
-        name: true, lastName: true, payType: true,
+        name: true, lastName: true, payType: true, status: true,
+        invites: { where: { teacherId }, select: { id: true }, orderBy: { id: "asc" }, take: 1 },
         teacher: { select: { user: { select: { timezone: true } } } },
         packs: { orderBy: [{ startsAt: "desc" }, { id: "desc" }] },
         invoices: { where: { kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } }, orderBy: { id: "asc" },
@@ -64,12 +65,15 @@ export async function paidPackState(tx: Prisma.TransactionClient, teacherId: str
   const timezone = student.teacher.user.timezone;
   const total = pack.lessonsTotal;
   const left = pack.lessonsLeft;
-  const locked = student.payType !== "PACK" || student.invoices.length > 0 ||
-    student.packs.some(p => p.id !== pack.id && (p.startsAt >= pack.startsAt || p.lessonsLeft > 0));
+  const lockReason = student.status === "ARCHIVED" ? "archived"
+    : !isFinanceStudent(student.status, !!student.invites.length) || student.payType !== "PACK" ? "plan"
+    : student.invoices.length ? "invoice"
+    : student.packs.some(p => p.id !== pack.id && (p.startsAt >= pack.startsAt || p.lessonsLeft > 0)) ? "pack"
+    : null;
   const revision = createHash("sha256").update(JSON.stringify([teacherId, invoice])).digest("hex");
   const draft = {
     name: [student.name, student.lastName].filter(Boolean).join(" "),
-    total, left, amount, locked, revision, timezone,
+    total, left, amount, locked: !!lockReason, lockReason, revision, timezone,
     day: isoDay(paidAt, timezone), today: isoDay(new Date(), timezone), edits: period.edits,
   };
   return { draft, paidAt, pack, period };

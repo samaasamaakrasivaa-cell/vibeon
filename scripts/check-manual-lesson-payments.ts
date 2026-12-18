@@ -453,6 +453,12 @@ async function checkOrdinaryPaidPack() {
   assert.equal(isRenewal(updated), false);
   assert.match(updated.period!, /^pack-edits-v1:/);
   assert.deepEqual({ ...updated, title: null, packLessons: 4, period: null }, source);
+  await db.student.update({ where: { id: studentId }, data: { status: "ARCHIVED" } });
+  const archived = (await read())!;
+  assert.equal(archived.lockReason, "archived");
+  assert.equal((await billing.adjustPaidPack(id, archived.revision, 9, archived.day)).ok, false);
+  assert.ok((await billing.adjustPaidPack(id, archived.revision, 8, addDaysIso(archived.day, -1))).ok);
+  await db.student.update({ where: { id: studentId }, data: { status: "ACTIVE" } });
   const bigger = (await read())!;
   assert.ok((await billing.adjustPaidPack(id, bigger.revision, 4, current.day)).ok);
   const empty = (await read())!;

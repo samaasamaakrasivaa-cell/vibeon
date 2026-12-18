@@ -68,9 +68,11 @@ export function PaidPackEdit({ id }: { id: string }) {
         <input className="input" inputMode="numeric" value={count} disabled={draft.locked}
           aria-invalid={!total || left < 0} onChange={e => setCount(e.target.value)} />
       </label>
-      {draft.locked && <p className="small muted">{ru
-        ? "Сейчас можно изменить только дату. Проверьте другие абонементы, открытые счета и способ оплаты ученика."
-        : "Only the date can be edited. Check other packs, open invoices and the payment plan."}</p>}
+      {draft.lockReason && <p className="small muted">{ru ? "Можно исправить только дату. " : "Only the date can be edited. "}
+        {draft.lockReason === "archived" ? (ru ? "Ученик в архиве." : "This student is archived.")
+          : draft.lockReason === "invoice" ? (ru ? "Есть открытый счёт за абонемент." : "A pack invoice is open.")
+          : draft.lockReason === "pack" ? (ru ? "Есть более новый или другой действующий абонемент." : "There is a newer or another active pack.")
+          : (ru ? "Проверьте статус ученика и способ оплаты." : "Check the student status and payment plan.")}</p>}
       {!total ? <p className="small text-bad" role="alert">{ru ? "Укажите от 1 до 100 занятий." : "Enter 1 to 100 lessons."}</p>
         : left < 0 && <p className="small text-bad" role="alert">{ru
           ? `Уже списано ${used}. В абонементе не может быть меньше занятий.`
