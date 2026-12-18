@@ -4,7 +4,7 @@ import type { Invoice } from "@prisma/client";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { getT } from "../i18n/server";
-import { acceptInvoice, acceptInvoiceInSchedule, createInvoice, notifyInvoice, packOptions, undoAccept } from "./engine";
+import { acceptInvoice, acceptInvoiceInSchedule, createInvoice, createPackWithUsage, notifyInvoice, packOptions, undoAccept } from "./engine";
 import { sendMessage } from "../student/actions";
 import { completeNotes, notify, notifyPayer } from "../notify";
 import { buildMessage } from "../invite";
@@ -317,14 +317,14 @@ export async function readRenewal(studentId: string, packId: string, replace?: s
 }
 
 export async function renewFinishedPack(
-  studentId: string, packId: string, lessons: number, amount: number, mode: "invoice" | "paid",
+  studentId: string, packId: string, lessons: number, amount: number, mode: "invoice" | "paid" | "gift",
   selection: RenewalSelection,
 ): Promise<R> {
   const { t } = await getT();
   const teacher = await requireUser("TEACHER");
   const invalid = { ok: false as const, error: t("fin.renewalChanged") };
-  if (typeof studentId !== "string" || typeof packId !== "string" || (mode !== "invoice" && mode !== "paid") ||
-      !Number.isInteger(lessons) || lessons < 1 || lessons > 100 || !validInvoiceAmount(amount) ||
+  if (typeof studentId !== "string" || typeof packId !== "string" || (mode !== "invoice" && mode !== "paid" && mode !== "gift") ||
+      !Number.isInteger(lessons) || lessons < 1 || lessons > 100 || (mode === "gift" ? amount !== 0 : !validInvoiceAmount(amount)) ||
       !Array.isArray(selection?.selected) || selection.selected.length > lessons ||
       new Set(selection.selected).size !== selection.selected.length ||
       typeof selection.message !== "string" || selection.message.length > 600 ||
@@ -337,9 +337,16 @@ export async function renewFinishedPack(
     const ids = new Set(selection.selected);
     const included = draft.choices.filter(l => ids.has(l.id));
     if (included.length !== ids.size) return null;
+    const excluded = draft.choices.filter(l => !ids.has(l.id));
+    if (mode === "gift") {
+      await createPackWithUsage(tx, {
+        studentId, amount, lessons, selected: selection.selected, excluded: excluded.map(l => l.id), now: new Date(),
+      });
+      return { invoice: null };
+    }
     const period = renewalPeriod({
       options: draft.options, previousId: packId, previous: draft.previous, completed: draft.completed, included,
-      excluded: draft.choices.filter(l => !ids.has(l.id)), message: mode === "invoice" ? selection.message.trim() : "",
+      excluded, message: mode === "invoice" ? selection.message.trim() : "",
     });
     const student = await tx.student.findUniqueOrThrow({ where: { id: studentId, teacherId: teacher.id } });
     if (selection.replace) {
@@ -355,7 +362,7 @@ export async function renewFinishedPack(
     return { student, invoice };
   });
   if (!result) return invalid;
-  if (mode === "invoice") await notifyInvoice(result.student, result.invoice, false, true);
+  if (mode === "invoice" && result.invoice) await notifyInvoice(result.student, result.invoice, false, true);
   refresh();
   return { ok: true };
 }

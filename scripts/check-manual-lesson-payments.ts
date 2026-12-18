@@ -114,6 +114,13 @@ async function checkInvitedStudents() {
   assert.equal((await packRenewalOffers(db, teacher.id)).find((offer) => offer.student.id === packStudent.id)?.packId, pack.id);
   assert.equal((await billing.renewFinishedPack(packStudent.id, pack.id, 4, 7200, "paid", (await billing.readRenewal(packStudent.id, pack.id))!)).ok, true);
   assert.equal((await read()).received, 9000);
+  const gift = await db.student.create({ data: { ...regular, name: "Gift", status: "ACTIVE", payType: "PACK" } });
+  const free = await db.pack.create({ data: { studentId: gift.id, lessonsTotal: 4, lessonsLeft: 0, price: 0 } });
+  const giftDraft = (await billing.readRenewal(gift.id, free.id))!;
+  assert.equal((await billing.renewFinishedPack(gift.id, free.id, 4, 0, "invoice", giftDraft)).ok, false);
+  assert.ok((await billing.renewFinishedPack(gift.id, free.id, 4, 0, "gift", giftDraft)).ok);
+  assert.equal(await db.invoice.count({ where: { studentId: gift.id } }), 0);
+  assert.equal(await db.pack.count({ where: { studentId: gift.id, lessonsLeft: 4 } }), 1);
 }
 
 async function checkRenewalReader() {

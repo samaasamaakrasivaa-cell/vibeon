@@ -10,7 +10,7 @@ import { Icon } from "../Icon";
 import { RenewalSummary, renewalDate } from "./RenewalSummary";
 
 type Props = { studentId: string; packId: string; profile?: boolean; replace?: string };
-type Form = RenewalDraft & { mode: "invoice" | "paid" };
+type Form = RenewalDraft & { mode: "invoice" | "paid"; gift: boolean };
 
 export function PackRenewalActions({ studentId, packId, profile, replace }: Props) {
   const { t, lang } = useT();
@@ -28,7 +28,7 @@ export function PackRenewalActions({ studentId, packId, profile, replace }: Prop
     setPreview(false);
     try {
       const draft = await readRenewal(studentId, packId, replace);
-      if (draft) setForm({ ...draft, mode });
+      if (draft) setForm({ ...draft, mode, gift: false });
       else setError(t("fin.renewalChanged"));
     } catch { setError(t("pl.err.net")); }
   });
@@ -36,14 +36,14 @@ export function PackRenewalActions({ studentId, packId, profile, replace }: Prop
     setError("");
     try {
       const { revision, selected, message, lessons, amount, mode } = data;
-      const result = await renewFinishedPack(studentId, packId, lessons, amount, mode, { revision, selected, message, replace });
+      const result = await renewFinishedPack(studentId, packId, lessons, data.gift ? 0 : amount, data.gift ? "gift" : mode, { revision, selected, message, replace });
       if (!result.ok) return setError(result.error);
       setForm(null);
       router.refresh();
     } catch { setError(t("pl.err.net")); }
   });
   const included = form?.choices.filter(l => form.selected.includes(l.id)) ?? [];
-  const valid = form && form.lessons >= 1 && form.lessons <= 100 && form.amount > 0 &&
+  const valid = form && form.lessons >= 1 && form.lessons <= 100 && (form.gift || form.amount > 0) &&
     form.amount < 10000000 && included.length <= form.lessons;
   return <>
     {!replace && <button type="button" className={profile ? "btn primary sm" : "btn tinted sm"} disabled={pending} onClick={() => open("paid")}>
@@ -66,10 +66,14 @@ export function PackRenewalActions({ studentId, packId, profile, replace }: Prop
             <input className="input" inputMode="numeric" value={form.lessons || ""} onChange={e => setForm({ ...form, lessons: Number(e.target.value.replace(/\D/g, "").slice(0, 3)) })} />
           </label>
           <label className="field flex-1"><span className="flabel">{t("prof.packPrice")}</span>
-            <input className="input" inputMode="numeric" value={form.amount || ""} onChange={e => setForm({ ...form, amount: Number(e.target.value.replace(/\D/g, "").slice(0, 7)) })} />
+            <input className="input" inputMode="numeric" disabled={form.gift} value={form.gift ? "0" : form.amount || ""} onChange={e => setForm({ ...form, amount: Number(e.target.value.replace(/\D/g, "").slice(0, 7)) })} />
           </label>
         </div>
-        {!!form.options.length && <div className="my-3 flex flex-wrap gap-2">
+        {form.mode === "paid" && <label className="mt-3 flex items-center gap-2">
+          <input type="checkbox" checked={form.gift} onChange={e => setForm({ ...form, gift: e.target.checked })} />
+          {ru ? "Бесплатный абонемент" : "Complimentary pack"}
+        </label>}
+        {!form.gift && !!form.options.length && <div className="my-3 flex flex-wrap gap-2">
           {form.options.map(option => <button key={option.n} type="button" className="btn secondary sm"
             onClick={() => setForm({ ...form, lessons: option.n, amount: option.price })}>
             {t("pay.lessonsN", { n: option.n })} · {option.price.toLocaleString("ru-RU")} ₽
@@ -104,7 +108,7 @@ export function PackRenewalActions({ studentId, packId, profile, replace }: Prop
         {form.mode === "invoice" && !preview
           ? <button type="button" className="btn primary" disabled={!valid || pending} onClick={() => setPreview(true)}>{view}</button>
           : <button type="button" className="btn primary" disabled={!valid || pending} onClick={() => submit(form)}>
-            {form.mode === "paid" ? t("prof.addPack") : ru ? "Утвердить и отправить" : "Approve and send"}
+            {form.gift ? (ru ? "Добавить бесплатно" : "Add free pack") : form.mode === "paid" ? t("prof.addPack") : ru ? "Утвердить и отправить" : "Approve and send"}
           </button>}
       </div>
     </Dialog>}

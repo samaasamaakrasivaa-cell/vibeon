@@ -164,25 +164,34 @@ export async function acceptInvoiceInSchedule(tx: Prisma.TransactionClient, inv:
   await resolvePaymentReport(tx, current.id);
   if (terms) await closeRenewalNotice(tx, current.id);
   if (current.kind === "pack" && current.packLessons) {
-    await tx.pack.create({ data: {
-      studentId: current.studentId, lessonsTotal: current.packLessons, startsAt: now,
-      lessonsLeft: current.packLessons - selected.length, price: current.amount, invoiceId: current.id,
-    } });
-    if (selected.length) {
-      const updated = await tx.lessonInstance.updateMany({
-        where: { id: { in: selected }, studentId: current.studentId, ...pendingPackLesson }, data: { deductedAt: now },
-      });
-      if (updated.count !== selected.length) throw new Error("Pack selection changed");
-    }
-    if (terms?.excluded.length) {
-      // Manual-only lessons stay available for a teacher correction. Preserve attendance and price.
-      await tx.lessonInstance.updateMany({
-        where: { studentId: current.studentId, id: { in: terms.excluded.map(l => l.id) }, ...pendingPackLesson },
-        data: { noBill: true },
-      });
-    }
+    await createPackWithUsage(tx, {
+      studentId: current.studentId, lessons: current.packLessons, amount: current.amount, invoiceId: current.id,
+      selected, excluded: terms?.excluded.map(l => l.id) ?? [], now,
+    });
   }
   return true;
+}
+
+export async function createPackWithUsage(tx: Prisma.TransactionClient, input: {
+  studentId: string; lessons: number; amount: number; invoiceId?: string;
+  selected: string[]; excluded: string[]; now: Date;
+}) {
+  const { studentId, lessons, amount, invoiceId, selected, excluded, now } = input;
+  await tx.pack.create({ data: {
+    studentId, lessonsTotal: lessons, startsAt: now, lessonsLeft: lessons - selected.length, price: amount, invoiceId,
+  } });
+  if (selected.length) {
+    const updated = await tx.lessonInstance.updateMany({
+      where: { id: { in: selected }, studentId, ...pendingPackLesson }, data: { deductedAt: now },
+    });
+    if (updated.count !== selected.length) throw new Error("Pack selection changed");
+  }
+  if (excluded.length) {
+    // Manual-only lessons stay available for a teacher correction. Preserve attendance and price.
+    await tx.lessonInstance.updateMany({
+      where: { studentId, id: { in: excluded }, ...pendingPackLesson }, data: { noBill: true },
+    });
+  }
 }
 
 /** Отменяет подтверждение в актуальной записи и возвращает состояние счёта. */

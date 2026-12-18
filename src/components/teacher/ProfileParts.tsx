@@ -309,6 +309,9 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
               <option value={0}>{t("prof.never")}</option>
             </select>
           </div>
+          {payType === "PACK" && <p className="hint">{lang === "ru"
+            ? "Напоминание по запросу на продление можно отправить вручную в финансах."
+            : "Renewal reminders are sent manually from Finance."}</p>}
           <label className="setting">
             <span className="muted">{t("prof.payer")}</span>
             <span className="switch"><input type="checkbox" checked={payerOn} onChange={(e) => setPayerOn(e.target.checked)} /><span /></span>

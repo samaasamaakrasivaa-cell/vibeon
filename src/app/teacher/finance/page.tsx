@@ -225,10 +225,8 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                       <Link href={`/teacher/students/${student.id}`} className="block truncate font-semibold">{student.name} {student.lastName ?? ""}</Link>
                       <span className="small muted">{valid ? t("fin.renewalLessons", { n: lessons }) : t("fin.renewalSetPrice")}</span>
                     </span>
-                    {valid && <>
-                      <span className="payamt">{R(amount)}</span>
-                      <span className="payrow-act"><PackRenewalActions studentId={student.id} packId={packId} /></span>
-                    </>}
+                    {valid && <span className="payamt">{R(amount)}</span>}
+                    <span className="payrow-act"><PackRenewalActions studentId={student.id} packId={packId} /></span>
                   </div>
                 ))}
               </div>
