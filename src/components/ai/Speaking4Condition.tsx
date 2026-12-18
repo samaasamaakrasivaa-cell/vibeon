@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { comparisonGuide, type ComparisonGuide } from "@/lib/speaking4-comparison";
-import { comparisonChoices, refreshedOptions } from "@/lib/speaking4-options";
+import { comparisonChoices, refreshedOptions, withOptionSubjects } from "@/lib/speaking4-options";
 import { useT } from "@/lib/i18n/client";
 import { EgeSourcePicker } from "./EgeSourcePicker";
 import { EgeOriginal } from "./EgeOriginal";
@@ -406,14 +406,15 @@ export function Speaking4Condition({
                 <Speaking4Suggestions key={endpoint + manual} endpoint={endpoint} command={JSON.stringify(command)}
                   manual={manual} hint={hint} auto={saved && missingGuide && !choices.length && !busy && !priorGuide?.axis && !priorGuide?.categories && !priorGuide?.statement}
                   onApply={({ option, subject }) => {
-                    const chosen = { ...option, teacherSubject: subject };
+                    const ordinary = options?.find(o => !o.teacherSubject && o.subject)?.subject || options?.[0]?.subject || draft.guide?.subject;
+                    const chosen = { ...option, subject: ordinary || undefined, teacherSubject: subject };
                     setUndo({ edits, options });
-                    setOptions([chosen, ...(options ?? []).filter(o => o.axis !== chosen.axis)].slice(0, 3));
+                    setOptions([chosen, ...withOptionSubjects(options, ordinary).filter(o => o.axis !== chosen.axis)].slice(0, 3));
                     setEdits({ subject, axis: chosen.axis, categories: chosen.first + " vs " + chosen.second, statement: chosen.statement });
                   }}
                   onResult={({ subject, options: variants }) => {
                     setUndo(undefined);
-                    setOptions(previous => refreshedOptions(previous, variants, guide.axis));
+                    setOptions(previous => refreshedOptions(previous, withOptionSubjects(variants, subject), guide.axis));
                     setDraft(current => {
                       if (!current) return current;
                       if (current.guide?.axis || current.guide?.categories || current.guide?.statement) {
