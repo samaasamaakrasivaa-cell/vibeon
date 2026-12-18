@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50268780734
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50268780734,
+      "sha": "74ca09818a9f58c33538434a5d1e79266ac004f4"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50270907419,
+      "sha": "90ee51323e4064a60eed003ee623c2333e75ee72"
+    },
+    "owner_note": "Для владельца: Финансы — преподаватель и ученик видят даты списаний в две колонки. В запросе на продление показаны прошлый и новый абонементы, остаток, стоимость урока и варианты оплаты.",
+    "review": {
+      "comment": 7836612838,
+      "result": "success",
+      "sha": "74ca09818a9f58c33538434a5d1e79266ac004f4"
+    },
+    "site_sha": "90ee51323e4064a60eed003ee623c2333e75ee72"
+  },
   "source": "direct",
   "version": 1
 }
