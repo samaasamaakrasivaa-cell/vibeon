@@ -8,9 +8,10 @@
     "base_sha": "90ee51323e4064a60eed003ee623c2333e75ee72",
     "branch": "codex/finance-admin/renewal-correction",
     "head_sha": "d71846832428abd74d683bc8f9b90f2c3f2a8ba3",
-    "next": "Повторное ревью, CI и решение об интеграции.",
+    "merge_sha": "ee553fe223a7c3d416e149ab047116a2ba2e0918",
+    "next": "Проверка публикации через CI и версии сайта.",
     "pr": 478,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50276828735
   },
   "release": null,
