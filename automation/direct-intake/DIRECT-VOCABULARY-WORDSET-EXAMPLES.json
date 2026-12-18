@@ -8,9 +8,10 @@
     "base_sha": "fcafa2abb528b87697a2b4ddf191472b1e7e9da3",
     "branch": "codex/vocabulary-training/wordset-examples",
     "head_sha": "a3a130af70f913d2d1ade67aa8ad8e77835a5b70",
-    "next": "Ревью и CI успешны. Подтвердить общий коммит и штатную публикацию.",
+    "merge_sha": "4a2b5643286b9997705b8dd7d3b272f8c99209cc",
+    "next": "Изменения интегрированы. Проверить подтверждение версии на сайте.",
     "pr": 487,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50365776351
   },
   "release": null,
