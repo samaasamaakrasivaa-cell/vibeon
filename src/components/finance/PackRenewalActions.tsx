@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { readRenewal, renewFinishedPack } from "@/lib/billing/actions";
-import type { RenewalDraft } from "@/lib/billing/renewal-details";
+import { renewalAmount, renewalCount, type RenewalDraft } from "@/lib/billing/renewal-details";
 import { useT } from "@/lib/i18n/client";
 import { translate } from "@/lib/i18n/dict";
 import { Dialog } from "../Dialog";
@@ -10,7 +10,7 @@ import { Icon } from "../Icon";
 import { RenewalSummary, renewalDate } from "./RenewalSummary";
 
 type Props = { studentId: string; packId: string; profile?: boolean; replace?: string; correction?: { name: string } };
-type Form = RenewalDraft & { mode: "invoice" | "paid" | "correct"; gift: boolean; paymentDay: string; issued: { amount: number; lessons: number } };
+type Form = RenewalDraft & { rawAmount?: string; rawLessons?: string; mode: "invoice" | "paid" | "correct"; gift: boolean; paymentDay: string; issued: { amount: number; lessons: number } };
 
 export function PackRenewalActions({ studentId, packId, profile, replace, correction }: Props) {
   const { t, lang } = useT();
@@ -41,6 +41,9 @@ export function PackRenewalActions({ studentId, packId, profile, replace, correc
         revision, selected, message, replace, paymentDay: mode !== "invoice" && !data.gift ? data.paymentDay : undefined,
       });
       if (!result.ok) return setError(result.error);
+      if (result.deliveryWarning) window.alert(ru
+        ? "Оплата записана, абонемент обновлён. Не удалось подтвердить отправку уведомления."
+        : "Payment saved and pack updated. Notification delivery could not be confirmed.");
       setForm(null);
       router.refresh();
     } catch { setError(t("pl.err.net")); }
@@ -75,23 +78,30 @@ export function PackRenewalActions({ studentId, packId, profile, replace, correc
         {correction && <div className="mb-2 font-semibold">{ru ? "Фактически оплачено" : "Actual payment"}</div>}
         <div className="grid grid-cols-2 gap-3">
           <label className="field min-w-0"><span className="flabel">{t("prof.packLessons")}</span>
-            <input className="input" inputMode="numeric" value={form.lessons || ""} onChange={e => {
-              const lessons = Number(e.target.value.replace(/\D/g, "").slice(0, 3));
+            <input className="input" inputMode="numeric" value={form.rawLessons ?? String(form.lessons)} aria-invalid={!form.lessons} onChange={e => {
+              const lessons = renewalCount(e.target.value);
               const price = lessons === form.issued.lessons ? form.issued.amount : form.options.find(o => o.n === lessons)?.price;
-              setForm({ ...form, lessons, amount: correction && lessons !== form.lessons ? price ?? 0 : form.amount });
+              const updatePrice = correction && lessons !== form.lessons;
+              setForm({ ...form, rawLessons: e.target.value, lessons, rawAmount: updatePrice ? undefined : form.rawAmount,
+                amount: updatePrice ? price ?? 0 : form.amount });
             }} />
           </label>
           <label className="field min-w-0"><span className="flabel">{correction ? (ru ? "Сумма, ₽" : "Amount, ₽") : t("prof.packPrice")}</span>
-            <input className="input" inputMode="numeric" disabled={form.gift} value={form.gift ? "0" : form.amount || ""} onChange={e => setForm({ ...form, amount: Number(e.target.value.replace(/\D/g, "").slice(0, 7)) })} />
+            <input className="input" inputMode="numeric" disabled={form.gift} aria-invalid={!form.gift && !form.amount}
+              value={form.gift ? "0" : form.rawAmount ?? (form.amount || "")}
+              onChange={e => setForm({ ...form, rawAmount: e.target.value, amount: renewalAmount(e.target.value) })} />
           </label>
         </div>
+        {!form.lessons && <div role="alert" className="small text-bad">{ru ? "Укажите от 1 до 100 занятий." : "Enter 1 to 100 lessons."}</div>}
+        {!form.gift && !form.amount && <div role="alert" className="small text-bad">{ru
+          ? "Укажите сумму в целых рублях от 1 до 9 999 999." : "Enter a whole amount from 1 to 9,999,999 rubles."}</div>}
         {form.mode === "paid" && <label className="mt-3 flex items-center gap-2">
           <input type="checkbox" checked={form.gift} onChange={e => setForm({ ...form, gift: e.target.checked })} />
           {ru ? "Бесплатный абонемент" : "Complimentary pack"}
         </label>}
         {!form.gift && !!form.options.length && <div className="my-3 flex flex-wrap gap-2">
           {form.options.map(option => <button key={option.n} type="button" className={form.lessons === option.n && form.amount === option.price ? "btn tinted sm" : "btn secondary sm"}
-            onClick={() => setForm({ ...form, lessons: option.n, amount: option.price })}>
+            onClick={() => setForm({ ...form, lessons: option.n, amount: option.price, rawAmount: undefined, rawLessons: undefined })}>
             {t("pay.lessonsN", { n: option.n })} · {option.price.toLocaleString("ru-RU")} ₽
           </button>)}
         </div>}
@@ -117,7 +127,7 @@ export function PackRenewalActions({ studentId, packId, profile, replace, correc
           </label>)}
           <div className="hint">{ru ? "Уроки без галочки останутся для ручного учёта." : "Unchecked lessons will be left for manual handling."}</div>
         </fieldset>}
-        {included.length > form.lessons ? <p role="alert" className="text-bad">{ru ? "Выбрано больше занятий, чем в абонементе." : "Too many lessons selected."}</p> :
+        {!form.lessons || (!form.gift && !form.amount) ? null : included.length > form.lessons ? <p role="alert" className="text-bad">{ru ? "Выбрано больше занятий, чем в абонементе." : "Too many lessons selected."}</p> :
           correction ? <div aria-live="polite" className="mt-4 rounded-2xl bg-[var(--accent-bg)] p-4">
             <b>{ru ? "Новый абонемент" : "New pack"} · {t("pay.lessonsN", { n: form.lessons })}</b>
             <div className="mt-1 flex flex-wrap justify-between gap-2"><span>{ru ? "Получено" : "Received"}{!badDate && " · " +
@@ -131,7 +141,8 @@ export function PackRenewalActions({ studentId, packId, profile, replace, correc
         <textarea className="textarea" maxLength={600} rows={3} value={form.message} onChange={e => setForm({ ...form, message: e.target.value })} />
       </label>}
       {preview && form.otherPayer && <p className="hint">{ru ? "Счёт также получит указанный плательщик." : "The designated payer will also receive the bill."}</p>}
-      {correction && <p className="hint mt-2">{ru ? "Ученик получит подтверждение. Повторный счёт не отправится." : "The student will receive a confirmation. No new bill will be sent."}</p>}
+      {correction && <p className="hint mt-2">{form.hasAccount && (ru ? "Ученик получит подтверждение. " : "The student will receive a confirmation. ")}
+        {ru ? "Повторный счёт не отправится." : "No new bill will be sent."}</p>}
       {error && <div role="alert" className="alert mt-2">{error}</div>}
       <div className="actions flex-wrap">
         <button type="button" className="btn secondary" disabled={pending} onClick={() => preview ? setPreview(false) : setForm(null)}>

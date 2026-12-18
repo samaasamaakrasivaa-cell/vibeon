@@ -100,7 +100,7 @@ export async function renewalDraft(
   const revision = createHash("sha256").update(JSON.stringify([
     correction, packId, existing?.id, existing?.period, existing?.proofAt, student.invoices.map(i => [i.id, i.status]), student.userId, student.teacher.user.timezone, student.payerContact, student.payerChatId, previousPack, previous, history.complete, choices, language, timezone, lessons, amount, options,
   ])).digest("hex");
-  return { today: isoDay(new Date(), student.teacher.user.timezone), lessons, amount, options, choices, selected, reviewChanges, previousPack, previous, completed: history.complete, revision, timezone, language,
+  return { hasAccount: !!student.userId, today: isoDay(new Date(), student.teacher.user.timezone), lessons, amount, options, choices, selected, reviewChanges, previousPack, previous, completed: history.complete, revision, timezone, language,
     teacherTimezone: student.teacher.user.timezone, otherPayer: !!student.payerChatId || payerEmail(student.payerContact),
     message: saved?.message ?? (language === "ru"
       ? "Если вы оплатили этот абонемент, нажмите «Я оплатил(а)». Я проверю оплату и обновлю ваш абонемент."

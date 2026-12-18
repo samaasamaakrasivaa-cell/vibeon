@@ -21,7 +21,7 @@ import { pluralForm } from "@/lib/i18n/dict";
 
 const zan = (n: number) => `${n} ${pluralForm("ru", n, ["занятие", "занятия", "занятий"])}`;
 
-export type R = { ok: true; auto?: boolean } | { ok: false; error: string };
+export type R = { ok: true; auto?: boolean; deliveryWarning?: boolean } | { ok: false; error: string };
 const refresh = () => { revalidatePath("/teacher", "layout"); revalidatePath("/student", "layout"); };
 
 async function teacherInvoice(id: string) {
@@ -388,16 +388,21 @@ export async function renewFinishedPack(
   });
   if (!result) return invalid;
   if (correction && result.invoice) {
-    await checksDone(teacher.id);
+    // Money is committed. A failed delivery must not invite the teacher to record it again.
     const sum = amount.toLocaleString("ru-RU") + " ₽";
     const title = result.language === "ru"
       ? `Получено ${sum}. Абонемент обновлён. Осталось ${result.left} из ${lessons}.`
       : `Payment received · ${sum}. Pack updated. ${result.left} of ${lessons} lessons left.`;
-    if (result.student.userId) await notify({
-      userId: result.student.userId, kind: "paid", title, link: "/student/payments",
-      dedupe: `pack-confirmed:${result.invoice.id}`,
-    });
-    await notifyPayer(studentId, `Оплата ${sum} за занятия английским (${result.student.name}) получена. Спасибо!`);
+    const sent = await Promise.allSettled([
+      checksDone(teacher.id),
+      result.student.userId ? notify({
+        userId: result.student.userId, kind: "paid", title, link: "/student/payments",
+        dedupe: `pack-confirmed:${result.invoice.id}`,
+      }) : undefined,
+      notifyPayer(studentId, `Оплата ${sum} за занятия английским (${result.student.name}) получена. Спасибо!`),
+    ]);
+    refresh();
+    return { ok: true, deliveryWarning: sent.some(r => r.status === "rejected" || r.value === null) };
   }
   if (mode === "invoice" && result.invoice) await notifyInvoice(result.student, result.invoice, false, true);
   refresh();

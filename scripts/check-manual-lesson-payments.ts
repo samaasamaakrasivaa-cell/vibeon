@@ -274,7 +274,11 @@ async function checkPackSelection() {
 
 async function checkPackCorrection(race: boolean) {
   const { isoDay, addDaysIso } = load("../src/lib/time") as typeof import("../src/lib/time");
-  const { renewalTerms } = load("../src/lib/billing/renewal-details") as typeof import("../src/lib/billing/renewal-details");
+  const { renewalTerms, renewalAmount, renewalCount } = load("../src/lib/billing/renewal-details") as typeof import("../src/lib/billing/renewal-details");
+  for (const raw of ["18 000,00 ₽", "18 000", "18000.00", "18000"]) assert.equal(renewalAmount(raw), 18000);
+  for (const raw of ["10000000", "-1000", "1 00", "1.25", "0", "1e5", "2,000"]) assert.equal(renewalAmount(raw), 0);
+  for (const raw of ["1000", "1.5", "-8", "101"]) assert.equal(renewalCount(raw), 0);
+  assert.equal(renewalCount("8"), 8);
   const { packHistory } = load("../src/lib/billing/pack-history") as typeof import("../src/lib/billing/pack-history");
   const teacher = await db.user.create({ data: {
     name: "Correction", email: `${randomUUID()}@example.test`, role: "TEACHER", timezone: "Pacific/Kiritimati", teacherProfile: { create: {} },

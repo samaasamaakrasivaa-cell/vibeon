@@ -20,6 +20,7 @@ export type PreviousPack = { total: number; since: string; purchased: boolean };
 export type RenewalDraft = {
   previousPack: PreviousPack;
   today: string;
+  hasAccount: boolean;
   options: RenewalTerms["options"]; lessons: number; amount: number; choices: RenewalChoice[]; selected: string[];
   previous: RenewalTerms["previous"]; completed: boolean;
   message: string; language: "ru" | "en"; timezone: string;
@@ -49,6 +50,17 @@ export function renewalTerms(invoice: Pick<Invoice, "kind" | "period">): Renewal
 
 export function coverageEntry(l: { startsAt: Date; status: string }) {
   return { at: l.startsAt.toISOString(), missed: l.status === "MISSED" };
+}
+
+// A pasted transfer must never be rounded, truncated or stripped of its sign.
+export function renewalAmount(value: string) {
+  const match = /^(\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3}){1,2})(?:[,.]00)?(?:[ \u00a0\u202f]*₽)?$/.exec(value.trim());
+  const amount = match ? Number(match[1].replace(/\s/g, "")) : 0;
+  return amount > 0 && amount < 10_000_000 ? amount : 0;
+}
+
+export function renewalCount(value: string) {
+  return /^\d{1,3}$/.test(value.trim()) && Number(value) <= 100 ? Number(value) : 0;
 }
 
 export function payerEmail(contact: string | null): contact is string {
