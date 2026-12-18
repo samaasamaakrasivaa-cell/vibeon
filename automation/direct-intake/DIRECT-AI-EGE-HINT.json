@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50243691632
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50243691632,
+      "sha": "b305b7338b0f2512608b4f8b5d39cfedd93f8d46"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50244702960,
+      "sha": "8449bbb39eb1e68f82a377c25e7d73b2c6c582b2"
+    },
+    "owner_note": "Для владельца: Домашние задания — в Speaking №4 напишите свою идею сравнения. ИИ предложит формулировку, плюс и минус для каждого фото. Сверьте вариант и примените его, если он подходит.",
+    "review": {
+      "comment": 6406022275,
+      "result": "success",
+      "sha": "b305b7338b0f2512608b4f8b5d39cfedd93f8d46"
+    },
+    "site_sha": "8449bbb39eb1e68f82a377c25e7d73b2c6c582b2"
+  },
   "source": "direct",
   "version": 1
 }
