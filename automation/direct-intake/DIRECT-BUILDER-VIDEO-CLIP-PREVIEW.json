@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50354813925
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50354813925,
+      "sha": "e7472e6fc326ecd79e93d804b517a2b823b8005c"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50356182218,
+      "sha": "fcafa2abb528b87697a2b4ddf191472b1e7e9da3"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — в обоих предпросмотрах можно воспроизвести выбранный отрывок. Для страницы сайта доступен переход и сохранённые отметки времени.",
+    "review": {
+      "comment": 6415526564,
+      "result": "success",
+      "sha": "e7472e6fc326ecd79e93d804b517a2b823b8005c"
+    },
+    "site_sha": "fcafa2abb528b87697a2b4ddf191472b1e7e9da3"
+  },
   "source": "direct",
   "version": 1
 }
