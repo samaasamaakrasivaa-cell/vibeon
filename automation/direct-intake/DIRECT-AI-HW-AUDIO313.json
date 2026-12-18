@@ -9,6 +9,7 @@
     "branch": "codex/ai-quality/hw-audio313",
     "head_sha": "62d0b741bc087d59dfb196e0dd2d9fee0775942a",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "pr": 480,
     "stage": "review"
   },
   "release": null,
