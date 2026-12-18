@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "85496d0cc67d72520b5c76a1d255455efc29a245",
     "branch": "codex/finance-admin/renewal-cards",
-    "next": "Карточки продления, подсказки цены и история в обоих кабинетах.",
-    "stage": "implementation"
+    "head_sha": "9530ca0f2178efef48bfaa5dca8cbc036f45e122",
+    "next": "Сверить ревью Teacher/Student, Platform и Tech Lead, CI и итоговый выпуск по #476.",
+    "pr": 476,
+    "stage": "review",
+    "test_run": 50267978675
   },
   "release": null,
   "source": "direct",
