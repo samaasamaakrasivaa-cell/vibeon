@@ -222,18 +222,18 @@ export function previewSpeaking4(
     k3 = k1 ? result.k3 : 0;
     min = result.range.total.min;
     max = result.range.total.max;
-    formal +=
-      `Фраз — ${phrases} (ориентир 12–15). К1 по аспектам — ${aspects.join(" / ")}. ` +
+    formal += `Фраз — ${phrases} (ориентир 12–15). К1 по аспектам — ${aspects.join(" / ")}. `;
+    if (k1) formal +=
       `Ошибок в логике и связках — ${organization.logicErrors}. Лексика и грамматика — ${language.lg.total}, из них грубых — ${language.lg.gross}.`;
   }
+  if (!k1) return { k1, k2: 0, k3: 0, range: [0,0], formal: formal.trimEnd() + " При нуле за К1 итог обнуляется." };
   const { language } = input;
   if (input.spokenSource === "live") formal += " Преподаватель слышал этот ответ и проверил устное исполнение в пределах 3 минут.";
   if (heard && language.phoneticsCap != null)
     formal += " По произношению преподаватель подтвердил предел " + language.phoneticsCap + " из 3.";
   if (heard && language.phonetics)
     formal += ` Фонетика — ${language.phonetics.total}, из них грубых — ${language.phonetics.gross}.`;
-  if (!k1) formal += " При нуле за К1 итог обнуляется.";
-  if (estimate && k1) {
+  if (estimate) {
     formal += ` Ориентир преподавателя по опыту общения, до ${max}/10. Предел по произношению — ${language.phoneticsCap}/3. Устное исполнение этой работы не проверялось. К2 отражает структуру текста.`;
   } else if (!heard) formal +=
       " Условный результат по тексту при произнесении в пределах 3 минут. К2 показывает структуру текста. Паузы и фонетика не проверены.";

@@ -297,6 +297,14 @@ async function main() {
     const spoken = { ...provisional,input:{ ...provisional.input, spokenSource:"live" as const,
       language:{...provisional.input.language,phoneticsCap:3 as const} } };
     assert.equal(previewSpeaking4(spoken)?.k3,3);
+    for (const zero of [
+      { ...spoken, input:{ ...spoken.input, phrases:7 } },
+      { ...spoken, manual:{ k1:0,k2:0,k3:0 } },
+    ]) {
+      const cascaded = previewSpeaking4(zero)!;
+      assert.deepEqual(cascaded.range,[0,0]);
+      assert.doesNotMatch(cascaded.formal,/грубых|Фонетика|подтвердил предел|Лексика и грамматика/u);
+    }
     const uncertain = proposal.suggested.map(c=>({...c}));
     uncertain[0]={group:0,gross:false,severity:"?"};
     assert.ok(decisionIssue(proposal,uncertain,true));
