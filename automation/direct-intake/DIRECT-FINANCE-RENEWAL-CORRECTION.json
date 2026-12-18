@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "90ee51323e4064a60eed003ee623c2333e75ee72",
     "branch": "codex/finance-admin/renewal-correction",
-    "next": "Коррекция оплаты продления, фактическая дата, выбор уроков.",
-    "stage": "implementation"
+    "head_sha": "5252b4101e0b31868596082c8d85f987ab501308",
+    "next": "Ревью, защита от искажений вводимой суммы и CI.",
+    "pr": 478,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
