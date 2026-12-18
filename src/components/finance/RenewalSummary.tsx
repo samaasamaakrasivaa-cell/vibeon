@@ -86,8 +86,10 @@ export function RenewalSummary({
         {message && <div className={styles.note}>{message}</div>}
         <div className={styles.choices}>
           <b>{ru ? "Хотите другой абонемент?" : "Prefer another pack?"}</b>
-          <div>{ru ? "Оплатите удобное для вас количество занятий и сообщите об этом преподавателю. Он проверит оплату и обновит ваш абонемент." :
-            "Pay for the number of lessons that suits you and message your teacher. They’ll check the payment and update your pack."}</div>
+          <div>{ru ? "Оплатите удобное для вас количество занятий и сообщите о переводе кнопкой ниже. Преподаватель проверит оплату и обновит ваш абонемент." :
+            "Pay for the number of lessons that suits you. Choose an option below to message your teacher. They’ll check the payment and update your pack."}</div>
+          <div>{ru ? "Кнопка «Я оплатил(а)» относится только к сумме " + money(amount) + "." :
+            "Use “I’ve paid” only for the " + money(amount) + " payment above."}</div>
           <div className={styles.unit}>{ru ? "За урок в предложенном пакете" : "Per lesson in the proposed pack"} <b>{unit}</b></div>
           {!!alternatives.length && <div className={styles.options}>
             {alternatives.map(o => {
