@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50246209074
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50246209074,
+      "sha": "f9084375b34bd136d3f3206228f999f58c4c9bb9"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50247200995,
+      "sha": "08010f6d66f19409f13a2929c2b9b703603c02f9"
+    },
+    "owner_note": "Для владельца: Домашние задания — в К3 Speaking №4 проверьте обоснование грубости и повторы. Спорные места требуют решения. В Writing №38 ошибки группируются по конкретным правилам без оценки грубости.",
+    "review": {
+      "comment": 6406237142,
+      "result": "success",
+      "sha": "f9084375b34bd136d3f3206228f999f58c4c9bb9"
+    },
+    "site_sha": "08010f6d66f19409f13a2929c2b9b703603c02f9"
+  },
   "source": "direct",
   "version": 1
 }
