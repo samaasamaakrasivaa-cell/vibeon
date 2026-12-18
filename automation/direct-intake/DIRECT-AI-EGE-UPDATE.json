@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "85496d0cc67d72520b5c76a1d255455efc29a245",
     "branch": "codex/ai-quality/ege-update",
-    "next": "Проверить приоритет ФИПИ, советы и пересчёт.",
-    "stage": "implementation"
+    "head_sha": "73655143f108b059fa64bd7266342bf00c265431",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
