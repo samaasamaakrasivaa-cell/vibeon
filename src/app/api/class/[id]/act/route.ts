@@ -1,5 +1,7 @@
 import { classLocation, navigationTime } from "@/lib/class/navigation";
 import { changeImageAnnotations, imageAnnotationRequest, taskPhotos, visibleImageLayer } from "@/lib/class/image-annotations";
+import { parse } from "@/lib/tasks/parse";
+import { readWordExample, wordExampleKey } from "@/lib/tasks/word-example";
 import type { TaskOptions } from "@/lib/tasks/catalog";
 import { homeworkTaskDone } from "@/lib/homework-review";
 import { arrowHomeworkStatus, isHomeworkArrow } from "@/lib/homework-arrow";
@@ -99,9 +101,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!taskId || !key || JSON.stringify(body.value ?? null).length > 20000) return bad();
       const task = await db.task.findUnique({ where: { id: taskId } });
       if (!task) return bad("task");
+      const wordExample = key.startsWith("wordExample:");
+      if (wordExample) {
+        const index = Number(key.slice("wordExample:".length));
+        const parsed = task.type === "wordset" ? parse("wordset", task.content) : null;
+        const entry = parsed?.kind === "wordset" && Number.isInteger(index) ? parsed.items[index] : undefined;
+        if (teacher || task.hidden || (task.options as TaskOptions | null)?.teacherOnly || !entry || wordExampleKey(index) !== key || readWordExample(body.value, entry) === undefined) return bad("example");
+      }
       if (!await classTaskCanBeUsed(task, tg.id, teacher)) return bad("homework");
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
       return withLock(`answer:${tg.id}:${taskId}`, () => withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
+      if (wordExample) {
+        // Different fields of the same word set share one JSON answer across replicas.
+        await client.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${"wordset:" + tg.id + ":" + taskId}, 0))`;
+      }
       const prev0 = await client.answer.findUnique({ where });
       // ответа здесь ещё нет, а на прошлом занятии того же урока был — продолжаем с него (копия в это занятие)
       const carried = task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
@@ -140,7 +153,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await notify({ userId: studentUserId, kind: "feedback", title: su?.lang === "EN" ? "Your teacher has checked your work" : "Преподаватель проверил твою работу", action: "review", link: `/class/${tg.id}`, dedupe: `corr:${tg.id}:${taskId}` });
       });
       return NextResponse.json({ ok: true });
-      }));
+      }, wordExample));
     }
     // ── общие заметки урока ученика: пишут и ученик, и учитель; у каждого ученика группы — свои
     case "snote": {
@@ -692,8 +705,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const word = str(body.word, 120).trim();
         if (!word) return bad();
         const inputTranslation = str(body.tr, 200);
-        if (body.dictionary === true) {
-          if (!inputTranslation.trim()) return bad();
+        const source = body.wordSet;
+        if (body.dictionary === true || source !== undefined) {
+          if (!source && !inputTranslation.trim()) return bad();
+          let readOwnExample: ((tx: Prisma.TransactionClient) => Promise<string | undefined>) | undefined;
+          if (source !== undefined) {
+            if (!source || typeof source.taskId !== "string" || !Number.isInteger(source.index)) return bad("source");
+            const task = await db.task.findUnique({ where: { id: source.taskId } });
+            if (!task || task.type !== "wordset" || !await classTaskCanBeUsed(task, tg.id, teacher)) return bad("task");
+            if (!teacher && (task.hidden || (task.options as TaskOptions | null)?.teacherOnly)) return bad("task");
+            const parsed = parse("wordset", task.content);
+            const entry = parsed.kind === "wordset" ? parsed.items[source.index] : undefined;
+            if (!entry || entry.word !== body.word || entry.tr !== body.tr || entry.ex !== body.ex) return bad("entry");
+            const key = wordExampleKey(source.index);
+            // The teacher's browser may be behind the student, so use the recipient's persisted answer.
+            readOwnExample = async tx => {
+              const answer = await tx.answer.findUnique({
+                where: { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId: task.id, studentId } },
+                select: { payload: true },
+              });
+              const payload = task.templateId === tg.templateId && isEmptyPayload(answer?.payload)
+                ? (await carriedOne(tg.id, studentId, task.id))?.payload : answer?.payload;
+              return readWordExample((payload as Prisma.JsonObject | undefined)?.[key], entry);
+            };
+          }
           const confirmation = body.confirmation;
           if (confirmation !== undefined && (
             !confirmation || typeof confirmation.id !== "string" || confirmation.id.length > 100 ||
@@ -701,7 +736,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           )) return bad();
 
           const result = await savePersonalWord(studentId, {
-            word, translation: inputTranslation, example: str(body.ex, 400), sourceLessonId: tg.id, confirmation,
+            word, translation: inputTranslation, example: str(body.ex, 400), sourceLessonId: tg.id, confirmation, readOwnExample,
           });
           if (result.status === "confirm") return NextResponse.json({ ok: true, ...result });
           if (!("saved" in result)) return bad(result.status);
@@ -709,6 +744,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           publish(ch, "word", { op: "add", word: result.saved, sid: studentId });
           return NextResponse.json({
             ok: true, status: result.status, translation: result.saved.translation,
+            ...(source ? { saved: result.saved } : {}),
             savedTranslation: "savedTranslation" in result ? result.savedTranslation : undefined,
           });
         }

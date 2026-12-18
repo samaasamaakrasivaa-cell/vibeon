@@ -114,7 +114,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       times: Object.fromEntries(rows.filter((a) => a.lessonMs || a.hwMs).map((a) => [a.taskId, [a.lessonMs, a.hwMs]])) as Record<string, [number, number]>,
       reviews: Object.fromEntries(rows.filter((a) => a.teacherReview).map((a) => [a.taskId, a.teacherReview as Review])),
       aiDrafts: role === "teacher" ? Object.fromEntries(rows.filter((a) => a.aiDraft).map((a) => [a.taskId, a.aiDraft as AiCheck])) : {},
-      words: allWords.filter((w) => w.studentId === sid).map((w) => ({ id: w.id, word: w.word, translation: w.translation, example: w.example, level: w.level })),
+      words: allWords.filter((w) => w.studentId === sid).map((w) => ({ id: w.id, word: w.word, translation: w.translation, example: w.example, hasOwnExample: !!w.ownExample, level: w.level })),
       note: slot.find((x) => x.studentId === sid)?.studentNote ?? "",
     };
   };
@@ -218,7 +218,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const reviews = Object.fromEntries(answersRows.filter((a) => a.teacherReview).map((a) => [a.taskId, a.teacherReview as Review]));
   // черновики проверки ИИ видит только учитель
   const aiDrafts = role === "teacher" ? Object.fromEntries(answersRows.filter((a) => a.aiDraft).map((a) => [a.taskId, a.aiDraft as AiCheck])) : {};
-  const lessonWords = visibleTasks.filter((x) => x.type === "wordset" && !("homeworkOnly" in x)).flatMap((x) => { const p = parse("wordset", x.content); return p.kind === "wordset" ? p.items : []; });
+  const lessonWords = visibleTasks.filter((x) => x.type === "wordset" && !("homeworkOnly" in x)).flatMap((x) => { const p = parse("wordset", x.content); return p.kind === "wordset" ? p.items.map((item, index) => ({ ...item, taskId: x.id, index })) : []; });
   const chatGroupId = group ? host.groupId ?? lesson.groupId : null;
   const chatScope: ChatScope | null = chatGroupId ? `group:${chatGroupId}` : lesson.studentId ? `personal:${lesson.studentId}` : null;
   const chatReads = chatScope && !preview ? chatReadReceipts(user.notify, chatScope) : undefined;
@@ -263,7 +263,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         tgLinked: role === "student" ? !!user.telegramChatId : null,
         carriedFrom: carriedFrom ? carriedFrom.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }) : null,
         homework: homeworkAssignment,
-        lessonWords, words: words.map((w) => ({ id: w.id, word: w.word, translation: w.translation, example: w.example, level: w.level })),
+        lessonWords, words: words.map((w) => ({ id: w.id, word: w.word, translation: w.translation, example: w.example, hasOwnExample: !!w.ownExample, level: w.level })),
         chatTimeZone: tz, chatGroupId,
         messages: (group ? [...(grp?.messages ?? [])] : messages).reverse().map((row) => messageForViewer(personalMessage(row), user.id, chatReads)),
         ...(group ? { chatNames } : {}),

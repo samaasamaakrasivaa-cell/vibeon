@@ -24,6 +24,24 @@ const lines = (c: string) => c.split(/\r?\n/).map((l) => stripNum(l.trim())).fil
 const DASH = /\s+[—–-]\s+/;
 const alts = (s: string) => s.split("/").map((x) => x.trim()).filter(Boolean);
 
+/** Keep the author's original numbering and spacing when editing one example in the preview. */
+export function wordSetExampleFields(content: string) {
+  const fields: { start: number; end: number; value: string; prefix: string }[] = [];
+  for (const match of content.matchAll(/[^\r\n]+/g)) {
+    const raw = match[0];
+    const line = stripNum(raw.trim());
+    if (!line || !line.split(DASH)[0].trim()) continue;
+    const offset = raw.indexOf(line);
+    const separators = [...raw.slice(offset).matchAll(new RegExp(DASH.source, "g"))];
+    const second = separators[1];
+    const end = match.index + raw.length;
+    const start = second ? match.index + offset + second.index : end;
+    const prefix = second?.[0] ?? " — ";
+    fields.push({ start, end, value: content.slice(start + prefix.length, end), prefix });
+  }
+  return fields;
+}
+
 export function splitTestContent(content: string) {
   const blocks = content.split(/\n\s*\n/).map((block) => block.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)).filter((block) => block.length);
   const first = blocks[0];

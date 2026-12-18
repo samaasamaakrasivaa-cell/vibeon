@@ -4,7 +4,7 @@ import { Prisma } from "@prisma/client";
 import { appendWordTranslation, wordTranslations } from "./word-translations";
 
 const selection = { id: true, word: true, translation: true, example: true, level: true } as const;
-type SavedWord = { id: string; word: string; translation: string | null; example: string | null; level: number };
+type SavedWord = { hasOwnExample?: boolean; id: string; word: string; translation: string | null; example: string | null; level: number };
 export type WordConfirmation = Pick<SavedWord, "id" | "translation">;
 type SaveResult =
   | { status: "added" | "updated"; saved: SavedWord; savedTranslation: string | null }
@@ -31,6 +31,7 @@ export async function savePersonalWord(studentId: string, input: {
   definition?: string;
   sourceLessonId?: string;
   confirmation?: WordConfirmation;
+  readOwnExample?: (tx: Prisma.TransactionClient) => Promise<string | undefined>;
 }): Promise<SaveResult> {
   const word = collapse(text(input.word, 120));
   const translation = collapse(text(input.translation, 200));
@@ -38,27 +39,39 @@ export async function savePersonalWord(studentId: string, input: {
 
   return withPersonalWordTransaction(studentId, async (tx) => {
     const matches = await tx.$queryRaw<SavedWord[]>`
-      SELECT "id", "word", "translation", "example", "level" FROM "Word"
+      SELECT "id", "word", "translation", "example", "level", COALESCE("ownExample", '') <> '' AS "hasOwnExample" FROM "Word"
       WHERE "studentId" = ${studentId}
         AND lower(btrim(regexp_replace("word", '[[:space:]]+', ' ', 'g'))) = lower(${word})
       ORDER BY "createdAt", "id"
     `;
     const existing = matches[0];
     if (input.confirmation && input.confirmation.id !== existing?.id) return { status: "changed" };
+    const ownExample = text(await input.readOwnExample?.(tx), 400);
     if (!existing) {
       const saved = await tx.word.create({
         data: {
-          studentId, word, translation: translation || null, example: text(input.example, 400) || null,
+          studentId, word, ownExample: ownExample || null, translation: translation || null, example: text(input.example, 400) || null,
           definition: text(input.definition, 400) || null, sourceLessonId: input.sourceLessonId,
         },
         select: selection,
       });
-      return { status: "added", saved, savedTranslation: saved.translation };
+      return { status: "added", saved: { ...saved, hasOwnExample: !!ownExample }, savedTranslation: saved.translation };
     }
 
     const normalized = translation.toLowerCase();
-    const seen = matches.some((match) => wordTranslations(match.translation).some((value) => collapse(value).toLowerCase() === normalized));
-    if (!translation || seen) return { status: "existing", saved: existing };
+    const seen = matches.find((match) => wordTranslations(match.translation).some((value) => collapse(value).toLowerCase() === normalized));
+    // A personal sentence edited in the dictionary takes precedence over a lesson answer.
+    async function fillExample(target: SavedWord) {
+      if (!ownExample || target.hasOwnExample) return;
+      await tx.word.updateMany({
+        where: { id: target.id, studentId, OR: [{ ownExample: null }, { ownExample: "" }] }, data: { ownExample },
+      });
+      target.hasOwnExample = true;
+    }
+    if (!translation || seen) {
+      await fillExample(seen ?? existing);
+      return { status: "existing", saved: seen ?? existing };
+    }
     if (!input.confirmation || input.confirmation.translation !== existing.translation) {
       return { status: "confirm", existing: { id: existing.id, word: existing.word, translation: existing.translation }, value: translation };
     }
@@ -68,6 +81,7 @@ export async function savePersonalWord(studentId: string, input: {
       where: { id: existing.id, studentId, translation: existing.translation },
       data: { translation: next },
     });
+    if (count) await fillExample(existing);
     return count ? { status: "updated", saved: { ...existing, translation: next }, savedTranslation: translation } : { status: "changed" };
   });
 }
