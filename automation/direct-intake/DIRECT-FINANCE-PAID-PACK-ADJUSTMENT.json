@@ -5,10 +5,13 @@
   "key": "DIRECT-FINANCE-PAID-PACK-ADJUSTMENT",
   "owner": "finance-admin",
   "progress": {
-    "base_sha": "ee553fe223a7c3d416e149ab047116a2ba2e0918",
+    "base_sha": "20255838435a182f5627d86b1d1d9ffecdb1d00d",
     "branch": "codex/finance-admin/paid-pack-adjustment",
-    "next": "Коррекция количества и даты подтверждённого абонемента.",
-    "stage": "implementation"
+    "head_sha": "b2c7bed301a214ae87c6d2521ec615aa9c29fb98",
+    "next": "Независимые ревью Teacher, Platform и Tech Lead, CI.",
+    "pr": 482,
+    "stage": "review",
+    "test_run": 50319834583
   },
   "release": null,
   "source": "direct",
