@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "8d9434f7f7b3248293fc23670ad2ed5d12daf389",
     "branch": "codex/finance-admin/renewal-selection",
-    "next": "Проверить выбор занятий и историю у обеих ролей.",
-    "stage": "implementation"
+    "head_sha": "3e26a8c6d9cf786335114e4d82ffc17373223b58",
+    "next": "Ревью общего сценария, CI и решение Tech Lead.",
+    "pr": 472,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
