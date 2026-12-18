@@ -7,6 +7,7 @@ import { checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, chec
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
 import { normalize, scrubWithMap } from "../src/lib/ai/check-core";
 import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
+import { videoEmbed } from "../src/lib/tasks/parse";
 
 // An older deployment must not claim, replace or score a new checkpoint.
 assert(!["entry", "slice", "final"].includes(checkpointKind));
@@ -116,6 +117,23 @@ const mixedImport = importCheckpoint(JSON.stringify({ title: "Mixed", tasks: [
   { type: "link", options: { url: "https://example.invalid/", label: "Reference" } },
 ] }));
 assert.equal(mixedImport.stages[0].tasks.length, 12);
+const bounds = { start: 817, end: 827 };
+const externalPage = "https://example.invalid/series/episode";
+assert.deepEqual(videoEmbed(externalPage, bounds), { kind: "external", timing: "manual", src: externalPage });
+assert.equal(videoEmbed("https://example.invalid/?url=https://youtu.be/0123456789A")?.kind, "external");
+assert.equal(videoEmbed("javascript:alert(1)"), null);
+assert.equal(videoEmbed("https://example.invalid/test.mp4?token=sample#old", bounds)?.src,
+  "https://example.invalid/test.mp4?token=sample#t=817,827");
+assert.equal(videoEmbed("/api/files/2026/01/video.webm", bounds)?.src, "/api/files/2026/01/video.webm#t=817,827");
+const youtube = videoEmbed("https://www.youtube.com/watch?feature=shared&v=0123456789A", bounds);
+assert.equal(youtube?.src, "https://www.youtube-nocookie.com/embed/0123456789A?rel=0&start=817&end=827");
+assert.equal(videoEmbed("https://rutube.ru/play/embed/abc123/?p=test", bounds)?.src,
+  "https://rutube.ru/play/embed/abc123?p=test&t=817&stopTime=827");
+assert.equal(videoEmbed("https://vkvideo.ru/video-42_20", bounds)?.timing, "start");
+assert.equal(videoEmbed("https://vk.com/video_ext.php?oid=-42&id=20&hash=example", bounds)?.src,
+  "https://vk.com/video_ext.php?oid=-42&id=20&hash=example&t=13m37s");
+assert.equal(videoEmbed("https://drive.google.com/file/d/example/view", bounds)?.src,
+  "https://drive.google.com/file/d/example/preview");
 const publicImport = importCheckpoint(JSON.stringify({ tasks: [
   { type: "drag", content: "Try [this]." },
   { type: "image", src: "https://example.invalid/private.png", options: { teacherOnly: true } },

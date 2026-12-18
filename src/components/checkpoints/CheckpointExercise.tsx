@@ -99,10 +99,12 @@ export function CheckpointCardFields({ card, answers, onChange, checkpointId, pr
   const crossword = card.items.flatMap(item => item.crossword ? [{ ...item, crossword: item.crossword }] : []);
   const media = card.media;
   const source = media?.urls[0];
-  const clip = source && card.type === "video" ? videoEmbed(source, { start: media?.clipStart, end: media?.clipEnd }) : null;
+  // В старых срезах встречаются прямые адреса файлов без расширения.
+  // Если браузер получил страницу вместо видео, покажем ссылку и время просмотра.
+  const [unplayableSource, setUnplayableSource] = useState<string>();
+  const tryFile = card.type === "video" && source && source !== unplayableSource && videoEmbed(source)?.kind === "external";
   const body = isCheckpointMaterial(card.type) ? (
-    card.type === "video" && source && !clip?.host && clip?.kind !== "file"
-      ? <video src={source} controls className="tk-img" /> : <TaskBody task={{
+    tryFile ? <video key={source} src={source} controls playsInline preload="metadata" className="tk-img" onError={() => setUnplayableSource(source)} /> : <TaskBody task={{
         id: card.id, title: card.title, type: card.type, content: card.instructions ?? "", options: {
           src: source, url: source, label: media?.label, images: media?.urls.map((src, index) => ({ src, ...media.images?.[index] })),
           layout: media?.layout, clipStart: media?.clipStart, clipEnd: media?.clipEnd,

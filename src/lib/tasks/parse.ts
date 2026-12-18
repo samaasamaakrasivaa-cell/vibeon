@@ -287,19 +287,81 @@ export function series<T>(arr: T[], size?: number) {
   return out;
 }
 
-/** Встраиваемый плеер для ссылок на видео. */
-/** Встраивание видео; clip — отрывок в секундах. YouTube и файл — начало и конец; Rutube и VK — только начало. */
-export function videoEmbed(url: string, clip?: { start?: number; end?: number }): { kind: "iframe" | "file"; src: string; host?: "youtube" | "rutube" | "vk"; endOk?: boolean } | null {
-  if (!url) return null;
-  const s = clip?.start && clip.start > 0 ? Math.round(clip.start) : 0, e = clip?.end && clip.end > s ? Math.round(clip.end) : 0;
-  let m = /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)([\w-]{11})/.exec(url);
-  if (m) { const q = [s ? `start=${s}` : "", e ? `end=${e}` : "", "rel=0"].filter(Boolean).join("&"); return { kind: "iframe", host: "youtube", endOk: true, src: `https://www.youtube-nocookie.com/embed/${m[1]}?${q}` }; }
-  m = /rutube\.ru\/video\/([\w]+)/.exec(url);
-  if (m) return { kind: "iframe", host: "rutube", src: `https://rutube.ru/play/embed/${m[1]}${s ? `?t=${s}` : ""}` };
-  m = /vk(?:video)?\.(?:com|ru)\/video(-?\d+)_(\d+)/.exec(url);
-  if (m) return { kind: "iframe", host: "vk", src: `https://vk.com/video_ext.php?oid=${m[1]}&id=${m[2]}&hd=2${s ? `&t=${Math.floor(s / 60)}m${s % 60}s` : ""}` };
-  if (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(url) || url.startsWith("/api/files/")) return { kind: "file", endOk: true, src: s || e ? `${url}#t=${s}${e ? `,${e}` : ""}` : url };
-  return { kind: "iframe", src: url };
+/** Только адреса плееров можно открывать во фрейме. Страница сайта остаётся ссылкой. */
+export type VideoSource = {
+  kind: "file" | "iframe" | "external";
+  src: string;
+  host?: "youtube" | "rutube" | "vk" | "drive" | "vimeo";
+  timing: "clip" | "start" | "manual";
+};
+
+export function videoEmbed(value: string, clip?: { start?: number; end?: number }): VideoSource | null {
+  const src = value.trim();
+  const local = src.startsWith("/api/files/");
+  if (!local && !/^https?:\/\//i.test(src)) return null;
+  let url: URL;
+  try { url = local ? new URL(src, "https://local.invalid") : new URL(src); }
+  catch { return null; }
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return null;
+  const host = url.hostname.replace(/^(www|m)\./, "");
+  const path = url.pathname;
+  if (local && !path.startsWith("/api/files/")) return null;
+  const params = url.searchParams;
+  const start = clip?.start && clip.start > 0 ? Math.round(clip.start) : 0;
+  const end = clip?.end && clip.end > start ? Math.round(clip.end) : 0;
+  if (local || /\.(mp4|webm|mov|m4v)$/i.test(path)) {
+    const fragment = start || end ? `#t=${start}${end ? `,${end}` : ""}` : "";
+    return { kind: "file", timing: "clip", src: fragment ? src.split("#")[0] + fragment : src };
+  }
+  if (["youtu.be", "youtube.com", "youtube-nocookie.com"].includes(host)) {
+    const id = host === "youtu.be" ? path.split("/")[1]
+      : path === "/watch" ? params.get("v") : /^\/(?:shorts|embed|live)\/([\w-]+)/.exec(path)?.[1];
+    if (id && /^[\w-]{11}$/.test(id)) {
+      const query = new URLSearchParams({ rel: "0" });
+      if (start) query.set("start", String(start));
+      if (end) query.set("end", String(end));
+      return { kind: "iframe", host: "youtube", timing: "clip", src: `https://www.youtube-nocookie.com/embed/${id}?${query}` };
+    }
+  }
+  if (host === "rutube.ru") {
+    const id = /^\/(?:video|play\/embed)\/([\w-]+)\/?$/.exec(path)?.[1];
+    if (id) {
+      const player = new URL(`https://rutube.ru/play/embed/${id}`);
+      const access = params.get("p");
+      if (access) player.searchParams.set("p", access);
+      if (start) player.searchParams.set("t", String(start));
+      if (end) player.searchParams.set("stopTime", String(end));
+      return { kind: "iframe", host: "rutube", timing: "clip", src: player.href };
+    }
+  }
+  if (/^vk(?:video)?\.(?:com|ru)$/.test(host)) {
+    const video = /^\/video(-?\d+)_(\d+)\/?$/.exec(path);
+    const player = new URL("https://vk.com/video_ext.php");
+    if (video) {
+      player.searchParams.set("oid", video[1]);
+      player.searchParams.set("id", video[2]);
+      player.searchParams.set("hd", "2");
+    } else if (path === "/video_ext.php" && /^-?\d+$/.test(params.get("oid") ?? "") && /^\d+$/.test(params.get("id") ?? "")) {
+      player.search = url.search;
+      player.searchParams.delete("autoplay");
+    } else return { kind: "external", timing: "manual", src };
+    if (start) player.searchParams.set("t", `${Math.floor(start / 60)}m${start % 60}s`);
+    return { kind: "iframe", host: "vk", timing: "start", src: player.href };
+  }
+  if (host === "drive.google.com") {
+    const id = /^\/file\/d\/([\w-]+)/.exec(path)?.[1] ?? params.get("id");
+    if (id && /^[\w-]+$/.test(id)) {
+      const player = new URL(`https://drive.google.com/file/d/${id}/preview`);
+      const key = params.get("resourcekey");
+      if (key) player.searchParams.set("resourcekey", key);
+      return { kind: "iframe", host: "drive", timing: "manual", src: player.href };
+    }
+  }
+  if (host === "player.vimeo.com" && /^\/video\/\d+\/?$/.test(path)) {
+    url.searchParams.delete("autoplay");
+    return { kind: "iframe", host: "vimeo", timing: "manual", src: url.href };
+  }
+  return { kind: "external", timing: "manual", src };
 }
 /** 754 → «12:34», 3754 → «1:02:34». */
 export const fmtTime = (x: number) => { const h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), s = Math.floor(x % 60); return `${h ? `${h}:${String(m).padStart(2, "0")}` : m}:${String(s).padStart(2, "0")}`; };

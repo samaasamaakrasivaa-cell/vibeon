@@ -5,7 +5,8 @@ import { createContext, memo, useContext, useEffect, useMemo, useRef, useState }
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { isTaskTimerSeconds, numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
-import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, videoEmbed, type Seg } from "@/lib/tasks/parse";
+import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, type Seg } from "@/lib/tasks/parse";
+import { TaskVideo } from "./TaskVideo";
 import { Icon } from "../Icon";
 import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
 import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThread";
@@ -1244,16 +1245,8 @@ export function TaskBody({ task, teacherPreview }: { task: TaskData; teacherPrev
     case "dictation": return <Dictation key={task.content} task={task} />;
     case "crossword": return <CrosswordView key={task.content} task={task} />;
     case "image": return <Images o={o} />;
-    case "video": {
-      const v = videoEmbed(o.src ?? "", { start: o.clipStart, end: o.clipEnd });
-      return (
-        <div>
-          {(o.clipStart || o.clipEnd) && v ? <div className="small muted mb-2 flex items-center gap-1"><Icon name="clock" size="sm" />{t("tk.clip", { a: fmtTime(o.clipStart ?? 0), b: o.clipEnd ? fmtTime(o.clipEnd) : "…" })}</div> : null}
-          {!v ? <div className="tk-empty"><Icon name="video" />{t("tk.noVideo")}</div> : v.kind === "file" ? <video src={v.src} controls className="tk-img" /> : <iframe src={v.src} className="tk-video" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen title={task.title} />}
-          <Script o={o} />
-        </div>
-      );
-    }
+    case "video":
+      return <div><TaskVideo key={o.src} title={task.title} options={o} /><Script o={o} /></div>;
     case "audio":
       return <div>{o.src ? <audio controls src={o.src} className="w-full" /> : <div className="tk-empty"><Icon name="sound" />{t("tk.noAudio")}</div>}<Script o={o} /></div>;
     case "text": return <div>{o.images?.[0] && <Pic im={o.images[0]} cls="mb-3" />}{o.markable ? <MarkWords task={task} /> : <Rich text={task.content} />}</div>;
