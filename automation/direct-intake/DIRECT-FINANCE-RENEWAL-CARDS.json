@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "85496d0cc67d72520b5c76a1d255455efc29a245",
     "branch": "codex/finance-admin/renewal-cards",
-    "head_sha": "9530ca0f2178efef48bfaa5dca8cbc036f45e122",
-    "next": "Сверить ревью Teacher/Student, Platform и Tech Lead, CI и итоговый выпуск по #476.",
+    "head_sha": "d3b97d3d62584fdaf82d5264f86ff6e0a11c7478",
+    "next": "Повторное ревью подписи даты и подсказки для другой суммы, CI на актуальном SHA.",
     "pr": 476,
     "stage": "review",
-    "test_run": 50267978675
+    "test_run": 50268241837
   },
   "release": null,
   "source": "direct",
