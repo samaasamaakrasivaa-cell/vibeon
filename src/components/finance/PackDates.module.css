@@ -1,0 +1,33 @@
+.dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.dates > span:only-child { grid-column: 1 / -1; }
+.finished {
+  display: grid;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: linear-gradient(120deg, #555b69, #737782);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.finished .dates { margin-top: 2px; font-size: 14px; }
+.head, .period { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.label { font-size: 12px; font-weight: 600; letter-spacing: .045em; text-transform: uppercase; }
+.head strong { font-size: 21px; letter-spacing: -.025em; }
+.period { border-top: 1px solid #ffffff47; padding-top: 9px; }
+.period b { white-space: nowrap; }
+.dots { display: flex; flex-wrap: wrap; gap: 5px; }
+.dots i { width: 13px; height: 13px; border-radius: 50%; background: currentColor; }
+.dots .used { background: transparent; border: 2px solid currentColor; opacity: .7; }
+@media (max-width: 440px) {
+  .finished { padding: 14px; }
+  .finished .dates { font-size: 13px; }
+  .period { font-size: 12px; }
+}

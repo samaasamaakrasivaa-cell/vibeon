@@ -15,7 +15,9 @@ const terms = z.object({
 });
 export type RenewalTerms = z.infer<typeof terms>;
 export type RenewalChoice = z.infer<typeof choice>;
+export type PreviousPack = { total: number; since: string; purchased: boolean };
 export type RenewalDraft = {
+  previousPack: PreviousPack;
   options: RenewalTerms["options"]; lessons: number; amount: number; choices: RenewalChoice[]; selected: string[];
   previous: RenewalTerms["previous"]; completed: boolean;
   message: string; language: "ru" | "en"; timezone: string;

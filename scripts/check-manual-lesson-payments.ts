@@ -195,6 +195,12 @@ async function checkPackSelection() {
   actor = teacher;
   let draft = (await loadDraft())!;
   assert.equal(draft.previous.length, 4);
+  const { previousPackSummary } = load("../src/lib/billing/pack-renewals") as typeof import("../src/lib/billing/pack-renewals");
+  assert.deepEqual(draft.previousPack, { total: 4, since: old.startsAt.toISOString(), purchased: false });
+  assert.deepEqual(await previousPackSummary(db, student.id, old.id), draft.previousPack);
+  assert.equal(await previousPackSummary(db, student.id, "missing"), null);
+  const other = await db.student.create({ data: { teacherId: teacher.id, name: "Other learner" } });
+  assert.equal(await previousPackSummary(db, other.id, old.id), null);
   assert.deepEqual(draft.selected, [first.id, second.id]);
   assert.deepEqual([draft.lessons, draft.amount], [4, 8000]);
   assert.deepEqual(draft.options.map(o => o.n), [4, 8, 10]);
@@ -247,6 +253,9 @@ async function checkPackSelection() {
   await deductPacks();
   const created = await db.pack.findUniqueOrThrow({ where: { invoiceId: bill.id } });
   assert.deepEqual([created.price, created.lessonsTotal, created.lessonsLeft], [15600, 8, 7]);
+  const paid = await db.invoice.findUniqueOrThrow({ where: { id: bill.id } });
+  assert.deepEqual(await previousPackSummary(db, student.id, created.id),
+    { total: 8, since: paid.paidAt!.toISOString(), purchased: true });
   assert.ok((await db.lessonInstance.findUniqueOrThrow({ where: { id: first.id } })).deductedAt);
   const skipped = await db.lessonInstance.findUniqueOrThrow({ where: { id: second.id } });
   assert.deepEqual([skipped.deductedAt, skipped.status, skipped.charged, skipped.price], [null, "MISSED", true, 2200]);
