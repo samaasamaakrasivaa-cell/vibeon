@@ -5,10 +5,11 @@
   "key": "DIRECT-AI-EGE-REGULATION",
   "owner": "ai-quality",
   "progress": {
-    "base_sha": "e25c465f30315ff17ec08309a864f5ca86e91ccb",
+    "base_sha": "8449bbb39eb1e68f82a377c25e7d73b2c6c582b2",
     "branch": "codex/ai-quality/ege-regulation",
-    "next": "Проверить регламент ошибок.",
-    "stage": "implementation"
+    "head_sha": "fb7cfdd1303c45a3008a51ef5a6e3b2873220dbb",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
