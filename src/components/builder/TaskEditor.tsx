@@ -12,6 +12,7 @@ import { useT } from "@/lib/i18n/client";
 import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, exerciseKeyIsValid, testQuestionsNeedingKeys, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
 import { HELP, HOWTO, isTaskTimerSeconds, MAX_TASK_TIMER_SECONDS, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
+import { videoEmbed } from "@/lib/tasks/parse";
 import { fileToTask, helpTask } from "@/lib/ai/actions";
 import { getBuilderPrefs, saveMyTitle } from "@/lib/teacher/courses";
 import { extractFile } from "../ai/BookImport";
@@ -83,6 +84,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
   const isGap = type === "gap" || type === "drag";
   const canSetRecordingLimit = !checkpoint && (type === "record" || (type === "speak" && !o.aiTalk));
   const invalidRecordingLimit = canSetRecordingLimit && o.limitSec !== undefined && !isTaskTimerSeconds(o.limitSec);
+  const invalidVideo = type === "video" && !!o.src && !videoEmbed(o.src);
   const savedLimit = initial.options.limitSec;
   const recordingLimits = isTaskTimerSeconds(savedLimit) && !RECORDING_LIMITS.includes(savedLimit)
     ? [...RECORDING_LIMITS, savedLimit].sort((a, b) => a - b)
@@ -326,12 +328,15 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
           {(type === "video" || type === "audio") && (
             <div className="field mt-4">
               <label htmlFor="te-src" className="flabel">{type === "video" ? t("bld.videoLink") : t("bld.audioLink")}</label>
-              <input id="te-src" className="input" value={o.src ?? ""} onChange={(e) => setO({ src: e.target.value })} placeholder={type === "video" ? "https://youtu.be/… · rutube.ru/video/… · vk.com/video…" : "https://…/audio.mp3"} />
+              <input id="te-src" className="input" value={o.src ?? ""} onChange={(e) => {
+                const src = e.target.value;
+                setO({ src: type === "video" ? src.trim().replace(/^https?:\/\//i, scheme => scheme.toLowerCase()) : src });
+              }} placeholder={type === "video" ? "https://youtu.be/… · rutube.ru/video/… · vk.com/video…" : "https://…/audio.mp3"} />
               <label className="upl">
                 <Icon name="plus" />{uploading ? t("bld.uploading") : t("bld.orFile")}
                 <input type="file" accept={type === "video" ? "video/*" : "audio/*"} hidden onChange={(e) => doUpload(e.target.files, (u) => setO({ src: u[0] }))} />
               </label>
-              {type === "video" && o.src && <VideoClip src={o.src} start={o.clipStart} end={o.clipEnd} onChange={(x) => setO(x)} />}
+              {type === "video" && o.src && <VideoClip key={o.src} src={o.src} start={o.clipStart} end={o.clipEnd} onChange={(x) => setO(x)} />}
               <label htmlFor="te-script" className="flabel mt-2">{t("bld.script")}</label>
               <textarea id="te-script" className="textarea" value={o.script ?? ""} onChange={(e) => setO({ script: e.target.value })} />
               {type === "audio" && <VoiceScript script={o.script ?? ""} onSrc={(u) => setO({ src: u })} />}
@@ -499,7 +504,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
           ? t("ai.exerciseQuestionsNeedKey", { numbers: missingChoiceKeys.slice(0, 15).join(", ") }) : t("ai.exerciseKeyInvalid")}</p>}
         {oversizedAttachment && <p className="small text-bad" role="status">{t("ai.exerciseTextSize")}</p>}
         {invalidRecordingLimit && <p className="small text-bad" role="status">{t("bld.recordLimitInvalidChoice")}</p>}
-        <button className="btn primary" disabled={pending || uploading || invalidAttachmentKey || oversizedAttachment || invalidRecordingLimit} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
+        <button className="btn primary" disabled={pending || uploading || invalidAttachmentKey || oversizedAttachment || invalidRecordingLimit || invalidVideo} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
       </div>
     </Dialog>
     </>
