@@ -1,10 +1,15 @@
 {
   "claim_id": "dae4525f311344a4aa6d9dd33a63cbb8",
   "handoff": null,
-  "issue": null,
+  "issue": 474,
   "key": "DIRECT-FINANCE-RENEWAL-CARDS",
   "owner": "finance-admin",
-  "progress": null,
+  "progress": {
+    "base_sha": "85496d0cc67d72520b5c76a1d255455efc29a245",
+    "branch": "codex/finance-admin/renewal-cards",
+    "next": "Карточки продления, подсказки цены и история в обоих кабинетах.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
