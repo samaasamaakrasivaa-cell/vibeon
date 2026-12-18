@@ -10,6 +10,8 @@ import { addDaysIso, fromZoned, hhmm, isoDay, parseIsoDay } from "../time";
 import { getT } from "../i18n/server";
 import { invalidateLessonSessions, withLessonLifecycleLock } from "../live/lesson-session";
 import { notify, notifyPayer } from "../notify";
+import { isGiftRenewal } from "../billing/pack-history";
+import { isRenewal, renewalTerms } from "../billing/renewal-details";
 import { detachOpenLessons } from "../billing/payment-state";
 import { nextPricedLessons, validLessonPrice, writeLessonPrices } from "../billing/prices";
 import { scheduleRangeMinutes } from "./schedule-range";
@@ -267,7 +269,7 @@ export async function setLessonStatus(id: string, status: LessonStatus, charged 
         where: { student: { teacherId: teacher.id }, lessonIds: { hasSome: ids }, status: { in: ["SENT", "PROOF_SENT"] } },
         include: { student: { select: { price: true } } },
       });
-      const lessons = await tx.lessonInstance.findMany({ where: { id: { in: ids } }, select: { studentId: true, deductedAt: true } });
+      const lessons = await tx.lessonInstance.findMany({ where: { id: { in: ids } }, select: { id: true, studentId: true, deductedAt: true } });
       const returns = await correctionPackReturns(tx, lessons);
       if (!returns) return "sch.correctionPack" as const;
       await returnCorrectionPacks(tx, returns);
@@ -346,14 +348,23 @@ export async function moveLesson(id: string, date: string, start: string, fix = 
 // Older deductions are attached to a lesson, but do not record a pack ID. Only return unambiguous uses.
 async function correctionPackReturns(
   tx: Prisma.TransactionClient,
-  lessons: { studentId: string | null; deductedAt: Date | null }[],
+  lessons: { id: string; studentId: string | null; deductedAt: Date | null }[],
 ) {
   const returns = new Map<string, { count: number; left: number; total: number }>();
-  for (const { studentId, deductedAt } of lessons) {
+  for (const { id, studentId, deductedAt } of lessons) {
     if (!deductedAt) continue;
     if (!studentId) return null;
     const packs = await tx.pack.findMany({ where: { studentId, startsAt: { lte: deductedAt } } });
-    const used = packs.filter((pack) => pack.lessonsLeft < pack.lessonsTotal);
+    // Renewal approval records the same timestamp on the invoice and each selected lesson.
+    const bills = await tx.invoice.findMany({
+      where: { studentId, kind: "pack", status: "PAID", paidAt: deductedAt },
+      select: { id: true, kind: true, period: true },
+    });
+    const sources = bills.filter(b => renewalTerms(b)?.included.some(l => l.id === id));
+    const gifts = packs.filter(p => isGiftRenewal(p) && p.startsAt.getTime() === deductedAt.getTime());
+    if (sources.length + gifts.length > 1) return null;
+    const used = packs.filter(p => p.lessonsLeft < p.lessonsTotal &&
+      (!sources.length || p.invoiceId === sources[0].id) && (!gifts.length || p.id === gifts[0].id));
     if (used.length !== 1) return null;
     const pack = used[0];
     const count = (returns.get(pack.id)?.count ?? 0) + 1;
@@ -524,8 +535,12 @@ export async function savePayment(
   const teacher = await me();
   const price = p.price && p.price > 0 && p.price < 1_000_000 ? Math.round(p.price) : null;
   const packPrices = (p.packPrices ?? []).filter((x) => Number.isInteger(x.n) && x.n >= 1 && x.n <= 60 && x.price > 0 && x.price < 10_000_000).map((x) => ({ n: x.n, price: Math.round(x.price), ...(x.main ? { main: true } : {}) }));
-  await inTeacherSchedule(teacher.id, async (tx) => {
+  const saved = await inTeacherSchedule(teacher.id, async (tx) => {
     const student = await tx.student.findFirstOrThrow({ where: { id, teacherId: teacher.id }, select: { price: true } });
+    if (p.payType !== "PACK") {
+      const open = await tx.invoice.findFirst({ where: { studentId: id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } } });
+      if (open && isRenewal(open)) return false;
+    }
     if (price && price !== student.price) {
       const profile = await tx.teacherProfile.findUnique({ where: { userId: teacher.id }, select: { settings: true } });
       await tx.teacherProfile.update({ where: { userId: teacher.id }, data: { settings: { ...((profile?.settings as object) ?? {}), lastPrice: price } } });
@@ -545,7 +560,9 @@ export async function savePayment(
         payerContact: p.payerOn ? clean(p.payerContact, 200) : null,
       },
     });
+    return true;
   });
+  if (!saved) return { ok: false, error: (await getT()).t("pay.cancelRenewalFirst") };
   revalidatePath("/student", "layout");
   refresh(id);
   return { ok: true };
@@ -557,7 +574,13 @@ export async function addPack(id: string, lessons: number, price: number, start?
   await ownStudent(id, teacher.id);
   if (!(lessons > 0 && lessons <= 100) || !(price >= 0)) return { ok: false, error: t("prof.err.pack") };
   const startsAt = start ? parseWhen(start, "00:00", teacher.timezone) ?? new Date() : new Date();
-  await db.pack.create({ data: { studentId: id, lessonsTotal: lessons, lessonsLeft: lessons, price: Math.round(price), startsAt } });
+  const added = await inTeacherSchedule(teacher.id, async tx => {
+    const open = await tx.invoice.findFirst({ where: { studentId: id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } } });
+    if (open) return false;
+    await tx.pack.create({ data: { studentId: id, lessonsTotal: lessons, lessonsLeft: lessons, price: Math.round(price), startsAt } });
+    return true;
+  });
+  if (!added) return { ok: false, error: t("fin.renewalChanged") };
   refresh(id);
   return { ok: true };
 }

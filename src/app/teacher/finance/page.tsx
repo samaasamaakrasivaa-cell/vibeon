@@ -1,3 +1,4 @@
+import { isRenewal } from "@/lib/billing/renewal-details";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { FinTiles, type FinTile } from "@/components/finance/FinTiles";
@@ -255,7 +256,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                     )}
                   </div>
                   <span className="amt">{R(i.amount)}</span>
-                  {(i.status !== "PAID" || i.lessonIds.length > 0) && <InvoiceEdit id={i.id} />}
+                  {!isRenewal(i) && (i.status !== "PAID" || i.lessonIds.length > 0) && <InvoiceEdit id={i.id} />}
                   <CheckActions id={i.id} kind={checkTab} />
                 </div>
               );

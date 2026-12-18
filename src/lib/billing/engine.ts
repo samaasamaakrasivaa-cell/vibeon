@@ -9,7 +9,9 @@ import { publish } from "../live/bus";
 import { weeklyReports } from "../roadmap/jobs";
 import { notify, notifyPayer } from "../notify";
 import { packEndsAt } from "../teacher/pack";
-import { invoiceReminderPrefix, packRenewalInvoicePrefix, resolvePaymentReport } from "./payment-state";
+import { isGiftRenewal, pendingPackLesson, renewalCandidates } from "./pack-history";
+import { isRenewal, payerEmail, renewalTerms, coverageEntry } from "./renewal-details";
+import { closeRenewalNotice, invoiceReminderPrefix, packRenewalInvoicePrefix, resolvePaymentReport } from "./payment-state";
 import { inTeacherSchedule } from "../teacher/schedule-conflicts";
 import { translate } from "@/lib/i18n/dict";
 
@@ -106,11 +108,11 @@ export async function notifyInvoice(s: Student, inv: Invoice, reminder: boolean,
     await notify({
       userId: s.userId, kind: "invoice", title: translate(language, "pay.packRenewalInvoice", { amount: rub }),
       action: "decide", link: `/student/payments?tab=bills#inv-${inv.id}`,
-      dedupe: `${packRenewalInvoicePrefix}${inv.id}:${inv.amount}`,
+      dedupe: `${packRenewalInvoicePrefix}${inv.id}:${inv.amount}` + (reminder ? `:${inv.remindCount}` : ""),
     });
   } else if (s.userId)
     await notify({ userId: s.userId, kind: "invoice", title: `${reminder ? `Напоминание: счёт на ${rub} ждёт оплаты` : `Новый счёт на оплату: ${rub}`}${inv.kind === "lessons" && inv.title ? ` — ${inv.title}` : ""}`, action: "decide", link: "/student/payments?tab=bills" });
-  if (s.payerContact && /@.+\./.test(s.payerContact) && !s.payerContact.startsWith("@"))
+  if (payerEmail(s.payerContact))
     await mailInvoice(s.payerContact, s.payerName ?? "", `${s.name} ${s.lastName ?? ""}`.trim(), inv.title ?? "", rub, `${env.appUrl}/login`, reminder);
   if (s.payerChatId) {
     const prof = await db.teacherProfile.findUnique({ where: { userId: s.teacherId }, select: { settings: true } });
@@ -127,21 +129,55 @@ export async function acceptInvoice(inv: Invoice, auto: boolean) {
 }
 
 export async function acceptInvoiceInSchedule(tx: Prisma.TransactionClient, inv: Invoice, auto: boolean) {
+  const current = await tx.invoice.findFirst({
+    where: { id: inv.id, studentId: inv.studentId, amount: inv.amount, status: { in: ["SENT", "PROOF_SENT"] } },
+    include: { student: { select: { teacherId: true, payType: true } } },
+  });
+  if (!current) return false;
+  if (current.kind === "pack" && await tx.pack.findUnique({ where: { invoiceId: current.id } })) return false;
+  const terms = renewalTerms(current);
+  const now = new Date();
+  let selected: string[] = [];
+  if (isRenewal(current)) {
+    if (!terms || !current.packLessons || terms.included.length > current.packLessons || current.student.payType !== "PACK") return false;
+    const packs = await tx.pack.findMany({ where: { studentId: current.studentId }, orderBy: [{ startsAt: "desc" }, { id: "desc" }] });
+    if (packs[0]?.id !== terms.previousId || packs.some(p => p.lessonsLeft > 0)) return false;
+    const choices = await renewalCandidates(tx, current.studentId, current.student.teacherId, packs[0]);
+    const available = new Map(choices.map(l => [l.id, coverageEntry(l)]));
+    if (terms.included.some(l => available.get(l.id)?.at !== l.at || available.get(l.id)?.missed !== l.missed)) return false;
+    selected = terms.included.map(l => l.id);
+  } else if (current.kind === "pack" && current.packLessons) {
+    // Older invoices did not record a selection.
+    const owed = await tx.lessonInstance.findMany({
+      where: { studentId: current.studentId, ...pendingPackLesson, startsAt: { lte: now } },
+      orderBy: { startsAt: "asc" }, take: current.packLessons, select: { id: true },
+    });
+    selected = owed.map(l => l.id);
+  }
   const changed = await tx.invoice.updateMany({
-    where: { id: inv.id, amount: inv.amount, status: { in: ["SENT", "PROOF_SENT"] } },
-    data: { status: "PAID", paidAt: new Date(), autoAccepted: auto, closedAt: auto ? null : new Date() },
+    where: { id: current.id, amount: current.amount, status: current.status },
+    data: { status: "PAID", paidAt: now, autoAccepted: auto, closedAt: auto ? null : now },
   });
   if (!changed.count) return false;
-  await resolvePaymentReport(tx, inv.id);
-  if (inv.kind === "pack" && inv.packLessons && !(await tx.pack.findUnique({ where: { invoiceId: inv.id } }))) {
-    await tx.pack.create({ data: { studentId: inv.studentId, lessonsTotal: inv.packLessons, lessonsLeft: inv.packLessons, price: inv.amount, invoiceId: inv.id } });
-    // уроки, проведённые «в долг» после окончания прошлого абонемента, списываются из нового
-    // урок, который учитель «вернул» в абонемент (charged = false), повторно не списывается
-    const owed = await tx.lessonInstance.findMany({ where: { studentId: inv.studentId, deductedAt: null, isTrial: false, charged: true, status: { in: ["DONE", "MISSED"] } }, orderBy: { startsAt: "asc" }, take: inv.packLessons });
-    if (owed.length) {
-      const p = await tx.pack.findUnique({ where: { invoiceId: inv.id } });
-      await tx.pack.update({ where: { id: p!.id }, data: { lessonsLeft: { decrement: owed.length } } });
-      await tx.lessonInstance.updateMany({ where: { id: { in: owed.map((l) => l.id) } }, data: { deductedAt: new Date() } });
+  await resolvePaymentReport(tx, current.id);
+  if (terms) await closeRenewalNotice(tx, current.id);
+  if (current.kind === "pack" && current.packLessons) {
+    await tx.pack.create({ data: {
+      studentId: current.studentId, lessonsTotal: current.packLessons, startsAt: now,
+      lessonsLeft: current.packLessons - selected.length, price: current.amount, invoiceId: current.id,
+    } });
+    if (selected.length) {
+      const updated = await tx.lessonInstance.updateMany({
+        where: { id: { in: selected }, studentId: current.studentId, ...pendingPackLesson }, data: { deductedAt: now },
+      });
+      if (updated.count !== selected.length) throw new Error("Pack selection changed");
+    }
+    if (terms?.excluded.length) {
+      // Manual-only lessons stay available for a teacher correction. Preserve attendance and price.
+      await tx.lessonInstance.updateMany({
+        where: { studentId: current.studentId, id: { in: terms.excluded.map(l => l.id) }, ...pendingPackLesson },
+        data: { noBill: true },
+      });
     }
   }
   return true;
@@ -169,29 +205,43 @@ export async function undoAccept(inv: Invoice, teacherId: string, mode: "manual"
 // ───────── Плановые задачи (раз в минуту) ─────────
 
 /** Списание уроков из абонемента: проведённые и оплачиваемые пропуски. */
-async function deductPacks() {
-  const lessons = await db.lessonInstance.findMany({
-    where: { deductedAt: null, isTrial: false, student: { payType: "PACK" }, charged: true, status: { in: ["DONE", "MISSED"] } },
-    orderBy: { startsAt: "asc" },
-    take: 500,
-    include: { student: { select: { teacherId: true } } },
-  });
-  for (const l of lessons) {
-    if (!l.student || !l.studentId) continue;
-    const studentId = l.studentId;
-    await inTeacherSchedule(l.student.teacherId, async (tx) => {
-      const lesson = await tx.lessonInstance.findFirst({ where: {
-        id: l.id, studentId, deductedAt: null, isTrial: false, charged: true,
-        student: { payType: "PACK" }, status: { in: ["DONE", "MISSED"] },
-      } });
-      if (!lesson) return;
-      const pack = await tx.pack.findFirst({ where: {
-        studentId, lessonsLeft: { gt: 0 }, OR: [{ frozenUntil: null }, { frozenUntil: { lt: lesson.startsAt } }],
-      }, orderBy: { startsAt: "asc" } });
-      if (!pack) return;
-      await tx.pack.update({ where: { id: pack.id }, data: { lessonsLeft: { decrement: 1 } } });
-      await tx.lessonInstance.update({ where: { id: lesson.id }, data: { deductedAt: new Date() } });
+export async function deductPacks() {
+  const cutoff = new Date();
+  let after: Prisma.LessonInstanceWhereInput = {};
+  while (true) {
+    const lessons = await db.lessonInstance.findMany({
+      where: {
+        ...pendingPackLesson, ...after, startsAt: { lte: cutoff },
+        student: { payType: "PACK", packs: { some: { lessonsLeft: { gt: 0 } } } },
+      },
+      orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      take: 500,
+      select: { id: true, startsAt: true, studentId: true, student: { select: { teacherId: true } } },
     });
+    for (const l of lessons) {
+      if (!l.student || !l.studentId) continue;
+      const studentId = l.studentId;
+      await inTeacherSchedule(l.student.teacherId, async (tx) => {
+        const lesson = await tx.lessonInstance.findFirst({ where: {
+          id: l.id, studentId, ...pendingPackLesson, startsAt: { lte: new Date() }, student: { payType: "PACK" },
+        } });
+        if (!lesson) return;
+        const pack = await tx.pack.findFirst({ where: {
+          studentId, lessonsLeft: { gt: 0 }, OR: [{ frozenUntil: null }, { frozenUntil: { lt: lesson.startsAt } }],
+        }, orderBy: { startsAt: "asc" } });
+        if (!pack || (isGiftRenewal(pack) && lesson.startsAt <= pack.startsAt)) return;
+        if (await tx.invoice.findFirst({ where: { studentId, status: { not: "CANCELLED" }, lessonIds: { has: lesson.id } } })) return;
+        if (pack.invoiceId) {
+          const bill = await tx.invoice.findUnique({ where: { id: pack.invoiceId }, select: { kind: true, period: true, createdAt: true } });
+          if (bill && isRenewal(bill) && lesson.startsAt <= bill.createdAt) return;
+        }
+        await tx.pack.update({ where: { id: pack.id }, data: { lessonsLeft: { decrement: 1 } } });
+        await tx.lessonInstance.update({ where: { id: lesson.id }, data: { deductedAt: new Date() } });
+      });
+    }
+    if (lessons.length < 500) break;
+    const last = lessons[lessons.length - 1];
+    after = { OR: [{ startsAt: { gt: last.startsAt } }, { startsAt: last.startsAt, id: { gt: last.id } }] };
   }
 }
 
@@ -272,7 +322,7 @@ async function remind(now: Date) {
   });
   for (const inv of open) {
     const every = inv.student.remindEveryDays;
-    if (!every) continue;
+    if (!every || isRenewal(inv)) continue;
     const since = (inv.remindedAt ?? inv.createdAt).getTime();
     if (now.getTime() - since < every * 864e5) continue;
     const invoice = await db.invoice.updateMany({

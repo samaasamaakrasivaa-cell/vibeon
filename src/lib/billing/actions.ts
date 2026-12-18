@@ -11,10 +11,11 @@ import { buildMessage } from "../invite";
 import { shortCode } from "../auth/crypto";
 import { tgEnabled, botUsername } from "../notify/telegram";
 import { payable } from "./lesson-pay";
-import { detachOpenLessons, paymentReportKey, resolvePaymentReport } from "./payment-state";
+import { closeRenewalNotice, detachOpenLessons, paymentReportKey, resolvePaymentReport } from "./payment-state";
 import { validInvoiceAmount, validLessonPrice, writeLessonPrices } from "./prices";
 import { inTeacherSchedule } from "../teacher/schedule-conflicts";
 import { packRenewalOffers } from "./pack-renewals";
+import { isRenewal } from "./renewal-details";
 import { pluralForm } from "@/lib/i18n/dict";
 
 const zan = (n: number) => `${n} ${pluralForm("ru", n, ["занятие", "занятия", "занятий"])}`;
@@ -191,6 +192,7 @@ export async function updateInvoice(id: string, input: { amount?: number; lesson
     const invoice = await tx.invoice.findFirst({ where: { id, student: { teacherId: teacher.id } }, include: { student: true } });
     if (!invoice) return "pay.err.notFound" as const;
     if (invoice.status === "CANCELLED") return "pay.editCancelled" as const;
+    if (isRenewal(invoice)) return "fin.renewalChanged" as const;
     if (input.lessons?.length) {
       const prices = new Map(input.lessons.map((lesson) => [lesson.id, lesson.price]));
       if (prices.size !== input.lessons.length ||
@@ -252,23 +254,28 @@ export async function rejectProof(id: string): Promise<R> {
 
 export async function resendInvoice(id: string): Promise<R> {
   const inv = await teacherInvoice(id);
-  await db.invoice.update({ where: { id }, data: { remindedAt: new Date(), remindCount: { increment: 1 } } });
-  await notifyInvoice(inv.student, inv, true);
+  const sent = await db.invoice.updateMany({ where: { id, status: "SENT" }, data: { remindedAt: new Date(), remindCount: { increment: 1 } } });
+  if (!sent.count) return { ok: false, error: (await getT()).t("pay.err.invoiceChanged") };
+  await notifyInvoice(inv.student, { ...inv, remindCount: inv.remindCount + 1 }, true, isRenewal(inv));
   refresh();
   return { ok: true };
 }
 
 export async function cancelInvoice(id: string): Promise<R> {
   const inv = await teacherInvoice(id);
-  await inTeacherSchedule(inv.student.teacherId, async (tx) => {
+  const cancelled = await inTeacherSchedule(inv.student.teacherId, async (tx) => {
     const current = await tx.invoice.findFirst({ where: { id, status: { in: ["SENT", "PROOF_SENT"] } } });
-    if (!current) return;
+    if (!current) return false;
+    if (current.kind === "pack" && await tx.pack.findUnique({ where: { invoiceId: id } })) return false;
     await tx.invoice.update({ where: { id }, data: { status: "CANCELLED" } });
+    if (isRenewal(current)) await closeRenewalNotice(tx, id);
     if (current.lessonIds.length) {
       await tx.lessonInstance.updateMany({ where: { id: { in: current.lessonIds }, studentId: current.studentId }, data: { billedAt: null } });
     }
     await resolvePaymentReport(tx, id);
+    return true;
   });
+  if (!cancelled) return { ok: false, error: (await getT()).t("pay.err.invoiceChanged") };
   await checksDone(inv.student.teacherId);
   refresh();
   return { ok: true };
@@ -353,16 +360,18 @@ export async function savePayDetails(text: string): Promise<R> {
 /** A student's declaration opens a teacher task and never records a transfer. */
 export async function reportLessonPayment(id: string): Promise<R> {
   const { t } = await getT();
-  const { s } = await me();
+  const { s, u } = await me();
   const reported = await inTeacherSchedule(s.teacherId, async (tx) => {
     const invoice = await tx.invoice.findFirst({
-      where: { id, studentId: s.id, kind: "lessons", student: { payType: "POSTPAID" } },
-      select: { status: true, lessonIds: true },
+      where: { id, studentId: s.id, student: { userId: u.id, payType: s.payType } },
+      select: { status: true, lessonIds: true, kind: true, period: true },
     });
-    if (!invoice?.lessonIds.length) return false;
+    if (!invoice) return false;
+    const renewal = isRenewal(invoice) && s.payType === "PACK";
+    if (!renewal && (s.payType !== "POSTPAID" || invoice.kind !== "lessons" || !invoice.lessonIds.length)) return false;
     if (invoice.status === "PROOF_SENT") return true;
     if (invoice.status !== "SENT") return false;
-    const lessonCount = await tx.lessonInstance.count({ where: {
+    const lessonCount = renewal ? 0 : await tx.lessonInstance.count({ where: {
       id: { in: invoice.lessonIds }, studentId: s.id, deductedAt: null, payLaterAt: null,
       OR: [{ status: "DONE" }, { status: "MISSED", charged: true }],
     } });
@@ -370,7 +379,9 @@ export async function reportLessonPayment(id: string): Promise<R> {
     await tx.invoice.update({ where: { id }, data: { status: "PROOF_SENT", proofKind: "declared", proofAt: new Date() } });
     const lang = (await tx.user.findUniqueOrThrow({ where: { id: s.teacherId }, select: { lang: true } })).lang;
     const name = [s.name, s.lastName].filter(Boolean).join(" ");
-    const title = lang === "EN" ? `${name} marked a lesson as paid. Please verify and confirm.`
+    const title = renewal
+      ? (lang === "EN" ? `${name} reported a pack payment. Please confirm.` : `${name} сообщает об оплате абонемента. Проверьте и подтвердите.`)
+      : lang === "EN" ? `${name} marked a lesson as paid. Please verify and confirm.`
       : `${name} сообщает об оплате занятия. Проверьте и подтвердите.`;
     const dedupe = paymentReportKey(id);
     const link = `/teacher/finance?tab=check&c=toCheck&hl=${id}#inv-${id}`;

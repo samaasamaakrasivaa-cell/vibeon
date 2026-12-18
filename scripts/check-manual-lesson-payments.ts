@@ -28,7 +28,7 @@ const { deliverPending } = load("../src/lib/notify") as typeof import("../src/li
 const { currentPaymentReminder } = load("../src/lib/billing/reminders") as typeof import("../src/lib/billing/reminders");
 const { packRenewalOffers } = load("../src/lib/billing/pack-renewals") as typeof import("../src/lib/billing/pack-renewals");
 const { weekReport } = load("../src/lib/billing/weekly") as typeof import("../src/lib/billing/weekly");
-const { billPostpaid, createInvoice } = load("../src/lib/billing/engine") as typeof import("../src/lib/billing/engine");
+const { billPostpaid, createInvoice, deductPacks } = load("../src/lib/billing/engine") as typeof import("../src/lib/billing/engine");
 
 async function checkInvitedStudents() {
   const marker = randomUUID();
@@ -114,6 +114,41 @@ async function checkInvitedStudents() {
   assert.equal((await packRenewalOffers(db, teacher.id)).find((offer) => offer.student.id === packStudent.id)?.packId, pack.id);
   assert.equal((await billing.renewFinishedPack(packStudent.id, pack.id, 4, 7200, "paid")).ok, true);
   assert.equal((await read()).received, 9000);
+}
+
+async function checkRenewalReader() {
+  const { renewalPeriod, coverageEntry } = load("../src/lib/billing/renewal-details") as typeof import("../src/lib/billing/renewal-details");
+  const teacher = await db.user.create({ data: {
+    name: "Reader fixture", email: `${randomUUID()}@example.test`, role: "TEACHER", timezone: "UTC", teacherProfile: { create: {} },
+  } });
+  actor = teacher;
+  const student = await db.student.create({ data: { teacherId: teacher.id, name: "Reader", payType: "PACK", status: "ACTIVE" } });
+  const old = await db.pack.create({ data: {
+    studentId: student.id, lessonsTotal: 4, lessonsLeft: 0, price: 8000, startsAt: new Date(Date.now() - 7 * 86400000),
+  } });
+  const lesson = (days: number) => db.lessonInstance.create({ data: {
+    studentId: student.id, teacherId: teacher.id, status: "DONE", price: 2000, startsAt: new Date(Date.now() - days * 86400000),
+  } });
+  const excluded = await lesson(2);
+  const included = await lesson(1);
+  const period = renewalPeriod({
+    previousId: old.id, previous: [], completed: false, message: "", options: [],
+    included: [{ id: included.id, ...coverageEntry(included) }], excluded: [{ id: excluded.id, ...coverageEntry(excluded) }],
+  });
+  const invoice = await db.invoice.create({ data: { studentId: student.id, kind: "pack", amount: 8000, packLessons: 4, period } });
+  assert.equal((await billing.updateInvoice(invoice.id, { amount: 100 })).ok, false);
+  assert.ok((await billing.markPaid(invoice.id)).ok);
+  await deductPacks();
+  await deductPacks();
+  const pack = await db.pack.findUniqueOrThrow({ where: { invoiceId: invoice.id } });
+  assert.equal(pack.lessonsLeft, 3);
+  assert.equal((await db.lessonInstance.findUniqueOrThrow({ where: { id: excluded.id } })).deductedAt, null);
+  assert.ok((await db.lessonInstance.findUniqueOrThrow({ where: { id: included.id } })).deductedAt);
+  assert.ok((await schedule.packReturn(included.id)).ok);
+  assert.equal((await db.pack.findUniqueOrThrow({ where: { id: pack.id } })).lessonsLeft, 4);
+  await db.invoice.update({ where: { id: invoice.id }, data: { status: "SENT" } });
+  assert.equal((await billing.markPaid(invoice.id)).ok, false);
+  assert.equal((await billing.cancelInvoice(invoice.id)).ok, false);
 }
 
 async function main() {
@@ -242,6 +277,7 @@ async function main() {
   assert.equal((await billing.undoPaid(renewal.id)).ok, false);
   assert.equal((await invoice(renewal.id)).status, "PAID");
   await checkInvitedStudents();
+  await checkRenewalReader();
   console.log("Manual payments, invited students, reminder guards, price scope, rollback and statistics passed");
 }
 void main().catch((error: unknown) => { console.error(error); process.exitCode = 1; }).finally(() => db.$disconnect());
