@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "4a2b5643286b9997705b8dd7d3b272f8c99209cc",
     "branch": "codex/builder/video-time-select",
-    "next": "Проверить замену времени и сохранение в конструкторе в изолированном Chromium.",
-    "stage": "implementation"
+    "head_sha": "a1fa22fe845cc3c156a8b768e9055995c8dcb6d5",
+    "next": "Независимое ревью и проверки SHA #489, затем интеграция и подтверждение выпуска.",
+    "pr": 489,
+    "stage": "review",
+    "test_run": 50371749709
   },
   "release": null,
   "source": "direct",
