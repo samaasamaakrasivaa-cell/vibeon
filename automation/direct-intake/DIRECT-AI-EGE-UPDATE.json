@@ -1,10 +1,15 @@
 {
   "claim_id": "b8dfcbbff388ce6bbfa2f278eb30eb59",
   "handoff": null,
-  "issue": null,
+  "issue": 473,
   "key": "DIRECT-AI-EGE-UPDATE",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "85496d0cc67d72520b5c76a1d255455efc29a245",
+    "branch": "codex/ai-quality/ege-update",
+    "next": "Проверить приоритет ФИПИ, советы и пересчёт.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
