@@ -9,7 +9,7 @@ import { publish } from "../live/bus";
 import { weeklyReports } from "../roadmap/jobs";
 import { notify, notifyPayer } from "../notify";
 import { packEndsAt } from "../teacher/pack";
-import { pendingPackLesson, renewalCandidates } from "./pack-history";
+import { isGiftRenewal, pendingPackLesson, renewalCandidates } from "./pack-history";
 import { isRenewal, payerEmail, renewalTerms, coverageEntry } from "./renewal-details";
 import { closeRenewalNotice, invoiceReminderPrefix, packRenewalInvoicePrefix, resolvePaymentReport } from "./payment-state";
 import { inTeacherSchedule } from "../teacher/schedule-conflicts";
@@ -240,7 +240,7 @@ export async function deductPacks() {
         const pack = await tx.pack.findFirst({ where: {
           studentId, lessonsLeft: { gt: 0 }, OR: [{ frozenUntil: null }, { frozenUntil: { lt: lesson.startsAt } }],
         }, orderBy: { startsAt: "asc" } });
-        if (!pack) return;
+        if (!pack || (isGiftRenewal(pack) && lesson.startsAt <= pack.startsAt)) return;
         if (await tx.invoice.findFirst({ where: { studentId, status: { not: "CANCELLED" }, lessonIds: { has: lesson.id } } })) return;
         if (pack.invoiceId) {
           const bill = await tx.invoice.findUnique({ where: { id: pack.invoiceId }, select: { kind: true, period: true, createdAt: true } });

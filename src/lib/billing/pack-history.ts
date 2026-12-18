@@ -2,6 +2,13 @@ import type { Invoice, LessonInstance, Pack, Prisma } from "@prisma/client";
 
 import { renewalTerms } from "./renewal-details";
 
+// Complimentary renewals have no invoice. Only this version creates their
+// pack and selected deductions in one transaction at the exact same instant.
+export const giftRenewalPrefix = "gift-v1-";
+export function isGiftRenewal(pack: Pick<Pack, "id" | "price" | "invoiceId">) {
+  return pack.price === 0 && !pack.invoiceId && pack.id.startsWith(giftRenewalPrefix);
+}
+
 type Entry = Pick<LessonInstance, "id" | "startsAt" | "deductedAt" | "status">;
 type Bill = Pick<Invoice, "id" | "period" | "kind" | "status" | "paidAt">;
 

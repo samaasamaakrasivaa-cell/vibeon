@@ -10,6 +10,7 @@ import { addDaysIso, fromZoned, hhmm, isoDay, parseIsoDay } from "../time";
 import { getT } from "../i18n/server";
 import { invalidateLessonSessions, withLessonLifecycleLock } from "../live/lesson-session";
 import { notify, notifyPayer } from "../notify";
+import { isGiftRenewal } from "../billing/pack-history";
 import { isRenewal, renewalTerms } from "../billing/renewal-details";
 import { detachOpenLessons } from "../billing/payment-state";
 import { nextPricedLessons, validLessonPrice, writeLessonPrices } from "../billing/prices";
@@ -360,8 +361,10 @@ async function correctionPackReturns(
       select: { id: true, kind: true, period: true },
     });
     const sources = bills.filter(b => renewalTerms(b)?.included.some(l => l.id === id));
-    if (sources.length > 1) return null;
-    const used = packs.filter(p => p.lessonsLeft < p.lessonsTotal && (!sources.length || p.invoiceId === sources[0].id));
+    const gifts = packs.filter(p => isGiftRenewal(p) && p.startsAt.getTime() === deductedAt.getTime());
+    if (sources.length + gifts.length > 1) return null;
+    const used = packs.filter(p => p.lessonsLeft < p.lessonsTotal &&
+      (!sources.length || p.invoiceId === sources[0].id) && (!gifts.length || p.id === gifts[0].id));
     if (used.length !== 1) return null;
     const pack = used[0];
     const count = (returns.get(pack.id)?.count ?? 0) + 1;
