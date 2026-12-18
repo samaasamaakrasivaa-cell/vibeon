@@ -8,9 +8,10 @@
     "base_sha": "ee553fe223a7c3d416e149ab047116a2ba2e0918",
     "branch": "codex/ai-quality/hw-audio313",
     "head_sha": "62d0b741bc087d59dfb196e0dd2d9fee0775942a",
-    "next": "Подтвердить выпуск распознавания ДЗ через штатный CI и сверить версию сайта",
+    "merge_sha": "20255838435a182f5627d86b1d1d9ffecdb1d00d",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 480,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50317714525
   },
   "release": null,
