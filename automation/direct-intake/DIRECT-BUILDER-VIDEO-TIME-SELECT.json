@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50371749709
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50371749709,
+      "sha": "a1fa22fe845cc3c156a8b768e9055995c8dcb6d5"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50373189947,
+      "sha": "ad9cfb441e250f777d5025c5477da4610b7d3ffd"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — в задании «Видео» по клику в поле «С» или «До» можно сразу набрать или вставить новое время. Повторный клик позволяет исправить одну цифру.",
+    "review": {
+      "comment": 6416861998,
+      "result": "success",
+      "sha": "a1fa22fe845cc3c156a8b768e9055995c8dcb6d5"
+    },
+    "site_sha": "ad9cfb441e250f777d5025c5477da4610b7d3ffd"
+  },
   "source": "direct",
   "version": 1
 }
