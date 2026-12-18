@@ -9,7 +9,7 @@
     "branch": "codex/teacher/current-homework",
     "head_sha": "706ad59640312bec40918076e90b03742c44876d",
     "merge_sha": "cdc24931a32bb051cff23a0f65ba776b6dd7460a",
-    "next": "Подтвердить выпуск CI 50380272626 и публичную версию сайта.",
+    "next": "Выпуск 50380272626 подтверждён сайтом на cdc24931a32bb051cff23a0f65ba776b6dd7460a. Сценарии проверены на синтетических данных.",
     "pr": 491,
     "stage": "publication",
     "test_run": 50378520033
