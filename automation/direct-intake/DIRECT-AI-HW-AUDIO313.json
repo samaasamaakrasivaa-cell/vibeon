@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50317714525
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50317714525,
+      "sha": "62d0b741bc087d59dfb196e0dd2d9fee0775942a"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50319177301,
+      "sha": "20255838435a182f5627d86b1d1d9ffecdb1d00d"
+    },
+    "owner_note": "Для владельца: Домашние задания — преподаватель может расшифровать сохранённый ответ до 10 минут и 10 МиБ. Для записи 5:13 снова нажмите «Расшифровать». Перезаписывать ответ не нужно.",
+    "review": {
+      "comment": 6412387329,
+      "result": "success",
+      "sha": "62d0b741bc087d59dfb196e0dd2d9fee0775942a"
+    },
+    "site_sha": "20255838435a182f5627d86b1d1d9ffecdb1d00d"
+  },
   "source": "direct",
   "version": 1
 }
