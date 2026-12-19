@@ -365,6 +365,9 @@ assert.equal(revised({}, 5, false), undefined);
   assert.equal(spoken.notes.length, 7);
   assert.equal(spoken.text, source);
   assert.equal(spoken.recommended, 8.5);
+  const caseEdits = ["polish", "Polish"].map((original, i) => ({ ...draft[6], original,
+    corrected: i === 0 ? "Polish" : "polish", start: i * 7, end: i * 7 + 6 }));
+  assert.equal(checkpointRecommendationBreakdown(task, caseEdits, "polish Polish").count, 2);
   const raw = { edits: [{ original: "Teh", corrected: "The", type: "error", category: "spelling", rule: "typo" }] };
   const input = { student_text: source, level: "B2", task_type: "essay" as const };
   assert.equal(normalize(raw, input).result.edits[0].checkpointRule, undefined);

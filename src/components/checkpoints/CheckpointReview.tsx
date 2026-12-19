@@ -141,13 +141,13 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
             answer={row.value} initial={reviews[row.id]} max={fields.max} publishing={pending}
             onBusy={onBusy}
             onChange={next => {
-              changeFeedback({ useReview: Boolean(next.confirmed) });
+              // Neither a private edit nor applying a grade opts a published answer back in.
+              if (!next.confirmed && share.useReview) changeFeedback({ useReview: false });
               setReviews(current => ({ ...current, [row.id]: next }));
               setPoints(current => current[row.id]?.suggested
                 ? { ...current, [row.id]: { max: current[row.id].max, score: "" } } : current);
             }}
             onUseScore={(max, score) => {
-              changeFeedback({ useReview: true });
               setPoints(current => ({ ...current, [row.id]: { max: String(max), score: String(score), suggested: true } }));
             }} />
           : undefined;

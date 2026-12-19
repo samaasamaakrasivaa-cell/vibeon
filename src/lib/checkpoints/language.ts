@@ -186,7 +186,7 @@ function languageRule(edit: CheckpointEdit, category: Weighted, index: number, s
   const narrow = category === "grammar" && rule && rule.length >= 15 && rule.split(/\s+/).length >= 4 &&
     /\b(?:missing|omitted|unnecessary|indefinite|definite|singular|plural|after|before|instead|third.person|auxiliary)\b|пропуск|отсутств|вместо|неопределённ|определённ|единственн|множественн|после |перед /iu.test(rule);
   const articleOnly = category === "grammar" && /^(?:a|an|the)$/u.test(pair[0]);
-  const key = local ? repeatKey(position, index) : narrow ? normalize(rule) : articleOnly ? String(index) : JSON.stringify(pair);
+  const key = local || category === "spelling" ? repeatKey(position, index) : narrow ? normalize(rule) : articleOnly ? String(index) : JSON.stringify(pair);
   const gross = local?.startsWith("G05") || (!local && edit.severity === "material");
   return { key: category + ":" + key, rule, gross: Boolean(gross) };
 }
