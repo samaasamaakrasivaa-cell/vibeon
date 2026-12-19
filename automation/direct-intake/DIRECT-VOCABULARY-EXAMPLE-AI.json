@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "e87127e929009001f9be6acbbfcbab061ca66654",
     "branch": "codex/vocabulary-training/example-ai",
-    "next": "Добавить явную проверку примера ученика на двух экранах, проверить сохранение и приватность.",
-    "stage": "implementation"
+    "head_sha": "9f7587f2f0f6e840350dadffe25b2c81fc032457",
+    "next": "Проверить ревью и результаты CI на актуальном коммите.",
+    "pr": 498,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
