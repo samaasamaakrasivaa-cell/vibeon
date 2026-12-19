@@ -1,10 +1,15 @@
 {
   "claim_id": "bd4d2bf8174846538fe0677acf033ff0",
   "handoff": null,
-  "issue": null,
+  "issue": 506,
   "key": "DIRECT-AI-CHECKPOINT-TIPS",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "b06031051289878dd8ceab1d160b7d8f4cceedb8",
+    "branch": "codex/ai-quality/checkpoint-tips",
+    "next": "Проверить отдельную генерацию без потери прежнего разбора и баллов.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
