@@ -8,9 +8,10 @@
     "base_sha": "15322301be79a7b8bcaa74c144a364a521e3d4f9",
     "branch": "codex/homework/student-lesson-progress",
     "head_sha": "4b3123131fcf5277e3ba5a568ef1c21a4b838c4f",
-    "next": "Проверить сборку в браузере, очередь и обновление счётчиков после утверждения теста",
+    "next": "Сверить итоговое дерево и выпуск в main",
     "pr": 525,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 50542534596
   },
   "release": null,
   "source": "direct",
