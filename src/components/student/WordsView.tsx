@@ -10,6 +10,8 @@ import { addMyWord, deleteMyWord, enrichMyWord, lookupMyWord, practiceResult, se
 import { splitWordExample } from "@/lib/student/word-example";
 import { wordTranslations } from "@/lib/student/word-translations";
 import { dictationGrade, shuffle } from "@/lib/tasks/parse";
+import { ExampleCheck } from "./ExampleCheck";
+import { FittingTextarea } from "../tasks/AnswerText";
 import styles from "./PersonalWordCard.module.css";
 
 export type W = {
@@ -114,6 +116,40 @@ function GoalDialog({ p, onClose }: { p: Props; onClose: () => void }) {
           }
         })}>{t("common.save")}</button></div>
     </Dialog>
+  );
+}
+
+function PersonalExample({ word }: { word: W }) {
+  const { t } = useT();
+  const [text, setText] = useState(word.ownExample ?? "");
+  const [failed, setFailed] = useState(false);
+  const last = useRef(text);
+
+  async function save(value: string) {
+    if (value === last.current && !failed) return;
+    last.current = value;
+    setFailed(false);
+    try {
+      const result = await updateMyWord(word.id, { ownExample: value });
+      if (last.current === value) setFailed(!result.ok);
+    } catch {
+      if (last.current === value) setFailed(true);
+    }
+  }
+
+  return (
+    <div className={styles.ownExample}>
+      <label>
+        <span>{t("tk.ownExample")}</span>
+        <FittingTextarea className="input w-full" lang="en" maxLength={400} value={text}
+          onChange={event => setText(event.target.value)} onBlur={() => void save(text)} />
+      </label>
+      {failed && <div role="alert" className="small text-bad">
+        {t("wd.exampleSaveError")} <button type="button" className="btn plain sm" onClick={() => void save(text)}>{t("common.save")}</button>
+      </div>}
+      <ExampleCheck source={{ wordId: word.id }} word={word.word} text={text}
+        apply={value => { setText(value); void save(value); }} />
+    </div>
   );
 }
 
@@ -266,11 +302,7 @@ function PersonalWordCard({ word, accent, level, onDelete, onAddSynonym }: {
       {!alternate && canSuggest && (
         <button type="button" className={styles.suggest} onClick={() => void load(true)}>{t("wd.cardSuggestSynonyms")}</button>
       )}
-      <label className={styles.ownExample}>
-        <span>{t("tk.ownExample")}</span>
-        <input className="input" defaultValue={word.ownExample ?? ""} lang="en"
-          onBlur={(e) => e.target.value !== (word.ownExample ?? "") && updateMyWord(word.id, { ownExample: e.target.value })} />
-      </label>
+      <PersonalExample word={word} />
     </article>
   );
 }

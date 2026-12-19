@@ -1284,7 +1284,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const recipient = gTeacher ? d.group!.members.find(member => member.sid === sid)?.name : undefined;
     if (gTeacher && !recipient) return null;
     return {
-      recipient, words: wordsBy[sid] ?? [],
+      lessonId: d.id, recipient, words: wordsBy[sid] ?? [],
       async save(entry, taskId, index, confirmation) {
         await flushAnswers();
         const queueKey = JSON.stringify([d.id, sid, taskId, wordExampleKey(index)]);
