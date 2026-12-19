@@ -8,9 +8,10 @@
     "base_sha": "cdc24931a32bb051cff23a0f65ba776b6dd7460a",
     "branch": "codex/ai-quality/speech-recheck",
     "head_sha": "d402f6182f81a6507866318d2a8ae5fe503cc743",
-    "next": "Подтвердить выпуск распознавания ДЗ через штатный CI и сверить версию сайта",
+    "merge_sha": "bc78ea1ca56e4772712e19ab859d737be4910c96",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 493,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50472235328
   },
   "release": null,
