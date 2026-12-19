@@ -8,9 +8,10 @@
     "base_sha": "b06031051289878dd8ceab1d160b7d8f4cceedb8",
     "branch": "codex/ai-quality/checkpoint-tips",
     "head_sha": "20c2df6523f13a30feb7317435614dd4e5646447",
-    "next": "Подтвердить выпуск оценивания срезов через штатный CI и сверить версию сайта",
+    "merge_sha": "f3b1d39a08734783d33fa7bd5ec42bb0d59afb0a",
+    "next": "Проверить публикацию образа и фактическую ревизию публичного health",
     "pr": 507,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50509623194
   },
   "release": null,
