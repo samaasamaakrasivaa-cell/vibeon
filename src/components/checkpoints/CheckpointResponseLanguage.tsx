@@ -1,37 +1,48 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { transcribePlacement } from "@/components/ai/audio";
 import { AnnotatedResponse } from "@/components/placement/AnnotatedResponse";
-import { assessCheckpointTask, reviewCheckpointLanguage, saveCheckpointTranscript, updateCheckpointLanguageReview } from "@/lib/checkpoints/language-actions";
-import { checkpointDraftRevision, type CheckpointLanguage } from "@/lib/checkpoints/language";
+import { CheckpointRequirements, type ReviewChange } from "./CheckpointRequirements";
+import { assessCheckpointTask, saveCheckpointRequirements, reviewCheckpointLanguage, saveCheckpointTranscript, updateCheckpointLanguageReview } from "@/lib/checkpoints/language-actions";
+import { defaultGrammar, checkpointDraftRevision, type CheckpointLanguage } from "@/lib/checkpoints/language";
 import type { WordTiming } from "@/lib/ai/speechkit-transcript";
 import { checkpointRecordingUrl } from "@/lib/checkpoints/recordings";
 import { useT } from "@/lib/i18n/client";
 
-export function CheckpointResponseLanguage({ id, itemId, recording, answer, initial, max, onUseScore }: {
+export function CheckpointResponseLanguage({ id, itemId, recording, answer, initial, max, publishing, onBusy, onChange, onUseScore }: {
   id: string; itemId: string; recording?: string; answer: string; initial?: CheckpointLanguage;
+  publishing: boolean; onBusy: (itemId: string, value: boolean) => void; onChange: (value: CheckpointLanguage) => void;
   max: string; onUseScore: (max: number, score: number) => void;
 }) {
   const { lang, t } = useT();
   const ru = lang === "ru";
-  const [language, setLanguage] = useState(initial ?? {});
+  const language = initial ?? {};
+  const version = language.version ?? "";
+  const [editing, setEditing] = useState(false);
+  function setLanguage(next: CheckpointLanguage) {
+    setEditing(false);
+    onChange(next);
+  }
   const [transcript, setTranscript] = useState(initial?.transcript ?? "");
   const [error, setError] = useState("");
   const [taskError, setTaskError] = useState("");
-  const [operation, setOperation] = useState<"speech" | "save" | "review" | "confirm" | "decision" | "task">();
-  const [pending, start] = useTransition();
+  const [operation, setOperation] = useState<"speech" | "save" | "review" | "confirm" | "decision" | "task" | "requirements">();
+  const [running, start] = useTransition();
+  const pending = publishing || running;
+  const locked = pending || editing;
   const audio = recording && checkpointRecordingUrl(id, itemId, recording);
   const dirty = Boolean(audio && transcript !== (language.transcript ?? ""));
   const source = audio ? language.transcript ?? "" : answer;
   const draft = language.draft;
   const task = language.confirmed ? language.taskReview : undefined;
-  const number = new Intl.NumberFormat(ru ? "ru-RU" : "en-GB", { maximumFractionDigits: 2 });
+  const busy = editing || running || dirty;
+  useEffect(() => { onBusy(itemId, busy); }, [busy, itemId, onBusy]);
   const text = (russian: string, english: string) => ru ? russian : english;
 
   async function save(text: string, timings?: WordTiming[]) {
     if (!recording) return;
-    const result = await saveCheckpointTranscript(id, itemId, recording, language.transcript ?? "", text, timings);
+    const result = await saveCheckpointTranscript(id, itemId, recording, language.transcript ?? "", text, version, timings);
     if (result.error) { setError(result.error); return; }
     if (result.language) {
       setLanguage(result.language);
@@ -39,11 +50,14 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
     }
   }
 
-  function run(kind: NonNullable<typeof operation>, decision?: { index: number; dismissed: boolean }) {
+  function run(kind: NonNullable<typeof operation>, decision?: "reopen" | { index: number; dismissed: boolean }, change?: ReviewChange) {
+    if ((kind === "review" || kind === "speech" || kind === "save") && language.taskReview &&
+      !window.confirm(text("Заново проверить язык и сбросить разбор требований? Опубликованные баллы сохранятся.", "Reset the requirements review? Published grades are preserved."))) return;
+    if (kind === "task" && task && !window.confirm(text("Заменить текущий разбор требований и настройки грамматики новым?", "Replace current requirements and grammar settings?"))) return;
     setOperation(kind);
     setError("");
     setTaskError("");
-    const showError = kind === "task" ? setTaskError : setError;
+    const showError = kind === "task" || kind === "requirements" ? setTaskError : setError;
     start(async () => {
       try {
         if (kind === "speech" && audio) {
@@ -54,9 +68,10 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
           await save(recognized.text, recognized.words);
         } else if (kind === "save") await save(transcript);
         else {
-          const result = kind === "review" ? await reviewCheckpointLanguage(id, itemId, source)
-            : kind === "task" ? await assessCheckpointTask(id, itemId, source, max.trim() ? Number(max) : undefined)
-            : await updateCheckpointLanguageReview(id, itemId, source, checkpointDraftRevision(draft ?? []), decision);
+          const result = kind === "review" ? await reviewCheckpointLanguage(id, itemId, source, version)
+            : change ? await saveCheckpointRequirements(id, itemId, source, version, change.task, change.policy)
+            : kind === "task" ? await assessCheckpointTask(id, itemId, source, version, max.trim() ? Number(max) : undefined)
+            : await updateCheckpointLanguageReview(id, itemId, source, checkpointDraftRevision(draft ?? []), version, decision);
           if (result.error) showError(result.error);
           else if (result.language) {
             setLanguage(result.language);
@@ -78,27 +93,27 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
     {audio && <>
       <audio controls preload="metadata" src={audio} className="w-full" aria-label={ru ? "Запись ответа" : "Recorded answer"} />
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn secondary sm" disabled={pending || dirty} onClick={() => run("speech")}>
+        <button type="button" className="btn secondary sm" disabled={locked || dirty} onClick={() => run("speech")}>
           {operation === "speech" ? ru ? "Распознаём речь…" : "Transcribing…" :
             language.transcript ? ru ? "Расшифровать заново" : "Transcribe again" : ru ? "Расшифровать запись" : "Transcribe recording"}
         </button>
       </div>
       <label className="field">{ru ? "Расшифровка" : "Transcript"}
-        <textarea className="textarea" rows={3} value={transcript} maxLength={12000} disabled={pending}
+        <textarea className="textarea" rows={3} value={transcript} maxLength={12000} disabled={locked}
           onChange={event => setTranscript(event.target.value)} />
       </label>
       {dirty && <div className="flex flex-wrap gap-2">
-        <button type="button" className="btn secondary sm" disabled={pending} onClick={() => run("save")}>
+        <button type="button" className="btn secondary sm" disabled={locked} onClick={() => run("save")}>
           {ru ? "Сохранить расшифровку" : "Save transcript"}
         </button>
-        <button type="button" className="btn plain sm" disabled={pending} onClick={() => setTranscript(language.transcript ?? "")}>
+        <button type="button" className="btn plain sm" disabled={locked} onClick={() => setTranscript(language.transcript ?? "")}>
           {ru ? "Отменить правки" : "Discard changes"}
         </button>
       </div>}
     </>}
     <div className="flex flex-wrap gap-2 items-center justify-between">
       <h3 className="m-0">{text("1. Языковой разбор", "1. Language review")}</h3>
-      <button type="button" className="btn secondary sm" disabled={pending || dirty || !source.trim()} onClick={() => run("review")}>
+      <button type="button" className="btn secondary sm" disabled={locked || dirty || !source.trim()} onClick={() => run("review")}>
         {operation === "review" ? text("Проверяем…", "Checking…")
           : draft ? text("Проверить язык заново", "Review language again") : text("Проверить язык с ИИ", "Review language with AI")}
       </button>
@@ -122,7 +137,7 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
                   : t(edit.kind === "suggestion" ? "pl.annotationKind.suggestion" : "pl.annotationKind.error")}</span>
                 <p className="m-0"><span>{edit.original}</span>{edit.corrected && <> → <strong>{edit.corrected}</strong></>}</p>
                 <p className="small m-0">{edit.explanation}</p>
-                <button type="button" className="btn plain sm self-start" disabled={pending}
+                <button type="button" className="btn plain sm self-start" disabled={locked}
                   onClick={() => run("decision", { index, dismissed: !dismissed })}>
                   {dismissed ? text("Вернуть пометку", "Restore annotation") : text("Снять пометку", "Dismiss annotation")}
                 </button>
@@ -132,42 +147,27 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
       </div>
     </div>}
     {!dirty && draft && <div className="flex flex-wrap items-center gap-2">
-      {language.confirmed ? <span className="pill green">{text("Языковой разбор утверждён", "Language review confirmed")}</span>
-        : <button type="button" className="btn secondary sm" disabled={pending} onClick={() => run("confirm")}>
+      {language.confirmed ? <><span className="pill green">{text("Языковой разбор утверждён", "Language review confirmed")}</span>
+        <button type="button" className="btn plain sm" disabled={locked} onClick={() => run("decision", "reopen")}>
+          {text("Отменить утверждение разбора", "Reopen language review")}
+        </button></>
+        : <button type="button" className="btn secondary sm" disabled={locked} onClick={() => run("confirm")}>
           {text("Утвердить языковой разбор", "Confirm language review")}
         </button>}
     </div>}
     <section className="checkpoint-task-review">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="m-0">{text("2. Выполнение задания", "2. Task fulfillment")}</h3>
-        <button type="button" className="btn secondary sm" disabled={pending || dirty || !language.confirmed} onClick={() => run("task")}>
+        <button type="button" className="btn secondary sm" disabled={locked || dirty || !language.confirmed} onClick={() => run("task")}>
           {operation === "task" ? text("Проверяем требования…", "Reviewing requirements…") : text("Проверить выполнение задания", "Review task fulfillment")}
         </button>
       </div>
       {!language.confirmed && <p className="muted small m-0">{text("Сначала утвердите языковой разбор.", "Confirm the language review first.")}</p>}
-      {taskError && <p className="alert m-0" role="alert">{taskError}</p>}
-      {!dirty && task && <>
-        <ul className="checkpoint-language-notes">
-          {task.requirements.map(row => <li key={row.instruction}>
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <span className={`pill ${row.status === "met" ? "green" : row.status === "partial" ? "orange" : "red"}`}>
-                {row.status === "met" ? text("Выполнено", "Met") : row.status === "partial" ? text("Частично", "Partial") : text("Упущено", "Missing")}
-              </span>
-              <b className="small">{number.format(row.max - row.deduction)} / {number.format(row.max)}
-                {row.deduction > 0 && <> · −{number.format(row.deduction)}</>}</b>
-            </div>
-            <p className="m-0"><strong>{text("Требование", "Requirement")}</strong> · {row.instruction}</p>
-            {row.evidence && <blockquote className="m-0">{row.evidence}</blockquote>}
-            <p className="m-0 small">{row.explanation}</p>
-          </li>)}
-        </ul>
-        <div className="flex flex-wrap gap-3 items-center">
-          <strong>{text("Рекомендация ИИ", "AI recommendation")} · {number.format(task.score)} / {number.format(task.max)}</strong>
-          <button type="button" className="btn secondary sm" onClick={() => onUseScore(task.max, task.score)}>
-            {text("Подставить в поля оценки", "Fill in score fields")}
-          </button>
-        </div>
-      </>}
+      {taskError && !task && <p className="alert m-0" role="alert">{taskError}</p>}
+      {!dirty && task && <CheckpointRequirements key={version} saved={{ task, policy: language.grammar ?? defaultGrammar }}
+        edits={draft ?? []} source={source} busy={pending} onDirty={setEditing} onUseScore={onUseScore}
+        onSave={change => run("requirements", undefined, change)} />}
+      {taskError && task && <p className="alert m-0" role="alert">{taskError}</p>}
     </section>
   </section>;
 }

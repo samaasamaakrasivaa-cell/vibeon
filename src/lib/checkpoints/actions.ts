@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -197,7 +198,7 @@ async function lockCheckpointReview(tx: Prisma.TransactionClient, id: string, te
   return Boolean(locked);
 }
 
-export async function confirmCheckpoint(id: string, input: unknown, rawVerdict?: unknown, rawMultiMode?: unknown) {
+export async function confirmCheckpoint(id: string, input: unknown, version: string, itemVersions: Record<string, string>, rawVerdict?: unknown, rawMultiMode?: unknown) {
   const teacher = await requireUser("TEACHER");
   const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.union([z.boolean(), pointMark, z.null()])).safeParse(input);
   if (!parsed.success) return { error: "Проверьте оценки." };
@@ -211,6 +212,9 @@ export async function confirmCheckpoint(id: string, input: unknown, rawVerdict?:
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
     if (!data || (cp.status !== checkpointStatus.done && cp.status !== checkpointStatus.review)) return { error: "Ученик ещё не отправил ответы." };
+    if (version !== (data.publicationVersion ?? "") || Object.keys(parsed.data).some(key =>
+      (itemVersions?.[key] ?? null) !== (data.language?.[key]?.version ?? "")))
+      return { error: "Оценка или разбор уже изменились. Обновите страницу и сверьте баллы." };
     const threshold = data.assignment ? data.assignment.passPercent : checkpointPassPercent;
     const manual = threshold === null ? verdict.data ?? data.verdict : undefined;
     if (threshold === null && !manual) return { error: "Выберите, зачесть срез или отправить на доработку." };
@@ -232,7 +236,7 @@ export async function confirmCheckpoint(id: string, input: unknown, rawVerdict?:
     }
     const result = checkpointResult(data.definition, answers, marks, mode);
     if (result.pending) return { error: "Оцените все открытые ответы перед публикацией." };
-    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, verdict: manual, multiMode: mode, marks, scores: summary(result) }) } });
+    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, publicationVersion: randomUUID(), verdict: manual, multiMode: mode, marks, scores: summary(result) }) } });
     const now = new Date();
     await tx.notification.updateMany({ where: { userId: teacher.id, dedupe: reviewNoticeKey(id), doneAt: null },
       data: { doneAt: now, readAt: now } });
