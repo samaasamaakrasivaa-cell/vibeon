@@ -8,9 +8,11 @@ import { useT } from "@/lib/i18n/client";
 import { printPart, toWord } from "@/lib/report-export";
 import { Icon } from "@/components/Icon";
 import { CheckpointAnswerCard, type CheckpointAnswer } from "./CheckpointAnswerCard";
+import { CheckpointFeedback } from "./CheckpointFeedback";
+import type { PublishedFeedback } from "@/lib/checkpoints/feedback";
 import { CheckpointTopics } from "./CheckpointTopics";
 
-export type ReportRow = CheckpointAnswer & { audio?: string };
+export type ReportRow = CheckpointAnswer & { audio?: string; feedback?: PublishedFeedback };
 export type CheckpointReportMeta = {
   topic: string; title: string; student: string; studentHref?: string; submittedAt?: string;
   gender?: string | null; verdict?: CheckpointVerdict;
@@ -92,7 +94,9 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
           return interactive && renderRow ? renderRow(row, index, label) :
             <CheckpointAnswerCard key={row.id} row={row} number={index + 1} duration={label}
               audio={interactive && row.audio ? <audio controls preload="none" src={row.audio} className="w-full mt-2"
-                aria-label={t("st.checkpointYourAnswer")} /> : undefined} />;
+                aria-label={t("st.checkpointYourAnswer")} /> : undefined}>
+              {row.feedback && row.score !== null && <CheckpointFeedback feedback={row.feedback} score={row.score} max={row.max} print={!interactive} />}
+            </CheckpointAnswerCard>;
         })}
       </ol>
     </section>);

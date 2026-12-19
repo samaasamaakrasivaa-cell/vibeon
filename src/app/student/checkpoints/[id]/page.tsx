@@ -31,6 +31,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
     const { rows, correct, total } = checkpointResult(data.definition, state.answers, data.marks, data.multiMode);
     const published = rows.map(({ key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row }) => ({
       ...row, explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
+      feedback: data.publishedFeedback?.[row.id],
       audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
     }));
     content = <CheckpointReport correct={data.scores?.correct ?? correct} total={data.scores?.total ?? total} rows={published}
