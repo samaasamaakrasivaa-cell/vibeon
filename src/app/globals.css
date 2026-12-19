@@ -3222,7 +3222,7 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .student-lesson-empty, .study-empty { margin: 12px 0 0; padding: 16px; background: var(--surface2); border-radius: 16px; }
 .tl.student-lesson-grid {
   grid-template-columns: 198px minmax(0, 1fr) 204px;
-  grid-template-areas: "time topic actions" "time homework actions" "quick comment actions";
+  grid-template-areas: "time topic actions" "time homework actions";
   align-items: start; gap: 12px 24px; padding: 20px; overflow-wrap: anywhere;
 }
 .student-lesson-time {
@@ -3240,19 +3240,19 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
 .lesson-topic { grid-area: topic; display: grid; gap: 3px; padding-top: 6px; }
 .lesson-topic h4 { font-weight: 700; font-size: 21px; margin: 0; letter-spacing: -.025em; line-height: 1.22; }
 .student-lesson-countdown { display: block; color: var(--text2); font-size: 13px; font-variant-numeric: tabular-nums; }
-.student-lesson-grid .tl-quick { grid-area: quick; gap: 6px; }
+.student-lesson-grid .tl-quick { gap: 6px; }
 .student-lesson-grid .btn { font-size: 14px; }
 .lesson-prep { grid-area: homework; align-self: center; }
-.lesson-message { grid-area: comment; color: var(--text2); font-size: 13px; }
+.lesson-message { grid-column: 2; color: var(--text2); font-size: 13px; }
 .lesson-message summary { display: flex; align-items: center; gap: 6px; min-height: 34px; cursor: pointer; }
 .lesson-message summary::-webkit-details-marker { display: none; }
 .lesson-message[open] summary > :last-child { transform: rotate(90deg); }
 .lesson-message p { margin: 6px 0 0; white-space: pre-line; }
-.student-lesson-grid .tl-act { grid-area: actions; width: auto; min-width: 0; padding: 0; gap: 7px; text-align: center; }
-.student-lesson-grid .btn { height: auto; min-height: 38px; padding: 7px 10px; white-space: normal; text-align: center; }
+.student-lesson-grid .tl-act { grid-area: actions; width: auto; min-width: 0; padding: 0; gap: 12px; text-align: center; }
+.student-lesson-grid .btn { height: auto; min-height: 42px; padding: 7px 10px; white-space: normal; text-align: center; }
 .student-lesson-grid .btn:not(.primary,.plain) { color: var(--accent-text); background: var(--surface); }
 .student-lesson-grid .btn:not(.primary,.plain):hover { box-shadow: var(--shadow); }
-.student-lesson-grid .tl-quick .btn { min-height: 34px; flex: 1; background: var(--surface); font-size: 13px; padding: 5px 6px; border-radius: 20px; }
+.student-lesson-grid .tl-quick .btn { min-height: 38px; flex: 1; background: var(--surface); font-size: 13px; padding: 5px 6px; border-radius: 20px; }
 .student-lesson-grid .tl-quick .btn:hover { color: var(--accent-text); box-shadow: var(--shadow); }
 .student-lesson-grid .btn.lesson-homework { width: 100%; padding: 11px 14px; gap: 10px; border-radius: 16px; text-align: left; }
 .lesson-homework > span { flex: 1; }
@@ -3338,17 +3338,15 @@ details.prblock[open] .prchev { transform: rotate(180deg); }
   .study-columns { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .tl.student-lesson-grid {
     grid-template-columns: clamp(88px, 30cqi, 126px) minmax(0, 1fr);
-    grid-template-areas: "time topic" "homework homework" "actions actions" "quick quick" "comment comment";
+    grid-template-areas: "time topic" "homework homework" "actions actions";
     gap: 16px; padding: 16px;
   }
-  .tl.student-lesson-grid:not(:has(.lesson-message)) { grid-template-areas: "time topic" "homework homework" "actions actions" "quick quick"; }
-  .student-lesson-grid .tl-act { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
-  .student-lesson-grid .tl-act .btn { height: 100%; min-height: 44px; }
-  .student-lesson-grid .tl-quick { gap: 10px; }
-  .student-lesson-grid .tl-quick .btn { min-height: 38px; }
+  .student-lesson-grid .tl-act { display: grid; gap: 16px 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; }
+  .student-lesson-grid .tl-act > .btn { height: 100%; min-height: 44px; }
+  .student-lesson-grid .tl-quick { grid-column: 1/-1; gap: 10px; }
   .lesson-topic { gap: 6px; }
   .lesson-topic .small, .student-lesson-countdown { font-size: 12px; }
-  .lesson-message { border-top: 1px solid var(--sep); padding-top: 6px; font-size: 12px; }
+  .lesson-message { grid-column: 1/-1; border-top: 1px solid var(--sep); padding-top: 6px; font-size: 12px; }
   .lesson-message summary { justify-content: center; }
   #student-week .daytile time b { display: block; font-size: 15px; }
   .lesson-topic h4 { font-size: 18px; }
