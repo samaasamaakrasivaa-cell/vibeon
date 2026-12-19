@@ -1,10 +1,15 @@
 {
   "claim_id": "65b0edc92bc24786867e5674334b3923",
   "handoff": null,
-  "issue": null,
+  "issue": 513,
   "key": "DIRECT-AI-CHECKPOINT-THEORY",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "1babb18a77e2cee640ccfeb105a5db16b94a2eef",
+    "branch": "codex/ai-quality/checkpoint-theory",
+    "next": "Проверить сохранение ручных решений без публикации, доступ к письменной работе при фильтрации и пересдачу",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
