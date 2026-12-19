@@ -9,6 +9,7 @@
     "branch": "codex/ai-quality/checkpoint-accept",
     "head_sha": "dc8df61ccf2c1710b4c01a4d0cd33c6b75af3e6c",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "pr": 517,
     "stage": "review"
   },
   "release": null,
