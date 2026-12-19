@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { progress, snapshot, type Snapshot } from "./data";
 import { checkpointResult, checkpointStatus, type Answer } from "./definition";
-import { activeRevision, practicalAnswer, interimAnswers, type Revision } from "./revisions";
+import { activeRevision, studentRevision, practicalAnswer, interimAnswers, type Revision } from "./revisions";
 
 export function refreshRevision(id: string) {
   for (const path of ["/teacher/placement/checkpoints/" + id, "/student/checkpoints/" + id, "/student", "/teacher"]) revalidatePath(path);
@@ -21,6 +21,7 @@ export function submitAttempt(data: Snapshot, key: string, revision: Revision, a
     if (fields?.max) data.revisionDraft.points[key] = { max: fields.max, score: "" };
     else delete data.revisionDraft.points[key];
     delete data.revisionDraft.selections[key];
+    delete data.revisionDraft.accepted?.[key];
   }
 }
 
@@ -29,7 +30,7 @@ export function submitAttempt(data: Snapshot, key: string, revision: Revision, a
 export function improvementTarget(cp: { status: string; results: unknown; answers: unknown },
   key: string, published: string, voice: boolean) {
   const data = snapshot(cp.results);
-  if (!data || activeRevision(data, key)) return;
+  if (!data || studentRevision(data, key)) return;
   const interim = cp.status === checkpointStatus.review ? data.interim : undefined;
   if (!interim && cp.status !== checkpointStatus.done) return;
   if ((interim ? "interim-" + interim.version : data.publicationVersion ?? "") !== published) return;
@@ -43,6 +44,11 @@ export function improvementTarget(cp: { status: string; results: unknown; answer
 
 export function submitImprovement(target: NonNullable<ReturnType<typeof improvementTarget>>, submission: Answer) {
   const { data, key, answer, feedback, mark } = target;
+  const previous = activeRevision(data, key);
+  if (previous?.phase === "submitted") {
+    previous.phase = "published";
+    delete previous.language;
+  }
   const revision: Revision = { id: randomUUID(), initiator: "student", phase: "submitted",
     requestedAt: new Date().toISOString(), message: "", answer, feedback, mark };
   (data.revisions ??= {})[key] ??= [];

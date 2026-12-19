@@ -3,10 +3,10 @@ import { checkpointOutcome, checkpointPercent, checkpointReportStats } from "../
 import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointTopicGroups, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { amendNote, mergeNoteReview } from "../src/lib/checkpoints/notes";
 import { addCheckpointCoaching, adviceLevel, missingCoaching } from "../src/lib/checkpoints/language";
-import { adjusted, checkpointFeedback, feedbackPriorities, needsManualReason } from "../src/lib/checkpoints/feedback";
+import { adjusted, checkpointFeedback, feedbackRequest, studentFeedback, feedbackPriorities, needsManualReason } from "../src/lib/checkpoints/feedback";
 import { type CheckpointEdit, checkpointRecommendationBreakdown, revisedCheckpointReview, checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
 import { normalize, scrubWithMap } from "../src/lib/ai/check-core";
@@ -640,6 +640,11 @@ assert.throws(() => importCheckpoint(JSON.stringify({
   assert.equal(checkpointFeedback(request, { ...suggestion, confirmed: true }, "", true)?.recommended, 10);
   const revisedTask = revisedCheckpointReview(language, { ...task, nextStep: "Try again",
     requirements: [{ ...task.requirements[0], example: "For instance...", tip: "One more" }] }, language.grammar, "Share choices.", source)!;
+  const withOverview = { ...language, taskReview: { ...task, overview: "Saved" } };
+  const keep = revisedCheckpointReview(withOverview, { ...task, overview: "Client" }, { ...language.grammar, rate: 2 }, "Share choices.", source)!;
+  assert.equal(keep.taskReview.overview, "Saved");
+  const changedEvidence = { ...task, requirements: [{ ...task.requirements[0], explanation: "Changed" }] };
+  assert.equal(revisedCheckpointReview(withOverview, changedEvidence, language.grammar, "Share choices.", source)?.taskReview.overview, undefined);
   assert.equal(revisedTask.taskReview.score, task.score);
   assert.equal(revisedTask.taskReview.requirements[0].tip, "One more");
   assert.equal(revisedTask.taskReview.nextStep, "Try again");
@@ -743,13 +748,60 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
   const big = { ...small, status: "missing" as const, max: 3, deduction: 3, explanation: "No evidence", tip: "Give evidence." };
   const advice = feedbackPriorities({ comment: "", advice: "", notes: [], task: { max: 5, score: 1, requirements: [small, big] } }, false)!;
   assert.equal(advice.advice, "1. Give evidence.\n2. Link the ideas.");
-  assert(advice.comment.startsWith("−3 · No evidence"));
+  assert(advice.comment.includes("No evidence"));
+  assert(needsManualReason({ max: 5, score: 2 }, { ...advice, comment: "−3 · No evidence\n−1 · Weak link",
+    notes: [], recommended: 1, task: { max: 5, score: 1, requirements: [small, big] } }));
+  const all = Array.from({ length: 16 }, (_, i) => ({ ...big, tip: "Task " + i + " " + "x".repeat(570) }));
+  const full = feedbackPriorities({ comment: "", advice: "", notes: [], task: { max: 48, score: 0,
+    requirements: all, nextStep: "Write three sentences.", overview: "Link your arguments." } }, false)!;
+  assert.equal(full.advice.split("\n").length, 17);
+  assert(full.advice.includes("Task 15 ") && full.advice.endsWith("Write three sentences."));
+  assert.equal(full.comment, "Link your arguments.");
+  assert(feedbackRequest.safeParse({ ...full, useReview: true }).success);
   assert(!JSON.stringify(advice).includes("PRIVATE"));
   const shared = { ...advice, notes: [], recommended: 1, task: { max: 5, score: 1, requirements: [small, big] } };
   assert(needsManualReason({ max: 5, score: 2 }, shared));
   assert(!needsManualReason({ max: 5, score: 2 }, { ...shared, comment: "Credit for a valid alternative." }));
   const cleared = checkpointFeedback({ useReview: false, edited: { advice: true }, comment: "", advice: "" },
     undefined, "", false, shared)!;
+  const privateTask = { ...shared.task, overview: "Private summary", nextStep: "Old advice" };
+  assert.deepEqual(studentFeedback({ ...shared, task: privateTask })?.task, shared.task);
+  assert.deepEqual(studentFeedback({ ...cleared, task: privateTask })?.task, shared.task);
+  assert.equal(studentFeedback({ ...shared, advice: "", task: privateTask })?.task?.nextStep, "Old advice");
   assert.equal(cleared.omitAdvice, true);
   assert(!("edited" in cleared));
+}
+
+{
+  const topics = [
+    ["Infinitive phrases", [[2,0],[1,1],[1,1],[2,2],[2,2],[2,2],[3,3],[1,1],[2,2],[2,2],[1,1]]],
+    ["Subject raising", [[1,1],[2,2],[2,1],[1,1],[1,1],[2,2]]],
+    ["Existential there", [[1,1],[1,1]]],
+    ["Reporting passive", [[1,1],[1,1],[1,1],[1,0],[1,1]]],
+    ["Subject phrases", [[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,0]]],
+    ["Communication", [[1,null],[1,null]]],
+  ] as const;
+  const rows = topics.flatMap(([topic, skills]) => skills.flatMap(([assigned, correct], i) =>
+    Array.from({ length: assigned }, (_, n) => ({ graded: true, questionTopic: topic + " · " + (topic === "Communication" ? ["speaking", "writing"][i] : "skill " + i),
+      right: correct === null ? null : n < correct }))));
+  const groups = checkpointTopicGroups(checkpointQuestionTopics([...rows, { ...rows[0], graded: false }]));
+  assert.deepEqual(groups.map(g => [g.assigned, g.correct, g.pending, g.details.length]),
+    [[19,17,0,11], [24,21,0,4], [2,0,2,2]]);
+  assert.deepEqual(groups[1].details.map(g => [g.topic, g.assigned, g.correct, g.details.length]),
+    [["Infinitive forms",9,8,6], ["Existential there",2,2,2], ["Reporting passive",5,4,5], ["Subject phrases",8,7,8]]);
+  const standalone = checkpointTopicGroups(checkpointQuestionTopics(rows.filter(r => !r.questionTopic.startsWith("Infinitive phrases"))));
+  assert.equal(standalone.length, 5);
+  assert.equal(groups[2].practice, true);
+  assert(!standalone.some(group => group.practice));
+  const other = checkpointTopicGroups(checkpointQuestionTopics(rows.filter(r =>
+    !/^(Existential there|Subject phrases)/.test(r.questionTopic))));
+  assert.deepEqual(other.map(g => g.topic), ["Infinitive phrases", "Subject raising", "Reporting passive", "Communication"]);
+  const quiz = checkpointTopicGroups(checkpointQuestionTopics(rows.map(r => ({
+    ...r, questionTopic: r.questionTopic.replace("Communication · speaking", "Communication · theory"),
+  }))));
+  assert(!quiz.some(g => g.practice));
+  assert.equal(groups[0].details[0].topic, "skill 0");
+  assert.equal(groups[0].details[0].correct, 0);
+  assert.equal(groups[1].details[0].details[2].correct, 1);
+  assert.deepEqual(checkpointTopicGroups(checkpointQuestionTopics(questionReview.rows)).map(g => g.details), [[], []]);
 }

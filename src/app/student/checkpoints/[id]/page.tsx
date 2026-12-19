@@ -1,5 +1,6 @@
+import { studentFeedback } from "@/lib/checkpoints/feedback";
 import { PreviousAttempt, RevisionTask, SubmitRevision, type SharedAttempt } from "@/components/checkpoints/CheckpointRevision";
-import { activeRevision, interimAnswers, practicalAnswer, type Revision } from "@/lib/checkpoints/revisions";
+import { studentRevision, interimAnswers, practicalAnswer, type Revision } from "@/lib/checkpoints/revisions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/Icon";
@@ -36,11 +37,11 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   }] as const)));
   // Never send the teacher's draft, raw transcript, or private fields of a revision to a client component.
   function shared(r: Revision): SharedAttempt {
-    return { message: r.message, feedback: r.feedback, initiator: r.initiator, mark: r.mark,
+    return { message: r.message, feedback: studentFeedback(r.feedback), initiator: r.initiator, mark: r.mark,
       answer: r.answer && { value: r.answer.value, unknown: r.answer.unknown, recording: r.answer.recording } };
   }
   const revisions = cards.flatMap(card => card.items.flatMap(item => {
-    const r = activeRevision(data, item.id);
+    const r = studentRevision(data, item.id);
     if (!r) return [];
     const prompt = prompts.get(item.id)!;
     return <section key={r.id} id={"attempt-" + item.id} className="card min-w-0 grid gap-3 [overflow-wrap:anywhere]">
@@ -69,15 +70,15 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
     const version = interim ? "interim-" + interim.version : data.publicationVersion ?? "";
     const published = rows.map(source => {
       const { key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row } = source;
-      const active = activeRevision(data, row.id);
-      const history = data.revisions?.[row.id]?.filter(r => r.phase === "published").map(shared);
+      const active = studentRevision(data, row.id);
+      const history = data.revisions?.[row.id]?.filter(r => r.phase === "published" || (!active && interim?.acceptedAttempts?.[row.id] === r.id)).map(shared);
       return {
         practice: practicalAnswer(source) || history?.length || active ? {
           id, history, active: active?.phase,
           retry: !active && practicalAnswer(source) ? { prompt: prompts.get(row.id)!, version } : undefined,
         } : undefined,
         ...row, explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
-        feedback: interim ? interim.feedback[row.id] : data.publishedFeedback?.[row.id],
+        feedback: studentFeedback(interim ? interim.feedback[row.id] : data.publishedFeedback?.[row.id]),
         audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
       };
     });

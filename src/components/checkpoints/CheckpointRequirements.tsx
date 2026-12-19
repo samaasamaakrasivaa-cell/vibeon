@@ -114,11 +114,6 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
         </>}
       </li>)}
     </ul>
-    <label className="field">{text("Общая рекомендация к ответу", "Overall practice tip")}
-      <textarea className="textarea" rows={2} maxLength={600} disabled={busy} value={task.nextStep ?? ""}
-        placeholder={text("Что стоит потренировать в следующий раз", "What to practise next time")}
-        onChange={event => update({ task: { ...task, nextStep: event.target.value }, policy })} />
-    </label>
     <div className="grid gap-3 min-w-0 rounded-xl p-3 bg-[var(--surface2)]">
       <div className="flex flex-wrap justify-between items-center gap-2">
         <strong>{text("Выполнение задания", "Task fulfillment")}</strong>

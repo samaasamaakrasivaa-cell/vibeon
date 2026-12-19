@@ -18,12 +18,14 @@ export type Revision = {
 };
 export type RevisionDraft = {
   theoryVersion?: string;
+  accepted?: Record<string, PointMark & { attempt: string; languageVersion: string }>;
   points: Record<string, { max: string; score: string; suggested?: boolean }>;
   decisions: Record<string, boolean | null>; selections: Record<string, FeedbackRequest>;
   verdict?: CheckpointVerdict; mode?: MultipleChoiceScoringMode;
 };
 export type InterimResult = {
   version: string; marks: Marks; multiMode?: MultipleChoiceScoringMode;
+  acceptedAttempts?: Record<string, string>;
   feedback: Record<string, PublishedFeedback>; attempts: Record<string, string>;
 };
 
@@ -49,6 +51,15 @@ export function practicalAnswer(row: ReturnType<typeof checkpointResult>["rows"]
 export function activeRevision(data: RevisionData, key: string) {
   const last = data.revisions?.[key]?.at(-1);
   return last?.phase === "published" ? undefined : last;
+}
+
+// A shared, accepted resubmission can be improved while the full test is still open.
+// The teacher continues to work on that submission until final publication.
+export function studentRevision(data: RevisionData, key: string) {
+  const active = activeRevision(data, key);
+  if (active?.phase === "submitted" && data.interim?.attempts[key] === active.id &&
+      data.interim.acceptedAttempts?.[key] === active.id) return;
+  return active;
 }
 
 // Only the teacher's working copy changes before publication. In particular,

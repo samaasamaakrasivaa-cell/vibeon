@@ -467,3 +467,44 @@ export function checkpointQuestionTopics(rows: Pick<ReturnType<typeof checkpoint
   }
   return [...topics].map(([topic, counts]) => ({ topic, ...counts }));
 }
+
+type TopicCounts = ReturnType<typeof checkpointQuestionTopics>[number];
+export type CheckpointTopicGroup = TopicCounts & { details: CheckpointTopicGroup[]; practice?: boolean };
+
+// The original two-topic grammar checkpoint used sibling labels for the four
+// strands of Subject raising. Only fold them together in that syllabus.
+const raisingStrands = new Set(["subject raising", "existential there", "reporting passive", "subject phrases"]);
+
+export function checkpointTopicGroups(topics: TopicCounts[]) {
+  const groups = new Map<string | null, CheckpointTopicGroup>();
+  for (const item of topics) {
+    const path = item.topic?.match(/^(.+?)\s*·\s*(.+)$/u);
+    const topic = path?.[1].trim() || item.topic;
+    const key = topic?.toLowerCase() ?? null;
+    const group: CheckpointTopicGroup = groups.get(key) ?? { topic, assigned: 0, correct: 0, pending: 0, details: [] };
+    group.assigned += item.assigned;
+    group.correct += item.correct;
+    group.pending += item.pending;
+    group.details.push({ ...item, topic: path?.[2].trim() || item.topic, details: [] });
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    if (group.details.length === 1 && group.details[0].topic === group.topic) group.details = [];
+  }
+  const raising = groups.get("subject raising");
+  if (raising && groups.get("infinitive phrases")?.details.length &&
+      [...raisingStrands].every(name => groups.get(name)?.details.length)) {
+    const strands = [...raisingStrands].map(name => groups.get(name)!);
+    const sum = (field: "assigned" | "correct" | "pending") => strands.reduce((n, d) => n + d[field], 0);
+    const forms = { ...raising, topic: "Infinitive forms" };
+    groups.set("subject raising", { topic: raising.topic, assigned: sum("assigned"),
+      correct: sum("correct"), pending: sum("pending"), details: [forms, ...strands.slice(1)] });
+    for (const name of raisingStrands) if (name !== "subject raising") groups.delete(name);
+    const communication = groups.get("communication");
+    if (communication && communication.details.length === 2 &&
+        communication.details.map(skill => skill.topic?.toLowerCase()).sort().join() === "speaking,writing") {
+      communication.practice = true;
+    }
+  }
+  return [...groups.values()];
+}

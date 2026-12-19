@@ -18,7 +18,7 @@ import { adjusted, checkpointFeedback, feedbackRequest, feedbackRequests, needsM
 import { checkpointVerdicts, maxCheckpointCardTime } from "./report";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import { improvementTarget, refreshRevision, submitAttempt, submitImprovement } from "./revision-server";
-import { activeRevision, reviewState, theoryDraftSchema, type Revision } from "./revisions";
+import { activeRevision, reviewState, theoryDraftSchema, verifiedPoints, type Revision, type RevisionDraft } from "./revisions";
 import type { Stage } from "../roadmap/cefr";
 
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
@@ -239,6 +239,7 @@ export async function saveCheckpointTheory(id: string, version: string, revision
 
 const returnInput = z.object({
   share: feedbackRequest.optional(),
+  decision: z.enum(["accept", "reopen"]).optional(),
   withdraw: token.optional(), message: z.string().trim().max(2000), attach: z.boolean(),
   draft: z.object({
     points: z.record(keySchema, z.object({ max: z.string().max(30), score: z.string().max(30), suggested: z.boolean().optional() })),
@@ -251,8 +252,8 @@ export async function requestCheckpointRevision(id: string, key: string, version
   const teacher = await requireUser("TEACHER");
   const parsed = returnInput.safeParse(input);
   if (!parsed.success || !keySchema.safeParse(key).success) return { error: "Укажите, что нужно доработать." };
-  const { message, attach, draft, withdraw } = parsed.data;
-  if (!message && !withdraw) return { error: "Укажите, что нужно доработать." };
+  const { message, attach, draft, withdraw, decision } = parsed.data;
+  if ((!message && !withdraw && !decision) || (decision && (withdraw || attach || message))) return { error: "Укажите, что нужно доработать." };
   const result = await db.$transaction(async tx => {
     if (!await lockCheckpointReview(tx, id, teacher.id)) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
@@ -260,18 +261,39 @@ export async function requestCheckpointRevision(id: string, key: string, version
     if (!data || (cp.status !== checkpointStatus.review && cp.status !== checkpointStatus.done) ||
       (data.publicationVersion ?? "") !== version || (data.revisionVersion ?? "") !== revisionVersion ||
       (data.revisionDraft?.theoryVersion ?? "") !== theoryVersion ||
-      (data.language?.[key]?.version ?? "") !== languageVersion)
+      ((activeRevision(data, key)?.language ?? data.language?.[key])?.version ?? "") !== languageVersion)
       return { error: "Состояние задания изменилось. Обновите страницу." };
     const previous = data.revisionDraft;
-    const retained = previous?.theoryVersion ? { ...draft, decisions: previous.decisions, mode: previous.mode,
+    const retained: RevisionDraft = previous?.theoryVersion ? { ...draft, decisions: previous.decisions, mode: previous.mode,
       theoryVersion: previous.theoryVersion } : draft;
-    const answers = progress(cp.answers).answers;
+    retained.accepted = { ...previous?.accepted };
+    const working = reviewState(data, progress(cp.answers).answers);
+    const answers = working.answers;
     const rows = checkpointResult(data.definition, answers, data.interim?.marks ?? data.marks).rows;
     const row = rows.find(r => r.id === key);
     if (!row?.manual || !["open", "essay", "record"].includes(row.type) ||
         [draft.points, draft.decisions, draft.selections].some(map => Object.keys(map).some(k => !rows.some(r => r.id === k))))
       return { error: "Выберите открытое задание." };
     const active = activeRevision(data, key);
+    delete retained.accepted[key];
+    if (decision) {
+      if (active?.phase === "open" || !row.answered) return { error: "Дождитесь ответа ученика." };
+      if (decision === "accept") {
+        const fields = verifiedPoints(draft.points[key], working.language[key], row);
+        const mark = pointMark.safeParse({ max: Number(fields?.max), score: Number(fields?.score) });
+        if (!fields?.score.trim() || !mark.success) return { error: "Укажите балл и максимум для этого задания." };
+        const selection = parsed.data.share ?? draft.selections[key];
+        if (selection) {
+          const preview = checkpointFeedback(selection, working.language[key], row.value, row.type === "record", working.publishedFeedback[key]);
+          if (!preview || needsManualReason(mark.data, preview)) return { error: "Проверьте разбор и обоснование балла." };
+        }
+        retained.accepted[key] = { ...mark.data, attempt: active?.id ?? "", languageVersion };
+      }
+      data.revisionDraft = retained;
+      data.revisionVersion = randomUUID();
+      await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });
+      return { ok: true };
+    }
     if (withdraw) {
       if (active?.phase !== "open" || active.id !== withdraw) return { error: "Запрос уже закрыт." };
       if (active.recording) return { error: "Ученик уже записал ответ. Дождитесь отправки или попросите удалить черновую запись." };
@@ -428,7 +450,13 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
       const prior = data.revisionDraft;
       data.revisionDraft = prior?.theoryVersion ? { ...fields, decisions: prior.decisions, mode: prior.mode,
         theoryVersion: prior.theoryVersion } : fields;
+      data.revisionDraft.accepted = prior?.accepted;
+      data.interim.acceptedAttempts = {};
       for (const row of result.rows) {
+        const approval = prior?.accepted?.[row.id];
+        const attempt = data.interim.attempts[row.id];
+        if (attempt && approval?.attempt === attempt && approval.languageVersion === (working.language[row.id]?.version ?? "") &&
+            approval.score === row.score && approval.max === row.max) data.interim.acceptedAttempts[row.id] = attempt;
         const open = activeRevision(data, row.id);
         if (open?.phase !== "open") continue;
         // An unexplained private override stays in the draft until the answer is regraded.
