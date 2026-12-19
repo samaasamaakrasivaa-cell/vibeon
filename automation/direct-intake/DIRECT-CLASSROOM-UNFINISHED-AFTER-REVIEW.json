@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "b59a82091c76ba7f99adf44f9e77bbad62784605",
     "branch": "codex/live-classroom/unfinished-after-review",
-    "next": "Воспроизвести на синтетике и проверить сохранение незавершённых ответов после проверки других заданий.",
-    "stage": "implementation"
+    "head_sha": "d290cb9f65ffbf064f8d2c0d848116fb6230a32d",
+    "next": "Сверить браузерные проверки с обеих сторон, ревью и CI.",
+    "pr": 505,
+    "stage": "review",
+    "test_run": 50498201790
   },
   "release": null,
   "source": "direct",
