@@ -144,14 +144,14 @@ export const Num = ({ i, o }: { i: number; o: TaskOptions }) => (o.nonum ? null 
 /** Режим «ответы» у учителя (урок, конструктор, редактор): правильный ответ виден заранее. Ученику — никогда. */
 export const KeyCtx = createContext(false);
 /** «Только ошибки» (разбор домашки): в задании видны только строки с ошибкой или без ответа, верные скрыты. */
-export const ErrOnlyCtx = createContext(false);
+export const ErrOnlyCtx = createContext<boolean | null>(null);
 
 // ErrCard mounts on entering review. Keep only the initial row mask for the
 // student: checking, typing or resetting must not remove the field being edited.
 function useReviewRows<T>(items: T[], include: (item: T, index: number) => boolean) {
   const filtered = useContext(ErrOnlyCtx);
   const role = useTaskRole();
-  const [initial] = useState(() => filtered && role === "student" ? items.map(include) : null);
+  const [initial] = useState(() => filtered !== null && role === "student" ? items.map(include) : null);
   return (i: number) => !filtered || (initial?.[i] ?? include(items[i], i));
 }
 function useKey() { const on = useContext(KeyCtx); const role = useTaskRole(); return on && role !== "student"; }

@@ -1386,7 +1386,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const card0 = inHw && teacher && speaking
           ? <HomeworkSpeakingCtx.Provider value="homework">{taskCard}</HomeworkSpeakingCtx.Provider>
           : taskCard;
-        const card = errOnly ? <ErrCard key={`e${resetTick[task.id] ?? 0}`}>{card0}</ErrCard> : card0;
+        const card = errOnly ? <ErrCard key={teacher ? resetTick[task.id] : task.id} attempt={resetTick[task.id] ?? 0}>{card0}</ErrCard> : card0;
         if (managedWriting) return <HomeworkDiscussionContext.Provider value={discussion} key={task.id}>
           <div id={`task-${task.id}`} className={publishedWriting || speaking4 ? styles.homeworkPublishedCard : "alert"}>
             <b>{task.title}</b> · <Link href={writingHref}>Открыть ответ и пометки</Link>
@@ -2161,7 +2161,7 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
     day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone,
   });
   const moveCompleted = !teacher && !filterErrors;
-  const inCompletedSection = (id: string) => completedOnOpen.has(id) && !returned.has(id);
+  const inCompletedSection = (id: string) => completedOnOpen.has(id);
   const previous = moveCompleted ? list.filter(({ id }) => inCompletedSection(id)) : [];
   const reopened = previous.some(({ id }) => !completed.has(id));
   const renderBatches = (done: boolean) => batches.map((batch) => {
@@ -2263,13 +2263,15 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
 const fmtMin = (ms: number) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${String(m % 60).padStart(2, "0")} мин`; };
 
 /** Задание в режиме «только ошибки»: верные строки скрыты; кнопка — показать задание целиком. */
-function ErrCard({ children }: { children: React.ReactNode }) {
+function ErrCard({ children, attempt }: { children: React.ReactNode; attempt: number }) {
   const { t } = useT();
-  const [all, setAll] = useState(false);
+  // A full retry clears even the previously correct answers, unlike "reset mistakes".
+  const [view, setView] = useState({ attempt, all: false });
+  const all = view.attempt !== attempt || view.all;
   return (
     <>
       <ErrOnlyCtx.Provider value={!all}>{children}</ErrOnlyCtx.Provider>
-      <button type="button" className="btn plain sm errall" onClick={() => setAll((x) => !x)}><Icon name={all ? "eyeoff" : "eye"} size="sm" />{all ? t("cls.errOnlyTask") : t("cls.errShowAll")}</button>
+      <button type="button" className="btn plain sm errall" onClick={() => setView({ attempt, all: !all })}><Icon name={all ? "eyeoff" : "eye"} size="sm" />{all ? t("cls.errOnlyTask") : t("cls.errShowAll")}</button>
     </>
   );
 }
