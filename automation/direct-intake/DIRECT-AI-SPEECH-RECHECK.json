@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "cdc24931a32bb051cff23a0f65ba776b6dd7460a",
     "branch": "codex/ai-quality/speech-recheck",
-    "next": "Проверить повторное распознавание 5:13 и снятие пометок.",
-    "stage": "implementation"
+    "head_sha": "79a09c81538d736b420045fd6ec875689f23062e",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
