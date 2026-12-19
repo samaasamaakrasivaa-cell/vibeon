@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { amendNote, mergeNoteReview } from "../src/lib/checkpoints/notes";
-import { adviceLevel } from "../src/lib/checkpoints/language";
+import { addCheckpointCoaching, adviceLevel, missingCoaching } from "../src/lib/checkpoints/language";
 import { adjusted, checkpointFeedback } from "../src/lib/checkpoints/feedback";
 import { type CheckpointEdit, checkpointRecommendationBreakdown, revisedCheckpointReview, checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
@@ -638,6 +638,38 @@ assert.throws(() => importCheckpoint(JSON.stringify({
   assert.equal(adviceLevel("B1+", "A2"), "B1+");
   assert.equal(adviceLevel("private", "B2"), "B2");
   assert.equal(adviceLevel(null, "untrusted"), undefined);
+}
+
+{
+  const review = {
+    max: 7, score: 4.25, nextStep: "Teacher priority",
+    requirements: [
+      { instruction: "Share an opinion.", evidence: "I think", status: "met" as const, explanation: "Manual", max: 3, deduction: 0,
+        tip: "Teacher tip" },
+      { instruction: "Give a reason.", evidence: "It helps.", status: "partial" as const, explanation: "Needs detail", max: 4,
+        deduction: 2.75, example: "Teacher example", grammarTarget: false },
+    ],
+  };
+  const proposal = { nextStep: "Other priority", requirements: [
+    { number: 2, tip: "Explain why.", example: "Remove this." },
+    { number: 1, tip: "Replace this.", example: "I think it can help." },
+  ] };
+  assert(missingCoaching(review));
+  const result = addCheckpointCoaching(review, proposal)!;
+  assert.equal(result.added, 2);
+  assert.deepEqual(result.taskReview, { ...review, requirements: [
+    { ...review.requirements[0], example: "I think it can help." },
+    { ...review.requirements[1], tip: "Explain why." },
+  ] });
+  assert.equal(review.requirements[0].example, undefined);
+  assert(!missingCoaching(result.taskReview));
+  assert.equal(addCheckpointCoaching(result.taskReview, proposal)?.added, 0);
+  assert.equal(addCheckpointCoaching({ ...review, nextStep: " " }, { requirements: [], nextStep: "Practise." })?.taskReview.nextStep, "Practise.");
+  for (const invalid of [[{ number: 1 }, { number: 1 }], [{ number: 3 }], [{ number: 0 }],
+    [{ number: 2, deduction: 0 }], [{ number: 1, example: "[email]" }], [{ number: 2, tip: "x".repeat(601) }]]) {
+    assert.equal(addCheckpointCoaching(review, { requirements: invalid }), undefined);
+  }
+  assert.equal(addCheckpointCoaching(review, { ...proposal, score: 7 }), undefined);
 }
 
 console.log("Checkpoint import, privacy, optional stages, partial marks, annotations and coaching checks passed.");
