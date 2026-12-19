@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50476977522
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50476977522,
+      "sha": "11f94ea9cfed0f0aee2453c46b207b3b9bbd140d"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50477652916,
+      "sha": "e87127e929009001f9be6acbbfcbab061ca66654"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — в контрольном срезе можно исправить требования, настроить вычет за грамматику и переоценить ответ. До повторной публикации ученик видит прежний балл.",
+    "review": {
+      "comment": 6423012159,
+      "result": "success",
+      "sha": "11f94ea9cfed0f0aee2453c46b207b3b9bbd140d"
+    },
+    "site_sha": "e87127e929009001f9be6acbbfcbab061ca66654"
+  },
   "source": "direct",
   "version": 1
 }
