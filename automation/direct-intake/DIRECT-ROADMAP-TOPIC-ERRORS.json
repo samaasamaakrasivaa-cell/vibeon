@@ -5,12 +5,12 @@
   "key": "DIRECT-ROADMAP-TOPIC-ERRORS",
   "owner": "roadmap",
   "progress": {
-    "base_sha": "dd804ff796702e8b766a19970b18b9c01f5b1012",
+    "base_sha": "54695893e3d03fc4dfff68527142bf7be7a25766",
     "branch": "codex/roadmap/topic-errors",
     "head_sha": "1d9d57090716752e6dd2a56902d73781e8e3e491",
-    "next": "Проверить сборку и выпуск с текущей основной веткой",
+    "next": "Подтвердить выпуск оценивания срезов через штатный CI и сверить версию сайта",
     "pr": 521,
-    "stage": "review",
+    "stage": "integration",
     "test_run": 50535304883
   },
   "release": null,
