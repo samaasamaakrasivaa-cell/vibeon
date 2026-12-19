@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50526799965
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50526799965,
+      "sha": "622cb0ed15cdc7f0fa0186844c3585a1eeb9a9d5"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50527786195,
+      "sha": "ff5afc4b00a61984773ef10ef567436da9048c2b"
+    },
+    "owner_note": "Для владельца: Домашние задания — Домик задаёт всей группе, стрелка рядом позволяет выбрать ученика. Новая выдача сохраняет прошлую работу. На главной видны доработки и незавершённые упражнения.",
+    "review": {
+      "comment": 6425750809,
+      "result": "success",
+      "sha": "622cb0ed15cdc7f0fa0186844c3585a1eeb9a9d5"
+    },
+    "site_sha": "ff5afc4b00a61984773ef10ef567436da9048c2b"
+  },
   "source": "direct",
   "version": 1
 }
