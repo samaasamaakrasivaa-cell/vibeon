@@ -21,6 +21,14 @@ export type PublishedFeedback = {
   task?: CheckpointTaskReview; recommended?: number; deduction?: number; capped?: boolean;
 };
 
+// Keep draft suggestions on the teacher side, including in past attempts.
+// Older publications can store the only visible recommendation in nextStep.
+export function studentFeedback(feedback?: PublishedFeedback): PublishedFeedback | undefined {
+  if (!feedback?.task) return feedback;
+  const { overview: _overview, nextStep, ...task } = feedback.task;
+  return { ...feedback, task: !feedback.omitAdvice && !feedback.advice && nextStep ? { ...task, nextStep } : task };
+}
+
 export function adjusted(mark: PointMark, feedback: PublishedFeedback) {
   return feedback.task && (mark.score !== feedback.recommended || mark.max !== feedback.task.max);
 }

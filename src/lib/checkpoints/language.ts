@@ -34,6 +34,7 @@ export function adviceLevel(student: string | null, task: string) {
 const coachingText = z.string().trim().max(600).refine(value => !value.includes("\0") && !/\[(?:имя|email|телефон)\]/iu.test(value));
 const coaching = coachingText.optional().catch(undefined);
 const coverage = z.object({
+  overview: coaching,
   nextStep: coaching,
   requirements: z.array(z.object({
     instruction: z.string().trim().min(1).max(600),
@@ -47,7 +48,7 @@ const coverage = z.object({
   })).min(1).max(16),
 });
 
-export type CheckpointTaskReview = z.infer<typeof coverage> & { max: number; score: number; overview?: string };
+export type CheckpointTaskReview = z.infer<typeof coverage> & { max: number; score: number };
 export function missingCoaching(task: CheckpointTaskReview) {
   return !task.nextStep?.trim() || task.requirements.some(row => !row.tip?.trim() || !row.example?.trim());
 }
@@ -190,7 +191,8 @@ export function checkpointTaskReview(raw: unknown, prompt: string, answer: strin
   // A rounded zero weight or boundary partial cannot be saved as an editable requirement.
   if (scored.some(row => row.max <= 0 ||
       (row.status === "partial" && (row.deduction === 0 || row.deduction >= row.max)))) return null;
-  return { ...(parsed.data.nextStep ? { nextStep: parsed.data.nextStep } : {}), requirements: scored, max: max / 100, score: (max - totalDeduction) / 100 };
+  return { ...(parsed.data.overview ? { overview: parsed.data.overview } : {}),
+    ...(parsed.data.nextStep ? { nextStep: parsed.data.nextStep } : {}), requirements: scored, max: max / 100, score: (max - totalDeduction) / 100 };
 }
 
 const grammarPolicy = z.object({
@@ -332,6 +334,14 @@ export function revisedCheckpointReview(language: CheckpointLanguage, raw: unkno
   }
   const taskReview = checkpointTaskReview(parsed.data, prompt, source, saved.max);
   if (!taskReview) return;
+  // Never take a summary from a client edit. Only task evidence and the assessment
+  // behind it can invalidate the saved summary; language weights are independent.
+  delete taskReview.overview;
+  if (saved.overview && taskReview.requirements.every((r, i) => {
+    const old = saved.requirements[i];
+    return r.instruction === old.instruction && r.status === old.status && r.evidence === old.evidence &&
+      r.explanation === old.explanation && r.deduction === old.deduction;
+  })) taskReview.overview = saved.overview;
   const identity = (text: string): Scrubbed => ({ text, toOrig: index => index, restore: value => value });
   for (const row of taskReview.requirements) {
     const instruction = checkpointQuote(row.instruction, prompt, identity(prompt));

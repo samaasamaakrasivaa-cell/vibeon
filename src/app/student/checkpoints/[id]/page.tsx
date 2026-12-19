@@ -1,3 +1,4 @@
+import { studentFeedback } from "@/lib/checkpoints/feedback";
 import { PreviousAttempt, RevisionTask, SubmitRevision, type SharedAttempt } from "@/components/checkpoints/CheckpointRevision";
 import { studentRevision, interimAnswers, practicalAnswer, type Revision } from "@/lib/checkpoints/revisions";
 import Link from "next/link";
@@ -36,7 +37,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   }] as const)));
   // Never send the teacher's draft, raw transcript, or private fields of a revision to a client component.
   function shared(r: Revision): SharedAttempt {
-    return { message: r.message, feedback: r.feedback, initiator: r.initiator, mark: r.mark,
+    return { message: r.message, feedback: studentFeedback(r.feedback), initiator: r.initiator, mark: r.mark,
       answer: r.answer && { value: r.answer.value, unknown: r.answer.unknown, recording: r.answer.recording } };
   }
   const revisions = cards.flatMap(card => card.items.flatMap(item => {
@@ -77,7 +78,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
           retry: !active && practicalAnswer(source) ? { prompt: prompts.get(row.id)!, version } : undefined,
         } : undefined,
         ...row, explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
-        feedback: interim ? interim.feedback[row.id] : data.publishedFeedback?.[row.id],
+        feedback: studentFeedback(interim ? interim.feedback[row.id] : data.publishedFeedback?.[row.id]),
         audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
       };
     });

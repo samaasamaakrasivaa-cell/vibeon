@@ -148,7 +148,7 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
     {(waiting || returned.length > 0) && <section id="revision" className="card grid gap-2">
       {waiting && <strong>{ru ? "Ждём доработку. Публикация будет доступна после нового ответа." : "Waiting for a revision before publishing."}</strong>}
       {returned.map(row => <a className="alink" key={row.id} href={"#revision-" + row.id}>
-        {ru ? "Проверить новый ответ" : "Review new answer"} №{result.rows.indexOf(row) + 1}
+        {ru ? "Перейти к новому ответу" : "View new answer"} №{result.rows.indexOf(row) + 1}
       </a>)}
     </section>}
     {canRescore && <section className="card">
@@ -227,7 +227,7 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
         return <CheckpointAnswerCard key={row.id} row={row} number={index + 1} duration={duration}
           audio={revision ? <>
             {revision && <div id={"revision-" + row.id} className="grid gap-2 my-3">
-              {revision.phase !== "published" && <strong className="text-[var(--accent-text)]">{open ?
+              {!accepted && revision.phase !== "published" && <strong className="text-[var(--accent-text)]">{open ?
                 ru ? "Отправлено на доработку" : "Revision requested" : revision.initiator === "student"
                 ? ru ? "По инициативе ученика · оцените новый ответ" : "Student requested a new assessment"
                 : ru ? "Новый ответ · оцените заново" : "New answer · grade again"}</strong>}
@@ -284,7 +284,7 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
               : ru ? "Пометки и требования пока не включены в публикацию." : "Annotations and requirements are not selected."}</span>}
             {reviews[row.id]?.confirmed && reviews[row.id].taskReview && <div className="grid gap-2 min-w-0">
               <button type="button" className="btn tinted sm justify-self-start max-w-full" style={{ whiteSpace: "normal" }}
-                disabled={!!reviews[row.id].taskReview?.overview && !missingCoaching(reviews[row.id].taskReview!)}
+                disabled={!missingCoaching(reviews[row.id].taskReview!)}
                 onClick={() => {
                   const current = reviews[row.id];
                   setCoaching(row.id);
@@ -307,7 +307,9 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
                 {coaching === row.id ? ru ? "Готовим рекомендации…" : "Generating suggestions…" :
                   ru ? "Сгенерировать рекомендации с ИИ" : "Generate recommendations with AI"}
               </button>
-              <span className="small muted">{share.useReview
+              <span className="small muted">{!missingCoaching(reviews[row.id].taskReview!) && share.useReview
+                ? ru ? "Рекомендации уже заполнены. Их можно отредактировать ниже." : "Recommendations are ready. Edit them below."
+                : share.useReview
                 ? ru ? "ИИ дополнит разбор и примеры. Ваши правки сохранятся. Если меняете балл, объясните причину в комментарии." :
                   "AI adds suggestions and examples without overwriting edits. Explain manual grade changes in your comment."
                 : ru ? "Чтобы использовать рекомендации в полях ниже, включите разбор в публикацию." :
@@ -370,7 +372,7 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
                 ru ? "Решение сохраняется в черновике. После публикации результатов ученик сможет улучшить зачётное задание." :
                   "Saved privately. After you share results the student can retry a graded task."}</span>
             </div>}
-          {row.manual && !accepted && (!revision || revision.phase === "published") && ["essay", "open", "record"].includes(row.type) &&
+          {row.manual && (!accepted || returning === row.id) && (!revision || revision.phase === "published") && ["essay", "open", "record"].includes(row.type) &&
             <fieldset className="noprint mt-3 min-w-0 grid gap-3" disabled={editing || pending}>
               {returning !== row.id ? <button className="btn secondary sm justify-self-start" type="button" disabled={!!returning}
                 onClick={() => { setReturning(row.id); setMessage(""); setSendError(""); setAttach(Boolean(languageReview && (share.useReview || previous || share.comment || share.advice))); }}>

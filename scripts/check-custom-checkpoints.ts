@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointTopicGroups, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { amendNote, mergeNoteReview } from "../src/lib/checkpoints/notes";
 import { addCheckpointCoaching, adviceLevel, missingCoaching } from "../src/lib/checkpoints/language";
-import { adjusted, checkpointFeedback, feedbackRequest, feedbackPriorities, needsManualReason } from "../src/lib/checkpoints/feedback";
+import { adjusted, checkpointFeedback, feedbackRequest, studentFeedback, feedbackPriorities, needsManualReason } from "../src/lib/checkpoints/feedback";
 import { type CheckpointEdit, checkpointRecommendationBreakdown, revisedCheckpointReview, checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
 import { normalize, scrubWithMap } from "../src/lib/ai/check-core";
@@ -640,6 +640,11 @@ assert.throws(() => importCheckpoint(JSON.stringify({
   assert.equal(checkpointFeedback(request, { ...suggestion, confirmed: true }, "", true)?.recommended, 10);
   const revisedTask = revisedCheckpointReview(language, { ...task, nextStep: "Try again",
     requirements: [{ ...task.requirements[0], example: "For instance...", tip: "One more" }] }, language.grammar, "Share choices.", source)!;
+  const withOverview = { ...language, taskReview: { ...task, overview: "Saved" } };
+  const keep = revisedCheckpointReview(withOverview, { ...task, overview: "Client" }, { ...language.grammar, rate: 2 }, "Share choices.", source)!;
+  assert.equal(keep.taskReview.overview, "Saved");
+  const changedEvidence = { ...task, requirements: [{ ...task.requirements[0], explanation: "Changed" }] };
+  assert.equal(revisedCheckpointReview(withOverview, changedEvidence, language.grammar, "Share choices.", source)?.taskReview.overview, undefined);
   assert.equal(revisedTask.taskReview.score, task.score);
   assert.equal(revisedTask.taskReview.requirements[0].tip, "One more");
   assert.equal(revisedTask.taskReview.nextStep, "Try again");
@@ -759,6 +764,10 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
   assert(!needsManualReason({ max: 5, score: 2 }, { ...shared, comment: "Credit for a valid alternative." }));
   const cleared = checkpointFeedback({ useReview: false, edited: { advice: true }, comment: "", advice: "" },
     undefined, "", false, shared)!;
+  const privateTask = { ...shared.task, overview: "Private summary", nextStep: "Old advice" };
+  assert.deepEqual(studentFeedback({ ...shared, task: privateTask })?.task, shared.task);
+  assert.deepEqual(studentFeedback({ ...cleared, task: privateTask })?.task, shared.task);
+  assert.equal(studentFeedback({ ...shared, advice: "", task: privateTask })?.task?.nextStep, "Old advice");
   assert.equal(cleared.omitAdvice, true);
   assert(!("edited" in cleared));
 }
