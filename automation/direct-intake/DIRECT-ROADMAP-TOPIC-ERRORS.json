@@ -1,10 +1,15 @@
 {
   "claim_id": "20b50504a53140d4992e718f355274dd",
   "handoff": null,
-  "issue": null,
+  "issue": 520,
   "key": "DIRECT-ROADMAP-TOPIC-ERRORS",
   "owner": "roadmap",
-  "progress": null,
+  "progress": {
+    "base_sha": "dd804ff796702e8b766a19970b18b9c01f5b1012",
+    "branch": "codex/roadmap/topic-errors",
+    "next": "Проверка раскрытия в обеих ролях и в прогрессе",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
