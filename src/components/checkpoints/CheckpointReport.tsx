@@ -39,9 +39,9 @@ function TopicNames({ title, names, print }: { title: string; names: string[]; p
     <details open className="checkpoint-nested-section"><summary>{title}</summary>{list}</details>;
 }
 
-export function CheckpointReport({ meta, rows, correct, total, pending, draft, renderRow, lockFilter, editingIds }: {
-  meta: CheckpointReportMeta; rows: ReportRow[]; correct: number; total: number; pending?: boolean; draft?: boolean;
-  lockFilter?: boolean; editingIds?: Record<string, unknown>;
+export function CheckpointReport({ meta, rows, correct, total, pending, draft, interim, renderRow, lockFilter }: {
+  meta: CheckpointReportMeta; rows: ReportRow[]; correct: number; total: number; pending?: boolean; draft?: boolean; interim?: boolean;
+  lockFilter?: boolean;
   renderRow?: (row: ReportRow, index: number, duration?: string) => ReactNode;
 }) {
   const { lang, t } = useT();
@@ -52,7 +52,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
   const locale = ru ? "ru-RU" : "en-GB";
   const score = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const date = meta.submittedAt && new Date(meta.submittedAt).toLocaleString(locale, { dateStyle: "long", timeStyle: "short", timeZone: meta.timeZone });
-  const recommendation = pending ? null : checkpointOutcome(correct, total, meta.passPercent, meta.verdict);
+  const recommendation = pending || interim ? null : checkpointOutcome(correct, total, meta.passPercent, meta.verdict);
   const feminine = meta.gender === "f";
   const masculine = meta.gender === "m";
   const completed = ru
@@ -61,10 +61,11 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
   const accepted = ru ? feminine ? "Сдала" : masculine ? "Сдал" : "Сдано" : "Passed";
   const needsWork = ru ? feminine ? "Не сдала · на доработку" : masculine ? "Не сдал · на доработку" : "На доработку" : "Needs revision";
   const questions = rows.map((row, index) => ({ row, index }));
-  const errors = questions.filter(({ row }) => row.right === false);
-  const selected = errorsOnly ? errors : questions;
-  // Keep the teacher's editor mounted when regrading changes a filtered row to unmarked or correct.
-  const visible = errorsOnly && editingIds ? questions.filter(({ row }) => row.right === false || editingIds[row.id]) : selected;
+  // The teacher filters only keyed questions. Keep every manual editor mounted, including
+  // ungraded writing and recordings. Final student reports retain their original errors-only view.
+  const filterTheory = Boolean(renderRow);
+  const errors = questions.filter(({ row }) => row.right === false && !(filterTheory && row.manual));
+  const selected = errorsOnly ? questions.filter(({ row }) => row.right === false || (filterTheory && row.manual)) : questions;
   const { stages, growth, blockGrowth, strengths } = checkpointReportStats(rows);
   const topics = checkpointQuestionTopics(rows);
   const recorded = Object.values(meta.times ?? {});
@@ -72,8 +73,8 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
   const covered = new Set(rows.map(row => row.id.slice(0, row.id.lastIndexOf(":"))));
   const timingIncomplete = !!duration && [...covered].some(id => meta.times?.[id] === undefined);
   const fileName = `${meta.student} - ${meta.title}`;
-  const errorLabel = ru ? "Только ошибки" : t("st.checkpointErrorsOnly");
-  const answersTitle = errorsOnly ? errorLabel : t("st.checkpointAllQuestions");
+  const errorLabel = filterTheory ? (ru ? "Ошибки в теории" : "Theory errors") : ru ? "Только ошибки" : t("st.checkpointErrorsOnly");
+  const answersTitle = errorsOnly ? (filterTheory ? ru ? "Ошибки в теории и вся практика" : "Theory errors and all practice" : errorLabel) : t("st.checkpointAllQuestions");
   const draftLabel = ru ? "Предварительный результат" : "Provisional result";
   const rowsByCard = new Map<string, number>();
   for (const { row } of questions) {
@@ -100,10 +101,10 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
             <CheckpointAnswerCard key={row.id} row={row} number={index + 1} duration={label}
               audio={interactive && row.audio ? <audio controls preload="none" src={row.audio} className="w-full mt-2"
                 aria-label={t("st.checkpointYourAnswer")} /> : undefined}>
-              {row.feedback && row.score !== null && <CheckpointFeedback feedback={row.feedback} score={row.score} max={row.max} print={!interactive} />}
+              {row.feedback && (row.score !== null || interim) && <CheckpointFeedback feedback={row.feedback} score={row.score} max={row.max} print={!interactive} />}
               {interactive && row.practice && <div className="mt-3 grid gap-2 min-w-0 noprint">
                 {!!row.practice.history?.length && <strong className="small">
-                  {ru ? "В зачёт идёт последний ответ" : "Latest answer counted"} · {score.format(row.score!)} / {score.format(row.max)}
+                  {ru ? "В зачёт идёт последний утверждённый ответ" : "Latest answer counted"} · {score.format(row.score!)} / {score.format(row.max)}
                 </strong>}
                 {row.practice.history?.map((prior, i) => <details key={i} className="p-3 rounded-xl bg-[var(--surface2)]">
                   <summary className="cursor-pointer font-semibold">
@@ -214,9 +215,14 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
       <TopicNames print={print} title={ru ? "Темы для повторения" : "Topics to review"} names={growth.map(item => item.name)} />
     </ReportSection>
   </>;
-  return <div className="flex flex-col gap-4 checkpoint-report">
+  return <div className="flex flex-col gap-4 checkpoint-report" id={interim ? "interim" : undefined}>
+    {interim && <section className="alert calm">
+      <h2 className="m-0">{ru ? "Промежуточные результаты" : "Interim results"}</h2>
+      <p className="m-0 mt-2">{ru ? "Проверка продолжается. Здесь показаны ответы и баллы на момент публикации. Итоговый зачёт появится после утверждения преподавателем." :
+        "Review is in progress. These answers and scores reflect the last shared review. Your teacher will confirm the final result."}</p>
+    </section>}
     {banner(true)}
-    {downloads("report", fileName, ru ? "Скачать отчёт" : "Download report")}
+    {!interim && downloads("report", fileName, ru ? "Скачать отчёт" : "Download report")}
     {breakdown}
     <ReportSection title={t("pl.answers")}>
       <div className="flex flex-col gap-3">
@@ -225,10 +231,14 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
           <button type="button" disabled={lockFilter} aria-pressed={!errorsOnly} onClick={() => setErrorsOnly(false)}>{t("st.checkpointAllQuestions")} · {rows.length}</button>
           <button type="button" disabled={lockFilter} aria-pressed={errorsOnly} onClick={() => setErrorsOnly(true)}>{errorLabel} · {errors.length}</button>
         </div>
-        {downloads("answers", `${fileName} - ${answersTitle}`, ru ? "Скачать разбор" : "Download answers")}
+        {!interim && downloads("answers", `${fileName} - ${answersTitle}`, ru ? "Скачать разбор" : "Download answers")}
       </div>
-      {!visible.length && errorsOnly && <p className="card m-0" role="status">{t("st.checkpointNoErrors")}</p>}
-      {stageGroups(visible, true)}
+      {filterTheory && errorsOnly && <p className="small muted m-0" role="status">
+        {ru ? "Фильтр действует только на теорию. Все задания с ручной проверкой остаются в списке." :
+          "Only theory is filtered. All manually graded tasks stay visible."}
+      </p>}
+      {!selected.length && errorsOnly && <p className="card m-0" role="status">{t("st.checkpointNoErrors")}</p>}
+      {stageGroups(selected, true)}
       </div>
     </ReportSection>
     {conclusions(false)}
