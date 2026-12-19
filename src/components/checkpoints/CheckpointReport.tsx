@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { checkpointTopicGroups } from "@/lib/checkpoints/definition";
+import { checkpointQuestionTopics } from "@/lib/checkpoints/definition";
 import { checkpointCardTime, checkpointDuration, checkpointOutcome, checkpointPercent, checkpointReportStats, type CheckpointTimes, type CheckpointVerdict } from "@/lib/checkpoints/report";
 import { useT } from "@/lib/i18n/client";
 import { printPart, toWord } from "@/lib/report-export";
@@ -67,7 +67,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
   const errors = questions.filter(({ row }) => row.right === false && !(filterTheory && row.manual));
   const selected = errorsOnly ? questions.filter(({ row }) => row.right === false || (filterTheory && row.manual)) : questions;
   const { stages, growth, blockGrowth, strengths } = checkpointReportStats(rows);
-  const topics = checkpointTopicGroups(rows);
+  const topics = checkpointQuestionTopics(rows);
   const recorded = Object.values(meta.times ?? {});
   const duration = recorded.length ? checkpointDuration(recorded.reduce((a, b) => a + b, 0), lang) : undefined;
   const covered = new Set(rows.map(row => row.id.slice(0, row.id.lastIndexOf(":"))));

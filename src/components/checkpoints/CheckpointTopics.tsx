@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState } from "react";
-import type { checkpointTopicGroups } from "@/lib/checkpoints/definition";
+import { checkpointTopicGroups, type checkpointQuestionTopics } from "@/lib/checkpoints/definition";
 import { useT } from "@/lib/i18n/client";
 
 type Topic = ReturnType<typeof checkpointTopicGroups>[number];
@@ -16,7 +16,7 @@ function Counts({ item }: { item: Omit<Topic, "details"> }) {
   </>;
 }
 
-export function CheckpointTopics({ topics, print = false }: { topics: Topic[]; print?: boolean }) {
+export function CheckpointTopics({ topics, print = false }: { topics: ReturnType<typeof checkpointQuestionTopics>; print?: boolean }) {
   const { t, lang } = useT();
   const [expanded, setExpanded] = useState<Record<number, boolean>>({});
   if (!topics.length) return null;
@@ -28,7 +28,7 @@ export function CheckpointTopics({ topics, print = false }: { topics: Topic[]; p
         <th scope="col">{t("st.checkpointTopicCorrect")}</th>
         <th scope="col">{t("st.checkpointTopicPercent")}</th>
       </tr></thead>
-      <tbody>{topics.map((topic, index) => {
+      <tbody>{checkpointTopicGroups(topics).map((topic, index) => {
         const open = print || !!expanded[index];
         const title = topic.topic ?? t("st.checkpointTopicUnset");
         return <Fragment key={index}>

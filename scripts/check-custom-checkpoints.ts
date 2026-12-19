@@ -764,15 +764,22 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
 }
 
 {
-  const basic = { graded: true, stageIndex: 0, stage: "Theory", right: true };
-  const names = ["Infinitive phrases · purpose", "Infinitive phrases · purpose", "Infinitive phrases · result",
-    "Subject raising: passive", "Subject raising: perfect infinitive"];
-  const rows = names.map((questionTopic, index) => ({ ...basic, questionTopic, right: index !== 2 }));
-  const groups = checkpointTopicGroups([...rows, { ...rows[2], graded: false }, { ...rows[4], right: null }]);
-  assert.deepEqual(groups.map(g => [g.topic, g.assigned, g.correct, g.pending]),
-    [["Infinitive phrases", 3, 2, 0], ["Subject raising", 3, 2, 1]]);
-  assert.deepEqual(groups[0].details.map(d => [d.topic, d.assigned, d.correct]), [["purpose", 2, 2], ["result", 1, 0]]);
-  const stages = checkpointTopicGroups(["Infinitive phrases", "Subject raising"].flatMap((stage, stageIndex) =>
-    ["Recognition", "Usage"].map(questionTopic => ({ ...basic, stage, stageIndex, questionTopic }))));
-  assert.deepEqual(stages.map(g => [g.topic, g.details.length]), [["Infinitive phrases", 2], ["Subject raising", 2]]);
+  const topics = [
+    ["Infinitive phrases", [[2,0],[1,1],[1,1],[2,2],[2,2],[2,2],[3,3],[1,1],[2,2],[2,2],[1,1]]],
+    ["Subject raising", [[1,1],[2,2],[2,1],[1,1],[1,1],[2,2]]],
+    ["Existential there", [[1,1],[1,1]]],
+    ["Reporting passive", [[1,1],[1,1],[1,1],[1,0],[1,1]]],
+    ["Subject phrases", [[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,1],[1,0]]],
+    ["Communication", [[1,null],[1,null]]],
+  ] as const;
+  const rows = topics.flatMap(([topic, skills]) => skills.flatMap(([assigned, correct], i) =>
+    Array.from({ length: assigned }, (_, n) => ({ graded: true, questionTopic: topic + " · skill " + i,
+      right: correct === null ? null : n < correct }))));
+  const groups = checkpointTopicGroups(checkpointQuestionTopics([...rows, { ...rows[0], graded: false }]));
+  assert.deepEqual(groups.map(g => [g.assigned, g.correct, g.pending, g.details.length]),
+    [[19,17,0,11], [9,8,0,6], [2,2,0,2], [5,4,0,5], [8,7,0,8], [2,0,2,2]]);
+  assert.equal(groups[0].details[0].topic, "skill 0");
+  assert.equal(groups[0].details[0].correct, 0);
+  assert.equal(groups[1].details[2].correct, 1);
+  assert.deepEqual(checkpointTopicGroups(checkpointQuestionTopics(questionReview.rows)).map(g => g.details), [[], []]);
 }
