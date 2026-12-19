@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "ff5afc4b00a61984773ef10ef567436da9048c2b",
     "branch": "codex/ai-quality/checkpoint-accept",
-    "next": "Проверить приём задания, подсказки для ученика, сводку тем и повторную сдачу",
-    "stage": "implementation"
+    "head_sha": "c4d733ef729c5b37eabd1334db34093b0053ec7b",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
