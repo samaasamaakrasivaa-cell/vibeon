@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50545920707
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50545920707,
+      "sha": "87aede3f167f129bef69421b7b41a4788d794098"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50546641817,
+      "sha": "2d4e01ede31cdddb5a3c12048c6920ba97ad375b"
+    },
+    "owner_note": "Для владельца: Кабинет ученика — на компьютере кнопки «Перенести» и «Отменить» стоят в один ряд под входом в класс и звонок. На телефоне расположение сохранено.",
+    "review": {
+      "comment": 6426725382,
+      "result": "success",
+      "sha": "87aede3f167f129bef69421b7b41a4788d794098"
+    },
+    "site_sha": "2d4e01ede31cdddb5a3c12048c6920ba97ad375b"
+  },
   "source": "direct",
   "version": 1
 }
