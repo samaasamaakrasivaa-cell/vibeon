@@ -280,11 +280,21 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [wordsBy, setWordsBy] = useState<Record<string, Word[]>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.words])) : { [own]: d.words }));
   const words = wordsBy[viewSid] ?? [];
   const homeworkReviewRefresh = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(homeworkReviewRefresh.current), [d.id]);
-  const refreshHomework = useCallback(() => {
-    clearTimeout(homeworkReviewRefresh.current);
-    homeworkReviewRefresh.current = setTimeout(() => router.refresh(), 700);
+  // A failed Next refresh can turn into a full document navigation. Keep the
+  // open exercise mounted if connectivity was lost during the debounce.
+  const refreshWhenOnline = useCallback(function refresh() {
+    if (navigator.onLine) router.refresh();
+    else window.addEventListener("online", refresh, { once: true });
   }, [router]);
+  const cancelHomeworkRefresh = useCallback(() => {
+    clearTimeout(homeworkReviewRefresh.current);
+    window.removeEventListener("online", refreshWhenOnline);
+  }, [refreshWhenOnline]);
+  useEffect(() => cancelHomeworkRefresh, [d.id, cancelHomeworkRefresh]);
+  const refreshHomework = useCallback(() => {
+    cancelHomeworkRefresh();
+    homeworkReviewRefresh.current = setTimeout(refreshWhenOnline, 700);
+  }, [cancelHomeworkRefresh, refreshWhenOnline]);
   useEffect(() => {
     if (!d.preview) return;
     const lessonId = d.homeworkLessonId ?? d.id;
