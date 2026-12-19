@@ -2077,6 +2077,7 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   const [selection, setSelection] = useState<{ source: string | null; pick: AiPick } | null>(null);
   const setPick = useCallback((pick: AiPick) => setSelection({ source: speechSource, pick }), [speechSource]);
   const pick = selection?.source === speechSource ? selection.pick : null;
+  const waitingForSpeech = speaking && (selection?.source !== speechSource || !!pick?.pending);
   const [ai, setAi] = useState<AiCheck | null>(review?.ai ?? draft ?? null);
   const [useAi, setUseAi] = useState(!!review?.ai || !!draft);
   const [busy, setBusy] = useState(false);
@@ -2091,8 +2092,9 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   // «Предпроверка ИИ» в опциях задания: черновик готовится сам, как только есть ответ
   const auto = useRef(false);
   useEffect(() => { if (!v2 && task.options.aipre && answered && !ai && !review && !auto.current) { auto.current = true; void run(); } }, [v2, task.options.aipre, answered, ai, review, run]);
-  const payload = () => (v2 ? (pick ? { aiReviewId: pick.id, ai2: pick.final } : {}) : useAi && ai ? { ai } : {});
+  const payload = () => (v2 ? (pick?.id ? { aiReviewId: pick.id, ai2: pick.final } : {}) : useAi && ai ? { ai } : {});
   const publish = async (ok: boolean) => {
+    if (waitingForSpeech) return;
     const data = { taskId: task.id, ok, comment: c, ...payload() };
     if (!speaking) { void send("review", data); return; }
     setPublishing(true); setErr(null);
@@ -2114,8 +2116,8 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
         <input className="input" value={c} onChange={(e) => setCommentEdit(e.target.value)} placeholder={t("cls.reviewPh")} aria-label={t("cls.reviewPh")} />
         {!v2 && <button className="btn tinted sm" disabled={busy} onClick={run}><Icon name="spark" size="sm" />{busy ? t("ai.checking") : ai ? t("ai.recheck") : t("ai.check")}</button>}
         {!v2 && ai && <button className="btn plain sm" onClick={() => setUseAi(!useAi)}>{useAi ? t("ai.hide") : t("ai.showDraft")}</button>}
-        <button className="btn secondary sm" disabled={publishing || pick?.pending} onClick={() => publish(false)}>{t(speaking ? "air.speechSendRevision" : "cls.needsWork")}</button>
-        <button className="btn primary sm" disabled={publishing || pick?.pending} onClick={() => publish(true)}>✓ {t("cls.okShow")}</button>
+        <button className="btn secondary sm" disabled={publishing || waitingForSpeech} onClick={() => publish(false)}>{t(speaking ? "air.speechSendRevision" : "cls.needsWork")}</button>
+        <button className="btn primary sm" disabled={publishing || waitingForSpeech} onClick={() => publish(true)}>✓ {t("cls.okShow")}</button>
         {review && speechPublication === "current" && <span className="small text-ok">✓ {t("cls.st.reviewed")}</span>}
       </div>
     </div>

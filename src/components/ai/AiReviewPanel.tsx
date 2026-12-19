@@ -13,7 +13,7 @@ import { needsSpeechFormatting } from "@/lib/ai/homework-transcript";
 import { SpeakingAnnotationEditor } from "./SpeakingAnnotationEditor";
 
 type TT = ReturnType<typeof useT>["t"];
-export type AiPick = { id: string; final: CheckResult; pending?: boolean } | null;
+export type AiPick = { id: string; final: CheckResult; pending?: boolean } | { pending: true; id?: never; final?: never } | null;
 export type PreparedSpeech = { recording: string; transcript: string; readable: string };
 export type SpeechPreparation = { recording: string; readable: boolean; onPrepared: (rec: PreparedSpeech) => void };
 
@@ -138,8 +138,9 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
   // наверх (ReviewBox): что уйдёт ученику по «ОК»
   const confirmed = !!work?.speech?.confirmed || (cur?.status === "approved" && !work?.speech?.prepared);
   useEffect(() => {
-    onPick(cur && work && !comparing ? { id: cur.id, final: work, pending: speaking && (!!busy || !confirmed) } : null);
-  }, [cur, work, comparing, busy, speaking, confirmed, onPick]);
+    if (speaking && (!loaded || busy || comparing)) { onPick({ pending: true }); return; }
+    onPick(cur && work && !comparing ? { id: cur.id, final: work, pending: speaking && !confirmed } : null);
+  }, [cur, work, comparing, busy, speaking, confirmed, loaded, onPick]);
 
   // правки учителя сохраняются сами
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -273,7 +274,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
         <b className="grow">{t("air.title")}</b>
         {speaking && <button type="button" className={`btn ${speaking4 ? "tinted" : "secondary"} sm`} disabled={!!busy}
           aria-pressed={speaking4} onClick={() => setSpeaking4(!speaking4)}>ЕГЭ · Speaking №4</button>}
-        {speechPreparation && !speechPreparation.readable && <button type="button" className="btn secondary sm" disabled={!!busy} onClick={prepareSpeech}>
+        {speechPreparation && !speechPreparation.readable && <button type="button" className="btn secondary sm" disabled={!!busy || !loaded} onClick={prepareSpeech}>
           <Icon name="sound" size="sm" />{t(busy === "transcribe" ? "air.speechTranscribing" : "air.speechTranscribe")}
         </button>}
         {!speaking && <><label className="small muted" htmlFor={`exam-${taskId}`}>{t("air.exam")}</label>
@@ -342,8 +343,12 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
         </div>
       )}
 
+      {speaking && cur?.status === "approved" && work && <button type="button" className="btn secondary sm"
+        disabled={!!busy} onClick={()=>void saveSpeechRemarks(work.edits)}>
+        {ru ? "Редактировать отзыв в новом черновике" : "Edit feedback in a new draft"}
+      </button>}
       {cur && work && !comparing && sm && (
-        <fieldset className="speech-review-fields" disabled={speaking && (!!busy || !!work.speech?.prepared)}>
+        <fieldset className="speech-review-fields" disabled={speaking && (cur.status === "approved" || !!busy || !!work.speech?.prepared)}>
           <div className="aimeta small muted">
             <span className="pill violet">{cur.label}</span>
             {cur.meta.selfCheck && <span>✓ {t("air.selfCheck")}</span>}
