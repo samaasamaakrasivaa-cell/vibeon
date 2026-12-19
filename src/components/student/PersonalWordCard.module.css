@@ -67,7 +67,7 @@
 
 .detail { margin: 0; }
 
-.detail b, .example b, .ownExample span {
+.detail b, .example b, .ownExample label > span {
   margin-inline-end: 4px;
   font-size: 12px;
   font-weight: 650;
@@ -93,6 +93,8 @@
 }
 
 .suggest:hover { text-decoration: underline; }
+
+.ownExample label { display: grid; gap: 5px; min-width: 0; }
 
 .ownExample {
   display: grid;
