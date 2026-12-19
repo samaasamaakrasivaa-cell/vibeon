@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "b59a82091c76ba7f99adf44f9e77bbad62784605",
     "branch": "codex/live-classroom/unfinished-after-review",
-    "head_sha": "d290cb9f65ffbf064f8d2c0d848116fb6230a32d",
-    "next": "Сверить браузерные проверки с обеих сторон, ревью и CI.",
+    "head_sha": "bb66476cafafd4c9675a0f6dc328f2cbe2ca0870",
+    "next": "Сверить итоговую сборку в двух кабинетах, ревью и CI. Проверить черновик пересдачи и историю комментариев.",
     "pr": 505,
     "stage": "review",
-    "test_run": 50498201790
+    "test_run": 50498553739
   },
   "release": null,
   "source": "direct",
