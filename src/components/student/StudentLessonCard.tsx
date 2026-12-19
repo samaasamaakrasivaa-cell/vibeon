@@ -6,7 +6,7 @@ import { hhmm, isoDay } from "@/lib/time";
 import type { nextStudentLesson } from "@/lib/student/next-lesson";
 
 type Lesson = NonNullable<Awaited<ReturnType<typeof nextStudentLesson>>>;
-type Homework = { remaining: number; total: number; needsRevision: boolean };
+type Homework = { remaining: number; total: number; needs: number; needsRevision: boolean };
 
 export async function StudentLessonCard({ lesson, current, callLink, homework, otherPending, tz, now }: {
   lesson: Lesson | null;
@@ -46,6 +46,13 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, o
   const description = [lesson.template?.unit.course.title, lesson.group?.title].filter(Boolean).join(" · ");
   const needsWork = homework && (homework.remaining > 0 || homework.needsRevision);
 
+  const progress = homework && homework.total > 0
+    ? en ? `${homework.total - homework.remaining} of ${homework.total} done` : `Выполнено ${homework.total - homework.remaining} из ${homework.total}`
+    : "";
+  const detail = homework && homework.total > 0 && (homework.remaining
+    ? en ? `${homework.remaining} left` : `Осталось ${homework.remaining}`
+    : homework.needs ? en ? "In review" : "На проверке" : "");
+
   return (
     <section aria-labelledby="student-lesson-title">
       <h3 id="student-lesson-title" className="student-lesson-heading">{t(current ? "st.yourCurrentLesson" : "st.yourNextLesson")}</h3>
@@ -53,7 +60,7 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, o
         <div className="student-lesson-time">
           <time className="lesson-calendar" dateTime={date} aria-label={calendar}>
             <span>{weekday}<b>{part("day")} {part("month")}</b></span>
-            <span className="lesson-short-date">{part("weekday")}<b>{part("day")}</b><span>{shortMonth}</span></span>
+            <span className="lesson-short-date">{part("weekday")}<b>{part("day")} {shortMonth}</b></span>
           </time>
           <time className="lesson-start" dateTime={start.toISOString()}>{hours}<span>:</span>{minutes}</time>
           <time className="lesson-end" dateTime={end.toISOString()}>{en ? "until" : "до"} {hhmm(end, tz)}</time>
@@ -71,9 +78,15 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, o
           <Link href={`/class/${lesson.id}`} prefetch={false} className="btn primary"><Icon name="class" size="sm" />{t("dash.openClass")}</Link>
           {callLink ? <a href={callLink} className="btn" target="_blank" rel="noreferrer"><Icon name="video" size="sm" />{en ? "Join call" : "Войти в звонок"}</a> :
             <span className="small muted">{t("st.noCallLink")}</span>}
+        </div>
+        <div className="lesson-prep">
           {homework ? <Link className="btn lesson-homework" href={`/class/${lesson.id}?tab=homework&err=0`} prefetch={false}>
-            <Icon name="home" size="sm" />
-            {!needsWork ? t("st.openHomework") : en ? "Do your homework" : "Выполнить домашку"}
+            <Icon name="home" />
+            <span>
+              {!needsWork ? t("st.openHomework") : en ? "Do your homework" : "Выполнить домашку"}
+              {progress && <small>{progress}{detail && ` · ${detail}`}</small>}
+            </span>
+            <Icon name="right" size="sm" />
           </Link> : otherPending ?
             <Link className="alink" href="#my-homework">{en ? "Unfinished homework from other lessons" : "Незавершённая домашка по другим урокам"}</Link> :
             <span className="small muted">{t("st.homeworkNotAssigned")} <Link href="/student/messages" className="alink">{t("st.askHomework")}</Link></span>}

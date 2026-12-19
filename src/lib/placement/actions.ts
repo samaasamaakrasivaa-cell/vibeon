@@ -12,7 +12,7 @@ import { requireUser } from "../auth/session";
 import { randomToken, shortCode } from "../auth/crypto";
 import { env, secureCookies } from "../env";
 import { tgEnabled, tgSend } from "../notify/telegram";
-import { notify } from "../notify";
+import { completeNotes, notify } from "../notify";
 import { rateLimit } from "../rate-limit";
 import { getLang, getT } from "../i18n/server";
 import { attemptFor, ptCookie } from "./access";
@@ -530,6 +530,10 @@ export async function saveReview(id: string, r: ReviewInput): Promise<R> {
     };
     const saved = await db.placementAttempt.updateMany({ where: revision(a), data: { review: json(review) } });
     if (!saved.count) return changed;
+    if (a.status === "submitted" && approvedFinal(a.state, a.review) && !approvedFinal(a.state, review)) {
+      publish(`homework-review:${a.teacherId}`, "change", {});
+      revalidatePath("/teacher/homework");
+    }
     revalidatePath(`/teacher/placement/${id}`);
     return { ok: true };
   });
@@ -678,6 +682,15 @@ export async function requestPlacementFinalAnalysis(id: string): Promise<R & { a
   });
 }
 
+async function refreshPlacementQueue(a: TeacherAttempt) {
+  if (a.mode !== "student") return;
+  await completeNotes(a.teacherId, { kind: ["test"], link: `/teacher/placement/${a.id}` });
+  publish(`homework-review:${a.teacherId}`, "change", {});
+  revalidatePath("/teacher/homework");
+  revalidatePath("/teacher/placement");
+  if (a.studentId) revalidatePath(`/teacher/students/${a.studentId}`);
+}
+
 export async function approvePlacementFinal(id: string, level: string, comment: string): Promise<R> {
   return wrap(async () => {
     const { a } = await teacherAttempt(id);
@@ -687,13 +700,15 @@ export async function approvePlacementFinal(id: string, level: string, comment: 
     const state = stateOf(a.state);
     const review = (a.review ?? {}) as Record<string, unknown>;
     if ((["writing", "speaking"] as const).some((kind) => wsReviewVersion(state, review, kind)?.confirmed === false)) return { ok: false, error: "approval" };
-    if (approvedFinal(a.state, review)?.level === level) return { ok: true };
-    const result = { level, source: finalApprovalSource(a.state, review, level), approvedAt: new Date().toISOString() };
-    const saved = await db.placementAttempt.updateMany({
-      where: { ...revision(a), state: { equals: json(a.state) } },
-      data: { review: json({ ...review, approvedFinal: result }) },
-    });
-    if (!saved.count) return changed;
+    if (approvedFinal(a.state, review)?.level !== level) {
+      const result = { level, source: finalApprovalSource(a.state, review, level), approvedAt: new Date().toISOString() };
+      const saved = await db.placementAttempt.updateMany({
+        where: { ...revision(a), state: { equals: json(a.state) } },
+        data: { review: json({ ...review, approvedFinal: result }) },
+      });
+      if (!saved.count) return changed;
+    }
+    await refreshPlacementQueue(a);
     revalidatePath(`/teacher/placement/${id}`);
     return { ok: true };
   });
@@ -752,8 +767,7 @@ export async function finalizePlacement(id: string, level: string, rubric?: numb
       return update.count;
     });
     if (!finalized) return changed;
-    publish(`homework-review:${me.id}`, "change", {});
-    revalidatePath("/teacher/homework");
+    await refreshPlacementQueue(a);
     refreshT(a.studentId);
     revalidatePath(`/teacher/placement/${id}`);
     return { ok: true };

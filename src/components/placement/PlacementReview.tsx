@@ -679,7 +679,7 @@ export function PlacementReview(p: ReviewProps) {
                   })}>{t("pl.approveFinal")}</button>}
           </div>
           {canFinalize && p.status === "submitted" && <a className="alink small" href="#placement-finalize">
-            {lang === "ru" ? "Чтобы завершить проверку, нажмите" : "To complete the review, select"} «{t("pl.finalizeAttempt")}»
+            {lang === "ru" ? "Проверка завершена. Чтобы применить результат, нажмите" : "Reviewed. To apply the result, select"} «{t("pl.finalizeAttempt")}»
           </a>}
           {p.mode === "student" && (
             <label className="setting"><span>{t("pl.showToStudent")}<span className="small muted block">{p.level ? t("pl.showHint") : t("pl.showNeedLevel")}</span></span>

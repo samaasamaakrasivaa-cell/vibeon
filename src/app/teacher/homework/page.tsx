@@ -198,7 +198,7 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
                 <div className="flex items-center gap-3">
                   <span className="grow small muted">{tab === "review" ? checkpoint
                     ? lang === "ru" ? "Завершите проверку кнопкой «Утвердить и опубликовать»" : "Finish with “Approve and publish”"
-                    : lang === "ru" ? `После утверждения итога нажмите «${t("pl.finalizeAttempt")}»` : `After approval, select “${t("pl.finalizeAttempt")}”`
+                    : lang === "ru" ? `Для завершения проверки нажмите «${t("pl.approveFinal")}»` : `To finish reviewing, select “${t("pl.approveFinal")}”`
                     : checkpoint ? t(tab === "checked" ? "stl.reviewed" : "stl.assigned") :
                     x.status === "reviewed" ? <b className="lvlsm">{x.level ?? "—"}</b> : x.status === "submitted" ? t("hwT.testDone") : x.status === "active" ? t("hwT.testActive") : t("hwT.testNew")}</span>
                   <Link href={href} className={`btn sm ${tab === "review" ? "primary" : "secondary"}`}>{tab === "review" ? t("hwT.check") : t("prof.open")}</Link>

@@ -4,7 +4,8 @@ import bcrypt from "bcryptjs";
 import { Prisma } from "@prisma/client";
 import { db } from "../src/lib/db";
 import { homeworkHistoryForReview, homeworkPendingReview } from "../src/lib/homework";
-import { reviewCounts, reviewQuestionWhere, reviewTestCount, reviewTestPage, reviewTestWhere } from "../src/lib/review-counts";
+import { reviewCounts, reviewQuestionWhere, reviewTestCount, reviewTestPage } from "../src/lib/review-counts";
+import { finalApprovalSource } from "../src/lib/placement/final-analysis";
 import { checkpointKind, checkpointStatus } from "../src/lib/checkpoints/definition";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
@@ -63,7 +64,7 @@ async function main() {
 
     assert.deepEqual((await homeworkPendingReview(teacher.id)).map((h) => h.lesson.id), [next.id, older.id]);
     assert.deepEqual(await reviewCounts(teacher.id), { hw: 2, tests: 1, questions: 1, total: 4 });
-    assert.equal((await db.placementAttempt.findFirst({ where: reviewTestWhere(teacher.id, "review") }))?.id, oldTest.id);
+    assert.equal((await reviewTestPage(teacher.id, "review", 0, 1))[0]?.id, oldTest.id);
     assert.equal((await db.question.findFirst({ where: reviewQuestionWhere(teacher.id, "new") }))?.id, oldQuestion.id);
     const oldAnswer = { lessonInstanceId_taskId_studentId: { lessonInstanceId: older.id, taskId, studentId: olderStudent.id } };
     await db.answer.update({ where: oldAnswer, data: { status: "REVIEWED", teacherReview: { ok: true } } });
@@ -93,6 +94,22 @@ async function main() {
     await db.checkpoint.update({ where: { id: review.id }, data: { status: checkpointStatus.done } });
     assert.equal(await reviewTestCount(teacher.id, "review"), 1);
     assert.equal(await reviewTestCount(teacher.id, "checked", [olderStudent.id]), 2);
+
+    // Previously approved, but the teacher hasn't applied the level to the student's profile.
+    const approvedFinal = { level: "B1", source: finalApprovalSource(oldTest.state, {}, "B1"), approvedAt: time(16).toISOString() };
+    await db.placementAttempt.update({ where: { id: oldTest.id }, data: { review: { approvedFinal } } });
+    assert.equal((await reviewCounts(teacher.id)).tests, 0);
+    assert.deepEqual(await reviewTestPage(teacher.id, "review", 0, 10), []);
+    assert.equal(await reviewTestCount(teacher.id, "checked", [olderStudent.id]), 3);
+    const approved = (await reviewTestPage(teacher.id, "checked", 2, 1, [olderStudent.id]))[0];
+    assert.deepEqual([approved.id, approved.status, approved.level], [oldTest.id, "reviewed", "B1"]);
+    assert.equal(await reviewTestCount(otherTeacher.id, "checked", [olderStudent.id]), 0);
+    const original = await db.placementAttempt.findUniqueOrThrow({ where: { id: oldTest.id } });
+    assert.deepEqual([original.status, original.level, original.showResult], ["submitted", null, false]);
+    await db.placementAttempt.update({ where: { id: oldTest.id }, data: { review: { approvedFinal, comment: "Revision" } } });
+    assert.equal((await reviewCounts(teacher.id)).tests, 1);
+    assert.equal((await reviewTestPage(teacher.id, "review", 0, 1))[0]?.id, oldTest.id);
+    await db.placementAttempt.update({ where: { id: oldTest.id }, data: { review: {} } });
 
     if (browserFixtures) {
       await db.placementAttempt.createMany({ data: Array.from({ length: 25 }, (_, i) => ({
