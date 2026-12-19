@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "1babb18a77e2cee640ccfeb105a5db16b94a2eef",
     "branch": "codex/ai-quality/checkpoint-theory",
-    "next": "Проверить сохранение ручных решений без публикации, доступ к письменной работе при фильтрации и пересдачу",
-    "stage": "implementation"
+    "head_sha": "45a3356e0274b3cd7cda3c20e0391532a652dd3f",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
