@@ -14,6 +14,7 @@ import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, ch
 import { crosswordCells, validCrosswordAnswer } from "./extra";
 import { sentenceOrder } from "./sentence";
 import { multipleChoiceRescoreEnabled, multipleChoiceScoringModes } from "./multiple-choice";
+import { adjusted, checkpointFeedback, feedbackRequests } from "./feedback";
 import { checkpointVerdicts, maxCheckpointCardTime } from "./report";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import type { Stage } from "../roadmap/cefr";
@@ -198,10 +199,12 @@ async function lockCheckpointReview(tx: Prisma.TransactionClient, id: string, te
   return Boolean(locked);
 }
 
-export async function confirmCheckpoint(id: string, input: unknown, version: string, itemVersions: Record<string, string>, rawVerdict?: unknown, rawMultiMode?: unknown) {
+export async function confirmCheckpoint(id: string, input: unknown, version: string, itemVersions: Record<string, string>, rawVerdict?: unknown, rawMultiMode?: unknown, rawFeedback: unknown = {}) {
   const teacher = await requireUser("TEACHER");
   const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.union([z.boolean(), pointMark, z.null()])).safeParse(input);
   if (!parsed.success) return { error: "Проверьте оценки." };
+  const feedback = feedbackRequests.safeParse(rawFeedback);
+  if (!feedback.success) return { error: "Проверьте комментарии для ученика." };
   const verdict = z.enum(checkpointVerdicts).optional().safeParse(rawVerdict);
   if (!verdict.success) return { error: "Проверьте решение по срезу." };
   const multiMode = z.enum(multipleChoiceScoringModes).optional().safeParse(rawMultiMode);
@@ -212,7 +215,7 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
     if (!data || (cp.status !== checkpointStatus.done && cp.status !== checkpointStatus.review)) return { error: "Ученик ещё не отправил ответы." };
-    if (version !== (data.publicationVersion ?? "") || Object.keys(parsed.data).some(key =>
+    if (version !== (data.publicationVersion ?? "") || [...Object.keys(parsed.data), ...Object.keys(feedback.data)].some(key =>
       (itemVersions?.[key] ?? null) !== (data.language?.[key]?.version ?? "")))
       return { error: "Оценка или разбор уже изменились. Обновите страницу и сверьте баллы." };
     const threshold = data.assignment ? data.assignment.passPercent : checkpointPassPercent;
@@ -236,7 +239,24 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
     }
     const result = checkpointResult(data.definition, answers, marks, mode);
     if (result.pending) return { error: "Оцените все открытые ответы перед публикацией." };
-    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, publicationVersion: randomUUID(), verdict: manual, multiMode: mode, marks, scores: summary(result) }) } });
+    const publishedFeedback = { ...data.publishedFeedback };
+    for (const [key, request] of Object.entries(feedback.data)) {
+      const row = result.rows.find(r => r.id === key);
+      if (!row?.answered || row.score === null || !["open", "essay", "record"].includes(row.type))
+        return { error: "Разбор доступен только для открытых ответов." };
+      const next = checkpointFeedback(request, data.language?.[key], row.value, row.type === "record", publishedFeedback[key]);
+      if (!next) return { error: "Утвердите языковой разбор и уточните возможные повторы перед публикацией." };
+      if (adjusted({ score: row.score, max: row.max }, next) && !next.comment)
+        return { error: "Поясните ученику, почему итоговая оценка отличается от расчёта." };
+      publishedFeedback[key] = next;
+    }
+    for (const key of Object.keys(parsed.data)) {
+      if (!publishedFeedback[key] || feedback.data[key]) continue;
+      const row = result.rows.find(r => r.id === key);
+      if (row && row.score !== null && adjusted({ score: row.score, max: row.max }, publishedFeedback[key]))
+        return { error: "Проверьте комментарий к изменённому баллу." };
+    }
+    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, publishedFeedback, publicationVersion: randomUUID(), verdict: manual, multiMode: mode, marks, scores: summary(result) }) } });
     const now = new Date();
     await tx.notification.updateMany({ where: { userId: teacher.id, dedupe: reviewNoticeKey(id), doneAt: null },
       data: { doneAt: now, readAt: now } });
