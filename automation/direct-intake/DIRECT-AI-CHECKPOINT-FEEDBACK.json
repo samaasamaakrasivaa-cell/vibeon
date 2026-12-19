@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "e87127e929009001f9be6acbbfcbab061ca66654",
     "branch": "codex/ai-quality/checkpoint-feedback",
-    "next": "Проверить подсчёт языковых ошибок и изоляцию опубликованного разбора.",
-    "stage": "implementation"
+    "head_sha": "d37f77c6d54c00ba24e7a65cb3e2158a79a7d291",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
