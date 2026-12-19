@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "93f4abb38067dc7fd291d3e61cafea5bbaf9b1d9",
     "branch": "codex/homework/student-lesson-actions",
-    "next": "Проверить действия в правой колонке, мобильную раскладку и навигацию",
-    "stage": "implementation"
+    "head_sha": "87aede3f167f129bef69421b7b41a4788d794098",
+    "next": "Сверить координаты кнопок и переходы на собранной версии",
+    "pr": 527,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
