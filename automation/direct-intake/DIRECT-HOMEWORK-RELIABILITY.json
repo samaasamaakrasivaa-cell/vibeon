@@ -1,10 +1,15 @@
 {
   "claim_id": "30ab5cd9fe03dfa7e991d9048196364d",
   "handoff": null,
-  "issue": null,
+  "issue": 512,
   "key": "DIRECT-HOMEWORK-RELIABILITY",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "1babb18a77e2cee640ccfeb105a5db16b94a2eef",
+    "branch": "codex/homework/reliable-homework",
+    "next": "Проверить сохранность исторических назначений и переходы",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
