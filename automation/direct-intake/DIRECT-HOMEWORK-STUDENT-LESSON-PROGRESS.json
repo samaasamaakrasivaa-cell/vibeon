@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50542534596
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50542534596,
+      "sha": "4b3123131fcf5277e3ba5a568ef1c21a4b838c4f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50543370605,
+      "sha": "93f4abb38067dc7fd291d3e61cafea5bbaf9b1d9"
+    },
+    "owner_note": "Для владельца: Домашние задания — в карточке урока ученика время под датой, в центре кнопка с прогрессом ДЗ. Утверждение итога Placement снимает тест из очереди, запись уровня остаётся отдельной.",
+    "review": {
+      "comment": 6426487108,
+      "result": "success",
+      "sha": "4b3123131fcf5277e3ba5a568ef1c21a4b838c4f"
+    },
+    "site_sha": "93f4abb38067dc7fd291d3e61cafea5bbaf9b1d9"
+  },
   "source": "direct",
   "version": 1
 }
