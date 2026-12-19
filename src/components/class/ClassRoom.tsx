@@ -280,11 +280,21 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [wordsBy, setWordsBy] = useState<Record<string, Word[]>>(() => (gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.words])) : { [own]: d.words }));
   const words = wordsBy[viewSid] ?? [];
   const homeworkReviewRefresh = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(homeworkReviewRefresh.current), [d.id]);
-  const refreshHomework = useCallback(() => {
-    clearTimeout(homeworkReviewRefresh.current);
-    homeworkReviewRefresh.current = setTimeout(() => router.refresh(), 700);
+  // A failed Next refresh can turn into a full document navigation. Keep the
+  // open exercise mounted if connectivity was lost during the debounce.
+  const refreshWhenOnline = useCallback(function refresh() {
+    if (navigator.onLine) router.refresh();
+    else window.addEventListener("online", refresh, { once: true });
   }, [router]);
+  const cancelHomeworkRefresh = useCallback(() => {
+    clearTimeout(homeworkReviewRefresh.current);
+    window.removeEventListener("online", refreshWhenOnline);
+  }, [refreshWhenOnline]);
+  useEffect(() => cancelHomeworkRefresh, [d.id, cancelHomeworkRefresh]);
+  const refreshHomework = useCallback(() => {
+    cancelHomeworkRefresh();
+    homeworkReviewRefresh.current = setTimeout(refreshWhenOnline, 700);
+  }, [cancelHomeworkRefresh, refreshWhenOnline]);
   useEffect(() => {
     if (!d.preview) return;
     const lessonId = d.homeworkLessonId ?? d.id;
@@ -1386,7 +1396,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const card0 = inHw && teacher && speaking
           ? <HomeworkSpeakingCtx.Provider value="homework">{taskCard}</HomeworkSpeakingCtx.Provider>
           : taskCard;
-        const card = errOnly ? <ErrCard key={`e${resetTick[task.id] ?? 0}`}>{card0}</ErrCard> : card0;
+        const card = errOnly ? <ErrCard key={teacher ? resetTick[task.id] : task.id} attempt={resetTick[task.id] ?? 0}>{card0}</ErrCard> : card0;
         if (managedWriting) return <HomeworkDiscussionContext.Provider value={discussion} key={task.id}>
           <div id={`task-${task.id}`} className={publishedWriting || speaking4 ? styles.homeworkPublishedCard : "alert"}>
             <b>{task.title}</b> · <Link href={writingHref}>Открыть ответ и пометки</Link>
@@ -2138,7 +2148,10 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
   const { t, lang } = useT();
   const [train, setTrain] = useState(false);
   const [section, setSection] = useState<"prepared" | "assigned">("assigned");
-  const [focusedTask, setFocusedTask] = useState<string>();
+  // Homework is keyed by lesson and unmounts on tab exit. Only group by completion
+  // on entry: an answer acknowledgement may arrive between pointerdown and click.
+  const [completedOnOpen] = useState(completed);
+  const [reviewIds, setReviewIds] = useState<Set<string> | null>(null);
   const showPrepared = teacher && section === "prepared";
   // разбор ошибок: только задания с ошибками, а в них — только строки с ошибкой (задание целиком — кнопкой у задания)
   const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = "en-GB"; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
@@ -2149,23 +2162,28 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
   const needs = tasks.filter((x) => pendingReview.has(x.id));
   const list0 = f === "auto" ? auto : f === "needs" ? needs : f === "unfinished" ? tasks.filter((x) => unfinished.has(x.id)) : tasks;
   const filterErrors = errOnly && f === "all";
-  const list = filterErrors ? list0.filter((x) => errTasks.has(x.id)) : list0;
+  // Keep the student's retry visible even when clearing answers clears the last error.
+  // Always intersect with the current assignment so revoked tasks disappear immediately.
+  if (filterErrors && !teacher && !reviewIds) setReviewIds(errTasks);
+  if (!filterErrors && reviewIds) setReviewIds(null);
+  const list = filterErrors ? list0.filter((x) => (reviewIds ?? errTasks).has(x.id)) : list0;
   const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
     day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone,
   });
   const moveCompleted = !teacher && !filterErrors;
-  const isCompleted = (id: string) => completed.has(id) && id !== focusedTask;
-  const cardOf = (element: EventTarget | null) => (element as HTMLElement | null)?.closest?.('[id^="task-"]')?.id.slice(5);
+  const inCompletedSection = (id: string) => completedOnOpen.has(id);
+  const previous = moveCompleted ? list.filter(({ id }) => inCompletedSection(id)) : [];
+  const reopened = previous.some(({ id }) => !completed.has(id));
   const renderBatches = (done: boolean) => batches.map((batch) => {
     const assigned = new Set(batch.taskIds);
-    const batchTasks = list.filter(({ id }) => assigned.has(id) && (!moveCompleted || isCompleted(id) === done));
+    const batchTasks = list.filter(({ id }) => assigned.has(id) && (!moveCompleted || inCompletedSection(id) === done));
     if (!batchTasks.length) return null;
     const complete = batch.taskIds.some((id) => completed.has(id)) &&
       !batch.taskIds.some((id) => returned.has(id) || unfinished.has(id) || pendingReview.has(id));
     return <section key={batch.id} className={styles.homeworkBatch}>
       <header className={styles.homeworkBatchHeading}>
         <h3>{batch.issuedAt ? t("cls.hwBatchDate", { d: dateFormat.format(new Date(batch.issuedAt)) }) : t("cls.hwBatchEarlier")}</h3>
-        {(done || (teacher && complete)) && <span className="pill green"><Icon name="check" size="sm" />{t("cls.hwTimelineDone")}</span>}
+        {((done && batchTasks.every(({ id }) => completed.has(id))) || (teacher && complete)) && <span className="pill green"><Icon name="check" size="sm" />{t("cls.hwTimelineDone")}</span>}
       </header>
       <div className={styles.homeworkTasks}>{render(batchTasks, true, filterErrors)}</div>
       {f === "all" && !filterErrors && (!batch.closed || !complete) && finishReview?.(batch.id)}
@@ -2213,7 +2231,7 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
           <span className="si"><Icon name={filterErrors ? "target" : errTasks.size ? "alert" : "check"} size="sm" /></span>
           <span className="grow min-w-0">
             <b className="block">{filterErrors ? t("cls.errMode") : errTasks.size ? t("cls.errFound", { n: errTasks.size }) : t("cls.errZero")}</b>
-            <span className="small muted">{filterErrors ? t("cls.errModeHint", { n: errTasks.size }) + (teacher ? ` ${t("cls.errSynced")}` : "") : errTasks.size ? t("cls.errFoundHint") : t("cls.errZeroHint")}</span>
+            <span className="small muted">{filterErrors ? t(teacher ? "cls.errModeHint" : "cls.errPracticeHint", { n: list.length }) + (teacher ? ` ${t("cls.errSynced")}` : "") : errTasks.size ? t("cls.errFoundHint") : t("cls.errZeroHint")}</span>
           </span>
           {filterErrors
             ? <button type="button" className="btn secondary sm" onClick={() => { setF("all"); setErrOnly(false); }}>{t("cls.errAll")}</button>
@@ -2233,19 +2251,10 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
         ? f !== "all" || filterErrors
           ? <div className="tk-empty"><Icon name="check" />{t(filterErrors ? "cls.errNone" : f === "unfinished" ? "cls.hwUnfinishedEmpty" : f === "needs" ? "cls.hwNeedsEmpty" : "cls.hwAutoEmpty")}</div>
           : <div className={styles.homeworkTasks}>{render([], true)}</div>
-        : <div className={styles.homeworkBatches}
-            onFocusCapture={(event) => {
-              const id = cardOf(event.target);
-              if (moveCompleted && id && !completed.has(id) &&
-                (event.target as HTMLElement).matches('textarea, input:not([type="checkbox"]):not([type="radio"]), [contenteditable="true"]'))
-                setFocusedTask(id);
-            }}
-            onBlurCapture={(event) => {
-              if (moveCompleted && cardOf(event.relatedTarget) !== focusedTask) setFocusedTask(undefined);
-            }}>
+        : <div className={styles.homeworkBatches}>
             {renderBatches(false)}
-            {moveCompleted && list.some(({ id }) => isCompleted(id)) && <section className={styles.completedHomework}>
-              <h2><Icon name="check" size="sm" />{t("cls.hwTimelineDone")}</h2>
+            {previous.length > 0 && <section className={styles.completedHomework}>
+              <h2><Icon name="check" size="sm" />{t(reopened ? "cls.hwPreviouslyDone" : "cls.hwTimelineDone")}</h2>
               {renderBatches(true)}
             </section>}
           </div>}
@@ -2264,13 +2273,15 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
 const fmtMin = (ms: number) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${String(m % 60).padStart(2, "0")} мин`; };
 
 /** Задание в режиме «только ошибки»: верные строки скрыты; кнопка — показать задание целиком. */
-function ErrCard({ children }: { children: React.ReactNode }) {
+function ErrCard({ children, attempt }: { children: React.ReactNode; attempt: number }) {
   const { t } = useT();
-  const [all, setAll] = useState(false);
+  // A full retry clears even the previously correct answers, unlike "reset mistakes".
+  const [view, setView] = useState({ attempt, all: false });
+  const all = view.attempt !== attempt || view.all;
   return (
     <>
       <ErrOnlyCtx.Provider value={!all}>{children}</ErrOnlyCtx.Provider>
-      <button type="button" className="btn plain sm errall" onClick={() => setAll((x) => !x)}><Icon name={all ? "eyeoff" : "eye"} size="sm" />{all ? t("cls.errOnlyTask") : t("cls.errShowAll")}</button>
+      <button type="button" className="btn plain sm errall" onClick={() => setView({ attempt, all: !all })}><Icon name={all ? "eyeoff" : "eye"} size="sm" />{all ? t("cls.errOnlyTask") : t("cls.errShowAll")}</button>
     </>
   );
 }
