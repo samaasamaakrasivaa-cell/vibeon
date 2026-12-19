@@ -165,7 +165,7 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
       {!language.confirmed && <p className="muted small m-0">{text("Сначала утвердите языковой разбор.", "Confirm the language review first.")}</p>}
       {taskError && !task && <p className="alert m-0" role="alert">{taskError}</p>}
       {!dirty && task && <CheckpointRequirements key={version} saved={{ task, policy: language.grammar ?? defaultGrammar }}
-        edits={draft ?? []} source={source} busy={pending} onDirty={setEditing} onUseScore={onUseScore}
+        edits={draft ?? []} speech={Boolean(audio)} source={source} busy={pending} onDirty={setEditing} onUseScore={onUseScore}
         onSave={change => run("requirements", undefined, change)} />}
       {taskError && task && <p className="alert m-0" role="alert">{taskError}</p>}
     </section>

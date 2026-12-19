@@ -54,6 +54,6 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
         gender: checkpoint.student.gender || guessGender(checkpoint.student.name), verdict: data.verdict,
         submittedAt: checkpoint.takenAt?.toISOString(), timeZone: teacher.timezone, times: data.times,
         passPercent: data.assignment ? data.assignment.passPercent : checkpointPassPercent }}
-      publishedScores={data.scores} savedMultiMode={data.multiMode} language={data.language} questionNotes={data.questionNotes} published={checkpoint.status === checkpointStatus.done} />}
+      publishedFeedback={data.publishedFeedback} publishedScores={data.scores} savedMultiMode={data.multiMode} language={data.language} questionNotes={data.questionNotes} published={checkpoint.status === checkpointStatus.done} />}
   </div>;
 }

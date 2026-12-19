@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
-import { checkpointRecommendationBreakdown, defaultGrammar, type CheckpointTaskReview, type GrammarPolicy, type Requirement } from "@/lib/checkpoints/language";
+import { languageLabels, checkpointRecommendationBreakdown, defaultGrammar, type CheckpointTaskReview, type GrammarPolicy, type Requirement } from "@/lib/checkpoints/language";
 import type { ResponseEdit } from "@/lib/placement/ai-feedback";
 
 export type ReviewChange = { task: CheckpointTaskReview; policy: GrammarPolicy };
 
-export function CheckpointRequirements({ saved, edits, source, busy, onDirty, onSave, onUseScore }: {
-  saved: ReviewChange; edits: ResponseEdit[]; source: string; busy: boolean;
+export function CheckpointRequirements({ saved, edits, source, speech, busy, onDirty, onSave, onUseScore }: {
+  saved: ReviewChange; edits: ResponseEdit[]; source: string; speech: boolean; busy: boolean;
   onDirty: (dirty: boolean) => void; onSave: (value: ReviewChange) => void;
   onUseScore: (max: number, score: number) => void;
 }) {
@@ -18,13 +18,24 @@ export function CheckpointRequirements({ saved, edits, source, busy, onDirty, on
   const [change, setChange] = useState<ReviewChange>();
   const [open, setOpen] = useState<number>();
   const { task, policy } = change ?? saved;
-  const { score, deduction, entries, unresolved, count } = checkpointRecommendationBreakdown(task, edits, source, policy);
-  const invalid = task.requirements.some(row => !row.instruction.trim() || !row.explanation.trim() ||
+  const { score, deduction, entries, unresolved, count, capped, invalidGroup } = checkpointRecommendationBreakdown(task, edits, source, policy, speech);
+  const invalid = invalidGroup || task.requirements.some(row => !row.instruction.trim() || !row.explanation.trim() ||
     (row.status !== "missing" && !row.evidence.trim()) ||
     (row.status === "partial" && !(row.deduction > 0 && row.deduction < row.max && Number(row.deduction.toFixed(2)) === row.deduction)));
   function update(value?: ReviewChange) {
     setChange(value);
     onDirty(Boolean(value));
+  }
+  function choose(index: number, value: string) {
+    const groups = { ...policy.groups };
+    const link = value.startsWith("link-");
+    for (const [member, root] of Object.entries(groups)) {
+      if (root === index && Number(member) !== index) delete groups[member];
+    }
+    if (link || value === "count") groups[index] = link ? Number(value.slice(5)) : index;
+    else delete groups[index];
+    const decision = (link ? "count" : value) as GrammarPolicy["decisions"][number];
+    update({ task, policy: { ...policy, groups, decisions: { ...policy.decisions, [index]: decision } } });
   }
   function edit(index: number, patch: Partial<Requirement>) {
     const requirements = task.requirements.map((row, i) => {
@@ -99,31 +110,62 @@ export function CheckpointRequirements({ saved, edits, source, busy, onDirty, on
         <b>{format(task.score)} / {format(task.max)}</b>
       </div>
       <div className="flex flex-wrap justify-between items-center gap-2">
-        <strong>{text("Грамматика", "Grammar")} · {text("учтено", "counted")} {count}</strong>
+        <strong>{text("Языковое оформление", "Language")} · {text("учтено", "counted")} {count}</strong>
         <b>{deduction > 0 ? "−" : ""}{format(deduction)}</b>
       </div>
       {entries.length > 0 ? <>
-        <label className="field">{text("Вычет за ошибку от максимума", "Deduction per error as a share of the maximum")}
-          <select className="input" value={policy.rate} disabled={busy}
-            onChange={event => update({ task, policy: { ...policy, rate: Number(event.target.value) as GrammarPolicy["rate"] } })}>
-            <option value="0">{text("Без вычета", "No deduction")}</option>
-            {[2, defaultGrammar.rate, 10].map(rate => <option key={rate} value={rate}>{rate}%</option>)}
-          </select>
-        </label>
-        <p className="muted small m-0">{text("Суммарно до 20% максимума. Снятые пометки и советы исключены. Отметьте повторы и ошибки, уже учтённые в требованиях.", "Capped at 20%. Dismissed notes and suggestions are excluded. Flag repeats or issues already counted in requirements.")}</p>
-        {policy.rate > 0 && entries.map(({ index, edit, decision, overlap }) => <label key={index} className="field">
-          <span>{edit.original} → <b>{edit.corrected}</b></span>
-          {overlap && <span className="small muted">{text("Сверьте с требованием", "Check against")} · {overlap.instruction}</span>}
-          <select className="input" disabled={busy} value={decision ?? ""} onChange={event => update({ task,
-            policy: { ...policy, decisions: { ...policy.decisions, [index]: event.target.value as GrammarPolicy["decisions"][number] } } })}>
-            <option value="" disabled>{text("Уже учтено в требовании?", "Already counted?")}</option>
-            <option value="count">{text("Учесть отдельно", "Count separately")}</option>
-            <option value="covered">{text("Уже учтено в задании", "Already counted in task")}</option>
-            <option value="repeat">{text("Повтор ошибки", "Repeated error")}</option>
-            <option value="ignore">{text("Без вычета", "No deduction")}</option>
-          </select>
-        </label>)}
-      </> : <p className="small muted m-0">{text("Нет подтверждённых грамматических ошибок.", "No confirmed grammar errors.")}</p>}
+        <details className="small">
+          <summary>{text("Как считаются вычеты", "How deductions work")}</summary>
+          <p>{text("Лексика — 5% за грубую ошибку и 2,5% за негрубую. Сочетаемость — 2,5%.", "Vocabulary costs 5% for a major error and 2.5% for a minor one. Collocation costs 2.5%.")}
+            {" "}{speech ? text("Орфография и пунктуация в записи не оцениваются.", "Spelling and punctuation are excluded for speech.")
+              : text("Орфография — 1%, пунктуация — 0,5%.", "Spelling costs 1%, punctuation 0.5%.")}</p>
+          <label className="field">{text("Грамматика · грубая / негрубая", "Grammar · major / minor")}
+            <select className="input" value={policy.rate} disabled={busy}
+              onChange={event => update({ task, policy: { ...policy, rate: Number(event.target.value) as GrammarPolicy["rate"] } })}>
+              <option value="0">{text("Без вычета", "No deduction")}</option>
+              {[2, defaultGrammar.rate, 10].map(rate => <option key={rate} value={rate}>{rate}% / {format(rate / 2)}%</option>)}
+            </select>
+          </label>
+        </details>
+        <p className="muted small m-0">{text("Вычет до 20% максимума. Повтор учитывается один раз. Сверьте предложенные группы и тяжесть ошибок.", "Capped at 20%. Repeats count once. Check the groups and severity.")}</p>
+        {entries.map(({ index, edit, category, decision, overlap, variable, gross, repeatOf, rate, deduction, rule }) => {
+          const linked = entries.filter(e => e.index < index && e.category === category && e.decision === "count" && e.repeatOf === undefined);
+          const title = languageLabels[category][lang === "ru" ? 0 : 1];
+          return <div key={index} className="grid gap-2 min-w-0 p-3 rounded-xl bg-[var(--surface)]">
+            <div className="flex flex-wrap gap-2 justify-between items-center">
+              <strong className="small">№{index + 1} · {title}</strong>
+              <b className="small">{deduction > 0 ? "−" + format(deduction) : text("Без вычета", "No deduction")}</b>
+            </div>
+            <span>{edit.original} → <b>{edit.corrected}</b></span>
+            {rule && <span className="small muted">{rule}</span>}
+            {overlap && <span className="small">{text("Сверьте с требованием", "Check against")} · {overlap.instruction}</span>}
+            {repeatOf !== undefined && <span className="pill violet justify-self-start">{text("Повтор №", "Repeat of #")}{repeatOf + 1}</span>}
+            <div className="grid gap-2 sm:grid-cols-2 min-w-0">
+              <label className="field min-w-0">{text("Как учитывать", "Scoring")}
+                <select className="input" disabled={busy} value={repeatOf === undefined ? decision ?? "" : "link-" + repeatOf}
+                  onChange={event => choose(index, event.target.value)}>
+                  <option value="" disabled>{text("Уже учтено в требовании?", "Already counted?")}</option>
+                  <option value="count">{text("Учесть отдельно", "Count separately")}</option>
+                  {linked.map(e => <option key={e.index} value={"link-" + e.index}>{text("Повтор №", "Repeat of #")}{e.index + 1} · {e.edit.original.slice(0, 60)}</option>)}
+                  {decision === "repeat" && <option value="repeat">{text("Повтор по прежней проверке", "Previously marked as repeat")}</option>}
+                  <option value="covered">{text("Уже учтено в задании", "Already counted in task")}</option>
+                  {!speech && <option value="typo">{text("Опечатка", "Typo")}</option>}
+                  <option value="ignore">{text("Без вычета", "No deduction")}</option>
+                </select>
+              </label>
+              {decision === "count" && repeatOf === undefined && (variable ? <label className="field min-w-0">
+                {text("Тяжесть", "Severity")}
+                <select className="input" disabled={busy} value={gross ? "major" : "minor"}
+                  onChange={event => update({ task, policy: { ...policy, gross: { ...policy.gross, [index]: event.target.value === "major" } } })}>
+                  <option value="major">{text("Грубая", "Major")} · {format(gross ? rate : rate * 2)}%</option>
+                  <option value="minor">{text("Негрубая", "Minor")} · {format(gross ? rate / 2 : rate)}%</option>
+                </select>
+              </label> : <span className="self-center small">{format(rate)}%</span>)}
+            </div>
+          </div>;
+        })}
+        {capped && <span className="small muted">{text("Достигнут предел вычета за язык или исчерпаны баллы за выполнение.", "Language cap or available points reached.")}</span>}
+      </> : <p className="small muted m-0">{text("Нет подтверждённых ошибок для вычета.", "No confirmed errors to deduct.")}</p>}
       <div className="flex flex-wrap gap-3 items-center justify-between" aria-live="polite">
         {invalid ? <span role="alert">{text("Заполните требования, цитаты и комментарии. Частичный вычет должен быть больше нуля и меньше максимума.", "Complete the fields and enter a deduction between zero and the maximum.")}</span>
           : unresolved ? <span role="status">{text("Уточните, какие ошибки уже учтены в задании.", "Resolve possible double deductions first.")}</span>

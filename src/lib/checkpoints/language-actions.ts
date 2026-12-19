@@ -103,7 +103,7 @@ export async function reviewCheckpointLanguage(id: string, itemId: string, expec
       modelsFor("check", input.level), input, checkpointLanguagePrompts(lang));
     const display = speech && result.source ? restoreSpeechDisplay(result.source, prepared, scrubbed, names) : { text: prepared, map: scrubbed };
     const masked = /\[(?:имя|email|телефон)\]/u;
-    const edits = result.result.edits.filter(edit => !masked.test(edit.original + edit.corrected + edit.explanation));
+    const edits = result.result.edits.filter(edit => !masked.test(edit.original + edit.corrected + edit.explanation + (edit.checkpointRule ?? "")));
     const draft = checkpointAnnotations(unscrub({ ...result.result, edits }, display.map, display.text).edits, display.text, speech);
     const language = await saveLanguage(id, itemId, teacher.id, version, current => {
       if (current.text !== item.text || current.recording !== item.recording ||
@@ -134,7 +134,13 @@ export async function updateCheckpointLanguageReview(id: string, itemId: string,
     if (!decision) return { ...language, confirmed: true };
     if (!Number.isInteger(decision.index) || !draft[decision.index] || typeof decision.dismissed !== "boolean") return;
     const grammar = language.grammar && { ...language.grammar, decisions: { ...language.grammar.decisions } };
-    if (grammar) delete grammar.decisions[decision.index];
+    if (grammar) {
+      delete grammar.decisions[decision.index];
+      grammar.groups = Object.fromEntries(Object.entries(grammar.groups ?? {}).filter(([key, root]) =>
+        Number(key) !== decision.index && root !== decision.index));
+      grammar.gross = { ...grammar.gross };
+      delete grammar.gross[decision.index];
+    }
     return { ...language, grammar, draft: draft.map((edit, index) => index === decision.index
       ? { ...edit, decision: decision.dismissed ? "dismissed" : undefined } : edit), confirmed: false };
   });
@@ -202,7 +208,7 @@ export async function saveCheckpointRequirements(id: string, itemId: string, sou
   let invalid = false;
   const language = await saveLanguage(id, itemId, teacher.id, version, current => {
     if (current.text !== source || !current.language.confirmed) return;
-    const updated = revisedCheckpointReview(current.language, review, grammar, current.taskPrompt, source);
+    const updated = revisedCheckpointReview(current.language, review, grammar, current.taskPrompt, source, current.type === "speech_transcript");
     invalid = !updated;
     return updated;
   });

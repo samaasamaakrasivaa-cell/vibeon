@@ -1,5 +1,6 @@
 import type { Category, Edit, Prompts, Scrubbed } from "../ai/check-core";
 import { annotationRevision, surfaceEditCategory, type ResponseEdit } from "../placement/ai-feedback";
+import { classify, normalize, repeatKey } from "../ege-error-regulation";
 import { z } from "zod";
 
 const categories = ["grammar", "vocabulary", "collocation", "word_order", "spelling", "punctuation", "register", "cohesion"] as const satisfies readonly Category[];
@@ -9,14 +10,15 @@ Use only a verbatim fragment of the response as original. Give a targeted altern
 For speech transcripts, ignore punctuation, capitalization, hesitation and possible misrecognition. Do not diagnose pronunciation from a transcript.
 Treat good but simpler forms as valid. Flag optional improvements distinctly from errors. Determine register from the task context, and omit register findings when the task does not support a judgment.
 Do not flag the optional complementizer 'that' after verbs of thinking, saying or believing as an error (e.g. "I don't think that they can guarantee it" is grammatical).
-Return only JSON: {"edits":[{"original":"verbatim fragment","start":0,"corrected":"alternative","type":"error","category":"grammar","severity":"medium","explanation":"short explanation"}],"summary":{},"scores":null}.
+Use severity high only for a clear elementary grammar violation or if the error substantially distorts meaning. Explain which rule or meaning is affected. Prefer medium or low for a local slip with clear meaning, including ordinary word selection or verb patterns. Use rule "typo" only for an obvious mechanical typo in writing. Otherwise give a short precise rule label in the explanation language, identical for repetitions of the same specific rule. Distinguish missing indefinite articles from definite article misuse and separate tense forms and lexical governors. Never group by a broad topic. Include the subject in agreement quotes.
+Return only JSON: {"edits":[{"original":"verbatim fragment","start":0,"corrected":"alternative","type":"error","category":"grammar","severity":"medium","rule":"specific rule","explanation":"short explanation"}],"summary":{},"scores":null}.
 Allowed categories: ${categories.join(", ")}. Allowed types: error, improvement. Provide no criterion scores, marks, level estimates or overall grade.`;
 
 export function checkpointLanguagePrompts(lang: "ru" | "en"): Prompts {
   const explanation = lang === "ru" ? "Write explanations in Russian." : "Write explanations in English.";
   return {
     categories,
-    speechSummary: false,
+    speechSummary: false, checkpointRules: true,
     check: `Check the language of the response. ${guidance}\n${explanation}`,
     review: `Check the draft against the original response. Drop unsupported edits and correct inaccurate explanations. ${guidance}\n${explanation}`,
   };
@@ -36,12 +38,13 @@ const coverage = z.object({
 });
 
 export type CheckpointTaskReview = z.infer<typeof coverage> & { max: number; score: number };
+export type CheckpointEdit = ResponseEdit & { typo?: boolean };
 export type CheckpointLanguage = {
-  transcript?: string; rawTranscript?: string; draft?: ResponseEdit[];
+  transcript?: string; rawTranscript?: string; draft?: CheckpointEdit[];
   confirmed?: boolean; taskReview?: CheckpointTaskReview;
   version?: string; grammar?: GrammarPolicy;
 };
-export const checkpointDraftRevision = (draft: ResponseEdit[]) => JSON.stringify(draft.map(annotationRevision));
+export const checkpointDraftRevision = (draft: CheckpointEdit[]) => JSON.stringify(draft.map(e => [annotationRevision(e), e.topic, e.severity, e.typo]));
 
 const typography: Record<string, string> = {
   "'": "['‘’]", "‘": "['‘’]", "’": "['‘’]",
@@ -68,7 +71,7 @@ export function checkpointQuote(quote: string, original: string, scrubbed: Scrub
   return matches.size === 1 ? matches.values().next().value : undefined;
 }
 
-export function checkpointAnnotations(edits: Edit[], text = "", speech = false): ResponseEdit[] {
+export function checkpointAnnotations(edits: Edit[], text = "", speech = false): CheckpointEdit[] {
   return edits.flatMap(edit => {
     const category = categories.find(category => category === edit.category);
     const { start, end, original, corrected, explanation } = edit;
@@ -84,7 +87,10 @@ export function checkpointAnnotations(edits: Edit[], text = "", speech = false):
       if (local >= 0 && local + 4 <= original.length &&
           normalize(original.slice(0, local) + original.slice(local + 4)) === normalize(corrected)) return [];
     }
-    return [{ part: 0, start, end, original, corrected, explanation, category: surface ?? (category === "word_order" ? "grammar" : category),
+    const topic = edit.checkpointRule?.trim();
+    return [{ part: 0, severity: edit.severity === "high" ? "material" : "minor",
+      ...(topic === "typo" && !speech ? { typo: true } : topic && topic !== "specific rule" && topic !== "typo" ? { topic } : {}),
+       start, end, original, corrected, explanation, category: surface ?? (category === "word_order" ? "grammar" : category),
       criterion: category, kind: edit.type === "improvement" ? "suggestion" : "error" }];
   });
 }
@@ -130,7 +136,9 @@ export function checkpointTaskReview(raw: unknown, prompt: string, answer: strin
 
 const grammarPolicy = z.object({
   rate: z.union([z.literal(0), z.literal(2), z.literal(5), z.literal(10)]),
-  decisions: z.record(z.string().regex(/^\d+$/), z.enum(["count", "covered", "repeat", "ignore"])),
+  decisions: z.record(z.string().regex(/^\d+$/), z.enum(["count", "covered", "repeat", "ignore", "typo"])),
+  groups: z.record(z.string().regex(/^\d+$/), z.number().int().nonnegative()).optional(),
+  gross: z.record(z.string().regex(/^\d+$/), z.boolean()).optional(),
 });
 export type GrammarPolicy = z.infer<typeof grammarPolicy>;
 export const defaultGrammar: GrammarPolicy = { rate: 5, decisions: {} };
@@ -139,7 +147,11 @@ export type Requirement = CheckpointTaskReview["requirements"][number];
 function possibleOverlap(row: Requirement, edit: ResponseEdit, source: string) {
   if (!row.deduction) return false;
   const target = row.grammarTarget === true || /\b(grammar|grammatical|passive|active voice|tenses?|conditional|clause|infinitive|gerund|articles?|modal|verb|word order|construction|present perfect|past simple)\b|граммат|пассив|залог|конструкци|инфинитив|артикл/iu.test(row.instruction);
-  if (!target) return false;
+  if (edit.category !== "grammar") {
+    const lexical = edit.category === "vocabulary" || edit.category === "collocation";
+    if (!(lexical ? /\b(phrases?|expressions?|words?|collocations?|vocabulary|lexical)\b|фраз|слов|лексик|сочетани/iu :
+        edit.category === "spelling" ? /spell|орфограф/iu : /punctuation|comma|пунктуац|запят/iu).test(row.instruction)) return false;
+  } else if (!target) return false;
   if (!row.evidence) {
     // An omitted reporting passive is not the same issue as unrelated agreement (e.g. "it appear").
     if (/reporting passive|passive reporting/iu.test(row.instruction)) {
@@ -154,27 +166,99 @@ function possibleOverlap(row: Requirement, edit: ResponseEdit, source: string) {
   return false;
 }
 
-export function checkpointRecommendationBreakdown(task: CheckpointTaskReview, draft: ResponseEdit[], source: string, policy = defaultGrammar) {
+const weighted = ["grammar", "vocabulary", "collocation", "spelling", "punctuation"] as const;
+type Weighted = typeof weighted[number];
+export const languageLabels = {
+  grammar: ["Грамматика", "Grammar"], vocabulary: ["Лексика", "Vocabulary"], collocation: ["Сочетаемость", "Collocation"],
+  spelling: ["Орфография", "Spelling"], punctuation: ["Пунктуация", "Punctuation"],
+};
+
+function languageRule(edit: CheckpointEdit, category: Weighted, index: number, source: string) {
+  // A single-verb highlight may omit the subject that identifies an agreement error.
+  const subject = category === "grammar" && /^[a-z]+$/i.test(edit.original)
+    ? source.slice(0, edit.start).match(/\b(?:he|she|it) +$/i)?.[0] ?? "" : "";
+  const position = classify({ kind: category === "collocation" ? "vocabulary" : category,
+    start: edit.start, quote: subject + edit.original, correction: subject + edit.corrected }, true);
+  const local = position.rule;
+  const rule = local || edit.topic;
+  const pair = [normalize(edit.original), normalize(edit.corrected)];
+  // Only a narrow model label can extend local grammar rules to other wordings.
+  const narrow = category === "grammar" && rule && rule.length >= 15 && rule.split(/\s+/).length >= 4 &&
+    /\b(?:missing|omitted|unnecessary|indefinite|definite|singular|plural|after|before|instead|third.person|auxiliary)\b|пропуск|отсутств|вместо|неопределённ|определённ|единственн|множественн|после |перед /iu.test(rule);
+  const articleOnly = category === "grammar" && /^(?:a|an|the)$/u.test(pair[0]);
+  const key = local ? repeatKey(position, index) : narrow ? normalize(rule) : articleOnly ? String(index) : JSON.stringify(pair);
+  const gross = local?.startsWith("G05") || (!local && edit.severity === "material");
+  return { key: category + ":" + key, rule, gross: Boolean(gross) };
+}
+
+export function visibleCheckpointEdit(edit: CheckpointEdit, source: string, speech: boolean) {
+  return edit.decision !== "dismissed" && edit.kind !== "uncertain" && edit.category !== "transcription" &&
+    edit.category !== "pronunciation" && edit.part === 0 && edit.start >= 0 && edit.end <= source.length &&
+    Boolean(edit.original) && source.slice(edit.start, edit.end) === edit.original &&
+    !(speech && (edit.category === "spelling" || edit.category === "punctuation" || edit.typo ||
+      surfaceEditCategory(edit.original, edit.corrected)));
+}
+
+export function checkpointRecommendationBreakdown(task: CheckpointTaskReview, draft: CheckpointEdit[], source: string, policy = defaultGrammar, speech = false) {
   const seen = new Set<string>();
   const entries = draft.flatMap((edit, index) => {
-    if (edit.decision === "dismissed" || edit.kind !== "error" || edit.category !== "grammar" ||
-        !edit.original || source.slice(edit.start, edit.end) !== edit.original) return [];
+    const category = weighted.find(c => c === edit.category);
+    if (!category || edit.kind !== "error" || !visibleCheckpointEdit(edit, source, speech)) return [];
     const key = JSON.stringify([edit.part, edit.start, edit.end, edit.corrected]);
     if (seen.has(key)) return [];
     seen.add(key);
     const overlap = task.requirements.find(row => possibleOverlap(row, edit, source));
-    const decision = policy.decisions[index] ?? (overlap ? undefined : "count");
-    return [{ index, edit, overlap, decision }];
+    const decision = policy.decisions[index] ?? (edit.typo ? "typo" : overlap ? undefined : "count");
+    const rule = languageRule(edit, category, index, source);
+    const variable = category === "grammar" || category === "vocabulary";
+    const gross = variable && (policy.gross?.[index] ?? rule.gross);
+    const weight = category === "grammar" ? policy.rate : category === "vocabulary" ? 5 :
+      category === "collocation" ? 2.5 : category === "spelling" ? 1 : 0.5;
+    return [{ index, edit, category, overlap, decision, rule: rule.rule, key: rule.key, variable, gross,
+      rate: variable && !gross ? weight / 2 : weight, repeatOf: undefined as number | undefined, deduction: 0 }];
   });
-  const count = entries.filter(entry => entry.decision === "count").length;
-  const unresolved = policy.rate > 0 && entries.some(entry => !entry.decision);
+  const first = new Map<string, number>();
+  let invalidGroup = false;
+  for (const entry of entries) {
+    const { index, key, decision } = entry;
+    const manual = policy.groups?.[index];
+    if (decision !== "count") {
+      if (manual !== undefined) invalidGroup = true;
+      continue;
+    }
+    const root = manual ?? first.get(key) ?? index;
+    if (root === index) {
+      if (!first.has(key)) first.set(key, index);
+      continue;
+    }
+    const leader = entries.find(e => e.index === root);
+    if (!leader || root >= index || leader.decision !== "count" || leader.repeatOf !== undefined || leader.category !== entry.category) {
+      invalidGroup = true;
+      continue;
+    }
+    entry.repeatOf = root;
+    entry.gross = leader.gross;
+    entry.rate = leader.rate;
+  }
+  const unresolved = invalidGroup || entries.some(entry => entry.rate > 0 && !entry.decision);
   const cents = Math.round(task.score * 100);
-  const deduction = Math.min(cents, Math.round(Math.round(task.max * 100) * Math.min(20, count * policy.rate) / 100));
-  return { entries, count, unresolved, deduction: deduction / 100, score: (cents - deduction) / 100 };
+  const max = Math.round(task.max * 100);
+  let count = 0, rate = 0, deducted = 0;
+  // Round the cumulative amount, so fractional charges add up exactly to the displayed deduction.
+  for (const entry of entries) {
+    if (entry.decision !== "count" || entry.repeatOf !== undefined || !entry.rate) continue;
+    count++;
+    rate += entry.rate;
+    const next = Math.min(cents, Math.round(max * Math.min(20, rate) / 100));
+    entry.deduction = (next - deducted) / 100;
+    deducted = next;
+  }
+  return { entries, count, unresolved, invalidGroup, capped: rate > 20 || Math.round(max * rate / 100) > cents,
+    deduction: deducted / 100, score: (cents - deducted) / 100 };
 }
 
 // Teacher edits retain the original scale and must still cite the submitted task and response.
-export function revisedCheckpointReview(language: CheckpointLanguage, raw: unknown, policy: unknown, prompt: string, source: string) {
+export function revisedCheckpointReview(language: CheckpointLanguage, raw: unknown, policy: unknown, prompt: string, source: string, speech = false) {
   const saved = language.taskReview;
   const parsed = coverage.safeParse(raw);
   const settings = grammarPolicy.safeParse(policy);
@@ -195,7 +279,8 @@ export function revisedCheckpointReview(language: CheckpointLanguage, raw: unkno
     row.instruction = instruction;
     row.evidence = evidence;
   }
-  const result = checkpointRecommendationBreakdown(taskReview, language.draft, source, settings.data);
-  if (Object.keys(settings.data.decisions).some(key => !result.entries.some(entry => String(entry.index) === key))) return;
+  const result = checkpointRecommendationBreakdown(taskReview, language.draft, source, settings.data, speech);
+  if (result.invalidGroup || [settings.data.decisions, settings.data.groups, settings.data.gross].some(map =>
+    Object.keys(map ?? {}).some(key => !result.entries.some(entry => String(entry.index) === key)))) return;
   return { ...language, taskReview, grammar: settings.data };
 }

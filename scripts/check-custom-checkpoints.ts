@@ -3,7 +3,8 @@ import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
-import { checkpointRecommendationBreakdown, revisedCheckpointReview, checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
+import { adjusted, checkpointFeedback } from "../src/lib/checkpoints/feedback";
+import { type CheckpointEdit, checkpointRecommendationBreakdown, revisedCheckpointReview, checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
 import { normalize, scrubWithMap } from "../src/lib/ai/check-core";
 import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
@@ -277,13 +278,13 @@ const agreement = { start: 6, end: 15, original: "it appear", corrected: "it app
   criterion: "grammar", part: 0, explanation: "Agreement" } as const;
 const second = { ...agreement, original: "It appear", start: 25, end: 34 };
 const breakdown = checkpointRecommendationBreakdown(task, [agreement, agreement, { ...second, kind: "suggestion" },
-  { ...second, decision: "dismissed" }, { ...second, category: "transcription" }, { ...second, category: "punctuation" }], taskAnswer);
+  { ...second, decision: "dismissed" }, { ...second, category: "transcription" }], taskAnswer);
 assert.deepEqual([breakdown.score, breakdown.count, breakdown.deduction, breakdown.unresolved], [7.5, 1, 0.5, false]);
-assert.equal(checkpointRecommendationBreakdown(task, [agreement, second], taskAnswer).score, 7);
+assert.equal(checkpointRecommendationBreakdown(task, [agreement, second], taskAnswer).score, 7.5);
 assert.equal(checkpointRecommendationBreakdown(task, [agreement, second], taskAnswer, { rate: 5, decisions: { 1: "repeat" } }).score, 7.5);
 assert.equal(checkpointRecommendationBreakdown(task, [agreement], taskAnswer, { rate: 0, decisions: {} }).score, 8);
 assert.equal(checkpointRecommendationBreakdown(task, [agreement, second, { ...second, start: 28, original: "appear" }],
-  taskAnswer, { rate: 10, decisions: {} }).score, 6);
+  taskAnswer, { rate: 10, decisions: {}, groups: { 1: 1, 2: 2 } }).score, 6);
 assert.equal(checkpointRecommendationBreakdown({ ...task, score: 0.1 }, [agreement], taskAnswer).score, 0);
 const overlap = { ...task, requirements: [task.requirements[0], { ...task.requirements[1], evidence: taskAnswer }] };
 assert.ok(checkpointRecommendationBreakdown(overlap, [agreement], taskAnswer).unresolved);
@@ -308,6 +309,68 @@ assert.equal(revised({ instruction: "Invented" }), undefined);
 assert.equal(revised({}, 100), undefined);
 assert.equal(revised({}, 5, false), undefined);
 }
+{
+  const source = "He work. She like. It seem. I enjoy read. Big rain. False friends. " +
+    "Wether. Wether. However I agree. Teh. Suggestion. Draft.";
+  function note(original: string, corrected: string, category: CheckpointEdit["category"], from = 0): CheckpointEdit {
+    const start = source.indexOf(original, from);
+    assert.ok(start >= 0);
+    return { part: 0, start, end: start + original.length, original, corrected, category, criterion: category!,
+      explanation: "Check " + corrected, kind: "error" };
+  }
+  const task = checkpointTaskReview({ requirements: [
+    { instruction: "Tell a story.", evidence: "He work.", status: "met", explanation: "Done.", max: 10, deduction: 0 },
+  ] }, "Tell a story.", source)!;
+  const draft: CheckpointEdit[] = [
+    note("He work", "He works", "grammar"), note("like", "likes", "grammar"), note("It seem", "It seems", "grammar"),
+    note("enjoy read", "enjoy reading", "grammar"), note("Big rain", "Heavy rain", "collocation"),
+    { ...note("False friends", "Real friends", "vocabulary"), severity: "material" },
+    note("Wether", "Weather", "spelling"), note("Wether", "Weather", "spelling", source.indexOf("Wether") + 1),
+    note("However I", "However, I", "punctuation"), { ...note("Teh", "The", "spelling"), typo: true },
+    { ...note("Suggestion", "Alternative", "vocabulary"), kind: "suggestion" },
+    { ...note("Draft", "Hidden", "grammar"), decision: "dismissed", explanation: "PRIVATE" },
+  ];
+  const score = checkpointRecommendationBreakdown(task, draft, source);
+  assert.deepEqual(score.entries.map(e => e.deduction), [0.5, 0, 0, 0.25, 0.25, 0.5, 0.1, 0, 0.05, 0]);
+  assert.deepEqual(score.entries.map(e => e.repeatOf).filter(x => x !== undefined), [0, 0, 6]);
+  assert.deepEqual([score.count, score.score], [6, 8.35]);
+  assert.equal(checkpointRecommendationBreakdown(task, draft, source, undefined, true).score, 8.5);
+  const forced = checkpointRecommendationBreakdown(task, draft, source, {
+    rate: 5, decisions: {}, groups: { 2: 2, 3: 0 }, gross: { 0: false, 5: false },
+  });
+  assert.equal(forced.entries[3].repeatOf, 0);
+  assert.equal(forced.entries[0].rate, 2.5);
+  assert.equal(forced.entries[5].rate, 2.5);
+  assert.equal(forced.entries[2].deduction, 0.5);
+  const capped = checkpointRecommendationBreakdown(task, draft, source, { rate: 5, decisions: {}, groups: { 1: 1, 2: 2 } });
+  assert.equal(capped.score, 8);
+  assert.equal(capped.entries.reduce((n, entry) => n + Math.round(100 * entry.deduction), 0), 200);
+  for (const groups of [{ 1: 8 }, { 4: 0 }, { 2: 1 }, { 1: 0 }]) {
+    const decisions = groups[1] === 0 ? { 0: "ignore" } : {};
+    assert.equal(revisedCheckpointReview({ draft, taskReview: task, confirmed: true }, task,
+      { rate: 5, decisions, groups }, "Tell a story.", source), undefined);
+  }
+  const request = { useReview: true, comment: "Good", advice: "Review agreement" };
+  const language = { confirmed: true, rawTranscript: "PRIVATE", transcript: source, draft, taskReview: task };
+  const feedback = checkpointFeedback(request, language, source, false)!;
+  assert.equal(feedback.notes.length, 11);
+  assert.equal(feedback.notes[1].repeatOf, 1);
+  assert.equal(feedback.notes[9].reason, "typo");
+  assert.equal(feedback.recommended, 8.35);
+  assert.equal(adjusted({ score: 8.35, max: 10 }, feedback), false);
+  assert.equal(adjusted({ score: 9, max: 10 }, feedback), true);
+  assert.doesNotMatch(JSON.stringify(feedback), /PRIVATE|Hidden|rawTranscript|grammarTarget|decisions/);
+  assert.equal(checkpointFeedback(request, { ...language, confirmed: false }, source, false), null);
+  const spoken = checkpointFeedback(request, language, "", true)!;
+  assert.equal(spoken.notes.length, 7);
+  assert.equal(spoken.text, source);
+  assert.equal(spoken.recommended, 8.5);
+  const raw = { edits: [{ original: "Teh", corrected: "The", type: "error", category: "spelling", rule: "typo" }] };
+  const input = { student_text: source, level: "B2", task_type: "essay" as const };
+  assert.equal(normalize(raw, input).result.edits[0].checkpointRule, undefined);
+  assert.equal(checkpointAnnotations(normalize(raw, input, undefined, false, false, true).result.edits, source)[0].typo, true);
+}
+
 const originalNames = "Liam agreed. Nora disagreed. Liam reported it. Nora reported it.";
 const maskedNames = scrubWithMap(originalNames, ["Liam", "Nora"]);
 assert.equal(checkpointQuote("[имя] disagreed.", originalNames, maskedNames), "Nora disagreed.");
