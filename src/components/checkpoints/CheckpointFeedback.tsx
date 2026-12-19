@@ -16,6 +16,14 @@ export function CheckpointFeedback({ feedback, score, max, print = false, previe
   const advice = feedback.advice || task?.nextStep;
   const corrections = notes.filter(n => n.deduction > 0 && n.edit.corrected);
   const title = preview ? text("Как увидит ученик", "Student preview") : text("Подробный разбор", "Detailed feedback");
+  const annotated = feedback.text && <div>
+      {!expanded && <h4>{feedback.speech ? text("Расшифровка", "Transcript") : text("Твой ответ", "Your response")}</h4>}
+      {expanded && notes.length > 0 && <p className="small muted mb-2">{text(
+        "Наведи на выделенный фрагмент или нажми на него, чтобы увидеть исправление и объяснение.",
+        "Hover over or tap a highlighted phrase to see the correction and explanation.")}</p>}
+      {print ? <p className="whitespace-pre-wrap">{feedback.text}</p> :
+        <AnnotatedResponse text={feedback.text} edits={notes.map(n => n.edit)} kind={feedback.speech ? "speaking" : "writing"} />}
+    </div>;
   const content = <div className="grid gap-3 mt-2 min-w-0 [overflow-wrap:anywhere]">
     {task && <div className="rounded-xl p-3 bg-[var(--surface2)] grid gap-1">
       <strong>{text("Выполнение задания", "Task fulfillment")} · {format(task.score)} / {format(task.max)}</strong>
@@ -25,11 +33,7 @@ export function CheckpointFeedback({ feedback, score, max, print = false, previe
       {score !== null && <strong>{text("Оценка преподавателя", "Teacher grade")} · {format(score)} / {format(max)}</strong>}
     </div>}
     {comment && <div><strong>{text("Комментарий преподавателя", "Teacher comment")}</strong><p className="m-0 whitespace-pre-wrap">{comment}</p></div>}
-    {feedback.text && <div>
-      <h4>{feedback.speech ? text("Расшифровка", "Transcript") : text("Твой ответ", "Your response")}</h4>
-      {print ? <p className="whitespace-pre-wrap">{feedback.text}</p> :
-        <AnnotatedResponse text={feedback.text} edits={notes.map(n => n.edit)} kind={feedback.speech ? "speaking" : "writing"} />}
-    </div>}
+    {!expanded && annotated}
     {task && <>
       <strong>{text("По требованиям задания", "Task requirements")}</strong>
       <ul className="checkpoint-language-notes">
@@ -74,7 +78,7 @@ export function CheckpointFeedback({ feedback, score, max, print = false, previe
         <p className="m-0">{text("Составь свои примеры с этими исправленными фрагментами", "Practise using these corrections in your own sentences")} — {corrections.slice(0, 3).map(n => n.edit.corrected).join(" · ")}.</p>}
     </div>}
   </div>;
-  return print || expanded ? <section><h4>{title}</h4>{content}</section> :
+  return print || expanded ? <section className="min-w-0">{expanded && annotated}<h4>{title}</h4>{content}</section> :
     <details className="checkpoint-feedback mt-3 min-w-0">
       <summary className="font-semibold cursor-pointer text-[var(--accent-text)]">{title}{score !== null && <> · {format(score)} / {format(max)}</>}</summary>
       {content}

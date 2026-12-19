@@ -8,11 +8,16 @@ import { useT } from "@/lib/i18n/client";
 import { printPart, toWord } from "@/lib/report-export";
 import { Icon } from "@/components/Icon";
 import { CheckpointAnswerCard, type CheckpointAnswer } from "./CheckpointAnswerCard";
+import { PreviousAttempt, SubmitRevision, type RevisionPrompt, type SharedAttempt } from "./CheckpointRevision";
 import { CheckpointFeedback } from "./CheckpointFeedback";
 import type { PublishedFeedback } from "@/lib/checkpoints/feedback";
 import { CheckpointTopics } from "./CheckpointTopics";
 
-export type ReportRow = CheckpointAnswer & { audio?: string; feedback?: PublishedFeedback };
+export type ReportRow = CheckpointAnswer & {
+  audio?: string; feedback?: PublishedFeedback;
+  practice?: { id: string; history?: SharedAttempt[]; active?: "open" | "submitted" | "published";
+    retry?: { prompt: RevisionPrompt; version: string } };
+};
 export type CheckpointReportMeta = {
   topic: string; title: string; student: string; studentHref?: string; submittedAt?: string;
   gender?: string | null; verdict?: CheckpointVerdict;
@@ -96,6 +101,24 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
               audio={interactive && row.audio ? <audio controls preload="none" src={row.audio} className="w-full mt-2"
                 aria-label={t("st.checkpointYourAnswer")} /> : undefined}>
               {row.feedback && row.score !== null && <CheckpointFeedback feedback={row.feedback} score={row.score} max={row.max} print={!interactive} />}
+              {interactive && row.practice && <div className="mt-3 grid gap-2 min-w-0 noprint">
+                {!!row.practice.history?.length && <strong className="small">
+                  {ru ? "В зачёт идёт последний ответ" : "Latest answer counted"} · {score.format(row.score!)} / {score.format(row.max)}
+                </strong>}
+                {row.practice.history?.map((prior, i) => <details key={i} className="p-3 rounded-xl bg-[var(--surface2)]">
+                  <summary className="cursor-pointer font-semibold">
+                    {ru ? "Предыдущая попытка" : "Previous attempt"} {i + 1}
+                    {prior.mark && <> · {score.format(prior.mark.score)} / {score.format(prior.mark.max)}</>}
+                  </summary>
+                  <PreviousAttempt id={row.practice!.id} item={row.id} revision={prior} />
+                </details>)}
+                {row.practice.active && <a className="alink" href={"#attempt-" + row.id}>
+                  {row.practice.active === "open" ? ru ? "Перейти к доработке" : "Go to revision" :
+                    ru ? "Новый ответ на проверке" : "Revised answer under review"}
+                </a>}
+                {row.practice.retry && <SubmitRevision key={row.practice.retry.version} id={row.practice.id} item={row.id}
+                  prompt={row.practice.retry.prompt} attempt={{ kind: "voluntary", version: row.practice.retry.version }} />}
+              </div>}
             </CheckpointAnswerCard>;
         })}
       </ol>

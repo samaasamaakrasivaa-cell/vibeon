@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { checkpointCards, checkpointKind, checkpointStatus } from "@/lib/checkpoints/definition";
+import { improvementTarget, refreshRevision, submitImprovement } from "@/lib/checkpoints/revision-server";
 import { activeRevision } from "@/lib/checkpoints/revisions";
 import { progress, snapshot } from "@/lib/checkpoints/data";
 import { recordingRange } from "@/lib/placement/recording-range";
@@ -42,7 +43,10 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
   const initial = await db.checkpoint.findFirst({ where, select: selection });
   if (!initial) return failure(404);
   const revisionId = req.nextUrl.searchParams.get("revision");
+  const improve = req.nextUrl.searchParams.get("improve");
+  if (improve !== null && (remove || revisionId !== null)) return failure(400);
   function editable(row: CheckpointData & {status: string}) {
+    if (improve !== null) return Boolean(improvementTarget(row, item, improve, true));
     if (!revisionId) return row.status === checkpointStatus.assigned && isRecordingItem(row, item, true);
     const data = snapshot(row.results);
     const revision = data && activeRevision(data, item);
@@ -67,7 +71,7 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
   }
 
   let previous: string | undefined;
-  let saved = false;
+  let saved: boolean | undefined;
   try {
     saved = await db.$transaction(async tx => {
       const [locked] = await tx.$queryRaw<{ id: string }[]>`
@@ -75,6 +79,13 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
         WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."userId" = ${user.id} FOR UPDATE OF c`;
       if (!locked) return false;
       const checkpoint = await tx.checkpoint.findUniqueOrThrow({ where: { id }, select: selection });
+      if (improve !== null) {
+        const target = improvementTarget(checkpoint, item, improve, true);
+        if (!target || !recording) return false;
+        const data = submitImprovement(target, { value: "", recording, unknown: false });
+        await tx.checkpoint.update({ where: { id }, data: { results: JSON.parse(JSON.stringify(data)) } });
+        return true;
+      }
       if (!editable(checkpoint)) return false;
       if (revisionId) {
         const data = snapshot(checkpoint.results)!;
@@ -92,9 +103,11 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
       return true;
     });
   } finally {
-    const obsolete = saved ? previous : recording;
+    // A connection failure can leave commit status unknown. Never remove a potentially submitted answer.
+    const obsolete = saved ? previous : saved === false ? recording : undefined;
     if (obsolete && filePattern.test(obsolete)) await removeStored(`${directory(id)}/${obsolete}`).catch(() => undefined);
   }
+  if (saved && improve !== null) refreshRevision(id);
   return saved ? NextResponse.json({ ok: true, recording: recording ?? null }) : failure(409);
 }
 

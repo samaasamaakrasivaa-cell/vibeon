@@ -1,4 +1,4 @@
-import { reviewState, verifiedPoints } from "../src/lib/checkpoints/revisions";
+import { practicalAnswer, reviewState, verifiedPoints } from "../src/lib/checkpoints/revisions";
 import { checkpointOutcome, checkpointPercent, checkpointReportStats } from "../src/lib/checkpoints/report";
 import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
@@ -219,6 +219,12 @@ const custom = checkpointResult(production, productionAnswers, {
 });
 assert.deepEqual([custom.correct, custom.total, custom.pending], [11, 14, 0]);
 assert.deepEqual(custom.rows.map(row => [row.score, row.max, row.answered]), [[0.1, 0.5, true], [8, 10, true], [2, 3, true], [1, 1, true]]);
+// A zero mark is still an approved attempt. Warm-ups, theory, unanswered and ungraded items cannot be retried.
+assert.deepEqual(custom.rows.map(practicalAnswer), [false, true, true, false]);
+assert(practicalAnswer({ ...custom.rows[1], score: 0 }));
+assert(!practicalAnswer({ ...custom.rows[1], answered: false }));
+assert(!practicalAnswer({ ...custom.rows[1], score: null }));
+assert(!practicalAnswer({ ...custom.rows[1], manual: false }));
 assert.deepEqual(custom.topics.map(topic => [topic.topic, topic.correct, topic.total]), [["Writing", 8, 10], ["Speaking", 2, 3]]);
 assert.equal(checkpointResult(production, {}, { "1:1:0": { score: 0, max: 3 } }).total, 5);
 assert(!pointMark.safeParse({ score: 11, max: 10 }).success);

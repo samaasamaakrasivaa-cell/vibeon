@@ -1,12 +1,12 @@
 import type { Snapshot } from "./data";
-import type { Answer, Answers, Marks, PointMark } from "./definition";
+import type { checkpointResult, Answer, Answers, Marks, PointMark } from "./definition";
 import type { FeedbackRequest, PublishedFeedback } from "./feedback";
 import { checkpointRecommendationBreakdown, type CheckpointLanguage } from "./language";
 import type { CheckpointVerdict } from "./report";
 import type { MultipleChoiceScoringMode } from "./multiple-choice";
 
 export type Revision = {
-  id: string; phase: "open" | "submitted" | "published";
+  id: string; initiator?: "student"; phase: "open" | "submitted" | "published";
   requestedAt: string; message: string; answer?: Answer; feedback?: PublishedFeedback; mark?: PointMark;
   recording?: string; submission?: Answer; submittedAt?: string; language?: CheckpointLanguage;
 };
@@ -27,6 +27,10 @@ export function verifiedPoints(mark: RevisionDraft["points"][string], review: Ch
     if (!result.unresolved && Number(mark.score) === result.score) return mark;
   }
   return { max: mark.max, score: "" };
+}
+
+export function practicalAnswer(row: ReturnType<typeof checkpointResult>["rows"][number]) {
+  return row.graded && row.manual && row.answered && row.score !== null && ["open", "essay", "record"].includes(row.type);
 }
 
 export function activeRevision(data: RevisionData, key: string) {

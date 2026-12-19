@@ -5,7 +5,8 @@ import { Icon } from "@/components/Icon";
 import { checkpointRecordingSeconds, checkpointRecordingUrl } from "@/lib/checkpoints/recordings";
 import { useT } from "@/lib/i18n/client";
 
-export function CheckpointVoice({ checkpointId, item, recording, onChange, onBusy, revisionId }: {
+export function CheckpointVoice({ checkpointId, item, recording, onChange, onBusy, revisionId, onLocal }: {
+  onLocal?: (blob?: Blob) => void;
   checkpointId?: string; revisionId?: string; item: string; recording?: string;
   onChange: (recording?: string) => void; onBusy?: (busy: boolean) => void;
 }) {
@@ -36,6 +37,12 @@ export function CheckpointVoice({ checkpointId, item, recording, onChange, onBus
   }, [recordingNow, saving, draft, onBusy]);
 
   async function save(blob?: Blob) {
+    if (onLocal) {
+      onLocal(blob);
+      setDraft(undefined);
+      setError("");
+      return;
+    }
     if (!checkpointId) return;
     setSaving(true);
     setError("");
@@ -103,7 +110,7 @@ export function CheckpointVoice({ checkpointId, item, recording, onChange, onBus
 
   return <div className="flex flex-col gap-2">
     {checkpointId && recording && <audio key={recording} controls preload="metadata"
-      className="w-full" src={checkpointRecordingUrl(checkpointId, item, recording)} />}
+      className="w-full" src={onLocal ? recording : checkpointRecordingUrl(checkpointId, item, recording)} />}
     <div className="flex flex-wrap gap-2">
       {recordingNow ? <button type="button" className="btn primary" onClick={() => {
         const rec = active.current;

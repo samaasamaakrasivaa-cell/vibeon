@@ -3946,3 +3946,21 @@ svg.i { pointer-events: none; }
 .speech-decision .speech-remark-quote { background:color-mix(in srgb,var(--edit-color) 14%,transparent); border-radius:.2em; }
 .speech-decisions button[data-category]:not([data-category="all"])::before { content:""; width:.5rem; height:.5rem; border-radius:50%; background:var(--edit-color); }
 .speech-selection-action { display:grid; gap:.15rem; }
+
+.checkpoint-retry {
+  margin: auto;
+  width: min(42rem, calc(100vw - 24px));
+  max-width: none;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 22px;
+  padding: clamp(16px, 4vw, 28px);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 70px #11193238;
+}
+.checkpoint-retry::backdrop { background: #131d3859; }
+.checkpoint-retry .btn { white-space: normal; height: auto; padding-block: 8px; }
+.checkpoint-retry textarea { min-height: 10rem; }

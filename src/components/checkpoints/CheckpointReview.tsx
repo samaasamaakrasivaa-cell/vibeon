@@ -21,7 +21,7 @@ import { CheckpointReport, type CheckpointReportMeta } from "./CheckpointReport"
 type Result = ReturnType<typeof checkpointResult>;
 
 export function CheckpointReview({ id, version, revisionVersion = "", revisions = {}, initialDraft, result, published, publishedFeedback, language, questionNotes, meta, publishedScores, savedMultiMode }: {
-  revisions?: Record<string, Pick<Revision, "phase" | "id" | "answer" | "feedback" | "message" | "mark">[]>;
+  revisions?: Record<string, Pick<Revision, "phase" | "id" | "initiator" | "answer" | "feedback" | "message" | "mark">[]>;
   revisionVersion?: string; initialDraft?: RevisionDraft;
   publishedFeedback?: Record<string, PublishedFeedback>;
   savedMultiMode?: MultipleChoiceScoringMode;
@@ -185,7 +185,9 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
           audio={revision ? <>
             {revision && <div id={"revision-" + row.id} className="grid gap-2 my-3">
               {revision.phase !== "published" && <strong className="text-[var(--accent-text)]">{open ?
-                ru ? "Отправлено на доработку" : "Revision requested" : ru ? "Новый ответ · оцените заново" : "New answer · grade again"}</strong>}
+                ru ? "Отправлено на доработку" : "Revision requested" : revision.initiator === "student"
+                ? ru ? "По инициативе ученика · оцените новый ответ" : "Student requested a new assessment"
+                : ru ? "Новый ответ · оцените заново" : "New answer · grade again"}</strong>}
               {revisions[row.id].map((r, i) => <details key={r.id} open={open && r === revision}>
                 <summary className="cursor-pointer">{ru ? "История доработки" : "Revision history"} {i + 1}</summary>
                 <PreviousAttempt id={id} item={row.id} revision={r} />
