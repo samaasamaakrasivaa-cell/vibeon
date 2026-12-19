@@ -7,7 +7,7 @@
   "progress": {
     "base_sha": "bc78ea1ca56e4772712e19ab859d737be4910c96",
     "branch": "codex/ai-quality/checkpoint-regrade",
-    "head_sha": "258f681a83d9d548bafc7ee06276a06a75e22fa7",
+    "head_sha": "11f94ea9cfed0f0aee2453c46b207b3b9bbd140d",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
     "pr": 495,
     "stage": "review"
