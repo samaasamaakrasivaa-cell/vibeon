@@ -5,13 +5,13 @@
   "key": "DIRECT-HOMEWORK-RELIABILITY",
   "owner": "homework",
   "progress": {
-    "base_sha": "1babb18a77e2cee640ccfeb105a5db16b94a2eef",
+    "base_sha": "92d467f26aadb28be78710b83c889c97fe3f9ce2",
     "branch": "codex/homework/reliable-homework",
-    "head_sha": "a7490a389075fe5fbd27c1e331e203c9ecf36517",
-    "next": "Проверить защиту старых аудиозаписей, окончательный CI и образ",
+    "head_sha": "622cb0ed15cdc7f0fa0186844c3585a1eeb9a9d5",
+    "next": "Подтвердить сценарии на базе #514 и дождаться выпуска предыдущей задачи",
     "pr": 515,
     "stage": "review",
-    "test_run": 50526531980
+    "test_run": 50526799965
   },
   "release": null,
   "source": "direct",
