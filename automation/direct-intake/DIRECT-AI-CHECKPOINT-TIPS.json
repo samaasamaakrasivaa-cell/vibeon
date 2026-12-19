@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "b06031051289878dd8ceab1d160b7d8f4cceedb8",
     "branch": "codex/ai-quality/checkpoint-tips",
-    "next": "Проверить отдельную генерацию без потери прежнего разбора и баллов.",
-    "stage": "implementation"
+    "head_sha": "aafaeca79c25e84235fbfcf3dc3e03a5455c5ad4",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
