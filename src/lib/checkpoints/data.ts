@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "../db";
-import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointMistakes, checkpointQuestionTopics, type Definition, type Answers, type Marks } from "./definition";
+import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointTeacherRejected, checkpointMistakes, checkpointQuestionTopics, type Definition, type Answers, type Marks } from "./definition";
 import { maxCheckpointCardTime, type CheckpointTimes, type CheckpointVerdict } from "./report";
 import type { MultipleChoiceScoringMode } from "./multiple-choice";
 import { checkpointRecordingUrl } from "./recordings";
@@ -84,7 +84,7 @@ export function summary(result: { correct: number; total: number; topics: { topi
 // Only material already visible in the published answer review belongs in Progress.
 export function publishedCheckpointAnswer(id: string, source: ReturnType<typeof checkpointResult>["rows"][number], feedback?: PublishedFeedback) {
   const { key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row } = source;
-  return { ...row, explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
+  return { ...row, teacherRejected: checkpointTeacherRejected(source), explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
     feedback: studentFeedback(feedback), audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined };
 }
 

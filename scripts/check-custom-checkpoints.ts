@@ -4,7 +4,7 @@ import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { checkpointTopicHint } from "../src/lib/checkpoints/topic-hints";
-import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointMistakes, checkpointTopicMistakes, checkpointTopicGroups, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointTeacherRejected, checkpointMistakes, checkpointTopicMistakes, checkpointTopicGroups, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { amendNote, mergeNoteReview } from "../src/lib/checkpoints/notes";
 import { addCheckpointCoaching, adviceLevel, missingCoaching } from "../src/lib/checkpoints/language";
 import { adjusted, checkpointFeedback, feedbackRequest, studentFeedback, feedbackPriorities, needsManualReason } from "../src/lib/checkpoints/feedback";
@@ -829,3 +829,8 @@ assert.equal(checkpointTopicHint("Other · perfect infinitive", "to have left", 
 assert.equal(checkpointTopicHint("Subject raising · perfect infinitive", "to leave", "ru"), undefined);
 assert.equal(checkpointTopicHint("Subject raising · perfect infinitive", "to have a break", "ru"), undefined);
 assert.equal(checkpointTopicHint("Reporting passive · earlier action", "is reported to have no proof", "en"), undefined);
+assert.equal(checkpointTopicHint("Subject phrases · perfect infinitive", "to have iced tea", "ru"), undefined);
+assert.equal(checkpointTeacherRejected({ automatic: true, right: false, type: "gap" }), true);
+assert.equal(checkpointTeacherRejected({ automatic: true, right: false, type: "test-multi" }), false);
+assert.equal(checkpointTeacherRejected({ automatic: false, right: false, type: "mark" }), false);
+assert.equal(checkpointTeacherRejected({ automatic: false, right: true, type: "gap" }), false);

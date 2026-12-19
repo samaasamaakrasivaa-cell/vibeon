@@ -512,6 +512,10 @@ export function checkpointTopicGroups(topics: TopicCounts[]) {
   return [...groups.values()];
 }
 
+export function checkpointTeacherRejected(row: { automatic: boolean | null; right: boolean | null; type: string }) {
+  return row.type !== "test-multi" && row.automatic === true && row.right === false;
+}
+
 // Keep the original question order and full labels even when a group has been
 // renamed for display or two strands contain a skill with the same name.
 export function checkpointMistakes<T extends { graded: boolean; right: boolean | null }>(rows: T[]) {

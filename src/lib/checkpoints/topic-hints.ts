@@ -1,6 +1,6 @@
 // A revision aid for older exercises without an authored explanation.
 // Match the full topic and the form in the answer key, never the learner's guess.
-const participle = /\bhave\s+(?:[a-z]{2,}ed|been|had|done|made|gone|come|left|seen|found|lost|written|read|taken|given|sent|won|sold|built|met|broken|begun|become|bought|brought|grown|known|told|spoken|spent|fallen|risen|run|got|gotten|caught|chosen|forgotten|flown|heard|held|kept|paid|put|said|shown|stolen|taught|thought|understood)\b/i;
+const participle = /\bhave\s+(?:[a-z]{2,}ed|been|had|done|made|gone|come|left|seen|found|lost|written|read|taken|given|sent|won|sold|built|met|broken|begun|become|bought|brought|grown|known|told|spoken|spent|fallen|risen|run|got|gotten|caught|chosen|forgotten|flown|heard|held|kept|paid|put|said|shown|stolen|taught|thought|understood)\s*[.!?]?$/i;
 
 export function checkpointTopicHint(topic: string | null, expected: string | undefined, lang: string) {
   if (!expected || !topic) return;

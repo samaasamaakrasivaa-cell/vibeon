@@ -7,7 +7,7 @@ import { useT } from "@/lib/i18n/client";
 import { safeRichHtml } from "@/lib/tasks/rich-html";
 import { Icon } from "../Icon";
 
-export type CheckpointAnswer = Omit<ReturnType<typeof checkpointResult>["rows"][number], "key" | "first" | "recording" | "automatic" | "multiScores">;
+export type CheckpointAnswer = Omit<ReturnType<typeof checkpointResult>["rows"][number], "key" | "first" | "recording" | "automatic" | "multiScores"> & { teacherRejected?: boolean };
 
 export function CheckpointAnswerCard({ row, number, audio, actions, children, duration, topicReview = false }: {
   topicReview?: boolean;
@@ -25,8 +25,8 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children, du
     ? (lang === "ru" ? "Голосовой ответ записан" : "Voice answer recorded")
     : row.value || t("pl.noAnswer");
 
-  const sameAsKey = topicReview && !row.manual && row.type !== "test-multi" && row.answered && row.right === false && row.value === row.expected;
-  const needsHint = topicReview && !sameAsKey && !row.manual && !row.explanation && !row.rule;
+  const rejected = topicReview && row.teacherRejected;
+  const needsHint = topicReview && !rejected && !row.manual && !row.explanation && !row.rule;
   const hint = needsHint
     ? checkpointTopicHint(row.questionTopic, row.expected, lang) : undefined;
   const ru = lang === "ru";
@@ -64,7 +64,7 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children, du
             <summary>{lang === "ru" ? "Правило для повторения" : "Rule to review"}</summary>
             <div className="checkpoint-question-prompt" dangerouslySetInnerHTML={{ __html: safeRichHtml(row.rule) }} />
           </details>}
-          {sameAsKey && <p className="small mt-2 mb-0">{ru
+          {rejected && <p className="small mt-2 mb-0">{ru
             ? "Ответ совпадает с ключом, но преподаватель его не зачёл."
             : "The answer matches the key, but the teacher did not award credit."}</p>}
           {needsHint && (hint ?
