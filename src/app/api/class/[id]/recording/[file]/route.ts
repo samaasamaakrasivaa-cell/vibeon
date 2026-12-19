@@ -33,7 +33,9 @@ export async function POST(req: NextRequest, { params }: Route) {
       (task.options as TaskOptions | null)?.teacherOnly ||
       (task.type === "speak" && (task.options as TaskOptions | null)?.aiTalk)) return failure(404);
   if (!await classTaskCanBeUsed(task, lesson.id, false)) return failure(403);
-  const upload = (await req.formData().catch(() => null))?.get("file");
+  const form = await req.formData().catch(() => null);
+  const upload = form?.get("file");
+  const generation = form?.get("generation") ?? "0";
   if (!(upload instanceof File) || !upload.size) return failure(400);
   if (upload.size > MAX_UPLOAD) return failure(413);
   const mime = upload.type.split(";")[0].trim().toLowerCase();
@@ -52,13 +54,14 @@ export async function POST(req: NextRequest, { params }: Route) {
         await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lesson.id} FOR UPDATE`;
         const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: lesson.id }, include: { homework: true } });
         const assigned = isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId));
+        const work = readWritingWork(current.live);
+        if (generation !== String(work.history?.[taskId]?.length ?? 0)) return false;
         hwDraft = assigned;
         const previous = await tx.answer.findUnique({ where });
         if ((task.section === "homework" && !assigned) || (assigned && previous?.status === "REVIEWED" &&
           (previous.teacherReview as { ok?: boolean } | null)?.ok !== false)) return false;
         const earlier = (previous?.payload ?? {}) as Prisma.JsonObject;
         if (assigned && previous?.status === "REVIEWED" && typeof earlier.recording === "string") {
-          const work = readWritingWork(current.live);
           const recordings = (work.previousRecordings ??= {})[taskId] ??= [];
           recordings.push({ at: new Date().toISOString(), recording: earlier.recording, review: previous.teacherReview,
             comment: (previous.teacherReview as { comment?: string } | null)?.comment ?? undefined });

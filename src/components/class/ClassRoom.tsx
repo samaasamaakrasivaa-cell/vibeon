@@ -21,7 +21,7 @@ import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
-import { ErrOnlyCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
+import { ErrOnlyCtx, RecordingAttemptCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap } from "@/lib/class/lesson-answers";
 import { loadTeacherAnswers } from "@/lib/class/teacher-answers";
 import { liveWriteDelay } from "@/lib/class/live-write";
@@ -1458,7 +1458,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const speaking = isRecordingTask(task);
         const speechAnswer = speaking ? speechAnswerIdentity(answer) : null;
         const assignment = speaking && sid ? reviewAssignmentFor(sid) : undefined;
-        const canReview = answer?.hwDraft ? false : speaking
+        const canReview = answer?.hwDraft || (inHw && speaking && !speechAnswer?.recording && !speechAnswer?.source) ? false : speaking
           ? !!assignment && isAssignedHomeworkTask(task, assignment) && (task.type === "record" || !!(speechAnswer?.recording || speechAnswer?.source))
           : canReviewHomeworkTask(task.type);
         const writing = inHw && !d.preview && writtenTask(task.type) && writingPrompts(task).length > 0;
@@ -1523,7 +1523,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </WordSetContext.Provider>
           </LessonImageContext.Provider>
         </WritingReviewCtx.Provider>;
-        const card0 = inHw && teacher && speaking
+        const generation = generationFor(task.id, sid ?? own);
+        const card0 = speaking && !teacher ? <RecordingAttemptCtx.Provider key={generation} value={{
+          generation, accepted: assignedHwIds.has(task.id) && revBy[own]?.[task.id]?.ok === true,
+        }}>{taskCard}</RecordingAttemptCtx.Provider> : inHw && teacher && speaking
           ? <HomeworkSpeakingCtx.Provider value="homework">{taskCard}</HomeworkSpeakingCtx.Provider>
           : taskCard;
         const card = errOnly ? <ErrCard key={teacher ? resetTick[task.id] : task.id} attempt={resetTick[task.id] ?? 0}>{card0}</ErrCard> : card0;
@@ -1561,7 +1564,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
             review={(revBy[sid ?? own] ?? {})[task.id]} draft={(gTeacher ? d.byStudent?.[sid ?? ""]?.aiDrafts ?? {} : aiDrafts)[task.id]}
             answered={speaking ? !!speechAnswer?.source : !!answer} speaking={speaking}
             speechSource={speechAnswer?.source ?? null} speechPreparation={speechPreparation} speechTranscript={speechAnswer?.display}
-            send={gTeacher ? sendFor : send} />;
+            send={speaking ? (type, data) => (gTeacher ? sendFor : send)(type, { ...data, generation, recording: speechAnswer?.recording ?? null })
+              : gTeacher ? sendFor : send} />;
         const taskWithReview = speaking && reviewBox
           ? <TeacherSpeakingReviewCtx.Provider value={reviewBox}>{card}</TeacherSpeakingReviewCtx.Provider>
           : card;

@@ -69,9 +69,18 @@ async function withLegacyAnswer(
           data: { teacherReview: Prisma.DbNull, shownToStudent: false, status: "DRAFT" } });
       }
     }
-    return run(tx, defer);
+    const result = await run(tx, defer);
+    // A rejected write must also roll back any provisional reopening of a partial legacy review.
+    if (!result.ok) throw result;
+    return result;
   };
-  const response = written || useTransaction ? await db.$transaction(transaction) : await run(db, defer);
+  let response: NextResponse;
+  try {
+    response = written || useTransaction ? await db.$transaction(transaction) : await run(db, defer);
+  } catch (error) {
+    if (error instanceof NextResponse) return error;
+    throw error;
+  }
   for (const effect of effects) await effect();
   return response;
 }
@@ -174,7 +183,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const writing = !teacherNote && !prev?.teacherReview && isHomeworkArrow(task.type)
         ? await client.lessonInstance.findUnique({ where: { id: tg.id }, select: { live: true } }) : null;
       const arrowStatus = writing ? arrowHomeworkStatus(task, payload, readWritingWork(writing.live).acceptedRows?.[taskId]) : null;
-      const status = explicit && payload.hwDraft ? "DRAFT" : arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : key === "checked" && body.value
+      const status = explicit && payload.hwDraft ? "DRAFT" :
+        explicit && key === "rec" && prev?.status === "NEEDS_REVIEW" ? prev.status : arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : key === "checked" && body.value
         ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
       const writingChanged = writtenTask(task.type) && (key === "text" || key === "val") &&
@@ -673,6 +683,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await client.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE`;
       const candidate = await client.answer.findUnique({ where });
       if ((candidate?.payload as { hwDraft?: boolean } | null)?.hwDraft) return bad("draft");
+      if (task.type === "record" || task.type === "speak") {
+        const current = await client.lessonInstance.findUniqueOrThrow({ where: { id: tg.id }, select: { live: true } });
+        const recording = (candidate?.payload as { recording?: string } | null)?.recording ?? null;
+        if ((body.generation ?? 0) !== (readWritingWork(current.live).history?.[taskId]?.length ?? 0) ||
+            (body.recording !== undefined && body.recording !== recording)) return bad("stale recording");
+      }
       // исправления ИИ (после правки учителем) показываются ученику вместе с отзывом
       const a = body.ai && typeof body.ai === "object" ? body.ai : null;
       const ai = a ? {
