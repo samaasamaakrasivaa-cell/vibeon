@@ -8,9 +8,10 @@
     "base_sha": "93f4abb38067dc7fd291d3e61cafea5bbaf9b1d9",
     "branch": "codex/homework/student-lesson-actions",
     "head_sha": "87aede3f167f129bef69421b7b41a4788d794098",
-    "next": "Сверить координаты кнопок и переходы на собранной версии",
+    "next": "Сверить итоговое дерево и выпуск в main",
     "pr": 527,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 50545920707
   },
   "release": null,
   "source": "direct",
