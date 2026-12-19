@@ -8,9 +8,10 @@
     "base_sha": "dd804ff796702e8b766a19970b18b9c01f5b1012",
     "branch": "codex/homework/student-dashboard-study",
     "head_sha": "a9d70666f5bd694198d35ae406a0707fbeb7cd75",
-    "next": "Сверить итоговое дерево main и выпуск через штатный CI",
+    "merge_sha": "54695893e3d03fc4dfff68527142bf7be7a25766",
+    "next": "Сверить проверенный образ, локальную и публичную версию 54695893 после CI",
     "pr": 519,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50534452917
   },
   "release": null,
