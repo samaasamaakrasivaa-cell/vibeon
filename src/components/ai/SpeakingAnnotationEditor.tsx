@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { isSpeechObservation, SPEAKING_MANUAL_CATEGORIES, type CheckResult, type Edit, type SpeakingManualCategory } from "@/lib/ai/check-core";
+import { timingForSpan, type WordTiming } from "@/lib/ai/speechkit-transcript";
 import { useT } from "@/lib/i18n/client";
 import { RawSpeakingTranscript, SpeakingFeedback, speakingReviewAnnotations } from "./SpeakingFeedback";
 
@@ -48,11 +49,48 @@ function RemarkForm({ original, edit, onSave, onCancel, onDelete, pending }: {
   </form>;
 }
 
-export function SpeakingAnnotationEditor({ text, raw, work, pending, save }: {
+function TranscriptCorrection({ original, value, cancel, apply, pending }: {
+  original:string; value:string; cancel:()=>void; apply:(value:string)=>void; pending:boolean;
+}) {
+  const {lang,t}=useT();
+  const [next,setNext]=useState(value);
+  return <form className="speech-remark-inputs" onSubmit={e=>{e.preventDefault(); if(!pending) apply(next.trim());}}>
+    <span>{original}</span>
+    <label>{lang==="ru"?"Что сказано на записи":"What the speaker said"}
+      <input autoFocus className="input" value={next} maxLength={1000} onChange={e=>setNext(e.target.value)}/>
+    </label>
+    <div className="flex flex-wrap gap-2">
+      <button className="btn primary sm" disabled={pending || next.trim()===original || !next.trim()}>{t("common.save")}</button>
+      <button type="button" className="btn secondary sm" disabled={pending} onClick={cancel}>{t("common.cancel")}</button>
+    </div>
+  </form>;
+}
+
+export function SpeakingAnnotationEditor({ text, raw, work, pending, save, recording, times, replace }: {
+  recording?:string; times?: WordTiming[]; replace?:(edit:Fragment & {original:string},value:string)=>void;
   text: string; raw?: string; work: CheckResult; pending: boolean;
   save: (edits: Edit[]) => Promise<boolean>;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const ru=lang==="ru";
+  const [filter,setFilter]=useState<string>("all");
+  const [listEditor,setListEditor]=useState(false);
+  const [mode,setMode]=useState<"edit"|"replace"|"language">("edit");
+  const [correctSelection,setCorrectSelection]=useState(false);
+  const player=useRef<HTMLAudioElement>(null);
+  const stopAt=useRef<number | null>(null);
+  const timing = (edit:Edit) => timingForSpan(text,times ?? [],edit.start,edit.end);
+  const play = (edit:Edit) => {
+    const audio=player.current;
+    if (!audio) return;
+    const span=timing(edit);
+    audio.hidden=false;
+    audio.pause();
+    audio.currentTime=span ? Math.max(0,span.fromMs/1000-1.2) : 0;
+    stopAt.current=span ? span.toMs/1000+1.2 : null;
+    audio.scrollIntoView({block:"nearest"});
+    void audio.play().catch(()=>audio.focus());
+  };
   const anchor = useRef<HTMLDivElement>(null);
   const passage = useRef<HTMLDivElement>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
@@ -61,7 +99,7 @@ export function SpeakingAnnotationEditor({ text, raw, work, pending, save }: {
   const [editing, setEditing] = useState<number | null>(null);
   const [overlap, setOverlap] = useState(false);
   const keyboardHelp = useId();
-  const closeForm = () => { setAdding(null); setEditing(null); setOverlap(false); passage.current?.focus(); };
+  const closeForm = () => { setAdding(null); setEditing(null); setOverlap(false); setCorrectSelection(false); if(!listEditor) passage.current?.focus(); };
 
   useEffect(() => {
     if (adding || editing !== null || pending) return;
@@ -103,13 +141,57 @@ export function SpeakingAnnotationEditor({ text, raw, work, pending, save }: {
     const original = text.slice(start, end);
     const edits = work.edits.filter((item) => item.id !== id);
     const edit: Edit = { id: id ?? Math.max(0, ...edits.map((item) => item.id)) + 1, start, end, original,
-      ...fields, type: "error", severity: "medium", by: "teacher" };
+      ...fields, type: work.edits.find(e=>e.id===id)?.type ?? "error", severity: "medium", by: "teacher", accepted:true };
     if (await save([...edits, edit].sort((a, b) => a.start - b.start))) {
       setActive(start);
       closeForm();
     }
   };
   const selectedIndex = active === null ? -1 : work.edits.findIndex((edit) => edit.start === active);
+
+  useEffect(()=>{
+    if (filter!=="all" && !work.edits.some(e=>e.category===filter)) setFilter("all");
+  },[filter,work.edits]);
+  const controls = (edit: Edit, inList: boolean) => {
+    const gray = edit.category === "transcription";
+    const editingHere = editing === edit.id && listEditor === inList;
+    const update = async (value?: Edit) => {
+      const next = work.edits.flatMap(e => e.id !== edit.id ? [e] : value ? [value] : []);
+      if (await save(next)) { setActive(null); setEditing(null); setOverlap(false); }
+    };
+    const open = (mode: "edit" | "replace" | "language") => {
+      setActive(edit.start); setEditing(edit.id); setListEditor(inList);
+      setMode(mode); setOverlap(false); setSelection(null);
+    };
+    if (editingHere && mode === "replace" && replace) return <TranscriptCorrection key={edit.id} original={edit.original}
+      value={edit.corrected} pending={pending} cancel={closeForm} apply={value=>replace(edit,value)} />;
+    if (editingHere) return <RemarkForm key={edit.id} original={edit.original} edit={mode === "language"
+      ? {...edit,category:"grammar",explanation:"",corrected:""} : edit} pending={pending} onCancel={closeForm}
+      onSave={fields=>void store(edit,fields,edit.id)} onDelete={()=>void update()}/>;
+    return <div className="speech-actions">
+      {gray && replace && <button type="button" className="btn tinted sm" disabled={pending} onClick={()=>open("replace")}>
+        {ru ? "Исправить расшифровку" : "Correct transcript"}</button>}
+      {gray && <button type="button" className="btn secondary sm" disabled={pending} onClick={()=>open("language")}>
+        {ru ? "Это ошибка ученика" : "Learner error"}</button>}
+      {!gray && <button type="button" className="btn tinted sm" disabled={pending || !!edit.accepted}
+        onClick={()=>void update({...edit, accepted:true})}>
+        {edit.accepted ? (ru ? "✓ Принято" : "✓ Accepted") : (ru ? "Принять" : "Accept")}</button>}
+      <button type="button" className="btn secondary sm" disabled={pending} onClick={()=>open("edit")}>{t("pl.annotationEdit")}</button>
+      <button type="button" className="btn secondary sm" disabled={pending} onClick={()=>void update()}>
+        {gray ? (ru ? "Оставить как есть · снять пометку" : "Keep wording · dismiss") : (ru ? "Отклонить" : "Dismiss")}</button>
+      {!gray && !isSpeechObservation(edit.category) && <>
+        <button type="button" className="btn plain sm" disabled={pending}
+          onClick={()=>void update({...edit, type:edit.type==="error"?"improvement":"error",accepted:true})}>
+          {edit.type==="improvement" ? (ru ? "Учитывать как ошибку" : "Count as error") : (ru ? "Исправить без зачёта" : "Correct without penalty")}</button>
+        <button type="button" className="btn plain sm" disabled={pending}
+          onClick={()=>void update({...edit,category:"transcription",type:"error",accepted:undefined,by:"teacher",
+            explanation:ru ? "Сверьте этот фрагмент с записью." : "Check this against the recording."})}>
+          {ru ? "Ошибка распознавания" : "Recognition issue"}</button>
+      </>}
+      {recording && <button type="button" className="btn plain sm" disabled={pending} onClick={()=>play(edit)}>
+        ▶ {timing(edit) ? (ru ? "Прослушать фрагмент" : "Play fragment") : (ru ? "Открыть запись" : "Open recording")}</button>}
+    </div>;
+  };
 
   return <div ref={anchor} className="speech-selection-anchor" onKeyDown={(event) => {
     if (event.key === "Escape" && selection) { window.getSelection()?.removeAllRanges(); setSelection(null); return; }
@@ -138,23 +220,47 @@ export function SpeakingAnnotationEditor({ text, raw, work, pending, save }: {
         renderControls: (index) => {
           const edit = work.edits[index];
           if (!edit || adding) return null;
-          if (editing !== edit.id) return <button type="button" className="btn plain sm self-start" disabled={pending}
-            onClick={() => { setActive(edit.start); setEditing(edit.id); setSelection(null); setOverlap(false); }}>{t("pl.annotationEdit")}</button>;
-          return <RemarkForm key={edit.id} original={edit.original} edit={edit} pending={pending} onCancel={closeForm}
-            onSave={(fields) => void store(edit, fields, edit.id)}
-            onDelete={async () => { if (await save(work.edits.filter((item) => item.id !== edit.id))) { setActive(null); closeForm(); } }} />;
+          return controls(edit,false);
         },
       }} />
-    {selection && !adding && editing === null && !pending && <button type="button"
-      className={`btn primary sm speech-selection-action${selection.above ? " above" : ""}`}
-      style={{ left: `clamp(4.5rem, ${selection.x}px, 100% - 4.5rem)`, top: selection.y }}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => { setAdding(selection); setActive(null); setSelection(null); setOverlap(false); window.getSelection()?.removeAllRanges(); }}>
-      + {t("air.speechAddRemark")}
-    </button>}
-    {adding && <RemarkForm original={text.slice(adding.start, adding.end)} pending={pending}
-      onCancel={closeForm} onSave={(fields) => void store(adding, fields)} />}
+    {selection && !adding && editing === null && !pending && <div
+      className={`speech-selection-action${selection.above ? " above" : ""}`}
+      style={{ left: `clamp(5rem, ${selection.x}px, 100% - 5rem)`, top: selection.y }}
+      onMouseDown={event=>event.preventDefault()}>
+      {[false,...(replace?[true]:[])].map(correction=><button type="button" key={String(correction)} className="btn primary sm"
+        onClick={()=>{setCorrectSelection(correction);setAdding(selection);setActive(null);setSelection(null);setOverlap(false);window.getSelection()?.removeAllRanges();}}>
+        {correction ? (ru?"Исправить текст":"Correct text") : "+ "+t("air.speechAddRemark")}
+      </button>)}
+    </div>}
+    {adding && (correctSelection && replace
+      ? <TranscriptCorrection original={text.slice(adding.start,adding.end)} value={text.slice(adding.start,adding.end)} cancel={closeForm} pending={pending}
+          apply={value=>replace({...adding,original:text.slice(adding.start,adding.end)},value)} />
+      : <RemarkForm original={text.slice(adding.start, adding.end)} pending={pending}
+          onCancel={closeForm} onSave={(fields) => void store(adding, fields)} />)}
     {overlap && <div className="alert" role="alert">{t(work.edits.length >= 200 ? "air.speechRemarkLimit" : "air.overlap")}</div>}
+    <p className="small muted">{ru ? "Выделите фразу в тексте, чтобы добавить замечание или исправить расшифровку." : "Select a phrase to add a note or correct the transcript."}</p>
     {raw !== text && <RawSpeakingTranscript text={raw} />}
+    {recording && <audio hidden controls preload="none" ref={player} src={recording} className="w-full"
+      onTimeUpdate={event=>{ if(stopAt.current!==null && event.currentTarget.currentTime >= stopAt.current) {
+        event.currentTarget.pause(); stopAt.current=null;
+      }}}/>}
+    {!!work.edits.length && <div className="speech-decisions">
+      <div className="speech-actions">
+        {["all",...SPEAKING_MANUAL_CATEGORIES].map(category=>{
+          const count=work.edits.filter(e=>category==="all"||e.category===category).length;
+          return <button type="button" className={`btn sm ${filter===category?"tinted":"secondary"}`} disabled={!count || pending}
+            key={category} aria-pressed={filter===category} data-category={category}
+            onClick={()=>{setFilter(category);setEditing(null);setOverlap(false);}}>
+            {category==="all"?(ru?"Все":"All"):t(`air.cat.${category as SpeakingManualCategory}`)} · {count}</button>;
+        })}
+      </div>
+      {work.edits.filter(e=>filter==="all" || e.category===filter).map(edit=>
+        <article className="speech-decision" data-category={edit.category} key={edit.start}>
+          <strong>{t(`air.cat.${edit.category}`)}{edit.type==="improvement" ? (ru?" · Без зачёта":" · No penalty") : ""}</strong>
+          <div><span className="speech-remark-quote">{edit.original}</span>{edit.corrected && <> → <b>{edit.corrected}</b></>}</div>
+          {edit.explanation && <div>{edit.explanation}</div>}
+          {controls(edit,true)}
+        </article>)}
+    </div>}
   </div>;
 }

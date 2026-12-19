@@ -97,6 +97,33 @@ async function main() {
       globalThis.fetch = originalFetch;
     }
 
+
+    const { yandexPlacementStt } = await import("../src/lib/ai/providers");
+    let uploads = 0, polls = 0;
+    try {
+      globalThis.fetch = async (input, options) => {
+        const path = new URL(String(input)).pathname;
+        if (path.endsWith("recognizeFileAsync")) {
+          uploads++;
+          const request = JSON.parse(String(options?.body));
+          assert.ok(pcm.equals(Buffer.from(request.content,"base64")));
+          return Response.json({ id:"homework-test" });
+        }
+        if (path.endsWith("/operations/homework-test")) {
+          if (++polls === 1) throw new Error("temporary poll failure");
+          return Response.json({done:true});
+        }
+        assert.equal(path,"/stt/v3/getRecognition");
+        return Response.json([{result:{final:{alternatives:[{text:"ending",words:[
+          {text:"ending",startTimeMs:"312000",endTimeMs:"312900"},
+        ]}]}}}]);
+      };
+      await assert.rejects(yandexPlacementStt(pcm,"homework-test"), /temporary poll failure/);
+      const again = await yandexPlacementStt(pcm,"homework-test");
+      assert.equal(again.words[0].toMs,312900);
+      assert.equal(uploads,1);
+    } finally { globalThis.fetch = originalFetch; }
+
     // Input stays below 10 MiB even when decoded PCM is considerably larger.
     const { MAX_TASK_TIMER_SECONDS } = await import("../src/lib/tasks/catalog");
     for (const seconds of [300, MAX_TASK_TIMER_SECONDS, MAX_TASK_TIMER_SECONDS + 2, MAX_TASK_TIMER_SECONDS + 2 + 1 / 8000]) {

@@ -3923,3 +3923,20 @@ svg.i { pointer-events: none; }
 .checkpoint-verdict-choices legend { margin-bottom: 7px; font-weight: 650; }
 .checkpoint-verdict-option { cursor: pointer; display: inline-flex; align-items: center; gap: 8px; background: var(--surface2); border: 1px solid var(--sep); border-radius: 12px; padding: 8px 12px; }
 .checkpoint-verdict-option:has(input:checked) { border-color: var(--accent); background: var(--accent-bg); color: var(--accent-text); }
+
+/* Homework speaking · the same category colours in the transcript and review list. */
+.speech-feedback [data-category], .speech-decisions [data-category] { --edit-color: light-dark(#be334d,#ff94a6); }
+.speech-feedback [data-category="collocation"], .speech-decisions [data-category="collocation"] { --edit-color: light-dark(#7643aa,#c49aff); }
+.speech-feedback [data-category="word_order"], .speech-decisions [data-category="word_order"] { --edit-color: light-dark(#145bbe,#92bcff); }
+.speech-feedback [data-category="pronunciation"], .speech-decisions [data-category="pronunciation"] { --edit-color: light-dark(#a23877,#f696cb); }
+.speech-feedback [data-category="transcription"], .speech-decisions [data-category="transcription"] { --edit-color: light-dark(#626b79,#b5c3d6); }
+.speech-feedback [data-category="vocabulary"], .speech-decisions [data-category="vocabulary"] { --edit-color: light-dark(#a15200,#ffbd76); }
+.speech-actions, .speech-confirm { display:flex; flex-wrap:wrap; gap:.45rem; align-items:center; }
+.speech-actions .btn, .speech-confirm .btn, .speech-refresh .btn { white-space:normal; height:auto; min-height:2rem; }
+.speech-confirm, .speech-refresh, .speech-decisions { margin-block:1rem; }
+.speech-decisions, .speech-refresh, .speech-decision { display:grid; min-width:0; gap:.65rem; }
+.speech-decision { padding:.85rem 1rem; border-inline-start:3px solid var(--edit-color); border-radius:0 .8rem .8rem 0; background:color-mix(in srgb,var(--edit-color) 5%,transparent); overflow-wrap:anywhere; }
+.speech-decision > strong { color:var(--edit-color); }
+.speech-decision .speech-remark-quote { background:color-mix(in srgb,var(--edit-color) 14%,transparent); border-radius:.2em; }
+.speech-decisions button[data-category]:not([data-category="all"])::before { content:""; width:.5rem; height:.5rem; border-radius:50%; background:var(--edit-color); }
+.speech-selection-action { display:grid; gap:.15rem; }

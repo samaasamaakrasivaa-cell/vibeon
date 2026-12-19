@@ -194,7 +194,7 @@ async function validAudioLanguage(
   });
   if (row?.id !== command.reviewId || (row.input as { student_text?: string }).student_text !== text) return false;
   const current = (row.final ?? row.draft) as unknown as import("./ai/check-core").CheckResult;
-  if (!Array.isArray(current?.edits)) return false;
+  if (!Array.isArray(current?.edits) || (current.speech?.workflow && !current.speech.confirmed)) return false;
   const expected = acceptedMarks(audioLanguageMarks(current), text, until);
   return expected.length===marks.length && expected.every((m,i)=>{
     const choice=marks[i];

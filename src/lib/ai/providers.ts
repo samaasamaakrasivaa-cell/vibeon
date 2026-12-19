@@ -175,11 +175,17 @@ export async function yandexStt(pcm: Buffer, lang: string, teacherDictation = fa
   return parts.join(" ");
 }
 
+// Only operation handles, never audio. A retry in this process resumes polling after a timeout.
+const pendingHomework = new Map<string, { id: string; until: number }>();
+
 /** Recognize an entire Placement recording with English locked and word order preserved. */
-export async function yandexPlacementStt(pcm: Buffer) {
+export async function yandexPlacementStt(pcm: Buffer, homeworkKey?: string) {
+  const end = Date.now() + 180_000;
+  const wait = (ms: number) => homeworkKey ? Math.max(1, Math.min(ms, end - Date.now())) : ms;
+  const pending = homeworkKey ? pendingHomework.get(homeworkKey) : undefined;
   const base = "https://stt.api.cloud.yandex.net/stt/v3";
   const headers = yHeaders();
-  const run = await fetchJson(`${base}/recognizeFileAsync`, {
+  const run = pending && pending.until > Date.now() ? pending : await fetchJson(`${base}/recognizeFileAsync`, {
     method: "POST", headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({
       content: pcm.toString("base64"),
@@ -190,19 +196,32 @@ export async function yandexPlacementStt(pcm: Buffer) {
         textNormalization: { textNormalization: "TEXT_NORMALIZATION_DISABLED" },
       },
     }),
-  }, 15000);
+  }, wait(15000));
   if (typeof run.id !== "string" || !run.id) throw new Error("SpeechKit returned no operation ID");
   const operation = encodeURIComponent(run.id);
-  const deadline = Date.now() + 65000;
+  if (homeworkKey) {
+    for (const [k,v] of pendingHomework) if (v.until <= Date.now()) pendingHomework.delete(k);
+    pendingHomework.set(homeworkKey, { id: run.id, until: Date.now() + 30 * 60_000 });
+  }
+  const deadline = homeworkKey ? end : Date.now() + 65000;
   while (Date.now() < deadline) {
-    const info = await fetchJson(`https://operation.api.cloud.yandex.net/operations/${operation}`, { method: "GET", headers }, 8000);
+    const info = await fetchJson(`https://operation.api.cloud.yandex.net/operations/${operation}`, { method: "GET", headers }, wait(8000));
     if (info.done) {
-      if (info.error) throw new Error("SpeechKit recognition operation failed");
-      const result = await fetch(`${base}/getRecognition?operation_id=${operation}`, { headers, signal: AbortSignal.timeout(12000) });
+      if (info.error) {
+        if (homeworkKey) pendingHomework.delete(homeworkKey);
+        throw new Error("SpeechKit recognition operation failed");
+      }
+      const result = await fetch(`${base}/getRecognition?operation_id=${operation}`, { headers, signal: AbortSignal.timeout(wait(12000)) });
       if (!result.ok) throw new Error(`SpeechKit result HTTP ${result.status}`);
-      return speechKitRecognition(await result.text());
+      const recognized = speechKitRecognition(await result.text());
+      if (homeworkKey) {
+        pendingHomework.delete(homeworkKey);
+        if (recognized.words.some((w,i,a) => w.toMs > pcm.length / 32 + 100 || (i && w.fromMs < a[i-1].fromMs)))
+          recognized.words = [];
+      }
+      return recognized;
     }
-    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await new Promise((resolve) => setTimeout(resolve, wait(1000)));
   }
   throw new Error("SpeechKit recognition timed out");
 }
