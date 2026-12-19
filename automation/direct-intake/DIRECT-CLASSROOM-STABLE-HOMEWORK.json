@@ -8,9 +8,10 @@
     "base_sha": "ec41068e834c46d3d5402ec272ff355242117189",
     "branch": "codex/live-classroom/stable-homework",
     "head_sha": "8393d0c51916d4720dbf64a20fb631d6e0792b41",
-    "next": "Сверить точное слияние и дождаться подтверждения от сайта.",
+    "merge_sha": "b59a82091c76ba7f99adf44f9e77bbad62784605",
+    "next": "Подтвердить точный SHA на сайте через штатный CI.",
     "pr": 501,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50491346085
   },
   "release": null,
