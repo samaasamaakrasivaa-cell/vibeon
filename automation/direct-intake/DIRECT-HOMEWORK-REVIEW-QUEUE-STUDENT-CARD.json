@@ -8,9 +8,10 @@
     "base_sha": "1de2c6feabf8f4e7b63f3b567bbb769ba3b51a03",
     "branch": "codex/homework/review-queue-dashboard",
     "head_sha": "d7aa6882f91fb30978084eff0fe41f57f2a64f15",
-    "next": "Проверить сборку в Chromium и дождаться CI",
+    "next": "Проверить версию после слияния и дождаться выпуска",
     "pr": 523,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 50538441784
   },
   "release": null,
   "source": "direct",
