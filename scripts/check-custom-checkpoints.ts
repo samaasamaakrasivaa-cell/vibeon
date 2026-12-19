@@ -587,6 +587,11 @@ assert.throws(() => importCheckpoint(JSON.stringify({
   const start = source.lastIndexOf(original);
   const input = { start, end: start + original.length, original, category: "grammar", kind: "error", corrected: "this choice",
     remove: false, explanation: "", alternatives: ["the choice", "the choice"] };
+  for (const [original, corrected, category] of [["However", "However,", "punctuation"], ["i", "I", "spelling"]]) {
+    const patch = { ...input, original, corrected, start: 0, end: original.length };
+    assert.equal(amendNote({}, patch, original, false)?.draft?.[0].category, category);
+    assert.equal(amendNote({}, patch, original, true), undefined);
+  }
   const draft = amendNote({}, input, source, true)!.draft!;
   assert.equal(draft[0].start, start);
   assert.equal(draft[0].teacher, "added");

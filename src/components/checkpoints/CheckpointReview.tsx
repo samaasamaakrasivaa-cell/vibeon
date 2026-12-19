@@ -6,7 +6,7 @@ import { confirmCheckpoint } from "@/lib/checkpoints/actions";
 import { pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
 import { multipleChoiceRescoreEnabled, type MultipleChoiceScoringMode } from "@/lib/checkpoints/multiple-choice";
 import type { CheckpointVerdict } from "@/lib/checkpoints/report";
-import type { CheckpointLanguage } from "@/lib/checkpoints/language";
+import { checkpointRecommendationBreakdown, type CheckpointLanguage } from "@/lib/checkpoints/language";
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "../Icon";
 import { adjusted, checkpointFeedback, type FeedbackRequest, type PublishedFeedback } from "@/lib/checkpoints/feedback";
@@ -144,8 +144,16 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
               // Neither a private edit nor applying a grade opts a published answer back in.
               if (!next.confirmed && share.useReview) changeFeedback({ useReview: false });
               setReviews(current => ({ ...current, [row.id]: next }));
-              setPoints(current => current[row.id]?.suggested
-                ? { ...current, [row.id]: { max: current[row.id].max, score: "" } } : current);
+              setPoints(current => {
+                const mark = current[row.id];
+                if (!mark?.suggested) return current;
+                if (next.confirmed && next.taskReview && next.draft && Number(mark.max) === next.taskReview.max) {
+                  const result = checkpointRecommendationBreakdown(next.taskReview, next.draft,
+                    row.recording ? next.transcript ?? "" : row.value, next.grammar, !!row.recording);
+                  if (!result.unresolved && Number(mark.score) === result.score) return current;
+                }
+                return { ...current, [row.id]: { max: mark.max, score: "" } };
+              });
             }}
             onUseScore={(max, score) => {
               setPoints(current => ({ ...current, [row.id]: { max: String(max), score: String(score), suggested: true } }));

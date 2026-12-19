@@ -127,7 +127,7 @@ export async function reviewCheckpointLanguage(id: string, itemId: string, expec
 export async function updateCheckpointLanguageReview(id: string, itemId: string, expectedText: string, revision: string, version: string, decision?: "reopen" | { note: NoteInput } | { index: number; dismissed: boolean }) {
   const teacher = await requireUser("TEACHER");
   const { lang } = await getT();
-  let invalidNote = false;
+  let invalidNote = false, occupied = false;
   const language = await saveLanguage(id, itemId, teacher.id, version, ({ language, text, type, recording }) => {
     const draft = language.draft;
     if (!text.trim() || text !== expectedText || checkpointDraftRevision(draft ?? []) !== revision) return;
@@ -141,10 +141,17 @@ export async function updateCheckpointLanguageReview(id: string, itemId: string,
     if (decision === "reopen") return { ...language, confirmed: false };
     if (!decision) return { ...language, confirmed: true };
     if (!Number.isInteger(decision.index) || !draft[decision.index] || typeof decision.dismissed !== "boolean") return;
+    const selected = draft[decision.index];
+    if (!decision.dismissed && draft.some((other, index) => index !== decision.index && other.decision !== "dismissed"
+      && other.part === selected.part && other.start === selected.start && other.end === selected.end)) {
+      occupied = true;
+      return;
+    }
     const grammar = clearPolicy(language.grammar, decision.index);
     return { ...language, grammar, draft: draft.map((edit, index) => index === decision.index
       ? { ...edit, decision: decision.dismissed ? "dismissed" : undefined } : edit), confirmed: false };
   });
+  if (occupied) return { error: lang === "ru" ? "На этот фрагмент уже есть пометка. Сначала снимите её или добавьте в неё другой вариант." : "This passage already has a note. Dismiss it first or edit its alternatives." };
   if (invalidNote) return { error: lang === "ru" ? "Сверьте фрагмент и исправление. В устном ответе не учитываются правки только пунктуации или регистра." : "Check the selected text and correction. Speech excludes punctuation-only or case-only edits." };
   return language ? { language } : { error: lang === "ru" ? "Разбор изменился. Обновите страницу." : "The review changed. Refresh the page." };
 }

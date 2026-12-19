@@ -33,7 +33,10 @@ export function clearPolicy(policy: GrammarPolicy | undefined, index: number) {
 export function amendNote(language: CheckpointLanguage, raw: unknown, source: string, speech: boolean): CheckpointLanguage | undefined {
   const parsed = note.safeParse(raw);
   if (!parsed.success) return;
-  const { index, start, end, original, category, corrected, explanation, alternatives, remove, kind } = parsed.data;
+  const { index, start, end, original, corrected, explanation, alternatives, remove, kind } = parsed.data;
+  const surface = surfaceEditCategory(original, corrected);
+  const category = !speech && parsed.data.category === "grammar" && (surface === "spelling" || surface === "punctuation")
+    ? surface : parsed.data.category;
   const draft = [...language.draft ?? []];
   const previous = index === undefined ? undefined : draft[index];
   const sameSpan = (e: CheckpointEdit) => e.part === 0 && e.start === start && e.end === end && e.original === original;
@@ -43,7 +46,7 @@ export function amendNote(language: CheckpointLanguage, raw: unknown, source: st
         draft.length >= 150 || draft.some(e => e.decision !== "dismissed" && sameSpan(e)))) return;
   const observation = category === "pronunciation" || category === "transcription";
   if (observation ? remove : (remove === Boolean(corrected) || corrected === original ||
-      (speech && surfaceEditCategory(original, corrected)))) return;
+      (speech && surface))) return;
   const nextKind = category === "transcription" ? "uncertain" : category === "pronunciation" ? "context" : kind;
   const sameRule = previous && previous.category === category && previous.kind === nextKind && previous.corrected === corrected;
   const edit: CheckpointEdit = {
@@ -68,5 +71,5 @@ export function mergeNoteReview(previous: CheckpointEdit[], fresh: CheckpointEdi
 }
 
 export function noteExplanation(edit: CheckpointEdit) {
-  return [edit.explanation, ...(edit.alternatives ?? []).map(option => "↳ " + option)].filter(Boolean).join("\n");
+  return [edit.explanation, ...(edit.alternatives ?? []).map(option => "• " + option)].filter(Boolean).join("\n");
 }
