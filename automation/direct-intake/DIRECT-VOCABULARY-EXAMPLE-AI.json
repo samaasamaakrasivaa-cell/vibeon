@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50489470756
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50489470756,
+      "sha": "9f7587f2f0f6e840350dadffe25b2c81fc032457"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50490951967,
+      "sha": "ec41068e834c46d3d5402ec272ff355242117189"
+    },
+    "owner_note": "Для владельца: Словарь и тренировки — в уроке и в «Моих словах» ученик может проверить свою фразу с ИИ, увидеть объяснение и выбрать, применять ли исправление.",
+    "review": {
+      "comment": 7867353591,
+      "result": "success",
+      "sha": "9f7587f2f0f6e840350dadffe25b2c81fc032457"
+    },
+    "site_sha": "ec41068e834c46d3d5402ec272ff355242117189"
+  },
   "source": "direct",
   "version": 1
 }
