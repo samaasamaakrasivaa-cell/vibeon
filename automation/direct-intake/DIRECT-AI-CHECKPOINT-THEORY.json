@@ -7,7 +7,7 @@
   "progress": {
     "base_sha": "1babb18a77e2cee640ccfeb105a5db16b94a2eef",
     "branch": "codex/ai-quality/checkpoint-theory",
-    "head_sha": "45a3356e0274b3cd7cda3c20e0391532a652dd3f",
+    "head_sha": "39411fb6078e233320d6d8128935375c5421a1ff",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
     "pr": 514,
     "stage": "review"
