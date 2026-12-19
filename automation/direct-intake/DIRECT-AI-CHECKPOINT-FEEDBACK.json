@@ -5,9 +5,9 @@
   "key": "DIRECT-AI-CHECKPOINT-FEEDBACK",
   "owner": "ai-quality",
   "progress": {
-    "base_sha": "e87127e929009001f9be6acbbfcbab061ca66654",
+    "base_sha": "c9452b93ec69f979656f5e68496f701c3f3be5bd",
     "branch": "codex/ai-quality/checkpoint-feedback",
-    "head_sha": "8a7bbdfe828d61b3f7df23e7d567fb877f205aaf",
+    "head_sha": "f63bbede5e29792c391772886da319e0d5cb9283",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
     "pr": 499,
     "stage": "review"
