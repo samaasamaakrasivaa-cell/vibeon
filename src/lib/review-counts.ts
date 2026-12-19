@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { Prisma } from "@prisma/client";
+import { teacherApprovals, teacherTestResult } from "./placement/teacher-approvals";
 import { db } from "./db";
 import { homeworkPendingReview } from "./homework";
 import { checkpointKind, checkpointStatus } from "./checkpoints/definition";
@@ -8,22 +9,36 @@ import { checkpointKind, checkpointStatus } from "./checkpoints/definition";
 export type ReviewTestTab = "review" | "assigned" | "checked";
 export type ReviewQuestionTab = "new" | "answered" | "ai";
 
-const placementStatuses = { review: ["submitted"], assigned: ["new", "active"], checked: ["reviewed"] };
 const checkpointStatuses = { review: checkpointStatus.review, assigned: checkpointStatus.assigned, checked: checkpointStatus.done };
 
-export function reviewTestWhere(teacherId: string, tab: ReviewTestTab): Prisma.PlacementAttemptWhereInput {
-  return { teacherId, mode: "student", studentId: { not: null }, student: { status: "ACTIVE" }, status: { in: placementStatuses[tab] } };
+// Use the same placement filter for the badge and the paged union.
+async function placementFilter(teacherId: string, tab: ReviewTestTab) {
+  if (tab === "assigned") return Prisma.sql`p.status IN ('new', 'active')`;
+  const ids = [...(await teacherApprovals(teacherId)).keys()];
+  if (!ids.length) return Prisma.sql`p.status = ${tab === "review" ? "submitted" : "reviewed"}`;
+  return tab === "review"
+    ? Prisma.sql`p.status = 'submitted' AND p.id NOT IN (${Prisma.join(ids)})`
+    : Prisma.sql`(p.status = 'reviewed' OR (p.status = 'submitted' AND p.id IN (${Prisma.join(ids)})))`;
+}
+
+async function placementWhere(teacherId: string, tab: ReviewTestTab, studentIds?: string[]) {
+  const filter = await placementFilter(teacherId, tab);
+  const search = studentIds ? Prisma.sql`AND s.id IN (${Prisma.join(studentIds)})` : Prisma.empty;
+  return Prisma.sql`p."teacherId" = ${teacherId} AND p.mode = 'student' AND s.status = 'ACTIVE' AND ${filter} ${search}`;
 }
 
 export async function reviewTestCount(teacherId: string, tab: ReviewTestTab, studentIds?: string[]) {
+  if (studentIds?.length === 0) return 0;
+  const where = await placementWhere(teacherId, tab, studentIds);
   const search = studentIds ? { studentId: { in: studentIds } } : {};
   const [placement, checkpoints] = await Promise.all([
-    db.placementAttempt.count({ where: { ...reviewTestWhere(teacherId, tab), ...search } }),
+    db.$queryRaw<{ count: number }[]>`SELECT COUNT(*)::int AS count FROM "PlacementAttempt" p
+      JOIN "Student" s ON s.id = p."studentId" WHERE ${where}`,
     db.checkpoint.count({ where: {
       kind: checkpointKind, status: checkpointStatuses[tab], student: { teacherId }, ...search,
     } }),
   ]);
-  return placement + checkpoints;
+  return placement[0].count + checkpoints;
 }
 
 type ReviewTestRow = {
@@ -35,13 +50,13 @@ type ReviewTestRow = {
 export async function reviewTestPage(teacherId: string, tab: ReviewTestTab, offset: number, limit: number, studentIds?: string[]) {
   if (studentIds?.length === 0) return [];
   const search = studentIds ? Prisma.sql`AND s.id IN (${Prisma.join(studentIds)})` : Prisma.empty;
-  return db.$queryRaw<ReviewTestRow[]>`
+  const where = await placementWhere(teacherId, tab, studentIds);
+  const rows = await db.$queryRaw<ReviewTestRow[]>`
     SELECT 'placement' AS kind, p.id, p.status, p.track, p.level, NULL::text AS topic,
            p."createdAt" AS "assignedAt", p."submittedAt", s.id AS "studentId", s.name, s."lastName"
     FROM "PlacementAttempt" p
     JOIN "Student" s ON s.id = p."studentId"
-    WHERE p."teacherId" = ${teacherId} AND p.mode = 'student' AND s.status = 'ACTIVE'
-      AND p.status IN (${Prisma.join(placementStatuses[tab])}) ${search}
+    WHERE ${where}
     UNION ALL
     SELECT 'checkpoint', c.id, c.status, NULL, NULL, c.results->>'topic',
            c."assignedAt", c."takenAt", s.id, s.name, s."lastName"
@@ -50,6 +65,9 @@ export async function reviewTestPage(teacherId: string, tab: ReviewTestTab, offs
     WHERE s."teacherId" = ${teacherId} AND c.kind = ${checkpointKind} AND c.status = ${checkpointStatuses[tab]} ${search}
     ORDER BY "assignedAt" DESC, id DESC, kind
     LIMIT ${limit} OFFSET ${offset}`;
+  if (tab !== "checked") return rows;
+  const approvals = await teacherApprovals(teacherId);
+  return rows.map(row => row.kind === "placement" ? { ...row, ...teacherTestResult(row, approvals) } : row);
 }
 
 export function reviewQuestionWhere(teacherId: string, tab: ReviewQuestionTab): Prisma.QuestionWhereInput {

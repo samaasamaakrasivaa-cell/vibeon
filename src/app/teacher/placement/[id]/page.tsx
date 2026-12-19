@@ -94,6 +94,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
   }
   const dateGroups = [...byDay.values()].sort((a, b) => b.at - a.at);
   const final = approvedFinal(a.state, a.review);
+  const teacherStatus = a.mode === "student" && a.status === "submitted" && final ? "reviewed" : a.status;
   const complete = a.status === "submitted" || a.status === "reviewed";
   const base = st.base !== undefined && !partsOf(st).includes("core") ? { sub: STEPS[st.base], from: st.baseFrom ?? "teacher" } : null;
   return (
@@ -103,7 +104,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="m-0">Placement Test</h1>
-            <span className={`pill ${a.status === "reviewed" ? "green" : a.status === "submitted" ? "orange" : "grey"}`}>{t(`pl.st.${a.status}` as "pl.st.new")}</span>
+            <span className={`pill ${teacherStatus === "reviewed" ? "green" : teacherStatus === "submitted" ? "orange" : "grey"}`}>{t(`pl.st.${teacherStatus}` as "pl.st.new")}</span>
           </div>
           {who && <h2 className="mt-1 mb-0 wrap-anywhere">
             {studentHref ? <Link className="alink" href={studentHref}>{who}</Link> : who}

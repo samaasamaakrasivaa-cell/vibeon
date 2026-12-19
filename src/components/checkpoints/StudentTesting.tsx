@@ -1,3 +1,4 @@
+import { approvedFinal } from "@/lib/placement/final-analysis";
 import Link from "next/link";
 import { CheckpointBuilder, type Template } from "./CheckpointBuilder";
 import { CheckpointTopics } from "./CheckpointTopics";
@@ -56,7 +57,8 @@ export async function StudentTesting({ studentId, teacherId, email, age, timezon
   });
   const entries = new Map(checkpoints.filter(({ kind }) => kind === "entry").map(checkpoint => [checkpoint.id, checkpoint]));
   const placementCards = placement.map<TestOverview>(attempt => {
-    const state = attempt.status === "new" ? "assigned" : attempt.status as Exclude<TestOverview["state"], "assigned">;
+    const approved = attempt.status === "submitted" && approvedFinal(attempt.state, attempt.review);
+    const state = approved ? "reviewed" : attempt.status === "new" ? "assigned" : attempt.status as Exclude<TestOverview["state"], "assigned">;
     const savedState = stateOf(attempt.state);
     return {
       id: attempt.id, category: "placement", title: attempt.track === "teen" ? "plt.title" : "pl.title", state,

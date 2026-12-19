@@ -30,6 +30,7 @@ import { DeleteStudent, FeedbackForm, PaymentCard, PrivateNote, ProfileActions, 
 import { InlineAbout, InlineContacts, type InlineData } from "@/components/teacher/InlineProfile";
 import { LinkMaker, ShareLink } from "@/components/teacher/InviteForm";
 import { accessLinkAction, renewInviteAction } from "@/lib/auth/actions";
+import { teacherApprovals, teacherTestResult } from "@/lib/placement/teacher-approvals";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
@@ -100,7 +101,8 @@ export default async function StudentProfile({ params, searchParams }: { params:
   };
   const fmtMin = (n: number) => (n >= 60 ? t("prof.hMin", { h: Math.floor(n / 60), m: n % 60 }) : t("prof.min", { n }));
   // последний пройденный тест — кнопкой в шапке анкеты, чтобы не искать в «Курсах»
-  const lastTest = await db.placementAttempt.findFirst({ where: { studentId: s.id, status: { in: ["submitted", "reviewed"] } }, orderBy: { submittedAt: "desc" }, select: { id: true, status: true, level: true } });
+  const lastAttempt = await db.placementAttempt.findFirst({ where: { studentId: s.id, status: { in: ["submitted", "reviewed"] } }, orderBy: { submittedAt: "desc" }, select: { id: true, status: true, level: true } });
+  const lastTest = lastAttempt && { id: lastAttempt.id, ...teacherTestResult(lastAttempt, await teacherApprovals(me.id)) };
 
   const tz = me.timezone;
   const loc = lang === "ru" ? "ru-RU" : "en-GB";

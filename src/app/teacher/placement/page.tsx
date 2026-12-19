@@ -1,3 +1,4 @@
+import { teacherApprovals, teacherTestResult } from "@/lib/placement/teacher-approvals";
 import { TeacherTestsTabs } from "@/components/checkpoints/TeacherTestsTabs";
 import { PlacementPanel } from "@/components/placement/PlacementPanel";
 import { requireUser } from "@/lib/auth/session";
@@ -20,7 +21,7 @@ function ageOf(birthday: Date | null) {
 export default async function PlacementPage() {
   const { t } = await getT();
   const teacher = await requireUser("TEACHER");
-  const [students, attempts, links] = await Promise.all([
+  const [students, attempts, links, approvals] = await Promise.all([
     db.student.findMany({ where: { teacherId: teacher.id, archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true, lastName: true, birthday: true } }),
     db.placementAttempt.findMany({
       where: { teacherId: teacher.id },
@@ -32,6 +33,7 @@ export default async function PlacementPage() {
       },
     }),
     db.placementLink.findMany({ where: { teacherId: teacher.id, active: true }, orderBy: { createdAt: "desc" }, select: { track: true, code: true, showResult: true } }),
+    teacherApprovals(teacher.id),
   ]);
   const owner = isOwner(teacher.email);
   return (
@@ -45,7 +47,7 @@ export default async function PlacementPage() {
         ages={Object.fromEntries(students.map((student) => [student.id, ageOf(student.birthday)]))}
         students={students.map((student) => ({ id: student.id, name: [student.name, student.lastName].filter(Boolean).join(" "), initials: initials(student.name, student.lastName) }))}
         rows={attempts.map((attempt) => ({
-          id: attempt.id, checkpointId: attempt.checkpointId, mode: attempt.mode, status: attempt.status, level: attempt.level, track: attempt.track,
+          id: attempt.id, checkpointId: attempt.checkpointId, mode: attempt.mode, ...teacherTestResult(attempt, approvals), track: attempt.track,
           who: attempt.mode === "student" ? [attempt.student?.name, attempt.student?.lastName].filter(Boolean).join(" ") : attempt.mode === "self" ? t("pl.you") : attempt.guestName ?? "",
           createdAt: attempt.createdAt.getTime(), submittedAt: attempt.submittedAt?.getTime(), reviewedAt: attempt.reviewedAt?.getTime(),
         }))}
