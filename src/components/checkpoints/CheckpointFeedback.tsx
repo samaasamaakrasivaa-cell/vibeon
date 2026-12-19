@@ -6,8 +6,8 @@ import { adjusted, type PublishedFeedback } from "@/lib/checkpoints/feedback";
 import { languageLabels } from "@/lib/checkpoints/language";
 import { useT } from "@/lib/i18n/client";
 
-export function CheckpointFeedback({ feedback, score, max, print = false, preview = false }: {
-  feedback: PublishedFeedback; score: number; max: number; print?: boolean; preview?: boolean;
+export function CheckpointFeedback({ feedback, score, max, print = false, preview = false, expanded = false }: {
+  feedback: PublishedFeedback; score: number | null; max: number; print?: boolean; preview?: boolean; expanded?: boolean;
 }) {
   const { lang } = useT();
   const text = (ru: string, en: string) => lang === "ru" ? ru : en;
@@ -21,8 +21,8 @@ export function CheckpointFeedback({ feedback, score, max, print = false, previe
       <strong>{text("Выполнение задания", "Task fulfillment")} · {format(task.score)} / {format(task.max)}</strong>
       <span>{text("Вычет за язык", "Language deduction")} · {format(feedback.deduction ?? 0)}</span>
       {feedback.capped && <small>{text("Вычет ограничен 20% максимума и оставшимися баллами.", "Capped at 20% and the available points.")}</small>}
-      {adjusted({ score, max }, feedback) && <span>{text("По расчёту", "Calculated")} · {format(feedback.recommended!)} / {format(task.max)}</span>}
-      <strong>{text("Оценка преподавателя", "Teacher grade")} · {format(score)} / {format(max)}</strong>
+      {(score === null || adjusted({ score, max }, feedback)) && <span>{text("По расчёту", "Calculated")} · {format(feedback.recommended!)} / {format(task.max)}</span>}
+      {score !== null && <strong>{text("Оценка преподавателя", "Teacher grade")} · {format(score)} / {format(max)}</strong>}
     </div>}
     {comment && <div><strong>{text("Комментарий преподавателя", "Teacher comment")}</strong><p className="m-0 whitespace-pre-wrap">{comment}</p></div>}
     {feedback.text && <div>
@@ -74,9 +74,9 @@ export function CheckpointFeedback({ feedback, score, max, print = false, previe
         <p className="m-0">{text("Составь свои примеры с этими исправленными фрагментами", "Practise using these corrections in your own sentences")} — {corrections.slice(0, 3).map(n => n.edit.corrected).join(" · ")}.</p>}
     </div>}
   </div>;
-  return print ? <section><h4>{title}</h4>{content}</section> :
+  return print || expanded ? <section><h4>{title}</h4>{content}</section> :
     <details className="checkpoint-feedback mt-3 min-w-0">
-      <summary className="font-semibold cursor-pointer text-[var(--accent-text)]">{title} · {format(score)} / {format(max)}</summary>
+      <summary className="font-semibold cursor-pointer text-[var(--accent-text)]">{title}{score !== null && <> · {format(score)} / {format(max)}</>}</summary>
       {content}
     </details>;
 }

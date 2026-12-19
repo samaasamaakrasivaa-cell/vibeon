@@ -1,3 +1,5 @@
+import { PreviousAttempt, SubmitRevision } from "@/components/checkpoints/CheckpointRevision";
+import { safeRichHtml } from "@/lib/tasks/rich-html";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/Icon";
@@ -26,6 +28,34 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   const passPercent = data.assignment ? data.assignment.passPercent : checkpointPassPercent;
   const dueDate = data.assignment?.dueDate;
   const state = progress(c.answers);
+  const ru = lang === "ru";
+  const revisable = data.revisions && c.status !== checkpointStatus.assigned ? studentCards(data.definition) : [];
+  const revisions = revisable.flatMap(card => card.items.flatMap(item => {
+    const attempts = data.revisions?.[item.id];
+    if (!attempts?.length) return [];
+    return attempts.map((r, i) => {
+      // Project only this attempt's shared copy. Never spread a revision or a private review into client props.
+      const prior = <PreviousAttempt id={id} item={item.id} revision={{ message: r.message, feedback: r.feedback,
+        answer: r.answer && { value: r.answer.value, unknown: r.answer.unknown, recording: r.answer.recording }, mark: r.mark }} />;
+      const label = card.stage + " · №" + (card.number + 1);
+      if (r.phase === "published") return <details key={r.id} className="card">
+        <summary className="cursor-pointer">{label} · {ru ? "История доработки" : "Revision history"} {i + 1}</summary>{prior}
+      </details>;
+      return <section key={r.id} className="card min-w-0 grid gap-3 [overflow-wrap:anywhere]">
+        <h2 className="m-0">{label} · {r.phase === "open" ? ru ? "На доработку" : "Needs revision" :
+          ru ? "Новый ответ отправлен" : "New answer submitted"}</h2>
+        {card.title && card.title !== item.question && <div dangerouslySetInnerHTML={{ __html: safeRichHtml(card.title) }} />}
+        <div className="checkpoint-question-prompt" dangerouslySetInnerHTML={{ __html: safeRichHtml(item.question) }} />
+        {item.keyword && <strong>{item.keyword}</strong>}
+        {prior}
+        {r.phase === "open" ? <SubmitRevision id={id} item={item.id} revisionId={r.id} voice={card.type === "record"} initial={r.recording} /> :
+          r.submission?.recording ? <audio controls preload="none" className="w-full" src={checkpointRecordingUrl(id, item.id, r.submission.recording)} /> :
+          <p className="whitespace-pre-wrap">{r.submission?.value}</p>}
+        {c.status === checkpointStatus.done && <p className="small muted">{ru ? "Ниже остаётся прежний результат до новой проверки." :
+          "Your previous result remains below until the revision is graded."}</p>}
+      </section>;
+    });
+  }));
   let content;
   if (c.status === checkpointStatus.done) {
     const { rows, correct, total } = checkpointResult(data.definition, state.answers, data.marks, data.multiMode);
@@ -61,6 +91,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
       {dueDate && <span>{t("st.checkpointDueOn", { date: formatCheckpointDueDate(dueDate, lang) })}</span>}
       {data.assignment?.passPercent != null && <span>{t("st.checkpointPassAt", { percent: data.assignment.passPercent })}</span>}
     </div>}
+    {revisions.length > 0 && <div id="revision" className="grid gap-3 min-w-0">{revisions}</div>}
     {content}
   </div>;
 }

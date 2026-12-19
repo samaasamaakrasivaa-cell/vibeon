@@ -184,7 +184,7 @@ export function normalize(raw: Record<string, unknown>, input: Pick<CheckInput, 
   const isSpeech = input.task_type === "speech_transcript";
   const uncertain = isSpeech && Array.isArray(raw.uncertain) ? raw.uncertain.slice(0, 40) : [];
   let dropped = 0, improvements = 0;
-  const allowImpr = improvementsAllowed(input.level);
+  const allowImpr = checkpointRules || improvementsAllowed(input.level);
   for (const e of list) {
     if (!e || typeof e !== "object") { dropped++; continue; }
     if (allowedCategories && !allowedCategories.includes(e.category as Category)) { dropped++; continue; }

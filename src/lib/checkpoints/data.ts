@@ -7,7 +7,7 @@ import type { PublishedFeedback } from "./feedback";
 import type { CheckpointLanguage } from "./language";
 import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 
-export type Snapshot = { publicationVersion?: string; publishedFeedback?: Record<string, PublishedFeedback>; definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
+export type Snapshot = import("./revisions").RevisionData & { publicationVersion?: string; publishedFeedback?: Record<string, PublishedFeedback>; definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
   language?: Record<string, CheckpointLanguage>; questionNotes?: Record<string, string>; assignment?: CheckpointAssignmentSettings; times?: CheckpointTimes; verdict?: CheckpointVerdict; multiMode?: MultipleChoiceScoringMode };
 export type Progress = { cursor: number; answers: Answers };
 

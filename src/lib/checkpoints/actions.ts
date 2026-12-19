@@ -17,6 +17,7 @@ import { multipleChoiceRescoreEnabled, multipleChoiceScoringModes } from "./mult
 import { adjusted, checkpointFeedback, feedbackRequests } from "./feedback";
 import { checkpointVerdicts, maxCheckpointCardTime } from "./report";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
+import { activeRevision, reviewState, type Revision } from "./revisions";
 import type { Stage } from "../roadmap/cefr";
 
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
@@ -199,7 +200,105 @@ async function lockCheckpointReview(tx: Prisma.TransactionClient, id: string, te
   return Boolean(locked);
 }
 
-export async function confirmCheckpoint(id: string, input: unknown, version: string, itemVersions: Record<string, string>, rawVerdict?: unknown, rawMultiMode?: unknown, rawFeedback: unknown = {}) {
+const keySchema = z.string().regex(/^\d+:\d+:\d+$/);
+const returnInput = z.object({
+  withdraw: token.optional(), message: z.string().trim().max(2000), attach: z.boolean(),
+  draft: z.object({
+    points: z.record(keySchema, z.object({ max: z.string().max(30), score: z.string().max(30), suggested: z.boolean().optional() })),
+    decisions: z.record(keySchema, z.boolean().nullable()), selections: feedbackRequests,
+    verdict: z.enum(checkpointVerdicts).optional(), mode: z.enum(multipleChoiceScoringModes).optional(),
+  }),
+});
+function refreshRevision(id: string) {
+  for (const path of [reviewLink(id), "/student/checkpoints/" + id, "/student", "/teacher"]) revalidatePath(path);
+}
+
+export async function requestCheckpointRevision(id: string, key: string, version: string, revisionVersion: string,
+  languageVersion: string, input: unknown) {
+  const teacher = await requireUser("TEACHER");
+  const parsed = returnInput.safeParse(input);
+  if (!parsed.success || !keySchema.safeParse(key).success) return { error: "Укажите, что нужно доработать." };
+  const { message, attach, draft, withdraw } = parsed.data;
+  if (!message && !withdraw) return { error: "Укажите, что нужно доработать." };
+  const result = await db.$transaction(async tx => {
+    if (!await lockCheckpointReview(tx, id, teacher.id)) return { error: "Срез недоступен." };
+    const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
+    const data = snapshot(cp.results);
+    if (!data || (cp.status !== checkpointStatus.review && cp.status !== checkpointStatus.done) ||
+      (data.publicationVersion ?? "") !== version || (data.revisionVersion ?? "") !== revisionVersion ||
+      (data.language?.[key]?.version ?? "") !== languageVersion)
+      return { error: "Состояние задания изменилось. Обновите страницу." };
+    const answers = progress(cp.answers).answers;
+    const rows = checkpointResult(data.definition, answers, data.marks).rows;
+    const row = rows.find(r => r.id === key);
+    if (!row?.manual || !["open", "essay", "record"].includes(row.type) ||
+        [draft.points, draft.decisions, draft.selections].some(map => Object.keys(map).some(k => !rows.some(r => r.id === k))))
+      return { error: "Выберите открытое задание." };
+    const active = activeRevision(data, key);
+    if (withdraw) {
+      if (active?.phase !== "open" || active.id !== withdraw) return { error: "Запрос уже закрыт." };
+      if (active.recording) return { error: "Ученик уже записал ответ. Дождитесь отправки или попросите удалить черновую запись." };
+      data.revisions![key].pop();
+      data.revisionVersion = randomUUID();
+      data.revisionDraft = draft;
+      await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });
+      return { ok: true };
+    }
+    if (active) return { error: "Задание уже возвращено." };
+    const feedback = attach && draft.selections[key] ? checkpointFeedback(draft.selections[key], data.language?.[key],
+      row.value, row.type === "record", data.publishedFeedback?.[key]) : undefined;
+    if (attach && (!row.answered || !feedback)) return { error: "Сначала утвердите разбор и проверьте повторы." };
+    const revision: Revision = { id: randomUUID(), requestedAt: new Date().toISOString(), phase: "open",
+      message, answer: answers[key], feedback: feedback || undefined,
+      mark: cp.status === checkpointStatus.done && row.score !== null && row.answered ? { score: row.score, max: row.max } : undefined };
+    data.revisions ??= {};
+    (data.revisions[key] ??= []).push(revision);
+    data.revisionVersion = randomUUID();
+    data.revisionDraft = draft;
+    await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });
+    return { ok: true };
+  });
+  if (result.ok) refreshRevision(id);
+  return result;
+}
+
+export async function submitCheckpointRevision(id: string, key: string, revisionId: string, value: string, recording?: string) {
+  const user = await requireUser("STUDENT");
+  if (!keySchema.safeParse(key).success || !token.safeParse(revisionId).success || typeof value !== "string" || value.length > 8000)
+    return { error: "Проверьте ответ." };
+  const result = await db.$transaction(async tx => {
+    const [locked] = await tx.$queryRaw<{ id: string }[]>`
+      SELECT c.id FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
+      WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."userId" = ${user.id}
+        AND c.status IN (${checkpointStatus.review}, ${checkpointStatus.done}) FOR UPDATE OF c`;
+    if (!locked) return { error: "Срез недоступен." };
+    const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
+    const data = snapshot(cp.results);
+    const revision = data && activeRevision(data, key);
+    if (!data || revision?.phase !== "open" || revision.id !== revisionId) return { error: "Задание уже закрыто. Обновите страницу." };
+    const voice = checkpointCards(data.definition).some(c => c.type === "record" && c.items.some(i => i.id === key));
+    if (voice ? !revision.recording || recording !== revision.recording : !value.trim() || recording !== undefined)
+      return { error: "Добавьте новый ответ и проверьте, что он сохранился." };
+    revision.submission = voice ? { value: "", recording: revision.recording, unknown: false } : { value: value.trim(), unknown: false };
+    delete revision.recording;
+    revision.phase = "submitted";
+    revision.submittedAt = new Date().toISOString();
+    revision.language = { version: randomUUID() };
+    data.revisionVersion = randomUUID();
+    if (data.revisionDraft) {
+      const fields = data.revisionDraft.points[key];
+      if (fields?.max) data.revisionDraft.points[key] = { max: fields.max, score: "" };
+      else delete data.revisionDraft.points[key];
+      delete data.revisionDraft.selections[key];
+    }
+    await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });
+    return { ok: true };
+  });
+  if (result.ok) refreshRevision(id);
+  return result;
+}
+
+export async function confirmCheckpoint(id: string, input: unknown, version: string, itemVersions: Record<string, string>, rawVerdict?: unknown, rawMultiMode?: unknown, rawFeedback: unknown = {}, revisionVersion = "") {
   const teacher = await requireUser("TEACHER");
   const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.union([z.boolean(), pointMark, z.null()])).safeParse(input);
   if (!parsed.success) return { error: "Проверьте оценки." };
@@ -215,19 +314,24 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
     if (!data || (cp.status !== checkpointStatus.done && cp.status !== checkpointStatus.review)) return { error: "Ученик ещё не отправил ответы." };
+    const state = progress(cp.answers);
+    const working = reviewState(data, state.answers);
+    if (working.waiting || revisionVersion !== (data.revisionVersion ?? "") ||
+        working.submitted.some(key => !parsed.data[key] || typeof parsed.data[key] !== "object"))
+      return { error: "Дождитесь доработки и оцените новые ответы. Если ответ уже отправлен, обновите страницу." };
     if (version !== (data.publicationVersion ?? "") || [...Object.keys(parsed.data), ...Object.keys(feedback.data)].some(key =>
-      (itemVersions?.[key] ?? null) !== (data.language?.[key]?.version ?? "")))
+      (itemVersions?.[key] ?? null) !== (working.language[key]?.version ?? "")))
       return { error: "Оценка или разбор уже изменились. Обновите страницу и сверьте баллы." };
     const threshold = data.assignment ? data.assignment.passPercent : checkpointPassPercent;
     const manual = threshold === null ? verdict.data ?? data.verdict : undefined;
     if (threshold === null && !manual) return { error: "Выберите, зачесть срез или отправить на доработку." };
     if (threshold !== null && verdict.data) return { error: "Для этого среза решение определяется порогом зачёта." };
-    const answers = progress(cp.answers).answers;
+    const answers = working.answers;
     const existing = checkpointResult(data.definition, answers);
     if (multiMode.data && (cp.status !== checkpointStatus.review || !existing.rows.some(row => row.graded && row.multiScores)))
       return { error: "Пересчёт доступен до публикации для срезов с несколькими верными вариантами." };
     const mode = multiMode.data ?? data.multiMode;
-    const marks: Marks = { ...data.marks };
+    const marks: Marks = working.marks;
     for (const [key, value] of Object.entries(parsed.data)) {
       const row = existing.rows.find(row => row.id === key);
       if (!row || row.type === "test-multi" || (value === null && row.manual) ||
@@ -239,12 +343,12 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
     }
     const result = checkpointResult(data.definition, answers, marks, mode);
     if (result.pending) return { error: "Оцените все открытые ответы перед публикацией." };
-    const publishedFeedback = { ...data.publishedFeedback };
+    const publishedFeedback = working.publishedFeedback;
     for (const [key, request] of Object.entries(feedback.data)) {
       const row = result.rows.find(r => r.id === key);
       if (!row?.answered || row.score === null || !["open", "essay", "record"].includes(row.type))
         return { error: "Разбор доступен только для открытых ответов." };
-      const next = checkpointFeedback(request, data.language?.[key], row.value, row.type === "record", publishedFeedback[key]);
+      const next = checkpointFeedback(request, working.language[key], row.value, row.type === "record", publishedFeedback[key]);
       if (!next) return { error: "Утвердите языковой разбор и уточните возможные повторы перед публикацией." };
       if (adjusted({ score: row.score, max: row.max }, next) && !next.comment)
         return { error: "Поясните ученику, почему итоговая оценка отличается от расчёта." };
@@ -256,7 +360,15 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
       if (row && row.score !== null && adjusted({ score: row.score, max: row.max }, publishedFeedback[key]))
         return { error: "Проверьте комментарий к изменённому баллу." };
     }
-    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done, results: json({ ...data, publishedFeedback, publicationVersion: randomUUID(), verdict: manual, multiMode: mode, marks, scores: summary(result) }) } });
+    for (const key of working.submitted) {
+      const current = activeRevision(data, key)!;
+      current.phase = "published";
+      delete current.language;
+    }
+    delete data.revisionDraft;
+    if (working.submitted.length) data.language = working.language;
+    await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done,
+      ...(working.submitted.length && { answers: json({ ...state, answers }) }), results: json({ ...data, publishedFeedback, publicationVersion: randomUUID(), verdict: manual, multiMode: mode, marks, scores: summary(result) }) } });
     const now = new Date();
     await tx.notification.updateMany({ where: { userId: teacher.id, dedupe: reviewNoticeKey(id), doneAt: null },
       data: { doneAt: now, readAt: now } });
@@ -264,6 +376,7 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
     revalidatePath("/teacher/homework");
     revalidatePath(`/teacher/students/${cp.studentId}`);
     revalidatePath("/teacher/placement/templates");
+    revalidatePath("/student");
     revalidatePath(reviewLink(id));
     revalidatePath(`/student/checkpoints/${id}`);
     revalidatePath("/student/tests");

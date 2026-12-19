@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { checkpointCards, checkpointKind, checkpointStatus } from "@/lib/checkpoints/definition";
+import { activeRevision } from "@/lib/checkpoints/revisions";
 import { progress, snapshot } from "@/lib/checkpoints/data";
 import { recordingRange } from "@/lib/placement/recording-range";
 import { rateLimit } from "@/lib/rate-limit";
@@ -40,7 +41,16 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
   const where = { id, kind: checkpointKind, status: { in: Object.values(checkpointStatus) }, student: { userId: user.id } };
   const initial = await db.checkpoint.findFirst({ where, select: selection });
   if (!initial) return failure(404);
-  if (initial.status !== checkpointStatus.assigned || !isRecordingItem(initial, item, true)) return failure(409);
+  const revisionId = req.nextUrl.searchParams.get("revision");
+  function editable(row: CheckpointData & {status: string}) {
+    if (!revisionId) return row.status === checkpointStatus.assigned && isRecordingItem(row, item, true);
+    const data = snapshot(row.results);
+    const revision = data && activeRevision(data, item);
+    return (row.status === checkpointStatus.done || row.status === checkpointStatus.review) &&
+      revision?.phase === "open" && revision.id === revisionId && isRecordingItem(row, item, false) &&
+      (revision.recording ?? "") === req.nextUrl.searchParams.get("v");
+  }
+  if (!editable(initial)) return failure(409);
   if (!(await rateLimit(`checkpoint-recording:${user.id}`, 30))) return failure(429);
 
   let recording: string | undefined;
@@ -65,7 +75,15 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
         WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."userId" = ${user.id} FOR UPDATE OF c`;
       if (!locked) return false;
       const checkpoint = await tx.checkpoint.findUniqueOrThrow({ where: { id }, select: selection });
-      if (checkpoint.status !== checkpointStatus.assigned || !isRecordingItem(checkpoint, item, true)) return false;
+      if (!editable(checkpoint)) return false;
+      if (revisionId) {
+        const data = snapshot(checkpoint.results)!;
+        const revision = activeRevision(data, item)!;
+        previous = revision.recording;
+        revision.recording = recording;
+        await tx.checkpoint.update({ where: { id }, data: { results: JSON.parse(JSON.stringify(data)) } });
+        return true;
+      }
       const state = progress(checkpoint.answers);
       previous = state.answers[item]?.recording;
       if (recording) state.answers[item] = { value: "", unknown: false, recording };
@@ -95,9 +113,12 @@ export async function GET(req: NextRequest, { params }: Route) {
     } : { student: { userId: user.id }, status: { in: Object.values(checkpointStatus) } }) },
     select: selection,
   });
-  const value = checkpoint && progress(checkpoint.answers).answers[item]?.recording;
-  const match = value && filePattern.exec(value);
+  if (!checkpoint) return failure(404);
   const version = req.nextUrl.searchParams.get("v");
+  const history = snapshot(checkpoint.results)?.revisions?.[item] ?? [];
+  const allowed = history.flatMap(r => [r.answer?.recording, r.submission?.recording, teacher ? undefined : r.recording]);
+  const value = version && allowed.includes(version) ? version : progress(checkpoint.answers).answers[item]?.recording;
+  const match = value && filePattern.exec(value);
   if (!match || (version !== null && version !== value)) return failure(404);
   const stored = await readStored(`${directory(id)}/${value}`);
   if (!stored) return failure(404);

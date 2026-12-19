@@ -1,3 +1,4 @@
+import { RevisionNotices } from "@/components/checkpoints/RevisionNotices";
 import { checkpointKind, checkpointStatus } from "@/lib/checkpoints/definition";
 import { formatCheckpointDueDate } from "@/lib/checkpoints/settings";
 import { snapshot, checkpointStarted } from "@/lib/checkpoints/data";
@@ -195,6 +196,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
               </div>
             </section>
           )}
+          <RevisionNotices userId={me.id} />
           {assignedCheckpoints.map(checkpoint => {
             const data = snapshot(checkpoint.results);
             if (!data) return null;

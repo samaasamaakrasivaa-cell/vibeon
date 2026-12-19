@@ -143,7 +143,7 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
           </label>
         </details>
         <p className="muted small m-0">{text("Вычет до 20% максимума. Повтор учитывается один раз. Сверьте предложенные группы и тяжесть ошибок.", "Capped at 20%. Repeats count once. Check the groups and severity.")}</p>
-        {entries.map(({ index, edit, category, decision, overlap, variable, gross, repeatOf, rate, deduction, rule }) => {
+        {entries.map(({ index, edit, category, decision, overlap, variable, gross, repeatOf, rate, deduction, rule, severity, basis }) => {
           const linked = entries.filter(e => e.index < index && e.category === category && e.decision === "count" && e.repeatOf === undefined);
           const title = languageLabels[category][lang === "ru" ? 0 : 1];
           return <div key={index} className="grid gap-2 min-w-0 p-3 rounded-xl bg-[var(--surface)]">
@@ -153,6 +153,13 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
             </div>
             <span>{edit.original} → <b>{edit.corrected}</b></span>
             {rule && <span className="small muted">{rule}</span>}
+            {variable && repeatOf === undefined && decision === "count" && <div className="small">
+              <strong>{policy.gross?.[index] !== undefined ? text("Выбор преподавателя", "Teacher override") :
+                severity === "?" ? text("Сверьте контекст · пока негрубая", "Check context · provisionally minor") :
+                text("Основание рекомендации", "Reason for the suggestion")}</strong>
+              <p className="m-0 muted">{text(basis ?? "", severity === "E" ? "Basic agreement. Verify the form in context." :
+                "Check for an elementary rule violation or a change of meaning before treating this as major.")}</p>
+            </div>}
             {overlap && <span className="small">{text("Сверьте с требованием", "Check against")} · {overlap.instruction}</span>}
             {repeatOf !== undefined && <span className="pill violet justify-self-start">{text("Повтор №", "Repeat of #")}{repeatOf + 1}</span>}
             <div className="grid gap-2 sm:grid-cols-2 min-w-0">
