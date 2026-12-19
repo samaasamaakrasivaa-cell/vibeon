@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "1babb18a77e2cee640ccfeb105a5db16b94a2eef",
     "branch": "codex/homework/reliable-homework",
-    "head_sha": "cd84fbcd7b8748a893008b792be9ba11f57dca0c",
-    "next": "Проверить CI и итоговый образ",
+    "head_sha": "a7490a389075fe5fbd27c1e331e203c9ecf36517",
+    "next": "Проверить защиту старых аудиозаписей, окончательный CI и образ",
     "pr": 515,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 50526531980
   },
   "release": null,
   "source": "direct",
