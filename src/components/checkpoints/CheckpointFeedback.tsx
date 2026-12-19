@@ -72,7 +72,7 @@ export function CheckpointFeedback({ feedback, score, max, print = false, previe
         })}
       </ul>
     </>}
-    {(advice || corrections.length > 0) && <div>
+    {!feedback.omitAdvice && (advice || corrections.length > 0) && <div>
       <strong>{text("Над чем поработать", "Next steps")}</strong>
       {advice ? <p className="m-0 whitespace-pre-wrap">{advice}</p> :
         <p className="m-0">{text("Составь свои примеры с этими исправленными фрагментами", "Practise using these corrections in your own sentences")} — {corrections.slice(0, 3).map(n => n.edit.corrected).join(" · ")}.</p>}

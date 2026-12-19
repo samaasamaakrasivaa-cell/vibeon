@@ -14,7 +14,7 @@ import { checkpointCards, checkpointResult, checkpointKind, checkpointStatus, ch
 import { crosswordCells, validCrosswordAnswer } from "./extra";
 import { sentenceOrder } from "./sentence";
 import { multipleChoiceRescoreEnabled, multipleChoiceScoringModes } from "./multiple-choice";
-import { adjusted, checkpointFeedback, feedbackPriorities, feedbackRequests } from "./feedback";
+import { adjusted, checkpointFeedback, feedbackRequest, feedbackRequests, needsManualReason } from "./feedback";
 import { checkpointVerdicts, maxCheckpointCardTime } from "./report";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
 import { improvementTarget, refreshRevision, submitAttempt, submitImprovement } from "./revision-server";
@@ -238,6 +238,7 @@ export async function saveCheckpointTheory(id: string, version: string, revision
 }
 
 const returnInput = z.object({
+  share: feedbackRequest.optional(),
   withdraw: token.optional(), message: z.string().trim().max(2000), attach: z.boolean(),
   draft: z.object({
     points: z.record(keySchema, z.object({ max: z.string().max(30), score: z.string().max(30), suggested: z.boolean().optional() })),
@@ -281,12 +282,14 @@ export async function requestCheckpointRevision(id: string, key: string, version
       return { ok: true };
     }
     if (active) return { error: "Задание уже возвращено." };
-    const feedback = attach && draft.selections[key] ? checkpointFeedback(draft.selections[key], data.language?.[key],
+    const selected = parsed.data.share ?? draft.selections[key];
+    const feedback = attach && selected ? checkpointFeedback(selected, data.language?.[key],
       row.value, row.type === "record", data.publishedFeedback?.[key]) : undefined;
     if (attach && (!row.answered || !feedback)) return { error: "Сначала утвердите разбор и проверьте повторы." };
     const revision: Revision = { id: randomUUID(), requestedAt: new Date().toISOString(), phase: "open",
       message, answer: answers[key], feedback: feedback || data.interim?.feedback[key],
       mark: (cp.status === checkpointStatus.done || data.interim) && row.score !== null && row.answered ? { score: row.score, max: row.max } : undefined };
+    if (revision.mark && revision.feedback && needsManualReason(revision.mark, revision.feedback)) delete revision.mark;
     data.revisions ??= {};
     (data.revisions[key] ??= []).push(revision);
     data.revisionVersion = randomUUID();
@@ -402,8 +405,7 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
         return { error: "Разбор доступен только для открытых ответов." };
       const next = checkpointFeedback(request, working.language[key], row.value, row.type === "record", publishedFeedback[key]);
       if (!next) return { error: "Утвердите языковой разбор и уточните возможные повторы перед публикацией." };
-      if (row.score !== null && adjusted({ score: row.score, max: row.max }, next) &&
-        (!next.comment || [true, false].some(ru => next.comment === feedbackPriorities(next, ru)?.comment)))
+      if (row.score !== null && needsManualReason({ score: row.score, max: row.max }, next))
         return { error: "Поясните ученику, почему итоговая оценка отличается от расчёта." };
       publishedFeedback[key] = next;
     }
@@ -429,7 +431,11 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
       for (const row of result.rows) {
         const open = activeRevision(data, row.id);
         if (open?.phase !== "open") continue;
-        if (row.answered && row.score !== null) open.mark = { score: row.score, max: row.max };
+        // An unexplained private override stays in the draft until the answer is regraded.
+        if (row.score !== null && open.feedback && needsManualReason({ score: row.score, max: row.max }, open.feedback)) {
+          delete marks[row.id];
+          delete open.mark;
+        } else if (row.answered && row.score !== null) open.mark = { score: row.score, max: row.max };
         // An open item has no visible editor. Reuse only feedback already shared on return.
         if (open.feedback) publishedFeedback[row.id] = open.feedback;
         else delete publishedFeedback[row.id];

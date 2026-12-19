@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { amendNote, mergeNoteReview } from "../src/lib/checkpoints/notes";
 import { addCheckpointCoaching, adviceLevel, missingCoaching } from "../src/lib/checkpoints/language";
-import { adjusted, checkpointFeedback, feedbackPriorities } from "../src/lib/checkpoints/feedback";
+import { adjusted, checkpointFeedback, feedbackPriorities, needsManualReason } from "../src/lib/checkpoints/feedback";
 import { type CheckpointEdit, checkpointRecommendationBreakdown, revisedCheckpointReview, checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
 import { normalize, scrubWithMap } from "../src/lib/ai/check-core";
@@ -745,4 +745,11 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
   assert.equal(advice.advice, "1. Give evidence.\n2. Link the ideas.");
   assert(advice.comment.startsWith("−3 · No evidence"));
   assert(!JSON.stringify(advice).includes("PRIVATE"));
+  const shared = { ...advice, notes: [], recommended: 1, task: { max: 5, score: 1, requirements: [small, big] } };
+  assert(needsManualReason({ max: 5, score: 2 }, shared));
+  assert(!needsManualReason({ max: 5, score: 2 }, { ...shared, comment: "Credit for a valid alternative." }));
+  const cleared = checkpointFeedback({ useReview: false, edited: { advice: true }, comment: "", advice: "" },
+    undefined, "", false, shared)!;
+  assert.equal(cleared.omitAdvice, true);
+  assert(!("edited" in cleared));
 }

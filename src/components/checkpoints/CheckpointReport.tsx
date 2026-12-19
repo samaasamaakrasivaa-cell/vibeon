@@ -63,7 +63,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
   const questions = rows.map((row, index) => ({ row, index }));
   // The teacher filters only keyed questions. Keep every manual editor mounted, including
   // ungraded writing and recordings. Final student reports retain their original errors-only view.
-  const filterTheory = Boolean(renderRow || interim);
+  const filterTheory = Boolean(renderRow);
   const errors = questions.filter(({ row }) => row.right === false && !(filterTheory && row.manual));
   const selected = errorsOnly ? questions.filter(({ row }) => row.right === false || (filterTheory && row.manual)) : questions;
   const { stages, growth, blockGrowth, strengths } = checkpointReportStats(rows);

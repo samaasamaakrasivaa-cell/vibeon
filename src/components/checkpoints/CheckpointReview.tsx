@@ -12,7 +12,7 @@ import type { CheckpointVerdict } from "@/lib/checkpoints/report";
 import type { CheckpointLanguage } from "@/lib/checkpoints/language";
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "../Icon";
-import { adjusted, checkpointFeedback, feedbackPriorities, type FeedbackRequest, type PublishedFeedback } from "@/lib/checkpoints/feedback";
+import { adjusted, checkpointFeedback, feedbackPriorities, needsManualReason, type FeedbackRequest, type PublishedFeedback } from "@/lib/checkpoints/feedback";
 import { CheckpointFeedback } from "./CheckpointFeedback";
 import { CheckpointAnswerCard } from "./CheckpointAnswerCard";
 import { CheckpointQuestionNote } from "./CheckpointQuestionNote";
@@ -58,7 +58,6 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
   });
   const [reviews, setReviews] = useState(language ?? {});
   const [selections, setSelections] = useState<Record<string, FeedbackRequest>>(initialDraft?.selections ?? {});
-  const [edited, setEdited] = useState<Record<string, { comment?: boolean; advice?: boolean }>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const editing = Object.values(busy).some(Boolean);
   const onBusy = useCallback((key: string, value: boolean) => {
@@ -111,13 +110,13 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
     const customGrade = preview && row.score !== null && adjusted({ score: row.score, max: row.max }, preview);
     if (preview && suggested) {
       // Derive untouched fields every time. A manual grade needs the teacher's own reason.
-      if (!customGrade && !request.comment && !edited[row.id]?.comment) preview.comment = suggested.comment;
-      if (!request.advice && !edited[row.id]?.advice) preview.advice = suggested.advice;
+      if (!customGrade && !request.comment && !request.edited?.comment) preview.comment = suggested.comment;
+      if (!request.advice && !request.edited?.advice && !previous?.omitAdvice) preview.advice = suggested.advice;
     }
     feedback[row.id] = preview ? { ...request, comment: preview.comment, advice: preview.advice } : request;
     previews.set(row.id, preview);
     if (!preview) problems.set(row.id, ru ? "Уточните возможные повторы и утвердите языковой разбор." : "Resolve possible duplicates and confirm the language review.");
-    else if (row.score !== null && adjusted({ score: row.score, max: row.max }, preview) && !request.comment.trim())
+    else if (row.score !== null && needsManualReason({ score: row.score, max: row.max }, preview))
       problems.set(row.id, ru ? "Поясните ученику, почему итоговая оценка отличается от расчёта." : "Explain why the final grade differs from the calculation.");
   }
   const changed = returned.length > 0 || Object.keys(feedback).length > 0 || (canRescore && changedMultiMode) || Object.keys(decisions).length > 0 || Object.keys(points).length > 0 || (manual !== undefined && manual !== meta.verdict);
@@ -190,10 +189,12 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
         const raw = selection(row.id);
         const share = feedback[row.id] ?? raw;
         const changeFeedback = (patch: Partial<FeedbackRequest>) => {
-          if (patch.comment !== undefined || patch.advice !== undefined)
-            setEdited(current => ({ ...current, [row.id]: { ...current[row.id],
-              ...(patch.comment !== undefined && { comment: true }), ...(patch.advice !== undefined && { advice: true }) } }));
-          setSelections(current => ({ ...current, [row.id]: { ...raw, ...current[row.id], ...patch } }));
+          setSelections(current => {
+            const prior = current[row.id] ?? raw;
+            const edited = { ...prior.edited,
+              ...(patch.comment !== undefined && { comment: true }), ...(patch.advice !== undefined && { advice: true }) };
+            return { ...current, [row.id]: { ...prior, ...patch, edited } };
+          });
         };
         const previous = publishedFeedback?.[row.id];
         const preview = previews.get(row.id);
@@ -324,7 +325,7 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
                   <button type="button" className="btn primary sm" disabled={!message.trim() || autosave.blocked} onClick={() => start(async () => {
                     try {
                       const response = await requestCheckpointRevision(id, row.id, version, revisionVersion, reviews[row.id]?.version ?? "",
-                        { message, attach, draft: { points, decisions, selections: { ...selections, [row.id]: share }, verdict: manual, mode: multiMode } }, autosave.theoryVersion);
+                        { message, attach, share, draft: { points, decisions, selections, verdict: manual, mode: multiMode } }, autosave.theoryVersion);
                       if (response.error) return setSendError(response.error);
                       setReturning(""); router.refresh();
                     } catch { setSendError(ru ? "Не удалось отправить. Повторите попытку." : "Couldn't send. Please retry."); }

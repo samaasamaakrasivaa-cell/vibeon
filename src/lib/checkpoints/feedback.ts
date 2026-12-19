@@ -4,12 +4,14 @@ import type { ResponseEdit } from "../placement/ai-feedback";
 import type { PointMark } from "./definition";
 import { checkpointRecommendationBreakdown, visibleCheckpointEdit, type CheckpointLanguage, type CheckpointTaskReview } from "./language";
 
-export const feedbackRequests = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.object({
+export const feedbackRequest = z.object({
   useReview: z.boolean(), comment: z.string().trim().max(2000), advice: z.string().trim().max(2000),
-}).strict());
+  edited: z.object({ comment: z.boolean().optional(), advice: z.boolean().optional() }).optional(),
+}).strict();
+export const feedbackRequests = z.record(z.string().regex(/^\d+:\d+:\d+$/), feedbackRequest);
 export type FeedbackRequest = z.infer<typeof feedbackRequests>[string];
 export type PublishedFeedback = {
-  comment: string; advice: string; text?: string; speech?: boolean;
+  comment: string; advice: string; omitAdvice?: true; text?: string; speech?: boolean;
   notes: {
     edit: ResponseEdit; deduction: number; gross?: boolean; rate?: number; repeatOf?: number;
     reason?: "covered" | "repeat" | "ignore" | "typo" | "count";
@@ -26,7 +28,8 @@ export function adjusted(mark: PointMark, feedback: PublishedFeedback) {
 export function checkpointFeedback(request: FeedbackRequest, language: CheckpointLanguage | undefined,
   answer: string, speech: boolean, previous?: PublishedFeedback): PublishedFeedback | null {
   const { comment, advice } = request;
-  if (!request.useReview) return previous ? { ...previous, comment, advice } : { comment, advice, notes: [] };
+  const omitAdvice = !advice.trim() && (request.edited?.advice || previous?.omitAdvice) ? true as const : undefined;
+  if (!request.useReview) return previous ? { ...previous, comment, advice, omitAdvice } : { comment, advice, omitAdvice, notes: [] };
   if (!language?.confirmed || !language.draft) return null;
   const text = speech ? language.transcript : answer;
   if (!text?.trim()) return null;
@@ -55,7 +58,7 @@ export function checkpointFeedback(request: FeedbackRequest, language: Checkpoin
       rate: entry && reason === "count" && repeated === undefined ? entry.rate : undefined,
     });
   });
-  return { comment, advice, text, speech, notes,
+  return { comment, advice, omitAdvice, text, speech, notes,
     task: task && { nextStep: task.nextStep, max: task.max, score: task.score, requirements: task.requirements.map(
       ({ instruction, evidence, status, explanation, tip, example, max, deduction }) => ({ instruction, evidence, status, explanation, tip, example, max, deduction })) },
     recommended: result?.score, deduction: result?.deduction, capped: result?.capped };
@@ -100,4 +103,9 @@ export function feedbackPriorities(review: PublishedFeedback, ru: boolean) {
   }
   const unique = [...new Set(steps)];
   return { comment: reasons.join("\n"), advice: unique.length > 1 ? unique.map((s, i) => (i + 1) + ". " + s).join("\n") : unique[0] };
+}
+
+export function needsManualReason(mark: PointMark, review: PublishedFeedback) {
+  return adjusted(mark, review) && (!review.comment.trim() ||
+    [true, false].some(ru => review.comment.trim() === feedbackPriorities(review, ru)?.comment));
 }
