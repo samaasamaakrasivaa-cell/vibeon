@@ -182,8 +182,8 @@ export async function assessCheckpointTask(id: string, itemId: string, expectedT
       }
     }
     if (!taskReview) return { error: !replied ? t("ai.err.fail") : lang === "ru"
-      ? "Не удалось сверить результат ИИ с заданием и ответом. Повторите проверку выполнения задания."
-      : "Couldn't verify the AI review against the task and response. Run the task review again." };
+      ? "Не удалось сверить цитаты или распределить баллы по требованиям. Проверьте максимум и повторите проверку."
+      : "Could not verify quotes or allocate points. Check the maximum and retry." };
     const language = await saveLanguage(id, itemId, teacher.id, version, current => {
       if (!current.language.confirmed || current.text !== item.text || current.recording !== item.recording ||
           checkpointDraftRevision(current.language.draft ?? []) !== checkpointDraftRevision(item.language.draft ?? []) ||

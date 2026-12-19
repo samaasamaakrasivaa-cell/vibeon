@@ -122,6 +122,9 @@ export function checkpointTaskReview(raw: unknown, prompt: string, answer: strin
     totalDeduction += deduction;
     return { ...row, max: maximum / 100, deduction: deduction / 100 };
   });
+  // A rounded zero weight or boundary partial cannot be saved as an editable requirement.
+  if (scored.some(row => row.max <= 0 ||
+      (row.status === "partial" && (row.deduction === 0 || row.deduction >= row.max)))) return null;
   return { requirements: scored, max: max / 100, score: (max - totalDeduction) / 100 };
 }
 
@@ -135,7 +138,7 @@ export type Requirement = CheckpointTaskReview["requirements"][number];
 
 function possibleOverlap(row: Requirement, edit: ResponseEdit, source: string) {
   if (!row.deduction) return false;
-  const target = row.grammarTarget ?? /\b(grammar|grammatical|passive|active voice|tenses?|conditional|clause|infinitive|gerund|articles?|modal|verb|word order|construction|present perfect|past simple)\b|граммат|пассив|залог|конструкци|инфинитив|артикл/iu.test(row.instruction);
+  const target = row.grammarTarget === true || /\b(grammar|grammatical|passive|active voice|tenses?|conditional|clause|infinitive|gerund|articles?|modal|verb|word order|construction|present perfect|past simple)\b|граммат|пассив|залог|конструкци|инфинитив|артикл/iu.test(row.instruction);
   if (!target) return false;
   if (!row.evidence) {
     // An omitted reporting passive is not the same issue as unrelated agreement (e.g. "it appear").

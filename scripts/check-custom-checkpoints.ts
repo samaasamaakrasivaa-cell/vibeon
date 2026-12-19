@@ -246,6 +246,10 @@ assert.deepEqual(checkpointTaskReview({ requirements }, prompt, evidence, 3), { 
 assert.deepEqual(checkpointTaskReview({ requirements }, prompt, evidence, 4)?.requirements.map(row => [row.max, row.deduction]),
   [[1.33, 0], [2.67, 2.67]]);
 assert.equal(checkpointTaskReview({ requirements: [{ ...requirements[0], evidence: "Made up quote." }] }, prompt, evidence), null);
+assert.equal(checkpointTaskReview({ requirements }, prompt, evidence, 0.01), null);
+assert.equal(checkpointTaskReview({ requirements: [
+  { ...requirements[0], status: "partial", deduction: 0.5 },
+] }, prompt, evidence, 0.01), null);
 const writingPrompt = "Question the claim. Give a personal example. Use a reporting passive.";
 const writingAnswer = "I don’t think it guarantees anything. For example, I sometimes wake up tired.";
 const writingRequirements = [
@@ -284,6 +288,13 @@ assert.equal(checkpointRecommendationBreakdown({ ...task, score: 0.1 }, [agreeme
 const overlap = { ...task, requirements: [task.requirements[0], { ...task.requirements[1], evidence: taskAnswer }] };
 assert.ok(checkpointRecommendationBreakdown(overlap, [agreement], taskAnswer).unresolved);
 assert.equal(checkpointRecommendationBreakdown(overlap, [agreement], taskAnswer, { rate: 5, decisions: { 0: "covered" } }).score, 8);
+// A wrong negative flag from the model must not disable explicit grammar requirements.
+const misplaced = "It is said be useful.";
+const attempted = { ...task, score: 9, requirements: [task.requirements[0], { ...task.requirements[1],
+  status: "partial" as const, deduction: 1, grammarTarget: false, evidence: misplaced }] };
+const passiveError = { ...agreement, original: "said be", corrected: "said to be", start: 6, end: 13 };
+assert.ok(checkpointRecommendationBreakdown(attempted, [passiveError], misplaced).unresolved);
+assert.equal(checkpointRecommendationBreakdown(attempted, [passiveError], misplaced, { rate: 5, decisions: { 0: "covered" } }).score, 9);
 const revised = (patch: Partial<typeof task.requirements[number]>, rate = 5, confirmed = true) => revisedCheckpointReview(
   { confirmed, taskReview: task, draft: [agreement] },
   { requirements: [{ ...task.requirements[0], ...patch }, task.requirements[1]], score: 999 },
