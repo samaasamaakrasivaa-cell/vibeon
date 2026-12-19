@@ -1,10 +1,15 @@
 {
   "claim_id": "a59bad3f278d4ea1bdfaecab2f7fd21a",
   "handoff": null,
-  "issue": null,
+  "issue": 522,
   "key": "DIRECT-HOMEWORK-REVIEW-QUEUE-STUDENT-CARD",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "1de2c6feabf8f4e7b63f3b567bbb769ba3b51a03",
+    "branch": "codex/homework/review-queue-dashboard",
+    "next": "Проверить синтетические сценарии",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
