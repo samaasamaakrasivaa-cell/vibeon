@@ -1,6 +1,9 @@
 "use server";
 // Проверка работ ученика ИИ в уроке (домашка): запуск, сравнение двух моделей, сохранение правок учителя.
 // «ОК, показать ученику» — в /api/class/[id]/act (review): там итог учителя попадает ученику и считается «Качество ИИ».
+import { editableSpeech, moveRemarks } from "./homework-decisions";
+import { homeworkDisplay, alignSpeechTimes, needsSpeechFormatting } from "./homework-transcript";
+import type { WordTiming } from "./speechkit-transcript";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
@@ -26,14 +29,14 @@ import { checkWith, cleanFinal, editRevision, EXAMS, formatSpeakingTranscript, r
 import { analyzeSpeakingFeedback } from "./speaking-analysis";
 
 export type ReviewDTO = {
-  id: string; model: string; label: string; status: string; exam: Exam; taskType: CheckTaskType; text: string; rawText?: string;
+  times?: WordTiming[]; unplaced?: Edit[]; id: string; model: string; label: string; status: string; exam: Exam; taskType: CheckTaskType; text: string; rawText?: string;
   draft: CheckResult; final: CheckResult | null; meta: CheckMeta; compareGroup: string | null; chosen: boolean; at: string;
 };
 type Ok<T> = ({ ok: true } & T) | { ok: false; error: string };
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 const TYPE_OF: Record<string, CheckTaskType> = { essay: "essay", open: "open_answer", record: "speech_transcript", speak: "speech_transcript" };
-type StoredInput = CheckInput & { speech_source?: string };
+type StoredInput = CheckInput & { speech_source?: string; speech_raw?: string; speech_times?: WordTiming[]; dismissed?: Edit[]; unplaced?: Edit[] };
 const reviewSource = (input: unknown) => (input as StoredInput | null)?.speech_source;
 function currentSpeechReviews(fingerprint: string): Prisma.AiReviewWhereInput {
   return { taskType: "speech_transcript", input: { path: ["speech_source"], equals: fingerprint },
@@ -61,7 +64,7 @@ async function load(lessonInstanceId: string, taskId: string) {
   const p = (ans?.payload ?? {}) as Record<string, unknown>;
   const source = taskType === "speech_transcript" ? speechAnswerSource(p) : null;
   const recording = taskType === "speech_transcript" && typeof p.recording === "string" ? p.recording : null;
-  const storedSpeech = p.rec as { readable?: unknown; speech?: { text?: unknown } } | null;
+  const storedSpeech = p.rec as { timings?: WordTiming[]; readable?: unknown; speech?: { text?: unknown } } | null;
   const proposed = storedSpeech?.readable ?? storedSpeech?.speech?.text;
   const formatted = source && typeof proposed === "string" ? readableSpeechText(source.transcript, proposed) : undefined;
   let text = "", taskPrompt = `${task.title}\n${task.content}`;
@@ -75,7 +78,7 @@ async function load(lessonInstanceId: string, taskId: string) {
     text = items.map((_, i) => (val[i] ?? "").trim()).map((a, i) => (items.length > 1 ? `${i + 1}) ${a || "—"}` : a)).join("\n");
     taskPrompt = `${task.title}\n${items.map((x, i) => (items.length > 1 ? `${i + 1}) ${x}` : x)).join("\n")}`;
   }
-  return { user, lesson, student: lesson.student, task, taskType, source, recording, formatted, answerId: ans?.id,
+  return { user, lesson, student: lesson.student, task, taskType, source, recording, formatted, times: Array.isArray(storedSpeech?.timings) ? storedSpeech.timings : [], answerId: ans?.id,
     text: text.slice(0, SPEECH_TEXT_LIMIT), taskPrompt: taskPrompt.slice(0, 4000) };
 }
 
@@ -90,8 +93,10 @@ async function guessExam(studentId: string, taskType: CheckTaskType): Promise<Ex
 
 const dto = (r: { id: string; model: string; status: string; exam: string; taskType: string; input: unknown; draft: unknown; final: unknown; meta: unknown; compareGroup: string | null; chosen: boolean; createdAt: Date }, rawText?: string): ReviewDTO => ({
   id: r.id, model: r.model, label: modelLabel(r.model), status: r.status, exam: r.exam as Exam, taskType: r.taskType as CheckTaskType,
-  text: (r.input as CheckInput).student_text, draft: r.draft as CheckResult, final: (r.final as CheckResult | null) ?? null, meta: r.meta as CheckMeta,
-  ...(rawText ? { rawText } : {}),
+  text: (r.input as CheckInput).student_text, draft: editableSpeech(r.draft as CheckResult), final: r.final ? editableSpeech(r.final as CheckResult) : null, meta: r.meta as CheckMeta,
+  ...(rawText ? { rawText: (r.input as StoredInput).speech_raw ?? rawText,
+    times: alignSpeechTimes((r.input as StoredInput).speech_raw ?? rawText, (r.input as StoredInput).student_text, (r.input as StoredInput).speech_times ?? []),
+    unplaced: (r.input as StoredInput).unplaced ?? [] } : {}),
   compareGroup: r.compareGroup, chosen: r.chosen, at: r.createdAt.toISOString(),
 });
 
@@ -132,25 +137,27 @@ export async function aiReviewTranscribe(lessonInstanceId: string, taskId: strin
       if (!(await rateLimit("ai-stt:" + c.user.id, 40))) return { ok: false, error: t("ai.err.limit") };
       const ctx = await aiCtx(c.user);
       let transcript = c.source?.transcript;
+      let timings = c.times;
       if (!transcript) {
         const wav = await readHomeworkSpeechWav(lessonInstanceId, expectedRecording);
         if (wav === "too-long") return { ok: false, error: t("air.speechAudioTooLong") };
         if (wav === "busy") return { ok: false, error: t("air.speechAudioBusy") };
         if (!wav) return { ok: false, error: t("air.speechAudioReadFailed") };
         c = await current();
-        transcript = c.source?.transcript ?? (await stt(wav, "en-US", ctx)).text.trim();
+        if (c.source) transcript = c.source.transcript;
+        else {
+          const result = await stt(wav, "en-US", ctx, "homework");
+          transcript = result.text.trim();
+          timings = result.words;
+        }
       }
       c = await current();
       if (c.source && c.formatted) return { ok: true, rec: { recording: expectedRecording, transcript: c.source.transcript, readable: c.formatted } };
       transcript = c.source?.transcript ?? transcript;
       if (!transcript) return { ok: false, error: t("ai.notHeard") };
       if (transcript.length > SPEECH_TEXT_LIMIT) return { ok: false, error: t("air.speechReviewLimit") };
-      const names = [c.student.name, c.student.lastName, c.user.name, c.user.lastName];
-      const scrubbed = scrubWithMap(transcript, names);
-      const mask = await formatSpeakingTranscript(llmFor("check", ctx), modelsFor("check", c.student.level)[0], scrubbed.text)
-        .catch(() => readableSpeechText(scrubbed.text));
-      const readable = restoreSpeechDisplay(mask, transcript, scrubbed, names).text;
-      const rec = { recording: expectedRecording, transcript, readable };
+      const readable = await prepareDisplay(transcript,c);
+      const rec = { recording: expectedRecording, transcript, readable, timings };
       const fresh = await current();
       if (fresh.source && fresh.source.transcript !== transcript) throw new StaleSpeech();
       const saved = await db.$transaction(async (tx) => {
@@ -173,12 +180,122 @@ export async function aiReviewTranscribe(lessonInstanceId: string, taskId: strin
   });
 }
 
+type ReviewRow = Pick<Prisma.AiReviewGetPayload<{}>, "id" | "input" | "draft" | "final" | "status">;
+const effective = (r: ReviewRow) => editableSpeech((r.final ?? r.draft) as CheckResult);
+function sameReview(a: ReviewRow | null, b: ReviewRow | null) {
+  if (!a || !b) return a === b;
+  return a.id === b.id && a.status === b.status && JSON.stringify(a.final) === JSON.stringify(b.final);
+}
+
+export type SpeechBase = { id: string | null; source: string; edits: Edit[]; confirmed?: boolean };
+type RefreshRequest = SpeechBase & ({ action: "recognize" | "format" | "classic" } |
+  { action: "replace"; start: number; original: string; replacement: string });
+
+// Never change Answer.rec on a retry. The private candidate stays bound to
+// the submitted audio + original transcript, like any other teacher review.
+export async function aiReviewRefresh(lessonId: string, taskId: string, recording: string, request: RefreshRequest):
+  Promise<Ok<{ review: ReviewDTO }>> {
+  const { t } = await getT();
+  return withLock(`speech-prepare:${lessonId}:${taskId}`, async () => {
+    try {
+      const c = await load(lessonId, taskId);
+      const { source, answerId, user, student } = c;
+      if (!answerId || !source || !recording || recording !== c.recording || source.transcript !== request.source ||
+          !["recognize","classic","format","replace"].includes(request.action)) throw new StaleSpeech();
+      const where = { lessonInstanceId: lessonId, taskId, studentId: student.id, teacherId: user.id,
+        ...currentSpeechReviews(source.fingerprint) };
+      const last = await db.aiReview.findFirst({ where, orderBy: { createdAt: "desc" } });
+      const work = last && effective(last);
+      if ((last?.id ?? null) !== request.id || (work && (!Array.isArray(request.edits) ||
+          editRevision(work.edits) !== editRevision(request.edits) || !!work.speech?.confirmed !== !!request.confirmed))) throw new StaleSpeech();
+      const checkCurrent = async () => {
+        const fresh = await load(lessonId, taskId);
+        if (fresh.answerId !== answerId || fresh.source?.fingerprint !== source.fingerprint ||
+            !sameReview(last, await db.aiReview.findFirst({ where, orderBy: { createdAt: "desc" } }))) throw new StaleSpeech();
+      };
+      const prior = last?.input as StoredInput | undefined;
+      const before = prior?.student_text ?? c.formatted ?? source.transcript;
+      let raw = prior?.speech_raw ?? source.transcript;
+      let times = prior?.speech_times ?? c.times;
+      let text: string;
+      const replace = request.action === "replace" ? request : null;
+      if (replace) {
+        const { start, original, replacement } = replace;
+        if (!Number.isInteger(start) || start < 0 || typeof original !== "string" || !original.trim() ||
+            typeof replacement !== "string" || replacement.length > 1000 || before.slice(start,start+original.length) !== original)
+          throw new StaleSpeech();
+        text = before.slice(0,start) + replacement + before.slice(start+original.length);
+      } else {
+        if (!await rateLimit("ai-stt:" + user.id, 40)) return { ok:false, error:t("ai.err.limit") };
+        const ctx = await aiCtx(user);
+        if (request.action !== "format") {
+          const wav = await readHomeworkSpeechWav(lessonId, recording);
+          if (!Buffer.isBuffer(wav)) return { ok:false, error:t(wav === "busy" ? "air.speechAudioBusy" :
+            wav === "too-long" ? "air.speechAudioTooLong" : "air.speechAudioReadFailed") };
+          await checkCurrent();
+          const result = await stt(wav, "en-US", ctx, request.action === "classic" ? undefined : "homework");
+          raw = result.text.trim();
+          times = result.words;
+          if (!raw) return { ok:false, error:t("ai.notHeard") };
+          if (raw.length > SPEECH_TEXT_LIMIT) return { ok:false, error:t("air.speechReviewLimit") };
+          await checkCurrent();
+        }
+        // Formatting alone preserves teacher corrections to the visible transcript.
+        text = await prepareDisplay(request.action === "format" ? before : raw, c);
+        if (needsSpeechFormatting(text)) return {ok:false,error:t("air.speechImproveFirst")};
+      }
+      if (!text.trim() || text.length > SPEECH_TEXT_LIMIT + 1000) return { ok:false, error:t("air.speechReviewLimit") };
+      if (replace && work?.edits.some(e => e.start < replace.start + replace.original.length && e.end > replace.start &&
+          (e.start !== replace.start || e.original !== replace.original))) return { ok:false,error:t("air.overlap") };
+      const retain = (e: Edit) => !replace || e.end <= replace.start || e.start >= replace.start + replace.original.length;
+      const move = (rows: Edit[]) => {
+        if (!replace) return moveRemarks(before,text,rows);
+        const delta = replace.replacement.length - replace.original.length;
+        return {placed: rows.filter(retain).map(e => e.start < replace.start ? e :
+          {...e,start:e.start+delta,end:e.end+delta}),unplaced:[]};
+      };
+      const { placed, unplaced } = move(work?.edits.filter(e=>replace || e.by==="teacher" || e.accepted || e.type==="improvement") ?? []);
+      const input: StoredInput = {task_type:"speech_transcript",level:student.level??"",exam:"none",exam_criteria:"",
+        task_prompt:c.taskPrompt,lesson_focus:"",teacher_notes:"",student_text:text,speech_source:source.fingerprint,
+        speech_raw:raw,speech_times:times, dismissed:move(prior?.dismissed ?? []).placed,
+        unplaced:[...(prior?.unplaced ?? []),...unplaced].slice(-200)};
+      const summary = work?.summary ?? {strengths:[],main_issues:[],next_steps:[],task_achievement:"",estimated_level:"",comment_to_student:""};
+      const draft = cleanFinal({edits:placed,summary},text,{mode:"grammar",workflow:true,uncertain:[],
+        ...(work?.speech?.speaking4 ? {speaking4:true} : {}), prepared:!replace || !!work?.speech?.prepared})!;
+      if (draft.edits.length !== placed.length) throw new StaleSpeech();
+      if (work && last) draft.summary = updateSpeakingEvidence(work,draft,last.meta as AnalysisMeta,true).final.summary;
+      await checkCurrent();
+      const row = await db.$transaction(async tx => {
+        const [answer] = await tx.$queryRaw<{payload:unknown}[]>`SELECT "payload" FROM "Answer" WHERE "id" = ${answerId} FOR UPDATE`;
+        if (speechAnswerSource(answer?.payload)?.fingerprint !== source.fingerprint ||
+            !sameReview(last,await tx.aiReview.findFirst({where,orderBy:{createdAt:"desc"}}))) throw new StaleSpeech();
+        return tx.aiReview.create({data:{lessonInstanceId:lessonId,taskId,studentId:student.id,teacherId:user.id,
+          taskType:"speech_transcript",model:last?.model ?? "speechkit",exam:"none",input:json(input),draft:json(draft),
+          meta:json({model:last?.model ?? "speechkit",ms:0,tokensIn:0,tokensOut:0,retries:0,dropped:0,selfCheck:false})}});
+      });
+      return {ok:true,review:dto(row,raw)};
+    } catch (e) {
+      return {ok:false,error:e instanceof StaleSpeech ? t("air.speechReviewChanged") : t(`ai.err.${aiCode(e)}`)};
+    }
+  });
+}
+
+async function prepareDisplay(raw: string, c: Awaited<ReturnType<typeof load>>) {
+  const names = [c.student.name,c.student.lastName,c.user.name,c.user.lastName];
+  const scrubbed = scrubWithMap(raw,names);
+  const task = scrubWithMap(c.taskPrompt,names).text;
+  const mask = await formatSpeakingTranscript(llmFor("check",await aiCtx(c.user)),modelsFor("check",c.student.level)[0],
+    scrubbed.text,undefined,task).catch(()=>homeworkDisplay(scrubbed.text,null,task));
+  return restoreSpeechDisplay(mask,raw,scrubbed,names).text;
+}
+
 /** «Проверить через ИИ» (compare — сразу двумя моделями, рядом). Черновик видит только учитель. */
 export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts: { exam?: string; compare?: boolean; speaking4?: boolean }): Promise<Ok<{ reviews: ReviewDTO[] }>> {
   const { t } = await getT();
   let c;
   try { c = await load(lessonInstanceId, taskId); } catch { return { ok: false, error: t("ai.err.fail") }; }
-  const { user, student, task, taskType, text, taskPrompt, source, formatted, answerId } = c;
+  const { user, student, task, taskType, taskPrompt, source, formatted, answerId } = c;
+  let { text } = c;
   if (!text.replace(/[\d)\s—-]/g, "")) return { ok: false, error: t("ai.err.noAnswer") };
   if (source && source.transcript.length > SPEECH_TEXT_LIMIT) return { ok: false, error: t("air.speechReviewLimit") };
   const speaking = taskType === "speech_transcript";
@@ -192,24 +309,27 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
     Object.values((student.privateNotes ?? {}) as Record<string, string>).filter((x) => typeof x === "string" && x.trim()).join("\n").slice(0, 1500);
   // личные данные — заменяем; позиции правок потом возвращаются к исходному тексту
   const names = [student.name, student.lastName, user.name, user.lastName];
-  const sc = scrubWithMap(text, names);
-  const clean = (s: string) => scrubWithMap(s, names).text;
-  const input: CheckInput = { task_type: taskType, level: student.level ?? "", exam, exam_criteria: criteria.slice(0, 12000), task_prompt: clean(taskPrompt), lesson_focus: clean(focus), teacher_notes: clean(notes), student_text: sc.text };
   const where: Prisma.AiReviewWhereInput = { lessonInstanceId, taskId, studentId: student.id, teacherId: user.id,
     ...(source ? currentSpeechReviews(source.fingerprint) : {}) };
   const latest = source && await db.aiReview.findFirst({ where, orderBy: { createdAt: "desc" } });
-  const priorText = latest && (latest.input as StoredInput).student_text;
-  const prior = latest && (latest.final as CheckResult | null);
-  const withManual = prior && prior.edits.some((edit) => edit.by === "teacher");
-  const reviewText = withManual && priorText ? priorText : formatted;
+  const prior = latest?.input as StoredInput | undefined;
+  if (speaking) text = prior?.student_text ?? formatted ?? text;
+  if (speaking && c.recording && needsSpeechFormatting(text))
+    return {ok:false, error:t("air.speechImproveFirst")};
+  const reviewText = speaking ? text : null;
+  const sc = scrubWithMap(text, names);
+  const clean = (s: string) => scrubWithMap(s, names).text;
+  const input: CheckInput = { task_type: taskType, level: student.level ?? "", exam, exam_criteria: criteria.slice(0, 12000), task_prompt: clean(taskPrompt), lesson_focus: clean(focus), teacher_notes: clean(notes), student_text: sc.text };
   const llm = llmFor("check", { ...(await aiCtx(user)) });
-  const P = { check: prompt("check-1"), review: prompt("check-2-review"), speechGrammarOnly: speaking, speaking4: speaking && opts.speaking4 === true,
+  const P = { check: prompt("check-1"), review: prompt("check-2-review"), speechGrammarOnly: speaking, homeworkLanguage: speaking, speaking4: speaking && opts.speaking4 === true,
     ...(reviewText ? { readableSpeech: clean(reviewText) } : {}) };
   const models = modelsFor("check", student.level);
-  const stored = { ...input, exam_criteria: criteria ? "(критерии учителя)" : "", task_prompt: taskPrompt, lesson_focus: focus, teacher_notes: notes ? "(заметки учителя)" : "", ...(source ? { speech_source: source.fingerprint } : {}) };
+  const stored = { ...input, exam_criteria: criteria ? "(критерии учителя)" : "", task_prompt: taskPrompt, lesson_focus: focus, teacher_notes: notes ? "(заметки учителя)" : "", ...(source ? { speech_source: source.fingerprint,
+      speech_raw: prior?.speech_raw ?? source.transcript, speech_times: prior?.speech_times ?? c.times,
+      dismissed: prior?.dismissed ?? [], unplaced: prior?.unplaced ?? [] } : {}) };
   const save = async (result: CheckResult, meta: CheckMeta, modelSource: string | undefined, group: string | null, chosen: boolean) => {
     const formatted = source && modelSource ? restoreSpeechDisplay(modelSource, text, sc, names) : { text, map: sc };
-    const draft = unscrub(result, formatted.map, formatted.text);
+    const draft = editableSpeech(unscrub(result, formatted.map, formatted.text));
     const data = { teacherId: user.id, studentId: student.id, lessonInstanceId, taskId, taskType, exam,
       input: json({ ...stored, student_text: formatted.text }), model: meta.model, draft: json(draft), meta: json(meta), compareGroup: group, chosen };
     if (!source) return db.aiReview.create({ data });
@@ -217,12 +337,15 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
       const [current] = await tx.$queryRaw<{ payload: unknown }[]>`SELECT "payload" FROM "Answer" WHERE "id" = ${answerId} FOR UPDATE`;
       if (speechAnswerSource(current?.payload)?.fingerprint !== source.fingerprint) throw new StaleSpeech();
       const previous = await tx.aiReview.findFirst({ where, orderBy: { createdAt: "desc" } });
-      const finished = previous?.final as CheckResult | null | undefined;
-      const manual = (previous?.input as StoredInput | undefined)?.student_text === formatted.text
-        ? finished?.edits.filter((edit) => edit.by === "teacher") ?? [] : [];
-      if (!manual.length) return tx.aiReview.create({ data });
-      const fresh = draft.edits.filter((edit) => !manual.some((note) => edit.start < note.end && edit.end > note.start));
+      if (!sameReview(latest, previous)) throw new StaleSpeech();
+      if (!previous) return tx.aiReview.create({ data });
+      const old = effective(previous);
+      const manual = old.edits.filter(edit => edit.by === "teacher" || edit.accepted || edit.type === "improvement");
+      const reserved = [...manual, ...(prior?.dismissed ?? [])];
+      const fresh = draft.edits.filter(edit => !reserved.some(note => edit.start < note.end && edit.end > note.start));
       const final = cleanFinal({ ...draft, edits: [...manual, ...fresh] }, formatted.text, draft.speech);
+      if (!final || final.edits.length !== manual.length + fresh.length) throw new StaleSpeech();
+      final.summary = updateSpeakingEvidence(old,{...final, summary:old.summary},previous.meta as AnalysisMeta,true).final.summary;
       return tx.aiReview.create({ data: { ...data, ...(final ? { final: json(final) } : {}) } });
     });
   };
@@ -259,13 +382,13 @@ async function matchesReviewAnswer(r: { taskType: string; lessonInstanceId: stri
   return current?.student.id === r.studentId && current.source?.fingerprint === fingerprint;
 }
 
-export async function aiReviewSave(id: string, final: unknown, previousEdits?: Edit[]): Promise<Ok<{ final: CheckResult; reopened?: ReviewDTO }>> {
+export async function aiReviewSave(id: string, final: unknown, previousEdits?: Edit[], decision?: {confirm: boolean; wasConfirmed: boolean; clearUnplaced?: boolean}): Promise<Ok<{ final: CheckResult; reopened?: ReviewDTO }>> {
   const user = await requireUser("TEACHER");
   const r = await db.aiReview.findUnique({ where: { id } });
   if (!r || r.teacherId !== user.id) return { ok: false, error: "not found" };
   const draft = r.draft as CheckResult;
   const text = (r.input as CheckInput).student_text;
-  const f = cleanFinal(final, text, draft.speech);
+  const f = cleanFinal(final, text, editableSpeech(draft).speech);
   if (!f) return { ok: false, error: "bad" };
   if (r.taskType === "speech_transcript" && draft.speech?.mode === "grammar") {
     const c = r.lessonInstanceId && r.taskId ? await load(r.lessonInstanceId, r.taskId).catch(() => null) : null;
@@ -280,23 +403,38 @@ export async function aiReviewSave(id: string, final: unknown, previousEdits?: E
         ...currentSpeechReviews(source.fingerprint),
       }, orderBy: { createdAt: "desc" } });
       if (latest?.id !== id) return { ok: false, error: "review already changed" };
-      const current = (latest.final ?? latest.draft) as CheckResult;
+      const current = effective(latest);
+      if (current.speech?.workflow && previousEdits !== undefined &&
+          (!decision || !!current.speech.confirmed !== decision.wasConfirmed ||
+          !Array.isArray((final as CheckResult).edits) || f.edits.length !== (final as CheckResult).edits.length))
+        return {ok:false,error:"remarks already changed"};
       // The summary and the explicit annotation editor save independently.
       const expected = previousEdits === undefined ? f.edits : previousEdits;
       if (!Array.isArray(expected) || expected.length !== current.edits.length
         || expected.some((edit) => !edit || typeof edit !== "object") || editRevision(current.edits) !== editRevision(expected))
         return { ok: false, error: "remarks already changed" };
+      const input = latest.input as StoredInput;
+      if (previousEdits && f.speech) {
+        const confirm = decision?.confirm === true;
+        if (confirm && (current.speech?.prepared || input.unplaced?.length || editRevision(current.edits) !== editRevision(f.edits)))
+          return {ok:false,error:"review not ready"};
+        f.speech.confirmed = confirm;
+        if (confirm) f.edits = f.edits.map(e=>({...e,accepted:true}));
+        if (decision?.clearUnplaced) input.unplaced = [];
+        const removed = current.edits.filter(e=>!f.edits.some(n=>n.start===e.start && n.end===e.end));
+        input.dismissed = [...(input.dismissed ?? []), ...removed].slice(-200);
+      }
       const { final: next, meta } = previousEdits === undefined
         ? { final: { ...current, summary: f.summary }, meta: latest.meta }
         : updateSpeakingEvidence(current, { ...f, summary: latest.status === "draft" ? current.summary : f.summary }, latest.meta as AnalysisMeta);
       if (latest.status === "draft") {
-        await tx.aiReview.update({ where: { id }, data: { final: json(next), meta: json(meta) } });
+        await tx.aiReview.update({ where: { id }, data: { input: json(input), final: json(next), meta: json(meta) } });
         return { ok: true, final: next };
       }
       if (latest.status !== "approved" || previousEdits === undefined) return { ok: false, error: "review already published" };
       const row = await tx.aiReview.create({ data: {
         lessonInstanceId: r.lessonInstanceId, taskId: r.taskId, studentId: r.studentId, teacherId: r.teacherId,
-        taskType: r.taskType, model: r.model, exam: r.exam, input: json(r.input), draft: json(r.draft),
+        taskType: r.taskType, model: r.model, exam: r.exam, input: json(input), draft: json(editableSpeech(draft)),
         meta: json(meta), final: json(next), chosen: true,
       } });
       return { ok: true, final: next, reopened: dto(row, source.transcript) };
@@ -310,14 +448,10 @@ export async function aiReviewSave(id: string, final: unknown, previousEdits?: E
 type SpeakingAnalysis = { status: "running"; token: string; startedAt: number } | { status: "ready"; summary: Summary };
 type AnalysisMeta = CheckMeta & { speakingAnalysis?: SpeakingAnalysis };
 
-function updateSpeakingEvidence(current: CheckResult, final: CheckResult, meta: AnalysisMeta) {
+function updateSpeakingEvidence(current: CheckResult, final: CheckResult, meta: AnalysisMeta, force = false) {
   const { speakingAnalysis, ...base } = meta;
-  const evidence = (result: CheckResult) => JSON.stringify(result.edits.flatMap((edit) => {
-    if (edit.category === "transcription") return [[edit.category, edit.start, edit.end]];
-    if (edit.by !== "teacher" && edit.category === "grammar") return [[edit.category, edit.start, edit.end, edit.corrected]];
-    return [];
-  }));
-  if (!speakingAnalysis || evidence(current) === evidence(final)) return { final, meta };
+  const evidence = (result: CheckResult) => JSON.stringify(result.edits.map(e => [e.category,e.type,e.start,e.end,e.corrected]));
+  if (!speakingAnalysis || (!force && evidence(current) === evidence(final))) return { final, meta };
   const previous = speakingAnalysis.status === "ready" ? speakingAnalysis.summary : null;
   if (!previous) return { final, meta: base };
   const summary = { ...final.summary };
@@ -347,6 +481,7 @@ export async function aiReviewAnalyze(id: string): Promise<Ok<{ final: CheckResu
   const speech = (row?.draft as CheckResult | undefined)?.speech;
   if (!row?.lessonInstanceId || !row.taskId || row.status !== "draft" || speech?.mode !== "grammar")
     return { ok: false, error: t("air.speechAnalysisUnavailable") };
+  if (!effective(row).speech?.confirmed) return { ok:false,error:t("air.speechConfirmFirst") };
   const fingerprint = reviewSource(row.input);
   if (!fingerprint) return { ok: false, error: t("air.speechRecordingChanged") };
   const context = async () => {
@@ -362,7 +497,7 @@ export async function aiReviewAnalyze(id: string): Promise<Ok<{ final: CheckResu
       lessonInstanceId: row.lessonInstanceId, taskId: row.taskId, studentId: row.studentId, teacherId: row.teacherId,
       ...currentSpeechReviews(fingerprint),
     }, orderBy: { createdAt: "desc" } });
-    if (current?.id !== id || current.status !== row.status || current.approvedAt?.getTime() !== row.approvedAt?.getTime()) throw new StaleSpeech();
+    if (current?.id !== id || !effective(current).speech?.confirmed || current.status !== row.status || current.approvedAt?.getTime() !== row.approvedAt?.getTime()) throw new StaleSpeech();
     return current;
   };
   const token = randomUUID();

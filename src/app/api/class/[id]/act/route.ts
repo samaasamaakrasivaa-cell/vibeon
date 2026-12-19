@@ -646,11 +646,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (ar) {
           ai2src = (ar.input as { student_text: string }).student_text;
           const draft = ar.draft as unknown as CheckResult;
-          ai2 = cleanFinal(body.ai2 ?? ar.final ?? ar.draft, ai2src, speechReview ? draft.speech : undefined);
+          ai2 = cleanFinal(body.ai2 ?? ar.final ?? ar.draft, ai2src, speechReview ? ((ar.final ?? ar.draft) as CheckResult).speech : undefined);
           if (speechReview && !ai2) return bad("review");
           if (speechReview && draft.speech?.mode === "grammar" && ai2) {
             const saved = (ar.final ?? ar.draft) as CheckResult;
-            if (editRevision(ai2.edits) !== editRevision(saved.edits))
+            if ((saved.speech?.workflow && !saved.speech.confirmed) || editRevision(ai2.edits) !== editRevision(saved.edits))
               return NextResponse.json({ ok: false, error: "stale review" }, { status: 409 });
             ai2 = { ...saved, summary: ai2.summary };
           }

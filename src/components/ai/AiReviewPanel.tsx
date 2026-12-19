@@ -4,15 +4,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
-import { aiReviewAnalyze, aiReviewChoose, aiReviewLoad, aiReviewRun, aiReviewSave, aiReviewTranscribe, type ReviewDTO } from "@/lib/ai/review";
+import { aiReviewAnalyze, aiReviewChoose, aiReviewLoad, aiReviewRun, aiReviewSave, aiReviewRefresh, aiReviewTranscribe, type ReviewDTO } from "@/lib/ai/review";
 import { correctedReviewText, CATEGORIES, EXAMS, SEVERITIES, type CheckResult, type Edit, type Exam } from "@/lib/ai/check-core";
 import { RawSpeakingTranscript, SpeakingFeedback, speakingReviewAnnotations } from "./SpeakingFeedback";
 import { audioLanguageMarks } from "@/lib/speaking4-review";
 import { Speaking4Condition } from "./Speaking4Condition";
+import { needsSpeechFormatting } from "@/lib/ai/homework-transcript";
 import { SpeakingAnnotationEditor } from "./SpeakingAnnotationEditor";
 
 type TT = ReturnType<typeof useT>["t"];
-export type AiPick = { id: string; final: CheckResult; pending?: boolean } | null;
+export type AiPick = { id: string; final: CheckResult; pending?: boolean } | { pending: true; id?: never; final?: never } | null;
 export type PreparedSpeech = { recording: string; transcript: string; readable: string };
 export type SpeechPreparation = { recording: string; readable: boolean; onPrepared: (rec: PreparedSpeech) => void };
 
@@ -93,7 +94,9 @@ function ReadOnly({ text, r, speaking, t }: { text: string; r: CheckResult; spea
 export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, speechPreparation, speechTranscript, onPick }: {
   lessonId: string; taskId: string; answered: boolean; speaking?: boolean; speechPreparation?: SpeechPreparation; speechTranscript?: { text: string; raw: string }; onPick: (p: AiPick) => void;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const ru = lang === "ru";
+  const [loaded,setLoaded] = useState(false);
   const [reviews, setReviews] = useState<ReviewDTO[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const [work, setWork] = useState<CheckResult | null>(null);
@@ -124,15 +127,20 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
     let active = true;
     mounted.current = true;
     aiReviewLoad(lessonId, taskId).then((r) => {
-      if (!active || !r.ok) return;
-      setExam(r.exam); setCrit(r.criteria); setModels(r.models);
+      if (!active) return;
+      if (!r.ok) { setErr(r.error); return; }
+      setLoaded(true); setExam(r.exam); setCrit(r.criteria); setModels(r.models);
       adopt(r.reviews, r.reviews.length > 1 && r.reviews.every((x) => x.status === "draft" && !x.final));
-    }).catch(() => null);
+    }).catch(() => { if (active) setErr("Не удалось открыть проверку. Обновите страницу."); });
     return () => { active = false; mounted.current = false; };
   }, [lessonId, taskId, adopt]);
 
   // наверх (ReviewBox): что уйдёт ученику по «ОК»
-  useEffect(() => { onPick(cur && work && !comparing ? { id: cur.id, final: work, pending: busy === "remark" } : null); }, [cur, work, comparing, busy, onPick]);
+  const confirmed = !!work?.speech?.confirmed || (cur?.status === "approved" && !work?.speech?.prepared);
+  useEffect(() => {
+    if (speaking && (!loaded || busy || comparing)) { onPick({ pending: true }); return; }
+    onPick(cur && work && !comparing ? { id: cur.id, final: work, pending: speaking && !confirmed } : null);
+  }, [cur, work, comparing, busy, speaking, confirmed, loaded, onPick]);
 
   // правки учителя сохраняются сами
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -152,8 +160,32 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
     }, 1200);
   };
 
+  const flush = async () => {
+    if (timer.current && cur && work) {
+      clearTimeout(timer.current); timer.current = null;
+      return saveDraft(cur.id,work);
+    }
+    return saveQueue.current;
+  };
+
+  const refresh = async (action: "recognize" | "classic" | "format" | "replace", edit?: Pick<Edit,"original"|"start">, replacement = "") => {
+    if (!speechPreparation || !speechTranscript || busy || !loaded) return;
+    if ((action === "recognize" || action === "classic") && !window.confirm(ru
+      ? "Заново распознать сохранённую запись? Это отдельный платный запрос SpeechKit. Ученик увидит изменения только после отправки."
+      : "Transcribe this recording again? This is a separate paid SpeechKit request. Changes stay private until you share them.")) return;
+    setBusy("transcribe"); setErr(null);
+    const base = {id:cur?.id ?? null, source:speechTranscript.raw, edits:work?.edits ?? [], confirmed:work?.speech?.confirmed};
+    const request = action === "replace" ? {...base,action,start:edit!.start,original:edit!.original,replacement} : {...base,action};
+    const r = await flush() && await aiReviewRefresh(lessonId,taskId,speechPreparation.recording,request)
+      .catch(()=>null);
+    if (!mounted.current) return;
+    setBusy(null);
+    if (!r || !r.ok) { setErr(r ? r.error : t("air.speechRemarkSaveFailed")); return; }
+    adopt([r.review]); setSaved("saved");
+  };
   const run = async (compare: boolean) => {
     setBusy(compare ? "compare" : "check"); setErr(null);
+    if (speaking && !await flush()) { setBusy(null); setErr(t("air.speechRemarkSaveFailed")); return; }
     const r = await aiReviewRun(lessonId, taskId, { exam: speaking ? "none" : exam, compare, speaking4: speaking && speaking4 }).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
     setBusy(null);
     if (!r.ok) { setErr(r.error); return; }
@@ -214,14 +246,14 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
   const setSum = (k: keyof CheckResult["summary"], v: string | string[]) => work && change({ ...work, summary: { ...work.summary, [k]: v } });
   const summaryLines = (value: string) => speaking ? value.split("\n") : lines(value);
   const order = useMemo(() => (work ? [...work.edits].sort((a, b) => a.start - b.start) : []), [work]);
-  const saveSpeechRemarks = async (edits: Edit[]) => {
+  const saveSpeechRemarks = async (edits: Edit[], confirm = false, clearUnplaced = false) => {
     if (!cur || !work || busy) return false;
     setBusy("remark"); setErr(null);
     const hasPendingSummary = timer.current !== null;
     if (timer.current) { clearTimeout(timer.current); timer.current = null; }
     const ready = await (hasPendingSummary && cur.status === "draft" ? saveDraft(cur.id, work) : saveQueue.current);
     const result = ready || cur.status === "approved"
-      ? await aiReviewSave(cur.id, { ...work, edits }, work.edits).catch(() => null)
+      ? await aiReviewSave(cur.id, { ...work, edits }, work.edits, {confirm, wasConfirmed:!!work.speech?.confirmed,clearUnplaced}).catch(() => null)
       : null;
     if (!mounted.current) return false;
     setBusy(null);
@@ -230,38 +262,68 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
       setReviews([result.reopened]);
       setActive(result.reopened.id);
     }
+    if (clearUnplaced) setReviews(list=>list.map(r=>r.id===(result.reopened?.id ?? cur.id)?{...r,unplaced:[]}:r));
     setWork(result.final); setSaved("saved");
     return true;
   };
 
   return (
     <div className={speaking ? "aireview speech-review" : "aireview"}>
-      {speaking && !comparing && (cur && work
-        ? <SpeakingAnnotationEditor key={cur.text} text={cur.text} raw={cur.rawText} work={work}
-          pending={!!busy} save={saveSpeechRemarks} />
-        : speechTranscript?.text && <div className="speech-feedback">
-          <div className="tpassage plpassage">{speechTranscript.text}</div>
-          {speechTranscript.raw !== speechTranscript.text && <RawSpeakingTranscript text={speechTranscript.raw} />}
-        </div>)}
       <div className="aireview-bar">
         <span className="tk-aiico"><Icon name="spark" size="sm" /></span>
         <b className="grow">{t("air.title")}</b>
         {speaking && <button type="button" className={`btn ${speaking4 ? "tinted" : "secondary"} sm`} disabled={!!busy}
           aria-pressed={speaking4} onClick={() => setSpeaking4(!speaking4)}>ЕГЭ · Speaking №4</button>}
-        {speechPreparation && !speechPreparation.readable && <button type="button" className="btn secondary sm" disabled={!!busy} onClick={prepareSpeech}>
+        {speechPreparation && !speechPreparation.readable && <button type="button" className="btn secondary sm" disabled={!!busy || !loaded} onClick={prepareSpeech}>
           <Icon name="sound" size="sm" />{t(busy === "transcribe" ? "air.speechTranscribing" : "air.speechTranscribe")}
         </button>}
         {!speaking && <><label className="small muted" htmlFor={`exam-${taskId}`}>{t("air.exam")}</label>
         <select id={`exam-${taskId}`} className="select sm" value={exam} onChange={(e) => setExam(e.target.value as Exam)}>
           {EXAMS.map((x) => <option key={x} value={x}>{t(`air.exam.${x}`)}{(x === "oge" && !crit.oge) || (x === "ege" && !crit.ege) ? ` — ${t("air.noCrit")}` : ""}</option>)}
         </select></>}
-        <button type="button" className="btn tinted sm" disabled={!!busy || !answered} onClick={() => run(false)}><Icon name="spark" size="sm" />{busy === "check" ? t("air.checking") : reviews.length ? t("ai.recheck") : t("ai.check")}</button>
-        {models.length > 1 && <button type="button" className="btn secondary sm" disabled={!!busy || !answered} onClick={() => run(true)} title={models.join(" + ")}>{busy === "compare" ? t("air.checking") : t("air.compare")}</button>}
+        <button type="button" className="btn tinted sm" disabled={!!busy || !answered || (speaking && !loaded)} onClick={() => run(false)}><Icon name="spark" size="sm" />{busy === "check" ? t("air.checking") : speaking ? (ru ? "Проверить ошибки с ИИ" : "Check language with AI") : reviews.length ? t("ai.recheck") : t("ai.check")}</button>
+        {!speaking && models.length > 1 && <button type="button" className="btn secondary sm" disabled={!!busy || !answered} onClick={() => run(true)} title={models.join(" + ")}>{busy === "compare" ? t("air.checking") : t("air.compare")}</button>}
       </div>
-      {speaking && speaking4 && <>
-        <p className="small muted">Проверка включает грамматику, лексику и сочетаемость. Сомнительные слова сверьте с записью.</p>
-
-      </>}
+      {speaking && speechPreparation && speechTranscript && <div className="speech-refresh">
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn secondary sm" disabled={!!busy || !loaded} onClick={()=>void refresh("recognize")}>
+            <Icon name="sound" size="sm"/>{ru ? "Расшифровать заново" : "Transcribe again"}
+          </button>
+          <button type="button" className="btn tinted sm" disabled={!!busy || !loaded} onClick={()=>void refresh("format")}>
+            {ru ? "Улучшить разбивку на предложения" : "Improve sentence breaks"}
+          </button>
+        </div>
+        <details className="small muted"><summary>{ru ? "Другой способ распознавания" : "Alternative transcription"}</summary>
+          <button type="button" className="btn secondary sm" disabled={!!busy || !loaded} onClick={()=>void refresh("classic")}>
+            {ru ? "Распознать по частям без таймингов" : "Transcribe in chunks without timestamps"}
+          </button>
+        </details>
+        {busy==="transcribe" && <span role="status">{t("air.speechTranscribing")}</span>}
+        {needsSpeechFormatting(cur?.text ?? speechTranscript.text) && <div className="small" role="alert">
+          {ru ? "Есть длинный фрагмент без границ предложений. Проверьте разбивку перед поиском ошибок." : "A long passage has no sentence breaks. Check the formatting first."}
+        </div>}
+      </div>}
+      {!!cur?.unplaced?.length && work && <div className="alert">
+        {ru ? "Сверьте с записью. Эти пометки не удалось точно привязать, выделите нужные слова заново." : "Check these unmatched notes and select the intended words again."}
+        {cur.unplaced.map((e,i)=><p key={i}>{e.original} → {e.corrected} {e.explanation}</p>)}
+        <button className="btn secondary sm" type="button" disabled={!!busy} onClick={()=>void saveSpeechRemarks(work.edits,false,true)}>{ru ? "Сверено" : "Reviewed"}</button>
+      </div>}
+      {speaking && !comparing && (cur && work
+        ? <SpeakingAnnotationEditor key={cur.id} text={cur.text} raw={cur.rawText} work={work}
+          pending={!!busy} save={saveSpeechRemarks} recording={speechPreparation?.recording} times={cur.times}
+          replace={speechPreparation ? (edit,value)=>void refresh("replace",edit,value) : undefined} />
+        : speechTranscript?.text && <div className="speech-feedback">
+          <div className="tpassage plpassage">{speechTranscript.text}</div>
+          {speechTranscript.raw !== speechTranscript.text && <RawSpeakingTranscript text={speechTranscript.raw} />}
+        </div>)}
+      {speaking && work?.speech?.prepared && <p className="small muted">{ru ? "Черновик расшифровки. Сверьте текст и нажмите «Проверить ошибки с ИИ»." : "Draft transcript. Check the text, then run the language check."}</p>}
+      {speaking && cur && work && !work.speech?.prepared && <div className="speech-confirm">
+        <button className="btn primary" type="button" disabled={!!busy || confirmed || !!cur.unplaced?.length}
+          onClick={()=>void saveSpeechRemarks(work.edits,true)}>
+          {confirmed ? (ru ? "✓ Исправления утверждены" : "✓ Corrections confirmed") : (ru ? "Утвердить исправления" : "Confirm corrections")}
+        </button>
+        {!confirmed && <span className="small muted">{ru ? "Оставшиеся правки будут приняты. Серые пометки не считаются ошибками." : "Remaining corrections will be accepted. Gray notes do not count as errors."}</span>}
+      </div>}
       {(busy === "check" || busy === "compare") && <p className="small muted m-0 mt-2">{t("air.wait")}</p>}
       {busy === "analyze" && <p role="status" className="small muted m-0 mt-2">{t("air.speechAnalyzing")}</p>}
       {!answered && speechPreparation && !busy && !err && <p className="small muted m-0 mt-2">{t("air.speechTranscribeFirst")}</p>}
@@ -281,8 +343,12 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
         </div>
       )}
 
+      {speaking && cur?.status === "approved" && work && <button type="button" className="btn secondary sm"
+        disabled={!!busy} onClick={()=>void saveSpeechRemarks(work.edits)}>
+        {ru ? "Редактировать отзыв в новом черновике" : "Edit feedback in a new draft"}
+      </button>}
       {cur && work && !comparing && sm && (
-        <fieldset className="speech-review-fields" disabled={busy === "analyze" || busy === "remark"}>
+        <fieldset className="speech-review-fields" disabled={speaking && (cur.status === "approved" || !!busy || !!work.speech?.prepared)}>
           <div className="aimeta small muted">
             <span className="pill violet">{cur.label}</span>
             {cur.meta.selfCheck && <span>✓ {t("air.selfCheck")}</span>}
@@ -330,7 +396,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
           </ol></>}
 
           <div className="aisum">
-            {speaking && cur.status === "draft" && work.speech?.mode === "grammar" && <button type="button" className="btn tinted sm self-start" disabled={!!busy} onClick={analyzeSpeech}>
+            {speaking && cur.status === "draft" && work.speech?.mode === "grammar" && <button type="button" className="btn tinted sm self-start" disabled={!!busy || !confirmed} onClick={analyzeSpeech}>
               <Icon name="spark" size="sm" />{t("air.speechAnalyze")}
             </button>}
             <div className="field"><label htmlFor={`cs-${taskId}`}>{t("air.comment")}</label><textarea id={`cs-${taskId}`} className="textarea" rows={speaking ? 2 : 3} maxLength={speaking ? 2000 : undefined} value={sm.comment_to_student} onChange={(e) => setSum("comment_to_student", e.target.value)} /></div>
@@ -362,7 +428,7 @@ export function AiReviewPanel({ lessonId, taskId, answered, speaking = false, sp
         </fieldset>
       )}
       {speaking && speaking4 && <Speaking4Condition key={JSON.stringify([lessonId, taskId, speechPreparation?.recording])} recordingUrl={speechPreparation?.recording} lessonId={lessonId} taskId={taskId}
-        mode="audio" disabled={!!busy || saved==="saving"} language={cur && work && !comparing ? {
+        mode="audio" disabled={!!busy || saved==="saving"} language={cur && work && confirmed && !comparing ? {
           text:cur.text,reviewId:cur.id,marks:audioLanguageMarks(work),
         }:undefined}/>}
     </div>

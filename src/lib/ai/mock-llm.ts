@@ -122,7 +122,7 @@ export async function mockLlm(model: string, messages: LlmMsg[]): Promise<ChatRe
       return { axis: guide.axis, first, second, statement: guide.statement, pros, cons };
     }) };
   } else if (sys.startsWith("Format the speaking transcript for reading.")) {
-    out = { text: readableSpeechText(user) };
+    out = { text: readableSpeechText(sys.includes("supplied task only") ? JSON.parse(user).transcript : user) };
   } else if (sys.startsWith("Assess fulfillment of this English checkpoint task.")) {
     const { prompt, answer, maximum } = JSON.parse(user) as { prompt: string; answer: string; maximum: number | null };
     const max = maximum ?? 2;

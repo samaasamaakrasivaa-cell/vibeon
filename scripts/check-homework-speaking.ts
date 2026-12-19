@@ -1,3 +1,5 @@
+import { homeworkDisplay, needsSpeechFormatting, alignSpeechTimes } from "../src/lib/ai/homework-transcript";
+import { editableSpeech, moveRemarks } from "../src/lib/ai/homework-decisions";
 import assert from "node:assert/strict";
 import { checkWith, cleanFinal, normalize, restoreSpeechDisplay, scrubWithMap, type CheckInput, type Llm } from "../src/lib/ai/check-core";
 import { locateSpeechQuote, readableSpeechText, sameSpeechWords } from "../src/lib/ai/speech-review";
@@ -118,6 +120,36 @@ async function main() {
   assert.notEqual(speechAnswerSource(payload)?.fingerprint, speechAnswerSource({ ...payload, rec: { ...payload.rec, transcript: text } })?.fingerprint);
   assert.equal(speechAnswerSource({ recording: recording + "2", rec: payload.rec }), null);
   assert.equal(speechAnswerSource({ recording, rec: { recording, transcript: "" } }), null);
+
+  // Legacy homework: keep every spoken word even when the formatter turned I into a.
+  const unpunctuated = "have you tried I new exercise how did it go well i enjoyed it what did you learn i learned a lot";
+  const polished = homeworkDisplay(unpunctuated,
+    "Have you tried a new exercise? How did it go? Well, I enjoyed it. What did you learn? I learned a lot.",
+    "How did it go?\nWhat did you learn?");
+  assert.ok(sameSpeechWords(polished, unpunctuated));
+  assert.match(polished, /I new exercise\?/);
+  assert.match(polished, /What did you learn\?\n\nI learned a lot/);
+  assert.ok(needsSpeechFormatting("words ".repeat(80) + "."));
+  assert.equal(needsSpeechFormatting(polished), false);
+  assert.deepEqual(alignSpeechTimes("a word", "A word.", [{ start:2,end:6,fromMs:200,toMs:450 }]),
+    [{start:2,end:6,fromMs:200,toMs:450}]);
+
+  const voice = "We do a mistake. I new idea.";
+  const check = await checkWith(async () => ({text:JSON.stringify({
+    edits: [{original:"do a mistake",corrected:"make a mistake",category:"collocation",explanation:"Word combination."}],
+    uncertain:[{original:"I new",corrected:"a new",explanation:"Check the recording."}],
+  }),tokensIn:1,tokensOut:1,model:"fixture"}),"fixture",{...input,student_text:voice},
+    {check:"",review:"",speechGrammarOnly:true,homeworkLanguage:true,readableSpeech:voice});
+  const editable = editableSpeech(check.result);
+  assert.deepEqual(editable.edits.map(e=>e.category),["collocation","transcription"]);
+  const correction = {...editable.edits[0], type:"improvement" as const,accepted:true as const};
+  const removed = cleanFinal({...editable,edits:[correction]},voice,editable.speech)!;
+  assert.equal(removed.edits.length,1);
+  assert.equal(editableSpeech(removed).speech?.uncertain.length,0);
+  assert.equal(removed.edits[0].type,"improvement");
+  assert.equal(removed.edits[0].accepted,true);
+  assert.equal(moveRemarks(voice,"Actually, "+voice,[correction]).placed[0].start,correction.start+10);
+  assert.equal(moveRemarks(voice,voice+" "+voice,[correction]).unplaced.length,1);
 
   console.log("Homework Speaking: raw and formatted text, exact quotes, surface changes, ASR uncertainty, review budget and source binding passed.");
 }

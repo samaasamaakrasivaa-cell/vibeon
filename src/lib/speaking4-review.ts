@@ -286,7 +286,7 @@ export function writtenLanguageMarks({ text, spans }: WritingField): Speaking4Ma
 export function audioLanguageMarks(work: import("./ai/check-core").CheckResult): Speaking4Mark[] {
   return [
     ...work.edits.map((e) => ({
-      start:e.start,end:e.end,kind:e.category,note:e.explanation,replacement:e.corrected,countsAsError:e.type!=="improvement",
+      start:e.start,end:e.end,kind:e.category,note:e.explanation,replacement:e.corrected,countsAsError:e.type!=="improvement" && e.category!=="transcription",
     })),
     ...(work.speech?.uncertain ?? []).filter(m=>!work.edits.some(e=>e.category==="transcription" && e.start<=m.start && e.end>=m.end))
       .map(m=>({start:m.start,end:m.end,kind:m.category,note:m.explanation,replacement:m.corrected,countsAsError:false})),
