@@ -1,10 +1,15 @@
 {
   "claim_id": "0f2c34f4459e42c8b111c0766e9dda59",
   "handoff": null,
-  "issue": null,
+  "issue": 524,
   "key": "DIRECT-HOMEWORK-STUDENT-LESSON-PROGRESS",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "15322301be79a7b8bcaa74c144a364a521e3d4f9",
+    "branch": "codex/homework/student-lesson-progress",
+    "next": "Проверить карточку и путь завершения теста",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
