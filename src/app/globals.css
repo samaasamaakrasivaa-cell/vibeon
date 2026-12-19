@@ -3840,6 +3840,9 @@ svg.i { pointer-events: none; }
   min-width: 0; padding: 12px; border: 1px solid var(--sep); border-radius: 12px; overflow-wrap: anywhere;
 }
 .checkpoint-task-review { display: grid; gap: 10px; }
+.checkpoint-task-review :is(.input, .textarea) { background-color: var(--surface); border: 1px solid var(--sep); min-width: 0; }
+.checkpoint-task-review .textarea { min-height: 4.5em; }
+.checkpoint-task-review :is(.input, .textarea):focus { border-color: var(--accent); }
 .checkpoint-language-notes { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
 .checkpoint-language-notes li { background: var(--surface2); border-radius: 10px; padding: 9px 11px; display: grid; gap: 5px; }
 .checkpoint-language-notes li[data-dismissed="true"] { color: var(--text2); }

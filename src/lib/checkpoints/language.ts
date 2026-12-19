@@ -26,6 +26,7 @@ const points = z.number().min(0).max(1000).multipleOf(0.01);
 const coverage = z.object({
   requirements: z.array(z.object({
     instruction: z.string().trim().min(1).max(600),
+    grammarTarget: z.boolean().optional(),
     status: z.enum(["met", "partial", "missing"]),
     evidence: z.string().trim().max(800),
     explanation: z.string().trim().min(1).max(800),
@@ -38,6 +39,7 @@ export type CheckpointTaskReview = z.infer<typeof coverage> & { max: number; sco
 export type CheckpointLanguage = {
   transcript?: string; rawTranscript?: string; draft?: ResponseEdit[];
   confirmed?: boolean; taskReview?: CheckpointTaskReview;
+  version?: string; grammar?: GrammarPolicy;
 };
 export const checkpointDraftRevision = (draft: ResponseEdit[]) => JSON.stringify(draft.map(annotationRevision));
 
@@ -120,5 +122,80 @@ export function checkpointTaskReview(raw: unknown, prompt: string, answer: strin
     totalDeduction += deduction;
     return { ...row, max: maximum / 100, deduction: deduction / 100 };
   });
+  // A rounded zero weight or boundary partial cannot be saved as an editable requirement.
+  if (scored.some(row => row.max <= 0 ||
+      (row.status === "partial" && (row.deduction === 0 || row.deduction >= row.max)))) return null;
   return { requirements: scored, max: max / 100, score: (max - totalDeduction) / 100 };
+}
+
+const grammarPolicy = z.object({
+  rate: z.union([z.literal(0), z.literal(2), z.literal(5), z.literal(10)]),
+  decisions: z.record(z.string().regex(/^\d+$/), z.enum(["count", "covered", "repeat", "ignore"])),
+});
+export type GrammarPolicy = z.infer<typeof grammarPolicy>;
+export const defaultGrammar: GrammarPolicy = { rate: 5, decisions: {} };
+export type Requirement = CheckpointTaskReview["requirements"][number];
+
+function possibleOverlap(row: Requirement, edit: ResponseEdit, source: string) {
+  if (!row.deduction) return false;
+  const target = row.grammarTarget === true || /\b(grammar|grammatical|passive|active voice|tenses?|conditional|clause|infinitive|gerund|articles?|modal|verb|word order|construction|present perfect|past simple)\b|граммат|пассив|залог|конструкци|инфинитив|артикл/iu.test(row.instruction);
+  if (!target) return false;
+  if (!row.evidence) {
+    // An omitted reporting passive is not the same issue as unrelated agreement (e.g. "it appear").
+    if (/reporting passive|passive reporting/iu.test(row.instruction)) {
+      return /\b(sa(?:y|ys|id)|told|believ\w*|report\w*|think|thought|known|expect\w*|claim\w*|consider\w*|assum\w*)\b/iu.test(edit.original + " " + edit.corrected);
+    }
+    return true;
+  }
+  // A quotation can occur several times. Ask the teacher only for matching spans.
+  for (let from = source.indexOf(row.evidence); from >= 0; from = source.indexOf(row.evidence, from + 1)) {
+    if (edit.start < from + row.evidence.length && edit.end > from) return true;
+  }
+  return false;
+}
+
+export function checkpointRecommendationBreakdown(task: CheckpointTaskReview, draft: ResponseEdit[], source: string, policy = defaultGrammar) {
+  const seen = new Set<string>();
+  const entries = draft.flatMap((edit, index) => {
+    if (edit.decision === "dismissed" || edit.kind !== "error" || edit.category !== "grammar" ||
+        !edit.original || source.slice(edit.start, edit.end) !== edit.original) return [];
+    const key = JSON.stringify([edit.part, edit.start, edit.end, edit.corrected]);
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const overlap = task.requirements.find(row => possibleOverlap(row, edit, source));
+    const decision = policy.decisions[index] ?? (overlap ? undefined : "count");
+    return [{ index, edit, overlap, decision }];
+  });
+  const count = entries.filter(entry => entry.decision === "count").length;
+  const unresolved = policy.rate > 0 && entries.some(entry => !entry.decision);
+  const cents = Math.round(task.score * 100);
+  const deduction = Math.min(cents, Math.round(Math.round(task.max * 100) * Math.min(20, count * policy.rate) / 100));
+  return { entries, count, unresolved, deduction: deduction / 100, score: (cents - deduction) / 100 };
+}
+
+// Teacher edits retain the original scale and must still cite the submitted task and response.
+export function revisedCheckpointReview(language: CheckpointLanguage, raw: unknown, policy: unknown, prompt: string, source: string) {
+  const saved = language.taskReview;
+  const parsed = coverage.safeParse(raw);
+  const settings = grammarPolicy.safeParse(policy);
+  if (!language.confirmed || !saved || !language.draft || !parsed.success || !settings.success ||
+      parsed.data.requirements.length !== saved.requirements.length) return;
+  for (const [index, row] of parsed.data.requirements.entries()) {
+    const previous = saved.requirements[index];
+    if (row.max !== previous.max || (row.status === "partial" && !(row.deduction > 0 && row.deduction < row.max))) return;
+    row.grammarTarget = row.instruction === previous.instruction ? previous.grammarTarget : undefined;
+  }
+  const taskReview = checkpointTaskReview(parsed.data, prompt, source, saved.max);
+  if (!taskReview) return;
+  const identity = (text: string): Scrubbed => ({ text, toOrig: index => index, restore: value => value });
+  for (const row of taskReview.requirements) {
+    const instruction = checkpointQuote(row.instruction, prompt, identity(prompt));
+    const evidence = checkpointQuote(row.evidence, source, identity(source));
+    if (!instruction || evidence === undefined) return;
+    row.instruction = instruction;
+    row.evidence = evidence;
+  }
+  const result = checkpointRecommendationBreakdown(taskReview, language.draft, source, settings.data);
+  if (Object.keys(settings.data.decisions).some(key => !result.entries.some(entry => String(entry.index) === key))) return;
+  return { ...language, taskReview, grammar: settings.data };
 }

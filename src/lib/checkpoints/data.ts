@@ -6,7 +6,7 @@ import type { MultipleChoiceScoringMode } from "./multiple-choice";
 import type { CheckpointLanguage } from "./language";
 import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 
-export type Snapshot = { definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
+export type Snapshot = { publicationVersion?: string; definition: Definition; topic: string; scores?: ReturnType<typeof summary>; marks?: Marks;
   language?: Record<string, CheckpointLanguage>; questionNotes?: Record<string, string>; assignment?: CheckpointAssignmentSettings; times?: CheckpointTimes; verdict?: CheckpointVerdict; multiMode?: MultipleChoiceScoringMode };
 export type Progress = { cursor: number; answers: Answers };
 

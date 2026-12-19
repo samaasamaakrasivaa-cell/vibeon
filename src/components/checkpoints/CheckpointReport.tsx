@@ -32,8 +32,9 @@ function TopicNames({ title, names, print }: { title: string; names: string[]; p
     <details open className="checkpoint-nested-section"><summary>{title}</summary>{list}</details>;
 }
 
-export function CheckpointReport({ meta, rows, correct, total, pending, draft, renderRow }: {
+export function CheckpointReport({ meta, rows, correct, total, pending, draft, renderRow, lockFilter, editingIds }: {
   meta: CheckpointReportMeta; rows: ReportRow[]; correct: number; total: number; pending?: boolean; draft?: boolean;
+  lockFilter?: boolean; editingIds?: Record<string, unknown>;
   renderRow?: (row: ReportRow, index: number, duration?: string) => ReactNode;
 }) {
   const { lang, t } = useT();
@@ -55,6 +56,8 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
   const questions = rows.map((row, index) => ({ row, index }));
   const errors = questions.filter(({ row }) => row.right === false);
   const selected = errorsOnly ? errors : questions;
+  // Keep the teacher's editor mounted when regrading changes a filtered row to unmarked or correct.
+  const visible = errorsOnly && editingIds ? questions.filter(({ row }) => row.right === false || editingIds[row.id]) : selected;
   const { stages, growth, blockGrowth, strengths } = checkpointReportStats(rows);
   const topics = checkpointQuestionTopics(rows);
   const recorded = Object.values(meta.times ?? {});
@@ -192,13 +195,13 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, r
       <div className="flex flex-col gap-3">
       <div className="flex flex-wrap justify-between items-center gap-2">
         <div className="seg xs">
-          <button type="button" aria-pressed={!errorsOnly} onClick={() => setErrorsOnly(false)}>{t("st.checkpointAllQuestions")} · {rows.length}</button>
-          <button type="button" aria-pressed={errorsOnly} onClick={() => setErrorsOnly(true)}>{errorLabel} · {errors.length}</button>
+          <button type="button" disabled={lockFilter} aria-pressed={!errorsOnly} onClick={() => setErrorsOnly(false)}>{t("st.checkpointAllQuestions")} · {rows.length}</button>
+          <button type="button" disabled={lockFilter} aria-pressed={errorsOnly} onClick={() => setErrorsOnly(true)}>{errorLabel} · {errors.length}</button>
         </div>
         {downloads("answers", `${fileName} - ${answersTitle}`, ru ? "Скачать разбор" : "Download answers")}
       </div>
-      {!selected.length && errorsOnly && <p className="card m-0" role="status">{t("st.checkpointNoErrors")}</p>}
-      {stageGroups(selected, true)}
+      {!visible.length && errorsOnly && <p className="card m-0" role="status">{t("st.checkpointNoErrors")}</p>}
+      {stageGroups(visible, true)}
       </div>
     </ReportSection>
     {conclusions(false)}

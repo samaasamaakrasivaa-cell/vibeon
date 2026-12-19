@@ -49,7 +49,7 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
       </div>
       <span className={`pill ${tone} capitalize`}>{t(status)}</span>
     </section></>}
-    {!pending && <CheckpointReview key={id} id={id} result={checkpointResult(data.definition, state.answers, data.marks, data.multiMode)}
+    {!pending && <CheckpointReview key={id + (data.publicationVersion ?? "")} version={data.publicationVersion ?? ""} id={id} result={checkpointResult(data.definition, state.answers, data.marks, data.multiMode)}
       meta={{ topic: data.topic, title: data.definition.title, student, studentHref: `/teacher/students/${checkpoint.studentId}`,
         gender: checkpoint.student.gender || guessGender(checkpoint.student.name), verdict: data.verdict,
         submittedAt: checkpoint.takenAt?.toISOString(), timeZone: teacher.timezone, times: data.times,

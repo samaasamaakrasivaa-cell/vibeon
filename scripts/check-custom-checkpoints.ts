@@ -3,7 +3,7 @@ import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
-import { checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
+import { checkpointRecommendationBreakdown, revisedCheckpointReview, checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
 import { normalize, scrubWithMap } from "../src/lib/ai/check-core";
 import { cleanOpts, parseImport } from "../src/lib/tasks/import-json";
@@ -246,6 +246,10 @@ assert.deepEqual(checkpointTaskReview({ requirements }, prompt, evidence, 3), { 
 assert.deepEqual(checkpointTaskReview({ requirements }, prompt, evidence, 4)?.requirements.map(row => [row.max, row.deduction]),
   [[1.33, 0], [2.67, 2.67]]);
 assert.equal(checkpointTaskReview({ requirements: [{ ...requirements[0], evidence: "Made up quote." }] }, prompt, evidence), null);
+assert.equal(checkpointTaskReview({ requirements }, prompt, evidence, 0.01), null);
+assert.equal(checkpointTaskReview({ requirements: [
+  { ...requirements[0], status: "partial", deduction: 0.5 },
+] }, prompt, evidence, 0.01), null);
 const writingPrompt = "Question the claim. Give a personal example. Use a reporting passive.";
 const writingAnswer = "I don’t think it guarantees anything. For example, I sometimes wake up tired.";
 const writingRequirements = [
@@ -260,6 +264,50 @@ assert.deepEqual(writingReview.requirements.map(row => [row.max, row.deduction])
 const quote = (phrase: string) => checkpointQuote(phrase, writingAnswer, scrubWithMap(writingAnswer));
 assert.equal(quote(writingRequirements[0].evidence), "I don’t think it guarantees anything.");
 assert.equal(quote("I don't think it guarantees better sleep."), undefined);
+{
+
+// A missing structure and an unrelated agreement error are distinct.
+const taskAnswer = "Well, it appear to help. It appear to work.";
+const taskPrompt = "Reply to a friend. Use a reporting passive.";
+const task = checkpointTaskReview({ requirements: [
+  { instruction: "Reply to a friend.", evidence: taskAnswer, status: "met", explanation: "Yes", max: 8, deduction: 0 },
+  { instruction: "Use a reporting passive.", evidence: "", status: "missing", explanation: "Omitted", max: 2, deduction: 2 },
+] }, taskPrompt, taskAnswer)!;
+const agreement = { start: 6, end: 15, original: "it appear", corrected: "it appears", category: "grammar", kind: "error",
+  criterion: "grammar", part: 0, explanation: "Agreement" } as const;
+const second = { ...agreement, original: "It appear", start: 25, end: 34 };
+const breakdown = checkpointRecommendationBreakdown(task, [agreement, agreement, { ...second, kind: "suggestion" },
+  { ...second, decision: "dismissed" }, { ...second, category: "transcription" }, { ...second, category: "punctuation" }], taskAnswer);
+assert.deepEqual([breakdown.score, breakdown.count, breakdown.deduction, breakdown.unresolved], [7.5, 1, 0.5, false]);
+assert.equal(checkpointRecommendationBreakdown(task, [agreement, second], taskAnswer).score, 7);
+assert.equal(checkpointRecommendationBreakdown(task, [agreement, second], taskAnswer, { rate: 5, decisions: { 1: "repeat" } }).score, 7.5);
+assert.equal(checkpointRecommendationBreakdown(task, [agreement], taskAnswer, { rate: 0, decisions: {} }).score, 8);
+assert.equal(checkpointRecommendationBreakdown(task, [agreement, second, { ...second, start: 28, original: "appear" }],
+  taskAnswer, { rate: 10, decisions: {} }).score, 6);
+assert.equal(checkpointRecommendationBreakdown({ ...task, score: 0.1 }, [agreement], taskAnswer).score, 0);
+const overlap = { ...task, requirements: [task.requirements[0], { ...task.requirements[1], evidence: taskAnswer }] };
+assert.ok(checkpointRecommendationBreakdown(overlap, [agreement], taskAnswer).unresolved);
+assert.equal(checkpointRecommendationBreakdown(overlap, [agreement], taskAnswer, { rate: 5, decisions: { 0: "covered" } }).score, 8);
+// A wrong negative flag from the model must not disable explicit grammar requirements.
+const misplaced = "It is said be useful.";
+const attempted = { ...task, score: 9, requirements: [task.requirements[0], { ...task.requirements[1],
+  status: "partial" as const, deduction: 1, grammarTarget: false, evidence: misplaced }] };
+const passiveError = { ...agreement, original: "said be", corrected: "said to be", start: 6, end: 13 };
+assert.ok(checkpointRecommendationBreakdown(attempted, [passiveError], misplaced).unresolved);
+assert.equal(checkpointRecommendationBreakdown(attempted, [passiveError], misplaced, { rate: 5, decisions: { 0: "covered" } }).score, 9);
+const revised = (patch: Partial<typeof task.requirements[number]>, rate = 5, confirmed = true) => revisedCheckpointReview(
+  { confirmed, taskReview: task, draft: [agreement] },
+  { requirements: [{ ...task.requirements[0], ...patch }, task.requirements[1]], score: 999 },
+  { rate, decisions: {} }, taskPrompt, taskAnswer);
+assert.equal(revised({ status: "partial", deduction: 0.75, explanation: "Revised" })?.taskReview.score, 7.25);
+assert.equal(revised({ status: "missing", evidence: "" })?.taskReview.score, 0);
+assert.equal(revised({ status: "partial", deduction: 8 }), undefined);
+assert.equal(revised({ max: 10 }), undefined);
+assert.equal(revised({ evidence: "Invented" }), undefined);
+assert.equal(revised({ instruction: "Invented" }), undefined);
+assert.equal(revised({}, 100), undefined);
+assert.equal(revised({}, 5, false), undefined);
+}
 const originalNames = "Liam agreed. Nora disagreed. Liam reported it. Nora reported it.";
 const maskedNames = scrubWithMap(originalNames, ["Liam", "Nora"]);
 assert.equal(checkpointQuote("[имя] disagreed.", originalNames, maskedNames), "Nora disagreed.");

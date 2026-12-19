@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmCheckpoint } from "@/lib/checkpoints/actions";
 import { pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
@@ -16,10 +16,10 @@ import { CheckpointReport, type CheckpointReportMeta } from "./CheckpointReport"
 
 type Result = ReturnType<typeof checkpointResult>;
 
-export function CheckpointReview({ id, result, published, language, questionNotes, meta, publishedScores, savedMultiMode }: {
+export function CheckpointReview({ id, version, result, published, language, questionNotes, meta, publishedScores, savedMultiMode }: {
   savedMultiMode?: MultipleChoiceScoringMode;
   meta: CheckpointReportMeta; publishedScores?: { correct: number; total: number };
-  id: string; result: Result; published: boolean; language?: Record<string, CheckpointLanguage>;
+  id: string; version: string; result: Result; published: boolean; language?: Record<string, CheckpointLanguage>;
   questionNotes?: Record<string, string>;
 }) {
   const { t, lang } = useT();
@@ -33,7 +33,13 @@ export function CheckpointReview({ id, result, published, language, questionNote
   const choice = manual ?? meta.verdict;
   const needsDecision = meta.passPercent === null;
   const [decisions, setDecisions] = useState<Record<string, boolean | null>>({});
-  const [points, setPoints] = useState<Record<string, { max: string; score: string }>>({});
+  const [points, setPoints] = useState<Record<string, { max: string; score: string; suggested?: boolean }>>({});
+  const [reviews, setReviews] = useState(language ?? {});
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const editing = Object.values(busy).some(Boolean);
+  const onBusy = useCallback((key: string, value: boolean) => {
+    setBusy(current => Boolean(current[key]) === value ? current : { ...current, [key]: value });
+  }, []);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -86,7 +92,7 @@ export function CheckpointReview({ id, result, published, language, questionNote
             : "Each selected answer in a question with several correct options is scored separately.")}
       </p>
     </section>}
-    <CheckpointReport meta={{ ...meta, verdict: choice }} rows={rows}
+    <CheckpointReport lockFilter={editing || pending} editingIds={points} meta={{ ...meta, verdict: choice }} rows={rows}
       correct={!changed ? publishedScores?.correct ?? correct : correct}
       total={!changed ? publishedScores?.total ?? total : total}
       pending={unmarked} draft={!published || changed} renderRow={(_row, index, duration) => {
@@ -96,14 +102,20 @@ export function CheckpointReview({ id, result, published, language, questionNote
           max: original.score === null ? "" : String(original.max), score: original.score === null ? "" : String(original.score),
         };
         const edit = (name: "max" | "score", value: string) =>
-          setPoints(current => ({ ...current, [row.id]: { ...fields, ...current[row.id], [name]: value } }));
+          setPoints(current => ({ ...current, [row.id]: { ...fields, ...current[row.id], [name]: value, suggested: false } }));
         const overridden = row.right !== row.automatic;
         const decisionLabel = overridden ? (row.right ? "pl.creditUndo" : "st.checkpointRestoreAnswer") :
           row.right ? "st.checkpointRejectAnswer" : "pl.creditAccept";
         const languageReview = row.recording || (row.answered && (row.type === "open" || row.type === "essay"))
           ? <CheckpointResponseLanguage id={id} itemId={row.id} recording={row.recording}
-            answer={row.value} initial={language?.[row.id]} max={fields.max}
-            onUseScore={(max, score) => setPoints(current => ({ ...current, [row.id]: { max: String(max), score: String(score) } }))} />
+            answer={row.value} initial={reviews[row.id]} max={fields.max} publishing={pending}
+            onBusy={onBusy}
+            onChange={next => {
+              setReviews(current => ({ ...current, [row.id]: next }));
+              setPoints(current => current[row.id]?.suggested
+                ? { ...current, [row.id]: { max: current[row.id].max, score: "" } } : current);
+            }}
+            onUseScore={(max, score) => setPoints(current => ({ ...current, [row.id]: { max: String(max), score: String(score), suggested: true } }))} />
           : undefined;
         return <CheckpointAnswerCard key={row.id} row={row} number={index + 1} duration={duration}
           audio={languageReview}
@@ -120,14 +132,24 @@ export function CheckpointReview({ id, result, published, language, questionNote
           {row.key && <p className="small">Ключ для преподавателя · {row.key}</p>}
           {row.first && row.first !== row.value && <p className="small muted">Первый ответ · {row.first}</p>}
           {row.manual && <div className="grid gap-3 sm:grid-cols-2 mt-3">
+            {published && original.score !== null && <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
+              <strong className="small">{ru ? "Опубликовано" : "Published"} · {original.score} / {original.max}</strong>
+              {points[row.id] ? <button className="btn secondary sm" type="button" disabled={pending || busy[row.id]}
+                onClick={() => setPoints(current => { const next = { ...current }; delete next[row.id]; return next; })}>
+                {ru ? "Вернуть опубликованный балл" : "Restore published score"}
+              </button> : row.answered && <button className="btn secondary sm" type="button" disabled={pending || busy[row.id]}
+                onClick={() => edit("score", "")}>{ru ? "Отменить утверждение и переоценить" : "Reopen and regrade"}</button>}
+              <p className="small muted m-0">{ru ? "Ученик видит прежний балл до повторной публикации." : "The previous grade stays visible until you republish."}</p>
+            </div>}
             <label className="field">Максимальный балл
               <input className="input" type="number" min="0.01" max="1000" step="0.01" inputMode="decimal" value={fields.max}
-                disabled={pending} onChange={event => edit("max", event.target.value)} />
+                disabled={pending || busy[row.id]} onChange={event => edit("max", event.target.value)} />
             </label>
             <label className="field">Балл ученика
               <input className="input" type="number" min="0" max={fields.max || undefined} step="0.01" inputMode="decimal"
-                value={fields.score} readOnly={!row.answered} disabled={pending} onChange={event => edit("score", event.target.value)} />
+                value={fields.score} readOnly={!row.answered} disabled={pending || busy[row.id]} onChange={event => edit("score", event.target.value)} />
             </label>
+            {points[row.id]?.suggested && <span className="small muted sm:col-span-2">{ru ? "Подставлена рекомендация. Балл можно изменить вручную." : "Suggested score applied. You can override it."}</span>}
             {points[row.id] && row.score === null &&
               <p className="small muted sm:col-span-2 m-0">Укажите максимум больше нуля и балл от нуля до максимума.</p>}
           </div>}
@@ -153,14 +175,16 @@ export function CheckpointReview({ id, result, published, language, questionNote
         </label>
       </fieldset>}
       {error && <p className="alert m-0" role="alert">{error}</p>}
-      <button type="button" className="btn primary self-start" disabled={pending || unmarked || (needsDecision && !choice)} onClick={() => start(async () => {
+      {editing && <p className="muted small m-0">{ru ? "Перед публикацией завершите проверку и сохраните правки." : "Finish reviewing and save edits before publishing."}</p>}
+      <button type="button" className="btn primary self-start" disabled={pending || editing || (published && !changed) || unmarked || (needsDecision && !choice)} onClick={() => start(async () => {
         try {
-          const response = await confirmCheckpoint(id, input, needsDecision && manual !== meta.verdict ? manual : undefined,
+          const response = await confirmCheckpoint(id, input, version,
+            Object.fromEntries(Object.keys(input).map(key => [key, reviews[key]?.version ?? ""])), needsDecision && manual !== meta.verdict ? manual : undefined,
             canRescore && changedMultiMode ? selectedMultiMode : undefined);
           if (response.error) return setError(response.error);
           setDecisions({}); setPoints({}); setManual(undefined); setMultiMode(undefined); setError(""); router.refresh();
         } catch { setError(ru ? "Не удалось сохранить оценки. Попробуйте ещё раз." : "Couldn't save the grades. Try again."); }
-      })}>{ru ? "Утвердить и опубликовать" : "Approve and publish"}</button>
+      })}>{published ? (ru ? "Утвердить обновлённый результат" : "Publish updated result") : ru ? "Утвердить и опубликовать" : "Approve and publish"}</button>
     </section>
   </div>;
 }
