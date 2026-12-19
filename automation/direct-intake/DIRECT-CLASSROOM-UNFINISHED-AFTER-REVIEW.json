@@ -8,9 +8,9 @@
     "base_sha": "b59a82091c76ba7f99adf44f9e77bbad62784605",
     "branch": "codex/live-classroom/unfinished-after-review",
     "head_sha": "bb66476cafafd4c9675a0f6dc328f2cbe2ca0870",
-    "next": "Сверить итоговую сборку в двух кабинетах, ревью и CI. Проверить черновик пересдачи и историю комментариев.",
+    "next": "Сверить интеграцию с main ac48352f, дождаться подтверждения от сайта.",
     "pr": 505,
-    "stage": "review",
+    "stage": "integration",
     "test_run": 50498553739
   },
   "release": null,
