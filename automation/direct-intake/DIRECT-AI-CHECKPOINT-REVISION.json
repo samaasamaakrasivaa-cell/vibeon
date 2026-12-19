@@ -1,10 +1,15 @@
 {
   "claim_id": "48942561ad2746b29f8f6273c7b12107",
   "handoff": null,
-  "issue": null,
+  "issue": 508,
   "key": "DIRECT-AI-CHECKPOINT-REVISION",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "f3b1d39a08734783d33fa7bd5ec42bb0d59afb0a",
+    "branch": "codex/ai-quality/checkpoint-revision",
+    "next": "Проверить отправку на доработку одного задания, историю, видимость и оценивание.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
