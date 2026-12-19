@@ -9,6 +9,7 @@
     "branch": "codex/ai-quality/checkpoint-regrade",
     "head_sha": "258f681a83d9d548bafc7ee06276a06a75e22fa7",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "pr": 495,
     "stage": "review"
   },
   "release": null,
