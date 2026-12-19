@@ -176,7 +176,7 @@ export async function generateCheckpointCoaching(id: string, itemId: string, exp
   if (!missingCoaching(task)) return { language: item.language, added: 0 };
 
   // Coalesce simultaneous clicks for the same authorized answer in this server process.
-  const key = JSON.stringify([teacher.id, id, itemId, version, lang]);
+  const key = JSON.stringify([teacher.id, id, itemId, version]);
   const pending = pendingCoaching.get(key);
   if (pending) return pending;
   const names = [row.student.name, row.student.lastName, teacher.name, teacher.lastName];
@@ -196,7 +196,7 @@ Return JSON only: {"requirements":[{"number":1,"tip":"action","example":"English
       const llm = llmFor("check", await aiCtx(teacher));
       const reply = await llm(modelsFor("check", item.data.definition.level)[0], [
         { role: "system", content: system }, { role: "user", content: JSON.stringify(payload) },
-      ], { json: true, temperature: 0.1, maxTokens: 5600, dataLogging: false, store: false });
+      ], { json: true, temperature: 0.1, maxTokens: 5600, reasoning: "none", dataLogging: false, store: false });
       const update = !reply.incomplete && addCheckpointCoaching(task, parseJsonLoose(reply.text));
       if (!update) return { error: text("Не удалось сверить рекомендации с требованиями. Разбор сохранён без изменений.",
         "Could not match the suggestions to the requirements. Your review is unchanged.") };
