@@ -16,7 +16,7 @@ import { canReviewHomeworkTask, homeworkTaskDone, isAssignedHomeworkTask } from 
 import { arrowHomeworkStatus, arrowKeyMatches, isHomeworkArrow } from "./homework-arrow";
 import { archiveDiscussionNote, exerciseDiscussion, priorDiscussionNote, summarizeDiscussions } from "./homework-discussion";
 import {
-  maxWritingText, readWritingWork, writingComplete, writingFeedback, writingHasFeedback, writingLiveKey,
+  maxWritingText, readWritingWork, unfinishedReview, writingComplete, writingFeedback, writingHasFeedback, writingLiveKey,
   writingPrompts, writingValues, writtenTask, type WritingFeedback, type WritingValues, type WritingWork,
 } from "./homework-writing";
 
@@ -121,7 +121,8 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
     tasks: tasks.map((task) => {
       const current = answerById.get(task.id);
       const values = writingValues(task, current?.payload);
-      const saved = work.exercises[task.id];
+      const resumed = unfinishedReview(task, work.exercises[task.id], current);
+      const saved = resumed ?? work.exercises[task.id];
       const publication = currentEge38Publication(work, task, current);
       const attemptKey = teacher ? ege38Source(work, task, current) : null;
       const ege38 = task.type === "essay" && (teacher || publication) ? {
@@ -136,7 +137,8 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
       return {
         id: task.id, type: task.type, title: task.title, ege38, prompts: writingPrompts(task), values,
         speaking4Published: currentSpeaking4Publication(work, task, current),
-        state: saved?.state ?? (legacy?.ok === true ? "accepted" as const : undefined),
+        hasRevision: teacher && !!saved?.revision,
+        state: saved?.state ?? (!resumed && legacy?.ok === true ? "accepted" as const : undefined),
         acceptedRows: work.acceptedRows?.[task.id], keyMatches: arrowKeyMatches(task, values),
         draft: teacher && saved?.draftSource === sources[task.id] ? saved?.draft : undefined, published: publication?.language ?? saved?.published,
         attempts: saved?.attempts ?? [], revision: teacher ? undefined : saved?.revision,
@@ -261,6 +263,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         if (command.type === "comment") {
           exercises[task.id] = { ...saved, comment: command.comment };
         } else if (command.type === "save") {
+          if (command.feedback.correct && !writingComplete(values)) return { status: 422 } as const;
           if (!sameKeys(values, command.feedback.fields)) return { status: 400 } as const;
           exercises[task.id] = { ...saved, draft: command.feedback, draftSource: sources[task.id] };
         } else {
@@ -291,7 +294,13 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       } else {
         const supplied = command.type === "finish" ? {} : command.feedback;
         if ((command.type !== "finish" && !tasks.length) || Object.keys(supplied).some((id) => !tasks.some((task) => task.id === id))) return { status: 400 } as const;
-        const items = tasks.map((task) => {
+        // Grade only what the learner has finished, even for an older client.
+        // Never silently drop feedback submitted against an incomplete answer.
+        const ready = tasks.filter((task) => !exercises[task.id]?.revision &&
+          writingComplete(writingValues(task, answerById.get(task.id)?.payload)));
+        if ((command.type !== "finish" && !ready.length) ||
+            Object.keys(supplied).some((id) => !ready.some((task) => task.id === id))) return { status: 422 } as const;
+        const items = ready.map((task) => {
           const values = writingValues(task, answerById.get(task.id)?.payload);
           const saved = exercises[task.id] ?? {};
           const previous = answerById.get(task.id)?.teacherReview as { ok?: boolean } | null;
@@ -333,7 +342,10 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
 
         const remaining = answerable.some(({ id }) => !tasks.some((task) => task.id === id) &&
           (requiresRevision(id) || answerById.get(id)?.status === "NEEDS_REVIEW"));
-        if (complete && (command.type === "finish" || (command.type === "accept" && !remaining))) {
+        // The original answer can be complete while its revision is still in progress.
+        // Check the post-decision state, including exercises skipped above.
+        const writingDone = tasks.every(({ id }) => exercises[id]?.state === "accepted" && !exercises[id]?.revision);
+        if (complete && writingDone && (command.type === "finish" || (command.type === "accept" && !remaining))) {
           const batch = data.batch ?? data.batches[0];
           if (batch) batches = closeHomeworkBatch(batches, batch);
           await notifyHomeworkReviewed(tx, data, answerable);

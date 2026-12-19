@@ -18,7 +18,7 @@ import { hhmm } from "@/lib/time";
 import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { summarizeDiscussions } from "@/lib/homework-discussion";
 import { homeworkFor, homeworkTimeline } from "@/lib/homework";
-import { readWritingWork, writingLiveKey, writingValues } from "@/lib/homework-writing";
+import { readWritingWork, unfinishedReview, writingLiveKey, writingValues } from "@/lib/homework-writing";
 import { currentWritingPublication, writingSourceKey } from "@/lib/homework-writing-server";
 import { currentSpeaking4Publication } from "@/lib/speaking4-review-server";
 import { currentHomeworkAnswers, isAssignedHomeworkTask } from "@/lib/homework-review";
@@ -147,7 +147,23 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   ).map((task) => !task.options?.teacherKey && !task.options?.help?.hidden ? task : {
     ...task, options: { ...task.options, teacherKey: undefined, help: task.options?.help?.hidden ? undefined : task.options?.help },
   });
-  const visibleIds = new Set(visibleTasks.map((task) => task.id));
+  // Project the recovery without writing during a page load. Both roles must
+  // see the same open answer, including in the group member's review filters.
+  const visibleById = new Map(visibleTasks.map((task) => [task.id, task]));
+  for (const answer of rows0) {
+    const member = snapshotByLesson.get(answer.lessonInstanceId);
+    const task = visibleById.get(answer.taskId);
+    if (!member || member.studentId !== answer.studentId || !task || answer.status !== "REVIEWED") continue;
+    const work = readWritingWork(member.live);
+    const resumed = unfinishedReview(task, work.exercises[task.id], answer);
+    if (!resumed) continue;
+    work.exercises[task.id] = resumed;
+    answer.teacherReview = null;
+    answer.status = "DRAFT";
+    if (member.studentId && homeworkReviewStatuses?.[member.studentId]?.[task.id])
+      homeworkReviewStatuses[member.studentId][task.id] = "DRAFT";
+  }
+  const visibleIds = new Set(visibleById.keys());
   const savedHomeworkAnswers = new Map((role === "student" ? currentHomeworkAnswers(rows0, lesson.id, lesson.studentId) : [])
     .filter((answer) => visibleIds.has(answer.taskId) && !isEmptyPayload(answer.payload)).map((answer) => [answer.taskId, answer]));
   const discussionByLesson = Object.fromEntries(memberSnapshots.map((member) => {
@@ -253,7 +269,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         homeworkHistoryMembers: role === "teacher" && group ? [...homeworkHistoryMembers].map(([sid, name]) => ({ sid, name })) : undefined,
         homeworkHistoryLearner: role === "teacher" && group && learner && homeworkHistoryMembers.has(learner) ? learner : undefined,
         homeworkHistoryFrom: role === "teacher" && typeof historyFrom === "string" && /^[A-Za-z0-9_-]{1,100}$/.test(historyFrom) ? historyFrom : undefined,
-        managedWriting: Object.entries(writingExercises).filter(([, exercise]) => !!exercise.state).map(([taskId]) => taskId),
+        managedWriting: Object.entries(writingExercises).filter(([id, exercise]) => assigned.has(id) && !!exercise.state).map(([taskId]) => taskId),
         canChooseLessonWords: role === "student" && !preview && lesson.status === "DONE",
         ...(nextLesson ? { completionNext: {
           startsAt: nextLesson.startsAt.getTime(), initialNow: now.getTime(),

@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { WritingView } from "@/lib/homework-writing-server";
 import { Icon } from "../Icon";
-export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, historyFrom }: {
-  lessonId: string; taskId: string; beforeReview: () => Promise<void>; marked: boolean; historyFrom: string;
+export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, complete, historyFrom }: {
+  lessonId: string; taskId: string; beforeReview: () => Promise<void>; marked: boolean; complete: boolean; historyFrom: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -41,6 +41,7 @@ export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, hi
     } finally { setBusy(false); }
   }
 
+  if (!complete) return <p className="mt-3 small muted">Упражнение ещё не заполнено. Ученик может продолжать работу.</p>;
   return <div className="mt-3 flex flex-wrap items-center gap-2">
     <button className={`btn sm ${marked || localMark ? "tinted" : "secondary"}`} type="button" aria-pressed={marked || localMark}
       disabled={busy || marked || localMark} onClick={() => void save()}><Icon name="check" size="sm" />Всё верно</button>
