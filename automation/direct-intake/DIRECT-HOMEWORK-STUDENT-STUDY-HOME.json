@@ -1,10 +1,15 @@
 {
   "claim_id": "7669264bedce4691ac28b2e6f0c69c8a",
   "handoff": null,
-  "issue": null,
+  "issue": 518,
   "key": "DIRECT-HOMEWORK-STUDENT-STUDY-HOME",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "dd804ff796702e8b766a19970b18b9c01f5b1012",
+    "branch": "codex/homework/student-dashboard-study",
+    "next": "Проверить главную на отдельных синтетических учениках",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
