@@ -1,5 +1,5 @@
-import { PreviousAttempt, SubmitRevision } from "@/components/checkpoints/CheckpointRevision";
-import { safeRichHtml } from "@/lib/tasks/rich-html";
+import { PreviousAttempt, RevisionTask, SubmitRevision, type SharedAttempt } from "@/components/checkpoints/CheckpointRevision";
+import { activeRevision, practicalAnswer, type Revision } from "@/lib/checkpoints/revisions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/Icon";
@@ -29,41 +29,54 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   const dueDate = data.assignment?.dueDate;
   const state = progress(c.answers);
   const ru = lang === "ru";
-  const revisable = data.revisions && c.status !== checkpointStatus.assigned ? studentCards(data.definition) : [];
-  const revisions = revisable.flatMap(card => card.items.flatMap(item => {
-    const attempts = data.revisions?.[item.id];
-    if (!attempts?.length) return [];
-    return attempts.map((r, i) => {
-      // Project only this attempt's shared copy. Never spread a revision or a private review into client props.
-      const prior = <PreviousAttempt id={id} item={item.id} revision={{ message: r.message, feedback: r.feedback,
-        answer: r.answer && { value: r.answer.value, unknown: r.answer.unknown, recording: r.answer.recording }, mark: r.mark }} />;
-      const label = card.stage + " · №" + (card.number + 1);
-      if (r.phase === "published") return <details key={r.id} className="card">
-        <summary className="cursor-pointer">{label} · {ru ? "История доработки" : "Revision history"} {i + 1}</summary>{prior}
-      </details>;
-      return <section key={r.id} className="card min-w-0 grid gap-3 [overflow-wrap:anywhere]">
-        <h2 className="m-0">{label} · {r.phase === "open" ? ru ? "На доработку" : "Needs revision" :
-          ru ? "Новый ответ отправлен" : "New answer submitted"}</h2>
-        {card.title && card.title !== item.question && <div dangerouslySetInnerHTML={{ __html: safeRichHtml(card.title) }} />}
-        <div className="checkpoint-question-prompt" dangerouslySetInnerHTML={{ __html: safeRichHtml(item.question) }} />
-        {item.keyword && <strong>{item.keyword}</strong>}
-        {prior}
-        {r.phase === "open" ? <SubmitRevision id={id} item={item.id} revisionId={r.id} voice={card.type === "record"} initial={r.recording} /> :
-          r.submission?.recording ? <audio controls preload="none" className="w-full" src={checkpointRecordingUrl(id, item.id, r.submission.recording)} /> :
+  const cards = c.status === checkpointStatus.assigned ? [] : studentCards(data.definition);
+  const prompts = new Map(cards.flatMap(card => card.items.map(item => [item.id, {
+    title: card.title, question: item.question, keyword: item.keyword, voice: card.type === "record",
+  }] as const)));
+  // Never send the teacher's draft, raw transcript, or private fields of a revision to a client component.
+  function shared(r: Revision): SharedAttempt {
+    return { message: r.message, feedback: r.feedback, initiator: r.initiator, mark: r.mark,
+      answer: r.answer && { value: r.answer.value, unknown: r.answer.unknown, recording: r.answer.recording } };
+  }
+  const revisions = cards.flatMap(card => card.items.flatMap(item => {
+    const r = activeRevision(data, item.id);
+    if (!r) return [];
+    const prompt = prompts.get(item.id)!;
+    return <section key={r.id} id={"attempt-" + item.id} className="card min-w-0 grid gap-3 [overflow-wrap:anywhere]">
+      <h2 className="m-0">{card.stage} · №{card.number + 1} · {r.phase === "open" ? ru ? "На доработку" : "Needs revision" :
+        ru ? "Новый ответ отправлен" : "New answer submitted"}</h2>
+      <RevisionTask prompt={prompt} />
+      {r.phase === "open" ? <>
+        <PreviousAttempt id={id} item={item.id} revision={shared(r)} />
+        <SubmitRevision id={id} item={item.id} prompt={prompt} attempt={{ kind: "requested", revisionId: r.id, initial: r.recording }} />
+      </> : <>
+        {r.submission?.recording ? <audio controls preload="none" className="w-full" src={checkpointRecordingUrl(id, item.id, r.submission.recording)} /> :
           <p className="whitespace-pre-wrap">{r.submission?.value}</p>}
-        {c.status === checkpointStatus.done && <p className="small muted">{ru ? "Ниже остаётся прежний результат до новой проверки." :
-          "Your previous result remains below until the revision is graded."}</p>}
-      </section>;
-    });
+        <details><summary className="cursor-pointer">{ru ? "Предыдущий ответ и разбор" : "Previous answer and feedback"}</summary>
+          <PreviousAttempt id={id} item={item.id} revision={shared(r)} />
+        </details>
+      </>}
+      {c.status === checkpointStatus.done && <p className="small muted m-0">{ru ? "Ниже остаётся прежний результат до новой проверки." :
+        "Your previous result remains below until the revision is graded."}</p>}
+    </section>;
   }));
   let content;
   if (c.status === checkpointStatus.done) {
     const { rows, correct, total } = checkpointResult(data.definition, state.answers, data.marks, data.multiMode);
-    const published = rows.map(({ key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row }) => ({
-      ...row, explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
-      feedback: data.publishedFeedback?.[row.id],
-      audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
-    }));
+    const published = rows.map(source => {
+      const { key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row } = source;
+      const active = activeRevision(data, row.id);
+      const history = data.revisions?.[row.id]?.filter(r => r.phase === "published").map(shared);
+      return {
+        practice: practicalAnswer(source) || history?.length ? {
+          id, history, active: active?.phase,
+          retry: !active && practicalAnswer(source) ? { prompt: prompts.get(row.id)!, version: data.publicationVersion ?? "" } : undefined,
+        } : undefined,
+        ...row, explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
+        feedback: data.publishedFeedback?.[row.id],
+        audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
+      };
+    });
     content = <CheckpointReport correct={data.scores?.correct ?? correct} total={data.scores?.total ?? total} rows={published}
       meta={{ topic: data.topic, title: data.definition.title, student: [c.student.name, c.student.lastName].filter(Boolean).join(" "),
         gender: c.student.gender || guessGender(c.student.name), verdict: data.verdict,
@@ -71,7 +84,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   } else if (c.status === checkpointStatus.assigned) {
     content = <CheckpointRunner id={id} cards={studentCards(data.definition)} initial={state.answers} initialIndex={state.cursor} initialTimes={data.times}
       initiallyStarted={checkpointStarted(c.answers)} />;
-  } else {
+  } else if (!revisions.length) {
     content = <section className="card checkpoint-intro" aria-labelledby="checkpoint-submitted-title">
       <header className="checkpoint-intro-heading">
         <span className="checkpoint-intro-icon"><Icon name="check" /></span>

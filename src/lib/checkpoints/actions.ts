@@ -17,6 +17,7 @@ import { multipleChoiceRescoreEnabled, multipleChoiceScoringModes } from "./mult
 import { adjusted, checkpointFeedback, feedbackRequests } from "./feedback";
 import { checkpointVerdicts, maxCheckpointCardTime } from "./report";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
+import { improvementTarget, refreshRevision, submitAttempt, submitImprovement } from "./revision-server";
 import { activeRevision, reviewState, type Revision } from "./revisions";
 import type { Stage } from "../roadmap/cefr";
 
@@ -209,10 +210,6 @@ const returnInput = z.object({
     verdict: z.enum(checkpointVerdicts).optional(), mode: z.enum(multipleChoiceScoringModes).optional(),
   }),
 });
-function refreshRevision(id: string) {
-  for (const path of [reviewLink(id), "/student/checkpoints/" + id, "/student", "/teacher"]) revalidatePath(path);
-}
-
 export async function requestCheckpointRevision(id: string, key: string, version: string, revisionVersion: string,
   languageVersion: string, input: unknown) {
   const teacher = await requireUser("TEACHER");
@@ -279,23 +276,33 @@ export async function submitCheckpointRevision(id: string, key: string, revision
     const voice = checkpointCards(data.definition).some(c => c.type === "record" && c.items.some(i => i.id === key));
     if (voice ? !revision.recording || recording !== revision.recording : !value.trim() || recording !== undefined)
       return { error: "Добавьте новый ответ и проверьте, что он сохранился." };
-    revision.submission = voice ? { value: "", recording: revision.recording, unknown: false } : { value: value.trim(), unknown: false };
-    delete revision.recording;
-    revision.phase = "submitted";
-    revision.submittedAt = new Date().toISOString();
-    revision.language = { version: randomUUID() };
-    data.revisionVersion = randomUUID();
-    if (data.revisionDraft) {
-      const fields = data.revisionDraft.points[key];
-      if (fields?.max) data.revisionDraft.points[key] = { max: fields.max, score: "" };
-      else delete data.revisionDraft.points[key];
-      delete data.revisionDraft.selections[key];
-    }
+    submitAttempt(data, key, revision, voice ? { value: "", recording: revision.recording, unknown: false } :
+      { value: value.trim(), unknown: false });
     await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });
     return { ok: true };
   });
   if (result.ok) refreshRevision(id);
   return result;
+}
+
+export async function improveCheckpointText(id: string, key: string, published: string, value: string) {
+  const user = await requireUser("STUDENT");
+  if (!keySchema.safeParse(key).success || typeof value !== "string" || !value.trim() || value.length > 8000)
+    return { error: "Проверьте ответ." };
+  const saved = await db.$transaction(async tx => {
+    const [cp] = await tx.$queryRaw<{ status: string; results: unknown; answers: unknown }[]>`
+      SELECT c.status, c.results, c.answers FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
+      WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."userId" = ${user.id}
+        AND c.status = ${checkpointStatus.done} FOR UPDATE OF c`;
+    const target = cp && improvementTarget(cp, key, published, false);
+    if (!target) return false;
+    const updated = submitImprovement(target, { value: value.trim(), unknown: false });
+    await tx.checkpoint.update({ where: { id }, data: { results: json(updated) } });
+    return true;
+  });
+  if (!saved) return { error: "Задание изменилось или уже отправлено. Скопируйте ответ и обновите страницу." };
+  refreshRevision(id);
+  return { ok: true };
 }
 
 export async function confirmCheckpoint(id: string, input: unknown, version: string, itemVersions: Record<string, string>, rawVerdict?: unknown, rawMultiMode?: unknown, rawFeedback: unknown = {}, revisionVersion = "") {

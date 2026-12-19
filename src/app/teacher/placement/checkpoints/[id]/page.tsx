@@ -54,7 +54,7 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
     {!pending && <CheckpointReview key={id + (data.publicationVersion ?? "") + (data.revisionVersion ?? "")}
       revisionVersion={data.revisionVersion} initialDraft={data.revisionDraft}
       revisions={Object.fromEntries(Object.entries(data.revisions ?? {}).map(([key, history]) =>
-        [key, history.map(({ id, phase, message, feedback, answer, mark }) => ({ id, phase, message, feedback, answer, mark }))]))} version={data.publicationVersion ?? ""} id={id} result={checkpointResult(data.definition, working.answers, working.marks, data.multiMode)}
+        [key, history.map(({ id, phase, initiator, message, feedback, answer, mark }) => ({ id, phase, initiator, message, feedback, answer, mark }))]))} version={data.publicationVersion ?? ""} id={id} result={checkpointResult(data.definition, working.answers, working.marks, data.multiMode)}
       meta={{ topic: data.topic, title: data.definition.title, student, studentHref: `/teacher/students/${checkpoint.studentId}`,
         gender: checkpoint.student.gender || guessGender(checkpoint.student.name), verdict: data.verdict,
         submittedAt: checkpoint.takenAt?.toISOString(), timeZone: teacher.timezone, times: data.times,
