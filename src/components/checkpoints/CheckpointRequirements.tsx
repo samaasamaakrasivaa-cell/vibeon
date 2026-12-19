@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { RequirementTip } from "./RequirementTip";
 import { useT } from "@/lib/i18n/client";
 import { languageLabels, checkpointRecommendationBreakdown, defaultGrammar, type CheckpointTaskReview, type GrammarPolicy, type Requirement } from "@/lib/checkpoints/language";
 import type { ResponseEdit } from "@/lib/placement/ai-feedback";
@@ -94,6 +95,14 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
             <textarea className="textarea" rows={3} maxLength={800} value={row.explanation}
               onChange={event => edit(i, { explanation: event.target.value })} />
           </label>
+          <label className="field">{text("Как улучшить", "How to improve")}
+            <textarea className="textarea" rows={2} maxLength={600} value={row.tip ?? ""}
+              onChange={event => edit(i, { tip: event.target.value })} />
+          </label>
+          <label className="field">{text("Пример на английском", "Example in English")}
+            <textarea className="textarea" rows={2} maxLength={600} value={row.example ?? ""}
+              onChange={event => edit(i, { example: event.target.value })} />
+          </label>
           {change && <button type="button" className="btn primary sm justify-self-start" disabled={invalid} onClick={() => onSave(change)}>
             {text("Сохранить правки", "Save changes")}
           </button>}
@@ -101,9 +110,15 @@ export function CheckpointRequirements({ saved, edits, source, speech, busy, onD
           <p className="m-0"><strong>{text("Требование", "Requirement")}</strong> · {row.instruction}</p>
           {row.evidence && <blockquote className="m-0">{row.evidence}</blockquote>}
           <p className="m-0 small">{row.explanation}</p>
+          <RequirementTip row={row} />
         </>}
       </li>)}
     </ul>
+    <label className="field">{text("Общая рекомендация к ответу", "Overall practice tip")}
+      <textarea className="textarea" rows={2} maxLength={600} disabled={busy} value={task.nextStep ?? ""}
+        placeholder={text("Что стоит потренировать в следующий раз", "What to practise next time")}
+        onChange={event => update({ task: { ...task, nextStep: event.target.value }, policy })} />
+    </label>
     <div className="grid gap-3 min-w-0 rounded-xl p-3 bg-[var(--surface2)]">
       <div className="flex flex-wrap justify-between items-center gap-2">
         <strong>{text("Выполнение задания", "Task fulfillment")}</strong>

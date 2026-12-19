@@ -1,3 +1,4 @@
+import { noteExplanation } from "./notes";
 import { z } from "zod";
 import type { ResponseEdit } from "../placement/ai-feedback";
 import type { PointMark } from "./definition";
@@ -37,7 +38,8 @@ export function checkpointFeedback(request: FeedbackRequest, language: Checkpoin
   const seen = new Set<string>();
   language.draft.forEach((edit, index) => {
     if (!visibleCheckpointEdit(edit, text, speech)) return;
-    const { part, start, end, original, corrected, category, criterion, kind, explanation } = edit;
+    const { part, start, end, original, corrected, category, criterion, kind } = edit;
+    const explanation = noteExplanation(edit);
     const key = JSON.stringify([start, end, corrected, kind]);
     if (seen.has(key)) return;
     seen.add(key);
@@ -54,7 +56,7 @@ export function checkpointFeedback(request: FeedbackRequest, language: Checkpoin
     });
   });
   return { comment, advice, text, speech, notes,
-    task: task && { max: task.max, score: task.score, requirements: task.requirements.map(
-      ({ instruction, evidence, status, explanation, max, deduction }) => ({ instruction, evidence, status, explanation, max, deduction })) },
+    task: task && { nextStep: task.nextStep, max: task.max, score: task.score, requirements: task.requirements.map(
+      ({ instruction, evidence, status, explanation, tip, example, max, deduction }) => ({ instruction, evidence, status, explanation, tip, example, max, deduction })) },
     recommended: result?.score, deduction: result?.deduction, capped: result?.capped };
 }

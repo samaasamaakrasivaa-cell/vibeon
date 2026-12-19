@@ -3,6 +3,8 @@ import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { amendNote, mergeNoteReview } from "../src/lib/checkpoints/notes";
+import { adviceLevel } from "../src/lib/checkpoints/language";
 import { adjusted, checkpointFeedback } from "../src/lib/checkpoints/feedback";
 import { type CheckpointEdit, checkpointRecommendationBreakdown, revisedCheckpointReview, checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
@@ -578,4 +580,59 @@ assert.throws(() => importCheckpoint(JSON.stringify({
   title: "Invalid material feedback", tasks: [{ type: "info", title: "Read", content: "Read this", explanation: "Unsupported" }],
 })), /Задание №1.*только в карточки с ответами/);
 
-console.log("Checkpoint import, privacy, optional stages, partial marks and rubric checks passed.");
+
+{
+  const original = "these choices";
+  const source = "🙂 these choices, these choices!";
+  const start = source.lastIndexOf(original);
+  const input = { start, end: start + original.length, original, category: "grammar", kind: "error", corrected: "this choice",
+    remove: false, explanation: "", alternatives: ["the choice", "the choice"] };
+  const draft = amendNote({}, input, source, true)!.draft!;
+  assert.equal(draft[0].start, start);
+  assert.equal(draft[0].teacher, "added");
+  assert.deepEqual(draft[0].alternatives, ["the choice"]);
+  for (const bad of [{ start: 0 }, { end: 100 }, { original: "other" }, { category: "spelling" },
+    { index: 1 }, { corrected: "" }, { category: "pronunciation" }, { alternatives: Array(6).fill("a") }]) {
+    assert.equal(amendNote({}, { ...input, ...bad }, source, true), undefined);
+  }
+  assert.equal(amendNote({ draft }, input, source, true), undefined);
+  const request = { useReview: true, comment: "", advice: "" };
+  const task = checkpointTaskReview({ nextStep: "Try a linking phrase.", requirements: [
+    { instruction: "Share choices.", status: "met", evidence: original, explanation: "Done", max: 10, deduction: 0,
+      tip: "Link the ideas.", example: "Still, there are other options." },
+  ] }, "Share choices.", source)!;
+  const auto = { ...draft[0], teacher: undefined, severity: "material" as const, topic: "old" };
+  const language = { transcript: source, confirmed: true, taskReview: task, draft: [auto],
+    grammar: { rate: 5 as const, decisions: { 0: "count" as const }, gross: { 0: true } } };
+  assert.equal(checkpointFeedback(request, language, "", true)?.recommended, 9.5);
+  const revised = { ...input, index: 0, checked: true, category: "pronunciation", explanation: "Vowel length" };
+  assert.equal(amendNote(language, revised, source, false), undefined);
+  assert.equal(amendNote(language, { ...revised, start: 3, end: 3 + original.length }, source, true), undefined);
+  const changed = amendNote(language, revised, source, true)!;
+  assert.equal(changed.draft![0].teacher, "edited");
+  assert.equal(changed.draft![0].topic, undefined);
+  assert.deepEqual(changed.grammar?.gross, {});
+  assert.equal(checkpointFeedback(request, changed, "", true), null);
+  const published = checkpointFeedback(request, { ...changed, confirmed: true }, "", true)!;
+  assert.equal(published.recommended, 10);
+  assert.equal(published.notes[0].edit.category, "pronunciation");
+  assert.match(published.notes[0].edit.explanation, /the choice/);
+  assert.equal(published.task?.requirements[0].example, "Still, there are other options.");
+  assert.equal(published.task?.nextStep, task.nextStep);
+  const privateNote = amendNote(language, { ...revised, category: "transcription" }, source, true)!;
+  assert.deepEqual(checkpointFeedback(request, { ...privateNote, confirmed: true }, "", true)?.notes, []);
+  assert.deepEqual(mergeNoteReview(privateNote.draft!, [auto]), privateNote.draft);
+  const suggestion = amendNote(language, { ...input, index: 0, kind: "suggestion" }, source, true)!;
+  assert.equal(checkpointFeedback(request, { ...suggestion, confirmed: true }, "", true)?.recommended, 10);
+  const revisedTask = revisedCheckpointReview(language, { ...task, nextStep: "Try again",
+    requirements: [{ ...task.requirements[0], example: "For instance...", tip: "One more" }] }, language.grammar, "Share choices.", source)!;
+  assert.equal(revisedTask.taskReview.score, task.score);
+  assert.equal(revisedTask.taskReview.requirements[0].tip, "One more");
+  assert.equal(revisedTask.taskReview.nextStep, "Try again");
+  assert.equal(checkpointTaskReview({ ...task, nextStep: 42 }, "Share choices.", source)?.score, 10);
+  assert.equal(adviceLevel("B1+", "A2"), "B1+");
+  assert.equal(adviceLevel("private", "B2"), "B2");
+  assert.equal(adviceLevel(null, "untrusted"), undefined);
+}
+
+console.log("Checkpoint import, privacy, optional stages, partial marks, annotations and coaching checks passed.");

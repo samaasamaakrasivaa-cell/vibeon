@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { transcribePlacement } from "@/components/ai/audio";
-import { AnnotatedResponse } from "@/components/placement/AnnotatedResponse";
+import { CheckpointAnnotations, type NoteDecision } from "./CheckpointAnnotations";
+import type { NoteInput } from "@/lib/checkpoints/notes";
 import { CheckpointRequirements, type ReviewChange } from "./CheckpointRequirements";
 import { assessCheckpointTask, saveCheckpointRequirements, reviewCheckpointLanguage, saveCheckpointTranscript, updateCheckpointLanguageReview } from "@/lib/checkpoints/language-actions";
 import { defaultGrammar, checkpointDraftRevision, type CheckpointLanguage } from "@/lib/checkpoints/language";
@@ -15,13 +16,15 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
   publishing: boolean; onBusy: (itemId: string, value: boolean) => void; onChange: (value: CheckpointLanguage) => void;
   max: string; onUseScore: (max: number, score: number) => void;
 }) {
-  const { lang, t } = useT();
+  const { lang } = useT();
   const ru = lang === "ru";
   const language = initial ?? {};
   const version = language.version ?? "";
   const [editing, setEditing] = useState(false);
+  const [editor, setEditor] = useState<Pick<NoteInput, "index" | "start" | "end" | "original">>();
   function setLanguage(next: CheckpointLanguage) {
     setEditing(false);
+    setEditor(undefined);
     onChange(next);
   }
   const [transcript, setTranscript] = useState(initial?.transcript ?? "");
@@ -30,13 +33,13 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
   const [operation, setOperation] = useState<"speech" | "save" | "review" | "confirm" | "decision" | "task" | "requirements">();
   const [running, start] = useTransition();
   const pending = publishing || running;
-  const locked = pending || editing;
+  const locked = pending || editing || !!editor;
   const audio = recording && checkpointRecordingUrl(id, itemId, recording);
   const dirty = Boolean(audio && transcript !== (language.transcript ?? ""));
   const source = audio ? language.transcript ?? "" : answer;
   const draft = language.draft;
   const task = language.confirmed ? language.taskReview : undefined;
-  const busy = editing || running || dirty;
+  const busy = editing || running || dirty || !!editor;
   useEffect(() => { onBusy(itemId, busy); }, [busy, itemId, onBusy]);
   const text = (russian: string, english: string) => ru ? russian : english;
 
@@ -50,8 +53,10 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
     }
   }
 
-  function run(kind: NonNullable<typeof operation>, decision?: "reopen" | { index: number; dismissed: boolean }, change?: ReviewChange) {
-    if ((kind === "review" || kind === "speech" || kind === "save") && language.taskReview &&
+  function run(kind: NonNullable<typeof operation>, decision?: "reopen" | NoteDecision, change?: ReviewChange) {
+    if ((kind === "speech" || kind === "save") && draft?.length) {
+      if (!window.confirm(text("При смене текста сбросятся все пометки и разбор требований. Продолжить?", "Changing the text clears all annotations and task feedback. Continue?"))) return;
+    } else if ((kind === "review" || kind === "speech" || kind === "save") && language.taskReview &&
       !window.confirm(text("Заново проверить язык и сбросить разбор требований? Опубликованные баллы сохранятся.", "Reset the requirements review? Published grades are preserved."))) return;
     if (kind === "task" && task && !window.confirm(text("Заменить текущий разбор требований и настройки грамматики новым?", "Replace current requirements and grammar settings?"))) return;
     setOperation(kind);
@@ -119,33 +124,9 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
       </button>
     </div>
     {error && <p className="alert m-0" role="alert">{error}</p>}
-    {source && <div className="checkpoint-language-columns">
-      <div>
-        <h4 className="mt-0 mb-2">{audio ? text("Текст расшифровки", "Transcript text") : text("Текст ученика", "Student response")}</h4>
-        <AnnotatedResponse key={source + checkpointDraftRevision(draft ?? [])} text={source}
-          edits={dirty ? [] : draft?.filter(edit => edit.decision !== "dismissed") ?? []} kind={audio ? "speaking" : "writing"} />
-      </div>
-      <div>
-        <h4 className="mt-0 mb-2">{text("Пометки ИИ", "AI annotations")}</h4>
-        {dirty || !draft ? <p className="muted small m-0">{text("Пометки появятся после языковой проверки.", "Annotations appear after the language review.")}</p>
-          : !draft.length ? <p className="muted small m-0">{text("ИИ не предложил языковых правок.", "AI suggested no language changes.")}</p>
-          : <ul className="checkpoint-language-notes">
-            {draft.map((edit, index) => {
-              const dismissed = edit.decision === "dismissed";
-              return <li key={index} data-dismissed={dismissed}>
-                <span className="small muted">{dismissed ? text("Пометка снята", "Dismissed")
-                  : t(edit.kind === "suggestion" ? "pl.annotationKind.suggestion" : "pl.annotationKind.error")}</span>
-                <p className="m-0"><span>{edit.original}</span>{edit.corrected && <> → <strong>{edit.corrected}</strong></>}</p>
-                <p className="small m-0">{edit.explanation}</p>
-                <button type="button" className="btn plain sm self-start" disabled={locked}
-                  onClick={() => run("decision", { index, dismissed: !dismissed })}>
-                  {dismissed ? text("Вернуть пометку", "Restore annotation") : text("Снять пометку", "Dismiss annotation")}
-                </button>
-              </li>;
-            })}
-          </ul>}
-      </div>
-    </div>}
+    {source && !dirty && <CheckpointAnnotations key={version} source={source} speech={!!audio} draft={draft ?? []}
+      disabled={locked} saving={pending} error={error} editor={editor} open={value => { setError(""); setEditor(value); }}
+      onDecision={value => run("decision", value)} />}
     {!dirty && draft && <div className="flex flex-wrap items-center gap-2">
       {language.confirmed ? <><span className="pill green">{text("Языковой разбор утверждён", "Language review confirmed")}</span>
         <button type="button" className="btn plain sm" disabled={locked} onClick={() => run("decision", "reopen")}>

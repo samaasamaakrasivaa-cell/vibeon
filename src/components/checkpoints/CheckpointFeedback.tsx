@@ -1,5 +1,6 @@
 "use client";
 
+import { RequirementTip } from "./RequirementTip";
 import { AnnotatedResponse } from "@/components/placement/AnnotatedResponse";
 import { adjusted, type PublishedFeedback } from "@/lib/checkpoints/feedback";
 import { languageLabels } from "@/lib/checkpoints/language";
@@ -11,7 +12,8 @@ export function CheckpointFeedback({ feedback, score, max, print = false, previe
   const { lang } = useT();
   const text = (ru: string, en: string) => lang === "ru" ? ru : en;
   const format = new Intl.NumberFormat(text("ru-RU", "en-GB"), { maximumFractionDigits: 2 }).format;
-  const { task, notes, comment, advice } = feedback;
+  const { task, notes, comment } = feedback;
+  const advice = feedback.advice || task?.nextStep;
   const corrections = notes.filter(n => n.deduction > 0 && n.edit.corrected);
   const title = preview ? text("Как увидит ученик", "Student preview") : text("Подробный разбор", "Detailed feedback");
   const content = <div className="grid gap-3 mt-2 min-w-0 [overflow-wrap:anywhere]">
@@ -41,6 +43,7 @@ export function CheckpointFeedback({ feedback, score, max, print = false, previe
           <strong>{row.instruction}</strong>
           {row.evidence && <blockquote className="m-0">{row.evidence}</blockquote>}
           <span>{row.explanation}</span>
+          <RequirementTip row={row} />
         </li>)}
       </ul>
     </>}
@@ -55,8 +58,8 @@ export function CheckpointFeedback({ feedback, score, max, print = false, previe
                 {gross !== undefined && (gross ? text(" · грубая", " · major") : text(" · негрубая", " · minor"))}</strong>
               {task && <b>{deduction > 0 ? "−" + format(deduction) : text("Без вычета", "No deduction")}</b>}
             </div>
-            <span>{edit.original}{edit.corrected && <> → <b>{edit.corrected}</b></>}</span>
-            <span>{edit.explanation}</span>
+            <span>{edit.original}{edit.corrected ? <> → <b>{edit.corrected}</b></> : edit.category !== "pronunciation" && text(" → убрать", " → remove")}</span>
+            <span className="whitespace-pre-line">{edit.explanation}</span>
             <small className="muted">{repeatOf ? text("Повтор ошибки №", "Repeat of #") + repeatOf :
               reason === "typo" ? text("Опечатка", "Typo") : reason === "covered" ? text("Уже учтено в требовании", "Already counted under task fulfillment") :
               reason === "repeat" ? text("Повтор", "Repeat") : rate !== undefined ? text("Ставка вычета", "Deduction rate") + " · " + format(rate) + "%" :

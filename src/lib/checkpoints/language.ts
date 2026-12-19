@@ -25,10 +25,19 @@ export function checkpointLanguagePrompts(lang: "ru" | "en"): Prompts {
 }
 
 const points = z.number().min(0).max(1000).multipleOf(0.01);
+export function adviceLevel(student: string | null, task: string) {
+  return [student, task].map(s => s?.trim().toUpperCase()).find(s => s && /^(?:PRE-A1|[ABC][12](?:\.[123]|[+-])?)$/.test(s));
+}
+
+// Optional coaching must never invalidate a scored response or trigger a paid retry.
+const coaching = z.string().trim().max(600).refine(value => !value.includes("\0") && !/\[(?:имя|email|телефон)\]/iu.test(value))
+  .optional().catch(undefined);
 const coverage = z.object({
+  nextStep: coaching,
   requirements: z.array(z.object({
     instruction: z.string().trim().min(1).max(600),
     grammarTarget: z.boolean().optional(),
+    tip: coaching, example: coaching,
     status: z.enum(["met", "partial", "missing"]),
     evidence: z.string().trim().max(800),
     explanation: z.string().trim().min(1).max(800),
@@ -38,13 +47,13 @@ const coverage = z.object({
 });
 
 export type CheckpointTaskReview = z.infer<typeof coverage> & { max: number; score: number };
-export type CheckpointEdit = ResponseEdit & { typo?: boolean };
+export type CheckpointEdit = ResponseEdit & { typo?: boolean; teacher?: "added" | "edited"; alternatives?: string[] };
 export type CheckpointLanguage = {
   transcript?: string; rawTranscript?: string; draft?: CheckpointEdit[];
   confirmed?: boolean; taskReview?: CheckpointTaskReview;
   version?: string; grammar?: GrammarPolicy;
 };
-export const checkpointDraftRevision = (draft: CheckpointEdit[]) => JSON.stringify(draft.map(e => [annotationRevision(e), e.topic, e.severity, e.typo]));
+export const checkpointDraftRevision = (draft: CheckpointEdit[]) => JSON.stringify(draft.map(e => [annotationRevision(e), e.topic, e.severity, e.typo, e.teacher, e.alternatives]));
 
 const typography: Record<string, string> = {
   "'": "['‘’]", "‘": "['‘’]", "’": "['‘’]",
@@ -131,7 +140,7 @@ export function checkpointTaskReview(raw: unknown, prompt: string, answer: strin
   // A rounded zero weight or boundary partial cannot be saved as an editable requirement.
   if (scored.some(row => row.max <= 0 ||
       (row.status === "partial" && (row.deduction === 0 || row.deduction >= row.max)))) return null;
-  return { requirements: scored, max: max / 100, score: (max - totalDeduction) / 100 };
+  return { ...(parsed.data.nextStep ? { nextStep: parsed.data.nextStep } : {}), requirements: scored, max: max / 100, score: (max - totalDeduction) / 100 };
 }
 
 const grammarPolicy = z.object({
@@ -170,6 +179,8 @@ const weighted = ["grammar", "vocabulary", "collocation", "spelling", "punctuati
 type Weighted = typeof weighted[number];
 export const languageLabels = {
   grammar: ["Грамматика", "Grammar"], vocabulary: ["Лексика", "Vocabulary"], collocation: ["Сочетаемость", "Collocation"],
+  pronunciation: ["Произношение", "Pronunciation"], transcription: ["Ошибка распознавания", "Recognition issue"],
+  register: ["Регистр и стиль", "Register and style"], cohesion: ["Связность", "Cohesion"], phrasing: ["Формулировка", "Phrasing"],
   spelling: ["Орфография", "Spelling"], punctuation: ["Пунктуация", "Punctuation"],
 };
 
@@ -193,10 +204,10 @@ function languageRule(edit: CheckpointEdit, category: Weighted, index: number, s
 
 export function visibleCheckpointEdit(edit: CheckpointEdit, source: string, speech: boolean) {
   return edit.decision !== "dismissed" && edit.kind !== "uncertain" && edit.category !== "transcription" &&
-    edit.category !== "pronunciation" && edit.part === 0 && edit.start >= 0 && edit.end <= source.length &&
+    (edit.category !== "pronunciation" || (speech && edit.teacher && edit.kind === "context")) && edit.part === 0 && edit.start >= 0 && edit.end <= source.length &&
     Boolean(edit.original) && source.slice(edit.start, edit.end) === edit.original &&
     !(speech && (edit.category === "spelling" || edit.category === "punctuation" || edit.typo ||
-      surfaceEditCategory(edit.original, edit.corrected)));
+      (edit.category !== "pronunciation" && surfaceEditCategory(edit.original, edit.corrected))));
 }
 
 export function checkpointRecommendationBreakdown(task: CheckpointTaskReview, draft: CheckpointEdit[], source: string, policy = defaultGrammar, speech = false) {
