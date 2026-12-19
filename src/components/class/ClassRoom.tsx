@@ -2138,7 +2138,10 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
   const { t, lang } = useT();
   const [train, setTrain] = useState(false);
   const [section, setSection] = useState<"prepared" | "assigned">("assigned");
-  const [focusedTask, setFocusedTask] = useState<string>();
+  // Homework is keyed by lesson and unmounts on tab exit. Only group by completion
+  // on entry: an answer acknowledgement may arrive between pointerdown and click.
+  const [completedOnOpen] = useState(completed);
+  const [reviewIds, setReviewIds] = useState<Set<string> | null>(null);
   const showPrepared = teacher && section === "prepared";
   // разбор ошибок: только задания с ошибками, а в них — только строки с ошибкой (задание целиком — кнопкой у задания)
   const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = "en-GB"; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
@@ -2149,23 +2152,28 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
   const needs = tasks.filter((x) => pendingReview.has(x.id));
   const list0 = f === "auto" ? auto : f === "needs" ? needs : f === "unfinished" ? tasks.filter((x) => unfinished.has(x.id)) : tasks;
   const filterErrors = errOnly && f === "all";
-  const list = filterErrors ? list0.filter((x) => errTasks.has(x.id)) : list0;
+  // Keep the student's retry visible even when clearing answers clears the last error.
+  // Always intersect with the current assignment so revoked tasks disappear immediately.
+  if (filterErrors && !teacher && !reviewIds) setReviewIds(errTasks);
+  if (!filterErrors && reviewIds) setReviewIds(null);
+  const list = filterErrors ? list0.filter((x) => (reviewIds ?? errTasks).has(x.id)) : list0;
   const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
     day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone,
   });
   const moveCompleted = !teacher && !filterErrors;
-  const isCompleted = (id: string) => completed.has(id) && id !== focusedTask;
-  const cardOf = (element: EventTarget | null) => (element as HTMLElement | null)?.closest?.('[id^="task-"]')?.id.slice(5);
+  const inCompletedSection = (id: string) => completedOnOpen.has(id) && !returned.has(id);
+  const previous = moveCompleted ? list.filter(({ id }) => inCompletedSection(id)) : [];
+  const reopened = previous.some(({ id }) => !completed.has(id));
   const renderBatches = (done: boolean) => batches.map((batch) => {
     const assigned = new Set(batch.taskIds);
-    const batchTasks = list.filter(({ id }) => assigned.has(id) && (!moveCompleted || isCompleted(id) === done));
+    const batchTasks = list.filter(({ id }) => assigned.has(id) && (!moveCompleted || inCompletedSection(id) === done));
     if (!batchTasks.length) return null;
     const complete = batch.taskIds.some((id) => completed.has(id)) &&
       !batch.taskIds.some((id) => returned.has(id) || unfinished.has(id) || pendingReview.has(id));
     return <section key={batch.id} className={styles.homeworkBatch}>
       <header className={styles.homeworkBatchHeading}>
         <h3>{batch.issuedAt ? t("cls.hwBatchDate", { d: dateFormat.format(new Date(batch.issuedAt)) }) : t("cls.hwBatchEarlier")}</h3>
-        {(done || (teacher && complete)) && <span className="pill green"><Icon name="check" size="sm" />{t("cls.hwTimelineDone")}</span>}
+        {((done && batchTasks.every(({ id }) => completed.has(id))) || (teacher && complete)) && <span className="pill green"><Icon name="check" size="sm" />{t("cls.hwTimelineDone")}</span>}
       </header>
       <div className={styles.homeworkTasks}>{render(batchTasks, true, filterErrors)}</div>
       {f === "all" && !filterErrors && (!batch.closed || !complete) && finishReview?.(batch.id)}
@@ -2213,7 +2221,7 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
           <span className="si"><Icon name={filterErrors ? "target" : errTasks.size ? "alert" : "check"} size="sm" /></span>
           <span className="grow min-w-0">
             <b className="block">{filterErrors ? t("cls.errMode") : errTasks.size ? t("cls.errFound", { n: errTasks.size }) : t("cls.errZero")}</b>
-            <span className="small muted">{filterErrors ? t("cls.errModeHint", { n: errTasks.size }) + (teacher ? ` ${t("cls.errSynced")}` : "") : errTasks.size ? t("cls.errFoundHint") : t("cls.errZeroHint")}</span>
+            <span className="small muted">{filterErrors ? t(teacher ? "cls.errModeHint" : "cls.errPracticeHint", { n: list.length }) + (teacher ? ` ${t("cls.errSynced")}` : "") : errTasks.size ? t("cls.errFoundHint") : t("cls.errZeroHint")}</span>
           </span>
           {filterErrors
             ? <button type="button" className="btn secondary sm" onClick={() => { setF("all"); setErrOnly(false); }}>{t("cls.errAll")}</button>
@@ -2233,19 +2241,10 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
         ? f !== "all" || filterErrors
           ? <div className="tk-empty"><Icon name="check" />{t(filterErrors ? "cls.errNone" : f === "unfinished" ? "cls.hwUnfinishedEmpty" : f === "needs" ? "cls.hwNeedsEmpty" : "cls.hwAutoEmpty")}</div>
           : <div className={styles.homeworkTasks}>{render([], true)}</div>
-        : <div className={styles.homeworkBatches}
-            onFocusCapture={(event) => {
-              const id = cardOf(event.target);
-              if (moveCompleted && id && !completed.has(id) &&
-                (event.target as HTMLElement).matches('textarea, input:not([type="checkbox"]):not([type="radio"]), [contenteditable="true"]'))
-                setFocusedTask(id);
-            }}
-            onBlurCapture={(event) => {
-              if (moveCompleted && cardOf(event.relatedTarget) !== focusedTask) setFocusedTask(undefined);
-            }}>
+        : <div className={styles.homeworkBatches}>
             {renderBatches(false)}
-            {moveCompleted && list.some(({ id }) => isCompleted(id)) && <section className={styles.completedHomework}>
-              <h2><Icon name="check" size="sm" />{t("cls.hwTimelineDone")}</h2>
+            {previous.length > 0 && <section className={styles.completedHomework}>
+              <h2><Icon name="check" size="sm" />{t(reopened ? "cls.hwPreviouslyDone" : "cls.hwTimelineDone")}</h2>
               {renderBatches(true)}
             </section>}
           </div>}
