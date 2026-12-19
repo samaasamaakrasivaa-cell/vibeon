@@ -30,8 +30,8 @@ export function adviceLevel(student: string | null, task: string) {
 }
 
 // Optional coaching must never invalidate a scored response or trigger a paid retry.
-const coaching = z.string().trim().max(600).refine(value => !value.includes("\0") && !/\[(?:имя|email|телефон)\]/iu.test(value))
-  .optional().catch(undefined);
+const coachingText = z.string().trim().max(600).refine(value => !value.includes("\0") && !/\[(?:имя|email|телефон)\]/iu.test(value));
+const coaching = coachingText.optional().catch(undefined);
 const coverage = z.object({
   nextStep: coaching,
   requirements: z.array(z.object({
@@ -47,6 +47,39 @@ const coverage = z.object({
 });
 
 export type CheckpointTaskReview = z.infer<typeof coverage> & { max: number; score: number };
+export function missingCoaching(task: CheckpointTaskReview) {
+  return !task.nextStep?.trim() || task.requirements.some(row => !row.tip?.trim() || !row.example?.trim());
+}
+
+const coachingReply = z.object({
+  nextStep: coachingText.optional(),
+  requirements: z.array(z.object({
+    number: z.number().int().min(1).max(16),
+    tip: coachingText.optional(), example: coachingText.optional(),
+  }).strict()).max(16),
+}).strict();
+
+// The model can only add coaching to existing numbered requirements. Never rescore here.
+export function addCheckpointCoaching(task: CheckpointTaskReview, raw: unknown) {
+  const reply = coachingReply.safeParse(raw);
+  if (!reply.success) return;
+  const requirements = [...task.requirements];
+  const seen = new Set<number>();
+  let added = 0;
+  for (const { number, tip, example } of reply.data.requirements) {
+    const row = requirements[number - 1];
+    if (!row || seen.has(number)) return;
+    seen.add(number);
+    const updated = { ...row };
+    if (!row.tip?.trim() && tip) { updated.tip = tip; added++; }
+    if (!row.example?.trim() && example) { updated.example = example; added++; }
+    requirements[number - 1] = updated;
+  }
+  const taskReview = { ...task, requirements };
+  if (!task.nextStep?.trim() && reply.data.nextStep) { taskReview.nextStep = reply.data.nextStep; added++; }
+  return { taskReview, added };
+}
+
 export type CheckpointEdit = ResponseEdit & { typo?: boolean; teacher?: "added" | "edited"; alternatives?: string[] };
 export type CheckpointLanguage = {
   transcript?: string; rawTranscript?: string; draft?: CheckpointEdit[];
