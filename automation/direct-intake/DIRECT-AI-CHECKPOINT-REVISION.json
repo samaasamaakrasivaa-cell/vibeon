@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50513228125
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50513228125,
+      "sha": "a32a29ef22625f147c09402e028d41b2ad82498f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50513992759,
+      "sha": "bb2ecd05417070395470f0f6e552378b2963ad3b"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — отдельный ответ среза можно вернуть с разбором. Новая версия приходит на проверку, прежний результат сохраняется до публикации. В языковых вычетах видно основание тяжести.",
+    "review": {
+      "comment": 6424966364,
+      "result": "success",
+      "sha": "a32a29ef22625f147c09402e028d41b2ad82498f"
+    },
+    "site_sha": "bb2ecd05417070395470f0f6e552378b2963ad3b"
+  },
   "source": "direct",
   "version": 1
 }
