@@ -5,13 +5,13 @@
   "key": "DIRECT-CLASSROOM-STABLE-HOMEWORK",
   "owner": "live-classroom",
   "progress": {
-    "base_sha": "e87127e929009001f9be6acbbfcbab061ca66654",
+    "base_sha": "ec41068e834c46d3d5402ec272ff355242117189",
     "branch": "codex/live-classroom/stable-homework",
-    "head_sha": "4e3f3bdcc279189f8e2921fdf486fb8c829eaebb",
-    "next": "Сверить итоговую сборку в браузерах, CI и фактическую базу перед слиянием.",
+    "head_sha": "8393d0c51916d4720dbf64a20fb631d6e0792b41",
+    "next": "Повторить браузерную проверку, в том числе разрыв сети во время отложенного обновления, дождаться ревью и CI.",
     "pr": 501,
     "stage": "review",
-    "test_run": 50490654345
+    "test_run": 50491346085
   },
   "release": null,
   "source": "direct",
