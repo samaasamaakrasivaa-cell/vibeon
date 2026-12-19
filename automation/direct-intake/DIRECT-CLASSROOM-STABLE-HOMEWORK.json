@@ -1,10 +1,15 @@
 {
   "claim_id": "39f678f8908649f5b681e597772026c4",
   "handoff": null,
-  "issue": null,
+  "issue": 500,
   "key": "DIRECT-CLASSROOM-STABLE-HOMEWORK",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "e87127e929009001f9be6acbbfcbab061ca66654",
+    "branch": "codex/live-classroom/stable-homework",
+    "next": "Зафиксировать порядок при открытии и повторить диагностику в браузерах.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
