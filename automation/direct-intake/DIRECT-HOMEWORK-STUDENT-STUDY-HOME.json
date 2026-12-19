@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50534452917
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50534452917,
+      "sha": "a9d70666f5bd694198d35ae406a0707fbeb7cd75"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50536011291,
+      "sha": "1de2c6feabf8f4e7b63f3b567bbb769ba3b51a03"
+    },
+    "owner_note": "Для владельца: Кабинет ученика — На главной видны ближайший урок и неделя, домашка и контрольные срезы с прогрессом. Можно сразу открыть нужную работу, доработку или доступный разбор.",
+    "review": {
+      "comment": 6426144924,
+      "result": "success",
+      "sha": "a9d70666f5bd694198d35ae406a0707fbeb7cd75"
+    },
+    "site_sha": "1de2c6feabf8f4e7b63f3b567bbb769ba3b51a03"
+  },
   "source": "direct",
   "version": 1
 }
