@@ -8,12 +8,14 @@ import { readWordExample, wordExampleKey, type LessonEntry, type WordExample } f
 import type { SavedWord } from "../class/ClassDictionary";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
+import { ExampleCheck } from "../student/ExampleCheck";
 import { FittingTextarea } from "./AnswerText";
 import { useSlot, useTaskRole } from "./store";
 
 type PersonalEntry = { word: string; translation: string | null; hasOwnExample?: boolean };
 
 type WordSetActions = {
+  lessonId: string;
   recipient?: string;
   words: PersonalEntry[];
   save: (entry: LessonEntry, taskId: string, index: number, confirmation?: WordConfirmation) => Promise<SavedWord>;
@@ -86,6 +88,10 @@ export function WordSetCard({ entry, taskId, index, speak, children }: {
           aria-label={`${t(teacher ? "tk.studentExample" : "tk.ownExample")}: ${word}`}
           onChange={event => setAnswer({ word, tr, text: event.target.value })} />
       ) : <FittingTextarea className="input tk-winput" placeholder={t("tk.ownExample")} aria-label={`${t("tk.ownExample")}: ${word}`} />}
+      {actions && !editor && !teacher && (
+        <ExampleCheck source={{ lessonId: actions.lessonId, taskId, index }} word={word} text={example}
+          apply={text => setAnswer({ word, tr, text })} />
+      )}
       {inDictionary && !inDictionary.hasOwnExample && example.trim() && (
         <button type="button" className="btn secondary sm" disabled={busy} onClick={() => void add()}>
           {t("tk.transferExample")}
