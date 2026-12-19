@@ -1,3 +1,4 @@
+import { reviewState } from "@/lib/checkpoints/revisions";
 import { checkpointPassPercent, formatCheckpointDueDate } from "@/lib/checkpoints/settings";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -29,6 +30,7 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
   });
   const student = [checkpoint.student.name, checkpoint.student.lastName].filter(Boolean).join(" ");
   const state = progress(checkpoint.answers);
+  const working = reviewState(data, state.answers);
   return <div className="page max-w-5xl min-w-0">
     <nav className="flex flex-wrap gap-2 mb-3">
       <Link className="alink" href={`/teacher/students/${checkpoint.studentId}?tab=tests`}>{lang === "ru" ? "Другие тесты" : "Other tests"}</Link>
@@ -49,11 +51,14 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
       </div>
       <span className={`pill ${tone} capitalize`}>{t(status)}</span>
     </section></>}
-    {!pending && <CheckpointReview key={id + (data.publicationVersion ?? "")} version={data.publicationVersion ?? ""} id={id} result={checkpointResult(data.definition, state.answers, data.marks, data.multiMode)}
+    {!pending && <CheckpointReview key={id + (data.publicationVersion ?? "") + (data.revisionVersion ?? "")}
+      revisionVersion={data.revisionVersion} initialDraft={data.revisionDraft}
+      revisions={Object.fromEntries(Object.entries(data.revisions ?? {}).map(([key, history]) =>
+        [key, history.map(({ id, phase, message, feedback, answer, mark }) => ({ id, phase, message, feedback, answer, mark }))]))} version={data.publicationVersion ?? ""} id={id} result={checkpointResult(data.definition, working.answers, working.marks, data.multiMode)}
       meta={{ topic: data.topic, title: data.definition.title, student, studentHref: `/teacher/students/${checkpoint.studentId}`,
         gender: checkpoint.student.gender || guessGender(checkpoint.student.name), verdict: data.verdict,
         submittedAt: checkpoint.takenAt?.toISOString(), timeZone: teacher.timezone, times: data.times,
         passPercent: data.assignment ? data.assignment.passPercent : checkpointPassPercent }}
-      publishedFeedback={data.publishedFeedback} publishedScores={data.scores} savedMultiMode={data.multiMode} language={data.language} questionNotes={data.questionNotes} published={checkpoint.status === checkpointStatus.done} />}
+      publishedFeedback={working.publishedFeedback} publishedScores={data.scores} savedMultiMode={data.multiMode} language={working.language} questionNotes={data.questionNotes} published={checkpoint.status === checkpointStatus.done} />}
   </div>;
 }

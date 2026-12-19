@@ -9,6 +9,7 @@ import { llmFor } from "../ai/gateway";
 import { modelsFor } from "../ai/models";
 import { parseJsonLoose, restoreSpeechDisplay, runCheck, scrubWithMap, unscrub, type CheckInput } from "../ai/check-core";
 import { getT } from "../i18n/server";
+import { activeRevision } from "./revisions";
 import { progress, snapshot } from "./data";
 import { checkpointCards, checkpointKind, checkpointStatus, pointMark } from "./definition";
 import { addCheckpointCoaching, missingCoaching, adviceLevel, revisedCheckpointReview, checkpointAnnotations, checkpointDraftRevision, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview, type CheckpointLanguage, type CheckpointTaskReview } from "./language";
@@ -26,14 +27,16 @@ function responseData(results: unknown, answers: unknown, itemId: string) {
   const card = checkpointCards(data.definition).find(card => card.items.some(item => item.id === itemId));
   if (!card || (card.type !== "record" && card.type !== "open" && card.type !== "essay")) return;
   const question = card.items.find(item => item.id === itemId)?.question;
-  const answer = progress(answers).answers[itemId];
+  const revision = activeRevision(data, itemId);
+  if (revision?.phase === "open") return;
+  const answer = revision?.submission ?? progress(answers).answers[itemId];
   if (!answer || answer.unknown) return;
-  const language = data.language?.[itemId] ?? {};
+  const language = (revision ? revision.language : data.language?.[itemId]) ?? {};
   const recording = card.type === "record" ? answer.recording : undefined;
   const text = card.type === "record" ? language.transcript ?? "" : answer.value;
   const type = card.type === "record" ? "speech_transcript" : card.type === "essay" ? "essay" : "open_answer";
   const taskPrompt = [...new Set([card.title, question].filter((value): value is string => !!value))].join("\n");
-  return { data, recording, text, type, taskPrompt: plainTaskText(taskPrompt), focus: card.topic ?? "", language } as const;
+  return { data, revision, recording, text, type, taskPrompt: plainTaskText(taskPrompt), focus: card.topic ?? "", language } as const;
 }
 
 async function saveLanguage(id: string, itemId: string, teacherId: string, version: string,
@@ -50,7 +53,9 @@ async function saveLanguage(id: string, itemId: string, teacherId: string, versi
     if (!language) return;
     if (language === current.language) return language;
     language.version = randomUUID();
-    const results = { ...current.data, language: { ...current.data.language, [itemId]: language } };
+    const results = current.data;
+    if (current.revision) current.revision.language = language;
+    else results.language = { ...results.language, [itemId]: language };
     await tx.checkpoint.update({ where: { id }, data: { results: results as unknown as Prisma.InputJsonValue } });
     return language;
   });
@@ -105,7 +110,9 @@ export async function reviewCheckpointLanguage(id: string, itemId: string, expec
     const display = speech && result.source ? restoreSpeechDisplay(result.source, prepared, scrubbed, names) : { text: prepared, map: scrubbed };
     const masked = /\[(?:имя|email|телефон)\]/u;
     const edits = result.result.edits.filter(edit => !masked.test(edit.original + edit.corrected + edit.explanation + (edit.checkpointRule ?? "")));
-    const draft = checkpointAnnotations(unscrub({ ...result.result, edits }, display.map, display.text).edits, display.text, speech);
+    const uncertain = result.result.speech?.uncertain.filter(e => !masked.test(e.original + e.corrected + e.explanation));
+    const restored = unscrub({ ...result.result, edits, speech: uncertain && { uncertain } }, display.map, display.text);
+    const draft = checkpointAnnotations(restored.edits, display.text, speech, restored.speech?.uncertain, lang);
     const language = await saveLanguage(id, itemId, teacher.id, version, current => {
       if (current.text !== item.text || current.recording !== item.recording ||
           checkpointDraftRevision(current.language.draft ?? []) !== checkpointDraftRevision(item.language.draft ?? []) ||

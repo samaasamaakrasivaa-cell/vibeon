@@ -5,8 +5,8 @@ import { Icon } from "@/components/Icon";
 import { checkpointRecordingSeconds, checkpointRecordingUrl } from "@/lib/checkpoints/recordings";
 import { useT } from "@/lib/i18n/client";
 
-export function CheckpointVoice({ checkpointId, item, recording, onChange, onBusy }: {
-  checkpointId?: string; item: string; recording?: string;
+export function CheckpointVoice({ checkpointId, item, recording, onChange, onBusy, revisionId }: {
+  checkpointId?: string; revisionId?: string; item: string; recording?: string;
   onChange: (recording?: string) => void; onBusy?: (busy: boolean) => void;
 }) {
   const { lang } = useT();
@@ -42,7 +42,7 @@ export function CheckpointVoice({ checkpointId, item, recording, onChange, onBus
     try {
       const body = blob ? new FormData() : undefined;
       if (body && blob) body.append("file", blob, "answer");
-      const response = await fetch(checkpointRecordingUrl(checkpointId, item, recording ?? ""), {
+      const response = await fetch(checkpointRecordingUrl(checkpointId, item, recording ?? "") + (revisionId ? "&revision=" + revisionId : ""), {
         method: blob ? "POST" : "DELETE", body,
       });
       if (!response.ok) throw new Error(String(response.status));

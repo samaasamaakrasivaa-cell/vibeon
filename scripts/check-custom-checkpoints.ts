@@ -1,3 +1,4 @@
+import { reviewState } from "../src/lib/checkpoints/revisions";
 import { checkpointOutcome, checkpointPercent, checkpointReportStats } from "../src/lib/checkpoints/report";
 import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
@@ -333,10 +334,12 @@ assert.equal(revised({}, 5, false), undefined);
     { ...note("Draft", "Hidden", "grammar"), decision: "dismissed", explanation: "PRIVATE" },
   ];
   const score = checkpointRecommendationBreakdown(task, draft, source);
-  assert.deepEqual(score.entries.map(e => e.deduction), [0.5, 0, 0, 0.25, 0.25, 0.5, 0.1, 0, 0.05, 0]);
+  assert.deepEqual(score.entries.map(e => e.deduction), [0.5, 0, 0, 0.25, 0.25, 0.25, 0.1, 0, 0.05, 0]);
   assert.deepEqual(score.entries.map(e => e.repeatOf).filter(x => x !== undefined), [0, 0, 6]);
-  assert.deepEqual([score.count, score.score], [6, 8.35]);
-  assert.equal(checkpointRecommendationBreakdown(task, draft, source, undefined, true).score, 8.5);
+  assert.deepEqual([score.count, score.score], [6, 8.6]);
+  assert.equal(checkpointRecommendationBreakdown(task, draft, source, undefined, true).score, 8.75);
+  assert.equal(score.entries[5].severity, "?");
+  assert.equal(checkpointRecommendationBreakdown(task, draft, source, { rate: 5, decisions: {}, gross: { 5: true } }).score, 8.35);
   const forced = checkpointRecommendationBreakdown(task, draft, source, {
     rate: 5, decisions: {}, groups: { 2: 2, 3: 0 }, gross: { 0: false, 5: false },
   });
@@ -358,15 +361,15 @@ assert.equal(revised({}, 5, false), undefined);
   assert.equal(feedback.notes.length, 11);
   assert.equal(feedback.notes[1].repeatOf, 1);
   assert.equal(feedback.notes[9].reason, "typo");
-  assert.equal(feedback.recommended, 8.35);
-  assert.equal(adjusted({ score: 8.35, max: 10 }, feedback), false);
+  assert.equal(feedback.recommended, 8.6);
+  assert.equal(adjusted({ score: 8.6, max: 10 }, feedback), false);
   assert.equal(adjusted({ score: 9, max: 10 }, feedback), true);
   assert.doesNotMatch(JSON.stringify(feedback), /PRIVATE|Hidden|rawTranscript|grammarTarget|decisions/);
   assert.equal(checkpointFeedback(request, { ...language, confirmed: false }, source, false), null);
   const spoken = checkpointFeedback(request, language, "", true)!;
   assert.equal(spoken.notes.length, 7);
   assert.equal(spoken.text, source);
-  assert.equal(spoken.recommended, 8.5);
+  assert.equal(spoken.recommended, 8.75);
   const caseEdits = ["polish", "Polish"].map((original, i) => ({ ...draft[6], original,
     corrected: i === 0 ? "Polish" : "polish", start: i * 7, end: i * 7 + 6 }));
   assert.equal(checkpointRecommendationBreakdown(task, caseEdits, "polish Polish").count, 2);
@@ -673,3 +676,40 @@ assert.throws(() => importCheckpoint(JSON.stringify({
 }
 
 console.log("Checkpoint import, privacy, optional stages, partial marks, annotations and coaching checks passed.");
+
+{
+  const key = "1:0:0", voice = "1:1:0";
+  const old = { value: "Original", unknown: false };
+  const submission = { value: "Revision", unknown: false };
+  const base = { definition: production, topic: "Practice", marks: { [key]: { max: 10, score: 2 }, [voice]: { max: 3, score: 3 } },
+    publishedFeedback: { [key]: { comment: "Published", advice: "", notes: [] } }, language: { [key]: { confirmed: true } } };
+  const revision = { id: "attempt", requestedAt: "test", answer: old, message: "Add an example" };
+  const answers = { ...productionAnswers, [key]: old };
+  const opened = reviewState({ ...base, revisions: { [key]: [{ ...revision, phase: "open" }] } }, answers);
+  assert(opened.waiting);
+  assert.equal(opened.answers[key], old);
+  const review = reviewState({ ...base, revisions: { [key]: [{ ...revision, phase: "submitted", submission, language: { version: "new" } }] } }, answers);
+  assert.deepEqual(review.submitted, [key]);
+  assert.equal(review.answers[key], submission);
+  assert.equal(review.language[key].confirmed, undefined);
+  assert.equal(review.publishedFeedback[key], undefined);
+  assert.equal(review.marks[key], undefined);
+  assert.equal(review.marks[voice], base.marks[voice]);
+  assert.equal(base.marks[key].score, 2);
+  assert.equal(answers[key], old);
+  assert.equal(base.publishedFeedback[key].comment, "Published");
+  assert.deepEqual(reviewState({ ...base, revisions: { [key]: [{ ...revision, phase: "published", submission }] } }, answers).submitted, []);
+}
+
+{
+  const source = "We fell more alert. These advice helps.";
+  const { result } = normalize({ edits: [
+    { type: "error", category: "grammar", original: "fell", corrected: "feel", explanation: "Check tense" },
+  ], uncertain: [{ original: "These advice", corrected: "This advice", explanation: "Check the audio" }] },
+    { student_text: source, level: "A2", task_type: "speech_transcript" }, undefined, false, false, true);
+  const draft = checkpointAnnotations(result.edits, source, true, result.speech?.uncertain);
+  assert.deepEqual(draft.map(e => e.kind), ["uncertain", "uncertain"]);
+  assert.equal(checkpointRecommendationBreakdown({ score: 6, max: 6, requirements: [] }, draft, source, undefined, true).deduction, 0);
+  assert.equal(checkpointFeedback({ useReview: true, comment: "", advice: "" },
+    { draft, confirmed: true, transcript: source }, "", true)?.notes.length, 0);
+}

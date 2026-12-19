@@ -2,7 +2,9 @@
 
 import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { confirmCheckpoint } from "@/lib/checkpoints/actions";
+import { PreviousAttempt } from "./CheckpointRevision";
+import type { Revision, RevisionDraft } from "@/lib/checkpoints/revisions";
+import { confirmCheckpoint, requestCheckpointRevision } from "@/lib/checkpoints/actions";
 import { pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
 import { multipleChoiceRescoreEnabled, type MultipleChoiceScoringMode } from "@/lib/checkpoints/multiple-choice";
 import type { CheckpointVerdict } from "@/lib/checkpoints/report";
@@ -18,7 +20,9 @@ import { CheckpointReport, type CheckpointReportMeta } from "./CheckpointReport"
 
 type Result = ReturnType<typeof checkpointResult>;
 
-export function CheckpointReview({ id, version, result, published, publishedFeedback, language, questionNotes, meta, publishedScores, savedMultiMode }: {
+export function CheckpointReview({ id, version, revisionVersion = "", revisions = {}, initialDraft, result, published, publishedFeedback, language, questionNotes, meta, publishedScores, savedMultiMode }: {
+  revisions?: Record<string, Pick<Revision, "phase" | "id" | "answer" | "feedback" | "message" | "mark">[]>;
+  revisionVersion?: string; initialDraft?: RevisionDraft;
   publishedFeedback?: Record<string, PublishedFeedback>;
   savedMultiMode?: MultipleChoiceScoringMode;
   meta: CheckpointReportMeta; publishedScores?: { correct: number; total: number };
@@ -27,18 +31,25 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
 }) {
   const { t, lang } = useT();
   const ru = lang === "ru";
-  const [multiMode, setMultiMode] = useState<MultipleChoiceScoringMode>();
+  const latest = (key: string) => revisions[key]?.at(-1);
+  const waiting = Object.values(revisions).some(history => history.at(-1)?.phase === "open");
+  const returned = result.rows.filter(row => latest(row.id)?.phase === "submitted");
+  const [returning, setReturning] = useState("");
+  const [message, setMessage] = useState("");
+  const [attach, setAttach] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const [multiMode, setMultiMode] = useState<MultipleChoiceScoringMode | undefined>(initialDraft?.mode);
   const currentMultiMode = savedMultiMode ?? "per-option";
   const selectedMultiMode = multiMode ?? currentMultiMode;
   const changedMultiMode = selectedMultiMode !== currentMultiMode;
   const canRescore = multipleChoiceRescoreEnabled && !published && result.rows.some(row => row.graded && row.multiScores);
-  const [manual, setManual] = useState<CheckpointVerdict>();
+  const [manual, setManual] = useState<CheckpointVerdict | undefined>(initialDraft?.verdict);
   const choice = manual ?? meta.verdict;
   const needsDecision = meta.passPercent === null;
-  const [decisions, setDecisions] = useState<Record<string, boolean | null>>({});
-  const [points, setPoints] = useState<Record<string, { max: string; score: string; suggested?: boolean }>>({});
+  const [decisions, setDecisions] = useState<Record<string, boolean | null>>(initialDraft?.decisions ?? {});
+  const [points, setPoints] = useState<Record<string, { max: string; score: string; suggested?: boolean }>>(initialDraft?.points ?? {});
   const [reviews, setReviews] = useState(language ?? {});
-  const [selections, setSelections] = useState<Record<string, FeedbackRequest>>({});
+  const [selections, setSelections] = useState<Record<string, FeedbackRequest>>(initialDraft?.selections ?? {});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
   const editing = Object.values(busy).some(Boolean);
   const onBusy = useCallback((key: string, value: boolean) => {
@@ -76,7 +87,7 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
   const problems = new Map<string, string>();
   function selection(key: string) {
     const previous = publishedFeedback?.[key];
-    return selections[key] ?? { useReview: !published && Boolean(reviews[key]?.confirmed),
+    return selections[key] ?? { useReview: (!published || latest(key)?.phase === "submitted") && Boolean(reviews[key]?.confirmed),
       comment: previous?.comment ?? "", advice: previous?.advice ?? "" };
   }
   for (const row of rows) {
@@ -92,9 +103,15 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
     else if (row.score !== null && adjusted({ score: row.score, max: row.max }, preview) && !request.comment.trim())
       problems.set(row.id, ru ? "Поясните ученику, почему итоговая оценка отличается от расчёта." : "Explain why the final grade differs from the calculation.");
   }
-  const changed = Object.keys(feedback).length > 0 || (canRescore && changedMultiMode) || Object.keys(decisions).length > 0 || Object.keys(points).length > 0 || (manual !== undefined && manual !== meta.verdict);
+  const changed = returned.length > 0 || Object.keys(feedback).length > 0 || (canRescore && changedMultiMode) || Object.keys(decisions).length > 0 || Object.keys(points).length > 0 || (manual !== undefined && manual !== meta.verdict);
 
   return <div className="flex flex-col gap-3">
+    {(waiting || returned.length > 0) && <section id="revision" className="card grid gap-2">
+      {waiting && <strong>{ru ? "Ждём доработку. Публикация будет доступна после нового ответа." : "Waiting for a revision before publishing."}</strong>}
+      {returned.map(row => <a className="alink" key={row.id} href={"#revision-" + row.id}>
+        {ru ? "Проверить новый ответ" : "Review new answer"} №{result.rows.indexOf(row) + 1}
+      </a>)}
+    </section>}
     {canRescore && <section className="card">
       <fieldset className="checkpoint-verdict-choices" disabled={pending}>
         <legend>{ru ? "Пересчитать ответы" : "Rescore answers"}</legend>
@@ -123,8 +140,10 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
       pending={unmarked} draft={!published || changed} renderRow={(_row, index, duration) => {
         const row = rows[index];
         const original = result.rows[index];
+        const revision = latest(row.id);
+        const open = revision?.phase === "open";
         const fields = points[row.id] ?? {
-          max: original.score === null ? "" : String(original.max), score: original.score === null ? "" : String(original.score),
+          max: original.score === null ? String(revision?.mark?.max ?? "") : String(original.max), score: original.score === null ? "" : String(original.score),
         };
         const edit = (name: "max" | "score", value: string) =>
           setPoints(current => ({ ...current, [row.id]: { ...fields, ...current[row.id], [name]: value, suggested: false } }));
@@ -136,7 +155,7 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
           setSelections(current => ({ ...current, [row.id]: { ...share, ...current[row.id], ...patch } }));
         const previous = publishedFeedback?.[row.id];
         const preview = previews.get(row.id);
-        const languageReview = row.recording || (row.answered && (row.type === "open" || row.type === "essay"))
+        const languageReview = !open && (row.recording || (row.answered && (row.type === "open" || row.type === "essay")))
           ? <CheckpointResponseLanguage id={id} itemId={row.id} recording={row.recording}
             answer={row.value} initial={reviews[row.id]} max={fields.max} publishing={pending}
             onBusy={onBusy}
@@ -160,7 +179,17 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
             }} />
           : undefined;
         return <CheckpointAnswerCard key={row.id} row={row} number={index + 1} duration={duration}
-          audio={languageReview}
+          audio={revision ? <>
+            {revision && <div id={"revision-" + row.id} className="grid gap-2 my-3">
+              {revision.phase !== "published" && <strong className="text-[var(--accent-text)]">{open ?
+                ru ? "Отправлено на доработку" : "Revision requested" : ru ? "Новый ответ · оцените заново" : "New answer · grade again"}</strong>}
+              {revisions[row.id].map((r, i) => <details key={r.id} open={open && r === revision}>
+                <summary className="cursor-pointer">{ru ? "История доработки" : "Revision history"} {i + 1}</summary>
+                <PreviousAttempt id={id} item={row.id} revision={r} />
+              </details>)}
+            </div>}
+            {languageReview}
+          </> : languageReview}
           actions={<>
             <CheckpointQuestionNote id={id} itemId={row.id} note={questionNotes?.[row.id]} />
             {!row.manual && row.type !== "test-multi" && row.answered && <button className="plflag prcredit" type="button" disabled={pending}
@@ -173,7 +202,7 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
           {row.right && row.expected && row.expected !== row.value && <p className="small mb-0">{t("pl.correct")} <b>{row.expected}</b></p>}
           {row.key && <p className="small">Ключ для преподавателя · {row.key}</p>}
           {row.first && row.first !== row.value && <p className="small muted">Первый ответ · {row.first}</p>}
-          {row.manual && <div className="grid gap-3 sm:grid-cols-2 mt-3">
+          {row.manual && !open && <div className="grid gap-3 sm:grid-cols-2 mt-3">
             {published && original.score !== null && <div className="sm:col-span-2 flex flex-wrap items-center gap-2">
               <strong className="small">{ru ? "Опубликовано" : "Published"} · {original.score} / {original.max}</strong>
               {points[row.id] ? <button className="btn secondary sm" type="button" disabled={pending || busy[row.id]}
@@ -216,6 +245,51 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
             {problems.has(row.id) && <span className="small" role="status">{problems.get(row.id)}</span>}
             {(preview || (!previews.has(row.id) && previous)) && row.score !== null && <CheckpointFeedback preview feedback={(preview ?? previous)!} score={row.score} max={row.max} />}
           </fieldset>}
+          {open && <button className="btn secondary sm mt-3 noprint" type="button" disabled={editing || pending || !!returning}
+            onClick={() => {
+              if (!window.confirm(ru ? "Отозвать запрос? Если ученик уже начал ответ, отправить его будет нельзя." :
+                "Withdraw the request? The student will no longer be able to submit this draft.")) return;
+              start(async () => {
+                try {
+                  const response = await requestCheckpointRevision(id, row.id, version, revisionVersion, reviews[row.id]?.version ?? "",
+                    { withdraw: revision.id, message: "", attach: false, draft: { points, decisions, selections, verdict: manual, mode: multiMode } });
+                  if (response.error) return setError(response.error);
+                  router.refresh();
+                } catch { setError(ru ? "Не удалось отозвать запрос." : "Couldn't withdraw this request."); }
+              });
+            }}>{ru ? "Отозвать запрос на доработку" : "Withdraw revision request"}</button>}
+          {row.manual && (!revision || revision.phase === "published") && ["essay", "open", "record"].includes(row.type) &&
+            <fieldset className="noprint mt-3 min-w-0 grid gap-3" disabled={editing || pending}>
+              {returning !== row.id ? <button className="btn secondary sm justify-self-start" type="button" disabled={!!returning}
+                onClick={() => { setReturning(row.id); setMessage(""); setSendError(""); setAttach(Boolean(languageReview && (share.useReview || previous || share.comment || share.advice))); }}>
+                {ru ? "Отправить задание на доработку" : "Request revision of this task"}
+              </button> : <>
+                <label className="field">{ru ? "Что нужно изменить в этом ответе?" : "What should the student revise?"}
+                  <textarea rows={3} className="textarea" maxLength={2000} value={message} onChange={e => setMessage(e.target.value)}
+                    placeholder={ru ? "Уточни, какую часть условия ты пропустила, и дополни ответ." : "Explain what to improve."} />
+                </label>
+                {languageReview && <label className="flex items-start gap-2">
+                  <input type="checkbox" className="mt-1" checked={attach} onChange={e => setAttach(e.target.checked)} />
+                  {share.useReview || previous ? ru ? "Приложить выбранный выше разбор и комментарии для ученика" : "Attach the feedback selected above" :
+                    ru ? "Приложить комментарии без разбора. Чтобы приложить пометки, утвердите и выберите их выше." :
+                      "Attach comments only. Confirm and select annotations above to include them."}
+                </label>}
+                <p className="small muted m-0">{ru ? "Ученик сразу увидит сообщение и выбранный разбор. Остальные задания и опубликованные оценки сохранятся." :
+                  "The student will see this message and selected feedback now. Other answers and published scores stay unchanged."}</p>
+                {sendError && <p className="alert" role="alert">{sendError}</p>}
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="btn primary sm" disabled={!message.trim()} onClick={() => start(async () => {
+                    try {
+                      const response = await requestCheckpointRevision(id, row.id, version, revisionVersion, reviews[row.id]?.version ?? "",
+                        { message, attach, draft: { points, decisions, selections: { ...selections, [row.id]: share }, verdict: manual, mode: multiMode } });
+                      if (response.error) return setSendError(response.error);
+                      setReturning(""); router.refresh();
+                    } catch { setSendError(ru ? "Не удалось отправить. Повторите попытку." : "Couldn't send. Please retry."); }
+                  })}>{ru ? "Отправить ученику" : "Send to student"}</button>
+                  <button type="button" className="btn secondary sm" onClick={() => setReturning("")}>{ru ? "Отмена" : "Cancel"}</button>
+                </div>
+              </>}
+            </fieldset>}
         </CheckpointAnswerCard>;
       }} />
     <section className="card checkpoint-review-publish">
@@ -241,11 +315,11 @@ export function CheckpointReview({ id, version, result, published, publishedFeed
       {problems.size > 0 && <p className="alert m-0">{ru ? "Завершите разбор ответов" : "Complete feedback for answers"} №{rows.flatMap((r,i) => problems.has(r.id) ? [i+1] : []).join(", ")}</p>}
       {Object.keys(feedback).length > 0 && <p className="small m-0">{ru ? "Обновится обратная связь к ответам" : "Feedback to update"} №{rows.flatMap((r,i) => feedback[r.id] ? [i+1] : []).join(", ")}</p>}
       {editing && <p className="muted small m-0">{ru ? "Перед публикацией завершите проверку и сохраните правки." : "Finish reviewing and save edits before publishing."}</p>}
-      <button type="button" className="btn primary self-start" disabled={pending || editing || problems.size > 0 || (published && !changed) || unmarked || (needsDecision && !choice)} onClick={() => start(async () => {
+      <button type="button" className="btn primary self-start" disabled={waiting || !!returning || pending || editing || problems.size > 0 || (published && !changed) || unmarked || (needsDecision && !choice)} onClick={() => start(async () => {
         try {
           const response = await confirmCheckpoint(id, input, version,
             Object.fromEntries([...Object.keys(input), ...Object.keys(feedback)].map(key => [key, reviews[key]?.version ?? ""])), needsDecision && manual !== meta.verdict ? manual : undefined,
-            canRescore && changedMultiMode ? selectedMultiMode : undefined, feedback);
+            canRescore && changedMultiMode ? selectedMultiMode : undefined, feedback, revisionVersion);
           if (response.error) return setError(response.error);
           setSelections({}); setDecisions({}); setPoints({}); setManual(undefined); setMultiMode(undefined); setError(""); router.refresh();
         } catch { setError(ru ? "Не удалось сохранить оценки. Попробуйте ещё раз." : "Couldn't save the grades. Try again."); }
