@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50530610103
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50530610103,
+      "sha": "151953689eea2b88667218e2f32c9a76365ba4a8"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50531462651,
+      "sha": "dd804ff796702e8b766a19970b18b9c01f5b1012"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — сводка среза раскрывается по темам, советы больше не ограничены двумя пунктами. Отдельное задание можно принять в черновике, после публикации ученик сможет улучшить результат.",
+    "review": {
+      "comment": 6425902844,
+      "result": "success",
+      "sha": "151953689eea2b88667218e2f32c9a76365ba4a8"
+    },
+    "site_sha": "dd804ff796702e8b766a19970b18b9c01f5b1012"
+  },
   "source": "direct",
   "version": 1
 }
