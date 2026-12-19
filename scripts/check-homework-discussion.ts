@@ -140,12 +140,13 @@ async function main() {
       payload: { val: { "0": "A first sentence." } } } });
     assert.equal((await sendHomeworkReminder(a.lesson.id, a.pupil, unfinished.id)).status, 403);
     assert.equal((await sendHomeworkReminder(b.lesson.id, teacher, unfinished.id)).status, 404);
-    assert.equal((await sendHomeworkReminder(a.lesson.id, teacher, task.id)).status, 409);
+    assert.equal((await sendHomeworkReminder(a.lesson.id, teacher, task.id)).status, 200);
     const reminders = await Promise.all([sendHomeworkReminder(a.lesson.id, teacher, unfinished.id), sendHomeworkReminder(a.lesson.id, teacher, unfinished.id)]);
     assert.ok(reminders.every(({ status }) => status === 200));
     assert.equal(reminders.filter((result) => result.status === 200 && result.alreadySent).length, 1);
     const sent = await db.notification.findMany({ where: { userId: { in: [a.pupil.id, b.pupil.id] }, kind: "homework_reminder" }, include: { deliveries: true } });
-    assert.equal(sent.length, 1);
+    assert.equal(sent.length, 2);
+    sent.sort((x) => x.link?.endsWith(unfinished.id) ? -1 : 1);
     assert.equal(sent[0].userId, a.pupil.id);
     assert.equal(sent[0].link, `/class/${a.lesson.id}?tab=homework&err=0#task-${unfinished.id}`);
     assert.equal(sent[0].deliveries.length, 0);

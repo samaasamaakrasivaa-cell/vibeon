@@ -14,7 +14,8 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { greetingKey, hourIn } from "@/lib/greeting";
-import { homeworkFor } from "@/lib/homework";
+import { MyHomework } from "@/components/student/MyHomework";
+import { homeworkTimeline } from "@/lib/homework";
 import { currentStudentLesson, nextStudentLesson, studentLessonCallLink } from "@/lib/student/next-lesson";
 import { learningAnswers, studentForm } from "@/lib/student/form";
 import { isoDay, partsIn } from "@/lib/time";
@@ -36,7 +37,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
     s ? currentStudentLesson(me.id, now) : null,
     s ? nextStudentLesson(me.id, now) : null,
     s ? db.lessonInstance.findFirst({ where: { studentId: s.id, status: "DONE" }, orderBy: { startsAt: "desc" }, include: { template: true } }) : null,
-    s ? homeworkFor({ studentId: s.id }) : [],
+    s ? homeworkTimeline({ studentId: s.id }) : [],
     s ? db.wordPractice.findUnique({ where: { studentId_day: { studentId: s.id, day: isoDay(now, tz) } } }) : null,
     s ? db.word.count({ where: { studentId: s.id, level: { lt: 4 }, OR: [{ nextReviewAt: null }, { nextReviewAt: { lte: now } }] } }) : 0,
     db.notification.findMany({ where: { userId: me.id }, orderBy: { createdAt: "desc" }, take: 15 }),
@@ -106,11 +107,8 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const goal = s?.wordGoal ?? 15;
   const done = Math.min(goal, practice?.count ?? 0);
   const shownLesson = current ?? next;
-  const [callLink, lessonWork] = await Promise.all([
-    shownLesson ? studentLessonCallLink(me.id, shownLesson.id) : null,
-    shownLesson && s ? homeworkFor({ studentId: s.id }, [shownLesson.id]) : [],
-  ]);
-  const homeworkForLesson = lessonWork[0];
+  const callLink = shownLesson ? await studentLessonCallLink(me.id, shownLesson.id) : null;
+  const homeworkForLesson = hws.find((item) => item.lesson.id === shownLesson?.id);
   const pendingHomework = hws.find((h) => h.needsRevision || h.done < h.total);
   const homeworkPending = homeworkForLesson && (homeworkForLesson.needsRevision || homeworkForLesson.done < homeworkForLesson.total || homeworkForLesson.words > 0 || homeworkForLesson.total === 0);
   const needsWordGoal = studentForm(s?.form).wordGoalConfigured === false;
@@ -228,7 +226,8 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
               </div>
             </section>;
           })}
-          <StudentLessonCard lesson={shownLesson} current={!!current} callLink={callLink} homework={homeworkForLesson} tz={tz} now={now} />
+          <StudentLessonCard lesson={shownLesson} current={!!current} callLink={callLink} otherPending={!!pendingHomework} homework={homeworkForLesson} tz={tz} now={now} />
+          <MyHomework items={hws} en={lang === "en"} tz={tz} />
           {wordTrainingToday && wordsCard}
           {s && <StudentHomeWeek studentId={s.id} day={d} tz={tz} now={now} hasWordGoal={!needsWordGoal} shownLessonId={shownLesson?.id} />}
           {!wordTrainingToday && wordsCard}

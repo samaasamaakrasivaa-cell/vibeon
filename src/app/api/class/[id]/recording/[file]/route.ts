@@ -2,6 +2,9 @@ import { Prisma } from "@prisma/client";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { classTaskCanBeUsed } from "@/lib/class/apply-homework-template";
+import { readWritingWork, writingLiveKey } from "@/lib/homework-writing";
+import { classroomHomework } from "@/lib/class/homework-template";
+import { isAssignedHomeworkTask } from "@/lib/homework-review";
 import { db } from "@/lib/db";
 import { classAccess } from "@/lib/live/access";
 import { publish, withLock } from "@/lib/live/bus";
@@ -39,24 +42,50 @@ export async function POST(req: NextRequest, { params }: Route) {
   return withLock(`answer:${lesson.id}:${taskId}`, async () => {
     if (!await classTaskCanBeUsed(task, lesson.id, false)) return failure(403);
     const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: lesson.id, taskId, studentId: sid } };
-    const previous = await db.answer.findUnique({ where, select: { payload: true, status: true } });
+
     // These private files deliberately have no Upload row and cannot be served by /api/files.
     const key = await saveFile(Buffer.from(await upload.arrayBuffer()), mime, privateDirectory(lesson.id));
     const recording = `/api/class/${lesson.id}/recording/${key.split("/").at(-1)}`;
-    const earlier = (previous?.payload ?? {}) as Prisma.JsonObject;
-    // A replacement recording has its own transcript. Keep text-only legacy responses until they are replaced.
-    const payload = { ...earlier, rec: null, recording };
-    const status = previous?.status === "REVIEWED" ? "REVIEWED" : task.type === "record" ? "NEEDS_REVIEW" : "SUBMITTED";
+    let hwDraft = false;
     try {
-      await db.answer.upsert({ where, create: { lessonInstanceId: lesson.id, taskId, studentId: sid, payload, status }, update: { payload, status } });
+      const saved = await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lesson.id} FOR UPDATE`;
+        const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: lesson.id }, include: { homework: true } });
+        const assigned = isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId));
+        hwDraft = assigned;
+        const previous = await tx.answer.findUnique({ where });
+        if ((task.section === "homework" && !assigned) || (assigned && previous?.status === "REVIEWED" &&
+          (previous.teacherReview as { ok?: boolean } | null)?.ok !== false)) return false;
+        const earlier = (previous?.payload ?? {}) as Prisma.JsonObject;
+        if (assigned && previous?.status === "REVIEWED" && typeof earlier.recording === "string") {
+          const work = readWritingWork(current.live);
+          const recordings = (work.previousRecordings ??= {})[taskId] ??= [];
+          recordings.push({ at: new Date().toISOString(), recording: earlier.recording, review: previous.teacherReview,
+            comment: (previous.teacherReview as { comment?: string } | null)?.comment ?? undefined });
+          work.version++;
+          await tx.lessonInstance.update({ where: { id: lesson.id }, data: {
+            live: JSON.parse(JSON.stringify({ ...(current.live as object), [writingLiveKey]: work })),
+          } });
+        }
+        const payload = { ...earlier, rec: null, recording, ...(assigned ? { hwDraft: true } : {}) };
+        const status = assigned ? "DRAFT" : previous?.status === "REVIEWED" ? "REVIEWED" : task.type === "record" ? "NEEDS_REVIEW" : "SUBMITTED";
+        await tx.answer.upsert({ where, create: { lessonInstanceId: lesson.id, taskId, studentId: sid, payload, status },
+          update: { payload, status, ...(assigned ? { teacherReview: Prisma.DbNull, shownToStudent: false, aiDraft: Prisma.DbNull } : {}) } });
+        return true;
+      });
+      if (!saved) {
+        await removeStored(key).catch(() => undefined);
+        return failure(409);
+      }
     } catch (error) {
       await removeStored(key).catch(() => undefined);
       throw error;
     }
+    publish(`homework-review:${lesson.teacherId}`, "change", {});
     const channel = `class:${access.host.id}`;
     const writingChangedAt = Date.now();
     publish(channel, "answer", { taskId, key: "rec", value: null, by: user.id, sid, persisted: true, writingChangedAt });
-    publish(channel, "answer", { taskId, key: "recording", value: recording, by: user.id, sid, persisted: true, writingChangedAt });
+    publish(channel, "answer", { taskId, key: "recording", value: recording, hwDraft, by: user.id, sid, persisted: true, writingChangedAt });
     return NextResponse.json({ ok: true, recording });
   });
 }

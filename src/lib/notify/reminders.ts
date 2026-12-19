@@ -1,3 +1,4 @@
+import { homeworkFor } from "../homework";
 import { weeklyFinanceReports } from "../billing/weekly";
 import { studyReminders } from "../study/remind";
 import "server-only";
@@ -59,14 +60,16 @@ async function homeworkReminders(now: Date) {
     where: { status: "ASSIGNED", lessonInstance: { status: "DONE", startsAt: { gt: new Date(now.getTime() - 21 * 864e5) }, student: { userId: { not: null } } } },
     include: { lessonInstance: { include: { student: true } } },
   });
+  const reminded = new Set<string>();
   for (const hw of list) {
     const l = hw.lessonInstance, s = l.student!;
-    if (!hw.taskIds.length && !hw.extraTaskIds.length && !hw.wordTraining.length) continue;
+    if (!s.userId || reminded.has(s.id)) continue;
     const next = await db.lessonInstance.findFirst({ where: { studentId: s.id, status: "PLANNED", startsAt: { gt: now } }, orderBy: { startsAt: "asc" } });
     if (!next || next.startsAt.getTime() - now.getTime() > 864e5) continue;
-    const answered = await db.answer.count({ where: { lessonInstanceId: l.id, status: { not: "DRAFT" } } });
-    if (answered >= hw.taskIds.length + hw.extraTaskIds.length && hw.taskIds.length + hw.extraTaskIds.length > 0) continue;
-    await notify({ userId: s.userId!, kind: "hw_due", title: "Скоро урок — не забудь сделать домашку", link: `/class/${l.id}?tab=homework`, dedupe: `hw:${hw.id}:${next.id}` });
+    const [work] = await homeworkFor({ studentId: s.id }, [l.id]);
+    if (!work?.remaining && !work?.words) continue;
+    reminded.add(s.id);
+    await notify({ userId: s.userId!, kind: "hw_due", title: "Скоро урок — не забудь сделать домашку", link: `/class/${l.id}?tab=homework`, dedupe: `hw:${s.id}:${next.id}` });
   }
 }
 

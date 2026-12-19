@@ -1,16 +1,18 @@
 BEGIN TRANSACTION READ ONLY;
+SET LOCAL statement_timeout = '10s';
+SET LOCAL lock_timeout = '2s';
 
-WITH completed AS (
-  SELECT l."id", l."templateId", l."teacherId", l."studentId", l."live",
+WITH eligible AS (
+  SELECT l."id", l."status", h."manual", l."templateId", l."teacherId", l."studentId", l."live",
          h."taskIds", h."extraTaskIds", h."removedTaskIds"
   FROM "LessonInstance" AS l
   LEFT JOIN "Homework" AS h ON h."lessonInstanceId" = l."id"
-  WHERE l."status" = 'DONE'
+  WHERE l."status" IN ('DONE','PLANNED') AND h."id" IS NOT NULL
 ), archived AS (
   SELECT c."id",
          coalesce(array_agg(DISTINCT task_id) FILTER (WHERE key IN ('taskIds', 'extraTaskIds')), '{}') AS ids,
          coalesce(array_agg(DISTINCT task_id) FILTER (WHERE key = 'removedTaskIds'), '{}') AS removed
-  FROM completed AS c
+  FROM eligible AS c
   CROSS JOIN LATERAL jsonb_each(
     CASE WHEN jsonb_typeof(c."live"->'hwByTemplate') = 'object'
          AND c."live"->'hwHistoryRestored' IS DISTINCT FROM 'true'::jsonb
@@ -24,10 +26,18 @@ WITH completed AS (
   GROUP BY c."id"
 ), refs AS (
   SELECT DISTINCT c."id", task_id, c."templateId", c."teacherId"
-  FROM completed AS c
+  FROM eligible AS c
   LEFT JOIN archived AS a ON a."id" = c."id"
   CROSS JOIN LATERAL unnest(c."taskIds" || c."extraTaskIds" || coalesce(a.ids, '{}')) AS refs(task_id)
   WHERE NOT task_id = ANY(c."removedTaskIds" || coalesce(a.removed, '{}'))
+  UNION
+  SELECT c."id", t."id", c."templateId", c."teacherId"
+  FROM eligible c
+  JOIN "Task" t ON t."templateId" = c."templateId"
+  LEFT JOIN archived a ON a."id" = c."id"
+  WHERE c."manual" = false AND t.section = 'homework' AND NOT t.hidden
+    AND (t.options->>'teacherOnly') IS DISTINCT FROM 'true'
+    AND NOT t."id" = ANY(c."removedTaskIds" || coalesce(a.removed, '{}'))
 ), available AS (
   SELECT r.*, t."id" IS NOT NULL AS task_exists,
          co."teacherId" = r."teacherId" AS same_teacher,
@@ -38,7 +48,14 @@ WITH completed AS (
   LEFT JOIN "Unit" AS u ON u."id" = lt."unitId"
   LEFT JOIN "Course" AS co ON co."id" = u."courseId"
 )
-SELECT (SELECT count(*) FROM completed) AS completed_lessons,
+SELECT count(DISTINCT "id") AS assigned_lessons,
+       count(*) AS assigned_exercises,
+       (SELECT count(*) FROM refs r JOIN eligible c ON c.id = r.id
+        JOIN "Answer" a ON a."lessonInstanceId" = r.id AND a."taskId" = r.task_id AND a."studentId" = c."studentId"
+        WHERE a.payload <> '{}'::jsonb) AS with_answer_data,
+       (SELECT count(*) FROM refs r JOIN eligible c ON c.id = r.id
+        JOIN "Answer" a ON a."lessonInstanceId" = r.id AND a."taskId" = r.task_id AND a."studentId" = c."studentId"
+        WHERE a."teacherReview" IS NOT NULL) AS with_review,
        count(DISTINCT "id") FILTER (WHERE task_exists AND same_teacher AND other_template) AS lessons_with_saved_tasks_from_other_templates,
        count(DISTINCT "id") FILTER (WHERE NOT task_exists) AS lessons_with_missing_task_records,
        count(DISTINCT "id") FILTER (WHERE task_exists AND NOT same_teacher) AS lessons_with_references_outside_teacher

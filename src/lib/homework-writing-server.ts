@@ -12,11 +12,11 @@ import { currentEge38Publication, ege38Source, writingLanguageRevision, type Wri
 import { checkEgeConditionBinding, egeConditionScope } from "./ege-condition-server";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
-import { canReviewHomeworkTask, homeworkTaskDone, isAssignedHomeworkTask } from "./homework-review";
+import { isHomeworkDraft, canReviewHomeworkTask, homeworkTaskDone, isAssignedHomeworkTask } from "./homework-review";
 import { arrowHomeworkStatus, arrowKeyMatches, isHomeworkArrow } from "./homework-arrow";
 import { archiveDiscussionNote, exerciseDiscussion, priorDiscussionNote, summarizeDiscussions } from "./homework-discussion";
 import {
-  maxWritingText, readWritingWork, unfinishedReview, writingComplete, writingFeedback, writingHasFeedback, writingLiveKey,
+  legacyWritingReturn, maxWritingText, readWritingWork, unfinishedReview, writingComplete, writingFeedback, writingHasFeedback, writingLiveKey,
   writingPrompts, writingValues, writtenTask, type WritingFeedback, type WritingValues, type WritingWork,
 } from "./homework-writing";
 
@@ -25,9 +25,9 @@ const valuesSchema = z.record(z.string().max(maxWritingText));
 export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("save"), taskId, feedback: writingFeedback }),
   z.object({ type: z.literal("comment"), taskId, comment: z.string().trim().min(1).max(1200) }),
-  z.object({ type: z.literal("accept"), feedback: z.record(writingFeedback) }),
+  z.object({ type: z.literal("accept"), only: taskId.optional(), feedback: z.record(writingFeedback) }),
   z.object({ type: z.literal("finish") }),
-  z.object({ type: z.literal("return"), feedback: z.record(writingFeedback), allowMissing: z.boolean() }),
+  z.object({ type: z.literal("return"), only: taskId.optional(), feedback: z.record(writingFeedback), allowMissing: z.boolean() }),
   z.object({ type: z.literal("revision"), taskId, values: valuesSchema, submit: z.boolean() }),
   z.object({ type: z.literal("ai"), taskId, speaking4: z.boolean().optional() }),
   z.object({ type: z.literal("publishLanguage"), taskId, attemptKey: z.string().regex(/^[a-f0-9]{64}$/u), feedback: writingFeedback }),
@@ -77,8 +77,13 @@ export async function loadWritingHomework(client: Prisma.TransactionClient, less
   tasks.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
   const answerById = new Map(answers.map((answer) => [answer.taskId, answer]));
   const sources = Object.fromEntries(tasks.map((task) => [task.id, writingSourceKey(writingValues(task, answerById.get(task.id)?.payload))]));
+  const work = readWritingWork(lesson.live);
+  for (const task of tasks) {
+    const restored = legacyWritingReturn(task, work.exercises[task.id], answerById.get(task.id));
+    if (restored) work.exercises[task.id] = restored;
+  }
   return { lesson, homework, assigned, tasks, answerById, hasOtherReview, sources, answerKey: writingSourceKey(sources),
-    work: readWritingWork(lesson.live), batch, batches };
+    work, batch, batches };
 }
 
 export async function writingEgeConditionScope(client: Prisma.TransactionClient,
@@ -117,6 +122,8 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
   return {
     id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
     version: work.version, hasOtherReview, answerKey, batchId: batch?.id,
+    outstanding: data.assigned.filter((task) => homeworkTaskDone(task, answerById.get(task.id)?.payload) === false ||
+      work.exercises[task.id]?.state === "returned").map(({ id }) => id),
     discussion: summarizeDiscussions(work.discussions, teacher ? "teacher" : "student", new Set(tasks.map(({ id }) => id))),
     tasks: tasks.map((task) => {
       const current = answerById.get(task.id);
@@ -138,6 +145,8 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
         id: task.id, type: task.type, title: task.title, ege38, prompts: writingPrompts(task), values,
         speaking4Published: currentSpeaking4Publication(work, task, current),
         hasRevision: teacher && !!saved?.revision,
+        awaitingSubmission: isHomeworkDraft(current?.payload),
+        revisionKey: saved?.state === "returned" ? writingSourceKey({ id: current?.id ?? "", at: saved.returnedAt ?? "", source: sources[task.id], n: String(saved.attempts?.length ?? 0) }) : undefined,
         state: saved?.state ?? (!resumed && legacy?.ok === true ? "accepted" as const : undefined),
         acceptedRows: work.acceptedRows?.[task.id], keyMatches: arrowKeyMatches(task, values),
         draft: teacher && saved?.draftSource === sources[task.id] ? saved?.draft : undefined, published: publication?.language ?? saved?.published,
@@ -170,6 +179,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       if (command.type === "publishLanguage" || command.type === "publishEge38" || command.type === "publishManualEge38") {
         const task = tasks.find(({ id }) => id === command.taskId);
         if (!task || task.type !== "essay") return { status: 404 } as const;
+        if (isHomeworkDraft(answerById.get(task.id)?.payload)) return { status: 409 } as const;
         const key = answerFor(task.id);
         if (command.type === "publishLanguage")
           await tx.$queryRaw`SELECT id FROM "Answer" WHERE "lessonInstanceId" = ${key.lessonInstanceId}
@@ -263,7 +273,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         if (command.type === "comment") {
           exercises[task.id] = { ...saved, comment: command.comment };
         } else if (command.type === "save") {
-          if (command.feedback.correct && !writingComplete(values)) return { status: 422 } as const;
+          if (requiresRevision(task.id) || isHomeworkDraft(answerById.get(task.id)?.payload) || (command.feedback.correct && !writingComplete(values))) return { status: 422 } as const;
           if (!sameKeys(values, command.feedback.fields)) return { status: 400 } as const;
           exercises[task.id] = { ...saved, draft: command.feedback, draftSource: sources[task.id] };
         } else {
@@ -278,6 +288,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
             const discussions = work.discussions ??= {};
             for (const { key } of writingPrompts(task)) archiveDiscussionNote(discussions, task.id, key, priorDiscussionNote(oldAnswer?.payload, key));
             archiveDiscussionNote(discussions, task.id, exerciseDiscussion, saved.comment);
+            for (const thread of Object.values(discussions[task.id] ?? {})) thread.attemptStart = thread.messages.length;
             const exam = currentEge38Publication(work, task, oldAnswer);
             const attempts = [...(saved.attempts ?? []), {
               values, feedback: exam?.language ?? saved.published, ege38: exam?.report,
@@ -296,7 +307,9 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         if ((command.type !== "finish" && !tasks.length) || Object.keys(supplied).some((id) => !tasks.some((task) => task.id === id))) return { status: 400 } as const;
         // Grade only what the learner has finished, even for an older client.
         // Never silently drop feedback submitted against an incomplete answer.
-        const ready = tasks.filter((task) => !exercises[task.id]?.revision &&
+        const only = command.type === "finish" ? undefined : command.only;
+        const ready = tasks.filter((task) => (!only || task.id === only) &&
+          !requiresRevision(task.id) && !exercises[task.id]?.revision && !isHomeworkDraft(answerById.get(task.id)?.payload) &&
           writingComplete(writingValues(task, answerById.get(task.id)?.payload)));
         if ((command.type !== "finish" && !ready.length) ||
             Object.keys(supplied).some((id) => !ready.some((task) => task.id === id))) return { status: 422 } as const;
@@ -315,7 +328,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         if (items.some(({ values, feedback, unchanged }) => !unchanged && !sameKeys(values, feedback.fields))) return { status: 409 } as const;
         const missing = items.filter(({ correct, values, feedback, unchanged, saved }) => !unchanged && !correct && !saved.comment && !writingHasFeedback(feedback, values));
         const withoutComment = missing.filter(({ task }) => !Object.values(work.discussions?.[task.id] ?? {}).some((thread) =>
-          thread.messages.some(({ author }) => author === "teacher")));
+          thread.messages.slice(thread.attemptStart ?? 0).some(({ author }) => author === "teacher")));
         if (command.type === "return" && withoutComment.length && !command.allowMissing)
           return { status: 422, missing: withoutComment.map(({ task }) => task.id) } as const;
         const now = new Date().toISOString();
@@ -329,6 +342,17 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           });
         }
 
+        const changes = items.filter((item) => !item.unchanged);
+        const returned = changes.filter((item) => !item.correct);
+        const student = lesson.student?.user;
+        if (student && returned.length) {
+          const n = returned.length;
+          await tx.notification.create({ data: {
+            userId: student.id, kind: "feedback", action: "open",
+            title: student.lang === "EN" ? `Exercises to revise: ${n}. Open the feedback.` : `На доработку · ${n}. Посмотри замечания преподавателя.`,
+            link: `/homework/${lesson.id}?task=${returned[0].task.id}#exercise-${returned[0].task.id}`,
+          } });
+        }
         if (command.type === "finish") {
           const pending = answerable.flatMap(({ id }) => {
             const answer = answerById.get(id);
@@ -349,6 +373,12 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           const batch = data.batch ?? data.batches[0];
           if (batch) batches = closeHomeworkBatch(batches, batch);
           await notifyHomeworkReviewed(tx, data, answerable);
+        } else if (student && changes.length && !returned.length) {
+          await tx.notification.create({ data: {
+            userId: student.id, kind: "feedback", action: "open",
+            title: student.lang === "EN" ? `Exercises accepted: ${changes.length}. View homework.` : `Принято упражнений · ${changes.length}. Посмотри домашнюю работу.`,
+            link: `/class/${lesson.id}?tab=homework&err=0#task-${changes[0].task.id}`,
+          } });
         }
       }
       work.version++;
@@ -452,7 +482,7 @@ async function notifyHomeworkReviewed(
       Object.values(payload?.gnotes ?? {}).some(Boolean) || Object.values(payload?.corrSent ?? {}).some(Boolean) ||
       writingHasFeedback(exercise?.published, writingValues(task, answer?.payload)) ||
       Object.values(exercise?.published?.fields ?? {}).some(({ spans }) => spans.length) ||
-      Object.values(work.discussions?.[task.id] ?? {}).some(({ messages }) => messages.some(({ author }) => author === "teacher")));
+      Object.values(work.discussions?.[task.id] ?? {}).some(({ messages, attemptStart }) => messages.slice(attemptStart ?? 0).some(({ author }) => author === "teacher")));
   });
   const snapshots = tasks.map(({ id }) => {
     const payload = (answerById.get(id)?.payload ?? {}) as Prisma.JsonObject;

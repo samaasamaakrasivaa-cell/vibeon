@@ -91,7 +91,7 @@ function rawProgress(task: { id: string; type: TaskType; content: string; option
     case "transform": case "translate": {
       if (p.kind !== "pairsArrow") return null;
       const val = rec<string>(ans.val);
-      return p.items.flatMap((it, i) => (it.answers.length ? [!filled(val[i]) ? "todo" : same(val[i], it.answers) ? "ok" : "bad"] as Step[] : []));
+      return p.items.map((it, i) => !filled(val[i]) ? "todo" : !it.answers.length ? "done" : same(val[i], it.answers) ? "ok" : "bad");
     }
     case "dictation": {
       if (p.kind !== "lines") return null;

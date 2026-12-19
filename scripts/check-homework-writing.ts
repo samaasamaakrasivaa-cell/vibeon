@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
+import { homeworkAttempt } from "../src/lib/homework-attempt";
 import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue } from "../src/lib/class/homework-batches";
 import { homeworkPendingReview, homeworkTimeline } from "../src/lib/homework";
 import { changeWritingHomework, loadWritingHomework, writingView } from "../src/lib/homework-writing-server";
@@ -180,6 +181,11 @@ async function main() {
     assert.equal((await view(b)).tasks[2].attempts[0].feedback.note, wholeExerciseNote.note);
 
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "accept", version: 4, feedback: {} })).status, 200);
+    assert.deepEqual((await view(a)).tasks.map(({ state }) => state), ["accepted", "accepted", "returned"]);
+    assert.equal((await view(a)).tasks[2].revision, undefined);
+    assert.deepEqual((await view(a)).tasks[2].values, a.original);
+    assert.equal((await changeWritingHomework(a.lesson.id, a.user, { ...other, version: 5, values: complete.values })).status, 200);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "accept", version: 6, feedback: {} })).status, 200);
     assert.deepEqual((await view(a)).tasks.map(({ state }) => state), ["accepted", "accepted", "accepted"]);
     assert.equal((await view(a)).tasks[1].attempts[0].feedback.fields["0"].spans[0].note, "Use have");
     assert.equal((await homeworkPendingReview(teacher.id)).length, 1);
@@ -226,6 +232,32 @@ async function main() {
       new Date("2026-12-02T12:00:00Z"), "2026-12-02");
     assert.deepEqual(third.slice(0, 3).map(({ taskIds }) => taskIds), [[sameDay.id], [dayTwo.id], [dayOne.id]]);
     assert.equal(await loadWritingHomework(db, b.lesson.id, b.user, { batchId: second[0].id }), null);
+
+    // A reissue archives the exact reviewed answer. An old tab cannot submit or reissue the new attempt.
+    const original = afterFinish.answerById.get(dayTwo.id)!;
+    const again = { type: "hwAgain", taskId: dayTwo.id, generation: 0, value: original.payload } as const;
+    assert.equal(await homeworkAttempt(a.lesson.id, b.user, again), false);
+    assert.equal(await homeworkAttempt(a.lesson.id, teacher, { ...again, value: {} }), false);
+    const repeated = await Promise.all([homeworkAttempt(a.lesson.id, teacher, again), homeworkAttempt(a.lesson.id, teacher, again)]);
+    assert.deepEqual(repeated.sort(), [false, true]);
+    const fresh = (await loadWritingHomework(db, a.lesson.id, a.user))!;
+    assert.equal(fresh.work.history![dayTwo.id].length, 1);
+    assert.deepEqual(fresh.work.history![dayTwo.id][0].answer.teacherReview, original.teacherReview);
+    assert.deepEqual(fresh.work.history![dayTwo.id][0].answer.payload, original.payload);
+    assert.deepEqual(fresh.answerById.get(dayTwo.id)!.payload, {});
+    assert.deepEqual(fresh.batches[0].taskIds, [dayTwo.id]);
+    assert.equal(fresh.work.exercises[dayTwo.id], undefined);
+    const submit = { type: "hwSubmit", generation: 1, taskId: dayTwo.id, value: "New text" } as const;
+    await db.answer.update({ where: { id: original.id }, data: { payload: { text: submit.value, hwDraft: true } } });
+    assert.equal(await homeworkAttempt(a.lesson.id, b.user, submit), false);
+    assert.equal(await homeworkAttempt(a.lesson.id, a.user, { ...submit, generation: 0 }), false);
+    assert.equal(await homeworkAttempt(a.lesson.id, a.user, { ...submit, value: "stale" }), false);
+    const concurrent = await Promise.all([homeworkAttempt(a.lesson.id, a.user, submit), homeworkAttempt(a.lesson.id, a.user, submit)]);
+    assert.deepEqual(concurrent.sort(), [false, true]);
+    assert.equal((await homeworkPendingReview(teacher.id)).filter(({ lesson }) => lesson.id === a.lesson.id).length, 1);
+    assert.equal(await homeworkAttempt(a.lesson.id, a.user, { type: "hwBookmark", taskId: dayTwo.id, generation: 1, on: true }), true);
+    assert.deepEqual((await loadWritingHomework(db, a.lesson.id, teacher))!.work.bookmarks, [dayTwo.id]);
+    assert.equal((await loadWritingHomework(db, b.lesson.id, teacher))!.work.bookmarks, undefined);
 
     console.log("Written homework: revision, group isolation, duplicate submission, independent dated issues, queue and preserved attempts OK");
   } finally {

@@ -3,7 +3,8 @@ import { changeImageAnnotations, imageAnnotationRequest, taskPhotos, visibleImag
 import { parse } from "@/lib/tasks/parse";
 import { readWordExample, wordExampleKey } from "@/lib/tasks/word-example";
 import type { TaskOptions } from "@/lib/tasks/catalog";
-import { homeworkTaskDone } from "@/lib/homework-review";
+import { homeworkAttempt } from "@/lib/homework-attempt";
+import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
 import { arrowHomeworkStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
@@ -115,6 +116,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   switch (body.type) {
     // ── ответ ученика (или учителя за ученика) по заданию
+    case "hwAgain": case "hwBookmark": case "hwSubmit": {
+      if (!tg?.studentId || !await homeworkAttempt(tg.id, user, {
+        type: body.type, taskId: str(body.taskId, 60), generation: body.generation, value: body.value, on: body.on,
+      })) return NextResponse.json({ ok: false }, { status: 409 });
+      if (body.type !== "hwBookmark") {
+        publish(ch, "reload", {});
+        publish(`homework-review:${tg.teacherId}`, "change", {});
+      }
+      return NextResponse.json({ ok: true });
+    }
     case "answer": {
       const sid = tg?.studentId;
       if (!tg || !sid) return bad("no student");
@@ -136,34 +147,44 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         // Different fields of the same word set share one JSON answer across replicas.
         await client.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${"wordset:" + tg.id + ":" + taskId}, 0))`;
       }
+      await client.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE`;
+      const current = await client.lessonInstance.findUniqueOrThrow({ where: { id: tg.id },
+        select: { homework: true, live: true, templateId: true } });
+      const assigned = !!current.homework && isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId));
+      const generation = readWritingWork(current.live).history?.[taskId]?.length ?? 0;
+      if ((!assigned && (body.homework || task.section === "homework")) ||
+          (body.generation ?? 0) !== generation) return bad("stale assignment");
       const prev0 = await client.answer.findUnique({ where });
       // ответа здесь ещё нет, а на прошлом занятии того же урока был — продолжаем с него (копия в это занятие)
-      const carried = task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
+      const carried = !assigned && task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
       const prev = carried ? { ...(prev0 ?? {}), payload: carried.payload, status: carried.status } as NonNullable<typeof prev0> : prev0;
       const previousPayload = (prev?.payload ?? {}) as Prisma.JsonObject;
       if (key === "rec" && typeof previousPayload.recording === "string" && body.value?.recording !== previousPayload.recording) return bad("stale recording");
-      const payload = { ...previousPayload, [key]: body.value ?? null };
+      const payload: Prisma.JsonObject = { ...previousPayload, [key]: body.value ?? null };
       const teacherCheck = ["essay", "open", "record", "transform", "translate"].includes(task.type);
       // комментарии учителя к полям (gnotes) — не ответ ученика: статус не меняется
       // комментарии и исправленная версия от учителя (gnotes, corr, corrSent) — не ответ ученика; ученик их не пишет
       // «проработали» (worked) — отметка учителя в уроке, тоже не ответ ученика
       if (["gnotes", "corr", "corrSent", "worked"].includes(key) && !teacher) return bad("teacher only");
-      if (key === "rounds" || key === "recording") return bad(key);
+      if (key === "rounds" || key === "recording" || key === "hwDraft") return bad(key);
       const teacherNote = ["gnotes", "corr", "corrSent", "worked"].includes(key);
+      const explicit = assigned && submissionRequired(task.type) && !teacherNote && !teacher;
+      if (explicit && prev?.status === "REVIEWED") return bad("reviewed");
+      if (explicit && !["record", "speak"].includes(task.type)) payload.hwDraft = true;
       const writing = !teacherNote && !prev?.teacherReview && isHomeworkArrow(task.type)
         ? await client.lessonInstance.findUnique({ where: { id: tg.id }, select: { live: true } }) : null;
       const arrowStatus = writing ? arrowHomeworkStatus(task, payload, readWritingWork(writing.live).acceptedRows?.[taskId]) : null;
-      const status = arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : key === "checked" && body.value
+      const status = explicit && payload.hwDraft ? "DRAFT" : arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : key === "checked" && body.value
         ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
       const writingChanged = writtenTask(task.type) && (key === "text" || key === "val") &&
         JSON.stringify(previousPayload[key]) !== JSON.stringify(payload[key]);
       const transcriptChanged = key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk)) &&
         speechAnswerSource(previousPayload)?.fingerprint !== speechAnswerSource(payload)?.fingerprint;
-      afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid,
+      afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid, hwDraft: !!payload.hwDraft,
         ...(writingChanged || transcriptChanged ? { writingChangedAt: Date.now() } : {}) }));
       const reviewer = tg.teacherId;
-      if (key === "val" && arrowStatus && reviewer && (prev?.status !== status ||
+      if (assigned && reviewer && (prev?.status !== status ||
         homeworkTaskDone(task, prev?.payload) !== homeworkTaskDone(task, payload))) {
         afterCommit(() => publish(`homework-review:${reviewer}`, "change", {}));
       }
@@ -173,8 +194,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const su = await db.user.findUnique({ where: { id: studentUserId }, select: { lang: true } });
         await notify({ userId: studentUserId, kind: "feedback", title: su?.lang === "EN" ? "Your teacher has checked your work" : "Преподаватель проверил твою работу", action: "review", link: `/class/${tg.id}`, dedupe: `corr:${tg.id}:${taskId}` });
       });
-      return NextResponse.json({ ok: true });
-      }, wordExample, !teacher && (task.type === "essay" ? key === "text" && typeof body.value === "string"
+      return NextResponse.json({ ok: true, status, hwDraft: !!payload.hwDraft });
+      }, true, !teacher && (task.type === "essay" ? key === "text" && typeof body.value === "string"
         : key === "val" && body.value && typeof body.value === "object" && !Array.isArray(body.value) &&
           Object.values(body.value).every((v) => typeof v === "string")) ? { studentId: sid, task } : undefined));
     }
@@ -199,6 +220,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           SELECT "live" FROM "LessonInstance" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE
         `;
         if (rows.some(({ live }) => readWritingWork(live).exercises[taskId]?.state)) return false;
+        const task = await tx.task.findUnique({ where: { id: taskId } });
+        const lessons = await tx.lessonInstance.findMany({ where: { id: { in: ids } }, include: { homework: true } });
+        if (!task || lessons.some((item) => item.homework && (isAssignedHomeworkTask(task,
+          classroomHomework(item.homework, item.live, item.templateId)) ||
+          readHomeworkBatches(item.live).some((batch) => batch.taskIds.includes(taskId))))) return false;
         await tx.answer.deleteMany({ where: { lessonInstanceId: { in: ids }, taskId } });
         return true;
       });
@@ -240,6 +266,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!task || !await classTaskCanBeUsed(task, tg.id, teacher)) return bad("task");
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
       return withLock(`answer:${tg.id}:${taskId}`, () => withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
+        await client.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE`;
+        const current = await client.lessonInstance.findUniqueOrThrow({ where: { id: tg.id }, include: { homework: true } });
+        if (current.homework && (isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId)) ||
+            readHomeworkBatches(current.live).some((batch) => batch.taskIds.includes(taskId)))) return bad("assigned");
         const prev0 = await client.answer.findUnique({ where });
         const carried = task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
         const prev = carried ? { payload: carried.payload } : prev0;
@@ -252,7 +282,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status: "DRAFT" }, update: { payload: json(payload), status: "DRAFT", teacherReview: Prisma.DbNull, shownToStudent: false } });
         afterCommit(() => publish(ch, "retry", { taskId, sid, payload, by, writingChangedAt: Date.now() }));
         return NextResponse.json({ ok: true });
-      }));
+      }, true));
     }
     case "startLessonSession": {
       if (!teacher) return bad("teacher only");
@@ -347,16 +377,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const list = [...new Set((Array.isArray(body.ids) ? (body.ids as unknown[]).slice(0, 100).map((x) => str(x, 60)) : [str(body.taskId, 60)]).filter(Boolean))];
       if (!list.length || (body.type === "hw" && typeof body.on !== "boolean")) return bad();
       const on = body.type === "hw" && body.on === true;
+      const recipients = body.recipient === undefined ? slotIds :
+        group ? slot.filter((member) => member.studentId && member.studentId === body.recipient).map(({ id }) => id) : [];
+      if (!recipients.length) return bad("recipient");
       return withLessonLifecycleLock(user.id, host, async () => {
         const assignment = await db.$transaction(async (tx) => {
-          await restoreArchivedHomework(tx, slotIds);
+          await restoreArchivedHomework(tx, recipients);
           const [fresh] = await tx.$queryRaw<{ templateId: string | null }[]>`
             SELECT "templateId" FROM "LessonInstance" WHERE "id" = ${host.id} AND "teacherId" = ${user.id} FOR UPDATE
           `;
           if (!fresh) return null;
           const [previous, participants] = await Promise.all([
-            tx.homework.findMany({ where: { lessonInstanceId: { in: slotIds } } }),
-            tx.lessonInstance.findMany({ where: { id: { in: slotIds } }, select: { id: true, live: true } }),
+            tx.homework.findMany({ where: { lessonInstanceId: { in: recipients } } }),
+            tx.lessonInstance.findMany({
+              where: { id: { in: recipients } },
+              select: { id: true, live: true, status: true, student: { select: { user: { select: { id: true, lang: true } } } } },
+            }),
           ]);
           const assigned = new Set(previous.flatMap((row) => [...row.taskIds, ...row.extraTaskIds]));
           const tasks = (await tx.task.findMany({
@@ -378,13 +414,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             const batches = await saveHomeworkIssues(tx, participant,
               [...homeworkTaskIds(hw), ...ordered.filter((task) => isAssignedHomeworkTask(task, hw)).map(({ id }) => id)],
               on ? list : [], at, day, newBatch);
-            if (lid === lesson.id) current = { ...data, batches };
+            const student = participant.student?.user;
+            if (on && student && participant.status === "DONE" && ordered.some((task) => !isAssignedHomeworkTask(task, hw))) {
+              const dedupe = `hw-issued:${lid}:${day}`;
+              const title = student.lang === "EN" ? "Your teacher added homework." : "Преподаватель добавил домашнее задание.";
+              await tx.notification.upsert({ where: { dedupe }, update: { readAt: null, createdAt: at },
+                create: { userId: student.id, title, action: "open", kind: "homework", link: `/class/${lid}?tab=homework&err=0`, dedupe } });
+            }
+            if (lid === lesson.id || recipients.length === 1) current = { ...data, batches };
           }
           return current;
         });
         if (!assignment) return bad("task");
         // Каждый участник перечитывает своё назначение вместе с доступным содержимым заданий.
         publish(ch, "reload", {});
+        publish(`homework-review:${user.id}`, "change", {});
         return NextResponse.json({ ok: true, assignment });
       });
     }
@@ -626,6 +670,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           (task.type === "speak" && (task.options as { aiTalk?: unknown } | null)?.aiTalk))) return bad("review");
       return withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
+      await client.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE`;
+      const candidate = await client.answer.findUnique({ where });
+      if ((candidate?.payload as { hwDraft?: boolean } | null)?.hwDraft) return bad("draft");
       // исправления ИИ (после правки учителем) показываются ученику вместе с отзывом
       const a = body.ai && typeof body.ai === "object" ? body.ai : null;
       const ai = a ? {
@@ -686,12 +733,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const review = { ok: !!body.ok, comment: str(body.comment, 3000) || null, at: new Date().toISOString(), ...(ai ? { ai } : {}), ...(ai2 ? { ai2: { ...ai2, source: ai2src } } : {}), ...(speechSource ? { speechSource } : {}) };
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: {}, status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 }, update: { status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 } });
       afterCommit(() => publish(ch, "review", { taskId, review, sid }));
+      if (tg.teacherId) afterCommit(() => publish(`homework-review:${tg.teacherId}`, "change", {}));
       // всё в домашке проверено — уведомления о ней у учителя сделаны
       const teacherId = lesson.teacherId;
       if (teacherId && !(await client.answer.count({ where: { lessonInstanceId: tg.id, status: "NEEDS_REVIEW", teacherReview: { equals: Prisma.AnyNull } } })))
         afterCommit(() => completeNotes(teacherId, { kind: ["homework"], linkStarts: `/class/${tg.id}` }).then(() => undefined));
       return NextResponse.json({ ok: true });
-      }, speechReview);
+      }, true);
     }
     // ── слова урока у ученика
     case "word": {

@@ -27,7 +27,7 @@ export function isAssignedHomeworkTask(task: HomeworkTask, hw: HomeworkReviewAss
 }
 
 export function canReviewHomeworkTask(type: string) {
-  return !!TYPES[type as TaskType]?.teacherCheck || type === "transform" || type === "translate";
+  return !!TYPES[type as TaskType]?.teacherCheck || type === "speak" || type === "transform" || type === "translate";
 }
 
 export function countsAsAutoCheckedHomework(type: string, status: string | undefined, hasReview: boolean) {
@@ -35,7 +35,16 @@ export function countsAsAutoCheckedHomework(type: string, status: string | undef
   return !canReviewHomeworkTask(type) || (status === "AUTO_CHECKED" && !hasReview);
 }
 
+export function submissionRequired(type: string) {
+  return ["essay", "open", "record", "speak"].includes(type);
+}
+
+export function isHomeworkDraft(payload: unknown) {
+  return (payload as { hwDraft?: unknown } | null)?.hwDraft === true;
+}
+
 export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "content" | "options">, payload: unknown) {
+  if (isHomeworkDraft(payload)) return false;
   if (writtenTask(task.type) && writingPrompts(task).length) return writingComplete(writingValues(task, payload));
   const answer = payload && typeof payload === "object" ? payload as Record<string, unknown> : undefined;
   const steps = progressOf({ ...task, type: task.type as TaskType, options: (task.options ?? {}) as TaskOptions }, answer);

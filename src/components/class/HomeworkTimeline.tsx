@@ -26,7 +26,7 @@ const stateLabel = {
   checked: "cls.hwTimelineDone", review: "hwT.review", partial: "cls.hwTimelineInProgress", notdone: "cls.hwTimelineNotStarted",
 } as const;
 
-const submitted = (entry: HomeworkHistoryEntry) => entry.total > 0 && entry.done === entry.total && !entry.needsRevision;
+const submitted = (entry: HomeworkHistoryEntry) => entry.total > 0 && !entry.remaining;
 
 export function homeworkHistoryLink(lessonId: string, historyFrom?: string, learner?: string, preview?: boolean) {
   const search = new URLSearchParams({ tab: "homework" });
@@ -98,7 +98,7 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
           {members.map(({ sid, name }) => <option key={sid} value={sid}>{name}</option>)}
         </select>
       </label>}
-      {!!actionable.length && <p className="small muted m-0">{t("cls.hwTimelineSummary", { n: actionable.filter(submitted).length, total: actionable.length })}</p>}
+      {!!actionable.length && <p className="small muted m-0">{t("cls.hwTimelineSummary", { n: actionable.filter((entry) => entry.state === "checked").length, total: actionable.length })}</p>}
       {entries.length ? <nav ref={listRef}
         className={`${styles.homeworkHistoryList} ${scrollable ? styles.homeworkHistoryScrollable : ""}`}
         aria-labelledby="homework-timeline-title" tabIndex={scrollable ? 0 : undefined}>
@@ -107,7 +107,7 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
           const counted = lessons.filter((lesson) => lesson.total > 0);
           const done = counted.filter(submitted).length;
           const state = group
-            ? counted.length > 0 && done === counted.length ? "checked" : counted.some((lesson) => lesson.state !== "notdone") ? "partial" : "notdone"
+            ? counted.some((lesson) => lesson.state === "review") ? "review" : counted.length > 0 && done === counted.length ? "checked" : counted.some((lesson) => lesson.state !== "notdone") ? "partial" : "notdone"
             : entry.state;
           const label = !group && entry.needsRevision ? "cls.hwHistoryRevision" : counted.length ? stateLabel[state] : "cls.hwTimelineAssigned";
           const selected = lessons.some((lesson) => lesson.id === currentLesson);

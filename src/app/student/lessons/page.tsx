@@ -43,13 +43,9 @@ export default async function MyLessons({ searchParams }: { searchParams: Promis
     return `/student/lessons${query.size ? `?${query}` : ""}`;
   };
   const now = new Date();
-  const [current, next, latest] = await Promise.all([
+  const [current, next] = await Promise.all([
     currentStudentLesson(me.id, now, course),
     nextStudentLesson(me.id, now, course),
-    db.lessonInstance.findFirst({
-      where: { studentId: student.id, status: "DONE", ...(course ? { template: { unit: { courseId: course } } } : {}) },
-      select: { id: true }, orderBy: [{ startsAt: "desc" }, { id: "desc" }],
-    }),
   ]);
   const focus = current ?? next;
   const scope = { studentId: student.id, ...(course ? { template: { unit: { courseId: course } } } : {}) };
@@ -104,7 +100,7 @@ export default async function MyLessons({ searchParams }: { searchParams: Promis
     const courseLabel = lesson.template?.unit.course.title;
     const cover = lesson.template?.cover || lesson.template?.unit.course.cover;
     const classHref = `/class/${lesson.id}`;
-    const openHomework = h && (active || lesson.id === latest?.id) && (h.needsRevision || h.done < h.total || h.words > 0 || h.total === 0);
+    const openHomework = !!h;
     return (
       <li key={lesson.id} className="row flex-wrap">
         <time className="min-w-[92px]" dateTime={lesson.startsAt.toISOString()}>
@@ -123,7 +119,7 @@ export default async function MyLessons({ searchParams }: { searchParams: Promis
         </div>
         <div className="study-actions flex flex-wrap gap-2">
           <Link href={classHref} prefetch={false} className={`btn ${active ? "primary" : "secondary"} sm`}><Icon name="class" size="sm" />{t(active ? "stl.enterLesson" : "sts.openLesson")}</Link>
-          {openHomework && <Link href={`${classHref}?tab=homework`} prefetch={false} className="btn tinted sm"><Icon name="clip" size="sm" />{t("st.doHwBig")}</Link>}
+          {openHomework && <Link href={`${classHref}?tab=homework`} prefetch={false} className="btn tinted sm"><Icon name="clip" size="sm" />{t(h?.remaining ? "st.doHwBig" : "st.openHomework")}</Link>}
         </div>
       </li>
     );

@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "../Icon";
 
-export function HomeworkReminder({ lessonId, taskId }: { lessonId: string; taskId: string }) {
-  const { t } = useT();
+export function HomeworkReminder({ lessonId, taskId, batchId }: { lessonId: string; taskId?: string; batchId?: string }) {
+  const { t, lang } = useT();
   const [state, setState] = useState<"idle" | "pending" | "sent" | "recent" | "finished" | "error">("idle");
 
   async function send() {
@@ -14,7 +14,7 @@ export function HomeworkReminder({ lessonId, taskId }: { lessonId: string; taskI
       const response = await fetch(`/api/homework/${encodeURIComponent(lessonId)}/reminder`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId }),
+        body: JSON.stringify({ taskId, batchId }),
       });
       if (response.status === 409) {
         setState("finished");
@@ -31,7 +31,7 @@ export function HomeworkReminder({ lessonId, taskId }: { lessonId: string; taskI
   return <div className="mt-3 flex flex-wrap items-center gap-2">
     {state === "idle" || state === "pending" || state === "error"
       ? <button type="button" className="btn tinted sm" disabled={state === "pending"} onClick={() => void send()}>
-        <Icon name="bell" size="sm" />{t("cls.hwRemind")}
+        <Icon name="bell" size="sm" />{batchId ? lang === "ru" ? "Напомнить об оставшихся" : "Remind about unfinished work" : t("cls.hwRemind")}
       </button>
       : <span className="small muted" role="status">{t(state === "sent" ? "cls.hwReminderSent" : state === "recent" ? "cls.hwReminderRecent" : "cls.hwReminderFinished")}</span>}
     {state === "error" && <span className="small text-bad" role="alert">{t("cls.hwReminderError")}</span>}
