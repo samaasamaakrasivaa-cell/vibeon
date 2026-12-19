@@ -467,3 +467,35 @@ export function checkpointQuestionTopics(rows: Pick<ReturnType<typeof checkpoint
   }
   return [...topics].map(([topic, counts]) => ({ topic, ...counts }));
 }
+
+// A topic path can be stored in a task label or split between the section and task.
+// Count answers, not points or percentages averaged across differently sized skills.
+export function checkpointTopicGroups(rows: Pick<ReturnType<typeof checkpointResult>["rows"][number],
+  "graded" | "questionTopic" | "right" | "stage" | "stageIndex">[]) {
+  type Counts = ReturnType<typeof checkpointQuestionTopics>[number];
+  const groups = new Map<string, { topic: string | null; details: Map<string, Counts> }>();
+  for (const row of rows) {
+    if (!row.graded) continue;
+    const name = row.questionTopic?.trim() || null;
+    const path = name?.match(/^(.+?)\s*(?:[:·›→>|•]|\s[-–—/]\s)\s*(.+)$/u);
+    const section = row.stage.trim();
+    const generic = /^(?:theory|practice|теория|практика|section|part|блок|раздел|часть)(?:\s*\d+)?$/iu.test(section);
+    const parent = path?.[1].trim() || (name && section && !generic ? section : name);
+    const detail = path?.[2].trim() || name;
+    const key = path ? "path:" + parent?.toLowerCase() : parent && parent === section ? "stage:" + row.stageIndex : "single:" + parent;
+    const group = groups.get(key) ?? { topic: parent, details: new Map<string, Counts>() };
+    const id = detail?.toLowerCase() ?? "";
+    const counts = group.details.get(id) ?? { topic: detail, assigned: 0, correct: 0, pending: 0 };
+    counts.assigned++;
+    counts.correct += Number(row.right === true);
+    counts.pending += Number(row.right === null);
+    group.details.set(id, counts);
+    groups.set(key, group);
+  }
+  return [...groups.values()].map(({ topic, details }) => {
+    const entries = [...details.values()];
+    const sum = (field: "assigned" | "correct" | "pending") => entries.reduce((n, d) => n + d[field], 0);
+    return { topic, assigned: sum("assigned"), correct: sum("correct"), pending: sum("pending"),
+      details: entries.length === 1 && entries[0].topic === topic ? [] : entries };
+  });
+}

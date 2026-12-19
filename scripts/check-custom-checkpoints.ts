@@ -3,10 +3,10 @@ import { checkpointOutcome, checkpointPercent, checkpointReportStats } from "../
 import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointTopicGroups, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { amendNote, mergeNoteReview } from "../src/lib/checkpoints/notes";
 import { addCheckpointCoaching, adviceLevel, missingCoaching } from "../src/lib/checkpoints/language";
-import { adjusted, checkpointFeedback, feedbackPriorities, needsManualReason } from "../src/lib/checkpoints/feedback";
+import { adjusted, checkpointFeedback, feedbackRequest, feedbackPriorities, needsManualReason } from "../src/lib/checkpoints/feedback";
 import { type CheckpointEdit, checkpointRecommendationBreakdown, revisedCheckpointReview, checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
 import { normalize, scrubWithMap } from "../src/lib/ai/check-core";
@@ -743,7 +743,16 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
   const big = { ...small, status: "missing" as const, max: 3, deduction: 3, explanation: "No evidence", tip: "Give evidence." };
   const advice = feedbackPriorities({ comment: "", advice: "", notes: [], task: { max: 5, score: 1, requirements: [small, big] } }, false)!;
   assert.equal(advice.advice, "1. Give evidence.\n2. Link the ideas.");
-  assert(advice.comment.startsWith("−3 · No evidence"));
+  assert(advice.comment.includes("No evidence"));
+  assert(needsManualReason({ max: 5, score: 2 }, { ...advice, comment: "−3 · No evidence\n−1 · Weak link",
+    notes: [], recommended: 1, task: { max: 5, score: 1, requirements: [small, big] } }));
+  const all = Array.from({ length: 16 }, (_, i) => ({ ...big, tip: "Task " + i + " " + "x".repeat(570) }));
+  const full = feedbackPriorities({ comment: "", advice: "", notes: [], task: { max: 48, score: 0,
+    requirements: all, nextStep: "Write three sentences.", overview: "Link your arguments." } }, false)!;
+  assert.equal(full.advice.split("\n").length, 17);
+  assert(full.advice.includes("Task 15 ") && full.advice.endsWith("Write three sentences."));
+  assert.equal(full.comment, "Link your arguments.");
+  assert(feedbackRequest.safeParse({ ...full, useReview: true }).success);
   assert(!JSON.stringify(advice).includes("PRIVATE"));
   const shared = { ...advice, notes: [], recommended: 1, task: { max: 5, score: 1, requirements: [small, big] } };
   assert(needsManualReason({ max: 5, score: 2 }, shared));
@@ -752,4 +761,18 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
     undefined, "", false, shared)!;
   assert.equal(cleared.omitAdvice, true);
   assert(!("edited" in cleared));
+}
+
+{
+  const basic = { graded: true, stageIndex: 0, stage: "Theory", right: true };
+  const names = ["Infinitive phrases · purpose", "Infinitive phrases · purpose", "Infinitive phrases · result",
+    "Subject raising: passive", "Subject raising: perfect infinitive"];
+  const rows = names.map((questionTopic, index) => ({ ...basic, questionTopic, right: index !== 2 }));
+  const groups = checkpointTopicGroups([...rows, { ...rows[2], graded: false }, { ...rows[4], right: null }]);
+  assert.deepEqual(groups.map(g => [g.topic, g.assigned, g.correct, g.pending]),
+    [["Infinitive phrases", 3, 2, 0], ["Subject raising", 3, 2, 1]]);
+  assert.deepEqual(groups[0].details.map(d => [d.topic, d.assigned, d.correct]), [["purpose", 2, 2], ["result", 1, 0]]);
+  const stages = checkpointTopicGroups(["Infinitive phrases", "Subject raising"].flatMap((stage, stageIndex) =>
+    ["Recognition", "Usage"].map(questionTopic => ({ ...basic, stage, stageIndex, questionTopic }))));
+  assert.deepEqual(stages.map(g => [g.topic, g.details.length]), [["Infinitive phrases", 2], ["Subject raising", 2]]);
 }

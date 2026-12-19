@@ -5,8 +5,8 @@ import { transcribePlacement } from "@/components/ai/audio";
 import { CheckpointAnnotations, type NoteDecision } from "./CheckpointAnnotations";
 import type { NoteInput } from "@/lib/checkpoints/notes";
 import { CheckpointRequirements, type ReviewChange } from "./CheckpointRequirements";
-import { generateCheckpointCoaching, assessCheckpointTask, saveCheckpointRequirements, reviewCheckpointLanguage, saveCheckpointTranscript, updateCheckpointLanguageReview } from "@/lib/checkpoints/language-actions";
-import { missingCoaching, defaultGrammar, checkpointDraftRevision, type CheckpointLanguage } from "@/lib/checkpoints/language";
+import { assessCheckpointTask, saveCheckpointRequirements, reviewCheckpointLanguage, saveCheckpointTranscript, updateCheckpointLanguageReview } from "@/lib/checkpoints/language-actions";
+import { defaultGrammar, checkpointDraftRevision, type CheckpointLanguage } from "@/lib/checkpoints/language";
 import type { WordTiming } from "@/lib/ai/speechkit-transcript";
 import { checkpointRecordingUrl } from "@/lib/checkpoints/recordings";
 import { useT } from "@/lib/i18n/client";
@@ -30,8 +30,7 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
   const [transcript, setTranscript] = useState(initial?.transcript ?? "");
   const [error, setError] = useState("");
   const [taskError, setTaskError] = useState("");
-  const [coachingStatus, setCoachingStatus] = useState("");
-  const [operation, setOperation] = useState<"speech" | "save" | "review" | "confirm" | "decision" | "task" | "coaching" | "requirements">();
+  const [operation, setOperation] = useState<"speech" | "save" | "review" | "confirm" | "decision" | "task" | "requirements">();
   const [running, start] = useTransition();
   const pending = publishing || running;
   const locked = pending || editing || !!editor;
@@ -61,10 +60,9 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
       !window.confirm(text("Заново проверить язык и сбросить разбор требований? Опубликованные баллы сохранятся.", "Reset the requirements review? Published grades are preserved."))) return;
     if (kind === "task" && task && !window.confirm(text("Заменить текущий разбор требований и настройки грамматики новым?", "Replace current requirements and grammar settings?"))) return;
     setOperation(kind);
-    setCoachingStatus("");
     setError("");
     setTaskError("");
-    const showError = kind === "task" || kind === "requirements" || kind === "coaching" ? setTaskError : setError;
+    const showError = kind === "task" || kind === "requirements" ? setTaskError : setError;
     start(async () => {
       try {
         if (kind === "speech" && audio) {
@@ -74,17 +72,7 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
           if (!recognized.text.trim()) throw new Error();
           await save(recognized.text, recognized.words);
         } else if (kind === "save") await save(transcript);
-        else if (kind === "coaching") {
-          const result = await generateCheckpointCoaching(id, itemId, source, version);
-          if (!result.language) setTaskError(result.error);
-          else {
-            if (result.added) setLanguage(result.language);
-            setCoachingStatus(result.added
-              ? text("Рекомендации добавлены в разбор. Баллы сохранены. Проверьте текст перед публикацией.",
-                "Suggestions added. Scores are unchanged. Review the text before publishing.")
-              : text("Новых рекомендаций нет. Разбор не изменился.", "No new suggestions. The review is unchanged."));
-          }
-        } else {
+        else {
           const result = kind === "review" ? await reviewCheckpointLanguage(id, itemId, source, version)
             : change ? await saveCheckpointRequirements(id, itemId, source, version, change.task, change.policy)
             : kind === "task" ? await assessCheckpointTask(id, itemId, source, version, max.trim() ? Number(max) : undefined)
@@ -157,20 +145,6 @@ export function CheckpointResponseLanguage({ id, itemId, recording, answer, init
         </button>
       </div>
       {!language.confirmed && <p className="muted small m-0">{text("Сначала утвердите языковой разбор.", "Confirm the language review first.")}</p>}
-      {task && <div className="grid gap-2 min-w-0 p-3 rounded-xl bg-[var(--surface2)]">
-        <button type="button" className="btn tinted sm justify-self-start max-w-full whitespace-normal"
-          disabled={locked || dirty || !missingCoaching(task)} onClick={() => run("coaching")}>
-          {operation === "coaching" ? text("Готовим рекомендации…", "Generating suggestions…") :
-            text("Сгенерировать рекомендации", "Generate recommendations")}
-        </button>
-        <span className="small muted">
-          {editing || dirty ? text("Сначала сохраните или отмените правки.", "Save or discard your changes first.")
-            : !missingCoaching(task) ? text("Все поля рекомендаций заполнены.", "All guidance fields are filled.")
-            : text("ИИ дополнит только пустые поля советов и примеров по заданию и ответу с учётом уровня. Баллы и ваши правки сохранятся.",
-              "AI uses the task, response and level to fill only empty advice and example fields. Your grades and edits stay intact.")}
-        </span>
-        {coachingStatus && !editing && !dirty && <span className="small" role="status">{coachingStatus}</span>}
-      </div>}
       {taskError && !editing && <p className="alert m-0" role="alert">{taskError}</p>}
       {!dirty && task && <CheckpointRequirements key={version} saved={{ task, policy: language.grammar ?? defaultGrammar }}
         edits={draft ?? []} speech={Boolean(audio)} source={source} busy={pending} onDirty={setEditing} onUseScore={onUseScore}

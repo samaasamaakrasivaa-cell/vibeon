@@ -47,12 +47,13 @@ const coverage = z.object({
   })).min(1).max(16),
 });
 
-export type CheckpointTaskReview = z.infer<typeof coverage> & { max: number; score: number };
+export type CheckpointTaskReview = z.infer<typeof coverage> & { max: number; score: number; overview?: string };
 export function missingCoaching(task: CheckpointTaskReview) {
   return !task.nextStep?.trim() || task.requirements.some(row => !row.tip?.trim() || !row.example?.trim());
 }
 
 const coachingReply = z.object({
+  overview: coachingText.optional(),
   nextStep: coachingText.optional(),
   requirements: z.array(z.object({
     number: z.number().int().min(1).max(16),
@@ -77,6 +78,7 @@ export function addCheckpointCoaching(task: CheckpointTaskReview, raw: unknown) 
     requirements[number - 1] = updated;
   }
   const taskReview = { ...task, requirements };
+  if (!task.overview && reply.data.overview) { taskReview.overview = reply.data.overview; added++; }
   if (!task.nextStep?.trim() && reply.data.nextStep) { taskReview.nextStep = reply.data.nextStep; added++; }
   return { taskReview, added };
 }

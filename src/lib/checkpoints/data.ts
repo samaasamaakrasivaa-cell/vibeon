@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "../db";
-import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointQuestionTopics, type Definition, type Answers, type Marks } from "./definition";
+import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointTopicGroups, type Definition, type Answers, type Marks } from "./definition";
 import { maxCheckpointCardTime, type CheckpointTimes, type CheckpointVerdict } from "./report";
 import type { MultipleChoiceScoringMode } from "./multiple-choice";
 import type { PublishedFeedback } from "./feedback";
@@ -91,6 +91,6 @@ export async function confirmedCheckpointTopics(studentId: string) {
     if (!data?.scores) return [];
     const result = checkpointResult(data.definition, progress(row.answers).answers, data.marks, data.multiMode);
     return [{ id: row.id, at: row.takenAt, topic: data.topic, correct: data.scores.correct, total: data.scores.total,
-      topics: checkpointQuestionTopics(result.rows) }];
+      topics: checkpointTopicGroups(result.rows) }];
   });
 }

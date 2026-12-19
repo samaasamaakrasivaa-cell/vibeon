@@ -9,10 +9,11 @@ import { confirmCheckpoint, requestCheckpointRevision } from "@/lib/checkpoints/
 import { pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
 import { multipleChoiceRescoreEnabled, type MultipleChoiceScoringMode } from "@/lib/checkpoints/multiple-choice";
 import type { CheckpointVerdict } from "@/lib/checkpoints/report";
-import type { CheckpointLanguage } from "@/lib/checkpoints/language";
+import { generateCheckpointCoaching } from "@/lib/checkpoints/language-actions";
+import { missingCoaching, type CheckpointLanguage } from "@/lib/checkpoints/language";
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "../Icon";
-import { adjusted, checkpointFeedback, feedbackPriorities, needsManualReason, type FeedbackRequest, type PublishedFeedback } from "@/lib/checkpoints/feedback";
+import { maxAdvice, adjusted, checkpointFeedback, feedbackPriorities, needsManualReason, type FeedbackRequest, type PublishedFeedback } from "@/lib/checkpoints/feedback";
 import { CheckpointFeedback } from "./CheckpointFeedback";
 import { CheckpointAnswerCard } from "./CheckpointAnswerCard";
 import { CheckpointQuestionNote } from "./CheckpointQuestionNote";
@@ -63,6 +64,8 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
   const onBusy = useCallback((key: string, value: boolean) => {
     setBusy(current => Boolean(current[key]) === value ? current : { ...current, [key]: value });
   }, []);
+  const [coaching, setCoaching] = useState("");
+  const [notice, setNotice] = useState<{ key: string; version?: string; text: string }>();
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -183,6 +186,9 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
         };
         const edit = (name: "max" | "score", value: string) =>
           setPoints(current => ({ ...current, [row.id]: { ...fields, ...current[row.id], [name]: value, suggested: false } }));
+        const decision = initialDraft?.accepted?.[row.id];
+        const accepted = decision && decision.attempt === (revision?.phase === "submitted" ? revision.id : "") &&
+          decision.languageVersion === (reviews[row.id]?.version ?? "") && decision.max === row.max && decision.score === row.score;
         const overridden = row.right !== row.automatic;
         const decisionLabel = overridden ? (row.right ? "pl.creditUndo" : "st.checkpointRestoreAnswer") :
           row.right ? "st.checkpointRejectAnswer" : "pl.creditAccept";
@@ -198,6 +204,8 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
         };
         const previous = publishedFeedback?.[row.id];
         const preview = previews.get(row.id);
+        const proposal = share.useReview && preview && feedbackPriorities(preview, ru);
+        const allowExplanation = !preview || row.score === null || !adjusted({ score: row.score, max: row.max }, preview);
         const languageReview = !open && (row.recording || (row.answered && (row.type === "open" || row.type === "essay")))
           ? <CheckpointResponseLanguage id={id} itemId={row.id} recording={row.recording}
             answer={row.value} initial={reviews[row.id]} max={fields.max} publishing={pending}
@@ -274,16 +282,55 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
             {!share.useReview && <span className="small muted">{previous?.text
               ? ru ? "Ученик сохранит ранее опубликованный разбор." : "The student keeps the previous review."
               : ru ? "Пометки и требования пока не включены в публикацию." : "Annotations and requirements are not selected."}</span>}
-            {share.useReview && preview?.task && <span className="small muted">
-              {ru ? "Поля заполняются по разбору. Сначала идут главные доработки. Если вы меняете балл, объясните причину в комментарии." :
-                "These fields use the review, with the most important changes first. You can edit both."}
-            </span>}
-            <label className="field">{ru ? "Комментарий ученику" : "Comment for the student"}
+            {reviews[row.id]?.confirmed && reviews[row.id].taskReview && <div className="grid gap-2 min-w-0">
+              <button type="button" className="btn tinted sm justify-self-start max-w-full" style={{ whiteSpace: "normal" }}
+                disabled={!!reviews[row.id].taskReview?.overview && !missingCoaching(reviews[row.id].taskReview!)}
+                onClick={() => {
+                  const current = reviews[row.id];
+                  setCoaching(row.id);
+                  setNotice(undefined);
+                  start(async () => {
+                    try {
+                      const response = await generateCheckpointCoaching(id, row.id, row.recording ? current.transcript ?? "" : row.value, current.version ?? "");
+                      if (response.language && response.added) {
+                        const next = response.language;
+                        setReviews(old => ({ ...old, [row.id]: next }));
+                      }
+                      setNotice({ key: row.id, version: response.language?.version ?? current.version, text: response.error ??
+                        (response.added ? ru ? "Разбор дополнен. Баллы и ручные правки сохранены." : "Review updated. Grades and edits are unchanged."
+                          : ru ? "Новых рекомендаций нет." : "No new suggestions.") });
+                    } catch {
+                      setNotice({ key: row.id, version: current.version, text: ru ? "Не удалось получить рекомендации. Попробуйте ещё раз." : "Could not generate feedback. Try again." });
+                    } finally { setCoaching(""); }
+                  });
+                }}>
+                {coaching === row.id ? ru ? "Готовим рекомендации…" : "Generating suggestions…" :
+                  ru ? "Сгенерировать рекомендации с ИИ" : "Generate recommendations with AI"}
+              </button>
+              <span className="small muted">{share.useReview
+                ? ru ? "ИИ дополнит разбор и примеры. Ваши правки сохранятся. Если меняете балл, объясните причину в комментарии." :
+                  "AI adds suggestions and examples without overwriting edits. Explain manual grade changes in your comment."
+                : ru ? "Чтобы использовать рекомендации в полях ниже, включите разбор в публикацию." :
+                  "Select the review above to use suggestions in the fields below."}</span>
+              {notice?.key === row.id && notice.version === reviews[row.id].version && <span role="status" className="small">{notice.text}</span>}
+            </div>}
+            {proposal && (proposal.advice !== share.advice || (allowExplanation && proposal.comment !== share.comment)) &&
+              <details className="min-w-0">
+                <summary className="cursor-pointer text-[var(--accent-text)]">{ru ? "Сравнить с рекомендациями по разбору" : "Compare with review suggestions"}</summary>
+                {(["comment", "advice"] as const).map(field => (field === "advice" || allowExplanation) && proposal[field] !== share[field] &&
+                  <div key={field} className="my-2">
+                    <p className="small whitespace-pre-wrap [overflow-wrap:anywhere]">{proposal[field]}</p>
+                    <button className="btn secondary sm" type="button" onClick={() => changeFeedback({ [field]: proposal[field] })}>
+                      {field === "comment" ? ru ? "Заменить комментарий" : "Replace comment" : ru ? "Заменить рекомендации" : "Replace advice"}
+                    </button>
+                  </div>)}
+              </details>}
+            <label className="field">{ru ? "Комментарий ученику · За что выставлен балл" : "Comment for the student · Reasons for the grade"}
               <textarea rows={4} className="textarea" maxLength={2000} value={share.comment}
                 placeholder={ru ? "За что выставлен этот балл" : "Explain this score"} onChange={e => changeFeedback({ comment: e.target.value })} />
             </label>
             <label className="field">{ru ? "Рекомендации" : "Next steps"}
-              <textarea rows={4} className="textarea" maxLength={2000} value={share.advice}
+              <textarea rows={Math.min(16, 4 + share.advice.split("\n").length * 2)} className="textarea" maxLength={maxAdvice} value={share.advice}
                 placeholder={ru ? "Что стоит потренировать" : "What to practise"} onChange={e => changeFeedback({ advice: e.target.value })} />
             </label>
             {problems.has(row.id) && <span className="small" role="status">{problems.get(row.id)}</span>}
@@ -302,7 +349,28 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
                 } catch { setError(ru ? "Не удалось отозвать запрос." : "Couldn't withdraw this request."); }
               });
             }}>{ru ? "Отозвать запрос на доработку" : "Withdraw revision request"}</button>}
-          {row.manual && (!revision || revision.phase === "published") && ["essay", "open", "record"].includes(row.type) &&
+          {row.manual && row.answered && !open && (!published || points[row.id] || revision?.phase === "submitted") &&
+            ["essay", "open", "record"].includes(row.type) && <div className="noprint mt-3 flex flex-wrap items-center gap-2">
+              {accepted && <strong className="pill green">{ru ? "Задание принято" : "Task accepted"} · {row.score} / {row.max}</strong>}
+              <button type="button" className={accepted ? "btn secondary sm" : "btn primary sm"}
+                disabled={editing || pending || autosave.blocked || !!returning || (!accepted && (row.score === null || problems.has(row.id)))}
+                onClick={() => start(async () => {
+                  setError("");
+                  try {
+                    const response = await requestCheckpointRevision(id, row.id, version, revisionVersion, reviews[row.id]?.version ?? "",
+                      { decision: accepted ? "reopen" : "accept", message: "", attach: false, share,
+                        draft: { points: { ...points, [row.id]: fields }, decisions, selections, verdict: manual, mode: multiMode } }, autosave.theoryVersion);
+                    if (response.error) return setError(response.error);
+                    router.refresh();
+                  } catch { setError(ru ? "Не удалось сохранить решение по заданию." : "Couldn't save the task decision."); }
+                })}>
+                {accepted ? ru ? "Отменить принятие" : "Undo acceptance" : ru ? "Принять задание" : "Accept task"}
+              </button>
+              <span className="small muted">{row.score === null ? ru ? "Сначала укажите балл и максимум." : "Enter a grade and maximum first." :
+                ru ? "Решение сохраняется в черновике. После публикации результатов ученик сможет улучшить зачётное задание." :
+                  "Saved privately. After you share results the student can retry a graded task."}</span>
+            </div>}
+          {row.manual && !accepted && (!revision || revision.phase === "published") && ["essay", "open", "record"].includes(row.type) &&
             <fieldset className="noprint mt-3 min-w-0 grid gap-3" disabled={editing || pending}>
               {returning !== row.id ? <button className="btn secondary sm justify-self-start" type="button" disabled={!!returning}
                 onClick={() => { setReturning(row.id); setMessage(""); setSendError(""); setAttach(Boolean(languageReview && (share.useReview || previous || share.comment || share.advice))); }}>

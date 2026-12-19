@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { checkpointQuestionTopics } from "@/lib/checkpoints/definition";
+import { checkpointTopicGroups } from "@/lib/checkpoints/definition";
 import { checkpointCardTime, checkpointDuration, checkpointOutcome, checkpointPercent, checkpointReportStats, type CheckpointTimes, type CheckpointVerdict } from "@/lib/checkpoints/report";
 import { useT } from "@/lib/i18n/client";
 import { printPart, toWord } from "@/lib/report-export";
@@ -67,7 +67,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
   const errors = questions.filter(({ row }) => row.right === false && !(filterTheory && row.manual));
   const selected = errorsOnly ? questions.filter(({ row }) => row.right === false || (filterTheory && row.manual)) : questions;
   const { stages, growth, blockGrowth, strengths } = checkpointReportStats(rows);
-  const topics = checkpointQuestionTopics(rows);
+  const topics = checkpointTopicGroups(rows);
   const recorded = Object.values(meta.times ?? {});
   const duration = recorded.length ? checkpointDuration(recorded.reduce((a, b) => a + b, 0), lang) : undefined;
   const covered = new Set(rows.map(row => row.id.slice(0, row.id.lastIndexOf(":"))));
@@ -169,7 +169,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
       {date && <time className="small checkpoint-report-caption" dateTime={meta.submittedAt}>{date}</time>}
     </div>
   </section>;
-  const breakdown = <>
+  const breakdown = (print = false) => <>
     {stages.length > 0 && <section className="card min-w-0"><h2 className="mt-0">{ru ? "Результаты по блокам" : "Results by section"}</h2>
       <table className="prtbl checkpoint-topic-table"><thead><tr><th scope="col">{ru ? "Блок" : "Section"}</th>
         <th scope="col">{ru ? "Баллы" : "Points"}</th><th scope="col">%</th></tr></thead>
@@ -179,7 +179,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
       </table>
     </section>}
     {topics.length > 0 && <section className="card min-w-0"><h2 className="mt-0">{t("st.checkpointTopics")}</h2>
-      <CheckpointTopics topics={topics} />
+      <CheckpointTopics topics={topics} print={print} />
     </section>}
   </>;
   const errorTopics = new Map<number, typeof growth>();
@@ -223,7 +223,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
     </section>}
     {banner(true)}
     {!interim && downloads("report", fileName, ru ? "Скачать отчёт" : "Download report")}
-    {breakdown}
+    {breakdown()}
     <ReportSection title={t("pl.answers")}>
       <div className="flex flex-col gap-3">
       <div className="flex flex-wrap justify-between items-center gap-2">
@@ -244,7 +244,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
     {conclusions(false)}
     {exportKind === "report" && <div className="checkpoint-export" ref={exportTarget}>
       {banner(false)}
-      {breakdown}
+      {breakdown(true)}
       <h2>{t("pl.answers")}</h2>
       {stageGroups(questions, false)}
       {conclusions(true)}
