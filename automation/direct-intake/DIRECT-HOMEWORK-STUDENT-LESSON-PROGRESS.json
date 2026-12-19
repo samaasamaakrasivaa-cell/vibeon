@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "15322301be79a7b8bcaa74c144a364a521e3d4f9",
     "branch": "codex/homework/student-lesson-progress",
-    "next": "Проверить карточку и путь завершения теста",
-    "stage": "implementation"
+    "head_sha": "4b3123131fcf5277e3ba5a568ef1c21a4b838c4f",
+    "next": "Проверить сборку в браузере, очередь и обновление счётчиков после утверждения теста",
+    "pr": 525,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
