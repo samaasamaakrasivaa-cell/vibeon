@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50519747420
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50519747420,
+      "sha": "9eb1a2c00cd07dc7efdc1975b851593a003d12c6"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50520537520,
+      "sha": "1babb18a77e2cee640ccfeb105a5db16b94a2eef"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — в срезах можно переделать практическое задание по просьбе учителя или по своей инициативе. Сохранены история ответов и оценки. В итог входит последний утверждённый балл.",
+    "review": {
+      "comment": 6425364230,
+      "result": "success",
+      "sha": "9eb1a2c00cd07dc7efdc1975b851593a003d12c6"
+    },
+    "site_sha": "1babb18a77e2cee640ccfeb105a5db16b94a2eef"
+  },
   "source": "direct",
   "version": 1
 }
