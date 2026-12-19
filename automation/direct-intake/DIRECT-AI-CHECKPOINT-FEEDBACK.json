@@ -1,10 +1,15 @@
 {
   "claim_id": "8fae5d93e1851f96ff57901f8f747f5c",
   "handoff": null,
-  "issue": null,
+  "issue": 497,
   "key": "DIRECT-AI-CHECKPOINT-FEEDBACK",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "e87127e929009001f9be6acbbfcbab061ca66654",
+    "branch": "codex/ai-quality/checkpoint-feedback",
+    "next": "Проверить подсчёт языковых ошибок и изоляцию опубликованного разбора.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
