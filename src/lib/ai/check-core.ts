@@ -304,7 +304,7 @@ export async function checkWith(llm: Llm, model: string, input: CheckInput, p: P
   const t0 = Date.now();
   const meta = emptyMeta(model);
   if (input.task_type === "speech_transcript") {
-    const source = p.homeworkLanguage && p.readableSpeech === input.student_text ? input.student_text : p.readableSpeech && readableSpeechText(input.student_text, p.readableSpeech) === p.readableSpeech
+    const source = (p.homeworkLanguage || p.checkpointRules) && p.readableSpeech === input.student_text ? input.student_text : p.readableSpeech && readableSpeechText(input.student_text, p.readableSpeech) === p.readableSpeech
       ? p.readableSpeech : await formatSpeakingTranscript(llm, model, input.student_text, meta);
     const formatted = { ...input, student_text: source };
     const grammarOnly = p.speechGrammarOnly === true;
