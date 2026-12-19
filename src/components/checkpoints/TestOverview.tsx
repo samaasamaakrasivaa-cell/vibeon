@@ -61,7 +61,7 @@ export function TestOverviewCards({ tests, lang, timezone, empty, teacher = fals
             </div>)}
           </dl>}
         </div>
-        {(result || test.start || test.result) && <div className="test-overview-result">
+        {(result || test.start || test.result || test.interim) && <div className="test-overview-result">
           {result && <div className="test-overview-metric">
             <span>{isScore ? translate(lang, "stl.testScore") : R_TITLES[lang].level}</span>
             <strong>{result}</strong>
@@ -70,6 +70,9 @@ export function TestOverviewCards({ tests, lang, timezone, empty, teacher = fals
           </div>}
           {test.start && <Link href={test.start} className="btn primary sm">
             {translate(lang, test.state === "active" ? "pl.continue" : "pl.start")}
+          </Link>}
+          {test.interim && <Link href={test.interim} prefetch={false} className="btn secondary sm whitespace-normal">
+            {lang === "ru" ? "Промежуточные результаты" : "Interim results"}
           </Link>}
           {test.result && <Link href={test.result} prefetch={false} className="btn secondary sm">{translate(lang, resultText)}</Link>}
         </div>}
