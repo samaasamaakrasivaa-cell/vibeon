@@ -1,10 +1,15 @@
 {
   "claim_id": "53d75dd3ab24488c84a0371eb7992081",
   "handoff": null,
-  "issue": null,
+  "issue": 503,
   "key": "DIRECT-CLASSROOM-UNFINISHED-AFTER-REVIEW",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "b59a82091c76ba7f99adf44f9e77bbad62784605",
+    "branch": "codex/live-classroom/unfinished-after-review",
+    "next": "Воспроизвести на синтетике и проверить сохранение незавершённых ответов после проверки других заданий.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
