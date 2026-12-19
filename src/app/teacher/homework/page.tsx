@@ -34,7 +34,7 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
   const counts = await reviewCounts(me.id);
   const tab = kind === "tests" ? testTabs.find((key) => key === sp.tab) ?? "review"
     : kind === "questions" ? questionTabs.find((key) => key === sp.tab) ?? "new"
-      : ["notdone", "checked", "none"].includes(sp.tab ?? "") ? sp.tab! : "review";
+      : ["notdone", "revision", "checked", "all", "none"].includes(sp.tab ?? "") ? sp.tab! : "review";
   const matchedIds = q && kind !== "hw"
     ? (await db.student.findMany({
       where: { teacherId: me.id }, select: { id: true, name: true, lastName: true },
@@ -52,11 +52,12 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
   ]);
   const hasHomework = new Set(history.map((h) => h.lesson.studentId));
   const noHw = students.filter((s) => !hasHomework.has(s.id));
-  const incomplete = history.filter((h) => h.state === "notdone" || h.state === "partial");
+  const incomplete = history.filter((h) => h.remaining > h.returnedIds.length || !h.total);
   const checkedHomework = history.filter((h) => h.state === "checked");
-  const hw = { review: pending, notdone: incomplete, checked: checkedHomework };
+  const revision = history.filter((h) => h.needsRevision);
+  const hw = { all: history, revision, review: pending, notdone: incomplete, checked: checkedHomework };
   const filters: Record<Kind, [string, string, number][]> = {
-    hw: [["review", t("rv.f.sent"), counts.hw], ["notdone", t("hwT.notdone"), incomplete.length], ["checked", t("hwT.checked"), checkedHomework.length], ["none", t("hwT.none"), noHw.length]],
+    hw: [["review", t("rv.f.sent"), counts.hw], ["revision", t("cls.hwHistoryRevision"), revision.length], ["notdone", lang === "ru" ? "Не завершено" : "Unfinished", incomplete.length], ["checked", t("hwT.checked"), checkedHomework.length], ["all", lang === "ru" ? "Все" : "All", history.length], ["none", t("hwT.none"), noHw.length]],
     tests: [["review", t("rv.f.passed"), counts.tests], ["assigned", t("rv.f.assigned"), assigned], ["checked", t("hwT.checked"), checked]],
     questions: [["new", t("qs.new"), counts.questions], ["answered", t("qs.answered"), answered], ["ai", t("qs.askedAi"), ai]],
   };
@@ -161,11 +162,12 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="hwbar"><i style={{ width: `${h.total ? (h.done / h.total) * 100 : 0}%` }} /></span>
-                  <span className="small font-semibold">{h.done}/{h.total}</span>
+                  <span className="hwbar"><i style={{ width: `${h.total ? ((h.total - h.remaining) / h.total) * 100 : 0}%` }} /></span>
+                  <span className="small font-semibold">{(h.total - h.remaining)}/{h.total}</span>
                   <Link href={classHref} className={`btn sm ${h.state === "review" ? "primary" : "secondary"}`}>{t("prof.open")}</Link>
                 </div>
-                {h.state === "partial" && <span className="pill blue self-start">{t("hwT.partialN", { n: h.done, total: h.total })}</span>}
+                {h.needsRevision && <span className="pill orange self-start">{t("cls.hwHistoryRevision")} · {h.returnedIds.length}</span>}
+                {h.remaining > h.returnedIds.length && <span className="pill blue self-start">{t("hwT.partialN", { n: (h.total - h.remaining), total: h.total })}</span>}
                 {h.timeMs >= 60_000 && <span className="small muted self-start">⏱ {t("cls.hwTime", { t: h.timeMs < 3600e3 ? `${Math.round(h.timeMs / 60000)} мин` : `${Math.floor(h.timeMs / 3600e3)} ч ${String(Math.round((h.timeMs % 3600e3) / 60000)).padStart(2, "0")} мин` })}</span>}
                 {h.needs > 0 && (pendingWritingHref
                   ? <Link href={pendingWritingHref} className="pill orange self-start hover:underline">{t("hwT.needs", { n: h.needs })}</Link>

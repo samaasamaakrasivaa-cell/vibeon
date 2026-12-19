@@ -5,13 +5,14 @@ import { getT } from "@/lib/i18n/server";
 import { hhmm, isoDay } from "@/lib/time";
 
 type Lesson = { id: string; startsAt: Date; durationMin: number; note: string | null; template: { title: string } | null };
-type Homework = { done: number; total: number; needsRevision: boolean };
+type Homework = { remaining: number; done: number; total: number; needsRevision: boolean };
 
-export async function StudentLessonCard({ lesson, current, callLink, homework, tz, now }: {
+export async function StudentLessonCard({ lesson, current, callLink, homework, otherPending, tz, now }: {
   lesson: Lesson | null;
   current: boolean;
   callLink: string | null;
   homework?: Homework;
+  otherPending?: boolean;
   tz: string;
   now: Date;
 }) {
@@ -35,7 +36,7 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, t
   const fullDate = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: tz }).formatToParts(start);
   const datePart = (type: Intl.DateTimeFormatPartTypes) => fullDate.find((part) => part.type === type)?.value;
   const soon = start.getTime() - now.getTime() <= 60.5 * 60_000;
-  const exercisesLeft = homework ? homework.total - homework.done : 0;
+  const exercisesLeft = homework?.remaining ?? 0;
   const exercisePlural = new Intl.PluralRules(locale).select(exercisesLeft);
   const exercisesLeftKey = exercisePlural === "one" ? "st.homeworkLeftOne" : exercisePlural === "few" ? "st.homeworkLeftFew" : "st.homeworkLeft";
   const homeworkComplete = homework && homework.total > 0 && exercisesLeft === 0 && !homework.needsRevision;
@@ -68,11 +69,11 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, t
                   <div className="student-homework-progress">
                     <div className="student-homework-progress-line">
                       <span className="hwbar" role="progressbar" aria-label={t("st.homeworkTitle")}
-                        aria-valuemin={0} aria-valuenow={homework.done} aria-valuemax={homework.total}
-                        aria-valuetext={t("st.homeworkProgress", { n: homework.done, total: homework.total })}>
-                        <i style={{ width: `${(homework.done / homework.total) * 100}%` }} />
+                        aria-valuemin={0} aria-valuenow={(homework.total - homework.remaining)} aria-valuemax={homework.total}
+                        aria-valuetext={t("st.homeworkProgress", { n: (homework.total - homework.remaining), total: homework.total })}>
+                        <i style={{ width: `${((homework.total - homework.remaining) / homework.total) * 100}%` }} />
                       </span>
-                      <b aria-hidden="true">{homework.done}/{homework.total}</b>
+                      <b aria-hidden="true">{(homework.total - homework.remaining)}/{homework.total}</b>
                     </div>
                     {exercisesLeft > 0 && <span>{t(exercisesLeftKey, { n: exercisesLeft })}</span>}
                   </div>
@@ -84,8 +85,9 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, t
                 <Icon name="clip" size="sm" />
                 <div>
                   <b>{t("st.homeworkTitle")}</b>
+                  {otherPending ? <Link className="alink" href="#my-homework">{lang === "ru" ? "Есть незавершённые задания по другим урокам" : "You have unfinished homework from other lessons"}</Link> : <>
                   <p>{t("st.homeworkNotAssigned")}</p>
-                  <Link href="/student/messages" className="alink">{t("st.askHomework")}</Link>
+                  <Link href="/student/messages" className="alink">{t("st.askHomework")}</Link></>}
                 </div>
               </div>
             )}

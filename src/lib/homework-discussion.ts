@@ -4,7 +4,7 @@ import { parse } from "./tasks/parse";
 export const exerciseDiscussion = "exercise";
 export type DiscussionRole = "teacher" | "student";
 export type DiscussionMessage = { id: string; author: DiscussionRole; text: string; correction?: string; at?: string };
-export type DiscussionThread = { messages: DiscussionMessage[]; seen?: Partial<Record<DiscussionRole, number>> };
+export type DiscussionThread = { messages: DiscussionMessage[]; attemptStart?: number; seen?: Partial<Record<DiscussionRole, number>> };
 export type HomeworkDiscussions = Record<string, Record<string, DiscussionThread>>;
 export type DiscussionSummary = Record<string, Record<string, { count: number; unread: number; feedback?: DiscussionMessage; correction?: string }>>;
 
@@ -29,12 +29,13 @@ export function summarizeDiscussions(discussions: HomeworkDiscussions | undefine
   for (const [taskId, rows] of Object.entries(discussions ?? {})) {
     if (!visible.has(taskId)) continue;
     summaries[taskId] = Object.fromEntries(Object.entries(rows).map(([row, thread]) => {
+      const current = thread.messages.slice(thread.attemptStart ?? 0);
       const incoming = discussionUnread(thread, role);
       const last = incoming.at(-1);
       if (last && (!newest || (last.at ?? "") > (newest.at ?? ""))) newest = last;
       unread += incoming.length;
-      return [row, { count: thread.messages.length, unread: incoming.length, feedback: thread.messages.findLast((message) => message.author === "teacher"),
-        correction: thread.messages.findLast((message) => message.author === "teacher" && !!message.correction)?.correction }];
+      return [row, { count: thread.messages.length, unread: incoming.length, feedback: current.findLast((message) => message.author === "teacher"),
+        correction: current.findLast((message) => message.author === "teacher" && !!message.correction)?.correction }];
     }));
   }
   return { summaries, unread, latest: newest?.id };
@@ -52,6 +53,7 @@ export function archiveDiscussionNote(discussions: HomeworkDiscussions, taskId: 
   const rows = discussions[taskId] ??= {};
   if (rows[row]?.messages.some(({ id }) => id === "legacy")) return;
   const thread = rows[row] ??= { messages: [] };
+  if (thread.attemptStart) thread.attemptStart++;
   thread.messages.unshift({ id: "legacy", author: "teacher", text });
   for (const role of ["teacher", "student"] as const) {
     if (thread.seen?.[role] !== undefined) thread.seen[role]++;

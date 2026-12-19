@@ -18,7 +18,7 @@ import { hhmm } from "@/lib/time";
 import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { summarizeDiscussions } from "@/lib/homework-discussion";
 import { homeworkFor, homeworkTimeline } from "@/lib/homework";
-import { readWritingWork, unfinishedReview, writingLiveKey, writingValues } from "@/lib/homework-writing";
+import { legacyWritingReturn, readWritingWork, unfinishedReview, writingLiveKey, writingValues } from "@/lib/homework-writing";
 import { currentWritingPublication, writingSourceKey } from "@/lib/homework-writing-server";
 import { currentSpeaking4Publication } from "@/lib/speaking4-review-server";
 import { currentHomeworkAnswers, isAssignedHomeworkTask } from "@/lib/homework-review";
@@ -142,6 +142,18 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     section: "homework" as const, rubricId: null, hidden: task.hidden, homeworkOnly: true,
   }))];
   const assigned = new Set(assignedHomeworkTasks(tasks, homeworkAssignment).map((task) => task.id));
+  // Never project an earlier lesson's inherited answers into a new assignment.
+  for (const member of memberSnapshots) {
+    const selection = classroomHomework(member.homework, member.live, member.templateId);
+    const ownIds = new Set(assignedHomeworkTasks(tasks, selection).map((task) => task.id));
+    for (let i = allRows.length - 1; i >= 0; i--) {
+      const row = allRows[i];
+      if (row.lessonInstanceId !== member.id || !ownIds.has(row.taskId)) continue;
+      const saved = rows0.find((item) => item.lessonInstanceId === member.id && item.taskId === row.taskId && item.studentId === row.studentId);
+      if (saved) allRows[i] = saved;
+      else allRows.splice(i, 1);
+    }
+  }
   const visibleTasks = role === "teacher" ? tasks : tasks.filter((task) =>
     !task.options?.teacherOnly && (task.section !== "homework" || assigned.has(task.id)),
   ).map((task) => !task.options?.teacherKey && !task.options?.help?.hidden ? task : {
@@ -155,6 +167,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const task = visibleById.get(answer.taskId);
     if (!member || member.studentId !== answer.studentId || !task || answer.status !== "REVIEWED") continue;
     const work = readWritingWork(member.live);
+    const legacy = legacyWritingReturn(task, work.exercises[task.id], answer);
+    if (legacy && member.id === lesson.id && role === "student" && !preview) writingExercises[task.id] = legacy;
     const resumed = unfinishedReview(task, work.exercises[task.id], answer);
     if (!resumed) continue;
     work.exercises[task.id] = resumed;
@@ -173,6 +187,14 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const work = readWritingWork(member.live);
     return [member.id, {
       ...summarizeDiscussions(work.discussions, role, visible),
+      previousRecordings: Object.fromEntries(Object.entries(work.previousRecordings ?? {}).filter(([id]) => visible.has(id))
+        .map(([id, entries]) => [id, entries.map(({ at, recording, comment }) => ({ at, recording, comment }))])),
+      bookmarks: (work.bookmarks ?? []).filter((id) => visible.has(id)),
+      history: Object.fromEntries(Object.entries(work.history ?? {}).filter(([id]) => visible.has(id)).map(([id, entries]) =>
+        [id, entries.map(({ at, answer, exercise, publication, speaking4 }) => ({
+          at, payload: answer.payload as Record<string, unknown>, publication, speaking4, attempts: exercise?.attempts,
+          comment: exercise?.comment ?? (answer.teacherReview as { comment?: string } | null)?.comment,
+        }))])),
       acceptedRows: Object.fromEntries(Object.entries(work.acceptedRows ?? {}).filter(([id]) => visible.has(id))),
       approved: Object.entries(work.exercises).flatMap(([id, exercise]) => visible.has(id) && exercise.state === "accepted" ? [id] : []),
     }];
@@ -212,8 +234,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const answers = new Map(currentHomeworkAnswers(rows0, member.id, member.studentId).map((answer) => [answer.taskId, answer]));
     const entries = visibleTasks.flatMap((task) => {
       if (!isAssignedHomeworkTask(task, assignment)) return [];
-      const exercise = work.exercises[task.id];
       const answer = answers.get(task.id);
+      const exercise = legacyWritingReturn(task, work.exercises[task.id], answer) ?? work.exercises[task.id];
       const publication = currentWritingPublication(work, task, answer);
       const speaking4 = currentSpeaking4Publication(work, task, answer);
       if (!exercise && !publication && !speaking4) return [];

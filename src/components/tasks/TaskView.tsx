@@ -1067,12 +1067,14 @@ function Script({ o }: { o: TaskOptions }) {
 
 type SavedSpeech = { transcript: string; readable?: string; speech?: SpeechReport; recording?: string; check?: { corrected?: string } };
 const MAX_SAVED_SPEECH = 20_000;
+export const RecordingAttemptCtx = createContext({ generation: 0, accepted: false });
 export const HomeworkSpeakingCtx = createContext<"homework" | "published" | null>(null);
 export const TeacherSpeakingReviewCtx = createContext<React.ReactNode>(null);
 
 function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: boolean }) {
   const { t } = useT();
   const homeworkSpeaking = useContext(HomeworkSpeakingCtx);
+  const attempt = useContext(RecordingAttemptCtx);
   const teacherSpeakingReview = useContext(TeacherSpeakingReviewCtx);
   const role = useTaskRole();
   const teacher = role === "teacher" || teacherPreview;
@@ -1129,6 +1131,7 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
     setErr(null);
     const data = new FormData();
     data.append("file", audio, "recording");
+    data.append("generation", String(attempt.generation));
     try {
       const response = await fetch(`/api/class/${encodeURIComponent(lessonId)}/recording/${encodeURIComponent(task.id)}`, { method: "POST", body: data });
       const result = await response.json();
@@ -1199,7 +1202,7 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
       {limit ? <div className="small muted" role={deadline !== null ? "timer" : undefined}>
         {deadline !== null ? t("tk.recordRemaining", { time: fmtTime(remaining) }) : t("tk.recordTimeLimit", { time: fmtTime(limit) })}
       </div> : null}
-      {teacher ? savedUrl
+      {teacher || attempt.accepted ? savedUrl
         ? <audio key={savedUrl} controls preload="none" src={savedUrl} className="w-full" aria-label={t("tk.listenAnswer")} onError={() => setErr(t("tk.recordPlayError"))} />
         : <div role="group" tabIndex={0} title={t("tk.recordAwaiting")} aria-label={t("tk.recordAwaiting")}>
           <audio controls tabIndex={-1} aria-hidden="true" className="w-full pointer-events-none opacity-60" />

@@ -36,6 +36,10 @@ on:
         description: Check the fixed PT-02 inventory for editor overrides
         type: boolean
         default: false
+      homework_history_check:
+        description: Check homework references and answer totals (read only, counts only)
+        type: boolean
+        default: false
       writing_language_observation:
         description: Count predefined written homework response failures without exporting logs
         type: boolean
@@ -84,6 +88,7 @@ jobs:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           STORAGE_OBSERVATION: ${{ inputs.storage_observation }}
           PT02_PLACEMENTEDIT_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.pt02_placementedit_check }}
+          HOMEWORK_HISTORY_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.homework_history_check }}
           WRITING_LANGUAGE_OBSERVATION: ${{ github.event_name == 'workflow_dispatch' && inputs.writing_language_observation }}
           FULL_BACKUP: ${{ inputs.full_backup }}
         shell: bash
@@ -107,6 +112,19 @@ jobs:
           test -s "$DELIVERY_SSH_DIR/known_hosts"
           printf 'Host srv\n  HostName %s\n  User root\n  IdentityFile %s/id\n  UserKnownHostsFile %s/known_hosts\n  StrictHostKeyChecking yes\n  IdentitiesOnly yes\n  BatchMode yes\n  ConnectTimeout 15\n  ServerAliveInterval 15\n  ServerAliveCountMax 3\n' \
             "$SSH_HOST" "$DELIVERY_SSH_DIR" "$DELIVERY_SSH_DIR" > "$DELIVERY_SSH_DIR/config"
+          if [[ "$HOMEWORK_HISTORY_CHECK" == true ]]; then
+            [[ "$FULL_BACKUP" != true && "$STORAGE_OBSERVATION" != true && "$PT02_PLACEMENTEDIT_CHECK" != true && "$WRITING_LANGUAGE_OBSERVATION" != true ]]
+            # Fixed query from main only. No user-supplied SQL or row-level output.
+            if ! report=$(ssh -F "$DELIVERY_SSH_DIR/config" srv 'docker exec -i -e PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=10000" vibeon-db-1 psql -X -qAt -F "|" -v ON_ERROR_STOP=1 -U vibeon -d vibeon' < scripts/audit-homework-history.sql 2>/dev/null); then
+              echo 'Homework history inventory failed.' >&2
+              exit 1
+            fi
+            [[ "$report" =~ ^[0-9]{1,10}(\|[0-9]{1,10}){6}$ ]] || exit 1
+            IFS='|' read -r lessons tasks answers reviews historical missing outside <<< "$report"
+            printf 'Homework inventory lessons=%s tasks=%s answers=%s reviews=%s historical=%s missing=%s outside=%s\n' \
+              "$lessons" "$tasks" "$answers" "$reviews" "$historical" "$missing" "$outside"
+            exit 0
+          fi
           if [[ "$WRITING_LANGUAGE_OBSERVATION" == true ]]; then
             if [[ "$FULL_BACKUP" == true || "$STORAGE_OBSERVATION" == true || "$PT02_PLACEMENTEDIT_CHECK" == true ]]; then
               echo 'Run the writing language observation on its own.' >&2

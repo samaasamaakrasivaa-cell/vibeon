@@ -52,6 +52,14 @@ export type Ege38Workflow = {
   pending?: { id: string; startedAt: number };
 };
 export type WritingWork = {
+  bookmarks?: string[];
+  previousRecordings?: Record<string, Array<{ at: string; recording: string; comment?: string; review: unknown }>>;
+  history?: Record<string, Array<{
+    at: string; answer: import("@prisma/client").Answer; exercise?: WritingExercise;
+    acceptedRows?: ArrowAcceptances; exam?: Ege38Workflow; speech?: unknown;
+    publication?: ReturnType<typeof import("./homework-writing-server").currentWritingPublication>;
+    speaking4?: ReturnType<typeof import("./speaking4-review-server").currentSpeaking4Publication>;
+  }>>;
   speaking4ByTask?: Record<string, import("./speaking4-review-server").Speaking4Workflow>;
   version: number;
   exercises: Record<string, WritingExercise>;
@@ -111,6 +119,18 @@ export function unfinishedReview(task: { type: string; content: string }, saved:
     legacyComment: typeof review.comment === "string" ? review.comment : undefined,
   };
   return { comment: saved.comment, attempts: [previous] };
+}
+
+/** Old single-answer reviews predate the writing editor. Project them into its
+ * return flow without modifying the answer or publishing a private AI draft. */
+export function legacyWritingReturn(task: { type: string; content: string }, saved: WritingExercise | undefined,
+  answer?: { payload: unknown; status: string; teacherReview: unknown }): WritingExercise | undefined {
+  const review = record(answer?.teacherReview);
+  if (saved?.state || answer?.status !== "REVIEWED" || review.ok !== false || !writtenTask(task.type)) return;
+  const values = writingValues(task, answer.payload);
+  if (!writingComplete(values)) return;
+  return { ...saved, state: "returned", returnedAt: typeof review.at === "string" ? review.at : undefined,
+    published: { correct: false, fields: Object.fromEntries(Object.entries(values).map(([key, text]) => [key, { text, spans: [] }])) } };
 }
 
 export function readWritingWork(live: unknown): WritingWork {
