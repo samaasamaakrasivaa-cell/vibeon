@@ -1,10 +1,15 @@
 {
   "claim_id": "b6c32670044ba33b89325adae73ac289",
   "handoff": null,
-  "issue": null,
+  "issue": 494,
   "key": "DIRECT-AI-CHECKPOINT-REGRADE",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "bc78ea1ca56e4772712e19ab859d737be4910c96",
+    "branch": "codex/ai-quality/checkpoint-regrade",
+    "next": "Проверить правки требований, рекомендации и переоценку.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
