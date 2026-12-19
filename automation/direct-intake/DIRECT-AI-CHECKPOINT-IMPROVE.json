@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "bb2ecd05417070395470f0f6e552378b2963ad3b",
     "branch": "codex/ai-quality/checkpoint-improve",
-    "next": "Проверить самостоятельную пересдачу практики, показ пометок и пересчёт после утверждения.",
-    "stage": "implementation"
+    "head_sha": "9eb1a2c00cd07dc7efdc1975b851593a003d12c6",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
