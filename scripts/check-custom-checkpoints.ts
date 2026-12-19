@@ -786,9 +786,13 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
       right: correct === null ? null : n < correct }))));
   const groups = checkpointTopicGroups(checkpointQuestionTopics([...rows, { ...rows[0], graded: false }]));
   assert.deepEqual(groups.map(g => [g.assigned, g.correct, g.pending, g.details.length]),
-    [[19,17,0,11], [9,8,0,6], [2,2,0,2], [5,4,0,5], [8,7,0,8], [2,0,2,2]]);
+    [[19,17,0,11], [24,21,0,4], [2,0,2,2]]);
+  assert.deepEqual(groups[1].details.map(g => [g.topic, g.assigned, g.correct, g.details.length]),
+    [["Infinitive forms",9,8,6], ["Existential there",2,2,2], ["Reporting passive",5,4,5], ["Subject phrases",8,7,8]]);
+  const standalone = checkpointTopicGroups(checkpointQuestionTopics(rows.filter(r => !r.questionTopic.startsWith("Infinitive phrases"))));
+  assert.equal(standalone.length, 5);
   assert.equal(groups[0].details[0].topic, "skill 0");
   assert.equal(groups[0].details[0].correct, 0);
-  assert.equal(groups[1].details[2].correct, 1);
+  assert.equal(groups[1].details[0].details[2].correct, 1);
   assert.deepEqual(checkpointTopicGroups(checkpointQuestionTopics(questionReview.rows)).map(g => g.details), [[], []]);
 }

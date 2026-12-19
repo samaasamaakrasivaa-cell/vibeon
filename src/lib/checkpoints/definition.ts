@@ -468,21 +468,43 @@ export function checkpointQuestionTopics(rows: Pick<ReturnType<typeof checkpoint
   return [...topics].map(([topic, counts]) => ({ topic, ...counts }));
 }
 
-// A path in the question label is "Topic · skill". Other labels stay independent.
-// Sum question counts before rounding so that a one-question skill has weight one.
-export function checkpointTopicGroups(topics: ReturnType<typeof checkpointQuestionTopics>) {
-  type Counts = (typeof topics)[number];
-  const groups = new Map<string | null, Counts & { details: Counts[] }>();
+type TopicCounts = ReturnType<typeof checkpointQuestionTopics>[number];
+export type CheckpointTopicGroup = TopicCounts & { details: CheckpointTopicGroup[] };
+
+// The original two-topic grammar checkpoint used sibling labels for the four
+// strands of Subject raising. Only fold them together in that syllabus.
+const raisingStrands = new Set(["subject raising", "existential there", "reporting passive", "subject phrases"]);
+
+export function checkpointTopicGroups(topics: TopicCounts[]) {
+  const groups = new Map<string | null, CheckpointTopicGroup>();
   for (const item of topics) {
     const path = item.topic?.match(/^(.+?)\s*·\s*(.+)$/u);
     const topic = path?.[1].trim() || item.topic;
-    const group = groups.get(topic) ?? { topic, assigned: 0, correct: 0, pending: 0, details: [] };
+    const key = topic?.toLowerCase() ?? null;
+    const group: CheckpointTopicGroup = groups.get(key) ?? { topic, assigned: 0, correct: 0, pending: 0, details: [] };
     group.assigned += item.assigned;
     group.correct += item.correct;
     group.pending += item.pending;
-    group.details.push({ ...item, topic: path?.[2].trim() || item.topic });
-    groups.set(topic, group);
+    group.details.push({ ...item, topic: path?.[2].trim() || item.topic, details: [] });
+    groups.set(key, group);
   }
-  return [...groups.values()].map(group => group.details.length === 1 && group.details[0].topic === group.topic
-    ? { ...group, details: [] } : group);
+  for (const group of groups.values()) {
+    if (group.details.length === 1 && group.details[0].topic === group.topic) group.details = [];
+  }
+  const raising = groups.get("subject raising");
+  if (raising && groups.has("infinitive phrases")) {
+    const strands = [...raisingStrands].flatMap(name => {
+      const strand = groups.get(name);
+      return strand ? [strand] : [];
+    });
+    if (strands.length > 1) {
+      // The direct Subject raising labels describe the infinitive forms.
+      const forms = { ...raising, topic: "Infinitive forms" };
+      const sum = (field: "assigned" | "correct" | "pending") => strands.reduce((n, d) => n + d[field], 0);
+      groups.set("subject raising", { topic: raising.topic, assigned: sum("assigned"),
+        correct: sum("correct"), pending: sum("pending"), details: [forms, ...strands.slice(1)] });
+      for (const name of raisingStrands) if (name !== "subject raising") groups.delete(name);
+    }
+  }
+  return [...groups.values()];
 }
