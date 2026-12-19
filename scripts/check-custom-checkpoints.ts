@@ -827,3 +827,5 @@ assert.match(checkpointTopicHint("Subject phrases · perfect infinitive", "to ha
 assert.match(checkpointTopicHint("Reporting passive · earlier action", "is said to have left", "en")!, /before the report/);
 assert.equal(checkpointTopicHint("Other · perfect infinitive", "to have left", "ru"), undefined);
 assert.equal(checkpointTopicHint("Subject raising · perfect infinitive", "to leave", "ru"), undefined);
+assert.equal(checkpointTopicHint("Subject raising · perfect infinitive", "to have a break", "ru"), undefined);
+assert.equal(checkpointTopicHint("Reporting passive · earlier action", "is reported to have no proof", "en"), undefined);

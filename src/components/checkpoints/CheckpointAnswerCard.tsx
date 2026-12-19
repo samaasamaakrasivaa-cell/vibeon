@@ -25,7 +25,9 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children, du
     ? (lang === "ru" ? "Голосовой ответ записан" : "Voice answer recorded")
     : row.value || t("pl.noAnswer");
 
-  const hint = topicReview && !row.manual && !row.explanation && !row.rule
+  const sameAsKey = topicReview && !row.manual && row.type !== "test-multi" && row.answered && row.right === false && row.value === row.expected;
+  const needsHint = topicReview && !sameAsKey && !row.manual && !row.explanation && !row.rule;
+  const hint = needsHint
     ? checkpointTopicHint(row.questionTopic, row.expected, lang) : undefined;
   const ru = lang === "ru";
   return <li className={`plans checkpoint-answer ${tone}`}>
@@ -62,7 +64,10 @@ export function CheckpointAnswerCard({ row, number, audio, actions, children, du
             <summary>{lang === "ru" ? "Правило для повторения" : "Rule to review"}</summary>
             <div className="checkpoint-question-prompt" dangerouslySetInnerHTML={{ __html: safeRichHtml(row.rule) }} />
           </details>}
-          {topicReview && !row.manual && !row.explanation && !row.rule && (hint ?
+          {sameAsKey && <p className="small mt-2 mb-0">{ru
+            ? "Ответ совпадает с ключом, но преподаватель его не зачёл."
+            : "The answer matches the key, but the teacher did not award credit."}</p>}
+          {needsHint && (hint ?
             <div className="small mt-2">
               <strong>{ru ? "Подсказка по теме" : "Topic tip"}</strong>
               <p className="m-0">{hint}</p>

@@ -101,7 +101,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
             <CheckpointAnswerCard key={row.id} row={row} number={index + 1} duration={label}
               audio={interactive && row.audio ? <audio controls preload="none" src={row.audio} className="w-full mt-2"
                 aria-label={t("st.checkpointYourAnswer")} /> : undefined}>
-              {row.feedback && (row.score !== null || interim) && <CheckpointFeedback feedback={row.feedback} score={row.score} max={row.max} print={!interactive} />}
+              {!renderRow && row.feedback && (row.score !== null || interim) && <CheckpointFeedback feedback={row.feedback} score={row.score} max={row.max} print={!interactive} />}
               {interactive && row.practice && <div className="mt-3 grid gap-2 min-w-0 noprint">
                 {!!row.practice.history?.length && <strong className="small">
                   {ru ? "В зачёт идёт последний утверждённый ответ" : "Latest answer counted"} · {score.format(row.score!)} / {score.format(row.max)}
