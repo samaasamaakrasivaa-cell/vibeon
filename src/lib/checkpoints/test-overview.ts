@@ -22,6 +22,7 @@ export type TestOverview = {
   score?: { points: number; total: number; threshold: number | null };
   percent?: number;
   outcome?: ReturnType<typeof checkpointOutcome>;
+  interim?: string;
   start?: string;
   result?: string;
 };

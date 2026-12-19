@@ -1,9 +1,15 @@
+import { z } from "zod";
 import type { Snapshot } from "./data";
 import type { checkpointResult, Answer, Answers, Marks, PointMark } from "./definition";
 import type { FeedbackRequest, PublishedFeedback } from "./feedback";
 import { checkpointRecommendationBreakdown, type CheckpointLanguage } from "./language";
 import type { CheckpointVerdict } from "./report";
-import type { MultipleChoiceScoringMode } from "./multiple-choice";
+import { multipleChoiceScoringModes, type MultipleChoiceScoringMode } from "./multiple-choice";
+
+export const theoryDraftSchema = z.object({
+  decisions: z.record(z.string().regex(/^\d+:\d+:\d+$/), z.boolean().nullable()),
+  mode: z.enum(multipleChoiceScoringModes).optional(),
+});
 
 export type Revision = {
   id: string; initiator?: "student"; phase: "open" | "submitted" | "published";
@@ -11,11 +17,18 @@ export type Revision = {
   recording?: string; submission?: Answer; submittedAt?: string; language?: CheckpointLanguage;
 };
 export type RevisionDraft = {
+  theoryVersion?: string;
   points: Record<string, { max: string; score: string; suggested?: boolean }>;
   decisions: Record<string, boolean | null>; selections: Record<string, FeedbackRequest>;
   verdict?: CheckpointVerdict; mode?: MultipleChoiceScoringMode;
 };
+export type InterimResult = {
+  version: string; marks: Marks; multiMode?: MultipleChoiceScoringMode;
+  feedback: Record<string, PublishedFeedback>; attempts: Record<string, string>;
+};
+
 export type RevisionData = {
+  interim?: InterimResult;
   revisions?: Record<string, Revision[]>; revisionVersion?: string; revisionDraft?: RevisionDraft;
 };
 
@@ -56,4 +69,15 @@ export function reviewState(data: Snapshot, original: Answers) {
     delete marks[key];
   }
   return { answers, marks, language, publishedFeedback, waiting, submitted };
+}
+
+// A later submission must never appear next to a mark for the original answer.
+export function interimAnswers(data: RevisionData, original: Answers): Answers {
+  const answers = { ...original };
+  for (const [key, id] of Object.entries(data.interim?.attempts ?? {})) {
+    const revision = data.revisions?.[key]?.find(r => r.id === id);
+    if (!revision?.submission) throw new Error("Missing checkpoint attempt");
+    answers[key] = revision.submission;
+  }
+  return answers;
 }

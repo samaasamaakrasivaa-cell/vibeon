@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { progress, snapshot, type Snapshot } from "./data";
 import { checkpointResult, checkpointStatus, type Answer } from "./definition";
-import { activeRevision, practicalAnswer, type Revision } from "./revisions";
+import { activeRevision, practicalAnswer, interimAnswers, type Revision } from "./revisions";
 
 export function refreshRevision(id: string) {
   for (const path of ["/teacher/placement/checkpoints/" + id, "/student/checkpoints/" + id, "/student", "/teacher"]) revalidatePath(path);
@@ -28,13 +28,17 @@ export function submitAttempt(data: Snapshot, key: string, revision: Revision, a
 // Different items can be submitted together. A new publication invalidates all older forms.
 export function improvementTarget(cp: { status: string; results: unknown; answers: unknown },
   key: string, published: string, voice: boolean) {
-  if (cp.status !== checkpointStatus.done) return;
   const data = snapshot(cp.results);
-  if (!data || (data.publicationVersion ?? "") !== published || activeRevision(data, key)) return;
-  const answers = progress(cp.answers).answers;
-  const row = checkpointResult(data.definition, answers, data.marks, data.multiMode).rows.find(r => r.id === key);
+  if (!data || activeRevision(data, key)) return;
+  const interim = cp.status === checkpointStatus.review ? data.interim : undefined;
+  if (!interim && cp.status !== checkpointStatus.done) return;
+  if ((interim ? "interim-" + interim.version : data.publicationVersion ?? "") !== published) return;
+  const original = progress(cp.answers).answers;
+  const answers = interim ? interimAnswers(data, original) : original;
+  const source = interim ?? data;
+  const row = checkpointResult(data.definition, answers, source.marks, source.multiMode).rows.find(r => r.id === key);
   if (!row || !practicalAnswer(row) || row.score === null || (row.type === "record") !== voice) return;
-  return { data, key, answer: answers[key], feedback: data.publishedFeedback?.[key], mark: { score: row.score, max: row.max } };
+  return { data, key, answer: answers[key], feedback: interim ? interim.feedback[key] : data.publishedFeedback?.[key], mark: { score: row.score, max: row.max } };
 }
 
 export function submitImprovement(target: NonNullable<ReturnType<typeof improvementTarget>>, submission: Answer) {

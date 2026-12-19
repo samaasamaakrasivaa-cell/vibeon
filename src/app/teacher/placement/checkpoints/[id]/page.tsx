@@ -52,7 +52,7 @@ export default async function ReviewCheckpoint({ params }: { params: Promise<{ i
       <span className={`pill ${tone} capitalize`}>{t(status)}</span>
     </section></>}
     {!pending && <CheckpointReview key={id + (data.publicationVersion ?? "") + (data.revisionVersion ?? "")}
-      revisionVersion={data.revisionVersion} initialDraft={data.revisionDraft}
+      revisionVersion={data.revisionVersion} initialDraft={data.revisionDraft} hasInterim={!!data.interim}
       revisions={Object.fromEntries(Object.entries(data.revisions ?? {}).map(([key, history]) =>
         [key, history.map(({ id, phase, initiator, message, feedback, answer, mark }) => ({ id, phase, initiator, message, feedback, answer, mark }))]))} version={data.publicationVersion ?? ""} id={id} result={checkpointResult(data.definition, working.answers, working.marks, data.multiMode)}
       meta={{ topic: data.topic, title: data.definition.title, student, studentHref: `/teacher/students/${checkpoint.studentId}`,

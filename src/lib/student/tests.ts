@@ -1,4 +1,5 @@
 import "server-only";
+import { snapshot } from "../checkpoints/data";
 import { checkpointKind, checkpointStatus } from "../checkpoints/definition";
 import { db } from "../db";
 import { lastPublication, storedReport } from "../placement/report-publication";
@@ -63,6 +64,7 @@ export async function studentTests(studentId: string) {
     const href = `/student/checkpoints/${checkpoint.id}`;
     return [{ ...overview,
       start: checkpoint.status === checkpointStatus.assigned ? href : undefined,
+      interim: overview.state === "submitted" && snapshot(checkpoint.results)?.interim ? href + "#interim" : undefined,
       result: overview.state === "reviewed" ? href : undefined,
     }];
   });

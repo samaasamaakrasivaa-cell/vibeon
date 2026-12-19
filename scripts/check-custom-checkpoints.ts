@@ -1,4 +1,4 @@
-import { practicalAnswer, reviewState, verifiedPoints } from "../src/lib/checkpoints/revisions";
+import { interimAnswers, practicalAnswer, reviewState, theoryDraftSchema, verifiedPoints } from "../src/lib/checkpoints/revisions";
 import { checkpointOutcome, checkpointPercent, checkpointReportStats } from "../src/lib/checkpoints/report";
 import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { amendNote, mergeNoteReview } from "../src/lib/checkpoints/notes";
 import { addCheckpointCoaching, adviceLevel, missingCoaching } from "../src/lib/checkpoints/language";
-import { adjusted, checkpointFeedback } from "../src/lib/checkpoints/feedback";
+import { adjusted, checkpointFeedback, feedbackPriorities } from "../src/lib/checkpoints/feedback";
 import { type CheckpointEdit, checkpointRecommendationBreakdown, revisedCheckpointReview, checkpointAnnotations, checkpointLanguagePrompts, checkpointQuote, checkpointTaskReview } from "../src/lib/checkpoints/language";
 import { checkpointAssignmentSettings, formatCheckpointDueDate } from "../src/lib/checkpoints/settings";
 import { normalize, scrubWithMap } from "../src/lib/ai/check-core";
@@ -724,4 +724,25 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
   assert.equal(checkpointRecommendationBreakdown({ score: 6, max: 6, requirements: [] }, draft, source, undefined, true).deduction, 0);
   assert.equal(checkpointFeedback({ useReview: true, comment: "", advice: "" },
     { draft, confirmed: true, transcript: source }, "", true)?.notes.length, 0);
+}
+
+// A draft credit is private. A shared interim report is anchored to the exact attempt.
+{
+  const key = "0:0:0", old = { value: "First", unknown: false }, next = { value: "Second", unknown: false };
+  const draft = { decisions: { [key]: null }, mode: "any-correct" };
+  assert.deepEqual(theoryDraftSchema.parse(draft), draft);
+  assert(!theoryDraftSchema.safeParse({ decisions: { [key]: 1 } }).success);
+  const revisions = { [key]: [{ id: "rev", phase: "submitted" as const, answer: old, submission: next, message: "", requestedAt: "" }] };
+  const interim = { version: "one", marks: {}, feedback: {}, attempts: {} };
+  const original = { [key]: old };
+  assert.equal(interimAnswers({ revisions, interim }, original)[key], old);
+  assert.equal(interimAnswers({ revisions, interim: { ...interim, attempts: { [key]: "rev" } } }, original)[key], next);
+  assert.equal(original[key], old);
+  const small = { instruction: "Link ideas", status: "partial" as const, max: 2, deduction: 1,
+    evidence: "PRIVATE EXCERPT", explanation: "Weak link", tip: "Link the ideas." };
+  const big = { ...small, status: "missing" as const, max: 3, deduction: 3, explanation: "No evidence", tip: "Give evidence." };
+  const advice = feedbackPriorities({ comment: "", advice: "", notes: [], task: { max: 5, score: 1, requirements: [small, big] } }, false)!;
+  assert.equal(advice.advice, "1. Give evidence.\n2. Link the ideas.");
+  assert(advice.comment.startsWith("−3 · No evidence"));
+  assert(!JSON.stringify(advice).includes("PRIVATE"));
 }

@@ -1,5 +1,5 @@
 import { PreviousAttempt, RevisionTask, SubmitRevision, type SharedAttempt } from "@/components/checkpoints/CheckpointRevision";
-import { activeRevision, practicalAnswer, type Revision } from "@/lib/checkpoints/revisions";
+import { activeRevision, interimAnswers, practicalAnswer, type Revision } from "@/lib/checkpoints/revisions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/Icon";
@@ -29,6 +29,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
   const dueDate = data.assignment?.dueDate;
   const state = progress(c.answers);
   const ru = lang === "ru";
+  const interim = c.status === checkpointStatus.review ? data.interim : undefined;
   const cards = c.status === checkpointStatus.assigned ? [] : studentCards(data.definition);
   const prompts = new Map(cards.flatMap(card => card.items.map(item => [item.id, {
     title: card.title, question: item.question, keyword: item.keyword, voice: card.type === "record",
@@ -61,23 +62,27 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
     </section>;
   }));
   let content;
-  if (c.status === checkpointStatus.done) {
-    const { rows, correct, total } = checkpointResult(data.definition, state.answers, data.marks, data.multiMode);
+  if (c.status === checkpointStatus.done || interim) {
+    const source = interim ?? data;
+    const answers = interim ? interimAnswers(data, state.answers) : state.answers;
+    const { rows, correct, total, pending } = checkpointResult(data.definition, answers, source.marks, source.multiMode);
+    const version = interim ? "interim-" + interim.version : data.publicationVersion ?? "";
     const published = rows.map(source => {
       const { key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row } = source;
       const active = activeRevision(data, row.id);
       const history = data.revisions?.[row.id]?.filter(r => r.phase === "published").map(shared);
       return {
-        practice: practicalAnswer(source) || history?.length ? {
+        practice: practicalAnswer(source) || history?.length || active ? {
           id, history, active: active?.phase,
-          retry: !active && practicalAnswer(source) ? { prompt: prompts.get(row.id)!, version: data.publicationVersion ?? "" } : undefined,
+          retry: !active && practicalAnswer(source) ? { prompt: prompts.get(row.id)!, version } : undefined,
         } : undefined,
         ...row, explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
-        feedback: data.publishedFeedback?.[row.id],
+        feedback: interim ? interim.feedback[row.id] : data.publishedFeedback?.[row.id],
         audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
       };
     });
-    content = <CheckpointReport correct={data.scores?.correct ?? correct} total={data.scores?.total ?? total} rows={published}
+    content = <CheckpointReport correct={interim ? correct : data.scores?.correct ?? correct}
+      total={interim ? total : data.scores?.total ?? total} rows={published} interim={!!interim} pending={!!pending}
       meta={{ topic: data.topic, title: data.definition.title, student: [c.student.name, c.student.lastName].filter(Boolean).join(" "),
         gender: c.student.gender || guessGender(c.student.name), verdict: data.verdict,
         submittedAt: c.takenAt?.toISOString(), timeZone: me.timezone, times: data.times, passPercent }} />;
@@ -104,6 +109,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
       {dueDate && <span>{t("st.checkpointDueOn", { date: formatCheckpointDueDate(dueDate, lang) })}</span>}
       {data.assignment?.passPercent != null && <span>{t("st.checkpointPassAt", { percent: data.assignment.passPercent })}</span>}
     </div>}
+    {interim && <a className="alink" href="#interim">{ru ? "К промежуточным результатам" : "Go to interim results"}</a>}
     {revisions.length > 0 && <div id="revision" className="grid gap-3 min-w-0">{revisions}</div>}
     {content}
   </div>;
