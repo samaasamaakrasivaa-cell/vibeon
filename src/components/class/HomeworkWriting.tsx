@@ -739,8 +739,6 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
             requestAnimationFrame(() => document.getElementById("homework-decision")?.scrollIntoView({ block: "nearest" }));
           }}>Вернуть упражнение</button>}
           {!editing && complete && <>
-            <button className={`btn sm ${feedback.correct ? "tinted" : "secondary"}`} type="button" aria-pressed={feedback.correct}
-              onClick={() => change(task, { ...feedback, correct: true })}><Icon name="check" size="sm" />Всё верно</button>
             <button className="btn tinted sm" type="button" onClick={() => open(task)}><Icon name="pencil" size="sm" />Исправить</button>
           </>}
           {editing && <button className="btn secondary sm" type="button" disabled={busy} onClick={async () => {

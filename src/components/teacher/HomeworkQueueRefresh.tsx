@@ -14,7 +14,9 @@ export function HomeworkQueueRefresh() {
     };
     events.addEventListener("change", refresh);
     events.onopen = refresh;
-    return () => { clearTimeout(timer); events.close(); };
+    const onVisible = () => { if (!document.hidden) refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { document.removeEventListener("visibilitychange", onVisible); clearTimeout(timer); events.close(); };
   }, [router]);
   return null;
 }

@@ -3,17 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { WritingValues } from "@/lib/homework-writing";
 import type { WritingView } from "@/lib/homework-writing-server";
 import { Icon } from "../Icon";
-export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, complete, historyFrom }: {
-  lessonId: string; taskId: string; beforeReview: () => Promise<void>; marked: boolean; complete: boolean; historyFrom: string;
+export function ClassWritingActions({ lessonId, taskId, batchId, values, beforeReview, marked, complete, historyFrom }: {
+  lessonId: string; taskId: string; batchId?: string; values: WritingValues; beforeReview: () => Promise<void>; marked: boolean; complete: boolean; historyFrom: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [localMark, setLocalMark] = useState(false);
   const [message, setMessage] = useState("");
   const href = `/homework/${lessonId}?${new URLSearchParams({ edit: taskId, historyFrom })}`;
-  const endpoint = `/api/homework/${lessonId}`;
+  const endpoint = `/api/homework/${lessonId}` + (batchId ? `?batch=${encodeURIComponent(batchId)}` : "");
 
   async function save() {
     setBusy(true);
@@ -24,16 +25,20 @@ export function ClassWritingActions({ lessonId, taskId, beforeReview, marked, co
       if (!response.ok) throw new Error();
       const view: WritingView = await response.json();
       const task = view.tasks.find(({ id }) => id === taskId);
-      if (!task) throw new Error();
-      const feedback = task.draft ?? task.published ?? {
-        fields: Object.fromEntries(Object.entries(task.values).map(([key, value]) => [key, { text: value, spans: [] }])),
-      };
-      const command = { type: "save", feedback: { ...feedback, correct: true } };
+      if (!task || JSON.stringify(task.values) !== JSON.stringify(values)) {
+        router.refresh();
+        setMessage("Ответ изменился. Проверьте новую версию.");
+        return;
+      }
+      if (task.draft &&
+          !window.confirm("Принять упражнение и показать ученику сохранённые правки из черновика?")) return;
+      const command = { type: "accept", only: taskId, feedback: {}, batchId };
       const result = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...command, taskId, version: view.version, answerKey: view.answerKey }) });
+        body: JSON.stringify({ ...command, version: view.version, answerKey: view.answerKey }) });
       if (!result.ok) throw new Error();
       setLocalMark(true);
-      setMessage("Отметка сохранена в черновике проверки.");
+      setMessage("Упражнение принято.");
+      router.refresh();
       return true;
     } catch {
       setMessage("Изменение не сохранено. Повторите попытку.");

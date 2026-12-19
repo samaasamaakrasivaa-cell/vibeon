@@ -18,9 +18,10 @@ import { hhmm } from "@/lib/time";
 import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { summarizeDiscussions } from "@/lib/homework-discussion";
 import { homeworkFor, homeworkTimeline } from "@/lib/homework";
-import { legacyWritingReturn, readWritingWork, unfinishedReview, writingLiveKey, writingValues } from "@/lib/homework-writing";
-import { currentWritingPublication, writingSourceKey } from "@/lib/homework-writing-server";
+import { legacyWritingReturn, readWritingWork, unfinishedReview, writingLiveKey } from "@/lib/homework-writing";
+import { currentWritingPublication } from "@/lib/homework-writing-server";
 import { currentSpeaking4Publication } from "@/lib/speaking4-review-server";
+import { reviewedArrowStatus } from "@/lib/homework-arrow";
 import { currentHomeworkAnswers, isAssignedHomeworkTask } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { restoreArchivedHomework } from "@/lib/class/apply-homework-template";
@@ -165,8 +166,16 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   for (const answer of rows0) {
     const member = snapshotByLesson.get(answer.lessonInstanceId);
     const task = visibleById.get(answer.taskId);
-    if (!member || member.studentId !== answer.studentId || !task || answer.status !== "REVIEWED") continue;
+    if (!member || member.studentId !== answer.studentId || !task) continue;
     const work = readWritingWork(member.live);
+    if (answer.status === "NEEDS_REVIEW" && !answer.teacherReview) {
+      const status = reviewedArrowStatus(task, answer.payload, work);
+      if (status && status !== answer.status) {
+        answer.status = status;
+        if (homeworkReviewStatuses?.[answer.studentId]?.[task.id]) homeworkReviewStatuses[answer.studentId][task.id] = status;
+      }
+    }
+    if (answer.status !== "REVIEWED") continue;
     const legacy = legacyWritingReturn(task, work.exercises[task.id], answer);
     if (legacy && member.id === lesson.id && role === "student" && !preview) writingExercises[task.id] = legacy;
     const resumed = unfinishedReview(task, work.exercises[task.id], answer);
@@ -239,8 +248,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       const publication = currentWritingPublication(work, task, answer);
       const speaking4 = currentSpeaking4Publication(work, task, answer);
       if (!exercise && !publication && !speaking4) return [];
-      const marked = role === "teacher" && (exercise?.state === "accepted" || (!!exercise?.draft?.correct &&
-        exercise.draftSource === writingSourceKey(writingValues(task, answer?.payload))));
+      const marked = role === "teacher" && exercise?.state === "accepted";
       const returned = exercise?.state === "returned";
       return exercise?.comment || marked || returned || publication || speaking4
         ? [[task.id, { comment: exercise?.comment, marked, returned, publication, speaking4 }] as const] : [];

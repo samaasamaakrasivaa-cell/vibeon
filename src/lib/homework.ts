@@ -1,5 +1,6 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
+import { reviewedArrowStatus } from "./homework-arrow";
 import { cache } from "react";
 import { db } from "./db";
 import { homeworkTaskIds, homeworkWithHistory } from "./class/homework-template";
@@ -82,7 +83,10 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const writing = readWritingWork(l.live);
     const pending = assigned.filter((task) => {
       const answer = byTask.get(task.id);
-      return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview, writing.acceptedRows?.[task.id]);
+      // Project previously saved corrections as well, without rewriting historical answers.
+      if (answer?.status === "NEEDS_REVIEW" && !answer.teacherReview)
+        answer.status = reviewedArrowStatus(task, answer.payload, writing) ?? answer.status;
+      return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview);
     });
     const needs = pending.length;
     const writingOrder = new Map((hw.taskOrder.length ? hw.taskOrder : ids).map((id, index) => [id, index]));

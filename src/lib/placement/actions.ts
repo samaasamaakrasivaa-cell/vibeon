@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { approvedFinal, finalApprovalSource, finalBrief, type FinalSummary } from "./final-analysis";
 import { applyWsCriterionDecision, wsReviewLocked, wsReviewVersion, type WsReviewFields, type WsReviewVersion } from "./ws-review-confirmation";
 import { withManualCredit } from "./manual-credit";
+import { publish } from "../live/bus";
 import { revalidatePath } from "next/cache";
 import { wsPercent } from "../roadmap/pack";
 import { cookies } from "next/headers";
@@ -245,6 +246,8 @@ async function submit(l: Loaded, st: Loaded["st"], sec?: Later): Promise<R> {
   }
   revalidatePath("/teacher/placement");
   if (a.studentId) {
+    publish(`homework-review:${a.teacherId}`, "change", {});
+    revalidatePath("/teacher/homework");
     revalidatePath(`/teacher/students/${a.studentId}`);
     revalidatePath("/student/tests");
   }
@@ -749,6 +752,8 @@ export async function finalizePlacement(id: string, level: string, rubric?: numb
       return update.count;
     });
     if (!finalized) return changed;
+    publish(`homework-review:${me.id}`, "change", {});
+    revalidatePath("/teacher/homework");
     refreshT(a.studentId);
     revalidatePath(`/teacher/placement/${id}`);
     return { ok: true };

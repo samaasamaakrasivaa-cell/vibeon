@@ -1,3 +1,4 @@
+import { currentCorrection } from "./homework-arrow";
 import { writingPrompts } from "./homework-writing";
 import { parse } from "./tasks/parse";
 
@@ -35,7 +36,7 @@ export function summarizeDiscussions(discussions: HomeworkDiscussions | undefine
       if (last && (!newest || (last.at ?? "") > (newest.at ?? ""))) newest = last;
       unread += incoming.length;
       return [row, { count: thread.messages.length, unread: incoming.length, feedback: current.findLast((message) => message.author === "teacher"),
-        correction: current.findLast((message) => message.author === "teacher" && !!message.correction)?.correction }];
+        correction: currentCorrection(thread) }];
     }));
   }
   return { summaries, unread, latest: newest?.id };

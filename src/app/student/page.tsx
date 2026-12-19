@@ -172,7 +172,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
       {last && (last.studentNote || last.note) && (
         <div className="grid gap-3 md:grid-cols-2">
           {last.studentNote && <NoteChecklist lessonId={last.id} title={t("st.myNotes")} text={last.studentNote} />}
-          {last.note && <div className="tile" style={{ background: "var(--warn-bg)" }}><div className="small mb-2 font-semibold" style={{ color: "var(--warn-text)" }}>{t("st.teacherNotes")}</div>{last.note}</div>}
+          {last.note && <details className="small muted"><summary className="cursor-pointer">{t("st.teacherNotes")}</summary><p className="whitespace-pre-line [overflow-wrap:anywhere]">{last.note}</p></details>}
         </div>
       )}
       {allDone && <div className="alert ok">🎉 {t("st.allDone")}</div>}

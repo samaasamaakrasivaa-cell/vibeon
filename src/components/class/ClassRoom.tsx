@@ -6,7 +6,7 @@ import { useVisibleReads } from "@/components/chat/useChatHistory";
 import { markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
-import { writtenTask, writingPrompts } from "@/lib/homework-writing";
+import { writtenTask, writingPrompts, writingValues } from "@/lib/homework-writing";
 import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import type { Speaking4Report } from "@/lib/speaking4-review";
 import { HomeworkTimeline, homeworkHistoryLink, type HomeworkHistoryEntry } from "./HomeworkTimeline";
@@ -1604,7 +1604,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={answer} />}
           {writing && teacher && !returnedHomework.has(task.id) && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
-            taskId={task.id} complete={savedTaskIds.has(task.id) && homeworkTaskDone(task, answer) === true} marked={!!writingCard?.marked || !!(revBy[sid ?? own] ?? {})[task.id]?.ok}
+            taskId={task.id} values={writingValues(task, answer)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id}
+            complete={savedTaskIds.has(task.id) && homeworkTaskDone(task, answer) === true} marked={!!writingCard?.marked || !!(revBy[sid ?? own] ?? {})[task.id]?.ok}
             historyFrom={d.homeworkHistoryFrom ?? d.id} beforeReview={flushAnswers} />}
           {inHw && <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={writingCard?.comment}
             hideTrigger={teacher} label="Комментарий к упражнению" openRequest={exerciseComment?.lessonId === writingLessonId &&
@@ -2033,7 +2034,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
 const templateOf = (d: ClassData) => d.templateId ?? "";
 
 function statusLabel(s: string | undefined, reviewed: boolean, t: ReturnType<typeof useT>["t"]) {
-  if (reviewed) return t("cls.st.reviewed");
+  if (reviewed || s === "REVIEWED") return t("cls.st.reviewed");
   if (s === "NEEDS_REVIEW") return t("cls.st.needs");
   if (s === "AUTO_CHECKED") return t("cls.st.auto");
   if (s === "SUBMITTED") return t("cls.st.started");
