@@ -7,7 +7,7 @@ import { homeworkTaskDone } from "@/lib/homework-review";
 import { arrowHomeworkStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
-import { readWritingWork, writtenTask } from "@/lib/homework-writing";
+import { readWritingWork, unfinishedReview, writingLiveKey, writtenTask } from "@/lib/homework-writing";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
 import { cleanFinal, compareEdits, editRevision, type CheckResult } from "@/lib/ai/check-core";
 import { speechAnswerSource } from "@/lib/ai/speech-answer-source";
@@ -16,7 +16,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { carriedOne, isEmptyPayload } from "@/lib/class/carry";
 import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
 import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue } from "@/lib/class/homework-batches";
-import { Prisma } from "@prisma/client";
+import { Prisma, type Task } from "@prisma/client";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { classAccess, type LiveState } from "@/lib/live/access";
@@ -35,6 +35,7 @@ async function withLegacyAnswer(
   lessonId: string, task: { id: string; type: string },
   run: (client: Prisma.TransactionClient, afterCommit: (effect: () => void | Promise<void>) => void) => Promise<NextResponse>,
   useTransaction = false,
+  resume?: { studentId: string; task: Task },
 ) {
   const effects: (() => void | Promise<void>)[] = [];
   const defer = (effect: () => void | Promise<void>) => { effects.push(effect); };
@@ -44,8 +45,28 @@ async function withLegacyAnswer(
       const [row] = await tx.$queryRaw<{ live: Prisma.JsonValue }[]>`
         SELECT "live" FROM "LessonInstance" WHERE id = ${lessonId} FOR UPDATE
       `;
-      if (readWritingWork(row?.live).exercises[task.id]?.state)
-        return NextResponse.json({ ok: false, error: "homework revision" }, { status: 409 });
+      const work = readWritingWork(row?.live);
+      if (work.exercises[task.id]?.state) {
+        const conflict = () => NextResponse.json({ ok: false, error: "homework revision" }, { status: 409 });
+        if (!resume) return conflict();
+        const lesson = await tx.lessonInstance.findUnique({ where: { id: lessonId },
+          select: { studentId: true, templateId: true, homework: true } });
+        if (!lesson?.homework || lesson.studentId !== resume.studentId || !isAssignedHomeworkTask(resume.task,
+          classroomHomework(lesson.homework, row.live, lesson.templateId))) return conflict();
+        const current = await tx.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: {
+          lessonInstanceId: lessonId, studentId: resume.studentId, taskId: task.id,
+        } } });
+        const resumed = unfinishedReview(resume.task, work.exercises[task.id], current ?? undefined);
+        if (!current || !resumed) return conflict();
+        // Archive the former review and save the first new answer under the same lesson lock.
+        work.exercises[task.id] = resumed;
+        work.version++;
+        await tx.lessonInstance.update({ where: { id: lessonId }, data: {
+          live: json({ ...(row.live as object), [writingLiveKey]: work }),
+        } });
+        await tx.answer.update({ where: { id: current.id },
+          data: { teacherReview: Prisma.DbNull, shownToStudent: false, status: "DRAFT" } });
+      }
     }
     return run(tx, defer);
   };
@@ -153,7 +174,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await notify({ userId: studentUserId, kind: "feedback", title: su?.lang === "EN" ? "Your teacher has checked your work" : "Преподаватель проверил твою работу", action: "review", link: `/class/${tg.id}`, dedupe: `corr:${tg.id}:${taskId}` });
       });
       return NextResponse.json({ ok: true });
-      }, wordExample));
+      }, wordExample, !teacher && (task.type === "essay" ? key === "text" && typeof body.value === "string"
+        : key === "val" && body.value && typeof body.value === "object" && !Array.isArray(body.value) &&
+          Object.values(body.value).every((v) => typeof v === "string")) ? { studentId: sid, task } : undefined));
     }
     // ── общие заметки урока ученика: пишут и ученик, и учитель; у каждого ученика группы — свои
     case "snote": {

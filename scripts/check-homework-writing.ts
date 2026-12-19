@@ -4,7 +4,7 @@ import { db } from "../src/lib/db";
 import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue } from "../src/lib/class/homework-batches";
 import { homeworkPendingReview, homeworkTimeline } from "../src/lib/homework";
 import { changeWritingHomework, loadWritingHomework, writingView } from "../src/lib/homework-writing-server";
-import { replaceWriting, writingComplete, writingValues, type WritingFeedback } from "../src/lib/homework-writing";
+import { replaceWriting, unfinishedReview, writingComplete, writingValues, type WritingFeedback } from "../src/lib/homework-writing";
 
 async function main() {
   const dbUrl = new URL(process.env.DATABASE_URL ?? "");
@@ -48,6 +48,39 @@ async function main() {
     } };
     const accepted: WritingFeedback = { correct: true, fields: { text: { text: "Synthetic essay 0", spans: [] } } };
     const view = async (item: typeof a, staff = false) => writingView((await loadWritingHomework(db, item.lesson.id, staff ? teacher : item.user))!, staff);
+    // A teacher can review completed exercises while the learner is still typing.
+    const live = await db.lessonInstance.create({ data: {
+      teacherId: teacher.id, studentId: a.student.id, templateId: template.id, startsAt: new Date(), status: "PLANNED",
+      homework: { create: { taskIds: [essay.id, translate.id, transform.id], manual: true } },
+      answers: { create: [
+        { taskId: essay.id, studentId: a.student.id, payload: { text: "Ready." }, status: "NEEDS_REVIEW" },
+        { taskId: translate.id, studentId: a.student.id, payload: { val: { "0": "First", "1": " " } }, status: "NEEDS_REVIEW" },
+      ] },
+    } });
+    const partialWork = (await loadWritingHomework(db, live.id, teacher))!;
+    const credentials = { version: 0, answerKey: partialWork.answerKey };
+    const accept = { type: "accept" as const, ...credentials, feedback: {} };
+    assert.equal((await changeWritingHomework(live.id, teacher, { ...credentials, type: "finish" })).status, 422);
+    assert.equal((await changeWritingHomework(live.id, teacher, { ...credentials, type: "save", taskId: translate.id,
+      feedback: { ...translated, correct: true } })).status, 422);
+    assert.equal((await changeWritingHomework(live.id, teacher, { ...accept, feedback: { [translate.id]: translated } })).status, 422);
+    assert.equal((await changeWritingHomework(live.id, teacher, accept)).status, 200);
+    assert.equal((await changeWritingHomework(live.id, teacher, accept)).status, 409);
+    const checked = (await loadWritingHomework(db, live.id, a.user))!;
+    assert.deepEqual(writingView(checked, false).tasks.map((task) => task.state), ["accepted", undefined, undefined]);
+    assert.equal(checked.answerById.has(transform.id), false);
+    assert.equal(checked.answerById.get(translate.id)?.teacherReview, null);
+    assert.deepEqual(checked.answerById.get(translate.id)?.payload, { val: { "0": "First", "1": " " } });
+    assert.ok(checked.batches.length && !checked.batches[0].closed);
+    const old = { state: "accepted" as const, published: { ...translated, correct: true } };
+    const partial = { status: "REVIEWED", teacherReview: { ok: true, at: new Date().toISOString() }, payload: { val: { "0": "First" } } };
+    assert.equal(unfinishedReview(translate, old, partial)?.attempts?.[0].values["0"], "First");
+    assert.equal(unfinishedReview(translate, old, { ...partial, payload: { val: a.original } }), undefined);
+    assert.equal(unfinishedReview(translate, { ...old, state: "submitted" }, partial), undefined);
+    assert.equal(unfinishedReview(translate, { ...old, state: "returned", revision: a.original },
+      { ...partial, teacherReview: { ...partial.teacherReview, ok: false } }), undefined);
+    await db.lessonInstance.delete({ where: { id: live.id } });
+
     const beforeEdit = await view(a, true);
     const originalWhere = { lessonInstanceId_taskId_studentId: { lessonInstanceId: a.lesson.id, taskId: translate.id, studentId: a.student.id } };
     await db.answer.update({ where: originalWhere, data: { payload: { val: { ...a.original, "1": "Changed after teacher opened the work." } } } });

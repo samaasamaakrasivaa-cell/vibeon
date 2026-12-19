@@ -21,7 +21,7 @@ import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
-import { ErrOnlyCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
+import { ErrOnlyCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap } from "@/lib/class/lesson-answers";
 import { loadTeacherAnswers } from "@/lib/class/teacher-answers";
 import { liveWriteDelay } from "@/lib/class/live-write";
@@ -1349,7 +1349,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           ? !!assignment && isAssignedHomeworkTask(task, assignment) && (task.type === "record" || !!(speechAnswer?.recording || speechAnswer?.source))
           : canReviewHomeworkTask(task.type);
         const writing = inHw && !d.preview && writtenTask(task.type) && writingPrompts(task).length > 0;
-        const managedWriting = inHw && !teacher && !d.preview && d.managedWriting?.includes(task.id);
+        const managedWriting = !teacher && !d.preview && writtenTask(task.type) && d.managedWriting?.includes(task.id);
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
         const writingCard = !gTeacher || m ? d.writingCards?.[writingLessonId]?.[task.id] : undefined;
         const publication = writingCard?.publication;
@@ -1388,6 +1388,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
             } : undefined} /> : null}>
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
           <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
+            body={managedWriting && !inHw ? <>
+              <fieldset disabled className="min-w-0 m-0 border-0 p-0"><TaskBody task={task} /></fieldset>
+              <Link className="btn plain sm" href={writingHref}>{t("cls.hwOpenReview")}</Link>
+            </> : undefined}
             actions={!teacher && inHw ? actions : undefined} toolbar={teacher || !inHw ? actions : undefined}
             compactToolbar afterHeading={lessonDetails} footer={footer} />
           </WordSetContext.Provider>
@@ -1397,7 +1401,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           ? <HomeworkSpeakingCtx.Provider value="homework">{taskCard}</HomeworkSpeakingCtx.Provider>
           : taskCard;
         const card = errOnly ? <ErrCard key={teacher ? resetTick[task.id] : task.id} attempt={resetTick[task.id] ?? 0}>{card0}</ErrCard> : card0;
-        if (managedWriting) return <HomeworkDiscussionContext.Provider value={discussion} key={task.id}>
+        if (managedWriting && inHw) return <HomeworkDiscussionContext.Provider value={discussion} key={task.id}>
           <div id={`task-${task.id}`} className={publishedWriting || speaking4 ? styles.homeworkPublishedCard : "alert"}>
             <b>{task.title}</b> · <Link href={writingHref}>Открыть ответ и пометки</Link>
             {publishedWriting}
@@ -1465,7 +1469,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={answer} />}
           {writing && teacher && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
-            taskId={task.id} marked={!!writingCard?.marked || !!(revBy[sid ?? own] ?? {})[task.id]?.ok}
+            taskId={task.id} complete={savedTaskIds.has(task.id) && homeworkTaskDone(task, answer) === true} marked={!!writingCard?.marked || !!(revBy[sid ?? own] ?? {})[task.id]?.ok}
             historyFrom={d.homeworkHistoryFrom ?? d.id} beforeReview={flushAnswers} />}
           {inHw && <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={writingCard?.comment}
             hideTrigger={teacher} label="Комментарий к упражнению" openRequest={exerciseComment?.lessonId === writingLessonId &&

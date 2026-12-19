@@ -305,9 +305,9 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false, ac
 
 function History({ task }: { task: Task }) {
   if (!task.attempts.length) return null;
-  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38 }, index) =>
+  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38, partial }, index) =>
     <details key={`${returnedAt}-${index}`}>
-      <summary>Попытка {index + 1} · ответ и комментарии</summary>
+      <summary>{partial ? "До продолжения работы" : "Попытка " + (index + 1)} · ответ и комментарии</summary>
       {legacyComment && <p className={styles.note}>{legacyComment}</p>}
       {feedback.note && <p className={styles.note}>{feedback.note}</p>}
       {comment && <p className={styles.note}>{comment}</p>}
@@ -361,7 +361,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       window.removeEventListener("speaking4-published", refreshPublished);
     };
   }, [batchId, endpoint, work.id]);
-  const guidance = "Если упражнение выполнено верно, отметьте его кнопкой «Всё верно». Остальные упражнения вернутся ученику на доработку.";
+  const guidance = "Если упражнение выполнено верно, отметьте его кнопкой «Всё верно». Остальные заполненные упражнения вернутся ученику на доработку.";
 
   function draft(task: Task) {
     return drafts[reviewKey(task)] ?? task.draft ?? (task.published && Object.keys(task.published.fields).every((key) => Object.hasOwn(task.values, key))
@@ -449,7 +449,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       setFocused(undefined);
       setMissing([]);
       setConfirm(undefined);
-      setNotice(action === "accept" ? "Работа принята." : "Доработка отправлена ученику.");
+      setNotice(action === "accept" ? (pending ? "Заполненные упражнения приняты. Остальные доступны ученику." : "Работа принята.") : "Доработка отправлена ученику.");
     }
   }
 
@@ -501,7 +501,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     setAiPending(undefined);
   }
 
-  const actionable = work.tasks.some((task) => task.state !== "accepted" || drafts[reviewKey(task)]);
+  const ready = work.tasks.filter((task) => !task.hasRevision && writingComplete(task.values));
+  const pending = work.tasks.length - ready.length;
+  const actionable = ready.some((task) => task.state !== "accepted" || drafts[reviewKey(task)]);
   const discussion = { lessonId: work.id, role: teacher ? "teacher" as const : "student" as const, summaries: work.discussion.summaries };
   return <HomeworkDiscussionContext.Provider value={discussion}>
   <main className={`${styles.workspace} ${focused ? styles.fullscreen : ""}`}>
@@ -525,7 +527,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     </header>
     {work.tasks.map((task, index) => {
       if (focused && focused !== task.id) return null;
-      const editing = teacher && focused === task.id;
+      const complete = !task.hasRevision && writingComplete(task.values);
+      const editing = teacher && complete && focused === task.id;
       const feedback = editing ? { ...draft(task), correct: false } : draft(task);
       const essay = task.type === "essay";
       const ege38 = essay ? task.ege38 : undefined;
@@ -549,12 +552,15 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         spans.some((span) => span.kind === "typo" && span.countsAsError !== false && isNote(span)));
       const revision = revisions[task.id] ?? task.revision;
       const draftStatus = teacher && (drafts[reviewKey(task)] || task.draft) ? (feedback.correct ? "Всё верно · черновик" : "Черновик проверки") : null;
-      const currentStatus = draftStatus ?? (task.state && status[task.state]);
+      const currentStatus = !complete && !task.state ? "Не завершено" : draftStatus ?? (task.state && status[task.state]);
       return <section className={styles.card} key={`${task.id}:${reviewKey(task)}`} id={`exercise-${task.id}`}>
         <div className={styles.heading}>
           <h2>{index + 1}. {task.title || "Письменное упражнение"}</h2>
           {currentStatus && <span className={`${styles.status} ${feedback.correct ? styles.correct : ""}`}>{currentStatus}</span>}
         </div>
+        {!complete && !task.state && <p className={styles.muted}>{teacher
+          ? "Ученик ещё не заполнил все поля. Это упражнение останется открытым."
+          : <Link href={classHref}>Продолжить в домашнем задании</Link>}</p>}
         <fieldset disabled={busy} className={styles.controls}>
         {editing && <>
           <div className={styles.assignment}>
@@ -698,7 +704,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {task.speaking4Published && <Speaking4Published report={task.speaking4Published} />}
 
         {teacher && <div className={`${styles.actions} ${styles.taskActions}`}>
-          {!editing && <>
+          {!editing && complete && <>
             <button className={`btn sm ${feedback.correct ? "tinted" : "secondary"}`} type="button" aria-pressed={feedback.correct}
               onClick={() => change(task, { ...feedback, correct: true })}><Icon name="check" size="sm" />Всё верно</button>
             <button className="btn tinted sm" type="button" onClick={() => open(task)}><Icon name="pencil" size="sm" />Исправить</button>
@@ -738,8 +744,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       </section>;
     })}
     {teacher && actionable && <footer className={styles.card}>
+      {pending > 0 && <p className={styles.muted}>Заполнено письменных упражнений — {ready.length} из {work.tasks.length}. Незавершённые останутся доступны ученику.</p>}
       {confirm ? <>
-        <p>{confirm === "accept" ? "Все письменные упражнения будут отмечены как верные. Проверьте, нужно ли отправить что-то на доработку." : guidance}</p>
+        <p>{confirm === "accept" ? "Все заполненные письменные упражнения будут отмечены как верные. Проверьте, нужно ли отправить что-то на доработку." : guidance}</p>
         {missing.length > 0 && <p role="alert">Упражнения {missing.map((id) => work.tasks.findIndex((task) => task.id === id) + 1).join(", ")} без комментариев.</p>}
         <div className={styles.actions}>
           {missing.length > 0 && <button className="btn secondary" type="button" onClick={() => {

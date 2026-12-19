@@ -6,7 +6,7 @@ import { homeworkTaskIds, homeworkWithHistory } from "./class/homework-template"
 import { homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
 import { currentHomeworkAnswers, homeworkTaskDone, isAssignedHomeworkTask, needsHomeworkReview } from "./homework-review";
 
-import { readWritingWork, writingPrompts, writtenTask } from "./homework-writing";
+import { readWritingWork, unfinishedReview, writingPrompts, writtenTask } from "./homework-writing";
 
 export type HwState = "review" | "partial" | "notdone" | "checked";
 
@@ -107,6 +107,7 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const state: HwState = revisionSubmitted || readyIds.size > 0 ? "review" : all ? "checked" : done > 0 || started.length > 0 ? "partial" : "notdone";
     const returned = new Set(assigned.filter((task) => {
       const answer = byTask.get(task.id);
+      if (unfinishedReview(task, writing.exercises[task.id], answer)) return false;
       return writing.exercises[task.id]?.state === "returned" ||
         answer?.status === "REVIEWED" && (answer.teacherReview as { ok?: boolean } | null)?.ok === false;
     }).map(({ id }) => id));

@@ -42,11 +42,17 @@ test("the review signal requires a complete actionable answer without a teacher 
   assert.equal(needsHomeworkReview(autoTask, assigned, { val: { "0:1": "am" }, checked: true }, pending, false), false);
 });
 
-test("translation and transformation follow the persisted manual status while legacy auto checks stay complete", () => {
+test("translations and transformations need a complete, unmatched answer awaiting a decision", () => {
   for (const type of ["translate", "transform"]) {
     const task = { ...essay, type, content: "The longer route → the short route" };
     const answer = { val: { 0: "the short route" }, checked: true };
-    assert.equal(needsHomeworkReview(task, assigned, answer, pending, false), true);
+    assert.equal(needsHomeworkReview(task, assigned, answer, pending, false), false);
+    const alternative = { val: { 0: "a short way" } };
+    assert.equal(needsHomeworkReview(task, assigned, alternative, pending, false), true);
+    assert.equal(needsHomeworkReview(task, assigned, alternative, pending, false, alternative.val), false);
+    const withoutKeys = { ...task, content: "First\nSecond" };
+    assert.equal(needsHomeworkReview(withoutKeys, assigned, alternative, pending, false), false);
+    assert.equal(needsHomeworkReview(withoutKeys, assigned, { val: { 0: "A", 1: "B" } }, pending, false), true);
     assert.equal(needsHomeworkReview(task, assigned, answer, "AUTO_CHECKED", false), false);
     assert.equal(countsAsAutoCheckedHomework(type, "AUTO_CHECKED", false), true);
     assert.equal(countsAsAutoCheckedHomework(type, "AUTO_CHECKED", true), false);

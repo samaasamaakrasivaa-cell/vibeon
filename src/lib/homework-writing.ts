@@ -28,7 +28,7 @@ export type WritingField = z.infer<typeof writingField>;
 export type WritingFeedback = z.infer<typeof writingFeedback>;
 
 export type WritingValues = Record<string, string>;
-export type WritingAttempt = { values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report };
+export type WritingAttempt = { partial?: boolean; values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report };
 export type WritingExercise = {
   comment?: string;
   draft?: WritingFeedback;
@@ -82,6 +82,27 @@ export function writingValues(task: { type: string; content: string }, payload: 
 export function writingComplete(values: WritingValues) {
   const items = Object.values(values);
   return items.length > 0 && items.every((value) => value.trim().length > 0);
+}
+
+// Older group decisions also graded untouched or partly filled exercises.
+// Reopen only an original, visibly incomplete answer with the same prompt set.
+// Real resubmissions, saved revision drafts and reviews of complete work stay locked.
+export function unfinishedReview(task: { type: string; content: string }, saved: WritingExercise | undefined,
+  answer: { payload: unknown; status: string; teacherReview: unknown } | undefined): WritingExercise | undefined {
+  if (!saved?.published || (saved.state !== "accepted" && saved.state !== "returned") ||
+      saved.revision || saved.attempts?.length || answer?.status !== "REVIEWED") return;
+  const review = record(answer.teacherReview);
+  if (review.ok !== (saved.state === "accepted") || typeof review.at !== "string") return;
+  const values = writingValues(task, answer.payload);
+  const keys = Object.keys(values);
+  const fields = saved.published.fields;
+  if (!keys.length || writingComplete(values) || keys.length !== Object.keys(fields).length ||
+      !keys.every((key) => Object.hasOwn(fields, key))) return;
+  const previous: WritingAttempt = {
+    partial: true, values, feedback: saved.published, returnedAt: saved.returnedAt ?? review.at,
+    legacyComment: typeof review.comment === "string" ? review.comment : undefined,
+  };
+  return { comment: saved.comment, attempts: [previous] };
 }
 
 export function readWritingWork(live: unknown): WritingWork {
