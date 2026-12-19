@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "e87127e929009001f9be6acbbfcbab061ca66654",
     "branch": "codex/live-classroom/stable-homework",
-    "head_sha": "2a53ea4654e6b6c5dcd4ed9c31dc8fae87527a1e",
-    "next": "Сверить независимое ревью и результаты сценариев ученика с CI.",
+    "head_sha": "4e3f3bdcc279189f8e2921fdf486fb8c829eaebb",
+    "next": "Сверить итоговую сборку в браузерах, CI и фактическую базу перед слиянием.",
     "pr": 501,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 50490654345
   },
   "release": null,
   "source": "direct",
