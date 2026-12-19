@@ -1,10 +1,15 @@
 {
   "claim_id": "bfcbcadc13f247589cc07b67816654e7",
   "handoff": null,
-  "issue": null,
+  "issue": 516,
   "key": "DIRECT-AI-CHECKPOINT-ACCEPT",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "ff5afc4b00a61984773ef10ef567436da9048c2b",
+    "branch": "codex/ai-quality/checkpoint-accept",
+    "next": "Проверить приём задания, подсказки для ученика, сводку тем и повторную сдачу",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
