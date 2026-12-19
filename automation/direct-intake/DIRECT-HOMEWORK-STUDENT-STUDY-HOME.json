@@ -8,8 +8,8 @@
     "base_sha": "dd804ff796702e8b766a19970b18b9c01f5b1012",
     "branch": "codex/homework/student-dashboard-study",
     "head_sha": "a9d70666f5bd694198d35ae406a0707fbeb7cd75",
-    "merge_sha": "54695893e3d03fc4dfff68527142bf7be7a25766",
-    "next": "Сверить проверенный образ, локальную и публичную версию 54695893 после CI",
+    "merge_sha": "1de2c6feabf8f4e7b63f3b567bbb769ba3b51a03",
+    "next": "Версия #519 вошла в #521 до переключения. Проверить объединённый коммит, CI 50536011291 и фактическую версию сайта",
     "pr": 519,
     "stage": "publication",
     "test_run": 50534452917
