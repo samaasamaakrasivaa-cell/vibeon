@@ -39,7 +39,7 @@ export function HomeworkArrowReview({ taskId, row, answer, matched, approved, ma
     setError(false);
     try {
       const result = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "send", taskId, row, text: "", ...requestId.current }) });
+        body: JSON.stringify({ type: "send", taskId, row, answer, text: "", ...requestId.current }) });
       if (!result.ok) throw new Error();
       setSaved(text);
       setDraft(null);

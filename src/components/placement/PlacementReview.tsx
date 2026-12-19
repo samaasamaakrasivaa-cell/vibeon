@@ -678,6 +678,9 @@ export function PlacementReview(p: ReviewProps) {
                     return !result.ok && result.error === "approval" ? { ok: false, error: t("pl.finalAiApproval") } : result;
                   })}>{t("pl.approveFinal")}</button>}
           </div>
+          {canFinalize && p.status === "submitted" && <a className="alink small" href="#placement-finalize">
+            {lang === "ru" ? "Чтобы завершить проверку, нажмите" : "To complete the review, select"} «{t("pl.finalizeAttempt")}»
+          </a>}
           {p.mode === "student" && (
             <label className="setting"><span>{t("pl.showToStudent")}<span className="small muted block">{p.level ? t("pl.showHint") : t("pl.showNeedLevel")}</span></span>
               <span className="switch"><input type="checkbox" checked={p.showResult} disabled={pending || !p.level} onChange={(e) => run(() => setShowResult(p.id, e.target.checked))} /><span /></span></label>
@@ -707,7 +710,7 @@ export function PlacementReview(p: ReviewProps) {
       {/* удаление — для пробных и случайных прохождений (например, ссылку открыл не тот человек); у ученика пропадёт и результат в кабинете */}
       <div className="flex flex-wrap items-center justify-end gap-2"><span className="small muted">{t("pl.deleteHint")}</span><button className="btn plain sm" onClick={() => { if (confirm(t("pl.delConfirm"))) run(() => deletePlacement(p.id), () => location.assign(p.backHref), true); }}><Icon name="close" size="sm" />{t("pl.delete")}</button></div>
       {error && <div className="alert" role="alert">{error}</div>}
-      <div className="prfinalize">
+      <div className="prfinalize" id="placement-finalize">
         <button type="button" className="btn primary" disabled={pending || !canFinalize} aria-describedby={finalizeHint ? "pl-finalize-hint" : undefined} onClick={() => afterSaving(async () => {
           const result = await finalizePlacement(p.id, lvl, RS.ver, p.regrading);
           if (result.ok) return result;

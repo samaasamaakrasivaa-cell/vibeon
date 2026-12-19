@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "../auth/session";
+import { publish } from "../live/bus";
 import { db } from "../db";
 import { getT } from "../i18n/server";
 import { isoDay } from "../time";
@@ -177,6 +178,7 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
   }
   if (result.submission) {
     const { studentId, teacherId, studentName, topic } = result.submission;
+    publish(`homework-review:${teacherId}`, "change", {});
     try {
       const notice = await notify({ userId: teacherId, kind: "test", title: `Срез на проверку · ${studentName} · ${topic}`,
         action: "review", link: reviewLink(id), dedupe: reviewNoticeKey(id) });
@@ -383,7 +385,7 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
   const multiMode = z.enum(multipleChoiceScoringModes).optional().safeParse(rawMultiMode);
   if (!multiMode.success || (!multipleChoiceRescoreEnabled && multiMode.data))
     return { error: "Режим пересчёта недоступен." };
-  return db.$transaction(async tx => {
+  const outcome = await db.$transaction(async tx => {
     if (!await lockCheckpointReview(tx, id, teacher.id)) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
@@ -497,6 +499,8 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
     revalidatePath("/student/progress");
     return { ok: true };
   });
+  if (!interim && outcome.ok) publish(`homework-review:${teacher.id}`, "change", {});
+  return outcome;
 }
 
 export async function removeCheckpointAssignment(id: string, expectedStatus: string) {

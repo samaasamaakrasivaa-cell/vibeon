@@ -81,6 +81,7 @@ export async function StudentHomeWeek({ studentId, tz, now, day, hasWordGoal, sh
     }
   }
 
+  const hasExtras = days.some(date => (events.get(date)?.length ?? 0) > 1);
   const selected = !day ? days.find(date => events.get(date)?.some(event => event.key === `lesson:${shownLessonId}`)) ?? today : requested;
   const selectedEvents = events.get(selected) ?? [];
   const otherEvents = selectedEvents.filter((event) => event.key !== `lesson:${shownLessonId}`).sort((a, b) => a.startMin - b.startMin);
@@ -90,7 +91,7 @@ export async function StudentHomeWeek({ studentId, tz, now, day, hasWordGoal, sh
     const form = plural.select(n);
     return t(form === "one" ? "st.weekEventsOne" : form === "few" ? "st.weekEventsFew" : "st.weekEvents", { n });
   };
-  const shortDate = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", timeZone: "UTC" });
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
   const longDate = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
   const calendarDate = (date: string) => new Date(`${date}T12:00:00Z`);
 
@@ -112,9 +113,10 @@ export async function StudentHomeWeek({ studentId, tz, now, day, hasWordGoal, sh
               aria-label={longDate.format(calendarDate(date)) + " · " + eventCount(list.length) + (first ? " · " + first.time : "")}
               className={`daytile ${date === selected ? "on" : first ? "busy" : ""}`}>
               <time dateTime={date} className="small" title={longDate.format(calendarDate(date))}>
-                {shortDate.format(calendarDate(date))}
+                {weekday.format(calendarDate(date))} <b>{Number(date.slice(-2))}</b>
               </time>
-              <span className="small font-semibold">{first?.time ?? "—"}{list.length > 1 && <sup> +{list.length - 1}</sup>}</span>
+              <span className="small font-semibold">{first?.time ?? "—"}</span>
+              {hasExtras && <span className="week-extra" aria-hidden="true">{list.length > 1 ? `+${list.length - 1}` : ""}</span>}
             </Link>
           );
         })}

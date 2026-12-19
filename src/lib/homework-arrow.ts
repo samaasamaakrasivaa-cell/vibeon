@@ -1,10 +1,22 @@
+import type { DiscussionThread, HomeworkDiscussions } from "./homework-discussion";
+import type { WritingWork } from "./homework-writing";
 import { parse, same } from "./tasks/parse";
 
 export type ArrowAcceptances = Record<string, string>;
 export const isHomeworkArrow = (type: string): type is "translate" | "transform" => type === "translate" || type === "transform";
 
+/** Corrections resolve review without turning an incorrect answer into a key match. */
+export function currentCorrection(thread?: DiscussionThread) {
+  return thread?.messages.findLast((message, index) => index >= (thread.attemptStart ?? 0) &&
+    message.author === "teacher" && !!message.correction?.trim())?.correction;
+}
+
+export function reviewedArrowStatus(task: { id: string; type: string; content: string }, payload: unknown, work: WritingWork) {
+  return arrowHomeworkStatus(task, payload, work.acceptedRows?.[task.id], work.discussions?.[task.id]);
+}
+
 export function arrowHomeworkStatus(
-  task: { type: string; content: string }, payload: unknown, accepted: ArrowAcceptances = {},
+  task: { type: string; content: string }, payload: unknown, accepted: ArrowAcceptances = {}, threads?: HomeworkDiscussions[string],
 ) {
   if (!isHomeworkArrow(task.type)) return null;
   const parsed = parse(task.type, task.content);
@@ -15,7 +27,7 @@ export function arrowHomeworkStatus(
     const value = values?.[index];
     if (typeof value !== "string" || !value.trim()) return "NEEDS_REVIEW";
     if (answers.length && same(value, answers)) continue;
-    if (accepted[index] !== value) return "NEEDS_REVIEW";
+    if (accepted[index] !== value && !currentCorrection(threads?.[index])) return "NEEDS_REVIEW";
     manual = true;
   }
   return manual ? "REVIEWED" : "AUTO_CHECKED";

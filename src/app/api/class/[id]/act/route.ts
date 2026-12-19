@@ -5,7 +5,7 @@ import { readWordExample, wordExampleKey } from "@/lib/tasks/word-example";
 import type { TaskOptions } from "@/lib/tasks/catalog";
 import { homeworkAttempt } from "@/lib/homework-attempt";
 import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
-import { arrowHomeworkStatus, isHomeworkArrow } from "@/lib/homework-arrow";
+import { currentCorrection, reviewedArrowStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { readWritingWork, unfinishedReview, writingLiveKey, writtenTask } from "@/lib/homework-writing";
@@ -180,9 +180,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const explicit = assigned && submissionRequired(task.type) && !teacherNote && !teacher;
       if (explicit && prev?.status === "REVIEWED") return bad("reviewed");
       if (explicit && !["record", "speak"].includes(task.type)) payload.hwDraft = true;
-      const writing = !teacherNote && !prev?.teacherReview && isHomeworkArrow(task.type)
-        ? await client.lessonInstance.findUnique({ where: { id: tg.id }, select: { live: true } }) : null;
-      const arrowStatus = writing ? arrowHomeworkStatus(task, payload, readWritingWork(writing.live).acceptedRows?.[taskId]) : null;
+      const writing = !teacherNote && !prev?.teacherReview && isHomeworkArrow(task.type) ? readWritingWork(current.live) : null;
+      if (writing && key === "val") {
+        // Keep the thread, but a correction for the previous wording cannot grade a new answer.
+        let changed = false;
+        for (const [row, thread] of Object.entries(writing.discussions?.[taskId] ?? {})) {
+          if (row === "exercise" || !currentCorrection(thread) ||
+              (previousPayload.val as Prisma.JsonObject | null)?.[row] === (payload.val as Prisma.JsonObject | null)?.[row]) continue;
+          thread.attemptStart = thread.messages.length;
+          changed = true;
+        }
+        if (changed) await client.lessonInstance.update({ where: { id: tg.id },
+          data: { live: json({ ...(current.live as object), [writingLiveKey]: writing }) } });
+      }
+      const arrowStatus = writing ? reviewedArrowStatus(task, payload, writing) : null;
       const status = explicit && payload.hwDraft ? "DRAFT" :
         explicit && key === "rec" && prev?.status === "NEEDS_REVIEW" ? prev.status : arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : key === "checked" && body.value
         ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");

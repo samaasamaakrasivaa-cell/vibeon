@@ -2,7 +2,7 @@ import "server-only";
 import type { Prisma, User } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
-import { arrowHomeworkStatus, isHomeworkArrow } from "./homework-arrow";
+import { reviewedArrowStatus, isHomeworkArrow } from "./homework-arrow";
 import { loadWritingHomework } from "./homework-writing-server";
 import { writingLiveKey } from "./homework-writing";
 import {
@@ -13,7 +13,7 @@ const selection = z.object({ taskId: z.string().min(1).max(100), row: z.string()
 const rowAnswer = selection.extend({ answer: z.string().min(1) });
 export const discussionSelection = selection;
 export const discussionCommand = z.discriminatedUnion("type", [
-  selection.extend({ type: z.literal("send"), id: z.string().uuid(), text: z.string().trim(), correction: z.string().trim().optional() }),
+  selection.extend({ type: z.literal("send"), id: z.string().uuid(), text: z.string().trim(), correction: z.string().trim().optional(), answer: z.string().optional() }),
   rowAnswer.extend({ type: z.literal("accept") }),
   rowAnswer.extend({ type: z.literal("undo-accept") }),
   selection.extend({ type: z.literal("read"), id: z.string().uuid() }),
@@ -53,11 +53,16 @@ export async function changeHomeworkDiscussion(lessonId: string, user: Owner, co
     const result = await discussionFor(tx, lessonId, user, command);
     if (!result) return { status: 404 } as const;
     const { data: { lesson, work, answerById }, task, role } = result;
+    const answer = answerById.get(task.id);
+    const values = (answer?.payload as { val?: Record<string, string> } | null)?.val;
+    const state = work.exercises[task.id]?.state;
+    const refreshGrade = async () => {
+      if (!answer || answer.teacherReview || state === "accepted" || state === "returned" || answer.status === "DRAFT") return;
+      const status = reviewedArrowStatus(task, answer.payload, work);
+      if (status && status !== answer.status) await tx.answer.update({ where: { id: answer.id }, data: { status } });
+    };
     if (command.type === "accept" || command.type === "undo-accept") {
       if (role !== "teacher") return { status: 403 } as const;
-      const answer = answerById.get(task.id);
-      const values = (answer?.payload as { val?: Record<string, string> } | null)?.val;
-      const state = work.exercises[task.id]?.state;
       if (!answer || !isHomeworkArrow(task.type) || command.row === "exercise" || values?.[command.row] !== command.answer ||
         (command.type === "accept" && state === "returned")) return { status: 409 } as const;
       if (command.type === "undo-accept") {
@@ -68,9 +73,7 @@ export async function changeHomeworkDiscussion(lessonId: string, user: Owner, co
         const rows = work.acceptedRows ??= {};
         (rows[task.id] ??= {})[command.row] = command.answer;
       }
-      const status = arrowHomeworkStatus(task, answer.payload, work.acceptedRows?.[task.id]);
-      if (status && status !== answer.status && !answer.teacherReview && state !== "accepted" && state !== "returned")
-        await tx.answer.update({ where: { id: answer.id }, data: { status } });
+      await refreshGrade();
       const acceptedThread = command.type === "accept" ? result.thread() : undefined;
       await tx.lessonInstance.update({
         where: { id: lesson.id },
@@ -81,6 +84,7 @@ export async function changeHomeworkDiscussion(lessonId: string, user: Owner, co
     }
     const thread = result.thread();
     let sent = false;
+    let graded = false;
     const index = thread.messages.findIndex(({ id }) => id === command.id);
     if (command.type === "send") {
       if (!command.text && !command.correction) return { status: 400 } as const;
@@ -90,7 +94,14 @@ export async function changeHomeworkDiscussion(lessonId: string, user: Owner, co
         if (previous.author !== role || previous.text !== command.text || previous.correction !== command.correction) return { status: 409 } as const;
       } else {
         if (role === "student" && !thread.messages.some(({ author }) => author === "teacher")) return { status: 403 } as const;
+        if (command.correction && isHomeworkArrow(task.type) && command.row !== "exercise") {
+          const value = values?.[command.row];
+          if (typeof value !== "string" || !value.trim() || state === "returned" ||
+              (command.answer !== undefined && value !== command.answer)) return { status: 409 } as const;
+          graded = true;
+        }
         thread.messages.push({ id: command.id, author: role, text: command.text, correction: command.correction, at: new Date().toISOString() });
+        if (graded) await refreshGrade();
         sent = true;
       }
     } else {
@@ -102,6 +113,6 @@ export async function changeHomeworkDiscussion(lessonId: string, user: Owner, co
       where: { id: lesson.id },
       data: { live: JSON.parse(JSON.stringify({ ...(lesson.live as object ?? {}), [writingLiveKey]: work })) as Prisma.InputJsonValue },
     });
-    return { status: 200, messages: thread.messages, unread: discussionUnread(thread, role).length, sent } as const;
+    return { status: 200, messages: thread.messages, unread: discussionUnread(thread, role).length, sent, graded } as const;
   });
 }
