@@ -2,6 +2,7 @@
 
 import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { checkpointRecordingUrl } from "@/lib/checkpoints/recordings";
 import { useTheoryDraft } from "./useTheoryDraft";
 import { PreviousAttempt } from "./CheckpointRevision";
 import { verifiedPoints, type Revision, type RevisionDraft } from "@/lib/checkpoints/revisions";
@@ -173,7 +174,14 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
             : "Each selected answer in a question with several correct options is scored separately.")}
       </p>
     </section>}
-    <CheckpointReport lockFilter={editing || pending} meta={{ ...meta, verdict: choice }} rows={rows}
+    <CheckpointReport lockFilter={editing || pending} meta={{ ...meta, verdict: choice }} rows={rows.map(row => {
+      if (!row.manual) return row;
+      const revision = latest(row.id);
+      const review = revision?.phase === "open" ? revision.feedback :
+        previews.has(row.id) ? previews.get(row.id) : revision?.phase === "submitted" ? undefined : publishedFeedback?.[row.id];
+      return { ...row, feedback: review ?? undefined,
+        audio: row.recording ? checkpointRecordingUrl(id, row.id, row.recording) : undefined };
+    })}
       correct={!changed ? publishedScores?.correct ?? correct : correct}
       total={!changed ? publishedScores?.total ?? total : total}
       pending={unmarked} draft={!published || changed} renderRow={(_row, index, duration) => {

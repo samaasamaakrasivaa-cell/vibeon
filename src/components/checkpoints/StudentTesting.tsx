@@ -108,7 +108,7 @@ export async function CheckpointProgress({ studentId, teacher = false }: { stude
     <h2 className="m-0">{lang === "ru" ? "Результаты контрольных срезов" : "Checkpoint results"}</h2>
     {tests.map(test => <details className="tile" key={test.id}>
       <summary>{test.topic} · {test.correct} / {test.total}</summary>
-      <CheckpointTopics topics={test.topics} />
+      <CheckpointTopics topics={test.topics} mistakes={test.mistakes} />
       <Link className="btn secondary sm mt-2" href={teacher ? `/teacher/placement/checkpoints/${test.id}` : `/student/checkpoints/${test.id}`}>
         {lang === "ru" ? "Открыть результат" : "Open result"}
       </Link>

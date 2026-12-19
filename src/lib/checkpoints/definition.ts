@@ -445,7 +445,8 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
         topics.set(card.topic, count);
       }
     }
-    return { id: item.id, type: card.type, question: item.question, context: item.context, stage: card.stage, stageIndex: card.stageIndex,
+    return { id: item.id, type: card.type, question: item.question, context: item.context,
+      ...(multi && { choices: item.options }), stage: card.stage, stageIndex: card.stageIndex,
       graded: card.graded, topic: card.topic, questionTopic: card.topic?.trim() || definition.subtopic?.trim() || null,
       explanation: item.explanation, rule: item.explanation ? undefined : card.rule, automatic, first, value, unknown: answer?.unknown === true,
       answered, manual, max, score, multiScores: max > 1 ? scoresForMultipleChoice : undefined, right: score === null ? null : score === max, recording,
@@ -469,7 +470,7 @@ export function checkpointQuestionTopics(rows: Pick<ReturnType<typeof checkpoint
 }
 
 type TopicCounts = ReturnType<typeof checkpointQuestionTopics>[number];
-export type CheckpointTopicGroup = TopicCounts & { details: CheckpointTopicGroup[]; practice?: boolean };
+export type CheckpointTopicGroup = TopicCounts & { sources: (string | null)[]; details: CheckpointTopicGroup[]; practice?: boolean };
 
 // The original two-topic grammar checkpoint used sibling labels for the four
 // strands of Subject raising. Only fold them together in that syllabus.
@@ -481,11 +482,12 @@ export function checkpointTopicGroups(topics: TopicCounts[]) {
     const path = item.topic?.match(/^(.+?)\s*·\s*(.+)$/u);
     const topic = path?.[1].trim() || item.topic;
     const key = topic?.toLowerCase() ?? null;
-    const group: CheckpointTopicGroup = groups.get(key) ?? { topic, assigned: 0, correct: 0, pending: 0, details: [] };
+    const group: CheckpointTopicGroup = groups.get(key) ?? { topic, assigned: 0, correct: 0, pending: 0, details: [], sources: [] };
     group.assigned += item.assigned;
     group.correct += item.correct;
     group.pending += item.pending;
-    group.details.push({ ...item, topic: path?.[2].trim() || item.topic, details: [] });
+    group.sources.push(item.topic);
+    group.details.push({ ...item, sources: [item.topic], topic: path?.[2].trim() || item.topic, details: [] });
     groups.set(key, group);
   }
   for (const group of groups.values()) {
@@ -498,7 +500,8 @@ export function checkpointTopicGroups(topics: TopicCounts[]) {
     const sum = (field: "assigned" | "correct" | "pending") => strands.reduce((n, d) => n + d[field], 0);
     const forms = { ...raising, topic: "Infinitive forms" };
     groups.set("subject raising", { topic: raising.topic, assigned: sum("assigned"),
-      correct: sum("correct"), pending: sum("pending"), details: [forms, ...strands.slice(1)] });
+      correct: sum("correct"), pending: sum("pending"),
+      sources: strands.flatMap(strand => strand.sources), details: [forms, ...strands.slice(1)] });
     for (const name of raisingStrands) if (name !== "subject raising") groups.delete(name);
     const communication = groups.get("communication");
     if (communication && communication.details.length === 2 &&
@@ -507,4 +510,17 @@ export function checkpointTopicGroups(topics: TopicCounts[]) {
     }
   }
   return [...groups.values()];
+}
+
+// Keep the original question order and full labels even when a group has been
+// renamed for display or two strands contain a skill with the same name.
+export function checkpointMistakes<T extends { graded: boolean; right: boolean | null }>(rows: T[]) {
+  return rows.flatMap((row, index) => row.graded && row.right === false ? [{ row, number: index + 1 }] : []);
+}
+
+export function checkpointTopicMistakes<T extends { row: { questionTopic: string | null } }>(
+  mistakes: T[], topic: CheckpointTopicGroup,
+) {
+  const sources = new Set(topic.sources);
+  return mistakes.filter(({ row }) => sources.has(row.questionTopic));
 }

@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { checkpointQuestionTopics } from "@/lib/checkpoints/definition";
+import { checkpointMistakes, checkpointQuestionTopics } from "@/lib/checkpoints/definition";
 import { checkpointCardTime, checkpointDuration, checkpointOutcome, checkpointPercent, checkpointReportStats, type CheckpointTimes, type CheckpointVerdict } from "@/lib/checkpoints/report";
 import { useT } from "@/lib/i18n/client";
 import { printPart, toWord } from "@/lib/report-export";
@@ -179,7 +179,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
       </table>
     </section>}
     {topics.length > 0 && <section className="card min-w-0"><h2 className="mt-0">{t("st.checkpointTopics")}</h2>
-      <CheckpointTopics topics={topics} print={print} />
+      <CheckpointTopics mistakes={print ? [] : checkpointMistakes(rows)} topics={topics} print={print} />
     </section>}
   </>;
   const errorTopics = new Map<number, typeof growth>();
