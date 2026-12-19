@@ -1,10 +1,15 @@
 {
   "claim_id": "9947f9ed951878db09367e1267a0640f",
   "handoff": null,
-  "issue": null,
+  "issue": 492,
   "key": "DIRECT-AI-SPEECH-RECHECK",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "cdc24931a32bb051cff23a0f65ba776b6dd7460a",
+    "branch": "codex/ai-quality/speech-recheck",
+    "next": "Проверить повторное распознавание 5:13 и снятие пометок.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
