@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "1babb18a77e2cee640ccfeb105a5db16b94a2eef",
     "branch": "codex/homework/reliable-homework",
-    "next": "Проверить сохранность исторических назначений и переходы",
-    "stage": "implementation"
+    "head_sha": "cd84fbcd7b8748a893008b792be9ba11f57dca0c",
+    "next": "Проверить CI и итоговый образ",
+    "pr": 515,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
