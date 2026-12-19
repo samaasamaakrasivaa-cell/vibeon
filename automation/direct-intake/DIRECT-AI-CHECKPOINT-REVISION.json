@@ -7,8 +7,9 @@
   "progress": {
     "base_sha": "f3b1d39a08734783d33fa7bd5ec42bb0d59afb0a",
     "branch": "codex/ai-quality/checkpoint-revision",
-    "next": "Проверить отправку на доработку одного задания, историю, видимость и оценивание.",
-    "stage": "implementation"
+    "head_sha": "5e22e76770842dcf31936113dcb113f7ca345d8f",
+    "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
