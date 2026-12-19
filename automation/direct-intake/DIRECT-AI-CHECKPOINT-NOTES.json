@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50497997785
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50497997785,
+      "sha": "21db27e45d1128888f0558edcc4ad2086953dd45"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50498806768,
+      "sha": "ac48352f6e1163c6149b0c215612d11e94090bbf"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — в срезах можно выделить фразу и добавить пометку, изменить правку ИИ, дать варианты и примеры по требованиям. Ученик увидит утверждённый разбор.",
+    "review": {
+      "comment": 6424151715,
+      "result": "success",
+      "sha": "21db27e45d1128888f0558edcc4ad2086953dd45"
+    },
+    "site_sha": "ac48352f6e1163c6149b0c215612d11e94090bbf"
+  },
   "source": "direct",
   "version": 1
 }
