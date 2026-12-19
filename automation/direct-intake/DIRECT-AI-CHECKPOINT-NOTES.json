@@ -1,10 +1,15 @@
 {
   "claim_id": "a2ad33e83d36a4e092633bdc9e6f96b8",
   "handoff": null,
-  "issue": null,
+  "issue": 502,
   "key": "DIRECT-AI-CHECKPOINT-NOTES",
   "owner": "ai-quality",
-  "progress": null,
+  "progress": {
+    "base_sha": "b59a82091c76ba7f99adf44f9e77bbad62784605",
+    "branch": "codex/ai-quality/checkpoint-notes",
+    "next": "Проверить ручные пометки, редактирование и обратную связь.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
