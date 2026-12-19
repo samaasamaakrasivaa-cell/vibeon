@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { AiCheckView } from "../ai/AiCheckView";
+import { StudentCheck } from "../ai/AiReviewPanel";
 import { Speaking4Condition } from "../ai/Speaking4Condition";
 import { Icon } from "../Icon";
 import { WritingAnnotationDialog } from "./WritingAnnotationDialog";
@@ -305,10 +307,11 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false, ac
 
 function History({ task }: { task: Task }) {
   if (!task.attempts.length) return null;
-  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38, partial }, index) =>
+  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38, partial, ai, ai2 }, index) =>
     <details key={`${returnedAt}-${index}`}>
       <summary>{partial ? "До продолжения работы" : "Попытка " + (index + 1)} · ответ и комментарии</summary>
       {legacyComment && <p className={styles.note}>{legacyComment}</p>}
+      {ai2 ? <StudentCheck check={ai2} /> : ai && <AiCheckView check={ai} />}
       {feedback.note && <p className={styles.note}>{feedback.note}</p>}
       {comment && <p className={styles.note}>{comment}</p>}
       {ege38 && <Ege38Published report={ege38} />}

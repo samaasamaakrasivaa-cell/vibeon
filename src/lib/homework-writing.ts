@@ -28,7 +28,11 @@ export type WritingField = z.infer<typeof writingField>;
 export type WritingFeedback = z.infer<typeof writingFeedback>;
 
 export type WritingValues = Record<string, string>;
-export type WritingAttempt = { partial?: boolean; values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report };
+type PublishedCheck = {
+  ai?: import("../components/ai/AiCheckView").AiCheck;
+  ai2?: import("../components/ai/AiReviewPanel").StudentCheckData;
+};
+export type WritingAttempt = PublishedCheck & { partial?: boolean; values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report };
 export type WritingExercise = {
   comment?: string;
   draft?: WritingFeedback;
@@ -88,7 +92,7 @@ export function writingComplete(values: WritingValues) {
 // Reopen only an original, visibly incomplete answer with the same prompt set.
 // Real resubmissions, saved revision drafts and reviews of complete work stay locked.
 export function unfinishedReview(task: { type: string; content: string }, saved: WritingExercise | undefined,
-  answer: { payload: unknown; status: string; teacherReview: unknown } | undefined): WritingExercise | undefined {
+  answer: { payload: unknown; status: string; teacherReview: unknown; shownToStudent?: boolean } | undefined): WritingExercise | undefined {
   if (!saved?.published || (saved.state !== "accepted" && saved.state !== "returned") ||
       saved.revision || saved.attempts?.length || answer?.status !== "REVIEWED") return;
   const review = record(answer.teacherReview);
@@ -98,7 +102,11 @@ export function unfinishedReview(task: { type: string; content: string }, saved:
   const fields = saved.published.fields;
   if (!keys.length || writingComplete(values) || keys.length !== Object.keys(fields).length ||
       !keys.every((key) => Object.hasOwn(fields, key))) return;
+  // Only archive checks already published to the learner. Never copy an AI draft.
+  if ((review.ai || review.ai2) && !answer.shownToStudent) return;
+  const { ai, ai2 } = review as PublishedCheck;
   const previous: WritingAttempt = {
+    ai, ai2, comment: saved.comment,
     partial: true, values, feedback: saved.published, returnedAt: saved.returnedAt ?? review.at,
     legacyComment: typeof review.comment === "string" ? review.comment : undefined,
   };

@@ -48,7 +48,7 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
       homework: true,
       template: { select: { title: true, unit: { select: { course: { select: { title: true } } } }, tasks: { select: { id: true, type: true, title: true, content: true, options: true, section: true, hidden: true } } } },
       student: { select: { id: true, name: true, lastName: true } },
-      answers: { select: { lessonInstanceId: true, studentId: true, taskId: true, status: true, payload: true, teacherReview: true, updatedAt: true, hwMs: true } },
+      answers: { select: { lessonInstanceId: true, studentId: true, taskId: true, status: true, payload: true, teacherReview: true, shownToStudent: true, updatedAt: true, hwMs: true } },
     },
     orderBy: scope === "recent" ? { finishedAt: "desc" } : [{ startsAt: "desc" }, { id: "desc" }],
     ...(scope === "recent" ? { take: lessonIds?.length ?? 200 } : {}),

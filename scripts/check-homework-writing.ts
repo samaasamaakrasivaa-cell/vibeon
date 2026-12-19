@@ -79,6 +79,35 @@ async function main() {
     assert.equal(unfinishedReview(translate, { ...old, state: "submitted" }, partial), undefined);
     assert.equal(unfinishedReview(translate, { ...old, state: "returned", revision: a.original },
       { ...partial, teacherReview: { ...partial.teacherReview, ok: false } }), undefined);
+    const approvedCheck = { summary: "Previous check", corrected: "First", notes: [] };
+    const published = { ...partial, teacherReview: { ...partial.teacherReview, ai: approvedCheck } };
+    assert.equal(unfinishedReview(translate, old, published), undefined);
+    const archive = unfinishedReview(translate, { ...old, comment: "Keep it" }, { ...published, shownToStudent: true });
+    assert.equal(archive?.attempts?.[0].comment, "Keep it");
+    assert.deepEqual(archive?.attempts?.[0].ai, approvedCheck);
+    // A student's private revision of A must survive acceptance of B, and the
+    // batch must stay open without a "reviewed" notification until A is done.
+    const notices = () => db.notification.count({ where: { dedupe: { startsWith: `homework-reviewed:${live.id}:` } } });
+    assert.equal(await notices(), 0);
+    await db.answer.update({ where: { id: checked.answerById.get(translate.id)!.id }, data: { payload: { val: a.original } } });
+    await db.answer.create({ data: { lessonInstanceId: live.id, taskId: transform.id, studentId: a.student.id,
+      payload: { val: a.original }, status: "NEEDS_REVIEW" } });
+    const decide = async (version: number) => changeWritingHomework(live.id, teacher, { type: "accept", feedback: {}, version });
+    assert.equal((await changeWritingHomework(live.id, teacher, { type: "return", feedback: {}, version: 1, allowMissing: true })).status, 200);
+    const draft = { type: "revision" as const, taskId: translate.id, version: 2, submit: false, values: { "0": "Draft", "1": "" } };
+    assert.equal((await changeWritingHomework(live.id, a.user, draft)).status, 200);
+    assert.equal((await changeWritingHomework(live.id, a.user, { ...draft, taskId: transform.id, version: 3, submit: true, values: a.original })).status, 200);
+    assert.equal((await decide(4)).status, 200);
+    const ongoing = (await loadWritingHomework(db, live.id, a.user))!;
+    assert.equal(ongoing.work.exercises[transform.id].state, "accepted");
+    assert.equal(ongoing.work.exercises[translate.id].state, "returned");
+    assert.deepEqual(ongoing.work.exercises[translate.id].revision, draft.values);
+    assert.equal(await notices(), 0);
+    assert.ok(!ongoing.batches[0].closed);
+    assert.equal((await changeWritingHomework(live.id, a.user, { ...draft, version: 5, submit: true, values: a.original })).status, 200);
+    assert.equal((await decide(6)).status, 200);
+    assert.equal(await notices(), 1);
+    assert.ok((await loadWritingHomework(db, live.id, a.user))!.batches[0].closed);
     await db.lessonInstance.delete({ where: { id: live.id } });
 
     const beforeEdit = await view(a, true);

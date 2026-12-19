@@ -342,7 +342,10 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
 
         const remaining = answerable.some(({ id }) => !tasks.some((task) => task.id === id) &&
           (requiresRevision(id) || answerById.get(id)?.status === "NEEDS_REVIEW"));
-        if (complete && (command.type === "finish" || (command.type === "accept" && !remaining))) {
+        // The original answer can be complete while its revision is still in progress.
+        // Check the post-decision state, including exercises skipped above.
+        const writingDone = tasks.every(({ id }) => exercises[id]?.state === "accepted" && !exercises[id]?.revision);
+        if (complete && writingDone && (command.type === "finish" || (command.type === "accept" && !remaining))) {
           const batch = data.batch ?? data.batches[0];
           if (batch) batches = closeHomeworkBatch(batches, batch);
           await notifyHomeworkReviewed(tx, data, answerable);
