@@ -8,9 +8,10 @@
     "base_sha": "b59a82091c76ba7f99adf44f9e77bbad62784605",
     "branch": "codex/live-classroom/unfinished-after-review",
     "head_sha": "bb66476cafafd4c9675a0f6dc328f2cbe2ca0870",
-    "next": "Сверить интеграцию с main ac48352f, дождаться подтверждения от сайта.",
+    "merge_sha": "b06031051289878dd8ceab1d160b7d8f4cceedb8",
+    "next": "Сверить точный SHA на сайте через штатный CI и завершить карточку.",
     "pr": 505,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50498553739
   },
   "release": null,
