@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50525911384
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50525911384,
+      "sha": "39411fb6078e233320d6d8128935375c5421a1ff"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50526703287,
+      "sha": "92d467f26aadb28be78710b83c889c97fe3f9ce2"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — в срезах сохраняются решения по теории, практика видна при фильтрации, комментарии заполняются по разбору. До зачёта можно показать ученику промежуточные результаты.",
+    "review": {
+      "comment": 6425699393,
+      "result": "success",
+      "sha": "39411fb6078e233320d6d8128935375c5421a1ff"
+    },
+    "site_sha": "92d467f26aadb28be78710b83c889c97fe3f9ce2"
+  },
   "source": "direct",
   "version": 1
 }
