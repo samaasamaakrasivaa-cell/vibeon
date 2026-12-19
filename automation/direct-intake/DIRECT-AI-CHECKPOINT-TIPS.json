@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50509623194
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50509623194,
+      "sha": "20c2df6523f13a30feb7317435614dd4e5646447"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50510503875,
+      "sha": "f3b1d39a08734783d33fa7bd5ec42bb0d59afb0a"
+    },
+    "owner_note": "Для владельца: Roadmap и прогресс — кнопка «Сгенерировать рекомендации» в проверенном срезе дополняет пустые советы и примеры без изменения баллов и правок. Ученик увидит их после публикации разбора.",
+    "review": {
+      "comment": 6424797538,
+      "result": "success",
+      "sha": "20c2df6523f13a30feb7317435614dd4e5646447"
+    },
+    "site_sha": "f3b1d39a08734783d33fa7bd5ec42bb0d59afb0a"
+  },
   "source": "direct",
   "version": 1
 }
