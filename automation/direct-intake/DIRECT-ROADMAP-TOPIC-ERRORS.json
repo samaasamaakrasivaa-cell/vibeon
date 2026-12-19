@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "dd804ff796702e8b766a19970b18b9c01f5b1012",
     "branch": "codex/roadmap/topic-errors",
-    "head_sha": "387e1bf07b8fb056289737ce716accbc1516c9d4",
-    "next": "Дождаться ревью и CI, проверить контрольный срез обеих ролей",
+    "head_sha": "1d9d57090716752e6dd2a56902d73781e8e3e491",
+    "next": "Проверить сборку и выпуск с текущей основной веткой",
     "pr": 521,
     "stage": "review",
-    "test_run": 50534958975
+    "test_run": 50535304883
   },
   "release": null,
   "source": "direct",
