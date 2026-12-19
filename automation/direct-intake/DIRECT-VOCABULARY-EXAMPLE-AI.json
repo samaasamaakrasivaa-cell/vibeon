@@ -1,10 +1,15 @@
 {
   "claim_id": "a7eb3e192a384016b4fb675390130517",
   "handoff": null,
-  "issue": null,
+  "issue": 496,
   "key": "DIRECT-VOCABULARY-EXAMPLE-AI",
   "owner": "vocabulary-training",
-  "progress": null,
+  "progress": {
+    "base_sha": "e87127e929009001f9be6acbbfcbab061ca66654",
+    "branch": "codex/vocabulary-training/example-ai",
+    "next": "Добавить явную проверку примера ученика на двух экранах, проверить сохранение и приватность.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
