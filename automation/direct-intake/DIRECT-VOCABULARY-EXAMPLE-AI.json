@@ -8,9 +8,10 @@
     "base_sha": "e87127e929009001f9be6acbbfcbab061ca66654",
     "branch": "codex/vocabulary-training/example-ai",
     "head_sha": "9f7587f2f0f6e840350dadffe25b2c81fc032457",
-    "next": "Проверить ревью и результаты CI на актуальном коммите.",
+    "next": "Объединить проверенный PR и подтвердить выпуск.",
     "pr": 498,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 50489470756
   },
   "release": null,
   "source": "direct",
