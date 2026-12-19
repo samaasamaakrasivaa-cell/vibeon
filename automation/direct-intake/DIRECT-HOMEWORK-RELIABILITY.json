@@ -8,9 +8,10 @@
     "base_sha": "92d467f26aadb28be78710b83c889c97fe3f9ce2",
     "branch": "codex/homework/reliable-homework",
     "head_sha": "622cb0ed15cdc7f0fa0186844c3585a1eeb9a9d5",
-    "next": "Подтвердить сценарии на базе #514 и дождаться выпуска предыдущей задачи",
+    "merge_sha": "ff5afc4b00a61984773ef10ef567436da9048c2b",
+    "next": "Сверить сводные показатели выданных работ до и после обновления и версию сайта",
     "pr": 515,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50526799965
   },
   "release": null,
