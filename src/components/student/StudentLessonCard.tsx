@@ -3,9 +3,10 @@ import { Icon } from "@/components/Icon";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { getT } from "@/lib/i18n/server";
 import { hhmm, isoDay } from "@/lib/time";
+import type { nextStudentLesson } from "@/lib/student/next-lesson";
 
-type Lesson = { id: string; startsAt: Date; durationMin: number; note: string | null; template: { title: string } | null };
-type Homework = { remaining: number; done: number; total: number; needsRevision: boolean };
+type Lesson = NonNullable<Awaited<ReturnType<typeof nextStudentLesson>>>;
+type Homework = { remaining: number; total: number; needsRevision: boolean };
 
 export async function StudentLessonCard({ lesson, current, callLink, homework, otherPending, tz, now }: {
   lesson: Lesson | null;
@@ -31,80 +32,56 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, o
   const start = lesson.startsAt;
   const end = new Date(start.getTime() + lesson.durationMin * 60_000);
   const date = isoDay(start, tz);
-  const today = date === isoDay(now, tz);
-  const locale = lang === "ru" ? "ru-RU" : "en-GB";
-  const fullDate = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: tz }).formatToParts(start);
-  const datePart = (type: Intl.DateTimeFormatPartTypes) => fullDate.find((part) => part.type === type)?.value;
-  const soon = start.getTime() - now.getTime() <= 60.5 * 60_000;
-  const exercisesLeft = homework?.remaining ?? 0;
-  const exercisePlural = new Intl.PluralRules(locale).select(exercisesLeft);
-  const exercisesLeftKey = exercisePlural === "one" ? "st.homeworkLeftOne" : exercisePlural === "few" ? "st.homeworkLeftFew" : "st.homeworkLeft";
-  const homeworkComplete = homework && homework.total > 0 && exercisesLeft === 0 && !homework.needsRevision;
+  const en = lang === "en";
+  const calendar = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", {
+    weekday: "long", day: "numeric", month: "long", timeZone: tz,
+  }).format(start);
+  const compact = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", {
+    weekday: "short", day: "numeric", month: "long", timeZone: tz,
+  }).formatToParts(start);
+  const part = (type: Intl.DateTimeFormatPartTypes) => compact.find(item => item.type === type)?.value;
+  const [hours, minutes] = hhmm(start, tz).split(":");
+  const description = [lesson.template?.unit.course.title, lesson.group?.title].filter(Boolean).join(" · ");
+  const needsWork = homework && (homework.remaining > 0 || homework.needsRevision);
+
   return (
-    <section className="student-lesson-card" aria-labelledby="student-lesson-title">
+    <section aria-labelledby="student-lesson-title">
       <h3 id="student-lesson-title" className="student-lesson-heading">{t(current ? "st.yourCurrentLesson" : "st.yourNextLesson")}</h3>
-      <div className={`tl student-lesson-grid${current ? " now" : soon ? " soon" : ""}`} data-student-lesson-status={current ? "ACTIVE" : "PLANNED"}>
+      <div className="tl student-lesson-grid" data-student-lesson-status={current ? "ACTIVE" : "PLANNED"}>
         <div className="student-lesson-time">
-          <time className="student-lesson-date" dateTime={date}>
-            <span className="student-lesson-weekday">{today ? t("dash.today") : datePart("weekday")}</span>
-            <b>{datePart("day")}</b>
-            <span>{datePart("month")}</span>
-            <span className="sr-only">{datePart("year")}</span>
+          <time className="lesson-calendar" dateTime={date} aria-label={calendar}>
+            <span>{calendar}</span>
+            <span className="lesson-short-date">{part("weekday")}<b>{part("day")}</b><span>{part("month")}</span></span>
           </time>
-          <div className="tl-time student-lesson-hours">
-            <b><time dateTime={start.toISOString()}>{hhmm(start, tz)}</time></b>
-            <span><time dateTime={end.toISOString()}>{hhmm(end, tz)}</time></span>
-            {current && <em>{t("today.live")}</em>}
-          </div>
+          <time className="lesson-start" dateTime={start.toISOString()}>{hours}<span>:</span>{minutes}</time>
+          <time className="lesson-end" dateTime={end.toISOString()}>{en ? "until" : "до"} {hhmm(end, tz)}</time>
         </div>
-        <div className="tl-main min-w-0">
-          <div className="student-lesson-homework">
-            {homework ? (
-              <>
-                <Link href={`/class/${lesson.id}?tab=homework`} prefetch={false} className="btn primary student-homework-link">
-                  <Icon name="clip" size="sm" />
-                  <span>{t(homeworkComplete ? "st.openHomework" : current ? "st.doHomeworkForLesson" : "st.doHomeworkForNextLesson")}</span>
-                </Link>
-                {homework.total > 0 && (
-                  <div className="student-homework-progress">
-                    <div className="student-homework-progress-line">
-                      <span className="hwbar" role="progressbar" aria-label={t("st.homeworkTitle")}
-                        aria-valuemin={0} aria-valuenow={(homework.total - homework.remaining)} aria-valuemax={homework.total}
-                        aria-valuetext={t("st.homeworkProgress", { n: (homework.total - homework.remaining), total: homework.total })}>
-                        <i style={{ width: `${((homework.total - homework.remaining) / homework.total) * 100}%` }} />
-                      </span>
-                      <b aria-hidden="true">{(homework.total - homework.remaining)}/{homework.total}</b>
-                    </div>
-                    {exercisesLeft > 0 && <span>{t(exercisesLeftKey, { n: exercisesLeft })}</span>}
-                  </div>
-                )}
-                {homework.needsRevision && <span className="small">{t("stl.hwRevise")}</span>}
-              </>
-            ) : (
-              <div className="student-homework-empty">
-                <Icon name="clip" size="sm" />
-                <div>
-                  <b>{t("st.homeworkTitle")}</b>
-                  {otherPending ? <Link className="alink" href="#my-homework">{lang === "ru" ? "Есть незавершённые задания по другим урокам" : "You have unfinished homework from other lessons"}</Link> : <>
-                  <p>{t("st.homeworkNotAssigned")}</p>
-                  <Link href="/student/messages" className="alink">{t("st.askHomework")}</Link></>}
-                </div>
-              </div>
-            )}
-          </div>
-          {lesson.template?.title && <div className="student-lesson-topic"><Icon name="cal" size="sm" />{lesson.template.title}</div>}
-          {lesson.note && <div className="tl-note student-lesson-note"><Icon name="msg" size="sm" /><span>{lesson.note}</span></div>}
+        <div className="lesson-topic">
+          <h4>{lesson.template?.title || t("st.weekTeacherLesson")}</h4>
+          {description && <span className="small muted">{description}</span>}
+          {!current && <LessonCountdown startsAt={start.getTime()} initialNow={now.getTime()} variant="student" compact />}
+        </div>
+        <div className="lesson-prep">
+          {lesson.note && <div className="lesson-message"><Icon name="msg" size="sm" />
+            <span><b>{en ? "From your teacher" : "От преподавателя"}</b>{lesson.note}</span>
+          </div>}
+          {homework ? <Link className="btn sm" href={`/class/${lesson.id}?tab=homework&err=0`} prefetch={false}>
+            <Icon name="home" size="sm" />
+            {!needsWork ? t("st.openHomework") : en ? "Do your homework" : "Выполни домашнюю работу"}
+            <Icon name="right" size="sm" />
+          </Link> : otherPending ?
+            <Link className="alink" href="#my-homework">{en ? "Unfinished homework from other lessons" : "Незавершённая домашка по другим урокам"}</Link> :
+            <span className="small muted">{t("st.homeworkNotAssigned")} <Link href="/student/messages" className="alink">{t("st.askHomework")}</Link></span>}
         </div>
         <div className="tl-act">
           <Link href={`/class/${lesson.id}`} prefetch={false} className="btn primary"><Icon name="class" size="sm" />{t("dash.openClass")}</Link>
-          {callLink ? <a href={callLink} className="btn secondary" target="_blank" rel="noreferrer"><Icon name="phone" size="sm" />{t("cls.joinCall")}</a> :
-            <p className="student-lesson-no-call small muted"><Icon name="phone" size="sm" />{t("st.noCallLink")}</p>}
+          {callLink ? <a href={callLink} className="btn" target="_blank" rel="noreferrer"><Icon name="video" size="sm" />{en ? "Join call" : "Войти в звонок"}</a> :
+            <span className="small muted">{t("st.noCallLink")}</span>}
           <div className="tl-quick">
-            <Link href="/student/messages" className="btn plain sm" title={t("st.requestInChat")}><Icon name="move" size="sm" />{t("sch.move")}</Link>
-            <Link href="/student/messages" className="btn plain sm" title={t("st.requestInChat")}><Icon name="calx" size="sm" />{t("sch.cancelLesson")}</Link>
+            <Link href="/student/messages" className="btn plain sm" title={t("st.requestInChat")}>{t("sch.move")}</Link>
+            <Link href="/student/messages" className="btn plain sm" title={t("st.requestInChat")}>{en ? "Cancel" : "Отменить"}</Link>
           </div>
         </div>
-        {!current && <LessonCountdown startsAt={start.getTime()} initialNow={now.getTime()} variant="student" compact />}
       </div>
     </section>
   );
