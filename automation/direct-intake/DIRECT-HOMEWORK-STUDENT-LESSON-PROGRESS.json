@@ -8,9 +8,10 @@
     "base_sha": "15322301be79a7b8bcaa74c144a364a521e3d4f9",
     "branch": "codex/homework/student-lesson-progress",
     "head_sha": "4b3123131fcf5277e3ba5a568ef1c21a4b838c4f",
-    "next": "Сверить итоговое дерево и выпуск в main",
+    "merge_sha": "93f4abb38067dc7fd291d3e61cafea5bbaf9b1d9",
+    "next": "Проверить публикацию сборки и фактическую версию сайта",
     "pr": 525,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50542534596
   },
   "release": null,
