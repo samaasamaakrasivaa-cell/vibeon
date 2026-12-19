@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50472235328
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50472235328,
+      "sha": "d402f6182f81a6507866318d2a8ae5fe503cc743"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50472952076,
+      "sha": "bc78ea1ca56e4772712e19ab859d737be4910c96"
+    },
+    "owner_note": "Для владельца: Домашние задания — нажмите «Расшифровать заново» под сохранённой записью, проверьте ошибки и снимите лишние пометки. Нажмите «Утвердить исправления» перед анализом и отправкой ученику.",
+    "review": {
+      "comment": 6422824336,
+      "result": "success",
+      "sha": "d402f6182f81a6507866318d2a8ae5fe503cc743"
+    },
+    "site_sha": "bc78ea1ca56e4772712e19ab859d737be4910c96"
+  },
   "source": "direct",
   "version": 1
 }
