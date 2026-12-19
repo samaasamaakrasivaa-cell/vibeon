@@ -3,7 +3,8 @@ import { checkpointOutcome, checkpointPercent, checkpointReportStats } from "../
 import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointTopicGroups, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
+import { checkpointTopicHint } from "../src/lib/checkpoints/topic-hints";
+import { CheckpointTaskError, checkpointCards, checkpointKind, checkpointResult, checkpointTeacherRejected, checkpointMistakes, checkpointTopicMistakes, checkpointTopicGroups, checkpointQuestionTopics, checkpointRecommendation, checkpointStatus, importCheckpoint, matchesCheckpointTemplate, pointMark, studentCards, validateDefinition } from "../src/lib/checkpoints/definition";
 import { amendNote, mergeNoteReview } from "../src/lib/checkpoints/notes";
 import { addCheckpointCoaching, adviceLevel, missingCoaching } from "../src/lib/checkpoints/language";
 import { adjusted, checkpointFeedback, feedbackRequest, studentFeedback, feedbackPriorities, needsManualReason } from "../src/lib/checkpoints/feedback";
@@ -789,6 +790,14 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
     [[19,17,0,11], [24,21,0,4], [2,0,2,2]]);
   assert.deepEqual(groups[1].details.map(g => [g.topic, g.assigned, g.correct, g.details.length]),
     [["Infinitive forms",9,8,6], ["Existential there",2,2,2], ["Reporting passive",5,4,5], ["Subject phrases",8,7,8]]);
+  const errors = checkpointMistakes([...rows, { ...rows[0], graded: false }]);
+  assert.deepEqual(checkpointTopicMistakes(errors, groups[1]).map(e => e.number), [24, 34, 43]);
+  assert.deepEqual(groups[1].details.map(d => checkpointTopicMistakes(errors, d).map(e => e.number)), [[24], [], [34], [43]]);
+  assert.deepEqual(checkpointTopicMistakes(errors, groups[1].details[0].details[2]).map(e => e.number), [24]);
+  assert.deepEqual(checkpointTopicMistakes(errors, groups[0]).map(e => e.number), [1, 2]);
+  assert.deepEqual(checkpointTopicMistakes(errors, groups[2]), []);
+  const credited = rows.map((row, i) => i === 23 ? { ...row, right: true } : row);
+  assert.deepEqual(checkpointTopicMistakes(checkpointMistakes(credited), groups[1]).map(e => e.number), [34, 43]);
   const standalone = checkpointTopicGroups(checkpointQuestionTopics(rows.filter(r => !r.questionTopic.startsWith("Infinitive phrases"))));
   assert.equal(standalone.length, 5);
   assert.equal(groups[2].practice, true);
@@ -805,3 +814,23 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
   assert.equal(groups[1].details[0].details[2].correct, 1);
   assert.deepEqual(checkpointTopicGroups(checkpointQuestionTopics(questionReview.rows)).map(g => g.details), [[], []]);
 }
+
+{
+  const topics = ["Subject raising · perfect infinitive", "Subject phrases · perfect infinitive", null, "T · a · b"];
+  const questions = topics.map(questionTopic => ({ questionTopic, graded: true, right: false }));
+  const groups = checkpointTopicGroups(checkpointQuestionTopics(questions));
+  assert.deepEqual(groups.map(g => checkpointTopicMistakes(checkpointMistakes(questions), g).map(e => e.number)), [[1], [2], [3], [4]]);
+}
+
+assert.match(checkpointTopicHint("Subject raising · perfect infinitive", "to have walked", "ru")!, /перфектный/);
+assert.match(checkpointTopicHint("Subject phrases · perfect infinitive", "to have left", "ru")!, /вероятност/);
+assert.match(checkpointTopicHint("Reporting passive · earlier action", "is said to have left", "en")!, /before the report/);
+assert.equal(checkpointTopicHint("Other · perfect infinitive", "to have left", "ru"), undefined);
+assert.equal(checkpointTopicHint("Subject raising · perfect infinitive", "to leave", "ru"), undefined);
+assert.equal(checkpointTopicHint("Subject raising · perfect infinitive", "to have a break", "ru"), undefined);
+assert.equal(checkpointTopicHint("Reporting passive · earlier action", "is reported to have no proof", "en"), undefined);
+assert.equal(checkpointTopicHint("Subject phrases · perfect infinitive", "to have iced tea", "ru"), undefined);
+assert.equal(checkpointTeacherRejected({ automatic: true, right: false, type: "gap" }), true);
+assert.equal(checkpointTeacherRejected({ automatic: true, right: false, type: "test-multi" }), false);
+assert.equal(checkpointTeacherRejected({ automatic: false, right: false, type: "mark" }), false);
+assert.equal(checkpointTeacherRejected({ automatic: false, right: true, type: "gap" }), false);

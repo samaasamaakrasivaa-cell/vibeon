@@ -11,7 +11,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { checkpointKind, checkpointStatus, checkpointResult, studentCards } from "@/lib/checkpoints/definition";
-import { checkpointStarted, progress, snapshot } from "@/lib/checkpoints/data";
+import { checkpointStarted, progress, publishedCheckpointAnswer, snapshot } from "@/lib/checkpoints/data";
 import { checkpointPassPercent, formatCheckpointDueDate } from "@/lib/checkpoints/settings";
 import { checkpointRecordingUrl } from "@/lib/checkpoints/recordings";
 
@@ -69,7 +69,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
     const { rows, correct, total, pending } = checkpointResult(data.definition, answers, source.marks, source.multiMode);
     const version = interim ? "interim-" + interim.version : data.publicationVersion ?? "";
     const published = rows.map(source => {
-      const { key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row } = source;
+      const row = publishedCheckpointAnswer(id, source, interim ? interim.feedback[source.id] : data.publishedFeedback?.[source.id]);
       const active = studentRevision(data, row.id);
       const history = data.revisions?.[row.id]?.filter(r => r.phase === "published" || (!active && interim?.acceptedAttempts?.[row.id] === r.id)).map(shared);
       return {
@@ -77,9 +77,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
           id, history, active: active?.phase,
           retry: !active && practicalAnswer(source) ? { prompt: prompts.get(row.id)!, version } : undefined,
         } : undefined,
-        ...row, explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
-        feedback: studentFeedback(interim ? interim.feedback[row.id] : data.publishedFeedback?.[row.id]),
-        audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined,
+        ...row,
       };
     });
     content = <CheckpointReport correct={interim ? correct : data.scores?.correct ?? correct}

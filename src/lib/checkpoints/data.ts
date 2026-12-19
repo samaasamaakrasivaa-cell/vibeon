@@ -1,9 +1,10 @@
 import "server-only";
 import { db } from "../db";
-import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointQuestionTopics, type Definition, type Answers, type Marks } from "./definition";
+import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointTeacherRejected, checkpointMistakes, checkpointQuestionTopics, type Definition, type Answers, type Marks } from "./definition";
 import { maxCheckpointCardTime, type CheckpointTimes, type CheckpointVerdict } from "./report";
 import type { MultipleChoiceScoringMode } from "./multiple-choice";
-import type { PublishedFeedback } from "./feedback";
+import { checkpointRecordingUrl } from "./recordings";
+import { studentFeedback, type PublishedFeedback } from "./feedback";
 import type { CheckpointLanguage } from "./language";
 import { checkpointAssignmentSettings, type CheckpointAssignmentSettings } from "./settings";
 
@@ -80,6 +81,13 @@ export function summary(result: { correct: number; total: number; topics: { topi
   return { correct: result.correct, total: result.total, topics: result.topics };
 }
 
+// Only material already visible in the published answer review belongs in Progress.
+export function publishedCheckpointAnswer(id: string, source: ReturnType<typeof checkpointResult>["rows"][number], feedback?: PublishedFeedback) {
+  const { key: _key, first: _first, automatic: _automatic, multiScores: _multiScores, recording, ...row } = source;
+  return { ...row, teacherRejected: checkpointTeacherRejected(source), explanation: row.right === false ? row.explanation : undefined, rule: row.right === false ? row.rule : undefined,
+    feedback: studentFeedback(feedback), audio: recording ? checkpointRecordingUrl(id, row.id, recording) : undefined };
+}
+
 export async function confirmedCheckpointTopics(studentId: string) {
   const records = await db.checkpoint.findMany({
     where: { studentId, kind: checkpointKind, status: checkpointStatus.done },
@@ -91,6 +99,9 @@ export async function confirmedCheckpointTopics(studentId: string) {
     if (!data?.scores) return [];
     const result = checkpointResult(data.definition, progress(row.answers).answers, data.marks, data.multiMode);
     return [{ id: row.id, at: row.takenAt, topic: data.topic, correct: data.scores.correct, total: data.scores.total,
-      topics: checkpointQuestionTopics(result.rows) }];
+      topics: checkpointQuestionTopics(result.rows),
+      mistakes: checkpointMistakes(result.rows).map(({ row: answer, number }) => ({
+        number, row: publishedCheckpointAnswer(row.id, answer, data.publishedFeedback?.[answer.id]),
+      })) }];
   });
 }
