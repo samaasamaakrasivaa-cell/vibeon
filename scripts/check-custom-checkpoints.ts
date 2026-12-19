@@ -782,7 +782,7 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
     ["Communication", [[1,null],[1,null]]],
   ] as const;
   const rows = topics.flatMap(([topic, skills]) => skills.flatMap(([assigned, correct], i) =>
-    Array.from({ length: assigned }, (_, n) => ({ graded: true, questionTopic: topic + " · skill " + i,
+    Array.from({ length: assigned }, (_, n) => ({ graded: true, questionTopic: topic + " · " + (topic === "Communication" ? ["speaking", "writing"][i] : "skill " + i),
       right: correct === null ? null : n < correct }))));
   const groups = checkpointTopicGroups(checkpointQuestionTopics([...rows, { ...rows[0], graded: false }]));
   assert.deepEqual(groups.map(g => [g.assigned, g.correct, g.pending, g.details.length]),
@@ -791,6 +791,15 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
     [["Infinitive forms",9,8,6], ["Existential there",2,2,2], ["Reporting passive",5,4,5], ["Subject phrases",8,7,8]]);
   const standalone = checkpointTopicGroups(checkpointQuestionTopics(rows.filter(r => !r.questionTopic.startsWith("Infinitive phrases"))));
   assert.equal(standalone.length, 5);
+  assert.equal(groups[2].practice, true);
+  assert(!standalone.some(group => group.practice));
+  const other = checkpointTopicGroups(checkpointQuestionTopics(rows.filter(r =>
+    !/^(Existential there|Subject phrases)/.test(r.questionTopic))));
+  assert.deepEqual(other.map(g => g.topic), ["Infinitive phrases", "Subject raising", "Reporting passive", "Communication"]);
+  const quiz = checkpointTopicGroups(checkpointQuestionTopics(rows.map(r => ({
+    ...r, questionTopic: r.questionTopic.replace("Communication · speaking", "Communication · theory"),
+  }))));
+  assert(!quiz.some(g => g.practice));
   assert.equal(groups[0].details[0].topic, "skill 0");
   assert.equal(groups[0].details[0].correct, 0);
   assert.equal(groups[1].details[0].details[2].correct, 1);

@@ -41,8 +41,8 @@ function TopicRow({ item, print, depth = 0 }: { item: Topic; print: boolean; dep
 export function CheckpointTopics({ topics, print = false }: { topics: ReturnType<typeof checkpointQuestionTopics>; print?: boolean }) {
   const { t, lang } = useT();
   const groups = checkpointTopicGroups(topics);
-  const practice = groups.filter(group => group.topic?.toLowerCase() === "communication");
-  const subjects = groups.filter(group => !practice.includes(group));
+  const practice = groups.filter(group => group.practice);
+  const subjects = groups.filter(group => !group.practice);
   if (!topics.length) return null;
   return <>
     <table className="prtbl checkpoint-topic-table">
