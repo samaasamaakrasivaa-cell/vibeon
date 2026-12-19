@@ -7,7 +7,7 @@
   "progress": {
     "base_sha": "cdc24931a32bb051cff23a0f65ba776b6dd7460a",
     "branch": "codex/ai-quality/speech-recheck",
-    "head_sha": "79a09c81538d736b420045fd6ec875689f23062e",
+    "head_sha": "d402f6182f81a6507866318d2a8ae5fe503cc743",
     "next": "Проверить оба формата, текущую попытку и публикацию, дождаться ревью и CI на полной сборке.",
     "pr": 493,
     "stage": "review"
