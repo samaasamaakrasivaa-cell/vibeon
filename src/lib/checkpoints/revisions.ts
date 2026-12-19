@@ -1,7 +1,7 @@
 import type { Snapshot } from "./data";
 import type { Answer, Answers, Marks, PointMark } from "./definition";
 import type { FeedbackRequest, PublishedFeedback } from "./feedback";
-import type { CheckpointLanguage } from "./language";
+import { checkpointRecommendationBreakdown, type CheckpointLanguage } from "./language";
 import type { CheckpointVerdict } from "./report";
 import type { MultipleChoiceScoringMode } from "./multiple-choice";
 
@@ -11,13 +11,23 @@ export type Revision = {
   recording?: string; submission?: Answer; submittedAt?: string; language?: CheckpointLanguage;
 };
 export type RevisionDraft = {
-  points: Record<string, { max: string; score: string }>;
+  points: Record<string, { max: string; score: string; suggested?: boolean }>;
   decisions: Record<string, boolean | null>; selections: Record<string, FeedbackRequest>;
   verdict?: CheckpointVerdict; mode?: MultipleChoiceScoringMode;
 };
 export type RevisionData = {
   revisions?: Record<string, Revision[]>; revisionVersion?: string; revisionDraft?: RevisionDraft;
 };
+
+export function verifiedPoints(mark: RevisionDraft["points"][string], review: CheckpointLanguage | undefined, row: Pick<Answer, "value" | "recording">) {
+  if (!mark?.suggested) return mark;
+  if (review?.confirmed && review.taskReview && review.draft && Number(mark.max) === review.taskReview.max) {
+    const result = checkpointRecommendationBreakdown(review.taskReview, review.draft,
+      row.recording ? review.transcript ?? "" : row.value, review.grammar, !!row.recording);
+    if (!result.unresolved && Number(mark.score) === result.score) return mark;
+  }
+  return { max: mark.max, score: "" };
+}
 
 export function activeRevision(data: RevisionData, key: string) {
   const last = data.revisions?.[key]?.at(-1);

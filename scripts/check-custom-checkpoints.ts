@@ -1,4 +1,4 @@
-import { reviewState } from "../src/lib/checkpoints/revisions";
+import { reviewState, verifiedPoints } from "../src/lib/checkpoints/revisions";
 import { checkpointOutcome, checkpointPercent, checkpointReportStats } from "../src/lib/checkpoints/report";
 import { sentenceBank, sentenceOrder } from "../src/lib/checkpoints/sentence";
 import assert from "node:assert/strict";
@@ -685,6 +685,12 @@ console.log("Checkpoint import, privacy, optional stages, partial marks, annotat
     publishedFeedback: { [key]: { comment: "Published", advice: "", notes: [] } }, language: { [key]: { confirmed: true } } };
   const revision = { id: "attempt", requestedAt: "test", answer: old, message: "Add an example" };
   const answers = { ...productionAnswers, [key]: old };
+  const suggested = { score: "4", max: "7", suggested: true };
+  assert.deepEqual(verifiedPoints(suggested, { confirmed: false }, old), { max: "7", score: "" });
+  assert.equal(verifiedPoints({ ...suggested, suggested: false }, { confirmed: false }, old).score, "4");
+  const checked = { confirmed: true, draft: [], taskReview: { score: 4, max: 7, requirements: [] } };
+  assert.equal(verifiedPoints(suggested, checked, old), suggested);
+  assert.equal(verifiedPoints({ ...suggested, score: "5" }, checked, old).score, "");
   const opened = reviewState({ ...base, revisions: { [key]: [{ ...revision, phase: "open" }] } }, answers);
   assert(opened.waiting);
   assert.equal(opened.answers[key], old);

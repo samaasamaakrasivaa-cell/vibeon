@@ -204,7 +204,7 @@ const keySchema = z.string().regex(/^\d+:\d+:\d+$/);
 const returnInput = z.object({
   withdraw: token.optional(), message: z.string().trim().max(2000), attach: z.boolean(),
   draft: z.object({
-    points: z.record(keySchema, z.object({ max: z.string().max(30), score: z.string().max(30) })),
+    points: z.record(keySchema, z.object({ max: z.string().max(30), score: z.string().max(30), suggested: z.boolean().optional() })),
     decisions: z.record(keySchema, z.boolean().nullable()), selections: feedbackRequests,
     verdict: z.enum(checkpointVerdicts).optional(), mode: z.enum(multipleChoiceScoringModes).optional(),
   }),
@@ -248,11 +248,9 @@ export async function requestCheckpointRevision(id: string, key: string, version
     const feedback = attach && draft.selections[key] ? checkpointFeedback(draft.selections[key], data.language?.[key],
       row.value, row.type === "record", data.publishedFeedback?.[key]) : undefined;
     if (attach && (!row.answered || !feedback)) return { error: "Сначала утвердите разбор и проверьте повторы." };
-    const fields = draft.points[key];
-    const mark = fields ? fields.score.trim() && pointMark.safeParse({ max: Number(fields.max), score: Number(fields.score) }) : undefined;
     const revision: Revision = { id: randomUUID(), requestedAt: new Date().toISOString(), phase: "open",
       message, answer: answers[key], feedback: feedback || undefined,
-      mark: mark && mark.success ? mark.data : row.score !== null && row.answered ? { score: row.score, max: row.max } : undefined };
+      mark: cp.status === checkpointStatus.done && row.score !== null && row.answered ? { score: row.score, max: row.max } : undefined };
     data.revisions ??= {};
     (data.revisions[key] ??= []).push(revision);
     data.revisionVersion = randomUUID();
@@ -288,7 +286,9 @@ export async function submitCheckpointRevision(id: string, key: string, revision
     revision.language = { version: randomUUID() };
     data.revisionVersion = randomUUID();
     if (data.revisionDraft) {
-      delete data.revisionDraft.points[key];
+      const fields = data.revisionDraft.points[key];
+      if (fields?.max) data.revisionDraft.points[key] = { max: fields.max, score: "" };
+      else delete data.revisionDraft.points[key];
       delete data.revisionDraft.selections[key];
     }
     await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });

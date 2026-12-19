@@ -3,12 +3,12 @@
 import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PreviousAttempt } from "./CheckpointRevision";
-import type { Revision, RevisionDraft } from "@/lib/checkpoints/revisions";
+import { verifiedPoints, type Revision, type RevisionDraft } from "@/lib/checkpoints/revisions";
 import { confirmCheckpoint, requestCheckpointRevision } from "@/lib/checkpoints/actions";
 import { pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
 import { multipleChoiceRescoreEnabled, type MultipleChoiceScoringMode } from "@/lib/checkpoints/multiple-choice";
 import type { CheckpointVerdict } from "@/lib/checkpoints/report";
-import { checkpointRecommendationBreakdown, type CheckpointLanguage } from "@/lib/checkpoints/language";
+import type { CheckpointLanguage } from "@/lib/checkpoints/language";
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "../Icon";
 import { adjusted, checkpointFeedback, type FeedbackRequest, type PublishedFeedback } from "@/lib/checkpoints/feedback";
@@ -47,7 +47,13 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
   const choice = manual ?? meta.verdict;
   const needsDecision = meta.passPercent === null;
   const [decisions, setDecisions] = useState<Record<string, boolean | null>>(initialDraft?.decisions ?? {});
-  const [points, setPoints] = useState<Record<string, { max: string; score: string; suggested?: boolean }>>(initialDraft?.points ?? {});
+  const [points, setPoints] = useState<RevisionDraft["points"]>(() => {
+    const saved = { ...initialDraft?.points };
+    for (const row of result.rows) {
+      if (saved[row.id]) saved[row.id] = verifiedPoints(saved[row.id], language?.[row.id], row);
+    }
+    return saved;
+  });
   const [reviews, setReviews] = useState(language ?? {});
   const [selections, setSelections] = useState<Record<string, FeedbackRequest>>(initialDraft?.selections ?? {});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
@@ -87,6 +93,7 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
   const problems = new Map<string, string>();
   function selection(key: string) {
     const previous = publishedFeedback?.[key];
+    if (selections[key]?.useReview && !reviews[key]?.confirmed) return { ...selections[key], useReview: false };
     return selections[key] ?? { useReview: (!published || latest(key)?.phase === "submitted") && Boolean(reviews[key]?.confirmed),
       comment: previous?.comment ?? "", advice: previous?.advice ?? "" };
   }
@@ -134,7 +141,8 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
             : "Each selected answer in a question with several correct options is scored separately.")}
       </p>
     </section>}
-    <CheckpointReport lockFilter={editing || pending} editingIds={points} meta={{ ...meta, verdict: choice }} rows={rows}
+    <CheckpointReport lockFilter={editing || pending} editingIds={{ ...points, ...Object.fromEntries(
+      Object.keys(revisions).filter(key => ["open", "submitted"].includes(latest(key)?.phase ?? "")).map(key => [key, true])) }} meta={{ ...meta, verdict: choice }} rows={rows}
       correct={!changed ? publishedScores?.correct ?? correct : correct}
       total={!changed ? publishedScores?.total ?? total : total}
       pending={unmarked} draft={!published || changed} renderRow={(_row, index, duration) => {
@@ -165,13 +173,8 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
               setReviews(current => ({ ...current, [row.id]: next }));
               setPoints(current => {
                 const mark = current[row.id];
-                if (!mark?.suggested) return current;
-                if (next.confirmed && next.taskReview && next.draft && Number(mark.max) === next.taskReview.max) {
-                  const result = checkpointRecommendationBreakdown(next.taskReview, next.draft,
-                    row.recording ? next.transcript ?? "" : row.value, next.grammar, !!row.recording);
-                  if (!result.unresolved && Number(mark.score) === result.score) return current;
-                }
-                return { ...current, [row.id]: { max: mark.max, score: "" } };
+                const verified = verifiedPoints(mark, next, row);
+                return verified === mark ? current : { ...current, [row.id]: verified };
               });
             }}
             onUseScore={(max, score) => {
