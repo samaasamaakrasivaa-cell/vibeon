@@ -1,3 +1,5 @@
+import { StudyPanel, StudyRow } from "./StudyPanel";
+import { Icon } from "@/components/Icon";
 import Link from "next/link";
 import { readWritingWork } from "@/lib/homework-writing";
 import type { homeworkTimeline } from "@/lib/homework";
@@ -7,14 +9,10 @@ import { arrowHomeworkStatus } from "@/lib/homework-arrow";
 
 type Item = Awaited<ReturnType<typeof homeworkTimeline>>[number];
 
-function priority(item: Item) {
-  return item.needsRevision ? 0 : item.remaining ? item.state === "notdone" ? 2 : 1 : item.needs ? 3 : 4;
-}
-
 export function MyHomework({ items, en, tz }: { items: Item[]; en: boolean; tz: string }) {
-  if (!items.length) return null;
-  const date = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", { day: "numeric", month: "short", year: "numeric", timeZone: tz });
-  const sorted = [...items].sort((a, b) => priority(a) - priority(b));
+  const date = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", { day: "numeric", month: "short", timeZone: tz });
+  // Timeline is newest first. Keep unfinished work ahead of already completed lessons.
+  const sorted = [...items].sort((a, b) => Number(!!b.remaining) - Number(!!a.remaining));
   const difficulties = sorted.flatMap((item) => {
     const work = readWritingWork(item.lesson.live);
     const answers = new Map(item.lesson.answers.filter((answer) => answer.studentId === item.lesson.studentId).map((answer) => [answer.taskId, answer]));
@@ -38,27 +36,21 @@ export function MyHomework({ items, en, tz }: { items: Item[]; en: boolean; tz: 
     const label = item.needsRevision ? en ? "Revise" : "На доработке" : item.remaining ?
       item.state === "notdone" ? en ? "Assigned" : "Задано" : en ? "In progress" : "В работе" :
       item.needs ? en ? "In review" : "На проверке" : item.total ? en ? "Done" : "Выполнено" : en ? "Materials" : "Материалы";
-    return <Link key={item.lesson.id} href={`/class/${item.lesson.id}?tab=homework&err=0${id ? "#task-" + id : ""}`} prefetch={false}
-      className="flex flex-wrap gap-2 items-center justify-between py-3 border-b border-black/10">
-      <span className="min-w-0 flex-1"><b className="block break-words">{item.title}</b>
-        <span className="small muted">{date.format(item.lesson.startsAt)}
-          {!!item.total && <> · {item.total - item.remaining}/{item.total}</>}
-          {!!item.remaining && <> · {en ? "Left" : "Осталось"} {item.remaining}</>}
-          {!!item.needs && !!item.remaining && <> · {en ? "In review" : "На проверке"} {item.needs}</>}
-        </span>
-      </span>
-      <span className={`pill ${item.needsRevision || item.needs ? "orange" : item.remaining || !item.total ? "blue" : "green"}`}>{label}</span>
-    </Link>;
+    const action = item.needsRevision ? en ? "Revise" : "Исправить" : !item.remaining ? en ? "View" : "Посмотреть" :
+      item.state === "notdone" ? en ? "Start" : "Начать" : en ? "Continue" : "Продолжить";
+    return <StudyRow key={item.lesson.id} title={item.title} en={en} action={action} status={label}
+      href={`/class/${item.lesson.id}?tab=homework&err=0${id ? "#task-" + id : ""}`}
+      color={item.needsRevision ? "orange" : item.remaining ? item.state === "notdone" ? "violet" : "blue" :
+        item.needs || !item.total ? "muted" : "green"}
+      date={date.format(item.lesson.startsAt)}
+      detail={item.needs && item.remaining ? (en ? "In review" : "На проверке") + " · " + item.needs : undefined}
+      progress={{ done: item.total - item.remaining, total: item.total, unit: "exercises" }} />;
   };
-  return <section className="student-lesson-card" id="my-homework">
-    <h3 className="student-lesson-heading">{en ? "My homework" : "Моя домашка"}</h3>
-    {sorted.slice(0, 3).map(render)}
-    {sorted.length > 3 && <details className="mt-3"><summary className="alink cursor-pointer">
-      {en ? "More assignments" : "Ещё работ"} · {sorted.length - 3}</summary>
-      <div className="max-h-80 overflow-y-auto">{sorted.slice(3).map(render)}</div>
-    </details>}
-    {!!difficulties.length && <details className="mt-3"><summary className="alink cursor-pointer">
-      {en ? "My difficulties" : "Мои сложности"} · {difficulties.length}</summary>
+  return <StudyPanel id="my-homework" title={en ? "My homework" : "Моя домашка"} en={en}
+    history="/student/lessons" rows={sorted.map(render)}
+    empty={<p className="study-empty">{en ? "No homework assigned" : "Пока нет домашних заданий"}</p>}
+    footer={!!difficulties.length && <details className="study-difficulties"><summary className="study-foot">
+      <Icon name="flagI" size="sm" />{en ? "My difficulties" : "Мои сложности"} <span className="pill blue">{difficulties.length}</span></summary>
       <div className="max-h-80 overflow-y-auto">{difficulties.map(({ item, task, marked, resolved }) =>
         <Link key={item.lesson.id + task.id} href={`/class/${item.lesson.id}?tab=homework&err=0#task-${task.id}`} prefetch={false} className="block py-2">
           <span className="small muted">{date.format(item.lesson.startsAt)} · {item.title}</span>
@@ -67,6 +59,5 @@ export function MyHomework({ items, en, tz }: { items: Item[]; en: boolean; tz: 
             {marked ? en ? "Discuss together" : "Разобрать вместе" : resolved ? en ? "Resolved" : "Разобрано" : en ? "Revisit" : "Вернуться"}
           </span>
         </Link>)}</div>
-    </details>}
-  </section>;
+    </details>} />;
 }

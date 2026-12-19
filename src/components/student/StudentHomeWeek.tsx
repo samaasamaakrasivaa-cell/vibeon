@@ -30,8 +30,8 @@ export async function StudentHomeWeek({ studentId, tz, now, day, hasWordGoal, sh
 }) {
   const { t, lang } = await getT();
   const today = isoDay(now, tz);
-  const { selected, start } = dashboardWeekWindow(today, day);
-  const browsingPast = start < today;
+  const { start, selected: requested } = dashboardWeekWindow(today, day, true);
+  const otherWeek = start !== today;
   const dayHref = (date: string) => `?d=${date}#student-week`;
   const days = Array.from({ length: 7 }, (_, index) => addDaysIso(start, index));
   const events = new Map(days.map((date) => [date, [] as WeekEvent[]]));
@@ -81,6 +81,7 @@ export async function StudentHomeWeek({ studentId, tz, now, day, hasWordGoal, sh
     }
   }
 
+  const selected = !day ? days.find(date => events.get(date)?.some(event => event.key === `lesson:${shownLessonId}`)) ?? today : requested;
   const selectedEvents = events.get(selected) ?? [];
   const otherEvents = selectedEvents.filter((event) => event.key !== `lesson:${shownLessonId}`).sort((a, b) => a.startMin - b.startMin);
   const locale = lang === "ru" ? "ru-RU" : "en-GB";
@@ -97,23 +98,28 @@ export async function StudentHomeWeek({ studentId, tz, now, day, hasWordGoal, sh
     <section id="student-week" className="mt-6 min-w-0" aria-labelledby="student-week-title">
       <DashboardWeek
         titleId="student-week-title"
-        title={browsingPast ? weekRange(start, tz, locale) : t("dash.week")}
+        title={otherWeek ? weekRange(start, tz, locale) : lang === "ru" ? "Ближайшие 7 дней" : "Next 7 days"}
         scheduleHref={`/student/schedule?w=${mondayOf(selected)}`}
-        previousHref={dayHref(addDaysIso(start, -1))}
-        nextHref={browsingPast ? dayHref(addDaysIso(start, 7)) : undefined}
-        todayHref={browsingPast ? dayHref(today) : undefined}
+        previousHref={dayHref(addDaysIso(start, -7))}
+        nextHref={dayHref(addDaysIso(start, 7))}
+        todayHref={otherWeek ? dayHref(today) : undefined}
       >
-        {days.map((date) => (
-          <Link key={date} href={dayHref(date)} scroll={false} aria-current={date === selected ? "date" : undefined}
-            className={`daytile ${date === selected ? "on" : ""}`}>
-            <time dateTime={date} className="small" title={longDate.format(calendarDate(date))}>
-              {date === today ? t("dash.today") : shortDate.format(calendarDate(date))}
-            </time>
-            <span className="small font-semibold">{eventCount(events.get(date)?.length ?? 0)}</span>
-          </Link>
-        ))}
+        {days.map((date) => {
+          const list = events.get(date) ?? [];
+          const first = list.find(event => event.key.startsWith("lesson:")) ?? list[0];
+          return (
+            <Link key={date} href={dayHref(date)} scroll={false} aria-current={date === selected ? "date" : undefined}
+              aria-label={longDate.format(calendarDate(date)) + " · " + eventCount(list.length) + (first ? " · " + first.time : "")}
+              className={`daytile ${date === selected ? "on" : first ? "busy" : ""}`}>
+              <time dateTime={date} className="small" title={longDate.format(calendarDate(date))}>
+                {shortDate.format(calendarDate(date))}
+              </time>
+              <span className="small font-semibold">{first?.time ?? "—"}{list.length > 1 && <sup> +{list.length - 1}</sup>}</span>
+            </Link>
+          );
+        })}
       </DashboardWeek>
-      {(otherEvents.length > 0 || selectedEvents.length === 0) && (
+      {(otherEvents.length > 0 || (!!day && selectedEvents.length === 0)) && (
         <div className="mt-4">
           <h4 className="mb-2 mt-0 capitalize">{selected === today ? t("dash.today") : longDate.format(calendarDate(selected))}</h4>
           {otherEvents.length > 0 ? (
