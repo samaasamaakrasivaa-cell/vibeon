@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50498553739
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50498553739,
+      "sha": "bb66476cafafd4c9675a0f6dc328f2cbe2ca0870"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50499958118,
+      "sha": "b06031051289878dd8ceab1d160b7d8f4cceedb8"
+    },
+    "owner_note": "Для владельца: Домашние задания — Преподаватель видит, какие письменные упражнения ещё не закончены, и может принять готовые. Ученик продолжает работу над остальными в домашке и на уроке.",
+    "review": {
+      "comment": 7868750491,
+      "result": "success",
+      "sha": "bb66476cafafd4c9675a0f6dc328f2cbe2ca0870"
+    },
+    "site_sha": "b06031051289878dd8ceab1d160b7d8f4cceedb8"
+  },
   "source": "direct",
   "version": 1
 }
