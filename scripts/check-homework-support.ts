@@ -1,9 +1,14 @@
+import type { Prisma } from "@prisma/client";
+import { supportLinks, recordSupportComparison } from "../src/lib/teacher/support-comparison";
+import { homeworkComparisonUrl } from "../src/lib/class/homework-comparison";
+import { homeworkAttempt } from "../src/lib/homework-attempt";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
 import { changeWritingHomework } from "../src/lib/homework-writing-server";
 import { momentsFor } from "../src/lib/teacher/moments";
-import { decideSupport, homeworkSupportFacts, supportCards } from "../src/lib/teacher/homework-support";
+import { homeworkFor } from "../src/lib/homework";
+import { supportId, decideSupport, homeworkSupportFacts, supportCards } from "../src/lib/teacher/homework-support";
 import { supportReason, supportWeek } from "../src/lib/teacher/homework-support-rules";
 
 async function main() {
@@ -115,6 +120,58 @@ async function main() {
     assert.equal(facts.length, 1);
     assert.ok(facts[0].confirmedAt);
     assert.ok(!JSON.stringify(facts).includes("Private"));
+    assert.equal((await supportLinks(b.user, [ca])).size, 0);
+    assert.equal((await supportLinks(teacher, [ca])).size, 0);
+    assert.equal((await supportLinks(a.user, [ca])).get(ca.id), homeworkComparisonUrl(lesson.id, task.id, 0));
+    await db.homework.updateMany({ where: { lessonInstanceId: lesson.id }, data: { manual: false } });
+    await db.task.update({ where: { id: task.id }, data: { hidden: true } });
+    assert.equal((await supportLinks(a.user, [ca])).size, 0);
+    await db.task.update({ where: { id: task.id }, data: { hidden: false } });
+    const otherTeacher = await db.user.create({ data: { name: "Other", email: tag+"-other@example.test", role: "TEACHER", teacherProfile: { create: {} } } });
+    userIds.push(otherTeacher.id);
+    await db.student.update({ where: { id: ids[0] }, data: { teacherId: otherTeacher.id } });
+    assert.equal((await supportLinks(a.user, [ca])).size, 0);
+    await db.student.update({ where: { id: ids[0] }, data: { teacherId: teacher.id } });
+    const host = await db.lessonInstance.findFirstOrThrow({ where: { teacherId: teacher.id, slotId: tag }, orderBy: { id: "asc" } });
+    const restore = host.live as Prisma.InputJsonObject;
+    await db.lessonInstance.update({ where: { id: host.id }, data: { live: { ...restore, timer: { left: 10 } } } });
+    assert.equal((await supportLinks(a.user, [ca])).size, 0);
+    await recordSupportComparison(a.user, ca);
+    await db.lessonInstance.update({ where: { id: host.id }, data: { live: restore } });
+    assert.equal((await supportLinks(a.user, [ca])).size, 1);
+    await recordSupportComparison(b.user, ca);
+    await recordSupportComparison(a.user, { ...ca, generation: 1 });
+    assert.equal((await homeworkSupportFacts(teacher.id, ids[0]))[0].comparisonOpenedAt, undefined);
+    await recordSupportComparison(a.user, ca);
+    const opened = (await homeworkSupportFacts(teacher.id, ids[0]))[0].comparisonOpenedAt;
+    assert.ok(opened);
+    await recordSupportComparison(a.user, ca);
+    assert.equal((await homeworkSupportFacts(teacher.id, ids[0]))[0].comparisonOpenedAt, opened);
+    await db.homework.updateMany({ where: { lessonInstanceId: lesson.id }, data: { removedTaskIds: [task.id] } });
+    assert.equal((await supportLinks(a.user, [ca])).size, 0);
+    const audio = await pupil(3);
+    const speech = await db.task.create({ data: { templateId: template.id, type: "record", title: "Record", section: "homework", content: "Read a sentence." } });
+    const instance = await db.lessonInstance.create({ data: { teacherId: teacher.id, studentId: audio.student.id,
+      templateId: template.id, startsAt: new Date(), status: "DONE", finishedAt: new Date(),
+      homework: { create: { taskIds: [speech.id], manual: true } } } });
+    const file = (letter: string) => "/api/class/" + instance.id + "/recording/" + letter.repeat(24) + ".webm";
+    const prior = { recording: file("a"), review: { ok: false, at: new Date(Date.now()-10000).toISOString() }, at: new Date(Date.now()-5000).toISOString() };
+    await db.lessonInstance.update({ where: { id: instance.id }, data: { live: {
+      homeworkWritingV1: { version: 1, exercises: {}, previousRecordings: { [speech.id]: [prior] } },
+    } } });
+    const recorded = await db.answer.create({ data: { lessonInstanceId: instance.id, studentId: audio.student.id,
+      taskId: speech.id, status: "DRAFT", payload: { recording: file("b"), hwDraft: true } } });
+    assert.equal((await cards(audio.student.id)).size, 0);
+    assert.ok(await homeworkAttempt(instance.id, audio.user, { type: "hwSubmit", generation: 0, taskId: speech.id, value: file("b") }));
+    assert.equal((await cards(audio.student.id)).size, 0);
+    await db.answer.update({ where: { id: recorded.id }, data: { status: "REVIEWED", teacherReview: { ok: true, at: new Date().toISOString() } } });
+    const ac = (await cards(audio.student.id)).get(audio.student.id);
+    assert.ok(ac);
+    assert.ok(await decideSupport(teacher.id, audio.student.id, ac.id, "show"));
+    assert.ok(await decideSupport(teacher.id, audio.student.id, ac.id, { name: "Synthetic", why: "Private", external: false }));
+    assert.equal((await supportLinks(audio.user, [ac])).get(ac.id), homeworkComparisonUrl(instance.id, speech.id, 0));
+    await db.answer.update({ where: { id: recorded.id }, data: { payload: { recording: file("a") } } });
+    assert.equal((await supportLinks(audio.user, [ac])).size, 0);
     const c = await pupil(2);
     await accept(c, randomUUID());
     const pending = (await cards(c.student.id)).get(c.student.id)!;
@@ -124,8 +181,29 @@ async function main() {
     assert.equal(await decideSupport(teacher.id, c.student.id, pending.id, { name: "Synthetic", why: "Private", external: true }), null);
     assert.equal((await supportCards(db, teacher.id, ids)).size, 0);
     const awards = await db.award.findMany({ where: { teacherId: teacher.id } });
-    assert.equal(awards.length, 1);
+    assert.equal(awards.length, 2);
     assert.ok(awards[0].kind === "cheer" && !awards[0].pinned && !awards[0].onMain);
+    // A legacy translation can look reviewed in the timeline without a published teacher decision.
+    const arrow = await db.task.create({ data: { templateId: template.id, type: "translate", title: "Translate",
+      section: "homework", content: "Раз → One" } });
+    const returnedAt = new Date(Date.now() - 5000).toISOString();
+    const legacy = await db.lessonInstance.create({ data: { teacherId: teacher.id, studentId: ids[0],
+      templateId: template.id, startsAt: new Date(), status: "DONE", finishedAt: new Date(),
+      live: { homeworkWritingV1: { version: 3, acceptedRows: { [arrow.id]: { 0: "Uno" } }, exercises: {
+        [arrow.id]: { state: "accepted", attempts: [{ returnedAt, feedback: { correct: false, fields: {} }, values: { 0: "Oen" } }] },
+      } } }, homework: { create: { taskIds: [arrow.id], manual: true } },
+      answers: { create: [{ studentId: ids[0], taskId: arrow.id, status: "NEEDS_REVIEW", payload: { val: { 0: "Uno" } } }] } } });
+    const target = { lessonId: legacy.id, taskId: arrow.id, generation: 0 };
+    const key = { id: supportId(legacy.id, ids[0], arrow.id, 0, returnedAt), studentId: ids[0], teacherId: teacher.id };
+    await db.studentEvent.create({ data: { ...key, doneAt: new Date(), day: returnedAt.slice(0, 10),
+      text: JSON.stringify({ ...target, later: false, confirmedAt: Date.now() }) } });
+    await db.award.create({ data: { ...key, name: "Synthetic", kind: "cheer", icon: "heart", color: "rose" } });
+    const [display] = await homeworkFor({ studentId: ids[0] }, [legacy.id]);
+    assert.equal(display.lesson.answers[0].status, "REVIEWED");
+    assert.equal(display.lesson.answers[0].teacherReview, null);
+    assert.equal((await supportLinks(a.user, [key])).size, 0);
+    await recordSupportComparison(a.user, target);
+    assert.equal((await homeworkSupportFacts(teacher.id, ids[0])).find(f => f.id === key.id)?.comparisonOpenedAt, undefined);
     console.log("P3 rules, group isolation, publication, limits, decisions and duplicate requests OK");
   } finally {
     await db.lessonInstance.deleteMany({ where: { teacherId: teacher.id } });
