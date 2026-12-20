@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "3dc09d82518e8456df8990f29167d8180ad465a9",
     "branch": "codex/live-classroom/short-exposure",
-    "head_sha": "5c67918a20a3c10d63d416fccb4c2358a5486da4",
-    "next": "#562. Независимое ревью клиента пройдено, CI нового SHA и Chromium. До следующей интеграции устранить 40P01 у 07 в #559 и проверить выпуск #547.",
+    "head_sha": "1cda0be44868e12ea0fca8149fee6bc45c741e5f",
+    "next": "Сверка с #547 9c8e3dd1, #559 864ee87b и #561 577c186d. Порядок блокировок подтверждён в PostgreSQL, CI и Chromium с конкуренцией. Выпуск только после зависимостей в main.",
     "pr": 562,
     "stage": "review",
-    "test_run": 50644765545
+    "test_run": 50645595554
   },
   "release": null,
   "source": "direct",
