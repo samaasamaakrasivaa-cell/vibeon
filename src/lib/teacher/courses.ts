@@ -336,9 +336,10 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
     options: sanitizeOptions(input.options ?? {}), hidden: !!input.options?.hidden, section, rubricId: section === "lesson" ? input.rubricId ?? null : null,
   };
   if (input.homeworkLessonId !== undefined) {
-    if (!taskId || !await editEarlierHomeworkTask(teacher.id, input.homeworkLessonId, lessonId, taskId, data)) {
+    const saved = taskId && await editEarlierHomeworkTask(teacher.id, input.homeworkLessonId, lessonId, taskId, data);
+    if (!taskId || saved !== true) {
       const { t } = await getT();
-      return { ok: false, error: t("cls.homeworkEditChanged") };
+      return { ok: false, error: t(saved === "protected" ? "cls.homeworkEditAnswered" : "cls.homeworkEditChanged") };
     }
     refreshBuilder(lessonId);
     return { ok: true, id: taskId };
