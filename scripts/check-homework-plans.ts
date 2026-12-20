@@ -63,7 +63,7 @@ async function main() {
       if (startMin === 540) assert.equal(conflict.alternative.startMin, 630);
     }
     assert.equal(await count(), 0);
-    const time = { ...save.time, startMin: 660 };
+    const time = { ...save.time, date, startMin: 1200 };
     const both = await Promise.all([0, 1].map(() => changePlan(user.id, { ...save, time })));
     const first = both[0];
     assert.ok(first.ok && first.plan && both[1].ok && both[1].plan);
@@ -79,14 +79,21 @@ async function main() {
     const reminder = (slot: string, version: number) => db.notification.findUniqueOrThrow({
       where: { dedupe: `study:${slot}:${version}` }, include: { deliveries: true },
     });
-    await queuePlanReminders(at(645));
+    const early = await db.answer.create({ data: {
+      studentId, lessonInstanceId: lesson.id, taskId: taskIds[0], updatedAt: at(1170),
+      payload: { val: { 0: "B" }, checked: true },
+    } });
+    await queuePlanReminders(at(1185));
+    assert.equal(await db.notification.count({ where: { userId: user.id } }), 0);
+    await db.answer.delete({ where: { id: early.id } });
+    await queuePlanReminders(at(1185));
     assert.equal((await reminder(id, 1)).deliveries.length, 1);
-    const moved = await changePlan(user.id, { ...save, previous, time: { ...time, startMin: 680 } });
+    const moved = await changePlan(user.id, { ...save, previous, time: { ...time, startMin: 1260 } });
     assert.ok(moved.ok && moved.plan && moved.plan.version === 2 && moved.plan.slotId !== id);
     assert.equal((await reminder(id, 1)).deliveries[0].status, "cancelled");
-    await queuePlanReminders(at(665));
+    await queuePlanReminders(at(1245));
     const replacement = await reminder(moved.plan.slotId, 2);
-    assert.equal(replacement.id, `plan:${id}:2:${+at(680)}`);
+    assert.equal(replacement.id, `plan:${id}:2:${+at(1260)}`);
     assert.equal(await resolvePlanLink(user.id, previous), undefined);
     assert.equal((await changePlan(user.id, { action: "cancel", previous })).ok, false);
     const ref = { slotId: moved.plan.slotId, version: 2 };

@@ -7,7 +7,7 @@ import { mailNotice } from "../mail";
 import { deliveryRoutes } from "./routes";
 import { deliverPlan } from "./plan-delivery";
 import { PLAN_SENDING, PLAN_PENDING } from "../study/plan-reminders";
-import { tgSend } from "./telegram";
+import { tgEnabled, tgSend } from "./telegram";
 
 // Единая точка уведомлений: колокольчик в кабинете + Telegram и почта по настройкам пользователя.
 
