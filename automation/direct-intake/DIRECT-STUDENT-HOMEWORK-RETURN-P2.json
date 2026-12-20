@@ -7,11 +7,12 @@
   "progress": {
     "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
     "branch": "codex/student/homework-return-p2",
-    "head_sha": "62dde608131e4d4c7d941a90795db954fbec9341",
-    "next": "#550 у 00/01. После #544 сверить main и выпустить #545, затем #548, #549 и #551 c584dfda. Оба PR 04 прошли CI и ревью.",
+    "head_sha": "cf2228eea3635c485f9ac92750849fdf42985662",
+    "merge_sha": "50411376a0230c3e4978214f9c19f9169b38d2ab",
+    "next": "#545 на сайте. Проверить доставку #548, после #549 обновить #551 на main, повторить ревью и проверки. Подтвердить сценарии на сайте с 00/01.",
     "pr": 545,
-    "stage": "blocked",
-    "test_run": 50614309798
+    "stage": "publication",
+    "test_run": 50634161133
   },
   "release": null,
   "source": "direct",
