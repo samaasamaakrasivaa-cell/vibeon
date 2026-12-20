@@ -5,7 +5,8 @@ import { requireUser } from "../auth/session";
 import { db } from "../db";
 import { homeworkFor } from "../homework";
 import { fragmentRules, fragments, modes, times, type Conditions } from "./fragments";
-import type { HomeworkTarget } from "./homework-target";
+import { homeworkTarget, isHomeworkTarget, type HomeworkTarget } from "./homework-target";
+import { recordShortHistory, recordShortOpening } from "./homework-analytics";
 import { planFlags } from "./plan-flags";
 import { recordPlanMetric } from "./plan-metrics";
 import { changePlan, previewPlan, type Change } from "./planning";
@@ -25,7 +26,9 @@ export async function editPlan(change: Change) {
   return result;
 }
 
-export async function logChoice(lesson: string, event: { kind: "open" | "filter"; minutes: number; mode: string; count: number }) {
+export async function logChoice(lesson: string, event: {
+  kind: "open" | "filter"; minutes: number; mode: string; exposure?: { id: string; target: HomeworkTarget | null };
+}) {
   const user = await requireUser("STUDENT");
   if (!planFlags().fragments || !event || typeof lesson !== "string" || lesson.length > 100 ||
       !["open", "filter"].includes(event.kind) || !times.some(t => t === event.minutes) || !modes.some(m => m === event.mode)) return;
@@ -33,6 +36,17 @@ export async function logChoice(lesson: string, event: { kind: "open" | "filter"
   if (!student) return;
   const [row] = await homeworkFor({ studentId: student.id }, [lesson]);
   if (!row) return;
-  const count = fragments(row.steps, fragmentRules(row.steps, row.assignedTasks), event as Conditions).matches.length;
-  await recordPlanMetric(db, user.id, { kind: event.kind, minutes: event.minutes, mode: event.mode, count });
+  const conditions = event as Conditions;
+  const result = fragments(row.steps, fragmentRules(row.steps, row.assignedTasks), conditions);
+  await db.$transaction(async tx => {
+    await recordPlanMetric(tx, user.id, { kind: event.kind, minutes: event.minutes, mode: event.mode, count: result.matches.length });
+    const exposure = event.exposure;
+    if (!exposure || typeof exposure.id !== "string") return;
+    const target = result.suggestion ? homeworkTarget(lesson, row.steps, result.suggestion.step) : null;
+    if (target ? !isHomeworkTarget(exposure.target) || exposure.target.lessonId !== target.lessonId ||
+      exposure.target.batch !== target.batch || exposure.target.taskId !== target.taskId || exposure.target.version !== target.version
+      : exposure.target !== null) return;
+    if (event.kind === "filter") await recordShortHistory(tx, user.id, student.id, lesson, conditions, exposure.id, target, Date.now());
+    else if (target) await recordShortOpening(tx, user.id, student.id, target, exposure.id, Date.now());
+  });
 }

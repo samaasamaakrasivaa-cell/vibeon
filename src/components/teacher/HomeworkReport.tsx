@@ -8,11 +8,13 @@ import { homeworkPolicy } from "@/lib/tasks/homework-shape";
 import { TYPES, type TaskType } from "@/lib/tasks/catalog";
 import { db } from "@/lib/db";
 import { paused, sameAttempt } from "@/lib/homework-notices";
+import { HomeworkReportSection, type HomeworkReportQuery } from "@/components/roadmap/HomeworkReportSection";
 
 type Row = Awaited<ReturnType<typeof homeworkHistoryForReview>>[number];
 
-export async function HomeworkReport({rows, students, en, period, student}: {
-  rows: Row[]; students: {id:string; name:string; lastName:string|null;userId:string|null}[]; en:boolean; period?:string; student?:string
+export async function HomeworkReport({rows, students, en, period, student, teacherId, query}: {
+  rows: Row[]; students: {id:string; name:string; lastName:string|null;userId:string|null}[]; en:boolean; period?:string; student?:string;
+  teacherId: string; query: HomeworkReportQuery;
 }) {
   const days = [7,14,28,90].includes(Number(period)) ? Number(period) : homeworkPolicy.days;
   const now = Date.now(), since = now - days * homeworkPolicy.interval;
@@ -98,5 +100,7 @@ export async function HomeworkReport({rows, students, en, period, student}: {
     })}
     <p className="small">{en?"Reminders":"Напоминаний"} · {notices.length}　{en?"External delivery":"Доставлено внешним каналом"} · {notices.filter(n=>n.deliveries.some(d=>d.sentAt)).length}　{en?"Read":"Прочитано"} · {notices.filter(n=>n.readAt).length}</p>
     <p className="small">{en?"Finished within 48 hours after reminder":"Завершено за 48 часов после напоминания"} · {ratio(followed.length,observed.length)}</p>
+    <HomeworkReportSection teacherId={teacherId} rows={rows} students={students} en={en}
+      days={days as 7 | 14 | 28 | 90} student={student} query={query} now={now} />
   </details>;
 }
