@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "a1b95b5a457bb042e75a776f723eb5ca515e1522",
     "branch": "codex/student/dashboard-words-width",
-    "next": "Проверить главную на компьютере и телефоне.",
-    "stage": "implementation"
+    "head_sha": "b78754eb17119c92db378d41ac834711ef685ad3",
+    "next": "Завершить проверку в браузере и CI, сверить очередь выпуска с 00.",
+    "pr": 573,
+    "stage": "review",
+    "test_run": 50681061301
   },
   "release": null,
   "source": "direct",
