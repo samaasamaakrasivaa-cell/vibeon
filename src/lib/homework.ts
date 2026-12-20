@@ -1,5 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
+import { firstMinimumAt } from "./homework-stats";
+import { priorityState, priorityProgress } from "./homework-priority";
 import { describeHomework, orderedActions } from "./homework-progress";
 import { homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
 import { reviewedArrowStatus } from "./homework-arrow";
@@ -106,7 +108,9 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const batches = homeworkBatchesForTasks(readHomeworkBatches(l.live), assigned.map(t => t.id));
     const steps = assigned.map(t => {
       const batch = batches.find(b => b.taskIds.includes(t.id));
+      const level = priorityState(l.live,t.id,writing.history?.[t.id]?.length ?? 0);
       return { ...describeHomework(t, byTask.get(t.id)?.payload, confirmed(t.id), returned.has(t.id)),
+        priority:level.priority,version:level.version,priorityAt:level.at,priorityDue:level.due,
         generation: writing.history?.[t.id]?.length ?? 0, batch: batch?.id,
         issued: batch?.issuedAt ? Date.parse(batch.issuedAt) : undefined, help: !!writing.bookmarks?.includes(t.id) };
     }).sort((a,b) => (writingOrder.get(a.id) ?? Infinity) - (writingOrder.get(b.id) ?? Infinity));
@@ -120,6 +124,8 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const last = ans.reduce<Date | null>((m, a) => (!m || a.updatedAt > m ? a.updatedAt : m), null);
     // активное время над домашкой — вне урока по расписанию
     const timeMs = ans.reduce((a2, x) => a2 + x.hwMs, 0);
-    return { lesson: l, steps, blocked, actions, studentDone: total - remaining, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, remaining, outstanding, returnedIds: [...returned], needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision: returned.size > 0, pendingWritingTaskId };
+    return { lesson: l, ...priorityProgress(steps),
+      firstMinimumByBatch: batches.map(batch=>({batch:batch.id,at:firstMinimumAt({live:l.live,steps:steps.filter(s=>s.batch===batch.id)})})),
+      steps, blocked, actions, studentDone: total - remaining, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, remaining, outstanding, returnedIds: [...returned], needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision: returned.size > 0, pendingWritingTaskId };
   }).filter((h) => h.total > 0 || h.words > 0 || h.materials);
 }

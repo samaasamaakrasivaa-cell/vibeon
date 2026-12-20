@@ -56,8 +56,8 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
   ]);
   const hasHomework = new Set(history.map((h) => h.lesson.studentId));
   const noHw = students.filter((s) => !hasHomework.has(s.id));
-  const incomplete = history.filter((h) => h.actions.some(a => a.phase !== "revision"));
-  const checkedHomework = history.filter((h) => h.state === "checked");
+  const incomplete = history.filter((h) => h.actions.some(a => a.priority==="essential" && a.phase !== "revision"));
+  const checkedHomework = history.filter((h) => h.state === "checked" || h.essentialReady && !h.needs);
   const revision = history.filter((h) => h.needsRevision);
   const blocked = history.filter(h => h.blocked.length);
   const hw = { blocked, all: history, revision, review: pending, notdone: incomplete, checked: checkedHomework };
@@ -154,7 +154,7 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
         return list.length === 0 ? empty(tab === "review" ? t("rv.hwNone") : t("hwT.empty")) : (
           <div className="grid-3">
             {list.map((h) => {
-              const classHref = homeworkUrl(h.lesson.id,tab === "blocked" ? h.blocked[0] : tab === "notdone" || tab === "revision" ? h.actions[0] : undefined);
+              const classHref = homeworkUrl(h.lesson.id,tab === "blocked" ? h.blocked[0] : tab === "revision" ? h.actions.find(s=>s.phase==="revision") : tab==="notdone" ? h.actions[0] : undefined);
               const pendingWritingHref = h.pendingWritingTaskId ? `/homework/${h.lesson.id}?edit=${h.pendingWritingTaskId}` : null;
               return <div key={h.lesson.id} className="hwcard">
                 <div className="flex gap-3">
@@ -168,17 +168,18 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  {!!h.total && <><span className="hwbar"><i style={{ width: `${h.total ? ((h.total - h.remaining) / h.total) * 100 : 0}%` }} /></span>
-                  <span className="small font-semibold">{(h.total - h.remaining)}/{h.total}</span></>}
+                  {!!h.essential.total && <><span className="hwbar"><i style={{ width: `${h.essential.total ? (h.essential.done / h.essential.total) * 100 : 0}%` }} /></span>
+                  <span className="small font-semibold">{h.essential.done}/{h.essential.total}</span></>}
                   {!h.total && !h.blocked.length && <span className="small">{h.words ? t("stl.hwPractice") : t("stl.hwMaterials")}</span>}
                   <Link href={classHref} className={`btn sm ${h.state === "review" ? "primary" : "secondary"}`}>{t("prof.open")}</Link>
                 </div>
                 {!!h.blocked.length && <Link className="alink small" href={homeworkUrl(h.lesson.id,h.blocked[0])}>
                   {lang === "ru" ? "Проверить задание · строка " : "Check exercise · line "}{h.blocked[0].line}</Link>}
-                {!!h.remaining && <span className="small">{lang==="ru"?"Ученику осталось":"Student has left"} · {h.remaining} · {describeAction(h.actions[0],lang==="en")[0]}</span>}
+                {!!h.optional.total && <span className="small">{lang==="ru"?"Практика по желанию":"Optional practice"} · {h.optional.done}/{h.optional.total}</span>}
+                {!!h.essential.remaining && <span className="small">{lang==="ru"?"Ученику осталось":"Student has left"} · {h.essential.remaining} · {describeAction(h.actions[0],lang==="en")[0]}</span>}
                 {h.steps.some(s=>s.help) && <span className="pill violet self-start">{lang==="ru"?"Ученик просит разобрать":"Help requested"}</span>}
                 {h.needsRevision && <span className="pill orange self-start">{t("cls.hwHistoryRevision")} · {h.returnedIds.length}</span>}
-                {h.remaining > h.returnedIds.length && <span className="pill blue self-start">{t("hwT.partialN", { n: (h.total - h.remaining), total: h.total })}</span>}
+                {h.essential.remaining > h.returnedIds.length && <span className="pill blue self-start">{t("hwT.partialN", { n: h.essential.done, total: h.essential.total })}</span>}
                 {h.timeMs >= 60_000 && <span className="small muted self-start">⏱ {t("cls.hwTime", { t: h.timeMs < 3600e3 ? `${Math.round(h.timeMs / 60000)} мин` : `${Math.floor(h.timeMs / 3600e3)} ч ${String(Math.round((h.timeMs % 3600e3) / 60000)).padStart(2, "0")} мин` })}</span>}
                 {h.needs > 0 && (pendingWritingHref
                   ? <Link href={pendingWritingHref} className="pill orange self-start hover:underline">{t("hwT.needs", { n: h.needs })}</Link>

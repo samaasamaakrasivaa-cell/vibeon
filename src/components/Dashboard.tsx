@@ -280,13 +280,13 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
                           const student = hw.lesson.student;
                           const name = l.slotId && student ? [student.name, student.lastName].filter(Boolean).join(" ") : t("nav.homework");
                           const learner = l.slotId && student ? `&learner=${encodeURIComponent(student.id)}` : "";
-                          const [color, label] = hw.needsRevision ? ["orange", "cls.hwHistoryRevision"] as const
+                          const [color, label] = hw.actions.some(s=>s.priority==="essential" && s.phase==="revision") ? ["orange", "cls.hwHistoryRevision"] as const
                             : !hw.total ? ["grey", "cls.hwTimelineAssigned"] as const : hwPill[hw.state];
                           return <Link key={hw.lesson.id} href={`/class/${hw.lesson.id}?tab=homework${learner}`} prefetch={false}
                             className={`pill ${color}`} style={{ whiteSpace: "normal", overflowWrap: "anywhere", maxWidth: "100%" }}
                             title={`${hw.title} · ${hw.lesson.startsAt.toLocaleDateString(loc, { timeZone: tz })}`}>
-                            {name}: {t(label).toLowerCase()}
-                            {hw.remaining > 0 && ` · ${t("cls.hwTimelineRemaining", { n: hw.remaining, total: hw.total }).toLowerCase()}`}
+                            {name}: {!hw.essential.remaining && hw.optional.total ? hw.essentialReady ? lang==="ru"?"к уроку всё готово":"ready for class" : lang==="ru"?"по желанию":"optional practice" : t(label).toLowerCase()}
+                            {hw.essential.remaining > 0 && ` · ${t("cls.hwTimelineRemaining", { n: hw.essential.remaining, total: hw.essential.total }).toLowerCase()}`}
                           </Link>;
                         })}
                         {pack && <span className={`pill ${pack.lessonsLeft <= 1 ? "orange" : "grey"}`}>{t("prof.left", { n: pack.lessonsLeft, total: pack.lessonsTotal })}</span>}

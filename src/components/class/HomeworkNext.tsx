@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { priorityProgress,required,optionalLabel } from "@/lib/homework-priority";
 import { describeAction, type StepInfo } from "@/lib/homework-progress";
 
 export function focusStep(step: StepInfo, requested = 0) {
@@ -29,18 +30,19 @@ export function HomeworkNext({ steps, actions, en, saving, pending, go }: {
   steps: StepInfo[]; actions: StepInfo[]; en: boolean; saving: boolean; pending: number;
   go: (step: StepInfo, item?: number) => void;
 }) {
-  const previous = useRef(actions.length);
+  const {essential,optional,essentialReady,skipped} = priorityProgress(steps);
+  const previous = useRef(essential.remaining);
   const [finished, setFinished] = useState(false);
   const [notice, setNotice] = useState("");
   const first = actions[0];
   const blocked = steps.filter(s => s.phase === "blocked").length;
-  const total = steps.filter(s => !["blocked","material"].includes(s.phase)).length;
+  const total = essential.total;
   useEffect(() => {
     if (saving) return;
-    if (actions.length) setFinished(false);
+    if (essential.remaining || skipped) setFinished(false);
     else if (previous.current && !blocked && total) setFinished(true);
-    previous.current = actions.length;
-  }, [actions.length, blocked, total, saving]);
+    previous.current = essential.remaining;
+  }, [essential.remaining, skipped, blocked, total, saving]);
   const visited = useRef(false);
   useEffect(() => {
     if (visited.current) return;
@@ -57,15 +59,17 @@ export function HomeworkNext({ steps, actions, en, saving, pending, go }: {
     return () => { clearTimeout(id); visited.current = false; };
   }, []);
   const [detail, label] = first ? describeAction(first, en) : ["",""];
-  if (!total && !blocked && !notice) return null;
+  if (!total && !optional.total && !blocked && !notice) return null;
   return <section className="mb-4 rounded-2xl p-4 flex flex-wrap items-center gap-3" style={{ background:"var(--accent-bg)" }}>
     <div className="grow min-w-0" aria-live="polite">
       {!!notice && <p className="m-0 small">{notice}</p>}
       {saving ? <b>{en ? "Waiting for save confirmation" : "Ждём подтверждения сохранения"}</b> :
-        !!total && <b>{finished ? en ? "All done! " : "Всё готово! " : ""}
-        {en ? `${total-actions.length} of ${total} complete` : `Выполнено ${total-actions.length} из ${total}`}
-        {!!first && (en ? ` · ${actions.length} left` : ` · Осталось ${actions.length}`)}</b>}
-      {first && <div className="small">{first.help && (en ? "Marked for discussion · " : "Отмечено для разбора · ")}{detail}</div>}
+        !total && optional.total>0 && !essential.blocked ? <b>{en?"Optional practice":"Практика по желанию"}</b> :
+        !!total && <b>{essentialReady && optional.total>0 && !skipped ? en?"Ready for class · ":"К уроку всё готово · " : finished && !skipped ? en ? "All done! " : "Всё готово! " : ""}
+        {en ? `${essential.done} of ${total} complete` : `Выполнено ${essential.done} из ${total}`}
+        {!!essential.remaining && (en ? ` · ${essential.remaining} left` : ` · Осталось ${essential.remaining}`)}</b>}
+      {!!optional.total && <div className="small">{!!total && (en?"Optional practice · ":"Практика по желанию · ")} {optional.done}/{optional.total}</div>}
+      {first && <div className="small">{first.help && (en ? "Marked for discussion · " : "Отмечено для разбора · ")}{required(first)?detail:optionalLabel(first,en)}</div>}
       {!!pending && <div className="small">{en ? "Awaiting teacher review" : "На проверке у преподавателя"} · {pending}</div>}
       {!!blocked && <div className="small">{en ? "Teacher needs to check the task" : "Преподавателю нужно проверить задание"} · {blocked}</div>}
     </div>

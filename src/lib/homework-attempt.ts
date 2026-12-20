@@ -1,4 +1,6 @@
 import "server-only";
+import { priorityState, priorityKey, isPriority, appendPriority } from "./homework-priority";
+import { examInProgress, lockedAssignments, priorityEnabled } from "./homework-priority-server";
 import { Prisma, type User } from "@prisma/client";
 import { db } from "./db";
 import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue } from "./class/homework-batches";
@@ -10,7 +12,7 @@ import { currentSpeaking4Publication } from "./speaking4-review-server";
 import { writingLiveKey } from "./homework-writing";
 import { isDeepStrictEqual } from "node:util";
 
-type Action = { type: "hwSubmit" | "hwAgain" | "hwBookmark"; taskId: string; generation: number; on?: boolean; value?: unknown };
+type Action = { type: "hwSubmit" | "hwAgain" | "hwBookmark"; taskId: string; generation: number; priority?:unknown; version?:number; on?: boolean; value?: unknown };
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 
 /** The caller uses the authenticated participant's lesson, never a client-supplied lesson in a group. */
@@ -63,6 +65,10 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
           !isDeepStrictEqual(answer.payload, action.value)) return false;
       const now = new Date();
       const at = now.toISOString();
+      const current=priorityState(live,id,generation);
+      const priority=action.priority ?? current.priority;
+      if (!isPriority(priority) || current.version !== (action.version ?? 0)) return false;
+      if (priority!==current.priority && (!priorityEnabled() || examInProgress(live,id) || (await lockedAssignments(tx,[id])).size)) return false;
       const history = (work.history ??= {})[id] ??= [];
       // Keep the entire private snapshot. Only the public projection is sent to the classroom.
       history.push({ at, answer, exercise, acceptedRows: work.acceptedRows?.[id],
@@ -80,13 +86,14 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       })).filter((batch) => batch.taskIds.length);
       const day = new Intl.DateTimeFormat("en-CA", { timeZone: user.timezone }).format(now);
       live[homeworkBatchKey] = json(recordHomeworkIssue(earlier, data.batches.flatMap((b) => b.taskIds).filter((key) => key !== id), [id], now, day, true));
+      live[priorityKey]=appendPriority(live,id,generation+1,at,priority,lesson.homework!.dueAt,+now);
       await tx.answer.update({ where: { id: answer.id }, data: {
         status: "DRAFT", payload: {}, attempts: { increment: 1 }, teacherReview: Prisma.DbNull,
         aiDraft: Prisma.DbNull, shownToStudent: false, hwMs: 0,
       } });
       const student = lesson.student?.user;
       if (student) await tx.notification.create({ data: {
-        userId: student.id, kind: "homework", action: "open", link: `/class/${lessonId}?tab=homework&err=0#task-${id}`,
+        userId: student.id, kind: "homework", action: "open", link: `/class/${lessonId}?tab=homework&err=0&generation=${generation+1}#task-${id}`,
         title: student.lang === "EN" ? "Your teacher assigned another attempt." : "Преподаватель задал упражнение заново. Предыдущий ответ сохранён.",
       } });
       work.version++;
