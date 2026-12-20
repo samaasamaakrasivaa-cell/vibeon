@@ -145,12 +145,7 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
       <div className="flex flex-wrap items-center gap-2 [&>.btn]:max-w-full [&>.btn]:whitespace-normal">
         {next && (go || disabled ?
           <button type="button" className="btn primary sm" disabled={disabled} onClick={open}>{label}</button> :
-          <a className="btn primary sm" href={homeworkUrl(lesson, next.step)} onClick={event => {
-            const exposureId = track("open", choice);
-            const url = new URL(homeworkUrl(lesson, next.step), location.origin);
-            if (exposureId) url.searchParams.set("shortExposure", exposureId);
-            event.currentTarget.href = url.pathname + url.search + url.hash;
-          }}>{label}</a>)}
+          <a className="btn primary sm" href={homeworkUrl(lesson, next.step)} onClick={() => { track("open", choice); }}>{label}</a>)}
         {!next && <>
           <button type="button" className="btn secondary sm" onClick={() => { change(defaults); conditionsButton.current?.focus(); }}>{en ? "Change conditions" : "Изменить условия"}</button>
           {go ? <button type="button" className="btn plain sm" onClick={reset}>{en ? "All exercises" : "Все задания"}</button> :

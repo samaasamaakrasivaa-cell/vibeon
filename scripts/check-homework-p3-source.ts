@@ -76,11 +76,22 @@ async function main() {
     assert.equal(report?.sessions?.completed48h, 1);
     assert.equal((await observedHomeworkReport(teacher.id, [outside], period, {}))?.completion, null);
     assert.equal((await observedHomeworkReport(foreign.id, [student], period, {}))?.completion, null);
-    await recordShortHistory(db, user.id, student.id, lesson.id, { minutes: 5, mode: "silent" }, randomUUID(), null, at(96) - 91 * 24 * hour);
+    const now = at(96);
+    const boundary = now - 90 * 24 * hour;
+    const exactId = randomUUID();
+    const expiredId = randomUUID();
+    await recordShortHistory(db, user.id, student.id, lesson.id, { minutes: 5, mode: "silent" }, exactId, null, boundary);
+    await recordShortHistory(db, user.id, student.id, lesson.id, { minutes: 5, mode: "silent" }, expiredId, null, boundary - 1);
+    await db.$executeRaw`UPDATE "User" SET notify = jsonb_set(notify, '{homeworkPlanMetricsV1,history,broken}',
+      '{"kind":"plan","at":"damaged","savedAt":123}'::jsonb) WHERE id = ${user.id}`;
+    const beforeCleanup = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { notify: true } });
+    const oldReport = readHomeworkStudyHistory(beforeCleanup.notify, student.id, boundary - hour, boundary + hour, now);
+    assert.deepEqual(oldReport.map(entry => entry.id), ["short:" + exactId]);
     assert.equal(await purgeHomeworkStudyHistory(db, at(96)), 1);
     const updated = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { notify: true } });
     assert.equal(readHomeworkStudyHistory(updated.notify, student.id, begin, at(96)).length, 4);
     assert.equal(await purgeHomeworkStudyHistory(db, at(96)), 0);
+    assert.equal(await purgeHomeworkStudyHistory(db, at(96) + 1), 1);
     console.log("P3 PostgreSQL · authorized snapshots, first check with blanks, session dedupe, cancelled version, separate teacher");
   } finally {
     await db.user.deleteMany({ where: { id: { in: [teacher.id, foreign.id, user.id] } } });
