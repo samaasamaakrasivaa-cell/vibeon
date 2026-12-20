@@ -22,7 +22,10 @@ function permitted(source: Issued | undefined, target: Target) {
       step.phase !== "completed" || !canPlanStep(step, task.options)) return;
   const work = readWritingWork(lesson.live);
   const answer = lesson.answers.find(a => a.taskId === taskId && a.studentId === lesson.studentId);
-  if (answer?.status !== "REVIEWED" || !hasHomeworkComparison(lesson, task, answer, work)) return;
+  // The timeline may project REVIEWED for a legacy correction. Only an explicit
+  // teacher decision on the stored answer can grant a comparison from a cheer.
+  const review = answer?.teacherReview as { ok?: boolean } | null;
+  if (answer?.status !== "REVIEWED" || review?.ok !== true || !hasHomeworkComparison(lesson, task, answer, work)) return;
   const at = task.type === "record" || task.type === "speak" ? work.previousRecordings?.[taskId]?.at(-1)?.at
     : work.exercises[taskId]?.attempts?.at(-1)?.returnedAt;
   return at && supportId(lessonId, lesson.studentId, taskId, generation, at);

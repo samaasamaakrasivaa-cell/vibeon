@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
 import { changeWritingHomework } from "../src/lib/homework-writing-server";
 import { momentsFor } from "../src/lib/teacher/moments";
-import { decideSupport, homeworkSupportFacts, supportCards } from "../src/lib/teacher/homework-support";
+import { homeworkFor } from "../src/lib/homework";
+import { supportId, decideSupport, homeworkSupportFacts, supportCards } from "../src/lib/teacher/homework-support";
 import { supportReason, supportWeek } from "../src/lib/teacher/homework-support-rules";
 
 async function main() {
@@ -182,6 +183,27 @@ async function main() {
     const awards = await db.award.findMany({ where: { teacherId: teacher.id } });
     assert.equal(awards.length, 2);
     assert.ok(awards[0].kind === "cheer" && !awards[0].pinned && !awards[0].onMain);
+    // A legacy translation can look reviewed in the timeline without a published teacher decision.
+    const arrow = await db.task.create({ data: { templateId: template.id, type: "translate", title: "Translate",
+      section: "homework", content: "Раз → One" } });
+    const returnedAt = new Date(Date.now() - 5000).toISOString();
+    const legacy = await db.lessonInstance.create({ data: { teacherId: teacher.id, studentId: ids[0],
+      templateId: template.id, startsAt: new Date(), status: "DONE", finishedAt: new Date(),
+      live: { homeworkWritingV1: { version: 3, acceptedRows: { [arrow.id]: { 0: "Uno" } }, exercises: {
+        [arrow.id]: { state: "accepted", attempts: [{ returnedAt, feedback: { correct: false, fields: {} }, values: { 0: "Oen" } }] },
+      } } }, homework: { create: { taskIds: [arrow.id], manual: true } },
+      answers: { create: [{ studentId: ids[0], taskId: arrow.id, status: "NEEDS_REVIEW", payload: { val: { 0: "Uno" } } }] } } });
+    const target = { lessonId: legacy.id, taskId: arrow.id, generation: 0 };
+    const key = { id: supportId(legacy.id, ids[0], arrow.id, 0, returnedAt), studentId: ids[0], teacherId: teacher.id };
+    await db.studentEvent.create({ data: { ...key, doneAt: new Date(), day: returnedAt.slice(0, 10),
+      text: JSON.stringify({ ...target, later: false, confirmedAt: Date.now() }) } });
+    await db.award.create({ data: { ...key, name: "Synthetic", kind: "cheer", icon: "heart", color: "rose" } });
+    const [display] = await homeworkFor({ studentId: ids[0] }, [legacy.id]);
+    assert.equal(display.lesson.answers[0].status, "REVIEWED");
+    assert.equal(display.lesson.answers[0].teacherReview, null);
+    assert.equal((await supportLinks(a.user, [key])).size, 0);
+    await recordSupportComparison(a.user, target);
+    assert.equal((await homeworkSupportFacts(teacher.id, ids[0])).find(f => f.id === key.id)?.comparisonOpenedAt, undefined);
     console.log("P3 rules, group isolation, publication, limits, decisions and duplicate requests OK");
   } finally {
     await db.lessonInstance.deleteMany({ where: { teacherId: teacher.id } });
