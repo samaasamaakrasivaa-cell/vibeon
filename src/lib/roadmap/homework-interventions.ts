@@ -7,7 +7,7 @@ export type HomeworkPlan = HomeworkTarget & {
 };
 export type HomeworkSession = {
   id: string; teacherId: string; shownAt: number; endedAt: number;
-} & ({ offered: true; target: HomeworkTarget | null } | { offered: false });
+} & ({ offered: true; target: HomeworkTarget | null; evidenceKey: string; actionCoverage: boolean } | { offered: false });
 export type HomeworkSupport = HomeworkEdition & {
   id: string; teacherId: string; at: number;
   type: "helpRequested" | "exampleReviewed" | "rewardProposed" | "rewardConfirmed" | "rewardHidden" |
@@ -107,9 +107,11 @@ export function homeworkShortSessions(
       (edition.withdrawnAt !== undefined && edition.withdrawnAt <= session.endedAt)) {
       counters.incomplete++; continue;
     }
+    if (!session.actionCoverage) { counters.incomplete++; continue; }
     counters.eligible++;
     const events = observedTargetActions(target, edition, observed, time);
-    const saved = events.filter(fact => fact.at >= session.shownAt && fact.at <= session.endedAt && savedWork.has(fact.action));
+    const saved = events.filter(fact => fact.shortSessionId === session.evidenceKey &&
+      fact.at >= session.shownAt && fact.at <= session.endedAt && savedWork.has(fact.action));
     if (saved.some(fact => !credited.has(fact.id))) {
       counters.productive++;
       for (const fact of saved) credited.add(fact.id);

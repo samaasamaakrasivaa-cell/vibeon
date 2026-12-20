@@ -7,7 +7,7 @@ import { sameLessonScope, type TopicWork } from "@/lib/class/lesson-discussion";
 import { readWritingWork } from "@/lib/homework-writing";
 import { readPlans } from "@/lib/study/plan-store";
 import { homeworkTarget, resolveHomeworkTarget, type HomeworkTarget } from "@/lib/study/homework-target";
-import { homeworkCompletion, homeworkHour, homeworkSeriesKey, type HomeworkFilter, type HomeworkPeriod } from "./homework-completion";
+import { homeworkCompletion, homeworkEditionKey, homeworkHour, type HomeworkFilter, type HomeworkPeriod } from "./homework-completion";
 import { homeworkObservationKey, projectHomeworkLedger } from "./homework-observation";
 import { readHomeworkStudyHistory } from "../study/homework-analytics";
 import { homeworkStudyEdition, projectHomeworkStudyHistory } from "./homework-study-source";
@@ -49,10 +49,10 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
   // results. The first captured issue is not a claim about older assignments.
   const observation = Number.isFinite(earliest) ? { teacherId, from: earliest, to: period.to } : null;
   const time = observation ?? { teacherId, from: period.from, to: period.to };
-  const scopedIssues = issues.map(issue => {
-    const key = homeworkSeriesKey(issue);
-    const modes = study.modes.get(key);
-    return { ...issue, planned: study.planned.has(key) || undefined,
+  const withStudy = (activity: typeof study) => issues.map(issue => {
+    const key = homeworkEditionKey(issue);
+    const modes = activity.modes.get(key);
+    return { ...issue, planned: activity.planned.has(key) || undefined,
       mode: filter.mode && modes?.has(filter.mode) ? filter.mode : undefined };
   });
   const plans = study.plans.length ? homeworkPlanReturns(study.plans, facts, issues, time, period) : undefined;
@@ -68,13 +68,16 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
     const week = 7 * 24 * homeworkHour;
     for (let to = period.to; to - week >= Math.max(period.from, observation.from); to -= week) {
       const interval = { from: to - week, to };
-      const value = homeworkCompletion(scopedIssues, facts, { ...observation, to }, interval, filter);
+      const historical = filter.mode || filter.planned !== undefined
+        ? projectHomeworkStudyHistory(teacherId, entries.filter(entry => entry.at < to), issues, interval, filter)
+        : study;
+      const value = homeworkCompletion(withStudy(historical), facts, { ...observation, to }, interval, filter);
       if (value.total) trend.unshift({ ...interval, started: value.started, timely: value.timely, total: value.total });
     }
   }
   return {
     observation,
-    completion: observation ? homeworkCompletion(scopedIssues, facts, observation, period, filter) : null,
+    completion: observation ? homeworkCompletion(withStudy(study), facts, observation, period, filter) : null,
     plans,
     sessions: study.sessions.length ? homeworkShortSessions(study.sessions, facts, issues, time, period) : undefined,
     reminders: reminders.length ? homeworkReminderOutcomes(reminders, facts, issues, time, period) : undefined,

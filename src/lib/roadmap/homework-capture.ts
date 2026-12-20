@@ -12,8 +12,9 @@ function sameComposition(left: CapturedHomeworkEdition, right: Composition) {
 
 // This helper belongs at a verified mutation, while the recipient's lesson is
 // locked. Only first issuance can establish a known original composition.
-export function captureHomeworkEdition(value: unknown, composition: Composition, firstIssue: boolean): HomeworkLedger {
+export function captureHomeworkEdition(value: unknown, composition: Composition, firstIssue: boolean): HomeworkLedger | null {
   const ledger = readHomeworkLedger(value);
+  if (!ledger) return null;
   const versions = ledger.editions.filter(item => item.seriesId === composition.seriesId);
   const previous = versions.at(-1);
   if (!previous && !firstIssue || previous && sameComposition(previous, composition)) return ledger;
@@ -32,13 +33,14 @@ export function captureHomeworkEdition(value: unknown, composition: Composition,
 type Action = {
   seriesId: string; exerciseId: string; generation: number; at: number;
   action: CapturedHomeworkFact["action"];
-  filled?: number; skipped?: number;
+  filled?: number; skipped?: number; shortSessionId?: string;
 };
 
 // Meaningful saves may repeat over time. Singleton facts are idempotent within
 // the relevant cycle. The first completion and its fullness never get rewritten.
-export function captureHomeworkAction(value: unknown, event: Action): HomeworkLedger {
+export function captureHomeworkAction(value: unknown, event: Action): HomeworkLedger | null {
   const ledger = readHomeworkLedger(value);
+  if (!ledger) return null;
   const edition = ledger.editions.findLast(item => item.seriesId === event.seriesId && item.issuedAt <= event.at);
   if (!edition || !edition.exercises.some(item => item.id === event.exerciseId && item.generation === event.generation && item.tracked)) return ledger;
   const history = ledger.facts.filter(item => item.seriesId === event.seriesId && item.exerciseId === event.exerciseId && item.generation === event.generation);

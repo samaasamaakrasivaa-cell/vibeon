@@ -41,6 +41,7 @@ export type HomeworkFact = HomeworkEdition & {
   cycle: number;
   at: number;
   action: HomeworkAction;
+  shortSessionId?: string;
   // The first confirmed completion may follow self-check with blanks (#531).
   filled?: number;
   skipped?: number;

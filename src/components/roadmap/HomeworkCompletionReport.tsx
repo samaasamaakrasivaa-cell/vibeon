@@ -81,10 +81,11 @@ export function HomeworkCompletionReport({
       <div><button className="btn tinted sm" type="submit">{language("Показать", "Show")}</button></div>
     </form>
     <div className="space-y-1">
-      <p className="font-semibold">{language("Достоверные наблюдения", "Verified observation")} · {
+      <p className="font-semibold">{language("Выдачи с подтверждённой историей", "Assignments with verified history")} · {
         coverageStart < coverageEnd ? interval(coverageStart, coverageEnd) : noData}</p>
-      {coverageStart < coverageEnd && (coverageStart > period.from || coverageEnd < period.to) && <p className="muted text-sm">
-        {language("За остальную часть выбранного периода наблюдений нет.", "The rest of the selected period is unobserved.")}
+      {coverageStart < coverageEnd && <p className="muted text-sm">
+        {language("Показатели охватывают выдачи с подтверждённой историей в этом интервале.",
+          "Metrics cover assignments with verified history in this range.")}
       </p>}
     </div>
     {completion ? <>

@@ -27,8 +27,8 @@ export async function HomeworkReportSection({ teacherId, rows, students, en, day
     planned: query.p3Planned === "yes" ? true : query.p3Planned === "no" ? false : undefined,
   };
   const period = { from: now - days * 24 * homeworkHour, to: now };
-  const known = await confirmedHomeworkActivity(teacherId, students, rows, period, filter);
-  const observed = await observedHomeworkReport(teacherId, students, period, filter, known.deliveries);
+  const known = await confirmedHomeworkActivity(teacherId, students, rows, period, filter).catch(() => undefined);
+  const observed = await observedHomeworkReport(teacherId, students, period, filter, known?.deliveries).catch(() => undefined);
   const formats = [...new Set(rows.filter(row => row.lesson.teacherId === teacherId).flatMap(row => row.steps.map(step => step.type)))]
     .map(value => ({ value, label: TYPES[value as TaskType]?.[en ? "en" : "ru"] ?? value }));
   return <HomeworkCompletionReport en={en} days={days} period={period} observation={observed?.observation ?? null} filter={filter}
@@ -39,5 +39,5 @@ export async function HomeworkReportSection({ teacherId, rows, students, en, day
       { value: "silent", label: en ? "Quiet" : "В тишине" },
       { value: "written", label: en ? "Written" : "Письменно" },
     ]} completion={observed?.completion ?? null} plans={observed?.plans} sessions={observed?.sessions}
-    reminders={observed?.reminders} trend={observed?.trend} known={known.counts} />;
+    reminders={observed?.reminders} trend={observed?.trend} known={known?.counts} />;
 }

@@ -22,17 +22,22 @@ async function main() {
     const begin = Date.now() - 96 * hour;
     const at = (hours: number) => begin + hours * hour;
     const exercise = { id: "gap-01", generation: 0, priority: "required" as const, format: "gap", tracked: true, planVersion: 0 };
-    const issued = { seriesId: "issue", issuedAt: at(1), dueAt: at(12), categoriesEnabled: true, observed: true, exercises: [exercise] };
+    const issued = { seriesId: "issue", issuedAt: at(1), dueAt: at(12), categoriesEnabled: true, observed: true,
+      shortSessionActionsObserved: true, exercises: [exercise] };
     const snap = captureHomeworkEdition(null, issued, true);
     const fact = { seriesId: "issue", exerciseId: exercise.id, generation: 0, at: at(5) };
-    const checked = captureHomeworkAction(snap, { ...fact, action: "checked" });
+    const exposureId = randomUUID();
+    const checked = captureHomeworkAction(snap, { ...fact, action: "checked", shortSessionId: "short:" + exposureId });
     const closed = captureHomeworkAction(checked, { ...fact, action: "completed", filled: 2, skipped: 1 });
+    assert.ok(closed);
     assert.deepEqual(captureHomeworkAction(closed, { ...fact, at: at(6), action: "completed", filled: 3, skipped: 0 }), closed);
-    assert.deepEqual(captureHomeworkEdition(null, issued, false).editions, []);
+    assert.deepEqual(captureHomeworkEdition(null, issued, false)?.editions, []);
     const lesson = await db.lessonInstance.create({ data: { teacherId: teacher.id, studentId: student.id, status: "DONE",
       startsAt: new Date(begin), live: { [homeworkObservationKey]: closed } } });
     await db.lessonInstance.create({ data: { teacherId: foreign.id, studentId: outside.id, status: "DONE",
       startsAt: new Date(begin), live: { [homeworkObservationKey]: closed } } });
+    await db.lessonInstance.create({ data: { teacherId: teacher.id, studentId: student.id, status: "DONE",
+      startsAt: new Date(begin), live: { [homeworkObservationKey]: { editions: closed.editions } } } });
     const target = { lessonId: lesson.id, batch: "issue", taskId: exercise.id,
       version: JSON.stringify([[exercise.id, exercise.generation, exercise.planVersion]]) };
     const period = { from: begin, to: at(96) };
@@ -44,7 +49,6 @@ async function main() {
       await recordPlanHistory(tx, user.id, { ...plan, version: 2, start: at(7), end: at(8) }, "hwp_new", "scheduled", at(3));
       await recordPlanHistory(tx, user.id, { ...plan, version: 2, start: at(7), end: at(8) }, "hwp_new", "cancelled", at(4));
     });
-    const exposureId = randomUUID();
     await Promise.all([0, 1].map(() => recordShortHistory(db, user.id, student.id, lesson.id,
       { minutes: 10, mode: "written" }, exposureId, target, at(5) - 60_000)));
     await recordShortHistory(db, user.id, student.id, lesson.id,

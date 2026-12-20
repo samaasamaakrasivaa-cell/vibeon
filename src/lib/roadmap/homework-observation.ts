@@ -14,14 +14,14 @@ const editionSchema = z.object({
   seriesId: id, version: integer, issuedAt: integer, dueAt: integer.nullable().optional(),
   nextLessonAt: integer.optional(), withdrawnAt: integer.optional(),
   reason: z.enum(["issued", "added", "reduced", "changed"]), categoriesEnabled: z.boolean(),
-  observed: z.boolean(), exercises: z.array(targetStep),
+  observed: z.boolean(), shortSessionActionsObserved: z.boolean().optional(), exercises: z.array(targetStep),
   comparison: z.object({ variant: id, level: id, frequency: id, calendar: id,
     opportunity: z.enum(["available", "used", "unavailable"]).optional() }).optional(),
 });
 const factSchema = z.object({
   id, seriesId: id, version: integer, exerciseId: id, generation: integer, attempt: integer, cycle: integer, at: integer,
   action: z.enum(["started", "saved", "checked", "submitted", "completed",
-    "returned", "resubmitted", "accepted", "blocked", "unblocked"]), filled: integer.optional(), skipped: integer.optional(),
+    "returned", "resubmitted", "accepted", "blocked", "unblocked"]), shortSessionId: id.optional(), filled: integer.optional(), skipped: integer.optional(),
   accuracy: z.object({ rubric: id, correct: integer, total: integer }).optional(),
 });
 export type CapturedHomeworkEdition = z.infer<typeof editionSchema>;
@@ -30,23 +30,20 @@ type Edition = CapturedHomeworkEdition;
 type Fact = CapturedHomeworkFact;
 export type HomeworkLedger = { editions: Edition[]; facts: Fact[] };
 type Scope = { teacherId: string; studentId: string; lessonId: string };
-export type ObservedHomeworkIssue = Omit<HomeworkIssue, "exercises"> & Pick<Edition, "exercises">;
+export type ObservedHomeworkIssue = Omit<HomeworkIssue, "exercises"> & Pick<Edition, "exercises" | "shortSessionActionsObserved">;
 
-export function readHomeworkLedger(value: unknown): HomeworkLedger {
-  const ledger = value as Partial<HomeworkLedger> | null;
-  const editions = Array.isArray(ledger?.editions) ? ledger.editions : [];
-  const facts = Array.isArray(ledger?.facts) ? ledger.facts : [];
+const ledgerSchema = z.object({ editions: z.array(editionSchema), facts: z.array(factSchema) });
+
+export function readHomeworkLedger(value: unknown): HomeworkLedger | null {
+  if (value == null) return { editions: [], facts: [] };
   // A malformed writer record removes coverage for that lesson. Reading a
   // partially invalid stream as complete would present false negatives.
-  const validEditions = z.array(editionSchema).safeParse(editions);
-  const validFacts = z.array(factSchema).safeParse(facts);
-  return validEditions.success && validFacts.success
-    ? { editions: validEditions.data, facts: validFacts.data }
-    : { editions: [], facts: [] };
+  const parsed = ledgerSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 export function projectHomeworkLedger(scope: Scope, value: unknown): { issues: ObservedHomeworkIssue[]; facts: HomeworkFact[] } {
-  const { editions, facts } = readHomeworkLedger(value);
+  const { editions, facts } = readHomeworkLedger(value) ?? { editions: [], facts: [] };
   return {
     issues: editions.map(edition => ({ ...edition, ...scope })),
     facts: facts.map(fact => ({ ...fact, ...scope, id: JSON.stringify([scope.studentId, scope.lessonId, fact.id]) })),

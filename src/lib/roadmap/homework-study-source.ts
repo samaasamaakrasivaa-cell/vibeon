@@ -1,4 +1,4 @@
-import { homeworkHour } from "./homework-completion";
+import { homeworkEditionKey, homeworkHour } from "./homework-completion";
 import type { HomeworkFilter, HomeworkPeriod } from "./homework-completion";
 import type { HomeworkPlan, HomeworkSession } from "./homework-interventions";
 import type { ObservedHomeworkIssue } from "./homework-observation";
@@ -33,9 +33,9 @@ export function projectHomeworkStudyHistory(teacherId: string, entries: readonly
     const task = matched?.steps[0];
     const edition = matched?.edition;
     if (entry.kind === "plan") {
+      if (edition && entry.status === "scheduled") planned.add(homeworkEditionKey(edition));
       if (filter.mode || filter.planned === false || (filter.format || filter.category) && !matched?.steps.some(step =>
         (!filter.format || step.format === filter.format) && (!filter.category || step.priority === filter.category))) continue;
-      if (edition) planned.add(JSON.stringify([edition.studentId, edition.lessonId, edition.seriesId]));
       plans.push({
         id: JSON.stringify([entry.studentId, entry.id]), teacherId, studentId: entry.studentId,
         lessonId: entry.lessonId, seriesId: entry.target.batch, version: edition?.version ?? 0,
@@ -47,17 +47,18 @@ export function projectHomeworkStudyHistory(teacherId: string, entries: readonly
       if (entry.at < period.from || entry.at >= period.to) continue;
       if ((filter.mode && filter.mode !== entry.mode) || (filter.format && task?.format !== filter.format) ||
           (filter.category && task?.priority !== filter.category)) continue;
-      if (filter.planned !== undefined) continue;
       if (edition) {
-        const key = JSON.stringify([edition.studentId, edition.lessonId, edition.seriesId]);
+        const key = homeworkEditionKey(edition);
         const values = modes.get(key) ?? new Set<string>();
         values.add(entry.mode);
         modes.set(key, values);
       }
+      if (filter.planned !== undefined) continue;
       const base = { id: JSON.stringify([entry.studentId, entry.id]), teacherId, shownAt: entry.at,
         endedAt: entry.at + entry.minutes * homeworkHour / 60 };
       if (!entry.target) sessions.push({ ...base, offered: false });
-      else sessions.push({ ...base, offered: true, target: edition ? {
+      else sessions.push({ ...base, offered: true, actionCoverage: edition?.shortSessionActionsObserved === true,
+        evidenceKey: entry.id, target: edition ? {
         studentId: edition.studentId, lessonId: edition.lessonId, seriesId: edition.seriesId, version: edition.version,
         exerciseId: entry.target.taskId ?? undefined, generation: task?.generation,
       } : null });
