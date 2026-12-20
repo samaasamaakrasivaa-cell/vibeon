@@ -8,9 +8,9 @@
     "base_sha": "f066f4347a7465f08bd2d33eae101a55f612bc9b",
     "branch": "codex/live-classroom/short-exposure",
     "head_sha": "d93ad1a04ee6f683c5de7068e8aff2e9dc891a31",
-    "next": "#562 на main с #547. P1 #559 снят на 864ee87b. Повторное ревью 06 пройдено, сверка CI и Chromium под медленной сетью. Жду #559 и передачу слота 00/07.",
+    "next": "Проверено дерево 947ec349 с main bdc94bff. CI и 09 успешны. Жду проверку 04, подтверждение CD #559 и передачу слота 00 (#8 issuecomment-7889831283), затем штатный выпуск #562.",
     "pr": 562,
-    "stage": "review",
+    "stage": "blocked",
     "test_run": 50646443325
   },
   "release": null,
