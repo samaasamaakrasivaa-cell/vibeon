@@ -74,12 +74,24 @@ async function main() {
   const read = async (id = user.id) => (await db.user.findUniqueOrThrow({ where: { id }, select: { notify: true } })).notify;
   try {
     const tick = createHistoryMaintenance();
-    await db.$transaction(async tx => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(542, 547)`;
+    const info = console.info;
+    const marks: unknown[][] = [];
+    const start = Date.now();
+    try {
+      console.info = (...args) => marks.push(args);
+      await db.$transaction(async tx => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(542, 547)`;
+        await tick(now);
+        assert.deepEqual(await read(), data);
+      });
+      assert.deepEqual(marks, []);
       await tick(now);
-      assert.deepEqual(await read(), data);
-    });
-    await tick(now);
+      await tick(now);
+      assert.equal(marks.length, 1);
+      const stamp = new Date(String(marks[0][1]));
+      assert.ok(+stamp >= start && +stamp <= Date.now());
+      assert.deepEqual(marks[0], ["[study] history_cleanup_completed", stamp.toISOString()]);
+    } finally { console.info = info; }
     const expected = { ...other, homeworkPlanMetricsV1: { ...metrics, history: { edge: boundary, new: recent } } };
     assert.deepEqual(await read(), expected, "Remove only expired entries, keeping the exact 90-day boundary");
     await createHistoryMaintenance()(now);

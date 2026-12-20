@@ -10,6 +10,8 @@ on:
       - deploy/release-preflight.sh
       - deploy/pt02-placementedit-check.sh
       - scripts/test-release-preflight.py
+      - scripts/observe-study-cleanup.py
+      - scripts/test-observe-study-cleanup.py
       - scripts/observe-compose.py
       - scripts/test-observe-compose.py
       - deploy/release-policy.json
@@ -20,6 +22,8 @@ on:
       - deploy/release-preflight.sh
       - deploy/pt02-placementedit-check.sh
       - scripts/test-release-preflight.py
+      - scripts/observe-study-cleanup.py
+      - scripts/test-observe-study-cleanup.py
       - scripts/observe-compose.py
       - scripts/test-observe-compose.py
       - deploy/release-policy.json
@@ -42,6 +46,10 @@ on:
         default: false
       pt02_placementedit_check:
         description: Check the fixed PT-02 inventory for editor overrides
+        type: boolean
+        default: false
+      study_cleanup_check:
+        description: Check only the current app revision and last committed study cleanup (read only)
         type: boolean
         default: false
       homework_history_check:
@@ -67,6 +75,7 @@ jobs:
       - name: Validate the read-only preflight and redaction
         run: |
           bash -n deploy/release-preflight.sh
+          python3 -B scripts/test-observe-study-cleanup.py
           bash -n deploy/pt02-placementedit-check.sh
           python3 scripts/test-release-preflight.py
           python3 scripts/test-observe-compose.py
@@ -98,6 +107,7 @@ jobs:
           COMPOSE_OBSERVATION: ${{ github.event_name == 'workflow_dispatch' && inputs.compose_observation }}
           STORAGE_OBSERVATION: ${{ inputs.storage_observation }}
           PT02_PLACEMENTEDIT_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.pt02_placementedit_check }}
+          STUDY_CLEANUP_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.study_cleanup_check }}
           HOMEWORK_HISTORY_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.homework_history_check }}
           WRITING_LANGUAGE_OBSERVATION: ${{ github.event_name == 'workflow_dispatch' && inputs.writing_language_observation }}
           FULL_BACKUP: ${{ inputs.full_backup }}
@@ -105,7 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$COMPOSE_OBSERVATION" == true ]]; then
-            [[ "$FULL_BACKUP" != true && "$STORAGE_OBSERVATION" != true && "$PT02_PLACEMENTEDIT_CHECK" != true && "$HOMEWORK_HISTORY_CHECK" != true && "$WRITING_LANGUAGE_OBSERVATION" != true ]]
+            [[ "$STUDY_CLEANUP_CHECK" != true && "$FULL_BACKUP" != true && "$STORAGE_OBSERVATION" != true && "$PT02_PLACEMENTEDIT_CHECK" != true && "$HOMEWORK_HISTORY_CHECK" != true && "$WRITING_LANGUAGE_OBSERVATION" != true ]]
           fi
           if [[ -z "$SSH_KEY" || -z "$SSH_HOST" ]]; then
             echo 'Delivery connection is unavailable: SSH_KEY or SSH_HOST is missing.' >&2
@@ -127,6 +137,17 @@ jobs:
             "$SSH_HOST" "$DELIVERY_SSH_DIR" "$DELIVERY_SSH_DIR" > "$DELIVERY_SSH_DIR/config"
           if [[ "$COMPOSE_OBSERVATION" == true ]]; then
             python3 -I -B scripts/observe-compose.py "$DELIVERY_SSH_DIR/config"
+            exit 0
+          fi
+          if [[ "$STUDY_CLEANUP_CHECK" == true ]]; then
+            [[ "$COMPOSE_OBSERVATION" != true && "$FULL_BACKUP" != true && "$STORAGE_OBSERVATION" != true && "$PT02_PLACEMENTEDIT_CHECK" != true && "$HOMEWORK_HISTORY_CHECK" != true && "$WRITING_LANGUAGE_OBSERVATION" != true ]]
+            if ! result=$(ssh -F "$DELIVERY_SSH_DIR/config" srv 'python3 -I -B -' < scripts/observe-study-cleanup.py 2>/dev/null); then
+              echo 'No recent committed sweep verified for this running container.' >&2
+              exit 1
+            fi
+            [[ "$result" =~ ^[0-9a-f]{40}[[:space:]][0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$ ]]
+            [[ "${result%% *}" == "$GITHUB_SHA" ]]
+            echo "Study cleanup confirmed $result"
             exit 0
           fi
           if [[ "$HOMEWORK_HISTORY_CHECK" == true ]]; then
