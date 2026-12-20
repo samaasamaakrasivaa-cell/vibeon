@@ -205,6 +205,22 @@ async function run(test) {
         const step = new URL(a.url()).hash.slice(6);
         await edit(a, step, 0, "immediate from dashboard", true);
         assert.equal(await productive(), 2);
+        await a.goto("/student");
+        let slowFilter = false;
+        await a.route("**/student", async route => {
+          const request = route.request();
+          if (request.headers()["next-action"] && request.postData()?.includes('"filter"')) {
+            slowFilter = true;
+            await sleep(450);
+          }
+          await route.continue();
+        });
+        await click(a, "10 минут");
+        await link.click();
+        await a.waitForURL("**/class/" + la + "?**");
+        assert(slowFilter);
+        await edit(a, new URL(a.url()).hash.slice(6), 0, "after slow filter", true);
+        assert.equal(await productive(), 3);
         assert.deepEqual(errors, []);
         console.log("Short practice: restored filters, explicit click, delayed opening and immediate edit OK");
         return;

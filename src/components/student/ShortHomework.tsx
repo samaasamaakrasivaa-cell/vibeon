@@ -36,6 +36,7 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   const [choice, setChoice] = useState(defaults);
   const [started, setStarted] = useState<ReturnType<typeof chunk>>();
   const conditionsButton = useRef<HTMLButtonElement>(null);
+  const dashboardFilter = useRef<Promise<void> | undefined>(undefined);
   const exposureRef = useRef<{ id: string; target: ReturnType<typeof homeworkTarget> | null; expires: number } | undefined>(undefined);
 
   const register = (opening: ShortOpening, conditions: Conditions, restored: boolean) => {
@@ -94,7 +95,8 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
       ? { id: globalThis.crypto.randomUUID(), target: step ? homeworkTarget(lesson, steps, step) : null }
       : undefined;
     exposureRef.current = exposure && { ...exposure, expires: Date.now() + value.minutes * 60_000 };
-    void logChoice(lesson, { kind: "filter", ...value, exposure }).catch(() => {});
+    const request = logChoice(lesson, { kind: "filter", ...value, exposure }).catch(() => {});
+    dashboardFilter.current = !go && exposure ? openingReady(request) : undefined;
   };
   const selection = () => {
     if (!next || !minutes || !globalThis.crypto?.randomUUID) {
@@ -176,12 +178,23 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
       <div className="flex flex-wrap items-center gap-2 [&>.btn]:max-w-full [&>.btn]:whitespace-normal">
         {next && (go || disabled ?
           <button type="button" className="btn primary sm" disabled={disabled} onClick={open}>{label}</button> :
-          <a className="btn primary sm" href={homeworkUrl(lesson, next.step)} onClick={event => {
+          <a className="btn primary sm" href={homeworkUrl(lesson, next.step)} onClick={async event => {
             const href = homeworkUrl(lesson, next.step);
-            event.currentTarget.href = href;
+            event.currentTarget.setAttribute("href", href);
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
             const selected = selection();
-            if (selected) event.currentTarget.href = transferOpening(href, selected.opening, selected.restored);
+            if (!selected) return;
+            const link = event.currentTarget;
+            const pending = dashboardFilter.current;
+            if (pending && !selected.restored) {
+              // Navigating immediately can abort the filter request on a slow connection.
+              // Never follow a stale link after another choice, reset or double click.
+              event.preventDefault();
+              await pending;
+              if (dashboardFilter.current !== pending || !link.isConnected || link.getAttribute("href") !== href) return;
+              dashboardFilter.current = undefined;
+              location.assign(transferOpening(href, selected.opening));
+            } else link.href = transferOpening(href, selected.opening, selected.restored);
           }}>{label}</a>)}
         {!next && <>
           <button type="button" className="btn secondary sm" onClick={() => { change(defaults); conditionsButton.current?.focus(); }}>{en ? "Change conditions" : "Изменить условия"}</button>
