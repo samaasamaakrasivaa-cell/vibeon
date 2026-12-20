@@ -8,7 +8,7 @@
     "base_sha": "7f7dd4e6f02731ec6d0862250dae19efa3d0d8f6",
     "branch": "codex/teacher/homework-p3",
     "head_sha": "62be4aeb32382c2f7e01f9d4490cec2afb4d0059",
-    "next": "Пройдено локальное ревью, сверка CI #546. Подключить после #539 с ветки codex/teacher/homework-p3-comparison, проверить реальное событие просмотра. До снятия compose_contract_mismatch допуск закрыт.",
+    "next": "CI и ревью #546 пройдены. #553 на 63aa8a9d, CI 50615624405, после #546 и #549. Очередь 00 сохраняет следующий merge за #552. Ждём диагностику #550.",
     "pr": 546,
     "stage": "review",
     "test_run": 50614052035
