@@ -2,11 +2,10 @@ import "server-only";
 import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
 import type { homeworkHistoryForReview } from "@/lib/homework";
-import { sameAttempt } from "@/lib/homework-notices";
 import { sameLessonScope, type TopicWork } from "@/lib/class/lesson-discussion";
 import { readWritingWork } from "@/lib/homework-writing";
 import { readPlans } from "@/lib/study/plan-store";
-import { homeworkTarget, resolveHomeworkTarget, type HomeworkTarget } from "@/lib/study/homework-target";
+import { resolveHomeworkTarget, type HomeworkTarget } from "@/lib/study/homework-target";
 import { homeworkCompletion, homeworkEditionKey, homeworkHour, type HomeworkFilter, type HomeworkPeriod } from "./homework-completion";
 import { homeworkObservationKey, validateHomeworkEvidence } from "./homework-observation";
 import { loadHomeworkEvidence } from "@/lib/homework-evidence";
@@ -27,6 +26,18 @@ export type KnownSourceCounts = {
   discussionsResolved: number | null;
 };
 type ConfirmedReminder = { id: string; studentId: string; sentAt: number; target: HomeworkTarget };
+
+function reminderTargetFromLink(link: string, lessonId: string): HomeworkTarget | undefined {
+  const url = new URL(link, "https://local.invalid");
+  const taskId = /^#task-([\w-]+)$/.exec(url.hash)?.[1];
+  const batch = url.searchParams.get("batch");
+  const generation = url.searchParams.get("generation") ?? "";
+  const planVersion = url.searchParams.get("planVersion") ?? "";
+  if (url.searchParams.get("tab") !== "homework" || !taskId || !batch ||
+      !/^\d+$/.test(generation) || !/^\d+$/.test(planVersion) ||
+      !Number.isSafeInteger(+generation) || !Number.isSafeInteger(+planVersion)) return;
+  return { lessonId, batch, taskId, version: JSON.stringify([[taskId, +generation, +planVersion]]) };
+}
 
 const within = (value: number | undefined, period: HomeworkPeriod) =>
   value !== undefined && value >= period.from && value < period.to;
@@ -74,7 +85,7 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
   const plans = study.plans.length ? homeworkPlanReturns(study.plans, facts, issues, time, period) : undefined;
   const reminders = delivered.flatMap(reminder => {
     const match = homeworkStudyEdition(reminder.studentId, reminder.target, reminder.sentAt, issues);
-    if (!match) return [];
+    if (!match || (filter.format && !match.steps.some(step => step.format === filter.format))) return [];
     return [{ ...reminder, teacherId, lessonId: reminder.target.lessonId, seriesId: match.edition.seriesId,
       version: match.edition.version, exerciseId: reminder.target.taskId ?? undefined,
       generation: reminder.target.taskId ? match.steps[0].generation : undefined }];
@@ -103,6 +114,10 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
     plans,
     sessions: study.sessions.length ? homeworkShortSessions(study.sessions, facts, issues, time, period) : undefined,
     reminders: reminders.length ? homeworkReminderOutcomes(reminders, facts, issues, time, period) : undefined,
+    reminderCounts: {
+      deliveredReminders: reminders.length || null,
+      remindedStudents: new Set(reminders.map(reminder => reminder.studentId)).size || null,
+    },
     trend, rewards, comparison: pilot?.strata.length ? pilot : undefined,
   };
 }
@@ -140,7 +155,7 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
   const learner = new Map(eligible.filter(s => s.userId).map(s => [s.userId!, s.id]));
   const recipientIds = new Set(eligible.map(s => s.id));
   const owned = rows.filter(row => row.lesson.teacherId === teacherId && row.lesson.studentId && recipientIds.has(row.lesson.studentId));
-  if (!owned.length) return unknown;
+  if (!recipientIds.size) return unknown;
   const byLesson = new Map(owned.map(row => [row.lesson.id, row]));
   const userIds = [...learner.keys()];
   const [accounts, notices, lessonScopes] = await Promise.all([
@@ -148,12 +163,13 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
     db.notification.findMany({
       where: {
         userId: { in: userIds },
-        OR: [{ kind: { in: ["hw_due", "homework_reminder"] } },
+        OR: [{ kind: { in: ["hw_due", "homework_reminder", "hw_retired"] } },
           { kind: "homework", dedupe: { startsWith: "study:hwp_" } }],
         deliveries: { some: { status: "sent", sentAt: { gte: new Date(period.from), lt: new Date(period.to) } } },
       },
       select: { id: true, userId: true, kind: true, dedupe: true, link: true,
-        deliveries: { where: { status: "sent", sentAt: { not: null } }, orderBy: { sentAt: "asc" }, take: 1, select: { sentAt: true } } },
+        deliveries: { where: { status: "sent", sentAt: { not: null } }, orderBy: { sentAt: "asc" }, take: 1,
+          select: { sentAt: true, userId: true } } },
     }),
     db.lessonInstance.findMany({ where: { teacherId, id: { in: [...byLesson.keys()] }, studentId: { in: [...recipientIds] } },
       select: { id: true, teacherId: true, studentId: true, groupId: true } }),
@@ -171,14 +187,15 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
   }
 
   const delivered: ConfirmedReminder[] = [];
-  const reminded = new Set<string>();
   for (const notice of notices) {
-    const sentAt = notice.deliveries[0]?.sentAt?.getTime();
+    const first = notice.deliveries[0];
+    if (first?.userId !== notice.userId) continue;
+    const sentAt = first.sentAt?.getTime();
     if (sentAt === undefined || !within(sentAt, period)) continue;
     const student = learner.get(notice.userId);
     if (!student) continue;
     const planKey = /^study:(hwp_[\w-]+):(\d+)$/.exec(notice.dedupe ?? "");
-    let target: HomeworkTarget;
+    let target: HomeworkTarget | undefined;
     if (planKey && notice.kind === "homework") {
       const plan = planOwners.get(notice.userId)?.[planKey[1]];
       const row = plan && byLesson.get(plan.target.lessonId);
@@ -188,14 +205,9 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
       target = plan.target;
     } else {
       const lessonId = /^\/class\/([\w-]+)\?/.exec(notice.link ?? "")?.[1];
-      const row = lessonId && byLesson.get(lessonId);
-      if (!row || row.lesson.studentId !== student) continue;
-      const step = row.steps.find(step => (!filter.format || step.type === filter.format) && sameAttempt(notice.link, row.lesson.id, step));
-      if (!step) continue;
-      target = homeworkTarget(row.lesson.id, row.steps, step);
+      if (notice.link && lessonId) target = reminderTargetFromLink(notice.link, lessonId);
     }
-    delivered.push({ id: notice.id, studentId: student, sentAt, target });
-    reminded.add(student);
+    if (target) delivered.push({ id: notice.id, studentId: student, sentAt, target });
   }
 
   const discussed = new Set<string>();
@@ -212,6 +224,6 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
     }
   }
 
-  return { counts: { actionsInPlan: planActions.size || null, deliveredReminders: delivered.length || null,
-    remindedStudents: reminded.size || null, discussionsResolved: discussed.size || null }, deliveries: delivered };
+  return { counts: { ...unknown.counts, actionsInPlan: planActions.size || null, discussionsResolved: discussed.size || null },
+    deliveries: delivered };
 }
