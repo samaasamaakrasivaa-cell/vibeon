@@ -28,7 +28,7 @@ export async function weeklyMoments(now = new Date()) {
     if (wd !== "Sun" || hour < 22) continue;
     const dedupe = `moments:${p.userId}:${isoDay(now, tz)}`;
     if (await db.notification.findUnique({ where: { dedupe } })) continue;
-    const list = (await momentsFor(p.userId, tz)).filter((m) => m.days >= 0 && m.days <= 7 && !m.given);
+    const list = (await momentsFor(p.userId, tz, undefined, false)).filter((m) => m.days >= 0 && m.days <= 7 && !m.given);
     if (!list.length) { await db.notification.create({ data: { userId: p.userId, kind: "moments", title: "События учеников на неделю: пока ничего особенного — хорошей недели!", link: "/teacher#moments", dedupe, readAt: now } }).catch(() => null); continue; }
     const title = `События учеников на неделю: ${list.slice(0, 4).map(line).join("; ")}${list.length > 4 ? ` и ещё ${list.length - 4}` : ""}`;
     await notify({ userId: p.userId, kind: "moments", title, link: "/teacher#moments", dedupe });

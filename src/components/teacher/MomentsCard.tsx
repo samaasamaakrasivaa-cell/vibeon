@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { SupportMoment } from "./SupportMoment";
 import { useT } from "@/lib/i18n/client";
 import { addStudentEvent, closeStudentEvent, hideMoment } from "@/lib/teacher/moment-actions";
 import type { Moment } from "@/lib/teacher/moments";
@@ -9,7 +10,7 @@ import { StudentAvatar } from "../awards/Medal";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 
-const EMOJI: Record<Moment["kind"], string> = { birthday: "🎂", lessons: "🎯", together: "💛", active: "🚀", streak: "🔥", event: "📌" };
+const EMOJI: Record<Moment["kind"], string> = { birthday: "🎂", lessons: "🎯", together: "💛", active: "🚀", streak: "🔥", event: "📌", revision: "💬" };
 
 /** Подпись события: имя — что случилось; вторая строка — подсказка, что сделать. */
 export function useMomentText() {
@@ -58,6 +59,7 @@ export function MomentsCard({ moments, students }: { moments: Moment[]; students
       {moments.length === 0 ? <p className="hint m-0">{t("mo.none")}</p> : (
         <ul className="feed">
           {moments.map((m) => {
+            if (m.support) return <SupportMoment key={m.id} moment={m} card={m.support} />;
             const x = text(m);
             return (
               <li key={m.id} className={`feed-row ${m.days === 0 ? "now" : ""}`}>

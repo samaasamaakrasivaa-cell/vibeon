@@ -1,4 +1,5 @@
 "use client";
+import { SupportMoment } from "./SupportMoment";
 import { useT } from "@/lib/i18n/client";
 import type { Moment } from "@/lib/teacher/moments";
 import { GiveLink, useMomentText, whenLabel } from "./MomentsCard";
@@ -10,6 +11,7 @@ export function StudentMoments({ moments }: { moments: Moment[] }) {
   return (
     <ul className="molist sm mt-3">
       {moments.map((m) => {
+        if (m.support) return <SupportMoment key={m.id} moment={m} card={m.support} />;
         const x = text(m);
         return (
           <li key={m.id} className={`mo-${m.kind} ${m.days === 0 ? "now" : ""}`}>
