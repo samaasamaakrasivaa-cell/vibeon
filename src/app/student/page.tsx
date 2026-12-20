@@ -1,3 +1,4 @@
+import { planSummaries } from "@/lib/study/planning";
 import { MyTests } from "@/components/student/MyTests";
 import { studentTests } from "@/lib/student/tests";
 import Link from "next/link";
@@ -42,6 +43,9 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
     s ? db.word.count({ where: { studentId: s.id } }) : 0,
     s ? studentTests(s.id, true) : { assigned: [], completed: [] },
   ]);
+  const plans = await planSummaries(me.id, hws);
+  const notices = notifications.filter(n => !n.dedupe?.startsWith("study:hwp_") ||
+    plans.some(p => p.status === "open" && p.optIn && n.dedupe === `study:${p.slotId}:${p.version}`));
   const taking = tests.assigned.find(test => test.category === "placement");
   const taken = tests.completed.find(test => test.category === "placement");
   const testLink = taking?.start;
@@ -160,7 +164,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
       </section>
 
       <div className="study-columns">
-        <MyHomework items={hws} en={lang === "en"} tz={tz} />
+        <MyHomework plans={plans} items={hws} en={lang === "en"} tz={tz} />
         <div className="study-right">
           <MyTests pending={pendingTests} latest={latest} tz={tz} nextDate={nextLessonDate} />
           {!pendingTests.length && wordsCard}
@@ -179,7 +183,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
 
       {fresh.length > 0 && <CelebrateAwards items={fresh.map((a) => ({ id: a.id, kind: a.kind, name: a.name, why: a.why, icon: a.icon, color: a.color, until: a.until ? a.until.toLocaleDateString(loc, { day: "numeric", month: "long", timeZone: tz }) : null }))} />}
       <section className="card">
-        <NotificationList items={notifications.map((n) => ({ id: n.id, homework: ["homework","hw_due","homework_reminder"].includes(n.kind), title: n.title, when: ago(n.createdAt), unread: !n.readAt, done: !!n.doneAt, link: n.link, action: n.action }))} />
+        <NotificationList items={notices.map((n) => ({ id: n.id, homework: ["homework","hw_due","homework_reminder"].includes(n.kind), title: n.title, when: ago(n.createdAt), unread: !n.readAt, done: !!n.doneAt, link: n.link, action: n.action }))} />
       </section>
     </div>
   );

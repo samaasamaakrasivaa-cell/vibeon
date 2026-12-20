@@ -4,24 +4,13 @@ import { currentDue } from "../homework-notices";
 import { currentPaymentReminder } from "../billing/reminders";
 import { env } from "../env";
 import { mailNotice } from "../mail";
-import { catOf, settingsOf } from "./settings";
+import { deliveryRoutes } from "./routes";
+import { claimPlanDelivery, PLAN_PENDING } from "../study/plan-reminders";
 import { tgEnabled, tgSend } from "./telegram";
 
 // Единая точка уведомлений: колокольчик в кабинете + Telegram и почта по настройкам пользователя.
 
 export type Notice = { userId: string; kind: string; title: string; action?: string | null; link?: string | null; dedupe?: string; /** свои тихие часы поверх настроек ученика (статусы: 22–9) */ quiet?: [number, number] };
-
-/** Начало тихих часов → когда можно отправить (по времени пользователя). */
-function notBefore(now: Date, tz: string, quiet: [number, number] | null) {
-  if (!quiet || quiet[0] === quiet[1]) return now;
-  const [hs, ms] = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: tz }).format(now).split(":");
-  const h = Number(hs) % 24;
-  const [a, b] = quiet;
-  const inQuiet = a < b ? h >= a && h < b : h >= a || h < b;
-  if (!inQuiet) return now;
-  const wait = ((b - h + 24) % 24) * 3600e3 - Number(ms) * 60e3 - now.getUTCSeconds() * 1e3;
-  return new Date(now.getTime() + Math.max(0, wait));
-}
 
 export async function notify(n: Notice) {
   if (!(await currentPaymentReminder(n.dedupe, n.userId))) return null;
@@ -30,16 +19,10 @@ export async function notify(n: Notice) {
   if (!user) return null;
   const row = await db.notification.create({ data: { userId: n.userId, kind: n.kind, title: n.title.slice(0, 300), action: n.action ?? null, link: n.link ?? null, dedupe: n.dedupe ?? null } }).catch(() => null);
   if (!row) return null; // тот же dedupe создан параллельно
-  const st = settingsOf(user.role, user.notify);
-  const cat = catOf(n.kind);
   const url = n.link ? `${env.appUrl}${n.link}` : `${env.appUrl}/${user.role === "TEACHER" ? "teacher" : "student"}`;
-  const now = new Date();
-  const when = new Date(Math.max(notBefore(now, user.timezone, st.quiet).getTime(), notBefore(now, user.timezone, n.quiet ?? null).getTime()));
-  const rows: { channel: string; to: string }[] = [];
-  if (st.tg[cat] && user.telegramChatId && tgEnabled()) rows.push({ channel: "telegram", to: user.telegramChatId });
-  if (st.email[cat] && user.email) rows.push({ channel: "email", to: user.email });
+  const rows = deliveryRoutes(user, n.kind, new Date(), n.quiet);
   if (rows.length) {
-    await db.delivery.createMany({ data: rows.map((r) => ({ ...r, notificationId: row.id, userId: user.id, text: n.title, link: url, notBefore: when })) });
+    await db.delivery.createMany({ data: rows.map((r) => ({ ...r, notificationId: row.id, userId: user.id, text: n.title, link: url })) });
     void deliverPending().catch((e) => console.error("[notify]", e));
   }
   return row;
@@ -50,10 +33,18 @@ let busy = false;
 export async function deliverPending(now = new Date()) {
   if (busy) return;
   busy = true;
+  const started = Date.now();
   try {
-    const list = await db.delivery.findMany({ where: { status: "pending", notBefore: { lte: now }, attempts: { lt: 5 } }, orderBy: { createdAt: "asc" }, take: 50, include: { notification: { select: { dedupe: true, kind: true, link: true } } } });
+    const list = await db.delivery.findMany({ where: { status: { in: ["pending", PLAN_PENDING] }, notBefore: { lte: now }, attempts: { lt: 5 } }, orderBy: { createdAt: "asc" }, take: 50, include: { notification: { select: { dedupe: true, kind: true, link: true } } } });
     for (const d of list) {
       try {
+        if (d.status === PLAN_PENDING) {
+          // An earlier network call can take longer than the remaining reminder window.
+          const active = await claimPlanDelivery(d, new Date(+now + Date.now() - started));
+          if (!active) continue;
+          d.text = active.text;
+          d.link = active.link;
+        }
         if (!(await currentPaymentReminder(d.notification?.dedupe, d.userId))) {
           await db.delivery.update({ where: { id: d.id }, data: { status: "cancelled" } });
           continue;
@@ -81,7 +72,7 @@ export async function deliverPending(now = new Date()) {
         const msg = String((e as Error).message).slice(0, 300);
         // бот заблокирован или чат удалён — отвязываем Telegram, чтобы не слать впустую
         if (d.channel === "telegram" && /blocked|chat not found|deactivated/i.test(msg)) await db.user.updateMany({ where: { id: d.userId, telegramChatId: d.to }, data: { telegramChatId: null } });
-        await db.delivery.update({ where: { id: d.id }, data: { attempts, error: msg, status: attempts >= 5 || /blocked|chat not found/i.test(msg) ? "failed" : "pending", notBefore: new Date(Date.now() + attempts * attempts * 60e3) } });
+        await db.delivery.updateMany({ where: { id: d.id, status: d.status }, data: { attempts, error: d.status === PLAN_PENDING ? "plan_delivery_failed" : msg, status: attempts >= 5 || /blocked|chat not found/i.test(msg) ? "failed" : d.status, notBefore: new Date(Date.now() + attempts * attempts * 60e3) } });
       }
     }
   } finally { busy = false; }

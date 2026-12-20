@@ -467,12 +467,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               ?? await tx.homework.create({ data: { lessonInstanceId: lid, taskIds: [] } });
             const data = setHomeworkAssignment(hw, ordered, on);
             await tx.homework.update({ where: { id: hw.id }, data });
-            const batches = await saveHomeworkIssues(tx, participant,
-              [...homeworkTaskIds(hw), ...ordered.filter((task) => isAssignedHomeworkTask(task, hw)).map(({ id }) => id)],
-              on ? list : [], at, day, newBatch);
+            // Old automatic assignments can be implicit. Invalidate those on removal too.
+            const existing = new Set([...homeworkTaskIds(hw), ...ordered.filter(task => isAssignedHomeworkTask(task, hw)).map(task => task.id)]);
+            const batches = await saveHomeworkIssues(tx, participant, [...existing], on ? list : [], at, day, newBatch);
             if (!on) await tx.lessonInstance.update({ where: { id: lid }, data: {
               live: json({ ...(participant.live as object), [homeworkBatchKey]: batches,
-                [milestonesKey]: markActivity(participant.live, list.filter(id => homeworkTaskIds(hw).includes(id)), ["withdrawn"]) }) } });
+                [milestonesKey]: markActivity(participant.live, list.filter(id => existing.has(id)), ["withdrawn"]) }) } });
             const student = participant.student?.user;
             if (on && student && participant.status === "DONE" && ordered.some((task) => !isAssignedHomeworkTask(task, hw))) {
               const dedupe = `hw-issued:${lid}:${day}`;
@@ -729,11 +729,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           (task.type === "speak" && (task.options as { aiTalk?: unknown } | null)?.aiTalk))) return bad("review");
       return withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
-      await client.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE`;
+      const [current] = await client.$queryRaw<{ live: Prisma.JsonValue; templateId: string | null }[]>`
+        SELECT live, "templateId" FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE
+      `;
+      if (!current) return bad("lesson");
       const candidate = await client.answer.findUnique({ where });
       if ((candidate?.payload as { hwDraft?: boolean } | null)?.hwDraft) return bad("draft");
       if (task.type === "record" || task.type === "speak") {
-        const current = await client.lessonInstance.findUniqueOrThrow({ where: { id: tg.id }, select: { live: true } });
         const recording = (candidate?.payload as { recording?: string } | null)?.recording ?? null;
         if ((body.generation ?? 0) !== (readWritingWork(current.live).history?.[taskId]?.length ?? 0) ||
             (body.recording !== undefined && body.recording !== recording)) return bad("stale recording");
@@ -797,6 +799,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
       const review = { ok: !!body.ok, comment: str(body.comment, 3000) || null, at: new Date().toISOString(), ...(ai ? { ai } : {}), ...(ai2 ? { ai2: { ...ai2, source: ai2src } } : {}), ...(speechSource ? { speechSource } : {}) };
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: {}, status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 }, update: { status: "REVIEWED", teacherReview: review, shownToStudent: !!ai || !!ai2 } });
+      if (!review.ok && (candidate?.status !== "REVIEWED" || (candidate.teacherReview as { ok?: boolean } | null)?.ok !== false)) {
+        const assignment = await client.homework.findUnique({ where: { lessonInstanceId: tg.id } });
+        if (assignment && isAssignedHomeworkTask(task, classroomHomework(assignment, current.live, current.templateId))) {
+          const marks = markActivity(current.live, [taskId], ["returned"]);
+          await client.lessonInstance.update({ where: { id: tg.id }, data: { live: json({ ...(current.live as object), [milestonesKey]: marks }) } });
+        }
+      }
       afterCommit(() => publish(ch, "review", { taskId, review, sid }));
       if (tg.teacherId) afterCommit(() => publish(`homework-review:${tg.teacherId}`, "change", {}));
       // всё в домашке проверено — уведомления о ней у учителя сделаны

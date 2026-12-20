@@ -50,7 +50,9 @@ export function HomeworkNext({ steps, actions, en, saving, pending, go }: {
     const step = steps.find(s => "#task-" + s.id === url.hash);
     if (!step) return setNotice(en ? "This assignment is no longer available." : "Эта выдача больше недоступна.");
     const q = url.searchParams;
-    if (q.has("generation") && +q.get("generation")! !== step.generation || q.has("batch") && q.get("batch") !== step.batch)
+    if (q.has("generation") && Number(q.get("generation")) !== step.generation ||
+      q.has("planVersion") && Number(q.get("planVersion")) !== step.planVersion ||
+      q.has("batch") && q.get("batch") !== step.batch)
       return setNotice(en ? "The assignment has changed. Open the current attempt." : "Выдача изменилась. Открой текущую попытку.");
     if (step.phase === "completed") setNotice(en ? "This exercise is already complete" : "Это упражнение уже выполнено");
     const id = setTimeout(() => focusStep(step, Number(q.get("item"))), 350);
@@ -73,18 +75,25 @@ export function HomeworkNext({ steps, actions, en, saving, pending, go }: {
   </section>;
 }
 
-export function ExitHomework({ en, actions, done, unsafe, audio, stay, leave, retry }: {
+export function ExitHomework({ en, actions, done, unsafe, audio, stay, leave, retry, plan, title }: {
+  plan?: (step: StepInfo) => React.ReactNode; title: (step: StepInfo) => string;
   en: boolean; actions: StepInfo[]; done: number; unsafe: boolean; audio:boolean;
   stay: (step?: StepInfo) => void; leave: () => void; retry: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} onCancel={() => stay()} className="card m-auto w-full max-w-md backdrop:bg-black/30">
+  return <dialog ref={dialog} onCancel={event => { if (event.target === event.currentTarget) stay(); }} className="card m-auto w-full max-w-md backdrop:bg-black/30">
     <h3>{unsafe ? en ? "Some changes may be lost" : "Можно потерять несохранённые ответы" :
       en ? "Done for today?" : "На сегодня всё?"}</h3>
     {audio && <p>{en ? "Your recording is only on this device. Stay to save it." : "Запись пока только на устройстве. Останься, чтобы сохранить её."}</p>}
     {!unsafe && <p>{en ? `${done} of ${done+actions.length} complete` : `Выполнено ${done} из ${done+actions.length}`}</p>}
-    {!unsafe && actions.slice(0,3).map(s => <button key={s.id} className="alink block text-left mb-2" onClick={() => stay(s)}>{describeAction(s,en)[0]}</button>)}
+    {!unsafe && actions.slice(0,3).map(s => <div key={s.id} className="mb-3 flex flex-wrap items-center gap-2">
+      <button type="button" className="alink grow min-w-0 text-left break-words" onClick={() => stay(s)}>
+        {plan && <b className="block">{title(s)}</b>}
+        {describeAction(s,en)[0]}
+      </button>
+      {plan?.(s)}
+    </div>)}
     <div className="mt-4 flex flex-wrap gap-2">
       {unsafe && !audio && <button className="btn primary sm" onClick={retry}>{en ? "Retry save" : "Повторить сохранение"}</button>}
       <button className="btn tinted sm" onClick={() => stay(unsafe ? undefined : actions[0])}>{unsafe ? en ? "Stay" : "Остаться" : en ? "Continue" : "Продолжить"}</button>

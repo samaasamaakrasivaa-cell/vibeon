@@ -257,6 +257,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       }
       const exercises = work.exercises;
       let batches = readHomeworkBatches(lesson.live);
+      let returnedIds: string[] = [];
       const answerable = assigned.filter((task) => savedHomeworkDone(data, task) !== null);
       const complete = answerable.length > 0 && answerable.every((task) => savedHomeworkDone(data, task) === true);
       const requiresRevision = (id: string) => exercises[id]?.state === "returned" ||
@@ -352,6 +353,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
 
         const changes = items.filter((item) => !item.unchanged);
         const returned = changes.filter((item) => !item.correct);
+        returnedIds = returned.map(({ task }) => task.id);
         const student = lesson.student?.user;
         if (student && returned.length) {
           const n = returned.length;
@@ -394,7 +396,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         where: { id: lesson.id },
         data: { live: json({ ...(lesson.live as object ?? {}), [writingLiveKey]: work, [homeworkBatchKey]: batches,
           ...(command.type === "revision" && command.submit ? { [milestonesKey]: markActivity(lesson.live,[command.taskId],["resubmitted","lastAction"]) } :
-            command.type === "return" ? { [milestonesKey]: markActivity(lesson.live, tasks.filter(t => exercises[t.id]?.state === "returned" && (!command.only || command.only === t.id)).map(t => t.id), ["returned"]) } : {}) }) },
+            returnedIds.length ? { [milestonesKey]: markActivity(lesson.live, returnedIds, ["returned"]) } : {}) }) },
       });
       return { status: 200, version: work.version } as const;
     });

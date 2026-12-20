@@ -9,7 +9,7 @@ export type Phase = "material" | "blocked" | "revision" | "ready" | "incomplete"
 export type StepInfo = {
   id: string; type: string; phase: Phase; filled: number; count: number; missing: number[];
   line: number; action: "check" | "fill" | "submit" | "record" | "talk" | "finish" | "revise" | "highlight" | "view";
-  generation: number; help: boolean; batch?: string; issued?: number;
+  generation: number; planVersion?: number; help: boolean; batch?: string; issued?: number;
 };
 
 export function describeHomework(task: Task, payload: unknown, confirmed = false, returned = false): StepInfo {
@@ -47,6 +47,7 @@ export function homeworkUrl(lesson: string, step?: StepInfo) {
   if (!step) return base;
   const params = new URLSearchParams({ generation: String(step.generation) });
   if (step.batch) params.set("batch", step.batch);
+  if (step.planVersion !== undefined) params.set("planVersion", String(step.planVersion));
   if (step.missing.length && step.action === "fill") params.set("item", String(step.missing[0]));
   return base + "&" + params + "#task-" + encodeURIComponent(step.id);
 }
