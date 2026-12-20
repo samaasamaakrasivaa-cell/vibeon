@@ -77,6 +77,9 @@ const plans = [plan(a1, 5), plan(a1, 10, { planVersion: 2 }), plan(a2, 10), plan
 const planFacts = [initial[0], fact(a2, "saved", 10.5), fact(b1, "checked", 13)];
 assert.deepEqual(homeworkPlanReturns(plans, planFacts, issued, time, period),
   { early: 1, inSlot: 1, later24h: 1, noReturn: 1, cancelled: 0, removed: 0, incompleteWindow: 0 });
+const stray = fact(b2, "saved", 10.5, { exerciseId: "absent" });
+assert.equal(homeworkPlanReturns([plan(b2, 10)], [stray], issued, time, period).noReturn, 1);
+assert.equal(homeworkPlanReturns([plan(b2, 10)], [], [{ ...b2, withdrawnAt: H(11) }], time, period).removed, 1);
 function session(target: HomeworkIssue, overrides: Partial<HomeworkSession> = {}): HomeworkSession {
   return { ...target, exerciseId: required.id, generation: 1, id: `session:${target.studentId}:${target.seriesId}`, shownAt: H(3), endedAt: H(4),
     offered: true, ...overrides };
@@ -84,6 +87,8 @@ function session(target: HomeworkIssue, overrides: Partial<HomeworkSession> = {}
 const sessions = [session(a1), session(a2), session(b1, { offered: false })];
 assert.deepEqual(homeworkShortSessions(sessions, [fact(a1, "saved", 3.5), fact(a2, "started", 3.5), ...initial], issued, time, period),
   { shown: 3, empty: 1, eligible: 2, productive: 1, incomplete: 0, observed48h: 2, completed48h: 2 });
+assert.equal(homeworkShortSessions([session(a1, { exerciseId: undefined, generation: undefined })],
+  [fact(a1, "saved", 3.5, { generation: 2 })], issued, time, period).productive, 0);
 console.log("09-05 · moved plan, 1 per category, saved action distinct from starting");
 
 const absent = homeworkCompletion([b2, { ...b1, observed: false }, { ...a2, dueAt: null, nextLessonAt: H(10) }],
@@ -109,12 +114,15 @@ console.log("09-07 · per-student group accounting and teacher isolation");
 function support(target: HomeworkIssue, type: HomeworkSupport["type"], at: number): HomeworkSupport {
   return { ...target, id: `${type}:${at}`, type, at: H(at) };
 }
-const cheer = support(a1, "rewardConfirmed", 18);
-const later = issue("a", "later", { issuedAt: H(25), dueAt: H(34) });
-assert.deepEqual(nextHomeworkAfterSupport([cheer, cheer], [a1, a2, b2, later], time),
+const context = { level: "B2", frequency: "weekly", calendar: "term" };
+const supportSource = { ...a1, comparison: { ...context, variant: "P1" } };
+const cheer = support(supportSource, "rewardConfirmed", 18);
+const later = issue("a", "later", { issuedAt: H(25), dueAt: H(34), comparison: supportSource.comparison });
+assert.deepEqual(nextHomeworkAfterSupport([cheer, cheer], [supportSource, a2, b2, later], time),
   [{ supportId: cheer.id, outcomeKey: homeworkEditionKey(later) }]);
-assert.deepEqual(nextHomeworkAfterSupport([cheer], [a1, { ...later, issuedAt: cheer.at }, b2], time), []);
-assert.deepEqual(homeworkOutcomesAfterSupport(nextHomeworkAfterSupport([cheer, support(a1, "exampleReviewed", 20)], [a1, later], time),
+assert.deepEqual(nextHomeworkAfterSupport([cheer], [supportSource, { ...later, issuedAt: cheer.at }, b2], time), []);
+assert.deepEqual(nextHomeworkAfterSupport([cheer], [a1, later], time), []);
+assert.deepEqual(homeworkOutcomesAfterSupport(nextHomeworkAfterSupport([cheer, support(a1, "exampleReviewed", 20)], [supportSource, later], time),
   homeworkCompletion([a1, later], [initial[0], fact(later, "completed", 30)], time, period).eligible),
   { observed: 1, started: 1, timely: 1 });
 const reminder = support(a1, "reminderSent", 15);
@@ -125,7 +133,6 @@ console.log("09-08 · support only linked to following comparable work, prior co
 
 const before = { from: 0, to: H(24), variant: "P1" };
 const after = { from: H(24), to: H(50), variant: "plan" };
-const context = { level: "B2", frequency: "weekly", calendar: "term" };
 const baseline = { ...a1, comparison: { ...context, variant: before.variant } };
 const pilot = { ...later, comparison: { ...context, variant: after.variant, opportunity: "used" as const } };
 const holiday = issue("a", "holiday", { issuedAt: H(25), dueAt: H(34),
@@ -135,4 +142,15 @@ const comparison = compareHomeworkPeriods([baseline, pilot, holiday], [fact(base
 assert.deepEqual([comparison.before.timely, comparison.after.timely, comparison.percentagePoints, comparison.improved,
   comparison.unavailableAfter, comparison.uptake], [0, 1, 100, 1, 1, { eligible: 1, used: 1, opportunityMissing: 0 }]);
 assert.equal(compareHomeworkPeriods([baseline, pilot], [], { ...time, to: H(40) }, before, after), null);
+const mix = [before, after].flatMap((window, phase) => ["B1", "B2"].flatMap((level, index) =>
+  Array.from({ length: phase === index ? 1 : 4 }, (_, n) => issue("mix", `${phase}:${level}:${n}`, {
+    issuedAt: H(phase === 0 ? 1 : 26), dueAt: H(phase === 0 ? 12 : 37),
+    comparison: { ...context, variant: window.variant, level },
+  })),
+));
+const mixedFacts = mix.map(row => fact(row, row.comparison!.level === "B1" ? "completed" : "started",
+  row.comparison!.variant === before.variant ? 8 : 32));
+const mixed = compareHomeworkPeriods(mix, mixedFacts, time, before, after)!;
+assert.deepEqual([mixed.before.rate, mixed.after.rate, mixed.percentagePoints, mixed.improved, mixed.unchanged], [0.2, 0.8, 0, 0, 1]);
+assert.deepEqual(mixed.strata.map(row => row.percentagePoints), [0, 0]);
 console.log("Pilot · matched term and volume, holiday separate, no comparison for an incomplete window");

@@ -19,9 +19,10 @@ const meaningful = new Set(["started", "saved", "checked", "submitted", "complet
 const savedWork = new Set(["saved", "checked"]);
 const inPeriod = (at: number, period: HomeworkPeriod) => at >= period.from && at < period.to;
 
-function observedTargetActions(target: HomeworkTarget, facts: readonly HomeworkFact[], time: HomeworkObservation) {
+function observedTargetActions(target: HomeworkTarget, issue: HomeworkIssue, facts: readonly HomeworkFact[], time: HomeworkObservation) {
   const key = homeworkEditionKey(target);
-  return facts.filter(fact => homeworkEditionKey(fact) === key && fact.at >= time.from && fact.at <= time.to &&
+  return facts.filter(fact => homeworkEditionKey(fact) === key && fact.at >= Math.max(time.from, issue.issuedAt) && fact.at <= time.to &&
+    issue.exercises.some(task => task.tracked && task.id === fact.exerciseId && task.generation === fact.generation) &&
     (!target.exerciseId || (target.exerciseId === fact.exerciseId && target.generation === fact.generation)));
 }
 
@@ -57,13 +58,15 @@ export function homeworkPlanReturns(plans: readonly HomeworkPlan[], facts: reado
       counters.incompleteWindow++; continue;
     }
     const edition = editions.get(homeworkEditionKey(plan));
-    const target = plan.exerciseId && edition?.exercises.find(task => task.id === plan.exerciseId && task.generation === plan.generation);
+    const target = plan.exerciseId && edition?.exercises.find(task => task.tracked && task.id === plan.exerciseId && task.generation === plan.generation);
     if (plan.exerciseId && !target) { counters.removed++; continue; }
     if (!edition?.observed || edition.issuedAt < time.from || edition.issuedAt > plan.start) {
       counters.incompleteWindow++; continue;
     }
-    if (edition.withdrawnAt !== undefined && edition.withdrawnAt <= plan.start) { counters.removed++; continue; }
-    const targetFacts = observedTargetActions(plan, observed, time).filter(fact => fact.at >= edition.issuedAt);
+    if (edition.withdrawnAt !== undefined && edition.withdrawnAt <= Math.max(plan.end, lateLimit)) {
+      counters.removed++; continue;
+    }
+    const targetFacts = observedTargetActions(plan, edition, observed, time);
     const events = targetFacts.filter(fact => fact.at >= plan.recordedAt);
     // The writer's completion signal for the concrete target is represented by the completed exercises.
     const finishedAt = requiredCompletion(edition, targetFacts, plan.start);
@@ -94,20 +97,19 @@ export function homeworkShortSessions(
     if (!session.offered) { counters.empty++; continue; }
     const edition = editions.get(homeworkEditionKey(session));
     if (!edition?.observed || edition.issuedAt > session.shownAt || edition.issuedAt < time.from ||
-      (session.exerciseId && !edition.exercises.some(task => task.id === session.exerciseId && task.generation === session.generation)) ||
+      (session.exerciseId && !edition.exercises.some(task => task.tracked && task.id === session.exerciseId && task.generation === session.generation)) ||
       (edition.withdrawnAt !== undefined && edition.withdrawnAt <= session.endedAt)) {
       counters.incomplete++; continue;
     }
     counters.eligible++;
-    const events = observedTargetActions(session, observed, time);
+    const events = observedTargetActions(session, edition, observed, time);
     if (events.some(fact => fact.at >= session.shownAt && fact.at <= session.endedAt && savedWork.has(fact.action))) counters.productive++;
     const limit = session.shownAt + 48 * homeworkHour;
     if (limit > time.to) continue;
     const tracked = edition.exercises.filter(task => task.tracked);
     if (!tracked.length || (edition.categoriesEnabled && (!tracked.some(task => task.priority === "required") || tracked.some(task => !task.priority))) ||
         (edition.withdrawnAt !== undefined && edition.withdrawnAt <= limit)) continue;
-    const seriesEvents = observedTargetActions({ ...session, exerciseId: undefined, generation: undefined }, observed, time)
-      .filter(fact => fact.at >= edition.issuedAt && fact.at <= limit);
+    const seriesEvents = observedTargetActions(edition, edition, observed, time).filter(fact => fact.at <= limit);
     if (tracked.some(task => (!edition.categoriesEnabled || task.priority === "required") &&
       seriesEvents.filter(fact => fact.exerciseId === task.id && fact.generation === task.generation &&
         (fact.action === "blocked" || fact.action === "unblocked")).sort((a, b) => b.at - a.at)[0]?.action === "blocked")) continue;
@@ -143,10 +145,11 @@ export function nextHomeworkAfterSupport(events: readonly HomeworkSupport[], iss
   const ready = issues.filter(issue => issue.teacherId === time.teacherId && issue.reason === "issued" &&
     issue.observed && issue.issuedAt >= time.from && issue.issuedAt <= time.to).sort((a, b) => a.issuedAt - b.issuedAt);
   const comparable = (issue: HomeworkIssue) => {
+    const context = issue.comparison;
+    if (!context?.level || !context.frequency || !context.calendar) return;
     const formats = issue.exercises.filter(task => task.tracked &&
       (!issue.categoriesEnabled || task.priority === "required")).map(task => task.format).sort();
-    return formats.length ? JSON.stringify([issue.comparison?.level, issue.comparison?.frequency,
-      issue.comparison?.calendar, formats]) : undefined;
+    return formats.length ? JSON.stringify([context.level, context.frequency, context.calendar, formats]) : undefined;
   };
   const linked = new Set<string>();
   return scopedHomeworkRows(events, time.teacherId).filter(event => (event.type === "rewardConfirmed" || event.type === "exampleReviewed") &&

@@ -31,6 +31,7 @@ export function HomeworkCompletionReport({
   const date = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", { dateStyle: "medium", timeZone: "UTC" });
   const ratio = (count: number, total: number) => total ? `${count}/${total} · ${percent.format(homeworkRate(count, total)!)}` : noData;
   const shown = (count: number | null | undefined) => count != null ? number.format(count) : noData;
+  const formatLabel = (format: string) => formats.find(option => option.value === format)?.label ?? format;
   const categories = [
     { value: "required", label: language("Обязательные", "Required") },
     { value: "recommended", label: language("Рекомендуемые", "Recommended") },
@@ -107,8 +108,7 @@ export function HomeworkCompletionReport({
       ])}
       {!!completion.accuracy.length && section(language("Правильность по формату и способу оценки", "Accuracy by format and scoring method"),
         completion.accuracy.map(({ format, rubric, correct, total }) => {
-          const label = formats.find(option => option.value === format)?.label ?? format;
-          return [`${label} · ${rubric}`, ratio(correct, total)];
+          return [`${formatLabel(format)} · ${rubric}`, ratio(correct, total)];
         }))}
     </> : <p className="muted">{noData}</p>}
     {section(language("Возвращение по плану", "Returning to a plan"), plans && [
@@ -159,7 +159,7 @@ export function HomeworkCompletionReport({
             [language("Включено в пилоте", "Enabled in the pilot"), comparison.afterPeriod.variant],
             [language("В срок среди начатых до пилота", "On time among started assignments before the pilot"), ratio(comparison.before.timely, comparison.before.started)],
             [language("В срок среди начатых в пилоте", "On time among started assignments during the pilot"), ratio(comparison.after.timely, comparison.after.started)],
-            [language("Изменение, п. п.", "Change, pp"), shown(comparison.percentagePoints)],
+            [language("Изменение при той же структуре выдач, п. п.", "Change at baseline assignment mix, pp"), shown(comparison.percentagePoints)],
             [language("Улучшили результат", "Improved"), comparison.improved],
             [language("Без изменений", "Unchanged"), comparison.unchanged],
             [language("Снизили результат", "Worsened"), comparison.worsened],
@@ -169,6 +169,17 @@ export function HomeworkCompletionReport({
             [language("Выдачи без сопоставимой пары до пилота", "Unmatched baseline assignments"), comparison.unavailableBefore],
             [language("Выдачи без сопоставимой пары в пилоте", "Unmatched pilot assignments"), comparison.unavailableAfter],
           ])}
+          {!!comparison.strata.length && <ul className="space-y-3">
+            {comparison.strata.map(stratum => {
+              const { level, frequency, calendar, changed, formats } = stratum;
+              return <li className="rounded-2xl bg-current/5 p-3" key={JSON.stringify([level, frequency, calendar, changed, formats])}>
+                <p className="font-semibold">{level} · {frequency} · {calendar} · {
+                  changed ? language("Состав менялся", "Workload changed") : language("Исходный состав", "Original workload")}</p>
+                <p className="muted text-sm">{formats.map(formatLabel).join(", ")}</p>
+                <p>{ratio(stratum.before.timely, stratum.before.started)} → {ratio(stratum.after.timely, stratum.after.started)}</p>
+              </li>;
+            })}
+          </ul>}
         </> : <p className="muted">{noData}</p>}
       </div>
     </details>
