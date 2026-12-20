@@ -79,6 +79,10 @@ test("B08 B11 B12 B13 No debt reminders on help, changed attempts or after two i
   assert.equal(autoTarget([row],[n,n],now),undefined);
   assert.equal(autoTarget([row],[n],now)?.step.id,"ex");
   assert.equal(autoTarget([row],[{...n,createdAt:now}],now),undefined);
+  const retired = { kind: "hw_retired", link: "/class/other?tab=homework", createdAt: now };
+  assert.equal(autoTarget([row],[{...retired,dedupe:"hw:student:next"}],now),undefined);
+  assert.equal(autoTarget([row],[{...retired,dedupe:"manual:other:1:task:item"}],now)?.step.id,"ex");
+  assert.equal(autoTarget([row],[{...retired,dedupe:"hw:student:next",createdAt:new Date(+now-86400000)}],now)?.step.id,"ex");
   assert.equal(sameAttempt(link,"a",{...step,generation:1}),false);
   assert.equal(sameAttempt(link,"b",step),false);
   assert.equal(autoTarget([{...row,actions:[{...step,help:true}]}],[],now),undefined);
