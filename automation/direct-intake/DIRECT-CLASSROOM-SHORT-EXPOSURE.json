@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "f066f4347a7465f08bd2d33eae101a55f612bc9b",
     "branch": "codex/live-classroom/short-exposure",
-    "head_sha": "df26a0f9c27608bee31069e1f2d2a9f4ec498f97",
-    "next": "#562 на main с #547. P1 #559 снят на 864ee87b. Проверить CI и Chromium под медленной сетью, дождаться выпуска #559 и передачи слота 00/07.",
+    "head_sha": "d93ad1a04ee6f683c5de7068e8aff2e9dc891a31",
+    "next": "#562 на main с #547. P1 #559 снят на 864ee87b. Повторное ревью 06 пройдено, сверка CI и Chromium под медленной сетью. Жду #559 и передачу слота 00/07.",
     "pr": 562,
     "stage": "review",
-    "test_run": 50646284625
+    "test_run": 50646443325
   },
   "release": null,
   "source": "direct",
