@@ -1,4 +1,5 @@
 import "server-only";
+import { required } from "./homework-priority";
 import { db } from "./db";
 import { homeworkFor } from "./homework";
 import { plannedSteps } from "./study/plan-reminders";
@@ -21,12 +22,13 @@ function message(row: Row, step: StepInfo, en: boolean) {
 export function autoTarget(rows: Row[], recent: { kind:string; link:string|null; createdAt:Date }[], now: Date, planned: ReadonlySet<StepInfo> = new Set()) {
   const cutoff = now.getTime() - policy.interval;
   if (recent.some(n => n.kind === "hw_due" && n.createdAt.getTime() > cutoff)) return;
+  const due=(row:Row)=>row.actions.find(required)?.priorityDue===null ? Infinity : row.lesson.homework?.dueAt?.getTime() ?? Infinity;
   for (const row of rows.sort((a,b) =>
-    (a.lesson.homework?.dueAt?.getTime() ?? Infinity) - (b.lesson.homework?.dueAt?.getTime() ?? Infinity) ||
+    due(a)-due(b) ||
     (b.actions[0]?.issued ?? 0) - (a.actions[0]?.issued ?? 0) ||
     b.lesson.startsAt.getTime() - a.lesson.startsAt.getTime() || a.lesson.id.localeCompare(b.lesson.id))) {
     if (recent.some(n => n.createdAt.getTime() > cutoff && (n.link?.startsWith("/class/" + row.lesson.id + "?") || n.link === "/student#my-homework"))) continue;
-    const step = row.actions.find(s => !s.help && !planned.has(s) && !paused(row,s,recent));
+    const step = row.actions.find(s => required(s) && !s.help && !planned.has(s) && !paused(row,s,recent));
     if (step) return {row,step};
   }
 }
@@ -65,7 +67,7 @@ export async function currentDue(userId:string, link:string|null, dedupe:string|
     student:{userId,status:"ACTIVE"}},orderBy:{startsAt:"asc"},select:{id:true,startsAt:true,student:{select:{user:{select:{lang:true,timezone:true,notify:true}}}}}});
   if (!next || next.id !== nextId || +next.startsAt > +now + policy.interval) return;
   const [row] = await homeworkFor({studentId:sid,startsAt:{gt:new Date(+now - 21 * policy.interval)}},[link.split("?")[0].split("/")[2]]);
-  const step = row?.actions.find(s => !s.help && sameAttempt(link,row.lesson.id,s));
+  const step = row?.actions.find(s => required(s) && !s.help && sameAttempt(link,row.lesson.id,s));
   const user = next.student?.user;
   if (!step || !user || (await plannedSteps([row],sid,user,now)).has(step)) return;
   return message(row,step,user.lang === "EN");

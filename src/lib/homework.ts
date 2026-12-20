@@ -1,5 +1,8 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
+import { firstMinimumAt } from "./homework-stats";
+import { examInProgress } from "./homework-priority-server";
+import { lockedFormat, priorityState, priorityProgress } from "./homework-priority";
 import { describeHomework, orderedActions } from "./homework-progress";
 import { homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
 import { homeworkPlanVersion } from "./homework-milestones";
@@ -47,7 +50,7 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     select: {
       id: true, slotId: true, startsAt: true, finishedAt: true, studentId: true, teacherId: true, live: true, templateId: true,
       homework: true,
-      template: { select: { title: true, unit: { select: { course: { select: { title: true } } } }, tasks: { select: { id: true, type: true, title: true, content: true, options: true, section: true, hidden: true } } } },
+      template: { select: { title: true, unit: { select: { course: { select: { title: true, category: true } } } }, tasks: { select: { id: true, type: true, title: true, content: true, options: true, section: true, hidden: true } } } },
       student: { select: { id: true, name: true, lastName: true } },
       answers: { select: { lessonInstanceId: true, studentId: true, taskId: true, status: true, payload: true, teacherReview: true, shownToStudent: true, updatedAt: true, hwMs: true } },
     },
@@ -73,7 +76,7 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
   const historical = historicalIds.length ? await client.task.findMany({
     where: { id: { in: historicalIds } },
     select: { id: true, type: true, title: true, content: true, options: true, section: true, hidden: true,
-      template: { select: { unit: { select: { course: { select: { teacherId: true } } } } } } },
+      template: { select: { unit: { select: { course: { select: { teacherId: true, category: true } } } } } } },
   }) : [];
   const historicalById = new Map(historical.map((task) => [task.id, task]));
   return work.map(({ lesson: l, hw, ids }) => {
@@ -116,8 +119,12 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const steps = assigned.map(t => {
       const batch = batches.find(b => b.taskIds.includes(t.id));
       const generation = writing.history?.[t.id]?.length ?? 0;
+      const level = priorityState(l.live, t.id, generation);
+      const category = currentIds.has(t.id) ? l.template?.unit.course.category : historicalById.get(t.id)?.template.unit.course.category;
+      const locked = lockedFormat(t.options, category) || examInProgress(l.live, t.id);
       return { ...describeHomework(t, byTask.get(t.id)?.payload, confirmed(t.id), returned.has(t.id)),
-        generation, planVersion: homeworkPlanVersion(l.live, t.id, generation), batch: batch?.id,
+        priority:level.priority,version:level.version,priorityAt:level.at,priorityDue:level.due,
+        generation, locked, planVersion: homeworkPlanVersion(l.live, t.id, generation), batch: batch?.id,
         issued: batch?.issuedAt ? Date.parse(batch.issuedAt) : undefined, help: !!writing.bookmarks?.includes(t.id) };
     }).sort((a,b) => (writingOrder.get(a.id) ?? Infinity) - (writingOrder.get(b.id) ?? Infinity));
     const blocked = steps.filter(s => s.phase === "blocked");
@@ -130,6 +137,8 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const last = ans.reduce<Date | null>((m, a) => (!m || a.updatedAt > m ? a.updatedAt : m), null);
     // активное время над домашкой — вне урока по расписанию
     const timeMs = ans.reduce((a2, x) => a2 + x.hwMs, 0);
-    return { lesson: l, groupTimer: timers.get(l.slotId + ":" + l.teacherId), steps, blocked, actions, studentDone: total - remaining, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, remaining, outstanding, returnedIds: [...returned], needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision: returned.size > 0, pendingWritingTaskId };
+    return { lesson: l, groupTimer: timers.get(l.slotId + ":" + l.teacherId), ...priorityProgress(steps),
+      firstMinimumByBatch: batches.map(batch=>({batch:batch.id,at:firstMinimumAt({live:l.live,steps:steps.filter(s=>s.batch===batch.id)})})),
+      steps, blocked, actions, studentDone: total - remaining, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, remaining, outstanding, returnedIds: [...returned], needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision: returned.size > 0, pendingWritingTaskId };
   }).filter((h) => h.total > 0 || h.words > 0 || h.materials);
 }

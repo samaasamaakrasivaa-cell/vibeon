@@ -84,3 +84,35 @@ test("B08 B11 B12 B13 No debt reminders on help, changed attempts or after two i
   assert.equal(autoTarget([{...row,actions:[{...step,help:true}]}],[],now),undefined);
   assert.equal(await currentDue("id","/student","other",now),undefined);
 });
+
+test("07-01,02: only a saved check closes keyed skips and leaves the original values empty",()=>{
+  const ex=task("translate","A → One\nB → Two\nC → Three");
+  const val={0:"One",1:"Two",2:"Three"};
+  assert.equal(describeHomework(ex,{val}).phase,"readyToCheck");
+  assert.equal(describeHomework(ex,{val,checked:true}).skipped,0);
+  const partial={0:"One"};
+  const after=describeHomework(ex,{val:partial,checked:true});
+  assert.equal(after.skipped,2);
+  assert.deepEqual(orderedActions([after]),[]);
+  assert.deepEqual(partial,{0:"One"});
+  assert.deepEqual(describeHomework(ex,{val:partial,checked:false}).missing,[2,3]);
+});
+test("07-05,06: minimum and optional work stay distinct on returns, skips and blocked work",async()=>{
+  const {priorityProgress}=await import("../src/lib/homework-priority");
+  const {firstMinimumAt}=await import("../src/lib/homework-stats");
+  const step=describeHomework(task("gap","[A]"),{});
+  const extra={...step,id:"more",priority:"extra" as const,phase:"revision" as const};
+  const recommended={...step,id:"try",priority:"recommended" as const};
+  assert.deepEqual(orderedActions([extra,recommended,step]).map(s=>s.id),["ex","try","more"]);
+  const summary=priorityProgress([extra,recommended]);
+  assert.equal(summary.essentialReady,false);
+  assert.equal(summary.optional.remaining,2);
+  assert.equal(summary.essential.remaining,0);
+  const blocked=priorityProgress([extra,describeHomework(task("errors","broken"),{})]);
+  assert.equal(blocked.essentialReady,false);
+  assert.equal(blocked.essential.blocked,1);
+  const live={[milestonesKey]:{"ex:0":{issued:1,started:2,completed:3}}};
+  const finished={...step,phase:"completed" as const};
+  assert.equal(firstMinimumAt({live,steps:[finished,extra]}),3);
+  assert.equal(firstMinimumAt({live,steps:[finished,{...extra,priorityAt:4}]}),undefined);
+});
