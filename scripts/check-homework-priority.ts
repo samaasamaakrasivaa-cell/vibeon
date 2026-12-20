@@ -8,6 +8,7 @@ import { changes, lockedFormat } from "../src/lib/homework-priority";
 import { describeHomework, homeworkUrl } from "../src/lib/homework-progress";
 import { autoTarget, currentDue, dueNotices, sameAttempt } from "../src/lib/homework-notices";
 import { sendHomeworkReminder } from "../src/lib/homework-reminder";
+import { studyReminders } from "../src/lib/study/remind";
 import { deadlines } from "../src/lib/homework-stats";
 
 async function main(){
@@ -98,6 +99,29 @@ async function main(){
     // An expired manual notice no longer suppresses a due reminder.
     await db.notification.updateMany({where:{userId:a.id,kind:"hw_retired"},data:{createdAt:new Date(+now-25*3600e3)}});
     assert.ok(await currentDue(a.id,dueLink,dueKey,new Date()));
+    // A general slot has no target version. Prefer it even if the scheduler
+    // checks automatic notices first, across midnight in the learner's zone.
+    const slotNow = new Date("2031-02-01T20:50:00Z");
+    const start = new Date(+slotNow + 3600000);
+    await db.user.update({where:{id:a.id},data:{lang:"EN",timezone:"Europe/Moscow"}});
+    await db.lessonInstance.update({where:{id:next.id},data:{startsAt:start}});
+    await db.lessonInstance.update({where:{id:x.id},data:{startsAt:new Date(+slotNow-86400000)}});
+    const slot = await db.studySlot.create({data:{studentId:x.studentId!,kind:"homework",repeat:false,
+      date:"2031-02-02",from:"2031-02-02",startMin:5,durMin:15,remind:true}});
+    assert.equal(await currentDue(a.id,dueLink,dueKey,slotNow),undefined);
+    await dueNotices(slotNow);
+    assert.equal(await notices("hw_due"),0);
+    await Promise.all([studyReminders(slotNow),studyReminders(slotNow)]);
+    const personal = await db.notification.findUniqueOrThrow({where:{dedupe:"study:"+slot.id+":2031-02-02"}});
+    assert.equal(personal.title,"Homework at 00:05 · 15 min");
+    assert.equal(personal.link,dueLink);
+    await db.notification.update({where:{id:personal.id},data:{createdAt:slotNow}});
+    assert.equal(await currentDue(a.id,dueLink,dueKey,new Date(+slotNow+16*60000)),undefined);
+    await db.notification.delete({where:{id:personal.id}});
+    await db.studyLog.create({data:{slotId:slot.id,studentId:x.studentId!,status:"removed",day:"2031-02-02"}});
+    assert.ok(await currentDue(a.id,dueLink,dueKey,slotNow));
+    await db.lessonInstance.update({where:{id:next.id},data:{startsAt:next.startsAt}});
+    await db.lessonInstance.update({where:{id:x.id},data:{startsAt:x.startsAt}});
     await dueNotices(new Date());
     assert.equal(await notices("hw_due"),1);
     // A new upcoming lesson cannot bypass the daily cap after retirement.

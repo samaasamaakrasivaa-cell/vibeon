@@ -2,6 +2,7 @@ import "server-only";
 import { required } from "./homework-priority";
 import { db } from "./db";
 import { homeworkFor } from "./homework";
+import { generalHomeworkPlanned } from "./study/general-homework";
 import { plannedSteps } from "./study/plan-reminders";
 import { activity } from "./homework-milestones";
 import { describeAction, homeworkUrl, type StepInfo } from "./homework-progress";
@@ -66,7 +67,7 @@ export async function dueNotices(now:Date) {
     ]);
     if (!next || +next.startsAt > +now + policy.interval) continue;
     const target = autoTarget(rows,recent,now,await plannedSteps(rows,s.id,s.user,now));
-    if (!target) continue;
+    if (!target || await generalHomeworkPlanned(s.id, s.user.timezone, now, next.startsAt)) continue;
     const {notify} = await import("./notify");
     await notify({userId:s.user.id,kind:"hw_due",dedupe:"hw:"+s.id+":"+next.id,
       ...message(target.row,target.step,s.user.lang === "EN")});
@@ -85,17 +86,24 @@ export async function currentDue(userId:string, link:string|null, dedupe:string|
   const user = next.student?.user;
   if (!step || !user || (await plannedSteps([row],sid,user,now)).has(step)) return;
   // The teacher may have reminded the learner while this delivery waited for quiet hours.
-  const manual = await db.notification.findFirst({
+  const alreadyReminded = await db.notification.findFirst({
     where: {
       userId, createdAt: { gt: new Date(+now - policy.interval) },
-      link: { startsWith: "/class/" + row.lesson.id + "?" },
-      AND: [manualReminderFilter, { OR: [
-        { link: { endsWith: "#task-" + step.id } },
-        ...(step.batch ? [{ dedupe: { endsWith: ":batch:" + step.batch } }] : []),
-      ] }],
+      OR: [
+        { link: { startsWith: "/class/" + row.lesson.id + "?" },
+          AND: [manualReminderFilter, { OR: [
+            { link: { endsWith: "#task-" + step.id } },
+            ...(step.batch ? [{ dedupe: { endsWith: ":batch:" + step.batch } }] : []),
+          ] }],
+        },
+        { kind: "lesson", dedupe: { startsWith: "study:" }, OR: [
+          { link: "/student#my-homework" },
+          { link: { startsWith: "/class/" + row.lesson.id + "?", endsWith: "#task-" + step.id } },
+        ] },
+      ],
     },
     select: { id: true },
   });
-  if (manual) return;
+  if (alreadyReminded || await generalHomeworkPlanned(sid, user.timezone, now, next.startsAt)) return;
   return message(row,step,user.lang === "EN");
 }
