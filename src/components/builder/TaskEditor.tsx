@@ -13,7 +13,7 @@ import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
 import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, exerciseKeyIsValid, testQuestionsNeedingKeys, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
-import { HELP, HOWTO, isTaskTimerSeconds, MAX_TASK_TIMER_SECONDS, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
+import { HELP, HOWTO, isHomeworkContext, isTaskTimerSeconds, MAX_TASK_TIMER_SECONDS, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
 import { videoEmbed } from "@/lib/tasks/parse";
 import { fileToTask, helpTask } from "@/lib/ai/actions";
@@ -444,6 +444,25 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
                 {(type === "essay" || type === "open" || type === "transform" || type === "translate") && <IconOpt k="aipre" icon="spark" label={t("bld.optAipre")} />}
               </div>
               <div className="mt-3 flex flex-col gap-2">
+                {!checkpoint && (CHECK_TYPES(type) || TYPES[type].teacherCheck || type === "speak" ||
+                  type === "mark" || (type === "text" && o.markable)) && (
+                  <label className="field">
+                    <span className="flabel">{lang === "ru" ? "Что понадобится для домашки" : "Homework requirements"}</span>
+                    <select className="input w-full min-w-0" value={o.homeworkContext ?? ""}
+                      onChange={e => setO({ homeworkContext: isHomeworkContext(e.target.value) ? e.target.value : undefined })}>
+                      <option value="">{lang === "ru" ? "Определить автоматически" : "Detect automatically"}</option>
+                      <option value="audio">{lang === "ru" ? "Нужно прослушать аудио" : "Audio required"}</option>
+                      <option value="video">{lang === "ru" ? "Нужно посмотреть видео" : "Video required"}</option>
+                      <option value="reading">{lang === "ru" ? "Нужен общий текст" : "Shared reading required"}</option>
+                      {(type === "open" || type === "dictation") &&
+                        <option value="independent">{lang === "ru" ? "Короткие независимые строки" : "Short independent items"}</option>}
+                      <option value="uncertain">{lang === "ru" ? "Требуется уточнение" : "Needs clarification"}</option>
+                    </select>
+                    <span className="hint">{lang === "ru"
+                      ? "Уточните, если задание связано с другим материалом. Это влияет только на подбор заданий."
+                      : "Set this if the task depends on other material. This only affects task suggestions."}</span>
+                  </label>
+                )}
                 {isGap && (
                   <div className="setting">
                     <span className="small font-semibold text-text2">{t("bld.student")}</span>

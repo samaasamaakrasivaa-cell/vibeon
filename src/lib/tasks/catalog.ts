@@ -220,7 +220,15 @@ export const COURSE_CATEGORIES: [string, string, string][] = [
 ];
 
 /** Опции задания (хранятся в Task.options). */
+const homeworkContexts = ["audio", "video", "reading", "uncertain", "independent"] as const;
+export type HomeworkContext = typeof homeworkContexts[number];
+export const isHomeworkContext = (v: unknown): v is HomeworkContext => homeworkContexts.some(value => value === v);
+
+export const cleanHomeworkContext = (v: unknown): HomeworkContext | undefined =>
+  v === undefined ? undefined : isHomeworkContext(v) ? v : "uncertain";
+
 export type TaskOptions = {
+  homeworkContext?: HomeworkContext;
   checkpointAudio?: string[]; // recorded audio, one URL per checkpoint dictation line
   hidden?: boolean; nonum?: boolean; noreveal?: boolean; checkMode?: "instant" | "button"; mode?: "gap" | "drag";
   split?: boolean; seriesSize?: number; limitWords?: number; limitSec?: number; showScript?: boolean; script?: string;
