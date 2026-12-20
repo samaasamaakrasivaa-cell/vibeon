@@ -1,4 +1,5 @@
 "use client";
+import { matchesOpening, type ShortOpening } from "@/lib/class/short-opening";
 import { HomeworkComparison } from "./HomeworkComparison";
 import { LessonDiscussion, DiscussionEditor, type DiscussionTarget } from "./LessonDiscussion";
 import type { LessonDiscussion as LessonLinks } from "@/lib/class/lesson-discussion";
@@ -892,6 +893,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
   }, [d.id, flushAnswers]);
   const [leaving, setLeaving] = useState<{ proceed: () => void; unsafe: boolean; audio:boolean }>();
   const [resume, setResume] = useState<StepInfo>();
+  const shortOpening = useRef<ShortOpening | undefined>(undefined);
+  const setShortOpening = useCallback((opening?: ShortOpening) => { shortOpening.current = opening; }, []);
+  useEffect(() => {
+    const clear = () => setShortOpening();
+    window.addEventListener("pagehide", clear);
+    return () => window.removeEventListener("pagehide", clear);
+  }, [setShortOpening]);
   const [filterEpoch, setFilterEpoch] = useState(0);
   useEffect(() => {
     if (!resume) return;
@@ -1057,9 +1065,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const guard = assigned && text && !key.startsWith("wordExample:");
     if (guard && !acknowledged.current.has(versionKey))
       acknowledged.current.set(versionKey, answersRef.current[sid]?.[taskId]?.[key] ?? null);
+    // Capture at edit time. A delayed autosave must never borrow a later opening.
+    const opening = assigned && tab === "homework" ? shortOpening.current : undefined;
+    if (opening && taskId !== opening.target.taskId) shortOpening.current = undefined;
     const write = async (keepalive: boolean) => {
       const expected = guard ? acknowledged.current.get(versionKey) : undefined;
-      const result = await send("answer", { taskId, key, value, homework: assigned, generation, expected }, keepalive);
+      const shortExposure = opening && opening === shortOpening.current && opening.expires > Date.now()
+        ? opening.id : undefined;
+      const result = await send("answer", { taskId, key, value, homework: assigned, generation, expected, shortExposure }, keepalive);
       if (guard && result.ok) acknowledged.current.set(versionKey, value ?? null);
       return result;
     };
@@ -1070,6 +1083,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setSaveState("saving");
       setRecovery((items) => items.filter((item) => item.storage !== storage));
       const draft = { stamp: lessonStamp, taskId, generation, field: key, value, retryAfter: 0, write: async (keepalive: boolean) => {
+        if (!keepalive && opening?.ready && opening === shortOpening.current) await opening.ready;
         if (pendingStudentText.current.get(queueKey) !== draft) return;
         const result = await write(keepalive);
         if (pendingStudentText.current.get(queueKey) !== draft) return;
@@ -1587,6 +1601,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
     !timerLeft && !(d.status === "PLANNED" && online.includes(d.teacher.id)) && d.homeworkSupport
     ? { lesson: homeworkLessonId, planning: d.homeworkSupport.planning, fragments: d.homeworkSupport.fragments }
     : undefined;
+  useLayoutEffect(() => {
+    const active = shortOpening.current;
+    if (!active) return;
+    const step = steps.find(s => s.id === active.target.taskId);
+    if (!independent?.fragments || !step || !matchesOpening(active, homeworkLessonId, step, Date.now()))
+      shortOpening.current = undefined;
+  });
   const planExercise = independent?.planning ? (step: StepInfo, series = false) => {
     const task = hwTasks.find(t => t.id === step.id);
     return task && canPlanStep(step, task.options)
@@ -2074,7 +2095,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {teacher && assignmentFailed && <p role="alert" className="alert bad">{t("cls.hwAssignmentError")}</p>}
             {tab === "homework" && (
               <Homework key={filterEpoch + ":" + homeworkLessonId + ":" + Object.values(d.discussionByLesson?.[homeworkLessonId]?.history ?? {}).reduce((n, rows) => n + rows.length, 0)} teacher={teacher} hwTime={hwTime}
-                steps={steps} independent={independent} plan={planExercise} saving={saveState === "saving" || saveState === "error"}
+                steps={steps} independent={independent} onOpening={setShortOpening} plan={planExercise} saving={saveState === "saving" || saveState === "error"}
                 myLessons={()=>void navigateHomework("/student/lessons")}
                 priorityControls={isPrep => {
                   const choices = isPrep ? prepared : hwBase;
@@ -2549,9 +2570,10 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   );
 }
 
-function Homework({ myLessons, priorityControls, steps, saving, independent, plan, teacher, tasks, pendingReview, autoChecked, unfinished, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId, historyHref, finishReview, batches, completed, returned, timeZone, learnerName }: {
+function Homework({ myLessons, priorityControls, steps, saving, independent, onOpening, plan, teacher, tasks, pendingReview, autoChecked, unfinished, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId, historyHref, finishReview, batches, completed, returned, timeZone, learnerName }: {
   myLessons:()=>void; priorityControls:(prepared:boolean)=>React.ReactNode; steps: StepInfo[]; saving: boolean;
   independent?: { lesson: string; planning: boolean; fragments: boolean };
+  onOpening: (opening?: ShortOpening) => void;
   plan?: (step: StepInfo, series: boolean) => React.ReactNode;
   hwTime?: number; errOnly: boolean; setErrOnly: (v: boolean) => void; goPrev: (url: string, together: boolean) => void; back: string | null; selfId: string; onBack: () => void;
   removed?: number; onRestore?: () => void; prepared: CTask[]; renderHouse: (task: CTask) => React.ReactNode;
@@ -2587,6 +2609,7 @@ function Homework({ myLessons, priorityControls, steps, saving, independent, pla
   ] as const;
   const showAll = () => { setCollapsed(new Set()); setF("all"); setErrOnly(false); };
   const go = (step: StepInfo, item?: number) => {
+    onOpening();
     showAll();
     requestAnimationFrame(() => focusStep(step, item));
   };
@@ -2660,11 +2683,11 @@ function Homework({ myLessons, priorityControls, steps, saving, independent, pla
         <HomeworkNext plan={plan} myLessons={myLessons} steps={steps} actions={actions} en={en} saving={saving} pending={pendingReview.size} go={go} />
         {independent?.fragments && <ShortHomework key={independent.lesson} lesson={independent.lesson}
           steps={steps} rules={fragmentRules(steps, tasks)} en={en} disabled={saving} planning={independent.planning}
-          go={go} onAll={showAll} />}
+          go={go} onOpening={onOpening} onAll={showAll} />}
         <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label={t("cls.hwFilters")}>
           {filters.map(([key,label,ids]) => (key!=="optional" || !!ids.length) && <button key={key} type="button" aria-pressed={!errOnly && f === key}
             className={`btn sm ${f === key && !errOnly ? "primary" : "secondary"}`} onClick={() => {
-              setF(key); setRetained([...ids]); setErrOnly(false); setCollapsed(new Set());
+              onOpening(); setF(key); setRetained([...ids]); setErrOnly(false); setCollapsed(new Set());
             }}>{label} · {ids.length}</button>)}
         </div>
       </>}
