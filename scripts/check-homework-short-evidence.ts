@@ -4,6 +4,7 @@ import { db } from "../src/lib/db";
 import { recordHomeworkActions, loadHomeworkEvidence, syncHomeworkSeries } from "../src/lib/homework-evidence";
 import { recordShortHistory, recordShortOpening, purgeHomeworkStudyHistory } from "../src/lib/study/homework-analytics";
 import { observedHomeworkReport } from "../src/lib/roadmap/homework-report-source";
+import { lockShortAccount } from "../src/lib/homework-short-evidence";
 import { homeworkBatchKey } from "../src/lib/class/homework-batches";
 
 async function main() {
@@ -74,7 +75,30 @@ async function main() {
     await save(stale);
     assert.deepEqual(await links(), []);
     assert.ok((await proof()).facts.length > 0);
-    await Promise.all([save(busy),save(busy)]);
+    // Production ordering: two retries may wait for the reminder, but neither
+    // should hold the lesson while waiting, or lose credit for the first save.
+    let locked!: () => void;
+    const ready = new Promise<void>(resolve => { locked = resolve; });
+    const reminder = db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      locked();
+      await new Promise(resolve => setTimeout(resolve, 200));
+      await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lesson.id} FOR SHARE`;
+    });
+    const retry = async () => {
+      await ready;
+      await db.$transaction(async tx => {
+        const opened = { userId, exposure: busy };
+        await lockShortAccount(tx, opened, lesson.id, task.id);
+        await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lesson.id} FOR UPDATE`;
+        await tx.answer.update({ where: { id: answer.id }, data: { payload: { val: { 0: "two" } } } });
+        await recordHomeworkActions(tx, lesson.id, [
+          { exerciseId: task.id, action: "saved", at: displayedAt + 30, filled: 1 },
+        ], opened);
+      });
+    };
+    await Promise.all([reminder, retry(), retry()]);
+    assert.deepEqual((await db.answer.findUniqueOrThrow({ where: { id: answer.id } })).payload, { val: { 0: "two" } });
     assert.deepEqual(await links(), ["short:"+busy]);
     const off = await show();
     await open(off);

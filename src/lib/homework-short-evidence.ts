@@ -10,6 +10,22 @@ export type OpenedShort = { userId: string; exposure: unknown };
 
 const targetVersion = (e: Exercise) => JSON.stringify([[e.id, e.generation, e.planVersion]]);
 
+// Match planning and reminders: lock the account before the first lesson lock,
+// including for legacy written answers. Only an opened, uncredited target
+// needs this lock. Ownership, generation and time are rechecked at save.
+export async function lockShortAccount(tx: Prisma.TransactionClient, opened: OpenedShort, lessonId: string, taskId: string) {
+  if (process.env.HOMEWORK_P3_STUDY_HISTORY !== "on" || typeof opened.exposure !== "string" ||
+      !/^[a-f0-9-]{36}$/.test(opened.exposure)) return;
+  const id = "short:" + opened.exposure;
+  await tx.$queryRaw`
+    SELECT id FROM "User" WHERE id = ${opened.userId} AND role = 'STUDENT'
+      AND notify->'homeworkPlanMetricsV1'->'history'->${id}->'target'->>'lessonId' = ${lessonId}
+      AND notify->'homeworkPlanMetricsV1'->'history'->${id}->'target'->>'taskId' = ${taskId}
+      AND notify->'homeworkPlanMetricsV1'->'history'->${id}->>'openedAt' IS NOT NULL
+      AND notify->'homeworkPlanMetricsV1'->'history'->${id}->'homeworkFact' IS NULL
+    FOR NO KEY UPDATE`;
+}
+
 // Store the reference on the expiring exposure, never a permanent session identifier on a lesson.
 export async function linkShortSave(tx: Prisma.TransactionClient, opened: OpenedShort, scope: Scope, edition: Match,
   exercise: Exercise, at: number, factId: string) {
