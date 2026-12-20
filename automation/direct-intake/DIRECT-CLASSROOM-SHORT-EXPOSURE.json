@@ -1,10 +1,15 @@
 {
   "claim_id": "e94086a39c0849469e9fd60ece3916e2",
   "handoff": null,
-  "issue": null,
+  "issue": 560,
   "key": "DIRECT-CLASSROOM-SHORT-EXPOSURE",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "3dc09d82518e8456df8990f29167d8180ad465a9",
+    "branch": "codex/live-classroom/short-exposure",
+    "next": "Связать явное открытие #547 и сохранение #559 для класса, проверить изоляцию вкладок и агрегат.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
