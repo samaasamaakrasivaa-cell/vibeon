@@ -10,6 +10,7 @@ on:
       - deploy/release-preflight.sh
       - deploy/pt02-placementedit-check.sh
       - scripts/test-release-preflight.py
+      - scripts/compose-observation-scope.py
       - scripts/observe-compose.py
       - scripts/test-observe-compose.py
       - deploy/release-policy.json
@@ -20,6 +21,7 @@ on:
       - deploy/release-preflight.sh
       - deploy/pt02-placementedit-check.sh
       - scripts/test-release-preflight.py
+      - scripts/compose-observation-scope.py
       - scripts/observe-compose.py
       - scripts/test-observe-compose.py
       - deploy/release-policy.json
@@ -58,12 +60,21 @@ permissions:
 
 jobs:
   validate:
+    outputs:
+      diagnostic: ${{ steps.compose_scope.outputs.diagnostic }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Identify the reviewed Compose diagnostic push
+        id: compose_scope
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: python3 -I -B scripts/compose-observation-scope.py >> "$GITHUB_OUTPUT"
       - name: Validate the read-only preflight and redaction
         run: |
           bash -n deploy/release-preflight.sh
@@ -80,7 +91,7 @@ jobs:
     if: >-
       github.repository == 'samaasamaakrasivaa-cell/vibeon' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+      ((github.event_name == 'push' && needs.validate.outputs.diagnostic == 'false') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.full_backup && 25 || 5 }}
     concurrency:

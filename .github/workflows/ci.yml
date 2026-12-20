@@ -127,10 +127,17 @@ jobs:
         run: |
           DELIVERY_IMAGE=$(docker image inspect --format '{{.Id}}' "vibeon-release:$GITHUB_SHA")
           python3 scripts/run-delivery.py --measure-image "$DELIVERY_IMAGE"
+      - name: Identify the reviewed Compose diagnostic push
+        id: compose_scope
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: python3 -I -B scripts/compose-observation-scope.py >> "$GITHUB_OUTPUT"
       - name: Publish the verified main revision
         if: >-
           github.repository == 'samaasamaakrasivaa-cell/vibeon' &&
-          github.event_name == 'push' && github.ref == 'refs/heads/main'
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          steps.compose_scope.outputs.diagnostic == 'false'
         env:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}

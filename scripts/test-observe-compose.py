@@ -12,6 +12,26 @@ from unittest.mock import patch
 probe = runpy.run_path(str(Path(__file__).with_name("observe-compose.py")))
 
 
+class DiagnosticScope(unittest.TestCase):
+    def test_exact_transition_only(self):
+        scope = runpy.run_path(str(Path(__file__).with_name("compose-observation-scope.py")))
+        base, files = scope["BASE"], scope["FILES"]
+        check = scope["diagnostic_only"]
+        with patch.object(subprocess, "check_output") as diff:
+            diff.return_value = b"".join(path + b"\0" for path in files)
+            self.assertTrue(check(base))
+            self.assertFalse(check("a" * 40))
+            diff.return_value += b"src/lib/homework.ts\0"
+            self.assertFalse(check(base))
+            diff.return_value = b"src/lib/homework.ts\0"
+            self.assertFalse(check(base))
+            diff.return_value = b"scripts/observe-compose.py\0"
+            self.assertFalse(check(base))
+            diff.side_effect = subprocess.CalledProcessError(1, "git")
+            with self.assertRaises(subprocess.CalledProcessError):
+                check(base)
+
+
 class ComposeObservation(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
