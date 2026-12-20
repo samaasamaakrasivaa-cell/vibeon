@@ -8,9 +8,9 @@
     "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
     "branch": "codex/live-classroom/homework-p2-p3",
     "head_sha": "776af0181438080f88d05f6756de7892a71ac5f8",
-    "next": "Сверка итогового SHA с #545, #548 и #551, повторное ревью и PR CI. Публикация после допуска 00 и 01.",
+    "next": "Проверки #549 прошли. Ждём допуска CD 00/01 после #550 и включения #544 и #545, затем база main, повторная сверка и выпуск.",
     "pr": 549,
-    "stage": "review",
+    "stage": "blocked",
     "test_run": 50615445469
   },
   "release": null,
