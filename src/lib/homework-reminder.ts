@@ -1,6 +1,7 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import { describeHomework, homeworkUrl, orderedActions } from "./homework-progress";
+import { homeworkPlanVersion } from "./homework-milestones";
 import { homeworkPolicy } from "./tasks/homework-shape";
 import { priorityState } from "./homework-priority";
 import { db } from "./db";
@@ -24,8 +25,12 @@ export async function sendHomeworkReminder(id: string, user: Pick<User, "id" | "
     const actions = orderedActions(pending.map(task => {
       const row = data.answerById.get(task.id);
       const returned = data.work.exercises[task.id]?.state === "returned" || (row?.teacherReview as {ok?:boolean}|null)?.ok === false;
-      return {...describeHomework(task,row?.payload,false,returned), generation:data.work.history?.[task.id]?.length ?? 0,
-        batch:data.batches.find(b=>b.taskIds.includes(task.id))?.id};
+      const generation = data.work.history?.[task.id]?.length ?? 0;
+      return {
+        ...describeHomework(task, row?.payload, false, returned),
+        generation, planVersion: homeworkPlanVersion(data.lesson.live, task.id, generation),
+        batch: data.batches.find(b => b.taskIds.includes(task.id))?.id,
+      };
     }));
     const task = pending.find(t=>t.id===actions[0]?.id);
     if (!task) return { status: 409 } as const;

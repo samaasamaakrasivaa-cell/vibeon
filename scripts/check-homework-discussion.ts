@@ -7,7 +7,8 @@ import { editEarlierHomeworkTask } from "../src/lib/teacher/edit-homework-task";
 import { db } from "../src/lib/db";
 import { changeHomeworkDiscussion, readHomeworkDiscussion } from "../src/lib/homework-discussion-server";
 import { changeWritingHomework, loadWritingHomework } from "../src/lib/homework-writing-server";
-import { homeworkPendingReview, homeworkTimeline } from "../src/lib/homework";
+import { sameAttempt } from "../src/lib/homework-notices";
+import { homeworkFor, homeworkPendingReview, homeworkTimeline } from "../src/lib/homework";
 import { arrowHomeworkStatus, reviewedArrowStatus } from "../src/lib/homework-arrow";
 import { homeworkTaskDone } from "../src/lib/homework-review";
 import { homeworkHints } from "../src/lib/homework-self-check";
@@ -181,6 +182,16 @@ async function main() {
     assert.ok(sent[0].link?.startsWith(`/class/${a.lesson.id}?tab=homework&err=0&generation=0`));
     assert.ok(sent[0].link?.endsWith("#task-" + unfinished.id));
     assert.equal(sent[0].deliveries.length, 0);
+    // The report must match the reminder to the current return, even in the original generation.
+    const [current] = await homeworkFor({ teacherId: teacher.id }, [a.lesson.id]);
+    const revision = current.actions.find(step => step.id === task.id)!;
+    assert.equal(revision.phase, "revision");
+    assert.equal(revision.planVersion, 1);
+    assert.ok(sameAttempt(sent[1].link, a.lesson.id, revision));
+    assert.ok(!sameAttempt(sent[1].link, a.lesson.id, { ...revision, planVersion: 0 }));
+    assert.ok(!sameAttempt(sent[1].link, a.lesson.id, { ...revision, planVersion: 2 }));
+    assert.ok(!sameAttempt(sent[1].link, b.lesson.id, revision));
+    assert.ok(sameAttempt(sent[0].link, a.lesson.id, current.actions.find(step => step.id === unfinished.id)!));
     for (const type of ["translate", "transform"]) {
       const exercise = await db.task.create({ data: { templateId: template.id, type, section: "homework", title: type,
         content: type === "translate" ? "A → First.\nB → Second." : "A | FIRST → First.\nB | SECOND → Second." } });
