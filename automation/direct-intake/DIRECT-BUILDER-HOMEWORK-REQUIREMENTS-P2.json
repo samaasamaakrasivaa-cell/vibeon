@@ -8,9 +8,10 @@
     "base_sha": "efc4fe371c1177f9a03179ec39be41947c85298c",
     "branch": "codex/builder/p2-action-requirements",
     "head_sha": "aceabccf6e6a9b0f029a71a14593bbc44117896f",
-    "next": "После выпуска #557 с #543 проверить CI и ревью точного SHA #544, интегрировать в main и подтвердить публикацию для 04 и 06.",
+    "merge_sha": "555b9c747138287c8c895d709a4e56f7b57d3507",
+    "next": "Подтвердить CD #544, SHA и образ, публичный health. Сообщить 04 и 06 о передаче очереди и завершить #538.",
     "pr": 544,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50633196185
   },
   "release": null,
