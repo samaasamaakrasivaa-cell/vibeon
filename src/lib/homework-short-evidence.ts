@@ -1,4 +1,5 @@
 import "server-only";
+import { studyHistoryAllowed } from "./study/history-scope";
 import type { Prisma } from "@prisma/client";
 import { confirmedShortSession, readHomeworkStudyHistory } from "./study/homework-analytics";
 
@@ -14,8 +15,8 @@ const targetVersion = (e: Exercise) => JSON.stringify([[e.id, e.generation, e.pl
 // including for legacy written answers. Only an opened, uncredited target
 // needs this lock. Ownership, generation and time are rechecked at save.
 export async function lockShortAccount(tx: Prisma.TransactionClient, opened: OpenedShort, lessonId: string, taskId: string) {
-  if (process.env.HOMEWORK_P3_STUDY_HISTORY !== "on" || typeof opened.exposure !== "string" ||
-      !/^[a-f0-9-]{36}$/.test(opened.exposure)) return;
+  if (typeof opened.exposure !== "string" ||
+      !/^[a-f0-9-]{36}$/.test(opened.exposure) || !await studyHistoryAllowed(tx, { lessonId, userId: opened.userId })) return;
   const id = "short:" + opened.exposure;
   await tx.$queryRaw`
     SELECT id FROM "User" WHERE id = ${opened.userId} AND role = 'STUDENT'
@@ -29,7 +30,7 @@ export async function lockShortAccount(tx: Prisma.TransactionClient, opened: Ope
 // Store the reference on the expiring exposure, never a permanent session identifier on a lesson.
 export async function linkShortSave(tx: Prisma.TransactionClient, opened: OpenedShort, scope: Scope, edition: Match,
   exercise: Exercise, at: number, factId: string) {
-  if (process.env.HOMEWORK_P3_STUDY_HISTORY !== "on" || !opened.exposure) return false;
+  if (!opened.exposure || !await studyHistoryAllowed(tx, { ...scope, userId: opened.userId })) return false;
   const target = { lessonId: scope.lessonId, taskId: exercise.id, version: targetVersion(exercise), batch: edition.seriesId };
   const id = await confirmedShortSession(tx, opened.userId, scope.studentId, target, opened.exposure, at);
   if (!id) return false;
