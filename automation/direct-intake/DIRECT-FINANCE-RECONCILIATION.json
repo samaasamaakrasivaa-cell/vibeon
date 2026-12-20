@@ -8,9 +8,10 @@
     "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
     "branch": "codex/finance-admin/finance-reconciliation",
     "head_sha": "6cfb5bf2e6d75dd223e658413c721ecbab92be4f",
-    "next": "Проверка очереди и интеграция через PR.",
+    "merge_sha": "24050643ef8f87d40e32e76372f2859e6fc19328",
+    "next": "Сверка выпуска CI 50607333561, версии сайта и сценария обновления.",
     "pr": 535,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50606183187
   },
   "release": null,
