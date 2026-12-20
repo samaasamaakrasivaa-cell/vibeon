@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import type { Invoice } from "@prisma/client";
 import { db } from "../db";
-import { fromZoned, isoDay, parseIsoDay } from "../time";
+import { paymentDate } from "./payment-date";
 import { requireUser } from "../auth/session";
 import { getT } from "../i18n/server";
 import { acceptInvoice, acceptInvoiceInSchedule, createInvoice, createPackWithUsage, notifyInvoice, packOptions, undoAccept } from "./engine";
@@ -61,9 +61,9 @@ export async function confirmLessonPaid(lessonId: string, amount?: number, expec
   const result = await inTeacherSchedule(u.id, async (tx) => {
     const l = await tx.lessonInstance.findUnique({ where: { id: lessonId }, include: { student: true } });
     if (!l || l.teacherId !== u.id || !l.student) return { ok: false as const, error: t("pay.err.notFound") };
-    if (!payable(l) || l.student.payType !== "POSTPAID" || l.deductedAt) return { ok: false as const, error: t("pay.err.notPayable") };
-    const sum = Math.round(amount && amount > 0 ? amount : l.price ?? l.student.price ?? 0);
-    if (!(sum > 0 && sum < 10_000_000)) return { ok: false as const, error: t("pay.err.noPrice") };
+    if (l.student.teacherId !== u.id || !payable(l) || (l.student.payType !== "POSTPAID" && (!l.payLaterAt || expectedInvoiceId !== null)) || l.deductedAt) return { ok: false as const, error: t("pay.err.notPayable") };
+    const sum = amount ?? l.price ?? l.student.price ?? 0;
+    if (!validInvoiceAmount(sum)) return { ok: false as const, error: t("pay.err.noPrice") };
     const invs = await tx.invoice.findMany({ where: { studentId: l.student.id, lessonIds: { has: l.id }, status: { not: "CANCELLED" } } });
     if (!carriesExpectedLessonBill(invs, expectedInvoiceId)) return { ok: false as const, error: t("pay.err.invoiceChanged") };
     if (invs.some((i) => i.status === "PAID")) return { ok: true as const }; // уже оплачен
@@ -95,7 +95,7 @@ export async function payLater(lessonId: string, back = false, expectedInvoiceId
   const u = await requireUser("TEACHER");
   const error = await inTeacherSchedule(u.id, async (tx) => {
     const lesson = await tx.lessonInstance.findFirst({ where: { id: lessonId, teacherId: u.id }, include: { student: true } });
-    if (!lesson?.student || lesson.student.payType !== "POSTPAID" || lesson.deductedAt || !payable(lesson)) return "pay.err.notPayable" as const;
+    if (!lesson?.student || lesson.student.teacherId !== u.id || (back && lesson.student.status === "ARCHIVED") || lesson.student.payType !== "POSTPAID" || lesson.deductedAt || !payable(lesson)) return "pay.err.notPayable" as const;
     const invoices = await tx.invoice.findMany({
       where: { studentId: lesson.student.id, status: { not: "CANCELLED" }, lessonIds: { has: lessonId } },
     });
@@ -113,22 +113,25 @@ export async function payLater(lessonId: string, back = false, expectedInvoiceId
 }
 
 /** После ошибочной отметки урок возвращается в очередь без автоматического счёта. */
-async function reopenPaidLesson(inv: Invoice, teacherId: string, recentOnly = false) {
+async function reopenPaidLesson(inv: Invoice, teacherId: string) {
   return inTeacherSchedule(teacherId, async (tx) => {
-    const current = await tx.invoice.findFirst({ where: { id: inv.id, status: "PAID", student: { teacherId } } });
+    const current = await tx.invoice.findFirst({
+      where: { id: inv.id, status: "PAID", student: { teacherId } },
+      include: { student: { select: { payType: true, status: true } } },
+    });
     if (!current) return null;
-    if (recentOnly) {
-      if (current.autoAccepted || !current.closedAt || current.paidAt?.getTime() !== inv.paidAt?.getTime()) return "pay.err.invoiceChanged" as const;
-      if (!current.paidAt || Date.now() - current.paidAt.getTime() >= 864e5) return "fin.undoExpired" as const;
-    }
-    if (current.proofKind === "teacher") await tx.invoice.delete({ where: { id: current.id } });
-    else await tx.invoice.update({
-      where: { id: current.id }, data: { status: "CANCELLED", paidAt: null, closedAt: null, autoAccepted: false },
-    });
-    await tx.lessonInstance.updateMany({
-      where: { studentId: current.studentId, id: { in: current.lessonIds } },
-      data: { billedAt: null, deductedAt: null, payLaterAt: null, noBill: true },
-    });
+    if (current.kind !== "lessons" || !current.lessonIds.length || current.autoAccepted || !current.closedAt || !current.paidAt ||
+        current.paidAt.getTime() !== inv.paidAt?.getTime() || current.closedAt.getTime() !== inv.closedAt?.getTime())
+      return "pay.err.invoiceChanged" as const;
+    if (Date.now() - current.closedAt.getTime() >= 864e5) return "fin.undoExpired" as const;
+    const where = { teacherId, studentId: current.studentId, id: { in: current.lessonIds }, deductedAt: null };
+    if (await tx.lessonInstance.count({ where }) !== current.lessonIds.length ||
+        await tx.invoice.findFirst({ where: { id: { not: inv.id }, studentId: current.studentId,
+          status: { not: "CANCELLED" }, lessonIds: { hasSome: current.lessonIds } } })) return "pay.err.invoiceChanged" as const;
+    await tx.invoice.update({ where: { id: current.id }, data: { status: "CANCELLED" } });
+    const retained = current.student.payType !== "POSTPAID" || current.student.status === "ARCHIVED";
+    await tx.lessonInstance.updateMany({ where, data: { billedAt: null, payLaterAt: retained ? new Date() : null, noBill: true } });
+    await resolvePaymentReport(tx, current.id);
     return null;
   });
 }
@@ -140,21 +143,23 @@ export async function undoPaid(invoiceId: string): Promise<R> {
   if (inv.status !== "PAID") return { ok: true };
   const error = inv.kind === "pack" || !inv.lessonIds.length
     ? await undoAccept(inv, inv.student.teacherId, "manual")
-    : await reopenPaidLesson(inv, inv.student.teacherId, true);
+    : await reopenPaidLesson(inv, inv.student.teacherId);
   if (error) return { ok: false, error: t(error) };
   refresh();
   return { ok: true };
 }
 
-/** Отменить «Оплачено», отмеченное у урока (по ошибке): запись об оплате удаляется, урок снова не оплачен. */
-export async function undoLessonPaid(lessonId: string): Promise<R> {
+/** Отменить «Оплачено», отмеченное у урока (по ошибке): запись об оплате сохраняется как отменённая, урок снова не оплачен. */
+export async function undoLessonPaid(lessonId: string, expectedId?: string): Promise<R> {
   const { t } = await getT();
   const u = await requireUser("TEACHER");
   const l = await db.lessonInstance.findUnique({ where: { id: lessonId } });
   if (!l || l.teacherId !== u.id || !l.studentId) return { ok: false, error: t("pay.err.notFound") };
   const inv = await db.invoice.findFirst({ where: { studentId: l.studentId, lessonIds: { has: l.id }, status: "PAID" } });
   if (!inv) return { ok: true };
-  const error = inv.kind === "pack" ? await undoAccept(inv, u.id, "manual") : await reopenPaidLesson(inv, u.id);
+  if (inv.proofKind !== "teacher" || inv.lessonIds.length !== 1 || (expectedId !== undefined && expectedId !== inv.id))
+    return { ok: false, error: t("pay.err.invoiceChanged") };
+  const error = await reopenPaidLesson(inv, u.id);
   if (error) return { ok: false, error: t(error) };
   refresh();
   return { ok: true };
@@ -256,7 +261,7 @@ export async function rejectProof(id: string): Promise<R> {
 
 export async function resendInvoice(id: string): Promise<R> {
   const inv = await teacherInvoice(id);
-  const sent = await db.invoice.updateMany({ where: { id, status: "SENT" }, data: { remindedAt: new Date(), remindCount: { increment: 1 } } });
+  const sent = await db.invoice.updateMany({ where: { id, status: "SENT", student: { status: { not: "ARCHIVED" }, teacherId: inv.student.teacherId } }, data: { remindedAt: new Date(), remindCount: { increment: 1 } } });
   if (!sent.count) return { ok: false, error: (await getT()).t("pay.err.invoiceChanged") };
   await notifyInvoice(inv.student, { ...inv, remindCount: inv.remindCount + 1 }, true, isRenewal(inv));
   refresh();
@@ -266,13 +271,15 @@ export async function resendInvoice(id: string): Promise<R> {
 export async function cancelInvoice(id: string): Promise<R> {
   const inv = await teacherInvoice(id);
   const cancelled = await inTeacherSchedule(inv.student.teacherId, async (tx) => {
-    const current = await tx.invoice.findFirst({ where: { id, status: { in: ["SENT", "PROOF_SENT"] } } });
+    const current = await tx.invoice.findFirst({ where: { id, student: { teacherId: inv.student.teacherId }, status: { in: ["SENT", "PROOF_SENT"] } },
+      include: { student: { select: { payType: true, status: true } } } });
     if (!current) return false;
     if (current.kind === "pack" && await tx.pack.findUnique({ where: { invoiceId: id } })) return false;
     await tx.invoice.update({ where: { id }, data: { status: "CANCELLED" } });
     if (isRenewal(current)) await closeRenewalNotice(tx, id);
     if (current.lessonIds.length) {
-      await tx.lessonInstance.updateMany({ where: { id: { in: current.lessonIds }, studentId: current.studentId }, data: { billedAt: null } });
+      await tx.lessonInstance.updateMany({ where: { id: { in: current.lessonIds }, teacherId: inv.student.teacherId, studentId: current.studentId, deductedAt: null },
+        data: { billedAt: null, ...(current.student.payType === "PACK" || current.student.status === "ARCHIVED" ? { payLaterAt: new Date() } : {}) } });
     }
     await resolvePaymentReport(tx, id);
     return true;
@@ -287,9 +294,12 @@ export async function cancelInvoice(id: string): Promise<R> {
 export async function billNow(studentId: string): Promise<R> {
   const { t } = await getT();
   const s = await ownStudent(studentId);
-  const lessons = await db.lessonInstance.findMany({ where: { studentId, billedAt: null, NOT: { isTrial: true, OR: [{ price: null }, { price: { lte: 0 } }] }, // платный пробный — в счёт; бесплатный — нет
+  if (s.payType !== "POSTPAID" || s.status === "ARCHIVED") return { ok: false, error: t("pay.err.notPayable") };
+  const lessons = await db.lessonInstance.findMany({ where: { studentId, teacherId: s.teacherId, startsAt: { lte: new Date() },
+       billedAt: null, payLaterAt: null, deductedAt: null, NOT: { isTrial: true, OR: [{ price: null }, { price: { lte: 0 } }] }, // платный пробный — в счёт; бесплатный — нет
        OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, orderBy: { startsAt: "asc" } });
   if (!lessons.length) return { ok: false, error: t("pay.err.nothingToBill") };
+  if (lessons.some(l => !(l.price ?? s.price))) return { ok: false, error: t("pay.err.noPrice") };
   const amount = lessons.reduce((a, l) => a + (l.price ?? s.price ?? 0), 0);
   const invoice = await createInvoice(s, { amount, kind: "lessons", lessonIds: lessons.map((l) => l.id), title: lessons.length === 1 ? "Урок" : `Уроки: ${lessons.length}` });
   if (!invoice) return { ok: false, error: t("pay.err.invoiceChanged") };
@@ -319,15 +329,6 @@ export async function readRenewal(studentId: string, packId: string, replace?: s
 }
 
 // Past dates use local noon to avoid midnight DST transitions. Today's payment keeps the confirmation time.
-function paymentDate(day: string, timezone: string) {
-  const parts = parseIsoDay(day);
-  const today = isoDay(new Date(), timezone);
-  if (!parts || day < "1970-01-01" || day > today) return null;
-  if (day === today) return undefined;
-  const date = fromZoned(parts.y, parts.m, parts.d, 12, 0, timezone);
-  return isoDay(date, timezone) === day && date.getTime() >= 0 ? date : null;
-}
-
 export async function readPaidPack(id: string) {
   const teacher = await requireUser("TEACHER");
   if (typeof id !== "string" || !id) return null;
@@ -494,7 +495,7 @@ export async function reportLessonPayment(id: string): Promise<R> {
     });
     if (!invoice) return false;
     const renewal = isRenewal(invoice) && s.payType === "PACK";
-    if (!renewal && (s.payType !== "POSTPAID" || invoice.kind !== "lessons" || !invoice.lessonIds.length)) return false;
+    if (!renewal && (s.status !== "ACTIVE" || invoice.kind !== "lessons" || !invoice.lessonIds.length)) return false;
     if (invoice.status === "PROOF_SENT") return true;
     if (invoice.status !== "SENT") return false;
     const lessonCount = renewal ? 0 : await tx.lessonInstance.count({ where: {

@@ -36,8 +36,9 @@ import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { buildMessage, initials, inviteUrl } from "@/lib/invite";
 import { GOALS, SINCE, SKILLS } from "@/lib/onboarding";
-import { earnedOf, rub, syncSchedule } from "@/lib/teacher/data";
-import { addDaysIso, hhmm, isoDay, TIMEZONES } from "@/lib/time";
+import { rub, syncSchedule } from "@/lib/teacher/data";
+import { earnings, packageRates } from "@/lib/billing/earnings";
+import { addDaysIso, dayStart, hhmm, isoDay, TIMEZONES } from "@/lib/time";
 import { RoadmapEditor } from "@/components/roadmap/RoadmapEditor";
 import { editorData } from "@/lib/roadmap/progress";
 import { lessonCheckpointFocus } from "@/lib/lessons/analysis";
@@ -134,9 +135,11 @@ export default async function StudentProfile({ params, searchParams }: { params:
 
   const held = s.lessons.filter((l) => l.status === "DONE");
   const next = [...s.lessons].reverse().find((l) => l.status === "PLANNED" && l.startsAt > now);
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const earnedMonth = s.lessons.filter((l) => l.startsAt >= monthStart).reduce((a, l) => a + earnedOf(l), 0);
-  const earnedTotal = s.lessons.reduce((a, l) => a + earnedOf(l), 0);
+  const monthStart = dayStart(isoDay(now, me.timezone).slice(0, 7) + "-01", me.timezone);
+  const priceOf = earnings(await packageRates(db, me.id, s.lessons));
+  const earned = (l: typeof s.lessons[number]) => l.startsAt <= now ? priceOf({ ...l, student: s }) : 0;
+  const earnedMonth = s.lessons.filter((l) => l.startsAt >= monthStart).reduce((a, l) => a + earned(l), 0);
+  const earnedTotal = s.lessons.reduce((a, l) => a + earned(l), 0);
   const pastLessons = s.lessons.filter((l) => l.startsAt <= now);
   const cancelled = pastLessons.filter((l) => l.status === "CANCELLED").length;
   const since = s.startedAt ?? s.createdAt;
@@ -263,7 +266,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
                 today: isoDay(now, tz),
                 // последние проведённые уроки и их оплата — «Оплачено» можно отметить у любого, даже без счёта
                 lessonsPay: s.lessons.filter((l) => l.startsAt < now && payable(l) && (s.payType === "POSTPAID" || !!l.deductedAt)).slice(0, 8).map((l) => ({
-                  id: l.id, date: `${dateFmt(l.startsAt, { day: "numeric", month: "short" }).replace(".", "")}, ${hhmm(l.startsAt, tz)}`, price: l.price ?? s.price ?? 0,
+                  id: l.id, date: `${dateFmt(l.startsAt, { day: "numeric", month: "short" }).replace(".", "")}, ${hhmm(l.startsAt, tz)}`, price: l.deductedAt ? earned(l) : l.price ?? s.price ?? 0,
                   pay: payStateOf(l, s.invoices)!,
                 })),
                 payerLinked: !!s.payerChatId, studentName: s.name, teacherName: meName,
@@ -357,7 +360,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
               <p className="cardtitle">{t("prof.payments")}</p>
               {s.invoices.length === 0 ? <p className="hint m-0">{t("prof.noPayments")}</p> : s.invoices.map((iv) => (
                 <div key={iv.id} className="row">
-                  <b className="min-w-[60px]">{dateFmt((isRenewal(iv) || confirmedPack(iv)) && iv.status === "PAID" && iv.paidAt ? iv.paidAt : iv.createdAt, { day: "numeric", month: "short" })}</b>
+                  <b className="min-w-[60px]">{dateFmt(iv.status === "PAID" && iv.paidAt ? iv.paidAt : iv.createdAt, { day: "numeric", month: "short" })}</b>
                   <span className="grow">{isRenewal(iv) || (iv.kind === "pack" && iv.status === "PAID") ? iv.title : iv.period ?? ""}</span>
                   <b>{rub(iv.amount, lang)}</b>
                   <span className={`pill ${iv.status === "PAID" ? "green" : iv.status === "CANCELLED" ? "grey" : "orange"}`}>{iv.status === "CANCELLED" && isRenewal(iv) && corrected.has(iv.id)

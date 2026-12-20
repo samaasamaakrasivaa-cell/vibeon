@@ -1,4 +1,5 @@
 "use client";
+import { renewalAmount, renewalCount } from "@/lib/billing/renewal-details";
 import { LinkMaker } from "./InviteForm";
 import { addFeedback } from "@/lib/teacher/actions";
 import { payerLinkAction } from "@/lib/billing/actions";
@@ -155,13 +156,13 @@ function LessonPays({ list }: { list: NonNullable<PaymentData["lessonsPay"]> }) 
           <span className="grow">{x.date}</span>
           <b className="small">{fmt(x.price)}</b>
           {x.pay.state === "paid" && <span className="pill green">✓ {t("lp.paid")}</span>}
-          {x.pay.state === "paid" && x.pay.quick && <button type="button" className="btn plain sm" disabled={pending} onClick={() => confirm(t("lp.undoQ")) && run(() => undoLessonPaid(x.id))}>{t("lp.undo")}</button>}
+          {x.pay.state === "paid" && x.pay.quick && <button type="button" className="btn plain sm" disabled={pending} onClick={() => confirm(t("lp.undoQ")) && run(() => undoLessonPaid(x.id, x.pay?.invId ?? undefined))}>{t("lp.undo")}</button>}
           {x.pay.state === "pack" && <span className="pill grey">{t("lp.pack")}</span>}
           {(x.pay.state === "unpaid" || x.pay.state === "billed") && <>
             <span className={`pill ${x.pay.state === "billed" ? "orange" : "red"}`}>{t(x.pay.state === "billed" ? "lp.billed" : "lp.unpaid")}</span>
             <button type="button" className="btn primary sm" disabled={pending} onClick={() => {
               let sum: number | undefined;
-              if (!x.price) { const v = Number((prompt(t("lp.askSum")) ?? "").replace(/\D/g, "")); if (!v) return; sum = v; }
+              if (!x.price) { const v = renewalAmount(prompt(t("lp.askSum")) ?? ""); if (!v) return; sum = v; }
               run(() => confirmLessonPaid(x.id, sum));
             }}><Icon name="check" size="sm" />{t("lp.confirm")}</button>
           </>}
@@ -194,7 +195,14 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
   const [payerContact, setPayerContact] = useState(p.payerContact);
   const [saved, setSaved] = useState(false);
   const [newPack, setNewPack] = useState(false);
-  const [np, setNp] = useState({ n: 8, price: 0, start: "", other: false });
+  const [np, setNp] = useState({ n: 8, price: 0, start: "", other: false, operation: "", raw: "" });
+  const [invalid, setInvalid] = useState<string | null>(null);
+  const inputPrice = (key: string, value: string, set: (v: number) => void) => {
+    const v = renewalAmount(value);
+    if (value && !v && value !== "0") { setInvalid(key); return; }
+    setInvalid(null);
+    set(v);
+  };
   // «Вручную» больше не предлагаем; у тех, у кого оно уже стоит, — оставляем видимым
   const rules = payType === "PACK" ? PACK_RULES : rule === "manual" ? [...POST_RULES, "manual"] : POST_RULES;
 
@@ -202,12 +210,12 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
   const save = () => run(() => savePayment(p.id, payload(payType, rule)), () => setSaved(true));
   // тип оплаты переключается сразу, без кнопки «Сохранить»
   const switchType = (pt: "PACK" | "POSTPAID") => {
-    if (pt === payType) return;
+    if (pt === payType || invalid) return;
     const r = pt === "PACK" ? "pack_left_1" : "after_15";
     run(() => savePayment(p.id, payload(pt, r)), () => { setPayType(pt); setRule(r); });
   };
   const packPrice = (n: number) => packs.find((x) => x.n === n)?.price || (Number(price) || 0) * n;
-  const openNew = () => { setNp({ n: mainN, price: packPrice(mainN), start: p.today ?? "", other: ![4, 8, 12].includes(mainN) }); setNewPack(true); };
+  const openNew = () => { setNp({ operation: crypto.randomUUID(), raw: "", n: mainN, price: packPrice(mainN), start: p.today ?? "", other: ![4, 8, 12].includes(mainN) }); setNewPack(true); };
   const used = p.pack?.used ?? [];
 
   return (
@@ -278,7 +286,7 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
         <div className="flex flex-col gap-3">
           <div className="field">
             <label htmlFor="pr-price">{t("prof.lessonPrice")}</label>
-            <input id="pr-price" className="input" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} placeholder="3000" />
+            <input id="pr-price" className="input" inputMode="numeric" value={price} onChange={(e) => inputPrice("lesson", e.target.value, v => setPrice(v ? String(v) : ""))} placeholder="3000" />
           </div>
           {payType === "PACK" && (
             <div className="field">
@@ -287,7 +295,7 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
                 <div key={x.n} className="grid grid-cols-[110px_1fr_auto] items-center gap-2">
                   <label className="flex items-center gap-2 small"><input type="radio" name={`main-${p.id}`} checked={mainN === x.n} onChange={() => { setMainN(x.n); setSaved(false); }} aria-label={`${t("prof.mainPack")}: ${x.n}`} />{x.n} {t("prof.lessons")}</label>
                   <input className="input" inputMode="numeric" value={x.price || ""} placeholder={price ? String(Number(price) * x.n) : "—"}
-                    onChange={(e) => { const v = Number(e.target.value.replace(/\D/g, "")) || 0; setPacks(packs.map((y, j) => (j === i ? { ...y, price: v } : y))); }} aria-label={`${x.n}`} />
+                    onChange={(e) => inputPrice(String(i), e.target.value, v => setPacks(packs.map((y, j) => (j === i ? { ...y, price: v } : y))))} aria-label={`${x.n}`} />
                   <span className="small text-text3 min-w-[90px]">{x.price ? `${Math.round(x.price / x.n)} ₽ / ${t("prof.lessonShort")}` : ""}</span>
                 </div>
               ))}
@@ -331,7 +339,8 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
             </div>
           ) : <p className="hint m-0">{t("payer.saveFirst")}</p>)}
           <div className="flex items-center gap-3">
-            <button className="btn primary sm" disabled={pending} onClick={save}>{t("common.save")}</button>
+            <button className="btn primary sm" disabled={pending || !!invalid} onClick={save}>{t("common.save")}</button>
+            {invalid && <span role="alert" className="small text-bad">{lang === "ru" ? "Введите цену в целых рублях" : "Enter whole roubles"}</span>}
             {saved && <span className="small text-ok">✓ {t("common.saved")}</span>}
           </div>
         </div>
@@ -342,21 +351,22 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
         <span className="flabel">{t("pay.newPackLessons")}</span>
         <div className="chips" role="radiogroup" aria-label={t("pay.newPackLessons")}>
           {[4, 8, 12].map((n) => (
-            <label key={n} className="chip"><input type="radio" name="np-n" checked={!np.other && np.n === n} onChange={() => setNp({ ...np, n, price: packPrice(n), other: false })} /><span>{n} {n === 4 ? t("pay.lessons4") : t("prof.lessons")}</span></label>
+            <label key={n} className="chip"><input type="radio" name="np-n" checked={!np.other && np.n === n} onChange={() => setNp({ ...np, n, raw: "", price: packPrice(n), other: false })} /><span>{n} {n === 4 ? t("pay.lessons4") : t("prof.lessons")}</span></label>
           ))}
           <label className="chip"><input type="radio" name="np-n" checked={np.other} onChange={() => setNp({ ...np, other: true })} /><span>{t("pay.other")}</span></label>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3">
-          {np.other && <div className="field"><label htmlFor="np-n">{t("prof.packLessons")}</label><input id="np-n" className="input" inputMode="numeric" value={np.n || ""} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "")) || 0; setNp({ ...np, n, price: packPrice(n) }); }} /></div>}
-          <div className="field"><label htmlFor="np-p">{t("prof.packPrice")}</label><input id="np-p" className="input" inputMode="numeric" value={np.price || ""} onChange={(e) => setNp({ ...np, price: Number(e.target.value.replace(/\D/g, "")) || 0 })} /></div>
-          <div className="field"><label htmlFor="np-s">{t("pay.paidPackStart")}</label><input id="np-s" type="date" className="input" value={np.start} onChange={(e) => setNp({ ...np, start: e.target.value })} /></div>
+          {np.other && <div className="field"><label htmlFor="np-n">{t("prof.packLessons")}</label><input id="np-n" className="input" inputMode="numeric" value={np.n || ""} onChange={(e) => { const n = renewalCount(e.target.value); setNp({ ...np, n, raw: "", price: packPrice(n) }); }} /></div>}
+          <div className="field"><label htmlFor="np-p">{t("prof.packPrice")}</label><input id="np-p" className="input" inputMode="numeric" value={np.raw || np.price || ""} onChange={(e) => setNp({ ...np, raw: e.target.value, price: renewalAmount(e.target.value) })} /></div>
+          <div className="field"><label htmlFor="np-s">{lang === "ru" ? "Дата оплаты для уже оплаченного пакета" : "Payment date for a paid pack"}</label><input id="np-s" type="date" max={p.today} className="input" value={np.start} onChange={(e) => setNp({ ...np, start: e.target.value })} /></div>
         </div>
+        {!!np.raw && !np.price && <p role="alert" className="text-bad">{lang === "ru" ? "Введите сумму в целых рублях" : "Enter whole roubles"}</p>}
         <p className="hint mt-3 mb-0">{np.n > 0 && np.price > 0 ? `${Math.round(np.price / np.n).toLocaleString("ru-RU")} ₽ / ${t("prof.lessonShort")} · ` : ""}{t("pay.newPackPriceHint")} {t("prof.newPackHint")}</p>
         {error && <div className="alert mt-3">{error}</div>}
         <div className="actions">
           <button className="btn secondary" onClick={() => setNewPack(false)}>{t("common.cancel")}</button>
           <button className="btn primary" disabled={pending || !(np.n > 0 && np.n <= 100 && np.price > 0 && np.price < 10000000)} onClick={() => run(() => requestPackPayment(p.id, np.n, np.price), () => setNewPack(false))}>{t("prof.requestPay")}</button>
-          <button className="btn secondary" disabled={pending || !(np.n > 0 && np.n <= 100)} onClick={() => run(() => addPack(p.id, np.n, np.price, np.start || undefined), () => setNewPack(false))}>{t("prof.addPack")}</button>
+          <button className="btn secondary" disabled={pending || !np.start || !np.price || !(np.n > 0 && np.n <= 100)} onClick={() => run(() => addPack(p.id, np.n, np.price, np.start, np.operation, p.pack?.id ?? null), () => setNewPack(false))}>{t("prof.addPack")}</button>
         </div>
       </Dialog>
     </section>

@@ -14,6 +14,7 @@ import { getT } from "@/lib/i18n/server";
 import { financeData, type Range } from "@/lib/billing/finance";
 import { packRenewalOffers } from "@/lib/billing/pack-renewals";
 import { weekReport } from "@/lib/billing/weekly";
+import { WaitingSummary } from "@/components/finance/WaitingSummary";
 import { WeekCard } from "@/components/finance/WeekCard";
 import { initials } from "@/lib/invite";
 import { rub } from "@/lib/teacher/data";
@@ -35,7 +36,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
     financeData(me.id, me.timezone, range, sp.m, showPaymentQueue),
     showPaymentQueue ? packRenewalOffers(db, me.id) : [],
   ]);
-  const week = tab === "updates" && !d.historical ? await weekReport(me.id, me.timezone) : null;
+  const week = tab === "updates" && !d.historical ? await weekReport(me.id, me.timezone, undefined, d.waiting) : null;
   const prof = await db.teacherProfile.findUnique({ where: { userId: me.id } });
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
   const R = (n: number) => rub(n, lang);
@@ -49,8 +50,10 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
     return `?${params}`;
   };
   const rows = d.check[checkTab];
-  const waitingTotal = d.check.waiting.reduce((sum, i) => sum + i.amount, d.unbilledSum);
-  const waitingPackDue = d.check.waiting.filter((i) => i.kind === "pack").reduce((sum, i) => sum + i.amount, 0);
+  const waitingTotal = d.waiting;
+  const waitingPackDue = [...d.check.waiting, ...d.check.toCheck].filter(i => i.kind === "pack").reduce((sum, i) => sum + i.amount, 0);
+  const reported = d.check.toCheck.reduce((a, i) => a + i.amount, 0);
+  const missing = lang === "ru" ? "Уточнить цену" : "Price needed";
   const daysSince = d.oldestProof ? Math.floor((Date.now() - d.oldestProof.getTime()) / 864e5) : 0;
   const maxM = Math.max(1, ...d.months.flatMap((m) => [m.earned, m.received]));
   const maxS = Math.max(1, ...d.perStudent.map((p) => p.earned));
@@ -61,19 +64,9 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
   const dt = (x: Date) => x.toLocaleDateString(loc, { day: "numeric", month: "short", timeZone: me.timezone }).replace(".", "");
   const dtt = (x: Date) => `${dt(x)}, ${x.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", timeZone: me.timezone })}`;
   const dates = (xs: Date[]) => (xs.length > 4 ? [...xs.slice(0, 4).map(dt), t("fin.det.more", { n: xs.length - 4 })] : xs.map(dt)).join(", ");
-  // «Ждём оплаты» у ученика: даты уроков (без счёта и из счетов за урок), другие счета — названием; прислал чек — пометка
-  const waitSub = (r: (typeof d.waitingBy)[number]) => {
-    const one = r.invoices.flatMap((i) => i.dates);
-    const lessonPart = [...r.lessons, ...one].sort((a, b) => a.getTime() - b.getTime()).map(dt);
-    const other = r.invoices.filter((i) => !i.dates.length).map((i) => i.title); // счёт не за уроки (абонемент) — названием
-    return [lessonPart.length ? t("fin.det.lessons", { d: lessonPart.length > 4 ? [...lessonPart.slice(0, 4), t("fin.det.more", { n: lessonPart.length - 4 })].join(", ") : lessonPart.join(", ") }) : "", ...other,
-      r.invoices.some((i) => i.proof) ? t("fin.det.proof") : "", r.later ? t("lp.laterTitle").toLowerCase() : ""].filter(Boolean).join(" · ");
-  };
   const tiles: FinTile[] = [
     { key: "earned", icon: "coin", main: true, value: R(d.earned), label: t("fin.earned"), rows: d.perStudent.filter((p) => p.earned > 0).map((p) => ({ id: p.s.id, sid: p.s.id, avatar: p.s.avatar, title: `${p.s.name} ${p.s.lastName ?? ""}`.trim(), sub: t("fin.lessonsN", { n: p.lessons }), right: R(p.earned) })) },
     { key: "received", icon: "wallet", color: "var(--accent)", value: R(d.received), label: t("fin.received"), rows: d.receivedBy.map((r) => ({ id: r.id, sid: r.id, avatar: r.avatar, title: r.name, sub: t("fin.det.paid", { n: r.n, d: dt(r.last) }), right: R(r.sum) })) },
-    { key: "waiting", icon: "hourglass", color: "var(--warn)", value: R(d.waiting), bad: d.waiting > 0, label: t("fin.waiting"), note: d.unbilledSum > 0 ? t("lp.inclNoInv", { sum: R(d.unbilledSum) }) : undefined,
-      rows: d.waitingBy.map((r) => ({ id: r.id, sid: r.id, avatar: r.avatar, title: r.name, sub: waitSub(r), right: R(r.sum), tone: "bad" as const })) },
     { key: "prepaid", icon: "gift", color: "var(--violet)", value: R(d.prepaid), label: t("fin.prepaid"), rows: d.prepaidBy.map((r) => ({ id: r.id, sid: r.id, avatar: r.avatar, title: r.name, sub: t("fin.det.pack", { left: r.left, total: r.totalN }), right: R(r.sum) })) },
     { key: "cancelled", icon: "calx", color: "var(--bad)", value: `${pct(d.cancelled)}%`, label: t("fin.cancelled", { n: d.cancelled, total: d.total }), head: t("fin.det.groupOnce"),
       rows: d.cancelledList.map((l) => ({ id: l.id, group: l.group, title: l.who, sub: dtt(l.at) + (l.charged ? ` · ${t("fin.det.charged")}` : ""), right: "" })) },
@@ -108,8 +101,10 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
       {tab === "updates" && (
         <>
           {range !== "month" && <h2 className="mb-4">{title}</h2>}
-          <FinTiles tiles={d.historical ? tiles.filter((tile) => tile.key !== "waiting" && tile.key !== "prepaid") : tiles} />
-          <WeekCard r={week} lang={lang} />
+          <FinTiles tiles={d.historical ? tiles.filter((tile) => tile.key !== "prepaid") : tiles} />
+          <WeekCard r={week} lang={lang}>
+            <WaitingSummary rows={d.waitingBy} lang={lang} tz={me.timezone} />
+          </WeekCard>
           {!d.historical && d.check.toCheck.length > 0 && (
             <div className="alert mt-5 flex flex-wrap items-center gap-3" style={{ background: "var(--warn-bg)", color: "var(--warn-text)" }}>
               <Icon name="alert" size="sm" /><span className="grow">{daysSince > 0 ? t("fin.notChecked", { n: daysSince }) : t("fin.toCheckNow", { n: d.check.toCheck.length })}</span>
@@ -155,7 +150,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
             {d.perStudent.map((p, i) => (
               <div key={p.s.id} className="finrow">
                 <span className="fr-n small text-text3">{i + 1}</span>
-                <Link href={`/teacher/students/${p.s.id}`} className="fr-name truncate font-semibold hover:text-accent">{p.s.name} {p.s.lastName}</Link>
+                <Link href={`/teacher/students/${p.s.id}`} className="fr-name truncate font-semibold hover:text-accent">{p.s.name} {p.s.lastName}{p.s.status === "ARCHIVED" && (lang === "ru" ? " · Архив" : " · Archived")}</Link>
                 <span className="fr-bar hwbar"><i style={{ width: `${(p.earned / maxS) * 100}%` }} /></span>
                 <b className="fr-sum text-right">{R(p.earned)}</b>
                 <span className="fr-cnt text-right small muted">{t("fin.lessonsN", { n: p.lessons })}</span>
@@ -178,6 +173,9 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
             <Link href={q({ c: "toCheck" })} className={`chkpill ${checkTab === "toCheck" ? "on" : ""}`}><span className="si" style={{ background: "var(--warn)" }}><Icon name="hourglass" size="sm" /></span><span className="small muted">{t("fin.c.toCheck")}</span><b>{d.check.toCheck.length}</b>{d.check.toCheck.length > 0 && <span className="tabcnt">{d.check.toCheck.length}</span>}</Link>
             <Link href={q({ c: "auto" })} className={`chkpill ${checkTab === "auto" ? "on" : ""}`}><span className="si" style={{ background: "var(--ok)" }}><Icon name="check" size="sm" /></span><span className="small muted">{t("fin.c.auto")}</span><b>{d.check.auto.length}</b></Link>
           </div>
+          {showPaymentQueue && reported > 0 && <p className="small muted">
+            {lang === "ru" ? "В том числе на проверке" : "Including payments under review"} · <Link className="alink" href={q({ c: "toCheck" })}>{R(reported)}</Link>
+          </p>}
           {showPaymentQueue && (
             <section className="card mb-4">
               <div className="flex items-baseline gap-2"><h3 className="m-0">{t("fin.completedLessons")}</h3>{d.reviewLessons.length > 0 && <span className="tabcnt">{d.reviewLessons.length}</span>}</div>
@@ -188,10 +186,10 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                       <StudentAvatar id={l.student.id} avatar={l.student.avatar} size={36} />
                       <span className="grow min-w-0">
                         <b className="block truncate">{l.student.name} {l.student.lastName ?? ""}</b>
-                        <span className="small muted">{l.group ? `${l.group.title} · ` : ""}{dtt(l.startsAt)}</span>
+                        <span className="small muted">{l.group ? `${l.group.title} · ` : ""}{dtt(l.startsAt)}{l.invoiceId && (lang === "ru" ? " · В выставленном счёте" : " · Included in invoice")}</span>
                       </span>
-                      <span className="payamt">{R(l.amount)}</span>
-                      <span className="payrow-act"><PayLaterBtn id={l.id} invoiceId={l.invoiceId} /><LessonPaidBtn id={l.id} invoiceId={l.invoiceId} soft /></span>
+                      <span className="payamt">{l.missingPrice ? missing : R(l.amount)}</span>
+                      <span className="payrow-act"><PayLaterBtn id={l.id} invoiceId={l.invoiceId} /><LessonPaidBtn needsPrice={l.missingPrice} id={l.id} invoiceId={l.invoiceId} soft /></span>
                     </div>
                   ))}
                 </div>
@@ -207,9 +205,9 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                 {d.later.map((l) => (
                   <div key={l.id} className="payrow">
                     <StudentAvatar id={l.student.id} avatar={l.student.avatar} size={36} />
-                    <span className="grow min-w-0"><b className="block truncate">{l.student.name} {l.student.lastName ?? ""}</b><span className="small muted">{dtt(l.startsAt)}</span></span>
-                    <span className="payamt">{R(l.amount)}</span>
-                    <span className="payrow-act"><PayLaterBtn id={l.id} invoiceId={null} back /><LessonPaidBtn id={l.id} invoiceId={null} soft /></span>
+                    <span className="grow min-w-0"><b className="block truncate">{l.student.name} {l.student.lastName ?? ""}</b><span className="small muted">{dtt(l.startsAt)}{l.student.status === "ARCHIVED" && (lang === "ru" ? " · Архив" : " · Archived")}</span></span>
+                    <span className="payamt">{l.missingPrice ? missing : R(l.amount)}</span>
+                    <span className="payrow-act">{l.student.payType === "POSTPAID" && l.student.status !== "ARCHIVED" && <PayLaterBtn id={l.id} invoiceId={null} back />}<LessonPaidBtn needsPrice={l.missingPrice} id={l.id} invoiceId={null} soft /></span>
                   </div>
                 ))}
               </div>
@@ -249,7 +247,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                   <div className="w-56 min-w-0"><b className="block truncate">{i.student.name} {i.student.lastName}</b><span className="small">{i.title}</span>{i.payerName && <span className="small muted block">{t("fin.payer", { name: i.payerName })}</span>}</div>
                   <div className="grow min-w-[200px] flex-1">
                     {i.status === "SENT" ? (
-                      <><span className="small text-text3 block">{t("fin.waitingManual")}{i.remindCount ? ` · ${t("fin.reminded", { n: i.remindCount })}` : ""}</span><ResendLink id={i.id} /></>
+                      <><span className="small text-text3 block">{t("fin.waitingManual")}{i.remindCount ? ` · ${t("fin.reminded", { n: i.remindCount })}` : ""}</span>{i.student.status !== "ARCHIVED" && <ResendLink id={i.id} />}</>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
                         {i.proofKind === "declared" && <span className="pill orange">{t("pay.reportedByStudent")}</span>}
@@ -273,7 +271,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                 </div>
               );
             })}
-            {checkTab !== "auto" && rows.length > 0 && <div className="mt-2 flex items-center justify-between px-4"><b>{t("fin.stillToReceive")}</b><span className="amt big">{R(rows.reduce((a, i) => a + i.amount, 0))}</span></div>}
+            {checkTab !== "auto" && rows.length > 0 && <div className="mt-2 flex items-center justify-between px-4"><b>{lang === "ru" ? "По счетам в этом списке" : "Invoices in this list"}</b><span className="amt big">{R(rows.reduce((a, i) => a + i.amount, 0))}</span></div>}
           </div>
           <RecentPaid teacherId={me.id} R={R} loc={loc} tz={me.timezone} t={t} />
         </>
@@ -297,7 +295,7 @@ async function RecentPaid({ teacherId, R, loc, tz, t }: { teacherId: string; R: 
           {i.lessonIds.length > 0 && <InvoiceEdit id={i.id} />}
           {i.receiptFile && <a className="pill blue" href={i.receiptFile} target="_blank" rel="noreferrer">{t("pay.receipt" as never)}</a>}
           {/* подтвердили по ошибке — сутки можно отменить прямо здесь */}
-          {i.kind !== "pack" && !i.autoAccepted && i.paidAt && Date.now() - i.paidAt.getTime() < 864e5 && <UndoPaidBtn id={i.id} />}
+          {i.kind !== "pack" && !i.autoAccepted && i.closedAt && Date.now() - i.closedAt.getTime() < 864e5 && <UndoPaidBtn id={i.id} />}
         </div>
       ))}
     </section>

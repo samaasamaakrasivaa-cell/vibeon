@@ -1,4 +1,5 @@
 "use client";
+import { renewalAmount } from "@/lib/billing/renewal-details";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "../Icon";
@@ -27,7 +28,8 @@ export function InvoiceEdit({ id }: { id: string }) {
     const x = await invoiceDetails(id);
     setD(x); setAmount(String(x.amount)); setPrices(Object.fromEntries(x.lessons.map((l) => [l.id, String(l.price)])));
   };
-  const sum = d?.lessons.length ? d.lessons.reduce((a, l) => a + (Number(prices[l.id]) || 0), 0) : Number(amount) || 0;
+  const invalid = d?.lessons.some(l => prices[l.id] !== "0" && !renewalAmount(prices[l.id] ?? ""));
+  const sum = d?.lessons.length ? d.lessons.reduce((a, l) => a + (renewalAmount(prices[l.id] ?? "") || 0), 0) : renewalAmount(amount) || 0;
   const fmt = (n: number) => new Intl.NumberFormat(lang === "ru" ? "ru-RU" : "en-GB").format(n) + " ₽";
   const day = (iso: string) => new Date(iso).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "short", weekday: "short" });
   return (
@@ -41,19 +43,19 @@ export function InvoiceEdit({ id }: { id: string }) {
               {d.lessons.map((l) => (
                 <label key={l.id} className="lprice">
                   <span className="grow">{day(l.at)}</span>
-                  <input className="input" style={{ width: 110 }} inputMode="numeric" value={prices[l.id] ?? ""} aria-label={day(l.at)} onChange={(e) => setPrices({ ...prices, [l.id]: e.target.value.replace(/\D/g, "").slice(0, 7) })} /> ₽
+                  <input className="input" style={{ width: 110 }} inputMode="numeric" value={prices[l.id] ?? ""} aria-label={day(l.at)} onChange={(e) => setPrices({ ...prices, [l.id]: e.target.value })} /> ₽
                 </label>
               ))}
               <div className="flex justify-between px-2.5"><b>{t("pay.total")}</b><b>{fmt(sum)}</b></div>
             </div>
           ) : (
-            <label className="field"><span className="flabel">{t("pay.amount")}</span><input className="input" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 8))} /></label>
+            <label className="field"><span className="flabel">{t("pay.amount")}</span><input className="input" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
           )}
           {d.status === "PAID" && <p className="hint">{t("pay.editPaidHint")}</p>}
           {err && <div className="alert mt-2">{err}</div>}
           <div className="actions">
             <button className="btn secondary" onClick={() => setD(null)}>{t("common.cancel")}</button>
-            <button className="btn primary" disabled={pending || sum <= 0} onClick={() => act(async () => { const r = await updateInvoice(id, d.lessons.length ? { lessons: d.lessons.map((l) => ({ id: l.id, price: Number(prices[l.id]) || 0 })) } : { amount: Number(amount) }); if (r.ok) setD(null); return r; })}>{t("common.save")}</button>
+            <button className="btn primary" disabled={pending || invalid || sum <= 0} onClick={() => act(async () => { const r = await updateInvoice(id, d.lessons.length ? { lessons: d.lessons.map((l) => ({ id: l.id, price: renewalAmount(prices[l.id] ?? "") || 0 })) } : { amount: renewalAmount(amount) }); if (r.ok) setD(null); return r; })}>{t("common.save")}</button>
           </div>
         </Dialog>
       )}
@@ -116,13 +118,13 @@ export function PayDetails({ initial }: { initial: string }) {
 }
 
 /** «Оплачено» у проведённого урока без счёта. */
-export function LessonPaidBtn({ id, soft, invoiceId }: { id: string; soft?: boolean; invoiceId?: string | null }) {
+export function LessonPaidBtn({ id, soft, invoiceId, needsPrice }: { needsPrice?: boolean; id: string; soft?: boolean; invoiceId?: string | null }) {
   const { t } = useT();
   const [pending, start] = useTransition();
   const [err, setErr] = useState<string | null>(null);
   return (
     <>
-      <button type="button" className={`btn ${soft ? "tinted" : "primary"} sm`} disabled={pending} onClick={() => start(async () => { const r = await confirmLessonPaid(id, undefined, invoiceId); setErr(r.ok ? null : r.error); })}><Icon name="check" size="sm" />{t("lp.confirm")}</button>
+      <button type="button" className={`btn ${soft ? "tinted" : "primary"} sm`} disabled={pending} onClick={() => start(async () => { const amount = needsPrice ? renewalAmount(prompt(t("lp.askSum")) ?? "") : undefined; if (needsPrice && !amount) { setErr(t("pay.err.noPrice")); return; } const r = await confirmLessonPaid(id, amount, invoiceId); setErr(r.ok ? null : r.error); })}><Icon name="check" size="sm" />{t("lp.confirm")}</button>
       {err && <span className="small text-bad">{err}</span>}
     </>
   );

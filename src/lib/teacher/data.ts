@@ -72,11 +72,14 @@ export function oneSlot<T extends { slotId: string | null }>(rows: T[]) {
 
 /** Отмена части группы сохраняет слот. Представитель отменён только у полностью отменённой группы. */
 export function oneScheduledSlot<T extends { slotId: string | null; status: string }>(rows: T[]) {
-  const occupied = new Set<string>();
+  const representative = new Map<string, T>();
+  const priority = (status: string) => status === "DONE" ? 3 : status === "CANCELLED" ? 0 : status === "MISSED" ? 1 : 2;
   for (const lesson of rows) {
-    if (lesson.slotId && lesson.status !== "CANCELLED") occupied.add(lesson.slotId);
+    if (!lesson.slotId) continue;
+    const prev = representative.get(lesson.slotId);
+    if (!prev || priority(prev.status) < priority(lesson.status)) representative.set(lesson.slotId, lesson);
   }
-  return oneSlot(rows.filter((lesson) => lesson.status !== "CANCELLED" || !lesson.slotId || !occupied.has(lesson.slotId)));
+  return oneSlot(rows.map(l => l.slotId ? representative.get(l.slotId)! : l));
 }
 
 export function lessonWho(l: { trialName: string | null; student: { name: string; lastName: string | null } | null; group: { title: string } | null }) {

@@ -76,10 +76,12 @@ export async function createInvoice(s: Student, data: { amount: number; kind: "l
     }
     if (invoice.lessonIds.length) {
       const lessons = await tx.lessonInstance.findMany({ where: {
-        id: { in: invoice.lessonIds }, studentId: s.id, billedAt: null, deductedAt: null,
-        ...(data.automatic ? { payLaterAt: null, noBill: false, student: { payType: "POSTPAID" } } : {}),
+        id: { in: invoice.lessonIds }, studentId: s.id, teacherId: s.teacherId, billedAt: null, deductedAt: null, payLaterAt: null,
+        student: { teacherId: s.teacherId, payType: "POSTPAID", price: s.price, status: data.automatic ? "ACTIVE" : { not: "ARCHIVED" } },
+        ...(data.automatic ? { noBill: false } : {}),
         OR: [{ status: "DONE" }, { status: "MISSED", charged: true }],
       }, select: { id: true, price: true } });
+      if (await tx.invoice.findFirst({ where: { studentId: s.id, status: { not: "CANCELLED" }, lessonIds: { hasSome: invoice.lessonIds } } })) return null;
       if (lessons.length !== invoice.lessonIds.length || lessons.reduce((sum, lesson) => sum + (lesson.price ?? s.price ?? 0), 0) !== invoice.amount) return null;
       await tx.lessonInstance.updateMany({ where: { id: { in: invoice.lessonIds } }, data: { billedAt: new Date() } });
     }
@@ -225,7 +227,7 @@ export async function deductPacks() {
     const lessons = await db.lessonInstance.findMany({
       where: {
         ...pendingPackLesson, ...after, startsAt: { lte: cutoff },
-        student: { payType: "PACK", packs: { some: { lessonsLeft: { gt: 0 } } } },
+        student: { payType: "PACK", status: { not: "ARCHIVED" }, packs: { some: { lessonsLeft: { gt: 0 } } } },
       },
       orderBy: [{ startsAt: "asc" }, { id: "asc" }],
       take: 500,
@@ -236,7 +238,7 @@ export async function deductPacks() {
       const studentId = l.studentId;
       await inTeacherSchedule(l.student.teacherId, async (tx) => {
         const lesson = await tx.lessonInstance.findFirst({ where: {
-          id: l.id, studentId, ...pendingPackLesson, startsAt: { lte: new Date() }, student: { payType: "PACK" },
+          id: l.id, studentId, ...pendingPackLesson, startsAt: { lte: new Date() }, student: { payType: "PACK", status: { not: "ARCHIVED" } },
         } });
         if (!lesson) return;
         const pack = await tx.pack.findFirst({ where: {
@@ -330,16 +332,16 @@ export async function billPostpaid(now: Date) {
 /** Напоминания о неоплаченных счетах раз в 1 / 3 / 7 дней (из анкеты). */
 async function remind(now: Date) {
   const open = await db.invoice.findMany({
-    where: { status: "SENT", NOT: { kind: "pack", student: { packs: { some: { lessonsLeft: { gt: 0 } } } } } },
+    where: { status: "SENT", student: { status: "ACTIVE" }, NOT: { kind: "pack", student: { packs: { some: { lessonsLeft: { gt: 0 } } } } } },
     include: { student: true },
   });
   for (const inv of open) {
     const every = inv.student.remindEveryDays;
-    if (!every || isRenewal(inv)) continue;
+    if (!every || isRenewal(inv) || (inv.kind === "lessons" && inv.student.payType !== "POSTPAID")) continue;
     const since = (inv.remindedAt ?? inv.createdAt).getTime();
     if (now.getTime() - since < every * 864e5) continue;
     const invoice = await db.invoice.updateMany({
-      where: { id: inv.id, status: "SENT", remindedAt: inv.remindedAt },
+      where: { id: inv.id, status: "SENT", remindedAt: inv.remindedAt, student: { status: "ACTIVE", payType: inv.student.payType } },
       data: { remindedAt: now, remindCount: { increment: 1 } },
     });
     if (invoice.count) await notifyInvoice(inv.student, { ...inv, remindCount: inv.remindCount + 1 }, true);
