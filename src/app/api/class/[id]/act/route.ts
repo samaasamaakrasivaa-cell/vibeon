@@ -1,5 +1,7 @@
 import { capturePlanAction } from "@/lib/study/plan-metrics";
-import { changePriorities } from "@/lib/homework-priority-server";
+import { changePriorities, priorityEnabled } from "@/lib/homework-priority-server";
+import { changeHomeworkPriority, prioritySnapshot } from "@/lib/class/homework-priority-server";
+import { assignmentOverrides, bindPreparedPriorities, recordAssignment } from "@/lib/class/homework-priority";
 import { homeworkFor } from "@/lib/homework";
 import { homeworkUrl } from "@/lib/homework-progress";
 import { isDeepStrictEqual } from "node:util";
@@ -104,13 +106,16 @@ function homeworkDay(at: Date, timeZone: string) {
 
 async function saveHomeworkIssues(
   tx: Prisma.TransactionClient, lesson: { id: string; live: Prisma.JsonValue },
-  existing: string[], added: string[], at: Date, day: string, newBatch: boolean,
+  existing: string[], added: string[], at: Date, day: string, newBatch: boolean, dueAt: Date | null,
 ) {
   const before = readHomeworkBatches(lesson.live);
   const batches = recordHomeworkIssue(before, existing, added, at, day, newBatch || batchAlreadyFinished(lesson.live));
   const fresh = added.filter(id => !existing.includes(id) && !before.some(b => b.taskIds.includes(id)));
-  if (batches !== before)
-    await tx.lessonInstance.update({ where: { id: lesson.id }, data: { live: json({ ...(lesson.live as object), [homeworkBatchKey]: batches, [milestonesKey]: markActivity(lesson.live, fresh, ["issued"], undefined, at.getTime()) }) } });
+  const live = batches === before ? json(lesson.live ?? {}) : json({ ...(lesson.live as object), [homeworkBatchKey]: batches,
+    [milestonesKey]: markActivity(lesson.live, fresh, ["issued"], undefined, at.getTime()) });
+  const bound = priorityEnabled() && added.length ? bindPreparedPriorities(live, added, dueAt) : live;
+  if (batches !== before || bound !== live)
+    await tx.lessonInstance.update({ where: { id: lesson.id }, data: { live: bound } });
   return batches;
 }
 
@@ -444,6 +449,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         return NextResponse.json({ ok: true });
       });
     }
+    case "hwGroupPriority": {
+      const result = await changeHomeworkPriority(id, user, body);
+      if (result.status !== 200) return NextResponse.json({ ok: false }, { status: result.status });
+      publish(ch, "reload", {});
+      publish(`homework-review:${user.id}`, "change", {});
+      return NextResponse.json({ ok: true });
+    }
     // ── задание урока → в домашку (и обратно)
     case "hw": case "hwRemove": {
       if (!teacher) return bad("teacher only");
@@ -455,18 +467,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!recipients.length) return bad("recipient");
       return withLessonLifecycleLock(user.id, host, async () => {
         const assignment = await db.$transaction(async (tx) => {
-          await restoreArchivedHomework(tx, recipients);
-          const [fresh] = await tx.$queryRaw<{ templateId: string | null }[]>`
-            SELECT "templateId" FROM "LessonInstance" WHERE "id" = ${host.id} AND "teacherId" = ${user.id} FOR UPDATE
-          `;
+          await restoreArchivedHomework(tx, slotIds);
+          // restoreArchivedHomework has locked every member in id order.
+          const fresh = await tx.lessonInstance.findFirst({
+            where:{ id:host.id, teacherId:user.id }, select:{ templateId:true },
+          });
           if (!fresh) return null;
           const [previous, participants] = await Promise.all([
-            tx.homework.findMany({ where: { lessonInstanceId: { in: recipients } } }),
+            tx.homework.findMany({ where: { lessonInstanceId: { in: slotIds } } }),
             tx.lessonInstance.findMany({
-              where: { id: { in: recipients } },
-              select: { id: true, live: true, status: true, student: { select: { user: { select: { id: true, lang: true } } } } },
+              where: { teacherId: user.id, slotId: host.slotId, ...(host.slotId ? {} : {id: host.id}) },
+              select: { id: true, live: true, studentId: true, templateId: true, status: true, student: { select: { teacherId:true, status:true, user: { select: { id: true, lang: true } } } } },
             }),
           ]);
+          const versioned = participants.filter(p => p.studentId);
+          if (participants.length !== slotIds.length || participants.some(p => !slotIds.includes(p.id)) ||
+            (body.versions !== undefined && (!body.versions || typeof body.versions !== "object" ||
+              Object.keys(body.versions).length !== versioned.length ||
+              versioned.some(p => body.versions[p.id] !== prioritySnapshot(p.live,
+                previous.find(h => h.lessonInstanceId === p.id) ?? null, p.templateId, p.studentId).version)))) return "stale";
+          const targets = participants.filter(p => recipients.includes(p.id));
+          if (targets.some(p => p.status === "CANCELLED" || !p.student || p.student.teacherId !== user.id ||
+            p.student.status === "ARCHIVED" || (body.recipient && p.studentId !== body.recipient))) return "stale";
           const assigned = new Set(previous.flatMap((row) => [...row.taskIds, ...row.extraTaskIds]));
           const tasks = (await tx.task.findMany({
             where: { id: { in: list }, template: { unit: { course: { teacherId: user.id } } } },
@@ -476,22 +498,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           const ordered = list.map((taskId) => byId.get(taskId)!);
           const at = new Date();
           const day = homeworkDay(at, user.timezone);
-          const newBatch = participants.some((participant) => readHomeworkBatches(participant.live)[0]?.closed);
+          const newBatch = targets.some((participant) => readHomeworkBatches(participant.live)[0]?.closed);
           let current = null;
-          for (const participant of participants) {
+          for (const participant of targets) {
             const lid = participant.id;
-            const hw = previous.find(({ lessonInstanceId }) => lessonInstanceId === lid)
-              ?? await tx.homework.create({ data: { lessonInstanceId: lid, taskIds: [] } });
-            const data = setHomeworkAssignment(hw, ordered, on);
+            const existing = previous.find(({ lessonInstanceId }) => lessonInstanceId === lid);
+            const overrides = assignmentOverrides(participant.live, existing ?? null, participant.templateId);
+            const changes = group && body.recipient === undefined && body.includePersonal !== true
+              ? ordered.filter(t => overrides[t.id] === undefined) : ordered;
+            if (!changes.length) continue;
+            const ids = changes.map(t => t.id);
+            const hw = existing ?? await tx.homework.create({ data: { lessonInstanceId: lid, taskIds: [] } });
+            const data = setHomeworkAssignment(hw, changes, on);
             await tx.homework.update({ where: { id: hw.id }, data });
-            // Old automatic assignments can be implicit. Invalidate those on removal too.
-            const existing = new Set([...homeworkTaskIds(hw), ...ordered.filter(task => isAssignedHomeworkTask(task, hw)).map(task => task.id)]);
-            const batches = await saveHomeworkIssues(tx, participant, [...existing], on ? list : [], at, day, newBatch);
-            if (!on) await tx.lessonInstance.update({ where: { id: lid }, data: {
-              live: json({ ...(participant.live as object), [homeworkBatchKey]: batches,
-                [milestonesKey]: markActivity(participant.live, list.filter(id => existing.has(id)), ["withdrawn"]) }) } });
+            const batches = await saveHomeworkIssues(tx, participant,
+              [...homeworkTaskIds(hw), ...changes.filter((task) => isAssignedHomeworkTask(task, hw)).map(({ id }) => id)],
+              on ? ids : [], at, day, newBatch, hw.dueAt);
+            if (!on || group) {
+              // Preserve any batch and milestone just written by saveHomeworkIssues.
+              const currentLive = (await tx.lessonInstance.findUniqueOrThrow({ where:{id:lid}, select:{live:true} })).live;
+              const live = on ? currentLive : { ...(currentLive as object), [homeworkBatchKey]: batches,
+                [milestonesKey]: markActivity(currentLive, ids.filter(id => changes.some(task=>task.id===id && isAssignedHomeworkTask(task,hw))), ["withdrawn"]) };
+              await tx.lessonInstance.update({where:{id:lid}, data:{live: group ?
+                recordAssignment(live,ids,on,body.recipient !== undefined) : json(live)}});
+            }
             const student = participant.student?.user;
-            if (on && student && participant.status === "DONE" && ordered.some((task) => !isAssignedHomeworkTask(task, hw))) {
+            if (on && student && participant.status === "DONE" && changes.some((task) => !isAssignedHomeworkTask(task, hw))) {
               const dedupe = `hw-issued:${lid}:${day}`;
               const title = student.lang === "EN" ? "Your teacher added homework." : "Преподаватель добавил домашнее задание.";
               await tx.notification.upsert({ where: { dedupe }, update: { readAt: null, createdAt: at },
@@ -499,13 +531,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             }
             if (lid === lesson.id || recipients.length === 1) current = { ...data, batches };
           }
-          return current;
+          return current ?? { skipped: true };
         });
+        if (assignment === "stale") return NextResponse.json({ ok:false, error:"stale assignment" }, {status:409});
         if (!assignment) return bad("task");
         // Каждый участник перечитывает своё назначение вместе с доступным содержимым заданий.
         publish(ch, "reload", {});
         publish(`homework-review:${user.id}`, "change", {});
-        return NextResponse.json({ ok: true, assignment });
+        return NextResponse.json({ ok: true, assignment: "skipped" in assignment ? undefined : assignment });
       });
     }
     case "hwRestore": {
@@ -514,7 +547,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await restoreArchivedHomework(tx, slotIds);
         for (const lid of slotIds) {
           const hw = await tx.homework.upsert({ where: { lessonInstanceId: lid }, create: { lessonInstanceId: lid, taskIds: [] }, update: {} });
-          await tx.homework.update({ where: { id: hw.id }, data: { removedTaskIds: [], taskIds: hw.taskIds.length ? [...new Set([...hw.taskIds, ...hw.removedTaskIds])] : hw.taskIds } });
+          const row = await tx.lessonInstance.findUniqueOrThrow({where:{id:lid},select:{live:true,templateId:true}});
+          const overrides = assignmentOverrides(row.live, hw, row.templateId);
+          const retained = group ? hw.removedTaskIds.filter(id=>overrides[id]===false) : [];
+          const restored = hw.removedTaskIds.filter(id=>!retained.includes(id));
+          await tx.homework.update({ where: { id: hw.id }, data: { removedTaskIds: retained,
+            taskIds: hw.taskIds.length ? [...new Set([...hw.taskIds, ...restored])] : hw.taskIds } });
         }
       }));
       publish(ch, "reload", {});
@@ -996,13 +1034,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!participants.length) return null;
         return db.$transaction(async (tx) => {
           const ids = participants.map(({ id }) => id);
+          // A cancelled slot member can still own the pinned classroom template.
+          // Lock that source too, but never restore or issue homework for them.
+          if (!ids.includes(host.id)) {
+            await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id IN (${Prisma.join([...ids,host.id])}) ORDER BY id FOR UPDATE`;
+          }
           await restoreArchivedHomework(tx, ids);
-          const [current, fresh] = await Promise.all([
-            tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true } }),
-            tx.lessonInstance.findMany({ where: { id: { in: ids } }, select: { id: true, live: true, homework: true } }),
-          ]);
+          const roster = await tx.lessonInstance.findMany({
+            where: { teacherId:user.id, ...(host.slotId ? {slotId:host.slotId} : {id:host.id,slotId:null}) },
+            select: { id:true, studentId:true, templateId:true, live:true, homework:true, status:true },
+          });
+          const current = roster.find(p=>p.id===host.id);
+          const fresh = roster.filter(p=>p.status!=="CANCELLED");
+          if (!current || fresh.length !== ids.length ||
+            fresh.some(row=>!participants.some(p=>p.id===row.id && p.studentId===row.studentId))) return null;
           const tpl = current.templateId ? await tx.lessonTemplate.findUnique({ where: { id: current.templateId }, include: { tasks: true } }) : null;
           const hwTasks = tpl?.tasks.filter((t) => t.section === "homework" && !t.hidden && !(t.options as { teacherOnly?: boolean } | null)?.teacherOnly).sort((a, b) => a.order - b.order).map((t) => t.id) ?? [];
+          if (body.prepared && body.versions !== undefined) {
+            const targets = fresh.filter(l=>l.studentId);
+            if (body.templateId !== current.templateId || !Array.isArray(body.preparedIds) ||
+              body.preparedIds.length !== hwTasks.length || hwTasks.some(id=>!body.preparedIds.includes(id)) ||
+              !body.versions || typeof body.versions !== "object" || Object.keys(body.versions).length !== targets.length ||
+              targets.some(row=>body.versions[row.id] !== prioritySnapshot(row.live,row.homework,row.templateId,row.studentId).version)) return null;
+          }
           const at = new Date();
           const day = homeworkDay(at, user.timezone);
           const newBatch = fresh.some((participant) => readHomeworkBatches(participant.live)[0]?.closed);
@@ -1011,13 +1065,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             const participant = fresh.find(({ id }) => id === l.id)!;
             const prev = participant.homework;
             const manual = prev?.manual !== false;
-            const nextIds = manual ? (body.prepared ? hwTasks.filter((id) => !prev?.removedTaskIds.includes(id)) : []) : hwTasks;
+            const overrides = assignmentOverrides(participant.live,prev,current.templateId);
+            const nextIds = (manual ? (body.prepared ? hwTasks.filter((id) => !prev?.removedTaskIds.includes(id)) : []) : hwTasks)
+              .filter(id => !group || overrides[id] !== false);
             const data = manual ? { extraTaskIds: [...new Set([...(prev?.extraTaskIds ?? []), ...nextIds])] }
               : { taskIds: [...new Set([...(prev?.taskIds ?? []), ...nextIds])] };
             const hw = await tx.homework.upsert({
               where: { lessonInstanceId: l.id }, create: { lessonInstanceId: l.id, taskIds: [], ...data }, update: data,
             });
-            if (manual && nextIds.length) await saveHomeworkIssues(tx, participant, prev ? homeworkTaskIds(prev) : [], nextIds, at, day, newBatch);
+            if (manual && nextIds.length) await saveHomeworkIssues(tx, participant, prev ? homeworkTaskIds(prev) : [], nextIds, at, day, newBatch, hw.dueAt);
             const hasHw = hw.taskIds.length + hw.extraTaskIds.length + hw.wordTraining.length > 0;
             await tx.lessonInstance.update({ where: { id: l.id }, data: { status: "DONE", finishedAt: at } });
             outcomes.push({ lesson: l, hasHw });
