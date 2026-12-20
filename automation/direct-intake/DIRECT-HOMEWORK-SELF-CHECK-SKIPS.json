@@ -1,10 +1,15 @@
 {
   "claim_id": "8783b82c86c44975a6ad9c6d43ee6951",
   "handoff": null,
-  "issue": null,
+  "issue": 531,
   "key": "DIRECT-HOMEWORK-SELF-CHECK-SKIPS",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
+    "branch": "codex/homework/self-check-skips",
+    "next": "Проверить самопроверку, разбор и сохранность истории",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
