@@ -1,10 +1,15 @@
 {
   "claim_id": "d464ec5342f3486d9051170f2a2226e2",
   "handoff": null,
-  "issue": null,
+  "issue": 539,
   "key": "DIRECT-CLASSROOM-HOMEWORK-P2-P3",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
+    "branch": "codex/live-classroom/homework-p2-p3",
+    "next": "Согласование с 00/01/03/04/05/07 и отдельные компоненты.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
