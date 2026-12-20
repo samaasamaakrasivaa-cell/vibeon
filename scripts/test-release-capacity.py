@@ -160,6 +160,24 @@ class CapacityTest(unittest.TestCase):
         for operation in (connection.stage, connection.capacity, connection.transfer, connection.apply):
             operation.assert_not_called()
 
+    def test_control_release_requires_fresh_backup_before_staging(self):
+        target = "a" * 40
+        live = "24050643ef8f87d40e32e76372f2859e6fc19328"
+        state = delivery.State("sha256:" + "d" * 64, live, live)
+        connection = Mock()
+        connection.run.return_value = b"exact\n"
+        connection.preflight.return_value = state
+        connection.capacity.side_effect = delivery.CapacityBlocked("daily_backup_not_fresh", {})
+        with patch.object(delivery, "assert_current_main"), patch.object(delivery, "ensure_commit"), \
+                patch.object(delivery, "committed_file", return_value=b"synthetic"), \
+                patch.object(delivery, "make_plan", return_value=[delivery.Phase(target, live, state.image)]), \
+                patch.object(delivery, "Connection", return_value=connection):
+            report = delivery.deliver(target, {"compose_sha256": "e" * 64, "shared_proxy_image": "synthetic"})
+        self.assertEqual(report["reason"], "daily_backup_not_fresh")
+        connection.capacity.assert_called_once_with(target, 0, 1, fresh_daily=True)
+        for operation in (connection.stage, connection.transfer, connection.apply):
+            operation.assert_not_called()
+
     def test_storage_only_diff_is_exact_and_ordinary(self):
         live, target = "b" * 40, "a" * 40
         image = "sha256:" + "d" * 64
