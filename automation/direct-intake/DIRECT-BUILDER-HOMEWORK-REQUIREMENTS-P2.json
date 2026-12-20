@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
     "branch": "codex/builder/p2-action-requirements",
-    "head_sha": "4a75be48b036f74667224d30bce22691b2f07db9",
-    "next": "Сверить итоговое ревью и CI #544, совместимость с #543, допуск Compose и публикацию #536.",
+    "head_sha": "7fa299951e1cea68af618213600e587d47e9d36e",
+    "next": "Сверить итоговое ревью и CI #544 с #543 в main. Допуск Compose и публикация общих изменений.",
     "pr": 544,
     "stage": "review",
-    "test_run": 50612943450
+    "test_run": 50613386176
   },
   "release": null,
   "source": "direct",
