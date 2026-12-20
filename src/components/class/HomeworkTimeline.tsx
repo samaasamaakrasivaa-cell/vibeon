@@ -14,6 +14,7 @@ export type HomeworkHistoryEntry = {
   title: string;
   course?: string;
   date: string;
+  blocked?: number; practice?:number;
   done: number;
   total: number;
   remaining: number;
@@ -26,7 +27,7 @@ const stateLabel = {
   checked: "cls.hwTimelineDone", review: "hwT.review", partial: "cls.hwTimelineInProgress", notdone: "cls.hwTimelineNotStarted",
 } as const;
 
-const submitted = (entry: HomeworkHistoryEntry) => entry.total > 0 && !entry.remaining;
+const submitted = (entry: HomeworkHistoryEntry) => entry.total > 0 && !entry.remaining && !entry.blocked;
 
 export function homeworkHistoryLink(lessonId: string, historyFrom?: string, learner?: string, preview?: boolean) {
   const search = new URLSearchParams({ tab: "homework" });
@@ -47,7 +48,7 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
   preview?: boolean;
   navigate: (href: string) => void;
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const group = !!members && !learner;
   const entries = useMemo(() => {
     const rows = new Map<string, HomeworkHistoryEntry[]>();
@@ -98,7 +99,7 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
           {members.map(({ sid, name }) => <option key={sid} value={sid}>{name}</option>)}
         </select>
       </label>}
-      {!!actionable.length && <p className="small muted m-0">{t("cls.hwTimelineSummary", { n: actionable.filter((entry) => entry.state === "checked").length, total: actionable.length })}</p>}
+      {!!actionable.length && <p className="small muted m-0">{t("cls.hwTimelineSummary", { n: actionable.filter((entry) => submitted(entry)).length, total: actionable.length })}</p>}
       {entries.length ? <nav ref={listRef}
         className={`${styles.homeworkHistoryList} ${scrollable ? styles.homeworkHistoryScrollable : ""}`}
         aria-labelledby="homework-timeline-title" tabIndex={scrollable ? 0 : undefined}>
@@ -118,7 +119,7 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
               <span className={styles.homeworkHistoryDate}>{entry.date}</span>
               <span className={`pill ${styles.homeworkHistoryStatus} ${!group && entry.needsRevision ? "orange" : counted.length ? stateStyle[state] : "grey"}`}>
                 {state === "checked" && !entry.needsRevision && <Icon name="check" size="sm" />}
-                {t(label)}
+                {entry.blocked && !entry.remaining ? lang==="ru"?"Проверить задание":"Check exercise" : !counted.length && entry.practice ? t("stl.hwPractice") : t(label)}
               </span>
               <b className={styles.homeworkHistoryTitle}>{entry.title}</b>
               {!!entry.course && entry.course !== entry.title && <span className={`muted ${styles.homeworkHistoryCourse}`}>{entry.course}</span>}

@@ -1,5 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
+import { describeHomework, orderedActions } from "./homework-progress";
+import { homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
 import { reviewedArrowStatus } from "./homework-arrow";
 import { cache } from "react";
 import { db } from "./db";
@@ -74,13 +76,12 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
       const task = historicalById.get(id);
       if (task && task.template.unit.course.teacherId === l.teacherId && isAssignedHomeworkTask(task, hw)) assigned.push(task);
     }
-    const materials = (!!lessonIds || scope === "timeline") && assigned.length > 0;
+    const materials = assigned.length > 0;
     const byTask = new Map(currentHomeworkAnswers(l.answers, l.id, l.studentId).map((a) => [a.taskId, a]));
     const writing = readWritingWork(l.live);
     const confirmed = (id: string) => byTask.get(id)?.status === "REVIEWED" || !!writing.exercises[id]?.state;
     const tasks = assigned.map((t) => ({ t, done: homeworkTaskDone(t, byTask.get(t.id)?.payload, confirmed(t.id)) })).filter((x) => x.done !== null);
     const doneTasks = tasks.filter((x) => x.done);
-    const started = tasks.filter((x) => { const p = byTask.get(x.t.id)?.payload as Record<string, unknown> | undefined; return !!p && Object.keys(p).some((k) => !["gnotes", "corr", "corrSent", "hist", "tries", "checked", "rounds"].includes(k)); });
     const pending = assigned.filter((task) => {
       const answer = byTask.get(task.id);
       // Project previously saved corrections as well, without rewriting historical answers.
@@ -102,14 +103,23 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
       return writing.exercises[task.id]?.state === "returned" ||
         answer?.status === "REVIEWED" && (answer.teacherReview as { ok?: boolean } | null)?.ok === false;
     }).map(({ id }) => id));
-    const remaining = tasks.filter(({ t, done }) => !done || returned.has(t.id)).length;
-    const state: HwState = needs ? "review" : total && !remaining ? "checked" : started.length || done ? "partial" : "notdone";
-    const outstanding = tasks.filter(({ t, done }) => !done || returned.has(t.id)).map(({ t }) => t.id);
+    const batches = homeworkBatchesForTasks(readHomeworkBatches(l.live), assigned.map(t => t.id));
+    const steps = assigned.map(t => {
+      const batch = batches.find(b => b.taskIds.includes(t.id));
+      return { ...describeHomework(t, byTask.get(t.id)?.payload, confirmed(t.id), returned.has(t.id)),
+        generation: writing.history?.[t.id]?.length ?? 0, batch: batch?.id,
+        issued: batch?.issuedAt ? Date.parse(batch.issuedAt) : undefined, help: !!writing.bookmarks?.includes(t.id) };
+    }).sort((a,b) => (writingOrder.get(a.id) ?? Infinity) - (writingOrder.get(b.id) ?? Infinity));
+    const blocked = steps.filter(s => s.phase === "blocked");
+    const actions = orderedActions(steps);
+    const remaining = actions.length;
+    const state: HwState = needs ? "review" : total && !remaining && !blocked.length ? "checked" : steps.some(s => s.filled) || done ? "partial" : "notdone";
+    const outstanding = actions.map(s => s.id);
     const assignedIds = new Set(assigned.map((task) => task.id));
     const ans = [...byTask.values()].filter((a) => assignedIds.has(a.taskId));
     const last = ans.reduce<Date | null>((m, a) => (!m || a.updatedAt > m ? a.updatedAt : m), null);
     // активное время над домашкой — вне урока по расписанию
     const timeMs = ans.reduce((a2, x) => a2 + x.hwMs, 0);
-    return { lesson: l, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, remaining, outstanding, returnedIds: [...returned], needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision: returned.size > 0, pendingWritingTaskId };
+    return { lesson: l, steps, blocked, actions, studentDone: total - remaining, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, remaining, outstanding, returnedIds: [...returned], needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision: returned.size > 0, pendingWritingTaskId };
   }).filter((h) => h.total > 0 || h.words > 0 || h.materials);
 }

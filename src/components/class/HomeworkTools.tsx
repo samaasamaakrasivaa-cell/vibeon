@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
+import { aiDialogue, hasTurn } from "@/lib/tasks/homework-shape";
 import { homeworkTaskDone, isHomeworkDraft, submissionRequired } from "@/lib/homework-review";
 import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import type { Speaking4Report } from "@/lib/speaking4-review";
@@ -31,7 +32,8 @@ export function HomeworkTools({ teacher, task, answer, history = [], bookmark, a
   const speech = task.type === "record" || task.type === "speak";
   const draft = isHomeworkDraft(answer);
   const complete = homeworkTaskDone(task, { ...answer, hwDraft: false });
-  const value = speech ? answer?.recording : task.type === "essay" ? answer?.text : answer?.val;
+  const dialogue = aiDialogue(task);
+  const value = dialogue ? answer?.talk : speech ? answer?.recording : task.type === "essay" ? answer?.text : answer?.val;
   const submit = !managed && submissionRequired(task.type) && !task.options.aiTalk && draft;
   const run = async (type: "hwSubmit" | "hwBookmark") => {
     setBusy(true);
@@ -45,9 +47,15 @@ export function HomeworkTools({ teacher, task, answer, history = [], bookmark, a
   if (teacher && !bookmark && !history.length && !recordings.length) return null;
   return <HomeworkDiscussionContext.Provider value={null}>
     <div className="mt-3 flex flex-wrap items-center gap-2">
+      {!teacher && dialogue && !answer?.talkFinished && <>
+        <button type="button" data-hw-submit className="btn primary sm" disabled={busy || !hasTurn(value)} onClick={() => void run("hwSubmit")}>
+          {en ? "Finish conversation" : "Завершить разговор"}
+        </button>
+        {!hasTurn(value) && <span className="small muted">{en ? "Say or type a reply first" : "Сначала произнеси или напиши реплику"}</span>}
+      </>}
       {!teacher && submit && <>
         <span className="pill grey">{en ? "Draft" : "Черновик"}</span>
-        <button className="btn primary sm" type="button" disabled={busy || !complete || !value} onClick={() => void run("hwSubmit")}>
+        <button className="btn primary sm" type="button" data-hw-submit disabled={busy || !complete || !value} onClick={() => void run("hwSubmit")}>
           {en ? "Submit for review" : "Отправить на проверку"}
         </button>
       </>}

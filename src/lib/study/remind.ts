@@ -1,4 +1,6 @@
 import "server-only";
+import { homeworkTimeline } from "../homework";
+import { homeworkUrl } from "../homework-progress";
 import { db } from "../db";
 import { isoDay, minutesOfDay, partsIn } from "../time";
 import { notify } from "../notify";
@@ -20,8 +22,8 @@ export async function studyReminders(now = new Date()) {
     if (log) continue; // перенесено, убрано или уже сделано
     let link = "/student/schedule";
     if (sl.kind === "homework") {
-      const hw = await db.homework.findFirst({ where: { status: "ASSIGNED", lessonInstance: { studentId: sl.student.id } }, orderBy: { lessonInstance: { startsAt: "desc" } }, select: { lessonInstanceId: true } });
-      if (hw) link = `/class/${hw.lessonInstanceId}?tab=homework`;
+      const work = (await homeworkTimeline({studentId:sl.student.id})).filter(row => row.remaining);
+      link = work.length === 1 ? homeworkUrl(work[0].lesson.id,work[0].actions[0]) : "/student#my-homework";
     }
     const what = sl.title ? `${RU[sl.kind]}: ${sl.title}` : RU[sl.kind];
     await notify({ userId: sl.student.userId!, kind: "lesson", title: `В ${hhmm(sl.startMin)} — ${what} (${sl.durMin} мин). Вы сами запланировали это время 🙂`, link, dedupe: `study:${sl.id}:${day}` }).catch((e) => console.error("[study]", e));

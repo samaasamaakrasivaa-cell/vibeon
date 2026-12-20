@@ -228,6 +228,7 @@ export type TaskOptions = {
   url?: string; label?: string; ns?: boolean; check?: boolean; multi?: boolean; across?: boolean; teacherOnly?: boolean;
   aipre?: boolean; ai?: boolean; aiPrompt?: string; aiGoal?: string; aiWords?: string; aiMins?: number;
   clipStart?: number; clipEnd?: number; // отрывок видео, секунды
+  markRequired?: boolean;
   markable?: boolean; // текст: ученик может выделять слова
   help?: { vocab?: string; grammar?: string; hidden?: boolean }; // Useful phrases под формулировкой: открываются по кнопке; hidden — сохранены, но ученику не показываются
   teacherKey?: string; // ответы для учителя: ученику не отдаются, учитель раскрывает их сам

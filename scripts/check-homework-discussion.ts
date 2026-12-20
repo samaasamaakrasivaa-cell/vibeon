@@ -177,7 +177,8 @@ async function main() {
     assert.equal(sent.length, 2);
     sent.sort((x) => x.link?.endsWith(unfinished.id) ? -1 : 1);
     assert.equal(sent[0].userId, a.pupil.id);
-    assert.equal(sent[0].link, `/class/${a.lesson.id}?tab=homework&err=0#task-${unfinished.id}`);
+    assert.ok(sent[0].link?.startsWith(`/class/${a.lesson.id}?tab=homework&err=0&generation=0`));
+    assert.ok(sent[0].link?.endsWith("#task-" + unfinished.id));
     assert.equal(sent[0].deliveries.length, 0);
     for (const type of ["translate", "transform"]) {
       const exercise = await db.task.create({ data: { templateId: template.id, type, section: "homework", title: type,

@@ -1,3 +1,4 @@
+import { homeworkUrl, type StepInfo } from "@/lib/homework-progress";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { LessonCountdown } from "@/components/LessonCountdown";
@@ -6,7 +7,7 @@ import { hhmm, isoDay } from "@/lib/time";
 import type { nextStudentLesson } from "@/lib/student/next-lesson";
 
 type Lesson = NonNullable<Awaited<ReturnType<typeof nextStudentLesson>>>;
-type Homework = { remaining: number; total: number; needs: number; needsRevision: boolean };
+type Homework = { actions?: StepInfo[]; remaining: number; total: number; needs: number; needsRevision: boolean };
 
 export async function StudentLessonCard({ lesson, current, callLink, homework, otherPending, tz, now }: {
   lesson: Lesson | null;
@@ -80,7 +81,7 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, o
           </div>
         </div>
         <div className="lesson-prep">
-          {homework ? <Link className="btn lesson-homework" href={`/class/${lesson.id}?tab=homework&err=0`} prefetch={false}>
+          {homework ? <Link className="btn lesson-homework" href={homeworkUrl(lesson.id,homework.actions?.[0])} prefetch={false}>
             <Icon name="home" />
             <span>
               {!needsWork ? t("st.openHomework") : en ? "Do your homework" : "Выполнить домашку"}

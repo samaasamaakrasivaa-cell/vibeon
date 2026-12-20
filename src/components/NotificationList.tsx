@@ -7,7 +7,7 @@ import { markAllRead, openNotification, setNotificationDone } from "@/lib/teache
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "./Icon";
 
-export type Note = { id: string; title: string; when: string; unread: boolean; done: boolean; link: string | null; action: string | null; expiresAt?: number };
+export type Note = { homework?: boolean; id: string; title: string; when: string; unread: boolean; done: boolean; link: string | null; action: string | null; expiresAt?: number };
 
 const ACTION: Record<string, string> = { open_profile: "nt.open", reply: "nt.reply", check_screenshot: "nt.check", decide: "nt.decide", review: "nt.review", take: "nt.take" };
 
@@ -80,13 +80,13 @@ export function NotificationList({ items, teacher = false }: { items: Note[]; te
           {visible.map((n) => (
             <div key={n.id} className={teacher ? `feed-row ${n.unread ? "unread" : ""} ${n.done ? "done" : ""}` : `nrow ${n.unread ? "unread" : ""} ${n.done ? "done" : ""}`}>
               <span className={teacher ? "feed-mark" : undefined}>
-                <input type="checkbox" className="check" checked={n.done} aria-label={t("nt.done")}
-                  onChange={(e) => { const done = e.target.checked; start(async () => { set({ id: n.id, done }); await setNotificationDone(n.id, done); }); }} />
+                {!n.homework && <input type="checkbox" className="check" checked={n.done} aria-label={t("nt.done")}
+                  onChange={(e) => { const done = e.target.checked; start(async () => { set({ id: n.id, done }); await setNotificationDone(n.id, done); }); }} />}
               </span>
               <div className={teacher ? "feed-text" : "grow"}><div className="t font-semibold">{n.title}</div>{!teacher && <div className="small muted">{n.when}</div>}</div>
               {teacher && <span className="feed-when">{n.when}</span>}
               {n.link ? (
-                <Link href={n.link} onClick={() => { const viewOnly = !n.action || n.action === "open_profile" || n.action === "open"; start(async () => { set({ id: n.id, done: viewOnly || n.done }); await openNotification(n.id); }); }}
+                <Link href={n.link} onClick={() => { const viewOnly = !n.action || n.action === "open_profile" || n.action === "open"; start(async () => { set({ id: n.id, done: (!n.homework && viewOnly) || n.done }); await openNotification(n.id); }); }}
                   className={teacher ? "btn secondary sm feed-btn" : "nact small inline-flex items-center gap-1 font-semibold whitespace-nowrap text-accent"}>
                   {t((ACTION[n.action ?? ""] ?? "nt.open") as never)}{teacher ? "" : " "}{!teacher && <Icon name="right" size="sm" />}
                 </Link>

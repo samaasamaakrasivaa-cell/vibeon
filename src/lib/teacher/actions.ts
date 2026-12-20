@@ -828,7 +828,7 @@ export async function openNotification(id: string): Promise<Result> {
   const user = await requireUser();
   const n = await db.notification.findUnique({ where: { id } });
   if (!n || n.userId !== user.id) return { ok: false, error: "not found" };
-  const viewOnly = !n.action || n.action === "open_profile" || n.action === "open";
+  const viewOnly = !(user.role === "STUDENT" && ["homework", "hw_due", "homework_reminder"].includes(n.kind)) && (!n.action || n.action === "open_profile" || n.action === "open");
   await db.notification.update({ where: { id }, data: { readAt: n.readAt ?? new Date(), ...(viewOnly && !n.doneAt ? { doneAt: new Date() } : {}) } });
   return { ok: true };
 }
@@ -837,6 +837,7 @@ export async function setNotificationDone(id: string, done: boolean): Promise<Re
   const user = await requireUser();
   const n = await db.notification.findUnique({ where: { id } });
   if (!n || n.userId !== user.id) return { ok: false, error: "not found" };
+  if (user.role === "STUDENT" && ["homework", "hw_due", "homework_reminder"].includes(n.kind)) return {ok:false, error:"homework"};
   await db.notification.update({ where: { id }, data: { doneAt: done ? new Date() : null, readAt: n.readAt ?? new Date() } });
   revalidatePath("/teacher");
   revalidatePath("/student");

@@ -512,7 +512,7 @@ function Test({ task }: { task: TaskData }) {
         if (!visible(qi)) return null;
         const multi = q.correct.length > 1 || o.multi;
         return (
-          <div key={qi}>
+          <div key={qi} data-hw-item={qi + 1}>
             <div className="mb-2 font-semibold"><Num i={qi} o={o} /> <Inl text={q.q} /></div>
             <div className="flex flex-col gap-1.5">
               {q.options.map((op, oi) => {
@@ -1209,9 +1209,16 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
     finally { setBusy(false); }
   };
 
+  const localAudio = !!lessonId && (!!rec || uploading || !!blob && !uploaded);
+  useEffect(() => {
+    if (!localAudio) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload",warn);
+  },[localAudio]);
   const url = previewUrl ?? uploaded ?? savedUrl;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" data-local-audio={localAudio || undefined}>
       {limit ? <div className="small muted" role={deadline !== null ? "timer" : undefined}>
         {deadline !== null ? t("tk.recordRemaining", { time: fmtTime(remaining) }) : t("tk.recordTimeLimit", { time: fmtTime(limit) })}
       </div> : null}

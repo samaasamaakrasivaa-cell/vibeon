@@ -2,6 +2,8 @@ import "server-only";
 import { Prisma, type User } from "@prisma/client";
 import { db } from "./db";
 import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue } from "./class/homework-batches";
+import { markActivity, milestonesKey } from "./homework-milestones";
+import { aiDialogue, hasTurn } from "./tasks/homework-shape";
 import { homeworkTaskDone, isHomeworkDraft, submissionRequired } from "./homework-review";
 import { currentWritingPublication, loadWritingHomework, savedHomeworkDone } from "./homework-writing-server";
 import { currentSpeaking4Publication } from "./speaking4-review-server";
@@ -31,12 +33,27 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       if (action.on) bookmarks.add(id);
       else bookmarks.delete(id);
       work.bookmarks = [...bookmarks];
+      if (action.on) live[milestonesKey] = markActivity(live,[id],["help"]);
     } else if (action.type === "hwSubmit") {
-      if (!answer || !submissionRequired(task.type) || !isHomeworkDraft(answer.payload) || answer.status !== "DRAFT") return false;
+      if (!answer || !submissionRequired(task.type) || work.exercises[id]?.state === "returned" ||
+          (answer.teacherReview as {ok?: boolean} | null)?.ok === false) return false;
+      if (aiDialogue(task)) {
+        const payload = answer.payload as Prisma.JsonObject;
+        if (!hasTurn(payload.talk) || !isDeepStrictEqual(action.value, payload.talk)) return false;
+        if (payload.talkFinished === true) return true;
+        await tx.answer.update({ where: { id: answer.id }, data: {
+          payload: json({ ...payload, talkFinished: true, hwDraft: false }), status: "AUTO_CHECKED" } });
+        live[milestonesKey] = markActivity(live,[id],["started","completed","lastAction"],lesson.homework?.dueAt);
+        await tx.lessonInstance.update({ where: { id: lessonId }, data: { live: json(live) } });
+        return true;
+      }
       const { hwDraft: _, ...payload } = answer.payload as Prisma.JsonObject;
       const value = task.type === "essay" ? payload.text : task.type === "open" ? payload.val : payload.recording;
       if (!isDeepStrictEqual(value, action.value) || homeworkTaskDone(task, payload) !== true) return false;
+      if (!isHomeworkDraft(answer.payload)) return false;
+      if (answer.status !== "DRAFT") return false;
       await tx.answer.update({ where: { id: answer.id }, data: { payload, status: "NEEDS_REVIEW" } });
+      live[milestonesKey] = markActivity(live,[id],["started","completed","lastAction"],lesson.homework?.dueAt);
       work.version++;
     } else {
       const exercise = work.exercises[id];
@@ -52,6 +69,7 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
         exam: work.ege38ByTask?.[id], speech: work.speaking4ByTask?.[id],
         publication: currentWritingPublication(work, task, answer),
         speaking4: currentSpeaking4Publication(work, task, answer) });
+      live[milestonesKey] = markActivity({ ...live, [writingLiveKey]: work },[id],["issued"],lesson.homework?.dueAt);
       delete work.exercises[id];
       delete work.ege38ByTask?.[id];
       delete work.speaking4ByTask?.[id];

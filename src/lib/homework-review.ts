@@ -1,3 +1,4 @@
+import { aiDialogue, hasTurn, homeworkDefect, requiredHighlight } from "./tasks/homework-shape";
 import { arrowCheck, buttonHomework, checkedHomework } from "./homework-self-check";
 import { parse } from "./tasks/parse";
 import { arrowHomeworkStatus, isHomeworkArrow, type ArrowAcceptances } from "./homework-arrow";
@@ -46,6 +47,12 @@ export function isHomeworkDraft(payload: unknown) {
 }
 
 export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "content" | "options">, payload: unknown, confirmed = false) {
+  if (homeworkDefect(task)) return null;
+  if (aiDialogue(task)) {
+    const a = payload as { talk?: unknown; talkFinished?: boolean } | null;
+    return confirmed || (!!a?.talkFinished && hasTurn(a.talk));
+  }
+  if ((task.type === "mark" || task.type === "text") && !requiredHighlight(task)) return null;
   if (isHomeworkDraft(payload)) return false;
   if (isHomeworkArrow(task.type)) {
     const p = parse(task.type, task.content);
@@ -64,7 +71,7 @@ export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "conte
 }
 
 export function needsHomeworkReview(task: HomeworkTask, hw: HomeworkReviewAssignment | undefined, payload: unknown, status: string | undefined, hasReview: boolean, accepted?: ArrowAcceptances, confirmed = false) {
-  return !!hw && status === "NEEDS_REVIEW" && !hasReview && canReviewHomeworkTask(task.type) &&
+  return !aiDialogue(task) && !!hw && status === "NEEDS_REVIEW" && !hasReview && canReviewHomeworkTask(task.type) &&
     isAssignedHomeworkTask(task, hw) && homeworkTaskDone(task, payload, confirmed) === true &&
     !["AUTO_CHECKED", "REVIEWED"].includes(arrowHomeworkStatus(task, payload, accepted) ?? "");
 }
