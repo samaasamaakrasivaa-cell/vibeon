@@ -8,9 +8,10 @@
     "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
     "branch": "codex/finance-admin/finance-reconciliation",
     "head_sha": "6cfb5bf2e6d75dd223e658413c721ecbab92be4f",
-    "next": "Ревью общего сценария, CI и решение Tech Lead.",
+    "next": "Проверка очереди и интеграция через PR.",
     "pr": 535,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 50606183187
   },
   "release": null,
   "source": "direct",
