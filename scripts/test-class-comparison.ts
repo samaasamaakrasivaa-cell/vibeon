@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { hasHomeworkComparison, homeworkComparison, homeworkComparisonUrl } from "../src/lib/class/homework-comparison";
+import { compareWriting } from "../src/lib/class/homework-comparison-text";
 import type { WritingAttempt, WritingWork } from "../src/lib/homework-writing";
 
 const lesson = { id: "lesson", studentId: "learner" };
@@ -99,4 +100,23 @@ test("server card links only appear for confirmed pairs of the current assignmen
   assert.equal(hasHomeworkComparison(lesson, { ...speak, options: { aiTalk: true } }, voice, speech), false);
   item.review.ok = true;
   assert.equal(hasHomeworkComparison(lesson, speak, voice, speech), false);
+});
+
+test("comparison marks only wording changes, without using teacher corrections or keys", () => {
+  const { old, current } = compareWriting("I goes to school.", "I go to school!");
+  assert.deepEqual(old.filter(piece => piece.changed).map(piece => piece.text), ["goes", "."]);
+  assert.deepEqual(current.filter(piece => piece.changed).map(piece => piece.text), ["go", "!"]);
+  assert.deepEqual(compareWriting("I will go.", "I will go.").current, [{ text: "I will go.", changed: false }]);
+});
+
+test("insertion, deletion, layout and long rewrites preserve the exact two submissions", () => {
+  for (const [before, after] of [
+    ["I go.", "I will go."], ["Yes, I will.", "Yes."], ["", ""], ["First", ""], ["", "New"],
+    ["Я  буду.\n\tОчень хорошо!", "Я буду.\nОчень хорошо! ✨"],
+    ["Prefix " + "one ".repeat(6000) + "suffix", "Prefix " + "два ".repeat(6000) + "suffix"],
+  ]) {
+    const pair = compareWriting(before, after);
+    assert.equal(pair.old.map(part => part.text).join(""), before);
+    assert.equal(pair.current.map(part => part.text).join(""), after);
+  }
 });

@@ -1,3 +1,4 @@
+import { hasLessonHelp } from "./class/lesson-discussion";
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { firstMinimumAt } from "./homework-stats";
@@ -125,7 +126,7 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
       return { ...describeHomework(t, byTask.get(t.id)?.payload, confirmed(t.id), returned.has(t.id)),
         priority:level.priority,version:level.version,priorityAt:level.at,priorityDue:level.due,
         generation, locked, planVersion: homeworkPlanVersion(l.live, t.id, generation), batch: batch?.id,
-        issued: batch?.issuedAt ? Date.parse(batch.issuedAt) : undefined, help: !!writing.bookmarks?.includes(t.id) };
+        issued: batch?.issuedAt ? Date.parse(batch.issuedAt) : undefined, help: hasLessonHelp(writing,t.id) || !!writing.bookmarks?.includes(t.id) };
     }).sort((a,b) => (writingOrder.get(a.id) ?? Infinity) - (writingOrder.get(b.id) ?? Infinity));
     const blocked = steps.filter(s => s.phase === "blocked");
     const actions = orderedActions(steps);
