@@ -128,7 +128,7 @@ export async function decideSupport(teacherId: string, studentId: string, id: st
   if (!id.startsWith(supportPrefix) || process.env.HOMEWORK_CHEERS !== "on") return null;
   return db.$transaction(async tx => {
     const owned = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId}
-      AND "teacherId" = ${teacherId} AND status = 'ACTIVE' FOR UPDATE`;
+      AND "teacherId" = ${teacherId} AND status = 'ACTIVE' FOR NO KEY UPDATE`;
     if (!owned.length) return null;
     const event = await tx.studentEvent.findFirst({ where: { id, studentId, teacherId } });
     const stored = event && supportData(event.text);

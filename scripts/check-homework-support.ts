@@ -78,6 +78,9 @@ async function main() {
       assert.equal((await cards(ids[0])).size, 0);
     }
     await db.student.update({ where: { id: ids[0] }, data: { birthday } });
+    await db.task.update({ where: { id: task.id }, data: { options: { exam: true } } });
+    assert.equal((await supportCards(db, teacher.id, ids)).size, 0);
+    await db.task.update({ where: { id: task.id }, data: { options: {} } });
     assert.equal(await decideSupport(teacher.id, ids[1], ca.id, "show"), null);
     assert.equal(await decideSupport(b.user.id, ids[0], ca.id, "show"), null);
     for (const card of [ca, cb]) {
@@ -93,6 +96,10 @@ async function main() {
     assert.ok(await decideSupport(teacher.id, ids[1], cb.id, "hide"));
     await accept(b, randomUUID());
     assert.equal((await cards(ids[1])).size, 0);
+    // A later result is still eligible after the cooldown. The hidden one stays closed.
+    await db.studentEvent.update({ where: { id: cb.id }, data: { createdAt: new Date(Date.now() - supportWeek - 1000) } });
+    const another = (await cards(ids[1])).get(ids[1]);
+    assert.ok(another && another.id !== cb.id);
     assert.ok((await homeworkSupportFacts(teacher.id, ids[1]))[0].hiddenAt);
     const countNotices = () => db.notification.count({ where: { userId: { in: userIds }, kind: "award" } });
     assert.equal(await countNotices(), 0);
@@ -104,6 +111,8 @@ async function main() {
     assert.equal((await Promise.all([give(), give()])).filter(Boolean).length, 1);
     assert.equal(await give(), null);
     assert.equal(await countNotices(), 1);
+    assert.equal(await db.delivery.count({ where: { userId: { in: userIds } } }), 0);
+    assert.equal(await db.awardTemplate.count({ where: { teacherId: teacher.id } }), 0);
     assert.equal((await cards(ids[0])).size, 0);
     const facts = await homeworkSupportFacts(teacher.id, ids[0]);
     assert.equal(facts.length, 1);
@@ -147,9 +156,11 @@ async function main() {
     assert.equal((await supportLinks(audio.user, [ac])).size, 0);
     const c = await pupil(2);
     await accept(c, randomUUID());
-    assert.equal((await cards(c.student.id)).size, 1);
+    const pending = (await cards(c.student.id)).get(c.student.id)!;
+    assert.ok(await decideSupport(teacher.id, c.student.id, pending.id, "show"));
     process.env.HOMEWORK_CHEERS = "off";
     assert.equal((await cards(c.student.id)).size, 0);
+    assert.equal(await decideSupport(teacher.id, c.student.id, pending.id, { name: "Synthetic", why: "Private", external: true }), null);
     assert.equal((await supportCards(db, teacher.id, ids)).size, 0);
     const awards = await db.award.findMany({ where: { teacherId: teacher.id } });
     assert.equal(awards.length, 2);
