@@ -15,7 +15,7 @@ async function permitted(viewer: Viewer, studentId: string, teacherId: string, t
   if (!source || source.lesson.studentId !== studentId || source.lesson.teacherId !== teacherId) return;
   const task = source.assigned.find(item => item.id === taskId);
   const work = source.work;
-  if (!task || examInProgress(source.lesson.live, taskId) || (await lockedAssignments(db, [taskId])).size ||
+  if (!task || task.hidden || examInProgress(source.lesson.live, taskId) || (await lockedAssignments(db, [taskId])).size ||
       (work.history?.[taskId]?.length ?? 0) !== generation ||
       !hasHomeworkComparison(source.lesson, task, source.answerById.get(taskId), work)) return;
   const at = task.type === "record" || task.type === "speak" ? work.previousRecordings?.[taskId]?.at(-1)?.at
@@ -29,9 +29,10 @@ export async function supportLinks(viewer: Viewer, awards: { id: string }[]) {
   if (viewer.role !== "STUDENT" || !ids.length) return links;
   const rows = await db.studentEvent.findMany({
     where: { id: { in: ids }, student: { userId: viewer.id, status: "ACTIVE", teacher: { blockedAt: null } } },
-    select: { id: true, teacherId: true, studentId: true, text: true },
+    select: { id: true, teacherId: true, studentId: true, text: true, student: { select: { teacherId: true } } },
   });
   for (const row of rows) {
+    if (row.student.teacherId !== row.teacherId) continue;
     const target = supportData(row.text);
     if (!target?.confirmedAt || await permitted(viewer, row.studentId, row.teacherId, target) !== row.id) continue;
     links.set(row.id, homeworkComparisonUrl(target.lessonId, target.taskId, target.generation));

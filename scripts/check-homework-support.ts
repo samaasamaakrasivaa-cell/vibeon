@@ -121,6 +121,15 @@ async function main() {
     assert.equal((await supportLinks(b.user, [ca])).size, 0);
     assert.equal((await supportLinks(teacher, [ca])).size, 0);
     assert.equal((await supportLinks(a.user, [ca])).get(ca.id), homeworkComparisonUrl(lesson.id, task.id, 0));
+    await db.homework.updateMany({ where: { lessonInstanceId: lesson.id }, data: { manual: false } });
+    await db.task.update({ where: { id: task.id }, data: { hidden: true } });
+    assert.equal((await supportLinks(a.user, [ca])).size, 0);
+    await db.task.update({ where: { id: task.id }, data: { hidden: false } });
+    const otherTeacher = await db.user.create({ data: { name: "Other", email: tag+"-other@example.test", role: "TEACHER", teacherProfile: { create: {} } } });
+    userIds.push(otherTeacher.id);
+    await db.student.update({ where: { id: ids[0] }, data: { teacherId: otherTeacher.id } });
+    assert.equal((await supportLinks(a.user, [ca])).size, 0);
+    await db.student.update({ where: { id: ids[0] }, data: { teacherId: teacher.id } });
     await recordSupportComparison(b.user, ca);
     await recordSupportComparison(a.user, { ...ca, generation: 1 });
     assert.equal((await homeworkSupportFacts(teacher.id, ids[0]))[0].comparisonOpenedAt, undefined);

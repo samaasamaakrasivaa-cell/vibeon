@@ -46,7 +46,7 @@ function acceptedRevision(row: Source, now: number): SupportCard | undefined {
 
   const assignment = classroomHomework(lesson.homework, lesson.live, lesson.templateId);
   if (task.templateId !== lesson.templateId && !homeworkTaskIds(assignment).includes(task.id)) return;
-  if (!isAssignedHomeworkTask(task, assignment) || isHomeworkDraft(row.payload) || !homeworkTaskDone(task, row.payload, true)) return;
+  if (task.hidden || !isAssignedHomeworkTask(task, assignment) || isHomeworkDraft(row.payload) || !homeworkTaskDone(task, row.payload, true)) return;
   const work = readWritingWork(lesson.live);
   if (!hasHomeworkComparison({ id: row.lessonInstanceId, studentId: lesson.studentId }, task, row, work)) return;
   const exercise = work.exercises[task.id];
