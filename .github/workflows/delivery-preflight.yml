@@ -10,6 +10,9 @@ on:
       - deploy/release-preflight.sh
       - deploy/pt02-placementedit-check.sh
       - scripts/test-release-preflight.py
+      - scripts/compose-observation-scope.py
+      - scripts/observe-compose.py
+      - scripts/test-observe-compose.py
       - deploy/release-policy.json
   push:
     branches: [main]
@@ -18,12 +21,19 @@ on:
       - deploy/release-preflight.sh
       - deploy/pt02-placementedit-check.sh
       - scripts/test-release-preflight.py
+      - scripts/compose-observation-scope.py
+      - scripts/observe-compose.py
+      - scripts/test-observe-compose.py
       - deploy/release-policy.json
   schedule:
     - cron: "23 0 * * *"
     - cron: "23 6,12,18 * * *"
   workflow_dispatch:
     inputs:
+      compose_observation:
+        description: Classify the Compose byte difference only (read only)
+        type: boolean
+        default: false
       full_backup:
         description: Run the idempotent daily VibeOn backup now
         type: boolean
@@ -50,17 +60,27 @@ permissions:
 
 jobs:
   validate:
+    outputs:
+      diagnostic: ${{ steps.compose_scope.outputs.diagnostic }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Identify the reviewed Compose diagnostic push
+        id: compose_scope
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: python3 -I -B scripts/compose-observation-scope.py >> "$GITHUB_OUTPUT"
       - name: Validate the read-only preflight and redaction
         run: |
           bash -n deploy/release-preflight.sh
           bash -n deploy/pt02-placementedit-check.sh
           python3 scripts/test-release-preflight.py
+          python3 scripts/test-observe-compose.py
       - name: Exercise Docker metadata parsing on isolated fixtures
         env:
           CD01_REAL_DOCKER: '1'
@@ -71,7 +91,7 @@ jobs:
     if: >-
       github.repository == 'samaasamaakrasivaa-cell/vibeon' &&
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+      ((github.event_name == 'push' && needs.validate.outputs.diagnostic == 'false') || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.full_backup && 25 || 5 }}
     concurrency:
@@ -86,6 +106,7 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
+          COMPOSE_OBSERVATION: ${{ github.event_name == 'workflow_dispatch' && inputs.compose_observation }}
           STORAGE_OBSERVATION: ${{ inputs.storage_observation }}
           PT02_PLACEMENTEDIT_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.pt02_placementedit_check }}
           HOMEWORK_HISTORY_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.homework_history_check }}
@@ -94,6 +115,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$COMPOSE_OBSERVATION" == true ]]; then
+            [[ "$FULL_BACKUP" != true && "$STORAGE_OBSERVATION" != true && "$PT02_PLACEMENTEDIT_CHECK" != true && "$HOMEWORK_HISTORY_CHECK" != true && "$WRITING_LANGUAGE_OBSERVATION" != true ]]
+          fi
           if [[ -z "$SSH_KEY" || -z "$SSH_HOST" ]]; then
             echo 'Delivery connection is unavailable: SSH_KEY or SSH_HOST is missing.' >&2
             exit 1
@@ -112,6 +136,10 @@ jobs:
           test -s "$DELIVERY_SSH_DIR/known_hosts"
           printf 'Host srv\n  HostName %s\n  User root\n  IdentityFile %s/id\n  UserKnownHostsFile %s/known_hosts\n  StrictHostKeyChecking yes\n  IdentitiesOnly yes\n  BatchMode yes\n  ConnectTimeout 15\n  ServerAliveInterval 15\n  ServerAliveCountMax 3\n' \
             "$SSH_HOST" "$DELIVERY_SSH_DIR" "$DELIVERY_SSH_DIR" > "$DELIVERY_SSH_DIR/config"
+          if [[ "$COMPOSE_OBSERVATION" == true ]]; then
+            python3 -I -B scripts/observe-compose.py "$DELIVERY_SSH_DIR/config"
+            exit 0
+          fi
           if [[ "$HOMEWORK_HISTORY_CHECK" == true ]]; then
             [[ "$FULL_BACKUP" != true && "$STORAGE_OBSERVATION" != true && "$PT02_PLACEMENTEDIT_CHECK" != true && "$WRITING_LANGUAGE_OBSERVATION" != true ]]
             # Fixed query from main only. No user-supplied SQL or row-level output.
@@ -205,7 +233,7 @@ jobs:
           ssh -F "$DELIVERY_SSH_DIR/config" srv "env VIBEON_EXPECTED_PROXY_IMAGE='$DELIVERY_PROXY_IMAGE' bash -s" < deploy/release-preflight.sh
 
       - name: Capture and verify the daily full VibeOn backup
-        if: inputs.full_backup
+        if: inputs.full_backup && !inputs.compose_observation
         env:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
