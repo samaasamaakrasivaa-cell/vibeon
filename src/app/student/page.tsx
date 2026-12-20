@@ -38,7 +38,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
     s ? homeworkTimeline({ studentId: s.id }) : [],
     s ? db.wordPractice.findUnique({ where: { studentId_day: { studentId: s.id, day: isoDay(now, tz) } } }) : null,
     s ? db.word.count({ where: { studentId: s.id, level: { lt: 4 }, OR: [{ nextReviewAt: null }, { nextReviewAt: { lte: now } }] } }) : 0,
-    db.notification.findMany({ where: { userId: me.id }, orderBy: { createdAt: "desc" }, take: 15 }),
+    db.notification.findMany({ where: { userId: me.id,kind:{not:"hw_retired"} }, orderBy: { createdAt: "desc" }, take: 15 }),
     s ? db.word.count({ where: { studentId: s.id } }) : 0,
     s ? studentTests(s.id, true) : { assigned: [], completed: [] },
   ]);
@@ -86,11 +86,11 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const shownLesson = current ?? next;
   const callLink = shownLesson ? await studentLessonCallLink(me.id, shownLesson.id) : null;
   const homeworkForLesson = hws.find((item) => item.lesson.id === shownLesson?.id);
-  const pendingHomework = hws.find((h) => h.needsRevision || h.done < h.total);
-  const homeworkPending = homeworkForLesson?.remaining;
+  const pendingHomework = hws.find((h) => h.essential.remaining>0);
+  const homeworkPending = homeworkForLesson?.essential.remaining;
   const needsWordGoal = studentForm(s?.form).wordGoalConfigured === false;
   const wordTime = s?.wordDays.includes(partsIn(now, tz).dow) ? s.remindAt : null;
-  const allDone = !pendingTests.length && !homeworkPending && !pendingHomework && done >= goal && wordsTotal > 0;
+  const allDone = !pendingTests.length && !homeworkPending && !pendingHomework && !hws.some(h=>h.essential.blocked || h.optional.remaining || h.skipped) && done >= goal && wordsTotal > 0;
   const ago = (d: Date) => { const m = Math.round((now.getTime() - d.getTime()) / 60000); return m < 60 ? t("nt.minAgo", { n: Math.max(1, m) }) : m < 1440 ? t("nt.hAgo", { n: Math.round(m / 60) }) : d.toLocaleDateString(loc, { day: "numeric", month: "long", timeZone: tz }); };
 
   const wordTrainingToday = !needsWordGoal && wordsTotal > 0 && wordTime !== null;
@@ -154,7 +154,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
         </DashboardGreeting>
 
         <div className="mt-5">
-          <StudentLessonCard lesson={shownLesson} current={!!current} callLink={callLink} otherPending={!!pendingHomework} homework={homeworkForLesson} tz={tz} now={now} />
+          <StudentLessonCard lesson={shownLesson} current={!!current} callLink={callLink} otherPending={!!pendingHomework} homework={homeworkForLesson && {...homeworkForLesson,...homeworkForLesson.essential,needsRevision:homeworkForLesson.actions.some(s=>s.priority==="essential" && s.phase==="revision")}} tz={tz} now={now} />
           {s && <StudentHomeWeek studentId={s.id} day={d} tz={tz} now={now} hasWordGoal={!needsWordGoal} shownLessonId={shownLesson?.id} />}
         </div>
       </section>

@@ -1,7 +1,8 @@
+import {required,priorityLabel,priorities} from "@/lib/homework-priority";
 import Link from "next/link";
 import type { homeworkHistoryForReview } from "@/lib/homework";
 import { activity } from "@/lib/homework-milestones";
-import { deadlines } from "@/lib/homework-stats";
+import { deadlines, firstMinimumAt } from "@/lib/homework-stats";
 import { homeworkUrl, remainingStep } from "@/lib/homework-progress";
 import { homeworkPolicy } from "@/lib/tasks/homework-shape";
 import { TYPES, type TaskType } from "@/lib/tasks/catalog";
@@ -26,7 +27,8 @@ export async function HomeworkReport({rows, students, en, period, student}: {
     });
   });
   const dated = series.filter(s=>s.issued && s.issued >= since && s.issued <= now);
-  const items = dated.flatMap(s=>s.steps.map(step=>({row:s.row,step,mark:activity(s.live,step.id,step.generation)})));
+  const allItems = dated.flatMap(s=>s.steps.map(step=>({row:s.row,step,mark:activity(s.live,step.id,step.generation)})));
+  const items=allItems.filter(i=>required(i.step));
   const counted = items.filter(i=>!["material","blocked"].includes(i.step.phase));
   const d = deadlines(dated,now);
   const ratio = (a:number,b:number) => b ? a+" / "+b+" ("+Number((100*a/b).toFixed(1))+"%)" : en ? "No data" : "Нет данных";
@@ -36,7 +38,7 @@ export async function HomeworkReport({rows, students, en, period, student}: {
   const credited = new Set<string>();
   const observed = notices.filter(n=>+n.createdAt <= now-homeworkPolicy.observation);
   const followed = observed.filter(n=>{
-    const i=items.find(i=>sameAttempt(n.link,i.row.lesson.id,i.step));
+    const i=allItems.find(i=>sameAttempt(n.link,i.row.lesson.id,i.step));
     if (!i) return false;
     const time=i.mark.resubmitted ?? i.mark.completed, key=i.row.lesson.id+":"+i.step.id;
     if (!time || time < +n.createdAt || time-+n.createdAt > homeworkPolicy.observation || credited.has(key)) return false;
@@ -66,12 +68,19 @@ export async function HomeworkReport({rows, students, en, period, student}: {
     <b>{en?"Started and finished on time":"Завершены в срок среди начатых"} · {ratio(d.timely,d.started)}</b>
     <p className="small">{en?"All due":"Среди всех со сроком"} · {ratio(d.timely,d.total)}　{en?"Not started":"Без старта"} · {ratio(d.total-d.started,d.total)}</p>
     <p className="small muted">{en?"Excluded from deadlines":"Вне расчёта по сроку"} · {d.excluded}　{en?"Unknown assignment date (all time)":"Дата выдачи неизвестна за всё время"} · {unknown.length}</p>
+    <p className="small">{en?"First essential submissions recorded":"Зафиксировано первых сдач минимума"} · {dated.filter(s=>firstMinimumAt(s)).length}</p>
     <p className="small muted">{en?"Exercise counts may overlap":"Показатели по упражнениям могут пересекаться"}</p>
+    {priorities.map(p=>{
+      const list=allItems.filter(i=>i.step.priority===p && !["blocked","material"].includes(i.step.phase));
+      return section(priorityLabel(p,en),list.filter(i=>remainingStep(i.step)),list.length);
+    })}
+    {section(en?"Checked with skips":"Проверены с пропусками",allItems.filter(i=>i.step.skipped))}
     {section(en?"Not started":"Не начаты",items.filter(i=>i.step.phase==="unstarted"))}
     {section(en?"In progress":"Начаты",items.filter(i=>i.step.phase==="incomplete"))}
     {section(en?"One blank":"Один пропуск",items.filter(i=>i.step.phase==="incomplete" && i.step.missing.length===1))}
     {section(en?"Check answers":"Осталось нажать «Проверить»",items.filter(i=>i.step.action==="check"))}
-    {section(en?"Ready to send":"Осталась отправка",items.filter(i=>i.step.phase==="ready"))}
+    {section(en?"Ready to send":"Осталась отправка",items.filter(i=>i.step.action==="submit"))}
+    {section(en?"Finish conversation":"Завершить диалог",items.filter(i=>i.step.action==="finish"))}
     {section(en?"Revision":"Доработка",items.filter(i=>i.step.phase==="revision"))}
     {section(en?"Help":"Нужна помощь",items.filter(i=>i.step.help))}
     {section(en?"Discuss in class":"Обсудить на уроке",items.filter(i=>remainingStep(i.step)&&paused(i.row,i.step,notices)))}
