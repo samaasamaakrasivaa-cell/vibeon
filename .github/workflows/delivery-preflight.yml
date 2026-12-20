@@ -119,10 +119,11 @@ jobs:
               echo 'Homework history inventory failed.' >&2
               exit 1
             fi
-            [[ "$report" =~ ^[0-9]{1,10}(\|[0-9]{1,10}){6}$ ]] || exit 1
-            IFS='|' read -r lessons tasks answers reviews historical missing outside <<< "$report"
+            [[ "$report" =~ ^[0-9]{1,10}(\|[0-9]{1,10}){10}$ ]] || exit 1
+            IFS='|' read -r lessons tasks answers reviews historical missing outside checks translations transforms dictations <<< "$report"
             printf 'Homework inventory lessons=%s tasks=%s answers=%s reviews=%s historical=%s missing=%s outside=%s\n' \
               "$lessons" "$tasks" "$answers" "$reviews" "$historical" "$missing" "$outside"
+            echo "::notice title=Homework self-checks::Checked exercises=$checks. With skipped lines in translation=$translations, transformation=$transforms, dictation=$dictations."
             exit 0
           fi
           if [[ "$WRITING_LANGUAGE_OBSERVATION" == true ]]; then

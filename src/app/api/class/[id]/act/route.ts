@@ -4,6 +4,7 @@ import { parse } from "@/lib/tasks/parse";
 import { readWordExample, wordExampleKey } from "@/lib/tasks/word-example";
 import type { TaskOptions } from "@/lib/tasks/catalog";
 import { homeworkAttempt } from "@/lib/homework-attempt";
+import { checkedHomework } from "@/lib/homework-self-check";
 import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
 import { currentCorrection, reviewedArrowStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
@@ -195,7 +196,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
       const arrowStatus = writing ? reviewedArrowStatus(task, payload, writing) : null;
       const status = explicit && payload.hwDraft ? "DRAFT" :
-        explicit && key === "rec" && prev?.status === "NEEDS_REVIEW" ? prev.status : arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : key === "checked" && body.value
+        explicit && key === "rec" && prev?.status === "NEEDS_REVIEW" ? prev.status : arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : (assigned && checkedHomework(task, payload)) || (key === "checked" && body.value)
         ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
       const writingChanged = writtenTask(task.type) && (key === "text" || key === "val") &&

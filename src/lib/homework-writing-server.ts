@@ -117,12 +117,17 @@ function feedbackFor(source: WritingValues, value?: WritingFeedback): WritingFee
   return { correct: false, fields: Object.fromEntries(Object.entries(source).map(([key, text]) => [key, { text, spans: [] }])) };
 }
 
+export function savedHomeworkDone(data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, task: WritingTask & { options: unknown }) {
+  const answer = data.answerById.get(task.id);
+  return homeworkTaskDone(task, answer?.payload, answer?.status === "REVIEWED" || !!data.work.exercises[task.id]?.state);
+}
+
 export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>, teacher: boolean) {
   const { lesson, tasks, answerById, hasOtherReview, work, sources, answerKey, batch } = data;
   return {
     id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
     version: work.version, hasOtherReview, answerKey, batchId: batch?.id,
-    outstanding: data.assigned.filter((task) => homeworkTaskDone(task, answerById.get(task.id)?.payload) === false ||
+    outstanding: data.assigned.filter((task) => savedHomeworkDone(data, task) === false ||
       work.exercises[task.id]?.state === "returned").map(({ id }) => id),
     discussion: summarizeDiscussions(work.discussions, teacher ? "teacher" : "student", new Set(tasks.map(({ id }) => id))),
     tasks: tasks.map((task) => {
@@ -145,7 +150,8 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
         id: task.id, type: task.type, title: task.title, ege38, prompts: writingPrompts(task), values,
         speaking4Published: currentSpeaking4Publication(work, task, current),
         hasRevision: teacher && !!saved?.revision,
-        awaitingSubmission: isHomeworkDraft(current?.payload),
+        checkedWithSkips: isHomeworkArrow(task.type) && !writingComplete(values) && savedHomeworkDone(data, task) === true,
+        awaitingSubmission: isHomeworkDraft(current?.payload) || (isHomeworkArrow(task.type) && !savedHomeworkDone(data, task)),
         revisionKey: saved?.state === "returned" ? writingSourceKey({ id: current?.id ?? "", at: saved.returnedAt ?? "", source: sources[task.id], n: String(saved.attempts?.length ?? 0) }) : undefined,
         state: saved?.state ?? (!resumed && legacy?.ok === true ? "accepted" as const : undefined),
         acceptedRows: work.acceptedRows?.[task.id], keyMatches: arrowKeyMatches(task, values),
@@ -249,8 +255,8 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       }
       const exercises = work.exercises;
       let batches = readHomeworkBatches(lesson.live);
-      const answerable = assigned.filter((task) => homeworkTaskDone(task, answerById.get(task.id)?.payload) !== null);
-      const complete = answerable.length > 0 && answerable.every((task) => homeworkTaskDone(task, answerById.get(task.id)?.payload) === true);
+      const answerable = assigned.filter((task) => savedHomeworkDone(data, task) !== null);
+      const complete = answerable.length > 0 && answerable.every((task) => savedHomeworkDone(data, task) === true);
       const requiresRevision = (id: string) => exercises[id]?.state === "returned" ||
         (answerById.get(id)?.teacherReview as { ok?: boolean } | null)?.ok === false;
       if (command.type === "finish" && (!complete || answerable.some(({ id }) => requiresRevision(id)))) return { status: 422 } as const;
@@ -310,7 +316,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         const only = command.type === "finish" ? undefined : command.only;
         const ready = tasks.filter((task) => (!only || task.id === only) &&
           !requiresRevision(task.id) && !exercises[task.id]?.revision && !isHomeworkDraft(answerById.get(task.id)?.payload) &&
-          writingComplete(writingValues(task, answerById.get(task.id)?.payload)));
+          savedHomeworkDone(data, task) && writingComplete(writingValues(task, answerById.get(task.id)?.payload)));
         if ((command.type !== "finish" && !ready.length) ||
             Object.keys(supplied).some((id) => !ready.some((task) => task.id === id))) return { status: 422 } as const;
         const items = ready.map((task) => {

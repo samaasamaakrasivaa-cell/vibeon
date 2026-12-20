@@ -24,7 +24,8 @@ export function MyHomework({ items, en, tz }: { items: Item[]; en: boolean; tz: 
       const returned = item.returnedIds.includes(task.id);
       const options = (task.options ?? {}) as TaskOptions;
       const arrow = arrowHomeworkStatus(task, payload, work.acceptedRows?.[task.id]);
-      const wrong = payload && (arrow ? arrow === "NEEDS_REVIEW" && row?.status !== "REVIEWED" && !item.outstanding.includes(task.id) :
+      const skips = payload?.checked === true && progressOf({ ...task, type: task.type as TaskType, options }, payload)?.includes("todo");
+      const wrong = skips || payload && (arrow ? arrow === "NEEDS_REVIEW" && row?.status !== "REVIEWED" && !item.outstanding.includes(task.id) :
         isFinal({ options }, payload) && progressOf({ ...task, type: task.type as TaskType, options }, payload)?.includes("bad"));
       if (!marked && !returned && !wrong && !exercise?.attempts?.length && !work.history?.[task.id]?.length &&
           !(payload && hadWrongTry(task, payload))) return [];

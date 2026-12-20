@@ -1,5 +1,6 @@
 import type { DiscussionThread, HomeworkDiscussions } from "./homework-discussion";
 import type { WritingWork } from "./homework-writing";
+import { arrowCheck } from "./homework-self-check";
 import { parse, same } from "./tasks/parse";
 
 export type ArrowAcceptances = Record<string, string>;
@@ -11,16 +12,18 @@ export function currentCorrection(thread?: DiscussionThread) {
     message.author === "teacher" && !!message.correction?.trim())?.correction;
 }
 
-export function reviewedArrowStatus(task: { id: string; type: string; content: string }, payload: unknown, work: WritingWork) {
+export function reviewedArrowStatus(task: { id: string; type: string; content: string; options?: unknown }, payload: unknown, work: WritingWork) {
   return arrowHomeworkStatus(task, payload, work.acceptedRows?.[task.id], work.discussions?.[task.id]);
 }
 
 export function arrowHomeworkStatus(
-  task: { type: string; content: string }, payload: unknown, accepted: ArrowAcceptances = {}, threads?: HomeworkDiscussions[string],
+  task: { type: string; content: string; options?: unknown }, payload: unknown, accepted: ArrowAcceptances = {}, threads?: HomeworkDiscussions[string],
 ) {
   if (!isHomeworkArrow(task.type)) return null;
   const parsed = parse(task.type, task.content);
   if (parsed.kind !== "pairsArrow" || !parsed.items.length) return null;
+  const check = arrowCheck(task, payload, parsed.items);
+  if (check === "skipped") return "AUTO_CHECKED";
   const values = (payload as { val?: Record<string, unknown> } | null)?.val;
   let manual = false;
   for (const [index, { answers }] of parsed.items.entries()) {

@@ -6,7 +6,7 @@ import { useVisibleReads } from "@/components/chat/useChatHistory";
 import { markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
-import { writtenTask, writingPrompts, writingValues } from "@/lib/homework-writing";
+import { writingComplete, writtenTask, writingPrompts, writingValues } from "@/lib/homework-writing";
 import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import type { Speaking4Report } from "@/lib/speaking4-review";
 import { HomeworkTimeline, homeworkHistoryLink, type HomeworkHistoryEntry } from "./HomeworkTimeline";
@@ -21,7 +21,7 @@ import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
-import { ErrOnlyCtx, RecordingAttemptCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
+import { ErrOnlyCtx, RecordingAttemptCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, Solution, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap } from "@/lib/class/lesson-answers";
 import { loadTeacherAnswers } from "@/lib/class/teacher-answers";
 import { liveWriteDelay } from "@/lib/class/live-write";
@@ -49,6 +49,7 @@ import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from 
 import { exerciseDiscussion, type DiscussionSummary } from "@/lib/homework-discussion";
 import { arrowHomeworkStatus, type ArrowAcceptances } from "@/lib/homework-arrow";
 import { HomeworkTools, type PastHomework } from "./HomeworkTools";
+import { checkedHomework, homeworkHints } from "@/lib/homework-self-check";
 import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
 import { HomeworkReminder } from "./HomeworkReminder";
 import { ClassContextDictionary } from "./ClassContextDictionary";
@@ -101,7 +102,7 @@ export type ClassData = {
   initialHomeworkErrors?: boolean;
   discussionByLesson?: Record<string, { previousRecordings?: Record<string, Array<{ at: string; recording: string; comment?: string }>>; history?: Record<string, PastHomework[]>; bookmarks?: string[]; summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
   writingCards?: Record<string, Record<string, {
-    comment?: string; marked: boolean; returned?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report;
+    comment?: string; marked: boolean; submitted?: boolean; returned?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report;
   }>>;
   writingSnapshotAt: number;
   savedHomeworkTaskIds?: string[];
@@ -932,8 +933,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
     chooseTab("lesson"); setRubric(r.id);
     await send("reload"); router.refresh();
   };
+  const confirmedWriting = (id: string) => !!d.writingCards?.[homeworkLessonId]?.[id]?.submitted ||
+    d.homeworkReviewStatuses?.[homeworkSid]?.[id] === "REVIEWED" || (!teacher && statusesAll[id] === "REVIEWED");
   const needsReviewFor = (task: CTask, sid: string) => needsHomeworkReview(
-    task, reviewAssignmentFor(sid), ansBy[sid]?.[task.id], d.homeworkReviewStatuses?.[sid]?.[task.id], !!revBy[sid]?.[task.id],
+    task, reviewAssignmentFor(sid), ansBy[sid]?.[task.id], d.homeworkReviewStatuses?.[sid]?.[task.id], !!revBy[sid]?.[task.id], undefined, confirmedWriting(task.id),
   );
   const sidFor = (task: CTask): string | null => {
     if (!gTeacher) return viewSid;
@@ -1371,7 +1374,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     ...(savedHomeworkEdits?.lesson === d.id ? [...savedHomeworkEdits.tasks] : []),
   ]);
   const completedHomework = new Set(hwTasks.filter((task) => savedTaskIds.has(task.id) &&
-    !returnedHomework.has(task.id) && homeworkTaskDone(task, ansOf(task)) === true).map(({ id }) => id));
+    !returnedHomework.has(task.id) && homeworkTaskDone(task, ansOf(task), confirmedWriting(task.id)) === true).map(({ id }) => id));
   // Проработанные на уроке — зелёный фон, когда заполнены все пункты, а не первый пропуск.
   // Текст, видео и обсуждение ответов не имеют: их отмечает учитель кнопкой «Проработали».
   const workedA = (a: Record<string, unknown> | undefined) => !!a && a.worked === true;
@@ -1390,11 +1393,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
       const sid = sidFor(task);
       if (!sid) continue;
       const answer = ansBy[sid]?.[task.id];
-      const done = homeworkTaskDone(task, answer);
+      const done = homeworkTaskDone(task, answer, confirmedWriting(task.id));
       if (done !== null && !completedHomework.has(task.id)) unfinishedHomework.add(task.id);
-      if (teacher ? needsReviewFor(task, sid) : done && statusesAll[task.id] === "NEEDS_REVIEW") pendingHomeworkReview.add(task.id);
+      if (teacher ? needsReviewFor(task, sid) : done && statusesAll[task.id] === "NEEDS_REVIEW" && arrowHomeworkStatus(task, answer) !== "AUTO_CHECKED") pendingHomeworkReview.add(task.id);
       const status = d.homeworkReviewStatuses?.[sid]?.[task.id];
-      if (done === true && STUDENT_KEYS(answer) && (arrowHomeworkStatus(task, answer) === "AUTO_CHECKED" ||
+      if (done === true && completedHomework.has(task.id) && STUDENT_KEYS(answer) && (arrowHomeworkStatus(task, answer) === "AUTO_CHECKED" ||
         countsAsAutoCheckedHomework(task.type, status, !!revBy[sid]?.[task.id]))) {
         autoCheckedHomework.add(task.id);
       }
@@ -1436,7 +1439,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
       {list.map((task, i) => {
         const actions = taskActions(task, inHw);
         const sid = sidFor(task);
-        const status = (gTeacher ? d.byStudent?.[sid ?? ""]?.statuses : statusesAll)?.[task.id];
+        const savedStatus = (gTeacher ? d.byStudent?.[sid ?? ""]?.statuses : statusesAll)?.[task.id];
+        const status = inHw && autoCheckedHomework.has(task.id) && savedStatus !== "REVIEWED" ? "AUTO_CHECKED" : savedStatus;
         const reviewed = !!revBy[sid ?? ""]?.[task.id];
         const homeworkStatus = !inHw || !teacher ? null : returnedHomework.has(task.id) ? t("cls.hwHistoryRevision")
           : unfinishedHomework.has(task.id) ? (status ? t("cls.st.started") : t("cls.hwTimelineNotStarted"))
@@ -1529,7 +1533,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
         }}>{taskCard}</RecordingAttemptCtx.Provider> : inHw && teacher && speaking
           ? <HomeworkSpeakingCtx.Provider value="homework">{taskCard}</HomeworkSpeakingCtx.Provider>
           : taskCard;
-        const card = errOnly ? <ErrCard key={teacher ? resetTick[task.id] : task.id} attempt={resetTick[task.id] ?? 0}>{card0}</ErrCard> : card0;
+        const hints = inHw && !["gap", "drag", "dropdown", "translate", "transform"].includes(task.type)
+          ? homeworkHints(task, answer) : [];
+        const card = errOnly ? <ErrCard practice={!teacher && checkedHomework(task, answer) ? { [task.id]: answer! } : undefined} key={teacher ? resetTick[task.id] : task.id} attempt={resetTick[task.id] ?? 0}>{card0}</ErrCard> : card0;
         if (managedWriting && inHw) return <HomeworkDiscussionContext.Provider value={discussion} key={task.id}>
           <div id={`task-${task.id}`} className={publishedWriting || speaking4 ? styles.homeworkPublishedCard : "alert"}>
             <b>{task.title}</b> · <Link href={writingHref}>{writingCard?.returned ? lang === "ru" ? "На доработке · исправить ответ" : "Revision requested · edit answer" :
@@ -1580,7 +1586,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             onDrop: (e: React.DragEvent) => { e.preventDefault(); if (dragHw && overHw) { const ids = hwTasks.map((x) => x.id).filter((x) => x !== dragHw); const at = ids.indexOf(overHw.id) + (overHw.after ? 1 : 0); moveHw(dragHw, at); } setDragHw(null); setOverHw(null); },
             onDragEnd: () => { setDragHw(null); setOverHw(null); },
           } : {})}
-          className={`${!inHw ? styles.lessonTask : teacher ? "hwdrag" : ""} ${dragHw === task.id ? "hwdrag-src" : ""} ${overHw?.id === task.id ? (overHw.after ? "hwdrop-after" : "hwdrop-before") : ""} ${isDone(task) ? "tk-donebg" : !inHw && isWorked(task) ? "tk-workedbg" : ""} ${live.timer?.taskId === task.id && timerLeft > 0 ? "tk-timed" : ""} ${flash === task.id ? "cls-flash" : ""} ${teacher && hidden.has(task.id) ? "tk-teacheronly" : ""} ${gTeacher && sid ? "tk-viewing" : ""}`}>
+          className={`${!inHw ? styles.lessonTask : teacher ? "hwdrag" : ""} ${dragHw === task.id ? "hwdrag-src" : ""} ${overHw?.id === task.id ? (overHw.after ? "hwdrop-after" : "hwdrop-before") : ""} ${(inHw ? completedHomework.has(task.id) : isDone(task)) ? "tk-donebg" : !inHw && isWorked(task) ? "tk-workedbg" : ""} ${live.timer?.taskId === task.id && timerLeft > 0 ? "tk-timed" : ""} ${flash === task.id ? "cls-flash" : ""} ${teacher && hidden.has(task.id) ? "tk-teacheronly" : ""} ${gTeacher && sid ? "tk-viewing" : ""}`}>
           {/* ручка: зажать и перетащить задание домашки выше или ниже */}
           {inHw && teacher && <button type="button" className="hwgrip" title={t("cls.hwDrag")} aria-label={t("cls.hwDrag")} onPointerDown={() => setDragHw(task.id)} onPointerUp={() => !overHw && setDragHw(null)}><span aria-hidden="true">⠿</span></button>}
           {live.timer?.taskId === task.id && timerLeft > 0 && <div className={`tk-timer ${timerPaused ? "paused" : ""}`} aria-live="polite"><Icon name="clock" size="sm" />{fmtT(timerLeft)}{timerPaused ? ` · ${t("cls.tPaused")}` : ""}</div>}
@@ -1592,6 +1598,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
           ) : inHw && !teacher && speaking
             ? <StudentSpeechReview review={reviews[task.id]} source={speechAnswer?.source ?? null}>{card}</StudentSpeechReview>
             : taskWithReview}
+          {!!hints.length && <div className="mt-2 flex flex-col items-start">
+            {hints.map(hint => <Solution key={hint.index} {...hint}
+              number={["textorder", "crossword"].includes(task.type) ? undefined : hint.index + 1} />)}
+          </div>}
           {tools}
           {publishedWriting && <div className={styles.homeworkPublishedCard}>
             {inHw && !d.preview && <Link href={writingHref}>Открыть ответ и пометки</Link>}
@@ -1603,9 +1613,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={answer} />}
-          {writing && teacher && !returnedHomework.has(task.id) && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
+          {writing && teacher && !(autoCheckedHomework.has(task.id) && !writingComplete(writingValues(task, answer))) && !returnedHomework.has(task.id) && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
             taskId={task.id} values={writingValues(task, answer)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id}
-            complete={savedTaskIds.has(task.id) && homeworkTaskDone(task, answer) === true} marked={!!writingCard?.marked || !!(revBy[sid ?? own] ?? {})[task.id]?.ok}
+            complete={savedTaskIds.has(task.id) && homeworkTaskDone(task, answer, confirmedWriting(task.id)) === true} marked={!!writingCard?.marked || !!(revBy[sid ?? own] ?? {})[task.id]?.ok}
             historyFrom={d.homeworkHistoryFrom ?? d.id} beforeReview={flushAnswers} />}
           {inHw && <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={writingCard?.comment}
             hideTrigger={teacher} label="Комментарий к упражнению" openRequest={exerciseComment?.lessonId === writingLessonId &&
@@ -2313,8 +2323,7 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
   // разбор ошибок: только задания с ошибками, а в них — только строки с ошибкой (задание целиком — кнопкой у задания)
   const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = "en-GB"; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
   const [f, setF] = useState<"all" | "auto" | "needs" | "unfinished">("all");
-  // «Проверены автоматически» — все задания с автопроверкой, которые ученик сделал (неважно, нажимал ли «Проверить»:
-  // при мгновенной проверке кнопки нет); «Требуют проверки» — письменные/устные задания, которые ждут вашей оценки
+  // При ручном запуске автопроверки учитываем только подтверждённые ответы.
   const auto = tasks.filter((x) => autoChecked.has(x.id));
   const needs = tasks.filter((x) => pendingReview.has(x.id));
   const list0 = f === "auto" ? auto : f === "needs" ? needs : f === "unfinished" ? tasks.filter((x) => unfinished.has(x.id)) : tasks;
@@ -2437,14 +2446,18 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
 const fmtMin = (ms: number) => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${String(m % 60).padStart(2, "0")} мин`; };
 
 /** Задание в режиме «только ошибки»: верные строки скрыты; кнопка — показать задание целиком. */
-function ErrCard({ children, attempt }: { children: React.ReactNode; attempt: number }) {
+function ErrCard({ children, attempt, practice }: { children: React.ReactNode; attempt: number; practice?: Answers }) {
+  const [copy, setCopy] = useState(practice);
   const { t } = useT();
   // A full retry clears even the previously correct answers, unlike "reset mistakes".
   const [view, setView] = useState({ attempt, all: false });
   const all = view.attempt !== attempt || view.all;
   return (
     <>
-      <ErrOnlyCtx.Provider value={!all}>{children}</ErrOnlyCtx.Provider>
+      <ErrOnlyCtx.Provider value={!all}>{copy && practice
+        ? <AnswerProvider role="student" answers={copy} onSet={(id, key, value) =>
+          setCopy(prev => ({ ...prev, [id]: { ...prev?.[id], [key]: value } }))}>{children}</AnswerProvider>
+        : children}</ErrOnlyCtx.Provider>
       <button type="button" className="btn plain sm errall" onClick={() => setView({ attempt, all: !all })}><Icon name={all ? "eyeoff" : "eye"} size="sm" />{all ? t("cls.errOnlyTask") : t("cls.errShowAll")}</button>
     </>
   );

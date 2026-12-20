@@ -100,7 +100,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       if (hadWrongTry(tk, a)) return true; // ошибался по пути (красные точки), даже если потом исправил
       if (!isFinal({ options: (tk.options ?? {}) as TaskOptions }, a)) return false;
       const st = progressOf({ ...tk, type: tk.type as TaskType, options: (tk.options ?? {}) as TaskOptions }, a);
-      return !!st && st.some((x) => x === "bad");
+      return !!st && st.some((x) => x === "bad" || (a.checked === true && x === "todo"));
     }).length;
     return { id: h.lesson.id, date: h.lesson.startsAt.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }), done: h.done, total: h.total, errors };
   })() : null;
@@ -250,8 +250,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       if (!exercise && !publication && !speaking4) return [];
       const marked = role === "teacher" && exercise?.state === "accepted";
       const returned = exercise?.state === "returned";
-      return exercise?.comment || marked || returned || publication || speaking4
-        ? [[task.id, { comment: exercise?.comment, marked, returned, publication, speaking4 }] as const] : [];
+      return exercise?.state || exercise?.comment || publication || speaking4
+        ? [[task.id, { comment: exercise?.comment, submitted: !!exercise?.state, marked, returned, publication, speaking4 }] as const] : [];
     });
     return [member.id, Object.fromEntries(entries)];
   }));
