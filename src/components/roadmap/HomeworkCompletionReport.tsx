@@ -3,6 +3,7 @@ import { homeworkRate, type HomeworkFilter, type HomeworkObservation, type Homew
 import type { homeworkOutcomesAfterSupport, homeworkPlanReturns, homeworkReminderOutcomes, homeworkShortSessions, homeworkSupportCounts } from "@/lib/roadmap/homework-interventions";
 import type { compareHomeworkPeriods } from "@/lib/roadmap/homework-pilot";
 import type { KnownSourceCounts } from "@/lib/roadmap/homework-report-source";
+import type { homeworkRewardReport } from "@/lib/roadmap/homework-rewards";
 
 type FilterOption = { value: string; label: string };
 type ReportProps = {
@@ -23,10 +24,11 @@ type ReportProps = {
   known?: KnownSourceCounts;
   reminders?: ReturnType<typeof homeworkReminderOutcomes>;
   trend?: readonly (HomeworkPeriod & { started: number; timely: number; total: number })[];
+  rewards?: ReturnType<typeof homeworkRewardReport>;
 };
 
 export function HomeworkCompletionReport({
-  en, days, period, observation, filter, students, formats, modes, completion, plans, sessions, support, afterSupport, comparison, known, reminders, trend,
+  en, days, period, observation, filter, students, formats, modes, completion, plans, sessions, support, afterSupport, comparison, known, reminders, trend, rewards,
 }: ReportProps) {
   const language = (ru: string, english: string) => en ? english : ru;
   const noData = language("Нет данных", "No data");
@@ -154,6 +156,14 @@ export function HomeworkCompletionReport({
     {section(language("В срок среди начатых по неделям", "On time among started assignments by week"), trend?.length
       ? trend.map(week => [interval(week.from, week.to), ratio(week.timely, week.started)])
       : undefined)}
+    {section(language("Поощрения за принятую доработку", "Rewards for accepted revisions"), rewards && [
+      [language("Предложено", "Proposed"), rewards.proposed],
+      [language("Подтверждено", "Confirmed"), rewards.confirmed],
+      [language("Скрыто", "Hidden"), rewards.hidden],
+      [language("Следующие сопоставимые выдачи", "Comparable assignments following a reward"), rewards.observedFollowing || noData],
+      [language("В срок среди начатых после поощрения", "On time among started assignments after a reward"),
+        ratio(rewards.timelyFollowing, rewards.startedFollowing)],
+    ])}
     {section(language("Помощь, поддержка и нагрузка", "Help, support and workload"), support && [
       [language("Просьбы о помощи", "Help requests"), support.helpRequested],
       [language("Разобранные примеры", "Examples reviewed"), support.exampleReviewed],

@@ -46,8 +46,9 @@ async function main() {
       planId: "hwp_stable", version: 1, optIn: false };
     await db.$transaction(async tx => {
       await recordPlanHistory(tx, user.id, plan, "hwp_old", "scheduled", at(2));
-      await recordPlanHistory(tx, user.id, { ...plan, version: 2, start: at(7), end: at(8) }, "hwp_new", "scheduled", at(3));
-      await recordPlanHistory(tx, user.id, { ...plan, version: 2, start: at(7), end: at(8) }, "hwp_new", "cancelled", at(4));
+      const moved = { ...plan, version: 2, savedAt: at(3), start: at(72), end: at(73) };
+      await recordPlanHistory(tx, user.id, moved, "hwp_new", "scheduled", at(3));
+      await recordPlanHistory(tx, user.id, moved, "hwp_new", "cancelled", at(60));
     });
     await Promise.all([0, 1].map(() => recordShortHistory(db, user.id, student.id, lesson.id,
       { minutes: 10, mode: "written" }, exposureId, target, at(5) - 60_000)));
@@ -61,6 +62,9 @@ async function main() {
     });
     assert.equal(report?.plans?.cancelled, 1);
     assert.equal(report?.plans?.inSlot, 0);
+    const historical = await observedHomeworkReport(teacher.id, [student], { from: begin, to: at(48) }, {});
+    assert.equal(historical?.plans?.inSlot, 0);
+    assert.equal(historical?.plans?.cancelled, 0);
     assert.equal(report?.sessions?.shown, 2);
     assert.equal(report?.sessions?.productive, 1);
     assert.equal(report?.sessions?.completed48h, 1);

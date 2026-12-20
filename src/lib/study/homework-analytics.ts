@@ -51,15 +51,25 @@ export async function recordShortHistory(tx: Writer, userId: string, studentId: 
 
 export function readHomeworkStudyHistory(raw: unknown, studentId: string, from: number, to: number) {
   const history = (raw as { homeworkPlanMetricsV1?: { history?: Record<string, Entry> } } | null)?.homeworkPlanMetricsV1?.history ?? {};
-  return Object.values(history).filter(entry => {
+  const entries = Object.values(history).filter(entry => {
     if (entry?.studentId !== studentId || typeof entry.id !== "string" ||
       typeof entry.lessonId !== "string" || !Number.isSafeInteger(entry.at) ||
-      entry.at < Math.max(from, to - retention) || entry.at >= to) return false;
-    if (entry.kind === "short") return entry.minutes > 0 && times.includes(entry.minutes) && modes.includes(entry.mode) &&
+      entry.at < Math.max(from, to - retention)) return false;
+    if (entry.kind === "short") return entry.at < to && entry.minutes > 0 && times.includes(entry.minutes) && modes.includes(entry.mode) &&
       (entry.target === null || isHomeworkTarget(entry.target) && entry.target.lessonId === entry.lessonId);
     return entry.kind === "plan" && isHomeworkTarget(entry.target) && entry.target.lessonId === entry.lessonId &&
       Number.isSafeInteger(entry.planVersion) && typeof entry.planId === "string" && Number.isSafeInteger(entry.savedAt) &&
+      entry.savedAt < to && entry.savedAt <= entry.at &&
       Number.isSafeInteger(entry.start) && Number.isSafeInteger(entry.end) && entry.start < entry.end &&
       ["scheduled", "cancelled", "removed"].includes(entry.status);
+  });
+  return homeworkStudyHistoryAt(entries, to);
+}
+
+export function homeworkStudyHistoryAt(entries: readonly Entry[], to: number): Entry[] {
+  return entries.flatMap((entry): Entry[] => {
+    if (entry.kind === "short") return entry.at < to ? [entry] : [];
+    if (entry.savedAt >= to) return [];
+    return entry.at < to ? [entry] : [{ ...entry, at: entry.savedAt, status: "scheduled" }];
   });
 }

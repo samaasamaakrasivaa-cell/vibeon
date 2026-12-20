@@ -1,6 +1,6 @@
 import { homeworkCompletion, homeworkRate, type HomeworkFact, type HomeworkFilter, type HomeworkIssue, type HomeworkObservation, type HomeworkPeriod } from "./homework-completion";
 
-type PilotPeriod = HomeworkPeriod & { variant: string };
+export type PilotPeriod = HomeworkPeriod & { variant: string };
 type Outcome = ReturnType<typeof homeworkCompletion>["eligible"][number];
 type StudentOutcome = { started: number; timely: number };
 

@@ -9,9 +9,13 @@ import { readPlans } from "@/lib/study/plan-store";
 import { homeworkTarget, resolveHomeworkTarget, type HomeworkTarget } from "@/lib/study/homework-target";
 import { homeworkCompletion, homeworkEditionKey, homeworkHour, type HomeworkFilter, type HomeworkPeriod } from "./homework-completion";
 import { homeworkObservationKey, projectHomeworkLedger } from "./homework-observation";
-import { readHomeworkStudyHistory } from "../study/homework-analytics";
+import { homeworkStudyHistoryAt, readHomeworkStudyHistory } from "../study/homework-analytics";
 import { homeworkStudyEdition, projectHomeworkStudyHistory } from "./homework-study-source";
 import { homeworkPlanReturns, homeworkReminderOutcomes, homeworkShortSessions } from "./homework-interventions";
+import { homeworkSupportFacts } from "@/lib/teacher/homework-support";
+import { homeworkRewardReport } from "./homework-rewards";
+import { compareHomeworkPeriods, type PilotPeriod } from "./homework-pilot";
+import { z } from "zod";
 
 type Row = Awaited<ReturnType<typeof homeworkHistoryForReview>>[number];
 type Recipient = { id: string; userId: string | null };
@@ -25,6 +29,17 @@ type ConfirmedReminder = { id: string; studentId: string; sentAt: number; target
 
 const within = (value: number | undefined, period: HomeworkPeriod) =>
   value !== undefined && value >= period.from && value < period.to;
+const pilotWindow = z.object({ from: z.string().datetime(), to: z.string().datetime(), variant: z.string().trim().min(1).max(64) })
+  .transform((value): PilotPeriod => ({ from: Date.parse(value.from), to: Date.parse(value.to), variant: value.variant }));
+
+function pilotWindows() {
+  const raw = process.env.HOMEWORK_ANALYTICS_PILOT;
+  if (!raw) return;
+  try {
+    const parsed = z.object({ before: pilotWindow, after: pilotWindow }).safeParse(JSON.parse(raw));
+    if (parsed.success) return parsed.data;
+  } catch { /* No comparison without a complete pilot configuration. */ }
+}
 
 export async function observedHomeworkReport(teacherId: string, recipients: readonly Recipient[],
   period: HomeworkPeriod, filter: HomeworkFilter, delivered: readonly ConfirmedReminder[] = []) {
@@ -69,20 +84,49 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
     for (let to = period.to; to - week >= Math.max(period.from, observation.from); to -= week) {
       const interval = { from: to - week, to };
       const historical = filter.mode || filter.planned !== undefined
-        ? projectHomeworkStudyHistory(teacherId, entries.filter(entry => entry.at < to), issues, interval, filter)
+        ? projectHomeworkStudyHistory(teacherId, homeworkStudyHistoryAt(entries, to), issues, interval, filter)
         : study;
       const value = homeworkCompletion(withStudy(historical), facts, { ...observation, to }, interval, filter);
       if (value.total) trend.unshift({ ...interval, started: value.started, timely: value.timely, total: value.total });
     }
   }
+  const rewards = filter.mode || filter.format || filter.category || filter.planned !== undefined
+    ? undefined : await confirmedRewards(teacherId, selectedIds, issues, facts, period).catch(() => undefined);
+  const windows = pilotWindows();
+  const pilot = windows && observation && !filter.mode && filter.planned === undefined
+    ? compareHomeworkPeriods(issues, facts, observation, windows.before, windows.after, filter)
+    : null;
   return {
     observation,
     completion: observation ? homeworkCompletion(withStudy(study), facts, observation, period, filter) : null,
     plans,
     sessions: study.sessions.length ? homeworkShortSessions(study.sessions, facts, issues, time, period) : undefined,
     reminders: reminders.length ? homeworkReminderOutcomes(reminders, facts, issues, time, period) : undefined,
-    trend,
+    trend, rewards, comparison: pilot?.strata.length ? pilot : undefined,
   };
+}
+
+async function confirmedRewards(teacherId: string, selectedIds: string[], issues: Parameters<typeof homeworkRewardReport>[1],
+  facts: Parameters<typeof homeworkRewardReport>[2], period: HomeworkPeriod) {
+  const participating = await db.studentEvent.findMany({
+    where: { teacherId, studentId: { in: selectedIds }, id: { startsWith: "hw-cheer-" },
+      student: { teacherId } },
+    distinct: ["studentId"], select: { studentId: true },
+  });
+  const events = (await Promise.all(participating.map(async ({ studentId }) =>
+    (await homeworkSupportFacts(teacherId, studentId)).map(event => ({ ...event, studentId }))))).flat();
+  if (!events.length) return;
+  const origins = await db.lessonInstance.findMany({
+    where: { teacherId, studentId: { in: participating.map(s => s.studentId) },
+      id: { in: [...new Set(events.map(event => event.lessonId))] } },
+    select: { id: true, studentId: true },
+  });
+  const owner = new Map(origins.map(lesson => [lesson.id, lesson.studentId]));
+  const scoped = events.filter(event => owner.get(event.lessonId) === event.studentId);
+  if (!scoped.length) return;
+  const observed = scoped.some(event => [event.shownAt, event.hiddenAt, event.confirmedAt].some(at => within(at, period)));
+  if (!observed) return;
+  return homeworkRewardReport(scoped, issues, facts, { teacherId, from: period.from, to: period.to }, period);
 }
 
 export async function confirmedHomeworkActivity(teacherId: string, recipients: readonly Recipient[],
