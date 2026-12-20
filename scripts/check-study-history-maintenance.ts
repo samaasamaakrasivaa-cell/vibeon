@@ -81,7 +81,7 @@ async function main() {
     });
     await tick(now);
     const expected = { ...other, homeworkPlanMetricsV1: { ...metrics, history: { edge: boundary, new: recent } } };
-    assert.deepEqual(await read(), expected);
+    assert.deepEqual(await read(), expected, "Remove only expired entries, keeping the exact 90-day boundary");
     await createHistoryMaintenance()(now);
     assert.deepEqual(await read(), expected);
     assert.deepEqual(await read(second.id), untouched);
@@ -101,8 +101,8 @@ async function main() {
       await new Promise(resolve => setTimeout(resolve, 50));
     });
     await pending;
-    const saved = await read() as typeof data;
-    const { ["short:" + exposure]: added, ...kept } = saved.homeworkPlanMetricsV1.history as Record<string, typeof recent>;
+    const saved = await read() as { homeworkPlanMetricsV1: { history: Record<string, { at: number }> } };
+    const { ["short:" + exposure]: added, ...kept } = saved.homeworkPlanMetricsV1.history;
     assert.equal(added?.at, now - 1);
     assert.deepEqual(kept, expected.homeworkPlanMetricsV1.history);
     assert.equal(await db.delivery.count(), 0);
@@ -110,7 +110,7 @@ async function main() {
     console.log("Concurrent writer preserved, no notifications or deliveries");
 
     const past = readHomeworkStudyHistory(data, studentId, -Infinity, now - day);
-    assert.equal(past.length, 0);
+    assert.equal(past.length, 0, "Expired history must be hidden in past periods");
     console.log("Historical read before sweep excludes expired events");
   } finally {
     await db.user.deleteMany({ where: { id: { in: [user.id, second.id] } } });
@@ -118,6 +118,7 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error("Synthetic history check failed", error instanceof Error ? error.name : "unknown");
+  console.error("Synthetic history check failed", error instanceof Error ? error.name : "unknown",
+    error instanceof assert.AssertionError && !error.generatedMessage ? error.message : "");
   process.exitCode = 1;
 }).finally(() => db.$disconnect());
