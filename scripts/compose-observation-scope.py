@@ -4,10 +4,8 @@ import re
 import subprocess
 
 
-BASE = "7f7dd4e6f02731ec6d0862250dae19efa3d0d8f6"
+BASE = "b4d5cf057b98444ab48e0e5b4ac07411d4fc5281"
 FILES = {
-    b".github/workflows/ci.yml",
-    b".github/workflows/delivery-preflight.yml",
     b"docs/RELEASE_RUNBOOK.md",
     b"scripts/compose-observation-scope.py",
     b"scripts/observe-compose.py",

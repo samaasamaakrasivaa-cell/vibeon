@@ -85,20 +85,32 @@ class ComposeObservation(unittest.TestCase):
             'os.open("/",', 'os.open(' + repr(str(self.root)) + ',')
         self.assertNotIn("synthetic", self.source)
 
-    def check(self, expected):
-        result = subprocess.run([sys.executable, "-I", "-B", "-"], input=self.source.encode(),
+    def check(self, expected, pair="unknown"):
+        result = subprocess.run([sys.executable, "-I", "-B", "-"], input=("reference_bytes = " + repr(self.data) + "\n" + self.source).encode(),
                                 capture_output=True, timeout=5, check=True)
-        self.assertEqual(result.stdout, (expected + "\n").encode())
+        if expected == "unavailable":
+            self.assertEqual(result.stdout, b"unavailable\n")
+        else:
+            self.assertRegex(result.stdout.decode(), rf"^{expected}\|(before|between|after)\|{pair}\n$")
         self.assertEqual(result.stderr, b"")
 
     def test_exact_and_drift(self):
         self.check("exact")
         for data, category in [(self.data.replace(b"\n", b"\r\n"), "line_endings"),
                                (self.data.rstrip(), "final_newline"), (b"\xef\xbb\xbf" + self.data, "bom"),
-                               (b"private fixture", "different"), (b"", "empty"), (b"x" * 1048577, "unavailable")]:
+                               (b"private fixture", "other,other.other,other.service"), (b"", "empty"), (b"x" * 1048577, "unavailable")]:
             self.file.write_bytes(data)
             self.check(category)
             self.assertEqual(self.file.read_bytes(), data)
+
+    def test_backup_metadata(self):
+        folder = self.deploy / "backups/releases/20200101T010000Z-0123456789ab-01234567"
+        folder.mkdir(parents=True)
+        for name in ("database.dump", "uploads.tar.gz", "verified.json"):
+            (folder / name).write_bytes(b"fixture")
+        self.check("exact", "old")
+        (folder / "uploads.tar.gz").write_bytes(b"")
+        self.check("exact", "incomplete")
 
     def test_missing_and_symlink(self):
         self.file.unlink()
@@ -111,9 +123,20 @@ class ComposeObservation(unittest.TestCase):
         with self.assertRaises(ValueError):
             probe["reference"](self.deploy)
 
+    def test_drift(self):
+        scope = {}
+        exec(probe["PROBE"].split("def observe():")[0], scope)
+        classify = scope["classify"]
+        app = b"services:\n  app:\n    image: test\n"
+        self.assertEqual(classify(app, app + b"# note\n"), "comments_or_spacing")
+        self.assertEqual(classify(app, app.replace(b"test", b"private")), "app.image")
+        self.assertEqual(classify(app, app + b"    private-key: private-value\n"), "app.other")
+        self.assertEqual(classify(app, app + b"    mem_limit: 5g\n"), "app.mem_limit")
+        self.assertEqual(classify(app, app + b"    environment:\n      PRIVATE: value\n"), "app.environment")
+
     def test_transport(self):
         with patch.object(subprocess, "run") as run:
-            for body, code, expected in [(b"exact\n", 0, "exact"), (b"exact\n", 1, "unavailable"),
+            for body, code, expected in [(b"exact|before|recent\n", 0, "exact|before|recent"), (b"exact\n", 1, "unavailable"),
                                          (b"private fixture\n", 0, "unavailable"),
                                          (b"exact\nextra\n", 0, "unavailable")]:
                 run.return_value = subprocess.CompletedProcess([], code, body)
