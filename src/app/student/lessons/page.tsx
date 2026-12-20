@@ -1,3 +1,4 @@
+import { homeworkUrl } from "@/lib/homework-progress";
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { Icon } from "@/components/Icon";
@@ -82,6 +83,7 @@ export default async function MyLessons({ searchParams }: { searchParams: Promis
 
   function homeworkBadge(homework?: Homework) {
     if (!homework) return null;
+    if (homework.blocked.length && !homework.remaining) return <span className="pill orange">{lang === "en" ? "Teacher action" : "Проверка задания"}</span>;
     if (homework.needsRevision) return <span className="pill orange">{t("stl.hwRevise")}</span>;
     if (homework.total > homework.done) return <span className="pill orange">{t("stl.hwRemaining")}</span>;
     if (homework.total === 0) return <span className="pill blue">{t(homework.words ? "stl.hwPractice" : "stl.hwMaterials")}</span>;
@@ -119,7 +121,7 @@ export default async function MyLessons({ searchParams }: { searchParams: Promis
         </div>
         <div className="study-actions flex flex-wrap gap-2">
           <Link href={classHref} prefetch={false} className={`btn ${active ? "primary" : "secondary"} sm`}><Icon name="class" size="sm" />{t(active ? "stl.enterLesson" : "sts.openLesson")}</Link>
-          {openHomework && <Link href={`${classHref}?tab=homework`} prefetch={false} className="btn tinted sm"><Icon name="clip" size="sm" />{t(h?.remaining ? "st.doHwBig" : "st.openHomework")}</Link>}
+          {openHomework && <Link href={homeworkUrl(lesson.id,h?.actions[0])} prefetch={false} className="btn tinted sm"><Icon name="clip" size="sm" />{t(h?.remaining ? "st.doHwBig" : "st.openHomework")}</Link>}
         </div>
       </li>
     );

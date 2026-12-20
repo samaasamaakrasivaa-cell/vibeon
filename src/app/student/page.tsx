@@ -87,7 +87,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
   const callLink = shownLesson ? await studentLessonCallLink(me.id, shownLesson.id) : null;
   const homeworkForLesson = hws.find((item) => item.lesson.id === shownLesson?.id);
   const pendingHomework = hws.find((h) => h.needsRevision || h.done < h.total);
-  const homeworkPending = homeworkForLesson && (homeworkForLesson.needsRevision || homeworkForLesson.done < homeworkForLesson.total || homeworkForLesson.words > 0 || homeworkForLesson.total === 0);
+  const homeworkPending = homeworkForLesson?.remaining;
   const needsWordGoal = studentForm(s?.form).wordGoalConfigured === false;
   const wordTime = s?.wordDays.includes(partsIn(now, tz).dow) ? s.remindAt : null;
   const allDone = !pendingTests.length && !homeworkPending && !pendingHomework && done >= goal && wordsTotal > 0;
@@ -179,7 +179,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
 
       {fresh.length > 0 && <CelebrateAwards items={fresh.map((a) => ({ id: a.id, kind: a.kind, name: a.name, why: a.why, icon: a.icon, color: a.color, until: a.until ? a.until.toLocaleDateString(loc, { day: "numeric", month: "long", timeZone: tz }) : null }))} />}
       <section className="card">
-        <NotificationList items={notifications.map((n) => ({ id: n.id, title: n.title, when: ago(n.createdAt), unread: !n.readAt, done: !!n.doneAt, link: n.link, action: n.action }))} />
+        <NotificationList items={notifications.map((n) => ({ id: n.id, homework: ["homework","hw_due","homework_reminder"].includes(n.kind), title: n.title, when: ago(n.createdAt), unread: !n.readAt, done: !!n.doneAt, link: n.link, action: n.action }))} />
       </section>
     </div>
   );

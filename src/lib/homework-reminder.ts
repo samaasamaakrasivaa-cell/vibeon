@@ -1,5 +1,7 @@
 import "server-only";
 import type { User } from "@prisma/client";
+import { describeHomework, homeworkUrl, orderedActions } from "./homework-progress";
+import { homeworkPolicy } from "./tasks/homework-shape";
 import { db } from "./db";
 import { loadWritingHomework, savedHomeworkDone } from "./homework-writing-server";
 
@@ -17,15 +19,21 @@ export async function sendHomeworkReminder(id: string, user: Pick<User, "id" | "
       return data.work.exercises[task.id]?.state === "returned" ||
         (answer?.teacherReview as { ok?: boolean } | null)?.ok === false || savedHomeworkDone(data, task) === false;
     });
-    const task = pending[0];
+    const actions = orderedActions(pending.map(task => {
+      const row = data.answerById.get(task.id);
+      const returned = data.work.exercises[task.id]?.state === "returned" || (row?.teacherReview as {ok?:boolean}|null)?.ok === false;
+      return {...describeHomework(task,row?.payload,false,returned), generation:data.work.history?.[task.id]?.length ?? 0,
+        batch:data.batches.find(b=>b.taskIds.includes(task.id))?.id};
+    }));
+    const task = pending.find(t=>t.id===actions[0]?.id);
     if (!task) return { status: 409 } as const;
     const kind = "homework_reminder";
-    const link = `/class/${encodeURIComponent(id)}?tab=homework&err=0#task-${encodeURIComponent(task.id)}`;
-    const recent = await tx.notification.findFirst({
-      where: { userId: student.id, kind, link, createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
-      select: { id: true },
+    const link = homeworkUrl(id,actions[0]);
+    const recent = await tx.notification.findMany({
+      where: { userId: student.id, kind, link:{startsWith:"/class/"+id+"?"}, createdAt: { gte: new Date(Date.now() - homeworkPolicy.interval) } },
+      select: { link: true, dedupe:true },
     });
-    if (recent) return { status: 200, alreadySent: true } as const;
+    if (recent.some(n=>actions.some(a=>n.link?.endsWith("#task-"+a.id) || n.dedupe?.endsWith(":batch:"+a.batch) || batchId && data.batches.find(b=>b.id===batchId)?.taskIds.some(tid=>n.link?.endsWith("#task-"+tid))))) return { status: 200, alreadySent: true } as const;
 
     const exercise = task.title.trim().replace(/\s+/g, " ").slice(0, 170);
     const title = !taskId ? student.lang === "EN"
@@ -34,7 +42,7 @@ export async function sendHomeworkReminder(id: string, user: Pick<User, "id" | "
       : student.lang === "EN"
       ? `Your teacher reminded you to finish ${exercise ? `“${exercise}”` : "an exercise"} in your homework.`
       : `Преподаватель напоминает закончить упражнение${exercise ? ` «${exercise}»` : ""} в домашней работе.`;
-    await tx.notification.create({ data: { userId: student.id, kind, title, action: "open", link } });
+    await tx.notification.create({ data: { userId: student.id, kind, title, action: "open", link, dedupe: ["manual", id, Date.now(), ...(taskId ? ["task",taskId] : ["batch",actions[0].batch])].join(":") } });
     return { status: 200, alreadySent: false } as const;
   });
 }

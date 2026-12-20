@@ -9,6 +9,8 @@ import { adjacentRepeats, exceedsSourceLimit, readyForWriting, writingDecision, 
 import { assessHomeworkEge38, Ege38AssessmentError, ege38ZeroComments } from "./homework-ege-assessment";
 import { currentSpeaking4Publication } from "./speaking4-review-server";
 import { currentEge38Publication, ege38Source, writingLanguageRevision, type WritingAnswer } from "./homework-writing-publication";
+import { aiDialogue } from "./tasks/homework-shape";
+import { milestonesKey, markActivity } from "./homework-milestones";
 import { checkEgeConditionBinding, egeConditionScope } from "./ege-condition-server";
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
@@ -72,7 +74,7 @@ export async function loadWritingHomework(client: Prisma.TransactionClient, less
   if ((selection?.batchId || selection?.taskId) && !batch) return null;
   const assigned = batch ? allAssigned.filter(({ id }) => batch.taskIds.includes(id)) : allAssigned;
   const tasks = assigned.filter((task) => writtenTask(task.type) && writingPrompts(task).length > 0);
-  const hasOtherReview = assigned.some((task) => canReviewHomeworkTask(task.type) && !tasks.includes(task));
+  const hasOtherReview = assigned.some((task) => !aiDialogue(task) && canReviewHomeworkTask(task.type) && !tasks.includes(task));
   const order = new Map((homework.taskOrder.length ? homework.taskOrder : ids).map((id, index) => [id, index]));
   tasks.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
   const answerById = new Map(answers.map((answer) => [answer.taskId, answer]));
@@ -390,7 +392,9 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       work.version++;
       await tx.lessonInstance.update({
         where: { id: lesson.id },
-        data: { live: json({ ...(lesson.live as object ?? {}), [writingLiveKey]: work, [homeworkBatchKey]: batches }) },
+        data: { live: json({ ...(lesson.live as object ?? {}), [writingLiveKey]: work, [homeworkBatchKey]: batches,
+          ...(command.type === "revision" && command.submit ? { [milestonesKey]: markActivity(lesson.live,[command.taskId],["resubmitted","lastAction"]) } :
+            command.type === "return" ? { [milestonesKey]: markActivity(lesson.live, tasks.filter(t => exercises[t.id]?.state === "returned" && (!command.only || command.only === t.id)).map(t => t.id), ["returned"]) } : {}) }) },
       });
       return { status: 200, version: work.version } as const;
     });

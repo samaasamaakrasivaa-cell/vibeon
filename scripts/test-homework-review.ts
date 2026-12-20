@@ -47,7 +47,8 @@ test("translations and transformations need a complete, unmatched answer awaitin
     const task = { ...essay, type, content: "The longer route → the short route" };
     const answer = { val: { 0: "the short route" }, checked: true };
     assert.equal(needsHomeworkReview(task, assigned, answer, pending, false), false);
-    const alternative = { val: { 0: "a short way" } };
+    const alternative = { val: { 0: "a short way" }, checked: true };
+    assert.equal(needsHomeworkReview(task, assigned, { val: alternative.val }, pending, false), false);
     assert.equal(needsHomeworkReview(task, assigned, alternative, pending, false), true);
     assert.equal(needsHomeworkReview(task, assigned, alternative, pending, false, alternative.val), false);
     const withoutKeys = { ...task, content: "First\nSecond" };

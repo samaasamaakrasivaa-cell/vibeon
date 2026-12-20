@@ -1,3 +1,6 @@
+import { Fragment } from "react";
+import { HomeworkExposure } from "./HomeworkExposure";
+import { describeAction, homeworkUrl } from "@/lib/homework-progress";
 import { StudyPanel, StudyRow } from "./StudyPanel";
 import { Icon } from "@/components/Icon";
 import Link from "next/link";
@@ -12,7 +15,9 @@ type Item = Awaited<ReturnType<typeof homeworkTimeline>>[number];
 export function MyHomework({ items, en, tz }: { items: Item[]; en: boolean; tz: string }) {
   const date = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", { day: "numeric", month: "short", timeZone: tz });
   // Timeline is newest first. Keep unfinished work ahead of already completed lessons.
-  const sorted = [...items].sort((a, b) => Number(!!b.remaining) - Number(!!a.remaining));
+  const sorted = [...items].sort((a, b) => Number(!!b.remaining) - Number(!!a.remaining) ||
+    (a.lesson.homework?.dueAt?.getTime() ?? Infinity) - (b.lesson.homework?.dueAt?.getTime() ?? Infinity) ||
+    Math.max(0,...b.actions.map(s => s.issued ?? 0)) - Math.max(0,...a.actions.map(s => s.issued ?? 0)));
   const difficulties = sorted.flatMap((item) => {
     const work = readWritingWork(item.lesson.live);
     const answers = new Map(item.lesson.answers.filter((answer) => answer.studentId === item.lesson.studentId).map((answer) => [answer.taskId, answer]));
@@ -33,19 +38,24 @@ export function MyHomework({ items, en, tz }: { items: Item[]; en: boolean; tz: 
     });
   }).sort((a, b) => Number(a.resolved && !a.marked) - Number(b.resolved && !b.marked));
   const render = (item: Item) => {
-    const id = item.returnedIds[0] ?? item.outstanding[0];
-    const label = item.needsRevision ? en ? "Revise" : "На доработке" : item.remaining ?
+    const next = item.actions[0];
+    const hint = next && describeAction(next, en);
+    const label = !next && item.blocked.length ? en ? "Teacher action" : "Проверка задания" :
+      !item.total && item.words ? en ? "Word practice" : "Практика слов" : item.needsRevision ? en ? "Revise" : "На доработке" : item.remaining ?
       item.state === "notdone" ? en ? "Assigned" : "Задано" : en ? "In progress" : "В работе" :
       item.needs ? en ? "In review" : "На проверке" : item.total ? en ? "Done" : "Выполнено" : en ? "Materials" : "Материалы";
     const action = item.needsRevision ? en ? "Revise" : "Исправить" : !item.remaining ? en ? "View" : "Посмотреть" :
       item.state === "notdone" ? en ? "Start" : "Начать" : en ? "Continue" : "Продолжить";
-    return <StudyRow key={item.lesson.id} title={item.title} en={en} action={action} status={label}
-      href={`/class/${item.lesson.id}?tab=homework&err=0${id ? "#task-" + id : ""}`}
+    return <Fragment key={item.lesson.id}><HomeworkExposure lesson={item.lesson.id}/><StudyRow title={item.title} en={en} action={hint?.[1] ?? action} status={label}
+      href={homeworkUrl(item.lesson.id,next)}
       color={item.needsRevision ? "orange" : item.remaining ? item.state === "notdone" ? "violet" : "blue" :
         item.needs || !item.total ? "muted" : "green"}
       date={date.format(item.lesson.startsAt)}
-      detail={item.needs && item.remaining ? (en ? "In review" : "На проверке") + " · " + item.needs : undefined}
-      progress={{ done: item.total - item.remaining, total: item.total, unit: "exercises" }} />;
+      detail={[next?.help ? en ? "Marked for discussion" : "Отмечено для разбора" :
+        item.remaining === 1 && (next?.phase === "ready" || next?.action === "check" || next?.phase === "incomplete" && next.missing.length === 1 && !next.type.match(/^(translate|transform|gap|dictation)$/)) ?
+        en ? "One last step" : "Остался последний шаг" : "", hint?.[0],
+        item.needs && item.remaining ? (en ? "In review" : "На проверке") + " · " + item.needs : ""].filter(Boolean).join(" · ")}
+      progress={{ done: item.total - item.remaining, total: item.total, unit: "exercises" }} /></Fragment>;
   };
   return <StudyPanel id="my-homework" title={en ? "My homework" : "Моя домашка"} en={en}
     history="/student/lessons" rows={sorted.map(render)}

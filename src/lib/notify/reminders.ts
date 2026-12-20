@@ -1,4 +1,4 @@
-import { homeworkFor } from "../homework";
+import { dueNotices as homeworkReminders } from "../homework-notices";
 import { weeklyFinanceReports } from "../billing/weekly";
 import { studyReminders } from "../study/remind";
 import "server-only";
@@ -51,25 +51,6 @@ async function wordReminders(now: Date) {
     const due = await db.word.count({ where: { studentId: s.id, level: { lt: 4 } } });
     if (!due) continue;
     await notify({ userId: s.userId!, kind: "words", title: done ? `Ещё ${s.wordGoal - done} ${pluralForm("ru", s.wordGoal - done, ["слово", "слова", "слов"])} до цели дня — 5 минут, и готово!` : `Пора потренировать слова: цель на сегодня — ${s.wordGoal} слов`, link: "/student/words", dedupe: `words:${s.id}:${day}` });
-  }
-}
-
-/** Домашка: если до следующего урока меньше суток, а домашка не сдана. */
-async function homeworkReminders(now: Date) {
-  const list = await db.homework.findMany({
-    where: { status: "ASSIGNED", lessonInstance: { status: "DONE", startsAt: { gt: new Date(now.getTime() - 21 * 864e5) }, student: { userId: { not: null } } } },
-    include: { lessonInstance: { include: { student: true } } },
-  });
-  const reminded = new Set<string>();
-  for (const hw of list) {
-    const l = hw.lessonInstance, s = l.student!;
-    if (!s.userId || reminded.has(s.id)) continue;
-    const next = await db.lessonInstance.findFirst({ where: { studentId: s.id, status: "PLANNED", startsAt: { gt: now } }, orderBy: { startsAt: "asc" } });
-    if (!next || next.startsAt.getTime() - now.getTime() > 864e5) continue;
-    const [work] = await homeworkFor({ studentId: s.id }, [l.id]);
-    if (!work?.remaining && !work?.words) continue;
-    reminded.add(s.id);
-    await notify({ userId: s.userId!, kind: "hw_due", title: "Скоро урок — не забудь сделать домашку", link: `/class/${l.id}?tab=homework`, dedupe: `hw:${s.id}:${next.id}` });
   }
 }
 

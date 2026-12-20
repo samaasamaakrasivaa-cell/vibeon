@@ -1,4 +1,5 @@
 "use client";
+import { invalidErrorLine } from "@/lib/tasks/homework-shape";
 import { useEffect, useRef, useState } from "react";
 import { Catalog } from "./Catalog";
 import { VideoClip } from "./VideoClip";
@@ -98,6 +99,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
   const isGap = type === "gap" || type === "drag";
   const canSetRecordingLimit = !checkpoint && (type === "record" || (type === "speak" && !o.aiTalk));
   const invalidRecordingLimit = canSetRecordingLimit && o.limitSec !== undefined && !isTaskTimerSeconds(o.limitSec);
+  const errorLine = !checkpoint && type === "errors" ? invalidErrorLine(task.content) : 0;
   const invalidVideo = type === "video" && !!o.src && !videoEmbed(o.src);
   const savedLimit = initial.options.limitSec;
   const recordingLimits = isTaskTimerSeconds(savedLimit) && !RECORDING_LIMITS.includes(savedLimit)
@@ -387,7 +389,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
             </div>
           )}
           {type === "text" && (
-            <label className="mt-4 flex items-center gap-2"><input type="checkbox" checked={!!o.markable} onChange={(e) => setO({ markable: e.target.checked || undefined })} /><span className="small font-semibold">{t("bld.optMarkable")}</span></label>
+            <label className="mt-4 flex items-center gap-2"><input type="checkbox" checked={!!o.markable} onChange={(e) => setO({ markable: e.target.checked || undefined, markRequired: undefined })} /><span className="small font-semibold">{t("bld.optMarkable")}</span></label>
           )}
           {type === "textorder" && (() => {
             const rows = task.content.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -519,7 +521,12 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
           ? t("ai.exerciseQuestionsNeedKey", { numbers: missingChoiceKeys.slice(0, 15).join(", ") }) : t("ai.exerciseKeyInvalid")}</p>}
         {oversizedAttachment && <p className="small text-bad" role="status">{t("ai.exerciseTextSize")}</p>}
         {invalidRecordingLimit && <p className="small text-bad" role="status">{t("bld.recordLimitInvalidChoice")}</p>}
-        <button className="btn primary" disabled={pending || uploading || invalidAttachmentKey || oversizedAttachment || invalidRecordingLimit || invalidVideo} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
+        {!checkpoint && (type === "mark" || type === "text" && o.markable) && <label className="small flex items-center gap-2">
+          <input type="checkbox" checked={o.markRequired ?? type === "mark"} onChange={e => setO({ markRequired: e.target.checked })} />
+          {lang === "ru" ? "Обязательно выделить слово в домашке" : "Require a highlight in homework"}
+        </label>}
+        {!!errorLine && <span role="alert" className="small text-bad">{lang === "ru" ? "Проверьте строку" : "Check line"} {errorLine} · She [go / goes*] to work.</span>}
+        <button className="btn primary" disabled={pending || !!errorLine || uploading || invalidAttachmentKey || oversizedAttachment || invalidRecordingLimit || invalidVideo} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
       </div>
     </Dialog>
     </>

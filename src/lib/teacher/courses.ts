@@ -1,4 +1,5 @@
 "use server";
+import { invalidErrorLine } from "../tasks/homework-shape";
 import { editEarlierHomeworkTask } from "./edit-homework-task";
 import { restoreArchivedHomework } from "../class/apply-homework-template";
 import { withLessonLifecycleLock } from "../live/lesson-session";
@@ -305,6 +306,7 @@ function sanitizeOptions(o: TaskOptions): Prisma.InputJsonObject {
     aiMins: o.aiMins && o.aiMins > 0 && o.aiMins <= 60 ? Math.round(o.aiMins) : undefined,
     clipStart: o.clipStart && o.clipStart > 0 && o.clipStart < 86400 ? Math.round(o.clipStart) : undefined,
     clipEnd: o.clipEnd && o.clipEnd > (o.clipStart ?? 0) && o.clipEnd < 86400 ? Math.round(o.clipEnd) : undefined,
+    markRequired: typeof o.markRequired === "boolean" ? o.markRequired : undefined,
     markable: !!o.markable || undefined,
     help: o.help && (clean(o.help.vocab, 3000) || clean(o.help.grammar, 3000)) ? { vocab: clean(o.help.vocab, 3000) || undefined, grammar: clean(o.help.grammar, 3000) || undefined, hidden: !!o.help.hidden || undefined } : undefined,
     teacherKey: clean(o.teacherKey, 5000) || undefined,
@@ -320,6 +322,10 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
   const teacher = await me();
   await ownLesson(lessonId, teacher.id);
   if (!isType(input.type)) return { ok: false, error: "type" };
+  if (input.type === "errors" && (taskId || input.content.trim()) && invalidErrorLine(input.content)) {
+    const { lang } = await getT();
+    return { ok: false, error: (lang === "ru" ? "Проверьте строку " : "Check line ") + invalidErrorLine(input.content) + " · She [go / goes*] to work." };
+  }
   const voiceAnswer = input.type === "record" || (input.type === "speak" && !input.options?.aiTalk);
   if (voiceAnswer && input.options?.limitSec !== undefined && !isTaskTimerSeconds(input.options.limitSec)) {
     const { t } = await getT();

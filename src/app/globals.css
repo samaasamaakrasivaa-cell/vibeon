@@ -4017,3 +4017,15 @@ svg.i { pointer-events: none; }
 .checkpoint-retry::backdrop { background: #131d3859; }
 .checkpoint-retry .btn { white-space: normal; height: auto; padding-block: 8px; }
 .checkpoint-retry textarea { min-height: 10rem; }
+
+.hw-report[open] { display: grid; gap: 12px; }
+.hw-report p { margin: 0; line-height: 1.5; }
+.hw-report > details { border-top: 1px solid var(--sep); padding-top: 6px; }
+.hw-report > details a { overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .hw-report form { flex-direction: column; }
+  .hw-report select.input { width: 100%; flex: auto; }
+  #my-homework .study-row { flex-wrap: wrap; }
+  #my-homework .study-copy { flex-basis: 100%; }
+  #my-homework .study-row .btn { width: 100%; }
+}

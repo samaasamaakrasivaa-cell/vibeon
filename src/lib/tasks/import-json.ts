@@ -1,11 +1,12 @@
 // Импорт готового урока или курса из JSON (например, подготовленного Claude по PDF) — без ИИ-разбора на платформе.
 // Формат совпадает с заданиями конструктора: type + title + content в разметке платформы (см. HOWTO).
 
+import { invalidErrorLine } from "./homework-shape";
 import { HOWTO, isType, sectionTitle, TYPES, type TaskType } from "./catalog";
 import { cleanInfo, type TInfo } from "./teacher-info";
 
 /** Опции из файла: в том числе режим пропусков и закреплённые строки (0-based). */
-export type ImpOpts = { markable?: boolean; nonum?: boolean; mode?: "drag"; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
+export type ImpOpts = { markRequired?: boolean; markable?: boolean; nonum?: boolean; mode?: "drag"; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
 type ImportOptions = { allowDrag?: boolean; keepMedia?: boolean };
 type ImportedMedia = { urls: unknown[]; label?: unknown; images?: unknown; layout?: unknown; clipStart?: unknown; clipEnd?: unknown; script?: unknown; showScript?: unknown };
 export type ImpTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: ImpOpts; media?: ImportedMedia };
@@ -17,6 +18,7 @@ export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
   if (!o || typeof o !== "object") return {};
   const h = o.help && typeof o.help === "object" ? { vocab: s(o.help.vocab, 3000).trim(), grammar: s(o.help.grammar, 3000).trim() } : null;
   return {
+    ...(typeof o.markRequired === "boolean" && (type === "text" || type === "mark") ? { markRequired: o.markRequired } : {}),
     ...(o.markable === true && type === "text" ? { markable: true } : {}),
     ...(o.nonum === true ? { nonum: true } : {}),
     ...(type === "gap" && o.mode === "drag" ? { mode: "drag" } : {}),
@@ -28,7 +30,10 @@ export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
 }
 function opts(o: Record<string, unknown>, type: string): ImpOpts | undefined {
   const r: ImpOpts = {};
-  if (o.markable === true && type === "text") r.markable = true;
+  const options = o.options as ImpOpts | undefined;
+  const required = o.markRequired ?? options?.markRequired;
+  if ((o.markable ?? options?.markable) === true && type === "text") r.markable = true;
+  if (typeof required === "boolean" && (type === "mark" || type === "text")) r.markRequired = required;
   if (o.nonum === true) r.nonum = true;
   if (type === "gap" && (o.options as { mode?: unknown } | null | undefined)?.mode === "drag") r.mode = "drag";
   const kv = o.teacherKey ?? o.key; // ответы для учителя: строка или список строк
@@ -95,6 +100,7 @@ function task(x: unknown, bad?: (reason: ImpIssue["reason"]) => void, importOpti
   if (!isType(type) || (TYPES[type].g === "tech" && !(type === "drag" && importOptions?.allowDrag))) { bad?.("type"); return null; }
   if (o.content != null && typeof o.content !== "string") { bad?.("content"); return null; }
   if (!["image", "audio", "video", "link", "divider"].includes(type) && !String(o.content ?? "").trim() && !String(o.title ?? "").trim()) { bad?.("empty"); return null; }
+  if (type === "errors" && !importOptions?.keepMedia && invalidErrorLine(s(o.content, 50000))) { bad?.("content"); return null; }
   const sec = o.section === "homework" || o.section === "words" ? o.section : "lesson";
   const privateInCheckpoint = importOptions?.keepMedia && (o.options as { teacherOnly?: unknown } | undefined)?.teacherOnly === true;
   const part = importOptions?.keepMedia ? s(o.part, 80) : sectionTitle(o.part);

@@ -1074,3 +1074,12 @@
   inline-size: 16px;
   text-align: center;
 }
+
+@media (max-width: 540px) {
+  .homeworkTasks :global(.tk-compact-toolbar .tk-toolbar) {
+    float: none;
+    margin-inline-start: 0;
+    margin-block-end: 10px;
+    justify-content: flex-end;
+  }
+}

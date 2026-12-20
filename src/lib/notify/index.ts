@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "../db";
+import { currentDue } from "../homework-notices";
 import { currentPaymentReminder } from "../billing/reminders";
 import { env } from "../env";
 import { mailNotice } from "../mail";
@@ -50,12 +51,24 @@ export async function deliverPending(now = new Date()) {
   if (busy) return;
   busy = true;
   try {
-    const list = await db.delivery.findMany({ where: { status: "pending", notBefore: { lte: now }, attempts: { lt: 5 } }, orderBy: { createdAt: "asc" }, take: 50, include: { notification: { select: { dedupe: true } } } });
+    const list = await db.delivery.findMany({ where: { status: "pending", notBefore: { lte: now }, attempts: { lt: 5 } }, orderBy: { createdAt: "asc" }, take: 50, include: { notification: { select: { dedupe: true, kind: true, link: true } } } });
     for (const d of list) {
       try {
         if (!(await currentPaymentReminder(d.notification?.dedupe, d.userId))) {
           await db.delivery.update({ where: { id: d.id }, data: { status: "cancelled" } });
           continue;
+        }
+        if (d.notification?.kind === "hw_due") {
+          const active = await currentDue(d.userId, d.notification.link, d.notification.dedupe, now);
+          if (!active) {
+            await db.delivery.update({ where: { id: d.id }, data: { status: "cancelled" } });
+            continue;
+          }
+          d.text = active.title;
+          d.link = env.appUrl + active.link;
+          const claimed = await db.delivery.updateMany({ where: {id:d.id, status:"pending", notBefore:{lte:now}},
+            data:{notBefore:new Date(+now+300000)} });
+          if (!claimed.count) continue;
         }
         if (d.channel === "telegram") await tgSend(d.to, d.text, d.link ?? undefined);
         else {

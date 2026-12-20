@@ -102,7 +102,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       const st = progressOf({ ...tk, type: tk.type as TaskType, options: (tk.options ?? {}) as TaskOptions }, a);
       return !!st && st.some((x) => x === "bad" || (a.checked === true && x === "todo"));
     }).length;
-    return { id: h.lesson.id, date: h.lesson.startsAt.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }), done: h.done, total: h.total, errors };
+    return { id: h.lesson.id, date: h.lesson.startsAt.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }), done: h.studentDone, total: h.total, errors };
   })() : null;
   // чат группового урока: имена всех участников
   const chatNames: Record<string, string> = Object.fromEntries(slot.filter((x) => x.student?.userId).map((x) => [x.student!.userId!, x.student!.name]));
@@ -234,7 +234,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       const { id, slotId, startsAt, student } = item.lesson;
       if (!student) continue;
       if (role === "teacher" && group) homeworkHistoryMembers.set(student.id, [student.name, student.lastName].filter(Boolean).join(" "));
-      homeworkHistory.push({ id, slotId, sid: student.id, done: item.done, total: item.total, remaining: item.remaining, title: item.title,
+      homeworkHistory.push({ id, slotId, sid: student.id, blocked: item.blocked.length, practice:item.words, done: item.studentDone, total: item.total, remaining: item.remaining, title: item.title,
         course: item.lesson.template?.unit.course.title, state: item.state, needsRevision: item.needsRevision, date: dateFormat.format(startsAt) });
     }
   }

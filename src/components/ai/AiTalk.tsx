@@ -11,7 +11,8 @@ type Turn = { role: "user" | "assistant"; text: string };
 
 /** ИИ-собеседник: голосом или текстом; реплики можно переслушать, скрипт — открыть. */
 export function AiTalk({ task }: { task: TaskData }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const [finished] = useSlot<boolean>(task.id, "talkFinished", false);
   const o = task.options;
   const [talk, setTalk] = useSlot<Turn[]>(task.id, "talk", []);
   const [script, setScript] = useState(false);
@@ -74,10 +75,10 @@ export function AiTalk({ task }: { task: TaskData }) {
           <div ref={end} />
         </div>
       )}
-      {talk.length === 0 ? (
+      {finished ? <span className="pill green">{lang === "ru" ? "Диалог завершён" : "Conversation complete"}</span> : talk.length === 0 ? (
         <button type="button" className="btn primary lg" disabled={!!busy} onClick={start}><Icon name="mic" />{busy ? t("ai.thinking") : t("tk.startTalk")}</button>
       ) : over ? (
-        <span className="alert ok w-full">{t("ai.timeUp")}</span>
+        <span className="alert w-full">{lang === "ru" ? "Время вышло. Если не успели ответить, обратитесь к преподавателю." : "Time is up. If you could not reply, ask your teacher."}</span>
       ) : (
         <div className="flex w-full flex-col gap-2">
           <button type="button" className={`btn ${busy === "rec" ? "danger" : "primary"} lg w-full`} disabled={busy === "think"} onClick={mic}>

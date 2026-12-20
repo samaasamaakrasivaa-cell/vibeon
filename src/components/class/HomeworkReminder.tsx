@@ -33,7 +33,7 @@ export function HomeworkReminder({ lessonId, taskId, batchId }: { lessonId: stri
       ? <button type="button" className="btn tinted sm" disabled={state === "pending"} onClick={() => void send()}>
         <Icon name="bell" size="sm" />{batchId ? lang === "ru" ? "Напомнить об оставшихся" : "Remind about unfinished work" : t("cls.hwRemind")}
       </button>
-      : <span className="small muted" role="status">{t(state === "sent" ? "cls.hwReminderSent" : state === "recent" ? "cls.hwReminderRecent" : "cls.hwReminderFinished")}</span>}
+      : <span className="small muted" role="status">{state === "sent" ? lang === "ru" ? "Напоминание добавлено в кабинет ученика" : "Reminder added to the student dashboard" : t(state === "recent" ? "cls.hwReminderRecent" : "cls.hwReminderFinished")}</span>}
     {state === "error" && <span className="small text-bad" role="alert">{t("cls.hwReminderError")}</span>}
   </div>;
 }

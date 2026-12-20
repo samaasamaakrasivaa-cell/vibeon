@@ -1,4 +1,6 @@
 "use client";
+import { HomeworkNext, ExitHomework, focusStep } from "./HomeworkNext";
+import { describeHomework, orderedActions, type StepInfo } from "@/lib/homework-progress";
 import { classLocation, navigationPin, navigationTime, type ClassLocation, type ClassTab } from "@/lib/class/navigation";
 import { ChatMessageMeta } from "@/components/chat/ChatMessageMeta";
 import { ChatNotice, useChatNotice } from "@/components/chat/ChatNotice";
@@ -224,6 +226,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const lessonStamp = `${d.id}:${d.templateId ?? ""}`;
   const lessonStampRef = useRef(lessonStamp);
   lessonStampRef.current = lessonStamp;
+  const acknowledged = useRef(new Map<string, unknown>());
+  const [conflict, setConflict] = useState(false);
   const pendingStudentText = useRef(new Map<string, {
     stamp: string; taskId: string; field: string; value: unknown; retryAfter: number;
     write: (keepalive: boolean) => Promise<unknown>;
@@ -234,7 +238,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const answerRecovery = useRef(0);
   const [lessonSeen, setLessonSeen] = useState({ id: d.id, stamp: lessonStamp });
   if (lessonSeen.stamp !== lessonStamp) {
-    if (lessonSeen.id !== d.id) pendingStudentText.current.clear();
+    if (lessonSeen.id !== d.id) { pendingStudentText.current.clear(); acknowledged.current.clear(); setSaveState(undefined); setConflict(false); }
     setLessonSeen({ id: d.id, stamp: lessonStamp });
     if (!teacher && lessonSeen.id === d.id) {
       setTab("lesson");
@@ -867,10 +871,28 @@ export function ClassRoom({ d }: { d: ClassData }) {
       void flushAnswers();
     };
   }, [d.id, flushAnswers]);
+  const [leaving, setLeaving] = useState<{ proceed: () => void; unsafe: boolean; audio:boolean }>();
+  const [resume, setResume] = useState<StepInfo>();
+  const [filterEpoch, setFilterEpoch] = useState(0);
+  useEffect(() => {
+    if (!resume) return;
+    const handle = window.setTimeout(() => { focusStep(resume); setResume(undefined); },450);
+    return () => clearTimeout(handle);
+  },[resume]);
+  async function leaveHomework(proceed: () => void) {
+    if (teacher || d.preview || tab !== "homework") return proceed();
+    await flushAnswers();
+    const audio = !!mainRef.current?.querySelector("[data-local-audio]");
+    const unsafe = audio || !!pendingStudentText.current.size;
+    const steps = currentSteps.current;
+    if (unsafe || orderedActions(steps).length && steps.some(s => s.filled || s.phase === "completed" || s.phase === "revision"))
+      setLeaving({ proceed, unsafe, audio });
+    else proceed();
+  }
   async function navigateHomework(href: string) {
+    if (!teacher) return leaveHomework(() => router.push(href));
     await Promise.allSettled(homeworkWrites.current);
     await flushAnswers();
-    if (!teacher && pendingStudentText.current.size) return;
     router.push(href);
   }
   function selectHomeworkLearner(sid: string) {
@@ -907,6 +929,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const onCabinetNavigate = teacher ? (event: { preventDefault: () => void }) => {
     event.preventDefault();
     void returnToCabinet().catch(() => {});
+  } : tab === "homework" ? (event: { preventDefault: () => void }) => {
+    event.preventDefault();
+    void leaveHomework(() => router.push(d.homeHref));
   } : undefined;
   // групповой урок: по умолчанию ответы ученика, чей урок открыт; повторное нажатие на него — пустая проба
   const [taskView, setTaskView] = useState<Record<string, string>>({});
@@ -1002,7 +1027,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const queueKey = teacher ? sid + taskId + key : JSON.stringify([d.id, sid, taskId, key]);
     const assigned = !teacher && !d.preview && d.tasks.some((task) => task.id === taskId && isAssignedHomeworkTask(task, d.homework));
     const generation = generationFor(taskId, sid);
-    const write = (keepalive: boolean) => send("answer", { taskId, key, value, homework: assigned, generation }, keepalive);
+    const versionKey = JSON.stringify([d.id, sid, taskId, key, generation, (answersRef.current[sid]?.[taskId]?.rounds as unknown[])?.length ?? 0]);
+    const guard = assigned && text && !key.startsWith("wordExample:");
+    if (guard && !acknowledged.current.has(versionKey))
+      acknowledged.current.set(versionKey, answersRef.current[sid]?.[taskId]?.[key] ?? null);
+    const write = async (keepalive: boolean) => {
+      const expected = guard ? acknowledged.current.get(versionKey) : undefined;
+      const result = await send("answer", { taskId, key, value, homework: assigned, generation, expected }, keepalive);
+      if (guard && result.ok) acknowledged.current.set(versionKey, value ?? null);
+      return result;
+    };
     if (assigned) {
       const storage = draftPrefix + JSON.stringify([taskId, key, generation, (answersRef.current[sid]?.[taskId]?.rounds as unknown[])?.length ?? 0]);
       const snapshot = JSON.stringify({ value });
@@ -1014,7 +1048,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const result = await write(keepalive);
         if (pendingStudentText.current.get(queueKey) !== draft) return;
         if (!result.ok) {
-          draft.retryAfter = result.error === "stale assignment" || result.error === "homework revision" ? Infinity : performance.now() + 4000;
+          const stale = ["stale assignment","homework revision","stale field"].includes(result.error ?? "");
+          setConflict(stale);
+          if (!draft.retryAfter && !stale) void send("hwSaveError", { taskId });
+          draft.retryAfter = stale ? Infinity : performance.now() + 4000;
+
           setSaveState("error");
           return;
         }
@@ -1381,6 +1419,17 @@ export function ClassRoom({ d }: { d: ClassData }) {
   ]);
   const completedHomework = new Set(hwTasks.filter((task) => savedTaskIds.has(task.id) &&
     !returnedHomework.has(task.id) && homeworkTaskDone(task, ansOf(task), confirmedWriting(task.id)) === true).map(({ id }) => id));
+  const steps = tab !== "homework" ? [] : hwTasks.map(task => {
+    const step = describeHomework(task, ansOf(task), confirmedWriting(task.id), returnedHomework.has(task.id));
+    const batch = batches.find(b => b.taskIds.includes(task.id));
+    return { ...step, batch: batch?.id, issued: batch?.issuedAt ? Date.parse(batch.issuedAt) : undefined,
+      help: !!d.discussionByLesson?.[homeworkLessonId]?.bookmarks?.includes(task.id), generation: generationFor(task.id, homeworkSid) };
+  });
+  useEffect(() => {
+    if (tab === "homework" && !teacher && !d.preview && hwTasks.length) void send("hwOpened");
+  }, [tab, teacher, d.preview, d.id, hwTasks.length, send]);
+  const currentSteps = useRef<StepInfo[]>(steps);
+  useLayoutEffect(() => { currentSteps.current = steps; });
   // Проработанные на уроке — зелёный фон, когда заполнены все пункты, а не первый пропуск.
   // Текст, видео и обсуждение ответов не имеют: их отмечает учитель кнопкой «Проработали».
   const workedA = (a: Record<string, unknown> | undefined) => !!a && a.worked === true;
@@ -1398,7 +1447,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     for (const task of hwTasks) {
       const sid = sidFor(task);
       if (!sid) continue;
-      const answer = ansBy[sid]?.[task.id];
+      const answer = ansOf(task);
       const done = homeworkTaskDone(task, answer, confirmedWriting(task.id));
       if (done !== null && !completedHomework.has(task.id)) unfinishedHomework.add(task.id);
       if (teacher ? needsReviewFor(task, sid) : done && statusesAll[task.id] === "NEEDS_REVIEW" && arrowHomeworkStatus(task, answer) !== "AUTO_CHECKED") pendingHomeworkReview.add(task.id);
@@ -1448,7 +1497,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const savedStatus = (gTeacher ? d.byStudent?.[sid ?? ""]?.statuses : statusesAll)?.[task.id];
         const status = inHw && autoCheckedHomework.has(task.id) && savedStatus !== "REVIEWED" ? "AUTO_CHECKED" : savedStatus;
         const reviewed = !!revBy[sid ?? ""]?.[task.id];
-        const homeworkStatus = !inHw || !teacher ? null : returnedHomework.has(task.id) ? t("cls.hwHistoryRevision")
+        const step = inHw ? steps.find(s => s.id === task.id) : undefined;
+        const homeworkStatus = step?.line || step?.phase === "material" || !inHw || !teacher ? null : returnedHomework.has(task.id) ? t("cls.hwHistoryRevision")
           : unfinishedHomework.has(task.id) ? (status ? t("cls.st.started") : t("cls.hwTimelineNotStarted"))
           : statusLabel(status, reviewed, t);
         const homeworkTime = inHw && teacher ? hwTimeChip(task) : null;
@@ -1500,9 +1550,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
           bookmark={!!meta?.bookmarks?.includes(task.id)} act={async (type, data) => {
             await flushAnswers();
             if ([...pendingStudentText.current.values()].some((edit) => edit.taskId === task.id)) return false;
+            if (type === "hwSubmit" && document.getElementById("task-" + task.id)?.querySelector("[data-local-audio]")) return false;
             const result = await send(type, data);
             if (result.ok && type === "hwSubmit") {
-              setAnsBy((all) => ({ ...all, [own]: { ...all[own], [task.id]: { ...all[own]?.[task.id], hwDraft: false } } }));
+              setAnsBy((all) => ({ ...all, [own]: { ...all[own], [task.id]: { ...all[own]?.[task.id], hwDraft: false, ...(task.options.aiTalk ? { talkFinished: true } : {}) } } }));
               router.refresh();
             }
             return !!result.ok;
@@ -1596,6 +1647,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {/* ручка: зажать и перетащить задание домашки выше или ниже */}
           {inHw && teacher && <button type="button" className="hwgrip" title={t("cls.hwDrag")} aria-label={t("cls.hwDrag")} onPointerDown={() => setDragHw(task.id)} onPointerUp={() => !overHw && setDragHw(null)}><span aria-hidden="true">⠿</span></button>}
           {live.timer?.taskId === task.id && timerLeft > 0 && <div className={`tk-timer ${timerPaused ? "paused" : ""}`} aria-live="polite"><Icon name="clock" size="sm" />{fmtT(timerLeft)}{timerPaused ? ` · ${t("cls.tPaused")}` : ""}</div>}
+          {!!step?.line && <div role="status" className="alert mb-3">{teacher ?
+            (lang === "ru" ? "Проверьте задание или замените его. Строка " : "Check or replace this exercise. Line ") + step.line :
+            lang === "ru" ? "Преподавателю нужно проверить задание. Можно продолжать дальше." : "Your teacher needs to check this exercise. You can continue."}</div>}
+          {!teacher && step?.action === "highlight" && <div className="small mb-2">{lang === "ru" ? "Выдели хотя бы одно слово" : "Highlight at least one word"}</div>}
           {gTeacher ? (
             <AnswerProvider key={`${sid ?? "me"}-${resetTick[task.id] ?? 0}`} answers={sid ? ansBy[sid] ?? {} : sandbox}
               onSet={(tid, k, v) => { if (!sid) setSandbox((sb) => ({ ...sb, [tid]: { ...(sb[tid] ?? {}), [k]: v } })); else setAnswerFor(sid, tid, k, v); }} role="teacher">
@@ -1609,6 +1664,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
               number={["textorder", "crossword"].includes(task.type) ? undefined : hint.index + 1} />)}
           </div>}
           {tools}
+          {!teacher && step?.phase === "incomplete" && step.action === "fill" && !!step.missing.length &&
+            <button type="button" className="btn tinted sm mt-3" onClick={() => focusStep(step)}>
+              {lang === "ru" ? "К следующему пропуску" : "Next blank"} · {step.missing[0]}/{step.count}
+            </button>}
           {publishedWriting && <div className={styles.homeworkPublishedCard}>
             {inHw && !d.preview && <Link href={writingHref}>Открыть ответ и пометки</Link>}
             {publishedWriting}
@@ -1644,6 +1703,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
     <AnswerProvider answers={answers} onSet={setAnswer} role={d.role} recordingLessonId={d.role === "student" && !d.preview ? d.id : undefined}>
      <MarkCtx.Provider value={marks}>
       <div ref={roomRef} className={`cls ${teacher ? "as-teacher" : "as-student"}`}>
+        {leaving && <ExitHomework en={lang === "en"} audio={leaving.audio} unsafe={leaving.unsafe && (leaving.audio || !!pendingStudentText.current.size)}
+          actions={orderedActions(steps)} done={completedHomework.size}
+          stay={s => { setLeaving(undefined); if (s) { setHwErr(false); setFilterEpoch(n => n+1); setResume(s); } }}
+          retry={() => { setLeaving(undefined); retryStudentText(); }}
+          leave={() => { setLeaving(undefined); leaving.proceed(); }} />}
         <WordSavedNotice notice={wordSavedNotice} />
         {teacher && <ChatNotice notice={chatNotice} onOpen={() => { setChatNotice(null); setPanel("chat"); }} />}
         {teacher && pointBy && <div className="cls-toast" role="status"><Icon name="pointer" size="sm" />{t("cls.pointedBy", { name: pointBy.name })}</div>}
@@ -1767,7 +1831,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {([["lesson", "book", t("bld.lesson")], ["homework", "inbox", t("nav.homework")], ["words", "cards", teacher ? t("bld.newWords") : t("cls.myWords")], ["board", "pencil", t("cls.board")]] as const).map(([k, ic, label]) => (
               <button key={k} type="button" aria-current={tab === k ? "page" : undefined} onClick={() => {
                 if (teacher && k === "homework" && tab !== k) setHwErr(false);
-                chooseTab(k);
+                if (k === tab) return;
+                void leaveHomework(() => chooseTab(k));
               }}>
                 <Icon name={ic} size="sm" /><span>{label}</span>{k === "homework" && hwTasks.length + hw.wordTraining.length > 0 && <span className="count">{hwTasks.length + hw.wordTraining.length}</span>}
               </button>
@@ -1809,7 +1874,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
               </div>)}
             </div>}
             {tab === "homework" && !teacher && saveState && <div role="status" className={saveState === "error" ? "alert mb-3 sticky top-0 z-10" : "small muted mb-2"}>
-              {saveState === "error" ? <>{lang === "ru" ? "Ответ ещё не сохранён. Проверьте соединение." : "Answer not saved. Check your connection."}
+              {conflict && saveState === "error" ? <>
+                {lang === "ru" ? "В другой вкладке есть более свежий ответ. Сохрани свою копию перед обновлением." : "A newer answer exists. Copy your changes before reloading."}
+                <button className="btn sm tinted" onClick={() => location.reload()}>{lang==="ru"?"Обновить":"Reload"}</button></> : saveState === "error" ? <>{lang === "ru" ? "Ответ ещё не сохранён. Проверьте соединение." : "Answer not saved. Check your connection."}
                 <button className="btn sm tinted" onClick={() => { for (const draft of pendingStudentText.current.values()) draft.retryAfter = 0; retryStudentText(); }}>{lang === "ru" ? "Повторить" : "Retry"}</button></>
                 : saveState === "saving" ? lang === "ru" ? "Сохраняем…" : "Saving…" : lang === "ru" ? "Сохранено" : "Saved"}
             </div>}
@@ -1844,7 +1911,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
             )}
             {teacher && assignmentFailed && <p role="alert" className="alert bad">{t("cls.hwAssignmentError")}</p>}
             {tab === "homework" && (
-              <Homework key={homeworkLessonId + ":" + Object.values(d.discussionByLesson?.[homeworkLessonId]?.history ?? {}).reduce((n, rows) => n + rows.length, 0)} teacher={teacher} hwTime={hwTime}
+              <Homework key={filterEpoch + ":" + homeworkLessonId + ":" + Object.values(d.discussionByLesson?.[homeworkLessonId]?.history ?? {}).reduce((n, rows) => n + rows.length, 0)} teacher={teacher} hwTime={hwTime}
+                steps={steps} saving={saveState === "saving" || saveState === "error"}
                 learnerName={gTeacher ? homeworkMember?.name : undefined}
                 historyHref={historyHref} unfinished={unfinishedHomework} batches={batches} completed={completedHomework} returned={returnedHomework}
                 timeZone={d.chatTimeZone}
@@ -2306,7 +2374,8 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   );
 }
 
-function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId, historyHref, finishReview, batches, completed, returned, timeZone, learnerName }: {
+function Homework({ steps, saving, teacher, tasks, pendingReview, autoChecked, unfinished, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId, historyHref, finishReview, batches, completed, returned, timeZone, learnerName }: {
+  steps: StepInfo[]; saving: boolean;
   hwTime?: number; errOnly: boolean; setErrOnly: (v: boolean) => void; goPrev: (url: string, together: boolean) => void; back: string | null; selfId: string; onBack: () => void;
   removed?: number; onRestore?: () => void; prepared: CTask[]; renderHouse: (task: CTask) => React.ReactNode;
   historyHref?: string;
@@ -2327,12 +2396,27 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
   const showPrepared = teacher && section === "prepared";
   // разбор ошибок: только задания с ошибками, а в них — только строки с ошибкой (задание целиком — кнопкой у задания)
   const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = "en-GB"; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
-  const [f, setF] = useState<"all" | "auto" | "needs" | "unfinished">("all");
+  const [f, setF] = useState<"all" | "auto" | "needs" | "unfinished" | "ready" | "revision" | "completed">("all");
+  const [retained, setRetained] = useState<string[]>([]);
+  const actions = orderedActions(steps);
+  const en = lang === "en";
+  const filters = [
+    ["all", en ? "All" : "Все", tasks.map(t => t.id)],
+    ["unfinished", en ? "Remaining" : "Осталось", actions.map(s => s.id)],
+    ["ready", en ? "Ready to submit" : "Готовы к отправке", actions.filter(s => s.phase === "ready").map(s => s.id)],
+    ["revision", en ? "Needs revision" : "На доработке", [...returned]],
+    ["completed", en ? "Completed" : "Выполненные", [...completed]],
+  ] as const;
+  const go = (step: StepInfo) => {
+    setCollapsed(new Set()); setF("all"); setErrOnly(false);
+    requestAnimationFrame(() => focusStep(step));
+  };
   // При ручном запуске автопроверки учитываем только подтверждённые ответы.
   const auto = tasks.filter((x) => autoChecked.has(x.id));
   const needs = tasks.filter((x) => pendingReview.has(x.id));
-  const list0 = f === "auto" ? auto : f === "needs" ? needs : f === "unfinished" ? tasks.filter((x) => unfinished.has(x.id)) : tasks;
-  const filterErrors = errOnly && f === "all";
+  const list0 = !teacher && f !== "all" && !errOnly ? tasks.filter(t => retained.includes(t.id) ||
+      steps.some(s => s.id === t.id && s.phase === "material")) : f === "auto" ? auto : f === "needs" ? needs : f === "unfinished" ? tasks.filter((x) => unfinished.has(x.id)) : tasks;
+  const filterErrors = errOnly && (!teacher || f === "all");
   // Keep the student's retry visible even when clearing answers clears the last error.
   // Always intersect with the current assignment so revoked tasks disappear immediately.
   if (filterErrors && !teacher && !reviewIds) setReviewIds(errTasks);
@@ -2390,6 +2474,15 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
           <button type="button" aria-pressed={f === "unfinished"} onClick={() => setF("unfinished")}>{t("cls.hwUnfinished")} · {unfinished.size}</button>
         </div>
       )}
+      {!teacher && tasks.length > 0 && <>
+        <HomeworkNext steps={steps} actions={actions} en={en} saving={saving} pending={pendingReview.size} go={go} />
+        <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label={t("cls.hwFilters")}>
+          {filters.map(([key,label,ids]) => <button key={key} type="button" aria-pressed={!errOnly && f === key}
+            className={`btn sm ${f === key && !errOnly ? "primary" : "secondary"}`} onClick={() => {
+              setF(key); setRetained([...ids]); setErrOnly(false); setCollapsed(new Set());
+            }}>{label} · {ids.length}</button>)}
+        </div>
+      </>}
       {/* сколько ученик активно делал домашку (вне урока по расписанию) — по заданиям видно под каждым */}
       {teacher && hwTime >= 60_000 && <p className="small muted mt-0 mb-4 flex items-center gap-1"><Icon name="clock" size="sm" />{t("cls.hwTime", { t: fmtMin(hwTime) })}</p>}
       {!teacher && comment && <div className="alert mb-4" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}>{comment}</div>}
@@ -2408,7 +2501,7 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
         <div className={`errbar mb-4 ${filterErrors ? "on" : ""} ${!filterErrors && errTasks.size === 0 ? "none" : ""}`}>
           <span className="si"><Icon name={filterErrors ? "target" : errTasks.size ? "alert" : "check"} size="sm" /></span>
           <span className="grow min-w-0">
-            <b className="block">{filterErrors ? t("cls.errMode") : errTasks.size ? t("cls.errFound", { n: errTasks.size }) : t("cls.errZero")}</b>
+            <b className="block">{filterErrors ? t("cls.errMode") : errTasks.size ? t("cls.errFound", { n: errTasks.size }) : actions.length ? en ? "No mistakes in checked answers yet" : "В проверенных ответах ошибок пока нет" : t("cls.errZero")}</b>
             <span className="small muted">{filterErrors ? t(teacher ? "cls.errModeHint" : "cls.errPracticeHint", { n: list.length }) + (teacher ? ` ${t("cls.errSynced")}` : "") : errTasks.size ? t("cls.errFoundHint") : t("cls.errZeroHint")}</span>
           </span>
           {filterErrors
@@ -2427,7 +2520,7 @@ function Homework({ teacher, tasks, pendingReview, autoChecked, unfinished, trai
       {train && <WordTrainer cards={cards} say={say} onClose={() => setTrain(false)} />}
       {!list.length
         ? f !== "all" || filterErrors
-          ? <div className="tk-empty"><Icon name="check" />{t(filterErrors ? "cls.errNone" : f === "unfinished" ? "cls.hwUnfinishedEmpty" : f === "needs" ? "cls.hwNeedsEmpty" : "cls.hwAutoEmpty")}</div>
+          ? <div className="tk-empty"><Icon name="check" />{!teacher && !filterErrors ? en ? "No exercises in this filter" : "В этом разделе пока нет упражнений" : t(filterErrors ? "cls.errNone" : f === "unfinished" ? "cls.hwUnfinishedEmpty" : f === "needs" ? "cls.hwNeedsEmpty" : "cls.hwAutoEmpty")}</div>
           : <div className={styles.homeworkTasks}>{render([], true)}</div>
         : <div className={styles.homeworkBatches}>
             {renderBatches(false)}

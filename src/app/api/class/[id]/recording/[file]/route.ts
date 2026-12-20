@@ -1,3 +1,4 @@
+import { milestonesKey, markActivity } from "@/lib/homework-milestones";
 import { Prisma } from "@prisma/client";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
@@ -70,6 +71,9 @@ export async function POST(req: NextRequest, { params }: Route) {
             live: JSON.parse(JSON.stringify({ ...(current.live as object), [writingLiveKey]: work })),
           } });
         }
+        if (assigned) await tx.lessonInstance.update({where:{id:lesson.id},data:{
+          live: JSON.parse(JSON.stringify({...(current.live as object),[writingLiveKey]:work,
+            [milestonesKey]:markActivity(current.live,[taskId],["started","filled","lastAction"],current.homework?.dueAt)})) }});
         const payload = { ...earlier, rec: null, recording, ...(assigned ? { hwDraft: true } : {}) };
         const status = assigned ? "DRAFT" : previous?.status === "REVIEWED" ? "REVIEWED" : task.type === "record" ? "NEEDS_REVIEW" : "SUBMITTED";
         await tx.answer.upsert({ where, create: { lessonInstanceId: lesson.id, taskId, studentId: sid, payload, status },

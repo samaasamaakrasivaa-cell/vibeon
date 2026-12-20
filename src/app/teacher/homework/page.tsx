@@ -1,3 +1,5 @@
+import { HomeworkReport } from "@/components/teacher/HomeworkReport";
+import { describeAction, homeworkUrl } from "@/lib/homework-progress";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { StudentsSearch } from "@/components/teacher/StudentsSearch";
@@ -20,7 +22,7 @@ const questionTabs: ReviewQuestionTab[] = ["new", "answered", "ai"];
 
 /** «На проверку»: всё, что ждёт взгляда учителя, — три раздела (домашка, тесты, вопросы учеников).
  *  У каждого раздела свои статусы; поиск — по ученикам внутри открытого раздела. */
-export default async function ToReview({ searchParams }: { searchParams: Promise<{ tab?: string; q?: string; kind?: string; page?: string }> }) {
+export default async function ToReview({ searchParams }: { searchParams: Promise<{ days?: string; student?: string; tab?: string; q?: string; kind?: string; page?: string }> }) {
   const { t, lang } = await getT();
   const me = await requireUser("TEACHER");
   const sp = await searchParams;
@@ -35,7 +37,7 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
   const counts = await reviewCounts(me.id);
   const tab = kind === "tests" ? testTabs.find((key) => key === sp.tab) ?? "review"
     : kind === "questions" ? questionTabs.find((key) => key === sp.tab) ?? "new"
-      : ["notdone", "revision", "checked", "all", "none"].includes(sp.tab ?? "") ? sp.tab! : "review";
+      : ["blocked", "notdone", "revision", "checked", "all", "none"].includes(sp.tab ?? "") ? sp.tab! : "review";
   const matchedIds = q && kind !== "hw"
     ? (await db.student.findMany({
       where: { teacherId: me.id }, select: { id: true, name: true, lastName: true },
@@ -54,12 +56,13 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
   ]);
   const hasHomework = new Set(history.map((h) => h.lesson.studentId));
   const noHw = students.filter((s) => !hasHomework.has(s.id));
-  const incomplete = history.filter((h) => h.remaining > h.returnedIds.length || !h.total);
+  const incomplete = history.filter((h) => h.actions.some(a => a.phase !== "revision"));
   const checkedHomework = history.filter((h) => h.state === "checked");
   const revision = history.filter((h) => h.needsRevision);
-  const hw = { all: history, revision, review: pending, notdone: incomplete, checked: checkedHomework };
+  const blocked = history.filter(h => h.blocked.length);
+  const hw = { blocked, all: history, revision, review: pending, notdone: incomplete, checked: checkedHomework };
   const filters: Record<Kind, [string, string, number][]> = {
-    hw: [["review", t("rv.f.sent"), counts.hw], ["revision", t("cls.hwHistoryRevision"), revision.length], ["notdone", lang === "ru" ? "Не завершено" : "Unfinished", incomplete.length], ["checked", t("hwT.checked"), checkedHomework.length], ["all", lang === "ru" ? "Все" : "All", history.length], ["none", t("hwT.none"), noHw.length]],
+    hw: [["review", lang === "ru" ? "Ждут моей проверки" : "Awaiting my review", counts.hw], ["revision", t("cls.hwHistoryRevision"), revision.length], ["notdone", lang === "ru" ? "Не завершено" : "Unfinished", incomplete.length], ["blocked", lang === "ru" ? "Проверить задание" : "Check exercise", blocked.length], ["checked", t("hwT.checked"), checkedHomework.length], ["all", lang === "ru" ? "Все" : "All", history.length], ["none", t("hwT.none"), noHw.length]],
     tests: [["review", t("rv.f.passed"), counts.tests], ["revision", lang === "ru" ? "На доработке" : "In revision", revising], ["assigned", t("rv.f.assigned"), assigned], ["checked", t("hwT.checked"), checked]],
     questions: [["new", t("qs.new"), counts.questions], ["answered", t("qs.answered"), answered], ["ai", t("qs.askedAi"), ai]],
   };
@@ -120,6 +123,7 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
         ))}
       </div>
 
+      {kind === "hw" && <HomeworkReport rows={history} students={students} period={sp.days} student={sp.student} en={lang==="en"}/>}
       {/* статусы — только у открытого раздела; поиск — по ученикам этого раздела */}
       <div className="rv-bar">
         <nav className="seg" aria-label={sections.find((s) => s[0] === kind)![2]}>
@@ -150,7 +154,7 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
         return list.length === 0 ? empty(tab === "review" ? t("rv.hwNone") : t("hwT.empty")) : (
           <div className="grid-3">
             {list.map((h) => {
-              const classHref = `/class/${h.lesson.id}?tab=homework`;
+              const classHref = homeworkUrl(h.lesson.id,tab === "blocked" ? h.blocked[0] : tab === "notdone" || tab === "revision" ? h.actions[0] : undefined);
               const pendingWritingHref = h.pendingWritingTaskId ? `/homework/${h.lesson.id}?edit=${h.pendingWritingTaskId}` : null;
               return <div key={h.lesson.id} className="hwcard">
                 <div className="flex gap-3">
@@ -159,15 +163,20 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
                     <b className="block">{nameOf(h.lesson.student)}</b>
                     <span className="small muted block">{h.title} · {when(h.lesson.startsAt)}</span>
                     {h.lastAt && <span className="small text-text3 block">
-                      {t(h.state === "partial" ? "hwT.lastAns" : "hwT.sent", { d: when(h.lastAt) })}
+                      {lang === "ru" ? "Обновлено" : "Updated"} · {when(h.lastAt)}
                     </span>}
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="hwbar"><i style={{ width: `${h.total ? ((h.total - h.remaining) / h.total) * 100 : 0}%` }} /></span>
-                  <span className="small font-semibold">{(h.total - h.remaining)}/{h.total}</span>
+                  {!!h.total && <><span className="hwbar"><i style={{ width: `${h.total ? ((h.total - h.remaining) / h.total) * 100 : 0}%` }} /></span>
+                  <span className="small font-semibold">{(h.total - h.remaining)}/{h.total}</span></>}
+                  {!h.total && !h.blocked.length && <span className="small">{h.words ? t("stl.hwPractice") : t("stl.hwMaterials")}</span>}
                   <Link href={classHref} className={`btn sm ${h.state === "review" ? "primary" : "secondary"}`}>{t("prof.open")}</Link>
                 </div>
+                {!!h.blocked.length && <Link className="alink small" href={homeworkUrl(h.lesson.id,h.blocked[0])}>
+                  {lang === "ru" ? "Проверить задание · строка " : "Check exercise · line "}{h.blocked[0].line}</Link>}
+                {!!h.remaining && <span className="small">{lang==="ru"?"Ученику осталось":"Student has left"} · {h.remaining} · {describeAction(h.actions[0],lang==="en")[0]}</span>}
+                {h.steps.some(s=>s.help) && <span className="pill violet self-start">{lang==="ru"?"Ученик просит разобрать":"Help requested"}</span>}
                 {h.needsRevision && <span className="pill orange self-start">{t("cls.hwHistoryRevision")} · {h.returnedIds.length}</span>}
                 {h.remaining > h.returnedIds.length && <span className="pill blue self-start">{t("hwT.partialN", { n: (h.total - h.remaining), total: h.total })}</span>}
                 {h.timeMs >= 60_000 && <span className="small muted self-start">⏱ {t("cls.hwTime", { t: h.timeMs < 3600e3 ? `${Math.round(h.timeMs / 60000)} мин` : `${Math.floor(h.timeMs / 3600e3)} ч ${String(Math.round((h.timeMs % 3600e3) / 60000)).padStart(2, "0")} мин` })}</span>}
