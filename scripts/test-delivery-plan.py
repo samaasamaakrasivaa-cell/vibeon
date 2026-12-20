@@ -37,6 +37,18 @@ def ancestor(base, head):
 
 
 class PlanTest(unittest.TestCase):
+    def test_only_bounded_logging_added_to_reviewed_compose(self):
+        raw = (root / "deploy/docker-compose.prod.yml").read_bytes()
+        block = (b'    logging:\n      driver: json-file\n      options:\n'
+                 b'        max-size: "10m"\n        max-file: "3"\n')
+        for service in (b"db", b"backup"):
+            prefix = b"\n  " + service + b":\n"
+            self.assertEqual(raw.count(prefix + block), 1)
+            raw = raw.replace(prefix + block, prefix)
+        # Re-review this baseline when changing the infrastructure contract.
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         "31df07d972439ff01be2252a3f0296fba7994ca514bf7e64cf1222b77a5ed3c1")
+
     def test_compose_policy_and_remote_gate(self):
         data = (root / "deploy/docker-compose.prod.yml").read_bytes()
         delivery.verify_compose_reference(POLICY, data)
