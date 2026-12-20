@@ -27,7 +27,7 @@ function AcceptedFeedback({ item, en }: { item: Item; en: boolean }) {
   const answers = new Map(lesson.answers.filter(a => a.studentId === lesson.studentId).map(a => [a.taskId, a]));
   const byId = new Map(steps.map(step => [step.id, step]));
   return assignedTasks.map(task => {
-    const link = feedbackLink(lesson, task, answers.get(task.id), work, byId.get(task.id), en);
+    const link = feedbackLink(lesson, task, answers.get(task.id), work, byId.get(task.id), en, item.projectedStatusIds);
     if (!link) return null;
     return <div key={task.id} className="small py-1 wrap-anywhere">
       <Link prefetch={false} className="alink" href={link.href}>{link.label}</Link>
