@@ -14,7 +14,7 @@ import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { randomToken } from "../auth/crypto";
 import { getT } from "../i18n/server";
-import { COURSE_CATEGORIES, emptyTaskFields, isHomeworkContext, isTaskTimerSeconds, isType, MAX_SECTION_TITLE, MAX_TASK_TIMER_SECONDS, sectionTitle, type Rubric, type TaskOptions, type TaskType } from "../tasks/catalog";
+import { COURSE_CATEGORIES, emptyTaskFields, cleanHomeworkContext, isTaskTimerSeconds, isType, MAX_SECTION_TITLE, MAX_TASK_TIMER_SECONDS, sectionTitle, type Rubric, type TaskOptions, type TaskType } from "../tasks/catalog";
 import { cleanInfo, type TInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema } from "../tasks/course-outline";
 import { appendCourseUnit, orderCourseUnits, saveCourseOutlineUnits, withCourseUnits } from "./course-units";
@@ -306,7 +306,7 @@ function sanitizeOptions(o: TaskOptions): Prisma.InputJsonObject {
     aiMins: o.aiMins && o.aiMins > 0 && o.aiMins <= 60 ? Math.round(o.aiMins) : undefined,
     clipStart: o.clipStart && o.clipStart > 0 && o.clipStart < 86400 ? Math.round(o.clipStart) : undefined,
     clipEnd: o.clipEnd && o.clipEnd > (o.clipStart ?? 0) && o.clipEnd < 86400 ? Math.round(o.clipEnd) : undefined,
-    homeworkContext: isHomeworkContext(o.homeworkContext) ? o.homeworkContext : undefined,
+    homeworkContext: cleanHomeworkContext(o.homeworkContext),
     markRequired: typeof o.markRequired === "boolean" ? o.markRequired : undefined,
     markable: !!o.markable || undefined,
     help: o.help && (clean(o.help.vocab, 3000) || clean(o.help.grammar, 3000)) ? { vocab: clean(o.help.vocab, 3000) || undefined, grammar: clean(o.help.grammar, 3000) || undefined, hidden: !!o.help.hidden || undefined } : undefined,

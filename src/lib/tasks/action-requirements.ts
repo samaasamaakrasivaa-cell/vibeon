@@ -1,5 +1,5 @@
 import type { StepInfo } from "../homework-progress";
-import { isType, isHomeworkContext, type TaskOptions, type TaskType } from "./catalog";
+import { isType, cleanHomeworkContext, type TaskOptions, type TaskType } from "./catalog";
 import { splitTestContent } from "./parse";
 import { aiDialogue } from "./homework-shape";
 
@@ -52,10 +52,10 @@ function unavailable(reason: Reason): ActionRequirements {
 }
 
 function sourceOf(task: Task, o: TaskOptions, source?: Conditions["source"]): Source {
-  const hint = o.homeworkContext;
+  const hint = cleanHomeworkContext(o.homeworkContext);
   if (source === "video" || hint === "video") return "video";
   if (source === "audio" || hint === "audio" || task.type === "dictation" || o.tags?.skill === "listening") return "audio";
-  if (source === "unknown" || hint === "uncertain" || (hint !== undefined && !isHomeworkContext(hint))) return "unknown";
+  if (source === "unknown" || hint === "uncertain") return "unknown";
   if (source === "reading" || hint === "reading" || o.tags?.skill === "reading" ||
       (task.type === "test" && splitTestContent(task.content).context)) return "reading";
   return "task";

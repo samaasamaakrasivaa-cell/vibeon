@@ -2,7 +2,7 @@
 // Формат совпадает с заданиями конструктора: type + title + content в разметке платформы (см. HOWTO).
 
 import { invalidErrorLine } from "./homework-shape";
-import { HOWTO, isHomeworkContext, type HomeworkContext, isTaskTimerSeconds, isType, sectionTitle, TYPES, type TaskType } from "./catalog";
+import { HOWTO, cleanHomeworkContext, type HomeworkContext, isTaskTimerSeconds, isType, sectionTitle, TYPES, type TaskType } from "./catalog";
 import { cleanInfo, type TInfo } from "./teacher-info";
 
 /** Опции из файла: в том числе режим пропусков и закреплённые строки (0-based). */
@@ -18,8 +18,8 @@ const lines = (x: unknown) => (Array.isArray(x) ? x.map((v) => s(v, 300)).join("
 // Read the same allowlist at the JSON boundary and on server-side lesson creation.
 function conditions(o: ImpOpts | undefined, type: string): ImpOpts {
   const result: ImpOpts = {};
-  if (o?.homeworkContext !== undefined)
-    result.homeworkContext = isHomeworkContext(o.homeworkContext) ? o.homeworkContext : "uncertain";
+  const context = cleanHomeworkContext(o?.homeworkContext);
+  if (context) result.homeworkContext = context;
   if (type === "speak" && o?.aiTalk === true) {
     result.aiTalk = true;
     if (typeof o.aiMins === "number" && Number.isInteger(o.aiMins) && o.aiMins > 0 && o.aiMins <= 60)

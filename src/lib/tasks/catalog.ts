@@ -224,6 +224,9 @@ const homeworkContexts = ["audio", "video", "reading", "uncertain", "independent
 export type HomeworkContext = typeof homeworkContexts[number];
 export const isHomeworkContext = (v: unknown): v is HomeworkContext => homeworkContexts.some(value => value === v);
 
+export const cleanHomeworkContext = (v: unknown): HomeworkContext | undefined =>
+  v === undefined ? undefined : isHomeworkContext(v) ? v : "uncertain";
+
 export type TaskOptions = {
   homeworkContext?: HomeworkContext;
   checkpointAudio?: string[]; // recorded audio, one URL per checkpoint dictation line
