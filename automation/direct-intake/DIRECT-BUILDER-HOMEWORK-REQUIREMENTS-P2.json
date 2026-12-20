@@ -5,13 +5,13 @@
   "key": "DIRECT-BUILDER-HOMEWORK-REQUIREMENTS-P2",
   "owner": "builder",
   "progress": {
-    "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
+    "base_sha": "efc4fe371c1177f9a03179ec39be41947c85298c",
     "branch": "codex/builder/p2-action-requirements",
-    "head_sha": "7fa299951e1cea68af618213600e587d47e9d36e",
-    "next": "Зелёный CI #544. После сверки Compose в #8 и выпуска #543 слить #544, проверить сайт, передать 04/06.",
+    "head_sha": "aceabccf6e6a9b0f029a71a14593bbc44117896f",
+    "next": "После выпуска #557 с #543 проверить CI и ревью точного SHA #544, интегрировать в main и подтвердить публикацию для 04 и 06.",
     "pr": 544,
-    "stage": "blocked",
-    "test_run": 50613386176
+    "stage": "integration",
+    "test_run": 50633196185
   },
   "release": null,
   "source": "direct",
