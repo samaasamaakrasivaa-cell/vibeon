@@ -2,7 +2,7 @@ name: Delivery preflight
 
 # CD-01: observe the existing delivery connection before activating releases.
 # Only an explicit full-backup dispatch writes a VibeOn backup.
-# Scheduled runs observe free space and do not create a copy.
+# Scheduled runs check capacity and Compose without creating a copy.
 on:
   pull_request:
     paths:
@@ -10,6 +10,8 @@ on:
       - deploy/release-preflight.sh
       - deploy/pt02-placementedit-check.sh
       - scripts/test-release-preflight.py
+      - scripts/observe-compose.py
+      - scripts/test-observe-compose.py
       - deploy/release-policy.json
   push:
     branches: [main]
@@ -18,12 +20,18 @@ on:
       - deploy/release-preflight.sh
       - deploy/pt02-placementedit-check.sh
       - scripts/test-release-preflight.py
+      - scripts/observe-compose.py
+      - scripts/test-observe-compose.py
       - deploy/release-policy.json
   schedule:
     - cron: "23 0 * * *"
     - cron: "23 6,12,18 * * *"
   workflow_dispatch:
     inputs:
+      compose_observation:
+        description: Classify the Compose byte difference only (read only)
+        type: boolean
+        default: false
       full_backup:
         description: Run the idempotent daily VibeOn backup now
         type: boolean
@@ -61,6 +69,7 @@ jobs:
           bash -n deploy/release-preflight.sh
           bash -n deploy/pt02-placementedit-check.sh
           python3 scripts/test-release-preflight.py
+          python3 scripts/test-observe-compose.py
       - name: Exercise Docker metadata parsing on isolated fixtures
         env:
           CD01_REAL_DOCKER: '1'
@@ -86,6 +95,7 @@ jobs:
         env:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
+          COMPOSE_OBSERVATION: ${{ github.event_name == 'workflow_dispatch' && inputs.compose_observation }}
           STORAGE_OBSERVATION: ${{ inputs.storage_observation }}
           PT02_PLACEMENTEDIT_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.pt02_placementedit_check }}
           HOMEWORK_HISTORY_CHECK: ${{ github.event_name == 'workflow_dispatch' && inputs.homework_history_check }}
@@ -94,6 +104,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$COMPOSE_OBSERVATION" == true ]]; then
+            [[ "$FULL_BACKUP" != true && "$STORAGE_OBSERVATION" != true && "$PT02_PLACEMENTEDIT_CHECK" != true && "$HOMEWORK_HISTORY_CHECK" != true && "$WRITING_LANGUAGE_OBSERVATION" != true ]]
+          fi
           if [[ -z "$SSH_KEY" || -z "$SSH_HOST" ]]; then
             echo 'Delivery connection is unavailable: SSH_KEY or SSH_HOST is missing.' >&2
             exit 1
@@ -112,6 +125,10 @@ jobs:
           test -s "$DELIVERY_SSH_DIR/known_hosts"
           printf 'Host srv\n  HostName %s\n  User root\n  IdentityFile %s/id\n  UserKnownHostsFile %s/known_hosts\n  StrictHostKeyChecking yes\n  IdentitiesOnly yes\n  BatchMode yes\n  ConnectTimeout 15\n  ServerAliveInterval 15\n  ServerAliveCountMax 3\n' \
             "$SSH_HOST" "$DELIVERY_SSH_DIR" "$DELIVERY_SSH_DIR" > "$DELIVERY_SSH_DIR/config"
+          if [[ "$COMPOSE_OBSERVATION" == true ]]; then
+            python3 -I -B scripts/observe-compose.py "$DELIVERY_SSH_DIR/config"
+            exit 0
+          fi
           if [[ "$HOMEWORK_HISTORY_CHECK" == true ]]; then
             [[ "$FULL_BACKUP" != true && "$STORAGE_OBSERVATION" != true && "$PT02_PLACEMENTEDIT_CHECK" != true && "$WRITING_LANGUAGE_OBSERVATION" != true ]]
             # Fixed query from main only. No user-supplied SQL or row-level output.
@@ -180,6 +197,16 @@ jobs:
           if margin < 2 * 1024 ** 3:
               print("::warning::VibeOn has less than 2 GiB above the backup and recovery floor. Check issue #67.")
           PY_CAPACITY
+            if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+              if ! observation=$(python3 -I -B scripts/observe-compose.py "$DELIVERY_SSH_DIR/config"); then
+                echo '::error::Scheduled Compose verification unavailable.'
+                exit 1
+              fi
+              if [[ "$observation" != "Compose observation: exact|"* ]]; then
+                echo '::error::Compose drift detected. Run read-only Compose observation before release.'
+                exit 1
+              fi
+            fi
             exit 0
           fi
           # Only the allowlisted JSON summary reaches Actions. No server logs,
@@ -205,7 +232,7 @@ jobs:
           ssh -F "$DELIVERY_SSH_DIR/config" srv "env VIBEON_EXPECTED_PROXY_IMAGE='$DELIVERY_PROXY_IMAGE' bash -s" < deploy/release-preflight.sh
 
       - name: Capture and verify the daily full VibeOn backup
-        if: inputs.full_backup
+        if: inputs.full_backup && !inputs.compose_observation
         env:
           SSH_KEY: ${{ secrets.SSH_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
