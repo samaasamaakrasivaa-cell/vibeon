@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { supportLinks, recordSupportComparison } from "../src/lib/teacher/support-comparison";
 import { homeworkComparisonUrl } from "../src/lib/class/homework-comparison";
 import { homeworkAttempt } from "../src/lib/homework-attempt";
@@ -130,6 +131,13 @@ async function main() {
     await db.student.update({ where: { id: ids[0] }, data: { teacherId: otherTeacher.id } });
     assert.equal((await supportLinks(a.user, [ca])).size, 0);
     await db.student.update({ where: { id: ids[0] }, data: { teacherId: teacher.id } });
+    const host = await db.lessonInstance.findFirstOrThrow({ where: { teacherId: teacher.id, slotId: tag }, orderBy: { id: "asc" } });
+    const restore = host.live as Prisma.InputJsonObject;
+    await db.lessonInstance.update({ where: { id: host.id }, data: { live: { ...restore, timer: { left: 10 } } } });
+    assert.equal((await supportLinks(a.user, [ca])).size, 0);
+    await recordSupportComparison(a.user, ca);
+    await db.lessonInstance.update({ where: { id: host.id }, data: { live: restore } });
+    assert.equal((await supportLinks(a.user, [ca])).size, 1);
     await recordSupportComparison(b.user, ca);
     await recordSupportComparison(a.user, { ...ca, generation: 1 });
     assert.equal((await homeworkSupportFacts(teacher.id, ids[0]))[0].comparisonOpenedAt, undefined);
