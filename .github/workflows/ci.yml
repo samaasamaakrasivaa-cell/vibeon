@@ -127,6 +127,8 @@ jobs:
         run: |
           DELIVERY_IMAGE=$(docker image inspect --format '{{.Id}}' "vibeon-release:$GITHUB_SHA")
           python3 scripts/run-delivery.py --measure-image "$DELIVERY_IMAGE"
+      - name: Test diagnostic isolation before publication
+        run: python3 -I -B scripts/test-observe-compose.py DiagnosticScope
       - name: Identify the reviewed Compose diagnostic push
         id: compose_scope
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

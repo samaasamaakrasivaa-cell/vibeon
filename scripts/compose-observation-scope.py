@@ -1,5 +1,6 @@
 """One reviewed main transition installs the diagnostic without publishing an image."""
 import os
+import re
 import subprocess
 
 
@@ -15,12 +16,16 @@ FILES = {
 
 
 def diagnostic_only(before):
-    if before != BASE:
-        return False
+    if not re.fullmatch(r"[a-f0-9]{40}", before):
+        raise ValueError("Invalid push base")
     paths = subprocess.check_output([
-        "git", "diff", "--no-renames", "--name-only", "-z", BASE, "HEAD", "--",
+        "git", "diff", "--no-renames", "--name-only", "-z", before, "HEAD", "--",
     ])
-    return set(paths.split(b"\0")[:-1]) == FILES
+    if set(paths.split(b"\0")[:-1]) != FILES:
+        return False
+    if before != BASE:
+        raise ValueError("Diagnostic base changed. Recheck before any privileged step.")
+    return True
 
 
 if __name__ == "__main__":

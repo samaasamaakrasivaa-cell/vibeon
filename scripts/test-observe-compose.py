@@ -1,4 +1,5 @@
 import hashlib
+import os
 import json
 from pathlib import Path
 import runpy
@@ -13,6 +14,35 @@ probe = runpy.run_path(str(Path(__file__).with_name("observe-compose.py")))
 
 
 class DiagnosticScope(unittest.TestCase):
+    def test_changed_parent_with_same_diagnostic_paths(self):
+        path = Path(__file__).with_name("compose-observation-scope.py").resolve()
+        files = runpy.run_path(str(path))["FILES"]
+        with tempfile.TemporaryDirectory() as root:
+            def git(*args):
+                return subprocess.check_output(["git", "-c", "user.name=Fixture", "-c",
+                    "user.email=fixture@example.invalid", *args], cwd=root).strip().decode()
+
+            git("init", "--quiet")
+            git("commit", "--quiet", "--allow-empty", "-m", "Concurrent base")
+            before = git("rev-parse", "HEAD")
+            for name in files:
+                fixture = Path(root) / name.decode()
+                fixture.parent.mkdir(parents=True, exist_ok=True)
+                fixture.write_text("test")
+            git("add", ".")
+            git("commit", "--quiet", "-m", "Diagnostic only")
+            def run():
+                return subprocess.run([sys.executable, "-I", "-B", str(path)], cwd=root,
+                    env={**os.environ, "PUSH_BEFORE": before}, capture_output=True)
+            result = run()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"")
+            self.assertIn(b"Diagnostic base changed", result.stderr)
+            (Path(root) / "ordinary").touch()
+            git("add", "ordinary")
+            git("commit", "--quiet", "-m", "Mixed change")
+            self.assertEqual(run().stdout, b"diagnostic=false\n")
+
     def test_exact_transition_only(self):
         scope = runpy.run_path(str(Path(__file__).with_name("compose-observation-scope.py")))
         base, files = scope["BASE"], scope["FILES"]
@@ -20,9 +50,14 @@ class DiagnosticScope(unittest.TestCase):
         with patch.object(subprocess, "check_output") as diff:
             diff.return_value = b"".join(path + b"\0" for path in files)
             self.assertTrue(check(base))
-            self.assertFalse(check("a" * 40))
+            with self.assertRaises(ValueError):
+                check("a" * 40)
+            self.assertIn("a" * 40, diff.call_args.args[0])
+            with self.assertRaises(ValueError):
+                check("invalid")
             diff.return_value += b"src/lib/homework.ts\0"
             self.assertFalse(check(base))
+            self.assertFalse(check("b" * 40))
             diff.return_value = b"src/lib/homework.ts\0"
             self.assertFalse(check(base))
             diff.return_value = b"scripts/observe-compose.py\0"
