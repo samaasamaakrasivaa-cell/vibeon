@@ -1,3 +1,4 @@
+import { recordHomeworkActions } from "@/lib/homework-evidence";
 import { milestonesKey, markActivity } from "@/lib/homework-milestones";
 import { Prisma } from "@prisma/client";
 import { NextResponse, type NextRequest } from "next/server";
@@ -78,6 +79,10 @@ export async function POST(req: NextRequest, { params }: Route) {
         const status = assigned ? "DRAFT" : previous?.status === "REVIEWED" ? "REVIEWED" : task.type === "record" ? "NEEDS_REVIEW" : "SUBMITTED";
         await tx.answer.upsert({ where, create: { lessonInstanceId: lesson.id, taskId, studentId: sid, payload, status },
           update: { payload, status, ...(assigned ? { teacherReview: Prisma.DbNull, shownToStudent: false, aiDraft: Prisma.DbNull } : {}) } });
+        if (assigned) await recordHomeworkActions(tx, lesson.id, [
+          ...(!previous || !earlier.recording ? [{ exerciseId: taskId, action: "started" as const }] : []),
+          { exerciseId: taskId, action: "saved", recording: !!earlier.recording },
+        ]);
         return true;
       });
       if (!saved) {

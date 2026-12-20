@@ -1,3 +1,4 @@
+import { syncHomeworkSeries, recordHomeworkActions, type HomeworkSignal } from "./homework-evidence";
 import "server-only";
 import { priorityState, priorityKey, isPriority, appendPriority } from "./homework-priority";
 import { examInProgress, lockedAssignments, priorityEnabled } from "./homework-priority-server";
@@ -29,6 +30,8 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
     if (action.generation !== generation) return false;
     const live: Record<string, unknown> = { ...(lesson.live as Prisma.JsonObject ?? {}) };
     const answer = answerById.get(id);
+    const signals: HomeworkSignal[] = [];
+    let issued: Date | undefined;
     if (action.type === "hwBookmark") {
       if (typeof action.on !== "boolean") return false;
       const bookmarks = new Set(work.bookmarks);
@@ -47,6 +50,8 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
           payload: json({ ...payload, talkFinished: true, hwDraft: false }), status: "AUTO_CHECKED" } });
         live[milestonesKey] = markActivity(live,[id],["started","completed","lastAction"],lesson.homework?.dueAt);
         await tx.lessonInstance.update({ where: { id: lessonId }, data: { live: json(live) } });
+        await recordHomeworkActions(tx, lessonId, [{ exerciseId: id, action: "submitted" },
+          { exerciseId: id, action: "completed", filled: 1, skipped: 0 }]);
         return true;
       }
       const { hwDraft: _, ...payload } = answer.payload as Prisma.JsonObject;
@@ -55,7 +60,15 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       if (!isHomeworkDraft(answer.payload)) return false;
       if (answer.status !== "DRAFT") return false;
       await tx.answer.update({ where: { id: answer.id }, data: { payload, status: "NEEDS_REVIEW" } });
-      live[milestonesKey] = markActivity(live,[id],["started","completed","lastAction"],lesson.homework?.dueAt);
+      const prior = work.previousRecordings?.[id]?.at(-1);
+      const boundary = work.history?.[id]?.at(-1)?.at;
+      const resubmitted = (task.type === "record" || task.type === "speak") && prior && prior.recording !== value &&
+        (prior.review as { ok?: boolean } | null)?.ok === false && (!boundary || Date.parse(prior.at) > Date.parse(boundary));
+      const at = Date.now();
+      live[milestonesKey] = markActivity(live,[id],["started","completed","lastAction",
+        ...(resubmitted ? ["resubmitted" as const] : [])],lesson.homework?.dueAt,at);
+      signals.push({ exerciseId: id, action: resubmitted ? "resubmitted" : "submitted", at },
+        { exerciseId: id, action: "completed", filled: 1, skipped: 0, at });
       work.version++;
     } else {
       const exercise = work.exercises[id];
@@ -64,6 +77,7 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
           (answer.teacherReview as { ok?: boolean } | null)?.ok === false ||
           !isDeepStrictEqual(answer.payload, action.value)) return false;
       const now = new Date();
+      issued = now;
       const at = now.toISOString();
       const current=priorityState(live,id,generation);
       const priority=action.priority ?? current.priority;
@@ -99,6 +113,8 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       work.version++;
     }
     await tx.lessonInstance.update({ where: { id: lessonId }, data: { live: json({ ...live, [writingLiveKey]: work }) } });
+    if (issued) await syncHomeworkSeries(tx, lessonId, issued);
+    await recordHomeworkActions(tx, lessonId, signals);
     return true;
   });
 }
