@@ -5,6 +5,6 @@ export function planFlags() {
   return {
     planning,
     fragments: process.env.HOMEWORK_FRAGMENTS !== "off",
-    reminders: planning && process.env.HOMEWORK_PLAN_REMINDERS === "on",
+    reminders: planning && process.env.HOMEWORK_PLAN_REMINDERS !== "off",
   };
 }

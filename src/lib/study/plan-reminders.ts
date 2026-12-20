@@ -6,8 +6,9 @@ import { legacyHomeworkBatch } from "../class/homework-batches";
 import type { StepInfo } from "../homework-progress";
 import { homeworkPolicy } from "../tasks/homework-shape";
 import { homeworkFor } from "../homework";
+import { settingsOf } from "../notify/settings";
 import { deliveryRoutes } from "../notify/routes";
-import { addDaysIso, hhmm, isoDay } from "../time";
+import { addDaysIso, hhmm, isoDay, partsIn } from "../time";
 import { resolveHomeworkTarget } from "./homework-target";
 import { planFlags } from "./plan-flags";
 import { readPlans } from "./plan-store";
@@ -15,6 +16,7 @@ import { freeTime } from "./plan-time";
 import { localInterval } from "./weekly-plan";
 
 // Older workers only handle "pending". They must never send a plan without checking its target.
+export const PLAN_SENDING = "homework-plan-sending";
 export const PLAN_PENDING = "homework-plan-v1";
 const lead = 15 * 60_000;
 type Tx = Prisma.TransactionClient;
@@ -45,12 +47,24 @@ export async function plannedSteps(rows: Awaited<ReturnType<typeof homeworkFor>>
     const { target, savedAt } = plans[slot.id];
     const row = rows.find(r => r.lesson.id === target.lessonId);
     const at = starts(slot, user.timezone, cutoff);
-    if (!at || +at - savedAt < lead || !row || resolveHomeworkTarget(row, target).status !== "open") continue;
+    if (!at || +at > +now + homeworkPolicy.interval || +at - savedAt < lead || !row || resolveHomeworkTarget(row, target).status !== "open") continue;
     for (const step of row.actions) {
       if (target.taskId ? step.id === target.taskId : (step.batch ?? legacyHomeworkBatch) === target.batch) skipped.add(step);
     }
   }
   return skipped;
+}
+
+// Within the 15 minute window use real instants. A DST fold can repeat a local hour.
+function nextAllowed(now: Date, start: Date, timezone: string, quiet: [number, number] | null) {
+  if (!quiet || quiet[0] === quiet[1]) return now;
+  const [from, to] = quiet;
+  for (let ms = +now; ms < +start; ms = Math.floor(ms / 60_000) * 60_000 + 60_000) {
+    const instant = new Date(ms);
+    const hour = partsIn(instant, timezone).h;
+    const silent = from < to ? hour >= from && hour < to : hour >= from || hour < to;
+    if (!silent) return instant;
+  }
 }
 
 async function current(tx: Tx, userId: string, slotId: string, now: Date, version?: number) {
@@ -60,7 +74,7 @@ async function current(tx: Tx, userId: string, slotId: string, now: Date, versio
   const slot = await tx.studySlot.findFirst({
     where: { id: slotId, kind: "homework", repeat: false, byTeacher: false, remind: false, logs: { none: {} },
       student: { userId, status: "ACTIVE" } },
-    include: { student: { select: { user: { select: {
+    include: { student: { select: { teacherId: true, user: { select: {
       role: true, timezone: true, lang: true, notify: true, email: true, telegramChatId: true,
     } } } } },
   });
@@ -70,13 +84,21 @@ async function current(tx: Tx, userId: string, slotId: string, now: Date, versio
   const at = due(slot, user.timezone, now);
   if (!at || !plan?.optIn || +at - plan.savedAt < lead || plan.studentId !== slot.studentId || (version !== undefined && version !== plan.version)) return;
   await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${plan.target.lessonId} AND "studentId" = ${slot.studentId} FOR SHARE`;
-  const [row] = await homeworkFor({ studentId: slot.studentId }, [plan.target.lessonId], tx);
-  if (!row || resolveHomeworkTarget(row, plan.target).status !== "open") return;
+  const [row] = await homeworkFor({ studentId: slot.studentId, teacherId: slot.student.teacherId }, [plan.target.lessonId], tx);
+  const resolved = resolveHomeworkTarget(row, plan.target);
+  if (resolved.status !== "open") return;
   const time = hhmm(at, user.timezone);
-  const title = user.lang === "EN" ? `Homework at ${time} · ${slot.durMin} min` : `Домашка в ${time} · ${slot.durMin} мин`;
+  const summary = user.lang === "EN" ? `Homework at ${time} · ${slot.durMin} min` : `Домашка в ${time} · ${slot.durMin} мин`;
+  const check = user.lang === "EN" ? " · Tap Check" : " · Нажми «Проверить»";
+  const title = resolved.step.action === "check" ? summary + check : summary;
+  // Keep the dashboard's slot/version dedupe. Bind the actual event to the instant too.
+  const eventId = `plan:${plan.planId ?? slotId}:${plan.version}:${+at}`;
   const link = `/student/return-homework?slot=${encodeURIComponent(slotId)}&v=${plan.version}`;
-  return { title, link, dedupe: `study:${slotId}:${plan.version}`,
-    routes: deliveryRoutes(user, "homework", now).filter(r => r.notBefore < at) };
+  const notBefore = nextAllowed(now, at, user.timezone, settingsOf(user.role, user.notify).quiet);
+  const routes = notBefore ? deliveryRoutes(user, "homework", now)
+    .filter(r => r.channel !== "email" || (env.smtp.host && !r.to.endsWith("@cabinet.vibeon.invalid")))
+    .map(r => ({ ...r, notBefore })) : [];
+  return { eventId, title, link, lang: user.lang, at, dedupe: `study:${slotId}:${plan.version}`, routes };
 }
 
 /** Run in the same transaction as moving, detaching or cancelling the old slot. */
@@ -88,7 +110,7 @@ export async function cancelPlanReminders(tx: Tx, userId: string, slotId: string
   });
   const ids = notices.filter(n => n.dedupe?.split(":")[1] === slotId).map(n => n.id);
   if (!ids.length) return;
-  await tx.delivery.updateMany({ where: { userId, notificationId: { in: ids }, status: PLAN_PENDING }, data: { status: "cancelled" } });
+  await tx.delivery.updateMany({ where: { userId, notificationId: { in: ids }, status: PLAN_PENDING }, data: { status: "cancelled", error: "plan_changed" } });
   const now = new Date();
   await tx.notification.updateMany({ where: { userId, id: { in: ids } }, data: { doneAt: now, readAt: now, link: null } });
 }
@@ -109,9 +131,32 @@ export async function queuePlanReminders(now: Date, currentTime = () => now) {
       const active = await current(tx, user.id, slot.id, currentTime());
       if (!active) return cancelPlanReminders(tx, user.id, slot.id);
       const { title, link, dedupe, routes } = active;
-      if (await tx.notification.findUnique({ where: { dedupe }, select: { id: true } })) return;
+      const existing = await tx.notification.findUnique({ where: { dedupe }, select: {
+        id: true, userId: true, title: true, link: true,
+        deliveries: { select: { id: true, attempts: true, status: true, channel: true, to: true, error: true } },
+      } });
+      if (existing) {
+        if (existing.userId !== user.id || existing.link !== link) return;
+        if (existing.id === active.eventId) {
+          if (existing.title !== title) await tx.notification.update({ where: { id: existing.id }, data: { title } });
+          return;
+        }
+        // The same calendar time can move to a later instant after a timezone change.
+        // Reuse the unsent event and its routes. Never replay any provider handoff.
+        if (existing.deliveries.some(d => d.attempts || d.status === PLAN_SENDING)) return;
+        await tx.notification.update({ where: { id: existing.id }, data: { id: active.eventId, title } });
+        for (const delivery of existing.deliveries) {
+          const route = routes.find(r => r.channel === delivery.channel && r.to === delivery.to);
+          if (!route || (delivery.status !== PLAN_PENDING && delivery.error !== "inactive")) continue;
+          await tx.delivery.updateMany({
+            where: { id: delivery.id, notificationId: active.eventId, attempts: 0 },
+            data: { status: PLAN_PENDING, notBefore: route.notBefore, error: null, text: title },
+          });
+        }
+        return;
+      }
       await tx.notification.create({ data: {
-        userId: user.id, kind: "homework", title, link, dedupe,
+        id: active.eventId, userId: user.id, kind: "homework", title, link, dedupe,
         deliveries: { create: routes.map(r => ({ ...r, status: PLAN_PENDING, userId: user.id, text: title, link: env.appUrl + link })) },
       } });
     }).catch(() => console.error("[study] Unable to refresh a homework plan reminder"));
@@ -124,13 +169,21 @@ export async function claimPlanDelivery(d: Delivery & { notification: { dedupe: 
     const match = /^study:(hwp_[\w-]+):(\d+)$/.exec(d.notification?.dedupe ?? "");
     const active = match && await current(tx, d.userId, match[1], now, Number(match[2]));
     const route = active?.routes.find(r => r.channel === d.channel && r.to === d.to);
-    const where = { id: d.id, userId: d.userId, status: PLAN_PENDING, notBefore: { lte: now } };
-    if (!active || !route || active.dedupe !== d.notification?.dedupe) {
-      await tx.delivery.updateMany({ where, data: { status: "cancelled" } });
+    const where = { id: d.id, notificationId: d.notificationId, userId: d.userId, status: PLAN_PENDING, attempts: d.attempts, notBefore: d.notBefore };
+    if (d.notBefore > now) return;
+    if (!active || active.eventId !== d.notificationId || !route || active.dedupe !== d.notification?.dedupe) {
+      const error = !active ? "inactive" : !route ? "route_unavailable" : "stale_event";
+      await tx.delivery.updateMany({ where, data: { status: "cancelled", error } });
       return;
     }
-    const claimed = await tx.delivery.updateMany({ where,
-      data: { notBefore: route.notBefore > now ? route.notBefore : new Date(+now + 5 * 60_000) } });
-    if (claimed.count && route.notBefore <= now) return { text: active.title, link: env.appUrl + active.link };
+    if (route.notBefore > now) {
+      await tx.delivery.updateMany({ where, data: { notBefore: route.notBefore } });
+      return;
+    }
+    const claimed = await tx.delivery.updateMany({ where, data: {
+      status: PLAN_SENDING, notBefore: new Date(+now + 5 * 60_000), attempts: { increment: 1 },
+      text: active.title, error: null,
+    } });
+    if (claimed.count) return { text: active.title, link: env.appUrl + active.link, lang: active.lang, at: active.at };
   });
 }

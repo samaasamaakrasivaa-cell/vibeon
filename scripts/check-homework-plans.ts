@@ -8,12 +8,15 @@ import { homeworkTarget } from "../src/lib/study/homework-target";
 import { changePlan, planSummaries, previewPlan, resolvePlanLink } from "../src/lib/study/planning";
 import { freeTime } from "../src/lib/study/plan-time";
 import { localInterval } from "../src/lib/study/weekly-plan";
+import { queuePlanReminders } from "../src/lib/study/plan-reminders";
 import { homeworkPlanFacts, readPlans } from "../src/lib/study/plan-store";
 
 async function main() {
   const url = new URL(process.env.DATABASE_URL!);
   assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && /(?:test|p2)/i.test(url.pathname));
   assert.equal(process.env.BILLING_SCHEDULER, "off");
+  assert.ok(!process.env.TELEGRAM_BOT_TOKEN && !process.env.SMTP_HOST);
+  process.env.TELEGRAM_MOCK = "1";
   process.env.HOMEWORK_PLAN_REMINDERS = "on";
   const tag = randomUUID();
   const tz = "Europe/Moscow";
@@ -61,7 +64,7 @@ async function main() {
       if (startMin === 540) assert.equal(conflict.alternative.startMin, 630);
     }
     assert.equal(await count(), 0);
-    const time = { ...save.time, startMin: 660 };
+    const time = { ...save.time, date, startMin: 1200 };
     const both = await Promise.all([0, 1].map(() => changePlan(user.id, { ...save, time })));
     const first = both[0];
     assert.ok(first.ok && first.plan && both[1].ok && both[1].plan);
@@ -73,8 +76,25 @@ async function main() {
     assert.ok(!slot.repeat && !slot.remind && slot.kind === "homework" && slot.title === null);
     assert.equal(await resolvePlanLink(other.id, previous), undefined);
     assert.equal((await changePlan(other.id, { action: "cancel", previous })).ok, false);
-    const moved = await changePlan(user.id, { ...save, previous, time: { ...time, startMin: 680 } });
+    await db.user.update({ where: { id: user.id }, data: { telegramChatId: tag } });
+    const reminder = (slot: string, version: number) => db.notification.findUniqueOrThrow({
+      where: { dedupe: `study:${slot}:${version}` }, include: { deliveries: true },
+    });
+    const early = await db.answer.create({ data: {
+      studentId, lessonInstanceId: lesson.id, taskId: taskIds[0], updatedAt: at(1170),
+      payload: { val: { 0: "B" }, checked: true },
+    } });
+    await queuePlanReminders(at(1185));
+    assert.equal(await db.notification.count({ where: { userId: user.id } }), 0);
+    await db.answer.delete({ where: { id: early.id } });
+    await queuePlanReminders(at(1185));
+    assert.equal((await reminder(id, 1)).deliveries.length, 1);
+    const moved = await changePlan(user.id, { ...save, previous, time: { ...time, startMin: 1260 } });
     assert.ok(moved.ok && moved.plan && moved.plan.version === 2 && moved.plan.slotId !== id);
+    assert.equal((await reminder(id, 1)).deliveries[0].status, "cancelled");
+    await queuePlanReminders(at(1245));
+    const replacement = await reminder(moved.plan.slotId, 2);
+    assert.equal(replacement.id, `plan:${id}:2:${+at(1260)}`);
     assert.equal(await resolvePlanLink(user.id, previous), undefined);
     assert.equal((await changePlan(user.id, { action: "cancel", previous })).ok, false);
     const ref = { slotId: moved.plan.slotId, version: 2 };
@@ -84,8 +104,8 @@ async function main() {
     assert.equal(facts.length, 1);
     assert.equal(facts[0].planId, id);
     assert.equal(facts[0].planVersion, 2);
-    assert.equal(facts[0].start, +at(680));
-    assert.equal(facts[0].end, +at(680 + time.durMin));
+    assert.equal(facts[0].start, +at(1260));
+    assert.equal(facts[0].end, +at(1260 + time.durMin));
     assert.equal((await resolvePlanLink(user.id, ref))?.status, "open");
     assert.equal((await changePlan(user.id, { action: "mark", previous: ref, on: true })).ok, false);
     const batch = await changePlan(user.id, { ...save, time, target: series, optIn: false });
