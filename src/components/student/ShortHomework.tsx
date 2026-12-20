@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { required as essential, priorityLabel } from "@/lib/homework-priority";
 import { homeworkUrl, type StepInfo } from "@/lib/homework-progress";
 import { fragments, fragmentText, modes, times, type Conditions, type FragmentRules } from "@/lib/study/fragments";
+import { takeOpening, transferOpening, type ShortOpening } from "@/lib/class/short-opening";
 import { logChoice } from "@/lib/study/plan-actions";
 import { homeworkTarget } from "@/lib/study/homework-target";
 import { TYPES, isType } from "@/lib/tasks/catalog";
@@ -12,7 +13,8 @@ import { PlanHomework } from "./PlanHomework";
 
 type Props = {
   lesson: string; steps: StepInfo[]; rules: FragmentRules; en: boolean; planning: boolean;
-  go?: (step: StepInfo, item?: number, shortExposureId?: string) => void; disabled?: boolean;
+  go?: (step: StepInfo, item?: number) => void; disabled?: boolean;
+  onOpening?: (opening?: ShortOpening) => void;
   onNotes?: () => void; onAll?: () => void;
 };
 
@@ -29,7 +31,7 @@ export function resetFragments(lesson: string) {
   try { sessionStorage.removeItem(storageKey(lesson)); } catch { /* Private browsing. */ }
 }
 
-export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled, onNotes, onAll }: Props) {
+export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled, onNotes, onAll, onOpening }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [choice, setChoice] = useState(defaults);
   const [started, setStarted] = useState<ReturnType<typeof chunk>>();
@@ -46,8 +48,18 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
         // Link from the dashboard. Recompute the chunk from the current attempt,
         // never from a saved answer or a cached list of missing lines.
         const match = go && fragments(steps, rules, conditions).suggestion;
-        if (match && location.pathname + location.search + location.hash === homeworkUrl(lesson, match.step)) {
-          setStarted(chunk(match.step, match.items));
+        if (go) {
+          const href = match ? homeworkUrl(lesson, match.step) : "";
+          const pending = takeOpening(href);
+          if (match && location.pathname + location.search + location.hash === href) {
+            setStarted(chunk(match.step, match.items));
+            if (pending && conditions.minutes) {
+              const target = homeworkTarget(lesson, steps, match.step);
+              onOpening?.({ ...pending, target });
+              // Log in the destination so leaving the dashboard cannot abort the opening.
+              void logChoice(lesson, { kind: "open", ...conditions, exposure: { id: pending.id, target } }).catch(() => {});
+            }
+          }
         }
       }
     } catch { /* The same controls work without browser storage. */ }
@@ -65,6 +77,7 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   const type = next?.step.type;
   const title = type && isType(type) ? TYPES[type][en ? "en" : "ru"] : "";
   const track = (kind: "filter" | "open", value: Conditions) => {
+    if (kind === "filter") onOpening?.();
     if (kind === "filter") exposureRef.current = value.minutes && globalThis.crypto?.randomUUID ? (() => {
       const step = fragments(steps, rules, value).suggestion?.step;
       return { id: globalThis.crypto.randomUUID(), target: step ? homeworkTarget(lesson, steps, step) : null,
@@ -75,8 +88,9 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
     const exposure = recorded && recorded.expires > Date.now() && (kind === "filter" ||
       selected && JSON.stringify(recorded.target) === JSON.stringify(selected))
       ? { id: recorded.id, target: recorded.target } : undefined;
-    void logChoice(lesson, { kind, ...value, exposure }).catch(() => {});
-    return exposure?.id;
+    const opening = recorded && exposure?.target ? { id: exposure.id, target: exposure.target, expires: recorded.expires } : undefined;
+    if (kind !== "open" || go || !opening) void logChoice(lesson, { kind, ...value, exposure }).catch(() => {});
+    return opening;
   };
   const change = (value: Conditions) => {
     setChoice(value);
@@ -93,10 +107,11 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
     track("filter", defaults);
   };
   const open = () => {
-    const exposureId = track("open", choice);
+    const opening = track("open", choice);
     if (next && go) {
       setStarted(chunk(next.step, items));
-      go(next.step, items[0], exposureId);
+      go(next.step, items[0]);
+      onOpening?.(opening);
     }
   };
 
@@ -146,10 +161,11 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
         {next && (go || disabled ?
           <button type="button" className="btn primary sm" disabled={disabled} onClick={open}>{label}</button> :
           <a className="btn primary sm" href={homeworkUrl(lesson, next.step)} onClick={event => {
-            const exposureId = track("open", choice);
-            const url = new URL(homeworkUrl(lesson, next.step), location.origin);
-            if (exposureId) url.searchParams.set("shortExposure", exposureId);
-            event.currentTarget.href = url.pathname + url.search + url.hash;
+            const href = homeworkUrl(lesson, next.step);
+            event.currentTarget.href = href;
+            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
+            const opening = track("open", choice);
+            if (opening) event.currentTarget.href = transferOpening(href, opening);
           }}>{label}</a>)}
         {!next && <>
           <button type="button" className="btn secondary sm" onClick={() => { change(defaults); conditionsButton.current?.focus(); }}>{en ? "Change conditions" : "Изменить условия"}</button>

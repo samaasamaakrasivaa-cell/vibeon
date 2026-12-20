@@ -129,6 +129,98 @@ async function run(test) {
     };
     const current = async (id) =>
       await db.lessonInstance.findUnique({ where: { id }, include: { homework: true, answers: true } });
+    if (test === "short" || test === "short-conflict") {
+      assert.equal(process.env.HOMEWORK_P3_STUDY_HISTORY, "on");
+      const { syncHomeworkSeries, loadHomeworkEvidence } = require("../src/lib/homework-evidence");
+      const { observedHomeworkReport } = require("../src/lib/roadmap/homework-report-source");
+      const issued = new Date(Date.now() - 3_600_000);
+      const batch = issued.toISOString();
+      await db.homework.delete({ where: { lessonInstanceId: solo } });
+      await db.lessonInstance.update({
+        where: { id: la },
+        data: { live: { homeworkBatchesV1: [{ id: batch, issuedAt: batch, taskIds: ids }] } },
+      });
+      await db.$transaction((tx) => syncHomeworkSeries(tx, la, issued));
+      const history = async () => {
+        const owner = await db.user.findUniqueOrThrow({ where: { id: uid }, select: { notify: true } });
+        return Object.values(owner.notify?.homeworkPlanMetricsV1?.history ?? {}).filter(
+          (entry) => entry.kind === "short" && entry.lessonId === la,
+        );
+      };
+      const waitForCount = async (count, opened = false) => {
+        for (let i = 0; i < 80; i++) {
+          const entries = await history();
+          if (entries.length === count && (!opened || entries.filter((e) => e.openedAt).length === count)) return;
+          await sleep(100);
+        }
+        assert.fail("Short-session history was not confirmed");
+      };
+      const productive = async () => {
+        const result = await observedHomeworkReport(teacherId, [{ id: A.id, userId: uid }],
+          { from: +issued - 1000, to: Date.now() + 16 * 60_000 }, {});
+        return result?.sessions?.productive;
+      };
+      const edit = async (page, taskId, index, value, linked, status = 200) => {
+        const wait = page.waitForResponse((response) => {
+          if (!response.url().endsWith("/act")) return false;
+          const body = response.request().postDataJSON();
+          return body.type === "answer" && body.taskId === taskId && body.key === "val";
+        });
+        await card(page, taskId).locator(taskId === gap ? ".tk-gapw input" : ".tk-line").nth(index).fill(value);
+        const response = await wait;
+        assert.equal(response.status(), status, "answer status " + response.status());
+        assert.equal(!!response.request().postDataJSON().shortExposure, linked);
+        await sleep(650);
+      };
+      const ordinary = await a.context().newPage();
+      await open(ordinary, la);
+      await open(a, la);
+      await click(a, "Что я могу сделать сейчас?");
+      await click(a, "5 минут");
+      await waitForCount(1);
+      const panel = a.locator("section").filter({ has: btn(a, "5 минут") }).last();
+      await panel.locator("button.primary").first().click();
+      await waitForCount(1, true);
+      await edit(ordinary, trans, 0, "ordinary", false);
+      if (test === "short-conflict") {
+        await edit(ordinary, gap, 0, "other-tab", false);
+        assert.equal(await productive(), 0);
+        await edit(a, gap, 0, "stale", true, 409);
+        assert.equal(await productive(), 0);
+        const saved = (await current(la)).answers.find((answer) => answer.taskId === gap);
+        assert(Object.values(saved.payload.val).includes("other-tab"));
+        assert.deepEqual(errors, []);
+        console.log("Short practice: same exercise, concurrent ordinary tab and rejected stale save OK");
+        return;
+      }
+      assert.equal(await productive(), 0);
+      await edit(a, gap, 0, "one", true);
+      assert.equal(await productive(), 1);
+      await edit(a, gap, 0, "once", true);
+      const evidence = await loadHomeworkEvidence(db, { id: teacherId, role: "TEACHER" }, [la, lb]);
+      assert.equal(evidence.facts.filter((fact) => fact.shortSessionId).length, 1);
+      assert(!(JSON.stringify((await current(la)).live).includes((await history())[0].id.slice(6))));
+      await click(a, "Показать всё");
+      await edit(a, gap, 0, "reset", false);
+      await ordinary.close();
+      await a.goto("/student");
+      const dashboard = a.locator("section").filter({ has: a.locator('a[href*="' + la + '"]') });
+      await click(a, "Что я могу сделать сейчас?");
+      await click(a, "5 минут");
+      await waitForCount(2);
+      await dashboard.locator('a.primary[href*="' + la + '"]').first().click();
+      await a.waitForURL("**/class/" + la + "?**");
+      await waitForCount(2, true);
+      assert(!new URL(a.url()).searchParams.has("short"));
+      assert(!a.url().includes((await history())[1].id.slice(6)));
+      const step = new URL(a.url()).hash.slice(6);
+      await edit(a, step, 0, "from-dashboard", true);
+      assert.equal(await productive(), 2);
+      await a.reload();
+      await edit(a, step, 0, "after-reload", false);
+      assert.equal(await productive(), 2);
+      console.log("Short practice: ordinary tab, class, single credit, reset, dashboard, reload and report OK");
+    }
     if (test === "group") {
       await open(t, la);
       const priority = async (id, who, value, extra = [], context = t) => {
@@ -548,7 +640,7 @@ async function main() {
       : ["group", "discussion", "student", "plan", "edge", "finish", "cancelledHost", "otherDraft", "compare"];
   const chosen = process.argv.slice(2);
   for (const test of chosen.length ? chosen : tests) {
-    assert(tests.includes(test));
+    assert(tests.includes(test) || ["short", "short-conflict"].includes(test));
     console.log("Running", test);
     await run(test);
   }
