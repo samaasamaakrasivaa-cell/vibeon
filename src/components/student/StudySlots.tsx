@@ -8,11 +8,13 @@ import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { KIND, STUDY_KINDS, type StudyKind } from "@/lib/study/kinds";
 import { addSlot, markSlot, moveSlot, recordCompletedSlot, removeSlot, setWordsTime, updateSlot, type SlotInput } from "@/lib/study/actions";
+import { PlanControls } from "./PlanHomework";
+import type { PlanSummary } from "@/lib/study/planning";
 import type { Occ } from "@/lib/study/data";
 import type { StudyRecommendation } from "@/lib/study/weekly-plan";
 
 export type StudyProps = {
-  occ: Occ[]; planned: number; done: number; target: number | null;
+  plans?: PlanSummary[]; occ: Occ[]; planned: number; done: number; target: number | null;
   recs: { kind: StudyKind; title: string | null; why: string }[];
   words: { days: number[]; at: string; goal: number } | null;
   recommendation: StudyRecommendation | null;
@@ -104,7 +106,9 @@ export function SlotForm({ init, days, onClose, studentId, slotId, words, teache
 
 /** Окно слота: открыть (домашка, слова), «Сделал», «Перенести», изменить, убрать. */
 export function SlotDialog({ o, days, onClose, onEdit, p }: { o: Occ; days: DayInfo[]; onClose: () => void; onEdit: () => void; p: StudyProps }) {
-  const { t } = useT();
+  const { t, lang } = useT();
+  const linked = o.slotId?.startsWith("hwp_");
+  const plan = p.plans?.find(item => item.slotId === o.slotId);
   const router = useRouter();
   const [pending, start] = useTransition();
   const [mv, setMv] = useState<{ date: string; time: string } | null>(null);
@@ -120,7 +124,11 @@ export function SlotDialog({ o, days, onClose, onEdit, p }: { o: Occ; days: DayI
         {o.status === "done" ? <span className="text-ok">✓ {o.auto ? t(o.kind === "words" ? "st.autoWords" : "st.autoHw") : t("st.doneMark")}</span>
           : o.status === "unmarked" ? <span className="muted">{t("st.unmarked")}</span> : <span className="muted">{t("st.open")}</span>}
       </p>
-      {o.kind === "words" ? (
+      {linked ? plan && !p.teacher ?
+        <PlanControls plan={plan} en={lang === "en"} close={onClose}
+          calendar={{ marked: o.status === "done", canMark: canMark && o.status !== "open" }} /> :
+        <p className="small muted">{lang === "en" ? "Personal homework plan" : "Личный план домашней работы"}</p>
+      : o.kind === "words" ? (
         wt ? (
           <div className="flex flex-col gap-3">
             <label className="field"><span className="flabel">{t("st.time")}</span><input type="time" className="input" step={300} value={wt.time} onChange={(e) => setWt({ ...wt, time: e.target.value })} /></label>

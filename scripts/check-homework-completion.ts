@@ -54,6 +54,11 @@ async function main() {
     assert.equal(await currentDue(user.id,url,dedupe,now),undefined);
     const link=homeworkUrl(hw.id,(await get()).actions[0]);
     assert.ok(link.endsWith(mark.id));
+    const projected = await get();
+    assert.ok(projected.projectedStatusIds.includes(transform.id));
+    assert.equal((await db.answer.findUniqueOrThrow({ where: { id: translation.id } })).status, "NEEDS_REVIEW");
+    await db.answer.update({ where: { id: translation.id }, data: { status: "AUTO_CHECKED" } });
+    assert.ok(!(await get()).projectedStatusIds.includes(transform.id));
     await db.lessonInstance.update({where:{id:next.id},data:{startsAt:new Date(+now+3*86400000)}});
     assert.equal(await currentDue(user.id,link,dedupe,now),undefined);
     console.log("Historical dialogue, malformed exercise, optional text, practice, review and delivery checks passed");

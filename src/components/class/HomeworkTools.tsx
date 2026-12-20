@@ -18,10 +18,10 @@ export type PastHomework = {
   publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report;
 };
 
-export function HomeworkTools({ teacher, task, answer, history = [], bookmark, act, status, managed, recordings = [] }: {
-  teacher: boolean; task: TaskData; answer?: Record<string, unknown>; history?: PastHomework[];
+export function HomeworkTools({ teacher, task, plan, answer, history = [], bookmark, help, ask, act, status, managed, recordings = [] }: {
+  teacher: boolean; task: TaskData; plan?: React.ReactNode; answer?: Record<string, unknown>; history?: PastHomework[];
   recordings?: Array<{ at: string; recording: string; comment?: string }>;
-  bookmark: boolean; status?: string; managed: boolean;
+  help?: boolean; ask?: () => void; bookmark: boolean; status?: string; managed: boolean;
   act: (type: "hwSubmit" | "hwBookmark", data: Record<string, unknown>) => Promise<boolean>;
 }) {
   const en = useT().lang === "en";
@@ -44,7 +44,7 @@ export function HomeworkTools({ teacher, task, answer, history = [], bookmark, a
     } finally { setBusy(false); }
   };
   if (complete === null && !history.length) return null;
-  if (teacher && !bookmark && !history.length && !recordings.length) return null;
+  if (teacher && !bookmark && !help && !history.length && !recordings.length) return null;
   return <HomeworkDiscussionContext.Provider value={null}>
     <div className="mt-3 flex flex-wrap items-center gap-2">
       {!teacher && dialogue && !answer?.talkFinished && <>
@@ -64,9 +64,12 @@ export function HomeworkTools({ teacher, task, answer, history = [], bookmark, a
           {status === "NEEDS_REVIEW" ? en ? "In review" : "На проверке" :
             status === "REVIEWED" ? en ? "Reviewed" : "Проверено" : en ? "Completed" : "Выполнено"}
         </span>}
-      {teacher ? bookmark && <span className="pill violet">{en ? "Discuss together" : "Ученик просит разобрать"}</span> :
+      {plan}
+      {!teacher && ask && (help ? <span className="pill violet">{en ? "Flagged for discussion" : "Отмечено для разбора"}</span> :
+        <button type="button" className="btn sm plain" onClick={ask}>{en ? "Discuss with teacher" : "Разобрать с преподавателем"}</button>)}
+      {teacher ? (bookmark || help) && <span className="pill violet">{en ? "Discuss together" : "Ученик просит разобрать"}</span> :
         <button type="button" className={`btn sm ${marked ? "tinted" : "plain"}`} disabled={busy} aria-pressed={marked} onClick={() => void run("hwBookmark")}>
-          {marked ? en ? "✓ Discuss together" : "✓ Разобрать вместе" : en ? "Discuss with teacher" : "Разобрать с преподавателем"}
+          {marked ? en ? "Remove bookmark" : "Убрать закладку" : en ? "Bookmark" : "В закладки"}
         </button>}
       {!teacher && !speech && (managed || complete) && <button className="btn plain sm" type="button" onClick={() => setPractice(practice ? undefined : {})}>
         {practice ? en ? "Close practice" : "Закрыть тренировку" : en ? "Practise on my own" : "Потренироваться"}
