@@ -1,10 +1,15 @@
 {
   "claim_id": "4425bf0de9e94dc0b57b2bd53fdebab9",
   "handoff": null,
-  "issue": null,
+  "issue": 540,
   "key": "DIRECT-TEACHER-HOMEWORK-P3",
   "owner": "teacher",
-  "progress": null,
+  "progress": {
+    "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
+    "branch": "codex/teacher/homework-p3",
+    "next": "Реализация событий, проверки источника и интеграция сравнения #539.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
