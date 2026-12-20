@@ -2,6 +2,7 @@ import "server-only";
 import type { User } from "@prisma/client";
 import { describeHomework, homeworkUrl, orderedActions } from "./homework-progress";
 import { homeworkPolicy } from "./tasks/homework-shape";
+import { priorityState } from "./homework-priority";
 import { db } from "./db";
 import { loadWritingHomework, savedHomeworkDone } from "./homework-writing-server";
 
@@ -14,6 +15,7 @@ export async function sendHomeworkReminder(id: string, user: Pick<User, "id" | "
     const student = data?.lesson.student?.user;
     if (!data || !student || (taskId && !data.assigned.some((task) => task.id === taskId))) return { status: 404 } as const;
     const pending = data.assigned.filter((task) => {
+      if (priorityState(data.lesson.live,task.id,data.work.history?.[task.id]?.length??0).priority!=="essential") return false;
       if (taskId && task.id !== taskId) return false;
       const answer = data.answerById.get(task.id);
       return data.work.exercises[task.id]?.state === "returned" ||

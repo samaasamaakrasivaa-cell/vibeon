@@ -129,6 +129,7 @@ export async function addSlot(x: SlotInput, studentId?: string): Promise<R> {
 
 /** Record an independent session and its completed minutes together. */
 export async function recordCompletedSlot(x: SlotInput, slotId?: string, studentId?: string): Promise<R> {
+  if (slotId?.startsWith("hwp_")) return { ok: false, error: "linked" };
   const owner = slotId ? await who(studentId) : null;
   const user = owner?.me ?? await requireUser("STUDENT");
   const tz = owner?.teacher ? owner.s.timezone : user.timezone;
@@ -189,6 +190,7 @@ export async function recordCompletedSlot(x: SlotInput, slotId?: string, student
 
 /** Изменить слот целиком (для повторяющихся — всю серию с сегодняшнего дня: прошлые недели не трогаем). */
 export async function updateSlot(id: string, x: SlotInput, studentId?: string): Promise<R> {
+  if (id.startsWith("hwp_")) return { ok: false, error: "linked" };
   const { s } = await who(studentId);
   const sl = await db.studySlot.findUnique({ where: { id } });
   if (!sl || sl.studentId !== s.id) return { ok: false, error: "not found" };
@@ -214,6 +216,7 @@ export async function updateSlot(id: string, x: SlotInput, studentId?: string): 
 
 /** Удалить: только этот день (у повторяющегося) или весь слот / серию дальше. */
 export async function removeSlot(id: string, scope: "day" | "all", day: string, studentId?: string): Promise<R> {
+  if (id.startsWith("hwp_")) return { ok: false, error: "linked" };
   const { s } = await who(studentId);
   const sl = await db.studySlot.findUnique({ where: { id } });
   if (!sl || sl.studentId !== s.id) return { ok: false, error: "not found" };
@@ -231,6 +234,7 @@ export async function removeSlot(id: string, scope: "day" | "all", day: string, 
 
 /** «Сделал» / снять отметку. Минуты сделанного идут в часы маршрута (кроме домашки и слов — они считаются сами). */
 export async function markSlot(id: string, day: string, on: boolean, studentId?: string): Promise<R> {
+  if (id.startsWith("hwp_")) return { ok: false, error: "linked" };
   const { s } = await who(studentId);
   const sl = await db.studySlot.findUnique({ where: { id } });
   if (!sl || sl.studentId !== s.id || !isoOk(day)) return { ok: false, error: "not found" };
@@ -243,6 +247,7 @@ export async function markSlot(id: string, day: string, on: boolean, studentId?:
 
 /** «Перенести»: этот день слота переносится на другой день и время (разовым слотом); пропуск без упрёков. */
 export async function moveSlot(id: string, day: string, to: { date: string; startMin: number }, studentId?: string): Promise<R> {
+  if (id.startsWith("hwp_")) return { ok: false, error: "linked" };
   const { s } = await who(studentId);
   const sl = await db.studySlot.findUnique({ where: { id } });
   if (!sl || sl.studentId !== s.id || !isoOk(day) || !isoOk(to.date)) return { ok: false, error: "bad" };

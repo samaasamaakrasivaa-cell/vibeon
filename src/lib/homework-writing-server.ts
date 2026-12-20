@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type User } from "@prisma/client";
 import { z } from "zod";
+import { priorityState } from "./homework-priority";
 import { db } from "./db";
 import { adjacentRepeats, exceedsSourceLimit, readyForWriting, writingDecision, ege38Language, ege38AssessmentMethod, ege38Comments, ege38Condition, ege38ManualComments, ege38Marks, ege38Overview, ege38Result, ege38Rows, ege38Rules, ege38Volume,
   inspectEge38Condition } from "./ege-writing-38";
@@ -129,8 +130,8 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
   return {
     id: lesson.id, title: lesson.template?.title ?? null, learner: teacher ? [lesson.student?.name, lesson.student?.lastName].filter(Boolean).join(" ") : null,
     version: work.version, hasOtherReview, answerKey, batchId: batch?.id,
-    outstanding: data.assigned.filter((task) => savedHomeworkDone(data, task) === false ||
-      work.exercises[task.id]?.state === "returned").map(({ id }) => id),
+    outstanding: data.assigned.filter((task) => priorityState(lesson.live,task.id,work.history?.[task.id]?.length??0).priority==="essential" && (savedHomeworkDone(data, task) === false ||
+      work.exercises[task.id]?.state === "returned")).map(({ id }) => id),
     discussion: summarizeDiscussions(work.discussions, teacher ? "teacher" : "student", new Set(tasks.map(({ id }) => id))),
     tasks: tasks.map((task) => {
       const current = answerById.get(task.id);
@@ -257,7 +258,11 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       }
       const exercises = work.exercises;
       let batches = readHomeworkBatches(lesson.live);
-      const answerable = assigned.filter((task) => savedHomeworkDone(data, task) !== null);
+      let returnedIds: string[] = [];
+      const inReview = (id:string) => priorityState(lesson.live,id,work.history?.[id]?.length??0).priority==="essential" ||
+        (answerById.get(id)?.status==="NEEDS_REVIEW" && exercises[id]?.state!=="returned");
+      const answerable = assigned.filter((task) => savedHomeworkDone(data, task) !== null &&
+        (inReview(task.id) || savedHomeworkDone(data,task) && exercises[task.id]?.state!=="returned"));
       const complete = answerable.length > 0 && answerable.every((task) => savedHomeworkDone(data, task) === true);
       const requiresRevision = (id: string) => exercises[id]?.state === "returned" ||
         (answerById.get(id)?.teacherReview as { ok?: boolean } | null)?.ok === false;
@@ -352,6 +357,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
 
         const changes = items.filter((item) => !item.unchanged);
         const returned = changes.filter((item) => !item.correct);
+        returnedIds = returned.map(({ task }) => task.id);
         const student = lesson.student?.user;
         if (student && returned.length) {
           const n = returned.length;
@@ -376,7 +382,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           (requiresRevision(id) || answerById.get(id)?.status === "NEEDS_REVIEW"));
         // The original answer can be complete while its revision is still in progress.
         // Check the post-decision state, including exercises skipped above.
-        const writingDone = tasks.every(({ id }) => exercises[id]?.state === "accepted" && !exercises[id]?.revision);
+        const writingDone = tasks.every(({ id }) => !inReview(id) || exercises[id]?.state === "accepted" && !exercises[id]?.revision);
         if (complete && writingDone && (command.type === "finish" || (command.type === "accept" && !remaining))) {
           const batch = data.batch ?? data.batches[0];
           if (batch) batches = closeHomeworkBatch(batches, batch);
@@ -394,7 +400,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         where: { id: lesson.id },
         data: { live: json({ ...(lesson.live as object ?? {}), [writingLiveKey]: work, [homeworkBatchKey]: batches,
           ...(command.type === "revision" && command.submit ? { [milestonesKey]: markActivity(lesson.live,[command.taskId],["resubmitted","lastAction"]) } :
-            command.type === "return" ? { [milestonesKey]: markActivity(lesson.live, tasks.filter(t => exercises[t.id]?.state === "returned" && (!command.only || command.only === t.id)).map(t => t.id), ["returned"]) } : {}) }) },
+            returnedIds.length ? { [milestonesKey]: markActivity(lesson.live, returnedIds, ["returned"]) } : {}) }) },
       });
       return { status: 200, version: work.version } as const;
     });

@@ -1,3 +1,10 @@
+import { canPlanStep, runningTimer } from "@/lib/study/homework-target";
+import { fragmentRules } from "@/lib/study/fragments";
+import { planFlags } from "@/lib/study/plan-flags";
+import type { PlanSummary } from "@/lib/study/planning";
+import { PlanControls, PlanHomework } from "./PlanHomework";
+import { ShortHomework } from "./ShortHomework";
+import { optionalLabel,required,skipLabel } from "@/lib/homework-priority";
 import { Fragment } from "react";
 import { HomeworkExposure } from "./HomeworkExposure";
 import { describeAction, homeworkUrl } from "@/lib/homework-progress";
@@ -12,10 +19,11 @@ import { arrowHomeworkStatus } from "@/lib/homework-arrow";
 
 type Item = Awaited<ReturnType<typeof homeworkTimeline>>[number];
 
-export function MyHomework({ items, en, tz }: { items: Item[]; en: boolean; tz: string }) {
+export function MyHomework({ items, plans, en, tz }: { items: Item[]; plans: PlanSummary[]; en: boolean; tz: string }) {
+  const flags = planFlags();
   const date = new Intl.DateTimeFormat(en ? "en-GB" : "ru-RU", { day: "numeric", month: "short", timeZone: tz });
   // Timeline is newest first. Keep unfinished work ahead of already completed lessons.
-  const sorted = [...items].sort((a, b) => Number(!!b.remaining) - Number(!!a.remaining) ||
+  const sorted = [...items].sort((a, b) => Number(!!b.essential.remaining) - Number(!!a.essential.remaining) || Number(!!b.remaining) - Number(!!a.remaining) ||
     (a.lesson.homework?.dueAt?.getTime() ?? Infinity) - (b.lesson.homework?.dueAt?.getTime() ?? Infinity) ||
     Math.max(0,...b.actions.map(s => s.issued ?? 0)) - Math.max(0,...a.actions.map(s => s.issued ?? 0)));
   const difficulties = sorted.flatMap((item) => {
@@ -39,23 +47,36 @@ export function MyHomework({ items, en, tz }: { items: Item[]; en: boolean; tz: 
   }).sort((a, b) => Number(a.resolved && !a.marked) - Number(b.resolved && !b.marked));
   const render = (item: Item) => {
     const next = item.actions[0];
+    const linked = plans.filter(p => p.target.lessonId === item.lesson.id);
     const hint = next && describeAction(next, en);
-    const label = !next && item.blocked.length ? en ? "Teacher action" : "Проверка задания" :
-      !item.total && item.words ? en ? "Word practice" : "Практика слов" : item.needsRevision ? en ? "Revise" : "На доработке" : item.remaining ?
+    const choice=next && !required(next);
+    const label = !item.essential.remaining && item.essential.blocked ? en ? "Teacher action" : "Проверка задания" :
+      !item.essential.total && item.optional.total ? en?"Optional practice":"Практика по желанию" :
+      item.essentialReady && item.optional.remaining ? en?"Ready for class":"К уроку всё готово" :
+      !item.total && item.words ? en ? "Word practice" : "Практика слов" : next?.phase==="revision" ? en ? "Revise" : "На доработке" : item.remaining ?
       item.state === "notdone" ? en ? "Assigned" : "Задано" : en ? "In progress" : "В работе" :
       item.needs ? en ? "In review" : "На проверке" : item.total ? en ? "Done" : "Выполнено" : en ? "Materials" : "Материалы";
     const action = item.needsRevision ? en ? "Revise" : "Исправить" : !item.remaining ? en ? "View" : "Посмотреть" :
       item.state === "notdone" ? en ? "Start" : "Начать" : en ? "Continue" : "Продолжить";
     return <Fragment key={item.lesson.id}><HomeworkExposure lesson={item.lesson.id}/><StudyRow title={item.title} en={en} action={hint?.[1] ?? action} status={label}
       href={homeworkUrl(item.lesson.id,next)}
-      color={item.needsRevision ? "orange" : item.remaining ? item.state === "notdone" ? "violet" : "blue" :
+      color={choice ? "violet" : item.needsRevision ? "orange" : item.remaining ? item.state === "notdone" ? "violet" : "blue" :
         item.needs || !item.total ? "muted" : "green"}
       date={date.format(item.lesson.startsAt)}
-      detail={[next?.help ? en ? "Marked for discussion" : "Отмечено для разбора" :
-        item.remaining === 1 && (next?.phase === "ready" || next?.action === "check" || next?.phase === "incomplete" && next.missing.length === 1 && !next.type.match(/^(translate|transform|gap|dictation)$/)) ?
-        en ? "One last step" : "Остался последний шаг" : "", hint?.[0],
+      detail={[item.skipped?skipLabel(item.skipped,en):"",item.optional.total?(en?"Optional":"По желанию")+" · "+item.optional.done+"/"+item.optional.total:"",
+        choice?optionalLabel(next,en):"",next?.help ? en ? "Marked for discussion" : "Отмечено для разбора" :
+        !choice && item.essential.remaining === 1 && (next?.phase === "ready" || next?.action === "check" || next?.phase === "incomplete" && next.missing.length === 1 && !next.type.match(/^(translate|transform|gap|dictation)$/)) ?
+        en ? "One last step" : "Остался последний шаг" : "", choice?"":hint?.[0],
         item.needs && item.remaining ? (en ? "In review" : "На проверке") + " · " + item.needs : ""].filter(Boolean).join(" · ")}
-      progress={{ done: item.total - item.remaining, total: item.total, unit: "exercises" }} /></Fragment>;
+      progress={{ done: item.essential.done, total: item.essential.total, unit: "exercises" }} />
+      {linked.map(plan => <PlanControls key={plan.slotId} plan={plan} en={en} />)}
+      {next && !runningTimer(item.lesson.live) && !runningTimer({ timer: item.groupTimer }) && <div className="flex flex-wrap gap-x-2 items-center">
+        {flags.planning && canPlanStep(next, item.assignedTasks.find(t => t.id === next.id)?.options) && !linked.some(p => p.status === "open" && p.target.taskId === next.id) &&
+          <PlanHomework lessonId={item.lesson.id} steps={item.steps} step={next} en={en} />}
+        {flags.fragments && <ShortHomework lesson={item.lesson.id} steps={item.steps} en={en}
+          planning={flags.planning} rules={fragmentRules(item.steps, item.assignedTasks)} />}
+      </div>}
+    </Fragment>;
   };
   return <StudyPanel id="my-homework" title={en ? "My homework" : "Моя домашка"} en={en}
     history="/student/lessons" rows={sorted.map(render)}

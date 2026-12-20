@@ -18,8 +18,8 @@ export type PastHomework = {
   publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report;
 };
 
-export function HomeworkTools({ teacher, task, answer, history = [], bookmark, act, status, managed, recordings = [] }: {
-  teacher: boolean; task: TaskData; answer?: Record<string, unknown>; history?: PastHomework[];
+export function HomeworkTools({ teacher, task, plan, answer, history = [], bookmark, act, status, managed, recordings = [] }: {
+  teacher: boolean; task: TaskData; plan?: React.ReactNode; answer?: Record<string, unknown>; history?: PastHomework[];
   recordings?: Array<{ at: string; recording: string; comment?: string }>;
   bookmark: boolean; status?: string; managed: boolean;
   act: (type: "hwSubmit" | "hwBookmark", data: Record<string, unknown>) => Promise<boolean>;
@@ -64,6 +64,7 @@ export function HomeworkTools({ teacher, task, answer, history = [], bookmark, a
           {status === "NEEDS_REVIEW" ? en ? "In review" : "На проверке" :
             status === "REVIEWED" ? en ? "Reviewed" : "Проверено" : en ? "Completed" : "Выполнено"}
         </span>}
+      {plan}
       {teacher ? bookmark && <span className="pill violet">{en ? "Discuss together" : "Ученик просит разобрать"}</span> :
         <button type="button" className={`btn sm ${marked ? "tinted" : "plain"}`} disabled={busy} aria-pressed={marked} onClick={() => void run("hwBookmark")}>
           {marked ? en ? "✓ Discuss together" : "✓ Разобрать вместе" : en ? "Discuss with teacher" : "Разобрать с преподавателем"}

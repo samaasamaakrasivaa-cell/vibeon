@@ -1,3 +1,4 @@
+import "./check-action-requirements";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { ege38Source } from "../src/lib/homework-writing-publication";
@@ -256,10 +257,19 @@ async function main() {
     assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, essay.id, { ...edit, title: "Fixed typo" }), true);
     assert.equal(ege38Source(work, await db.task.findUniqueOrThrow({ where: { id: essay.id } }), gradedEssay), source);
     const rows = await db.task.create({ data: { templateId: earlier.id, section: "homework", type: "gap",
-      title: "Complete", content: "One [word]" } });
+      title: "Complete", content: "One [word] and [another]", options: { split: true, seriesSize: 1 } } });
     await db.homework.update({ where: { id: assignment.id }, data: { extraTaskIds: [essay.id, rows.id] } });
     await db.answer.create({ data: { lessonInstanceId: a.lesson.id, studentId: student.id, taskId: rows.id,
-      payload: { val: { "0": "word" } } } });
+      payload: { val: { "0:1": "word" } } } });
+    const issued = await homeworkTimeline(timeline);
+    const rowStep = issued.find(item => item.lesson.id === a.lesson.id)?.actions.find(item => item.id === rows.id);
+    assert.deepEqual(rowStep?.requirements?.shortItems, [2]);
+    assert.ok(!issued.find(item => item.lesson.id === b.lesson.id)?.steps.some(item => item.id === rows.id));
+    await db.task.update({ where: { id: rows.id }, data: { options: { homeworkContext: "audio" } } });
+    const linked = (await homeworkTimeline({ ...timeline, studentId: a.lesson.studentId }))[0]
+      .actions.find(item => item.id === rows.id);
+    assert.equal(linked?.requirements?.modes.quiet.reason, "sound");
+    assert.deepEqual(linked?.missing, rowStep?.missing);
     assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, rows.id,
       { ...edit, type: "gap", content: "Two [words]" }), "protected");
     const ordered = await db.task.create({ data: { templateId: earlier.id, section: "homework", type: "textorder",

@@ -69,7 +69,7 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     slotMembers.set(l.slotId, [...(slotMembers.get(l.slotId) ?? []), l.student.name]);
     if (l.status === "DONE" && l.student.teacherId === me.id && !slotAnalysis.has(l.slotId)) slotAnalysis.set(l.slotId, l.id);
   }
-  const hwOf = new Map(hws.map((h) => [h.lesson.id, h.state]));
+  const hwOf = new Map(hws.map((h) => [h.lesson.id,h.essentialReady && !h.needs ? "checked" as const : h.state]));
 
   const loc = lang === "ru" ? "ru-RU" : "en-GB";
   const now = new Date();
