@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
+import { hasHomeworkComparison } from "../class/homework-comparison";
 import { db } from "../db";
 import { birthdayDate } from "../birthdays";
 import { isoDay } from "../time";
@@ -22,12 +23,18 @@ export function supportData(text: string) {
 }
 
 const selection = {
-  id: true, studentId: true, taskId: true, lessonInstanceId: true, payload: true, teacherReview: true,
+  id: true, status: true, shownToStudent: true, studentId: true, taskId: true, lessonInstanceId: true, payload: true, teacherReview: true,
   task: { select: { id: true, type: true, content: true, options: true, title: true, section: true, hidden: true, templateId: true } },
   student: { select: { birthday: true, form: true, timezone: true, user: { select: { lang: true, id: true } } } },
   lessonInstance: { select: { live: true, homework: true, templateId: true, studentId: true } },
 } satisfies Prisma.AnswerSelect;
 type Source = Prisma.AnswerGetPayload<{ select: typeof selection }>;
+
+export function supportId(lessonId: string, studentId: string, taskId: string, generation: number, returnedAt: string) {
+  return supportPrefix + createHash("sha256").update(JSON.stringify([
+    lessonId, studentId, taskId, generation, returnedAt,
+  ])).digest("hex");
+}
 
 function acceptedRevision(row: Source, now: number): SupportCard | undefined {
   const { task, lessonInstance: lesson, student } = row;
@@ -41,35 +48,45 @@ function acceptedRevision(row: Source, now: number): SupportCard | undefined {
   if (task.templateId !== lesson.templateId && !homeworkTaskIds(assignment).includes(task.id)) return;
   if (!isAssignedHomeworkTask(task, assignment) || isHomeworkDraft(row.payload) || !homeworkTaskDone(task, row.payload, true)) return;
   const work = readWritingWork(lesson.live);
+  if (!hasHomeworkComparison({ id: row.lessonInstanceId, studentId: lesson.studentId }, task, row, work)) return;
   const exercise = work.exercises[task.id];
   const previous = exercise?.attempts?.at(-1);
   const review = row.teacherReview as { ok?: boolean; at?: string } | null;
-  if (exercise?.state !== "accepted" || exercise.revision || !exercise.published?.correct ||
-      !previous || previous.partial || previous.feedback?.correct !== false || review?.ok !== true || !review.at) return;
+  if (review?.ok !== true || !review.at) return;
   const generation = work.history?.[task.id]?.length ?? 0;
   const marks = activity(lesson.live, task.id, generation);
   const acceptedAt = Date.parse(review.at);
-  if (!marks.returned || !marks.resubmitted || marks.withdrawn ||
-      !(Date.parse(previous.returnedAt) <= marks.returned && marks.returned <= marks.resubmitted &&
-        marks.resubmitted <= acceptedAt && acceptedAt <= now)) return;
-  const values = writingValues(task, row.payload);
-  const keys = Object.keys(values);
-  if (!writingComplete(values) || !previous.values || keys.length !== Object.keys(previous.values).length ||
-      !keys.every(key => typeof previous.values[key] === "string" && previous.values[key].trim()) ||
-      !keys.some(key => previous.values[key].trim() !== values[key].trim())) return;
-  const id = supportPrefix + createHash("sha256").update(JSON.stringify([
-    row.lessonInstanceId, row.studentId, task.id, generation, previous.returnedAt,
-  ])).digest("hex");
+  if (!(acceptedAt <= now) || marks.withdrawn) return;
+  let returnedAt: string;
+  if (task.type === "record" || task.type === "speak") {
+    const prior = work.previousRecordings?.[task.id]?.at(-1);
+    const feedback = prior?.review as { at?: string } | null;
+    // The upload replaces a rejected recording with a draft. Only an explicit submission
+    // removes hwDraft and sets lastAction after the upload, before teacher approval.
+    if (!prior || !feedback?.at || !marks.lastAction ||
+        !(Date.parse(feedback.at) <= Date.parse(prior.at) && Date.parse(prior.at) < marks.lastAction &&
+          marks.lastAction <= acceptedAt)) return;
+    returnedAt = prior.at;
+  } else {
+    if (!exercise?.published?.correct || exercise.state !== "accepted" || !previous ||
+        !marks.returned || !marks.resubmitted ||
+        !(Date.parse(previous.returnedAt) <= marks.returned && marks.returned <= marks.resubmitted &&
+          marks.resubmitted <= acceptedAt)) return;
+    const values = writingValues(task, row.payload);
+    if (!writingComplete(values) || !Object.keys(values).some(key => previous.values[key].trim() !== values[key].trim())) return;
+    returnedAt = previous.returnedAt;
+  }
+  const id = supportId(row.lessonInstanceId, row.studentId, task.id, generation, returnedAt);
   return { id, lessonId: row.lessonInstanceId, taskId: task.id, generation, acceptedAt, lang: student.user.lang,
     batch: assignment.batches.find(b => b.taskIds.includes(task.id))?.id, title: task.title, later: false };
 }
 
 function sources(teacherId: string, ids: string[]): Prisma.AnswerWhereInput {
   return {
-    studentId: { in: ids }, status: "REVIEWED", shownToStudent: true,
+    studentId: { in: ids }, status: "REVIEWED",
     student: { teacherId, status: "ACTIVE", teacher: { blockedAt: null } },
     lessonInstance: { teacherId, status: { in: ["PLANNED", "DONE"] }, homework: { isNot: null } },
-    task: { type: { in: ["essay", "open", "translate", "transform"] }, template: { unit: { course: { teacherId } } } },
+    task: { type: { in: ["essay", "open", "translate", "transform", "record", "speak"] }, template: { unit: { course: { teacherId } } } },
   };
 }
 

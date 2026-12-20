@@ -1,3 +1,6 @@
+import { supportLinks, recordSupportComparison } from "../src/lib/teacher/support-comparison";
+import { homeworkComparisonUrl } from "../src/lib/class/homework-comparison";
+import { homeworkAttempt } from "../src/lib/homework-attempt";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
@@ -115,6 +118,42 @@ async function main() {
     assert.equal(facts.length, 1);
     assert.ok(facts[0].confirmedAt);
     assert.ok(!JSON.stringify(facts).includes("Private"));
+    assert.equal((await supportLinks(b.user, [ca])).size, 0);
+    assert.equal((await supportLinks(teacher, [ca])).size, 0);
+    assert.equal((await supportLinks(a.user, [ca])).get(ca.id), homeworkComparisonUrl(lesson.id, task.id, 0));
+    await recordSupportComparison(b.user, ca);
+    await recordSupportComparison(a.user, { ...ca, generation: 1 });
+    assert.equal((await homeworkSupportFacts(teacher.id, ids[0]))[0].comparisonOpenedAt, undefined);
+    await recordSupportComparison(a.user, ca);
+    const opened = (await homeworkSupportFacts(teacher.id, ids[0]))[0].comparisonOpenedAt;
+    assert.ok(opened);
+    await recordSupportComparison(a.user, ca);
+    assert.equal((await homeworkSupportFacts(teacher.id, ids[0]))[0].comparisonOpenedAt, opened);
+    await db.homework.updateMany({ where: { lessonInstanceId: lesson.id }, data: { removedTaskIds: [task.id] } });
+    assert.equal((await supportLinks(a.user, [ca])).size, 0);
+    const audio = await pupil(3);
+    const speech = await db.task.create({ data: { templateId: template.id, type: "record", title: "Record", section: "homework", content: "Read a sentence." } });
+    const instance = await db.lessonInstance.create({ data: { teacherId: teacher.id, studentId: audio.student.id,
+      templateId: template.id, startsAt: new Date(), status: "DONE", finishedAt: new Date(),
+      homework: { create: { taskIds: [speech.id], manual: true } } } });
+    const file = (letter: string) => "/api/class/" + instance.id + "/recording/" + letter.repeat(24) + ".webm";
+    const prior = { recording: file("a"), review: { ok: false, at: new Date(Date.now()-10000).toISOString() }, at: new Date(Date.now()-5000).toISOString() };
+    await db.lessonInstance.update({ where: { id: instance.id }, data: { live: {
+      homeworkWritingV1: { version: 1, exercises: {}, previousRecordings: { [speech.id]: [prior] } },
+    } } });
+    const recorded = await db.answer.create({ data: { lessonInstanceId: instance.id, studentId: audio.student.id,
+      taskId: speech.id, status: "DRAFT", payload: { recording: file("b"), hwDraft: true } } });
+    assert.equal((await cards(audio.student.id)).size, 0);
+    assert.ok(await homeworkAttempt(instance.id, audio.user, { type: "hwSubmit", generation: 0, taskId: speech.id, value: file("b") }));
+    assert.equal((await cards(audio.student.id)).size, 0);
+    await db.answer.update({ where: { id: recorded.id }, data: { status: "REVIEWED", teacherReview: { ok: true, at: new Date().toISOString() } } });
+    const ac = (await cards(audio.student.id)).get(audio.student.id);
+    assert.ok(ac);
+    assert.ok(await decideSupport(teacher.id, audio.student.id, ac.id, "show"));
+    assert.ok(await decideSupport(teacher.id, audio.student.id, ac.id, { name: "Synthetic", why: "Private", external: false }));
+    assert.equal((await supportLinks(audio.user, [ac])).get(ac.id), homeworkComparisonUrl(instance.id, speech.id, 0));
+    await db.answer.update({ where: { id: recorded.id }, data: { payload: { recording: file("a") } } });
+    assert.equal((await supportLinks(audio.user, [ac])).size, 0);
     const c = await pupil(2);
     await accept(c, randomUUID());
     const pending = (await cards(c.student.id)).get(c.student.id)!;
@@ -124,7 +163,7 @@ async function main() {
     assert.equal(await decideSupport(teacher.id, c.student.id, pending.id, { name: "Synthetic", why: "Private", external: true }), null);
     assert.equal((await supportCards(db, teacher.id, ids)).size, 0);
     const awards = await db.award.findMany({ where: { teacherId: teacher.id } });
-    assert.equal(awards.length, 1);
+    assert.equal(awards.length, 2);
     assert.ok(awards[0].kind === "cheer" && !awards[0].pinned && !awards[0].onMain);
     console.log("P3 rules, group isolation, publication, limits, decisions and duplicate requests OK");
   } finally {
