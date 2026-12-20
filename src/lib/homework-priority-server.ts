@@ -1,3 +1,4 @@
+import { syncHomeworkSeries } from "./homework-evidence";
 import "server-only";
 import type { Prisma, User } from "@prisma/client";
 import { db } from "./db";
@@ -50,6 +51,7 @@ export async function changePriorities(lessonId:string,user:User,selection:unkno
     }
     if (!changed.length) return true;
     await tx.lessonInstance.update({where:{id:lessonId},data:{live}});
+    await syncHomeworkSeries(tx, lessonId);
     const uid=lesson.student?.user?.id;
     if (uid && value!=="essential") {
       const where={userId:uid,kind:{in:["hw_due","homework_reminder"]},link:{startsWith:"/class/"+lessonId+"?"},

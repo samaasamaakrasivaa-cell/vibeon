@@ -1,3 +1,4 @@
+import { recordHomeworkActions, type HomeworkSignal } from "./homework-evidence";
 import { decisionIssue, languageChoices, groupCounts } from "./ege-language-groups";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
@@ -259,6 +260,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       const exercises = work.exercises;
       let batches = readHomeworkBatches(lesson.live);
       let returnedIds: string[] = [];
+      const signals: HomeworkSignal[] = [];
       const inReview = (id:string) => priorityState(lesson.live,id,work.history?.[id]?.length??0).priority==="essential" ||
         (answerById.get(id)?.status==="NEEDS_REVIEW" && exercises[id]?.state!=="returned");
       const answerable = assigned.filter((task) => savedHomeworkDone(data, task) !== null &&
@@ -294,6 +296,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           if (!sameKeys(values, command.values)) return { status: 400 } as const;
           if (!command.submit) {
             exercises[task.id] = { ...saved, revision: command.values };
+            if (Object.values(command.values).some(v => v.trim())) signals.push({ exerciseId: task.id, action: "saved" });
           } else {
             if (!writingComplete(command.values)) return { status: 422 } as const;
             const oldAnswer = answerById.get(task.id);
@@ -312,6 +315,8 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
             const auto = isHomeworkArrow(task.type) && arrowHomeworkStatus(task, payload) === "AUTO_CHECKED";
             if (work.acceptedRows) delete work.acceptedRows[task.id];
             await writeAnswer(task.id, { status: auto ? "AUTO_CHECKED" : "NEEDS_REVIEW", teacherReview: Prisma.DbNull, shownToStudent: false, aiDraft: Prisma.DbNull }, json(payload));
+            signals.push({ exerciseId: task.id, action: "resubmitted" },
+              { exerciseId: task.id, action: "completed", filled: Object.keys(command.values).length, skipped: 0 });
             exercises[task.id] = { state: auto ? "accepted" : "submitted", attempts };
           }
         }
@@ -347,6 +352,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         const now = new Date().toISOString();
         for (const { task, saved, feedback, correct, unchanged } of items) {
           if (unchanged) continue;
+          signals.push({ exerciseId: task.id, action: correct ? "accepted" : "returned", at: Date.parse(now) });
           exercises[task.id] = { state: correct ? "accepted" : "returned", published: { ...feedback, correct },
             attempts: saved.attempts, comment: saved.comment, revision: !correct ? saved.revision : undefined, returnedAt: correct ? undefined : now };
           await writeAnswer(task.id, {
@@ -402,6 +408,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           ...(command.type === "revision" && command.submit ? { [milestonesKey]: markActivity(lesson.live,[command.taskId],["resubmitted","lastAction"]) } :
             returnedIds.length ? { [milestonesKey]: markActivity(lesson.live, returnedIds, ["returned"]) } : {}) }) },
       });
+      await recordHomeworkActions(tx, lessonId, signals);
       return { status: 200, version: work.version } as const;
     });
   } catch (error) {

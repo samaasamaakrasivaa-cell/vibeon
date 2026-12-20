@@ -1,3 +1,4 @@
+import { syncHomeworkSeries, learnerSignals, recordHomeworkActions } from "@/lib/homework-evidence";
 import { capturePlanAction } from "@/lib/study/plan-metrics";
 import { changePriorities, priorityEnabled } from "@/lib/homework-priority-server";
 import { changeHomeworkPriority, prioritySnapshot } from "@/lib/class/homework-priority-server";
@@ -238,20 +239,20 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         explicit && key === "rec" && prev?.status === "NEEDS_REVIEW" ? prev.status : arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : (assigned && checkedHomework(task, payload)) || (key === "checked" && body.value)
         ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
-      if (assigned && !teacher && !teacherNote && !["hist","tries","rounds"].includes(key)) {
+      if (assigned && !teacher && ["val","found","fix","sel","ans","link","place","built","ord","cell","text","talk","checked"].includes(key)
+          && (key !== "talk" || Array.isArray(body.value) && body.value.at(-1)?.role === "user")
+          && !isDeepStrictEqual(previousPayload[key] ?? null, payload[key] ?? null)) {
         const s = describeHomework(task,payload);
-        if (s.filled || s.phase === "completed" || s.phase === "incomplete") {
+        if (key === "checked" && body.value === false && previousPayload.checked === true) {
+          await recordHomeworkActions(client, tg.id, [{ exerciseId: taskId, action: "saved", reopen: true }]);
+        } else if (s.filled || s.phase === "completed" || s.phase === "incomplete" || s.phase === "ready") {
           const at = Date.now();
           const marks = markActivity(current.live, [taskId], ["started", "lastAction",
             ...(!s.missing.length ? ["filled" as const] : []),
             ...(s.phase === "completed" ? ["completed" as const] : [])], current.homework?.dueAt, at);
-          if (["val","found","fix","sel","ans","link","place","built","ord","cell","text","rec","talk","checked"].includes(key)
-            && (key !== "checked" || body.value === true)
-            && (key !== "talk" || Array.isArray(body.value) && body.value.at(-1)?.role === "user")
-            && !isDeepStrictEqual(previousPayload[key] ?? null, payload[key] ?? null)) {
-            const batch = readHomeworkBatches(current.live).find(b => b.taskIds.includes(taskId))?.id;
-            afterCommit(() => capturePlanAction(db, user, sid, tg.id, taskId, at, batch).catch(() => undefined));
-          }
+          const batch = readHomeworkBatches(current.live).find(b => b.taskIds.includes(taskId))?.id;
+          afterCommit(() => capturePlanAction(db, user, sid, tg.id, taskId, at, batch).catch(() => undefined));
+          await recordHomeworkActions(client, tg.id, learnerSignals(s, key === "checked" && body.value === true, at));
           await client.$executeRaw`UPDATE "LessonInstance" SET live = jsonb_set(coalesce(nullif(live,'null'::jsonb),'{}'::jsonb), '{homeworkMilestonesV1}', ${JSON.stringify(marks)}::jsonb) WHERE id = ${tg.id}`;
         }
       }
@@ -522,6 +523,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               await tx.lessonInstance.update({where:{id:lid}, data:{live: group ?
                 recordAssignment(live,ids,on,body.recipient !== undefined) : json(live)}});
             }
+            await syncHomeworkSeries(tx, lid, on ? at : undefined);
             const student = participant.student?.user;
             if (on && student && participant.status === "DONE" && changes.some((task) => !isAssignedHomeworkTask(task, hw))) {
               const dedupe = `hw-issued:${lid}:${day}`;
@@ -553,6 +555,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           const restored = hw.removedTaskIds.filter(id=>!retained.includes(id));
           await tx.homework.update({ where: { id: hw.id }, data: { removedTaskIds: retained,
             taskIds: hw.taskIds.length ? [...new Set([...hw.taskIds, ...restored])] : hw.taskIds } });
+          await syncHomeworkSeries(tx, lid);
         }
       }));
       publish(ch, "reload", {});
@@ -861,6 +864,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           await client.lessonInstance.update({ where: { id: tg.id }, data: { live: json({ ...(current.live as object), [milestonesKey]: marks }) } });
         }
       }
+      if (candidate?.status === "NEEDS_REVIEW") {
+        await recordHomeworkActions(client, tg.id, [{ exerciseId: taskId, action: review.ok ? "accepted" : "returned", at: Date.parse(review.at) }]);
+      }
       afterCommit(() => publish(ch, "review", { taskId, review, sid }));
       if (tg.teacherId) afterCommit(() => publish(`homework-review:${tg.teacherId}`, "change", {}));
       // всё в домашке проверено — уведомления о ней у учителя сделаны
@@ -1074,6 +1080,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               where: { lessonInstanceId: l.id }, create: { lessonInstanceId: l.id, taskIds: [], ...data }, update: data,
             });
             if (manual && nextIds.length) await saveHomeworkIssues(tx, participant, prev ? homeworkTaskIds(prev) : [], nextIds, at, day, newBatch, hw.dueAt);
+            await syncHomeworkSeries(tx, l.id, at);
             const hasHw = hw.taskIds.length + hw.extraTaskIds.length + hw.wordTraining.length > 0;
             await tx.lessonInstance.update({ where: { id: l.id }, data: { status: "DONE", finishedAt: at } });
             outcomes.push({ lesson: l, hasHw });
