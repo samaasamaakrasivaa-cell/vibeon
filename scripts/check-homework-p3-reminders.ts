@@ -6,10 +6,13 @@ import { recordHomeworkActions, syncHomeworkSeries, loadHomeworkEvidence } from 
 import { homeworkUrl } from "../src/lib/homework-progress";
 import { markActivity, milestonesKey } from "../src/lib/homework-milestones";
 import { confirmedHomeworkActivity, observedHomeworkReport } from "../src/lib/roadmap/homework-report-source";
+import { recordPlanHistory } from "../src/lib/study/homework-analytics";
+import { cancelPlanReminders } from "../src/lib/study/plan-reminders";
+import { writePlans } from "../src/lib/study/plan-store";
 
-type ReminderScenario = { changedAt: number; exact: boolean; removed: boolean };
+type ReminderScenario = { changedAt: number; exact: boolean; removed: boolean; retainedPlanVersion?: number };
 
-async function checkReminder({ changedAt, exact, removed }: ReminderScenario) {
+async function checkReminder({ changedAt, exact, removed, retainedPlanVersion }: ReminderScenario) {
   const teacher = await db.user.create({data: {name: "Synthetic", email: randomUUID() + "@example.invalid", role: "TEACHER", teacherProfile: {create: {}}}});
   const learner = await db.user.create({data: {name: "Synthetic", email: randomUUID() + "@example.invalid", role: "STUDENT"}});
   try {
@@ -33,9 +36,20 @@ async function checkReminder({ changedAt, exact, removed }: ReminderScenario) {
     assert.equal(original.planVersion, 0);
     assert.equal(original.batch, batch);
     const originalLink = homeworkUrl(lesson.id, original);
-    const link = exact ? originalLink : originalLink.replace("&planVersion=0", "");
+    const slot = "hwp_" + randomUUID();
+    const plan = retainedPlanVersion !== undefined ? {
+      planId: slot, studentId: student.id, version: 1, optIn: true, savedAt: +at(1), start: +at(3), end: +at(4),
+      target: { lessonId: lesson.id, taskId: task.id, batch, version: JSON.stringify([[task.id, original.generation, original.planVersion]]) },
+    } : null;
+    if (plan) await db.$transaction(async tx => {
+      await writePlans(tx, learner.id, { [slot]: plan });
+      if (retainedPlanVersion) await recordPlanHistory(tx, learner.id, { ...plan, version: retainedPlanVersion }, slot, "scheduled", +at(1));
+    });
+    const link = plan ? `/student/return-homework?slot=${slot}&v=1` : exact ? originalLink : originalLink.replace("&planVersion=0", "");
+    const kind = plan ? "homework" : "hw_due";
+    const dedupe = plan ? `study:${slot}:1` : undefined;
     // A write to a disposable DB models a completed transport. No sender is invoked.
-    await db.notification.create({data: {userId: learner.id, kind: "hw_due", title: "Synthetic", link, createdAt: at(2),
+    const notice = await db.notification.create({data: {userId: learner.id, kind, dedupe, title: "Synthetic", link, createdAt: at(2),
       deliveries: {create: [{userId: learner.id, channel: "email", to: "nobody@example.invalid", text: "Synthetic",
         link: "https://example.invalid" + link, status: "sent", sentAt: at(2), createdAt: at(2)},
         {userId: learner.id, channel: "telegram", to: "synthetic", text: "Synthetic", status: "sent", sentAt: at(3), createdAt: at(2)}]}}});
@@ -51,6 +65,16 @@ async function checkReminder({ changedAt, exact, removed }: ReminderScenario) {
     }
     const empty = {delivered: null, completed: undefined, unavailable: undefined};
     assert.deepEqual(await readReport(), exact ? {delivered: 1, completed: 1, unavailable: 0} : empty);
+    if (plan) {
+      await db.$transaction(async tx => {
+        await cancelPlanReminders(tx, learner.id, slot);
+        if (retainedPlanVersion) await recordPlanHistory(tx, learner.id, { ...plan, version: retainedPlanVersion }, slot, "cancelled", +at(60));
+        await writePlans(tx, learner.id, {});
+      });
+      const retired = await db.notification.findUniqueOrThrow({where: {id: notice.id}, include: {deliveries: true}});
+      assert.equal(retired.link, null);
+      assert(retired.deliveries.every(delivery => delivery.status === "sent"));
+    }
     await db.$transaction(async tx => {
       const recorded = (await tx.lessonInstance.findUniqueOrThrow({where: {id: lesson.id}, select: {live: true}})).live as Record<string, never>;
       await tx.lessonInstance.update({where: {id: lesson.id}, data: {live: {
@@ -67,7 +91,8 @@ async function checkReminder({ changedAt, exact, removed }: ReminderScenario) {
     await db.notification.updateMany({where: {userId: learner.id, kind: "hw_due"}, data: {kind: "hw_retired"}});
     const result = await readReport();
     const interrupted = changedAt <= 50;
-    assert.deepEqual(result, exact ? { delivered: 1, completed: interrupted ? 0 : 1, unavailable: interrupted ? 1 : 0 } : empty);
+    const known = exact && (!plan || retainedPlanVersion === plan.version);
+    assert.deepEqual(result, known ? { delivered: 1, completed: interrupted ? 0 : 1, unavailable: interrupted ? 1 : 0 } : empty);
   } finally {
     await db.user.deleteMany({where: {id: {in: [teacher.id, learner.id]}}});
   }
@@ -83,7 +108,12 @@ async function main() {
   await checkReminder({ changedAt: 9, exact: true, removed: false });
   await checkReminder({ changedAt: 60, exact: false, removed: false });
   await checkReminder({ changedAt: 60, exact: true, removed: true });
-  console.log("P3 reminders: exact historical delivery, two channels, complete and interrupted windows, removed work, legacy uncertainty");
+  process.env.HOMEWORK_P3_STUDY_HISTORY = "on";
+  await checkReminder({ changedAt: 60, exact: true, removed: false, retainedPlanVersion: 1 });
+  await checkReminder({ changedAt: 9, exact: true, removed: false, retainedPlanVersion: 1 });
+  await checkReminder({ changedAt: 60, exact: true, removed: false, retainedPlanVersion: 0 });
+  await checkReminder({ changedAt: 60, exact: true, removed: false, retainedPlanVersion: 2 });
+  console.log("P3 reminders: exact historical delivery, two channels, complete and interrupted windows, removed work, exact personal plan, legacy uncertainty");
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => db.$disconnect());

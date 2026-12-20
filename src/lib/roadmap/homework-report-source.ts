@@ -175,6 +175,13 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
       select: { id: true, teacherId: true, studentId: true, groupId: true } }),
   ]);
   const planOwners = new Map(accounts.map(account => [account.id, readPlans(account.notify)]));
+  const planReminderRecipients = new Set(notices.filter(notice => notice.kind === "homework").map(notice => notice.userId));
+  const planHistory = new Map(accounts.flatMap(account => {
+    const studentId = learner.get(account.id);
+    if (!studentId || !planReminderRecipients.has(account.id)) return [];
+    const entries = readHomeworkStudyHistory(account.notify, studentId, -Infinity, period.to);
+    return [[account.id, new Map(entries.filter(entry => entry.kind === "plan").map(entry => [entry.id, entry]))] as const];
+  }));
   const planActions = new Set<string>();
   for (const [userId, plans] of planOwners) for (const [slotId, plan] of Object.entries(plans)) {
     const row = byLesson.get(plan.target.lessonId);
@@ -199,10 +206,16 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
     if (planKey && notice.kind === "homework") {
       const plan = planOwners.get(notice.userId)?.[planKey[1]];
       const row = plan && byLesson.get(plan.target.lessonId);
-      if (!plan || !row || plan.studentId !== student || row.lesson.studentId !== student ||
-          plan.version !== Number(planKey[2]) || resolveHomeworkTarget(row, plan.target).status === "unavailable" ||
-          (filter.format && (!plan.target.taskId || !row.steps.some(step => step.id === plan.target.taskId && step.type === filter.format)))) continue;
-      target = plan.target;
+      if (plan && row && plan.studentId === student && row.lesson.studentId === student &&
+          plan.version === Number(planKey[2]) && resolveHomeworkTarget(row, plan.target).status !== "unavailable" &&
+          (!filter.format || (plan.target.taskId && row.steps.some(step => step.id === plan.target.taskId && step.type === filter.format)))) {
+        target = plan.target;
+      } else {
+        // Moving or cancelling a plan clears its live slot and link, but keeps sent deliveries.
+        const saved = planHistory.get(notice.userId)?.get(`plan:${planKey[1]}:${planKey[2]}`);
+        if (saved?.planVersion === Number(planKey[2]) && saved.savedAt <= sentAt &&
+            (saved.status === "scheduled" || sentAt < saved.at)) target = saved.target;
+      }
     } else {
       const lessonId = /^\/class\/([\w-]+)\?/.exec(notice.link ?? "")?.[1];
       if (notice.link && lessonId) target = reminderTargetFromLink(notice.link, lessonId);
