@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { supportLinks, recordSupportComparison } from "../src/lib/teacher/support-comparison";
 import { homeworkComparisonUrl } from "../src/lib/class/homework-comparison";
+import { milestoneId, milestones, milestonesKey } from "../src/lib/homework-milestones";
 import { homeworkAttempt } from "../src/lib/homework-attempt";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -165,6 +166,17 @@ async function main() {
     assert.ok(await homeworkAttempt(instance.id, audio.user, { type: "hwSubmit", generation: 0, taskId: speech.id, value: file("b") }));
     assert.equal((await cards(audio.student.id)).size, 0);
     await db.answer.update({ where: { id: recorded.id }, data: { status: "REVIEWED", teacherReview: { ok: true, at: new Date().toISOString() } } });
+    // Upload alone also updates lastAction. Do not infer a resubmission from this or an earlier cycle.
+    const submitted = (await db.lessonInstance.findUniqueOrThrow({ where: { id: instance.id } })).live as Prisma.InputJsonObject;
+    const speechKey = milestoneId(speech.id, 0);
+    const marks = milestones(submitted)[speechKey];
+    assert.ok(marks.resubmitted && marks.resubmitted === marks.lastAction);
+    for (const resubmitted of [undefined, Date.parse(prior.at) - 1, Date.now() + 60_000]) {
+      const live = { ...submitted, [milestonesKey]: { [speechKey]: { ...marks, resubmitted } } };
+      await db.lessonInstance.update({ where: { id: instance.id }, data: { live } });
+      assert.equal((await cards(audio.student.id)).size, 0, "Speaking needs explicit resubmission in the current revision");
+    }
+    await db.lessonInstance.update({ where: { id: instance.id }, data: { live: submitted } });
     const ac = (await cards(audio.student.id)).get(audio.student.id);
     assert.ok(ac);
     assert.ok(await decideSupport(teacher.id, audio.student.id, ac.id, "show"));
