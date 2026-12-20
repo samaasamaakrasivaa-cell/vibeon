@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
     "branch": "codex/live-classroom/homework-p2-p3",
-    "head_sha": "a3ae143d213ca0b5f52c5a5481efa32893a73dfe",
-    "next": "Сверка с #545, Chromium, независимое ревью и PR CI. Затем обновить базу на main после включения зависимостей.",
+    "head_sha": "665f11d96ea16048075a7d1f26df43a60a15eb5c",
+    "next": "Сверка исправлений в #549, повторный CI и Chromium. После #545 проверить итоговое дерево с main, выпуск через 00 и 01.",
     "pr": 549,
     "stage": "review",
-    "test_run": 50614609956
+    "test_run": 50615147869
   },
   "release": null,
   "source": "direct",
