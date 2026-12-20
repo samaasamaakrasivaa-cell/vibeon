@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
     "branch": "codex/live-classroom/homework-p2-p3",
-    "head_sha": "665f11d96ea16048075a7d1f26df43a60a15eb5c",
-    "next": "Сверка исправлений в #549, повторный CI и Chromium. После #545 проверить итоговое дерево с main, выпуск через 00 и 01.",
+    "head_sha": "776af0181438080f88d05f6756de7892a71ac5f8",
+    "next": "Сверка итогового SHA с #545, #548 и #551, повторное ревью и PR CI. Публикация после допуска 00 и 01.",
     "pr": 549,
     "stage": "review",
-    "test_run": 50615147869
+    "test_run": 50615445469
   },
   "release": null,
   "source": "direct",
