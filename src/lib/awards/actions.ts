@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
+import { decideSupport } from "../teacher/homework-support";
 import { notify } from "../notify";
 import { fromZoned, parseIsoDay } from "../time";
 import { CHARACTER_KEYS } from "@/components/awards/Characters";
@@ -33,10 +34,28 @@ export type GiveInput = {
 };
 
 /** Выдать статус: титул (качество; можно показать на главном экране) или поощрение (момент; только в «Мои награды»). */
-export async function giveAward(studentId: string, x: GiveInput): Promise<R & { id?: string }> {
+export async function giveAward(studentId: string, x: GiveInput | { supportId: string; name: string; why: string; external: boolean }): Promise<R & { id?: string }> {
   const { me, s } = await teacherStudent(studentId);
   const name = x.name.trim().slice(0, 80);
   if (!name) return { ok: false, error: "name" };
+  // Personal encouragement never enters the reusable templates or translation queue.
+  if ("supportId" in x) {
+    const result = await decideSupport(me.id, studentId, x.supportId, {
+      name, why: x.why.trim().slice(0, 500), external: x.external === true,
+    });
+    if (!result) return { ok: false, error: "stale" };
+    if (result.notice) {
+      try {
+        await notify({ ...result.notice, quiet: [22, 9] });
+      } catch {
+        // The award is already committed. A retry must never issue it twice.
+        console.error("Could not queue homework encouragement notice");
+      }
+    }
+    revalidatePath("/teacher");
+    refresh(studentId);
+    return { ok: true, id: result.id };
+  }
   if (!(x.icon in ICONS) || !(x.color in METALS)) return { ok: false, error: "style" };
   const kind = x.kind === "cheer" ? "cheer" : "title";
   let until: Date | null = null;

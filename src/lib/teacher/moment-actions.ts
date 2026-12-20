@@ -1,5 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { decideSupport } from "./homework-support";
+import { supportPrefix } from "./homework-support-rules";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
 
@@ -21,6 +23,7 @@ export async function addStudentEvent(studentId: string, day: string, text: stri
 /** «Готово» — событие обсудили, из блока пропадает; delete — удалить совсем. */
 export async function closeStudentEvent(id: string, remove = false): Promise<R> {
   const me = await requireUser("TEACHER");
+  if (id.startsWith(supportPrefix)) return { ok: false, error: "nf" };
   if (remove) await db.studentEvent.deleteMany({ where: { id, teacherId: me.id } });
   else await db.studentEvent.updateMany({ where: { id, teacherId: me.id }, data: { doneAt: new Date() } });
   revalidatePath("/teacher");
@@ -30,10 +33,22 @@ export async function closeStudentEvent(id: string, remove = false): Promise<R> 
 /** Закрыть событие (учитель считает его неактуальным): из блока пропадает. */
 export async function hideMoment(id: string): Promise<R> {
   const me = await requireUser("TEACHER");
+  if (id.startsWith(supportPrefix)) return { ok: false, error: "nf" };
   const prof = await db.teacherProfile.findUnique({ where: { userId: me.id }, select: { settings: true } });
   const st = (prof?.settings ?? {}) as Record<string, unknown>;
   const list = [...((st.momentsHidden as string[] | undefined) ?? []).filter((x) => x !== id), id.slice(0, 120)].slice(-300);
   await db.teacherProfile.update({ where: { userId: me.id }, data: { settings: { ...st, momentsHidden: list } } });
   revalidatePath("/teacher");
   return { ok: true };
+}
+
+export async function supportMoment(studentId: string, id: string, action: "show" | "later" | "hide") {
+  const me = await requireUser("TEACHER");
+  if (action !== "show" && action !== "later" && action !== "hide") return false;
+  const result = await decideSupport(me.id, studentId, id, action);
+  if (action !== "show") {
+    revalidatePath("/teacher");
+    revalidatePath(`/teacher/students/${studentId}`);
+  }
+  return !!result;
 }
