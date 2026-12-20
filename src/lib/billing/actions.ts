@@ -96,6 +96,7 @@ export async function payLater(lessonId: string, back = false, expectedInvoiceId
   const error = await inTeacherSchedule(u.id, async (tx) => {
     const lesson = await tx.lessonInstance.findFirst({ where: { id: lessonId, teacherId: u.id }, include: { student: true } });
     if (!lesson?.student || lesson.student.teacherId !== u.id || (back && lesson.student.status === "ARCHIVED") || lesson.student.payType !== "POSTPAID" || lesson.deductedAt || !payable(lesson)) return "pay.err.notPayable" as const;
+    if (back && lesson.payLaterAt && lesson.price === null) return "pay.err.noPrice" as const;
     const invoices = await tx.invoice.findMany({
       where: { studentId: lesson.student.id, status: { not: "CANCELLED" }, lessonIds: { has: lessonId } },
     });

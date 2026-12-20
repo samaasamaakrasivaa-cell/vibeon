@@ -207,7 +207,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                     <StudentAvatar id={l.student.id} avatar={l.student.avatar} size={36} />
                     <span className="grow min-w-0"><b className="block truncate">{l.student.name} {l.student.lastName ?? ""}</b><span className="small muted">{dtt(l.startsAt)}{l.student.status === "ARCHIVED" && (lang === "ru" ? " · Архив" : " · Archived")}</span></span>
                     <span className="payamt">{l.missingPrice ? missing : R(l.amount)}</span>
-                    <span className="payrow-act">{l.student.payType === "POSTPAID" && l.student.status !== "ARCHIVED" && <PayLaterBtn id={l.id} invoiceId={null} back />}<LessonPaidBtn needsPrice={l.missingPrice} id={l.id} invoiceId={null} soft /></span>
+                    <span className="payrow-act">{!l.missingPrice && l.student.payType === "POSTPAID" && l.student.status !== "ARCHIVED" && <PayLaterBtn id={l.id} invoiceId={null} back />}<LessonPaidBtn needsPrice={l.missingPrice} id={l.id} invoiceId={null} soft /></span>
                   </div>
                 ))}
               </div>

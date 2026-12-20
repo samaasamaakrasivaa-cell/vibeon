@@ -592,6 +592,18 @@ async function checkReconciliation() {
   assert.ok((await billing.confirmLessonPaid(unpriced.id, 1800, null)).ok);
   assert.equal((await db.lessonInstance.findUniqueOrThrow({ where: { id: unpriced.id } })).price, 1800);
 
+  const unchanged = await learner("Still postpaid");
+  await db.student.update({ where: { id: unchanged.id }, data: { price: null } });
+  const uncertain = await add(unchanged.id, null);
+  assert.ok((await change(unchanged.id, "POSTPAID")).ok);
+  assert.equal((await billing.payLater(uncertain.id, true, null)).ok, false);
+  assert.equal((await billing.billNow(unchanged.id)).ok, false);
+  assert.equal((await read()).later.find(x => x.id === uncertain.id)?.missingPrice, true);
+  assert.ok((await schedule.setLessonPrice(uncertain.id, 1200)).ok);
+  assert.ok((await billing.payLater(uncertain.id, true, null)).ok);
+  assert.ok((await billing.billNow(unchanged.id)).ok);
+  assert.equal((await db.invoice.findFirstOrThrow({ where: { studentId: unchanged.id } })).amount, 1200);
+
   const gift = await learner("No receipt", true);
   const giftKey = randomUUID();
   for (let i = 0; i < 2; i++) assert.ok((await schedule.addPack(gift.id, 4, 0, undefined, giftKey, null, true)).ok);
