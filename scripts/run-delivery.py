@@ -227,6 +227,39 @@ def object_reply(raw, reason):
         raise DeliveryError(reason) from None
 
 
+def verify_compose_reference(policy, source):
+    if not source or hashlib.sha256(source).hexdigest() != policy["compose_sha256"]:
+        raise DeliveryError("compose_reference_mismatch")
+
+
+# Give the runner only a fixed verdict. The executor checks again under lock.
+COMPOSE_CHECK = r"""
+import hashlib, os, stat, sys
+fd = os.open("/opt/vibeon/deploy/docker-compose.prod.yml",
+             os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOATIME)
+with os.fdopen(fd, 'rb') as stream:
+    before = os.fstat(fd)
+    if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= 65536:
+        sys.exit(1)
+    data = stream.read(65537)
+    if len(data) != before.st_size or before.st_ctime_ns != os.fstat(fd).st_ctime_ns:
+        sys.exit(1)
+print("exact" if hashlib.sha256(data).hexdigest() == sys.argv[1] else "different")
+"""
+
+
+def check_server_compose(connection, policy):
+    digest = policy["compose_sha256"]
+    if not HEX.fullmatch(digest):
+        raise DeliveryError("release_policy_invalid")
+    verdict = connection.run("python3 -I -B - " + digest, "compose_check_unavailable",
+                             data=COMPOSE_CHECK.encode(), timeout=30)
+    if verdict == b"different\n":
+        raise DeliveryError("compose_contract_mismatch")
+    if verdict != b"exact\n":
+        raise DeliveryError("compose_check_unavailable")
+
+
 def validate_policy(policy):
     if not isinstance(policy, dict) or set(policy) != POLICY_KEYS or policy.get("schema_version") != 1 or type(policy.get("enabled")) is not bool:
         raise DeliveryError("release_policy_invalid")
@@ -561,10 +594,15 @@ def deliver(target, policy, candidate_image=None):
         checker.write_bytes(committed_file(target, "scripts/check-release-image.sh"))
         connection = Connection(workspace / "ssh")
         try:
+            check_server_compose(connection, policy)
             state = connection.preflight(policy["shared_proxy_image"], target)
             phases = make_plan(policy, target, state, is_ancestor)
             if not phases:
                 return {"status": "already_current", "sha": target, "image": state.image}
+            # #550: require a verified snapshot for the first switch (and any retry
+            # after rollback) from the last published revision before Compose drift.
+            if state.revision == "24050643ef8f87d40e32e76372f2859e6fc19328":
+                connection.capacity(target, 0, len(phases), fresh_daily=True)
             if storage_only_changes(target, state, phases):
                 before_transfer = last_probe = connection.capacity(target, 0, 1)
                 assert_current_main(target)
@@ -692,6 +730,7 @@ def daily_full_backup(target, policy):
     with tempfile.TemporaryDirectory(prefix="vibeon-daily-backup-") as temporary:
         connection = Connection(Path(temporary) / "ssh")
         try:
+            check_server_compose(connection, policy)
             state = connection.preflight(policy["shared_proxy_image"], target)
             # A daily backup snapshots a fully initialized, already published app.
             if (state.image == policy["legacy_image"] or not SHA.fullmatch(state.revision)
@@ -811,6 +850,7 @@ def main():
                     or not args.daily_full_backup and event != "push"):
                 raise DeliveryError("trusted_main_ci_required")
             policy = validate_policy(object_reply(committed_file(target, "deploy/release-policy.json"), "release_policy_invalid"))
+            verify_compose_reference(policy, committed_file(target, "deploy/docker-compose.prod.yml"))
             if not policy["enabled"]:
                 report = {"status": "disabled", "reason": "release_policy_disabled"}
             elif args.daily_full_backup:

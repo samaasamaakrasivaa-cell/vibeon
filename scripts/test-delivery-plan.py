@@ -37,6 +37,40 @@ def ancestor(base, head):
 
 
 class PlanTest(unittest.TestCase):
+    def test_only_bounded_logging_added_to_reviewed_compose(self):
+        raw = (root / "deploy/docker-compose.prod.yml").read_bytes()
+        block = (b'    logging:\n      driver: json-file\n      options:\n'
+                 b'        max-size: "10m"\n        max-file: "3"\n')
+        for service in (b"db", b"backup"):
+            prefix = b"\n  " + service + b":\n"
+            self.assertEqual(raw.count(prefix + block), 1)
+            raw = raw.replace(prefix + block, prefix)
+        # Re-review this baseline when changing the infrastructure contract.
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         "31df07d972439ff01be2252a3f0296fba7994ca514bf7e64cf1222b77a5ed3c1")
+
+    def test_compose_policy_and_remote_gate(self):
+        data = (root / "deploy/docker-compose.prod.yml").read_bytes()
+        delivery.verify_compose_reference(POLICY, data)
+        with self.assertRaisesRegex(delivery.DeliveryError, "compose_reference_mismatch"):
+            delivery.verify_compose_reference(POLICY, data + b"\n")
+        with tempfile.TemporaryDirectory() as directory:
+            compose = Path(directory) / "compose.yml"
+            def local(command, reason, *, data, timeout):
+                self.assertEqual(command, "python3 -I -B - " + POLICY["compose_sha256"])
+                code = data.replace(b"/opt/vibeon/deploy/docker-compose.prod.yml", bytes(compose))
+                return subprocess.check_output([sys.executable, "-I", "-B", "-", POLICY["compose_sha256"]],
+                                               input=code, timeout=timeout)
+            connection = types.SimpleNamespace(run=local)
+            compose.write_bytes(data)
+            delivery.check_server_compose(connection, POLICY)
+            compose.write_bytes(data + b"# unreviewed\n")
+            with self.assertRaisesRegex(delivery.DeliveryError, "compose_contract_mismatch"):
+                delivery.check_server_compose(connection, POLICY)
+            connection.run = lambda *a, **kw: b"exact\nextra"
+            with self.assertRaisesRegex(delivery.DeliveryError, "compose_check_unavailable"):
+                delivery.check_server_compose(connection, POLICY)
+
     @unittest.skipUnless(shutil.which("ssh-keygen"), "OpenSSH key parser required")
     def test_secret_without_final_newline_remains_valid_openssh_key(self):
         with tempfile.TemporaryDirectory() as directory:
