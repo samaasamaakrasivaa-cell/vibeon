@@ -1,4 +1,5 @@
 import { syncHomeworkSeries, learnerSignals, recordHomeworkActions } from "@/lib/homework-evidence";
+import { lockShortAccount, type OpenedShort } from "@/lib/homework-short-evidence";
 import { capturePlanAction } from "@/lib/study/plan-metrics";
 import { changePriorities, priorityEnabled } from "@/lib/homework-priority-server";
 import { changeHomeworkPriority, prioritySnapshot } from "@/lib/class/homework-priority-server";
@@ -48,11 +49,13 @@ async function withLegacyAnswer(
   run: (client: Prisma.TransactionClient, afterCommit: (effect: () => void | Promise<void>) => void) => Promise<NextResponse>,
   useTransaction = false,
   resume?: { studentId: string; task: Task },
+  opened?: OpenedShort,
 ) {
   const effects: (() => void | Promise<void>)[] = [];
   const defer = (effect: () => void | Promise<void>) => { effects.push(effect); };
   const written = writtenTask(task.type);
   const transaction = async (tx: Prisma.TransactionClient) => {
+    if (opened) await lockShortAccount(tx, opened, lessonId, task.id);
     if (written) {
       const [row] = await tx.$queryRaw<{ live: Prisma.JsonValue }[]>`
         SELECT "live" FROM "LessonInstance" WHERE id = ${lessonId} FOR UPDATE
@@ -187,6 +190,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
       if (!await classTaskCanBeUsed(task, tg.id, teacher)) return bad("homework");
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
+      const opened = !teacher && body.shortExposure ? { userId: user.id, exposure: body.shortExposure } : undefined;
       return withLock(`answer:${tg.id}:${taskId}`, () => withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
       if (wordExample) {
         // Different fields of the same word set share one JSON answer across replicas.
@@ -252,7 +256,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             ...(s.phase === "completed" ? ["completed" as const] : [])], current.homework?.dueAt, at);
           const batch = readHomeworkBatches(current.live).find(b => b.taskIds.includes(taskId))?.id;
           afterCommit(() => capturePlanAction(db, user, sid, tg.id, taskId, at, batch).catch(() => undefined));
-          await recordHomeworkActions(client, tg.id, learnerSignals(s, key === "checked" && checkedHomework(task, payload), at, task, payload));
+          await recordHomeworkActions(client, tg.id, learnerSignals(s, key === "checked" && checkedHomework(task, payload), at, task, payload), opened);
           await client.$executeRaw`UPDATE "LessonInstance" SET live = jsonb_set(coalesce(nullif(live,'null'::jsonb),'{}'::jsonb), '{homeworkMilestonesV1}', ${JSON.stringify(marks)}::jsonb) WHERE id = ${tg.id}`;
         }
       }
@@ -276,7 +280,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ ok: true, status, hwDraft: !!payload.hwDraft });
       }, true, !teacher && (task.type === "essay" ? key === "text" && typeof body.value === "string"
         : key === "val" && body.value && typeof body.value === "object" && !Array.isArray(body.value) &&
-          Object.values(body.value).every((v) => typeof v === "string")) ? { studentId: sid, task } : undefined));
+          Object.values(body.value).every((v) => typeof v === "string")) ? { studentId: sid, task } : undefined, opened));
     }
     // ── общие заметки урока ученика: пишут и ученик, и учитель; у каждого ученика группы — свои
     case "snote": {

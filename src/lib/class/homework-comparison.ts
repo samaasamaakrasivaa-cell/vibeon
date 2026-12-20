@@ -19,7 +19,7 @@ type Version = {
   rows?: { text: string; edited?: string; notes: { quote: string; replacement?: string; note?: string }[] }[];
   comments: string[];
 };
-export type Comparison = { title: string; previous?: Version; current: Version };
+export type Comparison = { title: string; previous?: Version; previousIsFirst?: boolean; current: Version };
 
 function comments(...items: unknown[]) {
   return [...new Set(items.filter((item): item is string => typeof item === "string" && !!item.trim()))];
@@ -60,18 +60,23 @@ export function homeworkComparison(
   const review = answer.teacherReview as { ok?: boolean; comment?: string } | null;
   const accepted = answer.status === "REVIEWED" && review?.ok === true;
   const title = task.title ?? "";
+  const assignedAfter = history.length ? Date.parse(history.at(-1)?.at ?? "") : 0;
 
   if (task.type === "record" || task.type === "speak") {
     if (!accepted || aiDialogue(task)) return null;
     const recording = recordingFor(lesson.id, (answer.payload as { recording?: unknown } | null)?.recording);
     if (!recording) return null;
     const result: Comparison = { title, current: { recording, comments: comments(review.comment) } };
-    const prior = work.previousRecordings?.[task.id]?.at(-1);
+    const recordings = work.previousRecordings?.[task.id] ?? [];
+    const prior = recordings.at(-1);
     // Previous recordings predate the generation counter. Never pair a recording
     // from before "Assign again" with this assignment, even for the same learner.
     const earlier = recordingFor(lesson.id, prior?.recording);
     if (prior && earlier && earlier !== recording && (prior.review as { ok?: boolean } | null)?.ok === false &&
-        Date.parse(prior.at) > (history.length ? Date.parse(history.at(-1)!.at) : 0)) {
+        Date.parse(prior.at) > assignedAfter) {
+      // Reassignment keeps earlier recordings. An ambiguous date cannot prove this was the first.
+      result.previousIsFirst = recordings.length === 1 || (assignedAfter > 0 &&
+        recordings.slice(0, -1).every(item => Date.parse(item?.at) < assignedAfter));
       result.previous = { recording: earlier, comments: comments(prior.comment) };
     }
     return result;
@@ -95,6 +100,7 @@ export function homeworkComparison(
   if (prior && !prior.partial && prior.values && Object.keys(prior.values).length === keys.length &&
       keys.every(key => typeof prior.values[key] === "string" && prior.values[key].trim()) &&
       prior.feedback?.correct === false) {
+    result.previousIsFirst = saved?.attempts?.length === 1 && Date.parse(prior.returnedAt) > assignedAfter;
     result.previous = writingVersion(keys, prior.values, prior.feedback, prior.comment, prior.legacyComment);
   }
   return result;

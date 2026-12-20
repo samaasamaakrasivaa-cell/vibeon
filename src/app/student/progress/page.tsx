@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { Icon } from "@/components/Icon";
+import { supportLinks } from "@/lib/teacher/support-comparison";
 import { Medal } from "@/components/awards/Medal";
 import { ProgressHead, type ProgressTab } from "@/components/student/SectionTabs";
 import { ProgressStats } from "@/components/student/ProgressStats";
@@ -187,6 +188,7 @@ export default async function Progress({ searchParams }: { searchParams: Promise
 
   async function Awards() {
     const awards = await db.award.findMany({ where: { studentId: s!.id }, orderBy: { createdAt: "desc" } });
+    const links = await supportLinks(me, awards);
     const now = new Date();
     return (
       <section className="card" id="awards">
@@ -197,11 +199,14 @@ export default async function Progress({ searchParams }: { searchParams: Promise
             {awards.map((a) => {
               const off = a.kind === "title" && !!a.until && a.until < now;
               return (
-                <div key={a.id} className={`awitem ${a.kind === "title" && a.pinned && !off ? "pinned" : ""}`}>
+                <div key={a.id} className={`awitem [overflow-wrap:anywhere] ${a.kind === "title" && a.pinned && !off ? "pinned" : ""}`}>
                   <Medal icon={a.icon} color={a.color} size={72} shape={a.kind === "title" ? "hex" : "circle"} muted={off} />
                   <b>{a.name}</b>
                   <span className="small muted">{a.kind === "cheer" ? fmt(a.createdAt, true) : off ? t("aw.wasUntil", { d: fmt(a.until!, true) }) : a.until ? t("aw.until", { d: fmt(a.until, true) }) : t("aw.forever")}</span>
                   {a.why && <span className="awitem-why">{a.why}</span>}
+                  {links.has(a.id) && <Link className="alink small" href={links.get(a.id)!} prefetch={false}>
+                    {lang === "en" ? "Compare my answers" : "Сравнить мои ответы"}
+                  </Link>}
                 </div>
               );
             })}
