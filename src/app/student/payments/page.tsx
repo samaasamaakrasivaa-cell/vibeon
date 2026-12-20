@@ -28,7 +28,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
   const open = s.invoices.filter((i) => i.status === "SENT" || i.status === "PROOF_SENT");
   const history = s.invoices.filter((i) => i.status === "PAID");
   const pack = s.packs.find((p) => p.lessonsLeft > 0) ?? s.packs[0];
-  const left = s.packs.reduce((a, p) => a + p.lessonsLeft, 0);
+  const left = pack?.lessonsLeft ?? 0;
   const renewals = open.filter(i => i.packLessons && renewalTerms(i));
   const opts = open.some(i => i.kind === "pack") ? [] : packOptions(s);
   const uses = tab === "tariff" && s.packs.length ? await db.lessonInstance.findMany({
@@ -88,6 +88,8 @@ export default async function Payments({ searchParams }: { searchParams: Promise
               </svg>
               <div>
                 <b className="text-[20px]">{pack ? t("pay.leftOf", { n: left, total: pack.lessonsTotal }) : t("pay.noPack")}</b>
+                {s.packs.filter(p => p.lessonsLeft > 0 && p.id !== pack?.id).map(p =>
+                  <div key={p.id} className="small">{lang === "ru" ? "Другой абонемент" : "Other pack"} · {t("pay.leftOf", { n: p.lessonsLeft, total: p.lessonsTotal })}</div>)}
                 {active?.paidAt && <div className="small">{t("pt.bought", { d: date(active.paidAt) })}</div>}
                 {active?.used.length ? <div className="small">{lang === "ru" ? "Первое занятие" : "First lesson"} · {date(active.used[0].startsAt)}</div> : null}
                 {pack?.frozenUntil && <div className="small muted">{t("pay.frozen", { d: date(pack.frozenUntil) })}</div>}
@@ -150,7 +152,7 @@ export default async function Payments({ searchParams }: { searchParams: Promise
               <div className="opacity-90">{i.title}{i.packLessons && s.price ? ` · ${i.packLessons} × ${R(Math.round(i.amount / i.packLessons))}` : ""}</div>
               {i.period && <div className="mt-2 inline-flex rounded-full bg-white/20 px-3 py-1 text-[13px]"><Icon name="cal" size="sm" />&nbsp;{i.period}</div>}
               {details ? <div className="det mt-3"><Icon name="card" size="sm" /> {details}</div> : <div className="det mt-3 opacity-80">{t("pay.noDetails")}</div>}
-              {i.status === "SENT" && s.payType === "POSTPAID" && i.kind === "lessons" && i.lessonIds.length > 0 && (
+              {i.status === "SENT" && s.status === "ACTIVE" && i.kind === "lessons" && i.lessonIds.length > 0 && (
                 <div className="mt-4"><PaidButton id={i.id} /></div>
               )}
               {i.status === "PROOF_SENT" && <p className="small mt-4 mb-0">{t("pay.confirmByTeacher")}</p>}

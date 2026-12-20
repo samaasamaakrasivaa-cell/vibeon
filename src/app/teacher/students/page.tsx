@@ -13,6 +13,7 @@ import { initials, inviteUrl } from "@/lib/invite";
 import { rub } from "@/lib/teacher/data";
 import { roadmapView } from "@/lib/roadmap/progress";
 import { PackTicket } from "@/components/teacher/PackTicket";
+import { outstanding, paymentLesson, receivables } from "@/lib/billing/receivables";
 import { LessonPaidBtn } from "@/components/finance/FinanceParts";
 import { packEndsAt } from "@/lib/teacher/pack";
 import { hhmm, isoDay } from "@/lib/time";
@@ -60,15 +61,15 @@ export default async function Students({ searchParams }: { searchParams: Promise
     ? all.filter((s) => isFinanceStudent(s.status, s.invites.length > 0))
     : [];
   if (tab === "payments") {
-    const ul = await db.lessonInstance.findMany({ where: { teacherId: me.id, studentId: { in: paymentStudents.filter((s) => s.payType === "POSTPAID").map((s) => s.id) }, billedAt: null, deductedAt: null, startsAt: { lte: new Date() }, OR: [{ status: "DONE" }, { status: "MISSED", charged: true }] }, orderBy: { startsAt: "desc" }, select: { id: true, studentId: true, startsAt: true, price: true, isTrial: true } });
-    for (const l of ul) {
-      if (l.isTrial && !(l.price ?? 0)) continue;
-      const amount = l.price ?? paymentStudents.find((s) => s.id === l.studentId)?.price ?? 0;
-      if (amount <= 0) continue;
-      const u = unpaid.get(l.studentId!);
-      if (u) { u.n++; u.sum += amount; } else unpaid.set(l.studentId!, { id: l.id, startsAt: l.startsAt, amount, n: 1, sum: amount });
-    }
     const invs = await db.invoice.findMany({ where: { studentId: { in: paymentStudents.map((s) => s.id) }, status: { not: "CANCELLED" }, kind: { not: "pack" } }, orderBy: { createdAt: "desc" } });
+    const ul = await db.lessonInstance.findMany({
+      where: { ...outstanding(me.id, new Date()), studentId: { in: paymentStudents.map(s => s.id) } },
+      orderBy: { startsAt: "desc" }, select: paymentLesson,
+    });
+    for (const { id, student, startsAt, amount } of receivables(invs, ul).owed) {
+      const u = unpaid.get(student.id);
+      if (u) { u.n++; u.sum += amount; } else unpaid.set(student.id, { id, startsAt, amount, n: 1, sum: amount });
+    }
     for (const v of invs) if (!lastInv.has(v.studentId)) lastInv.set(v.studentId, { id: v.id, amount: v.amount, status: v.status, title: v.title ?? "", createdAt: v.createdAt, lessonDates: [] });
     const lids = [...lastInv.values()].flatMap((v) => invs.find((x) => x.id === v.id)!.lessonIds);
     const ls = new Map((await db.lessonInstance.findMany({ where: { id: { in: lids } }, select: { id: true, startsAt: true } })).map((l) => [l.id, l.startsAt]));
@@ -185,10 +186,10 @@ export default async function Students({ searchParams }: { searchParams: Promise
                   {unpaid.has(s.id) && ((u) => (
                     <div className="payinv">
                       <div className="grow min-w-0">
-                        <b className="block">{u.amount ? rub(u.amount, lang) : "—"}</b>
+                        <b className="block">{u.amount ? rub(u.amount, lang) : lang === "ru" ? "Уточнить цену" : "Price needed"}</b>
                         <span className="small muted">{t("lp.lastNoInv", { d: lfmt(u.startsAt) })}{u.n > 1 ? ` · ${t("lp.moreNoInv", { n: u.n, sum: rub(u.sum, lang) })}` : ""}</span>
                       </div>
-                      <LessonPaidBtn id={u.id} />
+                      <LessonPaidBtn id={u.id} invoiceId={null} needsPrice={!u.amount} />
                     </div>
                   ))(unpaid.get(s.id)!)}
                 </section>

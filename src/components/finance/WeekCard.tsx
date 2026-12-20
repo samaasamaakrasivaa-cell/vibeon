@@ -1,11 +1,11 @@
-import Link from "next/link";
+import type { ReactNode } from "react";
 import { Icon } from "../Icon";
 import { getT } from "@/lib/i18n/server";
 import { rub } from "@/lib/teacher/data";
 import type { WeekReport } from "@/lib/billing/weekly";
 
 /** «Итоги прошлой недели» в «Финансах» (то же приходит уведомлением в понедельник утром). */
-export async function WeekCard({ r, lang }: { r: WeekReport | null; lang: "ru" | "en" }) {
+export async function WeekCard({ r, lang, children }: { children?: ReactNode; r: WeekReport | null; lang: "ru" | "en" }) {
   if (!r) return null;
   const { t } = await getT();
   const R = (n: number) => rub(n, lang);
@@ -17,7 +17,7 @@ export async function WeekCard({ r, lang }: { r: WeekReport | null; lang: "ru" |
     const up = a > b;
     return <span className={`wk-d ${up ? "up" : "down"}`}>{up ? "▲" : "▼"} {money ? R(Math.abs(a - b)) : Math.abs(a - b)}</span>;
   };
-  const empty = !r.cur.done && !r.cur.received && !r.cur.earned;
+  const empty = !r.cur.done && !r.cur.received && !r.cur.earned && !r.cur.cancelled && !r.cur.moved;
   return (
     <section className="card wkcard mt-5" id="week">
       <div className="flex flex-wrap items-baseline gap-2">
@@ -32,12 +32,7 @@ export async function WeekCard({ r, lang }: { r: WeekReport | null; lang: "ru" |
           <div><span>{t("fin.wk.cancelMove")}</span><b>{r.cur.cancelled} / {r.cur.moved}</b></div>
         </div>
       )}
-      {r.waiting > 0 && (
-        <div className="wk-debt">
-          <span className="small"><b>{t("fin.wk.waiting", { s: R(r.waiting) })}</b>{r.debtors.length > 0 && <> · {r.debtors.map((x, i) => <span key={x.id}>{i > 0 && ", "}<Link className="alink" href={`/teacher/students/${x.id}`}>{x.name}</Link> {R(x.sum)}</span>)}</>}</span>
-          <Link href="?tab=check" className="btn tinted sm">{t("fin.wk.toCheck")}</Link>
-        </div>
-      )}
+      {children}
     </section>
   );
 }

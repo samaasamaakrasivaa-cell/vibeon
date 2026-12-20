@@ -119,7 +119,8 @@ async function checkInvitedStudents() {
   ]);
   assert.equal((await read()).received, 1800);
   assert.equal((await db.invoice.findFirstOrThrow({ where: { studentId: invited.id, status: "PAID" } })).id, paid.id);
-  assert.equal(await db.invoice.count({ where: { studentId: invited.id } }), 1);
+  assert.equal(await db.invoice.count({ where: { studentId: invited.id, status: "PAID" } }), 1);
+  assert.equal(await db.invoice.count({ where: { studentId: invited.id, status: "CANCELLED" } }), 1);
 
   const packStudent = await db.student.create({ data: { ...regular, name: "Invited pack learner", payType: "PACK" } });
   await db.invite.create({ data: { teacherId: teacher.id, studentId: packStudent.id, channel: "LINK", token: randomUUID(), expiresAt } });
@@ -477,6 +478,165 @@ async function checkOrdinaryPaidPack() {
   assert.equal((await db.pack.findUniqueOrThrow({ where: { id: pack.id } })).lessonsLeft, 0);
 }
 
+async function checkReconciliation() {
+  const marker = randomUUID();
+  const teacher = await db.user.create({ data: {
+    role: "TEACHER", name: "Reconciliation", email: marker + "@example.test", timezone: "UTC", teacherProfile: { create: {} },
+  } });
+  actor = teacher;
+  const teacherId = actor.id;
+  const day = new Date(Date.now() - 3 * 864e5);
+  const learner = (name: string, pack = false) => db.student.create({ data: {
+    name, teacherId, status: "ACTIVE", price: 2500, payType: pack ? "PACK" : "POSTPAID", billRule: "manual",
+  } });
+  const add = (studentId: string, price: number | null, i = 0) => db.lessonInstance.create({ data: {
+    studentId, teacherId, status: "DONE", price, startsAt: new Date(day.getTime() + i * 3600000),
+  } });
+  const read = () => financeData(teacherId, "UTC", "all", undefined, true);
+  const change = (id: string, payType: "PACK" | "POSTPAID") => schedule.savePayment(id, {
+    payType, price: 3000, packPrices: [], billRule: "manual", remindEveryDays: null, payerOn: false, payerName: "", payerContact: "",
+  });
+  const a = await learner("Deferred");
+  const b = await learner("Billed");
+  const c = await learner("Pack", true);
+  const d = await learner("Multiple");
+  await add(a.id, 30000);
+  await add(b.id, 8400);
+  assert.ok((await billing.billNow(b.id)).ok);
+  assert.ok((await billing.requestPackPayment(c.id, 4, 8000)).ok);
+  for (const n of [1, 2]) assert.ok((await billing.payLater((await add(d.id, 2300, n)).id)).ok);
+  const first = await read();
+  assert.equal(first.waiting, 51000);
+  assert.deepEqual(first.waitingBy.map(x => x.sum), [30000, 8400, 8000, 4600]);
+  assert.equal(first.waitingBy[3].items.length, 2);
+  assert.equal(first.perStudent.find(x => x.s.id === c.id)?.packDue, 8000);
+  assert.equal(first.perStudent.find(x => x.s.id === c.id)?.debt, 0);
+  assert.equal((await weekReport(teacherId, "UTC")).waiting, first.waiting);
+  const normal = await add(d.id, 1200, 3);
+  assert.ok((await billing.billNow(d.id)).ok);
+  const bill = await db.invoice.findFirstOrThrow({ where: { studentId: d.id } });
+  assert.deepEqual(bill.lessonIds, [normal.id]);
+  assert.equal(bill.amount, 1200);
+  const user = await db.user.create({ data: { role: "STUDENT", name: "Learner", email: marker + "-d@example.test" } });
+  await db.student.update({ where: { id: d.id }, data: { userId: user.id } });
+  actor = user;
+  assert.ok((await billing.reportLessonPayment(bill.id)).ok);
+  actor = teacher;
+  assert.ok((await schedule.archiveStudent(d.id, true)).ok);
+  const archived = await read();
+  assert.equal(archived.waiting, 52200);
+  assert.equal((await weekReport(teacherId, "UTC")).waiting, archived.waiting);
+  assert.equal(archived.check.toCheck.length, 1);
+  assert.equal(archived.laterSum, 4600);
+  assert.equal((await billing.payLater(archived.later[0].id, true, null)).ok, false);
+  assert.ok((await billing.confirmLessonPaid(archived.later[0].id, undefined, null)).ok);
+  assert.equal((await read()).waiting, 49900);
+  const e = await learner("Transition");
+  const previous = await add(e.id, null);
+  const before = await read();
+  assert.ok((await change(e.id, "PACK")).ok);
+  assert.equal((await read()).waiting, before.waiting);
+  assert.equal((await read()).later.find(x => x.id === previous.id)?.amount, 2500);
+  const operation = randomUUID();
+  const paidDay = day.toISOString().slice(0, 10);
+  const record = () => schedule.addPack(e.id, 4, 8001, paidDay, operation, null);
+  failPackFor = e.id;
+  await assert.rejects(record(), /Synthetic pack failure/);
+  failPackFor = null;
+  assert.equal(await db.invoice.count({ where: { studentId: e.id } }), 0);
+  assert.ok((await Promise.all([record(), record()])).every(r => r.ok));
+  assert.equal((await schedule.addPack(e.id, 8, 16000, paidDay, operation, null)).ok, false);
+  assert.equal((await schedule.addPack(e.id, 4, 8001, paidDay, randomUUID(), null)).ok, false);
+  const pack = await db.pack.findFirstOrThrow({ where: { studentId: e.id } });
+  assert.equal(await db.pack.count({ where: { studentId: e.id } }), 1);
+  assert.ok(pack.invoiceId);
+  assert.equal((await billing.readPaidPack(pack.invoiceId))?.day, paidDay);
+  assert.equal((await read()).received, before.received + 8001);
+  for (let n = 1; n <= 4; n++) await add(e.id, 3000, n);
+  await deductPacks();
+  await deductPacks();
+  const covered = await read();
+  assert.equal(covered.perStudent.find(x => x.s.id === e.id)?.earned, 8001 + 2500);
+  assert.equal(covered.waiting, before.waiting);
+  assert.equal((await db.pack.findUniqueOrThrow({ where: { id: pack.id } })).lessonsLeft, 0);
+  assert.equal((await db.lessonInstance.findUniqueOrThrow({ where: { id: previous.id } })).deductedAt, null);
+  assert.ok((await billing.confirmLessonPaid(previous.id, undefined, null)).ok);
+  const payment = await db.invoice.findFirstOrThrow({ where: { studentId: e.id, kind: "lessons" } });
+  assert.ok((await billing.undoLessonPaid(previous.id, payment.id)).ok);
+  const cancelled = await db.invoice.findUniqueOrThrow({ where: { id: payment.id } });
+  assert.equal(cancelled.status, "CANCELLED");
+  assert.deepEqual(cancelled.paidAt, payment.paidAt);
+  assert.equal((await read()).waiting, before.waiting);
+  assert.ok((await change(e.id, "POSTPAID")).ok);
+  const fresh = await add(e.id, 3000, 6);
+  assert.ok((await billing.billNow(e.id)).ok);
+  assert.deepEqual((await db.invoice.findFirstOrThrow({ where: { studentId: e.id, status: "SENT" } })).lessonIds, [fresh.id]);
+  assert.ok((await billing.confirmLessonPaid(previous.id, undefined, null)).ok);
+  const old = await db.invoice.findFirstOrThrow({ where: { studentId: e.id, kind: "lessons", status: "PAID" } });
+  assert.equal((await billing.undoLessonPaid(previous.id, payment.id)).ok, false);
+  await db.invoice.update({ where: { id: old.id }, data: { paidAt: day, closedAt: day } });
+  assert.equal((await billing.undoLessonPaid(previous.id, old.id)).ok, false);
+  assert.equal((await billing.undoPaid(old.id)).ok, false);
+  const { oneScheduledSlot } = load("../src/lib/teacher/data") as typeof import("../src/lib/teacher/data");
+  const rows = ["MISSED", "DONE"].map(status => ({ status, slotId: marker }));
+  for (const order of [rows, rows.slice().reverse()]) assert.deepEqual(oneScheduledSlot(order), [rows[1]]);
+  const { renewalAmount } = load("../src/lib/billing/renewal-details") as typeof import("../src/lib/billing/renewal-details");
+  assert.equal(renewalAmount("18 000,00 ₽"), 18000);
+  assert.equal(renewalAmount("18 000,51 ₽"), 0);
+  const unknown = await learner("No previous rate");
+  await db.student.update({ where: { id: unknown.id }, data: { price: null } });
+  const unpriced = await add(unknown.id, null);
+  assert.ok((await change(unknown.id, "PACK")).ok);
+  assert.equal((await read()).later.find(x => x.id === unpriced.id)?.missingPrice, true);
+  assert.equal((await billing.confirmLessonPaid(unpriced.id, undefined, null)).ok, false);
+  assert.ok((await billing.confirmLessonPaid(unpriced.id, 1800, null)).ok);
+  assert.equal((await db.lessonInstance.findUniqueOrThrow({ where: { id: unpriced.id } })).price, 1800);
+
+  const unchanged = await learner("Still postpaid");
+  await db.student.update({ where: { id: unchanged.id }, data: { price: null } });
+  const uncertain = await add(unchanged.id, null);
+  assert.ok((await change(unchanged.id, "POSTPAID")).ok);
+  assert.equal((await billing.payLater(uncertain.id, true, null)).ok, false);
+  assert.equal((await billing.billNow(unchanged.id)).ok, false);
+  assert.equal((await read()).later.find(x => x.id === uncertain.id)?.missingPrice, true);
+  assert.ok((await schedule.setLessonPrice(uncertain.id, 1200)).ok);
+  assert.ok((await billing.payLater(uncertain.id, true, null)).ok);
+  assert.ok((await billing.billNow(unchanged.id)).ok);
+  assert.equal((await db.invoice.findFirstOrThrow({ where: { studentId: unchanged.id } })).amount, 1200);
+
+  const gift = await learner("No receipt", true);
+  const giftKey = randomUUID();
+  for (let i = 0; i < 2; i++) assert.ok((await schedule.addPack(gift.id, 4, 0, undefined, giftKey, null, true)).ok);
+  assert.equal(await db.invoice.count({ where: { studentId: gift.id } }), 0);
+  assert.equal(await db.pack.count({ where: { studentId: gift.id } }), 1);
+  assert.equal((await billing.requestPackPayment(gift.id, 4, 8000, null)).ok, false);
+
+  const queued = await learner("Billed fallback");
+  const frozen = await add(queued.id, null);
+  await add(queued.id, 0, 1);
+  assert.ok((await billing.billNow(queued.id)).ok);
+  const sent = await db.invoice.findFirstOrThrow({ where: { studentId: queued.id } });
+  assert.deepEqual(sent.lessonIds, [frozen.id]);
+  assert.ok((await change(queued.id, "PACK")).ok);
+  assert.equal((await billing.resendInvoice(sent.id)).ok, false);
+  assert.ok((await billing.cancelInvoice(sent.id)).ok);
+  assert.equal((await read()).later.find(r => r.id === frozen.id)?.amount, 2500);
+  const key = randomUUID();
+  assert.ok((await schedule.addPack(queued.id, 4, 8000, paidDay, key, null)).ok);
+  const active = await db.pack.findFirstOrThrow({ where: { studentId: queued.id } });
+  assert.equal((await schedule.packDeduct(queued.id, active.id, paidDay, { lessonId: frozen.id })).ok, false);
+  assert.equal((await billing.requestPackPayment(queued.id, 4, 8000, null)).ok, false);
+
+  const monthly = await learner("Monthly");
+  await db.student.update({ where: { id: monthly.id }, data: { price: null, billRule: "every_4_weeks" } });
+  const priced = await add(monthly.id, 1200, -720);
+  const absent = await add(monthly.id, null, -719);
+  await billPostpaid(new Date());
+  assert.deepEqual((await db.invoice.findFirstOrThrow({ where: { studentId: monthly.id } })).lessonIds, [priced.id]);
+  assert.equal((await read()).unbilled.find(x => x.id === absent.id)?.missingPrice, true);
+  console.log("Reconciliation, deferred debt, archive, actual pack price, idempotency and undo passed");
+}
+
 async function main() {
   const marker = randomUUID();
   const teacher = await db.user.create({ data: { email: `${marker}-teacher@example.test`, name: "Fixture teacher", role: "TEACHER", timezone: "UTC", teacherProfile: { create: {} } } });
@@ -608,6 +768,7 @@ async function main() {
   await checkPackCorrection(false);
   await checkPackCorrection(true);
   await checkOrdinaryPaidPack();
+  await checkReconciliation();
   console.log("Manual payments, invited students, reminder guards, price scope, rollback and statistics passed");
 }
 void main().catch((error: unknown) => { console.error(error); process.exitCode = 1; }).finally(() => db.$disconnect());
