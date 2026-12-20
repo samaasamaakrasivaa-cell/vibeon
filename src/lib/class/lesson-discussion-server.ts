@@ -19,7 +19,7 @@ const phrase = z.string().trim().max(240).transform(s => s.replace(/\s+/gu, " ")
 export const topicCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("help"), id, taskId, generation, text: phrase.optional(), item: z.number().int().positive().optional() }).strict(),
   z.object({ type: z.literal("goal"), id, taskIds: z.array(taskId).min(1).max(100),
-    generations: z.record(taskId, generation), text: phrase.refine(s => !!s) }).strict(),
+    generations: z.record(taskId, generation), goalVersions: z.record(taskId, generation), text: phrase.refine(s => !!s) }).strict(),
   z.object({ type: z.literal("resolve"), id }).strict(),
 ]);
 type Command = z.infer<typeof topicCommand>;
@@ -163,6 +163,10 @@ export async function changeLessonDiscussion(lessonId: string, user: Owner, cmd:
       if (prior.length) return { status: prior.length === ids.length && prior.every(t =>
         sameLessonScope(t, lesson) && ids.includes(t.taskId) && t.generation === attempt(t.taskId) &&
         t.reason === cmd.type && t.item === item && t.text === text) ? 200 : 409 };
+      if (cmd.type === "goal") {
+        const { goalVersions } = lessonLinks(work, new Set(ids), lesson);
+        if (ids.some(key => cmd.goalVersions[key] !== (goalVersions[key] ?? 0))) return { status: 409 };
+      }
       const answers = await tx.answer.findMany({ where: {
         lessonInstanceId: lesson.id, studentId: studentId!, taskId: { in: ids },
       } });

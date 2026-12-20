@@ -1035,20 +1035,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         return db.$transaction(async (tx) => {
           const ids = participants.map(({ id }) => id);
           await restoreArchivedHomework(tx, ids);
-          const [current, fresh] = await Promise.all([
-            tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true } }),
-            tx.lessonInstance.findMany({ where: { id: { in: ids } }, select: { id: true, live: true, homework: true } }),
-          ]);
-          if (body.prepared && body.versions !== undefined) {
-            const targets = participants.filter(l=>l.studentId);
-            if (!body.versions || typeof body.versions !== "object" || Object.keys(body.versions).length !== targets.length ||
-              targets.some(l=>{
-                const row = fresh.find(p=>p.id===l.id);
-                return !row || body.versions[l.id] !== prioritySnapshot(row.live,row.homework,l.templateId,l.studentId).version;
-              })) return null;
-          }
+          // restoreArchivedHomework locks all existing participants in ID order.
+          // Re-read the roster and assignment only after obtaining those locks.
+          const fresh = await tx.lessonInstance.findMany({
+            where: { teacherId:user.id, ...(host.slotId ? {slotId:host.slotId} : {id:host.id,slotId:null}), status:{not:"CANCELLED"} },
+            select: { id:true, studentId:true, templateId:true, live:true, homework:true },
+          });
+          const current = fresh.find(p=>p.id===host.id);
+          if (!current || fresh.length !== ids.length ||
+            fresh.some(row=>!participants.some(p=>p.id===row.id && p.studentId===row.studentId))) return null;
           const tpl = current.templateId ? await tx.lessonTemplate.findUnique({ where: { id: current.templateId }, include: { tasks: true } }) : null;
           const hwTasks = tpl?.tasks.filter((t) => t.section === "homework" && !t.hidden && !(t.options as { teacherOnly?: boolean } | null)?.teacherOnly).sort((a, b) => a.order - b.order).map((t) => t.id) ?? [];
+          if (body.prepared && body.versions !== undefined) {
+            const targets = fresh.filter(l=>l.studentId);
+            if (body.templateId !== current.templateId || !Array.isArray(body.preparedIds) ||
+              body.preparedIds.length !== hwTasks.length || hwTasks.some(id=>!body.preparedIds.includes(id)) ||
+              !body.versions || typeof body.versions !== "object" || Object.keys(body.versions).length !== targets.length ||
+              targets.some(row=>body.versions[row.id] !== prioritySnapshot(row.live,row.homework,row.templateId,row.studentId).version)) return null;
+          }
           const at = new Date();
           const day = homeworkDay(at, user.timezone);
           const newBatch = fresh.some((participant) => readHomeworkBatches(participant.live)[0]?.closed);

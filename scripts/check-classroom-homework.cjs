@@ -4,7 +4,7 @@ const { chromium } = require("playwright");
 const { PrismaClient } = require("@prisma/client");
 const { createHash, randomUUID } = require("node:crypto");
 const db = new PrismaClient();
-const baseURL = "http://127.0.0.1:3394",
+const baseURL = process.env.HOMEWORK_PRIORITY_READ_ONLY === "1" ? "http://127.0.0.1:3395" : "http://127.0.0.1:3394",
   day = (n) => new Date(Date.now() + n * 86400000);
 const sleep = (n) => new Promise((r) => setTimeout(r, n));
 const btn = (p, name) => p.getByRole("button", { name, exact: typeof name === "string" }).first();
@@ -392,6 +392,19 @@ async function run(test) {
         .click();
       const preview = await dialog(t).innerText();
       assert(preview.includes("Alex ·") && preview.includes("Ben ·") && preview.includes("Дополнительно — 1"));
+      // Builder changed the set after the preview, without changing templateId.
+      const late = await task("Late", "gap", "A [gap].");
+      await act(t, "finish", () => click(dialog(t), "Завершить урок"), 409);
+      for (const lid of [la, lb]) {
+        const row = await current(lid);
+        assert.equal(row.status, "PLANNED");
+        assert(!row.homework.extraTaskIds.includes(four) && !row.homework.extraTaskIds.includes(late));
+      }
+      await db.task.delete({ where: { id: late } });
+      await db.lessonInstance.updateMany({ where: { id: { in: [la, lb] } }, data: { templateId: nextId } });
+      await act(t, "finish", () => click(dialog(t), "Завершить урок"), 409);
+      for (const lid of [la, lb]) assert.equal((await current(lid)).status, "PLANNED");
+      await db.lessonInstance.updateMany({ where: { id: { in: [la, lb] } }, data: { templateId } });
       await act(t, "finish", () => click(dialog(t), "Завершить урок"));
       const first = await current(la),
         second = await current(lb);
@@ -403,6 +416,97 @@ async function run(test) {
       console.log("06-01 finish OK");
     }
 
+    if (test === "readonly") {
+      await open(t, la);
+      await click(t, "Подготовленные задания");
+      assert.equal(await btn(t, "Приоритет упражнений").count(), 0);
+      await act(t, "hw", () => click(t, /^Задать · (Alex, Ben|Ben, Alex)/));
+      await t.getByRole("button", { name: "Кому задать", exact: true }).last().click();
+      await act(t, "hw", () => click(t, /^Убрать · Ben$/));
+      await act(t, "hw", () => click(t, "Убрать · Alex"));
+      await act(t, "hw", () => click(t, "Задать · Alex"));
+      assert((await current(la)).homework.extraTaskIds.includes(four));
+      assert(!(await current(lb)).homework.extraTaskIds.includes(four));
+      console.log("06-01 read-only OK");
+    }
+    if (test === "otherDraft") {
+      await open(a, la);
+      await a.route("**/act", async (route) => {
+        const body = route.request().postDataJSON();
+        if (body.type === "answer" && body.taskId === gap)
+          return route.fulfill({ status: 409, json: { ok: false, error: "stale field" } });
+        await route.continue();
+      });
+      const first = card(a, gap).locator(".tk-gapw input").first();
+      await act(a, "answer", () => first.fill("local"), 409);
+      await click(card(a, trans), "Разобрать с преподавателем");
+      await click(dialog(a), "Отметить для разбора");
+      await text(card(a, trans), "Отмечено для разбора").waitFor();
+      assert.equal(await first.inputValue(), "local");
+      assert(!(await current(la)).answers.some((ans) => ans.taskId === trans));
+      console.log("06-07 unrelated unsaved field OK");
+    }
+    if (test === "compare") {
+      const essay = await task("Write539", "essay", "Discuss the act.");
+      const attempt = (value) => ({
+        values: { text: value },
+        feedback: { correct: false, note: "Return539", fields: { text: { text: value, spans: [] } } },
+        returnedAt: day(-1).toISOString(),
+      });
+      const work = {
+        version: 4,
+        exercises: {
+          [essay]: {
+            state: "accepted",
+            draft: attempt("SECRET_DRAFT").feedback,
+            attempts: [attempt("SECRET_OLDER"), attempt("Before539")],
+          },
+        },
+      };
+      await db.lessonInstance.update({
+        where: { id: la },
+        data: { live: { homeworkWritingV1: work }, homework: { update: { taskIds: [essay] } } },
+      });
+      await db.answer.create({
+        data: {
+          lessonInstanceId: la,
+          studentId: A.id,
+          taskId: essay,
+          status: "REVIEWED",
+          payload: { text: "Final539" },
+          teacherReview: { ok: true, comment: "Accepted539", private: "SECRET_COMMENT" },
+          shownToStudent: true,
+        },
+      });
+      const query = "/api/class/" + la + "/comparison?taskId=" + essay + "&generation=";
+      for (const p of [t, a]) {
+        const res = await p.request.get(query + 0);
+        assert.equal(res.status(), 200);
+        const raw = await res.text();
+        assert(!raw.includes("SECRET_"));
+        assert(raw.includes("Before539") && raw.includes("Final539"));
+        assert.equal((await p.request.get(query + 1)).status(), 404);
+        await p.addInitScript(() => {
+          window.count539 = [];
+          window.addEventListener("vibeon:homework-compared", (e) =>
+            window.count539.push(Object.keys(e.detail).sort()),
+          );
+        });
+        await p.goto("/class/" + la + "?tab=homework&compare=" + essay + "&generation=0");
+        await text(dialog(p), "Принятая доработка").waitFor();
+        assert((await dialog(p).innerText()).includes("Before539"));
+        assert((await dialog(p).innerText()).includes("Final539"));
+        await sleep(350);
+        assert.deepEqual(await p.evaluate(() => window.count539), [["generation", "lessonId", "taskId"]]);
+        await click(dialog(p), "Close");
+      }
+      assert.equal((await b.request.get(query + 0)).status(), 404);
+      const res = await b.request.get("/class/" + la + "?tab=homework&compare=" + essay + "&generation=0");
+      assert(!/Final539|Before539|SECRET_/.test(await res.text()));
+      await db.homework.update({ where: { lessonInstanceId: la }, data: { taskIds: [] } });
+      assert.equal((await t.request.get(query + 0)).status(), 404);
+      console.log("comparison access OK");
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();
@@ -411,7 +515,10 @@ async function run(test) {
   }
 }
 async function main() {
-  const tests = ["group", "discussion", "student", "plan", "edge", "finish"];
+  const tests =
+    process.env.HOMEWORK_PRIORITY_READ_ONLY === "1"
+      ? ["readonly"]
+      : ["group", "discussion", "student", "plan", "edge", "finish", "otherDraft", "compare"];
   const chosen = process.argv.slice(2);
   for (const test of chosen.length ? chosen : tests) {
     assert(tests.includes(test));

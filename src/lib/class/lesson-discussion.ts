@@ -25,6 +25,7 @@ export type LessonContext = {
 
 export type LessonDiscussion = {
   goals: Record<string, string>;
+  goalVersions: Record<string, number>;
   versions: Record<string, number>;
   help: string[];
   resolved: string[];
@@ -65,14 +66,19 @@ export function hasLessonHelp(work: TopicWork, taskId: string) {
 export function lessonLinks(work: TopicWork, visible: Set<string>, owner?: LessonScope): LessonDiscussion {
   const versions = Object.fromEntries([...visible].map(id => [id, work.history?.[id]?.length ?? 0]));
   const goals: Record<string, string> = {};
+  const goalVersions: Record<string,number> = {};
   const help = new Set<string>();
   const resolved = new Set<string>();
   for (const topic of work.lessonDiscussionV1 ?? []) {
     const id = topic.taskId;
-    if (!visible.has(id) || versions[id] !== topic.generation || topic.replaced ||
+    if (!visible.has(id) || versions[id] !== topic.generation ||
         (owner && !sameLessonScope(topic, owner))) continue;
-    if (topic.reason === "goal") goals[id] = topic.text;
+    if (topic.reason === "goal") {
+      // Replaced entries also count. Equal wording after two changes is still a new version.
+      goalVersions[id] = (goalVersions[id] ?? 0) + 1;
+      if (!topic.replaced) goals[id] = topic.text;
+    }
     else (topic.resolved ? resolved : help).add(id);
   }
-  return { goals, versions, help: [...help], resolved: [...resolved].filter(id => !help.has(id)) };
+  return { goals, goalVersions, versions, help: [...help], resolved: [...resolved].filter(id => !help.has(id)) };
 }

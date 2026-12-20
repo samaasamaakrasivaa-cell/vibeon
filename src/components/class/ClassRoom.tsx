@@ -114,6 +114,7 @@ export type ClassData = {
   homeworkHistoryLearner?: string;
   homeworkHistoryFrom?: string;
   initialHomeworkErrors?: boolean;
+  priorityEditing?: boolean;
   assignmentPriorities?: Record<string,PrioritySnapshot>;
   compare?: {taskId: string; generation?: number};
   discussionByLesson?: Record<string, { links?: LessonLinks; compareIds?: string[]; priorities?: Record<string,PriorityState & {editable:boolean}>; previousRecordings?: Record<string, Array<{ at: string; recording: string; comment?: string }>>; history?: Record<string, PastHomework[]>; bookmarks?: string[]; summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
@@ -243,7 +244,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const acknowledged = useRef(new Map<string, unknown>());
   const [conflict, setConflict] = useState(false);
   const pendingStudentText = useRef(new Map<string, {
-    stamp: string; taskId: string; field: string; value: unknown; retryAfter: number;
+    stamp: string; taskId: string; generation: number; field: string; value: unknown; retryAfter: number;
     write: (keepalive: boolean) => Promise<unknown>;
   }>());
   const [saveState, setSaveState] = useState<"saving" | "saved" | "error">();
@@ -1065,7 +1066,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       try { sessionStorage.setItem(storage, snapshot); } catch { /* Keep in-memory retry and exit warning. */ }
       setSaveState("saving");
       setRecovery((items) => items.filter((item) => item.storage !== storage));
-      const draft = { stamp: lessonStamp, taskId, field: key, value, retryAfter: 0, write: async (keepalive: boolean) => {
+      const draft = { stamp: lessonStamp, taskId, generation, field: key, value, retryAfter: 0, write: async (keepalive: boolean) => {
         if (pendingStudentText.current.get(queueKey) !== draft) return;
         const result = await write(keepalive);
         if (pendingStudentText.current.get(queueKey) !== draft) return;
@@ -1091,7 +1092,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (text && !d.preview && (tab === "lesson" || key.startsWith("wordExample:"))) {
       // The teacher can switch templates before the debounce has reached the server.
       // Retain the edit in this tab, and retry it if the class returns to this template.
-      const draft = { stamp: lessonStamp, taskId, field: key, value, retryAfter: 0, write: async (keepalive: boolean) => {
+      const draft = { stamp: lessonStamp, taskId, generation, field: key, value, retryAfter: 0, write: async (keepalive: boolean) => {
         if (pendingStudentText.current.get(queueKey) !== draft) return;
         draft.retryAfter = performance.now() + 2_000;
         const result = await write(keepalive);
@@ -1235,7 +1236,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const editGoal = (id: string) => {
     if (!links) return;
     setDiscussionEditor({lesson: homeworkLessonId, target: {type:"goal", taskIds:[id], initial:links.goals[id],
-      generations:links.versions, name:homeworkMember?.name ?? d.student?.name ?? "",
+      generations:links.versions, goalVersions:links.goalVersions, name:homeworkMember?.name ?? d.student?.name ?? "",
       choices:hwBase.filter(t=>t.type!=="divider" && Object.hasOwn(links.versions,t.id))
         .map(t=>({id:t.id,title:t.title || t.content.split("\n")[0].slice(0,100) || t.type}))}});
   };
@@ -1255,7 +1256,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const versionsOf = (members:Recipient[]) => members.length ?
     Object.fromEntries(members.map(m=>[m.instanceId,m.snapshot.version])) : undefined;
   const priorityChoice = (task: CTask, issued: boolean) => {
-    if (!priorityAllowed(task) || !recipients.some(r=>!r.snapshot.locked.includes(task.id))) return null;
+    if (!d.priorityEditing || !priorityAllowed(task) || !recipients.some(r=>!r.snapshot.locked.includes(task.id))) return null;
     return <button type="button" className="small" onClick={()=>openPriority(issued ? hwBase :
       task.section==="homework" ? prepared : lessonTasks,task.id,issued ? homeworkSid : undefined)}>
       {en?"Priority":"Приоритет"} · {mixedLabel(task.id,recipients,en)}
@@ -1829,9 +1830,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
             onClose={()=>setComparison(undefined)} />}
         {!d.preview && tab === "homework" && discussionEditor?.lesson === homeworkLessonId &&
           <DiscussionEditor lesson={homeworkLessonId} target={discussionEditor.target} en={en}
-            flush={async()=>{await flushAnswers();return pendingStudentText.current.size===0;}}
+            flush={async()=>{
+              const target = discussionEditor.target;
+              await flushAnswers();
+              if (lessonStampRef.current !== lessonStamp) return false;
+              return target.type === "goal" || ![...pendingStudentText.current.values()].some(draft =>
+                draft.stamp === lessonStamp && draft.taskId === target.taskId && draft.generation === target.generation);
+            }}
             close={()=>setDiscussionEditor(undefined)} saved={()=>{ setDiscussionEditor(undefined);router.refresh(); }} />}
-        {teacher && editingPriority?.lesson===homeworkLessonId && editingPriority.tab===tab &&
+        {teacher && d.priorityEditing && editingPriority?.lesson===homeworkLessonId && editingPriority.tab===tab &&
           <PriorityEditor {...editingPriority} en={en} close={()=>setEditingPriority(undefined)}
             save={async(taskIds,priority,recipient,includePersonal)=>{
               const result = await rawSend("hwGroupPriority",{ taskIds,priority,recipient,includePersonal,
@@ -2067,7 +2074,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 myLessons={()=>void navigateHomework("/student/lessons")}
                 priorityControls={isPrep => {
                   const choices = isPrep ? prepared : hwBase;
-                  return recipients.length && choices.some(t=>priorityAllowed(t) && recipients.some(m=>!m.snapshot.locked.includes(t.id))) ?
+                  return d.priorityEditing && recipients.length && choices.some(t=>priorityAllowed(t) && recipients.some(m=>!m.snapshot.locked.includes(t.id))) ?
                     <div className="mb-3">
                       <button className="btn sm tinted mb-2" onClick={()=>openPriority(choices,undefined,isPrep?undefined:homeworkSid)}>
                         {en?"Exercise priorities":"Приоритет упражнений"}</button>
@@ -2246,7 +2253,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           onClose={closeTaskEditor} onSave={saveEditedTask}
         />}
         <ClassDialogs which={dlg === "cheer" ? null : dlg} close={() => setDlg(null)} d={d} hwComment={hw.teacherComment} hwInfo={{ given: hwTasks.length, prepared: preparedCount,
-          summary:summaries, versions:versionsOf(recipients) }} send={send} beforePick={flushAnswers} onFinished={() => { void returnToCabinet().catch(() => {}); }} onCheer={() => setDlg("cheer")}
+          summary:summaries, versions:versionsOf(recipients), preparedIds:prepared.filter(t=>!t.hidden && !t.options?.teacherOnly).map(t=>t.id) }} send={send} beforePick={flushAnswers} onFinished={() => { void returnToCabinet().catch(() => {}); }} onCheer={() => setDlg("cheer")}
           contextTranslation={{ enabled: translationEnabled, pending: translationPending, failed: translationFailed, toggle: toggleTranslation }} />
         {dlg === "cheer" && (
           <LessonCheer catalog={d.cheers ?? []} onClose={() => setDlg(null)} onGiven={(awardId) => rawSend("cheer", { awardId })}
@@ -3279,7 +3286,7 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, beforePick, on
   close: () => void;
   d: ClassData;
   hwComment: string | null;
-  hwInfo: { given: number; prepared: number; summary:(prepared:boolean)=>React.ReactNode; versions?:Record<string,string> };
+  hwInfo: { given: number; prepared: number; preparedIds:string[]; summary:(prepared:boolean)=>React.ReactNode; versions?:Record<string,string> };
   send: (type: string, x?: Record<string, unknown>) => Promise<{ ok: boolean }>;
   beforePick?: () => Promise<void>;
   onFinished: () => void;
@@ -3291,9 +3298,11 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, beforePick, on
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [fbTo, setFbTo] = useState<string | null>(null);
-  const [givePrep, setGivePrep] = useState(false);
+  const [preparedPreview, setPreparedPreview] = useState<string>();
+  const previewVersion = JSON.stringify([d.templateId, hwInfo.preparedIds, hwInfo.versions]);
+  const givePrep = preparedPreview === previewVersion;
   const [finishError, setFinishError] = useState(false);
-  useEffect(() => { setText(which === "hwc" ? hwComment ?? "" : ""); setDone(false); setFbTo(null); setGivePrep(false); setFinishError(false); }, [which, hwComment]);
+  useEffect(() => { setText(which === "hwc" ? hwComment ?? "" : ""); setDone(false); setFbTo(null); setPreparedPreview(undefined); setFinishError(false); }, [which, hwComment]);
   const s = d.student;
   const goal = useMemo(() => d.goal, [d.goal]);
   if (!which) return null;
@@ -3329,7 +3338,7 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, beforePick, on
         {hwInfo.prepared > 0 && (
           <label className="setting mb-3">
             <span><span>{t("cls.finishPrep", { n: hwInfo.prepared })}</span><br /><span className="small muted">{hwInfo.given > 0 ? t("cls.finishPrepAfter") : t("cls.finishPrepHint")}</span></span>
-            <span className="switch"><input type="checkbox" checked={givePrep} onChange={(e) => setGivePrep(e.target.checked)} /><span /></span>
+            <span className="switch"><input type="checkbox" checked={givePrep} onChange={(e) => setPreparedPreview(e.target.checked ? previewVersion : undefined)} /><span /></span>
           </label>
         )}
         <button type="button" className="chrnudge" onClick={onCheer}><span aria-hidden="true">💛</span><span className="grow"><b>{t("chr.btn")}</b><br /><span className="small muted">{t("chr.nudge")}</span></span><Icon name="right" size="sm" /></button>
@@ -3338,7 +3347,7 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, beforePick, on
           <button className="btn primary" disabled={busy} onClick={async () => {
             setBusy(true);
             setFinishError(false);
-            const result = await send("finish", givePrep ? { prepared: true, versions:hwInfo.versions } : {});
+            const result = await send("finish", givePrep ? { prepared: true, versions:hwInfo.versions, templateId:d.templateId, preparedIds:hwInfo.preparedIds } : {});
             setBusy(false);
             if (!result.ok) {
               setFinishError(true);
