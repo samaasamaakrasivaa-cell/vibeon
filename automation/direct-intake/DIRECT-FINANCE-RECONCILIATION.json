@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
     "branch": "codex/finance-admin/finance-reconciliation",
-    "next": "Единая сверка ожиданий, корректность учёта и операций по аудиту.",
-    "stage": "implementation"
+    "head_sha": "3d12f8e117b271bdef05ac4e13d51753d66ae53b",
+    "next": "Ревью общего сценария, CI и решение Tech Lead.",
+    "pr": 535,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
