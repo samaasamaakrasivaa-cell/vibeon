@@ -10,6 +10,9 @@ import { progressOf } from "./tasks/progress";
 import type { TaskOptions, TaskType } from "./tasks/catalog";
 import { describeHomework, type StepInfo } from "./homework-progress";
 import { isAssignedHomeworkTask } from "./homework-review";
+import { LEVELS } from "./roadmap/cefr";
+import type { HomeworkIssue } from "./roadmap/homework-completion";
+import { partsIn } from "./time";
 import { readWritingWork } from "./homework-writing";
 
 type Tx = Prisma.TransactionClient;
@@ -24,6 +27,7 @@ type Issue = Edition & {
   reason: "issued" | "added" | "reduced" | "changed";
   observed: boolean; categoriesEnabled: boolean; shortSessionActionsObserved?: boolean;
   exercises: Exercise[]; withdrawnAt?: number;
+  comparison?: HomeworkIssue["comparison"];
 };
 type Action = "started" | "saved" | "checked" | "submitted" | "completed" | "returned" |
   "resubmitted" | "accepted" | "blocked" | "unblocked";
@@ -54,6 +58,30 @@ async function write(tx: Tx, h: History) {
   await tx.$executeRaw`UPDATE "LessonInstance" SET live = jsonb_set(coalesce(nullif(live,'null'::jsonb),'{}'::jsonb),
     '{homeworkObservationV1}', ${JSON.stringify(h)}::jsonb)
     WHERE id = ${h.lessonId} AND "teacherId" = ${h.teacherId} AND "studentId" = ${h.studentId}`;
+}
+
+// Capture the recipient's context once. Neither a reporting window nor a feature flag proves use.
+async function comparisonAtIssue(tx: Tx, teacherId: string, studentId: string, issued: Date): Promise<Issue["comparison"]> {
+  const student = await tx.student.findFirst({
+    where: { id: studentId, teacherId },
+    select: { level: true, timezone: true, _count: { select: { lessons: { where: {
+      teacherId, status: "DONE", isTrial: false,
+      startsAt: { gte: new Date(+issued - 28 * 86400000), lt: issued },
+    } } } } },
+  });
+  const level = LEVELS.find(value => value === student?.level?.trim().toUpperCase());
+  if (!level || !student?.timezone) return;
+  const lessons = student._count.lessons;
+  if (!lessons) return;
+  const frequency = lessons <= 4 ? "done28d:1-4" : lessons <= 8 ? "done28d:5-8" : "done28d:9+";
+  let calendar: string;
+  try {
+    calendar = partsIn(issued, student.timezone).dow < 5 ? "mon-fri" : "sat-sun";
+  } catch {
+    // An unsupported time zone cannot be silently replaced by the server's calendar.
+    return;
+  }
+  return { variant: "standard-v1", level, frequency, calendar };
 }
 
 /** Called after assignment/priority writes, under the recipient's lesson lock in the same transaction. */
@@ -108,7 +136,7 @@ export async function syncHomeworkSeries(tx: Tx, lessonId: string, issued?: Date
       }
     }
     // A restore or the first encounter with a legacy series is not proof of initial membership.
-    const fresh = !!issued && seriesId === issued.toISOString() && batch?.issuedAt === seriesId;
+    const fresh = issued !== undefined && seriesId === issued.toISOString() && batch?.issuedAt === seriesId;
     // A prior classroom answer has no observed start in this assignment.
     const inherited = fresh && !before && (await tx.answer.findMany({ where: {
       lessonInstanceId: lessonId, studentId, taskId: { in: exercises.map(e => e.id) },
@@ -122,6 +150,7 @@ export async function syncHomeworkSeries(tx: Tx, lessonId: string, issued?: Date
     const reduced = before && required(exercises) < required(before.exercises);
     h.editions.push({ seriesId, version, issuedAt: at, dueAt, nextLessonAt: next?.startsAt.getTime() ?? before?.nextLessonAt,
       shortSessionActionsObserved: process.env.HOMEWORK_P3_STUDY_HISTORY === "on",
+      comparison: fresh && !before && !inherited ? await comparisonAtIssue(tx, teacherId, studentId, issued) : before?.comparison,
       observed: before?.observed ?? (fresh && !inherited), categoriesEnabled: true,
       reason: !before && fresh ? "issued" : reduced || removed.length ? "reduced" : added && before ? "added" : "changed",
       exercises });
