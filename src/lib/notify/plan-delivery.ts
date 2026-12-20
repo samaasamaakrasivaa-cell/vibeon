@@ -23,7 +23,7 @@ export async function deliverPlan(row: Row, clock: () => Date, dispatch = send) 
   } catch {
     // No provider call on a read failure. A competing claim or cancellation wins.
     await db.delivery.updateMany({
-      where: { id: row.id, status: PLAN_PENDING, attempts: row.attempts, notBefore: row.notBefore },
+      where: { id: row.id, notificationId: row.notificationId, status: PLAN_PENDING, attempts: row.attempts, notBefore: row.notBefore },
       data: { error: "read_failed", attempts: { increment: 1 }, status: row.attempts >= 4 ? "failed" : PLAN_PENDING,
         notBefore: new Date(+clock() + 60_000) },
     });

@@ -104,6 +104,18 @@ async function main() {
     const late = await delivery();
     assert.equal(await claimPlanDelivery(late, new Date(+now+900000)), undefined);
     id = await slot(); await save(); await run();
+    const oldZone = await delivery();
+    await db.user.update({ where: { id: user.id }, data: { timezone: "Europe/London" } });
+    assert.equal(await claimPlanDelivery(oldZone, now), undefined);
+    const london = new Date(+now + 3 * 3600000);
+    await queuePlanReminders(london);
+    const movedZone = await delivery();
+    assert.equal(movedZone.id, oldZone.id);
+    assert.notEqual(movedZone.notificationId, oldZone.notificationId);
+    assert.equal(await claimPlanDelivery(oldZone, london), undefined);
+    assert.ok(await claimPlanDelivery(movedZone, london));
+    await db.user.update({ where: { id: user.id }, data: { timezone: user.timezone } });
+    id = await slot(); await save(); await run();
     const muted = await delivery();
     await db.user.update({ where: { id: user.id }, data: { notify: { quiet: null, tg: { lessons: false } } } });
     await save();
@@ -121,6 +133,11 @@ async function main() {
     const ambiguous = await delivery();
     await deliverPlan(ambiguous, () => now, async () => { throw new Error("timeout"); });
     assert.equal((await delivery()).status, "unknown");
+    await db.user.update({ where: { id: user.id }, data: { timezone: "Europe/London" } });
+    await queuePlanReminders(london);
+    assert.equal((await delivery()).notificationId, ambiguous.notificationId);
+    assert.equal((await delivery()).status, "unknown");
+    await db.user.update({ where: { id: user.id }, data: { timezone: user.timezone } });
     await deliverPlan(ambiguous, () => new Date(+now + 360000), provider);
     assert.equal(sends, 1);
     id = await slot(); await save(); await run();
@@ -187,6 +204,16 @@ async function main() {
       assert.equal(tgOutbox.length, 2);
       await db.user.update({ where: { id: user.id }, data: { notify: { quiet: null } } });
     }
+    // The local time 02:30 occurs twice at the end of DST. Only one instant is selected.
+    id = await slot();
+    await db.studySlot.update({ where: { id }, data: { date: "2031-10-26", from: "2031-10-26", startMin: 150 } });
+    await db.user.update({ where: { id: user.id }, data: { timezone: "Europe/Berlin" } });
+    await save();
+    const beforeFold = await count();
+    await queuePlanReminders(new Date("2031-10-26T00:15:00Z"));
+    await queuePlanReminders(new Date("2031-10-26T01:15:00Z"));
+    assert.equal(await count(), beforeFold + 1);
+    await db.user.update({ where: { id: user.id }, data: { timezone: user.timezone } });
     // Generic homework still uses the P1 path even with an explicit plan on the same lesson.
     await db.user.update({ where: { id: user.id }, data: { telegramChatId: null } });
     const general = await db.studySlot.create({ data: { studentId: student.id, kind: "homework", repeat: false,

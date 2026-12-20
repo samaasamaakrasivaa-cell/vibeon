@@ -131,10 +131,27 @@ export async function queuePlanReminders(now: Date, currentTime = () => now) {
       const active = await current(tx, user.id, slot.id, currentTime());
       if (!active) return cancelPlanReminders(tx, user.id, slot.id);
       const { title, link, dedupe, routes } = active;
-      const existing = await tx.notification.findUnique({ where: { dedupe }, select: { id: true, title: true } });
+      const existing = await tx.notification.findUnique({ where: { dedupe }, select: {
+        id: true, userId: true, title: true, link: true,
+        deliveries: { select: { id: true, attempts: true, status: true, channel: true, to: true, error: true } },
+      } });
       if (existing) {
-        if (existing.id === active.eventId && existing.title !== title) {
-          await tx.notification.update({ where: { id: existing.id }, data: { title } });
+        if (existing.userId !== user.id || existing.link !== link) return;
+        if (existing.id === active.eventId) {
+          if (existing.title !== title) await tx.notification.update({ where: { id: existing.id }, data: { title } });
+          return;
+        }
+        // The same calendar time can move to a later instant after a timezone change.
+        // Reuse the unsent event and its routes. Never replay any provider handoff.
+        if (existing.deliveries.some(d => d.attempts || d.status === PLAN_SENDING)) return;
+        await tx.notification.update({ where: { id: existing.id }, data: { id: active.eventId, title } });
+        for (const delivery of existing.deliveries) {
+          const route = routes.find(r => r.channel === delivery.channel && r.to === delivery.to);
+          if (!route || (delivery.status !== PLAN_PENDING && delivery.error !== "inactive")) continue;
+          await tx.delivery.updateMany({
+            where: { id: delivery.id, notificationId: active.eventId, attempts: 0 },
+            data: { status: PLAN_PENDING, notBefore: route.notBefore, error: null, text: title },
+          });
         }
         return;
       }
@@ -152,7 +169,7 @@ export async function claimPlanDelivery(d: Delivery & { notification: { dedupe: 
     const match = /^study:(hwp_[\w-]+):(\d+)$/.exec(d.notification?.dedupe ?? "");
     const active = match && await current(tx, d.userId, match[1], now, Number(match[2]));
     const route = active?.routes.find(r => r.channel === d.channel && r.to === d.to);
-    const where = { id: d.id, userId: d.userId, status: PLAN_PENDING, attempts: d.attempts, notBefore: d.notBefore };
+    const where = { id: d.id, notificationId: d.notificationId, userId: d.userId, status: PLAN_PENDING, attempts: d.attempts, notBefore: d.notBefore };
     if (d.notBefore > now) return;
     if (!active || active.eventId !== d.notificationId || !route || active.dedupe !== d.notification?.dedupe) {
       const error = !active ? "inactive" : !route ? "route_unavailable" : "stale_event";
