@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "2d4e01ede31cdddb5a3c12048c6920ba97ad375b",
     "branch": "codex/homework/checkpoint-revision-queue",
-    "next": "Проверить динамику очереди при запросе доработки и повторной сдаче",
-    "stage": "implementation"
+    "head_sha": "78751645dd8778170f294d7b402a6d8d273aa5f9",
+    "next": "Проверить отправку и повторное загорание счётчика в Chromium и CI",
+    "pr": 529,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
