@@ -18,6 +18,7 @@ import { multipleChoiceRescoreEnabled, multipleChoiceScoringModes } from "./mult
 import { adjusted, checkpointFeedback, feedbackRequest, feedbackRequests, needsManualReason } from "./feedback";
 import { checkpointVerdicts, maxCheckpointCardTime } from "./report";
 import { checkpointStarted, progress, snapshot, summary } from "./data";
+import { reviewNoticeKey, syncRevisionNotice } from "./review-queue";
 import { improvementTarget, refreshRevision, submitAttempt, submitImprovement } from "./revision-server";
 import { activeRevision, reviewState, theoryDraftSchema, verifiedPoints, type Revision, type RevisionDraft } from "./revisions";
 import type { Stage } from "../roadmap/cefr";
@@ -30,7 +31,6 @@ const reviewLink = (id: string) => `/teacher/placement/checkpoints/${id}`;
 const multipleChoiceWritesEnabled = true;
 // Enable recording of the new metadata after the compatible reader is live.
 const explanationWritesEnabled = true;
-const reviewNoticeKey = (id: string) => `checkpoint-submitted:${id}`;
 
 export async function checkpointDefaultDueDate(studentId: string) {
   const teacher = await requireUser("TEACHER");
@@ -123,7 +123,7 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
     };
     if (cp.status === checkpointRemovedStatus) return { error: "Срез недоступен." };
     if (cp.status !== checkpointStatus.assigned) return mode === "submit"
-      ? { ok: true, submission: cp.status === checkpointStatus.review ? submission : undefined }
+      ? { ok: true, submission: cp.status === checkpointStatus.review && !reviewState(data, {}).waiting ? submission : undefined }
       : { error: "Срез уже отправлен." };
     const cards = checkpointCards(data.definition);
     const card = cards[index];
@@ -303,6 +303,7 @@ export async function requestCheckpointRevision(id: string, key: string, version
       data.revisionVersion = randomUUID();
       data.revisionDraft = retained;
       await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });
+      await syncRevisionNotice(tx, id);
       return { ok: true };
     }
     if (active) return { error: "Задание уже возвращено." };
@@ -319,9 +320,10 @@ export async function requestCheckpointRevision(id: string, key: string, version
     data.revisionVersion = randomUUID();
     data.revisionDraft = retained;
     await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });
+    await syncRevisionNotice(tx, id);
     return { ok: true };
   });
-  if (result.ok) refreshRevision(id);
+  if (result.ok) refreshRevision(id, decision ? undefined : teacher.id);
   return result;
 }
 
@@ -345,10 +347,11 @@ export async function submitCheckpointRevision(id: string, key: string, revision
     submitAttempt(data, key, revision, voice ? { value: "", recording: revision.recording, unknown: false } :
       { value: value.trim(), unknown: false });
     await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });
-    return { ok: true };
+    return { ok: true, teacherId: await syncRevisionNotice(tx, id) };
   });
-  if (result.ok) refreshRevision(id);
-  return result;
+  if (!result.ok) return result;
+  refreshRevision(id, result.teacherId);
+  return { ok: true };
 }
 
 export async function improveCheckpointText(id: string, key: string, published: string, value: string) {
@@ -364,10 +367,10 @@ export async function improveCheckpointText(id: string, key: string, published: 
     if (!target) return false;
     const updated = submitImprovement(target, { value: value.trim(), unknown: false });
     await tx.checkpoint.update({ where: { id }, data: { results: json(updated) } });
-    return true;
+    return syncRevisionNotice(tx, id);
   });
   if (!saved) return { error: "Задание изменилось или уже отправлено. Скопируйте ответ и обновите страницу." };
-  refreshRevision(id);
+  refreshRevision(id, saved);
   return { ok: true };
 }
 
@@ -471,8 +474,6 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
         else delete publishedFeedback[row.id];
       }
       await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });
-      refreshRevision(id);
-      revalidatePath("/student/tests");
       return { ok: true };
     }
     delete data.interim;
@@ -499,7 +500,10 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
     revalidatePath("/student/progress");
     return { ok: true };
   });
-  if (!interim && outcome.ok) publish(`homework-review:${teacher.id}`, "change", {});
+  if (outcome.ok) {
+    if (interim) refreshRevision(id, teacher.id);
+    else publish(`homework-review:${teacher.id}`, "change", {});
+  }
   return outcome;
 }
 
@@ -522,6 +526,7 @@ export async function removeCheckpointAssignment(id: string, expectedStatus: str
     return { ok: true as const, studentId: checkpoint.studentId };
   });
   if (result.ok && result.studentId) {
+    publish(`homework-review:${teacher.id}`, "change", {});
     revalidatePath("/teacher/placement/templates");
     revalidatePath(reviewLink(id));
     revalidatePath("/teacher");

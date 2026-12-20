@@ -1,3 +1,4 @@
+import { checkpointRevisionPhase } from "@/lib/checkpoints/review-queue";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
@@ -8,13 +9,12 @@ export async function RevisionNotices({ userId, teacher = false }: { userId: str
   const ru = lang === "ru";
   const rows = await db.$queryRaw<{ id: string; topic: string; name: string; needsRevision: boolean }[]>`
     SELECT c.id, c.results->>'topic' AS topic, s.name,
-      EXISTS (SELECT 1 FROM jsonb_each(c.results->'revisions') AS r WHERE r.value->-1->>'phase' = 'open') AS "needsRevision"
+      ${checkpointRevisionPhase} = 'open' AS "needsRevision"
     FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
     WHERE CASE WHEN ${teacher} THEN s."teacherId" ELSE s."userId" END = ${userId}
       AND c.kind = ${checkpointKind} AND c.status IN (${checkpointStatus.review}, ${checkpointStatus.done})
       AND ((${!teacher} AND c.status = ${checkpointStatus.review} AND c.results->'interim' IS NOT NULL)
-        OR EXISTS (SELECT 1 FROM jsonb_each(c.results->'revisions') AS r
-        WHERE r.value->-1->>'phase' = ${teacher ? "submitted" : "open"}))
+        OR ${checkpointRevisionPhase} = ${teacher ? "submitted" : "open"})
     ORDER BY c."assignedAt" DESC`;
   return rows.map(row => <section key={row.id} className="card flex flex-wrap items-center justify-between gap-3 mb-3">
     <div className="min-w-0 [overflow-wrap:anywhere]">

@@ -147,7 +147,7 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
           (ru ? "Теория сохранена в черновике" : "Theory saved as a draft")}
     </div>}
     {(waiting || returned.length > 0) && <section id="revision" className="card grid gap-2">
-      {waiting && <strong>{ru ? "Ждём доработку. Публикация будет доступна после нового ответа." : "Waiting for a revision before publishing."}</strong>}
+      {waiting && <strong>{ru ? "Срез на доработке. Он вернётся в «На проверку», когда ученик отправит все исправления." : "This test will return to your review queue when the student submits all requested revisions."}</strong>}
       {returned.map(row => <a className="alink" key={row.id} href={"#revision-" + row.id}>
         {ru ? "Перейти к новому ответу" : "View new answer"} №{result.rows.indexOf(row) + 1}
       </a>)}

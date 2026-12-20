@@ -1,4 +1,5 @@
 import "server-only";
+import { studentRevision } from "./revisions";
 import { checkpointResult } from "./definition";
 import { checkpointAssignmentState, checkpointStarted, progress, snapshot } from "./data";
 import { checkpointOutcome } from "./report";
@@ -23,6 +24,7 @@ export type TestOverview = {
   percent?: number;
   outcome?: ReturnType<typeof checkpointOutcome>;
   interim?: string;
+  revision?: "open" | "submitted";
   start?: string;
   result?: string;
 };
@@ -105,9 +107,11 @@ export function checkpointOverview(checkpoint: {
   const data = snapshot(checkpoint.results);
   if (!data) return null;
   const state = checkpointAssignmentState(checkpoint.status, checkpointStarted(checkpoint.answers));
+  const phases = Object.keys(data.revisions ?? {}).map(key => studentRevision(data, key)?.phase);
+  const revision = phases.includes("open") ? "open" : phases.includes("submitted") ? "submitted" : undefined;
   return {
     id: checkpoint.id, category: "checkpoint", title: "rt.sliceTest", name: data.topic, subtitle: data.definition.subtopic, state,
-    dueDate: data.assignment?.dueDate, at: checkpoint.takenAt ?? checkpoint.assignedAt, submitted: !!checkpoint.takenAt,
+    revision, dueDate: data.assignment?.dueDate, at: checkpoint.takenAt ?? checkpoint.assignedAt, submitted: !!checkpoint.takenAt,
     ...(state === "reviewed" && checkpointOverviewResult(data, checkpoint.answers)),
   };
 }

@@ -9,7 +9,6 @@ import { doneOf, partsOf, stateOf } from "../placement/run";
 
 export type StudentTest = TestOverview & {
   progress?: StudyProgress;
-  revision?: "open" | "submitted";
   submission?: string;
   dueNext?: boolean;
 };
@@ -93,7 +92,7 @@ export async function studentTests(studentId: string, dashboard = false) {
       submission: submitted ? href : undefined,
       start: checkpoint.status === checkpointStatus.assigned ? href : undefined,
       interim: overview.state === "submitted" && data.interim ? href + "#interim" : undefined,
-      result: overview.state === "reviewed" ? href : undefined,
+      result: overview.revision ? href + "#revision" : overview.state === "reviewed" ? href : undefined,
     }];
   });
   const tests: StudentTest[] = [...placement, ...checkpointsWithoutAttempt, ...custom].sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id));
