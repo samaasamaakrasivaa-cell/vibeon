@@ -1,6 +1,7 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import { describeHomework, homeworkUrl, orderedActions } from "./homework-progress";
+import { manualReminderFilter } from "./homework-notices";
 import { homeworkPlanVersion } from "./homework-milestones";
 import { homeworkPolicy } from "./tasks/homework-shape";
 import { priorityState } from "./homework-priority";
@@ -37,7 +38,7 @@ export async function sendHomeworkReminder(id: string, user: Pick<User, "id" | "
     const kind = "homework_reminder";
     const link = homeworkUrl(id,actions[0]);
     const recent = await tx.notification.findMany({
-      where: { userId: student.id, kind, link:{startsWith:"/class/"+id+"?"}, createdAt: { gte: new Date(Date.now() - homeworkPolicy.interval) } },
+      where: { userId: student.id, ...manualReminderFilter, link:{startsWith:"/class/"+id+"?"}, createdAt: { gt: new Date(Date.now() - homeworkPolicy.interval) } },
       select: { link: true, dedupe:true },
     });
     if (recent.some(n=>actions.some(a=>n.link?.endsWith("#task-"+a.id) || n.dedupe?.endsWith(":batch:"+a.batch) || batchId && data.batches.find(b=>b.id===batchId)?.taskIds.some(tid=>n.link?.endsWith("#task-"+tid))))) return { status: 200, alreadySent: true } as const;

@@ -7,6 +7,11 @@ import { activity } from "./homework-milestones";
 import { describeAction, homeworkUrl, type StepInfo } from "./homework-progress";
 import { homeworkPolicy as policy } from "./tasks/homework-shape";
 
+// Lowering priority hides a reminder from the inbox. Its original key still identifies the sender.
+export const manualReminderFilter = {
+  OR: [{ kind: "homework_reminder" }, { kind: "hw_retired", dedupe: { startsWith: "manual:" } }],
+};
+
 type Row = Awaited<ReturnType<typeof homeworkFor>>[number];
 export function sameAttempt(link: string | null, id: string, step: StepInfo) {
   if (!link?.startsWith("/class/" + id + "?")) return false;
@@ -19,9 +24,11 @@ function message(row: Row, step: StepInfo, en: boolean) {
   return { link: homeworkUrl(row.lesson.id,step),
     title: (en ? "Homework · " : "Домашка · ") + describeAction(step,en)[0] };
 }
-export function autoTarget(rows: Row[], recent: { kind:string; link:string|null; createdAt:Date }[], now: Date, planned: ReadonlySet<StepInfo> = new Set()) {
+type RecentNotice = { kind: string; link: string | null; createdAt: Date; dedupe?: string | null };
+export function autoTarget(rows: Row[], recent: RecentNotice[], now: Date, planned: ReadonlySet<StepInfo> = new Set()) {
   const cutoff = now.getTime() - policy.interval;
-  if (recent.some(n => n.kind === "hw_due" && n.createdAt.getTime() > cutoff)) return;
+  if (recent.some(n => n.createdAt.getTime() > cutoff &&
+    (n.kind === "hw_due" || (n.kind === "hw_retired" && n.dedupe?.startsWith("hw:"))))) return;
   const due=(row:Row)=>row.actions.find(required)?.priorityDue===null ? Infinity : row.lesson.homework?.dueAt?.getTime() ?? Infinity;
   for (const row of rows.sort((a,b) =>
     due(a)-due(b) ||
@@ -47,8 +54,15 @@ export async function dueNotices(now:Date) {
     const [next, rows, recent] = await Promise.all([
       db.lessonInstance.findFirst({where:{studentId:s.id,status:"PLANNED",startsAt:{gt:now}},orderBy:{startsAt:"asc"}}),
       homeworkFor({studentId:s.id,startsAt:{gt:from}}),
-      db.notification.findMany({where:{userId:s.user.id,createdAt:{gte:from}, OR:[{kind:{in:["hw_due","homework_reminder"]}},
-        {dedupe:{startsWith:"study:"},link:{contains:"homework"}}]},select:{kind:true,link:true,createdAt:true}}),
+      db.notification.findMany({
+        where: { userId: s.user.id, createdAt: { gte: from }, OR: [
+          { kind: "hw_due" },
+          ...manualReminderFilter.OR,
+          { kind: "hw_retired", dedupe: { startsWith: "hw:" }, createdAt: { gt: new Date(+now - policy.interval) } },
+          { dedupe: { startsWith: "study:" }, link: { contains: "homework" } },
+        ] },
+        select: { kind: true, link: true, createdAt: true, dedupe: true },
+      }),
     ]);
     if (!next || +next.startsAt > +now + policy.interval) continue;
     const target = autoTarget(rows,recent,now,await plannedSteps(rows,s.id,s.user,now));
@@ -70,5 +84,18 @@ export async function currentDue(userId:string, link:string|null, dedupe:string|
   const step = row?.actions.find(s => required(s) && !s.help && sameAttempt(link,row.lesson.id,s));
   const user = next.student?.user;
   if (!step || !user || (await plannedSteps([row],sid,user,now)).has(step)) return;
+  // The teacher may have reminded the learner while this delivery waited for quiet hours.
+  const manual = await db.notification.findFirst({
+    where: {
+      userId, createdAt: { gt: new Date(+now - policy.interval) },
+      link: { startsWith: "/class/" + row.lesson.id + "?" },
+      AND: [manualReminderFilter, { OR: [
+        { link: { endsWith: "#task-" + step.id } },
+        ...(step.batch ? [{ dedupe: { endsWith: ":batch:" + step.batch } }] : []),
+      ] }],
+    },
+    select: { id: true },
+  });
+  if (manual) return;
   return message(row,step,user.lang === "EN");
 }

@@ -6,12 +6,15 @@ import { homeworkAttempt } from "../src/lib/homework-attempt";
 import { changePriorities } from "../src/lib/homework-priority-server";
 import { changes, lockedFormat } from "../src/lib/homework-priority";
 import { describeHomework, homeworkUrl } from "../src/lib/homework-progress";
-import { autoTarget, currentDue, sameAttempt } from "../src/lib/homework-notices";
+import { autoTarget, currentDue, dueNotices, sameAttempt } from "../src/lib/homework-notices";
 import { sendHomeworkReminder } from "../src/lib/homework-reminder";
 import { deadlines } from "../src/lib/homework-stats";
 
 async function main(){
   assert.ok(["localhost","127.0.0.1"].includes(new URL(process.env.DATABASE_URL!).hostname));
+  assert.equal(process.env.BILLING_SCHEDULER,"off");
+  assert.ok(!process.env.SMTP_HOST && !process.env.TELEGRAM_BOT_TOKEN);
+  assert.equal(await db.user.count(),0,"Use a fresh, isolated database for scheduler tests");
   const tag=randomUUID(), now=new Date();
   const person=(name:string,role:"TEACHER"|"STUDENT")=>db.user.create({data:{name,email:tag+name+"@example.invalid",role}});
   const teacher=await person("Teacher","TEACHER"), a=await person("First","STUDENT"), b=await person("Second","STUDENT");
@@ -81,6 +84,34 @@ async function main(){
     const promoted=await get();
     assert.equal(promoted.essential.remaining,1);
     assert.equal(promoted.actions[0].priorityDue,null);
+    // Changing priority archives a notice, but must not reset the 24 h limit.
+    const notices = (kind:string) => db.notification.count({where:{userId:a.id,kind}});
+    const dueLink = homeworkUrl(x.id,promoted.actions[0]);
+    const dueKey = "hw:"+x.studentId+":"+next.id;
+    assert.equal(await notices("hw_retired"),1);
+    assert.deepEqual(await sendHomeworkReminder(x.id,teacher,ids[2]),{status:200,alreadySent:true});
+    assert.deepEqual(await sendHomeworkReminder(x.id,teacher,undefined,"legacy"),{status:200,alreadySent:true});
+    assert.equal(await notices("homework_reminder"),0);
+    await dueNotices(new Date());
+    assert.equal(await notices("hw_due"),0);
+    assert.equal(await currentDue(a.id,dueLink,dueKey,new Date()),undefined);
+    // An expired manual notice no longer suppresses a due reminder.
+    await db.notification.updateMany({where:{userId:a.id,kind:"hw_retired"},data:{createdAt:new Date(+now-25*3600e3)}});
+    assert.ok(await currentDue(a.id,dueLink,dueKey,new Date()));
+    await dueNotices(new Date());
+    assert.equal(await notices("hw_due"),1);
+    // A new upcoming lesson cannot bypass the daily cap after retirement.
+    assert.ok(await changePriorities(x.id,teacher,[pick(2,2)],"recommended"));
+    assert.equal(await notices("hw_retired"),2);
+    assert.ok(await changePriorities(x.id,teacher,[pick(2,3)],"essential"));
+    const sooner=await db.lessonInstance.create({data:{teacherId,studentId:x.studentId,startsAt:new Date(+now+1800000)}});
+    await dueNotices(new Date());
+    assert.equal(await notices("hw_due"),0);
+    const soonerKey = "hw:"+x.studentId+":"+sooner.id;
+    assert.ok(await currentDue(a.id,dueLink,soonerKey,new Date()));
+    assert.deepEqual(await sendHomeworkReminder(x.id,teacher,ids[2]),{status:200,alreadySent:false});
+    assert.equal(await notices("homework_reminder"),1);
+    assert.equal(await currentDue(a.id,dueLink,soonerKey,new Date()),undefined);
     assert.equal(deadlines([{issued:+now-5000,due:+now-1000,live:promoted.lesson.live,steps:promoted.steps}],+now).total,0);
     assert.equal(changes(promoted.lesson.live)[ids[2]+":0"].length,2);
     await db.homework.update({where:{lessonInstanceId:x.id},data:{removedTaskIds:[ids[0]]}});
