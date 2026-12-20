@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50606183187
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50606183187,
+      "sha": "6cfb5bf2e6d75dd223e658413c721ecbab92be4f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50607333561,
+      "sha": "24050643ef8f87d40e32e76372f2859e6fc19328"
+    },
+    "owner_note": "Для владельца: Финансы — раскройте «Ждём оплаты», чтобы увидеть всех учеников и суммы отдельно за уроки и новые абонементы. Нажмите на имя, чтобы проверить даты и суммы.",
+    "review": {
+      "comment": 7884038051,
+      "result": "success",
+      "sha": "6cfb5bf2e6d75dd223e658413c721ecbab92be4f"
+    },
+    "site_sha": "24050643ef8f87d40e32e76372f2859e6fc19328"
+  },
   "source": "direct",
   "version": 1
 }
