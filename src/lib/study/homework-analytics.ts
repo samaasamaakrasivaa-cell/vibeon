@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { modes, times, type Conditions } from "./fragments";
 import { isHomeworkTarget, type HomeworkTarget } from "./homework-target";
 import type { HomeworkPlan } from "./plan-store";
@@ -16,19 +16,28 @@ export type ShortHistory = AnalyticsBase & {
 type Entry = PlanHistory | ShortHistory;
 type Writer = Pick<Prisma.TransactionClient, "$executeRaw">;
 const retention = 90 * 24 * 60 * 60 * 1000;
-const cleanupInterval = 60 * 60 * 1000;
+// Guard casts so a damaged event cannot stop retention for other users.
+const historyTime = Prisma.sql`CASE
+  WHEN value->>'at' ~ '^[0-9]{1,16}$' THEN (value->>'at')::bigint
+END`;
+const firstHistoryTime = Prisma.sql`CASE
+  WHEN value->>'kind' = 'plan' THEN CASE
+    WHEN value->>'savedAt' ~ '^[0-9]{1,16}$' AND ${historyTime} IS NOT NULL
+      THEN (value->>'savedAt')::bigint END
+  WHEN value->>'kind' = 'short' THEN ${historyTime}
+END`;
 
 async function save(tx: Writer, userId: string, entry: Entry) {
   if (process.env.HOMEWORK_P3_STUDY_HISTORY !== "on") return;
   const firstAt = entry.kind === "plan" ? entry.savedAt : entry.at;
-  if (firstAt <= entry.at - retention) return;
+  if (firstAt < entry.at - retention) return;
   await tx.$executeRaw`
     UPDATE "User" SET notify = jsonb_set(notify, '{homeworkPlanMetricsV1}',
       COALESCE(notify->'homeworkPlanMetricsV1', '{}'::jsonb) || jsonb_build_object('history',
         COALESCE((SELECT jsonb_object_agg(key, value) FROM (
           SELECT key, value FROM jsonb_each(COALESCE(notify->'homeworkPlanMetricsV1'->'history', '{}'::jsonb))
-          WHERE COALESCE((value->>'savedAt')::bigint, (value->>'at')::bigint) >= ${entry.at - retention} AND key <> ${entry.id}
-          ORDER BY (value->>'at')::bigint DESC, key
+          WHERE ${firstHistoryTime} >= ${entry.at - retention} AND key <> ${entry.id}
+          ORDER BY ${historyTime} DESC, key
           LIMIT 1023
         ) retained), '{}'::jsonb)
         || jsonb_build_object(${entry.id}::text, ${JSON.stringify(entry)}::jsonb)))
@@ -38,21 +47,20 @@ async function save(tx: Writer, userId: string, entry: Entry) {
             AND notify->'homeworkPlanMetricsV1'->'history'->${entry.id}::text->>'status' = 'scheduled'))`;
 }
 
-/** Call from the maintenance loop even when event recording is disabled. A
- * one-hour overlap allows the next scheduled cleanup to keep the 90-day limit. */
+/** Call from the maintenance loop even when event recording is disabled. */
 export async function purgeHomeworkStudyHistory(tx: Writer, at: number) {
-  const cutoff = at - retention + cleanupInterval;
+  const cutoff = at - retention;
   return tx.$executeRaw`
     UPDATE "User" SET notify = jsonb_set(notify, '{homeworkPlanMetricsV1,history}', COALESCE((
       SELECT jsonb_object_agg(key, value)
       FROM jsonb_each(notify->'homeworkPlanMetricsV1'->'history')
-      WHERE COALESCE((value->>'savedAt')::bigint, (value->>'at')::bigint) >= ${cutoff}
+      WHERE ${firstHistoryTime} >= ${cutoff}
     ), '{}'::jsonb))
     WHERE jsonb_typeof(notify->'homeworkPlanMetricsV1'->'history') = 'object'
       AND EXISTS (
         SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(notify->'homeworkPlanMetricsV1'->'history') = 'object'
           THEN notify->'homeworkPlanMetricsV1'->'history' ELSE '{}'::jsonb END)
-        WHERE COALESCE((value->>'savedAt')::bigint, (value->>'at')::bigint) < ${cutoff}
+        WHERE (${firstHistoryTime} >= ${cutoff}) IS NOT TRUE
       )`;
 }
 
@@ -102,17 +110,18 @@ export async function confirmedShortSession(tx: Prisma.TransactionClient, userId
   return key;
 }
 
-export function readHomeworkStudyHistory(raw: unknown, studentId: string, from: number, to: number) {
+export function readHomeworkStudyHistory(raw: unknown, studentId: string, from: number, to: number, now = Date.now()) {
   const history = (raw as { homeworkPlanMetricsV1?: { history?: Record<string, Entry> } } | null)?.homeworkPlanMetricsV1?.history ?? {};
+  const oldest = Math.max(to, now) - retention;
   const entries = Object.values(history).filter(entry => {
     if (entry?.studentId !== studentId || typeof entry.id !== "string" ||
       typeof entry.lessonId !== "string" || !Number.isSafeInteger(entry.at) ||
-      entry.at < Math.max(from, to - retention)) return false;
+      entry.at < Math.max(from, oldest)) return false;
     if (entry.kind === "short") return entry.at < to && entry.minutes > 0 && times.includes(entry.minutes) && modes.includes(entry.mode) &&
       (entry.target === null || isHomeworkTarget(entry.target) && entry.target.lessonId === entry.lessonId);
     return entry.kind === "plan" && isHomeworkTarget(entry.target) && entry.target.lessonId === entry.lessonId &&
       Number.isSafeInteger(entry.planVersion) && typeof entry.planId === "string" && Number.isSafeInteger(entry.savedAt) &&
-      entry.savedAt < to && entry.savedAt <= entry.at && entry.savedAt >= to - retention &&
+      entry.savedAt < to && entry.savedAt <= entry.at && entry.savedAt >= oldest &&
       Number.isSafeInteger(entry.start) && Number.isSafeInteger(entry.end) && entry.start < entry.end &&
       ["scheduled", "cancelled", "removed"].includes(entry.status);
   });
