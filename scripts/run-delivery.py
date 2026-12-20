@@ -599,6 +599,10 @@ def deliver(target, policy, candidate_image=None):
             phases = make_plan(policy, target, state, is_ancestor)
             if not phases:
                 return {"status": "already_current", "sha": target, "image": state.image}
+            # #550: require a verified snapshot for the first switch (and any retry
+            # after rollback) from the last published revision before Compose drift.
+            if state.revision == "24050643ef8f87d40e32e76372f2859e6fc19328":
+                connection.capacity(target, 0, len(phases), fresh_daily=True)
             if storage_only_changes(target, state, phases):
                 before_transfer = last_probe = connection.capacity(target, 0, 1)
                 assert_current_main(target)
