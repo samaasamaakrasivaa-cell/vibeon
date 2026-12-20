@@ -1,15 +1,18 @@
-"""One reviewed main transition installs the diagnostic without publishing an image."""
+"""One reviewed main transition synchronizes the Compose reference before backup without publishing an image."""
 import os
 import re
 import subprocess
 
 
-BASE = "4f26c8a89d7486f0048ddb5b040ef9c06bd07a8a"
+BASE = "a81cf60c76936176be46de4605a77710125cfba2"
 FILES = {
-    b"docs/RELEASE_RUNBOOK.md",
+    b"deploy/docker-compose.prod.yml",
+    b"deploy/release-policy.json",
+    b"docs/CD-01-delivery.md",
     b"scripts/compose-observation-scope.py",
-    b"scripts/observe-compose.py",
-    b"scripts/test-observe-compose.py",
+    b"scripts/run-delivery.py",
+    b"scripts/test-delivery-plan.py",
+    b"scripts/test-release-capacity.py",
 }
 
 
