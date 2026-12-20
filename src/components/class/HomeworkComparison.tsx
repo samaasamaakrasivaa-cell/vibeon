@@ -81,6 +81,13 @@ function ComparisonDialog({ url, lessonId, taskId, generation, en, onClose }: Pr
     return () => document.removeEventListener("visibilitychange", report);
   }, [view, lessonId, taskId, generation]);
 
+  const previousLabel = view?.previousIsFirst
+    ? (en ? "First version" : "Первая версия")
+    : (en ? "Previous version" : "Предыдущая версия");
+  const currentLabel = view?.previous
+    ? (en ? "After revision" : "После доработки")
+    : (en ? "Accepted answer" : "Принятый ответ");
+
   return <Dialog open wide onClose={onClose}
     title={view?.previous ? en ? "Accepted revision" : "Принятая доработка" : en ? "Feedback" : "Отзыв"}>
     {view?.title && <div className="mb-3 muted [overflow-wrap:anywhere]">{view.title}</div>}
@@ -97,8 +104,8 @@ function ComparisonDialog({ url, lessonId, taskId, generation, en, onClose }: Pr
           for (const other of event.currentTarget.querySelectorAll("audio")) if (other !== event.target) other.pause();
         }
       }}>
-        {view.previous && <AnswerVersion changes={changes} value={view.previous} label={en ? "Before revision" : "До доработки"} accepted={false} en={en} />}
-        <AnswerVersion changes={changes} value={view.current} label={en ? "Accepted answer" : "Принятый ответ"} accepted en={en} />
+        {view.previous && <AnswerVersion changes={changes} value={view.previous} label={previousLabel} accepted={false} en={en} />}
+        <AnswerVersion changes={changes} value={view.current} label={currentLabel} accepted en={en} />
       </div>}
   </Dialog>;
 }
