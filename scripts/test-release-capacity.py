@@ -131,6 +131,7 @@ class CapacityTest(unittest.TestCase):
         image = "sha256:" + "c" * 64
         state = delivery.State("sha256:" + "d" * 64, live, live)
         connection = Mock()
+        connection.run.return_value = b"exact\n"
         connection.preflight.return_value = state
         connection.capacity.side_effect = delivery.CapacityBlocked("insufficient_pretransfer_space", {
             "minimum_space_margin_bytes": -1,
@@ -141,10 +142,40 @@ class CapacityTest(unittest.TestCase):
                 patch.object(delivery, "verify_local_image"), patch.object(delivery, "command") as command, \
                 patch.object(delivery, "storage_only_changes", return_value=False), \
                 patch.object(delivery, "Connection", return_value=connection):
-            report = delivery.deliver(target, {"shared_proxy_image": "synthetic"}, image)
+            report = delivery.deliver(target, {"compose_sha256": "e" * 64, "shared_proxy_image": "synthetic"}, image)
         self.assertEqual(report["reason"], "insufficient_pretransfer_space")
         self.assertEqual(report["storage_capacity"], {"minimum_space_margin_bytes": -1})
         for operation in (command, connection.stage, connection.transfer, connection.apply):
+            operation.assert_not_called()
+
+    def test_compose_drift_blocks_release_before_staging_or_retention(self):
+        target = "a" * 40
+        connection = Mock()
+        connection.run.return_value = b"different\n"
+        with patch.object(delivery, "assert_current_main"), patch.object(delivery, "ensure_commit"), \
+                patch.object(delivery, "committed_file", return_value=b"synthetic"), \
+                patch.object(delivery, "Connection", return_value=connection):
+            report = delivery.deliver(target, {"compose_sha256": "e" * 64}, "sha256:" + "d" * 64)
+        self.assertEqual(report, {"status": "blocked", "reason": "compose_contract_mismatch"})
+        for operation in (connection.stage, connection.capacity, connection.transfer, connection.apply):
+            operation.assert_not_called()
+
+    def test_control_release_requires_fresh_backup_before_staging(self):
+        target = "a" * 40
+        live = "24050643ef8f87d40e32e76372f2859e6fc19328"
+        state = delivery.State("sha256:" + "d" * 64, live, live)
+        connection = Mock()
+        connection.run.return_value = b"exact\n"
+        connection.preflight.return_value = state
+        connection.capacity.side_effect = delivery.CapacityBlocked("daily_backup_not_fresh", {})
+        with patch.object(delivery, "assert_current_main"), patch.object(delivery, "ensure_commit"), \
+                patch.object(delivery, "committed_file", return_value=b"synthetic"), \
+                patch.object(delivery, "make_plan", return_value=[delivery.Phase(target, live, state.image)]), \
+                patch.object(delivery, "Connection", return_value=connection):
+            report = delivery.deliver(target, {"compose_sha256": "e" * 64, "shared_proxy_image": "synthetic"})
+        self.assertEqual(report["reason"], "daily_backup_not_fresh")
+        connection.capacity.assert_called_once_with(target, 0, 1, fresh_daily=True)
+        for operation in (connection.stage, connection.transfer, connection.apply):
             operation.assert_not_called()
 
     def test_storage_only_diff_is_exact_and_ordinary(self):
@@ -173,8 +204,9 @@ class CapacityTest(unittest.TestCase):
         image = "sha256:" + "d" * 64
         state = delivery.State(image, live, live)
         phase = delivery.Phase(live, live, image)
-        policy = {"shared_proxy_image": "synthetic"}
+        policy = {"compose_sha256": "e" * 64, "shared_proxy_image": "synthetic"}
         connection = Mock()
+        connection.run.return_value = b"exact\n"
         connection.preflight.return_value = state
         connection.capacity.return_value = {"minimum_space_margin_bytes": 1}
         connection.apply.return_value = {"status": "storage_maintained", "sha": live, "image": image}
@@ -245,8 +277,9 @@ class CapacityTest(unittest.TestCase):
         image = "sha256:" + "c" * 64
         state = delivery.State(image, live, live)
         ready = {"present_images": [image], "minimum_space_margin_bytes": delivery.CAPACITY_WARNING_MARGIN}
-        policy = {"shared_proxy_image": "synthetic"}
+        policy = {"compose_sha256": "e" * 64, "shared_proxy_image": "synthetic"}
         connection = Mock()
+        connection.run.return_value = b"exact\n"
         connection.preflight.return_value = state
         connection.capacity.return_value = ready
         connection.apply.side_effect = [
@@ -289,6 +322,7 @@ class CapacityTest(unittest.TestCase):
         image = "sha256:" + "c" * 64
         state = delivery.State(image, live, live)
         connection = Mock()
+        connection.run.return_value = b"exact\n"
         connection.preflight.return_value = state
         connection.capacity.return_value = {"minimum_space_margin_bytes": 1}
         connection.apply.return_value = {"status": "blocked", "reason": "storage_only_identity_invalid"}
@@ -302,7 +336,7 @@ class CapacityTest(unittest.TestCase):
               patch.object(delivery, "daily_full_backup") as backup,
               patch.object(delivery, "Connection", return_value=connection),
               redirect_stdout(io.StringIO())):
-            report = delivery.deliver(target, policy := {"shared_proxy_image": "synthetic"}, image)
+            report = delivery.deliver(target, policy := {"compose_sha256": "e" * 64, "shared_proxy_image": "synthetic"}, image)
         self.assertEqual(report["reason"], "storage_only_identity_invalid")
         backup.assert_not_called()
         command.assert_not_called()
@@ -312,8 +346,9 @@ class CapacityTest(unittest.TestCase):
     def test_daily_backup_executor_uses_current_image_only(self):
         target, live = "a"*40, "b"*40
         image = "sha256:" + "c"*64
-        policy = {"shared_proxy_image": "synthetic", "legacy_image": "legacy", "placement_fallback": live}
+        policy = {"compose_sha256": "e" * 64, "shared_proxy_image": "synthetic", "legacy_image": "legacy", "placement_fallback": live}
         connection = Mock()
+        connection.run.return_value = b"exact\n"
         connection.preflight.return_value = delivery.State(image, live, live)
         connection.capacity.return_value = {"minimum_space_margin_bytes": 1}
         connection.apply.return_value = {"status": "daily_backup_completed", "sha": live, "image": image}
