@@ -8,9 +8,10 @@
     "base_sha": "c47b1fc200c0b9a7bde5016e50898ac7c2b0d44f",
     "branch": "codex/live-classroom/short-exposure",
     "head_sha": "d93ad1a04ee6f683c5de7068e8aff2e9dc891a31",
-    "next": "Слот принят после #563 и PASS 04/09. Дерево a642ca61 на main c47b1fc2. Повторная сверка Classroom, слияние #562 и подтверждение CD до передачи 01.",
+    "merge_sha": "b06992e794ca0ddcdb20b636b3d75a70a73d7356",
+    "next": "#562 в main b06992e7, дерево a642ca61. Жду штатный CD 50655711621 и независимую сверку 01. После подтверждения передать очередь #561.",
     "pr": 562,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50646443325
   },
   "release": null,
