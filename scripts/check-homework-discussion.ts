@@ -225,6 +225,16 @@ async function main() {
       payload: { val: { "0": "word" } } } });
     assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, rows.id,
       { ...edit, type: "gap", content: "Two [words]" }), "protected");
+    const ordered = await db.task.create({ data: { templateId: earlier.id, section: "homework", type: "textorder",
+      title: "Sort", content: "One\nTwo\nThree", options: { fixed: [0] } } });
+    await db.homework.update({ where: { id: assignment.id }, data: { extraTaskIds: [essay.id, ordered.id] } });
+    await db.answer.create({ data: { lessonInstanceId: a.lesson.id, studentId: student.id, taskId: ordered.id,
+      status: "AUTO_CHECKED", payload: { ord: [1, 2] } } });
+    const sortEdit = { title: "Reorder", type: ordered.type, content: ordered.content, options: { fixed: [1] } };
+    assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, ordered.id, sortEdit), "protected");
+    assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, ordered.id,
+      { ...sortEdit, options: { fixed: [0], images: [], pics: [] } }, { fixed: [0] }), true);
+    assert.deepEqual(await db.task.findUnique({ where: { id: ordered.id } }), { ...ordered, title: sortEdit.title });
     await db.task.update({ where: { id: essay.id }, data: { options: { teacherOnly: true } } });
     assert.equal(await save(), false);
     await db.task.update({ where: { id: essay.id }, data: { options: {} } });
