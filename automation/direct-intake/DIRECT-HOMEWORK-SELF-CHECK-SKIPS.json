@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50605190570
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50605190570,
+      "sha": "2ebab4d018a5bd239ed0d0713f225311d6b71b5f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50606425867,
+      "sha": "3cbb3ecaafc6a120a11acf361d34394f225a02cd"
+    },
+    "owner_note": "Для владельца: Домашние задания — после кнопки «Проверить» задание с ключами и пропусками завершено. Верные варианты видны оранжевым. До проверки сохраняется черновик. В «Разобрать ошибки» можно потренироваться на копии.",
+    "review": {
+      "comment": 6429351773,
+      "result": "success",
+      "sha": "2ebab4d018a5bd239ed0d0713f225311d6b71b5f"
+    },
+    "site_sha": "3cbb3ecaafc6a120a11acf361d34394f225a02cd"
+  },
   "source": "direct",
   "version": 1
 }
