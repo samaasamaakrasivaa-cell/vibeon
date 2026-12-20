@@ -2,11 +2,17 @@
 // напоминания об уроках, словах и домашке, отправка уведомлений в Telegram и на почту. Плюс Telegram-бот.
 import { runBilling } from "./lib/billing/engine";
 import { runNotify } from "./lib/notify/reminders";
+import { maintainStudyHistory } from "./lib/study/history-maintenance";
 import { startBot } from "./lib/notify/bot";
 
 const g = globalThis as unknown as { __billing?: ReturnType<typeof setInterval> };
 if (process.env.BILLING_SCHEDULER !== "off" && !g.__billing) {
-  setTimeout(() => { void runBilling(); void runNotify(); }, 15_000);
-  g.__billing = setInterval(() => { void runBilling(); void runNotify(); }, 60_000);
+  const tick = () => {
+    void maintainStudyHistory();
+    void runBilling();
+    void runNotify();
+  };
+  setTimeout(tick, 15_000);
+  g.__billing = setInterval(tick, 60_000);
 }
 void startBot();
