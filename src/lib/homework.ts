@@ -76,17 +76,17 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     }
     const materials = (!!lessonIds || scope === "timeline") && assigned.length > 0;
     const byTask = new Map(currentHomeworkAnswers(l.answers, l.id, l.studentId).map((a) => [a.taskId, a]));
-    // задания, в которых есть что делать; сделано — когда заполнено целиком (комментарии и исправления учителя не в счёт)
-    const tasks = assigned.map((t) => ({ t, done: homeworkTaskDone(t, byTask.get(t.id)?.payload) })).filter((x) => x.done !== null);
+    const writing = readWritingWork(l.live);
+    const confirmed = (id: string) => byTask.get(id)?.status === "REVIEWED" || !!writing.exercises[id]?.state;
+    const tasks = assigned.map((t) => ({ t, done: homeworkTaskDone(t, byTask.get(t.id)?.payload, confirmed(t.id)) })).filter((x) => x.done !== null);
     const doneTasks = tasks.filter((x) => x.done);
     const started = tasks.filter((x) => { const p = byTask.get(x.t.id)?.payload as Record<string, unknown> | undefined; return !!p && Object.keys(p).some((k) => !["gnotes", "corr", "corrSent", "hist", "tries", "checked", "rounds"].includes(k)); });
-    const writing = readWritingWork(l.live);
     const pending = assigned.filter((task) => {
       const answer = byTask.get(task.id);
       // Project previously saved corrections as well, without rewriting historical answers.
       if (answer?.status === "NEEDS_REVIEW" && !answer.teacherReview)
         answer.status = reviewedArrowStatus(task, answer.payload, writing) ?? answer.status;
-      return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview);
+      return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview, undefined, confirmed(task.id));
     });
     const needs = pending.length;
     const writingOrder = new Map((hw.taskOrder.length ? hw.taskOrder : ids).map((id, index) => [id, index]));

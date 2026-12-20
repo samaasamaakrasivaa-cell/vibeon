@@ -2,6 +2,7 @@
 // Задание глазами ученика: показ и проверка для всех типов конструктора.
 // Используется в превью конструктора («Ученик увидит»), в «Поделиться», а на этапах 5–6 — в уроке и кабинете ученика.
 import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { arrowCheck } from "@/lib/homework-self-check";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { isTaskTimerSeconds, numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
@@ -101,6 +102,7 @@ function Tries({ hist = [], answer, tid, k, noKey, comment }: {
 function useChecker(o: TaskOptions, id: string) {
   const instant = (o.checkMode ?? "button") === "instant";
   // учитель подставил ответ за ученика — это не попытка ученика: в точки и счётчик попыток не идёт
+  const homework = useContext(HomeworkDiscussionContext);
   const byTeacher = useTaskRole() === "teacher";
   const [checked, setChecked] = useSlot(id, "checked", false);
   const [tries, setTries] = useSlot<Record<string, number>>(id, "tries", {});
@@ -114,7 +116,13 @@ function useChecker(o: TaskOptions, id: string) {
   };
   // в этом поле ученик ошибался (была красная попытка) — для «Разобрать ошибки», даже если потом исправил
   const wasWrong = (k: string) => (hist[k] ?? []).some((h) => !h.ok);
-  return { instant, checked: instant || checked, setChecked, tries, bump, reveal, hist, record, wasWrong, reset: () => { setChecked(false); setTries({}); setHist({}); } };
+  return { showSolutions: !!homework && checked === true && !instant && !o.noreveal, instant, checked: instant || checked, setChecked, tries, bump, reveal, hist, record, wasWrong, reset: () => { setChecked(false); setTries({}); setHist({}); } };
+}
+
+export function Solution({ text, skipped, number }: { text: string; skipped: boolean; number?: number }) {
+  const { lang } = useT();
+  const label = skipped ? lang === "en" ? "Skipped" : "Пропущено" : lang === "en" ? "Correct answer" : "Верный ответ";
+  return <span className="hw-solution"><b>{number ? number + ". " : ""}{label}</b> · {text}</span>;
 }
 
 function CheckBar({ ck, errors, total, onReset, onCheck }: { ck: ReturnType<typeof useChecker>; errors: number; total: number; onReset: () => void; onCheck?: () => void }) {
@@ -261,6 +269,8 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                             {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
                             {shown && <span className="tk-ans">{s.answers[0]}</span>}
                           </>}
+                          {ck.showSolutions && s.answers.length > 0 && !same(val[k] ?? "", s.answers) &&
+                            <Solution skipped={!val[k]?.trim()} text={s.answers.join(" / ")} />}
                           <Tries hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k}
                             comment={{ label: t("tk.gapComment", { n: gapNumbers.get(k)! }), answered: !!val[k]?.trim() }} />
                         </span>
@@ -841,13 +851,14 @@ function Arrow({ task }: { task: TaskData }) {
     }));
   };
   const errors = p.items.filter((it, i) => it.answers.length && !keyMatch(i) && !approved(i)).length;
+  const skips = !!discussion && !ck.instant && ck.checked && arrowCheck(task, { checked: true, val }, items) === "skipped";
   const showCheckResult = !discussion || !ck.checked || errors > 0 || p.items.every((_, i) => keyMatch(i) || approved(i));
   return (
     <div className="flex flex-col gap-4">
       {p.items.map((it, i) => {
         if (!visible(i)) return null;
         const matched = keyMatch(i);
-        const m: Mark = approved(i) || (discussion && matched) ? "ok"
+        const m: Mark = approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
           : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (matched ? "ok" : "bad") : undefined;
         const field = <span className="flex items-center gap-2">
           <GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
@@ -855,7 +866,9 @@ function Arrow({ task }: { task: TaskData }) {
           {(it.answers.length > 0 || discussion) && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey
             comment={{ label: t("tk.rowComment", { n: i + 1 }), answered: !matched && !!val[i]?.trim() }} />}
         </span>;
-        const reference = (!discussion || m === "bad") && (ck.reveal(String(i)) && m === "bad"
+        const reference = ck.showSolutions && !approved(i) && !matched && it.answers.length
+          ? <Solution skipped={!val[i]?.trim()} text={it.answers.join(" / ")} />
+          : (!discussion || m === "bad") && (ck.reveal(String(i)) && m === "bad"
           ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />);
         return (
           <div key={i}>
@@ -863,7 +876,7 @@ function Arrow({ task }: { task: TaskData }) {
             {discussion ? field : <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>{field}</Fixable>}
             {discussion ? <HomeworkArrowReview key={`${lessonId}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} matched={matched} approved={!!approved(i)}
               manuallyAccepted={manuallyAccepted(i)} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)}
-              reference={reference} pending={m === "bad" && discussion.role === "student" ? <span className="small text-text2">{t("tk.teacherWillSee")}</span> : undefined} /> : <>
+              reference={reference} pending={!skips && ck.checked && m === "bad" && discussion.role === "student" ? <span className="small text-text2">{t("tk.teacherWillSee")}</span> : undefined} /> : <>
               {m === "bad" && <span className="small text-text2">{t("tk.teacherWillSee")}</span>}
               {reference}
             </>}

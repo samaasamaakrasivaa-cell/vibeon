@@ -8,11 +8,31 @@ import { changeHomeworkDiscussion, readHomeworkDiscussion } from "../src/lib/hom
 import { changeWritingHomework, loadWritingHomework } from "../src/lib/homework-writing-server";
 import { homeworkPendingReview, homeworkTimeline } from "../src/lib/homework";
 import { arrowHomeworkStatus, reviewedArrowStatus } from "../src/lib/homework-arrow";
+import { homeworkTaskDone } from "../src/lib/homework-review";
+import { homeworkHints } from "../src/lib/homework-self-check";
+import { ALL_TYPES, SAMPLE, TYPES } from "../src/lib/tasks/catalog";
 import { sendHomeworkReminder } from "../src/lib/homework-reminder";
 
 async function main() {
   const url = new URL(process.env.DATABASE_URL ?? "");
   assert.ok(["localhost", "127.0.0.1"].includes(url.hostname), "Use isolated PostgreSQL");
+  for (const type of ALL_TYPES.filter(type => TYPES[type].checkable)) {
+    const task = { id: type, type, content: SAMPLE[type] ?? "Apple — Fruit", options: {} };
+    assert.equal(homeworkTaskDone(task, {}), false, type);
+    assert.equal(homeworkTaskDone(task, { checked: true }), true, type);
+    assert.equal(homeworkTaskDone(task, { checked: true, hwDraft: true }), false, type);
+    assert.equal(homeworkTaskDone({ ...task, options: { checkMode: "instant" } }, { checked: true }), false, type);
+    assert.ok(homeworkHints(task, { checked: true }).some(hint => hint.skipped && hint.text), type);
+    assert.deepEqual(homeworkHints({ ...task, options: { noreveal: true } }, { checked: true }), []);
+    assert.deepEqual(homeworkHints(task, { checked: false }), []);
+  }
+  const gap = { id: "gap", type: "gap", content: "One [A], two [B], three [C].", options: {} };
+  const draft = { val: { "0:1": "A", "0:3": "X", "0:5": " " } };
+  assert.deepEqual(homeworkHints(gap, { ...draft, checked: true }), [
+    { index: 1, skipped: false, text: "B" }, { index: 2, skipped: true, text: "C" },
+  ]);
+  assert.equal(homeworkTaskDone(gap, { val: { ...draft.val, "0:5": "C" } }), false);
+  assert.equal(homeworkTaskDone({ ...gap, type: "essay" }, { checked: true }), false);
   const tag = randomUUID();
   const teacher = await db.user.create({ data: {
     name: "Synthetic teacher", email: `${tag}-t@example.test`, role: "TEACHER", teacherProfile: { create: {} },
@@ -35,7 +55,7 @@ async function main() {
       const values = { "0": "A first sentence.", "1": index ? "A second sentence." : "A different sentence.",
         "2": index ? "A third sentence." : "Another response." };
       await db.answer.create({ data: { lessonInstanceId: lesson.id, studentId: student.id, taskId: task.id, status: "NEEDS_REVIEW",
-        payload: { val: values, ...(index ? {} : { gnotes: { "1": "Earlier comment." } }) } } });
+        payload: { checked: true, val: values, ...(index ? {} : { gnotes: { "1": "Earlier comment." } }) } } });
       return { pupil, lesson, values };
     }));
     const [a, b] = students;
@@ -95,7 +115,7 @@ async function main() {
     });
     assert.equal((await staleUndo.result).status, 409);
     assert.equal((await changeHomeworkDiscussion(a.lesson.id, teacher, { ...undo, answer: revised.val["1"] })).status, 409);
-    await db.answer.update({ where: { id: reviewed.id }, data: { payload: { val: a.values, gnotes: { "1": "Earlier comment." } } } });
+    await db.answer.update({ where: { id: reviewed.id }, data: { payload: { checked: true, val: a.values, gnotes: { "1": "Earlier comment." } } } });
     const canceled = await changeHomeworkDiscussion(a.lesson.id, teacher, undo);
     assert.ok(canceled.status === 200 && "graded" in canceled && canceled.graded);
     const afterUndo = await snapshot();
@@ -163,9 +183,25 @@ async function main() {
       const exercise = await db.task.create({ data: { templateId: template.id, type, section: "homework", title: type,
         content: type === "translate" ? "A → First.\nB → Second." : "A | FIRST → First.\nB | SECOND → Second." } });
       await db.homework.update({ where: { lessonInstanceId: a.lesson.id }, data: { taskIds: [exercise.id, unfinished.id] } });
-      const payload = { val: { "0": "My first.", "1": "My second." } };
+      const payload = { checked: true, val: { "0": "My first.", "1": "My second." } };
       const answer = await db.answer.create({ data: { lessonInstanceId: a.lesson.id, studentId: student.id, taskId: exercise.id,
         status: "NEEDS_REVIEW", payload } });
+      const partial = { val: { "0": "My first.", "1": "  " }, hist: { "0": [{ v: "My first.", ok: false }] } };
+      const checked = { ...partial, checked: true };
+      assert.equal(homeworkTaskDone(exercise, partial), false);
+      assert.equal(homeworkTaskDone(exercise, { val: payload.val }), false);
+      assert.equal(homeworkTaskDone(exercise, checked), true);
+      assert.equal(homeworkTaskDone(unfinished, checked), false, "no key for the unanswered row");
+      assert.equal(arrowHomeworkStatus(exercise, checked), "AUTO_CHECKED");
+      for (const [value, remaining] of [[partial, 2], [checked, 1], [{ ...checked, checked: false }, 2]] as const) {
+        await db.answer.update({ where: { id: answer.id }, data: { payload: value } });
+        const history = (await homeworkTimeline(timeline)).find(item => item.lesson.id === a.lesson.id)!;
+        assert.deepEqual([history.remaining, history.needs], [remaining, 0]);
+        assert.equal((await homeworkPendingReview(teacher.id)).length, 0);
+        if (remaining === 1) assert.equal((await sendHomeworkReminder(a.lesson.id, teacher, exercise.id)).status, 409);
+        assert.deepEqual((await db.answer.findUniqueOrThrow({ where: { id: answer.id } })).payload, value);
+      }
+      await db.answer.update({ where: { id: answer.id }, data: { payload } });
       const correct = { taskId: exercise.id, row: "0", type: "send", text: "", id: randomUUID(), correction: "First.", answer: "My first." } as const;
       const send = (command: Parameters<typeof changeHomeworkDiscussion>[2]) => changeHomeworkDiscussion(a.lesson.id, teacher, command);
       assert.equal((await send({ ...correct, answer: "Stale" })).status, 409);

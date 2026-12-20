@@ -1,6 +1,7 @@
 BEGIN TRANSACTION READ ONLY;
 SET LOCAL statement_timeout = '10s';
 SET LOCAL lock_timeout = '2s';
+SET LOCAL jit = off;
 
 WITH eligible AS (
   SELECT l."id", l."status", h."manual", l."templateId", l."teacherId", l."studentId", l."live",
@@ -47,6 +48,30 @@ WITH eligible AS (
   LEFT JOIN "LessonTemplate" AS lt ON lt."id" = t."templateId"
   LEFT JOIN "Unit" AS u ON u."id" = lt."unitId"
   LEFT JOIN "Course" AS co ON co."id" = u."courseId"
+), self_checks AS (
+  SELECT t.type, t.content, a.payload
+  FROM available r JOIN eligible c ON c.id = r.id
+  JOIN "Task" t ON t.id = r.task_id
+  JOIN "Answer" a ON a."lessonInstanceId" = r.id AND a."taskId" = r.task_id AND a."studentId" = c."studentId"
+  WHERE r.same_teacher AND NOT t.hidden AND (t.options->>'teacherOnly') IS DISTINCT FROM 'true'
+    AND (t.options->>'checkMode') IS DISTINCT FROM 'instant'
+    AND a.payload->'hwDraft' IS DISTINCT FROM 'true'::jsonb AND a.payload->'checked' = 'true'::jsonb
+    AND t.type IN ('gap','drag','dropdown','errors','test','tf','pairs','columns','picture','sentence',
+                   'textorder','letters','translate','transform','dictation','crossword')
+), skipped_lines AS (
+  -- Count only unambiguous exercises with a reference on every line. No row data leaves PostgreSQL.
+  SELECT s.type
+  FROM self_checks s
+  CROSS JOIN LATERAL (
+    SELECT bool_and(s.type = 'dictation' OR line ~ '(→|->)[[:space:]/]*[^[:space:]/]') AS keyed,
+           bool_or(coalesce(s.payload->'val'->>(idx::text), '') !~ '[^[:space:]]') AS skipped
+    FROM (
+      SELECT line, row_number() OVER (ORDER BY n) - 1 AS idx
+      FROM regexp_split_to_table(s.content, E'\n') WITH ORDINALITY AS lines(line,n)
+      WHERE line ~ '[^[:space:]]'
+    ) numbered
+  ) result
+  WHERE s.type IN ('translate','transform','dictation') AND result.keyed AND result.skipped
 )
 SELECT count(DISTINCT "id") AS assigned_lessons,
        count(*) AS assigned_exercises,
@@ -58,7 +83,11 @@ SELECT count(DISTINCT "id") AS assigned_lessons,
         WHERE a."teacherReview" IS NOT NULL) AS with_review,
        count(DISTINCT "id") FILTER (WHERE task_exists AND same_teacher AND other_template) AS lessons_with_saved_tasks_from_other_templates,
        count(DISTINCT "id") FILTER (WHERE NOT task_exists) AS lessons_with_missing_task_records,
-       count(DISTINCT "id") FILTER (WHERE task_exists AND NOT same_teacher) AS lessons_with_references_outside_teacher
+       count(DISTINCT "id") FILTER (WHERE task_exists AND NOT same_teacher) AS lessons_with_references_outside_teacher,
+       (SELECT count(*) FROM self_checks) AS button_checks,
+       (SELECT count(*) FROM skipped_lines WHERE type = 'translate') AS skipped_translation,
+       (SELECT count(*) FROM skipped_lines WHERE type = 'transform') AS skipped_transform,
+       (SELECT count(*) FROM skipped_lines WHERE type = 'dictation') AS skipped_dictation
 FROM available;
 
 ROLLBACK;

@@ -513,6 +513,19 @@ details.how[open] summary { margin-bottom: 6px; }
 .tk-gap.bad, .tk-slot.bad, .tk-sel.bad, .tk-line.bad { border-color: var(--bad); color: var(--bad-text); background: var(--bad-bg); }
 .tk-line.spell { border-color: var(--warn); color: var(--warn-text); background: var(--warn-bg); }
 .tk-hint { font-size: 13px; color: var(--text3); }
+.hw-solution {
+  display: inline-block;
+  max-width: 100%;
+  margin-block: .25rem;
+  padding: .25rem .55rem;
+  border-radius: .6rem;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: .9em;
+  line-height: 1.45;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .tk-ans { display: inline-block; font-size: 12px; font-weight: 600; background: var(--ok-bg); color: var(--ok-text); border-radius: 6px; padding: 0 6px; line-height: 1.7; }
 .tk-sel { border: 1.5px solid var(--grey); border-radius: 8px; padding: 2px 6px; background: var(--surface); font: inherit; }
 .tk-slot { display: inline-block; min-width: 90px; border: 0; border-bottom: 1.5px dashed var(--accent); background: var(--accent-bg); border-radius: 6px 6px 0 0; padding: 0 8px; line-height: 1.6; font: inherit; color: var(--text); }

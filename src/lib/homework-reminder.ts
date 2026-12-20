@@ -1,8 +1,7 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import { db } from "./db";
-import { homeworkTaskDone } from "./homework-review";
-import { loadWritingHomework } from "./homework-writing-server";
+import { loadWritingHomework, savedHomeworkDone } from "./homework-writing-server";
 
 export async function sendHomeworkReminder(id: string, user: Pick<User, "id" | "role" | "name" | "lastName">, taskId?: string, batchId?: string) {
   if (user.role !== "TEACHER") return { status: 403 } as const;
@@ -16,7 +15,7 @@ export async function sendHomeworkReminder(id: string, user: Pick<User, "id" | "
       if (taskId && task.id !== taskId) return false;
       const answer = data.answerById.get(task.id);
       return data.work.exercises[task.id]?.state === "returned" ||
-        (answer?.teacherReview as { ok?: boolean } | null)?.ok === false || homeworkTaskDone(task, answer?.payload) === false;
+        (answer?.teacherReview as { ok?: boolean } | null)?.ok === false || savedHomeworkDone(data, task) === false;
     });
     const task = pending[0];
     if (!task) return { status: 409 } as const;

@@ -3,7 +3,7 @@ import { Prisma, type User } from "@prisma/client";
 import { db } from "./db";
 import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue } from "./class/homework-batches";
 import { homeworkTaskDone, isHomeworkDraft, submissionRequired } from "./homework-review";
-import { currentWritingPublication, loadWritingHomework } from "./homework-writing-server";
+import { currentWritingPublication, loadWritingHomework, savedHomeworkDone } from "./homework-writing-server";
 import { currentSpeaking4Publication } from "./speaking4-review-server";
 import { writingLiveKey } from "./homework-writing";
 import { isDeepStrictEqual } from "node:util";
@@ -41,7 +41,7 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
     } else {
       const exercise = work.exercises[id];
       if (!answer || exercise?.revision || exercise?.state === "returned" ||
-          homeworkTaskDone(task, answer.payload) !== true ||
+          savedHomeworkDone(data, task) !== true ||
           (answer.teacherReview as { ok?: boolean } | null)?.ok === false ||
           !isDeepStrictEqual(answer.payload, action.value)) return false;
       const now = new Date();

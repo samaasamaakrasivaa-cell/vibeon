@@ -1,4 +1,6 @@
-import { arrowHomeworkStatus, type ArrowAcceptances } from "./homework-arrow";
+import { arrowCheck, buttonHomework, checkedHomework } from "./homework-self-check";
+import { parse } from "./tasks/parse";
+import { arrowHomeworkStatus, isHomeworkArrow, type ArrowAcceptances } from "./homework-arrow";
 import { writingComplete, writingPrompts, writingValues, writtenTask } from "./homework-writing";
 import { TYPES, type TaskOptions, type TaskType } from "./tasks/catalog";
 import { progressOf, summary } from "./tasks/progress";
@@ -43,17 +45,27 @@ export function isHomeworkDraft(payload: unknown) {
   return (payload as { hwDraft?: unknown } | null)?.hwDraft === true;
 }
 
-export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "content" | "options">, payload: unknown) {
+export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "content" | "options">, payload: unknown, confirmed = false) {
   if (isHomeworkDraft(payload)) return false;
+  if (isHomeworkArrow(task.type)) {
+    const p = parse(task.type, task.content);
+    if (p.kind === "pairsArrow") {
+      const check = arrowCheck(task, payload, p.items);
+      if (check === "draft" && !confirmed) return false;
+      if (check === "skipped" || check === "checked") return true;
+    }
+  }
   if (writtenTask(task.type) && writingPrompts(task).length) return writingComplete(writingValues(task, payload));
   const answer = payload && typeof payload === "object" ? payload as Record<string, unknown> : undefined;
   const steps = progressOf({ ...task, type: task.type as TaskType, options: (task.options ?? {}) as TaskOptions }, answer);
-  return steps ? summary(steps).done : null;
+  if (!steps) return null;
+  if (buttonHomework(task) && !confirmed) return steps.length > 0 && checkedHomework(task, payload);
+  return summary(steps).done;
 }
 
-export function needsHomeworkReview(task: HomeworkTask, hw: HomeworkReviewAssignment | undefined, payload: unknown, status: string | undefined, hasReview: boolean, accepted?: ArrowAcceptances) {
+export function needsHomeworkReview(task: HomeworkTask, hw: HomeworkReviewAssignment | undefined, payload: unknown, status: string | undefined, hasReview: boolean, accepted?: ArrowAcceptances, confirmed = false) {
   return !!hw && status === "NEEDS_REVIEW" && !hasReview && canReviewHomeworkTask(task.type) &&
-    isAssignedHomeworkTask(task, hw) && homeworkTaskDone(task, payload) === true &&
+    isAssignedHomeworkTask(task, hw) && homeworkTaskDone(task, payload, confirmed) === true &&
     !["AUTO_CHECKED", "REVIEWED"].includes(arrowHomeworkStatus(task, payload, accepted) ?? "");
 }
 
