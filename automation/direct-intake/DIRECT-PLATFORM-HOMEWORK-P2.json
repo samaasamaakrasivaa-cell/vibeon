@@ -1,10 +1,15 @@
 {
   "claim_id": "1ec882540d014aa4bb4b61b7430fc06f",
   "handoff": null,
-  "issue": null,
+  "issue": 542,
   "key": "DIRECT-PLATFORM-HOMEWORK-P2",
   "owner": "platform-access",
-  "progress": null,
+  "progress": {
+    "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
+    "branch": "codex/platform-access/homework-p2",
+    "next": "Согласовать связь StudySlot и доставку с 00/04/07, проверить 01-01…09",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
