@@ -7,7 +7,7 @@
   "progress": {
     "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
     "branch": "codex/finance-admin/finance-reconciliation",
-    "head_sha": "3d12f8e117b271bdef05ac4e13d51753d66ae53b",
+    "head_sha": "e4f13a578e5b39d13cdb4c535dd60f91d711a236",
     "next": "Ревью общего сценария, CI и решение Tech Lead.",
     "pr": 535,
     "stage": "review"
