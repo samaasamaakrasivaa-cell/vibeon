@@ -1,10 +1,15 @@
 {
   "claim_id": "4d84f7bf4e224ed684e22c0b0df62a1f",
   "handoff": null,
-  "issue": null,
+  "issue": 541,
   "key": "DIRECT-ROADMAP-HOMEWORK-P3",
   "owner": "roadmap-progress",
-  "progress": null,
+  "progress": {
+    "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
+    "branch": "codex/roadmap/homework-progress-p3",
+    "next": "Согласовать чтение фактов с профильными модулями и проверить независимый расчёт 09-01…09-08",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
