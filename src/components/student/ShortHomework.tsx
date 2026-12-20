@@ -5,13 +5,14 @@ import { required as essential, priorityLabel } from "@/lib/homework-priority";
 import { homeworkUrl, type StepInfo } from "@/lib/homework-progress";
 import { fragments, fragmentText, modes, times, type Conditions, type FragmentRules } from "@/lib/study/fragments";
 import { logChoice } from "@/lib/study/plan-actions";
+import { homeworkTarget } from "@/lib/study/homework-target";
 import { TYPES, isType } from "@/lib/tasks/catalog";
 import { Icon } from "@/components/Icon";
 import { PlanHomework } from "./PlanHomework";
 
 type Props = {
   lesson: string; steps: StepInfo[]; rules: FragmentRules; en: boolean; planning: boolean;
-  go?: (step: StepInfo, item?: number) => void; disabled?: boolean;
+  go?: (step: StepInfo, item?: number, shortExposureId?: string) => void; disabled?: boolean;
   onNotes?: () => void; onAll?: () => void;
 };
 
@@ -33,6 +34,7 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   const [choice, setChoice] = useState(defaults);
   const [started, setStarted] = useState<ReturnType<typeof chunk>>();
   const conditionsButton = useRef<HTMLButtonElement>(null);
+  const exposureRef = useRef<{ id: string; target: ReturnType<typeof homeworkTarget> | null; expires: number } | undefined>(undefined);
 
   useEffect(() => {
     try {
@@ -52,7 +54,7 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   }, [lesson]);
 
   const { minutes, mode } = choice;
-  const { required, matches, suggestion: next, later } = fragments(steps, rules, choice);
+  const { required, suggestion: next, later } = fragments(steps, rules, choice);
   const optional = next && !essential(next.step);
   const recording = later?.action === "record";
   const current = started && steps.find(s => s.id === started.id && s.batch === started.batch && s.generation === started.generation && s.planVersion === started.version);
@@ -62,14 +64,25 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   const [detail, label] = next ? fragmentText(next.step, items, en) : ["", ""];
   const type = next?.step.type;
   const title = type && isType(type) ? TYPES[type][en ? "en" : "ru"] : "";
-  const track = (kind: "filter" | "open", value: Conditions, count: number) => {
-    void logChoice(lesson, { kind, ...value, count }).catch(() => {});
+  const track = (kind: "filter" | "open", value: Conditions) => {
+    if (kind === "filter") exposureRef.current = value.minutes && globalThis.crypto?.randomUUID ? (() => {
+      const step = fragments(steps, rules, value).suggestion?.step;
+      return { id: globalThis.crypto.randomUUID(), target: step ? homeworkTarget(lesson, steps, step) : null,
+        expires: Date.now() + value.minutes * 60_000 };
+    })() : undefined;
+    const recorded = exposureRef.current;
+    const selected = kind === "open" && next ? homeworkTarget(lesson, steps, next.step) : null;
+    const exposure = recorded && recorded.expires > Date.now() && (kind === "filter" ||
+      selected && JSON.stringify(recorded.target) === JSON.stringify(selected))
+      ? { id: recorded.id, target: recorded.target } : undefined;
+    void logChoice(lesson, { kind, ...value, exposure }).catch(() => {});
+    return exposure?.id;
   };
   const change = (value: Conditions) => {
     setChoice(value);
     setStarted(undefined);
     try { sessionStorage.setItem(storageKey(lesson), JSON.stringify(value)); } catch { /* In memory only. */ }
-    track("filter", value, fragments(steps, rules, value).matches.length);
+    track("filter", value);
   };
   const reset = () => {
     resetFragments(lesson);
@@ -77,13 +90,13 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
     setStarted(undefined);
     setExpanded(false);
     onAll?.();
-    track("filter", defaults, fragments(steps, rules, defaults).matches.length);
+    track("filter", defaults);
   };
   const open = () => {
-    track("open", choice, matches.length);
+    const exposureId = track("open", choice);
     if (next && go) {
       setStarted(chunk(next.step, items));
-      go(next.step, items[0]);
+      go(next.step, items[0], exposureId);
     }
   };
 
@@ -132,7 +145,7 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
       <div className="flex flex-wrap items-center gap-2 [&>.btn]:max-w-full [&>.btn]:whitespace-normal">
         {next && (go || disabled ?
           <button type="button" className="btn primary sm" disabled={disabled} onClick={open}>{label}</button> :
-          <a className="btn primary sm" href={homeworkUrl(lesson, next.step)} onClick={open}>{label}</a>)}
+          <a className="btn primary sm" href={homeworkUrl(lesson, next.step)} onClick={() => { track("open", choice); }}>{label}</a>)}
         {!next && <>
           <button type="button" className="btn secondary sm" onClick={() => { change(defaults); conditionsButton.current?.focus(); }}>{en ? "Change conditions" : "Изменить условия"}</button>
           {go ? <button type="button" className="btn plain sm" onClick={reset}>{en ? "All exercises" : "Все задания"}</button> :
