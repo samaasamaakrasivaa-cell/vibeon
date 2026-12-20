@@ -5,7 +5,8 @@ import { currentPaymentReminder } from "../billing/reminders";
 import { env } from "../env";
 import { mailNotice } from "../mail";
 import { deliveryRoutes } from "./routes";
-import { claimPlanDelivery, PLAN_PENDING } from "../study/plan-reminders";
+import { deliverPlan } from "./plan-delivery";
+import { PLAN_SENDING, PLAN_PENDING } from "../study/plan-reminders";
 import { tgEnabled, tgSend } from "./telegram";
 
 // Единая точка уведомлений: колокольчик в кабинете + Telegram и почта по настройкам пользователя.
@@ -35,16 +36,17 @@ export async function deliverPending(now = new Date()) {
   busy = true;
   const started = Date.now();
   try {
+    // After a crash the provider may already have accepted the message.
+    await db.delivery.updateMany({ where: { status: PLAN_SENDING, notBefore: { lte: now } },
+      data: { status: "unknown", error: "interrupted" } });
     const list = await db.delivery.findMany({ where: { status: { in: ["pending", PLAN_PENDING] }, notBefore: { lte: now }, attempts: { lt: 5 } }, orderBy: { createdAt: "asc" }, take: 50, include: { notification: { select: { dedupe: true, kind: true, link: true } } } });
     for (const d of list) {
+      if (d.status === PLAN_PENDING) {
+        await deliverPlan(d, () => new Date(+now + Date.now() - started))
+          .catch(() => console.error("[study] Plan delivery state unavailable"));
+        continue;
+      }
       try {
-        if (d.status === PLAN_PENDING) {
-          // An earlier network call can take longer than the remaining reminder window.
-          const active = await claimPlanDelivery(d, new Date(+now + Date.now() - started));
-          if (!active) continue;
-          d.text = active.text;
-          d.link = active.link;
-        }
         if (!(await currentPaymentReminder(d.notification?.dedupe, d.userId))) {
           await db.delivery.update({ where: { id: d.id }, data: { status: "cancelled" } });
           continue;
@@ -72,7 +74,7 @@ export async function deliverPending(now = new Date()) {
         const msg = String((e as Error).message).slice(0, 300);
         // бот заблокирован или чат удалён — отвязываем Telegram, чтобы не слать впустую
         if (d.channel === "telegram" && /blocked|chat not found|deactivated/i.test(msg)) await db.user.updateMany({ where: { id: d.userId, telegramChatId: d.to }, data: { telegramChatId: null } });
-        await db.delivery.updateMany({ where: { id: d.id, status: d.status }, data: { attempts, error: d.status === PLAN_PENDING ? "plan_delivery_failed" : msg, status: attempts >= 5 || /blocked|chat not found/i.test(msg) ? "failed" : d.status, notBefore: new Date(Date.now() + attempts * attempts * 60e3) } });
+        await db.delivery.updateMany({ where: { id: d.id, status: d.status }, data: { attempts, error: msg, status: attempts >= 5 || /blocked|chat not found/i.test(msg) ? "failed" : d.status, notBefore: new Date(Date.now() + attempts * attempts * 60e3) } });
       }
     }
   } finally { busy = false; }
