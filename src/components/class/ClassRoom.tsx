@@ -76,7 +76,7 @@ type AttachmentTarget = {
   rubricId: string | null;
   position: { index: number; before?: string; after?: string };
 };
-type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean };
+type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean; sourceTemplateId?: string };
 const KEYSTROKE_IDLE_MS = 50;
 const KEYSTROKE_MAX_WAIT_MS = 100;
 const KEYSTROKE_MIN_INTERVAL_MS = 150;
@@ -1233,7 +1233,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [catalog, setCatalog] = useState<{ index: number; target: AttachmentTarget | null } | null>(null);
   const [attachment, setAttachment] = useState<AttachmentTarget | null>(null);
   const [editing, setEditing] = useState<{
-    task: CTask; index: number; attachment?: AttachmentTarget & { answers: ExerciseDraft["answers"] };
+    task: CTask; index: number; homeworkLessonId?: string; attachment?: AttachmentTarget & { answers: ExerciseDraft["answers"] };
   } | null>(null);
   const [exerciseComment, setExerciseComment] = useState<{ lessonId: string; taskId: string; request: number }>();
   const [saving, setSaving] = useState(false);
@@ -1249,9 +1249,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
       position: { index, before: inRubric[index]?.id, after: inRubric[index - 1]?.id },
     } : null,
   });
+  const editTemplateId = editing?.task.homeworkOnly ? editing.task.sourceTemplateId : d.templateId;
   const closeTaskEditor = () => { setEditing(null); setTaskSaveError(null); };
   const saveEditedTask = async (task: TaskData) => {
-    if (!editing || !d.templateId || saving) return;
+    if (!editing || saving) return;
+    if (!editTemplateId || (editing.task.homeworkOnly && editing.homeworkLessonId !== homeworkLessonId)) {
+      setTaskSaveError(t("cls.homeworkEditChanged"));
+      return;
+    }
     const target = editing.attachment;
     if (target && target.lessonId !== d.templateId) {
       setTaskSaveError(t("cls.attachmentLessonChanged"));
@@ -1264,7 +1269,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
     setTaskSaveError(null);
     setSaving(true);
     try {
-      const result = await saveTask(d.templateId, taskId, {
+      const result = await saveTask(editTemplateId, taskId, {
+        homeworkLessonId: editing.homeworkLessonId,
         section: editing.task.section, rubricId: editing.task.rubricId,
         type: task.type, title: task.title, content: task.content, options: task.options,
       }, target?.position ?? (index < 0 ? undefined : index));
@@ -1334,7 +1340,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {!d.preview && <button type="button" aria-pressed={markedWorked(task)} onClick={() => toggleWorked(task)}><Icon name="check" size="sm" />{t(markedWorked(task) ? "cls.workedOff" : "cls.workedOn")}</button>}
           </>}
           {hasAnswer && !inHw && !assignedHwIds.has(task.id) && <button type="button" onClick={reset}><Icon name="undo" size="sm" />{t(gTeacher && !sid ? "cls.resetAll" : "cls.reset")}</button>}
-          <button type="button" onClick={() => setEditing({ task, index: -1 })}><Icon name="pencil" size="sm" />{t("bld.editTask")}</button>
+          <button type="button" onClick={() => setEditing({ task, index: -1, homeworkLessonId: task.homeworkOnly ? homeworkLessonId : undefined })}><Icon name="pencil" size="sm" />{t("bld.editTask")}</button>
         </TaskActionMenu>
       </div>
     );
@@ -1993,7 +1999,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
           });
           setAttachment(null);
         }} />}
-        {editing && <TaskEditor lessonId={editing.attachment?.lessonId ?? templateOf(d)} initial={editing.task}
+        {editing && <TaskEditor lessonId={editing.attachment?.lessonId ?? editTemplateId ?? ""} initial={editing.task}
+          earlierHomework={editing.task.homeworkOnly}
           attachmentAnswers={editing.attachment?.answers} pending={saving} error={taskSaveError}
           onClose={closeTaskEditor} onSave={saveEditedTask}
         />}
@@ -2030,8 +2037,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
     </AnswerProvider>
   );
 }
-
-const templateOf = (d: ClassData) => d.templateId ?? "";
 
 function statusLabel(s: string | undefined, reviewed: boolean, t: ReturnType<typeof useT>["t"]) {
   if (reviewed || s === "REVIEWED") return t("cls.st.reviewed");

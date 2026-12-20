@@ -1,4 +1,5 @@
 "use server";
+import { editEarlierHomeworkTask } from "./edit-homework-task";
 import { restoreArchivedHomework } from "../class/apply-homework-template";
 import { withLessonLifecycleLock } from "../live/lesson-session";
 import { EXERCISE_TEXT_LIMIT, exerciseKeyIsValid } from "../tasks/exercise-attachment";
@@ -283,7 +284,7 @@ export async function setRubrics(lessonId: string, rubrics: Rubric[]): Promise<R
 
 // ───────── Конструктор: задания ─────────
 
-type TaskInput = { section: "lesson" | "homework" | "words"; rubricId?: string | null; type: string; title: string; content: string; options: TaskOptions };
+type TaskInput = { homeworkLessonId?: string; section: "lesson" | "homework" | "words"; rubricId?: string | null; type: string; title: string; content: string; options: TaskOptions };
 
 function sanitizeOptions(o: TaskOptions): Prisma.InputJsonObject {
   const okUrl = (u?: string) => (u && (/^https?:\/\//.test(u) || u.startsWith("/api/files/")) ? u.slice(0, 1000) : undefined);
@@ -334,6 +335,15 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
     type: input.type, title: cleanTitle(String(input.title ?? "")), content: typeof input.content === "string" ? input.content.slice(0, 50000) : "",
     options: sanitizeOptions(input.options ?? {}), hidden: !!input.options?.hidden, section, rubricId: section === "lesson" ? input.rubricId ?? null : null,
   };
+  if (input.homeworkLessonId !== undefined) {
+    const saved = taskId && await editEarlierHomeworkTask(teacher.id, input.homeworkLessonId, lessonId, taskId, data, input.options);
+    if (!taskId || saved !== true) {
+      const { t } = await getT();
+      return { ok: false, error: t(saved === "protected" ? "cls.homeworkEditAnswered" : "cls.homeworkEditChanged") };
+    }
+    refreshBuilder(lessonId);
+    return { ok: true, id: taskId };
+  }
   if (taskId) {
     const t = await ownTask(taskId, teacher.id);
     if (t.templateId !== lessonId) return { ok: false, error: "not found" };
