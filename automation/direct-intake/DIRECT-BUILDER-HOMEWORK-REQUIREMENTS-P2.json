@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50633196185
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50633196185,
+      "sha": "aceabccf6e6a9b0f029a71a14593bbc44117896f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50633983246,
+      "sha": "555b9c747138287c8c895d709a4e56f7b57d3507"
+    },
+    "owner_note": "Для владельца: Домашние задания — в опциях упражнения преподаватель может уточнить, нужен ли звук, видео или общий текст, чтобы при подборе короткой работы ученик не потерял условие.",
+    "review": {
+      "comment": 6430508337,
+      "result": "success",
+      "sha": "aceabccf6e6a9b0f029a71a14593bbc44117896f"
+    },
+    "site_sha": "555b9c747138287c8c895d709a4e56f7b57d3507"
+  },
   "source": "direct",
   "version": 1
 }
