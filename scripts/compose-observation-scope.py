@@ -4,7 +4,7 @@ import re
 import subprocess
 
 
-BASE = "b4d5cf057b98444ab48e0e5b4ac07411d4fc5281"
+BASE = "4f26c8a89d7486f0048ddb5b040ef9c06bd07a8a"
 FILES = {
     b"docs/RELEASE_RUNBOOK.md",
     b"scripts/compose-observation-scope.py",

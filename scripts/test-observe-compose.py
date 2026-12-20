@@ -134,9 +134,25 @@ class ComposeObservation(unittest.TestCase):
         self.assertEqual(classify(app, app + b"    mem_limit: 5g\n"), "app.mem_limit")
         self.assertEqual(classify(app, app + b"    environment:\n      PRIVATE: value\n"), "app.environment")
 
+    def test_exact_rotation(self):
+        scope = {}
+        exec(probe["PROBE"].split("def observe():")[0], scope)
+        base = b"services:" + b"".join(b"\n  " + name + b":\n    image: postgres:16-alpine\n    restart: unless-stopped\n    mem_limit: 512m\n" for name in (b"db", b"backup")) + b"\n"
+        block = next(scope["log_blocks"]())
+        for pos, anchor in [(0, b""), (2, b"    image: postgres:16-alpine\n    restart: unless-stopped\n")]:
+            actual = base
+            for service in (b"db", b"backup"):
+                prefix = b"\n  " + service + b":\n" + anchor
+                actual = actual.replace(prefix, prefix + block)
+            self.assertEqual(scope["rotation"](base, actual), f"rotation.{pos}.0.{pos}.0")
+            for changed in (actual + b"# other\n", actual.replace(block, b"", 1),
+                            actual.replace(b"10m", b"unbounded"), actual.replace(block, block * 2),
+                            actual.replace(b"512m", b"511m")):
+                self.assertIsNone(scope["rotation"](base, changed))
+
     def test_transport(self):
         with patch.object(subprocess, "run") as run:
-            for body, code, expected in [(b"exact|before|recent\n", 0, "exact|before|recent"), (b"exact\n", 1, "unavailable"),
+            for body, code, expected in [(b"rotation.2.0.2.0|between|old\n", 0, "rotation.2.0.2.0|between|old"), (b"exact|before|recent\n", 0, "exact|before|recent"), (b"exact\n", 1, "unavailable"),
                                          (b"private fixture\n", 0, "unavailable"),
                                          (b"exact\nextra\n", 0, "unavailable")]:
                 run.return_value = subprocess.CompletedProcess([], code, body)

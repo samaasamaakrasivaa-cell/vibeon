@@ -42,9 +42,57 @@ def backup(directory):
     except (OSError, ValueError):
         return "unknown"
 
+# Only exact, bounded log rotation templates. Never parse server YAML.
+def log_blocks():
+    for size, count in (("10m","3"), ("5m","3"), ("5m","2"), ("10m","2"), ("20m","3"), ("1m","3")):
+        for quote in ('"', "'", ""):
+            for driver in ("json-file", '"json-file"', "'json-file'"):
+                for value in (quote + size + quote, size):
+                    for key in ("max-size", "max-file"):
+                        opts = {"max-size":value, "max-file":quote + count + quote}
+                        items = [k + ": " + opts[k] for k in sorted(opts, reverse=key=="max-size")]
+                        header = "    logging:\n      driver: " + driver + "\n      options:"
+                        yield (header + "\n        " + "\n        ".join(items) + "\n").encode()
+                        for a,b in (("{ ", " }"), ("{", "}")):
+                            inline = a + ", ".join(items) + b
+                            yield (header + " " + inline + "\n").encode()
+                            yield ("    logging: " + a + "driver: " + driver + ", options: " + inline + b + "\n").encode()
+
+
+def rotation(expected, actual):
+    # Match the complete file, including comments, whitespace and final newline.
+    blocks = list(dict.fromkeys(log_blocks()))
+    candidate = expected
+    ids = []
+    for service in (b"db", b"backup"):
+        start = candidate.index(b"\n  " + service + b":\n") + len(service) + 5
+        end = candidate.index(b"\n\n", start) + 1
+        positions = [start] + [i + 1 for i in range(start, end) if candidate[i:i+1] == b"\n"]
+        for pos, offset in enumerate(positions):
+            if actual.startswith(candidate[:offset] + b"    logging:"):
+                break
+        else:
+            return None
+        for index, block in enumerate(blocks):
+            if actual.startswith(block, offset):
+                candidate = candidate[:offset] + block + candidate[offset:]
+                ids.extend([str(pos), str(index)])
+                break
+        else:
+            return None
+    if actual == candidate:
+        return "rotation." + ".".join(ids)
+
+
 def classify(expected, actual):
     if len(actual) > 65536:
         return "unclassified"
+    try:
+        matched = rotation(expected, actual)
+    except ValueError:
+        matched = None
+    if matched:
+        return matched
     def lines(blob):
         return [line for line in blob.decode("utf-8-sig").splitlines()
                 if line.strip() and not line.lstrip().startswith("#")]
@@ -144,7 +192,7 @@ def inspect(config):
     field = (r"(?:app|db|backup|caddy|other)\.(?:build|image|restart|env_file|environment|depends_on|"
              r"volumes|ports|networks|mem_limit|healthcheck|entrypoint|profiles|command|logging|labels|deploy|other|service)")
     part = rf"(?:{field}|other|networks|volumes)"
-    category = rf"(?:empty|exact|line_endings|final_newline|bom|comments_or_spacing|multiple|unclassified|{part}(?:,{part}){{0,7}})"
+    category = rf"(?:rotation(?:[.][0-9]{{1,4}}){{4}}|empty|exact|line_endings|final_newline|bom|comments_or_spacing|multiple|unclassified|{part}(?:,{part}){{0,7}})"
     report = result.stdout.decode("ascii", errors="replace")
     if re.fullmatch(category + r"\|(before|between|after)\|(old|recent|missing|incomplete|unknown)\n", report):
         return report.rstrip()
