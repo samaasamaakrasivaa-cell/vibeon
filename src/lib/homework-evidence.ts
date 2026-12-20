@@ -1,4 +1,5 @@
 import "server-only";
+import { confirmedShortFacts, linkShortSave, type OpenedShort } from "./homework-short-evidence";
 import { Prisma, type User } from "@prisma/client";
 import { isDeepStrictEqual } from "node:util";
 import { homeworkBatchesForTasks } from "./class/homework-batches";
@@ -21,7 +22,7 @@ type Edition = { seriesId: string; version: number };
 type Issue = Edition & {
   issuedAt: number; dueAt: number | null; nextLessonAt?: number;
   reason: "issued" | "added" | "reduced" | "changed";
-  observed: boolean; categoriesEnabled: boolean;
+  observed: boolean; categoriesEnabled: boolean; shortSessionActionsObserved?: boolean;
   exercises: Exercise[]; withdrawnAt?: number;
 };
 type Action = "started" | "saved" | "checked" | "submitted" | "completed" | "returned" |
@@ -120,6 +121,7 @@ export async function syncHomeworkSeries(tx: Tx, lessonId: string, issued?: Date
     const required = (list: Exercise[]) => list.filter(e => e.tracked && e.priority === "required").length;
     const reduced = before && required(exercises) < required(before.exercises);
     h.editions.push({ seriesId, version, issuedAt: at, dueAt, nextLessonAt: next?.startsAt.getTime() ?? before?.nextLessonAt,
+      shortSessionActionsObserved: process.env.HOMEWORK_P3_STUDY_HISTORY === "on",
       observed: before?.observed ?? (fresh && !inherited), categoriesEnabled: true,
       reason: !before && fresh ? "issued" : reduced || removed.length ? "reduced" : added && before ? "added" : "changed",
       exercises });
@@ -132,7 +134,7 @@ export async function syncHomeworkSeries(tx: Tx, lessonId: string, issued?: Date
   if (length !== h.editions.length) await write(tx, h);
 }
 
-function append(h: History, edition: Edition, e: Exercise, signal: HomeworkSignal) {
+function append(h: History, edition: Edition, e: Exercise, signal: HomeworkSignal, linked = false) {
   const { seriesId, version } = edition;
   const { exerciseId, action, recording, filled, skipped, accuracy } = signal;
   const generation = e.generation;
@@ -151,8 +153,8 @@ function append(h: History, edition: Edition, e: Exercise, signal: HomeworkSigna
     } else if ((recording || signal.reopen) && last) attempt++;
     // Retain meaningful returns to a draft without collecting typing activity.
     const previous = events.findLast(f => f.attempt === attempt && f.action === action);
-    if (previous && (action !== "saved" || (previous.filled === filled && at - previous.at < 300_000))) return;
-    if ((action === "started" || action === "saved") && !recording &&
+    if (!linked && previous && (action !== "saved" || (previous.filled === filled && at - previous.at < 300_000))) return;
+    if (!linked && (action === "started" || action === "saved") && !recording &&
         events.some(f => f.attempt === attempt && f.action === "completed")) return;
   }
   h.facts.push({ id: (h.facts.length + 1).toString(36), seriesId, version, exerciseId, generation, attempt, cycle, action,
@@ -160,7 +162,7 @@ function append(h: History, edition: Edition, e: Exercise, signal: HomeworkSigna
 }
 
 /** Only server-derived counters. Replayed autosaves do not add one row per keystroke. */
-export async function recordHomeworkActions(tx: Tx, lessonId: string, signals: HomeworkSignal[]) {
+export async function recordHomeworkActions(tx: Tx, lessonId: string, signals: HomeworkSignal[], opened?: OpenedShort) {
   if (!signals.length) return;
   const read = () => tx.$queryRaw<(Scope & { live: unknown })[]>`
     SELECT id AS "lessonId", "studentId", "teacherId", jsonb_build_object('homeworkObservationV1', live->'homeworkObservationV1') AS live
@@ -180,7 +182,11 @@ export async function recordHomeworkActions(tx: Tx, lessonId: string, signals: H
     const issue = current.find(i => i.exercises.some(e => e.id === signal.exerciseId));
     const e = issue?.exercises.find(e => e.id === signal.exerciseId);
     if (!issue || !e?.tracked) continue;
-    append(h, issue, e, { ...signal, at: Math.max(signal.at ?? Date.now(), issue.issuedAt) });
+    const at = Math.max(signal.at ?? Date.now(), issue.issuedAt);
+    const linked = !!(opened?.exposure && issue.observed && issue.shortSessionActionsObserved &&
+      (signal.action === "saved" || signal.action === "checked") &&
+      await linkShortSave(tx, opened, h, issue, e, at, (h.facts.length + 1).toString(36)));
+    append(h, issue, e, { ...signal, at }, linked);
   }
   if (length !== h.facts.length) await write(tx, h);
 }
@@ -203,17 +209,24 @@ export function learnerSignals(step: StepInfo, checked: boolean, at: number,
 /** Server-only input to Roadmap. Never send live, answers, recordings or individual facts to the browser. */
 export async function loadHomeworkEvidence(tx: Tx, user: Pick<User, "id" | "role">, lessonIds: string[], studentId?: string) {
   const issues: (Issue & Scope)[] = [];
-  const facts: (Fact & Scope)[] = [];
+  const facts: (Fact & Scope & { shortSessionId?: string })[] = [];
   if (user.role !== "TEACHER" || !lessonIds.length) return { issues, facts };
   const rows = await tx.lessonInstance.findMany({ where: { id: { in: lessonIds }, teacherId: user.id,
     student: { teacherId: user.id, ...(studentId ? { id: studentId } : {}) } },
     select: { id: true, studentId: true, live: true } });
+  const students = await tx.student.findMany({
+    where: { teacherId: user.id, id: { in: [...new Set(rows.flatMap(r => r.studentId ?? []))] }, user: { role: "STUDENT" } },
+    select: { id: true, user: { select: { notify: true } } },
+  });
+  const accounts = new Map(students.map(s => [s.id, s.user?.notify]));
   for (const row of rows) {
     if (!row.studentId) continue;
     const scope = { lessonId: row.id, teacherId: user.id, studentId: row.studentId };
     const h = history(row.live, scope);
     for (const issue of h.editions) issues.push({ ...issue, ...scope });
-    for (const f of h.facts) facts.push({ ...f, ...scope, id: JSON.stringify([row.studentId, row.id, f.id]) });
+    const links = confirmedShortFacts(accounts.get(row.studentId), h, Date.now());
+    for (const f of h.facts) facts.push({ ...f, ...scope, id: JSON.stringify([row.studentId, row.id, f.id]),
+      shortSessionId: links.get(f.id) });
   }
   return { issues, facts };
 }
