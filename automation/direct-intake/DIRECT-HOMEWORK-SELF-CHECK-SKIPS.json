@@ -8,9 +8,9 @@
     "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
     "branch": "codex/homework/self-check-skips",
     "head_sha": "2ebab4d018a5bd239ed0d0713f225311d6b71b5f",
-    "next": "Завершить повторную проверку в Chromium и CI",
+    "next": "Сверить актуальную main с изолированной сборкой и выпустить через CI",
     "pr": 534,
-    "stage": "review",
+    "stage": "integration",
     "test_run": 50605190570
   },
   "release": null,
