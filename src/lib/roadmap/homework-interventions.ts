@@ -5,15 +5,16 @@ export type HomeworkPlan = HomeworkTarget & {
   id: string; teacherId: string; planId: string; planVersion: number; recordedAt: number;
   start: number; end: number; status: "scheduled" | "cancelled" | "removed";
 };
-export type HomeworkSession = HomeworkTarget & {
-  id: string; teacherId: string; shownAt: number; endedAt: number; offered: boolean;
-};
+export type HomeworkSession = {
+  id: string; teacherId: string; shownAt: number; endedAt: number;
+} & ({ offered: true; target: HomeworkTarget | null } | { offered: false });
 export type HomeworkSupport = HomeworkEdition & {
   id: string; teacherId: string; at: number;
   type: "helpRequested" | "exampleReviewed" | "rewardProposed" | "rewardConfirmed" | "rewardHidden" |
     "saveError" | "reminderPlanned" | "reminderSent" | "reminderCancelled" | "teacherAction";
   teacherWorkMs?: number;
 };
+export type DeliveredHomeworkReminder = HomeworkTarget & { id: string; teacherId: string; sentAt: number };
 
 const meaningful = new Set(["started", "saved", "checked", "submitted", "completed", "resubmitted"]);
 const savedWork = new Set(["saved", "checked"]);
@@ -89,22 +90,30 @@ export function homeworkShortSessions(
   const observed = scopedHomeworkRows(facts, time.teacherId);
   const editions = new Map(issues.filter(issue => issue.teacherId === time.teacherId).map(issue => [homeworkEditionKey(issue), issue]));
   const counters = { shown: 0, empty: 0, eligible: 0, productive: 0, incomplete: 0, observed48h: 0, completed48h: 0 };
-  for (const session of scopedHomeworkRows(sessions, time.teacherId)) {
+  const credited = new Set<string>();
+  const observedSeries = new Set<string>();
+  for (const session of scopedHomeworkRows(sessions, time.teacherId).sort((a, b) => b.shownAt - a.shownAt)) {
     if (!inPeriod(session.shownAt, period) || session.shownAt > time.to) continue;
     if (session.shownAt < time.from || session.endedAt < session.shownAt || session.endedAt > time.to) {
       counters.incomplete++; continue;
     }
     counters.shown++;
     if (!session.offered) { counters.empty++; continue; }
-    const edition = editions.get(homeworkEditionKey(session));
+    const target = session.target;
+    if (!target) { counters.incomplete++; continue; }
+    const edition = editions.get(homeworkEditionKey(target));
     if (!edition?.observed || edition.issuedAt > session.shownAt || edition.issuedAt < time.from ||
-      (session.exerciseId && !edition.exercises.some(task => task.tracked && task.id === session.exerciseId && task.generation === session.generation)) ||
+      (target.exerciseId && !edition.exercises.some(task => task.tracked && task.id === target.exerciseId && task.generation === target.generation)) ||
       (edition.withdrawnAt !== undefined && edition.withdrawnAt <= session.endedAt)) {
       counters.incomplete++; continue;
     }
     counters.eligible++;
-    const events = observedTargetActions(session, edition, observed, time);
-    if (events.some(fact => fact.at >= session.shownAt && fact.at <= session.endedAt && savedWork.has(fact.action))) counters.productive++;
+    const events = observedTargetActions(target, edition, observed, time);
+    const saved = events.filter(fact => fact.at >= session.shownAt && fact.at <= session.endedAt && savedWork.has(fact.action));
+    if (saved.some(fact => !credited.has(fact.id))) {
+      counters.productive++;
+      for (const fact of saved) credited.add(fact.id);
+    }
     const limit = session.shownAt + 48 * homeworkHour;
     if (limit > time.to) continue;
     const tracked = edition.exercises.filter(task => task.tracked);
@@ -116,6 +125,9 @@ export function homeworkShortSessions(
         (fact.action === "blocked" || fact.action === "unblocked")).sort((a, b) => b.at - a.at)[0]?.action === "blocked")) continue;
     const finishedAt = requiredCompletion(edition, seriesEvents, limit);
     if (finishedAt !== undefined && finishedAt < session.shownAt) continue;
+    const seriesKey = homeworkSeriesKey(edition);
+    if (observedSeries.has(seriesKey)) continue;
+    observedSeries.add(seriesKey);
     counters.observed48h++;
     counters.completed48h += Number(finishedAt !== undefined);
   }
@@ -139,6 +151,33 @@ export function homeworkSupportCounts(events: readonly HomeworkSupport[], time: 
   }
   return { ...counts, duplicates: scoped.length - rows.length, reminders: [...reminders.values()].sort((a, b) => b - a),
     remindedStudents: reminders.size, measuredActions, teacherWorkMs: measuredActions ? teacherWorkMs : null };
+}
+
+export function homeworkReminderOutcomes(deliveries: readonly DeliveredHomeworkReminder[], facts: readonly HomeworkFact[],
+  issues: readonly HomeworkIssue[], time: HomeworkObservation, period: HomeworkPeriod) {
+  const scoped = scopedHomeworkRows(facts, time.teacherId);
+  const editions = new Map(issues.filter(issue => issue.teacherId === time.teacherId).map(issue => [homeworkEditionKey(issue), issue]));
+  const credited = new Set<string>();
+  const counts = { eligible: 0, acted: 0, completed: 0, unavailable: 0 };
+  for (const delivery of scopedHomeworkRows(deliveries, time.teacherId).sort((a, b) => b.sentAt - a.sentAt)) {
+    if (!inPeriod(delivery.sentAt, period)) continue;
+    const edition = editions.get(homeworkEditionKey(delivery));
+    const end = delivery.sentAt + 48 * homeworkHour;
+    if (!edition?.observed || edition.issuedAt < time.from || edition.issuedAt > delivery.sentAt || end > time.to ||
+      (edition.withdrawnAt !== undefined && edition.withdrawnAt <= end)) { counts.unavailable++; continue; }
+    const matching = observedTargetActions(delivery, edition, scoped, time);
+    const done = (at: number) => delivery.exerciseId
+      ? matching.find(fact => fact.action === "completed" && fact.at <= at)?.at
+      : requiredCompletion(edition, matching, at);
+    if (done(delivery.sentAt) !== undefined) continue;
+    const later = matching.filter(fact => fact.at > delivery.sentAt && fact.at <= end && meaningful.has(fact.action));
+    counts.eligible++;
+    const available = later.filter(fact => !credited.has(fact.id));
+    counts.acted += Number(available.length > 0);
+    counts.completed += Number(done(end) !== undefined && available.some(fact => fact.action === "completed"));
+    for (const fact of available) credited.add(fact.id);
+  }
+  return counts;
 }
 
 /** Previous work is the source of the support. Start comparison with a different future assignment. */

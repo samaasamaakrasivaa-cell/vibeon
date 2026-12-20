@@ -12,6 +12,7 @@ import { planReturned, recordPlanMetric, recordReturns } from "./plan-metrics";
 import { cancelPlanReminders } from "./plan-reminders";
 import { readPlans, sameGoal, writePlans } from "./plan-store";
 import { firstFree, freeTime, validTime, type PlanTime } from "./plan-time";
+import { recordPlanHistory } from "./homework-analytics";
 import { localInterval } from "./weekly-plan";
 
 type Tx = Prisma.TransactionClient;
@@ -172,6 +173,7 @@ async function apply(tx: Tx, userId: string, input: Change): Promise<Result> {
         repeat: false, remind: false, startMin: slot.startMin, durMin: slot.durMin } });
     }
     await remove();
+    if (old) await recordPlanHistory(tx, userId, old, slot.id, input.action === "cancel" ? "cancelled" : "removed", Date.now());
     await writePlans(tx, userId, plans);
     await recordPlanMetric(tx, userId, "cancelled");
     return { ok: true };
@@ -206,6 +208,7 @@ async function apply(tx: Tx, userId: string, input: Change): Promise<Result> {
   plans[slotId] = { target, studentId: student.id, version, optIn, savedAt: now,
     planId: old?.planId ?? ref?.slotId ?? slotId, start, end };
   await writePlans(tx, userId, plans);
+  await recordPlanHistory(tx, userId, plans[slotId], slotId, "scheduled", now);
   await recordPlanMetric(tx, userId, ref ? "moved" : "created");
   return { ok: true, plan: { ...summary, slotId, version, date, startMin, durMin, optIn } };
 }

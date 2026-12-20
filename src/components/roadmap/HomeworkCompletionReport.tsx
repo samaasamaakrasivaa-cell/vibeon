@@ -1,7 +1,8 @@
 import { homeworkRate, type HomeworkFilter, type HomeworkObservation, type HomeworkPeriod,
   type homeworkCompletion } from "@/lib/roadmap/homework-completion";
-import type { homeworkOutcomesAfterSupport, homeworkPlanReturns, homeworkShortSessions, homeworkSupportCounts } from "@/lib/roadmap/homework-interventions";
+import type { homeworkOutcomesAfterSupport, homeworkPlanReturns, homeworkReminderOutcomes, homeworkShortSessions, homeworkSupportCounts } from "@/lib/roadmap/homework-interventions";
 import type { compareHomeworkPeriods } from "@/lib/roadmap/homework-pilot";
+import type { KnownSourceCounts } from "@/lib/roadmap/homework-report-source";
 
 type FilterOption = { value: string; label: string };
 type ReportProps = {
@@ -19,10 +20,13 @@ type ReportProps = {
   support?: ReturnType<typeof homeworkSupportCounts>;
   afterSupport?: ReturnType<typeof homeworkOutcomesAfterSupport>;
   comparison?: ReturnType<typeof compareHomeworkPeriods>;
+  known?: KnownSourceCounts;
+  reminders?: ReturnType<typeof homeworkReminderOutcomes>;
+  trend?: readonly (HomeworkPeriod & { started: number; timely: number; total: number })[];
 };
 
 export function HomeworkCompletionReport({
-  en, days, period, observation, filter, students, formats, modes, completion, plans, sessions, support, afterSupport, comparison,
+  en, days, period, observation, filter, students, formats, modes, completion, plans, sessions, support, afterSupport, comparison, known, reminders, trend,
 }: ReportProps) {
   const language = (ru: string, english: string) => en ? english : ru;
   const noData = language("Нет данных", "No data");
@@ -57,9 +61,9 @@ export function HomeworkCompletionReport({
   const coverageStart = Math.max(period.from, observation?.from ?? Infinity);
   const coverageEnd = Math.min(period.to, observation?.to ?? -Infinity);
 
-  return <section className="card space-y-5">
+  return <section id="homework-completion" className="space-y-5">
     <h2 className="text-xl font-semibold">{language("Завершение домашних заданий", "Homework completion")}</h2>
-    <form method="get" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+    <form method="get" action="#homework-completion" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
       <label className="min-w-0 text-sm">{language("Период", "Period")}
         <select name="days" defaultValue={days} className="input mt-1 w-full">
           {[7, 14, 28, 90].map(days => <option key={days} value={days}>
@@ -85,10 +89,19 @@ export function HomeworkCompletionReport({
     </div>
     {completion ? <>
       {metrics([
+        [language("Начаты, ещё не завершены", "Started and still unfinished"), ratio(completion.progress.inProgress, completion.progress.total)],
+        [language("К работе не приступили", "Work never started"), ratio(completion.progress.notStarted, completion.progress.total)],
+        [language("Обязательная часть завершена", "Required work completed"), ratio(completion.progress.completed, completion.progress.total)],
+        [language("Полностью заполнены среди выдач с известной полнотой", "Fully filled among assignments with known completeness"),
+          ratio(completion.progress.full, completion.progress.total - completion.progress.unknownFullness)],
+        [language("Завершены с пропусками", "Completed with blanks"), completion.progress.withSkips],
+        [language("Завершены, полнота неизвестна", "Completed, completeness unknown"), completion.progress.unknownFullness],
+        [language("Вернулись к работе, остававшейся незавершённой через сутки", "Returned to work still unfinished after one day"),
+          ratio(completion.progress.returned, completion.progress.returnOpportunities)],
         [language("В срок среди начатых", "On time among started assignments"), ratio(completion.timely, completion.started)],
         [language("В срок среди всех со сроком", "On time among all due assignments"), ratio(completion.timely, completion.total)],
-        [language("Без старта", "Not started"), ratio(completion.unstarted, completion.total)],
-        [language("Учеников в расчёте", "Students in calculation"), completion.students],
+        [language("Без старта среди всех со сроком", "Not started among all due assignments"), ratio(completion.unstarted, completion.total)],
+        [language("Учеников в расчёте по сроку", "Students in deadline calculation"), completion.students],
         [language("В срок и без пропусков", "On time with no blanks"), ratio(completion.timelyWithoutSkips, completion.timelyKnown)],
         [language("В срок с пропусками", "On time with blanks"), completion.timelyWithSkips],
         [language("В срок, полнота неизвестна", "On time, completeness unknown"), completion.timelyUnknown],
@@ -111,6 +124,12 @@ export function HomeworkCompletionReport({
           return [`${formatLabel(format)} · ${rubric}`, ratio(correct, total)];
         }))}
     </> : <p className="muted">{noData}</p>}
+    {section(language("Подтверждённые события", "Confirmed events"), known && [
+      [language("Внешние напоминания по подтверждённой цели", "External reminders with a verified target"), shown(known.deliveredReminders)],
+      [language("Ученики, получившие такие напоминания", "Students who received those reminders"), shown(known.remindedStudents)],
+      [language("Действия в запланированное время", "Actions during planned time"), shown(known.actionsInPlan)],
+      [language("Завершённые разборы запрошенной помощи", "Completed reviews of help requests"), shown(known.discussionsResolved)],
+    ])}
     {section(language("Возвращение по плану", "Returning to a plan"), plans && [
       [language("Завершили раньше", "Finished early"), plans.early],
       [language("Действие в слот", "Action during the slot"), plans.inSlot],
@@ -126,6 +145,14 @@ export function HomeworkCompletionReport({
       [language("Обязательная часть завершена за 48 часов", "Required work finished within 48 hours"), ratio(sessions.completed48h, sessions.observed48h)],
       [language("Недостаточно данных о сессии", "Insufficient session data"), sessions.incomplete],
     ])}
+    {section(language("Возвращение после напоминания", "Returning after a reminder"), reminders && [
+      [language("Действие в течение 48 часов", "Action within 48 hours"), ratio(reminders.acted, reminders.eligible)],
+      [language("Завершение в течение 48 часов", "Completion within 48 hours"), ratio(reminders.completed, reminders.eligible)],
+      [language("Неполное наблюдение", "Incomplete observation"), reminders.unavailable],
+    ])}
+    {section(language("В срок среди начатых по неделям", "On time among started assignments by week"), trend?.length
+      ? trend.map(week => [interval(week.from, week.to), ratio(week.timely, week.started)])
+      : undefined)}
     {section(language("Помощь, поддержка и нагрузка", "Help, support and workload"), support && [
       [language("Просьбы о помощи", "Help requests"), support.helpRequested],
       [language("Разобранные примеры", "Examples reviewed"), support.exampleReviewed],

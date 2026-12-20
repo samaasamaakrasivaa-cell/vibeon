@@ -96,6 +96,8 @@ export function homeworkCompletion(
   const exclusions = Object.fromEntries(reasons.map(reason => [reason, 0])) as Record<Exclusion, number>;
   const eligible: { issue: HomeworkIssue; started: boolean; timely: boolean; changed: boolean }[] = [];
   const noDeadline = { issues: 0, withNextLesson: 0, finishedByNextLesson: 0, observedNextLesson: 0, observed48h: 0, finished48h: 0 };
+  const progress = { total: 0, notStarted: 0, inProgress: 0, completed: 0, full: 0, withSkips: 0, unknownFullness: 0,
+    returnOpportunities: 0, returned: 0 };
   const accuracy = new Map<string, { format: string; rubric: string; correct: number; total: number }>();
   let future = 0, timelyKnown = 0, skipped = 0;
 
@@ -108,10 +110,9 @@ export function homeworkCompletion(
     const tracked = exercises.filter(exercise => exercise.tracked);
     const required = tracked.filter(exercise => !issue.categoriesEnabled || exercise.priority === "required");
     const deadline = issue.dueAt;
-    if (deadline != null && deadline > to) { future++; return; }
     let exclusion: Exclusion | undefined;
-    if (!issue.observed || issue.issuedAt < from || issue.issuedAt > to || deadline === undefined ||
-        (deadline !== null && deadline < issue.issuedAt) || (issue.categoriesEnabled && tracked.some(exercise => !exercise.priority))) {
+    if (!issue.observed || issue.issuedAt < from || issue.issuedAt > to ||
+        (issue.categoriesEnabled && tracked.some(exercise => !exercise.priority))) {
       exclusion = "unknownHistory";
     } else if (issue.withdrawnAt !== undefined && issue.withdrawnAt <= (deadline ?? to)) exclusion = "withdrawn";
     else if (!tracked.length) exclusion = "untracked";
@@ -125,6 +126,29 @@ export function homeworkCompletion(
       fact.at <= time && (fact.action === "blocked" || fact.action === "unblocked"))?.action === "blocked");
     const completion = eventRows.map(({ events }) => events.find(fact => fact.action === "completed"));
     const finish = (time: number) => completion.every(fact => fact && fact.at <= time);
+    const actions = eventRows.flatMap(({ events }) => events.filter(fact => studentActions.has(fact.action)))
+      .sort((a, b) => a.at - b.at);
+    if ((issue.withdrawnAt === undefined || issue.withdrawnAt > to) && !blockedAt(to)) {
+      progress.total++;
+      if (finish(to)) {
+        progress.completed++;
+        if (completion.some(fact => (fact?.skipped ?? 0) > 0)) progress.withSkips++;
+        else if (completion.every(fact => fact?.skipped === 0)) progress.full++;
+        else progress.unknownFullness++;
+      } else if (actions.length) progress.inProgress++;
+      else progress.notStarted++;
+      // Re-engagement requires two distinct persisted actions with a day between
+      // them. Only work still unfinished after the first day enters the cohort.
+      const firstAction = actions[0]?.at;
+      if (firstAction !== undefined && firstAction + 24 * homeworkHour <= to && !finish(firstAction + 24 * homeworkHour)) {
+        progress.returnOpportunities++;
+        if (actions.some(fact => fact.at > firstAction + 24 * homeworkHour)) progress.returned++;
+      }
+    }
+    if (deadline === undefined || (deadline !== null && deadline < issue.issuedAt)) {
+      exclusions.unknownHistory++; return;
+    }
+    if (deadline !== null && deadline > to) { future++; return; }
     if (deadline == null) {
       noDeadline.issues++;
       if (issue.nextLessonAt !== undefined && issue.nextLessonAt >= issue.issuedAt) {
@@ -142,7 +166,7 @@ export function homeworkCompletion(
       return;
     }
     if (blockedAt(deadline)) { exclusions.blocked++; return; }
-    const started = eventRows.some(({ events }) => events.some(fact => studentActions.has(fact.action)));
+    const started = actions.length > 0;
     const timely = finish(deadline);
     eligible.push({ issue, started, timely, changed });
     if (timely && completion.every(fact => Number.isSafeInteger(fact?.skipped) && fact!.skipped! >= 0)) {
@@ -172,7 +196,7 @@ export function homeworkCompletion(
   const timely = eligible.filter(row => row.timely).length;
   return {
     total: eligible.length, started, timely, unstarted: eligible.length - started,
-    students: new Set(eligible.map(row => row.issue.studentId)).size, future, exclusions, noDeadline,
+    students: new Set(eligible.map(row => row.issue.studentId)).size, future, exclusions, noDeadline, progress,
     timelyKnown, timelyWithoutSkips: timelyKnown - skipped, timelyWithSkips: skipped,
     timelyUnknown: timely - timelyKnown, accuracy: [...accuracy.values()], eligible,
   };
