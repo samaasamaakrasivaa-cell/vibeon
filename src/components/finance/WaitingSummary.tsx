@@ -1,3 +1,4 @@
+import { pluralForm } from "@/lib/i18n/dict";
 import Link from "next/link";
 import type { financeData } from "@/lib/billing/finance";
 import { rub } from "@/lib/teacher/data";
@@ -31,11 +32,13 @@ export function WaitingSummary({ rows, lang, tz }: { rows: Rows; lang: "ru" | "e
   });
   return (
     <details className="group rounded-2xl p-4" style={{ background: "var(--fill)" }}>
-      <summary className="flex cursor-pointer flex-wrap items-center gap-2 list-none">
+      <summary className="flex cursor-pointer items-center gap-2 list-none">
         <Icon name="hourglass" size="sm" />
-        <b>{ru ? "Ждём оплаты" : "Awaiting payment"}</b>
-        <span className="small muted grow">{ru ? "Сейчас · учеников" : "Current · students"} {rows.length}</span>
-        <b>{rub(categories.reduce((a, c) => a + c.total, 0), lang)}</b>
+        <span className="grow">
+          <b>{ru ? "Ждём оплаты" : "Awaiting payment"}</b>
+          <span className="small muted block sm:inline sm:ml-2">{ru ? "Сейчас" : "Now"} · {rows.length} {ru ? pluralForm("ru", rows.length, ["ученик", "ученика", "учеников"]) : rows.length === 1 ? "student" : "students"}</span>
+        </span>
+        <b className="whitespace-nowrap">{rub(categories.reduce((a, c) => a + c.total, 0), lang)}</b>
         <span className="group-open:rotate-180"><Icon name="chevd" size="sm" /></span>
       </summary>
       {categories.map(c => (
@@ -63,7 +66,7 @@ export function WaitingSummary({ rows, lang, tz }: { rows: Rows; lang: "ru" | "e
         </section>
       ))}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="small muted">{ru ? "Оплаты на проверке входят в итог до подтверждения." : "Reported payments are included until confirmed."}</span>
+        <span className="small muted">{rows.some(r => r.invoices.some(i => i.proof)) && (ru ? "Оплаты на проверке входят в итог до подтверждения." : "Reported payments are included until confirmed.")}</span>
         <Link href="?tab=check" className="btn tinted sm">{ru ? "К оплатам" : "Payments"} →</Link>
       </div>
     </details>

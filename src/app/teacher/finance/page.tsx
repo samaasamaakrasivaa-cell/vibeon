@@ -247,7 +247,7 @@ export default async function Finance({ searchParams }: { searchParams: Promise<
                   <div className="w-56 min-w-0"><b className="block truncate">{i.student.name} {i.student.lastName}</b><span className="small">{i.title}</span>{i.payerName && <span className="small muted block">{t("fin.payer", { name: i.payerName })}</span>}</div>
                   <div className="grow min-w-[200px] flex-1">
                     {i.status === "SENT" ? (
-                      <><span className="small text-text3 block">{t("fin.waitingManual")}{i.remindCount ? ` · ${t("fin.reminded", { n: i.remindCount })}` : ""}</span>{i.student.status !== "ARCHIVED" && <ResendLink id={i.id} />}</>
+                      <><span className="small text-text3 block">{t("fin.waitingManual")}{i.remindCount ? ` · ${t("fin.reminded", { n: i.remindCount })}` : ""}</span>{i.student.status !== "ARCHIVED" && (i.kind !== "lessons" || i.student.payType === "POSTPAID") && <ResendLink id={i.id} />}</>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2">
                         {i.proofKind === "declared" && <span className="pill orange">{t("pay.reportedByStudent")}</span>}

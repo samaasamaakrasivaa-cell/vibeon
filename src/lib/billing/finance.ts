@@ -41,12 +41,12 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
   const postpaidStudent = { ...financeStudent, payType: "POSTPAID" } as const;
   const { lessons, invoices, students, unbilledRaw, rates } = await db.$transaction(async tx => {
     const [lessons, invoices, students, unbilledRaw] = await Promise.all([
-    tx.lessonInstance.findMany({ where: { teacherId, ...lessonPeriod }, select: { id: true, deductedAt: true, status: true, charged: true, isTrial: true, price: true, startsAt: true, movedFrom: true, studentId: true, slotId: true, groupId: true, student: { select: { price: true, name: true, lastName: true } }, group: { select: { title: true } } } }),
-    tx.invoice.findMany({ where: { student: { teacherId } }, include: { student: true }, orderBy: { createdAt: "desc" } }),
-    tx.student.findMany({ where: historical ? { teacherId, lessons: { some: { teacherId, ...lessonPeriod } } } : { teacherId, OR: [
-      financeStudent, { status: "ARCHIVED", OR: [{ archivedAt: { not: null } }, { invoices: { some: {} } }, { lessons: { some: { payLaterAt: { not: null } } } }] },
-    ] }, include: { packs: { where: { lessonsLeft: { gt: 0 } } } }, orderBy: { name: "asc" } }),
-    tx.lessonInstance.findMany({ where: outstanding(teacherId, now), select: paymentLesson, orderBy: { startsAt: "desc" } }),
+      tx.lessonInstance.findMany({ where: { teacherId, ...lessonPeriod }, select: { id: true, payLaterAt: true, deductedAt: true, status: true, charged: true, isTrial: true, price: true, startsAt: true, movedFrom: true, studentId: true, slotId: true, groupId: true, student: { select: { price: true, name: true, lastName: true } }, group: { select: { title: true } } } }),
+      tx.invoice.findMany({ where: { student: { teacherId } }, include: { student: true }, orderBy: { createdAt: "desc" } }),
+      tx.student.findMany({ where: historical ? { teacherId, lessons: { some: { teacherId, ...lessonPeriod } } } : { teacherId, OR: [
+        financeStudent, { status: "ARCHIVED", OR: [{ archivedAt: { not: null } }, { invoices: { some: {} } }, { lessons: { some: { payLaterAt: { not: null } } } }] },
+      ] }, include: { packs: { where: { lessonsLeft: { gt: 0 } } } }, orderBy: { name: "asc" } }),
+      tx.lessonInstance.findMany({ where: outstanding(teacherId, now), select: paymentLesson, orderBy: { startsAt: "desc" } }),
     ]);
     return { lessons, invoices, students, unbilledRaw, rates: await packageRates(tx, teacherId, lessons) };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
@@ -137,7 +137,7 @@ export async function financeData(teacherId: string, tz: string, range: Range, r
   const waitingBy = waitIds.map((id) => {
     const inv = openInv.filter((i) => i.studentId === id), ls = owed.filter((l) => l.student.id === id);
     const st = inv[0]?.student ?? ls[0].student;
-    return { id, name: nm(st), avatar: st.avatar, archived: st.status === "ARCHIVED", items: ls, sum: inv.reduce((a, i) => a + i.amount, 0) + ls.reduce((a, l) => a + l.amount, 0), lessons: ls.map((l) => l.startsAt).sort((a, b) => a.getTime() - b.getTime()), later: ls.some((l) => l.later), invoices: inv.map((i) => ({ id: i.id, kind: i.kind, title: i.title ?? "", amount: i.amount, proof: i.status === "PROOF_SENT", dates: datesOf(i) })) };
+    return { id, name: nm(st), avatar: st.avatar, archived: st.status === "ARCHIVED", items: ls, sum: inv.reduce((a, i) => a + i.amount, 0) + ls.reduce((a, l) => a + l.amount, 0), invoices: inv.map((i) => ({ id: i.id, kind: i.kind, title: i.title ?? "", amount: i.amount, proof: i.status === "PROOF_SENT", dates: datesOf(i) })) };
   }).sort((a, b) => b.sum - a.sum);
   const prepaidBy = students.filter((s) => s.packs.length).map((s) => ({ id: s.id, name: nm(s), avatar: s.avatar, sum: s.packs.reduce((b, p) => b + Math.round((p.price / Math.max(1, p.lessonsTotal)) * p.lessonsLeft), 0), left: s.packs.reduce((a, p) => a + p.lessonsLeft, 0), totalN: s.packs.reduce((a, p) => a + p.lessonsTotal, 0) })).filter((x) => x.sum > 0).sort((a, b) => b.sum - a.sum);
 

@@ -38,7 +38,7 @@ export async function repriceLessons(studentId: string) {
   const openIds = open.flatMap((i) => i.lessonIds);
   const lessons = await db.lessonInstance.findMany({
     // урок из абонемента: деньги — за абонемент, цена урока лишь показывает, сколько он стоит, — тоже по анкете
-    where: { studentId, isTrial: false, status: { not: "CANCELLED" }, OR: [{ billedAt: null }, { id: { in: openIds } }] },
+    where: { studentId, isTrial: false, payLaterAt: null, status: { not: "CANCELLED" }, OR: [{ billedAt: null }, { id: { in: openIds } }] },
     select: { id: true, price: true, groupId: true, group: { select: { price: true } } },
   });
   const byPrice = new Map<number, string[]>();
@@ -60,15 +60,16 @@ export async function repriceLessons(studentId: string) {
 
 const RULE_DELAY_MIN: Record<string, number> = { after_5: 5, after_15: 15, after_30: 30, after_60: 60, next_day: 24 * 60 };
 
-export async function createInvoice(s: Student, data: { amount: number; kind: "lessons" | "pack" | "manual"; title: string; period?: string; lessonIds?: string[]; packLessons?: number; automatic?: boolean }) {
+export async function createInvoice(s: Student, data: { amount: number; kind: "lessons" | "pack" | "manual"; title: string; period?: string; lessonIds?: string[]; packLessons?: number; previous?: string | null; automatic?: boolean }) {
   const invoice = {
     studentId: s.id, amount: Math.round(data.amount), kind: data.kind, title: data.title, period: data.period ?? null,
     lessonIds: data.lessonIds ?? [], packLessons: data.packLessons ?? null, payerName: s.payerName, payerContact: s.payerContact,
   };
   const inv = await inTeacherSchedule(s.teacherId, async (tx) => {
     if (data.kind === "pack") {
-      const student = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${s.id} AND "teacherId" = ${s.teacherId} FOR UPDATE`;
-      const packs = await tx.pack.findMany({ where: { studentId: s.id }, select: { lessonsLeft: true } });
+      const student = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${s.id} AND "teacherId" = ${s.teacherId} AND "payType" = 'PACK' AND status <> 'ARCHIVED' FOR UPDATE`;
+      const packs = await tx.pack.findMany({ where: { studentId: s.id }, orderBy: [{ startsAt: "desc" }, { id: "desc" }], select: { id: true, lessonsLeft: true } });
+      if ((packs[0]?.id ?? null) !== (data.previous ?? null)) return null;
       if (packs.length && packs.every(pack => pack.lessonsLeft <= 0)) return null;
       if (!student.length || await tx.invoice.findFirst({
         where: { studentId: s.id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } }, select: { id: true },
@@ -82,7 +83,10 @@ export async function createInvoice(s: Student, data: { amount: number; kind: "l
         OR: [{ status: "DONE" }, { status: "MISSED", charged: true }],
       }, select: { id: true, price: true } });
       if (await tx.invoice.findFirst({ where: { studentId: s.id, status: { not: "CANCELLED" }, lessonIds: { hasSome: invoice.lessonIds } } })) return null;
-      if (lessons.length !== invoice.lessonIds.length || lessons.reduce((sum, lesson) => sum + (lesson.price ?? s.price ?? 0), 0) !== invoice.amount) return null;
+      if (lessons.length !== invoice.lessonIds.length || lessons.some(l => (l.price ?? s.price ?? 0) <= 0) || lessons.reduce((sum, lesson) => sum + (lesson.price ?? s.price ?? 0), 0) !== invoice.amount) return null;
+      if (s.price) await tx.lessonInstance.updateMany({
+        where: { id: { in: invoice.lessonIds }, studentId: s.id, price: null }, data: { price: s.price },
+      });
       await tx.lessonInstance.updateMany({ where: { id: { in: invoice.lessonIds } }, data: { billedAt: new Date() } });
     }
     return tx.invoice.create({ data: invoice });
@@ -313,6 +317,7 @@ export async function billPostpaid(now: Date) {
       const delay = RULE_DELAY_MIN[rule] * 60000;
       due = unbilled.filter((l) => (l.finishedAt?.getTime() ?? l.startsAt.getTime() + l.durationMin * 60000) + delay <= now.getTime());
     }
+    due = due.filter(l => (l.price ?? s.price ?? 0) > 0);
     if (!due.length) continue;
     const sets = rule === "every_4_weeks" ? [due] : due.map((lesson) => [lesson]);
     const fmt = (d: Date) => d.toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: s.timezone });

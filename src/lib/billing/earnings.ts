@@ -36,6 +36,6 @@ export async function packageRates(tx: Prisma.TransactionClient, teacherId: stri
 }
 
 export function earnings(rates: Map<string, number>) {
-  return (l: Parameters<typeof earnedOf>[0] & { id: string; student?: {price: number | null} | null; deductedAt: Date | null }) =>
-    earnedOf({ ...l, price: rates.get(l.id) ?? l.price ?? (l.isTrial || l.deductedAt ? null : l.student?.price ?? null) });
+  return (l: Parameters<typeof earnedOf>[0] & { id: string; student?: {price: number | null} | null; deductedAt: Date | null; payLaterAt: Date | null }) =>
+    earnedOf({ ...l, price: rates.get(l.id) ?? l.price ?? (l.isTrial || l.deductedAt || l.payLaterAt ? null : l.student?.price ?? null) });
 }

@@ -266,7 +266,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
                 today: isoDay(now, tz),
                 // последние проведённые уроки и их оплата — «Оплачено» можно отметить у любого, даже без счёта
                 lessonsPay: s.lessons.filter((l) => l.startsAt < now && payable(l) && (s.payType === "POSTPAID" || !!l.deductedAt)).slice(0, 8).map((l) => ({
-                  id: l.id, date: `${dateFmt(l.startsAt, { day: "numeric", month: "short" }).replace(".", "")}, ${hhmm(l.startsAt, tz)}`, price: l.deductedAt ? earned(l) : l.price ?? s.price ?? 0,
+                  id: l.id, date: `${dateFmt(l.startsAt, { day: "numeric", month: "short" }).replace(".", "")}, ${hhmm(l.startsAt, tz)}`, price: l.deductedAt || l.payLaterAt ? earned(l) : l.price ?? s.price ?? 0,
                   pay: payStateOf(l, s.invoices)!,
                 })),
                 payerLinked: !!s.payerChatId, studentName: s.name, teacherName: meName,

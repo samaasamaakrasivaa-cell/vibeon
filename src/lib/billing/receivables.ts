@@ -27,8 +27,8 @@ export function receivables(invoices: Pick<Invoice, "studentId" | "lessonIds" | 
   const reserved = new Set(invoices.filter(i => i.status !== "CANCELLED").flatMap(i => i.lessonIds.map(id => i.studentId + ":" + id)));
   const owed = lessons.flatMap(l => {
     if (!l.student || !payable(l) || reserved.has(l.student.id + ":" + l.id)) return [];
-    const amount = l.price ?? l.student.price;
-    if (amount === 0) return [];
+    const amount = l.price ?? (l.payLaterAt ? null : l.student.price);
+    if (amount !== null && amount <= 0) return [];
     return [{ id: l.id, startsAt: l.startsAt, student: l.student, group: l.group, amount: amount ?? 0,
       missingPrice: amount == null, later: l.payLaterAt }];
   });
@@ -43,15 +43,24 @@ export async function retainPostpaid(tx: Prisma.TransactionClient, student: Pick
   const now = new Date();
   const where = { ...outstanding(student.teacherId, now), studentId: student.id };
   const rows = await tx.lessonInstance.findMany({ where, select: paymentLesson });
-  if (!rows.length) return;
+
   const bills = await tx.invoice.findMany({ where: { studentId: student.id, status: { not: "CANCELLED" } },
     select: { lessonIds: true, status: true, studentId: true, amount: true, kind: true } });
+  if (student.price) {
+    const billed = bills.filter(b => b.kind === "lessons" && (b.status === "SENT" || b.status === "PROOF_SENT"));
+    if (billed.length) await tx.lessonInstance.updateMany({
+      where: { teacherId: student.teacherId, studentId: student.id, id: { in: billed.flatMap(b => b.lessonIds) },
+        deductedAt: null, payLaterAt: null, price: null, isTrial: false },
+      data: { price: student.price },
+    });
+  }
   const { owed } = receivables(bills, rows);
   const ids = owed.map(l => l.id);
   if (student.price) await tx.lessonInstance.updateMany({
-    where: { ...where, id: { in: ids }, price: null }, data: { price: student.price },
+    where: { ...where, id: { in: ids }, price: null, payLaterAt: null }, data: { price: student.price },
   });
-  if (defer) await tx.lessonInstance.updateMany({
-    where: { ...where, id: { in: ids }, payLaterAt: null }, data: { payLaterAt: now },
+  const deferredIds = defer ? ids : owed.filter(l => l.missingPrice).map(l => l.id);
+  if (deferredIds.length) await tx.lessonInstance.updateMany({
+    where: { ...where, id: { in: deferredIds }, payLaterAt: null }, data: { payLaterAt: now },
   });
 }

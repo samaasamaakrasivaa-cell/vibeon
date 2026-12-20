@@ -12,7 +12,7 @@ import { invalidateLessonSessions, withLessonLifecycleLock } from "../live/lesso
 import { notify, notifyPayer } from "../notify";
 import { paymentDate } from "../billing/payment-date";
 import { retainPostpaid } from "../billing/receivables";
-import { isGiftRenewal } from "../billing/pack-history";
+import { giftRenewalPrefix, isGiftRenewal } from "../billing/pack-history";
 import { isRenewal, renewalTerms } from "../billing/renewal-details";
 import { detachOpenLessons } from "../billing/payment-state";
 import { nextPricedLessons, validLessonPrice, writeLessonPrices } from "../billing/prices";
@@ -542,11 +542,11 @@ export async function savePayment(
   const packPrices = (p.packPrices ?? []).filter((x) => Number.isInteger(x.n) && x.n >= 1 && x.n <= 60 && x.price > 0 && x.price < 10_000_000).map((x) => ({ n: x.n, price: Math.round(x.price), ...(x.main ? { main: true } : {}) }));
   const saved = await inTeacherSchedule(teacher.id, async (tx) => {
     const student = await tx.student.findFirstOrThrow({ where: { id, teacherId: teacher.id }, select: { id: true, teacherId: true, payType: true, price: true } });
-    if (p.payType === "PACK" || price !== student.price) await retainPostpaid(tx, student, p.payType === "PACK");
     if (p.payType !== "PACK") {
       const open = await tx.invoice.findFirst({ where: { studentId: id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } } });
       if (open && isRenewal(open)) return false;
     }
+    if (p.payType === "PACK" || price !== student.price) await retainPostpaid(tx, student, p.payType === "PACK");
     if (price && price !== student.price) {
       const profile = await tx.teacherProfile.findUnique({ where: { userId: teacher.id }, select: { settings: true } });
       await tx.teacherProfile.update({ where: { userId: teacher.id }, data: { settings: { ...((profile?.settings as object) ?? {}), lastPrice: price } } });
@@ -574,17 +574,20 @@ export async function savePayment(
   return { ok: true };
 }
 
-export async function addPack(id: string, lessons: number, price: number, start?: string, operation?: string, previous?: string | null): Promise<Result> {
+export async function addPack(id: string, lessons: number, price: number, start?: string, operation?: string, previous?: string | null, gift = false): Promise<Result> {
   const { t } = await getT();
   const teacher = await me();
   const day = start || isoDay(new Date(), teacher.timezone);
   const date = paymentDate(day, teacher.timezone);
-  if (!Number.isInteger(lessons) || lessons < 1 || lessons > 100 || !Number.isInteger(price) || price <= 0 || price >= 10_000_000 ||
+  if (!Number.isInteger(lessons) || lessons < 1 || lessons > 100 || !Number.isInteger(price) || (gift === true ? price !== 0 : price <= 0) || price >= 10_000_000 ||
       date === null || !operation || !/^[a-f0-9-]{36}$/i.test(operation)) return { ok: false, error: t("prof.err.pack") };
   const invoiceId = "paid-" + createHash("sha256").update(JSON.stringify([teacher.id, id, operation])).digest("hex");
   const added = await inTeacherSchedule(teacher.id, async tx => {
     const owner = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${id} AND "teacherId" = ${teacher.id} FOR UPDATE`;
     if (!owner.length) return false;
+    const giftId = giftRenewalPrefix + invoiceId;
+    const free = await tx.pack.findUnique({ where: { id: giftId } });
+    if (free) return gift === true && free.studentId === id && free.lessonsTotal === lessons;
     const existing = await tx.invoice.findUnique({ where: { id: invoiceId } });
     if (existing) return existing.status === "PAID" && existing.studentId === id && existing.packLessons === lessons &&
       existing.amount === price && !!existing.paidAt && isoDay(existing.paidAt, teacher.timezone) === day;
@@ -594,6 +597,10 @@ export async function addPack(id: string, lessons: number, price: number, start?
         (student.packs.length && student.packs.every(p => p.lessonsLeft <= 0))) return false;
     if (await tx.invoice.findFirst({ where: { studentId: id, kind: "pack", status: { in: ["SENT", "PROOF_SENT"] } } })) return false;
     const now = new Date();
+    if (gift === true) {
+      await tx.pack.create({ data: { id: giftId, studentId: id, lessonsTotal: lessons, lessonsLeft: lessons, price: 0, startsAt: now } });
+      return true;
+    }
     await tx.invoice.create({ data: {
       id: invoiceId, studentId: id, status: "PAID", kind: "pack", title: t("prof.pack") + " · " + lessons,
       packLessons: lessons, amount: price, paidAt: date ?? now, closedAt: now, proofKind: "teacher", lessonIds: [],
@@ -634,7 +641,7 @@ export async function packLessonsForDate(studentId: string, date: string) {
   const startsAt = packLessonDay(date, teacher.timezone);
   if (!startsAt) return [];
   const lessons = await db.lessonInstance.findMany({
-    where: { teacherId: teacher.id, studentId, startsAt, isTrial: false, status: { in: ["PLANNED", "DONE", "MISSED"] } },
+    where: { teacherId: teacher.id, studentId, startsAt, isTrial: false, payLaterAt: null, billedAt: null, status: { in: ["PLANNED", "DONE", "MISSED"] } },
     orderBy: [{ startsAt: "asc" }, { id: "asc" }],
     select: { id: true, startsAt: true, price: true, status: true },
   });

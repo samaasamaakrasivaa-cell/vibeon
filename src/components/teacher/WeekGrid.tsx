@@ -519,7 +519,7 @@ function NewLessonDialog({ at, students, groups, preset, onClose, now, offs = []
             {paid && (
               <div className="field mt-2">
                 <label htmlFor="tp">{t("sch.trialPrice")}</label>
-                <input id="tp" className="input" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value ? String(renewalAmount(e.target.value) || "") : "")} placeholder="1500" />
+                <input id="tp" className="input" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="1500" />
               </div>
             )}
             <p className="hint mt-2 mb-0">{paid ? t("sch.trialPaidHint") : t("sch.trialHint")}</p>
@@ -555,7 +555,7 @@ function NewLessonDialog({ at, students, groups, preset, onClose, now, offs = []
         <button
           type="button" className="btn primary"
           disabled={pending || invalidTime || (trial && paid && !renewalAmount(price)) || (kind === "group" && !trial && !groupId)}
-          onClick={() => run(() => createLesson(kind === "group" && !trial ? { ...timing, groupId, isTrial: false, repeat } : { ...timing, studentId, isTrial: trial, trialName, repeat, trialPrice: trial && paid ? Number(price) || 0 : 0 }), onClose)}
+          onClick={() => run(() => createLesson(kind === "group" && !trial ? { ...timing, groupId, isTrial: false, repeat } : { ...timing, studentId, isTrial: trial, trialName, repeat, trialPrice: trial && paid ? renewalAmount(price) : 0 }), onClose)}
         >
           {t("sch.add")}
         </button>
@@ -641,6 +641,7 @@ function Prices({ l }: { l: GridLesson }) {
                 <span className="small font-semibold">{t("sch.price")}</span>
                 <input className="input" inputMode="numeric" value={val} autoFocus onChange={(e) => setVal(e.target.value)} />
               </label>
+              {val && val !== "0" && !renewalAmount(val) && <span role="alert" className="small text-bad">{t("sch.priceBad")}</span>}
               {p.locked && <p className="small muted m-0">{t("sch.pricePaidQ")}</p>}
               {scopeError && <p role="alert" className="small text-bad m-0">{t("sch.priceScopeErr")}</p>}
               {scope && (
@@ -655,7 +656,7 @@ function Prices({ l }: { l: GridLesson }) {
               )}
               <div className="flex flex-wrap justify-end gap-2">
                 <button type="button" className="btn secondary sm" disabled={pending || loadingScope} onClick={() => setEdit(null)}>{t("common.cancel")}</button>
-                <button type="submit" className="btn primary sm" disabled={pending || loadingScope || !val}>{t("common.save")}</button>
+                <button type="submit" className="btn primary sm" disabled={pending || loadingScope || (val !== "0" && !renewalAmount(val))}>{t("common.save")}</button>
               </div>
             </form>
           ) : (
@@ -669,11 +670,11 @@ function Prices({ l }: { l: GridLesson }) {
               {p.pay?.state === "pack" && <span className="pill grey">{t("lp.pack")}</span>}
               {(p.pay?.state === "billed" || p.pay?.state === "unpaid") && <>
                 <span className={`pill ${p.pay.state === "billed" ? "orange" : "red"}`}>{t(p.later ? "lp.laterTitle" : p.pay.state === "billed" ? "lp.billed" : "lp.unpaid")}</span>
-                <PayLaterBtn id={p.id} back={p.later} />
+                <PayLaterBtn id={p.id} back={p.later} invoiceId={p.pay.invId} />
                 <button type="button" className="btn primary sm" disabled={pending} onClick={() => {
                   let sum: number | undefined;
                   if (!p.price) { const v = renewalAmount(prompt(t("lp.askSum")) ?? ""); if (!v) return; sum = v; }
-                  run(() => confirmLessonPaid(p.id, sum));
+                  run(() => confirmLessonPaid(p.id, sum, p.pay?.invId));
                 }}><Icon name="check" size="sm" />{t("lp.confirm")}</button>
               </>}
             </>

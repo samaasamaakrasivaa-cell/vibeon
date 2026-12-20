@@ -583,6 +583,45 @@ async function checkReconciliation() {
   const { renewalAmount } = load("../src/lib/billing/renewal-details") as typeof import("../src/lib/billing/renewal-details");
   assert.equal(renewalAmount("18 000,00 ₽"), 18000);
   assert.equal(renewalAmount("18 000,51 ₽"), 0);
+  const unknown = await learner("No previous rate");
+  await db.student.update({ where: { id: unknown.id }, data: { price: null } });
+  const unpriced = await add(unknown.id, null);
+  assert.ok((await change(unknown.id, "PACK")).ok);
+  assert.equal((await read()).later.find(x => x.id === unpriced.id)?.missingPrice, true);
+  assert.equal((await billing.confirmLessonPaid(unpriced.id, undefined, null)).ok, false);
+  assert.ok((await billing.confirmLessonPaid(unpriced.id, 1800, null)).ok);
+  assert.equal((await db.lessonInstance.findUniqueOrThrow({ where: { id: unpriced.id } })).price, 1800);
+
+  const gift = await learner("No receipt", true);
+  const giftKey = randomUUID();
+  for (let i = 0; i < 2; i++) assert.ok((await schedule.addPack(gift.id, 4, 0, undefined, giftKey, null, true)).ok);
+  assert.equal(await db.invoice.count({ where: { studentId: gift.id } }), 0);
+  assert.equal(await db.pack.count({ where: { studentId: gift.id } }), 1);
+  assert.equal((await billing.requestPackPayment(gift.id, 4, 8000, null)).ok, false);
+
+  const queued = await learner("Billed fallback");
+  const frozen = await add(queued.id, null);
+  await add(queued.id, 0, 1);
+  assert.ok((await billing.billNow(queued.id)).ok);
+  const sent = await db.invoice.findFirstOrThrow({ where: { studentId: queued.id } });
+  assert.deepEqual(sent.lessonIds, [frozen.id]);
+  assert.ok((await change(queued.id, "PACK")).ok);
+  assert.equal((await billing.resendInvoice(sent.id)).ok, false);
+  assert.ok((await billing.cancelInvoice(sent.id)).ok);
+  assert.equal((await read()).later.find(r => r.id === frozen.id)?.amount, 2500);
+  const key = randomUUID();
+  assert.ok((await schedule.addPack(queued.id, 4, 8000, paidDay, key, null)).ok);
+  const active = await db.pack.findFirstOrThrow({ where: { studentId: queued.id } });
+  assert.equal((await schedule.packDeduct(queued.id, active.id, paidDay, { lessonId: frozen.id })).ok, false);
+  assert.equal((await billing.requestPackPayment(queued.id, 4, 8000, null)).ok, false);
+
+  const monthly = await learner("Monthly");
+  await db.student.update({ where: { id: monthly.id }, data: { price: null, billRule: "every_4_weeks" } });
+  const priced = await add(monthly.id, 1200, -720);
+  const absent = await add(monthly.id, null, -719);
+  await billPostpaid(new Date());
+  assert.deepEqual((await db.invoice.findFirstOrThrow({ where: { studentId: monthly.id } })).lessonIds, [priced.id]);
+  assert.equal((await read()).unbilled.find(x => x.id === absent.id)?.missingPrice, true);
   console.log("Reconciliation, deferred debt, archive, actual pack price, idempotency and undo passed");
 }
 

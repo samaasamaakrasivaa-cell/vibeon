@@ -6,7 +6,6 @@ import { oneScheduledSlot, rub } from "../teacher/data";
 import { addDaysIso, dayStart, isoDay, mondayOf } from "../time";
 import { notify } from "../notify";
 
-
 /** Итоги прошлой недели (пн–вс) для учителя: деньги, уроки, отмены, кто должен — и сравнение с неделей до неё. */
 export async function weekReport(teacherId: string, tz: string, now = new Date(), waitingNow?: number) {
   const thisMon = mondayOf(isoDay(now, tz));
@@ -15,7 +14,7 @@ export async function weekReport(teacherId: string, tz: string, now = new Date()
   const { lessons, paid, rates, waiting } = await db.$transaction(async tx => {
     const lessons = await tx.lessonInstance.findMany({
       where: { teacherId, OR: [{ startsAt: { gte: pFrom, lt: to } }, { movedFrom: { gte: pFrom, lt: to } }] },
-      select: { id: true, studentId: true, deductedAt: true, student: { select: { price: true } }, startsAt: true,
+      select: { id: true, studentId: true, payLaterAt: true, deductedAt: true, student: { select: { price: true } }, startsAt: true,
         status: true, charged: true, isTrial: true, price: true, movedFrom: true, groupId: true, slotId: true },
     });
     const paid = await tx.invoice.findMany({ where: { student: { teacherId }, status: "PAID", paidAt: { gte: pFrom, lt: to } }, select: { amount: true, paidAt: true } });

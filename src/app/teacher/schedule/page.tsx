@@ -55,10 +55,12 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
   const earnedOf = earnings(rates);
   const groupOf = new Map(groups.map((g) => [g.id, g]));
   // Paid invoices keep their received amount when lesson prices change.
-  const invs = await db.invoice.findMany({ where: { lessonIds: { hasSome: rows.map((l) => l.id) } }, select: { id: true, status: true, lessonIds: true, proofKind: true, closedAt: true, autoAccepted: true } });
+  const invs = await db.invoice.findMany({ where: { student: { teacherId: me.id }, lessonIds: { hasSome: rows.map((l) => l.id) } }, select: { id: true, status: true, lessonIds: true, proofKind: true, closedAt: true, autoAccepted: true } });
   const locked = new Set(invs.filter((i) => i.status === "PAID").flatMap((i) => i.lessonIds));
   // оплата урока: оплачен / счёт ждёт оплаты / списан из абонемента / не оплачен — «Оплачено» можно отметить всегда
-  const priceRow = (l: (typeof rows)[number]) => ({ id: l.id, name: l.student ? [l.student.name, l.student.lastName].filter(Boolean).join(" ") : (l.trialName ?? "—"), price: rates.get(l.id) ?? l.price ?? (l.isTrial ? 0 : l.student?.price ?? 0), locked: !!l.deductedAt || locked.has(l.id), counts: earnedOf(l) > 0, later: !!l.payLaterAt, pay: l.student?.payType === "POSTPAID" || l.deductedAt ? payStateOf(l, invs) : null });
+  const displayPrice = (l: (typeof rows)[number]) =>
+    rates.get(l.id) ?? l.price ?? (l.isTrial || l.payLaterAt || l.deductedAt ? 0 : l.student?.price ?? 0);
+  const priceRow = (l: (typeof rows)[number]) => ({ id: l.id, name: l.student ? [l.student.name, l.student.lastName].filter(Boolean).join(" ") : (l.trialName ?? "—"), price: displayPrice(l), locked: !!l.deductedAt || locked.has(l.id), counts: earnedOf(l) > 0, later: !!l.payLaterAt, pay: l.student?.payType === "POSTPAID" || l.deductedAt ? payStateOf(l, invs) : null });
   // групповое занятие — одним блоком; у кого из группы урок — по урокам этого занятия
   const slotMembers = new Map<string, string[]>();
   const slotAnalysis = new Map<string, string>();
@@ -85,14 +87,14 @@ export default async function Schedule({ searchParams }: { searchParams: Promise
     return {
       id: l.id, day, startMin: minutesOfDay(l.startsAt, tz), dur: l.durationMin, status: l.status, who: lessonWho(l),
       isTrial: l.isTrial, isGroup: !!l.group, note: l.note, date: isoDay(l.startsAt, tz), start: hhmm(l.startsAt, tz), end: hhmm(end, tz),
-      weekly: !!l.seriesId, past: end <= now, studentId: l.studentId, charged: l.charged, moved: !!l.movedFrom, price: l.price ?? 0,
+      weekly: !!l.seriesId, past: end <= now, studentId: l.studentId, charged: l.charged, moved: !!l.movedFrom, price: displayPrice(l),
       hw: hwOf.get(l.id) ?? null,
       analysisLessonId: l.status === "DONE" ? (l.slotId ? slotAnalysis.get(l.slotId) : l.student?.teacherId === me.id ? l.id : undefined) : undefined,
       short: l.slotId ? undefined : shortOf(l),
       prices: (l.slotId ? rows.filter((x) => x.slotId === l.slotId) : [l]).map(priceRow),
       callLink: (l.groupId ? l.group?.callLink : l.student?.callLink) || l.callLink || null,
       group: l.slotId && l.groupId ? { id: l.groupId, members: slotMembers.get(l.slotId) ?? [] } : null,
-      ...(l.slotId ? { who: groupOf.get(l.groupId ?? "")?.title ?? (slotMembers.get(l.slotId) ?? []).join(", "), isGroup: true, studentId: null, price: rows.filter((x) => x.slotId === l.slotId).reduce((a, x) => a + (x.price ?? 0), 0) } : {}),
+      ...(l.slotId ? { who: groupOf.get(l.groupId ?? "")?.title ?? (slotMembers.get(l.slotId) ?? []).join(", "), isGroup: true, studentId: null, price: rows.filter((x) => x.slotId === l.slotId).reduce((a, x) => a + displayPrice(x), 0) } : {}),
     };
   });
 
