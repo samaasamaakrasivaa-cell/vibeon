@@ -163,7 +163,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
         </div>
       </section>
 
-      <div className="study-columns">
+      <div className="grid study-columns">
         <MyHomework plans={plans} items={hws} en={lang === "en"} tz={tz} />
         <MyTests pending={pendingTests} latest={latest} tz={tz} nextDate={nextLessonDate} />
       </div>
