@@ -1,10 +1,15 @@
 {
   "claim_id": "456040a8553b42efa34802eeaaf5b68d",
   "handoff": null,
-  "issue": null,
+  "issue": 572,
   "key": "DIRECT-STUDENT-DASHBOARD-WORDS-WIDTH",
   "owner": "student",
-  "progress": null,
+  "progress": {
+    "base_sha": "a1b95b5a457bb042e75a776f723eb5ca515e1522",
+    "branch": "codex/student/dashboard-words-width",
+    "next": "Проверить главную на компьютере и телефоне.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
