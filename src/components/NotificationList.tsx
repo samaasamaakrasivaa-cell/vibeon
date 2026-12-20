@@ -86,7 +86,7 @@ export function NotificationList({ items, teacher = false }: { items: Note[]; te
               <div className={teacher ? "feed-text" : "grow"}><div className="t font-semibold">{n.title}</div>{!teacher && <div className="small muted">{n.when}</div>}</div>
               {teacher && <span className="feed-when">{n.when}</span>}
               {n.link ? (
-                <Link href={n.link} onClick={() => { const viewOnly = !n.action || n.action === "open_profile" || n.action === "open"; start(async () => { set({ id: n.id, done: (!n.homework && viewOnly) || n.done }); await openNotification(n.id); }); }}
+                <Link href={n.link} prefetch={n.link.startsWith("/student/return-homework?") ? false : undefined} onClick={() => { const viewOnly = !n.action || n.action === "open_profile" || n.action === "open"; start(async () => { set({ id: n.id, done: (!n.homework && viewOnly) || n.done }); await openNotification(n.id); }); }}
                   className={teacher ? "btn secondary sm feed-btn" : "nact small inline-flex items-center gap-1 font-semibold whitespace-nowrap text-accent"}>
                   {t((ACTION[n.action ?? ""] ?? "nt.open") as never)}{teacher ? "" : " "}{!teacher && <Icon name="right" size="sm" />}
                 </Link>

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "enabled": true,
   "shared_proxy_image": "sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d",
-  "compose_sha256": "31df07d972439ff01be2252a3f0296fba7994ca514bf7e64cf1222b77a5ed3c1",
+  "compose_sha256": "751fcea7842c882dc29ef01a9c91e1db440b1e5d1ecbe66892f283b3a051de3d",
   "legacy_tooling_sha256": {
     "vibeon.sh": "c0ada5f0f40ef50bd44dcc3bfae1fa2f81f9d7556f1faeb9322bfc4f1badb766",
     "attach-proxy.sh": "80e1487a4951f79129a7af71f986bf743b05266fa890d1c5f1f5fdb77e94351a"

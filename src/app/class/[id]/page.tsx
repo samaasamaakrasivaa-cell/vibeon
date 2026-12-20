@@ -1,3 +1,4 @@
+import { hasHomeworkComparison } from "@/lib/class/homework-comparison";
 import { priorityState } from "@/lib/homework-priority";
 import { priorityEnabled, lockedAssignments, examInProgress } from "@/lib/homework-priority-server";
 import { projectImageAnnotations } from "@/lib/class/image-annotations";
@@ -13,14 +14,16 @@ import type { Answers } from "@/components/tasks/store";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
-import { classAccess, type LiveState } from "@/lib/live/access";
+import { classAccess } from "@/lib/live/access";
 import { loadLesson } from "@/lib/teacher/builder-data";
 import { parse } from "@/lib/tasks/parse";
 import { hhmm } from "@/lib/time";
 import { nextStudentLesson } from "@/lib/student/next-lesson";
 import { summarizeDiscussions } from "@/lib/homework-discussion";
 import { homeworkFor, homeworkTimeline } from "@/lib/homework";
-import { legacyWritingReturn, readWritingWork, unfinishedReview, writingLiveKey } from "@/lib/homework-writing";
+import { homeworkPlanVersion } from "@/lib/homework-milestones";
+import { planFlags } from "@/lib/study/plan-flags";
+import { legacyWritingReturn, readWritingWork, unfinishedReview } from "@/lib/homework-writing";
 import { currentWritingPublication } from "@/lib/homework-writing-server";
 import { currentSpeaking4Publication } from "@/lib/speaking4-review-server";
 import { reviewedArrowStatus } from "@/lib/homework-arrow";
@@ -28,7 +31,9 @@ import { currentHomeworkAnswers, isAssignedHomeworkTask } from "@/lib/homework-r
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
 import { restoreArchivedHomework } from "@/lib/class/apply-homework-template";
 import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
-import { homeworkBatchKey } from "@/lib/class/homework-batches";
+import { publicClassState } from "@/lib/class/public-state";
+import { lessonLinks } from "@/lib/class/lesson-discussion";
+import { lockedExamTasks, prioritySnapshot } from "@/lib/class/homework-priority-server";
 import { isEmptyPayload } from "@/lib/class/carry";
 import { loadClassAnswers } from "@/lib/class/load-answers";
 import { hadWrongTry, isFinal, progressOf } from "@/lib/tasks/progress";
@@ -38,7 +43,7 @@ export const metadata = { title: "Урок" };
 export const dynamic = "force-dynamic";
 
 /** Класс: урок в реальном времени для учителя и ученика. */
-export default async function ClassPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; addhw?: string; preview?: string; err?: string; learner?: string; historyFrom?: string }> }) {
+export default async function ClassPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; addhw?: string; preview?: string; err?: string; learner?: string; historyFrom?: string; compare?: string; generation?: string }> }) {
   const { lang } = await getT();
   const user = await requireUser();
   const { id } = await params;
@@ -48,8 +53,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const preview = acc.role === "teacher" && (await searchParams).preview === "student";
   const { lesson, host, slot, group } = acc;
   const role: "teacher" | "student" = preview ? "student" : acc.role;
-  const { lessonSession: _lessonSession, hwByTemplate: _hwByTemplate, hwHistoryRestored: _restored, [writingLiveKey]: _writing, [homeworkBatchKey]: _batches, ...live } =
-    (host.live ?? {}) as LiveState & { lessonSession?: unknown; hwByTemplate?: unknown; hwHistoryRestored?: unknown; homeworkWritingV1?: unknown; homeworkBatchesV1?: unknown };
+  const live = publicClassState(host.live);
   const teacherUser = await db.user.findUnique({ where: { id: lesson.teacherId ?? "" }, include: { teacherProfile: true } });
   if (!teacherUser) notFound();
   // урок не выбран — остаётся закреплённый в прошлый раз у этого ученика (у группы — у группы); учитель сменит его кнопкой «Другой урок»
@@ -193,7 +197,13 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const savedHomeworkAnswers = new Map((role === "student" ? currentHomeworkAnswers(rows0, lesson.id, lesson.studentId) : [])
     .filter((answer) => visibleIds.has(answer.taskId) && !isEmptyPayload(answer.payload)).map((answer) => [answer.taskId, answer]));
   const priorityEditing = role==="teacher" && !preview && priorityEnabled();
-  const locked = priorityEditing ? await lockedAssignments(db,visibleTasks.map(t=>t.id)) : new Set<string>();
+  const studentHomework = acc.role === "student" && ["PLANNED", "DONE"].includes(lesson.status);
+  const ownAssigned = studentHomework ? visibleTasks.filter(task => assigned.has(task.id)).map(task => task.id) : [];
+  const locked = await lockedAssignments(db, ownAssigned);
+  const protectedIds = priorityEditing ? await lockedExamTasks(db, teacherUser.id,
+    [...currentTasks.map(task => ({ ...task, templateId: templateId! })), ...historical]) : [];
+  const assignmentPriorities = role === "teacher" && !preview ? Object.fromEntries(memberSnapshots.filter(m => m.studentId).map(m =>
+    [m.id, prioritySnapshot(m.live, m.homework, m.templateId, m.studentId, protectedIds)])) : undefined;
   const discussionByLesson = Object.fromEntries(memberSnapshots.map((member) => {
     const assignment = member.studentId ? groupReviewAssignments?.[member.studentId] ?? homeworkAssignment : homeworkAssignment;
     const visible = new Set(assignedHomeworkTasks(visibleTasks, assignment)
@@ -201,8 +211,12 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const work = readWritingWork(member.live);
     return [member.id, {
       priorities:Object.fromEntries([...visible].map(id=>[id,{...priorityState(member.live,id,work.history?.[id]?.length??0),
-        editable:priorityEditing && !locked.has(id) && !examInProgress(member.live,id)}])),
+        editable:priorityEditing && !protectedIds.includes(id) && !examInProgress(member.live,id)}])),
       ...summarizeDiscussions(work.discussions, role, visible),
+      compareIds: !preview ? visibleTasks.flatMap(task => visible.has(task.id) &&
+        hasHomeworkComparison(member, task, rows0.find(a => a.lessonInstanceId === member.id && a.taskId === task.id &&
+          a.studentId === member.studentId), work) ? [task.id] : []) : [],
+      links: lessonLinks(work, visible, { studentId: member.studentId, teacherId: teacherUser.id, groupId: lesson.groupId }),
       previousRecordings: Object.fromEntries(Object.entries(work.previousRecordings ?? {}).filter(([id]) => visible.has(id))
         .map(([id, entries]) => [id, entries.map(({ at, recording, comment }) => ({ at, recording, comment }))])),
       bookmarks: (work.bookmarks ?? []).filter((id) => visible.has(id)),
@@ -215,11 +229,19 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       approved: Object.entries(work.exercises).flatMap(([id, exercise]) => visible.has(id) && exercise.state === "accepted" ? [id] : []),
     }];
   }));
+  // A group shares its host's live state. Only project the signed-in learner's
+  // own visible assignment versions, never the host's raw milestones.
+  const homeworkSupport = studentHomework ? {
+    ...planFlags(),
+    locked: ownAssigned.filter(id => locked.has(id) || examInProgress(lessonSnapshot.live, id)),
+    versions: Object.fromEntries(ownAssigned.map(id =>
+      [id, homeworkPlanVersion(lessonSnapshot.live, id, discussionByLesson[lesson.id]?.history[id]?.length ?? 0)])),
+  } : undefined;
   const withAssignment = (sid: string) => {
     const assignment = groupReviewAssignments?.[sid];
     return !!assignment && (assignedHomeworkTasks(tasks, assignment).some((task) => !task.options?.teacherOnly) || assignment.wordTraining.length > 0);
   };
-  const { learner, historyFrom, err } = await searchParams;
+  const { learner, historyFrom, err, compare, generation } = await searchParams;
   const initialHomeworkSid = role === "teacher" && group
     ? members.find((member) => member.sid === learner)?.sid
       ?? members.find((member) => member.instanceId === lesson.id && withAssignment(member.sid))?.sid
@@ -301,7 +323,12 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
         savedHomeworkTaskIds: role === "student" ? Array.from(savedHomeworkAnswers.keys()) : undefined,
-        live, initialHomeworkErrors: err === "1",
+        live, homeworkSupport, assignmentPriorities, priorityEditing,
+        cancelledMembers: assignmentPriorities ? slot.filter(m=>m.status==="CANCELLED").map(m=>m.id) : undefined,
+        compare: !preview && id === lesson.id && typeof compare === "string" && assigned.has(compare)
+          && (generation === undefined || typeof generation === "string" && /^\d{1,9}$/.test(generation))
+          ? { taskId: compare, generation: generation === undefined ? undefined : Number(generation) } : undefined,
+        initialHomeworkErrors: err === "1",
         board, imageAnnotations, homeworkLessonId: lesson.id, writingCards, writingSnapshotAt, discussionByLesson, initialHomeworkSid, homeworkHistory,
         homeworkHistoryMembers: role === "teacher" && group ? [...homeworkHistoryMembers].map(([sid, name]) => ({ sid, name })) : undefined,
         homeworkHistoryLearner: role === "teacher" && group && learner && homeworkHistoryMembers.has(learner) ? learner : undefined,
