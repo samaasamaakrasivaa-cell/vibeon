@@ -124,7 +124,7 @@ async function run(test) {
       const wait = p.waitForResponse((r) => r.url().endsWith("/act") && r.request().postDataJSON().type === type);
       await fn();
       const r = await wait;
-      assert.equal(r.status(), expected);
+      assert.equal(r.status(), expected, type + " status " + r.status());
       await p.waitForTimeout(600);
     };
     const current = async (id) =>
@@ -405,7 +405,16 @@ async function run(test) {
       await act(t, "finish", () => click(dialog(t), "Завершить урок"), 409);
       for (const lid of [la, lb]) assert.equal((await current(lid)).status, "PLANNED");
       await db.lessonInstance.updateMany({ where: { id: { in: [la, lb] } }, data: { templateId } });
+      // Another tab refreshed this open dialog before the final click.
+      const currentTask = await task("Change after preview", "gap", "Another [gap].");
+      const reload = await t.request.post("/api/class/" + la + "/act", { data: { type: "reload" } });
+      assert.equal(reload.status(), 200);
+      await btn(dialog(t), "Подтвердить новую сводку").waitFor();
+      assert(await btn(dialog(t), "Завершить урок").isDisabled());
+      for (const lid of [la, lb]) assert.equal((await current(lid)).status, "PLANNED");
+      await click(dialog(t), "Подтвердить новую сводку");
       await act(t, "finish", () => click(dialog(t), "Завершить урок"));
+      for (const lid of [la, lb]) assert((await current(lid)).homework.extraTaskIds.includes(currentTask));
       const first = await current(la),
         second = await current(lb);
       assert.equal(first.status, "DONE");
@@ -416,6 +425,24 @@ async function run(test) {
       console.log("06-01 finish OK");
     }
 
+    if (test === "cancelledHost") {
+      // The first row supplies the shared template, but only the other member attends.
+      assert(la < lb);
+      await db.lessonInstance.update({ where: { id: la }, data: { status: "CANCELLED" } });
+      await db.lessonInstance.update({ where: { id: lb }, data: { status: "PLANNED" } });
+      await open(t, lb);
+      await click(t, "Завершить урок");
+      await dialog(t)
+        .getByText(/Задать и заготовки/)
+        .click();
+      assert(!(await dialog(t).innerText()).includes("Alex ·"));
+      await act(t, "finish", () => click(dialog(t), "Завершить урок"));
+      assert.equal((await current(la)).status, "CANCELLED");
+      assert(!(await current(la)).homework.extraTaskIds.includes(four));
+      assert.equal((await current(lb)).status, "DONE");
+      assert((await current(lb)).homework.extraTaskIds.includes(four));
+      console.log("06-01 cancelled host OK");
+    }
     if (test === "readonly") {
       await open(t, la);
       await click(t, "Подготовленные задания");
@@ -518,7 +545,7 @@ async function main() {
   const tests =
     process.env.HOMEWORK_PRIORITY_READ_ONLY === "1"
       ? ["readonly"]
-      : ["group", "discussion", "student", "plan", "edge", "finish", "otherDraft", "compare"];
+      : ["group", "discussion", "student", "plan", "edge", "finish", "cancelledHost", "otherDraft", "compare"];
   const chosen = process.argv.slice(2);
   for (const test of chosen.length ? chosen : tests) {
     assert(tests.includes(test));
@@ -531,6 +558,7 @@ main()
   .catch((e) => {
     console.error(
       e.name,
+      /status [0-9]{3}$/.test(e.message) ? e.message : "",
       e.stack
         ?.split("\n")
         .filter((l) => l.trim().startsWith("at ") && l.includes("check-classroom-homework.cjs"))

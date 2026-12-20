@@ -25,7 +25,7 @@ import type { Speaking4Report } from "@/lib/speaking4-review";
 import { HomeworkTimeline, homeworkHistoryLink, type HomeworkHistoryEntry } from "./HomeworkTimeline";
 import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { readSavedReading, useReadingPosition } from "./reading-position";
 import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
@@ -115,6 +115,7 @@ export type ClassData = {
   homeworkHistoryFrom?: string;
   initialHomeworkErrors?: boolean;
   priorityEditing?: boolean;
+  cancelledMembers?: string[];
   assignmentPriorities?: Record<string,PrioritySnapshot>;
   compare?: {taskId: string; generation?: number};
   discussionByLesson?: Record<string, { links?: LessonLinks; compareIds?: string[]; priorities?: Record<string,PriorityState & {editable:boolean}>; previousRecordings?: Record<string, Array<{ at: string; recording: string; comment?: string }>>; history?: Record<string, PastHomework[]>; bookmarks?: string[]; summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
@@ -318,7 +319,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
   if (lessonSeen.stamp !== lessonStamp) setHw(d.homework);
   useEffect(() => setHw(d.homework), [d.homework]);
   const [priorityEditor,setPriorityEditor]=useState<{lesson:string;again:string}>();
-  const [assignmentPending, setAssignmentPending] = useState(false);
+  const [assignmentSaving, setAssignmentPending] = useState(false);
+  const [loadingAssignment, refreshAssignment] = useTransition();
+  const assignmentPending = assignmentSaving || loadingAssignment;
   const [assignmentFailed, setAssignmentFailed] = useState(false);
   const [board, setBoard] = useState<BObj[][]>(d.board.length ? d.board : [[]]);
   const [page, setPage] = useState(d.live?.page ?? 0);
@@ -1257,12 +1260,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
     Object.fromEntries(members.map(m=>[m.instanceId,m.snapshot.version])) : undefined;
   const priorityChoice = (task: CTask, issued: boolean) => {
     if (!d.priorityEditing || !priorityAllowed(task) || !recipients.some(r=>!r.snapshot.locked.includes(task.id))) return null;
-    return <button type="button" className="small" onClick={()=>openPriority(issued ? hwBase :
+    return <button type="button" className="small" disabled={assignmentPending} onClick={()=>openPriority(issued ? hwBase :
       task.section==="homework" ? prepared : lessonTasks,task.id,issued ? homeworkSid : undefined)}>
       {en?"Priority":"Приоритет"} · {mixedLabel(task.id,recipients,en)}
     </button>;
   };
-  const summaries = (withPrepared:boolean, preparedOnly=false) => recipients.map(m=>{
+  const finishRecipients = recipients.filter(m=>!d.cancelledMembers?.includes(m.instanceId));
+  const summaries = (withPrepared:boolean, preparedOnly=false, audience=recipients) => audience.map(m=>{
     const row = d.groupReviewAssignments?.[m.sid] ?? hw;
     const items = d.tasks.filter(t=>!t.options?.teacherOnly && ((!preparedOnly && m.assigned.has(t.id)) ||
       (withPrepared && t.section==="homework" && !t.hidden && !t.homeworkOnly && !row.removedTaskIds?.includes(t.id) &&
@@ -1270,7 +1274,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     return <p className="small m-0 mb-2" key={m.instanceId}><strong>{m.name}</strong> · {minimumLabel(items,m.snapshot.values,en)}
       {!preparedOnly && !!row.wordTraining?.length && (en?" · Word practice":" · Тренировка слов")}</p>;
   });
-  const preparedCount = recipients.length ? Math.max(...recipients.map(m=>{
+  const preparedCount = recipients.length ? Math.max(0,...finishRecipients.map(m=>{
     const row = d.groupReviewAssignments?.[m.sid] ?? hw;
     return row.manual === false ? 0 : prepared.filter(t=>!t.hidden && !t.options?.teacherOnly &&
       !m.assigned.has(t.id) && m.snapshot.overrides[t.id]!==false && !row.removedTaskIds?.includes(t.id)).length;
@@ -1284,7 +1288,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (result.ok && result.assignment && (!recipient || recipient === openedSid))
         setHw((current) => ({ ...current, ...result.assignment }));
       if (!result.ok) setAssignmentFailed(true);
-      router.refresh();
+      refreshAssignment(()=>router.refresh());
     } finally {
       setAssignmentPending(false);
     }
@@ -1843,7 +1847,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             save={async(taskIds,priority,recipient,includePersonal)=>{
               const result = await rawSend("hwGroupPriority",{ taskIds,priority,recipient,includePersonal,
                 versions:versionsOf(editingPriority.members) });
-              router.refresh();
+              refreshAssignment(()=>router.refresh());
               return !!result.ok;
             }}/>}
         {teacher && priorityEditor?.lesson===homeworkLessonId && tab==="homework" && <HomeworkPriority
@@ -2076,7 +2080,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
                   const choices = isPrep ? prepared : hwBase;
                   return d.priorityEditing && recipients.length && choices.some(t=>priorityAllowed(t) && recipients.some(m=>!m.snapshot.locked.includes(t.id))) ?
                     <div className="mb-3">
-                      <button className="btn sm tinted mb-2" onClick={()=>openPriority(choices,undefined,isPrep?undefined:homeworkSid)}>
+                      <button className="btn sm tinted mb-2" disabled={assignmentPending} onClick={()=>openPriority(choices,undefined,isPrep?undefined:homeworkSid)}>
                         {en?"Exercise priorities":"Приоритет упражнений"}</button>
                       {summaries(isPrep,isPrep)}
                     </div> : null;
@@ -2253,7 +2257,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           onClose={closeTaskEditor} onSave={saveEditedTask}
         />}
         <ClassDialogs which={dlg === "cheer" ? null : dlg} close={() => setDlg(null)} d={d} hwComment={hw.teacherComment} hwInfo={{ given: hwTasks.length, prepared: preparedCount,
-          summary:summaries, versions:versionsOf(recipients), preparedIds:prepared.filter(t=>!t.hidden && !t.options?.teacherOnly).map(t=>t.id) }} send={send} beforePick={flushAnswers} onFinished={() => { void returnToCabinet().catch(() => {}); }} onCheer={() => setDlg("cheer")}
+          summary:include=>summaries(include,false,finishRecipients), versions:versionsOf(finishRecipients), preparedIds:prepared.filter(t=>!t.hidden && !t.options?.teacherOnly).map(t=>t.id) }} send={send} beforePick={flushAnswers} onFinished={() => { void returnToCabinet().catch(() => {}); }} onCheer={() => setDlg("cheer")}
           contextTranslation={{ enabled: translationEnabled, pending: translationPending, failed: translationFailed, toggle: toggleTranslation }} />
         {dlg === "cheer" && (
           <LessonCheer catalog={d.cheers ?? []} onClose={() => setDlg(null)} onGiven={(awardId) => rawSend("cheer", { awardId })}
@@ -3293,16 +3297,18 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, beforePick, on
   onCheer: () => void;
   contextTranslation: { enabled: boolean; pending: boolean; failed: boolean; toggle: () => Promise<void> };
 }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [fbTo, setFbTo] = useState<string | null>(null);
   const [preparedPreview, setPreparedPreview] = useState<string>();
-  const previewVersion = JSON.stringify([d.templateId, hwInfo.preparedIds, hwInfo.versions]);
-  const givePrep = preparedPreview === previewVersion;
+  const previewVersion = JSON.stringify([d.id, d.templateId, [...hwInfo.preparedIds].sort(), Object.entries(hwInfo.versions ?? {}).sort()]);
+  const givePrep = preparedPreview !== undefined;
+  const previewChanged = givePrep && preparedPreview !== previewVersion;
   const [finishError, setFinishError] = useState(false);
-  useEffect(() => { setText(which === "hwc" ? hwComment ?? "" : ""); setDone(false); setFbTo(null); setPreparedPreview(undefined); setFinishError(false); }, [which, hwComment]);
+  useEffect(() => { setText(which === "hwc" ? hwComment ?? "" : ""); setDone(false); setFbTo(null); }, [which, hwComment]);
+  useEffect(() => { setPreparedPreview(undefined); setFinishError(false); }, [which]);
   const s = d.student;
   const goal = useMemo(() => d.goal, [d.goal]);
   if (!which) return null;
@@ -3335,6 +3341,14 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, beforePick, on
         {/* домашка: что задано — уходит ученику; заготовки — только если отметить */}
         <p className="small mt-0 mb-3">{hwInfo.given > 0 ? t("cls.finishGiven", { n: hwInfo.given }) : t("cls.finishNone")}</p>
         {hwInfo.summary(givePrep)}
+        {previewChanged && <div role="alert" className="alert mb-3">
+          <p>{lang === "ru" ? "Состав домашнего задания изменился. Проверьте обновлённую сводку перед завершением урока." :
+            "The assignment changed. Check the updated summary before finishing the lesson."}</p>
+          <button type="button" className="btn sm tinted" disabled={busy}
+            onClick={()=>{setPreparedPreview(hwInfo.prepared ? previewVersion : undefined);setFinishError(false);}}>
+            {lang === "ru" ? "Подтвердить новую сводку" : "Confirm updated summary"}
+          </button>
+        </div>}
         {hwInfo.prepared > 0 && (
           <label className="setting mb-3">
             <span><span>{t("cls.finishPrep", { n: hwInfo.prepared })}</span><br /><span className="small muted">{hwInfo.given > 0 ? t("cls.finishPrepAfter") : t("cls.finishPrepHint")}</span></span>
@@ -3344,7 +3358,8 @@ function ClassDialogs({ which, close, d, hwComment, hwInfo, send, beforePick, on
         <button type="button" className="chrnudge" onClick={onCheer}><span aria-hidden="true">💛</span><span className="grow"><b>{t("chr.btn")}</b><br /><span className="small muted">{t("chr.nudge")}</span></span><Icon name="right" size="sm" /></button>
         {finishError && <p className="alert mt-3" role="alert">{t("cls.finishError")}</p>}
         <div className="actions"><button className="btn secondary" onClick={close}>{t("common.cancel")}</button>
-          <button className="btn primary" disabled={busy} onClick={async () => {
+          <button className="btn primary" disabled={busy || previewChanged} onClick={async () => {
+            if (previewChanged) return;
             setBusy(true);
             setFinishError(false);
             const result = await send("finish", givePrep ? { prepared: true, versions:hwInfo.versions, templateId:d.templateId, preparedIds:hwInfo.preparedIds } : {});

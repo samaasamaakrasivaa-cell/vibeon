@@ -1034,14 +1034,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!participants.length) return null;
         return db.$transaction(async (tx) => {
           const ids = participants.map(({ id }) => id);
+          // A cancelled slot member can still own the pinned classroom template.
+          // Lock that source too, but never restore or issue homework for them.
+          if (!ids.includes(host.id)) {
+            await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id IN (${Prisma.join([...ids,host.id])}) ORDER BY id FOR UPDATE`;
+          }
           await restoreArchivedHomework(tx, ids);
-          // restoreArchivedHomework locks all existing participants in ID order.
-          // Re-read the roster and assignment only after obtaining those locks.
-          const fresh = await tx.lessonInstance.findMany({
-            where: { teacherId:user.id, ...(host.slotId ? {slotId:host.slotId} : {id:host.id,slotId:null}), status:{not:"CANCELLED"} },
-            select: { id:true, studentId:true, templateId:true, live:true, homework:true },
+          const roster = await tx.lessonInstance.findMany({
+            where: { teacherId:user.id, ...(host.slotId ? {slotId:host.slotId} : {id:host.id,slotId:null}) },
+            select: { id:true, studentId:true, templateId:true, live:true, homework:true, status:true },
           });
-          const current = fresh.find(p=>p.id===host.id);
+          const current = roster.find(p=>p.id===host.id);
+          const fresh = roster.filter(p=>p.status!=="CANCELLED");
           if (!current || fresh.length !== ids.length ||
             fresh.some(row=>!participants.some(p=>p.id===row.id && p.studentId===row.studentId))) return null;
           const tpl = current.templateId ? await tx.lessonTemplate.findUnique({ where: { id: current.templateId }, include: { tasks: true } }) : null;

@@ -323,7 +323,9 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
         savedHomeworkTaskIds: role === "student" ? Array.from(savedHomeworkAnswers.keys()) : undefined,
-        live, homeworkSupport, assignmentPriorities, priorityEditing, compare: !preview && id === lesson.id && typeof compare === "string" && assigned.has(compare)
+        live, homeworkSupport, assignmentPriorities, priorityEditing,
+        cancelledMembers: assignmentPriorities ? slot.filter(m=>m.status==="CANCELLED").map(m=>m.id) : undefined,
+        compare: !preview && id === lesson.id && typeof compare === "string" && assigned.has(compare)
           && (generation === undefined || typeof generation === "string" && /^\d{1,9}$/.test(generation))
           ? { taskId: compare, generation: generation === undefined ? undefined : Number(generation) } : undefined,
         initialHomeworkErrors: err === "1",
