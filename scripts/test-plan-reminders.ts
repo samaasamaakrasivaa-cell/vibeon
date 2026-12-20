@@ -5,6 +5,7 @@ import { db } from "../src/lib/db";
 import { homeworkFor } from "../src/lib/homework";
 import { autoTarget, currentDue, sameAttempt } from "../src/lib/homework-notices";
 import { homeworkUrl } from "../src/lib/homework-progress";
+import { deliverPlan } from "../src/lib/notify/plan-delivery";
 import { deliverPending } from "../src/lib/notify";
 import { tgMock, tgOutbox } from "../src/lib/notify/telegram";
 import { homeworkTarget } from "../src/lib/study/homework-target";
@@ -15,7 +16,8 @@ import { writePlans, type HomeworkPlan } from "../src/lib/study/plan-store";
 async function main() {
   const url = new URL(process.env.DATABASE_URL!);
   assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && /(?:test|p2)/i.test(url.pathname));
-  assert.ok(tgMock() && !process.env.SMTP_HOST && process.env.BILLING_SCHEDULER === "off");
+  const mailpit = process.env.SMTP_HOST === "127.0.0.1" && !process.env.SMTP_USER && !process.env.SMTP_PASS;
+  assert.ok(tgMock() && (!process.env.SMTP_HOST || mailpit) && process.env.BILLING_SCHEDULER === "off");
   const tag = randomUUID();
   const teacher = await db.user.create({ data: { name: "Teacher", email: tag+"@example.invalid", role: "TEACHER", teacherProfile: { create: {} } } });
   const user = await db.user.create({ data: { name: "Learner", email: tag+"-s@example.invalid", role: "STUDENT",
@@ -50,8 +52,17 @@ async function main() {
     await save(); await queuePlanReminders(new Date(+now-1));
     await db.user.update({ where: { id: user.id }, data: { timezone: "Europe/London" } }); await run();
     assert.equal(await count(), 0);
+    // 01-01. Confirmed self-check with a skipped item before the reminder window.
+    const completed = await db.answer.create({ data: { lessonInstanceId: lesson.id, studentId: student.id, taskId: task.id,
+      payload: { val: { 0: "X" }, checked: true } } });
+    await db.user.update({ where: { id: user.id }, data: { timezone: user.timezone } });
+    await run();
+    assert.equal(await count(), 0);
+    await db.answer.delete({ where: { id: completed.id } });
     const fresh = await db.user.update({ where: { id: user.id }, data: { timezone: user.timezone } });
     const skip = await plannedSteps([row], student.id, fresh, now);
+    const distant = await plannedSteps([row], student.id, fresh, new Date(+now - 86400000));
+    assert.equal(distant.size, 0);
     assert.ok(autoTarget([row], [], now));
     assert.equal(autoTarget([row], [], now, skip), undefined);
     const p1 = () => currentDue(user.id, homeworkUrl(lesson.id, row.actions[0]), `hw:${student.id}:${next.id}`, now);
@@ -92,9 +103,49 @@ async function main() {
     const late = await delivery();
     assert.equal(await claimPlanDelivery(late, new Date(+now+900000)), undefined);
     id = await slot(); await save(); await run();
+    const muted = await delivery();
+    await db.user.update({ where: { id: user.id }, data: { notify: { quiet: null, tg: { lessons: false } } } });
+    await save();
+    assert.equal(await claimPlanDelivery(muted, now), undefined);
+    assert.equal((await delivery()).error, "route_unavailable");
+    await db.user.update({ where: { id: user.id }, data: { notify: { quiet: null } } });
+    id = await slot(); await save(); await run();
+    const race = await delivery();
+    let sends = 0;
+    const provider = async () => { sends++; };
+    await Promise.all([deliverPlan(race, () => now, provider), deliverPlan(race, () => now, provider)]);
+    assert.equal(sends, 1);
+    assert.equal((await delivery()).status, "sent");
+    id = await slot(); await save(); await run();
+    const ambiguous = await delivery();
+    await deliverPlan(ambiguous, () => now, async () => { throw new Error("timeout"); });
+    assert.equal((await delivery()).status, "unknown");
+    await deliverPlan(ambiguous, () => new Date(+now + 360000), provider);
+    assert.equal(sends, 1);
+    id = await slot(); await save(); await run();
+    const rejected = await delivery();
+    await deliverPlan(rejected, () => now, async () => { throw new Error("Telegram sendMessage: Too Many Requests"); });
+    assert.equal((await delivery()).status, PLAN_PENDING);
+    await save({ optIn: false });
+    await deliverPlan(await delivery(), () => new Date(+now + 60000), provider);
+    assert.equal((await delivery()).status, "cancelled");
+    assert.equal(sends, 1);
+    id = await slot(); await save(); await run();
+    const log = await db.studyLog.create({ data: { slotId: id, studentId: student.id, day: "2031-02-02", status: "done" } });
+    assert.equal(await claimPlanDelivery(await delivery(), now), undefined);
+    await db.studyLog.delete({ where: { id: log.id } });
+    id = await slot(); await save(); await run();
+    const filled = await db.answer.create({ data: { lessonInstanceId: lesson.id, studentId: student.id, taskId: task.id,
+      payload: { val: { 0: "X", 1: "Y" } } } });
+    await deliverPlan(await delivery(), () => now, provider);
+    assert.match((await delivery()).text, /Проверить/);
+    await db.answer.delete({ where: { id: filled.id } });
+    id = await slot(); await save(); await run();
     const concurrent = await delivery();
     const claims = await Promise.all([claimPlanDelivery(concurrent, now), claimPlanDelivery(concurrent, now)]);
     assert.equal(claims.filter(Boolean).length, 1);
+    await deliverPending(new Date(+now + 301000));
+    assert.equal((await delivery()).status, "unknown");
     await cancelPlanReminders(db, user.id, id);
     id = await slot(); await save(); await run();
     const answered = await delivery();
@@ -124,6 +175,17 @@ async function main() {
     assert.equal(tgOutbox[0].chatId, tag);
     assert.equal(tgOutbox[0].text, "Homework at 00:05 · 10 min");
     assert.ok(tgOutbox[0].url?.endsWith(`/student/return-homework?slot=${id}&v=1`));
+    if (mailpit) {
+      await db.user.update({ where: { id: user.id }, data: { notify: { quiet: null, email: { lessons: true } } } });
+      id = await slot(); await save();
+      await Promise.all([run(), run()]);
+      await deliverPending(now);
+      await deliverPending(now);
+      const sent = await db.delivery.findMany({ where: { notification: { dedupe: `study:${id}:1` } }, orderBy: { channel: "asc" } });
+      assert.deepEqual(sent.map(d => [d.channel, d.status]), [["email", "sent"], ["telegram", "sent"]]);
+      assert.equal(tgOutbox.length, 2);
+      await db.user.update({ where: { id: user.id }, data: { notify: { quiet: null } } });
+    }
     // Generic homework still uses the P1 path even with an explicit plan on the same lesson.
     await db.user.update({ where: { id: user.id }, data: { telegramChatId: null } });
     const general = await db.studySlot.create({ data: { studentId: student.id, kind: "homework", repeat: false,

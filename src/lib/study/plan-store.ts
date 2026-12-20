@@ -3,13 +3,13 @@ import type { Prisma } from "@prisma/client";
 import { isHomeworkTarget, type HomeworkTarget } from "./homework-target";
 
 export type HomeworkPlan = {
-  studentId: string; version: number; optIn: boolean; target: HomeworkTarget; savedAt: number; creditedVersion?: number;
+  planId?: string; studentId: string; version: number; optIn: boolean; target: HomeworkTarget; savedAt: number; creditedVersion?: number;
 };
 export function readPlans(raw: unknown): Record<string, HomeworkPlan> {
   const entries = (raw as { homeworkPlansV1?: Record<string, HomeworkPlan> } | null)?.homeworkPlansV1;
   if (!entries || typeof entries !== "object") return {};
   return Object.fromEntries(Object.entries(entries).filter(([id, p]) =>
-    id.startsWith("hwp_") && typeof p?.studentId === "string" && Number.isSafeInteger(p.version) && p.version > 0 &&
+    id.startsWith("hwp_") && (p?.planId === undefined || /^hwp_[\w-]{1,100}$/.test(p.planId)) && typeof p?.studentId === "string" && Number.isSafeInteger(p.version) && p.version > 0 &&
     typeof p.optIn === "boolean" && Number.isFinite(p.savedAt) && isHomeworkTarget(p.target)));
 }
 

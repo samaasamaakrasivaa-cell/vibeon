@@ -8,12 +8,15 @@ import { homeworkTarget } from "../src/lib/study/homework-target";
 import { changePlan, planSummaries, previewPlan, resolvePlanLink } from "../src/lib/study/planning";
 import { freeTime } from "../src/lib/study/plan-time";
 import { localInterval } from "../src/lib/study/weekly-plan";
+import { queuePlanReminders } from "../src/lib/study/plan-reminders";
 import { readPlans } from "../src/lib/study/plan-store";
 
 async function main() {
   const url = new URL(process.env.DATABASE_URL!);
   assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && /(?:test|p2)/i.test(url.pathname));
   assert.equal(process.env.BILLING_SCHEDULER, "off");
+  assert.ok(!process.env.TELEGRAM_BOT_TOKEN && !process.env.SMTP_HOST);
+  process.env.TELEGRAM_MOCK = "1";
   const tag = randomUUID();
   const tz = "Europe/Moscow";
   const teacher = await db.user.create({ data: { name: "Teacher", email: tag+"@example.invalid", role: "TEACHER", teacherProfile: { create: {} } } });
@@ -72,8 +75,18 @@ async function main() {
     assert.ok(!slot.repeat && !slot.remind && slot.kind === "homework" && slot.title === null);
     assert.equal(await resolvePlanLink(other.id, previous), undefined);
     assert.equal((await changePlan(other.id, { action: "cancel", previous })).ok, false);
+    await db.user.update({ where: { id: user.id }, data: { telegramChatId: tag } });
+    const reminder = (slot: string, version: number) => db.notification.findUniqueOrThrow({
+      where: { dedupe: `study:${slot}:${version}` }, include: { deliveries: true },
+    });
+    await queuePlanReminders(at(645));
+    assert.equal((await reminder(id, 1)).deliveries.length, 1);
     const moved = await changePlan(user.id, { ...save, previous, time: { ...time, startMin: 680 } });
     assert.ok(moved.ok && moved.plan && moved.plan.version === 2 && moved.plan.slotId !== id);
+    assert.equal((await reminder(id, 1)).deliveries[0].status, "cancelled");
+    await queuePlanReminders(at(665));
+    const replacement = await reminder(moved.plan.slotId, 2);
+    assert.equal(replacement.id, `plan:${id}:2:${+at(680)}`);
     assert.equal(await resolvePlanLink(user.id, previous), undefined);
     assert.equal((await changePlan(user.id, { action: "cancel", previous })).ok, false);
     const ref = { slotId: moved.plan.slotId, version: 2 };

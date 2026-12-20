@@ -202,7 +202,7 @@ async function apply(tx: Tx, userId: string, input: Change): Promise<Result> {
   await tx.studySlot.create({ data: { id: slotId, studentId: student.id, date, from: date, startMin, durMin,
     repeat: false, kind: "homework", remind: false } });
   const version = (old?.version ?? 0) + 1;
-  plans[slotId] = { target, studentId: student.id, version, optIn, savedAt: now };
+  plans[slotId] = { planId: old?.planId ?? ref?.slotId ?? slotId, target, studentId: student.id, version, optIn, savedAt: now };
   await writePlans(tx, userId, plans);
   await recordPlanMetric(tx, userId, ref ? "moved" : "created");
   return { ok: true, plan: { ...summary, slotId, version, date, startMin, durMin, optIn } };
