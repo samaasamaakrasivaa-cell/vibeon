@@ -8,9 +8,10 @@
     "base_sha": "2d4e01ede31cdddb5a3c12048c6920ba97ad375b",
     "branch": "codex/homework/checkpoint-revision-queue",
     "head_sha": "78751645dd8778170f294d7b402a6d8d273aa5f9",
-    "next": "Проверить отправку и повторное загорание счётчика в Chromium и CI",
+    "next": "Сверить итоговое дерево и выпуск в main",
     "pr": 529,
-    "stage": "review"
+    "stage": "integration",
+    "test_run": 50587403353
   },
   "release": null,
   "source": "direct",
