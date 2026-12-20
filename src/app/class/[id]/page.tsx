@@ -1,3 +1,5 @@
+import { priorityState } from "@/lib/homework-priority";
+import { priorityEnabled, lockedAssignments, examInProgress } from "@/lib/homework-priority-server";
 import { projectImageAnnotations } from "@/lib/class/image-annotations";
 import { chatReadReceipts, messageForViewer, type ChatScope } from "@/lib/chat/reads";
 import { getCatalog } from "@/lib/awards/catalog-db";
@@ -102,7 +104,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       const st = progressOf({ ...tk, type: tk.type as TaskType, options: (tk.options ?? {}) as TaskOptions }, a);
       return !!st && st.some((x) => x === "bad" || (a.checked === true && x === "todo"));
     }).length;
-    return { id: h.lesson.id, date: h.lesson.startsAt.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }), done: h.studentDone, total: h.total, errors };
+    return { id: h.lesson.id, date: h.lesson.startsAt.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }), done: h.essential.done, total: h.essential.total, errors };
   })() : null;
   // чат группового урока: имена всех участников
   const chatNames: Record<string, string> = Object.fromEntries(slot.filter((x) => x.student?.userId).map((x) => [x.student!.userId!, x.student!.name]));
@@ -190,12 +192,16 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const visibleIds = new Set(visibleById.keys());
   const savedHomeworkAnswers = new Map((role === "student" ? currentHomeworkAnswers(rows0, lesson.id, lesson.studentId) : [])
     .filter((answer) => visibleIds.has(answer.taskId) && !isEmptyPayload(answer.payload)).map((answer) => [answer.taskId, answer]));
+  const priorityEditing = role==="teacher" && !preview && priorityEnabled();
+  const locked = priorityEditing ? await lockedAssignments(db,visibleTasks.map(t=>t.id)) : new Set<string>();
   const discussionByLesson = Object.fromEntries(memberSnapshots.map((member) => {
     const assignment = member.studentId ? groupReviewAssignments?.[member.studentId] ?? homeworkAssignment : homeworkAssignment;
     const visible = new Set(assignedHomeworkTasks(visibleTasks, assignment)
       .filter((task) => !task.options?.teacherOnly).map((task) => task.id));
     const work = readWritingWork(member.live);
     return [member.id, {
+      priorities:Object.fromEntries([...visible].map(id=>[id,{...priorityState(member.live,id,work.history?.[id]?.length??0),
+        editable:priorityEditing && !locked.has(id) && !examInProgress(member.live,id)}])),
       ...summarizeDiscussions(work.discussions, role, visible),
       previousRecordings: Object.fromEntries(Object.entries(work.previousRecordings ?? {}).filter(([id]) => visible.has(id))
         .map(([id, entries]) => [id, entries.map(({ at, recording, comment }) => ({ at, recording, comment }))])),
@@ -234,8 +240,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       const { id, slotId, startsAt, student } = item.lesson;
       if (!student) continue;
       if (role === "teacher" && group) homeworkHistoryMembers.set(student.id, [student.name, student.lastName].filter(Boolean).join(" "));
-      homeworkHistory.push({ id, slotId, sid: student.id, blocked: item.blocked.length, practice:item.words, done: item.studentDone, total: item.total, remaining: item.remaining, title: item.title,
-        course: item.lesson.template?.unit.course.title, state: item.state, needsRevision: item.needsRevision, date: dateFormat.format(startsAt) });
+      homeworkHistory.push({ id, slotId, sid: student.id, blocked: item.essential.blocked, optional:item.optional, practice:item.words, done: item.essential.done, total: item.essential.total, remaining: item.essential.remaining, title: item.title,
+        course: item.lesson.template?.unit.course.title, state: item.needs ? "review" : item.essentialReady ? "checked" : item.state, needsRevision: item.actions.some(a=>a.priority==="essential" && a.phase==="revision"), date: dateFormat.format(startsAt) });
     }
   }
   const writingCards = Object.fromEntries(memberSnapshots.map((member) => {
