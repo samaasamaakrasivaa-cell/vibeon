@@ -98,7 +98,7 @@ export function SupportMoment({ moment, card }: { moment: Moment; card: SupportC
         <label className="small flex items-center gap-2"><input type="checkbox" checked={external} disabled={busy} onChange={e => setExternal(e.target.checked)} />
           {en ? "Notify by email or Telegram per student settings" : "Уведомить по почте или в Telegram по настройкам ученика"}</label>
         {error}
-        <div className="actions flex-wrap">
+        <div className={`actions flex-wrap ${styles.confirm}`}>
           <button type="button" className="btn secondary" disabled={busy} onClick={() => setMode("edit")}>{edit}</button>
           <button type="button" className="btn primary" disabled={busy} onClick={() => decide("confirm")}>{en ? "Give encouragement" : "Выдать поощрение"}</button>
         </div>

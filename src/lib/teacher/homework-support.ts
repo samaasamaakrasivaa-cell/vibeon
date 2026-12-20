@@ -13,7 +13,7 @@ import { supportPrefix, supportWeek, type SupportCard } from "./homework-support
 
 type Client = Prisma.TransactionClient;
 const eventData = z.object({
-  lessonId: z.string(), taskId: z.string(), generation: z.number(), later: z.boolean(),
+  lessonId: z.string(), taskId: z.string(), generation: z.number(), batch: z.string().optional(), later: z.boolean(),
   hiddenAt: z.number().optional(), confirmedAt: z.number().optional(), comparisonOpenedAt: z.number().optional(),
 });
 export function supportData(text: string) {
@@ -122,10 +122,10 @@ export async function decideSupport(teacherId: string, studentId: string, id: st
     if (card?.id !== id) return null;
     const now = new Date();
     if (decision === "show") {
-      const { lessonId, taskId, generation } = card;
+      const { lessonId, taskId, generation, batch } = card;
       // Never show a technical row as an open manual event, including on rollback.
       if (!event) await tx.studentEvent.create({ data: { id, teacherId, studentId, doneAt: now, day: isoDay(now, "UTC"),
-        text: JSON.stringify({ lessonId, taskId, generation, later: false }) } });
+        text: JSON.stringify({ lessonId, taskId, generation, batch, later: false }) } });
       return { id };
     }
     if (!stored) return null;
@@ -150,11 +150,12 @@ export async function decideSupport(teacherId: string, studentId: string, id: st
 
 export async function homeworkSupportFacts(teacherId: string, studentId: string) {
   const events = await db.studentEvent.findMany({ where: { teacherId, studentId, id: { startsWith: supportPrefix } },
-    select: { text: true, createdAt: true } });
-  return events.flatMap(({ text, createdAt }) => {
+    select: { id: true, text: true, createdAt: true } });
+  return events.flatMap(({ id, text, createdAt }) => {
     const data = supportData(text);
     if (!data) return [];
     const { hiddenAt, confirmedAt, comparisonOpenedAt } = data;
-    return [{ reason: "revisionAccepted" as const, shownAt: +createdAt, hiddenAt, confirmedAt, comparisonOpenedAt }];
+    return [{ id, reason: "revisionAccepted" as const, lessonId: data.lessonId, batch: data.batch ?? "legacy",
+      generation: data.generation, shownAt: +createdAt, hiddenAt, confirmedAt, comparisonOpenedAt }];
   });
 }
