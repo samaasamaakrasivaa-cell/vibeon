@@ -17,7 +17,13 @@ const entry = (at: number) => ({
 const expired = entry(cutoff - 1);
 const boundary = entry(cutoff);
 const recent = entry(now - 1);
-const history = { old: expired, edge: boundary, new: recent };
+// A late cancellation must not reset the retention clock of an old plan.
+const cancelled = {
+  kind: "plan", id: "plan:" + randomUUID(), studentId, lessonId, at: now - 1, savedAt: cutoff - day,
+  planId: randomUUID(), planVersion: 1, start: now, end: now + hour, status: "cancelled",
+  target: { lessonId, batch: "fixture", taskId: null, version: "v1" },
+};
+const history = { old: expired, cancelled, edge: boundary, new: recent };
 const other = { email: { lessons: true }, homeworkPlansV1: { active: { version: 3 } } };
 const metrics = { created: 7, cancelled: 2 };
 const data = { ...other, homeworkPlanMetricsV1: { ...metrics, history } };
@@ -80,7 +86,7 @@ async function main() {
     assert.deepEqual(await read(), expected);
     assert.deepEqual(await read(second.id), untouched);
     await tick(now + 2 * day);
-    assert.deepEqual(await read(), untouchedForUser());
+    assert.deepEqual(await read(), { ...other, homeworkPlanMetricsV1: { ...metrics, history: { new: recent } } });
     console.log("Clock, retry, replica lock, restart, strict boundary, idle account and counters passed");
 
     // A write in progress must survive the UPDATE, including other JSON keys.
@@ -104,15 +110,14 @@ async function main() {
     console.log("Concurrent writer preserved, no notifications or deliveries");
 
     const past = readHomeworkStudyHistory(data, studentId, -Infinity, now - day);
-    assert.ok(!past.some(row => row.id === expired.id));
+    assert.equal(past.length, 0);
     console.log("Historical read before sweep excludes expired events");
   } finally {
     await db.user.deleteMany({ where: { id: { in: [user.id, second.id] } } });
   }
 }
 
-function untouchedForUser() {
-  return { ...other, homeworkPlanMetricsV1: { ...metrics, history: { new: recent } } };
-}
-
-main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => db.$disconnect());
+main().catch(error => {
+  console.error("Synthetic history check failed", error instanceof Error ? error.name : "unknown");
+  process.exitCode = 1;
+}).finally(() => db.$disconnect());
