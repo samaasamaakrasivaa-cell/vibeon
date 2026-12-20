@@ -5,13 +5,13 @@
   "key": "DIRECT-CLASSROOM-HOMEWORK-P2-P3",
   "owner": "live-classroom",
   "progress": {
-    "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
+    "base_sha": "50411376a0230c3e4978214f9c19f9169b38d2ab",
     "branch": "codex/live-classroom/homework-p2-p3",
-    "head_sha": "776af0181438080f88d05f6756de7892a71ac5f8",
-    "next": "Проверки #549 прошли. Ждём допуска CD 00/01 после #550 и включения #544 и #545, затем база main, повторная сверка и выпуск.",
+    "head_sha": "a59e5e42ee2c68f01e4e77ceead9b52c56639721",
+    "next": "База #549 переведена на main после #545. Повторные проверки и ревью. До слияния дождаться выпуска #548 и сверить итоговую базу с 00 и 01.",
     "pr": 549,
-    "stage": "blocked",
-    "test_run": 50615445469
+    "stage": "review",
+    "test_run": 50635963246
   },
   "release": null,
   "source": "direct",
