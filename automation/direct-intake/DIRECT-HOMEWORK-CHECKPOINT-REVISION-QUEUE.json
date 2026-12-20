@@ -1,10 +1,15 @@
 {
   "claim_id": "3880703badd4461c85d0e96dc307becb",
   "handoff": null,
-  "issue": null,
+  "issue": 528,
   "key": "DIRECT-HOMEWORK-CHECKPOINT-REVISION-QUEUE",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "2d4e01ede31cdddb5a3c12048c6920ba97ad375b",
+    "branch": "codex/homework/checkpoint-revision-queue",
+    "next": "Проверить динамику очереди при запросе доработки и повторной сдаче",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
