@@ -1,0 +1,35 @@
+li.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.source { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.source > :last-child { min-width: 0; }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.preview {
+  background: var(--accent-bg);
+  padding: 16px;
+  border-radius: 16px;
+  margin-bottom: 16px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    text-align: center;
+  }
+  .buttons button, .confirm button {
+    white-space: normal;
+    height: auto;
+    min-height: 40px;
+    padding: 6px;
+  }
+  .confirm button { width: 100%; }
+}
