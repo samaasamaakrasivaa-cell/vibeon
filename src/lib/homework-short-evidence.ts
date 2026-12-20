@@ -17,6 +17,13 @@ export async function linkShortSave(tx: Prisma.TransactionClient, opened: Opened
   const target = { lessonId: scope.lessonId, taskId: exercise.id, version: targetVersion(exercise), batch: edition.seriesId };
   const id = await confirmedShortSession(tx, opened.userId, scope.studentId, target, opened.exposure, at);
   if (!id) return false;
+  // Planning/reminders may hold the user and be waiting for this lesson.
+  // Never wait in the opposite order: commit the answer and its ordinary
+  // evidence even when this optional short-session credit has to be skipped.
+  const [available] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "User" WHERE id = ${opened.userId} AND role = 'STUDENT'
+    FOR NO KEY UPDATE SKIP LOCKED`;
+  if (!available) return false;
   // Only the first successful action in this exact edition can be credited. Concurrent requests
   // serialize on the same lesson. A retired or previously credited exposure is a no-op.
   const changed = await tx.$executeRaw`

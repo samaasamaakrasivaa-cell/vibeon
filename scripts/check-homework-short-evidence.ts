@@ -44,6 +44,27 @@ async function main() {
     const proof = () => loadHomeworkEvidence(db, teacher, [lesson.id]);
     const links = async () => (await proof()).facts.map(f => f.shortSessionId).filter(Boolean);
     const first = await show();
+    // The reminder holds the account and still needs a shared lesson lock. In the
+    // opposite order, the optional analytics update must never block an answer.
+    const busy = await show();
+    await open(busy);
+    await db.$transaction(async reminder => {
+      await reminder.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      await db.$transaction(async writer => {
+        await writer.$executeRaw`SET LOCAL lock_timeout = '700ms'`;
+        await writer.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lesson.id} FOR UPDATE`;
+        await writer.answer.create({ data: { lessonInstanceId: lesson.id, taskId: task.id,
+          studentId: pupil.id, payload: { val: { 0: "one" } } } });
+        await recordHomeworkActions(writer, lesson.id, [
+          { exerciseId: task.id, action: "saved", at: displayedAt + 15, filled: 1 },
+        ], { userId, exposure: busy });
+      });
+      await reminder.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lesson.id} FOR SHARE`;
+    });
+    const answer = await db.answer.findFirstOrThrow({ where: { lessonInstanceId: lesson.id, taskId: task.id, studentId: pupil.id } });
+    assert.deepEqual(answer.payload, { val: { 0: "one" } });
+    assert.deepEqual((await proof()).facts.map(f => f.action), ["saved"]);
+    assert.deepEqual(await links(), []);
     await save(first); // no opening
     await open(first);
     await save(); // ordinary tab
@@ -53,25 +74,27 @@ async function main() {
     await save(stale);
     assert.deepEqual(await links(), []);
     assert.ok((await proof()).facts.length > 0);
-    await Promise.all([save(first),save(first)]);
-    assert.deepEqual(await links(), ["short:"+first]);
-    const late = await show();
-    await open(late);
-    await save(late, displayedAt+300001);
+    await Promise.all([save(busy),save(busy)]);
+    assert.deepEqual(await links(), ["short:"+busy]);
     const off = await show();
     await open(off);
     process.env.HOMEWORK_P3_STUDY_HISTORY = "off";
-    await save(off, displayedAt+300002);
-    assert.deepEqual(await links(), ["short:"+first]);
+    await save(off, displayedAt+35);
+    process.env.HOMEWORK_P3_STUDY_HISTORY = "on";
+    const late = await show();
+    await open(late);
+    await save(late, displayedAt+300001);
+    process.env.HOMEWORK_P3_STUDY_HISTORY = "off";
+    assert.deepEqual(await links(), ["short:"+busy]);
     const report = await observedHomeworkReport(teacherId, [{ id:pupil.id, userId }], { from: +at-1, to: now }, {});
     assert.equal(report?.sessions?.productive, 1);
     const raw = await db.lessonInstance.findUniqueOrThrow({ where:{id:lesson.id} });
-    assert.ok(!JSON.stringify(raw.live).includes(first));
+    assert.ok(!JSON.stringify(raw.live).includes(busy));
     const count = (await proof()).facts.length;
     await purgeHomeworkStudyHistory(db, now + 90 * 86400000);
     assert.deepEqual(await links(), []);
     assert.equal((await proof()).facts.length, count);
-    console.log("Short practice: owner, opening, ordinary tab, version, expiry, replay, disabled writes, report and cleanup passed");
+    console.log("Short practice: concurrent reminder and answer, owner, opening, ordinary tab, version, expiry, replay, disabled writes, report and cleanup passed");
   } finally {
     await db.user.deleteMany({ where: { id: { in: [teacher.id, user.id] } } });
   }
