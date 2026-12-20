@@ -5,10 +5,13 @@
   "key": "DIRECT-TEACHER-HOMEWORK-P3",
   "owner": "teacher",
   "progress": {
-    "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
+    "base_sha": "7f7dd4e6f02731ec6d0862250dae19efa3d0d8f6",
     "branch": "codex/teacher/homework-p3",
-    "next": "Реализация событий, проверки источника и интеграция сравнения #539.",
-    "stage": "implementation"
+    "head_sha": "e38f25a44adb0916db3aa42836994648c6c3169d",
+    "next": "Сверка PR #546 и подключение сравнения #539, затем CI, CD и проверка сайта.",
+    "pr": 546,
+    "stage": "review",
+    "test_run": 50613545796
   },
   "release": null,
   "source": "direct",
