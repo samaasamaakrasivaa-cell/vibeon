@@ -1034,21 +1034,29 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (!participants.length) return null;
         return db.$transaction(async (tx) => {
           const ids = participants.map(({ id }) => id);
-          await restoreArchivedHomework(tx, ids);
-          const [current, fresh] = await Promise.all([
-            tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true } }),
-            tx.lessonInstance.findMany({ where: { id: { in: ids } }, select: { id: true, live: true, homework: true } }),
-          ]);
-          if (body.prepared && body.versions !== undefined) {
-            const targets = participants.filter(l=>l.studentId);
-            if (!body.versions || typeof body.versions !== "object" || Object.keys(body.versions).length !== targets.length ||
-              targets.some(l=>{
-                const row = fresh.find(p=>p.id===l.id);
-                return !row || body.versions[l.id] !== prioritySnapshot(row.live,row.homework,l.templateId,l.studentId).version;
-              })) return null;
+          // A cancelled slot member can still own the pinned classroom template.
+          // Lock that source too, but never restore or issue homework for them.
+          if (!ids.includes(host.id)) {
+            await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id IN (${Prisma.join([...ids,host.id])}) ORDER BY id FOR UPDATE`;
           }
+          await restoreArchivedHomework(tx, ids);
+          const roster = await tx.lessonInstance.findMany({
+            where: { teacherId:user.id, ...(host.slotId ? {slotId:host.slotId} : {id:host.id,slotId:null}) },
+            select: { id:true, studentId:true, templateId:true, live:true, homework:true, status:true },
+          });
+          const current = roster.find(p=>p.id===host.id);
+          const fresh = roster.filter(p=>p.status!=="CANCELLED");
+          if (!current || fresh.length !== ids.length ||
+            fresh.some(row=>!participants.some(p=>p.id===row.id && p.studentId===row.studentId))) return null;
           const tpl = current.templateId ? await tx.lessonTemplate.findUnique({ where: { id: current.templateId }, include: { tasks: true } }) : null;
           const hwTasks = tpl?.tasks.filter((t) => t.section === "homework" && !t.hidden && !(t.options as { teacherOnly?: boolean } | null)?.teacherOnly).sort((a, b) => a.order - b.order).map((t) => t.id) ?? [];
+          if (body.prepared && body.versions !== undefined) {
+            const targets = fresh.filter(l=>l.studentId);
+            if (body.templateId !== current.templateId || !Array.isArray(body.preparedIds) ||
+              body.preparedIds.length !== hwTasks.length || hwTasks.some(id=>!body.preparedIds.includes(id)) ||
+              !body.versions || typeof body.versions !== "object" || Object.keys(body.versions).length !== targets.length ||
+              targets.some(row=>body.versions[row.id] !== prioritySnapshot(row.live,row.homework,row.templateId,row.studentId).version)) return null;
+          }
           const at = new Date();
           const day = homeworkDay(at, user.timezone);
           const newBatch = fresh.some((participant) => readHomeworkBatches(participant.live)[0]?.closed);

@@ -14,7 +14,7 @@ async function write(lesson: string, command: object) {
   return response.ok;
 }
 
-type Target = { type: "goal"; taskIds: string[]; generations: Record<string, number>; name: string; initial?: string; choices: {id:string;title:string}[] }
+type Target = { type: "goal"; taskIds: string[]; generations: Record<string, number>; goalVersions: Record<string, number>; name: string; initial?: string; choices: {id:string;title:string}[] }
   | { type: "help"; taskId: string; generation: number; count: number };
 
 export function DiscussionEditor({ lesson, target, en, close, saved, flush }: {
@@ -33,7 +33,8 @@ export function DiscussionEditor({ lesson, target, en, close, saved, flush }: {
     try {
       if (!await flush()) return setError(true);
       const id = key.current ??= crypto.randomUUID();
-      const command = goal ? { type: target.type, id, taskIds: ids, generations: Object.fromEntries(ids.map(i=>[i,target.generations[i]])), text: text.trim() }
+      const command = goal ? { type: target.type, id, taskIds: ids, generations: Object.fromEntries(ids.map(i=>[i,target.generations[i]])),
+        goalVersions: Object.fromEntries(ids.map(i=>[i,target.goalVersions[i] ?? 0])), text: text.trim() }
         : { type: target.type, id, taskId: target.taskId, generation: target.generation,
           item: item ? Number(item) : undefined, text: text.trim() || undefined };
       if (!await write(lesson, command)) return setError(true);
@@ -68,7 +69,7 @@ export function DiscussionEditor({ lesson, target, en, close, saved, flush }: {
       </label>
       <p className="small muted">{goal ? en ? "Your student will see this note." : "Ученик увидит эту фразу." :
         en ? "You can leave just a flag. This won’t submit your work." : "Можно оставить только отметку. Ответ не будет сдан."}</p>
-      {error && <p role="alert" className="alert bad">{en ? "Could not save. Check the connection and the current attempt." : "Не удалось сохранить. Проверьте соединение и актуальность попытки."}</p>}
+      {error && <p role="alert" className="alert bad">{en ? "Could not save. Check your connection and reopen the current assignment." : "Не удалось сохранить. Проверьте соединение и откройте задание заново."}</p>}
       <button type="submit" className="btn primary" disabled={busy || (goal && (!text.trim() || !ids.length || ids.length>100))}>
         {goal ? en ? "Save" : "Сохранить" : text.trim() ? en ? "Send question" : "Отправить вопрос" : en ? "Flag for discussion" : "Отметить для разбора"}
       </button>

@@ -83,3 +83,7 @@ node --conditions=react-server --import tsx --test scripts/test-homework-*.ts sc
 node --conditions=react-server --import tsx scripts/check-homework-plans.ts
 node --conditions=react-server --import tsx scripts/test-plan-reminders.ts
 ```
+
+### Принятая доработка · #537, #539
+
+В «Моей домашке» под уроком ссылка «Сравнить мои ответы» ведёт на [приватный экран Classroom](../CLASSROOM_HOMEWORK.md). Если доступен только текущий проверенный ответ, ученик видит «Текущий отзыв». Сервер строит только подпись и URL по своему экземпляру урока, упражнению и поколению. Для закрытых упражнений, таймера и неподтверждённых ответов ссылки нет. При переходе Classroom повторно сверяет права. Отдельных копий материалов не создаётся. Для отключения достаточно убрать вызов AcceptedFeedback из MyHomework. Проверка — `node --import tsx --test scripts/test-student-feedback.ts scripts/test-class-comparison.ts`.

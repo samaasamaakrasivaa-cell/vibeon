@@ -95,11 +95,18 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const confirmed = (id: string) => byTask.get(id)?.status === "REVIEWED" || !!writing.exercises[id]?.state;
     const tasks = assigned.map((t) => ({ t, done: homeworkTaskDone(t, byTask.get(t.id)?.payload, confirmed(t.id)) })).filter((x) => x.done !== null);
     const doneTasks = tasks.filter((x) => x.done);
+    const projectedStatusIds: string[] = [];
     const pending = assigned.filter((task) => {
       const answer = byTask.get(task.id);
       // Project previously saved corrections as well, without rewriting historical answers.
-      if (answer?.status === "NEEDS_REVIEW" && !answer.teacherReview)
-        answer.status = reviewedArrowStatus(task, answer.payload, writing) ?? answer.status;
+      if (answer?.status === "NEEDS_REVIEW" && !answer.teacherReview) {
+        const projected = reviewedArrowStatus(task, answer.payload, writing);
+        if (projected && projected !== answer.status) {
+          // Display-only corrections cannot grant access to the private comparison endpoint.
+          projectedStatusIds.push(task.id);
+          answer.status = projected;
+        }
+      }
       return needsHomeworkReview(task, hw, answer?.payload, answer?.status, !!answer?.teacherReview, undefined, confirmed(task.id));
     });
     const needs = pending.length;
@@ -138,7 +145,7 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const last = ans.reduce<Date | null>((m, a) => (!m || a.updatedAt > m ? a.updatedAt : m), null);
     // активное время над домашкой — вне урока по расписанию
     const timeMs = ans.reduce((a2, x) => a2 + x.hwMs, 0);
-    return { lesson: l, groupTimer: timers.get(l.slotId + ":" + l.teacherId), ...priorityProgress(steps),
+    return { lesson: l, projectedStatusIds, groupTimer: timers.get(l.slotId + ":" + l.teacherId), ...priorityProgress(steps),
       firstMinimumByBatch: batches.map(batch=>({batch:batch.id,at:firstMinimumAt({live:l.live,steps:steps.filter(s=>s.batch===batch.id)})})),
       steps, blocked, actions, studentDone: total - remaining, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, remaining, outstanding, returnedIds: [...returned], needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision: returned.size > 0, pendingWritingTaskId };
   }).filter((h) => h.total > 0 || h.words > 0 || h.materials);

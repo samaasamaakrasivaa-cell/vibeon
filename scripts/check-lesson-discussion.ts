@@ -47,7 +47,7 @@ async function check() {
     const target = { taskId: translate.id, row: "1" };
     const ask = { type: "help", id: randomUUID(), taskId: translate.id, item: 2, generation: 0, text: "Question?" } as const;
     const goal = { type: "goal" as const, id: randomUUID(), taskIds: tasks.slice(0, 2), text: "Discuss the two phrases.",
-      generations: { [translate.id]: 0, [gap.id]: 0 } };
+      generations: { [translate.id]: 0, [gap.id]: 0 }, goalVersions: { [translate.id]: 0, [gap.id]: 0 } };
     assert(!topicCommand.safeParse({ ...ask, item: -1 }).success);
     assert(!topicCommand.safeParse({ ...goal, text: "" }).success);
     assert(!topicCommand.safeParse({ ...ask, text: "X".repeat(241) }).success);
@@ -58,6 +58,9 @@ async function check() {
     assert.deepEqual((await assignmentTopics(id, a.pupil))?.goals, {});
     assert.equal((await changeLessonDiscussion(id, teacher, goal)).status, 200);
     assert.equal((await changeLessonDiscussion(id, teacher, goal)).status, 200);
+    const stale = { ...goal, id: randomUUID(), text: "Stale edit", goalVersions: { [translate.id]: 1, [gap.id]: 0 } };
+    assert.equal((await changeLessonDiscussion(id, teacher, stale)).status, 409);
+    assert.deepEqual((await assignmentTopics(id,teacher))?.goalVersions, { [translate.id]: 1, [gap.id]: 1 });
     assert.equal((await changeLessonDiscussion(id, a.pupil, { ...ask, generation: 1 })).status, 409);
     assert.equal((await changeLessonDiscussion(id, a.pupil, { ...ask, item: 5 })).status, 400);
     const sends = await Promise.all([1, 2].map(() => changeLessonDiscussion(id, a.pupil, ask)));

@@ -202,7 +202,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const locked = await lockedAssignments(db, ownAssigned);
   const protectedIds = priorityEditing ? await lockedExamTasks(db, teacherUser.id,
     [...currentTasks.map(task => ({ ...task, templateId: templateId! })), ...historical]) : [];
-  const assignmentPriorities = priorityEditing ? Object.fromEntries(memberSnapshots.filter(m => m.studentId).map(m =>
+  const assignmentPriorities = role === "teacher" && !preview ? Object.fromEntries(memberSnapshots.filter(m => m.studentId).map(m =>
     [m.id, prioritySnapshot(m.live, m.homework, m.templateId, m.studentId, protectedIds)])) : undefined;
   const discussionByLesson = Object.fromEntries(memberSnapshots.map((member) => {
     const assignment = member.studentId ? groupReviewAssignments?.[member.studentId] ?? homeworkAssignment : homeworkAssignment;
@@ -323,7 +323,9 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
         rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
         savedHomeworkTaskIds: role === "student" ? Array.from(savedHomeworkAnswers.keys()) : undefined,
-        live, homeworkSupport, assignmentPriorities, compare: !preview && id === lesson.id && typeof compare === "string" && assigned.has(compare)
+        live, homeworkSupport, assignmentPriorities, priorityEditing,
+        cancelledMembers: assignmentPriorities ? slot.filter(m=>m.status==="CANCELLED").map(m=>m.id) : undefined,
+        compare: !preview && id === lesson.id && typeof compare === "string" && assigned.has(compare)
           && (generation === undefined || typeof generation === "string" && /^\d{1,9}$/.test(generation))
           ? { taskId: compare, generation: generation === undefined ? undefined : Number(generation) } : undefined,
         initialHomeworkErrors: err === "1",

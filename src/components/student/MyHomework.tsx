@@ -5,6 +5,7 @@ import type { PlanSummary } from "@/lib/study/planning";
 import { PlanControls, PlanHomework } from "./PlanHomework";
 import { ShortHomework } from "./ShortHomework";
 import { optionalLabel,required,skipLabel } from "@/lib/homework-priority";
+import { feedbackLink } from "@/lib/student/accepted-homework";
 import { Fragment } from "react";
 import { HomeworkExposure } from "./HomeworkExposure";
 import { describeAction, homeworkUrl } from "@/lib/homework-progress";
@@ -18,6 +19,22 @@ import type { TaskOptions, TaskType } from "@/lib/tasks/catalog";
 import { arrowHomeworkStatus } from "@/lib/homework-arrow";
 
 type Item = Awaited<ReturnType<typeof homeworkTimeline>>[number];
+
+// Server only. Pass the guarded link, never a submission, draft or feedback snapshot.
+function AcceptedFeedback({ item, en }: { item: Item; en: boolean }) {
+  const { lesson, assignedTasks, steps } = item;
+  const work = readWritingWork(lesson.live);
+  const answers = new Map(lesson.answers.filter(a => a.studentId === lesson.studentId).map(a => [a.taskId, a]));
+  const byId = new Map(steps.map(step => [step.id, step]));
+  return assignedTasks.map(task => {
+    const link = feedbackLink(lesson, task, answers.get(task.id), work, byId.get(task.id), en, item.projectedStatusIds);
+    if (!link) return null;
+    return <div key={task.id} className="small py-1 wrap-anywhere">
+      <Link prefetch={false} className="alink" href={link.href}>{link.label}</Link>
+      <span className="muted"> · {task.title || item.title}</span>
+    </div>;
+  });
+}
 
 export function MyHomework({ items, plans, en, tz }: { items: Item[]; plans: PlanSummary[]; en: boolean; tz: string }) {
   const flags = planFlags();
@@ -69,6 +86,7 @@ export function MyHomework({ items, plans, en, tz }: { items: Item[]; plans: Pla
         en ? "One last step" : "Остался последний шаг" : "", choice?"":hint?.[0],
         item.needs && item.remaining ? (en ? "In review" : "На проверке") + " · " + item.needs : ""].filter(Boolean).join(" · ")}
       progress={{ done: item.essential.done, total: item.essential.total, unit: "exercises" }} />
+      {!runningTimer(item.lesson.live) && !runningTimer({ timer: item.groupTimer }) && <AcceptedFeedback item={item} en={en} />}
       {linked.map(plan => <PlanControls key={plan.slotId} plan={plan} en={en} />)}
       {next && !runningTimer(item.lesson.live) && !runningTimer({ timer: item.groupTimer }) && <div className="flex flex-wrap gap-x-2 items-center">
         {flags.planning && canPlanStep(next, item.assignedTasks.find(t => t.id === next.id)?.options) && !linked.some(p => p.status === "open" && p.target.taskId === next.id) &&
