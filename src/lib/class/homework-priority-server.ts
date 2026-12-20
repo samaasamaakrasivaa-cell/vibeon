@@ -1,3 +1,4 @@
+import { syncHomeworkSeries } from "../homework-evidence";
 import "server-only";
 import { createHash } from "node:crypto";
 import { Prisma, type User } from "@prisma/client";
@@ -121,6 +122,7 @@ export async function changeHomeworkPriority(lessonId: string, user: Pick<User,"
       // No writes until the entire audience, including skipped exceptions, passed the version check.
       for (const change of changes) {
         await tx.lessonInstance.update({ where: { id: change.id }, data: { live: change.live }, select: { id: true } });
+        await syncHomeworkSeries(tx, change.id);
         if (!change.uid || !change.retire.length) continue;
         // The same retirement policy as Homework's single-recipient editor.
         const where = { userId:change.uid, kind:{ in:["hw_due","homework_reminder"] },
