@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "7f7dd4e6f02731ec6d0862250dae19efa3d0d8f6",
     "branch": "codex/platform-access/compose-readonly",
-    "head_sha": "33d207e45b2c6427e10156520430f6e4f01b990f",
+    "head_sha": "9296b790617355f90738c9d2b4aa36968b46ad58",
     "next": "Ревью 00, контроль точной базы и ручная диагностика после допуска",
     "pr": 552,
     "stage": "review",
-    "test_run": 50615251539
+    "test_run": 50615526691
   },
   "release": null,
   "source": "direct",
