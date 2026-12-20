@@ -12,7 +12,7 @@ import { PlanHomework } from "./PlanHomework";
 
 type Props = {
   lesson: string; steps: StepInfo[]; rules: FragmentRules; en: boolean; planning: boolean;
-  go?: (step: StepInfo, item?: number) => void; disabled?: boolean;
+  go?: (step: StepInfo, item?: number, shortExposureId?: string) => void; disabled?: boolean;
   onNotes?: () => void; onAll?: () => void;
 };
 
@@ -34,6 +34,7 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   const [choice, setChoice] = useState(defaults);
   const [started, setStarted] = useState<ReturnType<typeof chunk>>();
   const conditionsButton = useRef<HTMLButtonElement>(null);
+  const exposureRef = useRef<{ id: string; target: ReturnType<typeof homeworkTarget> | null; expires: number } | undefined>(undefined);
 
   useEffect(() => {
     try {
@@ -64,11 +65,18 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   const type = next?.step.type;
   const title = type && isType(type) ? TYPES[type][en ? "en" : "ru"] : "";
   const track = (kind: "filter" | "open", value: Conditions) => {
-    const exposure = kind === "filter" && value.minutes && globalThis.crypto?.randomUUID ? (() => {
+    if (kind === "filter") exposureRef.current = value.minutes && globalThis.crypto?.randomUUID ? (() => {
       const step = fragments(steps, rules, value).suggestion?.step;
-      return { id: globalThis.crypto.randomUUID(), target: step ? homeworkTarget(lesson, steps, step) : null };
+      return { id: globalThis.crypto.randomUUID(), target: step ? homeworkTarget(lesson, steps, step) : null,
+        expires: Date.now() + value.minutes * 60_000 };
     })() : undefined;
+    const recorded = exposureRef.current;
+    const selected = kind === "open" && next ? homeworkTarget(lesson, steps, next.step) : null;
+    const exposure = recorded && recorded.expires > Date.now() && (kind === "filter" ||
+      selected && JSON.stringify(recorded.target) === JSON.stringify(selected))
+      ? { id: recorded.id, target: recorded.target } : undefined;
     void logChoice(lesson, { kind, ...value, exposure }).catch(() => {});
+    return exposure?.id;
   };
   const change = (value: Conditions) => {
     setChoice(value);
@@ -85,10 +93,10 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
     track("filter", defaults);
   };
   const open = () => {
-    track("open", choice);
+    const exposureId = track("open", choice);
     if (next && go) {
       setStarted(chunk(next.step, items));
-      go(next.step, items[0]);
+      go(next.step, items[0], exposureId);
     }
   };
 
@@ -137,7 +145,12 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
       <div className="flex flex-wrap items-center gap-2 [&>.btn]:max-w-full [&>.btn]:whitespace-normal">
         {next && (go || disabled ?
           <button type="button" className="btn primary sm" disabled={disabled} onClick={open}>{label}</button> :
-          <a className="btn primary sm" href={homeworkUrl(lesson, next.step)} onClick={open}>{label}</a>)}
+          <a className="btn primary sm" href={homeworkUrl(lesson, next.step)} onClick={event => {
+            const exposureId = track("open", choice);
+            const url = new URL(homeworkUrl(lesson, next.step), location.origin);
+            if (exposureId) url.searchParams.set("shortExposure", exposureId);
+            event.currentTarget.href = url.pathname + url.search + url.hash;
+          }}>{label}</a>)}
         {!next && <>
           <button type="button" className="btn secondary sm" onClick={() => { change(defaults); conditionsButton.current?.focus(); }}>{en ? "Change conditions" : "Изменить условия"}</button>
           {go ? <button type="button" className="btn plain sm" onClick={reset}>{en ? "All exercises" : "Все задания"}</button> :

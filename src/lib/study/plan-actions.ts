@@ -6,7 +6,7 @@ import { db } from "../db";
 import { homeworkFor } from "../homework";
 import { fragmentRules, fragments, modes, times, type Conditions } from "./fragments";
 import { homeworkTarget, isHomeworkTarget, type HomeworkTarget } from "./homework-target";
-import { recordShortHistory } from "./homework-analytics";
+import { recordShortHistory, recordShortOpening } from "./homework-analytics";
 import { planFlags } from "./plan-flags";
 import { recordPlanMetric } from "./plan-metrics";
 import { changePlan, previewPlan, type Change } from "./planning";
@@ -41,11 +41,12 @@ export async function logChoice(lesson: string, event: {
   await db.$transaction(async tx => {
     await recordPlanMetric(tx, user.id, { kind: event.kind, minutes: event.minutes, mode: event.mode, count: result.matches.length });
     const exposure = event.exposure;
-    if (event.kind !== "filter" || !exposure || typeof exposure.id !== "string") return;
+    if (!exposure || typeof exposure.id !== "string") return;
     const target = result.suggestion ? homeworkTarget(lesson, row.steps, result.suggestion.step) : null;
     if (target ? !isHomeworkTarget(exposure.target) || exposure.target.lessonId !== target.lessonId ||
       exposure.target.batch !== target.batch || exposure.target.taskId !== target.taskId || exposure.target.version !== target.version
       : exposure.target !== null) return;
-    await recordShortHistory(tx, user.id, student.id, lesson, conditions, exposure.id, target, Date.now());
+    if (event.kind === "filter") await recordShortHistory(tx, user.id, student.id, lesson, conditions, exposure.id, target, Date.now());
+    else if (target) await recordShortOpening(tx, user.id, student.id, target, exposure.id, Date.now());
   });
 }

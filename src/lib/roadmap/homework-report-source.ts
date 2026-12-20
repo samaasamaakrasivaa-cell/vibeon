@@ -8,7 +8,8 @@ import { readWritingWork } from "@/lib/homework-writing";
 import { readPlans } from "@/lib/study/plan-store";
 import { homeworkTarget, resolveHomeworkTarget, type HomeworkTarget } from "@/lib/study/homework-target";
 import { homeworkCompletion, homeworkEditionKey, homeworkHour, type HomeworkFilter, type HomeworkPeriod } from "./homework-completion";
-import { homeworkObservationKey, projectHomeworkLedger } from "./homework-observation";
+import { homeworkObservationKey, validateHomeworkEvidence } from "./homework-observation";
+import { loadHomeworkEvidence } from "@/lib/homework-evidence";
 import { homeworkStudyHistoryAt, readHomeworkStudyHistory } from "../study/homework-analytics";
 import { homeworkStudyEdition, projectHomeworkStudyHistory } from "./homework-study-source";
 import { homeworkPlanReturns, homeworkReminderOutcomes, homeworkShortSessions } from "./homework-interventions";
@@ -45,18 +46,18 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
   period: HomeworkPeriod, filter: HomeworkFilter, delivered: readonly ConfirmedReminder[] = []) {
   const selectedIds = recipients.filter(student => !filter.studentId || student.id === filter.studentId).map(s => s.id);
   if (!selectedIds.length) return;
-  const [lessons, learners] = await Promise.all([
-    db.$queryRaw<{ lessonId: string; studentId: string; value: unknown }[]>`
-      SELECT l.id AS "lessonId", l."studentId", l.live -> ${homeworkObservationKey} AS value
+  const [teacher, lessons, learners] = await Promise.all([
+    db.user.findUnique({ where: { id: teacherId, role: "TEACHER" }, select: { id: true, role: true } }),
+    db.$queryRaw<{ id: string }[]>`
+      SELECT l.id
       FROM "LessonInstance" l JOIN "Student" s ON s.id = l."studentId" AND s."teacherId" = l."teacherId"
       WHERE l."teacherId" = ${teacherId} AND l."studentId" IN (${Prisma.join(selectedIds)})
         AND l.live ? ${homeworkObservationKey}`,
     db.student.findMany({ where: { teacherId, id: { in: selectedIds }, user: { role: "STUDENT" } },
       select: { id: true, user: { select: { notify: true } } } }),
   ]);
-  const groups = lessons.map(({ lessonId, studentId, value }) => projectHomeworkLedger({ teacherId, lessonId, studentId }, value));
-  const issues = groups.flatMap(group => group.issues);
-  const facts = groups.flatMap(group => group.facts);
+  if (!teacher) return;
+  const { issues, facts } = validateHomeworkEvidence(await loadHomeworkEvidence(db, teacher, lessons.map(lesson => lesson.id)));
   const entries = learners.flatMap(learner => readHomeworkStudyHistory(learner.user?.notify, learner.id, -Infinity, period.to));
   const study = projectHomeworkStudyHistory(teacherId, entries, issues, period, filter);
   const earliest = issues.reduce((first, issue) => issue.observed ? Math.min(first, issue.issuedAt) : first, Infinity);

@@ -29,23 +29,25 @@ export type CapturedHomeworkFact = z.infer<typeof factSchema>;
 type Edition = CapturedHomeworkEdition;
 type Fact = CapturedHomeworkFact;
 export type HomeworkLedger = { editions: Edition[]; facts: Fact[] };
-type Scope = { teacherId: string; studentId: string; lessonId: string };
+const scope = { teacherId: id, studentId: id, lessonId: id };
 export type ObservedHomeworkIssue = Omit<HomeworkIssue, "exercises"> & Pick<Edition, "exercises" | "shortSessionActionsObserved">;
 
-const ledgerSchema = z.object({ editions: z.array(editionSchema), facts: z.array(factSchema) });
+const scopedEdition = editionSchema.extend(scope);
+const scopedFact = factSchema.extend(scope);
 
-export function readHomeworkLedger(value: unknown): HomeworkLedger | null {
-  if (value == null) return { editions: [], facts: [] };
-  // A malformed writer record removes coverage for that lesson. Reading a
-  // partially invalid stream as complete would present false negatives.
-  const parsed = ledgerSchema.safeParse(value);
-  return parsed.success ? parsed.data : null;
-}
-
-export function projectHomeworkLedger(scope: Scope, value: unknown): { issues: ObservedHomeworkIssue[]; facts: HomeworkFact[] } {
-  const { editions, facts } = readHomeworkLedger(value) ?? { editions: [], facts: [] };
-  return {
-    issues: editions.map(edition => ({ ...edition, ...scope })),
-    facts: facts.map(fact => ({ ...fact, ...scope, id: JSON.stringify([scope.studentId, scope.lessonId, fact.id]) })),
-  };
+export function validateHomeworkEvidence(projected: { issues: readonly ObservedHomeworkIssue[]; facts: readonly HomeworkFact[] }) {
+  const invalid = new Set<string>();
+  const issues = projected.issues.flatMap(issue => {
+    const parsed = scopedEdition.safeParse(issue);
+    if (parsed.success) return [parsed.data];
+    invalid.add(issue.lessonId);
+    return [];
+  });
+  const facts = projected.facts.flatMap(fact => {
+    const parsed = scopedFact.safeParse(fact);
+    if (parsed.success) return [parsed.data];
+    invalid.add(fact.lessonId);
+    return [];
+  });
+  return { issues: issues.filter(issue => !invalid.has(issue.lessonId)), facts: facts.filter(fact => !invalid.has(fact.lessonId)) };
 }
