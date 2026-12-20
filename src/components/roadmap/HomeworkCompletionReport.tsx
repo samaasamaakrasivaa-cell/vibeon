@@ -189,8 +189,8 @@ export function HomeworkCompletionReport({
       <summary className="cursor-pointer font-semibold">{language("Сравнение полных периодов", "Comparison of complete periods")}</summary>
       <div className="space-y-3 pt-3">
         {comparison ? <>
-          <p className="muted text-sm">{language("Сопоставимые выдачи по уровню, объёму, расписанию и учебному календарю. Описательная динамика.",
-            "Assignments matched by level, workload, schedule and academic calendar. Descriptive change.")}</p>
+          <p className="muted text-sm">{language("Выдачи сопоставлены по уровню, объёму, частоте уроков и календарному признаку. Динамика описательная.",
+            "Assignments are matched by level, workload, lesson frequency and calendar category. Changes are descriptive.")}</p>
           {metrics([
             [language("Исходный период", "Baseline"), interval(comparison.beforePeriod.from, comparison.beforePeriod.to)],
             [language("Пилотный период", "Pilot period"), interval(comparison.afterPeriod.from, comparison.afterPeriod.to)],
@@ -201,8 +201,8 @@ export function HomeworkCompletionReport({
             [language("Улучшили результат", "Improved"), comparison.improved],
             [language("Без изменений", "Unchanged"), comparison.unchanged],
             [language("Снизили результат", "Worsened"), comparison.worsened],
-            [language("Могли воспользоваться", "Could use the feature"), comparison.uptake.eligible],
-            [language("Воспользовались", "Used the feature"), comparison.uptake.used],
+            [language("Ученики с подтверждённой доступностью", "Students with verified access"), shown(comparison.uptake.eligible)],
+            [language("Ученики с подтверждённым использованием", "Students with verified use"), shown(comparison.uptake.used)],
             [language("Выдачи без данных о доступности", "Assignments with unknown availability"), comparison.uptake.opportunityMissing],
             [language("Выдачи без сопоставимой пары до пилота", "Unmatched baseline assignments"), comparison.unavailableBefore],
             [language("Выдачи без сопоставимой пары в пилоте", "Unmatched pilot assignments"), comparison.unavailableAfter],

@@ -159,4 +159,15 @@ const mixedFacts = mix.map(row => fact(row, row.comparison!.level === "B1" ? "co
 const mixed = compareHomeworkPeriods(mix, mixedFacts, time, before, after)!;
 assert.deepEqual([mixed.before.rate, mixed.after.rate, mixed.percentagePoints, mixed.improved, mixed.unchanged], [0.2, 0.8, 0, 0, 1]);
 assert.deepEqual(mixed.strata.map(row => row.percentagePoints), [0, 0]);
+assert.deepEqual(mixed.uptake, { eligible: null, used: null, opportunityMissing: mixed.after.assignments });
+const unavailable = { ...pilot, comparison: { ...pilot.comparison, opportunity: "unavailable" as const } };
+assert.deepEqual(compareHomeworkPeriods([baseline, unavailable], [], time, before, after)?.uptake,
+  { eligible: 0, used: 0, opportunityMissing: 0 });
+const unknownOpportunity = issue("b", "unknown-opportunity", { issuedAt: H(27), dueAt: H(34),
+  comparison: { ...context, variant: after.variant } });
+assert.deepEqual(compareHomeworkPeriods([baseline, pilot, unknownOpportunity], [], time, before, after)?.uptake,
+  { eligible: 1, used: 1, opportunityMissing: 1 });
+const available = { ...pilot, comparison: { ...pilot.comparison, opportunity: "available" as const } };
+assert.deepEqual(compareHomeworkPeriods([baseline, available, unknownOpportunity], [], time, before, after)?.uptake,
+  { eligible: 1, used: null, opportunityMissing: 1 });
 console.log("Pilot · matched term and volume, holiday separate, no comparison for an incomplete window");

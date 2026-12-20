@@ -84,11 +84,13 @@ export function compareHomeworkPeriods(issues: readonly HomeworkIssue[], facts: 
     if (opportunity === "available" || opportunity === "used") eligible.add(issue.studentId);
     if (opportunity === "used") used.add(issue.studentId);
   }
+  const confirmedCount = (count: number) => count === 0 && opportunityMissing > 0 ? null : count;
   return {
     beforePeriod: before, afterPeriod: after,
     before: initial, after: current,
     unavailableBefore: baseline.length - comparableBefore.length, unavailableAfter: pilot.length - comparableAfter.length,
     strata, percentagePoints: weightedStarted ? weightedPoints / weightedStarted : null,
-    improved, unchanged, worsened, uptake: { eligible: eligible.size, used: used.size, opportunityMissing },
+    improved, unchanged, worsened,
+    uptake: { eligible: confirmedCount(eligible.size), used: confirmedCount(used.size), opportunityMissing },
   };
 }
