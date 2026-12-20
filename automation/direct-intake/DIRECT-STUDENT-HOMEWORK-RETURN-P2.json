@@ -1,10 +1,15 @@
 {
   "claim_id": "6f2a6f70092d4e3c9ef444767ab251e6",
   "handoff": null,
-  "issue": null,
+  "issue": 537,
   "key": "DIRECT-STUDENT-HOMEWORK-RETURN-P2",
   "owner": "student",
-  "progress": null,
+  "progress": {
+    "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
+    "branch": "codex/student/homework-return-p2",
+    "next": "Согласовать хранение и доставку, подключить P2 к #536",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
