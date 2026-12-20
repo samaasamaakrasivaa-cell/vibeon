@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "7f7dd4e6f02731ec6d0862250dae19efa3d0d8f6",
     "branch": "codex/platform-access/compose-readonly",
-    "next": "Проверить синтетическую диагностику Compose и запросить ревью 00",
-    "stage": "implementation"
+    "head_sha": "33d207e45b2c6427e10156520430f6e4f01b990f",
+    "next": "Ревью 00, контроль точной базы и ручная диагностика после допуска",
+    "pr": 552,
+    "stage": "review",
+    "test_run": 50615251539
   },
   "release": null,
   "source": "direct",
