@@ -1,10 +1,15 @@
 {
   "claim_id": "f5f4f9a699204801ae38c63a05c031dd",
   "handoff": null,
-  "issue": null,
+  "issue": 533,
   "key": "DIRECT-FINANCE-RECONCILIATION",
   "owner": "finance-admin",
-  "progress": null,
+  "progress": {
+    "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
+    "branch": "codex/finance-admin/finance-reconciliation",
+    "next": "Единая сверка ожиданий, корректность учёта и операций по аудиту.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
