@@ -5,13 +5,13 @@
   "key": "DIRECT-ROADMAP-HOMEWORK-P3",
   "owner": "roadmap-progress",
   "progress": {
-    "base_sha": "b02bae956f8a6b0ad044729b43d8f8dcb16aef5e",
+    "base_sha": "fc8003583f96d73d8432f1ae6482f8639bba4319",
     "branch": "codex/roadmap/homework-progress-p3",
-    "head_sha": "aa3d297b44564931c4246d87550d62807b0f7d4c",
-    "next": "После выпуска #558 согласовать очередь #547; подключить 90-дневную очистку 01 и подтверждение сохранения короткого подхода 06/07",
+    "head_sha": "9c8e3dd1beb2eba811b8a181495c187fbc890b5d",
+    "next": "Дождаться CI точного SHA и передачи очереди после #553; затем выпустить #547 и совместить #559/#561/#562",
     "pr": 547,
     "stage": "integration",
-    "test_run": 50640807850
+    "test_run": 50645128051
   },
   "release": null,
   "source": "direct",
