@@ -80,6 +80,9 @@ assert.deepEqual(homeworkPlanReturns(plans, planFacts, issued, time, period),
 const stray = fact(b2, "saved", 10.5, { exerciseId: "absent" });
 assert.equal(homeworkPlanReturns([plan(b2, 10)], [stray], issued, time, period).noReturn, 1);
 assert.equal(homeworkPlanReturns([plan(b2, 10)], [], [{ ...b2, withdrawnAt: H(11) }], time, period).removed, 1);
+const missingEdition = plan(b2, 10, { version: 3, exerciseId: required.id, generation: 1 });
+assert.deepEqual(homeworkPlanReturns([missingEdition], [], issued, time, period),
+  { early: 0, inSlot: 0, later24h: 0, noReturn: 0, cancelled: 0, removed: 0, incompleteWindow: 1 });
 function session(target: HomeworkIssue, overrides: Partial<HomeworkSession> = {}): HomeworkSession {
   return { ...target, exerciseId: required.id, generation: 1, id: `session:${target.studentId}:${target.seriesId}`, shownAt: H(3), endedAt: H(4),
     offered: true, ...overrides };

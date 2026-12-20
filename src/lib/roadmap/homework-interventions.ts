@@ -58,9 +58,10 @@ export function homeworkPlanReturns(plans: readonly HomeworkPlan[], facts: reado
       counters.incompleteWindow++; continue;
     }
     const edition = editions.get(homeworkEditionKey(plan));
-    const target = plan.exerciseId && edition?.exercises.find(task => task.tracked && task.id === plan.exerciseId && task.generation === plan.generation);
-    if (plan.exerciseId && !target) { counters.removed++; continue; }
     if (!edition?.observed || edition.issuedAt < time.from || edition.issuedAt > plan.start) {
+      counters.incompleteWindow++; continue;
+    }
+    if (plan.exerciseId && !edition.exercises.some(task => task.tracked && task.id === plan.exerciseId && task.generation === plan.generation)) {
       counters.incompleteWindow++; continue;
     }
     if (edition.withdrawnAt !== undefined && edition.withdrawnAt <= Math.max(plan.end, lateLimit)) {
