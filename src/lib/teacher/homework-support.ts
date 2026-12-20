@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { birthdayDate } from "../birthdays";
 import { isoDay } from "../time";
+import { examInProgress, lockedAssignments } from "../homework-priority-server";
 import { activity } from "../homework-milestones";
 import { homeworkTaskDone, isAssignedHomeworkTask, isHomeworkDraft } from "../homework-review";
 import { readWritingWork, writingComplete, writingValues } from "../homework-writing";
@@ -79,7 +80,9 @@ export async function supportCards(client: Client, teacherId: string, ids: strin
   const answers = await client.answer.findMany({
     where: { ...sources(teacherId, ids), updatedAt: { gt: since } }, select: selection,
   });
+  const locked = await lockedAssignments(client, [...new Set(answers.map(row => row.taskId))]);
   const candidates = answers.flatMap(row => {
+    if (locked.has(row.taskId) || examInProgress(row.lessonInstance.live, row.taskId)) return [];
     const card = acceptedRevision(row, now);
     return card && card.acceptedAt > +since ?
       [{ card, sid: row.studentId }] : [];
@@ -108,7 +111,7 @@ export async function decideSupport(teacherId: string, studentId: string, id: st
   if (!id.startsWith(supportPrefix) || process.env.HOMEWORK_CHEERS !== "on") return null;
   return db.$transaction(async tx => {
     const owned = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId}
-      AND "teacherId" = ${teacherId} AND status = 'ACTIVE' FOR UPDATE`;
+      AND "teacherId" = ${teacherId} AND status = 'ACTIVE' FOR NO KEY UPDATE`;
     if (!owned.length) return null;
     const event = await tx.studentEvent.findFirst({ where: { id, studentId, teacherId } });
     const stored = event && supportData(event.text);
