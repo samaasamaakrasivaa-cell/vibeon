@@ -2,22 +2,40 @@
 // Формат совпадает с заданиями конструктора: type + title + content в разметке платформы (см. HOWTO).
 
 import { invalidErrorLine } from "./homework-shape";
-import { HOWTO, isType, sectionTitle, TYPES, type TaskType } from "./catalog";
+import { HOWTO, isHomeworkContext, type HomeworkContext, isTaskTimerSeconds, isType, sectionTitle, TYPES, type TaskType } from "./catalog";
 import { cleanInfo, type TInfo } from "./teacher-info";
 
 /** Опции из файла: в том числе режим пропусков и закреплённые строки (0-based). */
-export type ImpOpts = { markRequired?: boolean; markable?: boolean; nonum?: boolean; mode?: "drag"; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
+export type ImpOpts = {
+  homeworkContext?: HomeworkContext; aiTalk?: boolean; aiMins?: number; limitSec?: number;
+  markRequired?: boolean; markable?: boolean; nonum?: boolean; mode?: "drag"; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
 type ImportOptions = { allowDrag?: boolean; keepMedia?: boolean };
 type ImportedMedia = { urls: unknown[]; label?: unknown; images?: unknown; layout?: unknown; clipStart?: unknown; clipEnd?: unknown; script?: unknown; showScript?: unknown };
 export type ImpTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: ImpOpts; media?: ImportedMedia };
 /** Многострочная формулировка: до 1500 знаков, не больше одной пустой строки подряд. */
 export const cleanTitle = (x: string) => x.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500);
 const lines = (x: unknown) => (Array.isArray(x) ? x.map((v) => s(v, 300)).join("\n") : s(x, 3000)).trim();
+// Read the same allowlist at the JSON boundary and on server-side lesson creation.
+function conditions(o: ImpOpts | undefined, type: string): ImpOpts {
+  const result: ImpOpts = {};
+  if (o?.homeworkContext !== undefined)
+    result.homeworkContext = isHomeworkContext(o.homeworkContext) ? o.homeworkContext : "uncertain";
+  if (type === "speak" && o?.aiTalk === true) {
+    result.aiTalk = true;
+    if (typeof o.aiMins === "number" && Number.isInteger(o.aiMins) && o.aiMins > 0 && o.aiMins <= 60)
+      result.aiMins = o.aiMins;
+  } else if (["letters", "record", "speak"].includes(type) && isTaskTimerSeconds(o?.limitSec)) {
+    result.limitSec = o.limitSec;
+  }
+  return result;
+}
+
 /** Опции, пришедшие с клиента при создании книги: те же ограничения, что и в конструкторе. */
 export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
   if (!o || typeof o !== "object") return {};
   const h = o.help && typeof o.help === "object" ? { vocab: s(o.help.vocab, 3000).trim(), grammar: s(o.help.grammar, 3000).trim() } : null;
   return {
+    ...conditions(o, type),
     ...(typeof o.markRequired === "boolean" && (type === "text" || type === "mark") ? { markRequired: o.markRequired } : {}),
     ...(o.markable === true && type === "text" ? { markable: true } : {}),
     ...(o.nonum === true ? { nonum: true } : {}),
@@ -29,8 +47,8 @@ export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
   };
 }
 function opts(o: Record<string, unknown>, type: string): ImpOpts | undefined {
-  const r: ImpOpts = {};
   const options = o.options as ImpOpts | undefined;
+  const r = conditions(options, type);
   const required = o.markRequired ?? options?.markRequired;
   if ((o.markable ?? options?.markable) === true && type === "text") r.markable = true;
   if (typeof required === "boolean" && (type === "mark" || type === "text")) r.markRequired = required;
@@ -47,9 +65,17 @@ function opts(o: Record<string, unknown>, type: string): ImpOpts | undefined {
     const f = [...new Set(o.fixed.map((v) => (v === "last" ? n : Number(v)) - 1).filter((v) => Number.isInteger(v) && v >= 0 && v < n))].sort((a, b) => a - b);
     if (f.length) r.fixed = f;
   }
+  // A serialized Task uses zero-based indices under options, unlike the authoring format.
+  if (type === "textorder" && !Array.isArray(o.fixed) && Array.isArray(options?.fixed)) {
+    const fixed = cleanOpts({ fixed: options.fixed }, type).fixed;
+    if (fixed?.length) r.fixed = fixed;
+  }
   // тема задания из файла (её потом сверит со справочником «Разметить темы»)
   const topic = s(o.topic, 120).trim();
-  if (topic) r.tags = { topicName: topic, ...(typeof o.skill === "string" && ["grammar", "vocabulary", "reading", "listening", "writing", "speaking"].includes(o.skill) ? { skill: o.skill as "grammar" } : {}) };
+  const skill = o.skill ?? options?.tags?.skill;
+  if (topic) r.tags = { topicName: topic };
+  if (typeof skill === "string" && ["grammar", "vocabulary", "reading", "listening", "writing", "speaking"].includes(skill))
+    r.tags = { ...r.tags, skill: skill as import("./tags").TagSkill };
   return Object.keys(r).length ? r : undefined;
 }
 /** meta урока: блок «Для учителя», длительность, подзаголовок — не задания, ученик их не видит. */
