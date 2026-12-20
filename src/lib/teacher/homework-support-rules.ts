@@ -61,6 +61,7 @@ export type SupportCard = {
   generation: number;
   batch?: string;
   lang: "RU" | "EN";
+  allowExternal?: boolean;
   later: boolean;
   acceptedAt: number;
 };

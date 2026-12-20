@@ -4,7 +4,8 @@ import { homeworkComparisonUrl } from "../src/lib/class/homework-comparison";
 import { milestoneId, milestones, milestonesKey } from "../src/lib/homework-milestones";
 import { homeworkAttempt } from "../src/lib/homework-attempt";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { demoEmail } from "../src/lib/auth/cabinet";
+import { createHash, randomUUID } from "node:crypto";
 import { db } from "../src/lib/db";
 import { changeWritingHomework } from "../src/lib/homework-writing-server";
 import { momentsFor } from "../src/lib/teacher/moments";
@@ -216,6 +217,52 @@ async function main() {
     assert.equal((await supportLinks(a.user, [key])).size, 0);
     await recordSupportComparison(a.user, target);
     assert.equal((await homeworkSupportFacts(teacher.id, ids[0])).find(f => f.id === key.id)?.comparisonOpenedAt, undefined);
+    // Only the configured, mutually linked demo can see or act on a suggestion.
+    const sid = c.student.id;
+    const mode = "pair:" + createHash("sha256").update(teacher.id + ":" + sid).digest("hex");
+    const grant = (external = false) => decideSupport(teacher.id, sid, pending.id, { name: "Synthetic", why: "Private", external });
+    const linkTeacher = (linkedUserId: string | null) => db.user.update({ where: { id: teacher.id }, data: { linkedUserId } });
+    await linkTeacher(c.user.id);
+    await db.user.update({ where: { id: c.user.id }, data: { linkedUserId: teacher.id } });
+    process.env.HOMEWORK_CHEERS = mode;
+    assert.equal((await cards(sid)).size, 0, "a linked non-demo account is not eligible");
+    assert.equal(await grant(), null);
+    await db.user.update({ where: { id: c.user.id }, data: { email: demoEmail(tag) } });
+    for (const invalid of ["", "off", "pair:", mode.slice(0, -1), mode + " ", "pair:" + "0".repeat(64)]) {
+      process.env.HOMEWORK_CHEERS = invalid;
+      assert.equal((await cards(sid)).size, 0);
+      assert.equal(await grant(), null);
+    }
+    process.env.HOMEWORK_CHEERS = mode;
+    const scoped = await supportCards(db, teacher.id, [ids[1], sid]);
+    assert.deepEqual([...scoped.keys()], [sid]);
+    assert.equal(scoped.get(sid)?.allowExternal, false);
+    assert.equal((await cards(ids[1])).size, 0);
+    for (const action of ["show", "later", "hide"] as const) {
+      assert.equal(await decideSupport(teacher.id, ids[1], another.id, action), null);
+    }
+    assert.equal(await decideSupport(otherTeacher.id, sid, pending.id, "show"), null);
+    assert.ok(await decideSupport(teacher.id, sid, pending.id, "show"));
+    assert.ok(await decideSupport(teacher.id, sid, pending.id, "later"));
+    await linkTeacher(null);
+    assert.equal((await cards(sid)).size, 0);
+    assert.equal(await grant(), null, "link was removed after preview");
+    await linkTeacher(c.user.id);
+    assert.equal(await grant(true), null, "external delivery is forbidden even on a direct request");
+    await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${c.user.id} FOR UPDATE`;
+      assert.equal(await grant(), null, "skip a busy account rather than grant across a possible unlink");
+    });
+    const result = await Promise.all([grant(), grant()]);
+    assert.equal(result.filter(Boolean).length, 1);
+    assert.ok(result.every(r => !r?.notice));
+    process.env.HOMEWORK_CHEERS = "off";
+    assert.equal(await db.award.count({ where: { id: pending.id, studentId: sid } }), 1);
+    assert.equal(await db.notification.count({ where: { userId: c.user.id, kind: "award" } }), 1);
+    assert.equal(await db.delivery.count({ where: { userId: c.user.id } }), 0);
+    assert.equal((await supportLinks(c.user, [pending])).size, 1);
+    assert.equal((await supportLinks(b.user, [pending])).size, 0);
+    console.log("P3 isolated demo, stale link, in-app only and disabled mode OK");
     console.log("P3 rules, group isolation, publication, limits, decisions and duplicate requests OK");
   } finally {
     await db.lessonInstance.deleteMany({ where: { teacherId: teacher.id } });

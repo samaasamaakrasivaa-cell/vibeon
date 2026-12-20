@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { hasHomeworkComparison } from "../class/homework-comparison";
 import { db } from "../db";
+import { isDemoEmail } from "../auth/cabinet";
 import { birthdayDate } from "../birthdays";
 import { isoDay } from "../time";
 import { examInProgress, lockedAssignments } from "../homework-priority-server";
@@ -89,12 +90,37 @@ function sources(teacherId: string, ids: string[]): Prisma.AnswerWhereInput {
   };
 }
 
+// A scoped rehearsal never falls back to the global pilot. Resolve the scope again on every decision.
+function supportScope(teacherId: string, ids: string[]) {
+  const mode = process.env.HOMEWORK_CHEERS;
+  if (mode === "on") return { ids, pairOnly: false };
+  if (!mode?.startsWith("pair:")) return null;
+  const match = ids.find(id => mode === "pair:" + createHash("sha256").update(teacherId + ":" + id).digest("hex"));
+  return match ? { ids: [match], pairOnly: true } : null;
+}
+
+async function linkedDemo(client: Client, teacherId: string, studentId: string) {
+  const student = await client.student.findUnique({
+    where: { id: studentId, teacherId, status: "ACTIVE" },
+    select: {
+      user: { select: { id: true, role: true, email: true, linkedUserId: true } },
+      teacher: { select: { user: { select: { role: true, linkedUserId: true } } } },
+    },
+  });
+  const learner = student?.user;
+  const teacher = student?.teacher.user;
+  return learner?.role === "STUDENT" && teacher?.role === "TEACHER" && isDemoEmail(learner.email) &&
+    learner.linkedUserId === teacherId && teacher.linkedUserId === learner.id;
+}
+
 export async function supportCards(client: Client, teacherId: string, ids: string[], now = Date.now()) {
   const cards = new Map<string, SupportCard>();
-  if (process.env.HOMEWORK_CHEERS !== "on" || !ids.length) return cards;
+  const scope = supportScope(teacherId, ids);
+  if (!scope || !scope.ids.length) return cards;
+  if (scope.pairOnly && !await linkedDemo(client, teacherId, scope.ids[0])) return cards;
   const since = new Date(now - supportWeek);
   const answers = await client.answer.findMany({
-    where: { ...sources(teacherId, ids), updatedAt: { gt: since } }, select: selection,
+    where: { ...sources(teacherId, scope.ids), updatedAt: { gt: since } }, select: selection,
   });
   const locked = await lockedAssignments(client, [...new Set(answers.map(row => row.taskId))]);
   const candidates = answers.flatMap(row => {
@@ -105,7 +131,7 @@ export async function supportCards(client: Client, teacherId: string, ids: strin
   }).sort((a, b) => b.card.acceptedAt - a.card.acceptedAt || a.card.id.localeCompare(b.card.id));
   if (!candidates.length) return cards;
   const events = await client.studentEvent.findMany({
-    where: { teacherId, studentId: { in: ids }, id: { startsWith: supportPrefix },
+    where: { teacherId, studentId: { in: scope.ids }, id: { startsWith: supportPrefix },
       OR: [{ createdAt: { gt: since } }, { id: { in: candidates.map(c => c.card.id) } }] },
   });
   const recent = new Map(events.filter(e => e.createdAt > since).map(e => [e.studentId, e.id]));
@@ -115,7 +141,7 @@ export async function supportCards(client: Client, teacherId: string, ids: strin
     const event = known.get(card.id);
     const stored = event && supportData(event.text);
     if (event && (!stored || stored.hiddenAt || stored.confirmedAt)) continue;
-    cards.set(sid, { ...card, later: !!stored?.later });
+    cards.set(sid, { ...card, allowExternal: !scope.pairOnly, later: !!stored?.later });
   }
   return cards;
 }
@@ -124,11 +150,21 @@ export type SupportDecision = "show" | "later" | "hide" | { name: string; why: s
 
 /** Serialize both tabs on the recipient, then re-read the published attempt under the classroom lock. */
 export async function decideSupport(teacherId: string, studentId: string, id: string, decision: SupportDecision) {
-  if (!id.startsWith(supportPrefix) || process.env.HOMEWORK_CHEERS !== "on") return null;
+  const scope = supportScope(teacherId, [studentId]);
+  if (!scope || !id.startsWith(supportPrefix)) return null;
+  if (scope.pairOnly && typeof decision === "object" && decision.external) return null;
   return db.$transaction(async tx => {
     const owned = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId}
       AND "teacherId" = ${teacherId} AND status = 'ACTIVE' FOR NO KEY UPDATE`;
     if (!owned.length) return null;
+    if (scope.pairOnly) {
+      // Hold both account links through the grant. A concurrent unlink must not race confirmation.
+      const pair = await tx.$queryRaw<{ id: string }[]>`SELECT t.id FROM "User" t
+        JOIN "User" u ON u.id = t."linkedUserId" AND u."linkedUserId" = t.id
+        JOIN "Student" s ON s."userId" = u.id
+        WHERE t.id = ${teacherId} AND s.id = ${studentId} FOR SHARE OF t, u SKIP LOCKED`;
+      if (!pair.length) return null;
+    }
     const event = await tx.studentEvent.findFirst({ where: { id, studentId, teacherId } });
     const stored = event && supportData(event.text);
     if (event && (!stored || stored.hiddenAt || stored.confirmedAt)) return null;

@@ -45,7 +45,7 @@ export function SupportMoment({ moment, card }: { moment: Moment; card: SupportC
     setFailed(false);
     try {
       const ok = action === "confirm"
-        ? (await giveAward(studentId, { supportId: id, name, why, external })).ok
+        ? (await giveAward(studentId, { supportId: id, name, why, external: !!card.allowExternal && external })).ok
         : await supportMoment(studentId, id, action);
       if (!ok) { setFailed(true); router.refresh(); return; }
       if (action === "later") setLater(true);
@@ -95,8 +95,8 @@ export function SupportMoment({ moment, card }: { moment: Moment; card: SupportC
         <div className="actions"><button type="button" className="btn primary" disabled={!name.trim() || !why.trim()} onClick={() => setMode("preview")}>{preview}</button></div>
       </> : <>
         <div className={styles.preview}><b>{name}</b><div>{why}</div></div>
-        <label className="small flex items-center gap-2"><input type="checkbox" checked={external} disabled={busy} onChange={e => setExternal(e.target.checked)} />
-          {en ? "Notify by email or Telegram per student settings" : "Уведомить по почте или в Telegram по настройкам ученика"}</label>
+        {card.allowExternal && <label className="small flex items-center gap-2"><input type="checkbox" checked={external} disabled={busy} onChange={e => setExternal(e.target.checked)} />
+          {en ? "Notify by email or Telegram per student settings" : "Уведомить по почте или в Telegram по настройкам ученика"}</label>}
         {error}
         <div className={`actions flex-wrap ${styles.confirm}`}>
           <button type="button" className="btn secondary" disabled={busy} onClick={() => setMode("edit")}>{edit}</button>
