@@ -5,13 +5,14 @@
   "key": "DIRECT-TEACHER-HOMEWORK-P3",
   "owner": "teacher",
   "progress": {
-    "base_sha": "7f7dd4e6f02731ec6d0862250dae19efa3d0d8f6",
+    "base_sha": "89f448e58e7e8db2971b13a9698bc4720bae18a2",
     "branch": "codex/teacher/homework-p3",
-    "head_sha": "62be4aeb32382c2f7e01f9d4490cec2afb4d0059",
-    "next": "После #549 и #551 проверить сайт и влить #546 без включения. Затем #553 на main, подписи от 06, ревью в #539. Включение после 07, 09 и 00.",
+    "head_sha": "41bc31a64a577f7222badd7c5e880c5b0756cdfa",
+    "merge_sha": "b02bae956f8a6b0ad044729b43d8f8dcb16aef5e",
+    "next": "#546 на сайте, пилот выключен. #553 617ea7cc на main, CI 50639885216 прошёл. Ждём ревью 06 и очередь #8 с #558. Затем 07/09, допуск 00, включение и приёмка.",
     "pr": 546,
     "stage": "review",
-    "test_run": 50614052035
+    "test_run": 50638916254
   },
   "release": null,
   "source": "direct",
