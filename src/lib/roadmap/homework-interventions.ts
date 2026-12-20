@@ -166,7 +166,9 @@ export function homeworkReminderOutcomes(deliveries: readonly DeliveredHomeworkR
     const edition = editions.get(homeworkEditionKey(delivery));
     const end = delivery.sentAt + 48 * homeworkHour;
     if (!edition?.observed || edition.issuedAt < time.from || edition.issuedAt > delivery.sentAt || end > time.to ||
-      (edition.withdrawnAt !== undefined && edition.withdrawnAt <= end)) { counts.unavailable++; continue; }
+      (edition.withdrawnAt !== undefined && edition.withdrawnAt <= end) ||
+      issues.some(issue => homeworkSeriesKey(issue) === homeworkSeriesKey(edition) && issue.teacherId === time.teacherId &&
+        issue.version > edition.version && issue.issuedAt <= end)) { counts.unavailable++; continue; }
     const matching = observedTargetActions(delivery, edition, scoped, time);
     const done = (at: number) => delivery.exerciseId
       ? matching.find(fact => fact.action === "completed" && fact.at <= at)?.at

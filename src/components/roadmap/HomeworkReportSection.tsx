@@ -39,5 +39,6 @@ export async function HomeworkReportSection({ teacherId, rows, students, en, day
       { value: "silent", label: en ? "Quiet" : "В тишине" },
       { value: "written", label: en ? "Written" : "Письменно" },
     ]} completion={observed?.completion ?? null} plans={observed?.plans} sessions={observed?.sessions}
-    reminders={observed?.reminders} trend={observed?.trend} rewards={observed?.rewards} comparison={observed?.comparison} known={known?.counts} />;
+    reminders={observed?.reminders} trend={observed?.trend} rewards={observed?.rewards} comparison={observed?.comparison}
+    known={known && { ...known.counts, ...observed?.reminderCounts }} />;
 }
