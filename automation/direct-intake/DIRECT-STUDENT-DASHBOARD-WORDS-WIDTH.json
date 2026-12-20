@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "a1b95b5a457bb042e75a776f723eb5ca515e1522",
     "branch": "codex/student/dashboard-words-width",
-    "head_sha": "b78754eb17119c92db378d41ac834711ef685ad3",
-    "next": "Завершить проверку в браузере и CI, сверить очередь выпуска с 00.",
+    "head_sha": "b76f1b89d1e102fcb544bcec59365c2f1ebe4d61",
+    "next": "Проверить выравнивание карточек на точной сборке, дождаться CI и очереди 00.",
     "pr": 573,
     "stage": "review",
-    "test_run": 50681061301
+    "test_run": 50681387793
   },
   "release": null,
   "source": "direct",
