@@ -17,6 +17,7 @@ async function main() {
   const teacher = await db.user.create({ data: { name: "Synthetic", email: randomUUID() + "@example.invalid",
     role: "TEACHER", teacherProfile: { create: {} } } });
   const teacherId = teacher.id;
+  let accountId: string | undefined;
   const day = 86400000;
   const start = Date.parse("2026-11-02T12:00:00Z");
   const at = (days: number) => new Date(start + days * day);
@@ -106,11 +107,35 @@ async function main() {
       await syncHomeworkSeries(tx, unknown);
     });
     assert.deepEqual((await read(unknown)).map(row => row.comparison), [undefined, undefined]);
+    // The linked account drives the student's calendar even when the teacher's profile differs.
+    const account = await db.user.create({ data: { name: "Learner", email: randomUUID() + "@example.invalid",
+      role: "STUDENT", timezone: "Pacific/Auckland" } });
+    accountId = account.id;
+    await db.student.update({ where: { id: studentId }, data: { userId: account.id, timezone: "UTC" } });
+    const linked = await issue(32); // Friday at 12:00 UTC, Saturday in Auckland.
+    const [weekend] = await read(linked);
+    assert.equal(weekend.comparison?.calendar, "sat-sun");
+    await db.user.update({ where: { id: account.id }, data: { timezone: "UTC" } });
+    await db.student.update({ where: { id: studentId }, data: { timezone: "Pacific/Auckland" } });
+    assert.equal((await read(await issue(39)))[0].comparison?.calendar, "mon-fri");
+    await db.$transaction(async tx => {
+      await tx.homework.update({ where: { lessonInstanceId: linked }, data: { dueAt: at(42) } });
+      await syncHomeworkSeries(tx, linked);
+    });
+    assert.deepEqual((await read(linked)).map(row => row.comparison), [weekend.comparison, weekend.comparison]);
+    await db.user.update({ where: { id: account.id }, data: { timezone: "Invalid/Zone" } });
+    const [invalidZone] = await read(await issue(46));
+    assert.ok(invalidZone.observed);
+    assert.equal(invalidZone.comparison, undefined);
+    await db.student.update({ where: { id: studentId }, data: { userId: null } });
+    assert.equal((await read(await issue(53)))[0].comparison?.calendar, "sat-sun");
+    assert.equal((await read(linked))[0].comparison?.calendar, "sat-sun");
     const raw = await db.lessonInstance.findUniqueOrThrow({ where: { id: first }, select: { live: true } });
     assert.ok(!(homeworkObservationKey in publicClassState(raw.live)));
     console.log("Homework comparison: fresh, retry, two report windows, no inferred use, legacy, inherited, changed profile and deadline, privacy OK");
   } finally {
     await db.user.delete({ where: { id: teacherId } });
+    if (accountId) await db.user.delete({ where: { id: accountId } });
   }
 }
 main().finally(() => db.$disconnect());

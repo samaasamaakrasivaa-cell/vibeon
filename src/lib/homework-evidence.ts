@@ -64,19 +64,25 @@ async function write(tx: Tx, h: History) {
 async function comparisonAtIssue(tx: Tx, teacherId: string, studentId: string, issued: Date): Promise<Issue["comparison"]> {
   const student = await tx.student.findFirst({
     where: { id: studentId, teacherId },
-    select: { level: true, timezone: true, _count: { select: { lessons: { where: {
-      teacherId, status: "DONE", isTrial: false,
-      startsAt: { gte: new Date(+issued - 28 * 86400000), lt: issued },
-    } } } } },
+    select: {
+      level: true, timezone: true, userId: true, user: { select: { timezone: true } },
+      _count: { select: { lessons: { where: {
+        teacherId, status: "DONE", isTrial: false,
+        startsAt: { gte: new Date(+issued - 28 * 86400000), lt: issued },
+      } } } },
+    },
   });
-  const level = LEVELS.find(value => value === student?.level?.trim().toUpperCase());
-  if (!level || !student?.timezone) return;
+  if (!student) return;
+  // Match the schedule and study planner. Only unlinked learners use the teacher's profile entry.
+  const timezone = student.userId === null ? student.timezone : student.user?.timezone;
+  const level = LEVELS.find(value => value === student.level?.trim().toUpperCase());
+  if (!level || !timezone) return;
   const lessons = student._count.lessons;
   if (!lessons) return;
   const frequency = lessons <= 4 ? "done28d:1-4" : lessons <= 8 ? "done28d:5-8" : "done28d:9+";
   let calendar: string;
   try {
-    calendar = partsIn(issued, student.timezone).dow < 5 ? "mon-fri" : "sat-sun";
+    calendar = partsIn(issued, timezone).dow < 5 ? "mon-fri" : "sat-sun";
   } catch {
     // An unsupported time zone cannot be silently replaced by the server's calendar.
     return;
