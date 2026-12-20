@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50604583219
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50604583219,
+      "sha": "51dc25ff5f2e1677f1e219ebd105835b2c9ce6e6"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50605328686,
+      "sha": "7b3a2efe1da551fac2371218e4deacaf1062b844"
+    },
+    "owner_note": "Для владельца: Домашние задания — преподаватель может исправить формулировку упражнения из предыдущего урока прямо во вкладке домашнего задания. Ответы и отзывы сохраняются.",
+    "review": {
+      "comment": 6429304609,
+      "result": "success",
+      "sha": "51dc25ff5f2e1677f1e219ebd105835b2c9ce6e6"
+    },
+    "site_sha": "7b3a2efe1da551fac2371218e4deacaf1062b844"
+  },
   "source": "direct",
   "version": 1
 }
