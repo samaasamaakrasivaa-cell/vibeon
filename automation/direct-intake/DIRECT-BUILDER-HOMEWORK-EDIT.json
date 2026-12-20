@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
     "branch": "codex/builder/homework-task-edit",
-    "next": "Проверить правку выданного ДЗ при переходе к другому шаблону и сохранность ответов.",
-    "stage": "implementation"
+    "head_sha": "b52377c3820914a4023916ddfed8a4ae529d0e68",
+    "next": "Независимое ревью и проверка #532, затем интеграция и подтверждение выпуска.",
+    "pr": 532,
+    "stage": "review",
+    "test_run": 50604097109
   },
   "release": null,
   "source": "direct",
