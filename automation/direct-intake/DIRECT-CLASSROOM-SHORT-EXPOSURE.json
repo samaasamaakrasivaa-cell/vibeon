@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "3dc09d82518e8456df8990f29167d8180ad465a9",
     "branch": "codex/live-classroom/short-exposure",
-    "head_sha": "5b5deb4587c32968a78987deef3f33cf32388ceb",
-    "next": "Сверка PR #562 с 04/07/09 и 00. После #547 и #559 обновить базу на main, повторить CI и ревью и выпустить.",
+    "head_sha": "63348a28821082852c12c679893d4fa0d016f86b",
+    "next": "#562. Повторная сверка нового SHA и проверка Chromium с #559. Жду #547 и #559 на main, согласование 04/09 и очередь 00/07.",
     "pr": 562,
     "stage": "review",
-    "test_run": 50643353009
+    "test_run": 50643925672
   },
   "release": null,
   "source": "direct",
