@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
     "branch": "codex/student/homework-return-p2",
-    "head_sha": "b337c2dc3a1e14a9b5889bb05a90f4eb97113f30",
-    "next": "Проверки 04-01…10, независимое ревью и CI",
+    "head_sha": "62dde608131e4d4c7d941a90795db954fbec9341",
+    "next": "Ревью 04 после #544. CD #543 остановлен на compose_contract_mismatch у 00/01. После #544 сверить main, CI и выпуск.",
     "pr": 545,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 50614309798
   },
   "release": null,
   "source": "direct",
