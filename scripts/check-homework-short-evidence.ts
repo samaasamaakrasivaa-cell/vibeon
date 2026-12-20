@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { db } from "../src/lib/db";
+import { recordHomeworkActions, loadHomeworkEvidence, syncHomeworkSeries } from "../src/lib/homework-evidence";
+import { recordShortHistory, recordShortOpening, purgeHomeworkStudyHistory } from "../src/lib/study/homework-analytics";
+import { observedHomeworkReport } from "../src/lib/roadmap/homework-report-source";
+import { homeworkBatchKey } from "../src/lib/class/homework-batches";
+
+async function main() {
+  const url = new URL(process.env.DATABASE_URL!);
+  assert.equal(url.hostname, "127.0.0.1");
+  assert.match(url.pathname, /^\/p3_\w*test$/);
+  assert.equal(url.search, "");
+  assert.equal(process.env.BILLING_SCHEDULER, "off");
+  process.env.HOMEWORK_P3_STUDY_HISTORY = "on";
+  const teacher = await db.user.create({ data: { name: "Synthetic", email: randomUUID()+"@example.invalid",
+    role: "TEACHER", teacherProfile: { create: {} } } });
+  const user = await db.user.create({ data: { name: "Test", email: randomUUID()+"@example.invalid", role: "STUDENT" } });
+  try {
+    const teacherId = teacher.id, userId = user.id;
+    const pupil = await db.student.create({ data: { teacherId, userId, name: "Test", status: "ACTIVE" } });
+    const course = await db.course.create({ data: { teacherId, title: "Test" } });
+    const unit = await db.unit.create({ data: { courseId: course.id, title: "Test" } });
+    const template = await db.lessonTemplate.create({ data: { unitId: unit.id, title: "Test" } });
+    const task = await db.task.create({ data: { templateId: template.id, type: "gap", title: "Test", content: "Try [one]." } });
+    const now = Date.now(), at = new Date(now - 3600000);
+    const batch = at.toISOString();
+    const lesson = await db.lessonInstance.create({ data: { teacherId, studentId: pupil.id, templateId: template.id,
+      startsAt: at, homework: { create: { taskIds: [task.id] } },
+      live: { [homeworkBatchKey]: [{ id: batch, issuedAt: batch, taskIds: [task.id] }] } } });
+    await db.$transaction(tx => syncHomeworkSeries(tx, lesson.id, at));
+    const target = { lessonId: lesson.id, batch, taskId: task.id, version: JSON.stringify([[task.id,0,0]]) };
+    const displayedAt = now - 600000;
+    const show = async (version = target.version) => {
+      const id = randomUUID();
+      await recordShortHistory(db, userId, pupil.id, lesson.id, { mode: "any", minutes: 5 }, id, { ...target, version }, displayedAt);
+      return id;
+    };
+    const open = async (id: string, version = target.version) =>
+      recordShortOpening(db, userId, pupil.id, { ...target, version }, id, displayedAt+10);
+    const save = (exposure?: string, when = displayedAt+20, owner = userId) => db.$transaction(tx =>
+      recordHomeworkActions(tx, lesson.id, [{ exerciseId: task.id, action: "saved", at: when, filled: 1 }],
+        { userId: owner, exposure }));
+    const proof = () => loadHomeworkEvidence(db, teacher, [lesson.id]);
+    const links = async () => (await proof()).facts.map(f => f.shortSessionId).filter(Boolean);
+    const first = await show();
+    await save(first); // no opening
+    await open(first);
+    await save(); // ordinary tab
+    await save(first, displayedAt+25, teacher.id);
+    const stale = await show("old");
+    await open(stale,"old");
+    await save(stale);
+    assert.deepEqual(await links(), []);
+    assert.ok((await proof()).facts.length > 0);
+    await Promise.all([save(first),save(first)]);
+    assert.deepEqual(await links(), ["short:"+first]);
+    const late = await show();
+    await open(late);
+    await save(late, displayedAt+300001);
+    const off = await show();
+    await open(off);
+    process.env.HOMEWORK_P3_STUDY_HISTORY = "off";
+    await save(off, displayedAt+300002);
+    assert.deepEqual(await links(), ["short:"+first]);
+    const report = await observedHomeworkReport(teacherId, [{ id:pupil.id, userId }], { from: +at-1, to: now }, {});
+    assert.equal(report?.sessions?.productive, 1);
+    const raw = await db.lessonInstance.findUniqueOrThrow({ where:{id:lesson.id} });
+    assert.ok(!JSON.stringify(raw.live).includes(first));
+    const count = (await proof()).facts.length;
+    await purgeHomeworkStudyHistory(db, now + 90 * 86400000);
+    assert.deepEqual(await links(), []);
+    assert.equal((await proof()).facts.length, count);
+    console.log("Short practice: owner, opening, ordinary tab, version, expiry, replay, disabled writes, report and cleanup passed");
+  } finally {
+    await db.user.deleteMany({ where: { id: { in: [teacher.id, user.id] } } });
+  }
+}
+main().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>db.$disconnect());
