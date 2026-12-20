@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
     "branch": "codex/builder/p2-action-requirements",
-    "next": "Сверить контракт с 04/06/07, проверить матрицу на P1.",
-    "stage": "implementation"
+    "head_sha": "dd9c338c84ea07cf1bf313d0857adc7b13c62ec6",
+    "next": "Сверить ревью #544, CI, приоритеты #543 и восстановление допуска Compose базового #536.",
+    "pr": 544,
+    "stage": "review",
+    "test_run": 50612802265
   },
   "release": null,
   "source": "direct",
