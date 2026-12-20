@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { required as essential, priorityLabel } from "@/lib/homework-priority";
 import { homeworkUrl, type StepInfo } from "@/lib/homework-progress";
 import { fragments, fragmentText, modes, times, type Conditions, type FragmentRules } from "@/lib/study/fragments";
 import { logChoice } from "@/lib/study/plan-actions";
@@ -42,7 +43,7 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
         setExpanded(true);
         // Link from the dashboard. Recompute the chunk from the current attempt,
         // never from a saved answer or a cached list of missing lines.
-        const match = go && fragments(steps, rules, conditions).matches[0];
+        const match = go && fragments(steps, rules, conditions).suggestion;
         if (match && location.pathname + location.search + location.hash === homeworkUrl(lesson, match.step)) {
           setStarted(chunk(match.step, match.items));
         }
@@ -51,11 +52,8 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   }, [lesson]);
 
   const { minutes, mode } = choice;
-  const { required, matches } = fragments(steps, rules, choice);
-  const next = matches[0];
-  const remaining = required.find(s => rules[s.id]);
-  const optional = next?.step.phase === "material";
-  const later = optional || !next ? remaining : undefined;
+  const { required, matches, suggestion: next, later } = fragments(steps, rules, choice);
+  const optional = next && !essential(next.step);
   const recording = later?.action === "record";
   const current = started && steps.find(s => s.id === started.id && s.batch === started.batch && s.generation === started.generation && s.planVersion === started.version);
   const left = started?.items.filter(n => current?.missing.includes(n));
@@ -63,7 +61,7 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   const items = next && next.step === current && left?.length ? left : next?.items ?? [];
   const [detail, label] = next ? fragmentText(next.step, items, en) : ["", ""];
   const type = next?.step.type;
-  const title = isType(type) ? TYPES[type][en ? "en" : "ru"] : "";
+  const title = type && isType(type) ? TYPES[type][en ? "en" : "ru"] : "";
   const track = (kind: "filter" | "open", value: Conditions, count: number) => {
     void logChoice(lesson, { kind, ...value, count }).catch(() => {});
   };
@@ -117,26 +115,26 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
       <div aria-live="polite" className="small">
         {finished && <div className="mb-1">{en ? "That part is done. Ready to continue?" : "С этой частью всё. Продолжим?"}</div>}
         {next ? <>
-          {optional && <span className="pill violet mr-1">{en ? "Optional" : "Дополнительно"}</span>}
+          {optional && <span className="pill violet mr-1">{priorityLabel(next.step.priority ?? "essential", en)}</span>}
           <strong>{title}</strong> · {detail}
-          {minutes > 0 && <div className="muted">{items.length ?
-            en ? "A suggested amount, not a time limit." : "Это ориентир. Таймера нет." :
-            en ? "This step stays whole. It may take longer." : "Этот шаг выполняется целиком и может занять больше времени."}</div>}
+          {!!items.length && <div className="muted">{en ? "A suggested amount, not a time limit." : "Это ориентир. Таймера нет."}</div>}
         </> : !recording && (en ? "No steps match these conditions." : "Под эти условия пока нет подходящих шагов.")}
         {mode === "noMic" && recording && !onNotes && <p className="muted mt-2">{en ?
           "If notes are allowed, jot down keywords in a private note on your device." :
           "Если задание разрешает подсказки, запиши опорные слова в личных заметках на устройстве."}</p>}
         {optional && required.length > 0 && !later && <div>{en ? "Required work remains in the full assignment." : "В полной версии остались обязательные задания."}</div>}
-        {later && <div className="mt-1">{recording ?
-          en ? "A voice recording is still required. Choose a time when you can speak." : "Осталась запись. Выбери время, когда сможешь говорить." :
-          en ? "Required work remains. Try other conditions." : "Остались обязательные задания. Попробуй изменить условия."}</div>}
+        {later && <div className="mt-1">
+          <strong>{priorityLabel(later.priority ?? "essential", en)}</strong> · {recording ?
+            en ? "A recording is left. Choose a time when you can speak." : "Осталась запись. Выбери время, когда сможешь говорить." :
+            isType(later.type) && TYPES[later.type][en ? "en" : "ru"]}
+        </div>}
       </div>
       <div className="flex flex-wrap items-center gap-2 [&>.btn]:max-w-full [&>.btn]:whitespace-normal">
         {next && (go || disabled ?
           <button type="button" className="btn primary sm" disabled={disabled} onClick={open}>{label}</button> :
           <a className="btn primary sm" href={homeworkUrl(lesson, next.step)} onClick={open}>{label}</a>)}
         {!next && <>
-          <button type="button" className="btn secondary sm" onClick={() => { change({ minutes, mode: "any" }); conditionsButton.current?.focus(); }}>{en ? "Change conditions" : "Изменить условия"}</button>
+          <button type="button" className="btn secondary sm" onClick={() => { change(defaults); conditionsButton.current?.focus(); }}>{en ? "Change conditions" : "Изменить условия"}</button>
           {go ? <button type="button" className="btn plain sm" onClick={reset}>{en ? "All exercises" : "Все задания"}</button> :
             <a className="btn plain sm" href={homeworkUrl(lesson)} onClick={reset}>{en ? "All exercises" : "Все задания"}</a>}
         </>}

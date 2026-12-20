@@ -1,3 +1,4 @@
+import { actionRequirements, type ActionRequirements } from "./tasks/action-requirements";
 import { homeworkTaskDone, isHomeworkDraft } from "./homework-review";
 import { priorities, type Priority } from "./homework-priority";
 import { buttonHomework, checkedHomework } from "./homework-self-check";
@@ -8,6 +9,7 @@ import type { TaskOptions, TaskType } from "./tasks/catalog";
 type Task = { id: string; type: string; content: string; options: unknown };
 export type Phase = "material" | "blocked" | "revision" | "ready" | "readyToCheck" | "incomplete" | "unstarted" | "completed";
 export type StepInfo = {
+  requirements?: ActionRequirements;
   locked?: boolean;
   id: string; type: string; phase: Phase; filled: number; count: number; missing: number[];
   line: number; action: "check" | "fill" | "submit" | "record" | "talk" | "finish" | "revise" | "highlight" | "view";
@@ -16,6 +18,11 @@ export type StepInfo = {
 };
 
 export function describeHomework(task: Task, payload: unknown, confirmed = false, returned = false): StepInfo {
+  const step = homeworkStep(task, payload, confirmed, returned);
+  return { ...step, requirements: actionRequirements(task, step) };
+}
+
+function homeworkStep(task: Task, payload: unknown, confirmed: boolean, returned: boolean): StepInfo {
   const a = (payload ?? {}) as Record<string, unknown>;
   const info: StepInfo = { id: task.id, type: task.type, phase: "material", count: 0, filled: 0, missing: [],
     line: homeworkDefect(task), action: "view", generation: 0, help: false };

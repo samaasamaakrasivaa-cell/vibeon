@@ -1,3 +1,4 @@
+import { capturePlanAction } from "@/lib/study/plan-metrics";
 import { changePriorities } from "@/lib/homework-priority-server";
 import { homeworkFor } from "@/lib/homework";
 import { homeworkUrl } from "@/lib/homework-progress";
@@ -235,9 +236,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (assigned && !teacher && !teacherNote && !["hist","tries","rounds"].includes(key)) {
         const s = describeHomework(task,payload);
         if (s.filled || s.phase === "completed" || s.phase === "incomplete") {
+          const at = Date.now();
           const marks = markActivity(current.live, [taskId], ["started", "lastAction",
             ...(!s.missing.length ? ["filled" as const] : []),
-            ...(s.phase === "completed" ? ["completed" as const] : [])], current.homework?.dueAt);
+            ...(s.phase === "completed" ? ["completed" as const] : [])], current.homework?.dueAt, at);
+          if (["val","found","fix","sel","ans","link","place","built","ord","cell","text","rec","talk","checked"].includes(key)
+            && (key !== "checked" || body.value === true)
+            && (key !== "talk" || Array.isArray(body.value) && body.value.at(-1)?.role === "user")
+            && !isDeepStrictEqual(previousPayload[key] ?? null, payload[key] ?? null)) {
+            const batch = readHomeworkBatches(current.live).find(b => b.taskIds.includes(taskId))?.id;
+            afterCommit(() => capturePlanAction(db, user, sid, tg.id, taskId, at, batch).catch(() => undefined));
+          }
           await client.$executeRaw`UPDATE "LessonInstance" SET live = jsonb_set(coalesce(nullif(live,'null'::jsonb),'{}'::jsonb), '{homeworkMilestonesV1}', ${JSON.stringify(marks)}::jsonb) WHERE id = ${tg.id}`;
         }
       }
