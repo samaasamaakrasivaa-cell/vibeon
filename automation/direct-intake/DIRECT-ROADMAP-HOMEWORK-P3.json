@@ -5,13 +5,13 @@
   "key": "DIRECT-ROADMAP-HOMEWORK-P3",
   "owner": "roadmap-progress",
   "progress": {
-    "base_sha": "7f7dd4e6f02731ec6d0862250dae19efa3d0d8f6",
+    "base_sha": "b02bae956f8a6b0ad044729b43d8f8dcb16aef5e",
     "branch": "codex/roadmap/homework-progress-p3",
-    "head_sha": "51d5269604bbca8d1132df26d137fe7eda2abfc2",
-    "next": "Получить от 07 снимок выдачи и покрытие первого завершения; согласовать монтаж отчёта, пройти CI и штатную доставку после восстановления Compose",
+    "head_sha": "aa3d297b44564931c4246d87550d62807b0f7d4c",
+    "next": "После выпуска #558 согласовать очередь #547; подключить 90-дневную очистку 01 и подтверждение сохранения короткого подхода 06/07",
     "pr": 547,
-    "stage": "blocked",
-    "test_run": 50613873743
+    "stage": "integration",
+    "test_run": 50640807850
   },
   "release": null,
   "source": "direct",
