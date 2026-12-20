@@ -1,4 +1,5 @@
 import { HomeworkReport } from "@/components/teacher/HomeworkReport";
+import type { HomeworkReportQuery } from "@/components/roadmap/HomeworkReportSection";
 import { describeAction, homeworkUrl } from "@/lib/homework-progress";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
@@ -22,7 +23,7 @@ const questionTabs: ReviewQuestionTab[] = ["new", "answered", "ai"];
 
 /** «На проверку»: всё, что ждёт взгляда учителя, — три раздела (домашка, тесты, вопросы учеников).
  *  У каждого раздела свои статусы; поиск — по ученикам внутри открытого раздела. */
-export default async function ToReview({ searchParams }: { searchParams: Promise<{ days?: string; student?: string; tab?: string; q?: string; kind?: string; page?: string }> }) {
+export default async function ToReview({ searchParams }: { searchParams: Promise<HomeworkReportQuery & { days?: string; student?: string; tab?: string; q?: string; kind?: string; page?: string }> }) {
   const { t, lang } = await getT();
   const me = await requireUser("TEACHER");
   const sp = await searchParams;
@@ -123,7 +124,8 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
         ))}
       </div>
 
-      {kind === "hw" && <HomeworkReport rows={history} students={students} period={sp.days} student={sp.student} en={lang==="en"}/>}
+      {kind === "hw" && <HomeworkReport rows={history} students={students} period={sp.days} student={sp.student}
+        teacherId={me.id} query={sp} en={lang==="en"}/>}
       {/* статусы — только у открытого раздела; поиск — по ученикам этого раздела */}
       <div className="rv-bar">
         <nav className="seg" aria-label={sections.find((s) => s[0] === kind)![2]}>
