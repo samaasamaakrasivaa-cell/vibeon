@@ -225,6 +225,10 @@ async function run(test) {
         assert(slowFilter);
         await edit(a, new URL(a.url()).hash.slice(6), 0, "after slow filter", true);
         assert.equal(await productive(), 3);
+        await click(a, "15 минут");
+        await panel.locator("button.primary").first().click();
+        await edit(a, new URL(a.url()).hash.slice(6), 0, "immediate in class", true);
+        assert.equal(await productive(), 4);
         assert.deepEqual(errors, []);
         console.log("Short practice: restored filters, explicit click, delayed opening and immediate edit OK");
         return;

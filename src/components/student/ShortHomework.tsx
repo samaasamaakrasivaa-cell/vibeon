@@ -36,7 +36,7 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   const [choice, setChoice] = useState(defaults);
   const [started, setStarted] = useState<ReturnType<typeof chunk>>();
   const conditionsButton = useRef<HTMLButtonElement>(null);
-  const dashboardFilter = useRef<Promise<void> | undefined>(undefined);
+  const pendingFilter = useRef<Promise<void> | undefined>(undefined);
   const exposureRef = useRef<{ id: string; target: ReturnType<typeof homeworkTarget> | null; expires: number } | undefined>(undefined);
 
   const register = (opening: ShortOpening, conditions: Conditions, restored: boolean) => {
@@ -48,9 +48,9 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
       if (restored) await logChoice(lesson, { kind: "filter", ...conditions, exposure });
       await logChoice(lesson, { kind: "open", ...conditions, exposure });
     };
-    // Restored conditions require two sequential server actions (filter → open).
-    // Keep the same bounded budget per request, including on a cold dashboard.
-    onOpening?.({ ...opening, ready: openingReady(record(), restored ? 1600 : 800) });
+    // Next queues open behind filter both on restore and on a quick in-class click.
+    const twoRequests = restored || !!pendingFilter.current;
+    onOpening?.({ ...opening, ready: openingReady(record(), twoRequests ? 1600 : 800) });
   };
 
   useEffect(() => {
@@ -98,7 +98,11 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
       : undefined;
     exposureRef.current = exposure && { ...exposure, expires: Date.now() + value.minutes * 60_000 };
     const request = logChoice(lesson, { kind: "filter", ...value, exposure }).catch(() => {});
-    dashboardFilter.current = !go && exposure ? openingReady(request) : undefined;
+    pendingFilter.current = exposure ? openingReady(request) : undefined;
+    if (go) {
+      const current = pendingFilter.current;
+      void request.then(() => { if (pendingFilter.current === current) pendingFilter.current = undefined; });
+    }
   };
   const selection = () => {
     if (!next || !minutes || !globalThis.crypto?.randomUUID) {
@@ -187,14 +191,14 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
             const selected = selection();
             if (!selected) return;
             const link = event.currentTarget;
-            const pending = dashboardFilter.current;
+            const pending = pendingFilter.current;
             if (pending && !selected.restored) {
               // Navigating immediately can abort the filter request on a slow connection.
               // Never follow a stale link after another choice, reset or double click.
               event.preventDefault();
               await pending;
-              if (dashboardFilter.current !== pending || !link.isConnected || link.getAttribute("href") !== href) return;
-              dashboardFilter.current = undefined;
+              if (pendingFilter.current !== pending || !link.isConnected || link.getAttribute("href") !== href) return;
+              pendingFilter.current = undefined;
               location.assign(transferOpening(href, selected.opening));
             } else link.href = transferOpening(href, selected.opening, selected.restored);
           }}>{label}</a>)}
