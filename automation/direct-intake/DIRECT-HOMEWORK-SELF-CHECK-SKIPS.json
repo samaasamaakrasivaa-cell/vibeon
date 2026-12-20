@@ -8,9 +8,10 @@
     "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
     "branch": "codex/homework/self-check-skips",
     "head_sha": "2ebab4d018a5bd239ed0d0713f225311d6b71b5f",
-    "next": "Сверить актуальную main с изолированной сборкой и выпустить через CI",
+    "merge_sha": "3cbb3ecaafc6a120a11acf361d34394f225a02cd",
+    "next": "Проверить публикацию версии сайта и сводку без персональных данных",
     "pr": 534,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50605190570
   },
   "release": null,
