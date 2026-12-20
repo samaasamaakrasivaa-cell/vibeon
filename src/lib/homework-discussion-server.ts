@@ -1,3 +1,4 @@
+import { recordHomeworkActions } from "./homework-evidence";
 import "server-only";
 import type { Prisma, User } from "@prisma/client";
 import { z } from "zod";
@@ -56,9 +57,11 @@ export async function changeHomeworkDiscussion(lessonId: string, user: Owner, co
     const answer = answerById.get(task.id);
     const values = (answer?.payload as { val?: Record<string, string> } | null)?.val;
     const state = work.exercises[task.id]?.state;
+    let reviewed = false;
     const refreshGrade = async () => {
       if (!answer || answer.teacherReview || state === "accepted" || state === "returned" || answer.status === "DRAFT") return;
       const status = reviewedArrowStatus(task, answer.payload, work);
+      reviewed = status === "REVIEWED" && answer.status !== status;
       if (status && status !== answer.status) await tx.answer.update({ where: { id: answer.id }, data: { status } });
     };
     if (command.type === "accept" || command.type === "undo-accept") {
@@ -79,6 +82,7 @@ export async function changeHomeworkDiscussion(lessonId: string, user: Owner, co
         where: { id: lesson.id },
         data: { live: JSON.parse(JSON.stringify({ ...(lesson.live as object ?? {}), [writingLiveKey]: work })) as Prisma.InputJsonValue },
       });
+      if (reviewed) await recordHomeworkActions(tx, lesson.id, [{ exerciseId: task.id, action: "accepted" }]);
       const thread = acceptedThread ?? result.thread();
       return { status: 200, messages: thread.messages, unread: discussionUnread(thread, role).length, sent: true, graded: true } as const;
     }
@@ -113,6 +117,7 @@ export async function changeHomeworkDiscussion(lessonId: string, user: Owner, co
       where: { id: lesson.id },
       data: { live: JSON.parse(JSON.stringify({ ...(lesson.live as object ?? {}), [writingLiveKey]: work })) as Prisma.InputJsonValue },
     });
+    if (reviewed) await recordHomeworkActions(tx, lesson.id, [{ exerciseId: task.id, action: "accepted" }]);
     return { status: 200, messages: thread.messages, unread: discussionUnread(thread, role).length, sent, graded } as const;
   });
 }
