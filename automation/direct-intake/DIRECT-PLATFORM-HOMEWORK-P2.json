@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
     "branch": "codex/platform-access/homework-p2",
-    "next": "Согласовать связь StudySlot и доставку с 00/04/07, проверить 01-01…09",
-    "stage": "implementation"
+    "head_sha": "643cb4c1daf9cb7aa586d5569584d2b8e387cb50",
+    "next": "Ревью 04/07/00 и интеграция после #545, выпуск зависит от #550",
+    "pr": 548,
+    "stage": "review",
+    "test_run": 50614513634
   },
   "release": null,
   "source": "direct",
