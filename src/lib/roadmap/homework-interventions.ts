@@ -7,7 +7,7 @@ export type HomeworkPlan = HomeworkTarget & {
 };
 export type HomeworkSession = {
   id: string; teacherId: string; shownAt: number; endedAt: number;
-} & ({ offered: true; target: HomeworkTarget | null; evidenceKey: string; actionCoverage: boolean } | { offered: false });
+} & ({ offered: true; target: HomeworkTarget | null; evidenceKey: string; actionCoverage: boolean; openedAt?: number } | { offered: false });
 export type HomeworkSupport = HomeworkEdition & {
   id: string; teacherId: string; at: number;
   type: "helpRequested" | "exampleReviewed" | "rewardProposed" | "rewardConfirmed" | "rewardHidden" |
@@ -108,13 +108,17 @@ export function homeworkShortSessions(
       counters.incomplete++; continue;
     }
     if (!session.actionCoverage) { counters.incomplete++; continue; }
-    counters.eligible++;
     const events = observedTargetActions(target, edition, observed, time);
-    const saved = events.filter(fact => fact.shortSessionId === session.evidenceKey &&
-      fact.at >= session.shownAt && fact.at <= session.endedAt && savedWork.has(fact.action));
-    if (saved.some(fact => !credited.has(fact.id))) {
-      counters.productive++;
-      for (const fact of saved) credited.add(fact.id);
+    const saved = events.filter(fact => fact.at >= (session.openedAt ?? session.shownAt) &&
+      fact.at <= session.endedAt && savedWork.has(fact.action));
+    const confirmed = saved.filter(fact => fact.shortSessionId === session.evidenceKey && !credited.has(fact.id));
+    if (!confirmed.length && saved.some(fact => !fact.shortSessionId)) {
+      // An ordinary save may have come from another tab or a skipped attribution.
+      counters.incomplete++;
+    } else {
+      counters.eligible++;
+      if (confirmed.length) counters.productive++;
+      for (const fact of confirmed) credited.add(fact.id);
     }
     const limit = session.shownAt + 48 * homeworkHour;
     if (limit > time.to) continue;

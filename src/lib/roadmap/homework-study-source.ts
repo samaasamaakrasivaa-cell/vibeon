@@ -58,6 +58,8 @@ export function projectHomeworkStudyHistory(teacherId: string, entries: readonly
         endedAt: entry.at + entry.minutes * homeworkHour / 60 };
       if (!entry.target) sessions.push({ ...base, offered: false });
       else sessions.push({ ...base, offered: true, actionCoverage: edition?.shortSessionActionsObserved === true,
+        openedAt: typeof entry.openedAt === "number" && Number.isSafeInteger(entry.openedAt) &&
+          entry.openedAt >= base.shownAt && entry.openedAt <= base.endedAt ? entry.openedAt : undefined,
         evidenceKey: entry.id, target: edition ? {
         studentId: edition.studentId, lessonId: edition.lessonId, seriesId: edition.seriesId, version: edition.version,
         exerciseId: entry.target.taskId ?? undefined, generation: task?.generation,
