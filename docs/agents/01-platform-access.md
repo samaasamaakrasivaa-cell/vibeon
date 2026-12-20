@@ -51,3 +51,13 @@ node --conditions=react-server --import tsx scripts/check-homework-plans.ts
 node --conditions=react-server --import tsx scripts/test-plan-reminders.ts
 node --conditions=react-server --import tsx --test scripts/test-homework-target.ts scripts/test-plan-metrics.ts
 ```
+
+## P3 · Обслуживание технической истории домашней работы
+
+Штатный таймер Node.js при включённом планировщике запускает очистку после старта и затем раз в час. Пропущенные интервалы не воспроизводятся по одному. Первый проход после перезапуска сверяет данные с текущим временем. Отключение записи HOMEWORK_P3_STUDY_HISTORY не выключает очистку. Не отключать весь планировщик ради остановки сбора.
+
+Обслуживание вызывает только purgeHomeworkStudyHistory из модуля 09. Область удаления ограничена записями старше 90 суток в User.notify.homeworkPlanMetricsV1.history. Чтение ограничивает срок независимо от физического удаления на следующем проходе. Планы, текущие задания, ответы, прочие настройки и агрегаты сохраняются. Миграций и отдельного таймера нет.
+
+Вызов не ожидает runNotify и не инициирует доставку. Повторный запуск в процессе исключён до завершения прохода. Между репликами используется транзакционная блокировка PostgreSQL (542, 547) без ожидания. При занятой блокировке или ошибке повтор на следующем минутном тике. В журнале только код history_cleanup_failed. При повторяющихся ошибках проверить состояние БД и длительность запроса, оставив запись выключенной. Откат приложения не восстанавливает истёкшие записи.
+
+Проверка — пустая одноразовая PostgreSQL на localhost или 127.0.0.1, БД p3_history_test после prisma migrate deploy, BILLING_SCHEDULER=off, без Telegram и SMTP. Запустить `node --conditions=react-server --import tsx scripts/check-study-history-maintenance.ts`. Не выполнять на общей БД.

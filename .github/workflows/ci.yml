@@ -25,6 +25,18 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx prisma migrate deploy
+      - name: Check study history expiry on a separate empty database
+        env:
+          DATABASE_URL: postgresql://vibeon:vibeon@localhost:5432/p3_history_test
+          BILLING_SCHEDULER: "off"
+          TELEGRAM_MOCK: "1"
+          AI_PROVIDER: mock
+          TELEGRAM_BOT_TOKEN: ""
+          SMTP_HOST: ""
+        run: |
+          docker exec "${{ job.services.postgres.id }}" createdb -U vibeon p3_history_test
+          npx prisma migrate deploy
+          node --conditions=react-server --import tsx scripts/check-study-history-maintenance.ts
       - name: Check local document recognition and homework audio conversion
         run: |
           sudo apt-get update -qq
