@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { matchesOpening, takeOpening, transferOpening } from "../src/lib/class/short-opening";
+import { openingReady, matchesOpening, takeOpening, transferOpening } from "../src/lib/class/short-opening";
 import { describeHomework, homeworkUrl } from "../src/lib/homework-progress";
 import { homeworkTarget } from "../src/lib/study/homework-target";
 
@@ -36,7 +36,7 @@ test("dashboard click is consumed once and never inferred from ordinary conditio
     const link = transferOpening(href, opening);
     assert(!link.includes(opening.id));
     location.href = origin + link;
-    assert.deepEqual(takeOpening(href), { id: opening.id, expires: opening.expires });
+    assert.deepEqual(takeOpening(href), { id: opening.id, expires: opening.expires, restored: false });
     assert.equal(location.href, origin + href);
     location.href = origin + link;
     assert.equal(takeOpening(href), undefined);
@@ -47,6 +47,8 @@ test("dashboard click is consumed once and never inferred from ordinary conditio
     transferOpening(href, opening);
     location.href = origin + href;
     assert.equal(takeOpening(href), undefined);
+    location.href = origin + transferOpening(href, opening, true);
+    assert.deepEqual(takeOpening(href), { id: opening.id, expires: opening.expires, restored: true });
     sessionStorage.setItem = () => { throw new Error("storage disabled"); };
     assert.equal(transferOpening(href, opening), href);
   } finally {
@@ -55,4 +57,14 @@ test("dashboard click is consumed once and never inferred from ordinary conditio
       else Reflect.deleteProperty(globalThis, key);
     }
   }
+});
+
+test("opening orders normal edits but failed or unavailable analytics cannot block them", async () => {
+  const events: string[] = [];
+  const request = new Promise<void>(resolve => setTimeout(() => { events.push("open"); resolve(); }, 20));
+  await openingReady(request);
+  events.push("answer");
+  assert.deepEqual(events, ["open", "answer"]);
+  await openingReady(Promise.reject(new Error("offline")));
+  await openingReady(new Promise(() => {}), 10);
 });

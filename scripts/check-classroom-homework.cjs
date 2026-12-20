@@ -129,7 +129,7 @@ async function run(test) {
     };
     const current = async (id) =>
       await db.lessonInstance.findUnique({ where: { id }, include: { homework: true, answers: true } });
-    if (test === "short" || test === "short-conflict") {
+    if (["short", "short-conflict", "short-fast"].includes(test)) {
       assert.equal(process.env.HOMEWORK_P3_STUDY_HISTORY, "on");
       const { syncHomeworkSeries, loadHomeworkEvidence } = require("../src/lib/homework-evidence");
       const { observedHomeworkReport } = require("../src/lib/roadmap/homework-report-source");
@@ -179,6 +179,36 @@ async function run(test) {
       await click(a, "5 минут");
       await waitForCount(1);
       const panel = a.locator("section").filter({ has: btn(a, "5 минут") }).last();
+      if (test === "short-fast") {
+        await a.reload();
+        await panel.locator("button.primary").first().waitFor();
+        assert.equal((await history()).length, 1);
+        assert.equal((await history())[0].openedAt, undefined);
+        let delayed = false;
+        await a.route("**/class/**", async route => {
+          const request = route.request();
+          if (request.headers()["next-action"] && request.postData()?.includes('"open"')) {
+            delayed = true;
+            await sleep(350);
+          }
+          await route.continue();
+        });
+        await panel.locator("button.primary").first().click();
+        await edit(a, gap, 0, "immediate", true);
+        assert(delayed);
+        assert.equal((await history()).filter(e => e.openedAt).length, 1);
+        assert.equal(await productive(), 1);
+        await a.goto("/student");
+        const link = a.locator('a.primary[href*="' + la + '"]').first();
+        await link.click();
+        await a.waitForURL("**/class/" + la + "?**");
+        const step = new URL(a.url()).hash.slice(6);
+        await edit(a, step, 0, "immediate from dashboard", true);
+        assert.equal(await productive(), 2);
+        assert.deepEqual(errors, []);
+        console.log("Short practice: restored filters, explicit click, delayed opening and immediate edit OK");
+        return;
+      }
       await panel.locator("button.primary").first().click();
       await waitForCount(1, true);
       await edit(ordinary, trans, 0, "ordinary", false);
@@ -640,7 +670,7 @@ async function main() {
       : ["group", "discussion", "student", "plan", "edge", "finish", "cancelledHost", "otherDraft", "compare"];
   const chosen = process.argv.slice(2);
   for (const test of chosen.length ? chosen : tests) {
-    assert(tests.includes(test) || ["short", "short-conflict"].includes(test));
+    assert(tests.includes(test) || ["short", "short-conflict", "short-fast"].includes(test));
     console.log("Running", test);
     await run(test);
   }

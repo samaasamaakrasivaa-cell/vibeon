@@ -1083,6 +1083,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setSaveState("saving");
       setRecovery((items) => items.filter((item) => item.storage !== storage));
       const draft = { stamp: lessonStamp, taskId, generation, field: key, value, retryAfter: 0, write: async (keepalive: boolean) => {
+        if (!keepalive && opening?.ready && opening === shortOpening.current) await opening.ready;
         if (pendingStudentText.current.get(queueKey) !== draft) return;
         const result = await write(keepalive);
         if (pendingStudentText.current.get(queueKey) !== draft) return;

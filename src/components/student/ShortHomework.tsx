@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { required as essential, priorityLabel } from "@/lib/homework-priority";
 import { homeworkUrl, type StepInfo } from "@/lib/homework-progress";
 import { fragments, fragmentText, modes, times, type Conditions, type FragmentRules } from "@/lib/study/fragments";
-import { takeOpening, transferOpening, type ShortOpening } from "@/lib/class/short-opening";
+import { openingReady, takeOpening, transferOpening, type ShortOpening } from "@/lib/class/short-opening";
 import { logChoice } from "@/lib/study/plan-actions";
 import { homeworkTarget } from "@/lib/study/homework-target";
 import { TYPES, isType } from "@/lib/tasks/catalog";
@@ -38,6 +38,18 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   const conditionsButton = useRef<HTMLButtonElement>(null);
   const exposureRef = useRef<{ id: string; target: ReturnType<typeof homeworkTarget> | null; expires: number } | undefined>(undefined);
 
+  const register = (opening: ShortOpening, conditions: Conditions, restored: boolean) => {
+    const exposure = { id: opening.id, target: opening.target };
+    exposureRef.current = opening;
+    const record = async () => {
+      // Restoring conditions alone is not an exposure. Only an explicit click
+      // starts a fresh one if there is no corresponding filter in this document.
+      if (restored) await logChoice(lesson, { kind: "filter", ...conditions, exposure });
+      await logChoice(lesson, { kind: "open", ...conditions, exposure });
+    };
+    onOpening?.({ ...opening, ready: openingReady(record()) });
+  };
+
   useEffect(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey(lesson)) || "null");
@@ -55,9 +67,8 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
             setStarted(chunk(match.step, match.items));
             if (pending && conditions.minutes) {
               const target = homeworkTarget(lesson, steps, match.step);
-              onOpening?.({ ...pending, target });
               // Log in the destination so leaving the dashboard cannot abort the opening.
-              void logChoice(lesson, { kind: "open", ...conditions, exposure: { id: pending.id, target } }).catch(() => {});
+              register({ id: pending.id, expires: pending.expires, target }, conditions, pending.restored);
             }
           }
         }
@@ -76,27 +87,31 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
   const [detail, label] = next ? fragmentText(next.step, items, en) : ["", ""];
   const type = next?.step.type;
   const title = type && isType(type) ? TYPES[type][en ? "en" : "ru"] : "";
-  const track = (kind: "filter" | "open", value: Conditions) => {
-    if (kind === "filter") onOpening?.();
-    if (kind === "filter") exposureRef.current = value.minutes && globalThis.crypto?.randomUUID ? (() => {
-      const step = fragments(steps, rules, value).suggestion?.step;
-      return { id: globalThis.crypto.randomUUID(), target: step ? homeworkTarget(lesson, steps, step) : null,
-        expires: Date.now() + value.minutes * 60_000 };
-    })() : undefined;
+  const filter = (value: Conditions) => {
+    onOpening?.();
+    const step = fragments(steps, rules, value).suggestion?.step;
+    const exposure = value.minutes && globalThis.crypto?.randomUUID
+      ? { id: globalThis.crypto.randomUUID(), target: step ? homeworkTarget(lesson, steps, step) : null }
+      : undefined;
+    exposureRef.current = exposure && { ...exposure, expires: Date.now() + value.minutes * 60_000 };
+    void logChoice(lesson, { kind: "filter", ...value, exposure }).catch(() => {});
+  };
+  const selection = () => {
+    if (!next || !minutes || !globalThis.crypto?.randomUUID) {
+      void logChoice(lesson, { kind: "open", ...choice }).catch(() => {});
+      return;
+    }
+    const target = homeworkTarget(lesson, steps, next.step);
     const recorded = exposureRef.current;
-    const selected = kind === "open" && next ? homeworkTarget(lesson, steps, next.step) : null;
-    const exposure = recorded && recorded.expires > Date.now() && (kind === "filter" ||
-      selected && JSON.stringify(recorded.target) === JSON.stringify(selected))
-      ? { id: recorded.id, target: recorded.target } : undefined;
-    const opening = recorded && exposure?.target ? { id: exposure.id, target: exposure.target, expires: recorded.expires } : undefined;
-    if (kind !== "open" || go || !opening) void logChoice(lesson, { kind, ...value, exposure }).catch(() => {});
-    return opening;
+    if (recorded && recorded.expires > Date.now() && JSON.stringify(recorded.target) === JSON.stringify(target))
+      return { opening: { id: recorded.id, target, expires: recorded.expires }, restored: false };
+    return { opening: { id: globalThis.crypto.randomUUID(), target, expires: Date.now() + minutes * 60_000 }, restored: true };
   };
   const change = (value: Conditions) => {
     setChoice(value);
     setStarted(undefined);
     try { sessionStorage.setItem(storageKey(lesson), JSON.stringify(value)); } catch { /* In memory only. */ }
-    track("filter", value);
+    filter(value);
   };
   const reset = () => {
     resetFragments(lesson);
@@ -104,14 +119,15 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
     setStarted(undefined);
     setExpanded(false);
     onAll?.();
-    track("filter", defaults);
+    filter(defaults);
   };
   const open = () => {
-    const opening = track("open", choice);
+    const selected = selection();
     if (next && go) {
       setStarted(chunk(next.step, items));
       go(next.step, items[0]);
-      onOpening?.(opening);
+      if (selected) register(selected.opening, choice, selected.restored);
+      else onOpening?.();
     }
   };
 
@@ -164,8 +180,8 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
             const href = homeworkUrl(lesson, next.step);
             event.currentTarget.href = href;
             if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.defaultPrevented) return;
-            const opening = track("open", choice);
-            if (opening) event.currentTarget.href = transferOpening(href, opening);
+            const selected = selection();
+            if (selected) event.currentTarget.href = transferOpening(href, selected.opening, selected.restored);
           }}>{label}</a>)}
         {!next && <>
           <button type="button" className="btn secondary sm" onClick={() => { change(defaults); conditionsButton.current?.focus(); }}>{en ? "Change conditions" : "Изменить условия"}</button>
