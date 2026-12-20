@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
     "branch": "codex/homework/self-check-skips",
-    "next": "Проверить самопроверку, разбор и сохранность истории",
-    "stage": "implementation"
+    "head_sha": "86d25e68c8ea156e36400a8edec78f494b21711a",
+    "next": "Проверить интерфейс и CI обеих ролей",
+    "pr": 534,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
