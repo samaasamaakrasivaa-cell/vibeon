@@ -18,6 +18,7 @@ async function main() {
   assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) && /(?:test|p2)/i.test(url.pathname));
   const mailpit = process.env.SMTP_HOST === "127.0.0.1" && !process.env.SMTP_USER && !process.env.SMTP_PASS;
   assert.ok(tgMock() && (!process.env.SMTP_HOST || mailpit) && process.env.BILLING_SCHEDULER === "off");
+  process.env.HOMEWORK_PLAN_REMINDERS = "on";
   const tag = randomUUID();
   const teacher = await db.user.create({ data: { name: "Teacher", email: tag+"@example.invalid", role: "TEACHER", teacherProfile: { create: {} } } });
   const user = await db.user.create({ data: { name: "Learner", email: tag+"-s@example.invalid", role: "STUDENT",
@@ -98,7 +99,7 @@ async function main() {
     const disabled = await delivery();
     process.env.HOMEWORK_PLAN_REMINDERS = "off";
     assert.equal(await claimPlanDelivery(disabled, now), undefined);
-    delete process.env.HOMEWORK_PLAN_REMINDERS;
+    process.env.HOMEWORK_PLAN_REMINDERS = "on";
     id = await slot(); await save(); await run();
     const late = await delivery();
     assert.equal(await claimPlanDelivery(late, new Date(+now+900000)), undefined);

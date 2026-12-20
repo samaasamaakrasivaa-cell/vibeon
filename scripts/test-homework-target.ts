@@ -97,3 +97,34 @@ test("04-09 active class and group timers and regulated exercises stay on the or
   }
   assert.equal(resolveHomeworkTarget({ ...item, groupTimer: { left: 0 } }, single).status, "open");
 });
+
+test("04-08 batch follows the current minimum, but a personal plan for optional work carries no deadline", () => {
+  const optional = { ...exercise, priority: "recommended", version: 1, phase: "revision" } as const;
+  const mixed = row([optional, material, audio]);
+  const next = resolveHomeworkTarget(mixed, batch);
+  assert.equal(next.status, "open");
+  assert.equal(next.step.id, audio.id);
+  assert.equal(next.dueAt, dueAt);
+  const optionalOnly = resolveHomeworkTarget(row([optional, material, done(audio)]), batch);
+  assert.equal(optionalOnly.status, "open");
+  assert.equal(optionalOnly.step.id, optional.id);
+  assert.equal(optionalOnly.dueAt, null);
+  const personal = resolveHomeworkTarget(mixed, single);
+  assert.equal(personal.status, "open");
+  assert.equal(personal.step.id, exercise.id);
+  assert.equal(personal.dueAt, null);
+  const promoted = resolveHomeworkTarget(row([{ ...optional, priority: "essential", priorityDue: null, version: 2 }]), single);
+  assert.equal(promoted.status, "open");
+  assert.equal(promoted.dueAt, null);
+});
+
+test("04-09 locked formats and active exam checks never open a planned return", () => {
+  assert.equal(resolveHomeworkTarget(row([{ ...exercise, locked: true }]), single).status, "unavailable");
+  for (const key of ["checkpoint", "placement", "fixedVolume", "exam", "ege38", "speaking4"]) {
+    const item = row([exercise]);
+    const assignedTasks = item.assignedTasks.map(t => ({ ...t, options: { [key]: true } }));
+    assert.equal(resolveHomeworkTarget({ ...item, assignedTasks }, single).status, "unavailable");
+  }
+  assert.equal(exercise.requirements?.modes.short.allowed, true);
+  assert.equal(audio.requirements?.modes.noMicrophone.allowed, false);
+});

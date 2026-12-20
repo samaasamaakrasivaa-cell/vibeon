@@ -14,7 +14,7 @@ export type HomeworkHistoryEntry = {
   title: string;
   course?: string;
   date: string;
-  blocked?: number; practice?:number;
+  optional?: {total:number;done:number}; blocked?: number; practice?:number;
   done: number;
   total: number;
   remaining: number;
@@ -118,11 +118,12 @@ export function HomeworkTimeline({ history, members, learner, selectLearner, cur
               onNavigate={(event) => { event.preventDefault(); navigate(href); }}>
               <span className={styles.homeworkHistoryDate}>{entry.date}</span>
               <span className={`pill ${styles.homeworkHistoryStatus} ${!group && entry.needsRevision ? "orange" : counted.length ? stateStyle[state] : "grey"}`}>
-                {state === "checked" && !entry.needsRevision && <Icon name="check" size="sm" />}
-                {entry.blocked && !entry.remaining ? lang==="ru"?"Проверить задание":"Check exercise" : !counted.length && entry.practice ? t("stl.hwPractice") : t(label)}
+                {counted.length>0 && state === "checked" && !entry.needsRevision && <Icon name="check" size="sm" />}
+                {entry.blocked && !entry.remaining ? lang==="ru"?"Проверить задание":"Check exercise" : !counted.length && entry.optional?.total ? lang==="ru"?"По желанию":"Optional" : !counted.length && entry.practice ? t("stl.hwPractice") : t(label)}
               </span>
               <b className={styles.homeworkHistoryTitle}>{entry.title}</b>
               {!!entry.course && entry.course !== entry.title && <span className={`muted ${styles.homeworkHistoryCourse}`}>{entry.course}</span>}
+              {!group && !!entry.optional?.total && <span className="small muted">{lang==="ru"?"По желанию":"Optional"} · {entry.optional.done}/{entry.optional.total}</span>}
               {counted.length > 0 && <span className={`small muted ${styles.homeworkHistoryProgress}`}>
                 {group ? t("cls.hwTimelineGroupProgress", { n: done, total: counted.length, left: counted.length - done })
                   : entry.remaining > 0

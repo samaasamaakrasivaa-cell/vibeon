@@ -1,3 +1,5 @@
+import { capturePlanAction } from "@/lib/study/plan-metrics";
+import { changePriorities } from "@/lib/homework-priority-server";
 import { homeworkFor } from "@/lib/homework";
 import { homeworkUrl } from "@/lib/homework-progress";
 import { isDeepStrictEqual } from "node:util";
@@ -146,9 +148,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         return NextResponse.json({ ok: true });
       });
     }
+    case "hwPriority": {
+      if (!teacher || !tg || body.lessonId!==tg.id || !await changePriorities(tg.id,user,body.selection,body.priority))
+        return NextResponse.json({ok:false,error:"stale priority"},{status:409});
+      publish(ch,"reload",{});
+      publish(`homework-review:${tg.teacherId}`,"change",{});
+      return NextResponse.json({ok:true});
+    }
     case "hwAgain": case "hwBookmark": case "hwSubmit": {
       if (!tg?.studentId || !await homeworkAttempt(tg.id, user, {
-        type: body.type, taskId: str(body.taskId, 60), generation: body.generation, value: body.value, on: body.on,
+        type: body.type, taskId: str(body.taskId, 60), generation: body.generation, value: body.value, on: body.on, priority:body.priority, version:body.version,
       })) return NextResponse.json({ ok: false }, { status: 409 });
       if (body.type !== "hwBookmark") {
         publish(ch, "reload", {});
@@ -227,9 +236,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (assigned && !teacher && !teacherNote && !["hist","tries","rounds"].includes(key)) {
         const s = describeHomework(task,payload);
         if (s.filled || s.phase === "completed" || s.phase === "incomplete") {
+          const at = Date.now();
           const marks = markActivity(current.live, [taskId], ["started", "lastAction",
             ...(!s.missing.length ? ["filled" as const] : []),
-            ...(s.phase === "completed" ? ["completed" as const] : [])], current.homework?.dueAt);
+            ...(s.phase === "completed" ? ["completed" as const] : [])], current.homework?.dueAt, at);
+          if (["val","found","fix","sel","ans","link","place","built","ord","cell","text","rec","talk","checked"].includes(key)
+            && (key !== "checked" || body.value === true)
+            && (key !== "talk" || Array.isArray(body.value) && body.value.at(-1)?.role === "user")
+            && !isDeepStrictEqual(previousPayload[key] ?? null, payload[key] ?? null)) {
+            const batch = readHomeworkBatches(current.live).find(b => b.taskIds.includes(taskId))?.id;
+            afterCommit(() => capturePlanAction(db, user, sid, tg.id, taskId, at, batch).catch(() => undefined));
+          }
           await client.$executeRaw`UPDATE "LessonInstance" SET live = jsonb_set(coalesce(nullif(live,'null'::jsonb),'{}'::jsonb), '{homeworkMilestonesV1}', ${JSON.stringify(marks)}::jsonb) WHERE id = ${tg.id}`;
         }
       }
@@ -1014,7 +1031,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (l.student?.userId) {
           const [work] = hasHw ? await homeworkFor({studentId:l.studentId},[l.id]) : [];
           const en = (await db.user.findUnique({where:{id:l.student.userId},select:{lang:true}}))?.lang === "EN";
-          const title = work?.remaining ? en ? "Lesson finished · Homework left: " + work.remaining : "Урок окончен · Осталось упражнений " + work.remaining :
+          const title = work?.essential.remaining ? en ? "Lesson finished · Homework left: " + work.essential.remaining : "Урок окончен · Осталось упражнений " + work.essential.remaining :
+            work?.optional.total ? en ? "Lesson finished · Optional practice" : "Урок окончен · Практика по желанию" :
             work && !work.total && !work.blocked.length ? work.words ? en ? "Lesson finished · Word practice" : "Урок окончен · Практика слов" :
             en ? "Lesson finished · Materials" : "Урок окончен · Материалы" : en ? "The lesson is over" : "Урок окончен";
           await notify({ userId: l.student.userId, kind: "lesson_done", title, action: "review", link: homeworkUrl(l.id,work?.actions[0]) });

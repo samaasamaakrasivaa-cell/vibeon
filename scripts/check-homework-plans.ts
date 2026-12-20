@@ -9,7 +9,7 @@ import { changePlan, planSummaries, previewPlan, resolvePlanLink } from "../src/
 import { freeTime } from "../src/lib/study/plan-time";
 import { localInterval } from "../src/lib/study/weekly-plan";
 import { queuePlanReminders } from "../src/lib/study/plan-reminders";
-import { readPlans } from "../src/lib/study/plan-store";
+import { homeworkPlanFacts, readPlans } from "../src/lib/study/plan-store";
 
 async function main() {
   const url = new URL(process.env.DATABASE_URL!);
@@ -17,6 +17,7 @@ async function main() {
   assert.equal(process.env.BILLING_SCHEDULER, "off");
   assert.ok(!process.env.TELEGRAM_BOT_TOKEN && !process.env.SMTP_HOST);
   process.env.TELEGRAM_MOCK = "1";
+  process.env.HOMEWORK_PLAN_REMINDERS = "on";
   const tag = randomUUID();
   const tz = "Europe/Moscow";
   const teacher = await db.user.create({ data: { name: "Teacher", email: tag+"@example.invalid", role: "TEACHER", teacherProfile: { create: {} } } });
@@ -97,6 +98,14 @@ async function main() {
     assert.equal(await resolvePlanLink(user.id, previous), undefined);
     assert.equal((await changePlan(user.id, { action: "cancel", previous })).ok, false);
     const ref = { slotId: moved.plan.slotId, version: 2 };
+    const state = await db.user.findUniqueOrThrow({ where: { id: user.id }, select: { notify: true } });
+    const facts = homeworkPlanFacts(state.notify, studentId);
+    assert.deepEqual(homeworkPlanFacts(state.notify, "other"), []);
+    assert.equal(facts.length, 1);
+    assert.equal(facts[0].planId, id);
+    assert.equal(facts[0].planVersion, 2);
+    assert.equal(facts[0].start, +at(1260));
+    assert.equal(facts[0].end, +at(1260 + time.durMin));
     assert.equal((await resolvePlanLink(user.id, ref))?.status, "open");
     assert.equal((await changePlan(user.id, { action: "mark", previous: ref, on: true })).ok, false);
     const batch = await changePlan(user.id, { ...save, time, target: series, optIn: false });

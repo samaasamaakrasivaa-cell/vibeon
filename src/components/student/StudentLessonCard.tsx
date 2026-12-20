@@ -7,7 +7,7 @@ import { hhmm, isoDay } from "@/lib/time";
 import type { nextStudentLesson } from "@/lib/student/next-lesson";
 
 type Lesson = NonNullable<Awaited<ReturnType<typeof nextStudentLesson>>>;
-type Homework = { actions?: StepInfo[]; remaining: number; total: number; needs: number; needsRevision: boolean };
+type Homework = { optional?:{total:number;done:number}; actions?: StepInfo[]; remaining: number; total: number; needs: number; needsRevision: boolean };
 
 export async function StudentLessonCard({ lesson, current, callLink, homework, otherPending, tz, now }: {
   lesson: Lesson | null;
@@ -85,6 +85,7 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, o
             <Icon name="home" />
             <span>
               {!needsWork ? t("st.openHomework") : en ? "Do your homework" : "Выполнить домашку"}
+              {!!homework.optional?.total && <small>{en?"Optional practice":"Практика по желанию"} · {homework.optional.done}/{homework.optional.total}</small>}
               {progress && <small>{progress}{detail && ` · ${detail}`}</small>}
             </span>
             <Icon name="right" size="sm" />

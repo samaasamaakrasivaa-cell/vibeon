@@ -1,4 +1,6 @@
 import type { Prisma } from "@prisma/client";
+import { homeworkFor } from "../homework";
+import { readPlans, type HomeworkPlan } from "./plan-store";
 import { legacyHomeworkBatch } from "../class/homework-batches";
 import { activity } from "../homework-milestones";
 import { modes, times } from "./fragments";
@@ -33,18 +35,60 @@ export async function recordPlanMetric(tx: Writer, userId: string, event: Metric
     ) WHERE id = ${userId} AND role = 'STUDENT'`;
 }
 
-// Same attempt and assignment as at confirmation. Reading, opening, marking a slot
-// done or changing a filter does not set P1 lastAction. No changes to study minutes.
-export function planReturned(
-  plan: { studentId: string; target: HomeworkTarget; savedAt: number; version: number; creditedVersion?: number },
-  row: (Row & { lesson: { studentId: string | null; live: unknown } }) | undefined,
-) {
+type Plan = Pick<HomeworkPlan, "studentId" | "target" | "savedAt" | "version" | "creditedVersion" | "firstActionAt" | "planId">;
+type ActionRow = Row & { lesson: { studentId: string | null; live: unknown } };
+function inTarget(step: Row["steps"][number], target: HomeworkTarget) {
+  return (step.batch ?? legacyHomeworkBatch) === target.batch && (target.taskId === null || step.id === target.taskId)
+    && !step.locked && step.phase !== "material" && step.phase !== "blocked";
+}
+
+// Reconcile explicit submissions, uploads and revisions from P1. A moving lastAction
+// cannot establish the first action of a new plan on a partially completed exercise.
+export function firstPlanAction(plan: Plan, row: ActionRow | undefined) {
   const { target, savedAt } = plan;
-  if (!row || row.lesson.studentId !== plan.studentId || plan.creditedVersion === plan.version ||
-      resolveHomeworkTarget(row, target).status === "unavailable") return false;
-  return row.steps.some(step => (step.batch ?? legacyHomeworkBatch) === target.batch &&
-    (target.taskId === null || step.id === target.taskId) && step.phase !== "material" && step.phase !== "blocked" &&
-    (activity(row.lesson.live, step.id, step.generation).lastAction ?? 0) > savedAt);
+  if (!row || row.lesson.studentId !== plan.studentId ||
+      resolveHomeworkTarget(row, target).status === "unavailable") return;
+  let first = Infinity;
+  for (const step of row.steps) {
+    if (!inTarget(step, target)) continue;
+    const mark = activity(row.lesson.live, step.id, step.generation);
+    for (const at of [plan.firstActionAt, mark.started, mark.completed, mark.resubmitted,
+      !plan.planId || step.type === "record" || step.type === "speak" ? mark.lastAction : undefined]) {
+      if (at && at > savedAt && at < first) first = at;
+    }
+  }
+  return Number.isFinite(first) ? first : undefined;
+}
+
+export function planReturned(plan: Plan, row: ActionRow | undefined) {
+  return plan.creditedVersion !== plan.version && firstPlanAction(plan, row) !== undefined;
+}
+
+// Only the first answer after planning needs a query. Run after committing the answer:
+// the planner locks User before LessonInstance, never take those locks in reverse.
+export async function capturePlanAction(
+  db: Prisma.TransactionClient, user: { id: string; notify: unknown },
+  studentId: string, lessonId: string, taskId: string, at: number, batch = legacyHomeworkBatch,
+) {
+  const pending = Object.entries(readPlans(user.notify)).filter(([, p]) =>
+    p.studentId === studentId && p.target.lessonId === lessonId && p.target.batch === batch &&
+    (p.target.taskId === taskId || p.target.taskId === null) && p.savedAt < at &&
+    (p.firstActionAt ?? Infinity) > at);
+  if (!pending.length) return;
+  const [row] = await homeworkFor({ studentId }, [lessonId], db);
+  const step = row?.steps.find(s => s.id === taskId);
+  if (!step || row.lesson.studentId !== studentId) return;
+  for (const [slotId, plan] of pending) {
+    if (!inTarget(step, plan.target) || resolveHomeworkTarget(row, plan.target).status === "unavailable") continue;
+    // Concurrent successful requests can finish out of order. Always keep the earliest.
+    const first = Math.min(at, firstPlanAction(plan, row) ?? Infinity);
+    await db.$executeRaw`
+      UPDATE "User" SET notify = jsonb_set(notify, ARRAY['homeworkPlansV1',${slotId}::text,'firstActionAt'], to_jsonb(${first}::bigint))
+      WHERE id = ${user.id} AND role = 'STUDENT'
+        AND notify->'homeworkPlansV1'->${slotId}::text->'version' = to_jsonb(${plan.version}::bigint)
+        AND notify->'homeworkPlansV1'->${slotId}::text->>'studentId' = ${studentId}
+        AND COALESCE((notify->'homeworkPlansV1'->${slotId}::text->>'firstActionAt')::bigint, ${first}::bigint+1) > ${first}::bigint`;
+  }
 }
 
 // Stamp and increment together. A concurrent read, move or cancellation cannot

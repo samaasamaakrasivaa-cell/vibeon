@@ -1,9 +1,10 @@
 import { legacyHomeworkBatch } from "../class/homework-batches";
+import { lockedFormat, required } from "../homework-priority";
 import { homeworkUrl, type StepInfo } from "../homework-progress";
 
 export function canPlanStep(step: StepInfo, options: unknown) {
-  const o = options as { limitSec?: number; checkpointAudio?: unknown; teacherOnly?: boolean; hidden?: boolean } | null;
-  return !o?.hidden && !o?.teacherOnly && !o?.checkpointAudio &&
+  const o = options as { limitSec?: number; teacherOnly?: boolean; hidden?: boolean } | null;
+  return !step.locked && !lockedFormat(options) && !o?.hidden && !o?.teacherOnly &&
     (!o?.limitSec || step.type === "speak" || step.type === "record");
 }
 
@@ -73,7 +74,8 @@ export function resolveHomeworkTarget(row: HomeworkRow | undefined, target: Home
   const task = row.assignedTasks.find(t => t.id === step.id);
   if (!task || !canPlanStep(step, task.options) || runningTimer(row.lesson.live) || runningTimer({ timer: row.groupTimer })) return { status: "unavailable" };
   return {
-    status: "open", step, title: task.title.trim() || row.title, dueAt: row.lesson.homework.dueAt,
+    status: "open", step, title: task.title.trim() || row.title,
+    dueAt: required(step) && step.priorityDue !== null ? row.lesson.homework.dueAt : null,
     index: row.steps.findIndex(s => s.id === step.id) + 1,
     href: homeworkUrl(row.lesson.id, { ...step, planVersion: step.planVersion ?? 0 }),
   };

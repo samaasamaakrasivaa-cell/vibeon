@@ -1,18 +1,28 @@
+import { actionRequirements, type ActionRequirements } from "./tasks/action-requirements";
 import { homeworkTaskDone, isHomeworkDraft } from "./homework-review";
-import { buttonHomework } from "./homework-self-check";
+import { priorities, type Priority } from "./homework-priority";
+import { buttonHomework, checkedHomework } from "./homework-self-check";
 import { aiDialogue, hasTurn, homeworkDefect, requiredHighlight } from "./tasks/homework-shape";
 import { progressOf } from "./tasks/progress";
 import type { TaskOptions, TaskType } from "./tasks/catalog";
 
 type Task = { id: string; type: string; content: string; options: unknown };
-export type Phase = "material" | "blocked" | "revision" | "ready" | "incomplete" | "unstarted" | "completed";
+export type Phase = "material" | "blocked" | "revision" | "ready" | "readyToCheck" | "incomplete" | "unstarted" | "completed";
 export type StepInfo = {
+  requirements?: ActionRequirements;
+  locked?: boolean;
   id: string; type: string; phase: Phase; filled: number; count: number; missing: number[];
   line: number; action: "check" | "fill" | "submit" | "record" | "talk" | "finish" | "revise" | "highlight" | "view";
+  priority?: Priority; version?:number; skipped?:number; priorityAt?:number; priorityDue?:number|null;
   generation: number; planVersion?: number; help: boolean; batch?: string; issued?: number;
 };
 
 export function describeHomework(task: Task, payload: unknown, confirmed = false, returned = false): StepInfo {
+  const step = homeworkStep(task, payload, confirmed, returned);
+  return { ...step, requirements: actionRequirements(task, step) };
+}
+
+function homeworkStep(task: Task, payload: unknown, confirmed: boolean, returned: boolean): StepInfo {
   const a = (payload ?? {}) as Record<string, unknown>;
   const info: StepInfo = { id: task.id, type: task.type, phase: "material", count: 0, filled: 0, missing: [],
     line: homeworkDefect(task), action: "view", generation: 0, help: false };
@@ -26,20 +36,21 @@ export function describeHomework(task: Task, payload: unknown, confirmed = false
   info.missing = steps.flatMap((step, i) => step === "todo" && !participated ? [i + 1] : []);
   info.filled = steps.length - info.missing.length;
   if (returned) return { ...info, phase: "revision", action: "revise" };
-  if (done) return { ...info, phase: "completed" };
+  if (done) return { ...info, phase: "completed", skipped: checkedHomework(task,a) ? info.missing.length : 0 };
   if (dialogue) return { ...info, phase: participated ? "ready" : "unstarted", action: participated ? "finish" : "talk" };
   if (isHomeworkDraft(a) && homeworkTaskDone(task, { ...a, hwDraft: false })) return { ...info, phase: "ready", action: "submit" };
   const action = requiredHighlight(task) ? "highlight" : ["record", "speak"].includes(task.type) ? "record" :
     !info.missing.length && buttonHomework(task) ? "check" : "fill";
+  if (action === "check") return { ...info, phase: "readyToCheck", action };
   return { ...info, phase: info.filled || Object.values((a.found ?? {}) as object).some(Boolean) ? "incomplete" : "unstarted", action };
 }
 
 export function remainingStep(s: StepInfo) {
-  return ["revision", "ready", "incomplete", "unstarted"].includes(s.phase);
+  return ["revision", "ready", "readyToCheck", "incomplete", "unstarted"].includes(s.phase);
 }
 export function orderedActions(items: StepInfo[]) {
-  const priority: Phase[] = ["revision", "ready", "incomplete", "unstarted"];
-  return items.filter(remainingStep).sort((a,b) => priority.indexOf(a.phase) - priority.indexOf(b.phase) ||
+  const priority: Phase[] = ["revision", "ready", "readyToCheck", "incomplete", "unstarted"];
+  return items.filter(remainingStep).sort((a,b) => priorities.indexOf(a.priority ?? "essential") - priorities.indexOf(b.priority ?? "essential") || priority.indexOf(a.phase) - priority.indexOf(b.phase) ||
     (b.issued ?? 0) - (a.issued ?? 0));
 }
 export function homeworkUrl(lesson: string, step?: StepInfo) {
@@ -54,7 +65,7 @@ export function homeworkUrl(lesson: string, step?: StepInfo) {
 export function describeAction(s: StepInfo, en: boolean): [string, string] {
   const phrase = ["translate", "transform", "dictation"].includes(s.type);
   switch (s.action) {
-    case "check": return en ? ["Answers filled in. Tap Check.", "Check answers"] : ["Ответы заполнены. Осталось нажать «Проверить».", "К проверке"];
+    case "check": return en ? ["Your answers are ready. Select Check.", "Check answers"] : ["Ответы заполнены. Нажми «Проверить».", "К проверке"];
     case "highlight": return en ? ["Highlight at least one word", "Highlight"] : ["Выдели хотя бы одно слово", "К тексту"];
     case "record": return en ? ["Record a voice answer", "Record"] : ["Осталось записать ответ", "К записи"];
     case "finish": return en ? ["Confirm the end of your conversation", "View conversation"] : ["Подтверди завершение разговора", "К диалогу"];
