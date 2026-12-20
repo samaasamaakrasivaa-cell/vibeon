@@ -29,7 +29,7 @@ export async function MyTests({ pending, latest, tz, nextDate }: {
   return <StudyPanel id="my-tests" title={en ? "My assessments" : "Мои контрольные срезы"} en={en}
     history="/student/tests?tab=completed" rows={rows}
     empty={<div className="study-empty">
-      <b>{latest ? en ? "All tests completed" : "Все срезы пройдены" : en ? "No tests assigned" : "Нет назначенных тестов"}</b>
+      {latest ? <b>{en ? "All tests completed" : "Все срезы пройдены"}</b> : en ? "No tests assigned" : "Нет назначенных тестов"}
       {latest?.result && <Link href={latest.result} prefetch={false}>
         {name(latest)} {latest.score ? `· ${latest.score.points}/${latest.score.total}` : latest.level} <Icon name="right" size="sm" />
       </Link>}

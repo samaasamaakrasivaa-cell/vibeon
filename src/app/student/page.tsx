@@ -165,12 +165,9 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
 
       <div className="study-columns">
         <MyHomework plans={plans} items={hws} en={lang === "en"} tz={tz} />
-        <div className="study-right">
-          <MyTests pending={pendingTests} latest={latest} tz={tz} nextDate={nextLessonDate} />
-          {!pendingTests.length && wordsCard}
-        </div>
+        <MyTests pending={pendingTests} latest={latest} tz={tz} nextDate={nextLessonDate} />
       </div>
-      {!!pendingTests.length && wordsCard}
+      {wordsCard}
       {s?.payType === "PACK" && <StudentPackRenewal userId={me.id} timezone={tz} language={lang} />}
 
       {last && (last.studentNote || last.note) && (
