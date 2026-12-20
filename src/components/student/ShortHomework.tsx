@@ -48,7 +48,9 @@ export function ShortHomework({ lesson, steps, rules, en, go, planning, disabled
       if (restored) await logChoice(lesson, { kind: "filter", ...conditions, exposure });
       await logChoice(lesson, { kind: "open", ...conditions, exposure });
     };
-    onOpening?.({ ...opening, ready: openingReady(record()) });
+    // Restored conditions require two sequential server actions (filter → open).
+    // Keep the same bounded budget per request, including on a cold dashboard.
+    onOpening?.({ ...opening, ready: openingReady(record(), restored ? 1600 : 800) });
   };
 
   useEffect(() => {

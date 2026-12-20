@@ -184,9 +184,13 @@ async function run(test) {
         await panel.locator("button.primary").first().waitFor();
         assert.equal((await history()).length, 1);
         assert.equal((await history())[0].openedAt, undefined);
-        let delayed = false;
+        let delayed = false, delayedRestore = false;
         await a.route("**/class/**", async route => {
           const request = route.request();
+          if (request.headers()["next-action"] && request.postData()?.includes('"filter"')) {
+            delayedRestore = true;
+            await sleep(550);
+          }
           if (request.headers()["next-action"] && request.postData()?.includes('"open"')) {
             delayed = true;
             await sleep(350);
@@ -195,7 +199,7 @@ async function run(test) {
         });
         await panel.locator("button.primary").first().click();
         await edit(a, gap, 0, "immediate", true);
-        assert(delayed);
+        assert(delayed && delayedRestore);
         assert.equal((await history()).filter(e => e.openedAt).length, 1);
         assert.equal(await productive(), 1);
         await a.goto("/student");
