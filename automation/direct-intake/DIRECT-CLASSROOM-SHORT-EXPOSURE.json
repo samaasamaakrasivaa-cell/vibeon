@@ -5,13 +5,13 @@
   "key": "DIRECT-CLASSROOM-SHORT-EXPOSURE",
   "owner": "live-classroom",
   "progress": {
-    "base_sha": "3dc09d82518e8456df8990f29167d8180ad465a9",
+    "base_sha": "f066f4347a7465f08bd2d33eae101a55f612bc9b",
     "branch": "codex/live-classroom/short-exposure",
-    "head_sha": "1cda0be44868e12ea0fca8149fee6bc45c741e5f",
-    "next": "Сверка с #547 9c8e3dd1, #559 864ee87b и #561 577c186d. Порядок блокировок подтверждён в PostgreSQL, CI и Chromium с конкуренцией. Выпуск только после зависимостей в main.",
+    "head_sha": "df26a0f9c27608bee31069e1f2d2a9f4ec498f97",
+    "next": "#562 на main с #547. P1 #559 снят на 864ee87b. Проверить CI и Chromium под медленной сетью, дождаться выпуска #559 и передачи слота 00/07.",
     "pr": 562,
     "stage": "review",
-    "test_run": 50645595554
+    "test_run": 50646284625
   },
   "release": null,
   "source": "direct",
