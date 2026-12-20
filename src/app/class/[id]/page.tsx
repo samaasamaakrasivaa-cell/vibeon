@@ -141,6 +141,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const tasks = [...currentTasks, ...historical.map((task) => ({
     id: task.id, type: task.type as TaskType, title: task.title, content: task.content, options: (task.options ?? {}) as TaskOptions,
     section: "homework" as const, rubricId: null, hidden: task.hidden, homeworkOnly: true,
+    ...(role === "teacher" ? { sourceTemplateId: task.templateId } : {}),
   }))];
   const assigned = new Set(assignedHomeworkTasks(tasks, homeworkAssignment).map((task) => task.id));
   // Never project an earlier lesson's inherited answers into a new assignment.

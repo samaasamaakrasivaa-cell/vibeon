@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { editEarlierHomeworkTask } from "../src/lib/teacher/edit-homework-task";
 import { db } from "../src/lib/db";
 import { changeHomeworkDiscussion, readHomeworkDiscussion } from "../src/lib/homework-discussion-server";
 import { changeWritingHomework, loadWritingHomework } from "../src/lib/homework-writing-server";
@@ -188,6 +189,27 @@ async function main() {
       thread.attemptStart = thread.messages.length;
       assert.equal(reviewedArrowStatus(exercise, payload, saved!.work), "NEEDS_REVIEW");
     }
+    // The classroom shows an earlier lesson task as "homework" with no rubric.
+    // Edit its text without moving it or dropping work from the original assignment.
+    const earlier = await db.lessonTemplate.create({ data: { unitId: unit.id, title: "Previous lesson" } });
+    const essay = await db.task.create({ data: { templateId: earlier.id, section: "lesson", rubricId: "writing",
+      order: 4, type: "essay", title: "First title", content: "Topic" } });
+    const assignment = await db.homework.update({ where: { lessonInstanceId: a.lesson.id }, data: { extraTaskIds: [essay.id] } });
+    const draft = await db.answer.create({ data: { lessonInstanceId: a.lesson.id, studentId: student.id, taskId: essay.id,
+      payload: { text: "Draft" }, teacherReview: { text: "Feedback" } } });
+    const edit = { type: "essay", title: "New title", content: "Edited topic", options: { limitWords: 120 } };
+    const save = () => editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, essay.id, edit);
+    assert.equal(await editEarlierHomeworkTask(teacher.id, b.lesson.id, earlier.id, essay.id, edit), false);
+    assert.equal(await editEarlierHomeworkTask(a.pupil.id, a.lesson.id, earlier.id, essay.id, edit), false);
+    assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, template.id, essay.id, edit), false);
+    assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, essay.id, { ...edit, type: "text" }), false);
+    assert.deepEqual(await db.task.findUnique({ where: { id: essay.id } }), essay);
+    assert.equal(await save(), true);
+    assert.deepEqual(await db.task.findUnique({ where: { id: essay.id } }), { ...essay, ...edit });
+    assert.deepEqual(await db.answer.findUnique({ where: { id: draft.id } }), draft);
+    assert.deepEqual(await db.homework.findUnique({ where: { id: assignment.id } }), assignment);
+    await db.homework.update({ where: { id: assignment.id }, data: { removedTaskIds: [essay.id] } });
+    assert.equal(await save(), false);
     console.log("Homework discussion and reminders: row verdict and undo, long thread, group isolation, dashboard notices and concurrent sends OK");
   } finally {
     await db.lessonInstance.deleteMany({ where: { teacherId: teacher.id } });

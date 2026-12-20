@@ -39,9 +39,9 @@ let MY_TITLES: Record<string, string[]> | null = null; // свои формул�
 /** Useful phrases — у заданий, где ученик работает с текстом, пишет или говорит (не у медиа, заметок и разделителей). */
 const HELP_TYPES = (x: TaskType) => !["divider", "vocab", "info", "note", "image", "audio", "video", "link", "wordset", "picture"].includes(x);
 
-export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pending, error, attachmentAnswers, previewHelpBelow, focusContent, checkpoint, extraFields }: {
+export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pending, error, attachmentAnswers, previewHelpBelow, focusContent, checkpoint, earlierHomework, extraFields }: {
   lessonId: string; initial: TaskData; onSave: (t: TaskData) => void; onClose: () => void; pending: boolean; error: string | null; attachmentAnswers?: ExerciseDraft["answers"];
-  previewHelpBelow?: boolean; onDelete?: () => void; focusContent?: boolean; checkpoint?: boolean; extraFields?: (task: TaskData) => React.ReactNode;
+  previewHelpBelow?: boolean; onDelete?: () => void; focusContent?: boolean; checkpoint?: boolean; earlierHomework?: boolean; extraFields?: (task: TaskData) => React.ReactNode;
 }) {
   const { t, lang } = useT();
   const L = (x?: [string, string]) => (x ? (lang === "en" ? x[0] : x[1]) : "");
@@ -228,9 +228,10 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
           <div className="mb-4 flex items-center gap-3">
             <span className="ted-thumb" dangerouslySetInnerHTML={{ __html: thumbSvg(type) }} />
             <h2 className="grow">{lang === "en" ? TYPES[type].en : TYPES[type].ru}</h2>
-            {type !== "divider" && <button type="button" className="btn secondary sm" onClick={() => setRetype(true)} title={t("bld.retypeHint")}><Icon name="move" size="sm" />{t("bld.retype")}</button>}
+            {!earlierHomework && type !== "divider" && <button type="button" className="btn secondary sm" onClick={() => setRetype(true)} title={t("bld.retypeHint")}><Icon name="move" size="sm" />{t("bld.retype")}</button>}
           </div>
 
+          {earlierHomework && <p className="hint">{t("cls.homeworkEditSource")}</p>}
           {attachmentAnswers === "suggested" && <p className="hint">{t("ai.exerciseSuggested")}</p>}
           {attachmentAnswers === "source" && <p className="hint">{t("ai.exerciseSourceKey")}</p>}
           {attachmentAnswers === "review" && <p className="hint">{t("ai.exerciseReviewKey")}</p>}
@@ -434,7 +435,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
             <div className="mt-5 border-t border-sep pt-4">
               <div className="small mb-2 font-bold tracking-wide text-text3">{t("bld.options").toUpperCase()}</div>
               <div className="flex flex-wrap gap-2">
-                {!checkpoint && <IconOpt k="teacherOnly" icon="eyeoff" label={t("bld.eyeOff")} />}
+                {!checkpoint && !earlierHomework && <IconOpt k="teacherOnly" icon="eyeoff" label={t("bld.eyeOff")} />}
                 <IconOpt k="nonum" icon="levelI" label={t("bld.optNonum")} />
                 {CHECK_TYPES(type) && <IconOpt k="noreveal" icon="lock" label={t("bld.optNoreveal")} />}
                 {(TYPES[type].teacherCheck || type === "transform" || type === "translate") && <IconOpt k="check" icon="check" label={t("bld.optTeacher")} />}
