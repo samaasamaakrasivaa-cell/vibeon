@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
     "branch": "codex/student/homework-return-p2",
-    "next": "Согласовать хранение и доставку, подключить P2 к #536",
-    "stage": "implementation"
+    "head_sha": "b337c2dc3a1e14a9b5889bb05a90f4eb97113f30",
+    "next": "Проверки 04-01…10, независимое ревью и CI",
+    "pr": 545,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
