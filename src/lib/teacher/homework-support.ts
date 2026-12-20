@@ -61,11 +61,10 @@ function acceptedRevision(row: Source, now: number): SupportCard | undefined {
   if (task.type === "record" || task.type === "speak") {
     const prior = work.previousRecordings?.[task.id]?.at(-1);
     const feedback = prior?.review as { at?: string } | null;
-    // The upload replaces a rejected recording with a draft. Only an explicit submission
-    // removes hwDraft and sets lastAction after the upload, before teacher approval.
-    if (!prior || !feedback?.at || !marks.lastAction ||
-        !(Date.parse(feedback.at) <= Date.parse(prior.at) && Date.parse(prior.at) < marks.lastAction &&
-          marks.lastAction <= acceptedAt)) return;
+    // Upload also sets lastAction. Require the explicit hwSubmit for this replacement.
+    if (!prior || !feedback?.at || !marks.resubmitted || !marks.lastAction ||
+        !(Date.parse(feedback.at) <= Date.parse(prior.at) && Date.parse(prior.at) < marks.resubmitted &&
+          marks.resubmitted <= marks.lastAction && marks.lastAction <= acceptedAt)) return;
     returnedAt = prior.at;
   } else {
     if (!exercise?.published?.correct || exercise.state !== "accepted" || !previous ||
