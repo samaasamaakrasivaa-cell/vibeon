@@ -8,9 +8,10 @@
     "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
     "branch": "codex/builder/homework-task-edit",
     "head_sha": "51dc25ff5f2e1677f1e219ebd105835b2c9ce6e6",
-    "next": "Подтвердить CI #532 и Chromium на итоговой версии, проверить очередь, выпустить.",
+    "merge_sha": "7b3a2efe1da551fac2371218e4deacaf1062b844",
+    "next": "Проверить публикацию #532, SHA сервера и сохранность выдач ДЗ.",
     "pr": 532,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 50604583219
   },
   "release": null,
