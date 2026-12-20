@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "cd5d372fc6b011445363b96a0687f9951519d33a",
     "branch": "codex/builder/homework-task-edit",
-    "head_sha": "b52377c3820914a4023916ddfed8a4ae529d0e68",
-    "next": "Независимое ревью и проверка #532, затем интеграция и подтверждение выпуска.",
+    "head_sha": "34509d74ce062d9befdaba310839f0c7e804d58e",
+    "next": "Повторное ревью #532, проверка сохранности опубликованных разборов, CI и выпуск.",
     "pr": 532,
     "stage": "review",
-    "test_run": 50604097109
+    "test_run": 50604439226
   },
   "release": null,
   "source": "direct",
