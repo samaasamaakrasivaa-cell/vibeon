@@ -252,7 +252,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             ...(s.phase === "completed" ? ["completed" as const] : [])], current.homework?.dueAt, at);
           const batch = readHomeworkBatches(current.live).find(b => b.taskIds.includes(taskId))?.id;
           afterCommit(() => capturePlanAction(db, user, sid, tg.id, taskId, at, batch).catch(() => undefined));
-          await recordHomeworkActions(client, tg.id, learnerSignals(s, key === "checked" && body.value === true, at));
+          await recordHomeworkActions(client, tg.id, learnerSignals(s, key === "checked" && checkedHomework(task, payload), at, task, payload));
           await client.$executeRaw`UPDATE "LessonInstance" SET live = jsonb_set(coalesce(nullif(live,'null'::jsonb),'{}'::jsonb), '{homeworkMilestonesV1}', ${JSON.stringify(marks)}::jsonb) WHERE id = ${tg.id}`;
         }
       }

@@ -107,7 +107,7 @@ async function main() {
     }
     await writing(teacher, { type: "accept", only: essay, feedback: {} });
     assert.deepEqual((await facts(essay)).filter(f => ["returned","resubmitted","accepted"].includes(f.action))
-      .map(f => [f.action, f.cycle]), [["returned",0],["resubmitted",1],["returned",1],["resubmitted",2],["accepted",2]]);
+      .map(f => [f.action, f.cycle]), [["returned",1],["resubmitted",2],["returned",2],["resubmitted",3],["accepted",3]]);
     async function upload() {
       const data = new FormData();
       data.set("file", new Blob([new Uint8Array([0x1a,0x45,0xdf,0xa3,0x01])], { type: "audio/webm" }), "voice.webm");
@@ -126,8 +126,14 @@ async function main() {
     assert.ok(!(await facts(audio)).some(f => f.action === "accepted"));
     await verdict(second, true);
     assert.deepEqual((await facts(audio)).filter(f => ["returned","resubmitted","accepted"].includes(f.action))
-      .map(f => [f.action,f.attempt,f.cycle]), [["returned",1,0],["resubmitted",3,1],["accepted",3,1]]);
+      .map(f => [f.action,f.attempt,f.cycle]), [["returned",1,1],["resubmitted",3,2],["accepted",3,2]]);
     const before = await read();
+    for (const f of before.facts) {
+      const edition = before.issues.find(i => i.seriesId === f.seriesId && i.version === f.version);
+      assert.ok(edition && edition.issuedAt <= f.at && edition.exercises.some(t => t.id === f.exerciseId && t.generation === f.generation));
+    }
+    assert.equal(before.issues.at(-1)?.exercises.find(e => e.id === essay)?.planVersion, 2);
+    assert.equal(before.issues.at(-1)?.exercises.find(e => e.id === audio)?.planVersion, 1);
     await assert.rejects(db.$transaction(async tx => {
       await recordHomeworkActions(tx, x.id, [{ exerciseId: extra, action: "started" }]);
       throw new Error("rollback");
@@ -142,7 +148,7 @@ async function main() {
     assert.equal(independent.facts.length, 0);
     assert.doesNotMatch(JSON.stringify(await read()), /KeyA|Private synthetic|revision|webm|recording\//);
     const raw = await db.lessonInstance.findUniqueOrThrow({ where: { id: x.id } });
-    assert.ok(!Object.hasOwn(publicClassState(raw.live), "homeworkEvidenceV1"));
+    assert.ok(!Object.hasOwn(publicClassState(raw.live), "homeworkObservationV1"));
     console.log("HTTP group, replay, first skips, revisions, replacement audio, approval, priorities, rollback, private projection passed");
   } finally {
     await db.user.deleteMany({ where: { id: { in: people } } });
