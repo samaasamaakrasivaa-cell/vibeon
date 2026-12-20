@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getT } from "@/lib/i18n/server";
 import { homeworkHistoryForReview, homeworkPendingReview } from "@/lib/homework";
+import { checkpointStatus } from "@/lib/checkpoints/definition";
 import { reviewCounts, reviewQuestionWhere, reviewTestCount, reviewTestPage, type ReviewQuestionTab, type ReviewTestTab } from "@/lib/review-counts";
 import { initials } from "@/lib/invite";
 
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 type Kind = "hw" | "tests" | "questions";
 const PAGE_SIZE = 24;
-const testTabs: ReviewTestTab[] = ["review", "assigned", "checked"];
+const testTabs: ReviewTestTab[] = ["review", "revision", "assigned", "checked"];
 const questionTabs: ReviewQuestionTab[] = ["new", "answered", "ai"];
 
 /** «На проверку»: всё, что ждёт взгляда учителя, — три раздела (домашка, тесты, вопросы учеников).
@@ -41,12 +42,13 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
     })).filter(match).map((student) => student.id)
     : undefined;
   const search = matchedIds ? { studentId: { in: matchedIds } } : {};
-  const [history, pending, students, assigned, checked, answered, ai] = await Promise.all([
+  const [history, pending, students, assigned, checked, revising, answered, ai] = await Promise.all([
     kind === "hw" ? homeworkHistoryForReview(me.id) : [],
     kind === "hw" ? homeworkPendingReview(me.id) : [],
     kind === "hw" ? db.student.findMany({ where: { teacherId: me.id, status: "ACTIVE" }, orderBy: { name: "asc" } }) : [],
     kind === "tests" ? reviewTestCount(me.id, "assigned") : 0,
     kind === "tests" ? reviewTestCount(me.id, "checked") : 0,
+    kind === "tests" ? reviewTestCount(me.id, "revision") : 0,
     kind === "questions" ? db.question.count({ where: reviewQuestionWhere(me.id, "answered") }) : 0,
     kind === "questions" ? db.question.count({ where: reviewQuestionWhere(me.id, "ai") }) : 0,
   ]);
@@ -58,7 +60,7 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
   const hw = { all: history, revision, review: pending, notdone: incomplete, checked: checkedHomework };
   const filters: Record<Kind, [string, string, number][]> = {
     hw: [["review", t("rv.f.sent"), counts.hw], ["revision", t("cls.hwHistoryRevision"), revision.length], ["notdone", lang === "ru" ? "Не завершено" : "Unfinished", incomplete.length], ["checked", t("hwT.checked"), checkedHomework.length], ["all", lang === "ru" ? "Все" : "All", history.length], ["none", t("hwT.none"), noHw.length]],
-    tests: [["review", t("rv.f.passed"), counts.tests], ["assigned", t("rv.f.assigned"), assigned], ["checked", t("hwT.checked"), checked]],
+    tests: [["review", t("rv.f.passed"), counts.tests], ["revision", lang === "ru" ? "На доработке" : "In revision", revising], ["assigned", t("rv.f.assigned"), assigned], ["checked", t("hwT.checked"), checked]],
     questions: [["new", t("qs.new"), counts.questions], ["answered", t("qs.answered"), answered], ["ai", t("qs.askedAi"), ai]],
   };
   const questionWhere = kind === "questions" ? { ...reviewQuestionWhere(me.id, tab as ReviewQuestionTab), ...search } : undefined;
@@ -197,8 +199,11 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
                 </div>
                 <div className="flex items-center gap-3">
                   <span className="grow small muted">{tab === "review" ? checkpoint
-                    ? lang === "ru" ? "Завершите проверку кнопкой «Утвердить и опубликовать»" : "Finish with “Approve and publish”"
+                    ? x.status === checkpointStatus.done
+                      ? lang === "ru" ? "Новый ответ после доработки" : "Revised answer to review"
+                      : lang === "ru" ? "Завершите проверку кнопкой «Утвердить и опубликовать»" : "Finish with “Approve and publish”"
                     : lang === "ru" ? `Для завершения проверки нажмите «${t("pl.approveFinal")}»` : `To finish reviewing, select “${t("pl.approveFinal")}”`
+                    : tab === "revision" ? lang === "ru" ? "Ждём исправления от ученика" : "Waiting for the student’s revision"
                     : checkpoint ? t(tab === "checked" ? "stl.reviewed" : "stl.assigned") :
                     x.status === "reviewed" ? <b className="lvlsm">{x.level ?? "—"}</b> : x.status === "submitted" ? t("hwT.testDone") : x.status === "active" ? t("hwT.testActive") : t("hwT.testNew")}</span>
                   <Link href={href} className={`btn sm ${tab === "review" ? "primary" : "secondary"}`}>{tab === "review" ? t("hwT.check") : t("prof.open")}</Link>

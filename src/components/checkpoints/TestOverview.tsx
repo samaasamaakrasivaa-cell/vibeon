@@ -40,12 +40,14 @@ export function TestOverviewCards({ tests, lang, timezone, empty, teacher = fals
         : percent !== undefined ? `${number.format(percent)}%` : level;
       const isScore = score || percent !== undefined;
       const [color, label] = status[test.state];
-      const resultText = test.state === "submitted" && teacher ? "stl.reviewTest" : "stl.openResult";
-      const stateLabel = outcome === "passed" ? "stl.testPassed" : outcome === "retake" ? "stl.testRetake" : label;
+      const waiting = test.revision === "open";
+      const resultText = waiting ? "prof.open" : (test.revision === "submitted" || test.state === "submitted") && teacher ? "stl.reviewTest" : "stl.openResult";
+      const stateLabel = waiting ? "cls.hwHistoryRevision" : test.revision ? "stl.checking" :
+        outcome === "passed" ? "stl.testPassed" : outcome === "retake" ? "stl.testRetake" : label;
       return <li className={`test-overview-card ${test.category}`} key={test.id}>
         <div className="test-overview-info">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className={`pill ${outcome === "retake" ? "orange" : color}`}>{translate(lang, stateLabel)}</span>
+            <span className={`pill ${waiting ? "grey" : test.revision || outcome === "retake" ? "orange" : color}`}>{translate(lang, stateLabel)}</span>
             <span className="small muted">
               {translate(lang, test.submitted ? "stl.testTaken" : "stl.testAssignedOn")} <time dateTime={test.at.toISOString()}>{date.format(test.at)}</time>
             </span>

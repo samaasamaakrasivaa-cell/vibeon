@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { checkpointCards, checkpointKind, checkpointStatus } from "@/lib/checkpoints/definition";
+import { syncRevisionNotice } from "@/lib/checkpoints/review-queue";
 import { improvementTarget, refreshRevision, submitImprovement } from "@/lib/checkpoints/revision-server";
 import { activeRevision } from "@/lib/checkpoints/revisions";
 import { progress, snapshot } from "@/lib/checkpoints/data";
@@ -70,6 +71,7 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
     recording = (await saveFile(buffer, type, directory(id))).split("/").at(-1)!;
   }
 
+  let teacherId: string | undefined;
   let previous: string | undefined;
   let saved: boolean | undefined;
   try {
@@ -84,6 +86,7 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
         if (!target || !recording) return false;
         const data = submitImprovement(target, { value: "", recording, unknown: false });
         await tx.checkpoint.update({ where: { id }, data: { results: JSON.parse(JSON.stringify(data)) } });
+        teacherId = await syncRevisionNotice(tx, id);
         return true;
       }
       if (!editable(checkpoint)) return false;
@@ -107,7 +110,7 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
     const obsolete = saved ? previous : saved === false ? recording : undefined;
     if (obsolete && filePattern.test(obsolete)) await removeStored(`${directory(id)}/${obsolete}`).catch(() => undefined);
   }
-  if (saved && improve !== null) refreshRevision(id);
+  if (saved && improve !== null) refreshRevision(id, teacherId);
   return saved ? NextResponse.json({ ok: true, recording: recording ?? null }) : failure(409);
 }
 

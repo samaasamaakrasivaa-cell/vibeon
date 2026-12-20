@@ -6,6 +6,7 @@ import { db } from "../src/lib/db";
 import { homeworkHistoryForReview, homeworkPendingReview } from "../src/lib/homework";
 import { reviewCounts, reviewQuestionWhere, reviewTestCount, reviewTestPage } from "../src/lib/review-counts";
 import { finalApprovalSource } from "../src/lib/placement/final-analysis";
+import { reviewNoticeKey, syncRevisionNotice } from "../src/lib/checkpoints/review-queue";
 import { checkpointKind, checkpointStatus } from "../src/lib/checkpoints/definition";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
@@ -92,6 +93,42 @@ async function main() {
     assert.deepEqual((await reviewTestPage(teacher.id, "assigned", 0, 10)).map(x => x.id), [assigned.id]);
     assert.deepEqual((await reviewTestPage(teacher.id, "checked", 0, 10, [olderStudent.id])).map(x => x.id), [checked.id]);
     await db.checkpoint.update({ where: { id: review.id }, data: { status: checkpointStatus.done } });
+    assert.equal(await reviewTestCount(teacher.id, "review"), 1);
+    assert.equal(await reviewTestCount(teacher.id, "checked", [olderStudent.id]), 2);
+
+    // A return is independent of the stored publication status. Use old rows as-is,
+    // take only the latest attempt and wait for every requested answer.
+    const notice = await db.notification.create({ data: { userId: teacher.id, kind: "test",
+      title: "Test", dedupe: reviewNoticeKey(review.id) } });
+    const setRevisions = async (status: string, a: string, b: string) => {
+      await db.$transaction(async tx => {
+        await tx.checkpoint.update({ where: { id: review.id }, data: { status, results: {
+          topic: "Articles review", interim: { version: "previous" }, revisions: {
+            "0:0:0": [{ phase: "published" }, { phase: a }], "0:1:0": [{ phase: b }],
+          },
+        } } });
+        assert.equal(await syncRevisionNotice(tx, review.id), teacher.id);
+      });
+    };
+    for (const status of [checkpointStatus.review, checkpointStatus.done]) {
+      await setRevisions(status, "open", "open");
+      assert.equal((await reviewCounts(teacher.id)).tests, 1);
+      assert.equal(await reviewTestCount(teacher.id, "revision"), 1);
+      assert.equal(await reviewTestCount(teacher.id, "checked", [olderStudent.id]), 1);
+      assert.equal(await reviewTestCount(teacher.id, "revision", [newStudent.id]), 0);
+      assert.equal(await reviewTestCount(otherTeacher.id, "revision"), 0);
+      await setRevisions(status, "submitted", "open");
+      assert.deepEqual((await reviewTestPage(teacher.id, "review", 0, 5)).map(x => x.id), [oldTest.id]);
+      assert.deepEqual((await reviewTestPage(teacher.id, "revision", 0, 5, [olderStudent.id])).map(x => x.id), [review.id]);
+      assert.ok((await db.notification.findUniqueOrThrow({ where: { id: notice.id } })).doneAt);
+      await setRevisions(status, "submitted", "submitted");
+      await setRevisions(status, "submitted", "submitted");
+      assert.equal(await reviewTestCount(teacher.id, "revision"), 0);
+      assert.equal((await reviewCounts(teacher.id)).tests, 2);
+      assert.deepEqual((await reviewTestPage(teacher.id, "review", 0, 5)).map(x => x.id), [review.id, oldTest.id]);
+      assert.equal(await db.notification.count({ where: { dedupe: reviewNoticeKey(review.id), doneAt: null } }), 1);
+    }
+    await setRevisions(checkpointStatus.done, "published", "published");
     assert.equal(await reviewTestCount(teacher.id, "review"), 1);
     assert.equal(await reviewTestCount(teacher.id, "checked", [olderStudent.id]), 2);
 

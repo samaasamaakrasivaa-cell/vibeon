@@ -1,12 +1,15 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { publish } from "../live/bus";
 import { revalidatePath } from "next/cache";
 import { progress, snapshot, type Snapshot } from "./data";
 import { checkpointResult, checkpointStatus, type Answer } from "./definition";
 import { activeRevision, studentRevision, practicalAnswer, interimAnswers, type Revision } from "./revisions";
 
-export function refreshRevision(id: string) {
-  for (const path of ["/teacher/placement/checkpoints/" + id, "/student/checkpoints/" + id, "/student", "/teacher"]) revalidatePath(path);
+export function refreshRevision(id: string, teacherId?: string) {
+  for (const path of ["/teacher/placement/checkpoints/" + id, "/student/checkpoints/" + id, "/student", "/teacher",
+    "/student/tests", "/teacher/placement/templates", "/teacher/homework"]) revalidatePath(path);
+  if (teacherId) publish(`homework-review:${teacherId}`, "change", {});
 }
 
 export function submitAttempt(data: Snapshot, key: string, revision: Revision, answer: Answer) {

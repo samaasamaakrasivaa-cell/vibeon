@@ -1,4 +1,5 @@
 import "server-only";
+import { checkpointRevisionPhase } from "./review-queue";
 import { db } from "../db";
 import { checkpointKind, checkpointStatus, checkpointDefinition, checkpointResult, checkpointTeacherRejected, checkpointMistakes, checkpointQuestionTopics, type Definition, type Answers, type Marks } from "./definition";
 import { maxCheckpointCardTime, type CheckpointTimes, type CheckpointVerdict } from "./report";
@@ -49,11 +50,11 @@ function scoreRate(value: unknown) {
 export async function teacherCheckpointAssignments(teacherId: string) {
   const assigned = await db.$queryRaw<{
     id: string; assignedAt: Date; status: string; name: string; lastName: string | null;
-    topic: string | null; scores: unknown; cursor: unknown;
+    topic: string | null; scores: unknown; cursor: unknown; revision: "open" | "submitted" | null;
   }[]>`
     SELECT c.id, c."assignedAt", c.status, s.name, s."lastName", c.results->>'topic' AS topic,
            CASE WHEN c.status = ${checkpointStatus.done} THEN c.results->'scores' END AS scores,
-           c.answers->'cursor' AS cursor
+           c.answers->'cursor' AS cursor, ${checkpointRevisionPhase} AS revision
       FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
      WHERE s."teacherId" = ${teacherId} AND c.kind = ${checkpointKind}
        AND c.status IN (${checkpointStatus.assigned}, ${checkpointStatus.review}, ${checkpointStatus.done})
@@ -73,6 +74,7 @@ export async function teacherCheckpointAssignments(teacherId: string) {
     topic: row.topic,
     assignedAt: row.assignedAt,
     state: checkpointAssignmentState(row.status, Number.isSafeInteger(row.cursor)),
+    revision: row.revision,
     rate: row.status === checkpointStatus.done ? scoreRate(row.scores) ?? olderRates.get(row.id) : undefined,
   }));
 }
