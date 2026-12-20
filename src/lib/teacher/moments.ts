@@ -1,4 +1,6 @@
 import "server-only";
+import { supportCards } from "./homework-support";
+import { supportPrefix, type SupportCard } from "./homework-support-rules";
 import { db } from "../db";
 import { birthdayDate, nextBirthday } from "../birthdays";
 import { addDaysIso, isoDay } from "../time";
@@ -8,7 +10,8 @@ import { addDaysIso, isoDay } from "../time";
 
 export type Moment = {
   id: string; studentId: string; name: string; avatar: string | null;
-  kind: "birthday" | "lessons" | "together" | "active" | "streak" | "event";
+  kind: "birthday" | "lessons" | "together" | "active" | "streak" | "event" | "revision";
+  support?: SupportCard;
   day: string; // YYYY-MM-DD — когда
   days: number; // через сколько дней (отрицательное — уже было)
   n?: number; n2?: number; text?: string; eventId?: string; // active: n — вне уроков (домашка, сам), n2 — на уроках, минуты
@@ -30,7 +33,7 @@ const diff = (a: string, b: string) => Math.round((Date.parse(`${a}T12:00:00Z`) 
 const addMonthsIso = (iso: string, m: number) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + m); return d.toISOString().slice(0, 10); };
 
 /** studentId — только для одного ученика (анкета); иначе — по всем активным ученикам учителя. */
-export async function momentsFor(teacherId: string, tz: string, studentId?: string): Promise<Moment[]> {
+export async function momentsFor(teacherId: string, tz: string, studentId?: string, includeSupport = true): Promise<Moment[]> {
   const today = isoDay(new Date(), tz);
   const students = await db.student.findMany({
     where: { teacherId, status: "ACTIVE", ...(studentId ? { id: studentId } : {}) },
@@ -39,13 +42,14 @@ export async function momentsFor(teacherId: string, tz: string, studentId?: stri
   if (!students.length) return [];
   const ids = students.map((s) => s.id);
   const weekAgo = addDaysIso(today, -7);
-  const [lessons, planned, act, practice, awards, events, allAct] = await Promise.all([
+  const [lessons, planned, act, practice, awards, events, support, allAct] = await Promise.all([
     db.lessonInstance.findMany({ where: { studentId: { in: ids }, status: "DONE" }, orderBy: { startsAt: "asc" }, select: { studentId: true, startsAt: true } }),
     db.lessonInstance.findMany({ where: { studentId: { in: ids }, status: "PLANNED", startsAt: { gt: new Date() } }, orderBy: { startsAt: "asc" }, select: { studentId: true, startsAt: true }, take: 500 }),
     db.activityDay.groupBy({ by: ["userId"], where: { userId: { in: students.map((s) => s.userId).filter(Boolean) as string[] }, day: { gt: weekAgo } }, _sum: { minutes: true, lessonMinutes: true } }),
     db.wordPractice.findMany({ where: { studentId: { in: ids }, day: { gte: addDaysIso(today, -10) }, count: { gt: 0 } }, select: { studentId: true, day: true } }),
     db.award.findMany({ where: { studentId: { in: ids }, createdAt: { gt: new Date(Date.now() - 30 * 864e5) } }, select: { studentId: true, key: true, name: true } }),
-    db.studentEvent.findMany({ where: { teacherId, studentId: { in: ids }, doneAt: null, day: { gte: addDaysIso(today, -3), lte: addDaysIso(today, 30) } } }),
+    db.studentEvent.findMany({ where: { teacherId, studentId: { in: ids }, doneAt: null, NOT: { id: { startsWith: supportPrefix } }, day: { gte: addDaysIso(today, -3), lte: addDaysIso(today, 30) } } }),
+    includeSupport ? supportCards(db, teacherId, ids) : null,
     // самый активный — среди всех учеников учителя (в анкете тоже сравниваем со всеми)
     studentId ? db.student.findMany({ where: { teacherId, status: "ACTIVE", userId: { not: null } }, select: { userId: true } }).then((all) => db.activityDay.groupBy({ by: ["userId"], where: { userId: { in: all.map((x) => x.userId!) }, day: { gt: weekAgo } }, _sum: { minutes: true, lessonMinutes: true } })) : null,
   ]);
@@ -60,6 +64,11 @@ export async function momentsFor(teacherId: string, tz: string, studentId?: stri
   const top = actAll.length >= 2 && actAll[0].m >= 30 && actAll[0].m > actAll[1].m ? actAll[0] : null;
 
   for (const s of students) {
+    const card = support?.get(s.id);
+    if (card) {
+      const day = isoDay(new Date(card.acceptedAt), tz);
+      out.push({ ...base(s), id: card.id, day, days: diff(day, today), kind: "revision", support: card });
+    }
     // день рождения: ближайшие 30 дней и прошедшие 3 дня — чтобы успеть подготовиться и поздравить
     const birthday = birthdayDate(s.birthday, s.form);
     if (birthday) {

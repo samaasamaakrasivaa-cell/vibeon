@@ -1,0 +1,160 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import type { Prisma } from "@prisma/client";
+import { z } from "zod";
+import { db } from "../db";
+import { birthdayDate } from "../birthdays";
+import { isoDay } from "../time";
+import { activity } from "../homework-milestones";
+import { homeworkTaskDone, isAssignedHomeworkTask, isHomeworkDraft } from "../homework-review";
+import { readWritingWork, writingComplete, writingValues } from "../homework-writing";
+import { classroomHomework, homeworkTaskIds } from "../class/homework-template";
+import { supportPrefix, supportWeek, type SupportCard } from "./homework-support-rules";
+
+type Client = Prisma.TransactionClient;
+const eventData = z.object({
+  lessonId: z.string(), taskId: z.string(), generation: z.number(), later: z.boolean(),
+  hiddenAt: z.number().optional(), confirmedAt: z.number().optional(), comparisonOpenedAt: z.number().optional(),
+});
+export function supportData(text: string) {
+  try { return eventData.safeParse(JSON.parse(text)).data; } catch { return undefined; }
+}
+
+const selection = {
+  id: true, studentId: true, taskId: true, lessonInstanceId: true, payload: true, teacherReview: true,
+  task: { select: { id: true, type: true, content: true, options: true, title: true, section: true, hidden: true, templateId: true } },
+  student: { select: { birthday: true, form: true, timezone: true, user: { select: { lang: true, id: true } } } },
+  lessonInstance: { select: { live: true, homework: true, templateId: true, studentId: true } },
+} satisfies Prisma.AnswerSelect;
+type Source = Prisma.AnswerGetPayload<{ select: typeof selection }>;
+
+function acceptedRevision(row: Source, now: number): SupportCard | undefined {
+  const { task, lessonInstance: lesson, student } = row;
+  if (row.studentId !== lesson.studentId || !lesson.homework || !student.user) return;
+  const birthday = birthdayDate(student.birthday, student.form);
+  if (!birthday || !(birthday.getUTCFullYear() > 1900)) return;
+  const today = isoDay(new Date(now), student.timezone);
+  if (birthday.toISOString().slice(0, 10) > String(Number(today.slice(0, 4)) - 18) + today.slice(4)) return;
+
+  const assignment = classroomHomework(lesson.homework, lesson.live, lesson.templateId);
+  if (task.templateId !== lesson.templateId && !homeworkTaskIds(assignment).includes(task.id)) return;
+  if (!isAssignedHomeworkTask(task, assignment) || isHomeworkDraft(row.payload) || !homeworkTaskDone(task, row.payload, true)) return;
+  const work = readWritingWork(lesson.live);
+  const exercise = work.exercises[task.id];
+  const previous = exercise?.attempts?.at(-1);
+  const review = row.teacherReview as { ok?: boolean; at?: string } | null;
+  if (exercise?.state !== "accepted" || exercise.revision || !exercise.published?.correct ||
+      !previous || previous.partial || previous.feedback?.correct !== false || review?.ok !== true || !review.at) return;
+  const generation = work.history?.[task.id]?.length ?? 0;
+  const marks = activity(lesson.live, task.id, generation);
+  const acceptedAt = Date.parse(review.at);
+  if (!marks.returned || !marks.resubmitted || marks.withdrawn ||
+      !(Date.parse(previous.returnedAt) <= marks.returned && marks.returned <= marks.resubmitted &&
+        marks.resubmitted <= acceptedAt && acceptedAt <= now)) return;
+  const values = writingValues(task, row.payload);
+  const keys = Object.keys(values);
+  if (!writingComplete(values) || !previous.values || keys.length !== Object.keys(previous.values).length ||
+      !keys.every(key => typeof previous.values[key] === "string" && previous.values[key].trim()) ||
+      !keys.some(key => previous.values[key].trim() !== values[key].trim())) return;
+  const id = supportPrefix + createHash("sha256").update(JSON.stringify([
+    row.lessonInstanceId, row.studentId, task.id, generation, previous.returnedAt,
+  ])).digest("hex");
+  return { id, lessonId: row.lessonInstanceId, taskId: task.id, generation, acceptedAt, lang: student.user.lang,
+    batch: assignment.batches.find(b => b.taskIds.includes(task.id))?.id, title: task.title, later: false };
+}
+
+function sources(teacherId: string, ids: string[]): Prisma.AnswerWhereInput {
+  return {
+    studentId: { in: ids }, status: "REVIEWED", shownToStudent: true,
+    student: { teacherId, status: "ACTIVE", teacher: { blockedAt: null } },
+    lessonInstance: { teacherId, status: { in: ["PLANNED", "DONE"] }, homework: { isNot: null } },
+    task: { type: { in: ["essay", "open", "translate", "transform"] }, template: { unit: { course: { teacherId } } } },
+  };
+}
+
+export async function supportCards(client: Client, teacherId: string, ids: string[], now = Date.now()) {
+  const cards = new Map<string, SupportCard>();
+  if (process.env.HOMEWORK_CHEERS !== "on" || !ids.length) return cards;
+  const since = new Date(now - supportWeek);
+  const answers = await client.answer.findMany({
+    where: { ...sources(teacherId, ids), updatedAt: { gt: since } }, select: selection,
+  });
+  const candidates = answers.flatMap(row => {
+    const card = acceptedRevision(row, now);
+    return card && card.acceptedAt > +since ?
+      [{ card, sid: row.studentId }] : [];
+  }).sort((a, b) => b.card.acceptedAt - a.card.acceptedAt || a.card.id.localeCompare(b.card.id));
+  if (!candidates.length) return cards;
+  const events = await client.studentEvent.findMany({
+    where: { teacherId, studentId: { in: ids }, id: { startsWith: supportPrefix },
+      OR: [{ createdAt: { gt: since } }, { id: { in: candidates.map(c => c.card.id) } }] },
+  });
+  const recent = new Map(events.filter(e => e.createdAt > since).map(e => [e.studentId, e.id]));
+  const known = new Map(events.map(event => [event.id, event]));
+  for (const { sid, card } of candidates) {
+    if (cards.has(sid) || (recent.has(sid) && recent.get(sid) !== card.id)) continue;
+    const event = known.get(card.id);
+    const stored = event && supportData(event.text);
+    if (event && (!stored || stored.hiddenAt || stored.confirmedAt)) continue;
+    cards.set(sid, { ...card, later: !!stored?.later });
+  }
+  return cards;
+}
+
+export type SupportDecision = "show" | "later" | "hide" | { name: string; why: string; external: boolean };
+
+/** Serialize both tabs on the recipient, then re-read the published attempt under the classroom lock. */
+export async function decideSupport(teacherId: string, studentId: string, id: string, decision: SupportDecision) {
+  if (!id.startsWith(supportPrefix) || process.env.HOMEWORK_CHEERS !== "on") return null;
+  return db.$transaction(async tx => {
+    const owned = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Student" WHERE id = ${studentId}
+      AND "teacherId" = ${teacherId} AND status = 'ACTIVE' FOR UPDATE`;
+    if (!owned.length) return null;
+    const event = await tx.studentEvent.findFirst({ where: { id, studentId, teacherId } });
+    const stored = event && supportData(event.text);
+    if (event && (!stored || stored.hiddenAt || stored.confirmedAt)) return null;
+    if (stored) {
+      await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${stored.lessonId} AND "teacherId" = ${teacherId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Answer" WHERE "lessonInstanceId" = ${stored.lessonId}
+        AND "studentId" = ${studentId} AND "taskId" = ${stored.taskId} FOR UPDATE`;
+    }
+    const card = (await supportCards(tx, teacherId, [studentId])).get(studentId);
+    if (card?.id !== id) return null;
+    const now = new Date();
+    if (decision === "show") {
+      const { lessonId, taskId, generation } = card;
+      // Never show a technical row as an open manual event, including on rollback.
+      if (!event) await tx.studentEvent.create({ data: { id, teacherId, studentId, doneAt: now, day: isoDay(now, "UTC"),
+        text: JSON.stringify({ lessonId, taskId, generation, later: false }) } });
+      return { id };
+    }
+    if (!stored) return null;
+    if (decision === "later") stored.later = true;
+    else if (decision === "hide") stored.hiddenAt = +now;
+    else {
+      const user = (await tx.student.findUniqueOrThrow({ where: { id: studentId }, select: { userId: true } })).userId;
+      if (!user || !decision.name || !decision.why) return null;
+      await tx.award.create({ data: { id, studentId, teacherId, kind: "cheer", icon: "heart", color: "rose",
+        name: decision.name, why: decision.why, pinned: false, onMain: false } });
+      stored.confirmedAt = +now;
+      const notice = { userId: user, kind: "award", dedupe: id, link: "/student/progress?tab=awards",
+        title: card.lang === "EN" ? "Your teacher sent you encouragement." : "Преподаватель прислал поощрение." };
+      await tx.studentEvent.update({ where: { id }, data: { text: JSON.stringify(stored), doneAt: now } });
+      if (!decision.external) await tx.notification.create({ data: notice });
+      return { id, notice: decision.external ? notice : undefined };
+    }
+    await tx.studentEvent.update({ where: { id }, data: { text: JSON.stringify(stored), doneAt: now } });
+    return { id };
+  });
+}
+
+export async function homeworkSupportFacts(teacherId: string, studentId: string) {
+  const events = await db.studentEvent.findMany({ where: { teacherId, studentId, id: { startsWith: supportPrefix } },
+    select: { text: true, createdAt: true } });
+  return events.flatMap(({ text, createdAt }) => {
+    const data = supportData(text);
+    if (!data) return [];
+    const { hiddenAt, confirmedAt, comparisonOpenedAt } = data;
+    return [{ reason: "revisionAccepted" as const, shownAt: +createdAt, hiddenAt, confirmedAt, comparisonOpenedAt }];
+  });
+}
