@@ -1362,7 +1362,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   };
   const STUDENT_KEYS = (a: Record<string, unknown> | undefined) => !!a && Object.keys(a).some((k) => !["gnotes", "corr", "corrSent", "rounds", "hist", "tries", "worked"].includes(k));
   // с ошибками: после проверки есть неверные/пустые строки — или по пути были неверные попытки (красные точки), даже если потом исправлено
-  const hasErr = (task: CTask, a: Record<string, unknown> | undefined) => { if (!STUDENT_KEYS(a)) return false; if (hadWrongTry(task, a)) return true; if (!isFinal(task, a)) return false; const st = progressOf(task, a); return !!st && st.some((x) => x === "bad" || x === "todo"); };
+  const hasErr = (task: CTask, a: Record<string, unknown> | undefined) => { if (!STUDENT_KEYS(a)) return false; if (hadWrongTry(task, a)) return true; if (!isFinal(task, a)) return false; const st = progressOf(task, a); return !!st && st.some((x) => x === "bad" || (x === "todo" && checkedHomework(task, a))); };
   const ansOf = (task: CTask) => ((gTeacher ? ansBy[sidFor(task) ?? ""] : answers)?.[task.id]) as Record<string, unknown> | undefined;
   const batches = homeworkBatchesForTasks(selectedHomework.batches ?? [], hwTasks.map(({ id }) => id));
   const returnedHomework = new Set(hwTasks.filter(({ id }) => d.writingCards?.[homeworkLessonId]?.[id]?.returned ||

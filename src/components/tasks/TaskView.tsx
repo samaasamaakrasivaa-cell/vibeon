@@ -269,7 +269,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                             {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
                             {shown && <span className="tk-ans">{s.answers[0]}</span>}
                           </>}
-                          {ck.showSolutions && !key && s.answers.length > 0 && !same(val[k] ?? "", s.answers) &&
+                          {ck.showSolutions && s.answers.length > 0 && !same(val[k] ?? "", s.answers) &&
                             <Solution skipped={!val[k]?.trim()} text={s.answers.join(" / ")} />}
                           <Tries hist={ck.hist[k]} answer={s.answers.join(" / ")} tid={task.id} k={k}
                             comment={{ label: t("tk.gapComment", { n: gapNumbers.get(k)! }), answered: !!val[k]?.trim() }} />
@@ -858,7 +858,7 @@ function Arrow({ task }: { task: TaskData }) {
       {p.items.map((it, i) => {
         if (!visible(i)) return null;
         const matched = keyMatch(i);
-        const m: Mark = approved(i) || (discussion && matched) ? "ok"
+        const m: Mark = approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
           : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (matched ? "ok" : "bad") : undefined;
         const field = <span className="flex items-center gap-2">
           <GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
