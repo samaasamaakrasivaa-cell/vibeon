@@ -9,9 +9,9 @@
     "branch": "codex/student/dashboard-words-width",
     "head_sha": "b76f1b89d1e102fcb544bcec59365c2f1ebe4d61",
     "merge_sha": "ffa3632c6edb88d32fa6b21bea140051faa451b8",
-    "next": "Проверить CI main 50687643616, образ, публичный health и связанные запуски. Передать очередь 01, проверить /student на сайте.",
+    "next": "Выпуск 50687643616 подтверждён, очередь передана 01. Нужна визуальная проверка /student на сайте в разрешённой тестовой сессии, см. #572 (7896134051). Повторно не публиковать.",
     "pr": 573,
-    "stage": "publication",
+    "stage": "blocked",
     "test_run": 50681387793
   },
   "release": null,
