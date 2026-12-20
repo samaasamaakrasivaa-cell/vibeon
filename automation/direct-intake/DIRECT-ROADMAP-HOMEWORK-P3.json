@@ -5,10 +5,13 @@
   "key": "DIRECT-ROADMAP-HOMEWORK-P3",
   "owner": "roadmap-progress",
   "progress": {
-    "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
+    "base_sha": "7f7dd4e6f02731ec6d0862250dae19efa3d0d8f6",
     "branch": "codex/roadmap/homework-progress-p3",
-    "next": "Согласовать чтение фактов с профильными модулями и проверить независимый расчёт 09-01…09-08",
-    "stage": "implementation"
+    "head_sha": "51d5269604bbca8d1132df26d137fe7eda2abfc2",
+    "next": "Получить от 07 снимок выдачи и покрытие первого завершения; согласовать монтаж отчёта, пройти CI и штатную доставку после восстановления Compose",
+    "pr": 547,
+    "stage": "blocked",
+    "test_run": 50613873743
   },
   "release": null,
   "source": "direct",
