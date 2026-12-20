@@ -8,9 +8,9 @@
     "base_sha": "4a4100adf152d7aa90a11d486ddbeaf2f8c8f648",
     "branch": "codex/builder/p2-action-requirements",
     "head_sha": "7fa299951e1cea68af618213600e587d47e9d36e",
-    "next": "Сверить итоговое ревью и CI #544 с #543 в main. Допуск Compose и публикация общих изменений.",
+    "next": "Зелёный CI #544. После сверки Compose в #8 и выпуска #543 слить #544, проверить сайт, передать 04/06.",
     "pr": 544,
-    "stage": "review",
+    "stage": "blocked",
     "test_run": 50613386176
   },
   "release": null,
