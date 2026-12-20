@@ -1,0 +1,136 @@
+import "server-only";
+import type { Delivery, Prisma } from "@prisma/client";
+import { db } from "../db";
+import { env } from "../env";
+import { legacyHomeworkBatch } from "../class/homework-batches";
+import type { StepInfo } from "../homework-progress";
+import { homeworkPolicy } from "../tasks/homework-shape";
+import { homeworkFor } from "../homework";
+import { deliveryRoutes } from "../notify/routes";
+import { addDaysIso, hhmm, isoDay } from "../time";
+import { resolveHomeworkTarget } from "./homework-target";
+import { planFlags } from "./plan-flags";
+import { readPlans } from "./plan-store";
+import { freeTime } from "./plan-time";
+import { localInterval } from "./weekly-plan";
+
+// Older workers only handle "pending". They must never send a plan without checking its target.
+export const PLAN_PENDING = "homework-plan-v1";
+const lead = 15 * 60_000;
+type Tx = Prisma.TransactionClient;
+type SlotTime = { date: string | null; startMin: number; durMin: number };
+
+function starts(slot: SlotTime, tz: string, now: Date) {
+  if (!slot.date || !freeTime({ date: slot.date, startMin: slot.startMin, durMin: slot.durMin }, tz, +now, [])) return;
+  return new Date(localInterval(slot.date, slot.startMin, slot.durMin, tz).start);
+}
+
+function due(slot: SlotTime, tz: string, now: Date) {
+  const at = starts(slot, tz, now);
+  if (at && +at - +now <= lead) return at;
+}
+
+// Explicit opt-ins replace automatic prompts only for the same live steps.
+export async function plannedSteps(rows: Awaited<ReturnType<typeof homeworkFor>>, studentId: string,
+  user: { timezone: string; notify: unknown }, now: Date) {
+  const plans = readPlans(user.notify);
+  const skipped = new Set<StepInfo>();
+  const ids = Object.keys(plans).filter(id => plans[id].optIn && plans[id].studentId === studentId);
+  if (!planFlags().reminders || !ids.length) return skipped;
+  const cutoff = new Date(+now - homeworkPolicy.interval);
+  const slots = await db.studySlot.findMany({ where: {
+    date: { gte: isoDay(cutoff, user.timezone) }, studentId, id: { in: ids }, kind: "homework", repeat: false, byTeacher: false, remind: false, logs: { none: {} },
+  } });
+  for (const slot of slots) {
+    const { target, savedAt } = plans[slot.id];
+    const row = rows.find(r => r.lesson.id === target.lessonId);
+    const at = starts(slot, user.timezone, cutoff);
+    if (!at || +at - savedAt < lead || !row || resolveHomeworkTarget(row, target).status !== "open") continue;
+    for (const step of row.actions) {
+      if (target.taskId ? step.id === target.taskId : (step.batch ?? legacyHomeworkBatch) === target.batch) skipped.add(step);
+    }
+  }
+  return skipped;
+}
+
+async function current(tx: Tx, userId: string, slotId: string, now: Date, version?: number) {
+  if (!planFlags().reminders || !slotId.startsWith("hwp_")) return;
+  // Same lock as changing the binding. No network calls under the lock.
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+  const slot = await tx.studySlot.findFirst({
+    where: { id: slotId, kind: "homework", repeat: false, byTeacher: false, remind: false, logs: { none: {} },
+      student: { userId, status: "ACTIVE" } },
+    include: { student: { select: { user: { select: {
+      role: true, timezone: true, lang: true, notify: true, email: true, telegramChatId: true,
+    } } } } },
+  });
+  const user = slot?.student.user;
+  if (!slot || user?.role !== "STUDENT") return;
+  const plan = readPlans(user.notify)[slotId];
+  const at = due(slot, user.timezone, now);
+  if (!at || !plan?.optIn || +at - plan.savedAt < lead || plan.studentId !== slot.studentId || (version !== undefined && version !== plan.version)) return;
+  await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${plan.target.lessonId} AND "studentId" = ${slot.studentId} FOR SHARE`;
+  const [row] = await homeworkFor({ studentId: slot.studentId }, [plan.target.lessonId], tx);
+  if (!row || resolveHomeworkTarget(row, plan.target).status !== "open") return;
+  const time = hhmm(at, user.timezone);
+  const title = user.lang === "EN" ? `Homework at ${time} · ${slot.durMin} min` : `Домашка в ${time} · ${slot.durMin} мин`;
+  const link = `/student/return-homework?slot=${encodeURIComponent(slotId)}&v=${plan.version}`;
+  return { title, link, dedupe: `study:${slotId}:${plan.version}`,
+    routes: deliveryRoutes(user, "homework", now).filter(r => r.notBefore < at) };
+}
+
+/** Run in the same transaction as moving, detaching or cancelling the old slot. */
+export async function cancelPlanReminders(tx: Tx, userId: string, slotId: string) {
+  if (!slotId.startsWith("hwp_")) return;
+  const notices = await tx.notification.findMany({
+    where: { userId, kind: "homework", link: { not: null }, dedupe: { startsWith: `study:${slotId}:` } },
+    select: { id: true, dedupe: true },
+  });
+  const ids = notices.filter(n => n.dedupe?.split(":")[1] === slotId).map(n => n.id);
+  if (!ids.length) return;
+  await tx.delivery.updateMany({ where: { userId, notificationId: { in: ids }, status: PLAN_PENDING }, data: { status: "cancelled" } });
+  const now = new Date();
+  await tx.notification.updateMany({ where: { userId, id: { in: ids } }, data: { doneAt: now, readAt: now, link: null } });
+}
+
+export async function queuePlanReminders(now: Date, currentTime = () => now) {
+  if (!planFlags().reminders) return;
+  const utc = isoDay(now, "UTC");
+  const slots = await db.studySlot.findMany({
+    where: { kind: "homework", id: { startsWith: "hwp_" }, repeat: false,
+      date: { gte: addDaysIso(utc, -1), lte: addDaysIso(utc, 1) }, student: { status: "ACTIVE", userId: { not: null } } },
+    select: { id: true, startMin: true, durMin: true, date: true,
+      student: { select: { user: { select: { id: true, timezone: true } } } } },
+  });
+  for (const slot of slots) {
+    const user = slot.student.user;
+    if (!user || !due(slot, user.timezone, now)) continue;
+    await db.$transaction(async tx => {
+      const active = await current(tx, user.id, slot.id, currentTime());
+      if (!active) return cancelPlanReminders(tx, user.id, slot.id);
+      const { title, link, dedupe, routes } = active;
+      if (await tx.notification.findUnique({ where: { dedupe }, select: { id: true } })) return;
+      await tx.notification.create({ data: {
+        userId: user.id, kind: "homework", title, link, dedupe,
+        deliveries: { create: routes.map(r => ({ ...r, status: PLAN_PENDING, userId: user.id, text: title, link: env.appUrl + link })) },
+      } });
+    }).catch(() => console.error("[study] Unable to refresh a homework plan reminder"));
+  }
+}
+
+/** Recheck the assignment, recipient and channel even on a retry after quiet hours. */
+export async function claimPlanDelivery(d: Delivery & { notification: { dedupe: string | null } | null }, now: Date) {
+  return db.$transaction(async tx => {
+    const match = /^study:(hwp_[\w-]+):(\d+)$/.exec(d.notification?.dedupe ?? "");
+    const active = match && await current(tx, d.userId, match[1], now, Number(match[2]));
+    const route = active?.routes.find(r => r.channel === d.channel && r.to === d.to);
+    const where = { id: d.id, userId: d.userId, status: PLAN_PENDING, notBefore: { lte: now } };
+    if (!active || !route || active.dedupe !== d.notification?.dedupe) {
+      await tx.delivery.updateMany({ where, data: { status: "cancelled" } });
+      return;
+    }
+    const claimed = await tx.delivery.updateMany({ where,
+      data: { notBefore: route.notBefore > now ? route.notBefore : new Date(+now + 5 * 60_000) } });
+    if (claimed.count && route.notBefore <= now) return { text: active.title, link: env.appUrl + active.link };
+  });
+}

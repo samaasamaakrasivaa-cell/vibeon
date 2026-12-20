@@ -39,7 +39,7 @@ export async function studyWeek(studentId: string, tz: string, monday: string, l
       const log = logOf.get(`${sl.id}:${iso}`);
       if (log && (log.status === "moved" || log.status === "removed")) continue;
       // домашка засчитывается сама: в этот день была работа над домашкой (не меньше 10 минут или половины слота)
-      const autoHw = sl.kind === "homework" && (hwMin.get(iso) ?? 0) >= Math.min(10, sl.durMin / 2);
+      const autoHw = sl.kind === "homework" && !sl.id.startsWith("hwp_") && (hwMin.get(iso) ?? 0) >= Math.min(10, sl.durMin / 2);
       const done = log?.status === "done" || autoHw;
       occ.push({ key: `${sl.id}:${iso}`, slotId: sl.id, kind: sl.kind, title: sl.title, day: di, iso, startMin: sl.startMin, dur: sl.durMin, status: done ? "done" : past(iso, sl.startMin + sl.durMin) ? "unmarked" : "open", auto: autoHw && log?.status !== "done", byTeacher: sl.byTeacher, repeat: sl.repeat, remind: sl.remind });
     }

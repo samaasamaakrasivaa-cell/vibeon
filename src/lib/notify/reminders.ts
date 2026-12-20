@@ -82,14 +82,16 @@ let running = false;
 export async function runNotify(now = new Date()) {
   if (running) return;
   running = true;
+  const started = Date.now();
+  const current = () => new Date(+now + Date.now() - started);
   try {
     await lessonReminders(now);
     await wordReminders(now);
     await homeworkReminders(now);
     await birthdayReminders(now);
     await weeklyFinanceReports(now); // понедельник: итоги прошлой недели в «Финансах»
-    await studyReminders(now); // свои слоты ученика: за 15 минут
-    await deliverPending(now);
+    await studyReminders(current()); // свои слоты ученика: за 15 минут
+    await deliverPending(current());
   } catch (e) {
     console.error("[notify]", e);
   } finally {
