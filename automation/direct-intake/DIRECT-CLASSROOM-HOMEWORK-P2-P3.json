@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50636236482
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50636236482,
+      "sha": "17d68e4ab83154dd7af15ce6bfb89e8c2d159b6b"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50637394437,
+      "sha": "8e93cdb926606026085ed6d8d64a8dcce8ef3593"
+    },
+    "owner_note": "Для владельца: Домашние задания — преподаватель выбирает приоритет заданий и видит вопросы к следующему уроку. Ученик видит обязательный минимум, может запланировать работу и попросить разобрать конкретный пункт.",
+    "review": {
+      "comment": 7888283143,
+      "result": "success",
+      "sha": "17d68e4ab83154dd7af15ce6bfb89e8c2d159b6b"
+    },
+    "site_sha": "8e93cdb926606026085ed6d8d64a8dcce8ef3593"
+  },
   "source": "direct",
   "version": 1
 }
