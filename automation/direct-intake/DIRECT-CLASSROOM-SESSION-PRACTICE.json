@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "2d48e8a0d6909b3d3509cc0bf610e59325fbaac2",
     "branch": "codex/live-classroom/session-practice",
-    "head_sha": "8dde8b0ab72dcdd488348132605f92efc8bc217c",
-    "next": "В #588 уточнение владельца учтено, одна кнопка возврата. Ждём ревью 8dde8b0a, согласований и допуска 00. После исправлений проверить CI, Publish main, SHA, образ и синтетическую пару на сайте.",
+    "head_sha": "75405828af600a8eb3b972a9def2244c9d18d7e5",
+    "next": "Уточнён старт учителем. Исправлены четыре замечания 00. Ждём повторной сверки 75405828, CI и допуска. Затем сверить Publish, SHA, образ и синтетическую пару на сайте.",
     "pr": 588,
     "stage": "review",
-    "test_run": 50847398709
+    "test_run": 50849771819
   },
   "release": null,
   "source": "direct",
