@@ -12,8 +12,8 @@ export async function GET(req:Request) {
       const push = (value:string) => controller.enqueue(enc.encode(value));
       const remove = subscribe("practice:"+user.id,(event,data) => {
         if (event !== "meeting") return;
-        const id = (data as {readyId?:string})?.readyId;
-        push("data: " + JSON.stringify({readyId:id}) + "\n\n");
+        const {readyId,endedId} = data as {readyId?:string;endedId?:string};
+        push("data: " + JSON.stringify({readyId,endedId}) + "\n\n");
       });
       const ping = setInterval(()=>{try{push(": ping\n\n");} catch {stop();}},20000);
       stop = () => {clearInterval(ping);remove();};

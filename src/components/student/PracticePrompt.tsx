@@ -87,7 +87,8 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
     const events = !lessonId ? new EventSource("/api/practice/events") : null;
     if (events) events.onmessage=event=>{
       const data = JSON.parse(event.data);
-      setDashboardReady(data.readyId);
+      if (typeof data.readyId === "string") setDashboardReady(data.readyId);
+      else if (typeof data.endedId === "string") setDashboardReady(id=>id===data.endedId ? undefined : id);
       wake();
     };
     document.addEventListener("keydown",key);
@@ -166,12 +167,14 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
   const due = !!back?.started;
   const canNotify = !!back?.notice && due && !hidden && !blocked && !pending && !notice;
   const claiming = useRef(false);
+  function currentTarget() {
+    const task = steps?.find(step => step.id === lastTask.current);
+    return lessonId && steps && task ? homeworkTarget(lessonId,steps,task) : undefined;
+  }
   useEffect(()=>{
     if (!canNotify || !back || claiming.current || unsafe()) return;
     claiming.current=true;
-    const task = steps?.find(step => step.id === lastTask.current);
-    const target = lessonId && steps && task ? homeworkTarget(lessonId,steps,task) : undefined;
-    void request({action:"startNotice",returnId:back.id,lessonId,target}).then(result=>{
+    void request({action:"startNotice",returnId:back.id,lessonId,target:currentTarget()}).then(result=>{
       const destination = result.back;
       if (destination?.started) {
         setContinuing(!!destination.continuing);
@@ -187,7 +190,7 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
       if (action !== "another" && guard.current.safeExit && !await guard.current.safeExit())
         return setProblem(en?"Save your work before leaving.":"Сначала сохрани ответ.");
       if (action === "return" && back) {
-        const check = await request({action:"return",returnId:back.id});
+        const check = await request({action:"join",returnId:back.id,occurrence:back.occurrence,lessonId,target:currentTarget()});
         if (!check.back) {setBack(undefined);return;}
         if (!unsafe() && (!guard.current.safeExit || await guard.current.safeExit())) router.push("/class/"+check.back.id);
         return;

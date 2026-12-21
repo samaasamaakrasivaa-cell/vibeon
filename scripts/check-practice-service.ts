@@ -4,6 +4,7 @@ import { checkpointKind,checkpointStatus } from "../src/lib/checkpoints/definiti
 import { checkpointRequests, requestCheckpointReminder } from "../src/lib/checkpoints/practice-reminders";
 import { db } from "../src/lib/db";
 import { homeworkBatchKey } from "../src/lib/class/homework-batches";
+import { readPracticeChoices } from "../src/lib/study/session-practice-candidates";
 import { practiceRequest } from "../src/lib/study/practice-service";
 import { savePracticeFrequency } from "../src/lib/teacher/practice-frequency";
 import { readMeeting, transitionMeeting } from "../src/lib/live/meeting-server";
@@ -214,6 +215,35 @@ async function main() {
     assert.equal(checkpointRequests(await notify(),time).length,19);
     assert.equal(await requestCheckpointReminder(teacher,cp.id),true);
     assert.equal(checkpointRequests(await notify(),time).find(r=>r.id===cp.id)?.at,time);
+    // A dashboard can claim the single notice before a student uses the
+    // shortcut in a different tab. Only join may commit that tab's exact task.
+    time+=8*day;
+    await db.user.update({where:{id:student.id},data:{notify:{}}});
+    const direct = await db.lessonInstance.create({data:{...owner,startsAt:new Date(time-120000)}});
+    const [option,other] = await readPracticeChoices(db,{userId:student.id,now:time,earlierThan:new Date(time),
+      sourceLessonId:direct.id,limit:4,excludedKeys:new Set()});
+    assert.ok(option && other);
+    const startDirect=await transitionMeeting(teacher,direct,readMeeting(direct),"start");
+    assert.ok(startDirect);
+    const home=await practiceRequest(student.id,{action:"startNotice",returnId:direct.id});
+    assert.equal(home.back?.notice,true);
+    const manual={returnId:direct.id,lessonId:option.target.lessonId,target:option.target,occurrence:home.back?.occurrence};
+    const peek=await practiceRequest(student.id,{...manual,action:"return"});
+    assert.equal(peek.back?.notice,false);
+    assert.ok(!("resume" in (await notify()).practiceOffersV1));
+    assert.equal((await practiceRequest(student.id,{...manual,action:"join",occurrence:"wrong"})).back,undefined);
+    assert.equal((await practiceRequest(student.id,{...manual,action:"join",target:{...option.target,version:"wrong"}})).back?.continuing,false);
+    assert.ok(!("resume" in (await notify()).practiceOffersV1));
+    assert.equal((await practiceRequest(student.id,{...manual,action:"join"})).back?.continuing,true);
+    const committed=await notify();
+    await practiceRequest(student.id,{...manual,action:"return",target:other.target});
+    assert.deepEqual(await notify(),committed);
+    await transitionMeeting(teacher,direct,startDirect,"end");
+    const directEnd=await practiceRequest(student.id,{action:"discover",lessonId:direct.id});
+    assert.equal(directEnd.card?.copy.moment,"resume");
+    assert.equal(directEnd.card?.copy.topic,option.title);
+    const directOpen=await practiceRequest(student.id,{action:"open",lessonId:direct.id,token:directEnd.card!.token});
+    assert.ok(directOpen.url?.includes(option.target.taskId!));
     assert.equal(await db.notification.count({where:{userId:student.id}}),0);
   } finally {
     Date.now=realNow;

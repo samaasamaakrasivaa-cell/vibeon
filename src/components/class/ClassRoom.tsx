@@ -799,7 +799,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
     else if (ev === "meeting") {
       if (teacher) setMeeting(x as unknown as SessionMeeting);
       else {
-        setReadyId(typeof x.readyId === "string" ? x.readyId : undefined);
+        if (typeof x.readyId === "string") setReadyId(x.readyId);
+        else if (typeof x.endedId === "string") setReadyId(id=>id===x.endedId ? undefined : id);
         setPracticeSignal(s => s + 1);
       }
     }

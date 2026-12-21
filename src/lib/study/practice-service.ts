@@ -43,11 +43,11 @@ async function persist(tx:Tx, userId:string, state:State) {
   await tx.$executeRaw`UPDATE "User" SET notify=jsonb_set(notify,'{practiceOffersV1}',${JSON.stringify(state)}::jsonb) WHERE id=${userId}`;
 }
 
-export type PracticeRequest = { action:"discover"|"refresh"|"later"|"another"|"open"|"help"|"return"|"startNotice";
-  target?:HomeworkTarget; lessonId?:string; receipt?:string; token?:string; returnId?:string; waiting?:boolean };
+export type PracticeRequest = { action:"discover"|"refresh"|"later"|"another"|"open"|"help"|"return"|"startNotice"|"join";
+  occurrence?:string; target?:HomeworkTarget; lessonId?:string; receipt?:string; token?:string; returnId?:string; waiting?:boolean };
 export type PracticeResult = {
   now:number; next?:number; card?:{ token:string; copy:PracticeCopy; another:boolean; until:number };
-  valid?:boolean; url?:string; back?:{ id:string; startsAt:number; started:boolean; continuing?:boolean; notice?:boolean }; stale?:boolean; noReplacement?:boolean;
+  valid?:boolean; url?:string; back?:{ id:string; startsAt:number; started:boolean; occurrence?:string; continuing?:boolean; notice?:boolean }; stale?:boolean; noReplacement?:boolean;
 };
 
 function forStudent(choice:Choice, offer:Offer, timeZone:string, now:number):PracticeResult {
@@ -82,7 +82,7 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
     const owner = {studentId,teacherId};
     const mode = practiceMode(notify,teacherId,studentId);
     const state = stateFor(notify,studentId,now,zone);
-    if (input.action === "return" || input.action === "startNotice") {
+    if (input.action === "return" || input.action === "startNotice" || input.action === "join") {
       if (!input.returnId) return {now};
       const l = await tx.lessonInstance.findFirst({where:{...owner,id:input.returnId},select});
       if (!l || !meetingAvailable(l)) return {now};
@@ -91,11 +91,16 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
       const started = session.startedAt !== null;
       const key = endKey(l.id,session);
       const resume = state.resume?.endKey === key ? state.resume : undefined;
-      const back = {id:l.id,startsAt:+l.startsAt,started};
+      const back = {id:l.id,startsAt:+l.startsAt,started,occurrence:key};
+      const joining = input.action === "join";
+      if (joining && input.occurrence !== key) return {now,stale:true};
       // A scheduled time is only a clock. Only a teacher transition invites
       // the student, even if the student is finishing independently opened work.
       const notice = started && state.invited?.key !== key && input.lessonId !== l.id;
-      if (!notice || input.action !== "startNotice") return {now,back:{...back,notice}};
+      if (input.action === "return" || (!joining && !notice)) return {now,back:{...back,notice}};
+      // Only a deliberate departure, after the client flushes the answer,
+      // binds an independently opened task. A different tab may own the notice.
+      if (joining && !started) return {now,back};
       const target = input.target ?? resume?.target;
       let continuing = false;
       if (mode !== "off" && target?.taskId && target.lessonId === input.lessonId && session.startedAt !== null) {
@@ -103,7 +108,7 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
           earlierThan:new Date(Math.min(+l.startsAt,now)),sessionStartedAt:session.startedAt,
           limit:4,excludedKeys:new Set(),resume:target});
         if (choice) {
-          state.resume = {endKey:key,target:choice.target,until:now+day};
+          if (joining) state.resume = {endKey:key,target:choice.target,until:now+day};
           continuing = true;
         }
       }

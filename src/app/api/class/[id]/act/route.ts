@@ -1114,6 +1114,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         });
       });
       if (!completed) return NextResponse.json({ ok: false, error: "lesson cancelled" }, { status: 409 });
+      for (const {lesson:l} of completed) {
+        if (l.student?.userId) publish("practice:"+l.student.userId,"meeting",{endedId:l.id});
+      }
       for (const { lesson: l, hasHw } of completed) {
         if (l.studentId) await notifyPayer(l.studentId, `Урок английского прошёл: ${l.student?.name ?? ""}, ${new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: user.timezone })}.${hasHw ? " Домашнее задание выдано." : ""}`);
         if (l.student?.userId) {

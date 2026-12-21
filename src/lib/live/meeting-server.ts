@@ -80,7 +80,7 @@ export async function transitionMeeting(
     if (changed.result.status === "updated") {
       for (const [userId,lessonId] of new Map(changed.recipients)) {
         // Each group member can only navigate to their own instance.
-        publish("practice:" + userId, "meeting", action === "end" ? {} : { readyId:lessonId });
+        publish("practice:" + userId, "meeting", action === "end" ? { endedId:lessonId } : { readyId:lessonId });
       }
       publish("meeting:" + host.id, "meeting", changed.result.session);
     }
@@ -93,6 +93,6 @@ export async function invalidatePracticeSchedule(teacherId:string, lesson:Pick<L
     where:{teacherId,...(lesson.slotId ? {slotId:lesson.slotId} : {id:lesson.id})},
     orderBy:{id:"asc"}, select:{id:true,student:{select:{userId:true}}},
   });
-  for (const row of rows) if (row.student?.userId) publish("practice:"+row.student.userId,"meeting",{});
+  for (const row of rows) if (row.student?.userId) publish("practice:"+row.student.userId,"meeting",{endedId:row.id});
   if (rows.length) publish("meeting:"+rows[0].id,"reload",{});
 }
