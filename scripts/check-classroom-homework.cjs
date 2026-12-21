@@ -303,6 +303,7 @@ async function run(test) {
       await focused(translation);
       await card(a, gap).locator("xpath=ancestor::section[1]").locator("header button[aria-expanded]").first().click();
       assert(!(await gapField.isVisible()));
+      assert(await a.evaluate(id => location.hash === "#task-" + id, trans));
       await follow(gap);
       await focused(gapField);
       await click(a, "Выполненные · 0");

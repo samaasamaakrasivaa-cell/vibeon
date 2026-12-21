@@ -62,8 +62,11 @@ export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pend
         return setNotice(en ? "The assignment has changed. Open the current attempt." : "Выдача изменилась. Открой текущую попытку.");
       if (step.phase === "completed") setNotice(en ? "This exercise is already complete" : "Это упражнение уже выполнено");
       const item = Number(q.get("item"));
-      if (changed) go(step, item); // Reopen a hidden batch or clear an incompatible filter.
-      else focusStep(step, item);
+      if (!changed) return focusStep(step, item);
+      // A native fragment change can otherwise be reverted by the next App Router render.
+      // Sync the current entry without creating another navigation or requesting lesson data.
+      window.history.replaceState(null, "", url);
+      go(step, item);
     }
     const timer = window.setTimeout(() => follow(false), 350);
     const navigate = () => { clearTimeout(timer); follow(true); };
