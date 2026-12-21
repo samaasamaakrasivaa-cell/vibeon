@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { FinishedPack, LessonDates } from "../finance/PackDates";
+import { PaidPackEdit } from "../finance/PaidPackEdit";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
@@ -11,7 +12,7 @@ export type PackInfo = { purchased?: boolean; completedAt?: string; incomplete?:
 
 /** Абонемент карточкой-«билетом»: сколько занятий из скольких осталось (кружки), когда куплен, когда примерно закончится
  *  по расписанию; «Списать занятие» — вручную по дате (например, абонемент оформили позже урока). */
-export function PackTicket({ studentId, pack, today, packId, compact = false }: { studentId: string; pack: PackInfo; today: string; packId?: string; compact?: boolean }) {
+export function PackTicket({ studentId, pack, today, packId, invoiceId, compact = false }: { studentId: string; pack: PackInfo; today: string; packId?: string; invoiceId?: string | null; compact?: boolean }) {
   const { t, lang } = useT();
   const { pending, error, run, setError } = useRun();
   const [ask, setAsk] = useState<{ date: string; start: string; choice: string } | null>(null);
@@ -47,7 +48,10 @@ export function PackTicket({ studentId, pack, today, packId, compact = false }: 
           <small className="pt-k">{t("pt.title", { n: pack.total })}</small>
           <b className="pt-big">{t("pt.left", { n: pack.left, total: pack.total })}</b>
         </div>
-        {pack.frozen && <span className="pt-auto">❄︎ {t("pt.frozenUntil", { d: pack.frozen })}</span>}
+        {((!compact && invoiceId) || pack.frozen) && <div className="pt-side">
+          {!compact && invoiceId && <PaidPackEdit id={invoiceId} tone="ticket" />}
+          {pack.frozen && <span className="pt-auto">❄︎ {t("pt.frozenUntil", { d: pack.frozen })}</span>}
+        </div>}
       </div>
       <div className="pt-dots" aria-label={t("pt.left", { n: pack.left, total: pack.total })}>
         {Array.from({ length: pack.total }, (_, i) => <i key={i} className={i < used ? "used" : ""} />)}

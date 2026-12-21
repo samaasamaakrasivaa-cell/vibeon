@@ -136,7 +136,7 @@ export type PaymentData = {
     finished: boolean; purchased: boolean; completedAt?: string; incomplete: boolean; outstanding: string[];
     open?: { id: string; reported: boolean; editable: boolean };
     history: { id: string; date: string; dates: string[]; complete: boolean }[];
-    id: string; left: number; total: number; price: number; since?: string; ends?: string | null; frozen?: string | null; used?: { id: string; date: string; missed: boolean }[] } | null;
+    id: string; left: number; total: number; price: number; since?: string; ends?: string | null; frozen?: string | null; invoiceId?: string | null; used?: { id: string; date: string; missed: boolean }[] } | null;
   today?: string;
   payerLinked?: boolean; studentName?: string; teacherName?: string;
   lessonsPay?: { id: string; date: string; price: number; pay: { state: "paid" | "billed" | "pack" | "unpaid"; invId: string | null; quick: boolean } }[];
@@ -229,7 +229,7 @@ export function PaymentCard({ p, earnedMonth }: { p: PaymentData; earnedMonth: s
 
       {payType === "PACK" && (p.pack ? (
         <>
-          <PackTicket studentId={p.id} packId={p.pack.id} today={p.today ?? ""} pack={{ left: p.pack.left, total: p.pack.total, since: p.pack.since, purchased: p.pack.purchased, ends: p.pack.ends ?? null, frozen: p.pack.frozen ?? null, completedAt: p.pack.completedAt, incomplete: p.pack.incomplete, used: used.map((u) => u.date) }} />
+          <PackTicket studentId={p.id} packId={p.pack.id} invoiceId={p.pack.invoiceId} today={p.today ?? ""} pack={{ left: p.pack.left, total: p.pack.total, since: p.pack.since, purchased: p.pack.purchased, ends: p.pack.ends ?? null, frozen: p.pack.frozen ?? null, completedAt: p.pack.completedAt, incomplete: p.pack.incomplete, used: used.map((u) => u.date) }} />
           {!!p.pack.outstanding.length && <div className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
             <b>{lang === "ru" ? "После окончания абонемента" : "Since the last pack"}</b>
             <LessonDates dates={p.pack.outstanding} />

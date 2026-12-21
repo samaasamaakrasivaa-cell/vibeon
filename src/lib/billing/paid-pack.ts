@@ -9,6 +9,7 @@ import { isRenewal, renewalTerms, renewalPrefix } from "./renewal-details";
 const editsPrefix = "pack-edits-v1:";
 const balance = z.object({
   total: z.number().int().positive(), left: z.number().int().nonnegative(), paidAt: z.string().datetime(),
+  amount: z.number().int().positive().optional(),
 });
 const log = z.array(z.object({ at: z.string().datetime(), before: balance, after: balance }));
 
