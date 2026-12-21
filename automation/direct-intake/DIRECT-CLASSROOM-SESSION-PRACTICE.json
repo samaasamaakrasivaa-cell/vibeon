@@ -1,10 +1,15 @@
 {
   "claim_id": "a65b0fb5604b4ce49fcf61fc126836ef",
   "handoff": null,
-  "issue": null,
+  "issue": 587,
   "key": "DIRECT-CLASSROOM-SESSION-PRACTICE",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "eb87958e9f679fab2aed815d9b86378c4c156579",
+    "branch": "codex/live-classroom/session-practice",
+    "next": "Макеты на синтетике, согласование жизненного цикла сессии и стыков с #582 и #537, затем реализация и приёмка.",
+    "stage": "registered"
+  },
   "release": null,
   "source": "direct",
   "version": 1
