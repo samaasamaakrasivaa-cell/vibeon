@@ -2,7 +2,7 @@ import {required,priorityLabel,priorities} from "@/lib/homework-priority";
 import Link from "next/link";
 import type { homeworkHistoryForReview } from "@/lib/homework";
 import { activity } from "@/lib/homework-milestones";
-import { deadlines, firstMinimumAt } from "@/lib/homework-stats";
+import { homeworkDeadlineSummary } from "@/lib/homework-report-summary";
 import { homeworkUrl, remainingStep } from "@/lib/homework-progress";
 import { homeworkPolicy } from "@/lib/tasks/homework-shape";
 import { TYPES, type TaskType } from "@/lib/tasks/catalog";
@@ -28,11 +28,22 @@ export async function HomeworkReport({rows, students, en, period, student, teach
       return {row,steps,live:row.lesson.live,issued:steps[0]?.issued,due:row.lesson.homework?.dueAt?.getTime()};
     });
   });
-  const dated = series.filter(s=>s.issued && s.issued >= since && s.issued <= now);
+  const dated = series.filter(s=>s.issued && s.issued >= since && s.issued < now);
   const allItems = dated.flatMap(s=>s.steps.map(step=>({row:s.row,step,mark:activity(s.live,step.id,step.generation)})));
   const items=allItems.filter(i=>required(i.step));
   const counted = items.filter(i=>!["material","blocked"].includes(i.step.phase));
-  const d = deadlines(dated,now);
+  const d = homeworkDeadlineSummary(teacherId, history.map(row => row.lesson), { from: since, to: now });
+  const exclusionLabels = {
+    unknownHistory: en ? "Unconfirmed history" : "История не подтверждена",
+    blocked: en ? "Blocked" : "Заблокированы",
+    withdrawn: en ? "Withdrawn" : "Сняты",
+    untracked: en ? "Materials or practice" : "Материалы или практика",
+    optional: en ? "Optional only" : "Только дополнительные",
+  };
+  const reasons = Object.entries(d.exclusions).flatMap(([key, count]) =>
+    count ? [exclusionLabels[key as keyof typeof exclusionLabels] + " · " + count] : []);
+  if (d.noDeadline.issues) reasons.push((en ? "No deadline" : "Без срока") + " · " + d.noDeadline.issues);
+  if (d.future) reasons.push((en ? "Deadline ahead" : "Срок ещё не наступил") + " · " + d.future);
   const ratio = (a:number,b:number) => b ? a+" / "+b+" ("+Number((100*a/b).toFixed(1))+"%)" : en ? "No data" : "Нет данных";
   const notices = await db.notification.findMany({where:{userId:{in:students.filter(s=>selected.has(s.id)).map(s=>s.userId).filter((s):s is string=>!!s)},
     kind:{in:["hw_due","homework_reminder"]},createdAt:{gte:new Date(since)}},
@@ -69,8 +80,8 @@ export async function HomeworkReport({rows, students, en, period, student, teach
     <p>{en?"Students":"Учеников"} · {selected.size} 　{en?"Assignments":"Выдач"} · {dated.length} 　{en?"Exercises":"Упражнений"} · {counted.length}</p>
     <b>{en?"Started and finished on time":"Завершены в срок среди начатых"} · {ratio(d.timely,d.started)}</b>
     <p className="small">{en?"All due":"Среди всех со сроком"} · {ratio(d.timely,d.total)}　{en?"Not started":"Без старта"} · {ratio(d.total-d.started,d.total)}</p>
-    <p className="small muted">{en?"Excluded from deadlines":"Вне расчёта по сроку"} · {d.excluded}　{en?"Unknown assignment date (all time)":"Дата выдачи неизвестна за всё время"} · {unknown.length}</p>
-    <p className="small">{en?"First essential submissions recorded":"Зафиксировано первых сдач минимума"} · {dated.filter(s=>firstMinimumAt(s)).length}</p>
+    <p className="small muted">{en?"Excluded from deadlines":"Вне расчёта по сроку"} · {reasons.join(", ") || "0"}　{en?"Unknown assignment date (all time)":"Дата выдачи неизвестна за всё время"} · {unknown.length}</p>
+    <p className="small">{en?"First essential submissions recorded":"Зафиксировано первых сдач минимума"} · {d.firstMinimums.length}</p>
     <p className="small muted">{en?"Exercise counts may overlap":"Показатели по упражнениям могут пересекаться"}</p>
     {priorities.map(p=>{
       const list=allItems.filter(i=>i.step.priority===p && !["blocked","material"].includes(i.step.phase));

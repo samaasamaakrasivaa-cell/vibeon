@@ -50,6 +50,15 @@ function history(live: unknown, scope: Scope): History {
   return { ...scope, editions: [], facts: [] };
 }
 
+/** Compact observations for a recipient already checked by the report. */
+export function readHomeworkObservation(live: unknown, scope: Scope) {
+  const ledger = history(live, scope);
+  return {
+    issues: ledger.editions.map(issue => ({ ...issue, ...scope })),
+    facts: ledger.facts.map(fact => ({ ...fact, ...scope, id: JSON.stringify([scope.studentId, scope.lessonId, fact.id]) })),
+  };
+}
+
 // Wire format consumed by the server-side HomeworkReport projection (#547).
 function currentSeries(h: History) {
   return new Map(h.editions.map(i => [i.seriesId, i]));

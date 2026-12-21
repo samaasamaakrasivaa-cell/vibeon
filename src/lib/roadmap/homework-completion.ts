@@ -96,6 +96,7 @@ export function homeworkCompletion(
   const byExercise = groupBy(observedFacts, fact => exerciseKey(fact, fact.exerciseId, fact.generation));
   const exclusions = Object.fromEntries(reasons.map(reason => [reason, 0])) as Record<Exclusion, number>;
   const eligible: { issue: HomeworkIssue; started: boolean; timely: boolean; changed: boolean }[] = [];
+  const firstMinimums: { issue: HomeworkIssue; at: number }[] = [];
   const noDeadline = { issues: 0, withNextLesson: 0, finishedByNextLesson: 0, observedNextLesson: 0, observed48h: 0, finished48h: 0 };
   const progress = { total: 0, notStarted: 0, inProgress: 0, completed: 0, full: 0, withSkips: 0, unknownFullness: 0,
     returnOpportunities: 0, returned: 0 };
@@ -126,7 +127,12 @@ export function homeworkCompletion(
     const blockedAt = (time: number) => eventRows.some(({ events }) => events.findLast(fact =>
       fact.at <= time && (fact.action === "blocked" || fact.action === "unblocked"))?.action === "blocked");
     const completion = eventRows.map(({ events }) => events.find(fact => fact.action === "completed"));
-    const finish = (time: number) => completion.every(fact => fact && fact.at <= time);
+    const firstAt = completion.every(fact => fact !== undefined)
+      ? Math.max(...completion.map(fact => fact!.at)) : undefined;
+    const finish = (time: number) => firstAt !== undefined && firstAt <= time;
+    if (firstAt !== undefined && (issue.withdrawnAt === undefined || firstAt < issue.withdrawnAt) && !blockedAt(firstAt)) {
+      firstMinimums.push({ issue, at: firstAt });
+    }
     const actions = eventRows.flatMap(({ events }) => events.filter(fact => studentActions.has(fact.action)))
       .sort((a, b) => a.at - b.at);
     if ((issue.withdrawnAt === undefined || issue.withdrawnAt > to) && !blockedAt(to)) {
@@ -199,7 +205,7 @@ export function homeworkCompletion(
     total: eligible.length, started, timely, unstarted: eligible.length - started,
     students: new Set(eligible.map(row => row.issue.studentId)).size, future, exclusions, noDeadline, progress,
     timelyKnown, timelyWithoutSkips: timelyKnown - skipped, timelyWithSkips: skipped,
-    timelyUnknown: timely - timelyKnown, accuracy: [...accuracy.values()], eligible,
+    timelyUnknown: timely - timelyKnown, accuracy: [...accuracy.values()], eligible, firstMinimums,
   };
 }
 
