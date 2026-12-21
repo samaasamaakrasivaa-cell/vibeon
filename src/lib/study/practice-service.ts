@@ -139,18 +139,21 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
     if (input.lessonId && !source) return discover ? empty : close(empty);
     // Check *all* started occurrences, including early starts outside the
     // 30-minute practice window. Shared by discover, refresh and open.
+    // Prisma stores startsAt as a UTC timestamp without time zone. Use epoch
+    // milliseconds for every bound so PostgreSQL never applies its session TZ.
     const [{busy}] = await tx.$queryRaw<{busy:boolean}[]>`
       SELECT EXISTS (
         SELECT 1 FROM "LessonInstance" l
+        CROSS JOIN LATERAL (SELECT (extract(epoch from l."startsAt")*1000)::bigint AS start_ms) clock
         WHERE l."studentId"=${studentId} AND l."teacherId"=${teacherId}
           AND (l.status='PLANNED' OR (l.status='DONE' AND l."finishedAt" IS NULL))
-          AND l."startsAt" + (l."durationMin"+30)*interval '1 minute' > ${new Date(now)}
+          AND clock.start_ms + (l."durationMin"+30)*60000::bigint > ${now}
           AND l.live #>> '{lessonSession,endedAt}' IS NULL
-          AND (l.live #>> '{lessonSession,startedFor}' = (extract(epoch from l."startsAt")*1000)::bigint::text
+          AND (l.live #>> '{lessonSession,startedFor}' = clock.start_ms::text
             OR (l.live #>> '{lessonSession,startedAt}' IS NOT NULL AND
-                l.live #>> '{lessonSession,startsAt}' = (extract(epoch from l."startsAt")*1000)::bigint::text)
-            OR (l.status='PLANNED' AND l."startsAt" <= ${new Date(now)}
-                AND l."startsAt"+l."durationMin"*interval '1 minute' > ${new Date(now)}))
+                l.live #>> '{lessonSession,startsAt}' = clock.start_ms::text)
+            OR (l.status='PLANNED' AND clock.start_ms <= ${now}
+                AND clock.start_ms + l."durationMin"*60000::bigint > ${now}))
       ) AS busy`;
     // A teacher-requested checkpoint is a separate dashboard visit. It never
     // becomes a short exercise, starts a test or competes with an imminent lesson.
