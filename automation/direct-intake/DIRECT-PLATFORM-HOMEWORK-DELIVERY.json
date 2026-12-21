@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
     "branch": "codex/platform-access/homework-delivery-audit",
-    "next": "Воспроизвести D2, предоставить 03 совместимый контракт D4 и проверить P01–P12.",
-    "stage": "implementation"
+    "head_sha": "1dbe2ac933ac725e6dc5f01ad0a445301bfe850f",
+    "next": "Совместный тест 03, ревью 07 и 00, очередь штатной публикации. Протокол G3 передан отдельно.",
+    "pr": 584,
+    "stage": "review",
+    "test_run": 50791365495
   },
   "release": null,
   "source": "direct",
