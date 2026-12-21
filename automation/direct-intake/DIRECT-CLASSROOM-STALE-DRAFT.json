@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50792629577
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50792629577,
+      "sha": "a6a89b5e3f93949954cf7df4caea644a93e54c51"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50819410955,
+      "sha": "b2f789525c0a8a0f7a2cee4eb5738cfd9960382c"
+    },
+    "owner_note": "Для владельца: Домашние задания — при сбое загрузки фильтры сохраняют запись, а текст прошлой попытки можно скопировать вручную.",
+    "review": {
+      "comment": 7912014103,
+      "result": "success",
+      "sha": "a6a89b5e3f93949954cf7df4caea644a93e54c51"
+    },
+    "site_sha": "b2f789525c0a8a0f7a2cee4eb5738cfd9960382c"
+  },
   "source": "direct",
   "version": 1
 }
