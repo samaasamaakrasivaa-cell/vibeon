@@ -278,7 +278,134 @@ async function run(test) {
       assert.equal(await productive(), 2);
       console.log("Short practice: ordinary tab, class, single credit, reset, dashboard, reload and report OK");
     }
+    // Match the visible text and the live region, including separators and a zero numerator.
+    const practice = async (page, expected) => {
+      const summary = page.locator('section > [aria-live="polite"]').filter({ hasText: /Optional practice|Дополнительная практика/ });
+      await summary.waitFor();
+      const line = summary.locator(".small.muted");
+      // A group change arrives via SSE after the teacher receives the HTTP confirmation.
+      await summary.getByText(expected, { exact: true }).waitFor();
+      assert.equal(await line.innerText(), expected);
+      assert((await summary.ariaSnapshot()).includes(expected));
+      assert(!/0\s*\/\s*0\b/.test(await summary.textContent()));
+      await fit(page);
+    };
+    if (test === "focus") {
+      const field = (id, selector) => card(a, id).locator(selector).nth(1);
+      const gapField = field(gap, ".tk-gapw input");
+      const translation = field(trans, ".tk-line");
+      const focused = async (target) => {
+        await target.waitFor();
+        await a.waitForFunction(el => el === document.activeElement, await target.elementHandle());
+      };
+      await a.goto("/class/" + la + "?tab=homework&err=0&generation=0&batch=" + key + "&item=2#task-" + gap,
+        { waitUntil: "domcontentloaded" });
+      await focused(gapField);
+      const follow = (id) => a.evaluate(taskId => { location.hash = "task-" + taskId; }, id);
+      await follow(trans);
+      await focused(translation);
+      await card(a, gap).locator("xpath=ancestor::section[1]").locator("header button[aria-expanded]").first().click();
+      assert(!(await gapField.isVisible()));
+      assert(await a.evaluate(id => location.hash === "#task-" + id, trans));
+      await follow(gap);
+      await focused(gapField);
+      await click(a, "Выполненные · 0");
+      assert(!(await translation.isVisible()));
+      await follow(trans);
+      await focused(translation);
+      assert.equal((await current(la)).answers.length, 0);
+      console.log("G02 fragment navigation OK");
+    }
+    if (test === "practice") {
+      await b.context().addCookies([{ name: "lang", value: "en", url: baseURL }]);
+      const bad = await task("Invalid", "gap", "No fields.");
+      const material = await task("Reading", "text", "Read.");
+      const optional = await task("Practice", "gap", "Go [home].");
+      // Use distinct assignments. Never manufacture an Answer for a material or blocked task.
+      for (const [page, studentId, en] of [[a, A.id, false], [b, B.id, true]]) {
+        const rec = en ? "Recommended" : "Рекомендуется";
+        const extra = en ? "Extra practice" : "Дополнительно";
+        const ready = en ? "You’re ready for class." : "К уроку всё готово.";
+        const voluntary = en ? "Optional practice" : "Практика по желанию";
+        const blocked = en ? "Teacher needs to check the task" : "Преподавателю нужно проверить задание";
+        const cases = [
+          // ID, required, recommended, extra, checked, expected practice row
+          ["C01", [gap], [trans], [], [gap], rec + " · 0/1"],
+          ["C02", [gap], [], [trans], [gap], extra + " · 0/1"],
+          ["C03", [gap, speech], [trans], [four, optional], [gap, four], rec + " · 0/1 · " + extra + " · 1/2"],
+          ["C04", [gap, trans], [], [], [], null],
+          ["C05", [], [gap, trans], [], [], rec + " · 0/2"],
+          ["C06", [], [], [gap], [gap], extra + " · 1/1"],
+          ["C07-words", [], [], [], [], null],
+          ["C07-material", [material], [], [], [], null],
+          ["C07-empty", [], [], [], [], null],
+          ["C07-blocked", [bad], [], [], [], null],
+          ["C08", [gap, bad], [trans], [], [gap], rec + " · 0/1"],
+          ["C09", [gap], [trans], [speech], [gap], rec + " · 0/1 · " + extra + " · 0/1"],
+        ];
+        for (const [id, required, recommended, more, checked, line] of cases) {
+          const taskIds = [...required, ...recommended, ...more];
+          const batch = randomUUID();
+          const priorities = Object.fromEntries([...recommended, ...more].map(taskId => [
+            taskId + ":0", [{ priority: recommended.includes(taskId) ? "recommended" : "extra",
+              version: 1, batch, at: +day(-1), due: null }],
+          ]));
+          const l = await db.lessonInstance.create({ data: {
+            studentId, teacherId, templateId, status: "DONE", startsAt: day(-1),
+            live: { homeworkPrioritiesV1: priorities,
+              homeworkBatchesV1: taskIds.length ? [{ id: batch, taskIds, issuedAt: day(-1).toISOString() }] : [] },
+            homework: { create: { taskIds, manual: true, wordTraining: id === "C07-words" ? ["new"] : [] } },
+            answers: { create: checked.map(taskId => ({
+              studentId, taskId, status: "AUTO_CHECKED", payload: { checked: true,
+                val: taskId === four ? { "0:1": "example" } : id === "C09" ? { "0:1": "one" } : { "0:1": "one", "1:1": "two" } },
+            })) },
+          } });
+          await open(page, l.id);
+          const verify = async () => {
+            if (line) await practice(page, line);
+            const content = await page.locator("body").innerText();
+            assert(!/\b0\s*\/\s*0\b/.test(content));
+            assert.equal(content.includes(ready), ["C01", "C02", "C09"].includes(id));
+            assert.equal(content.includes(blocked), required.includes(bad));
+            if (!line) assert(!content.includes(en ? "Optional practice —" : "Дополнительная практика —"));
+            if (id.startsWith("C07")) {
+              assert.equal(content.includes(en ? "Practise the lesson words" : "Повторить слова урока"), id === "C07-words");
+              assert.equal(content.includes(en ? "No homework yet." : "Домашки пока нет."), id === "C07-empty");
+              if (id === "C07-material") assert(await card(page, material).isVisible());
+            }
+            if (id === "C04") await text(page, en ? "0 of 2 complete · 2 left" : "Выполнено 0 из 2 · Осталось 2").waitFor();
+            if (id === "C05" || id === "C06") {
+              await text(page, voluntary).waitFor();
+              assert(!content.includes(en ? "For class —" : "К уроку —"));
+            }
+            if (id === "C03") {
+              await text(page, en ? "For class — 1 of 2" : "К уроку — 1 из 2").waitFor();
+              await text(page, en ? "Optional practice — 1 of 3" : "Дополнительная практика — 1 из 3").waitFor();
+              await btn(page, en ? "Remaining · 1" : "Осталось · 1").waitFor();
+            }
+            if (id === "C01" || id === "C02") {
+              await text(page, en ? "For class — 1 of 1" : "К уроку — 1 из 1").waitFor();
+              await btn(page, en ? "My lessons" : "К моим урокам").waitFor();
+              await btn(page, en ? "Continue practice" : "Продолжить практику").waitFor();
+            }
+            if (id === "C09") {
+              await text(page, en ? "Checked · Skipped 1" : "Проверено · пропущено 1").waitFor();
+              await btn(page, en ? "Remaining · 0" : "Осталось · 0").waitFor();
+              assert(content.includes(en ? "Two optional exercises" : "Осталось два упражнения по желанию"));
+            }
+          };
+          for (const width of ["C01", "C02", "C03"].includes(id) ? [360, 390, 768, 1400] : [390]) {
+            await page.setViewportSize({ width, height: 844 });
+            await verify();
+          }
+          await page.reload({ waitUntil: "domcontentloaded" });
+          await verify();
+          console.log(id, en ? "EN" : "RU", "OK");
+        }
+      }
+    }
     if (test === "group") {
+      await b.context().addCookies([{ name: "lang", value: "en", url: baseURL }]);
       await open(t, la);
       const priority = async (id, who, value, extra = [], context = t) => {
         const p = context;
@@ -293,12 +420,20 @@ async function run(test) {
           assert((await d.innerText()).includes(value === "Обязательно" ? "появится ещё одно" : "останется доступно"));
         await act(p, "hwGroupPriority", () => click(d, "Сохранить приоритет"));
       };
+      await open(b, lb);
       await priority("Second", "Ben", "Дополнительно");
+      await practice(b, "Extra practice · 0/1");
+      await open(a, la);
       await priority("Second", null, "Рекомендуется", ["Third"]);
+      await practice(a, "Рекомендуется · 0/2");
+      await practice(b, "Recommended · 0/1 · Extra practice · 0/1");
       const category = async (id, task) => (await current(id)).live.homeworkPrioritiesV1[task + ":0"].at(-1).priority;
       assert.equal(await category(la, trans), "recommended");
       assert.equal(await category(lb, trans), "extra");
       await priority("Second", "Alex", "Обязательно");
+      await practice(a, "Рекомендуется · 0/1");
+      await a.reload({ waitUntil: "domcontentloaded" });
+      await practice(a, "Рекомендуется · 0/1");
       await priority("Second", "Alex", "Рекомендуется");
       await click(t, "Подготовленные задания");
       await priority("Fourth", null, "Дополнительно");
@@ -828,7 +963,7 @@ async function main() {
   const tests =
     process.env.HOMEWORK_PRIORITY_READ_ONLY === "1"
       ? ["readonly"]
-      : ["group", "discussion", "student", "plan", "edge", "finish", "cancelledHost", "otherDraft", "compare"];
+      : ["focus", "practice", "group", "discussion", "student", "plan", "edge", "finish", "cancelledHost", "otherDraft", "compare"];
   const chosen = process.argv.slice(2);
   for (const test of chosen.length ? chosen : tests) {
     assert(tests.includes(test) || ["short", "short-conflict", "short-fast", "stale-draft", "voice-filter"].includes(test));

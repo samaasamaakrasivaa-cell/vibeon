@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { priorityProgress,required,optionalLabel } from "@/lib/homework-priority";
+import { priorityProgress, priorityLabel, required, optionalLabel } from "@/lib/homework-priority";
 import { describeAction, type StepInfo } from "@/lib/homework-progress";
 
 export function focusStep(step: StepInfo, requested = 0) {
@@ -44,22 +44,34 @@ export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pend
     else if (previous.current && !blocked && total) setFinished(true);
     previous.current = essential.remaining;
   }, [essential.remaining, skipped, blocked, total, saving]);
-  const visited = useRef(false);
+  // Read the latest assignment only when following a link. Saving an answer must not move focus.
+  const linkTarget = useRef({ steps, en, go });
+  useEffect(() => { linkTarget.current = { steps, en, go }; }, [steps, en, go]);
   useEffect(() => {
-    if (visited.current) return;
-    visited.current = true;
-    const url = new URL(location.href);
-    if (!url.hash.startsWith("#task-")) return;
-    const step = steps.find(s => "#task-" + s.id === url.hash);
-    if (!step) return setNotice(en ? "This assignment is no longer available." : "Эта выдача больше недоступна.");
-    const q = url.searchParams;
-    if (q.has("generation") && Number(q.get("generation")) !== step.generation ||
-      q.has("planVersion") && Number(q.get("planVersion")) !== step.planVersion ||
-      q.has("batch") && q.get("batch") !== step.batch)
-      return setNotice(en ? "The assignment has changed. Open the current attempt." : "Выдача изменилась. Открой текущую попытку.");
-    if (step.phase === "completed") setNotice(en ? "This exercise is already complete" : "Это упражнение уже выполнено");
-    const id = setTimeout(() => focusStep(step, Number(q.get("item"))), 350);
-    return () => { clearTimeout(id); visited.current = false; };
+    function follow(changed: boolean) {
+      const { steps, en, go } = linkTarget.current;
+      setNotice("");
+      const url = new URL(location.href);
+      if (!url.hash.startsWith("#task-")) return;
+      const step = steps.find(s => "#task-" + s.id === url.hash);
+      if (!step) return setNotice(en ? "This assignment is no longer available." : "Эта выдача больше недоступна.");
+      const q = url.searchParams;
+      if (q.has("generation") && Number(q.get("generation")) !== step.generation ||
+        q.has("planVersion") && Number(q.get("planVersion")) !== step.planVersion ||
+        q.has("batch") && q.get("batch") !== step.batch)
+        return setNotice(en ? "The assignment has changed. Open the current attempt." : "Выдача изменилась. Открой текущую попытку.");
+      if (step.phase === "completed") setNotice(en ? "This exercise is already complete" : "Это упражнение уже выполнено");
+      const item = Number(q.get("item"));
+      if (!changed) return focusStep(step, item);
+      // A native fragment change can otherwise be reverted by the next App Router render.
+      // Sync the current entry without creating another navigation or requesting lesson data.
+      window.history.replaceState(null, "", url);
+      go(step, item);
+    }
+    const timer = window.setTimeout(() => follow(false), 350);
+    const navigate = () => { clearTimeout(timer); follow(true); };
+    window.addEventListener("hashchange", navigate);
+    return () => { clearTimeout(timer); window.removeEventListener("hashchange", navigate); };
   }, []);
   const [detail, label] = first ? describeAction(first, en) : ["",""];
   if (!total && !optional.total && !blocked && !notice) return null;
@@ -75,8 +87,10 @@ export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pend
       {!!optional.total && <>
         <div className="small">{en ? `Optional practice — ${optional.done} of ${optional.total}` :
           `Дополнительная практика — ${optional.done} из ${optional.total}`}</div>
-        <div className="small muted">{en?"Recommended":"Рекомендуется"} · {recommended.done}/{recommended.total}
-          {" · "}{en?"Extra practice":"Дополнительно"} · {extra.done}/{extra.total}</div>
+        <div className="small muted">{[
+          recommended.total > 0 && `${priorityLabel("recommended", en)} · ${recommended.done}/${recommended.total}`,
+          extra.total > 0 && `${priorityLabel("extra", en)} · ${extra.done}/${extra.total}`,
+        ].filter(Boolean).join(" · ")}</div>
         {essentialReady && !saving && <p className="m-0 mt-1"><strong>{en?"You’re ready for class.":"К уроку всё готово."}</strong>
           {!!optional.remaining && (en ? optional.remaining===2 ? " Two optional exercises are available." :
             ` Optional exercises available — ${optional.remaining}.` : optional.remaining===2 ?
