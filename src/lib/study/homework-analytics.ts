@@ -1,4 +1,5 @@
 import "server-only";
+import { studyHistoryAllowed } from "./history-scope";
 import { Prisma } from "@prisma/client";
 import { modes, times, type Conditions } from "./fragments";
 import { isHomeworkTarget, type HomeworkTarget } from "./homework-target";
@@ -14,7 +15,7 @@ export type ShortHistory = AnalyticsBase & {
   openedAt?: number;
 };
 type Entry = PlanHistory | ShortHistory;
-type Writer = Pick<Prisma.TransactionClient, "$executeRaw">;
+type Writer = Pick<Prisma.TransactionClient, "$executeRaw" | "$queryRaw">;
 const retention = 90 * 24 * 60 * 60 * 1000;
 // Guard casts so a damaged event cannot stop retention for other users.
 const historyTime = Prisma.sql`CASE
@@ -28,7 +29,7 @@ const firstHistoryTime = Prisma.sql`CASE
 END`;
 
 async function save(tx: Writer, userId: string, entry: Entry) {
-  if (process.env.HOMEWORK_P3_STUDY_HISTORY !== "on") return;
+  if (!await studyHistoryAllowed(tx, { userId, studentId: entry.studentId, lessonId: entry.lessonId })) return;
   const firstAt = entry.kind === "plan" ? entry.savedAt : entry.at;
   if (firstAt < entry.at - retention) return;
   await tx.$executeRaw`
@@ -48,7 +49,7 @@ async function save(tx: Writer, userId: string, entry: Entry) {
 }
 
 /** Call from the maintenance loop even when event recording is disabled. */
-export async function purgeHomeworkStudyHistory(tx: Writer, at: number) {
+export async function purgeHomeworkStudyHistory(tx: Pick<Writer, "$executeRaw">, at: number) {
   const cutoff = at - retention;
   return tx.$executeRaw`
     UPDATE "User" SET notify = jsonb_set(notify, '{homeworkPlanMetricsV1,history}', COALESCE((
@@ -81,7 +82,7 @@ export async function recordShortHistory(tx: Writer, userId: string, studentId: 
 }
 
 export async function recordShortOpening(tx: Writer, userId: string, studentId: string, target: HomeworkTarget, exposureId: string, at: number) {
-  if (process.env.HOMEWORK_P3_STUDY_HISTORY !== "on" || !/^[a-f0-9-]{36}$/.test(exposureId)) return;
+  if (!/^[a-f0-9-]{36}$/.test(exposureId) || !await studyHistoryAllowed(tx, { userId, studentId, lessonId: target.lessonId })) return;
   const id = "short:" + exposureId;
   await tx.$executeRaw`
     UPDATE "User" SET notify = jsonb_set(notify, ARRAY['homeworkPlanMetricsV1','history',${id},'openedAt'], to_jsonb(${at}::bigint))

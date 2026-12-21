@@ -1,4 +1,5 @@
 import "server-only";
+import { studyHistoryAllowed } from "./study/history-scope";
 import { confirmedShortFacts, linkShortSave, type OpenedShort } from "./homework-short-evidence";
 import { Prisma, type User } from "@prisma/client";
 import { isDeepStrictEqual } from "node:util";
@@ -155,7 +156,7 @@ export async function syncHomeworkSeries(tx: Tx, lessonId: string, issued?: Date
     const required = (list: Exercise[]) => list.filter(e => e.tracked && e.priority === "required").length;
     const reduced = before && required(exercises) < required(before.exercises);
     h.editions.push({ seriesId, version, issuedAt: at, dueAt, nextLessonAt: next?.startsAt.getTime() ?? before?.nextLessonAt,
-      shortSessionActionsObserved: process.env.HOMEWORK_P3_STUDY_HISTORY === "on",
+      shortSessionActionsObserved: await studyHistoryAllowed(tx, { lessonId, studentId }),
       comparison: fresh && !before && !inherited ? await comparisonAtIssue(tx, teacherId, studentId, issued) : before?.comparison,
       observed: before?.observed ?? (fresh && !inherited), categoriesEnabled: true,
       reason: !before && fresh ? "issued" : reduced || removed.length ? "reduced" : added && before ? "added" : "changed",
