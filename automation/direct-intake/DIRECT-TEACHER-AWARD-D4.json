@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
     "branch": "codex/teacher/d4-award-delivery",
-    "next": "Проверка T01–15 и стыка с 01 #576.",
-    "stage": "implementation"
+    "head_sha": "c8f48bc7896acbb6f90fe72351c3727cba5e4833",
+    "next": "Сверить #584 с 01, дождаться его интеграции 00, перенаправить #585 на main, повторить CI и D4/P3.",
+    "pr": 585,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
