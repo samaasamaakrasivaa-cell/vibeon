@@ -7,8 +7,8 @@
   "progress": {
     "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
     "branch": "codex/live-classroom/practice-audit",
-    "head_sha": "0539208a881e8d8895b4dda80c590a91e72a7ce4",
-    "next": "Recheck C07 and same-document focus on updated PR",
+    "head_sha": "c19a0482d6804ca5c5bee30f10410dcbb739f678",
+    "next": "Retest rapid browser fragment changes and exact SHA CI",
     "pr": 583,
     "stage": "review"
   },
