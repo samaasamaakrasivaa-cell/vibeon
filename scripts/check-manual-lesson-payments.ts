@@ -439,7 +439,17 @@ async function checkOrdinaryPaidPack() {
     assert.equal(await read(), null);
   }
   await db.invoice.update({ where: { id }, data: { period: null } });
+  const priced = (await read())!;
+  assert.equal((await billing.adjustPaidPack(id, priced.revision, 4, priced.day, 0)).ok, false);
+  assert.equal((await billing.adjustPaidPack(id, priced.revision, 8, priced.day, 16000)).ok, true);
+  const grown = (await read())!;
+  assert.deepEqual([grown.total, grown.left, grown.amount], [8, 5, 16000]);
+  assert.equal((await db.pack.findUniqueOrThrow({ where: { id: pack.id } })).price, 16000);
+  assert.equal((await bill()).amount, 16000);
+  assert.equal(grown.edits.at(-1)?.after.amount, 16000);
+  assert.ok((await billing.adjustPaidPack(id, grown.revision, 4, priced.day, 8000)).ok);
   const current = (await read())!;
+  assert.deepEqual([current.total, current.left, current.amount], [4, 1, 8000]);
   const pending = await db.lessonInstance.create({ data: {
     teacherId, studentId, startsAt: new Date(Date.now() - 86400000), status: "DONE", price: 2000,
   } });
