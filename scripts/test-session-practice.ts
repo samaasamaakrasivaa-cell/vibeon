@@ -101,3 +101,18 @@ test("practising again requires a confirmed homework transition without skipped 
   assert.equal(practiceAfterHomework(before, after, "autoSave", false), "ready");
   assert.equal(practiceAfterHomework(before, { ...after, remainingAll:3 }, "autoSave", false), "minimum");
 });
+
+test("Russian time and phrase copy distinguishes all plural classes", async () => {
+  const { practiceTitle, sessionPracticeCopy } = await import("../src/lib/study/session-practice-copy");
+  const input = {
+    moment:"waiting" as const, type:"translate", action:"fill" as const, topic:"Артикли", optional:false,
+  };
+  assert.deepEqual([1, 2, 5, 11, 21].map(n => practiceTitle("waiting", "ru", n)), [
+    "До урока 1 минута", "До урока 2 минуты", "До урока 5 минут", "До урока 11 минут", "До урока 21 минута",
+  ]);
+  assert.deepEqual([1, 2, 5, 11, 21].map(n => sessionPracticeCopy("ru", { ...input, selected:n, missing:n }).detail), [
+    "Артикли · Осталась 1 фраза", "Артикли · Осталось 2 фразы", "Артикли · Осталось 5 фраз",
+    "Артикли · Осталось 11 фраз", "Артикли · Осталась 21 фраза",
+  ]);
+  assert.equal(sessionPracticeCopy("en", { ...input, topic:"Articles", selected:2, missing:7 }).detail, "Articles · Try 2 phrases");
+});
