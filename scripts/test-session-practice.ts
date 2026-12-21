@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { StepInfo } from "../src/lib/homework-progress";
+import { actionRequirements } from "../src/lib/tasks/action-requirements";
+import { addPracticeDeferral, canOfferPracticeHelp, nextPracticeOccasion, practiceAfterHomework, practiceChoices, recentSessionEnd, waitingPracticeLimit } from "../src/lib/study/session-practice";
+
+test("waiting window compares milliseconds before display rounding", () => {
+  const startsAt = 50 * 60_000;
+  for (const [seconds, limit] of [[1801, 0], [1800, 4], [600, 4], [599, 2], [420, 2], [300, 2], [299, 0], [180, 0], [0, 0]]) {
+    assert.equal(waitingPracticeLimit(startsAt, startsAt - seconds * 1000), limit, String(seconds));
+  }
+});
+
+test("only a fresh confirmed session end can trigger practice", () => {
+  const endedAt = 60_000;
+  assert.equal(recentSessionEnd(endedAt, endedAt - 1), false);
+  assert.equal(recentSessionEnd(endedAt, endedAt), true);
+  assert.equal(recentSessionEnd(endedAt, endedAt + 60_000), true);
+  assert.equal(recentSessionEnd(endedAt, endedAt + 60_001), false);
+});
+
+function candidate(key: string, priority: StepInfo["priority"] = "essential", filled = 8) {
+  const task = { id:key, type:"translate", content:"", options:{} };
+  const missing = filled === 8 ? [3, 9] : [1, 2, 4, 5, 6, 8, 10];
+  const step: StepInfo = { id:key, type:task.type, priority, phase:"incomplete", action:"fill",
+    filled, count:10, missing, line:0, generation:0, help:false };
+  return { key, options:task.options, step:{ ...step, requirements:actionRequirements(task, step) } };
+}
+
+test("prioritises required nearly complete work and yields bounded unique targets", () => {
+  const first = candidate("a");
+  const longer = candidate("b", "essential", 3);
+  const optional = candidate("c", "extra");
+  const other = candidate("d", "recommended");
+  const restricted = {...candidate("e"), options:{limitSec:30}};
+  const content = [restricted, optional, longer, first, other, first];
+  const choices = practiceChoices(content, 2, new Set());
+  assert.deepEqual(choices.map(c => c.key), ["a", "b", "d"]);
+  assert.deepEqual(choices[0].items, [3, 9]);
+  assert.deepEqual(choices[1].items, [1, 2]);
+  assert.deepEqual(practiceChoices(content, 2, new Set(["a", "b"])).map(c => c.key), ["d", "c"]);
+});
+
+test("repeat deferrals require distinct local days and help waits at least 24 hours", () => {
+  const monday = Date.parse("2026-12-21T02:00:00Z");
+  const wednesday = Date.parse("2026-12-23T02:00:00Z");
+  const thursday = Date.parse("2026-12-24T02:00:00Z");
+  const first = addPracticeDeferral(undefined, "current", "UTC", monday);
+  const sameDay = addPracticeDeferral(first, "current", "America/New_York", monday + 12 * 60 * 60_000);
+  assert.deepEqual(sameDay.days, [monday]);
+  const second = addPracticeDeferral(sameDay, "current", "America/New_York", wednesday);
+  assert.deepEqual(second.days, [monday, wednesday]);
+  assert.equal(canOfferPracticeHelp(second, "current", thursday - 1), false);
+  assert.equal(canOfferPracticeHelp(second, "current", thursday), true);
+  assert.equal(canOfferPracticeHelp({ ...second, helpShownAt:thursday }, "current", thursday), false);
+});
+
+test("progress or a new assignment version clears the signal, as does history expiry", () => {
+  const monday = Date.parse("2026-12-21T02:00:00Z");
+  const day = 24 * 60 * 60_000;
+  const first = addPracticeDeferral(undefined, "before", "UTC", monday);
+  const second = addPracticeDeferral(first, "before", "UTC", monday + 2 * day);
+  assert.equal(canOfferPracticeHelp(second, "after", monday + 3 * day), false);
+  assert.deepEqual(addPracticeDeferral(second, "after", "UTC", monday + 3 * day).days, [monday + 3 * day]);
+  assert.equal(canOfferPracticeHelp(second, "before", monday + 14 * day + 1), false);
+});
+
+test("the session-end trigger wins, with a single active offer, a cooldown and a daily cap", () => {
+  const now = Date.parse("2026-12-21T12:00:00Z");
+  const minute = 60_000;
+  const options = {
+    now, timeZone:"UTC", nextLessonAt:now + 5 * minute,
+    occasions:[
+      { key:"homework", reason:"homeworkCompleted" as const, validUntil:now + minute },
+      { key:"waiting", reason:"waiting" as const, validUntil:now + minute },
+      { key:"ended", reason:"sessionEnded" as const, validUntil:now + minute },
+    ],
+    impressions:[],
+  };
+  assert.equal(nextPracticeOccasion(options)?.key, "ended");
+  assert.equal(nextPracticeOccasion({ ...options, nextLessonAt: now + 5 * minute - 1 }), null);
+  const earlier = { key:"ended", at:now - 15 * minute, visibleUntil:now - 1 };
+  assert.equal(nextPracticeOccasion({ ...options, impressions:[earlier] })?.key, "waiting");
+  assert.equal(nextPracticeOccasion({ ...options, impressions:[{ ...earlier, visibleUntil:now }] }), null);
+  assert.equal(nextPracticeOccasion({ ...options, impressions:[{ ...earlier, at:earlier.at + 1 }] }), null);
+  assert.equal(nextPracticeOccasion({ ...options, impressions:[earlier,
+    { ...earlier,key:"previous-1" }, { ...earlier,key:"previous-2" },
+  ] }), null);
+});
+
+test("practising again requires a confirmed homework transition without skipped answers", () => {
+  const before = { essentialReady:false, remainingAll:1, skipped:0, needs:0 };
+  const after = { ...before, essentialReady:true, remainingAll:0 };
+  assert.equal(practiceAfterHomework(before, before, "autoSave", false), null);
+  assert.equal(practiceAfterHomework(before, after, "other", false), null);
+  assert.equal(practiceAfterHomework(before, after, "autoSave", true), null);
+  assert.equal(practiceAfterHomework(before, { ...after, skipped:1 }, "autoSave", false), null);
+  assert.equal(practiceAfterHomework(before, { ...after, needs:1 }, "autoSave", false), null);
+  assert.equal(practiceAfterHomework(before, { ...before, needs:1 }, "submit", false), null);
+  assert.equal(practiceAfterHomework(before, { ...after, needs:1 }, "submit", false), "sent");
+  assert.equal(practiceAfterHomework(before, after, "autoSave", false), "ready");
+  assert.equal(practiceAfterHomework(before, { ...after, remainingAll:3 }, "autoSave", false), "minimum");
+});
