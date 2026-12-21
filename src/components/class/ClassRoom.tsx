@@ -146,6 +146,13 @@ export type ClassData = {
   byStudent?: Record<string, { answers: Answers; statuses: Record<string, string>; reviews: Record<string, Review>; aiDrafts: Record<string, AiCheck>; words: Word[]; note?: string; times?: Record<string, [number, number]> }>;
 };
 
+// Show only typed text. Never expose answer metadata, recording links or automatic check payloads.
+function previousText(key: string, value: unknown): string {
+  if (!["val", "text", "cell", "fix"].includes(key) && !key.startsWith("wordExample:")) return "";
+  const parts = value && typeof value === "object" ? Object.values(value) : [value];
+  return parts.filter(v => typeof v === "string" && v.trim()).join("\n");
+}
+
 function restoreVisibleHomework<T>(current: Record<string, T>, saved: Record<string, T>, taskIds: string[]) {
   const next = { ...current };
   for (const id of taskIds) {
@@ -202,7 +209,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [homeworkMode, setHomeworkMode] = useState(initialHomeworkMode);
   if (homeworkMode.lesson !== d.id) setHomeworkMode(initialHomeworkMode);
   else if (!teacher && savedHomeworkMode.at > homeworkMode.at) setHomeworkMode(savedHomeworkMode);
-  const hwErr = homeworkMode.errors;
+  const [recordingView, setRecordingView] = useState<{ lesson: string; key: string; errors: boolean }>();
+  const recordingHere = !teacher && tab === "homework" && recordingView?.lesson === d.id ? recordingView : undefined;
+  const hwErr = recordingHere?.errors ?? homeworkMode.errors;
   const setHwErr = (errors: boolean) => setHomeworkMode((current) => ({ ...current, errors }));
   const [back, setBack] = useState<string | null>(null); // пришли разбирать ошибки из другого урока — туда и вернуться
   useEffect(() => { const b = new URLSearchParams(location.search).get("back"); setBack(b && /^[A-Za-z0-9_-]+$/.test(b) ? b : null); }, [d.id]);
@@ -250,7 +259,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
     write: (keepalive: boolean) => Promise<unknown>;
   }>());
   const [saveState, setSaveState] = useState<"saving" | "saved" | "error">();
-  const [recovery, setRecovery] = useState<{ taskId: string; key: string; value: unknown; storage: string }[]>([]);
+  type LocalDraft = { taskId: string; key: string; value: unknown; storage: string; generation: number; rounds: number };
+  const [recovery, setRecovery] = useState<LocalDraft[]>([]);
   const draftPrefix = `vo:assignment:${d.me.id}:${d.homeworkLessonId ?? d.id}:${own}:`;
   const answerRecovery = useRef(0);
   const [lessonSeen, setLessonSeen] = useState({ id: d.id, stamp: lessonStamp });
@@ -901,6 +911,22 @@ export function ClassRoom({ d }: { d: ClassData }) {
     return () => window.removeEventListener("pagehide", clear);
   }, [setShortOpening]);
   const [filterEpoch, setFilterEpoch] = useState(0);
+  const homeworkKey = filterEpoch + ":" + homeworkLessonId + ":" +
+    Object.values(d.discussionByLesson?.[homeworkLessonId]?.history ?? {}).reduce((n, rows) => n + rows.length, 0);
+  // A teacher's error review or a new attempt on a different task must not unmount a local recording.
+  // Keep the current view until Recorder drops its existing local-only marker. Assignments still update.
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main || teacher || tab !== "homework") { setRecordingView(undefined); return; }
+    const sync = () => {
+      if (!main.querySelector("[data-local-audio]")) setRecordingView(undefined);
+      else setRecordingView(current => current?.lesson === d.id ? current : { lesson: d.id, key: homeworkKey, errors: hwErr });
+    };
+    sync();
+    const observer = new MutationObserver(sync);
+    observer.observe(main, { subtree: true, attributes: true, attributeFilter: ["data-local-audio"], childList: !!recordingHere });
+    return () => observer.disconnect();
+  }, [teacher, tab, d.id, homeworkKey, hwErr, recordingHere]);
   useEffect(() => {
     if (!resume) return;
     const handle = window.setTimeout(() => { focusStep(resume); setResume(undefined); },450);
@@ -1125,19 +1151,41 @@ export function ClassRoom({ d }: { d: ClassData }) {
   useEffect(() => {
     if (teacher || d.preview) return;
     try {
-      const saved = Object.keys(sessionStorage).filter((key) => key.startsWith(draftPrefix)).flatMap((storage) => {
-        const [taskId, key, generation, rounds] = JSON.parse(storage.slice(draftPrefix.length));
-        const task = d.tasks.find((item) => item.id === taskId);
-        if (!task || !isAssignedHomeworkTask(task, d.homework) || d.managedWriting?.includes(taskId) ||
-          generation !== generationFor(taskId, own) || rounds !== ((d.answers[taskId]?.rounds as unknown[])?.length ?? 0) ||
-          pendingStudentText.current.has(JSON.stringify([d.id, own, taskId, key]))) return [];
-        const { value } = JSON.parse(sessionStorage.getItem(storage)!);
-        if (JSON.stringify(value) === JSON.stringify(d.answers[taskId]?.[key])) {
-          sessionStorage.removeItem(storage);
-          return [];
-        }
-        return [{ taskId, key, value, storage }];
-      });
+      const saved: LocalDraft[] = [];
+      let detached = false;
+      for (const storage of Object.keys(sessionStorage)) {
+        if (!storage.startsWith(draftPrefix)) continue;
+        try {
+          const [taskId, key, generation, rounds] = JSON.parse(storage.slice(draftPrefix.length));
+          const task = d.tasks.find((item) => item.id === taskId);
+          if (!task || !isAssignedHomeworkTask(task, d.homework) || d.managedWriting?.includes(taskId) ||
+              !Number.isSafeInteger(generation) || generation < 0 || !Number.isSafeInteger(rounds) || rounds < 0 ||
+              typeof key !== "string") continue;
+          const { value } = JSON.parse(sessionStorage.getItem(storage)!);
+          const queueKey = JSON.stringify([d.id, own, taskId, key]);
+          const generationNow = generationFor(taskId, own);
+          if (generation < generationNow) {
+            // An old request must not block editing or be retried against the new assignment.
+            if (pendingStudentText.current.get(queueKey)?.generation === generation) {
+              pendingStudentText.current.delete(queueKey);
+              detached = true;
+            }
+            if (!previousText(key, value)) continue;
+          } else {
+            if (generation !== generationNow || rounds !== ((d.answers[taskId]?.rounds as unknown[])?.length ?? 0) ||
+                pendingStudentText.current.has(queueKey)) continue;
+            if (JSON.stringify(value) === JSON.stringify(d.answers[taskId]?.[key])) {
+              sessionStorage.removeItem(storage);
+              continue;
+            }
+          }
+          saved.push({ taskId, key, value, storage, generation, rounds });
+        } catch { /* Ignore only the unreadable entry. */ }
+      }
+      if (detached && !pendingStudentText.current.size) {
+        setConflict(false);
+        setSaveState(undefined);
+      }
       setRecovery(saved);
     } catch { /* Storage is optional. */ }
   }, [teacher, d.preview, draftPrefix, d.tasks, d.homework, d.managedWriting, d.answers, generationFor, own, d.id]);
@@ -2047,15 +2095,38 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 })}
               </div>
             )}
-            {tab === "homework" && !teacher && !!recovery.length && <div className="alert mb-3">
-              {lang === "ru" ? "В этой вкладке остались несохранённые ответы." : "This tab contains unsaved answers."}
-              {recovery.map((item) => <div key={item.storage} className="flex flex-wrap gap-2 items-center">
-                <b>{d.tasks.find((task) => task.id === item.taskId)?.title}</b>
-                <span className="small break-all">{typeof item.value === "string" ? item.value : JSON.stringify(item.value)}</span>
-                <button className="btn sm tinted" onClick={() => setAnswer(item.taskId, item.key, item.value)}>{lang === "ru" ? "Восстановить" : "Restore"}</button>
-                <button className="btn sm plain" onClick={() => { sessionStorage.removeItem(item.storage); setRecovery((items) => items.filter((x) => x !== item)); }}>{lang === "ru" ? "Оставить серверный" : "Keep saved answer"}</button>
-              </div>)}
-            </div>}
+            {tab === "homework" && !teacher && !d.preview && recovery.map(item => {
+              // Check again during render, before the next effect can refresh the storage snapshot.
+              const task = d.tasks.find(t => t.id === item.taskId);
+              if (!item.storage.startsWith(draftPrefix) || !task || !isAssignedHomeworkTask(task, d.homework) ||
+                  d.managedWriting?.includes(item.taskId)) return null;
+              const generation = generationFor(item.taskId, own);
+              const discard = () => {
+                try { sessionStorage.removeItem(item.storage); } catch { return; }
+                setRecovery(items => items.filter(x => x !== item));
+              };
+              if (item.generation < generation) {
+                const text = previousText(item.key, item.value);
+                const label = lang === "ru" ? "Черновик предыдущей попытки" : "Draft from a previous attempt";
+                return text && <details key={item.storage} className="alert mb-3">
+                  <summary className="cursor-pointer break-words">{label} · {task.title}</summary>
+                  <p className="small">{lang === "ru" ? "Текст остался в этой вкладке. Его можно скопировать вручную. В новую попытку он не перенесён." :
+                    "This text is only in this tab. You can copy it manually. It was not added to your new attempt."}</p>
+                  <textarea className="textarea w-full" aria-label={label} readOnly value={text} />
+                  <button type="button" className="btn sm plain" onClick={discard}>{lang === "ru" ? "Удалить черновик" : "Delete draft"}</button>
+                </details>;
+              }
+              if (item.generation !== generation || item.rounds !== ((d.answers[item.taskId]?.rounds as unknown[])?.length ?? 0)) return null;
+              return <div key={item.storage} className="alert mb-3">
+                {lang === "ru" ? "В этой вкладке остались несохранённые ответы." : "This tab contains unsaved answers."}
+                <div className="flex flex-wrap gap-2 items-center">
+                  <b>{task.title}</b>
+                  <span className="small break-all">{typeof item.value === "string" ? item.value : JSON.stringify(item.value)}</span>
+                  <button className="btn sm tinted" onClick={() => setAnswer(item.taskId, item.key, item.value)}>{lang === "ru" ? "Восстановить" : "Restore"}</button>
+                  <button className="btn sm plain" onClick={discard}>{lang === "ru" ? "Оставить сохранённое" : "Keep saved answer"}</button>
+                </div>
+              </div>;
+            })}
             {tab === "homework" && !teacher && saveState && <div role="status" className={saveState === "error" ? "alert mb-3 sticky top-0 z-10" : "small muted mb-2"}>
               {conflict && saveState === "error" ? <>
                 {lang === "ru" ? "В другой вкладке есть более свежий ответ. Сохрани свою копию перед обновлением." : "A newer answer exists. Copy your changes before reloading."}
@@ -2094,7 +2165,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             )}
             {teacher && assignmentFailed && <p role="alert" className="alert bad">{t("cls.hwAssignmentError")}</p>}
             {tab === "homework" && (
-              <Homework key={filterEpoch + ":" + homeworkLessonId + ":" + Object.values(d.discussionByLesson?.[homeworkLessonId]?.history ?? {}).reduce((n, rows) => n + rows.length, 0)} teacher={teacher} hwTime={hwTime}
+              <Homework key={recordingHere?.key ?? homeworkKey} localAudio={!!recordingHere} teacher={teacher} hwTime={hwTime}
                 steps={steps} independent={independent} onOpening={setShortOpening} plan={planExercise} saving={saveState === "saving" || saveState === "error"}
                 myLessons={()=>void navigateHomework("/student/lessons")}
                 priorityControls={isPrep => {
@@ -2570,8 +2641,8 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   );
 }
 
-function Homework({ myLessons, priorityControls, steps, saving, independent, onOpening, plan, teacher, tasks, pendingReview, autoChecked, unfinished, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId, historyHref, finishReview, batches, completed, returned, timeZone, learnerName }: {
-  myLessons:()=>void; priorityControls:(prepared:boolean)=>React.ReactNode; steps: StepInfo[]; saving: boolean;
+function Homework({ localAudio, myLessons, priorityControls, steps, saving, independent, onOpening, plan, teacher, tasks, pendingReview, autoChecked, unfinished, training, comment, render, cards, removed = 0, onRestore, prepared, renderHouse, errTasks, prevHw, hwTime = 0, errOnly, setErrOnly, goPrev, back, onBack, selfId, historyHref, finishReview, batches, completed, returned, timeZone, learnerName }: {
+  localAudio: boolean; myLessons:()=>void; priorityControls:(prepared:boolean)=>React.ReactNode; steps: StepInfo[]; saving: boolean;
   independent?: { lesson: string; planning: boolean; fragments: boolean };
   onOpening: (opening?: ShortOpening) => void;
   plan?: (step: StepInfo, series: boolean) => React.ReactNode;
@@ -2607,7 +2678,15 @@ function Homework({ myLessons, priorityControls, steps, saving, independent, onO
     ["optional", en ? "Optional" : "По желанию", steps.filter(s=>!required(s)).map(s=>s.id)],
     ["completed", en ? "Completed" : "Выполненные", [...completed]],
   ] as const;
-  const showAll = () => { setCollapsed(new Set()); setF("all"); setErrOnly(false); };
+  const [audioWarning, setAudioWarning] = useState(false);
+  useEffect(() => { if (!localAudio) setAudioWarning(false); }, [localAudio]);
+  function wouldHideRecording(visible: readonly string[]) {
+    const blocked = !teacher && tasks.some(({ id }) => !visible.includes(id) &&
+      document.getElementById("task-" + id)?.querySelector("[data-local-audio]"));
+    setAudioWarning(blocked);
+    return blocked;
+  }
+  const showAll = () => { setAudioWarning(false); setCollapsed(new Set()); setF("all"); setErrOnly(false); };
   const go = (step: StepInfo, item?: number) => {
     onOpening();
     showAll();
@@ -2687,10 +2766,14 @@ function Homework({ myLessons, priorityControls, steps, saving, independent, onO
         <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label={t("cls.hwFilters")}>
           {filters.map(([key,label,ids]) => (key!=="optional" || !!ids.length) && <button key={key} type="button" aria-pressed={!errOnly && f === key}
             className={`btn sm ${f === key && !errOnly ? "primary" : "secondary"}`} onClick={() => {
+              if (wouldHideRecording(ids)) return;
               onOpening(); setF(key); setRetained([...ids]); setErrOnly(false); setCollapsed(new Set());
             }}>{label} · {ids.length}</button>)}
         </div>
       </>}
+      {localAudio && audioWarning && <p role="alert" className="alert mb-3">{en ?
+        "Save your recording first. Switching views would discard the local audio." :
+        "Сначала сохрани запись. При переключении несохранённое аудио исчезнет."}</p>}
       {/* сколько ученик активно делал домашку (вне урока по расписанию) — по заданиям видно под каждым */}
       {teacher && hwTime >= 60_000 && <p className="small muted mt-0 mb-4 flex items-center gap-1"><Icon name="clock" size="sm" />{t("cls.hwTime", { t: fmtMin(hwTime) })}</p>}
       {!teacher && comment && <div className="alert mb-4" style={{ background: "var(--accent-bg)", color: "var(--accent-text)" }}>{comment}</div>}
@@ -2714,7 +2797,7 @@ function Homework({ myLessons, priorityControls, steps, saving, independent, onO
           </span>
           {filterErrors
             ? <button type="button" className="btn secondary sm" onClick={() => { setF("all"); setErrOnly(false); }}>{t("cls.errAll")}</button>
-            : <button type="button" className={`btn ${errTasks.size ? "primary" : "secondary"} sm`} disabled={!errTasks.size} onClick={() => { setF("all"); setErrOnly(true); }}><Icon name="target" size="sm" />{t("cls.prevHwGo")}{errTasks.size ? ` · ${errTasks.size}` : ""}</button>}
+            : <button type="button" className={`btn ${errTasks.size ? "primary" : "secondary"} sm`} disabled={!errTasks.size} onClick={() => { if (!wouldHideRecording([])) { setF("all"); setErrOnly(true); } }}><Icon name="target" size="sm" />{t("cls.prevHwGo")}{errTasks.size ? ` · ${errTasks.size}` : ""}</button>}
         </div>
       )}
       {/* слова этого урока — одна тренировка, запускается прямо здесь (и у учителя, и у ученика) */}
