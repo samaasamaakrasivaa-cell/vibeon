@@ -94,7 +94,14 @@ assert.deepEqual(homeworkShortSessions(sessions, [fact(a1, "saved", 3.5, { short
   { shown: 3, empty: 1, eligible: 2, productive: 1, incomplete: 0, observed48h: 2, completed48h: 2 });
 assert.equal(homeworkShortSessions([session(a1, true, true)],
   [fact(a1, "saved", 3.5, { generation: 2 })], issued, time, period).productive, 0);
-assert.equal(homeworkShortSessions([session(a1)], [fact(a1, "saved", 3.5)], issued, time, period).productive, 0);
+const ambiguousSave = homeworkShortSessions([session(a1)], [fact(a1, "saved", 3.5)], issued, time, period);
+assert.deepEqual([ambiguousSave.eligible, ambiguousSave.productive, ambiguousSave.incomplete], [0, 0, 1]);
+const openedSession = { ...session(a1), openedAt: H(3.75) };
+const earlySave = homeworkShortSessions([openedSession], [fact(a1, "saved", 3.5)], issued, time, period);
+assert.deepEqual([earlySave.eligible, earlySave.productive, earlySave.incomplete], [1, 0, 0]);
+const linkedSave = homeworkShortSessions([openedSession], [fact(a1, "saved", 3.8),
+  fact(a1, "checked", 3.9, { shortSessionId: openedSession.id })], issued, time, period);
+assert.deepEqual([linkedSave.eligible, linkedSave.productive, linkedSave.incomplete], [1, 1, 0]);
 console.log("09-05 · moved plan, 1 per category, saved action distinct from starting");
 
 const absent = homeworkCompletion([b2, { ...b1, observed: false }, { ...a2, dueAt: null, nextLessonAt: H(10) }],
