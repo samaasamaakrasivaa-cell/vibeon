@@ -1,10 +1,15 @@
 {
   "claim_id": "3510b3d1e11441df9f14131a859024c3",
   "handoff": null,
-  "issue": null,
+  "issue": 577,
   "key": "DIRECT-HOMEWORK-AUDIT-D1-D5-D6",
   "owner": "homework",
-  "progress": null,
+  "progress": {
+    "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
+    "branch": "codex/homework/audit-d1-d5-d6",
+    "next": "D1: сверка исходной выдачи с 09. Затем D5/D6.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
