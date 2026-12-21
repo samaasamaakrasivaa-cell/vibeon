@@ -8,9 +8,9 @@
     "base_sha": "2d48e8a0d6909b3d3509cc0bf610e59325fbaac2",
     "branch": "codex/live-classroom/session-practice",
     "head_sha": "09cd264749b0d8034419cebe46849e2d8e1eea48",
-    "next": "В #588 исправлены UTC, переход из второй вкладки и сохранение приглашения при смене частоты. Ждём ревью 09cd2647, CI и допуска 00. Затем проверить Publish, SHA, образ и синтетическую пару.",
+    "next": "Ревью 00 от 09cd2647 и CI пройдены. Выпуск через main ведёт 00. Проверить Publish, образ, полный SHA и доступ к выделенным тестовым кабинетам на сайте.",
     "pr": 588,
-    "stage": "review",
+    "stage": "integration",
     "test_run": 50850748991
   },
   "release": null,
