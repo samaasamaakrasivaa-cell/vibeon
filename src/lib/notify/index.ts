@@ -1,6 +1,9 @@
 import "server-only";
 import { db } from "../db";
-import { currentDue } from "../homework-notices";
+import { deliverChecked, dueId, dueLesson, SENDING } from "./checked-delivery";
+import { AWARD_PENDING } from "./award";
+import { supportPrefix } from "../teacher/homework-support-rules";
+export { notifyAward } from "./award";
 import { currentPaymentReminder } from "../billing/reminders";
 import { env } from "../env";
 import { mailNotice } from "../mail";
@@ -21,9 +24,13 @@ export async function notify(n: Notice) {
   const row = await db.notification.create({ data: { userId: n.userId, kind: n.kind, title: n.title.slice(0, 300), action: n.action ?? null, link: n.link ?? null, dedupe: n.dedupe ?? null } }).catch(() => null);
   if (!row) return null; // тот же dedupe создан параллельно
   const url = n.link ? `${env.appUrl}${n.link}` : `${env.appUrl}/${user.role === "TEACHER" ? "teacher" : "student"}`;
+  // Old clients never proved an explicit Telegram choice. Personal support has its own contract.
+  if (n.kind === "award" && !n.dedupe?.startsWith(supportPrefix)) return row;
+  const visit = n.kind === "hw_due" ? await dueLesson(n.dedupe, user.id) : null;
+  if (n.kind === "hw_due" && !visit?.teacherId) return row;
   const rows = deliveryRoutes(user, n.kind, new Date(), n.quiet);
   if (rows.length) {
-    await db.delivery.createMany({ data: rows.map((r) => ({ ...r, notificationId: row.id, userId: user.id, text: n.title, link: url })) });
+    await db.delivery.createMany({ data: rows.map((r) => ({ ...r, ...(visit?.teacherId ? {id:dueId(row.id,r.channel,visit.startsAt,visit.teacherId)} : {}), notificationId: row.id, userId: user.id, text: n.title, link: url })) });
     void deliverPending().catch((e) => console.error("[notify]", e));
   }
   return row;
@@ -37,31 +44,31 @@ export async function deliverPending(now = new Date()) {
   const started = Date.now();
   try {
     // After a crash the provider may already have accepted the message.
-    await db.delivery.updateMany({ where: { status: PLAN_SENDING, notBefore: { lte: now } },
+    await db.delivery.updateMany({ where: { status: {in:[PLAN_SENDING,SENDING]}, notBefore: { lte: now } },
       data: { status: "unknown", error: "interrupted" } });
-    const list = await db.delivery.findMany({ where: { status: { in: ["pending", PLAN_PENDING] }, notBefore: { lte: now }, attempts: { lt: 5 } }, orderBy: { createdAt: "asc" }, take: 50, include: { notification: { select: { dedupe: true, kind: true, link: true } } } });
+    // Legacy ordinary awards have no proof of opt-in. Keep them intact outside
+    // the dispatch batch, without starving unrelated deliveries or touching support.
+    const list = await db.delivery.findMany({ where: {
+      status:{in:["pending", PLAN_PENDING, AWARD_PENDING]}, notBefore:{lte:now}, attempts:{lt:5},
+      OR:[{notificationId:null},{notification:{kind:{not:"award"}}},{status:AWARD_PENDING},
+        {notification:{dedupe:{startsWith:supportPrefix}}}],
+    }, orderBy:{createdAt:"asc"}, take:50, include:{notification:{select:{userId:true,dedupe:true,kind:true,link:true}}} });
     for (const d of list) {
       if (d.status === PLAN_PENDING) {
         await deliverPlan(d, () => new Date(+now + Date.now() - started))
           .catch(() => console.error("[study] Plan delivery state unavailable"));
         continue;
       }
+      if (d.status === AWARD_PENDING || d.notification?.kind === "hw_due" ||
+          (d.notification?.kind === "hw_retired" && d.notification.dedupe?.startsWith("hw:"))) {
+        await deliverChecked(d, () => new Date(+now + Date.now() - started))
+          .catch(() => console.error("[notify] checked_delivery_unavailable"));
+        continue;
+      }
       try {
         if (!(await currentPaymentReminder(d.notification?.dedupe, d.userId))) {
           await db.delivery.update({ where: { id: d.id }, data: { status: "cancelled" } });
           continue;
-        }
-        if (d.notification?.kind === "hw_due") {
-          const active = await currentDue(d.userId, d.notification.link, d.notification.dedupe, now);
-          if (!active) {
-            await db.delivery.update({ where: { id: d.id }, data: { status: "cancelled" } });
-            continue;
-          }
-          d.text = active.title;
-          d.link = env.appUrl + active.link;
-          const claimed = await db.delivery.updateMany({ where: {id:d.id, status:"pending", notBefore:{lte:now}},
-            data:{notBefore:new Date(+now+300000)} });
-          if (!claimed.count) continue;
         }
         if (d.channel === "telegram") await tgSend(d.to, d.text, d.link ?? undefined);
         else {

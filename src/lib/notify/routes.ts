@@ -26,3 +26,18 @@ export function deliveryRoutes(user: Pick<User, "role" | "notify" | "timezone" |
   if (st.email[cat] && user.email) rows.push({ channel: "email", to: user.email, notBefore: when });
   return rows;
 }
+
+// Resolve the intersection on the real timeline. Local hours may be repeated
+// or skipped at a DST change, and two overlapping quiet periods can cross midnight.
+export function allowedAt(now: Date, timezone: string, quiet: [number, number] | null, award: boolean) {
+  const format = new Intl.DateTimeFormat("en-GB", { hour:"2-digit", hourCycle:"h23", timeZone: timezone });
+  const blocked = (hour: number, [start, end]: [number, number]) =>
+    start < end ? hour >= start && hour < end : start !== end && (hour >= start || hour < end);
+  if (quiet && !quiet.every(h => Number.isInteger(h) && h >= 0 && h < 24)) return;
+  let at = +now;
+  for (let i = 0; i <= 26 * 60; i++) {
+    const hour = Number(format.format(at));
+    if ((!quiet || !blocked(hour, quiet)) && (!award || !blocked(hour, [22, 9]))) return new Date(at);
+    at = (Math.floor(at / 60000) + 1) * 60000;
+  }
+}
