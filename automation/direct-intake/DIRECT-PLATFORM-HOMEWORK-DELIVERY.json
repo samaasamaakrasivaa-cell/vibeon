@@ -1,10 +1,15 @@
 {
   "claim_id": "c7e4e419c5d242939606f91dcde4a2ea",
   "handoff": null,
-  "issue": null,
+  "issue": 576,
   "key": "DIRECT-PLATFORM-HOMEWORK-DELIVERY",
   "owner": "platform-access",
-  "progress": null,
+  "progress": {
+    "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
+    "branch": "codex/platform-access/homework-delivery-audit",
+    "next": "Воспроизвести D2, предоставить 03 совместимый контракт D4 и проверить P01–P12.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
