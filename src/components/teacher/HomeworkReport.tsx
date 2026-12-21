@@ -1,29 +1,19 @@
 import {required,priorityLabel,priorities} from "@/lib/homework-priority";
 import Link from "next/link";
-import { homeworkReportDetails } from "@/lib/homework";
-import { homeworkReportOverview, homeworkReportSelection, homeworkReportStudents } from "@/lib/homework-report-selection";
+import { loadHomeworkReportData, type HomeworkReportQuery } from "@/lib/homework-report-data";
 import { activity } from "@/lib/homework-milestones";
-import { homeworkDeadlineSummary } from "@/lib/homework-report-summary";
 import { homeworkUrl, remainingStep } from "@/lib/homework-progress";
 import { homeworkPolicy } from "@/lib/tasks/homework-shape";
 import { TYPES, type TaskType } from "@/lib/tasks/catalog";
-import { db } from "@/lib/db";
 import { paused, sameAttempt } from "@/lib/homework-notices";
-import { HomeworkReportSection, type HomeworkReportQuery } from "@/components/roadmap/HomeworkReportSection";
+import { HomeworkReportSection } from "@/components/roadmap/HomeworkReportSection";
 
-export async function HomeworkReport({students, en, period, student, teacherId, query, details}: {
-  students: {id:string; name:string; lastName:string|null;userId:string|null}[]; en:boolean; period?:string; student?:string;
-  teacherId: string; query: HomeworkReportQuery; details: boolean;
+export async function HomeworkReport({en, period, student, teacherId, query, details}: {
+  en: boolean; period?: string; student?: string; teacherId: string; query: HomeworkReportQuery; details: boolean;
 }) {
-  const days = [7,14,28,90].includes(Number(period)) ? Number(period) : homeworkPolicy.days;
-  const now = Date.now(), since = now - days * homeworkPolicy.interval;
-  const window = { from: since, to: now };
-  const selected = homeworkReportStudents(students, student);
-  const selectedIds = selected.map(recipient => recipient.id);
-  const selection = await homeworkReportSelection(teacherId, selectedIds, window);
-  const overview = homeworkReportOverview(selection, window);
-  const detailIds = selection.filter(row => row.matchesPeriod).map(row => row.id);
-  const history = details ? await homeworkReportDetails(teacherId, detailIds, selectedIds) : [];
+  const { days, window, students, selected, history, roadmap, notices, overview, deadlines: d } =
+    await loadHomeworkReportData(teacherId, { period, student, query, details });
+  const { from: since, to: now } = window;
   const dated = history.flatMap(row => {
     const steps = row.steps.filter(step => step.issued !== undefined && step.issued >= since && step.issued < now);
     return steps.length ? [{ row, steps, live: row.lesson.live }] : [];
@@ -31,7 +21,6 @@ export async function HomeworkReport({students, en, period, student, teacherId, 
   const allItems = dated.flatMap(s=>s.steps.map(step=>({row:s.row,step,mark:activity(s.live,step.id,step.generation)})));
   const items=allItems.filter(i=>required(i.step));
   const counted = items.filter(i=>!["material","blocked"].includes(i.step.phase));
-  const d = homeworkDeadlineSummary(teacherId, selection, window);
   const exclusionLabels = {
     unknownHistory: en ? "Unconfirmed history" : "История не подтверждена",
     blocked: en ? "Blocked" : "Заблокированы",
@@ -44,9 +33,6 @@ export async function HomeworkReport({students, en, period, student, teacherId, 
   if (d.noDeadline.issues) reasons.push((en ? "No deadline" : "Без срока") + " · " + d.noDeadline.issues);
   if (d.future) reasons.push((en ? "Deadline ahead" : "Срок ещё не наступил") + " · " + d.future);
   const ratio = (a:number,b:number) => b ? a+" / "+b+" ("+Number((100*a/b).toFixed(1))+"%)" : en ? "No data" : "Нет данных";
-  const notices = details && selected.length ? await db.notification.findMany({where:{userId:{in:selected.map(s=>s.userId).filter((s):s is string=>!!s)},
-    kind:{in:["hw_due","homework_reminder"]},createdAt:{gte:new Date(since),lt:new Date(now)}},
-    orderBy:{createdAt:"desc"},select:{kind:true,createdAt:true,link:true,readAt:true,deliveries:{select:{sentAt:true}}}}) : [];
   const credited = new Set<string>();
   const observed = notices.filter(n=>+n.createdAt <= now-homeworkPolicy.observation);
   const followed = observed.filter(n=>{
@@ -129,6 +115,6 @@ export async function HomeworkReport({students, en, period, student, teacherId, 
     <p className="small">{en?"Finished within 48 hours after reminder":"Завершено за 48 часов после напоминания"} · {ratio(followed.length,observed.length)}</p>
     </div>}
     <HomeworkReportSection teacherId={teacherId} rows={history} students={students} en={en} details={details}
-      days={days as 7 | 14 | 28 | 90} student={student} query={query} now={now} />
+      days={days} period={window} student={student} roadmap={roadmap} />
   </section>;
 }

@@ -1,5 +1,5 @@
 import { HomeworkReport } from "@/components/teacher/HomeworkReport";
-import type { HomeworkReportQuery } from "@/components/roadmap/HomeworkReportSection";
+import type { HomeworkReportQuery } from "@/lib/homework-report-data";
 import { describeAction, homeworkUrl } from "@/lib/homework-progress";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
@@ -36,13 +36,9 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
   const match = (s?: { name: string; lastName: string | null } | null) => !q || nameOf(s).toLowerCase().includes(q);
 
   if (kind === "hw" && (sp.view === "report" || sp.days || sp.student !== undefined)) {
-    const students = await db.student.findMany({
-      where: { teacherId: me.id, status: "ACTIVE" }, orderBy: { name: "asc" },
-      select: { id: true, name: true, lastName: true, userId: true },
-    });
     return <div className="page">
       <Link href="/teacher/homework" className="alink mb-3 inline-block">{lang === "en" ? "Back to review" : "Обратно к проверке"}</Link>
-      <HomeworkReport students={students} period={sp.days} student={sp.student}
+      <HomeworkReport period={sp.days} student={sp.student}
         teacherId={me.id} query={sp} en={lang === "en"} details={sp.details === "1"} />
     </div>;
   }

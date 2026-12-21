@@ -9,16 +9,27 @@ assert.equal(process.env.BILLING_SCHEDULER, "off");
 assert.ok(!process.env.TELEGRAM_BOT_TOKEN && !process.env.SMTP_HOST && process.env.AI_PROVIDER === "mock");
 
 const db = new PrismaClient({ log: [{ emit: "event", level: "query" }] });
-Object.assign(globalThis, { prisma: db });
 let queries = 0;
+let read: { rows: number; bytes: number } | undefined;
 db.$on("query", () => { queries++; });
+const instrumented = db.$extends({
+  query: { async $allOperations({ args, query }) {
+    const result = await query(args);
+    if (read) {
+      read.rows += Array.isArray(result) ? result.length : Number(result !== null);
+      read.bytes += Buffer.byteLength(JSON.stringify(result));
+    }
+    return result;
+  } },
+});
+Object.assign(globalThis, { prisma: instrumented });
 
 const DAY = 86_400_000;
 const now = Date.parse("2026-12-21T12:00:00Z");
 const at = (daysAgo: number) => now - daysAgo * DAY;
 
 async function main() {
-  const { homeworkHistoryForReview, homeworkPendingReview, homeworkReportDetails } = await import("../src/lib/homework");
+  const { homeworkPendingReview, homeworkReportDetails } = await import("../src/lib/homework");
   const { homeworkReportOverview, homeworkReportSelection, homeworkReportStudents } = await import("../src/lib/homework-report-selection");
   const { homeworkDeadlineSummary } = await import("../src/lib/homework-report-summary");
   const { homeworkBatchKey, recordWordPracticeIssue } = await import("../src/lib/class/homework-batches");
@@ -55,7 +66,8 @@ async function main() {
     const required = { id: task.id, generation: 0, priority: "required", format: "translate", tracked: true, planVersion: 0 };
     const base = { seriesId: stamp, version: 1, generation: 0, exerciseId: task.id, attempt: 1, cycle: 1 };
     const ledger = { ...scope, editions: [{ seriesId: stamp, version: 1, reason: "issued", observed: true,
-      categoriesEnabled: true, issuedAt: issueAt, dueAt: issueAt + DAY / 2, exercises: [required] }],
+      categoriesEnabled: true, issuedAt: issueAt, dueAt: issueAt + DAY / 2, exercises: [required],
+      comparison: { variant: "control", level: "A2", frequency: "weekly", calendar: "ordinary" } }],
       facts: [{ ...base, id: "1", action: "completed", at: issueAt + DAY / 4, skipped: 1 }] };
     return {
       id, teacherId: owner.id, studentId: recipient.id, templateId: template.id, groupId: group.id,
@@ -150,27 +162,103 @@ async function main() {
   assert.ok((await homeworkPendingReview(owner.id)).some(row => row.lesson.id === "audit-0-365"));
   console.log("H09 H10 H12–H14: scoped periods, old lesson, checked skip, draft, queue, group isolation, legacy and words-only");
 
-  async function measure<T extends unknown[]>(load: () => Promise<T>) {
+  const rewardCases = [
+    { recipient: a, index: 0, shownAt: at(2), confirmedAt: at(1.75), weeklyShows: 1 },
+    { recipient: b, index: 1, shownAt: at(7.5), confirmedAt: at(6.5), weeklyShows: 0 },
+  ];
+  for (const { recipient, index, shownAt, confirmedAt } of rewardCases) {
+    const source = rows.find(row => row.id === `audit-${index}-61`)!;
+    await db.studentEvent.create({ data: {
+      id: `hw-cheer-audit-${index}`, teacherId: owner.id, studentId: recipient.id,
+      day: new Date(shownAt).toISOString().slice(0, 10), createdAt: new Date(shownAt),
+      text: JSON.stringify({ lessonId: source.id, batch: source.live.homeworkBatchesV1[0].id,
+        taskId: task.id, generation: 0, later: index === 1, confirmedAt }),
+    } });
+  }
+  const rewardResults = [];
+  for (const { recipient, weeklyShows } of rewardCases) {
+    for (const days of [7, 90]) {
+      const result = await observedHomeworkReport(owner.id, [a, b, empty], { from: at(days), to: now }, { studentId: recipient.id });
+      const reward = result?.rewards;
+      const actual = [reward?.proposed, reward?.confirmed, reward?.observedFollowing, reward?.timelyFollowing];
+      const expected = [days === 7 ? weeklyShows : 1, 1, 1, 1];
+      rewardResults.push({ weeklyShows, days, actual, expected });
+    }
+  }
+  console.log("P3 reward regression, [shown, confirmed, observed next, timely next]", rewardResults);
+  for (const { actual, expected } of rewardResults) assert.deepEqual(actual, expected);
+
+
+
+  const { loadHomeworkReportData } = await import("../src/lib/homework-report-data");
+  const source = rows.find(row => row.id === "audit-0-61")!;
+  const supportPayload = { lessonId: source.id, batch: source.live.homeworkBatchesV1[0].id,
+    taskId: task.id, generation: 0, later: true, confirmedAt: at(1.75) };
+  await db.studentEvent.createMany({ data: [
+    { id: "hw-cheer-audit-wrong-recipient", teacherId: owner.id, studentId: empty.id,
+      day: "2026-12-19", createdAt: new Date(at(2)), text: JSON.stringify(supportPayload) },
+    { id: "hw-cheer-audit-foreign-owner", teacherId: foreign.id, studentId: a.id,
+      day: "2026-12-19", createdAt: new Date(at(2)), text: JSON.stringify(supportPayload) },
+    { id: "hw-cheer-audit-invalid", teacherId: owner.id, studentId: a.id,
+      day: "2026-12-19", createdAt: new Date(at(2)), text: "invalid historical event" },
+  ] });
+  assert.equal((await observedHomeworkReport(owner.id, [empty], period, {}))?.rewards, undefined);
+  assert.equal((await observedHomeworkReport(foreign.id, [a], period, {}))?.rewards, undefined);
+
+  const support = await db.studentEvent.findUniqueOrThrow({ where: { id: "hw-cheer-audit-0" } });
+  for (const mismatch of [{ taskId: essay.id }, { generation: 1 }, { batch: "other-series" }]) {
+    await db.studentEvent.update({ where: { id: support.id }, data: { text: JSON.stringify({ ...supportPayload, ...mismatch }) } });
+    const report = await observedHomeworkReport(owner.id, [a], period, {});
+    assert.equal(report?.rewards?.confirmed, 1);
+    assert.equal(report?.rewards?.observedFollowing, 0);
+  }
+  await db.studentEvent.update({ where: { id: support.id }, data: { text: support.text } });
+
+  async function measure(load: () => Promise<unknown>) {
     const times = [];
-    let sample: T = [] as unknown as T;
-    let count = 0;
+    let snapshot = { queries: 0, rows: 0, approxBytes: 0 };
     for (let i = 0; i < 8; i++) {
       const start = performance.now();
       queries = 0;
-      sample = await load();
+      const costs = { rows: 0, bytes: 0 };
+      read = costs;
+      try { await load(); } finally { read = undefined; }
       if (i >= 2) times.push(performance.now() - start);
-      count = queries;
+      snapshot = { queries, rows: costs.rows, approxBytes: costs.bytes };
     }
     times.sort((left, right) => left - right);
-    return { queries: count, records: sample.length, approxBytes: Buffer.byteLength(JSON.stringify(sample)),
-      medianMs: Math.round((times[2] + times[3]) / 2), minMs: Math.round(times[0]), maxMs: Math.round(times.at(-1)!) };
+    return { ...snapshot, medianMs: Math.round((times[2] + times[3]) / 2),
+      minMs: Math.round(times[0]), maxMs: Math.round(times.at(-1)!) };
   }
-  for (const [label, ids, days] of [["one 7d", [a.id], 7], ["all 90d", [a.id, b.id, empty.id], 90]] as const) {
-    const before = await measure(() => homeworkHistoryForReview(owner.id));
-    const after = await measure(() => homeworkReportSelection(owner.id, [...ids], { from: at(days), to: now }));
-    assert.equal(after.queries, 1);
-    assert.ok(after.approxBytes < before.approxBytes);
-    console.log("H11 report metadata query", label, { before, after });
+  const load = (days: number, student?: string, details = false) =>
+    loadHomeworkReportData(owner.id, { now, period: String(days), student, details, query: {} });
+  for (const [label, selected, days] of [["one 7d", b.id, 7], ["all 90d", undefined, 90]] as const) {
+    for (const details of [false, true]) {
+      console.log("H11 complete report data", label, { details, ...await measure(() => load(days, selected, details)) });
+    }
   }
+
+  const withoutDetails = await load(7, b.id);
+  const expanded = await load(7, b.id, true);
+  assert.deepEqual(expanded.roadmap, withoutDetails.roadmap);
+  assert.equal(expanded.roadmap.observed?.rewards?.timelyFollowing, 1);
+  assert.equal((await load(7, outside.id)).overview.assignments, 0);
+
+  const before = await measure(() => load(90));
+  const additionalParticipants = await Promise.all(Array.from({ length: 20 }, (_, i) =>
+    student(owner.id, "Reward participant " + i)));
+  await db.lessonInstance.createMany({ data: additionalParticipants.map((recipient, i) => ({
+    id: "audit-scale-" + i, studentId: recipient.id, teacherId: owner.id, startsAt: new Date(at(61)), status: "DONE",
+  })) });
+  await db.studentEvent.createMany({ data: additionalParticipants.map((recipient, i) => ({
+    id: "hw-cheer-audit-scale-" + i, studentId: recipient.id, teacherId: owner.id,
+    day: "2026-12-19", createdAt: new Date(at(2)),
+    text: JSON.stringify({ ...supportPayload, lessonId: "audit-scale-" + i }),
+  })) });
+  const after = await measure(() => load(90));
+  assert.equal((await load(90)).roadmap.observed?.rewards?.confirmed, 22);
+  assert.equal(after.queries, before.queries, "adding participants must not add database queries");
+  console.log("H11 reward participation 2 → 22", { before, after });
+
 }
 main().finally(() => db.$disconnect());

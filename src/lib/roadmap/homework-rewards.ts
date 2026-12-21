@@ -3,7 +3,7 @@ import { homeworkOutcomesAfterSupport, nextHomeworkAfterSupport, type HomeworkSu
 import type { ObservedHomeworkIssue } from "./homework-observation";
 
 export type RewardEvidence = {
-  id: string; studentId: string; lessonId: string; batch: string; generation: number;
+  id: string; studentId: string; lessonId: string; taskId: string; batch: string; generation: number;
   shownAt: number; hiddenAt?: number; confirmedAt?: number;
 };
 
@@ -18,7 +18,7 @@ export function homeworkRewardReport(events: readonly RewardEvidence[], issues: 
   for (const event of confirmed) {
     const versions = issues.filter(issue => issue.teacherId === time.teacherId && issue.studentId === event.studentId &&
       issue.lessonId === event.lessonId && issue.seriesId === event.batch && issue.issuedAt <= event.shownAt && issue.observed &&
-      issue.exercises.some(exercise => exercise.generation === event.generation));
+      issue.exercises.some(exercise => exercise.id === event.taskId && exercise.generation === event.generation));
     if (versions.length !== 1) continue; // The reward contains a generation, not an edition.
     links.push({ ...versions[0], id: JSON.stringify([event.studentId, event.id, "confirmed"]), type: "rewardConfirmed",
       at: event.confirmedAt! });

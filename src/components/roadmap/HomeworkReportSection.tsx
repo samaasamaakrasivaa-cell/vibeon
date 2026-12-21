@@ -1,35 +1,23 @@
 import { HomeworkCompletionReport } from "./HomeworkCompletionReport";
-import { homeworkHour, type HomeworkFilter } from "@/lib/roadmap/homework-completion";
-import { confirmedHomeworkActivity, observedHomeworkReport } from "@/lib/roadmap/homework-report-source";
-import type { homeworkHistoryForReview } from "@/lib/homework";
+import type { HomeworkPeriod } from "@/lib/roadmap/homework-completion";
+import type { loadHomeworkReportData } from "@/lib/homework-report-data";
 import { TYPES, type TaskType } from "@/lib/tasks/catalog";
 
-export type HomeworkReportQuery = { p3Format?: string; p3Category?: string; p3Mode?: string; p3Planned?: string };
+type ReportData = Awaited<ReturnType<typeof loadHomeworkReportData>>;
 
-export async function HomeworkReportSection({ teacherId, rows, students, en, days, student, query, now, details }: {
+export function HomeworkReportSection({ teacherId, rows, students, en, days, student, roadmap, period, details }: {
   teacherId: string;
-  rows: Awaited<ReturnType<typeof homeworkHistoryForReview>>;
-  students: readonly { id: string; userId: string | null; name: string; lastName: string | null }[];
+  rows: ReportData["history"];
+  students: ReportData["students"];
   en: boolean;
   days: 7 | 14 | 28 | 90;
   student?: string;
-  query: HomeworkReportQuery;
-  now: number;
+  roadmap: ReportData["roadmap"];
+  period: HomeworkPeriod;
   details: boolean;
 }) {
-  const format = Object.hasOwn(TYPES, query.p3Format ?? "") ? query.p3Format : undefined;
-  const category = query.p3Category;
-  const mode = query.p3Mode;
-  const filter: HomeworkFilter = {
-    studentId: student || undefined,
-    format,
-    category: category === "required" || category === "recommended" || category === "optional" ? category : undefined,
-    mode: mode === "any" || mode === "noMic" || mode === "silent" || mode === "written" ? mode : undefined,
-    planned: query.p3Planned === "yes" ? true : query.p3Planned === "no" ? false : undefined,
-  };
-  const period = { from: now - days * 24 * homeworkHour, to: now };
-  const known = await confirmedHomeworkActivity(teacherId, students, period, filter).catch(() => undefined);
-  const observed = await observedHomeworkReport(teacherId, students, period, filter, known?.deliveries).catch(() => undefined);
+  const { known, observed, filter } = roadmap;
+  const { format } = filter;
   const formats = [...new Set([
     ...(observed?.formats ?? []),
     ...rows.filter(row => row.lesson.teacherId === teacherId).flatMap(row => row.steps.map(step => step.type)),

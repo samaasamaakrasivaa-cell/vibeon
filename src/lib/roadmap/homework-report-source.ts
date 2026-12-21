@@ -6,11 +6,11 @@ import { readPlans } from "@/lib/study/plan-store";
 import { type HomeworkTarget } from "@/lib/study/homework-target";
 import { homeworkCompletion, homeworkEditionKey, homeworkHour, type HomeworkFilter, type HomeworkPeriod } from "./homework-completion";
 import { homeworkObservationKey, validateHomeworkEvidence } from "./homework-observation";
-import { loadHomeworkEvidence } from "@/lib/homework-evidence";
+import { readHomeworkObservation } from "@/lib/homework-evidence";
 import { homeworkStudyHistoryAt, readHomeworkStudyHistory } from "../study/homework-analytics";
 import { homeworkStudyEdition, projectHomeworkStudyHistory } from "./homework-study-source";
 import { homeworkPlanReturns, homeworkReminderOutcomes, homeworkShortSessions } from "./homework-interventions";
-import { homeworkSupportFacts } from "@/lib/teacher/homework-support";
+import { homeworkSupportFactsForReport } from "@/lib/teacher/homework-support";
 import { homeworkRewardReport } from "./homework-rewards";
 import { compareHomeworkPeriods, type PilotPeriod } from "./homework-pilot";
 import { z } from "zod";
@@ -55,22 +55,26 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
   period: HomeworkPeriod, filter: HomeworkFilter, delivered: readonly ConfirmedReminder[] = []) {
   const selectedIds = recipients.filter(student => !filter.studentId || student.id === filter.studentId).map(s => s.id);
   if (!selectedIds.length) return;
-  const [teacher, learners] = await Promise.all([
+  const includeRewards = !filter.mode && !filter.format && !filter.category && filter.planned === undefined;
+  const [teacher, learners, rewardEvents] = await Promise.all([
     db.user.findUnique({ where: { id: teacherId, role: "TEACHER" }, select: { id: true, role: true } }),
     db.student.findMany({ where: { teacherId, id: { in: selectedIds }, user: { role: "STUDENT" } },
       select: { id: true, user: { select: { notify: true } } } }),
+    includeRewards ? homeworkSupportFactsForReport(teacherId, selectedIds, period).catch(() => undefined) : undefined,
   ]);
   if (!teacher) return;
   const entries = learners.flatMap(learner => readHomeworkStudyHistory(learner.user?.notify, learner.id, -Infinity, period.to));
   const windows = pilotWindows();
   const from = Math.min(period.from, windows?.before.from ?? Infinity, windows?.after.from ?? Infinity);
   const targetLessons = [...new Set([...delivered.map(entry => entry.target.lessonId),
-    ...entries.flatMap(entry => entry.target?.lessonId ?? [])])];
+    ...entries.flatMap(entry => entry.target?.lessonId ?? []),
+    ...(rewardEvents ?? []).flatMap(event => within(event.confirmedAt, period) ? [event.lessonId] : []),
+  ])];
   // Retain every version and event of a selected lesson. A dated event or an exact
   // plan/reminder target can refer to an assignment issued before the report window.
-  const lessons = await db.$queryRaw<{ id: string | null; earliest: number | null }[]>`
+  const lessons = await db.$queryRaw<{ id: string | null; studentId: string | null; live: unknown; earliest: number | null }[]>`
     WITH owned AS (
-      SELECT l.id,
+      SELECT l.id, l."studentId", l.live->${homeworkObservationKey} AS ledger,
         CASE WHEN jsonb_typeof(l.live->${homeworkObservationKey}->'editions') = 'array'
           THEN l.live->${homeworkObservationKey}->'editions' ELSE '[]'::jsonb END AS editions,
         CASE WHEN jsonb_typeof(l.live->${homeworkObservationKey}->'facts') = 'array'
@@ -84,7 +88,7 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
       SELECT min(CASE WHEN jsonb_typeof(e->'issuedAt') = 'number' THEN (e->>'issuedAt')::double precision END) AS earliest
       FROM owned CROSS JOIN LATERAL jsonb_array_elements(editions) e WHERE e->'observed' = 'true'::jsonb
     ), candidates AS (
-      SELECT id FROM owned o WHERE EXISTS (
+      SELECT id, "studentId", ledger FROM owned o WHERE EXISTS (
         SELECT FROM jsonb_array_elements(o.editions) e
         WHERE CASE WHEN jsonb_typeof(e->'issuedAt') = 'number' THEN (e->>'issuedAt')::numeric >= ${from}
           AND (e->>'issuedAt')::numeric <= ${period.to} ELSE false END
@@ -94,9 +98,16 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
           AND (f->>'at')::numeric <= ${period.to} ELSE false END
       ) ${targetLessons.length ? Prisma.sql`OR o.id IN (${Prisma.join(targetLessons)})` : Prisma.empty}
     )
-    SELECT candidates.id, coverage.earliest FROM coverage LEFT JOIN candidates ON true
+    SELECT c.id, c."studentId", jsonb_build_object(${homeworkObservationKey}::text, c.ledger) AS live, coverage.earliest
+    FROM coverage LEFT JOIN candidates c ON true
   `;
-  const { issues, facts } = validateHomeworkEvidence(await loadHomeworkEvidence(db, teacher, lessons.flatMap(lesson => lesson.id ?? [])));
+  const accounts = new Map(learners.map(learner => [learner.id, learner.user?.notify]));
+  const sources = lessons.flatMap(lesson => lesson.id && lesson.studentId
+    ? [readHomeworkObservation(lesson.live, { teacherId, studentId: lesson.studentId, lessonId: lesson.id }, accounts.get(lesson.studentId))]
+    : []);
+  const { issues, facts } = validateHomeworkEvidence({
+    issues: sources.flatMap(source => source.issues), facts: sources.flatMap(source => source.facts),
+  });
   const study = projectHomeworkStudyHistory(teacherId, entries, issues, period, filter);
   const earliest = lessons[0]?.earliest ?? Infinity;
   // Only versions explicitly marked observed by the source contribute negative
@@ -129,8 +140,8 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
       if (value.total) trend.unshift({ ...interval, started: value.started, timely: value.timely, total: value.total });
     }
   }
-  const rewards = filter.mode || filter.format || filter.category || filter.planned !== undefined
-    ? undefined : await confirmedRewards(teacherId, selectedIds, issues, facts, period).catch(() => undefined);
+  const rewards = rewardEvents?.length
+    ? homeworkRewardReport(rewardEvents, issues, facts, { teacherId, ...period }, period) : undefined;
   const pilot = windows && observation && !filter.mode && filter.planned === undefined
     ? compareHomeworkPeriods(issues, facts, observation, windows.before, windows.after, filter)
     : null;
@@ -147,29 +158,6 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
     },
     trend, rewards, comparison: pilot?.strata.length ? pilot : undefined,
   };
-}
-
-async function confirmedRewards(teacherId: string, selectedIds: string[], issues: Parameters<typeof homeworkRewardReport>[1],
-  facts: Parameters<typeof homeworkRewardReport>[2], period: HomeworkPeriod) {
-  const participating = await db.studentEvent.findMany({
-    where: { teacherId, studentId: { in: selectedIds }, id: { startsWith: "hw-cheer-" },
-      student: { teacherId } },
-    distinct: ["studentId"], select: { studentId: true },
-  });
-  const events = (await Promise.all(participating.map(async ({ studentId }) =>
-    (await homeworkSupportFacts(teacherId, studentId)).map(event => ({ ...event, studentId }))))).flat();
-  if (!events.length) return;
-  const origins = await db.lessonInstance.findMany({
-    where: { teacherId, studentId: { in: participating.map(s => s.studentId) },
-      id: { in: [...new Set(events.map(event => event.lessonId))] } },
-    select: { id: true, studentId: true },
-  });
-  const owner = new Map(origins.map(lesson => [lesson.id, lesson.studentId]));
-  const scoped = events.filter(event => owner.get(event.lessonId) === event.studentId);
-  if (!scoped.length) return;
-  const observed = scoped.some(event => [event.shownAt, event.hiddenAt, event.confirmedAt].some(at => within(at, period)));
-  if (!observed) return;
-  return homeworkRewardReport(scoped, issues, facts, { teacherId, from: period.from, to: period.to }, period);
 }
 
 export async function confirmedHomeworkActivity(teacherId: string, recipients: readonly Recipient[],
