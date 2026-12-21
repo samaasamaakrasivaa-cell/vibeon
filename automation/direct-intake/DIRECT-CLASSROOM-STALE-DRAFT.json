@@ -8,7 +8,7 @@
     "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
     "branch": "codex/live-classroom/stale-draft",
     "head_sha": "a6a89b5e3f93949954cf7df4caea644a93e54c51",
-    "next": "CI and exact synthetic stale-draft and voice-filter passed. Await 00 final integration review and queue in 8 comment 7911246015.",
+    "next": "CI and joint 4036ebe4 passed. Student 04 verified exact head in 7912014103. Await Tech Lead 00 integration review and queue in 8 comment 7911246015. Recheck actual release tree and G3.",
     "pr": 586,
     "stage": "blocked",
     "test_run": 50792629577
