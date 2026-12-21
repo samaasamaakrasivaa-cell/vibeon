@@ -1,10 +1,15 @@
 {
   "claim_id": "b3a2d6b211404fdd9742b9558c0a0430",
   "handoff": null,
-  "issue": null,
+  "issue": 581,
   "key": "DIRECT-CLASSROOM-STALE-DRAFT",
   "owner": "live-classroom",
-  "progress": null,
+  "progress": {
+    "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
+    "branch": "codex/live-classroom/stale-draft",
+    "next": "Protect own draft without sending across attempts",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
