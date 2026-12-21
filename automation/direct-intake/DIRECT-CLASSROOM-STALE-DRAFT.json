@@ -9,9 +9,9 @@
     "branch": "codex/live-classroom/stale-draft",
     "head_sha": "a6a89b5e3f93949954cf7df4caea644a93e54c51",
     "merge_sha": "b2f789525c0a8a0f7a2cee4eb5738cfd9960382c",
-    "next": "Tech Lead 00 approved and merged PR 586 in queue 7914870099. Tree db8894ae matches. Track CD 50819410955 and exact site version.",
+    "next": "Follow CD 50819410955. Check Publish, released, image, public SHA and site with 00/01. Network tunnel blocks direct health. No parallel rollout.",
     "pr": 586,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50792629577
   },
   "release": null,
