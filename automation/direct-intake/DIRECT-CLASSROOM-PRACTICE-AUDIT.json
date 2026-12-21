@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50794142269
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50794142269,
+      "sha": "c19a0482d6804ca5c5bee30f10410dcbb739f678"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50821694777,
+      "sha": "0ca4cb76feda18e6c74a15bec9bcf12bf4d45db6"
+    },
+    "owner_note": "Для владельца: Домашние задания — ученик видит только доступные виды практики и по ссылке попадает в нужное поле упражнения.",
+    "review": {
+      "comment": 7912000165,
+      "result": "success",
+      "sha": "c19a0482d6804ca5c5bee30f10410dcbb739f678"
+    },
+    "site_sha": "0ca4cb76feda18e6c74a15bec9bcf12bf4d45db6"
+  },
   "source": "direct",
   "version": 1
 }
