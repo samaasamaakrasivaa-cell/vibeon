@@ -64,7 +64,6 @@ export default async function StudentProfile({ params, searchParams }: { params:
       packs: { orderBy: [{ startsAt: "desc" }, { id: "desc" }] },
       invoices: { orderBy: { createdAt: "desc" } },
       awards: { orderBy: { createdAt: "desc" } },
-      user: { select: { telegramChatId: true } },
       invites: { orderBy: { createdAt: "desc" }, take: 1 },
       lessons: { orderBy: { startsAt: "desc" } },
     },
@@ -272,7 +271,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
                 payerLinked: !!s.payerChatId, studentName: s.name, teacherName: meName,
               }}
             />
-            <AwardsCard catalog={await getCatalog()} owner={isOwner(me.email)} preset={sp.give ? { key: String(sp.give), name: sp.gn ? String(sp.gn) : undefined } : null} studentId={s.id} studentName={s.name} gender={s.gender} linked={!!s.user?.telegramChatId}
+            <AwardsCard catalog={await getCatalog()} owner={isOwner(me.email)} preset={sp.give ? { key: String(sp.give), name: sp.gn ? String(sp.gn) : undefined } : null} studentId={s.id} studentName={s.name} gender={s.gender}
               templates={tpls.map((x) => ({ id: x.id, kind: x.kind, name: x.name, why: x.why, icon: x.icon, color: x.color, term: x.term, nameRu: x.nameRu, nameEn: x.nameEn, whyRu: x.whyRu, whyEn: x.whyEn }))}
               rows={s.awards.map((a) => ({ id: a.id, kind: a.kind, name: a.name, why: a.why, icon: a.icon, color: a.color, onMain: a.onMain, pinned: a.pinned,
                 until: a.until ? dateFmt(a.until, { day: "numeric", month: "short" }) : null, untilIso: a.until ? isoDay(a.until, me.timezone) : null, expired: !!a.until && a.until < now, date: dateFmt(a.createdAt, { day: "numeric", month: "short" }) }))} />

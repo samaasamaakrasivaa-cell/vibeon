@@ -6,6 +6,7 @@ import { PhraseLangSwitch, usePhraseLang, type PL } from "./PhraseLang";
 import { giveAward } from "@/lib/awards/actions";
 import { setStudentField } from "@/lib/teacher/actions";
 import { Dialog } from "../Dialog";
+import { AwardDelivery, awardMessage, useAwardDelivery } from "./AwardDelivery";
 import { Medal } from "./Medal";
 
 export type CheerTo = { sid: string; name: string; gender: string | null; inClass: boolean };
@@ -26,11 +27,11 @@ export function LessonCheer({ to, onClose, onGiven, catalog: CATALOG }: { to: Ch
   const [pick, setPick] = useState<CatalogItem | null>(null);
   const [name, setName] = useState("");
   const [why, setWhy] = useState("");
-  const [tg, setTg] = useState(false);
+  const delivery = useAwardDelivery(who?.sid ?? null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(false);
   const [done, setDone] = useState<string | null>(null);
-  const choose = (c: CatalogItem) => { setPick(c); setName(nameFor(c, L, gender)); setWhy(whyFor(c, L, gender)); };
+  const choose = (c: CatalogItem) => { delivery.reset(); setPick(c); setName(nameFor(c, L, gender)); setWhy(whyFor(c, L, gender)); };
   const switchLang = (v: PL) => { setL(v); if (pick) { setName(nameFor(pick, v, gender)); setWhy(whyFor(pick, v, gender)); } };
   const gendered = pick && L === "ru" && (typeof pick.name.ru !== "string" || /\(а\)/.test(pick.name.ru + pick.why.ru));
   const setG = (v: "f" | "m") => {
@@ -40,18 +41,27 @@ export function LessonCheer({ to, onClose, onGiven, catalog: CATALOG }: { to: Ch
     void setStudentField(sid, "gender", v);
   };
   const give = async () => {
-    if (!sid || !pick) return;
+    if (!who || !pick || busy) return;
     setBusy(true); setErr(false);
-    const r = await giveAward(sid, { kind: "cheer", key: pick.key, name, why, icon: pick.icon, color: pick.color, term: "forever", onMain: false, tg: tg || !who?.inClass });
-    if (r.ok && r.id) { await onGiven(r.id); setDone(who?.name.split(" ")[0] ?? ""); }
-    else setErr(true);
-    setBusy(false);
+    try {
+      const result = await giveAward(who.sid, {
+        kind: "cheer", key: pick.key, name, why, icon: pick.icon, color: pick.color,
+        term: "forever", onMain: false, ...delivery.confirm(),
+      });
+      if (!result.ok) return setErr(true);
+      setDone(t(awardMessage(result)));
+      if ("replayed" in result && !result.replayed) void onGiven(result.id).catch(() => {});
+    } catch {
+      setErr(true);
+    } finally {
+      setBusy(false);
+    }
   };
   return (
     <Dialog open onClose={onClose} title={t("chr.title")} wide>
       {done !== null ? (
         <>
-          <p className="alert ok">✓ {who?.inClass ? t("chr.doneLive", { n: done }) : t("chr.done", { n: done })}</p>
+          <p className="alert ok" role="status">✓ {done}</p>
           <div className="actions">
             {to.length > 1 && <button type="button" className="btn secondary" onClick={() => { setDone(null); setPick(null); setSid(null); }}>{t("chr.more")}</button>}
             <button type="button" className="btn primary" onClick={onClose}>{t("common.close")}</button>
@@ -63,7 +73,7 @@ export function LessonCheer({ to, onClose, onGiven, catalog: CATALOG }: { to: Ch
           <PhraseLangSwitch value={L} onChange={switchLang} />
           {to.length > 1 && (
             <div className="field mb-3"><span className="flabel">{t("grp.fbTo")}</span>
-              <div className="flex flex-wrap gap-1.5">{to.map((m) => <button key={m.sid} type="button" className={`pchip ${sid === m.sid ? "on" : ""}`} aria-pressed={sid === m.sid} onClick={() => { setSid(m.sid); if (pick) { setName(nameFor(pick, L, genders[m.sid])); setWhy(whyFor(pick, L, genders[m.sid])); } }}>{m.name}</button>)}</div>
+              <div className="flex flex-wrap gap-1.5">{to.map((m) => <button disabled={busy} key={m.sid} type="button" className={`pchip ${sid === m.sid ? "on" : ""}`} aria-pressed={sid === m.sid} onClick={() => { delivery.reset(); setSid(m.sid); if (pick) { setName(nameFor(pick, L, genders[m.sid])); setWhy(whyFor(pick, L, genders[m.sid])); } }}>{m.name}</button>)}</div>
             </div>
           )}
           <div className="awgrid chrgrid">
@@ -86,19 +96,14 @@ export function LessonCheer({ to, onClose, onGiven, catalog: CATALOG }: { to: Ch
                   </div>
                 )}
                 <textarea className="textarea" rows={2} value={why} maxLength={500} aria-label={t("aw.why")} placeholder={t("chr.whyPh")} onChange={(e) => setWhy(e.target.value)} />
-                {who?.inClass ? (
-                  <label className="setting">
-                    <span><span>{t("aw.tg")}</span><br /><span className="small muted">{t("chr.tgHint")}</span></span>
-                    <span className="switch"><input type="checkbox" checked={tg} onChange={(e) => setTg(e.target.checked)} /><span /></span>
-                  </label>
-                ) : who && <span className="small muted">{t("chr.offline")}</span>}
+                {who && <AwardDelivery {...delivery.control} />}
               </div>
             </div>
           )}
           {err && <div className="alert mt-2">{t("aw.err")}</div>}
           <div className="actions">
             <button type="button" className="btn secondary" onClick={onClose}>{t("common.cancel")}</button>
-            <button type="button" className="btn primary" disabled={busy || !pick || !sid || !name.trim() || (!!gendered && !gender)} onClick={give}>{t("chr.give")}</button>
+            <button type="button" className="btn primary" disabled={busy || !pick || !who || !name.trim() || (!!gendered && !gender)} onClick={give}>{t("chr.give")}</button>
           </div>
         </>
       )}
