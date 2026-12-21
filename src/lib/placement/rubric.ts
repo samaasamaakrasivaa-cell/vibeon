@@ -41,9 +41,10 @@ export function describe5(c: Rubric, level: string, v: number): string {
 
 /** Ступень (индекс подуровня) по баллам v2: сумма из 20 → подуровень относительно уровня задания. */
 export function step5(scores: (number | null | undefined)[], base: number, gate?: number | null) {
-  const xs = scores.filter((x): x is number => typeof x === "number");
-  if (xs.length < scores.length || !xs.length) return null;
-  const sum = (xs.reduce((a, b) => a + b, 0) / xs.length) * 4; // к шкале из 20
+  if (scores.length !== 4 || ![0, 2, 4, 6, 8].includes(base) ||
+      !scores.every((x): x is number => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 5) ||
+      Object.keys(scores).length !== 4 || (gate != null && gate !== scores[0])) return null;
+  const sum = scores.reduce((a, b) => a + b, 0);
   let r = sum >= 20 ? Math.min(8, base + 1) : sum >= 17 ? base : sum >= 13 ? base - 1 : sum >= 9 ? base - 2 : sum >= 5 ? base - 3 : base - 4;
   if (typeof gate === "number" && gate <= 2) r = Math.min(r, base - 2);
   return Math.max(0, r);
@@ -57,4 +58,21 @@ export const gateKey = (set: RubricSet) => (set.ver === 2 ? "content" : "task");
 /** Подуровень навыка по баллам — по версии критериев. */
 export function stepBy(set: RubricSet, scores: (number | null | undefined)[], level: PLevel, gate?: number | null) {
   return set.ver === 2 ? step5(scores, BASE[level], gate) : scoreStep(scores, level, gate);
+}
+
+/** Check names before projection. Mapping first would silently discard an extra criterion. */
+export function assessedSkill(set: RubricSet, kind: "writing" | "speaking",
+  marks: Record<string, number | null | undefined>, level: PLevel, teen = false) {
+  const criteria = set[kind];
+  if (!marks || Object.keys(marks).length !== criteria.length ||
+      !criteria.every(c => Object.hasOwn(marks, c.id))) return null;
+  const scores = criteria.map(c => marks[c.id]);
+  const gate = kind === "writing" ? marks[gateKey(set)] : undefined;
+  const step = stepBy(set, scores, level, gate);
+  if (set.ver !== 2 || step === null) return step;
+  // Preserve a floor/ceiling as a diagnostic boundary, not a confirmed CEFR level.
+  if (BASE[level] === 0 && (scores.reduce<number>((n,v) => n + (v ?? 0), 0) < 17 || (gate ?? 5) <= 2)) return null;
+  if (BASE[level] === 2 && scores.reduce<number>((n,v) => n + (v ?? 0), 0) < 9) return null;
+  if (teen && step > BASE.B2) return null;
+  return step;
 }

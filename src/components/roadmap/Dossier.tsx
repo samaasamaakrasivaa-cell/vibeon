@@ -30,7 +30,10 @@ function LessonSum({ s, studentId }: { s: SummaryView; studentId: string }) {
         {s.notes?.points?.length > 0 && <ul className="rbul">{s.notes.points.map((x, i) => <li key={i}><Rich text={x} /></li>)}</ul>}
         {s.topics.length > 0 && (
           <table className="tpack-tbl mt-2"><tbody>
-            {s.topics.map((x) => <tr key={x.key}><td>{x.name}</td><td className="num muted">{t("ds.firstTry", { a: x.firstOk, b: x.items })}</td><td className="num"><b className={x.score >= 90 ? "text-ok" : x.score < 75 ? "text-bad" : ""}>{x.score}%</b></td></tr>)}
+            {s.topics.map((x) => <tr key={x.key}><td>{x.name}</td>
+              <td className="num muted">{t("ds.firstTry", { a: x.firstOk, b: x.items })} · {(100*x.firstOk/x.items).toLocaleString(loc,{maximumFractionDigits:2})}%<br/>
+                {lang==="ru"?"После правок":"After edits"} · {x.ok}/{x.items}</td>
+              <td className="num">{lang==="ru"?"Индекс":"Index"} · <b>{x.score.toLocaleString(loc,{maximumFractionDigits:2})}%</b></td></tr>)}
           </tbody></table>
         )}
         {pend.length > 0 && (
@@ -84,9 +87,10 @@ export function Dossier({ studentId, topics, summaries, words, threshold, noSumm
         <div className="dtopics">
           {topics.map((x) => (
             <div key={x.key} className={`dtopic ${x.status}`}>
-              <div className="flex items-center gap-2"><b className="grow">{x.name}</b><span className={`pill ${ST[x.status]}`}>{t(`ds.st.${x.status}`)}</span></div>
+              <div className="flex items-center gap-2"><b className="grow">{x.name}</b>{x.lessons<3 ? <span className="pill grey">{lang==="ru"?"Мало данных":"Limited data"}</span> :
+                <>{x.lessons<5 && (lang==="ru"?"Предварительно":"Provisional")} <span className={`pill ${ST[x.status]}`}>{t(`ds.st.${x.status}`)}</span></>}</div>
               <div className="dbar"><span style={{ width: `${x.score}%` }} /><i style={{ left: `${threshold}%` }} /></div>
-              <div className="small muted">{x.score}%{x.trend !== null ? ` · ${x.trend > 0 ? "▲" : x.trend < 0 ? "▼" : "="}${Math.abs(x.trend)}` : ""} · {t("ds.lessons", { n: x.lessons })} · {t("ds.last", { d: new Date(x.last).toLocaleDateString(loc, { day: "numeric", month: "short" }) })}{x.daysAgo > 21 ? ` · ${t("ds.long")}` : ""}</div>
+              <div className="small muted">{x.score.toLocaleString(lang==="ru"?"ru-RU":"en-GB",{maximumFractionDigits:2})}%{x.trend !== null ? ` · ${x.trend > 0 ? "▲" : x.trend < 0 ? "▼" : "="}${Math.abs(x.trend)}` : ""} · {t("ds.lessons", { n: x.lessons })} · {t("ds.last", { d: new Date(x.last).toLocaleDateString(loc, { day: "numeric", month: "short" }) })}{x.daysAgo > 21 ? ` · ${t("ds.long")}` : ""}</div>
             </div>
           ))}
         </div>

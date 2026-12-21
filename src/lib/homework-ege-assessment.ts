@@ -119,8 +119,8 @@ export const ege38ZeroComments = {
   k5: "Орфография и пунктуация отдельно не оценивались из-за нулевого результата К1.",
 };
 
-export function insufficientEge38(original: string, repeats?: number[]): Ege38Report | undefined {
-  const { words, evaluatedWords, volume } = ege38Volume(original,repeats);
+export function insufficientEge38(original: string, repeats?: number[], omitHeading?: boolean): Ege38Report | undefined {
+  const { words, evaluatedWords, volume } = ege38Volume(original,repeats,omitHeading);
   if (volume !== "short") return;
   return { ...ege38Result({ k1: 0, k2: 0, k3: 0, k4: 0, k5: 0 }), words, evaluatedWords, volume,
     comments: {
@@ -163,8 +163,8 @@ export function verifyGap(text: string, shares: number[]) {
     : {status:"wrong",advice:`Разница между ${a}% и ${b}% составляет ${Number(gap.toFixed(6))} п. п.`} as const;
 }
 
-export function ege38AssessmentMessages(original: string, condition: Ege38Condition, language: WritingFeedback, names: (string | null)[], repeats?: number[]) {
-  const { words, evaluatedWords, begin, end, volume, uncertainBoundary } = ege38Volume(original,repeats);
+export function ege38AssessmentMessages(original: string, condition: Ege38Condition, language: WritingFeedback, names: (string | null)[], repeats?: number[], omitHeading?: boolean) {
+  const { words, evaluatedWords, begin, end, volume, uncertainBoundary } = ege38Volume(original,repeats,omitHeading);
   const rows = ege38Rows(condition);
   if (!rows || volume === "short") return null;
   const raw = original.slice(begin, end);
@@ -431,10 +431,10 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
 }
 
 export async function assessHomeworkEge38(original: string, condition: Ege38Condition, language: WritingFeedback,
-  teacherId: string, names: (string | null)[], repeats?: number[]): Promise<Ege38Report> {
-  const short = insufficientEge38(original,repeats);
+  teacherId: string, names: (string | null)[], repeats?: number[], omitHeading?: boolean): Promise<Ege38Report> {
+  const short = insufficientEge38(original,repeats,omitHeading);
   if (short) return short;
-  const input = ege38AssessmentMessages(original, condition, language, names,repeats);
+  const input = ege38AssessmentMessages(original, condition, language, names,repeats,omitHeading);
   if (!input) throw new Error("incomplete condition");
   if (provider() === "mock") {
     if (process.env.NODE_ENV === "production") throw new Ege38AssessmentError("off");

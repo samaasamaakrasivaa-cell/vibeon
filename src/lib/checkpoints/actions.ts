@@ -1,5 +1,7 @@
 "use server";
 
+import { exactRecommendation, keepCurrent } from "./revisions";
+import { master } from "./master";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
@@ -91,7 +93,7 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
       return { error: "Маршрут изменился. Обновите страницу и выберите точку заново." };
     await tx.checkpoint.create({ data: {
       id: operationId, studentId, kind: checkpointKind, source: checkpointKind, status: checkpointStatus.assigned,
-      results: json({ definition, topic, assignment: settings.data, ...(route ? { routePoint: { roadmapId: route.id, stage } } : {}) }),
+      results: json({ definition: { ...definition, assessmentVersion: master }, topic, assignment: settings.data, ...(route ? { routePoint: { roadmapId: route.id, stage } } : {}) }),
     } });
     return { ok: true };
   });
@@ -137,7 +139,7 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
       const value = answer.unknown ? "" : answer.value;
       const count = (card.type === "test-multi" ? item.options?.length : undefined) ?? item.sentence?.length ?? item.mark?.flat().filter(token => token.t === "w").length;
       const order = count === undefined ? undefined : sentenceOrder(value, count);
-      if (order === null || (item.order && value && (order?.length !== count || item.fixed?.some(index => order?.[index] !== index))) ||
+      if ((card.choiceMode === "one" && (order?.length ?? 0)>1) || order === null || (item.order && value && (order?.length !== count || item.fixed?.some(index => order?.[index] !== index))) ||
         (item.crossword && !validCrosswordAnswer(value, item.crossword)) ||
         (card.type === "drag" && value && !card.items.some(row => row.accepted?.includes(value))) ||
         (card.type !== "errors" && card.type !== "test-multi" && item.options && value && !item.options.includes(value)))
@@ -220,7 +222,7 @@ export async function saveCheckpointTheory(id: string, version: string, revision
       (data.publicationVersion ?? "") !== version || (data.revisionVersion ?? "") !== revisionVersion)
       return { error: "conflict" } as const;
     const { rows } = checkpointResult(data.definition, progress(cp.answers).answers, data.marks, data.multiMode);
-    const allowed = new Set(rows.filter(row => row.answered && !row.manual && row.type !== "test-multi").map(row => row.id));
+    const allowed = new Set(rows.filter(row => row.answered && !row.manual && (row.type !== "test-multi" || row.automaticScore!==undefined)).map(row => row.id));
     if (Object.keys(decisions).some(key => !allowed.has(key)) ||
       (mode && (!multipleChoiceRescoreEnabled || cp.status !== checkpointStatus.review || !rows.some(row => row.graded && row.multiScores))))
       return { error: "invalid" } as const;
@@ -283,7 +285,7 @@ export async function requestCheckpointRevision(id: string, key: string, version
       if (decision === "accept") {
         const fields = verifiedPoints(draft.points[key], working.language[key], row);
         const mark = pointMark.safeParse({ max: Number(fields?.max), score: Number(fields?.score) });
-        if (!fields?.score.trim() || !mark.success) return { error: "Укажите балл и максимум для этого задания." };
+        if (!fields?.score.trim() || !mark.success || (row.assessmentVersion && mark.data.max!==20)) return { error: "Укажите балл и максимум для этого задания." };
         const selection = parsed.data.share ?? draft.selections[key];
         if (selection) {
           const preview = checkpointFeedback(selection, working.language[key], row.value, row.type === "record", working.publishedFeedback[key]);
@@ -354,7 +356,8 @@ export async function submitCheckpointRevision(id: string, key: string, revision
   return { ok: true };
 }
 
-export async function improveCheckpointText(id: string, key: string, published: string, value: string) {
+export async function improveCheckpointText(id: string, key: string, published: string, value: string, mode: "best" | "latest" = "best") {
+  if (mode !== "best" && mode !== "latest") return { error: "Выберите режим пересдачи." };
   const user = await requireUser("STUDENT");
   if (!keySchema.safeParse(key).success || typeof value !== "string" || !value.trim() || value.length > 8000)
     return { error: "Проверьте ответ." };
@@ -365,7 +368,7 @@ export async function improveCheckpointText(id: string, key: string, published: 
         AND c.status IN (${checkpointStatus.review}, ${checkpointStatus.done}) FOR UPDATE OF c`;
     const target = cp && improvementTarget(cp, key, published, false);
     if (!target) return false;
-    const updated = submitImprovement(target, { value: value.trim(), unknown: false });
+    const updated = submitImprovement(target, { value: value.trim(), unknown: false }, mode);
     await tx.checkpoint.update({ where: { id }, data: { results: json(updated) } });
     return syncRevisionNotice(tx, id);
   });
@@ -379,7 +382,7 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
   const interim = interimDraft !== undefined;
   const draft = interim && returnInput.shape.draft.safeParse(interimDraft);
   if (draft && !draft.success) return { error: "Проверьте черновик." };
-  const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.union([z.boolean(), pointMark, z.null()])).safeParse(input);
+  const parsed = z.record(z.string().regex(/^\d+:\d+:\d+$/), z.union([z.boolean(), pointMark.and(z.object({suggested:z.boolean().optional()})), z.null()])).safeParse(input);
   if (!parsed.success) return { error: "Проверьте оценки." };
   const feedback = feedbackRequests.safeParse(rawFeedback);
   if (!feedback.success) return { error: "Проверьте комментарии для ученика." };
@@ -416,12 +419,20 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
     const marks: Marks = working.marks;
     for (const [key, value] of Object.entries(parsed.data)) {
       const row = existing.rows.find(row => row.id === key);
-      if (!row || row.type === "test-multi" || (value === null && row.manual) ||
-        (typeof value === "boolean" && !row.answered) ||
+      if (!row || (row.type === "test-multi" && row.automaticScore===undefined) || (value === null && row.manual) ||
+        (typeof value === "boolean" && (!row.answered || row.manual)) ||
         (value !== null && typeof value === "object" && (!row.manual || (!row.answered && value.score !== 0))))
         return { error: "Проверьте балл и максимум для этого ответа." };
       if (value === null) delete marks[key];
-      else marks[key] = value;
+      else if (typeof value === "object") {
+        const {suggested, ...mark} = value;
+        if (row.assessmentVersion && mark.max !== 20) return { error:"В этой версии максимум за практику — 20." };
+        if (row.assessmentVersion && suggested) {
+          const exact=exactRecommendation(mark,working.language[key],row);
+          if (!exact) return {error:"Рекомендация изменилась. Проверьте балл."};
+          marks[key]={...mark,exact};
+        } else marks[key]=mark;
+      } else marks[key] = value;
     }
     const result = checkpointResult(data.definition, answers, marks, mode);
     if (!interim && result.pending) return { error: "Оцените все открытые ответы перед публикацией." };
@@ -441,6 +452,21 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
       const row = result.rows.find(r => r.id === key);
       if (row && row.score !== null && adjusted({ score: row.score, max: row.max }, publishedFeedback[key]))
         return { error: "Проверьте комментарий к изменённому баллу." };
+    }
+    for (const key of working.submitted) {
+      const current = activeRevision(data, key)!;
+      const next = marks[key];
+      delete current.retained;
+      if (typeof next !== "object") continue;
+      const keep = keepCurrent(current, next);
+      if (keep === null) return { error: "Для улучшения сохраните прежний максимум задания." };
+      if (!keep || !current.answer || !current.mark) continue;
+      current.retained = { mark: next, feedback: publishedFeedback[key] };
+      answers[key] = current.answer;
+      marks[key] = current.mark;
+      if (current.feedback) publishedFeedback[key] = current.feedback;
+      else delete publishedFeedback[key];
+      if (!draft) working.language[key] = current.previousLanguage ?? {};
     }
     if (draft) {
       // Only explicitly selected, student-safe feedback goes into the shared snapshot.
@@ -476,6 +502,10 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
       await tx.checkpoint.update({ where: { id }, data: { results: json(data) } });
       return { ok: true };
     }
+    if (data.publicationVersion && data.scores) {
+      (data.pastResults ??= []).push({version:data.publicationVersion, supersededAt:new Date().toISOString(),
+        teacherId:teacher.id,scores:data.scores,marks:data.marks,feedback:data.publishedFeedback,verdict:data.verdict});
+    }
     delete data.interim;
     for (const key of working.submitted) {
       const current = activeRevision(data, key)!;
@@ -485,7 +515,7 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
     delete data.revisionDraft;
     if (working.submitted.length) data.language = working.language;
     await tx.checkpoint.update({ where: { id }, data: { status: checkpointStatus.done,
-      ...(working.submitted.length && { answers: json({ ...state, answers }) }), results: json({ ...data, publishedFeedback, publicationVersion: randomUUID(), verdict: manual, multiMode: mode, marks, scores: summary(result) }) } });
+      ...(working.submitted.length && { answers: json({ ...state, answers }) }), results: json({ ...data, publishedFeedback, publicationVersion: randomUUID(), verdict: manual, multiMode: mode, marks, scores: summary(checkpointResult(data.definition, answers, marks, mode)) }) } });
     const now = new Date();
     await tx.notification.updateMany({ where: { userId: teacher.id, dedupe: reviewNoticeKey(id), doneAt: null },
       data: { doneAt: now, readAt: now } });

@@ -1,4 +1,5 @@
 "use client";
+import { pronunciationForecast } from "@/lib/speaking4-review";
 
 import { useId, useState } from "react";
 import { EgeLanguageGroups } from "./EgeLanguageGroups";
@@ -216,7 +217,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
   const contentLimit = scored?.range?.k1.max;
   const original = manual ? null : previewSpeaking4({...initial,checkedReadings:true});
   const range = preview?.range;
-  const outcome = range && estimating && preview?.k1 ? `до ${range[1]}/10` : range ? `${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`}/10` : "";
+  const outcome = range && conditional && preview?.k1 ? `до ${range[1]}/10` : range ? `${range[0] === range[1] ? range[0] : `${range[0]}–${range[1]}`}/10` : "";
   const noAnswer = input.response === "none";
   const automatic = { k1: scored?.k1 ?? scored?.k1Text, k2: scored?.k2 ?? scored?.k2Text, k3: sound == null ? undefined : recommended ?? scored?.k3 };
   const zeroK1 = (editMarks ? k1 : automatic.k1) === 0;
@@ -269,7 +270,8 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
   function selectSound(next: Input["language"]) {
     setDraft(current => ({ ...current, soundChoices:undefined }));
     setFollowSound(true);
-    update({ ...input, language: next });
+    update({ ...input, language: next, spokenSource:input.mode === "typed" && (next.phonetics || next.phoneticsCap != null)
+      ? input.spokenSource ?? "estimate" : undefined });
     if (editMarks && input.mode === "typed" && (next.phonetics || next.phoneticsCap != null)) {
       // Preserve K1 and K2 even if the teacher adjusted the proposal first.
       setMarks(previous => ({ ...previous, k3: manualLanguageLimit(next) }));
@@ -352,9 +354,8 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
           </p>}
           {key === "k3" && conditional && !estimating && !locked && scored?.k3LgCeiling != null &&
             <p className={styles.muted}>По лексике и грамматике — до {scored.k3LgCeiling} из 3.</p>}
-          {key === "k3" && conditional && !estimating && preview && preview.k1 > 0 && preview.k2 > 0 && !input.alternatives?.length &&
-            <p className={styles.muted}>Если после прослушивания К1 и К2 сохранятся, итог составит {preview.k1 + preview.k2}
-              {preview.range[1] > preview.k1 + preview.k2 && `–${preview.range[1]}`} из 10.</p>}
+          {key === "k3" && conditional && !estimating && preview && preview.k1 > 0 &&
+            <p className={styles.muted}>{pronunciationForecast(preview.range[1],preview.k1,preview.k2)}</p>}
           {!manual && key === "k1" && <>
             {strict && <fieldset className={styles.record}>
               <legend>Глубина сравнения · аспект 1</legend>
@@ -434,24 +435,10 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
               setDraft({ ...draft, choices, input: { ...input, language: { ...language, lg } } });
             }} /> : <ErrorCounts title="Лексика и грамматика" initial={language.lg} update={(lg) => update({ ...input, language: { ...language, lg } })} />}
           </>}
-          {key === "k3" && !locked && input.mode === "typed" && <fieldset className={styles.record}>
-            <legend>Произношение · текстовый ответ</legend>
-            <div className={styles.actions}>
-              {([["estimate", "По опыту общения"], ["live", "По выступлению"], [undefined, "Без оценки"]] as const)
-                .map(([source, label]) => <button key={label} type="button" className={`btn sm ${input.spokenSource === source ? "tinted" : "secondary"}`}
-                  aria-pressed={input.spokenSource === source} onClick={() => {
-                    if (input.spokenSource === source) return;
-                    update({ ...input, spokenSource: source, language: { ...language, phoneticsCap: undefined, phonetics: null } });
-                    if (editMarks && input.spokenSource) setMarks(previous => ({ ...previous, k3: undefined }));
-                  }}>{label}</button>)}
-            </div>
-            <p className={styles.muted}>{estimating ? "Выберите ориентир от 0 до 3. Ученик увидит предварительный результат с пометкой, что выступление не проверялось." :
-              input.spokenSource === "live" ? "Подтверждаю, что слышал(а) выступление по этому тексту и проверил(а) связность и объём речи за первые 3 минуты." :
-                "Если вы слышали выступление, выберите «По выступлению». Для прогноза без прослушивания выберите «По опыту общения»."}</p>
-          </fieldset>}
-          {key === "k3" && !locked && (input.spokenSource || (!manual && input.audioReviewed)) && <>
+          {key === "k3" && !locked && (input.mode === "typed" || input.audioReviewed) && <>
               <fieldset className={styles.record}>
-                <legend>{estimating ? "Ориентир по произношению" : "Произношение · выберите предел К3 после прослушивания"}</legend>
+                <legend>Произношение · предел К3</legend>
+                {input.mode === "typed" && <p className={styles.muted}>Для текста балл служит ориентиром. Если вы слышали выступление, можно подтвердить его ниже.</p>}
                 <div className={styles.grid}>
                   {soundOptions.map(([cap, title, hint]) => <button key={cap} type="button" className={styles.sound}
                     aria-pressed={language.phoneticsCap === cap}
@@ -459,7 +446,13 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
                     <strong>{cap} · {title}</strong>{!estimating && <span>{hint}</span>}
                   </button>)}
                 </div>
-                {!estimating && <p className={styles.muted}>Выберите наивысший подходящий вариант или введите точные числа. Грубые входят в общее количество. Акцент и помехи записи не считаются ошибками.</p>}
+                {input.mode === "typed" && <>
+                  <button type="button" className="btn secondary sm" onClick={()=>selectSound({...language,phonetics:null,phoneticsCap:undefined})}>Без оценки</button>
+                  {sound != null && <label className={styles.check}><input type="checkbox" checked={input.spokenSource==="live"}
+                    onChange={e=>update({...input,spokenSource:e.target.checked ? "live" : "estimate",language:{...language,phonetics:null,phoneticsCap:sound}})}/>
+                    Слышал(а) выступление и проверил(а) связность и объём речи за первые 3 минуты</label>}
+                </>}
+                {oralReviewed(input) && <p className={styles.muted}>Выберите наивысший подходящий вариант или введите точные числа. Грубые входят в общее количество. Акцент и помехи записи не считаются ошибками.</p>}
               </fieldset>
               {soundReview && input.audioReviewed && <>
                 <button className="btn secondary sm" type="button" onClick={() => applySound(draft.soundChoices ? undefined : soundReview.suggested)}>
@@ -470,7 +463,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
                     <textarea className="input" maxLength={300} value={draft.soundNote ?? ""} onChange={e=>setDraft({...draft,soundNote:e.target.value})}/>
                   </label>}
               </>}
-              {!estimating && !draft.soundChoices && (language.phoneticsCap != null ? <button className="btn secondary sm" type="button"
+              {oralReviewed(input) && !draft.soundChoices && (language.phoneticsCap != null ? <button className="btn secondary sm" type="button"
                 onClick={() => selectSound({ ...language, phoneticsCap: undefined })}>
                 Перейти к точному подсчёту
               </button> : <ErrorCounts title="Фонетика" initial={language.phonetics}

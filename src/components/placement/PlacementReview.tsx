@@ -14,7 +14,7 @@ import { transcribePlacement, transcribe } from "../ai/audio";
 import type { PlScore } from "@/lib/ai/tasks";
 import { BASE, finalHint, PL_LEVELS, STEPS, type PLevel, type Summary } from "@/lib/placement/engine";
 import type { ReviewData } from "@/lib/placement/review";
-import { describe5, gateKey, RUB_V1, RUB_V2, stepBy, type Rubric } from "@/lib/placement/rubric";
+import { describe5, gateKey, RUB_V1, RUB_V2, stepBy, assessedSkill, type Rubric } from "@/lib/placement/rubric";
 import { useRun } from "../courses/useRun";
 import { Dictate } from "../ai/Dictate";
 import { Icon } from "../Icon";
@@ -272,13 +272,17 @@ export function PlacementReview(p: ReviewProps) {
       <ReviewNoteEditor id={id} value={v} label={label} locked={locked} onChange={set} placeholder={t("pl.scoreNotePh")} maxLength={3000} /></div>
   );
 
-  const wHint = p.d.writing ? stepBy(RS, RS.writing.map((c) => w[c.id]), p.d.writing.level as PLevel, w[GATE]) : null;
-  const sTask = p.d.speaking ? stepBy(RS, RS.speaking.map((c) => s[c.id]), p.d.speaking.level as PLevel) : null;
+  const wHint = p.d.writing ? assessedSkill(RS, "writing", w, p.d.writing.level as PLevel, p.teen) : null;
+  const sTask = p.d.speaking ? assessedSkill(RS, "speaking", s, p.d.speaking.level as PLevel, p.teen) : null;
   // оценка говорения на уроке (вопросы уровнем выше/ниже) — самая свежая, поэтому идёт в итог, если заполнена полностью
-  const sLesson = lesson ? stepBy(RS, RS.speaking.map((c) => lesson.marks[c.id]), lesson.level as PLevel) : null;
+  const sLesson = lesson ? assessedSkill(RS, "speaking", lesson.marks, lesson.level as PLevel, p.teen) : null;
   const sHint = sLesson ?? sTask;
   const has = (s: string) => !p.parts || p.parts.includes(s);
-  const hint = finalHint([has("core") ? p.sm.coreStep : null, p.sm.vstep, p.sm.readStep, p.sm.listenStep, wHint, sHint]);
+  const diagnostic = [has("core") && Object.values(p.sm.core).some(row => row.grammar[1] > 0) ? p.sm.coreStep : null,
+    has("vocab") ? p.sm.vstep : null, has("reading") ? p.sm.readStep : null, has("listening") ? p.sm.listenStep : null,
+    has("writing") ? wHint : null, sHint];
+  const hint = finalHint(diagnostic);
+  const completed = diagnostic.filter(x => x != null).length;
   const [lvl, setLvl] = useState(p.finalApproval?.level ?? p.level ?? (hint !== null ? STEPS[hint] : ""));
   const [generated, setGenerated] = useState<FinalSummary | null>(null);
   const finalApproved = lvl === p.finalApproval?.level && comment.trim() === (p.review.comment ?? "");
@@ -644,7 +648,10 @@ export function PlacementReview(p: ReviewProps) {
       {!waiting && (
         <section className="card flex flex-col gap-3" id="pl-final-review">
           <h3 className="m-0">{t("pl.final")}</h3>
-          <p className="small muted m-0">{t("pl.finalHint", { h: hint !== null ? STEPS[hint] : "—" })}</p>
+          {hint === null ? <p className="small muted m-0">{lang === "ru"
+            ? "Предварительная диагностика · навыков с оценкой " + completed + "/6. Общий уровень можно установить вручную по частичной диагностике."
+            : "Preliminary assessment · " + completed + "/6 skills assessed. You can set a level manually."}</p>
+            : <p className="small muted m-0">{t("pl.finalHint", { h: STEPS[hint] })}</p>}
           <details><summary className="small">{t("pl.howTo")}</summary><p className="small mt-2">{p.sublevels}</p><p className="small">{p.howTo}</p></details>
           <div className="flex flex-wrap items-end gap-2">
             <div className="field"><label htmlFor="pl-lvl">{t("pl.finalLevel")}</label>

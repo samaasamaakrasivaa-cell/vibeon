@@ -918,8 +918,8 @@ export function scoreStep(scores: (number | null | undefined)[], level: PLevel, 
 /** Подсказка итога: медиана ступеней по навыкам (вниз). Итог всё равно выбирает учитель. */
 export function finalHint(parts: (number | null | undefined)[]) {
   const xs = parts.filter((x): x is number => typeof x === "number").sort((a, b) => a - b);
-  if (!xs.length) return null;
-  return xs[Math.floor((xs.length - 1) / 2)];
+  if (parts.length !== 6 || xs.length !== 6 || xs.some(x => !Number.isInteger(x) || x < 0 || x > 8)) return null;
+  return xs[2];
 }
 
 export const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);

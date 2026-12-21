@@ -1,6 +1,6 @@
 import { studentFeedback } from "@/lib/checkpoints/feedback";
 import { PreviousAttempt, RevisionTask, SubmitRevision, type SharedAttempt } from "@/components/checkpoints/CheckpointRevision";
-import { studentRevision, interimAnswers, practicalAnswer, type Revision } from "@/lib/checkpoints/revisions";
+import { historyAttempt, studentRevision, interimAnswers, practicalAnswer, type Revision } from "@/lib/checkpoints/revisions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Icon } from "@/components/Icon";
@@ -71,7 +71,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
     const published = rows.map(source => {
       const row = publishedCheckpointAnswer(id, source, interim ? interim.feedback[source.id] : data.publishedFeedback?.[source.id]);
       const active = studentRevision(data, row.id);
-      const history = data.revisions?.[row.id]?.filter(r => r.phase === "published" || (!active && interim?.acceptedAttempts?.[row.id] === r.id)).map(shared);
+      const history = data.revisions?.[row.id]?.filter(r => r.phase === "published" || (!active && interim?.acceptedAttempts?.[row.id] === r.id)).map(historyAttempt).map(shared);
       return {
         practice: practicalAnswer(source) || history?.length || active ? {
           id, history, active: active?.phase,

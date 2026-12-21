@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 
 import { PL_LEVELS, STEPS, finalHint, type PLevel, type PState, type Summary, type V6Topic } from "./engine";
 import { manualCreditForFinalApproval } from "./manual-credit";
-import { RUB_V1, RUB_V2, gateKey, stepBy } from "./rubric";
+import { RUB_V1, RUB_V2, assessedSkill } from "./rubric";
 import { readWsAssessment, wsAssessmentSource } from "./ws-assessment";
 
 export type FinalEvidence = { id: string; skill: string; label: string; result: string };
@@ -291,7 +291,7 @@ function approvedCriteria(state: PState, review: Record<string, unknown>, kind: 
     const comment = (confirmation.comments?.[criterion.id] || notes[criterion.id] || "").replace(/\s+/g, " ").trim().slice(0, 400);
     return [{ name: criterionName(criterion, lang), mark, comment }];
   });
-  const step = stepBy(RUB_V2, RUB_V2[kind].map((criterion) => confirmation.marks[criterion.id]), task.level, kind === "writing" ? confirmation.marks[gateKey(RUB_V2)] : undefined);
+  const step = assessedSkill(RUB_V2, kind, confirmation.marks, task.level, state.track === "teen");
   return { step, criteria };
 }
 
@@ -306,7 +306,7 @@ export function finalBrief(summary: Summary, state: PState, review: Record<strin
   const speakingTask = parts.has("speaking") ? approvedCriteria(state, review, "speaking", lang) : null;
   const lesson = review.lesson as { level?: string; marks?: Record<string, number> } | null | undefined;
   const lessonStep = lesson && PL_LEVELS.includes(lesson.level as never) && lesson.marks
-    ? stepBy(RUB_V2, RUB_V2.speaking.map((criterion) => lesson.marks?.[criterion.id]), lesson.level as PLevel) : null;
+    ? assessedSkill(RUB_V2, "speaking", lesson.marks, lesson.level as PLevel, state.track === "teen") : null;
   const speakingStep = lessonStep ?? speakingTask?.step ?? null;
   const skills = ([
     ["grammar", grammar], ["vocabulary", vocabulary], ["reading", reading], ["listening", listening],

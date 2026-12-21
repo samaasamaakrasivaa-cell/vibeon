@@ -17,6 +17,7 @@ export const R_SKILLS: RSkill[] = ["core", "vocab", "reading", "listening", "wri
 export type RFamily = { id: string; name: string; c: number; n: number };
 export type RGrammarTopic = Pick<V6Topic, "id" | "name" | "nameEn" | "level" | "c" | "n" | "verdict">;
 export type RInput = {
+  partial?: boolean;
   name: string; teen: boolean; level: string | null; // итоговый подуровень (A1…C1, с «+») — утверждённый или оценка системы
   skills: Partial<Record<RSkill, string | null>>; families: RFamily[]; vweak: string[]; comment: string;
   gweak?: string[]; // темы грамматики с ошибками (из карты тем)

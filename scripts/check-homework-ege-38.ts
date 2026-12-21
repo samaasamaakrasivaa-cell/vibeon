@@ -87,7 +87,8 @@ function core() {
   assert.equal(ege38Language(3, 5, 1, 1, adequate).k4, 2);
   assert.equal(ege38Language(2, 4, 1, 1, adequate).k3, 1);
   assert.equal(ege38Language(0, 0, 4, 1, adequate).k5, 1);
-  assert.match(ege38Language(0, 0, 4, 1, adequate).ambiguity!, /ФИПИ 2027/u);
+  assert.equal(ege38Language(0, 0, 4, 1, adequate).ambiguity, undefined);
+  assert.match(ege38Language(0, 0, 1, 4, adequate).ambiguity!, /ФИПИ 2027/u);
   assert.equal(ege38Language(0, 0, 5, 0, adequate).k5, 0);
   assert.equal(acceptedEge38Language(answer, 6, feedback).counts.punctuation, 0);
   assert.equal(acceptedEge38Language(answer, answer.length, feedback).counts.punctuation, 1);

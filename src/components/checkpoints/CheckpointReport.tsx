@@ -2,6 +2,7 @@
 
 import { useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { productive, splitResult } from "@/lib/checkpoints/master";
 import { checkpointMistakes, checkpointQuestionTopics } from "@/lib/checkpoints/definition";
 import { checkpointCardTime, checkpointDuration, checkpointOutcome, checkpointPercent, checkpointReportStats, type CheckpointTimes, type CheckpointVerdict } from "@/lib/checkpoints/report";
 import { useT } from "@/lib/i18n/client";
@@ -52,7 +53,8 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
   const locale = ru ? "ru-RU" : "en-GB";
   const score = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 });
   const date = meta.submittedAt && new Date(meta.submittedAt).toLocaleString(locale, { dateStyle: "long", timeStyle: "short", timeZone: meta.timeZone });
-  const recommendation = pending || interim ? null : checkpointOutcome(correct, total, meta.passPercent, meta.verdict);
+  const split = splitResult(rows);
+  const recommendation = pending || interim ? null : checkpointOutcome(correct, total, meta.passPercent, meta.verdict, split);
   const feminine = meta.gender === "f";
   const masculine = meta.gender === "m";
   const completed = ru
@@ -104,11 +106,11 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
               {!renderRow && row.feedback && (row.score !== null || interim) && <CheckpointFeedback feedback={row.feedback} score={row.score} max={row.max} print={!interactive} />}
               {interactive && row.practice && <div className="mt-3 grid gap-2 min-w-0 noprint">
                 {!!row.practice.history?.length && <strong className="small">
-                  {ru ? "В зачёт идёт последний утверждённый ответ" : "Latest answer counted"} · {score.format(row.score!)} / {score.format(row.max)}
+                  {ru ? "Учтено" : "Counted score"} · {score.format(row.score!)} / {score.format(row.max)}
                 </strong>}
                 {row.practice.history?.map((prior, i) => <details key={i} className="p-3 rounded-xl bg-[var(--surface2)]">
                   <summary className="cursor-pointer font-semibold">
-                    {ru ? "Предыдущая попытка" : "Previous attempt"} {i + 1}
+                    {ru ? "Попытка в истории" : "Archived attempt"} {i + 1}
                     {prior.mark && <> · {score.format(prior.mark.score)} / {score.format(prior.mark.max)}</>}
                   </summary>
                   <PreviousAttempt id={row.practice!.id} item={row.id} revision={prior} />
@@ -118,7 +120,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
                     ru ? "Новый ответ на проверке" : "Revised answer under review"}
                 </a>}
                 {row.practice.retry && <SubmitRevision key={row.practice.retry.version} id={row.practice.id} item={row.id}
-                  prompt={row.practice.retry.prompt} attempt={{ kind: "voluntary", version: row.practice.retry.version }} />}
+                  prompt={row.practice.retry.prompt} attempt={{ kind: "voluntary", score: row.score, max: row.max, version: row.practice.retry.version }} />}
               </div>}
             </CheckpointAnswerCard>;
         })}
@@ -159,9 +161,15 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
     <div className="checkpoint-report-score">
       <span className="checkpoint-report-caption">{ru ? "Результат" : "Result"}</span>
       {pending ? <span>{ru ? "Ожидает оценки" : "Awaiting grading"}</span> : <>
-        <strong className="checkpoint-report-percent">{checkpointPercent(correct, total, score, meta.passPercent)}</strong>
-        <span>{t("st.checkpointOutOf", { correct: score.format(correct), total: score.format(total) })}</span>
+        <strong className="checkpoint-report-percent">{checkpointPercent(correct, total, score, meta.passPercent, split)}</strong>
+        {!split && <span>{t("st.checkpointOutOf", { correct: score.format(correct), total: score.format(total) })}</span>}
       </>}
+      {split && <div className="grid gap-1">
+        {split.theory && <span>{ru ? "Теория" : "Theory"} · {score.format(split.theory.score)} / {score.format(split.theory.max)} · {score.format(split.theory.percent)}%</span>}
+        {split.practice !== null && <span>{ru ? "Практика" : "Practice"} · {score.format(split.practice)}%</span>}
+        {rows.filter(r=>r.graded && productive(r)).map((r,i)=><span key={r.id}>{i+1}. {r.type==="record" ? "Speaking" : "Writing"} · {r.score==null ? "—" : score.format(r.score)+" / "+score.format(r.max)+" · "+checkpointPercent(r.score,r.max,score)}</span>)}
+        {split.theory && split.practice !== null && <small>{ru ? "Теория и практика дают по 50% итога" : "Theory and practice each count for 50%"}</small>}
+      </div>}
       {recommendation && <span className={`pill ${recommendation === "passed" ? "green" : "orange"} self-start`}>
         {recommendation === "passed" ? accepted : needsWork}
       </span>}

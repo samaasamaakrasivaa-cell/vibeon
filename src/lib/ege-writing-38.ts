@@ -37,6 +37,7 @@ export type Ege38Report = {
   evaluatedWords: number;
   volume: "whole" | "short" | "truncated";
   uncertainBoundary?: boolean;
+  omitHeading?: boolean;
   ambiguity?: string;
   publishedAt?: string;
   manual?: boolean;
@@ -44,7 +45,7 @@ export type Ege38Report = {
 };
 export type Ege38Draft = Ege38Report & { repeats?: number[]; evidence?: WritingEvidence; review?: LanguageReview; id: string; condition: Ege38Condition; conditionBinding?: string; method?: string };
 export const ege38Rules = "fipi-2027-v1";
-export const ege38AssessmentMethod = "fipi-2027-assessment-v5";
+export const ege38AssessmentMethod = "fipi-2027-assessment-v6";
 export const ege38Materials = "https://doc.fipi.ru/ege/dlya-predmetnyh-komissiy-subektov-rf/2026/angl_yaz_pch_mr_ege_2026.pdf";
 
 export function ege38NamedVariants(text: string, includeTaskLabel = true) {
@@ -109,9 +110,15 @@ export function adjacentRepeats(text: string) {
     /^\s+$/u.test(text.slice(tokens[i-1].index + tokens[i-1][0].length,token.index)));
 }
 
-export function ege38Volume(original: string, repeats: number[] = []) {
+// A short isolated first line can also be the first part of a sentence.
+// Only a teacher may classify an unmarked line as a heading.
+export function headingCandidate(original: string) {
+  return original.match(/^[ \t]*[^\r\n]{1,160}\r?\n[\t ]*\r?\n/u)?.[0];
+}
+
+export function ege38Volume(original: string, repeats: number[] = [], omitHeading?: boolean) {
   const title = original.match(/^\s*(?:#{1,6}\s+[^\r\n]+|(?:Title|My project)\s*(?::[^\r\n]+)?)\r?\n[\t ]*\r?\n/iu);
-  const begin = title?.[0].length ?? 0;
+  const begin = (omitHeading == null ? title?.[0] : omitHeading ? headingCandidate(original) ?? title?.[0] : undefined)?.length ?? 0;
   const text = original.slice(begin);
   const selected = new Set(repeats);
   const omit = new Set(repeats.length ? adjacentRepeats(text).map(t=>t.index).filter(i=>selected.has(begin+i)) : []);
@@ -158,7 +165,7 @@ export function ege38Language(grammar: number, vocabulary: number, spelling: num
   const k4 = grammar >= 8 ? 0 : grammar >= 5 ? 1 : grammar >= 3 || ranges.grammar === "limited" ? 2 : 3;
   const largest = Math.max(spelling, punctuation);
   const k5 = largest >= 5 ? 0 : largest >= 2 ? 1 : 2;
-  const ambiguity = spelling + punctuation >= 5 && largest <= 4
+  const ambiguity = spelling + punctuation >= 5 && largest <= 4 && !(spelling === 4 && punctuation === 1)
     ? `К5. Учитываем отдельно ${spelling} орфографических и ${punctuation} пунктуационных замечаний. Предложен 1 балл по раздельным порогам. При суммарном подсчёте получилось бы 0. Основание — шкала ФИПИ 2027, с. 33, и разбор ФИПИ 2026, с. 164.`
     : undefined;
   return { k3, k4, k5, ambiguity };
@@ -171,6 +178,9 @@ export const writingDecision = z.object({
   styleTypes: z.number().int().min(0).max(4),
   // Retain editable values behind a formal zero. Never project these to the learner.
   beforeZero: z.object({ marks:ege38Marks, comments:ege38Comments, overview:ege38Overview }).optional(),
+  sourceIntervals:z.string().max(2000).optional(),
+  publication:z.string().trim().max(500).optional(),
+  matchDecision:z.enum(["count","zero"]).optional(),
   matchedWords: z.number().int().min(10).max(20000).optional(),
   checkedData: z.boolean(),
   checkedReadings: z.boolean(),
@@ -203,3 +213,34 @@ export function proposedWriting(evidence: WritingEvidence): WritingDecision {
 // words each. A model judgement or an unverified cliche is never sufficient.
 export const exceedsSourceLimit = (words: number, matched?: number) =>
   matched != null && matched >= 10 && matched <= words && matched * 10 > words * 3;
+
+// Inclusive, one-based word numbers in the counted original. Clip BEFORE applying the ten-word rule.
+export function sourceComparison(words:number, evaluated:number, decision?:Pick<WritingDecision,"sourceIntervals"|"publication"|"matchDecision"|"matchedWords">) {
+  const ranges = decision?.sourceIntervals?.trim();
+  if (!ranges) {
+    const n = decision?.matchedWords;
+    const valid = n == null || (Number.isInteger(n) && n>=10 && n<=words && words===evaluated);
+    return { valid, zero:valid && exceedsSourceLimit(words,n), conflict:false, whole:n, part:n };
+  }
+  const spans = ranges.split(/[,;\n]/).map(fragment => {
+    const m=fragment.match(/^\s*(\d+)\s*[-–—]\s*(\d+)\s*$/);
+    return m ? [Number(m[1]), Number(m[2])] : [0,0];
+  }).sort((a,b)=>a[0]-b[0]);
+  const invalid=spans.some(([a,b])=>a<1 || b<a || b>words);
+  const union=(end:number)=>{
+    let last=0, sum=0;
+    for(const [a,b] of spans){
+      const hi=Math.min(b,end);
+      if(hi-a+1<10) continue;
+      sum+=Math.max(0,hi-Math.max(a-1,last));
+      last=Math.max(last,hi);
+    }
+    return sum;
+  };
+  const whole=union(words), part=union(evaluated);
+  const w=exceedsSourceLimit(words,whole), p=exceedsSourceLimit(evaluated,part);
+  const conflict=w!==p;
+  const valid=!invalid && !!decision?.publication?.trim() && decision.matchedWords==null &&
+    (!conflict || !!decision.matchDecision);
+  return {whole,part,conflict,valid,zero:valid && (conflict ? decision?.matchDecision==="zero" : w)};
+}

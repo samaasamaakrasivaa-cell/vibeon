@@ -1,3 +1,5 @@
+import { choicePrompt, questionModes, questionScore } from "./multiple-choice";
+import { master, productive, splitResult } from "./master";
 import { isMultipleChoice, multipleChoiceInstruction, multipleChoiceSets, multipleChoiceScores, type MultipleChoiceScoringMode } from "./multiple-choice";
 import { checkpointMedia, crosswordLayout, extraCheckpointTypes, isCheckpointMaterial, markText, checkpointMarkProjection, type CrosswordPosition, type PublicMarkToken } from "./extra";
 import { sentenceBank, sentenceOrder, sentenceText } from "./sentence";
@@ -18,6 +20,7 @@ export const checkpointTemplateSubject = "checkpoint-template:v1";
 export const maxImportBytes = 512_000;
 const task = z.object({
   type: z.enum(["info", "text", "test", "test-multi", "gap", "dropdown", "errors", "pairs", "sentence", "open", "essay", "record", "tf", "translate", "transform", ...extraCheckpointTypes]),
+  choiceMode:z.enum(questionModes).optional(),
   media: checkpointMedia.optional(),
   fixed: z.array(z.number().int().min(0).max(199)).max(200).optional(),
   title: z.string().max(1500),
@@ -31,6 +34,7 @@ const task = z.object({
 });
 export const checkpointDefinition = z.object({
   version: z.literal(1),
+  assessmentVersion: z.literal(master).optional(),
   title: z.string().trim().min(1).max(160),
   level: z.string().max(20),
   subtopic: z.string().trim().max(160).optional(),
@@ -247,6 +251,7 @@ export function importCheckpoint(text: string): Definition {
     throw new Error(`Ошибка синтаксиса JSON. ${location}${message.replace(/ at position \d+.*$/i, "")}`);
   }
   const issues: ImpIssue[] = [];
+  const modes = new Map<number, unknown>();
   const explicitMulti = new Set<number>();
   const feedback = new Map<number, { explanation?: unknown; explanations?: unknown }>();
   const plan = parseImportValue(metadata, issues, (value, number) => {
@@ -254,6 +259,7 @@ export function importCheckpoint(text: string): Definition {
     if (!source || source.teacherOnly === true || (source.type === "note" && source.teacherOnly !== false)) return;
     if (source.explanation !== undefined || source.explanations !== undefined)
       feedback.set(number, { explanation: source.explanation, explanations: source.explanations });
+    if (source.choiceMode !== undefined) modes.set(number,source.choiceMode);
     if (source.multi === true || (source.options as { multi?: unknown } | undefined)?.multi === true) explicitMulti.add(number);
     for (const [field, limit] of Object.entries({ content: 50000, title: 1500, part: 80, topic: 120 })) {
       const fieldValue = source[field];
@@ -282,7 +288,7 @@ export function importCheckpoint(text: string): Definition {
     if (rawTask.section !== "lesson") throw new Error(`${location} Поменяйте section на lesson или удалите это поле.`);
     const checked = task.safeParse({
       type: rawTask.type === "test" && (explicitMulti.has(index + 1) || isMultipleChoice(rawTask.content)) ? "test-multi" : rawTask.type,
-      title: rawTask.title, content: rawTask.content, ...feedback.get(index + 1),
+      choiceMode:modes.get(index+1), title: rawTask.title, content: rawTask.content, ...feedback.get(index + 1),
       topic: rawTask.options?.tags?.topicName, grammar: rawTask.options?.help?.grammar, key: rawTask.options?.teacherKey,
       nonum: rawTask.options?.nonum, media: rawTask.media, fixed: rawTask.options?.fixed,
     });
@@ -320,7 +326,7 @@ export const pointMark = z.object({
   max: z.number().positive().max(1000).multipleOf(0.01),
   score: z.number().min(0).multipleOf(0.01),
 }).refine(mark => mark.score <= mark.max);
-export type PointMark = z.infer<typeof pointMark>;
+export type PointMark = z.infer<typeof pointMark> & {exact?:import("./master").Exact; suggested?:boolean};
 export type Marks = Record<string, boolean | PointMark>;
 export function checkpointRecommendation(correct: number, total: number, passPercent: number | null = checkpointPassPercent) {
   if (total <= 0 || passPercent === null) return null;
@@ -341,9 +347,11 @@ export function checkpointCards(definition: Definition) {
       ...item, id: `${id}:${index}`, explanation: task.explanations?.[sourceIndex ?? index] || task.explanation,
     }));
     const instruction = isCheckpointInstruction(task.type);
-    const title = task.type === "test-multi" ? task.title || multipleChoiceInstruction : task.title;
+    const choiceMode = task.type === "test-multi" ? task.choiceMode ?? (definition.assessmentVersion ? "one" : undefined) : undefined;
+    const title = choiceMode ? [task.title === multipleChoiceInstruction ? "" : task.title, choicePrompt[choiceMode]].filter(Boolean).join(" ")
+      : task.type === "test-multi" ? task.title || multipleChoiceInstruction : task.title;
     return {
-      id, stageIndex, taskIndex, stage: stage.title, graded: stage.graded && checkpointScored(task.type, items),
+      ...(choiceMode && {choiceMode}), id, stageIndex, taskIndex, stage: stage.title, graded: stage.graded && checkpointScored(task.type, items),
       type: task.type, title, topic: task.topic, help: stage.hints && !stage.graded ? task.grammar : undefined,
       instructions: instruction ? task.content : undefined, media: task.media, key: task.key, rule: task.grammar, items,
     };
@@ -413,10 +421,10 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     const manual = !item.accepted;
     const mark = marks[item.id];
     const custom = manual && typeof mark === "object" ? pointMark.safeParse(mark) : undefined;
-    const max = custom?.success ? custom.data.max : multi ? item.accepted!.length : 1;
+    const max = custom?.success ? custom.data.max : multi ? item.accepted!.length : definition.assessmentVersion && manual && productive(card) ? 20 : 1;
     const scoresForMultipleChoice = multi
       ? multipleChoiceScores(answered ? raw : "", item.options!, item.accepted!) : undefined;
-    const multiScore = scoresForMultipleChoice?.[max > 1 ? multiMode : "per-option"];
+    const multiScore = card.choiceMode ? questionScore(card.choiceMode,answered ? raw : "",item.options!,item.accepted!) : scoresForMultipleChoice?.[max > 1 ? multiMode : "per-option"];
     let automatic: boolean | null = null;
     if (multiScore !== undefined) automatic = multiScore === max;
     else if (item.accepted) {
@@ -429,7 +437,7 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
     }
     let score: number | null;
     if (!answered) score = 0;
-    else if (multiScore !== undefined) score = multiScore;
+    else if (multiScore !== undefined) score = card.choiceMode && typeof mark === "boolean" ? (mark ? max : 0) : multiScore;
     else if (custom?.success) score = custom.data.score;
     else if (typeof mark === "boolean") score = Number(mark);
     else if (automatic !== null) score = Number(automatic);
@@ -445,14 +453,15 @@ export function checkpointResult(definition: Definition, answers: Answers, marks
         topics.set(card.topic, count);
       }
     }
-    return { id: item.id, type: card.type, question: item.question, context: item.context,
-      ...(multi && { choices: item.options }), stage: card.stage, stageIndex: card.stageIndex,
+    return { ...(definition.assessmentVersion && {assessmentVersion:definition.assessmentVersion}), id: item.id, type: card.type, question: item.question, context: item.context,
+      ...((multi || (definition.assessmentVersion && card.type==="test")) && { choices: item.options }), stage: card.stage, stageIndex: card.stageIndex,
       graded: card.graded, topic: card.topic, questionTopic: card.topic?.trim() || definition.subtopic?.trim() || null,
       explanation: item.explanation, rule: item.explanation ? undefined : card.rule, automatic, first, value, unknown: answer?.unknown === true,
-      answered, manual, max, score, multiScores: max > 1 ? scoresForMultipleChoice : undefined, right: score === null ? null : score === max, recording,
+      ...(custom?.success && typeof mark === "object" && mark.exact && {exact:mark.exact}),
+      ...(card.choiceMode && {automaticScore:multiScore}), answered, manual, max, score, multiScores: !card.choiceMode && max > 1 ? scoresForMultipleChoice : undefined, right: score === null ? null : score === max, recording,
       expected: item.accepted?.join(multi ? "\n" : " / "), key: card.key };
   }));
-  return { rows: rows.filter(row => row.type !== "mark" || row.expected), correct: correct / 100, total: total / 100, pending,
+  return { ...(definition.assessmentVersion && { split:splitResult(rows) }), rows: rows.filter(row => row.type !== "mark" || row.expected), correct: correct / 100, total: total / 100, pending,
     topics: [...topics].map(([topic, counts]) => ({ topic, correct: counts.correct / 100, total: counts.total / 100 })) };
 }
 

@@ -6,7 +6,7 @@ import { Prisma, type User } from "@prisma/client";
 import { z } from "zod";
 import { priorityState } from "./homework-priority";
 import { db } from "./db";
-import { adjacentRepeats, exceedsSourceLimit, readyForWriting, writingDecision, ege38Language, ege38AssessmentMethod, ege38Comments, ege38Condition, ege38ManualComments, ege38Marks, ege38Overview, ege38Result, ege38Rows, ege38Rules, ege38Volume,
+import { adjacentRepeats, sourceComparison, readyForWriting, writingDecision, ege38Language, ege38AssessmentMethod, ege38Comments, ege38Condition, ege38ManualComments, ege38Marks, ege38Overview, ege38Result, ege38Rows, ege38Rules, ege38Volume,
   inspectEge38Condition } from "./ege-writing-38";
 import { assessHomeworkEge38, Ege38AssessmentError, ege38ZeroComments } from "./homework-ege-assessment";
 import { currentSpeaking4Publication } from "./speaking4-review-server";
@@ -35,9 +35,9 @@ export const writingCommand = z.discriminatedUnion("type", [
   z.object({ type: z.literal("revision"), taskId, values: valuesSchema, submit: z.boolean() }),
   z.object({ type: z.literal("ai"), taskId, speaking4: z.boolean().optional() }),
   z.object({ type: z.literal("publishLanguage"), taskId, attemptKey: z.string().regex(/^[a-f0-9]{64}$/u), feedback: writingFeedback }),
-  z.object({ type: z.literal("assessEge38"), taskId, repeats:z.array(z.number().int().nonnegative()).max(400).optional(), condition: ege38Condition, conditionBinding: z.string().uuid().optional() }),
+  z.object({ type: z.literal("assessEge38"), taskId, omitHeading:z.boolean().optional(), repeats:z.array(z.number().int().nonnegative()).max(400).optional(), condition: ege38Condition, conditionBinding: z.string().uuid().optional() }),
   z.object({ type: z.literal("publishEge38"), taskId, assessmentId: z.string().uuid(), decision: writingDecision.optional(), choices: languageChoices.optional(), marks: ege38Marks, comments: ege38Comments, overview: ege38Overview.optional() }),
-  z.object({ type: z.literal("publishManualEge38"), taskId, attemptKey: z.string().regex(/^[a-f0-9]{64}$/u),
+  z.object({ type: z.literal("publishManualEge38"), taskId, omitHeading:z.boolean().optional(), attemptKey: z.string().regex(/^[a-f0-9]{64}$/u),
     marks: ege38Marks, comments: ege38ManualComments.default({}) }),
 ]).and(z.object({ version: z.number().int().nonnegative(), answerKey: z.string().regex(/^[a-f0-9]{64}$/).optional(), batchId: z.string().min(1).max(80).optional() }));
 type Command = z.infer<typeof writingCommand>;
@@ -214,12 +214,12 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         } else if (command.type === "publishManualEge38") {
           if (!existing || command.attemptKey !== source) return { status: 409 } as const;
           const original = writingValues(task, answer.payload).text;
-          const { volume, words, evaluatedWords, uncertainBoundary } = ege38Volume(original);
+          const { volume, words, evaluatedWords, uncertainBoundary } = ege38Volume(original, [], command.omitHeading);
           if (!evaluatedWords && command.marks.k1 > 0) return { status: 422 } as const;
           const { marks, total } = ege38Result(command.marks);
           const comments = marks.k1 > 0 ? command.comments : { k1: command.comments.k1, k2: "", k3: "", k4: "", k5: "" };
           const published = { marks, total, comments, words, evaluatedWords, volume, uncertainBoundary,
-            publishedAt: new Date().toISOString(), manual: true };
+            publishedAt: new Date().toISOString(), manual: true, omitHeading: command.omitHeading };
           reviews[task.id] = { ...existing, published, publishedDraftId: undefined, pending: undefined };
           const approvals = work.ege38Approvals ??= {};
           approvals[`${task.id}:${source}:manual:${randomUUID()}`] = { source, author: user.id, rules: ege38Rules, final: published };
@@ -228,8 +228,8 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           if (!existing || !draft || draft.id !== command.assessmentId) return { status: 409 } as const;
           if (draft.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id),
               draft.conditionBinding, draft.condition)) return { status: 409 } as const;
-          const matched = command.decision?.matchedWords;
-          if (matched && (matched > draft.words || (exceedsSourceLimit(draft.words,matched) && command.marks.k1 !== 0))) return { status: 422 } as const;
+          const comparison = sourceComparison(draft.words,draft.evaluatedWords,command.decision);
+          if (!comparison.valid || (comparison.zero && command.marks.k1 !== 0)) return { status: 422 } as const;
           if (!readyForWriting(draft.evidence, command.decision)) return { status: 422 } as const;
           if (draft.evidence && command.decision) draft.evidence.confirmed = command.decision;
           let ambiguity = draft.ambiguity;
@@ -246,7 +246,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
             marks, total, comments: marks.k1 === 0 ? { ...command.comments, ...ege38ZeroComments } : command.comments,
             overview: command.overview || undefined,
             words: draft.words, evaluatedWords: draft.evaluatedWords,
-            volume: draft.volume, uncertainBoundary: draft.uncertainBoundary, ambiguity: marks.k1 > 0 ? ambiguity : undefined, publishedAt: new Date().toISOString(),
+            volume: draft.volume, omitHeading: draft.omitHeading, uncertainBoundary: draft.uncertainBoundary, ambiguity: marks.k1 > 0 ? ambiguity : undefined, publishedAt: new Date().toISOString(),
           };
           reviews[task.id] = { ...existing, publishedDraftId: draft.id, published };
           const approvals = work.ege38Approvals ??= {};
@@ -445,9 +445,9 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
     const repeats = command.repeats ?? [];
     const candidates = new Set(adjacentRepeats(text).map(t=>t.index));
     if (repeats.some(i=>!candidates.has(i)) || new Set(repeats).size !== repeats.length) return {status:422} as const;
-    if (!ege38Rows(command.condition) && ege38Volume(text,repeats).volume !== "short") return { status: 422 } as const;
+    if (!ege38Rows(command.condition) && ege38Volume(text,repeats,command.omitHeading).volume !== "short") return { status: 422 } as const;
     if (saved.pending && Date.now() - saved.pending.startedAt < 90_000) return { status: 409, reason: "busy" } as const;
-    if (saved.draft?.method === ege38AssessmentMethod && saved.draft.conditionBinding === command.conditionBinding &&
+    if (saved.draft?.method === ege38AssessmentMethod && saved.draft.omitHeading === command.omitHeading && saved.draft.conditionBinding === command.conditionBinding &&
         JSON.stringify(saved.draft.repeats ?? []) === JSON.stringify(repeats) &&
         JSON.stringify(saved.draft.condition) === JSON.stringify(command.condition)) return { status: 200 } as const;
     if (!command.conditionBinding && inspectEge38Condition(command.condition).variantIssue) return { status: 422 } as const;
@@ -458,7 +458,7 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
   });
   if (!claim || claim.status !== 201) return claim ?? { status: 404 } as const;
   try {
-    const result = await assessHomeworkEge38(claim.text, command.condition, claim.language, user.id, [...claim.names],command.repeats);
+    const result = await assessHomeworkEge38(claim.text, command.condition, claim.language, user.id, [...claim.names],command.repeats,command.omitHeading);
     const stored = await underLock(async (data, tx) => {
       const task = data.tasks.find(({ id }) => id === command.taskId);
       const saved = data.work.ege38ByTask?.[command.taskId];
@@ -466,7 +466,7 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
           ege38Source(data.work, task, data.answerById.get(task.id)) !== claim.source) return false;
       if (command.conditionBinding && !await checkEgeConditionBinding(tx, await writingEgeConditionScope(tx, data, task.id),
           command.conditionBinding, command.condition)) return false;
-      saved.draft = { ...result, id, repeats:command.repeats, condition: command.condition, conditionBinding: command.conditionBinding, method: ege38AssessmentMethod };
+      saved.draft = { ...result, id, repeats:command.repeats, omitHeading:command.omitHeading, condition: command.condition, conditionBinding: command.conditionBinding, method: ege38AssessmentMethod };
       delete saved.pending;
       data.work.version++;
       await save(data, tx);

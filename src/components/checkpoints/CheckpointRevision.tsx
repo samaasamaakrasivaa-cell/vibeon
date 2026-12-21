@@ -39,13 +39,14 @@ export function RevisionTask({ prompt }: { prompt: RevisionPrompt }) {
   </div>;
 }
 
-type Attempt = { kind: "requested"; revisionId: string; initial?: string } | { kind: "voluntary"; version: string };
+type Attempt = { kind: "requested"; revisionId: string; initial?: string } | { kind: "voluntary"; version: string; score: number | null; max:number };
 
 export function SubmitRevision({ id, item, prompt, attempt }: {
   id: string; item: string; prompt: RevisionPrompt; attempt: Attempt;
 }) {
   const { lang } = useT();
   const ru = lang === "ru";
+  const [mode,setMode] = useState<"best" | "latest">("best");
   const voluntary = attempt.kind === "voluntary";
   const [value, setValue] = useState("");
   const [recording, setRecording] = useState(voluntary ? undefined : attempt.initial);
@@ -72,12 +73,12 @@ export function SubmitRevision({ id, item, prompt, attempt }: {
         if (!blob) return;
         const body = new FormData();
         body.append("file", blob, "answer");
-        const response = await fetch(checkpointRecordingUrl(id, item, "") + "&improve=" + encodeURIComponent(attempt.version),
+        const response = await fetch(checkpointRecordingUrl(id, item, "") + "&improve=" + encodeURIComponent(attempt.version) + "&mode=" + mode,
           { method: "POST", body });
         if (response.status === 409) return setError(ru ? "Задание изменилось или уже отправлено. Обновите страницу." : "This task has changed. Refresh the page.");
         if (!response.ok) throw new Error("upload");
       } else {
-        const result = voluntary ? await improveCheckpointText(id, item, attempt.version, value) :
+        const result = voluntary ? await improveCheckpointText(id, item, attempt.version, value, mode) :
           await submitCheckpointRevision(id, item, attempt.revisionId, value, recording);
         if (result.error) return setError(result.error);
       }
@@ -97,6 +98,11 @@ export function SubmitRevision({ id, item, prompt, attempt }: {
         <button type="button" className="btn secondary sm" disabled={pending || busy}
           onClick={() => dialog.current?.close()}>{ru ? "Назад" : "Back"}</button>
       </header>
+      {voluntary && <fieldset className="grid gap-2 my-3" disabled={busy || pending || !!value || !!blob}>
+        <legend>{ru ? "Сейчас учтено" : "Current score"} · {attempt.score}/{attempt.max}</legend>
+        <label><input type="radio" name={titleId} checked={mode==="best"} onChange={()=>setMode("best")}/> {ru ? "Улучшить результат. При равном или меньшем балле сохранится текущая работа." : "Improve. Keep the current answer on a tie or lower score."}</label>
+        <label><input type="radio" name={titleId} checked={mode==="latest"} onChange={()=>setMode("latest")}/> {ru ? "Пройти повторную оценку. Новый балл заменит текущий, даже если он ниже." : "Reassess. The new score counts even if lower."}</label>
+      </fieldset>}
       <div className="my-4 p-4 rounded-xl bg-[var(--surface2)]"><RevisionTask prompt={prompt} /></div>
       <fieldset disabled={pending} className="min-w-0 grid gap-3">
         <legend className="font-semibold mb-2">{ru ? "Новый ответ" : "New answer"}</legend>

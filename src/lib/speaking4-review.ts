@@ -242,6 +242,7 @@ export function previewSpeaking4(
     formal += ` Ориентир преподавателя по опыту общения, до ${max}/10. Предел по произношению — ${language.phoneticsCap}/3. Устное исполнение этой работы не проверялось. К2 отражает структуру текста.`;
   } else if (!heard) formal +=
       " Условный результат по тексту при произнесении в пределах 3 минут. К2 показывает структуру текста. Паузы и фонетика не проверены.";
+  if (!heard && !estimate) formal += " " + pronunciationForecast(max,k1,k2);
   return { k1, k2, k3, range: [min, max], formal };
 }
 
@@ -291,4 +292,10 @@ export function audioLanguageMarks(work: import("./ai/check-core").CheckResult):
     ...(work.speech?.uncertain ?? []).filter(m=>!work.edits.some(e=>e.category==="transcription" && e.start<=m.start && e.end>=m.end))
       .map(m=>({start:m.start,end:m.end,kind:m.category,note:m.explanation,replacement:m.corrected,countsAsError:false})),
   ];
+}
+
+export function pronunciationForecast(max:number, k1:number, k2:number) {
+  const limits = ["", "не более 7 ошибок, из них до 3 грубых", "не более 5 ошибок, из них до 2 грубых", "не более 3 ошибок без грубых"];
+  const limit = limits[max-k1-k2];
+  return "До " + max + " из 10 при сохранении К1 и К2" + (limit ? ", если в произношении будет " + limit : "") + ".";
 }

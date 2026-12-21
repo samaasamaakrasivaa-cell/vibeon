@@ -27,7 +27,7 @@ export function clearPolicy(policy: GrammarPolicy | undefined, index: number) {
   delete gross[index];
   const groups = Object.fromEntries(Object.entries(policy.groups ?? {}).filter(([key, root]) =>
     Number(key) !== index && root !== index));
-  return { ...policy, decisions, gross, groups };
+  return { ...policy, decisions, gross, groups, quality: policy.quality && { ...policy.quality, opportunities: {} } };
 }
 
 export function amendNote(language: CheckpointLanguage, raw: unknown, source: string, speech: boolean): CheckpointLanguage | undefined {

@@ -21,7 +21,7 @@ const filled = (v: unknown) => (typeof v === "string" ? !!v.trim() : v != null);
 export type Item = { key: string; idx: number; ok: boolean; firstOk: boolean; typed: boolean; ctx: string; expected: string; given: string };
 export type Verdict = "correct" | "topic_error" | "other_error" | "typo" | "unverified";
 export type Check = { id: string; taskId: string; key: string; title: string; ctx: string; expected: string; given: string; topicKey: string; verdict: Verdict; why: string; status: "pending" | "accepted" | "kept" };
-export type TopicStat = { key: string; topic?: string; name: string; skill?: string; items: number; firstOk: number; ok: number; score: number; ms: number; tasks: number };
+export type TopicStat = { weighted?:number; weight?:number; key: string; topic?: string; name: string; skill?: string; items: number; firstOk: number; ok: number; score: number; ms: number; tasks: number };
 export type Notes = { hardest?: { taskId: string; title: string; wrong: number; items: number }; longest?: { taskId: string; title: string; ms: number }; words: string[]; points: string[]; other: number; typos: number };
 
 /** Пункты задания с ответом ученика: что ответил, что ожидалось, верно ли с первой попытки. */
@@ -120,14 +120,14 @@ export async function buildLessonSummary(lessonInstanceId: string, studentId: st
   const prev = await db.lessonSummary.findUnique({ where: { lessonInstanceId_studentId: { lessonInstanceId, studentId } } });
   const prevChecks = new Map(((prev?.checks ?? []) as Check[]).map((c) => [c.id, c]));
 
-  type Row = { taskId: string; type: string; title: string; tg?: TaskTags; ms: number; items: Item[] };
+  type Row = { history: Record<string,{v?:unknown}[]>; taskId: string; type: string; title: string; tg?: TaskTags; ms: number; items: Item[] };
   const rows: Row[] = [];
   for (const a of answers) {
     const t = tById.get(a.taskId);
     if (!t) continue;
     const o = (t.options ?? {}) as TaskOptions;
     const items = itemsOf({ type: t.type, content: t.content, options: o }, (a.payload ?? {}) as P);
-    if (items.length) rows.push({ taskId: t.id, type: t.type, title: t.title, tg: o.tags, ms: a.lessonMs + a.hwMs, items });
+    if (items.length) rows.push({ history:rec<{v?:unknown}[]>((a.payload as P)?.hist), taskId: t.id, type: t.type, title: t.title, tg: o.tags, ms: a.lessonMs + a.hwMs, items });
   }
   // сомнительные: неверно по ключу в заданиях со свободной формой
   const checks: Check[] = [];
@@ -141,46 +141,51 @@ export async function buildLessonSummary(lessonInstanceId: string, studentId: st
   const v = await verify(ctx, need);
   for (const c of need) { const x = v.get(c.id); if (x) { c.verdict = x.verdict; c.why = x.why; } }
   // учителю на проверку — только то, что ИИ считает верным, и то, что не удалось проверить; ошибки по теме и прочие — сразу в итог
-  for (const c of checks) if (c.status === "pending" && (c.verdict === "topic_error" || c.verdict === "other_error" || c.verdict === "typo")) c.status = "kept";
+  for (const c of checks) if (c.status === "pending" && (c.verdict === "topic_error" || c.verdict === "other_error")) c.status = "kept";
   const cBy = new Map(checks.map((c) => [c.id, c]));
 
   const stats = new Map<string, TopicStat & { w: number; wOk: number }>();
   let other = 0, typos = 0;
+  const problems = new Map<string,number>();
   const words = new Set<string>();
   for (const r of rows) {
     r.tg?.words?.forEach((w) => words.add(w));
-    const w = FORMAT_WEIGHT[r.type] ?? 1;
+    const w = Math.round((FORMAT_WEIGHT[r.type] ?? 1)*10);
     const seen = new Set<string>();
     for (const it of r.items) {
       const c = cBy.get(`${r.taskId}:${it.key}`);
-      // не засчитываем то, что ждёт решения учителя, если ИИ считает ответ верным
-      if (c?.status === "pending" && c.verdict === "correct") continue;
+      if (c?.status === "pending") continue;
       let ok = it.ok, firstOk = it.firstOk, key = tkey(r.tg, r.tg?.items?.[it.idx]);
-      if (c?.status === "accepted") { ok = true; firstOk = true; }
-      else if (c?.verdict === "typo") { typos++; ok = true; firstOk = true; }
+      if (c?.status === "accepted") {
+        ok = true;
+        const history=r.history[it.key];
+        if (!history?.length || history[0]?.v===it.given) firstOk = true;
+        if(c.verdict==="typo") typos++;
+      }
       else if (c?.verdict === "other_error" && c.status === "kept") { other++; key = "other"; }
       const s = stats.get(key) ?? { key, ...(key.startsWith("g-") || key.startsWith("v-") ? { topic: key } : {}), name: tname(key, r.tg), skill: r.tg?.skill, items: 0, firstOk: 0, ok: 0, score: 0, ms: 0, tasks: 0, w: 0, wOk: 0 };
+      if (!firstOk) problems.set(r.taskId,(problems.get(r.taskId)??0)+1);
       s.items++; if (firstOk) s.firstOk++; if (ok) s.ok++;
       s.w += w; if (firstOk) s.wOk += w;
       if (!seen.has(key)) { seen.add(key); s.tasks++; s.ms += r.ms; }
       stats.set(key, s);
     }
   }
-  const topics: TopicStat[] = [...stats.values()].map(({ w, wOk, ...s }) => ({ ...s, score: w ? Math.round((wOk / w) * 100) : 0 })).sort((a, b) => a.score - b.score);
+  const topics: TopicStat[] = [...stats.values()].map(({ w, wOk, ...s }) => ({ ...s, weighted:wOk,weight:w,score: 100*wOk/w })).sort((a, b) => a.score - b.score);
   // для учителя: самое трудное (больше ошибок с первой попытки) и самое долгое задание
-  const hard = rows.map((r) => ({ r, wrong: r.items.filter((x) => !x.firstOk).length })).sort((a, b) => b.wrong - a.wrong)[0];
+  const hard = rows.map((r) => ({ r, wrong: problems.get(r.taskId)??0 })).sort((a, b) => b.wrong - a.wrong)[0];
   const long = [...rows].sort((a, b) => b.ms - a.ms)[0];
   const lt = await db.lessonTemplate.findUnique({ where: { id: l.templateId }, select: { tasks: { where: { type: "wordset" }, select: { type: true, content: true } } } });
   lt?.tasks.forEach((t) => { const p = parse("wordset", t.content); if (p.kind === "wordset") p.items.forEach((x) => words.add(x.word)); });
   const pending = checks.filter((c) => c.status === "pending").length;
-  const weak = topics.filter((x) => x.key !== "other" && x.key !== "untagged" && x.score < 75);
-  const strong = topics.filter((x) => x.score >= 90 && x.items >= 3);
+  const weak = topics.filter((x) => x.key !== "other" && x.key !== "untagged" && x.tasks >= 5 && x.score < 75);
+  const strong = topics.filter((x) => x.score >= 90 && x.tasks >= 5);
   const points = [
-    weak.length ? `**Слабее всего:** ${weak.slice(0, 3).map((x) => `${x.name} (${x.score}%)`).join(", ")}` : "",
+    weak.length ? `**Слабее всего:** ${weak.slice(0, 3).map((x) => `${x.name} (${Number(x.score.toFixed(2))}%)`).join(", ")}` : "",
     strong.length ? `**Уверенно:** ${strong.slice(0, 3).map((x) => x.name).join(", ")}` : "",
     hard && hard.wrong ? `**Труднее всего:** «${hard.r.title.slice(0, 60)}» — ${hard.wrong} из ${hard.r.items.length} с ошибкой` : "",
     long && long.ms > 60000 ? `**Дольше всего:** «${long.title.slice(0, 60)}» — ${Math.round(long.ms / 60000)} мин` : "",
-    pending ? `**Проверьте:** ${pending} ответ(ов) отмечены ошибкой, но ИИ считает их верными` : "",
+    pending ? `**Проверьте:** ${pending} ответ(ов) ожидают решения. До сверки итог предварительный` : "",
   ].filter(Boolean);
   const notes: Notes = {
     ...(hard && hard.wrong ? { hardest: { taskId: hard.r.taskId, title: hard.r.title, wrong: hard.wrong, items: hard.r.items.length } } : {}),

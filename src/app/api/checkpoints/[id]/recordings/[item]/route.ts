@@ -45,6 +45,8 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
   if (!initial) return failure(404);
   const revisionId = req.nextUrl.searchParams.get("revision");
   const improve = req.nextUrl.searchParams.get("improve");
+  const mode = req.nextUrl.searchParams.get("mode") ?? "best";
+  if (mode !== "best" && mode !== "latest") return failure(400);
   if (improve !== null && (remove || revisionId !== null)) return failure(400);
   function editable(row: CheckpointData & {status: string}) {
     if (improve !== null) return Boolean(improvementTarget(row, item, improve, true));
@@ -84,7 +86,7 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
       if (improve !== null) {
         const target = improvementTarget(checkpoint, item, improve, true);
         if (!target || !recording) return false;
-        const data = submitImprovement(target, { value: "", recording, unknown: false });
+        const data = submitImprovement(target, { value: "", recording, unknown: false }, mode);
         await tx.checkpoint.update({ where: { id }, data: { results: JSON.parse(JSON.stringify(data)) } });
         teacherId = await syncRevisionNotice(tx, id);
         return true;

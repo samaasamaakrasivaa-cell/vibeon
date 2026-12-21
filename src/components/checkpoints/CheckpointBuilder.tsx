@@ -58,7 +58,8 @@ const importInstructions = [
   "Дополнительные задания: drag — пропуски [слово], слова попадают в банк. columns — «Колонка: слово, слово» на каждой строке. textorder — строки в правильном порядке, fixed — номера закреплённых строк с единицы. mark — правильные слова или фразы в [скобках]. Без скобок выделение свободное. dictation — одно предложение на строку. Можно добавить массив audio со ссылкой на запись для каждой строки. crossword — «английское слово — подсказка», по одному на строку.",
   "Материалы без баллов: image, video, audio и link принимают HTTPS-ссылку в src, url или content. Для нескольких изображений укажи images. Для wordset напиши «слово — перевод — пример» на каждой строке, для vocab — слова или фразы.",
   "Если внутри задания нужно убрать нумерацию строк и вопросов, добавь к заданию \"nonum\": true. Выведи только JSON.",
-  "Для open, essay и record максимум и балл указывает преподаватель в проверке. Для этих баллов в JSON поля не нужны.",
+  "Включи в видимое условие каждого развёрнутого ответа нижнюю и верхнюю границы. Для Writing укажи символы с пробелами и время в минутах. Для Speaking укажи длительность записи и отдельно время на подготовку, если оно предусмотрено. Подбирай границы по уровню, жанру и числу пунктов, учитывай заданные учителем рамки. Проверь выполнимость. Для практики максимум 20, баллы в JSON не указывай.",
+  "Для test с multi укажи choiceMode. По умолчанию one — достаточно одного верного варианта. partial — выбрать все верные с частичным зачётом, exact — только точный набор. Согласуй инструкцию с режимом.",
 ].join("\n\n");
 
 export type Template = { id: string; title: string; topic: string; definition: Definition };
@@ -171,7 +172,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
     } catch (error) { setImportError((error as Error).message); }
     finally { setLoading(false); }
   }
-  const cards = useMemo(() => studentCards(definition), [definition]);
+  const cards = useMemo(() => studentCards({...definition,assessmentVersion:"v1.3"}), [definition]);
   const previewCard = preview === undefined ? undefined : cards[preview];
   function removePreviewTask() {
     if (!previewCard || pending) return;
@@ -290,6 +291,16 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
             </div>
             {s.tasks.map((t, task) => <div className="flex flex-wrap items-center gap-2" key={task}>
               <span className="grow">{isCheckpointInstruction(t.type) ? "Инструкция · " : `${++number}. `}{t.title || t.content.slice(0, 60)}</span>
+              {t.type === "test-multi" && <label className="field">Как засчитывать ответ
+                <select className="input" value={t.choiceMode ?? "one"} onChange={event => {
+                  const choiceMode = event.target.value as typeof t.choiceMode;
+                  editStage(index, {tasks:s.tasks.map((item,i)=>i===task ? {...item,choiceMode} : item)});
+                }}>
+                  <option value="one">Любой один верный вариант</option>
+                  <option value="partial">Несколько · частичный балл</option>
+                  <option value="exact">Несколько · полное совпадение</option>
+                </select>
+              </label>}
               <button type="button" className="btn secondary sm" onClick={() => openEditor(index, task)}>Править</button>
               <button type="button" className="btn plain sm" onClick={() => editStage(index, { tasks: s.tasks.filter((_, i) => i !== task) })}>Удалить</button>
             </div>)}
@@ -410,6 +421,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
         const audio = (task.options.checkpointAudio ?? []).map(url => url.trim()).filter(Boolean);
         const parsed = checkpointTaskSchema.safeParse({
           type: draftType(task),
+          choiceMode: draftType(task)==="test-multi" && "choiceMode" in draftTask ? draftTask.choiceMode : undefined,
           title: task.title, content: task.content, fixed: task.options.fixed,
           media: isCheckpointMaterial(task.type) && !["wordset", "vocab"].includes(task.type) ? {
             urls: task.type === "image" ? (task.options.images ?? []).map(image => image.src)

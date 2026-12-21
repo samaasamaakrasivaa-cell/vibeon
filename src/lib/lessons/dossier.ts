@@ -31,15 +31,15 @@ export async function dossier(studentId: string, o: { approvedOnly?: boolean; th
       if (t.key === "untagged" || !t.items) continue;
       const x = by.get(t.key) ?? { name: t.name, skill: t.skill, w: 0, ws: 0, items: 0, lessons: 0, last: r.startsAt, scores: [] };
       const w = t.items * decay;
-      x.w += w; x.ws += w * t.score; x.items += t.items; x.lessons++; x.scores.push(t.score);
+      x.w += w; x.ws += w * (t.weight && t.weighted != null ? 100*t.weighted/t.weight : t.score); x.items += t.items; x.lessons++; x.scores.push(t.score);
       if (r.startsAt > x.last) x.last = r.startsAt;
       by.set(t.key, x);
     }
   });
   const topics: DossierTopic[] = [...by.entries()].map(([key, x]) => {
-    const score = Math.round(x.ws / Math.max(1e-6, x.w));
+    const score = x.ws / x.w;
     return { key, name: x.name, skill: x.skill, score, items: x.items, lessons: x.lessons, last: x.last.toISOString().slice(0, 10), daysAgo: Math.floor((now - x.last.getTime()) / 864e5),
-      trend: x.scores.length > 1 ? x.scores[0] - x.scores[1] : null, status: score >= OWN_FROM ? "own" as const : score >= thr ? "watch" as const : "gap" as const };
+      trend: x.scores.length > 1 ? Number((x.scores[0] - x.scores[1]).toFixed(2)) : null, status: score >= OWN_FROM ? "own" as const : score >= thr ? "watch" as const : "gap" as const };
   }).sort((a, b) => a.score - b.score);
   const summaries: SummaryView[] = rows.map((r) => ({ id: r.id, lessonId: r.lessonId, date: r.startsAt.toISOString(),
     title: r.title ?? "", status: r.status, topics: r.topics, checks: r.checks, notes: r.notes }));

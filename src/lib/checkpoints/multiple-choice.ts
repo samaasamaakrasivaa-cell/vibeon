@@ -40,3 +40,20 @@ export function multipleChoiceScores(value: string, options: string[], accepted:
     "any-correct": accepted.length > 1 && correct > 0 ? accepted.length : 0,
   };
 }
+
+export const questionModes = ["one", "partial", "exact"] as const;
+export type QuestionMode = typeof questionModes[number];
+export const choicePrompt = {
+  one: "Choose one correct answer.",
+  partial: "Choose all correct answers. Each incorrect choice cancels one correct choice. Selecting every option scores zero if any option is incorrect.",
+  exact: "Choose all correct answers. Only the exact set earns credit.",
+};
+export function questionScore(mode:QuestionMode, value:string, options:string[], accepted:string[]) {
+  const selected = sentenceOrder(value,options.length);
+  if (!selected || !accepted.length || new Set(accepted).size !== accepted.length ||
+      new Set(options).size !== options.length || accepted.some(key=>!options.includes(key))) throw new Error("Invalid question or answers");
+  const correct = selected.filter(index => accepted.includes(options[index])).length;
+  if (mode==="one") return selected.length===1 && correct===1 ? accepted.length : 0;
+  if (mode==="exact") return selected.length===accepted.length && correct===accepted.length ? accepted.length : 0;
+  return multipleChoiceScores(value,options,accepted)["per-option"];
+}
