@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
     "branch": "codex/live-classroom/practice-audit",
-    "next": "Reproduce D3 and run G1 on isolated fixtures",
-    "stage": "implementation"
+    "head_sha": "bd41e3e1a9e218090f1304f21b25c380bae0136d",
+    "next": "Complete isolated browser acceptance and verify CI for D3",
+    "pr": 583,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
