@@ -29,7 +29,10 @@ async function run(test) {
     browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_BIN,
       headless: true,
-      args: ["--no-sandbox"],
+      args: [
+        "--no-sandbox",
+        ...(test === "voice-filter" ? ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] : []),
+      ],
     });
     const user = async (name, teacher = false, lang = "RU", narrow = false) => {
       const token = randomUUID();
@@ -619,6 +622,140 @@ async function run(test) {
       assert(!(await current(la)).answers.some((ans) => ans.taskId === trans));
       console.log("06-07 unrelated unsaved field OK");
     }
+    if (test === "stale-draft") {
+      const field = (page) => card(page, gap).locator(".tk-gapw input").first();
+      const copy = (page) => page.locator("details").filter({ hasText: "Черновик предыдущей попытки" });
+      const local = "local-" + randomUUID().slice(0, 8);
+      const writer = await a.context().newPage();
+      writer.setDefaultTimeout(12000);
+      await open(writer, la);
+      await open(a, la);
+      // The first tab's save reaches the server after another tab has finished and the teacher has reassigned.
+      let unlock;
+      const gate = new Promise((resolve) => (unlock = resolve));
+      let writes = 0;
+      await a.route("**/act", async (route) => {
+        const body = route.request().postDataJSON();
+        if (body.taskId === gap && ["answer", "hwSubmit"].includes(body.type)) {
+          writes++;
+          await gate;
+        }
+        await route.continue();
+      });
+      let stale;
+      try {
+        const pending = a.waitForRequest((req) => req.url().endsWith("/act") && req.postDataJSON().type === "answer");
+        await field(a).fill(local);
+        await pending;
+        await field(writer).fill("one");
+        await card(writer, gap).locator(".tk-gapw input").last().fill("two");
+        await text(writer, "Сохранено").waitFor();
+        await act(writer, "answer", () => click(card(writer, gap), "Проверить"));
+        const saved = (await current(la)).answers.find((row) => row.taskId === gap);
+        assert(saved.payload.checked);
+        const again = await t.request.post("/api/class/" + la + "/act", {
+          data: { type: "hwAgain", studentId: A.id, taskId: gap, generation: 0, version: 0, value: saved.payload },
+        });
+        assert.equal(again.status(), 200);
+        stale = a.waitForResponse((response) =>
+          response.url().endsWith("/act") && response.request().postDataJSON().type === "answer");
+      } finally {
+        unlock();
+      }
+      assert.equal((await stale).status(), 400);
+      const verifyCopy = async () => {
+        const draft = copy(a);
+        await draft.waitFor();
+        if (!(await draft.evaluate((el) => el.open))) await draft.locator("summary").click();
+        const value = draft.locator("textarea[readonly]");
+        await value.waitFor();
+        assert((await value.inputValue()).includes(local));
+        assert((await field(a).inputValue()) === "");
+        assert.equal(await btn(draft, "Восстановить").count(), 0);
+      };
+      await verifyCopy();
+      await a.reload({ waitUntil: "domcontentloaded" });
+      await verifyCopy();
+      await open(writer, la);
+      assert.equal(await copy(writer).count(), 0);
+      assert((await field(writer).inputValue()) === "");
+      // Simulate a change of signed-in student in the same browser with the old sessionStorage.
+      const storage = await a.evaluate(() => Object.entries(sessionStorage).filter(([k]) => k.startsWith("vo:assignment:")));
+      assert(storage.length > 0);
+      await b.addInitScript((rows) => rows.forEach(([k, v]) => sessionStorage.setItem(k, v)), storage);
+      await open(b, lb);
+      assert.equal(await copy(b).count(), 0);
+      assert(!(await b.locator("body").innerText()).includes(local));
+      assert(!(await b.locator("textarea").evaluateAll((fields, token) => fields.some(f => f.value.includes(token)), local)));
+      await open(t, la);
+      assert.equal(await copy(t).count(), 0);
+      assert(!(await t.locator("textarea").evaluateAll((fields, token) => fields.some(f => f.value.includes(token)), local)));
+      assert((await field(b).inputValue()) === "");
+      await click(copy(a), "Удалить черновик");
+      await copy(a).waitFor({ state: "detached" });
+      await a.reload({ waitUntil: "domcontentloaded" });
+      await field(a).waitFor();
+      assert.equal(await copy(a).count(), 0);
+      assert.equal(writes, 1);
+      const result = await current(la);
+      assert(!JSON.stringify(result).includes(local));
+      assert.equal(result.answers.length, 1);
+      assert.equal(result.answers[0].status, "DRAFT");
+      assert(!result.answers[0].payload.val);
+      assert.equal((await current(lb)).answers.length, 0);
+      console.log("G07 superseded draft isolated, read-only and removable OK");
+    }
+    if (test === "voice-filter") {
+      await a.setViewportSize({ width: 390, height: 844 });
+      await open(a, la);
+      const c = card(a, speech);
+      const endpoint = "**/recording/" + speech;
+      await a.route(endpoint, (route) => route.abort("failed"), { times: 1 });
+      await click(c, "Записать ответ");
+      await btn(c, "Остановить запись").waitFor();
+      await sleep(900);
+      await click(c, "Остановить запись");
+      await btn(c, "Повторить сохранение").waitFor();
+      assert.equal((await current(la)).answers.length, 0);
+      const warned = () => a.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
+      assert(await warned());
+      await click(a, /^Выполненные · 0/);
+      await a.getByText(/Сначала сохрани запись/).first().waitFor();
+      assert(await warned());
+      for (const hwErr of [true, false]) {
+        const response = await t.request.post("/api/class/" + la + "/act", { data: { type: "live", patch: { hwErr } } });
+        assert.equal(response.status(), 200);
+        await sleep(600);
+        assert(await warned());
+        assert(await btn(c, "Повторить сохранение").isVisible());
+      }
+      const player = c.locator("audio[src]").first();
+      await player.evaluate((el) => el.play());
+      await sleep(200);
+      assert(await player.evaluate((el) => el.currentTime > 0));
+      const retry = a.waitForResponse(endpoint);
+      await click(c, "Повторить сохранение");
+      assert.equal((await retry).status(), 200);
+      await c.locator("[data-hw-submit]:enabled").waitFor();
+      assert(!(await warned()));
+      await a.getByText(/Сначала сохрани запись/).waitFor({ state: "hidden" });
+      const draft = (await current(la)).answers;
+      assert.equal(draft.length, 1);
+      assert.equal(draft[0].status, "DRAFT");
+      assert(draft[0].payload.hwDraft);
+      await act(a, "hwSubmit", () => click(c, "Отправить на проверку"));
+      await a.reload({ waitUntil: "domcontentloaded" });
+      await a.getByText(/На проверке у преподавателя · 1/).first().waitFor();
+      const submitted = (await current(la)).answers;
+      assert.equal(submitted.length, 1);
+      assert.equal(submitted[0].status, "NEEDS_REVIEW");
+      assert(submitted[0].payload.recording === draft[0].payload.recording);
+      assert.equal((await b.request.get(submitted[0].payload.recording)).status(), 403);
+      await t.goto("/teacher/homework", { waitUntil: "domcontentloaded" });
+      await t.locator(".hwcard").first().waitFor();
+      assert.equal(await t.locator(".hwcard").count(), 1);
+      console.log("G03/G06 local recording survives filtering, retry and submission OK");
+    }
     if (test === "compare") {
       const essay = await task("Write539", "essay", "Discuss the act.");
       const attempt = (value) => ({
@@ -694,7 +831,7 @@ async function main() {
       : ["group", "discussion", "student", "plan", "edge", "finish", "cancelledHost", "otherDraft", "compare"];
   const chosen = process.argv.slice(2);
   for (const test of chosen.length ? chosen : tests) {
-    assert(tests.includes(test) || ["short", "short-conflict", "short-fast"].includes(test));
+    assert(tests.includes(test) || ["short", "short-conflict", "short-fast", "stale-draft", "voice-filter"].includes(test));
     console.log("Running", test);
     await run(test);
   }
