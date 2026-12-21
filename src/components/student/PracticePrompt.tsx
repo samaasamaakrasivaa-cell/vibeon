@@ -211,8 +211,9 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
           "При переходе в класс сохраним твой ответ. После урока напомним, на чём остановились."}</p>
         {problem && <p role="status">{problem}</p>}
         <div className={styles.actions}>
-          <button className={"btn "+styles.primary} disabled={pending} onClick={()=>void act("return")}>{en?"Go to class":"Перейти в класс"}</button>
-          <button className={"btn "+styles.later} disabled={pending} onClick={()=>setNotice(false)}>{en?"Stay here":"Остаться здесь"}</button>
+          <button className={"btn "+styles.primary+" "+styles.join} disabled={pending} onClick={()=>void act("return")}>
+            {en?"Go to class and continue later":"Перейти к уроку и продолжить позже"}
+          </button>
         </div>
       </section>,document.body)}</>;
   }

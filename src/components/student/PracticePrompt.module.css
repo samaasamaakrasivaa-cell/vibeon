@@ -14,6 +14,7 @@
 .actions button {padding-inline:10px;min-height:44px;font-size:.875rem;line-height:1.2;letter-spacing:-.15px;white-space:normal}
 .actions .later {color:var(--text2);padding-inline:5px}
 .actions .primary {background:#0562c8;color:white}
+.actions .join {width:100%;min-width:0;padding-block:6px;text-wrap:balance}
 .prompt button:focus-visible {outline:3px solid var(--accent);outline-offset:1px}
 .back {display:flex;justify-content:center;align-items:center;padding:0 8px 6px;gap:8px;flex-wrap:wrap}
 @media(max-width:375px){.actions .later{width:100%}.actions button:not(.later){flex:1 0 auto}}
