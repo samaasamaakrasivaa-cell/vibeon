@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
     "branch": "codex/platform-access/homework-delivery-audit",
-    "head_sha": "1dbe2ac933ac725e6dc5f01ad0a445301bfe850f",
-    "next": "Совместный тест 03, ревью 07 и 00, очередь штатной публикации. Протокол G3 передан отдельно.",
+    "head_sha": "030aeb67de022fe8b51da537a16631437f3471f1",
+    "next": "Независимое ревью 00 и место в очереди до #585. После замечаний повторить проверки. G3 отдельно, пока нет авторизованной демо-сессии.",
     "pr": 584,
     "stage": "review",
-    "test_run": 50791365495
+    "test_run": 50792965758
   },
   "release": null,
   "source": "direct",
