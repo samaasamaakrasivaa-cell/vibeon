@@ -7,7 +7,7 @@ import { renewalCount } from "@/lib/billing/renewal-details";
 import { useT } from "@/lib/i18n/client";
 import { Dialog } from "../Dialog";
 
-export function PaidPackEdit({ id }: { id: string }) {
+export function PaidPackEdit({ id, tone = "inline" }: { id: string; tone?: "inline" | "ticket" }) {
   const { t, lang } = useT();
   const ru = lang === "ru";
   const router = useRouter();
@@ -48,11 +48,12 @@ export function PaidPackEdit({ id }: { id: string }) {
     timeZone: value.length === 10 ? "UTC" : draft?.timezone, day: "numeric", month: "short", year: "numeric",
   });
   const balance = (n: number, size: number) => ru ? `${n} из ${size}` : `${n} of ${size}`;
+  const onTicket = tone === "ticket";
   return <>
-    <button type="button" className="btn tinted sm" disabled={pending} onClick={open}>
-      {ru ? "Скорректировать" : "Adjust pack"}
+    <button type="button" className={onTicket ? "pt-btn" : "btn tinted sm"} disabled={pending} onClick={open}>
+      {onTicket ? (ru ? "Редактировать" : "Edit") : (ru ? "Скорректировать" : "Adjust pack")}
     </button>
-    {!draft && error && <span role="alert" className="small text-bad">{error}</span>}
+    {!draft && error && <span role="alert" className={onTicket ? "pt-edit-err" : "small text-bad"}>{error}</span>}
     {draft && <Dialog open locked={pending} onClose={() => { setDraft(null); setError(""); }}
       title={<><span className="block small muted break-words">{draft.name}</span>
         {ru ? "Исправить абонемент" : "Adjust paid pack"}</>}>

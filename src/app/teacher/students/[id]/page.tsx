@@ -133,6 +133,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
     return source ? [source] : [];
   }));
   const openPack = s.invoices.find(i => i.kind === "pack" && (i.status === "SENT" || i.status === "PROOF_SENT"));
+  const paidPackInvoice = s.packs[0]?.invoiceId ? s.invoices.find(i => i.id === s.packs[0].invoiceId) : undefined;
   const finished = currentPack && s.packs.every(p => p.lessonsLeft <= 0);
   const outstanding = finished && tab === "profile" && s.payType === "PACK" && !openPack
     ? await renewalCandidates(db, s.id, me.id, currentPack.pack) : [];
@@ -262,6 +263,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
                 pack: s.packs[0] ? {
                   id: s.packs[0].id, left: s.packs[0].lessonsLeft, total: s.packs[0].lessonsTotal, price: s.packs[0].price, purchased: !!currentPack.paidAt, since: dateFmt(currentPack.paidAt ?? s.packs[0].startsAt, { day: "numeric", month: "short" }),
                   frozen: s.packs[0].frozenUntil && s.packs[0].frozenUntil > now ? dateFmt(s.packs[0].frozenUntil, { day: "numeric", month: "short" }) : null,
+                  invoiceId: paidPackInvoice && confirmedPack(paidPackInvoice) ? paidPackInvoice.id : null,
                   ends: await packEndsAt(s.id, s.packs[0].lessonsLeft, s.packs[0].frozenUntil).then((d) => (d ? dateFmt(d, { day: "numeric", month: "short" }) : null)),
                   used: currentPack.used.map(l => ({ id: l.id, date: lessonLabel(l), missed: l.status === "MISSED" })),
                   completedAt: currentPack.finished ? dateFmt(currentPack.finished, { day: "numeric", month: "short", year: "numeric" }) : undefined,
