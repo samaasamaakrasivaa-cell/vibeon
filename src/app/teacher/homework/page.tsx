@@ -1,5 +1,5 @@
 import { HomeworkReport } from "@/components/teacher/HomeworkReport";
-import type { HomeworkReportQuery } from "@/components/roadmap/HomeworkReportSection";
+import type { HomeworkReportQuery } from "@/lib/homework-report-data";
 import { describeAction, homeworkUrl } from "@/lib/homework-progress";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
@@ -23,7 +23,7 @@ const questionTabs: ReviewQuestionTab[] = ["new", "answered", "ai"];
 
 /** «На проверку»: всё, что ждёт взгляда учителя, — три раздела (домашка, тесты, вопросы учеников).
  *  У каждого раздела свои статусы; поиск — по ученикам внутри открытого раздела. */
-export default async function ToReview({ searchParams }: { searchParams: Promise<HomeworkReportQuery & { days?: string; student?: string; tab?: string; q?: string; kind?: string; page?: string }> }) {
+export default async function ToReview({ searchParams }: { searchParams: Promise<HomeworkReportQuery & { days?: string; student?: string; tab?: string; q?: string; kind?: string; page?: string; view?: string; details?: string }> }) {
   const { t, lang } = await getT();
   const me = await requireUser("TEACHER");
   const sp = await searchParams;
@@ -34,6 +34,14 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
   const ago = (d: Date) => { const m = Math.round((Date.now() - d.getTime()) / 60000); return m < 60 ? t("nt.minAgo", { n: Math.max(1, m) }) : m < 1440 ? t("nt.hAgo", { n: Math.round(m / 60) }) : d.toLocaleDateString(loc, { day: "numeric", month: "short" }); };
   const nameOf = (s?: { name: string; lastName: string | null } | null) => [s?.name, s?.lastName].filter(Boolean).join(" ");
   const match = (s?: { name: string; lastName: string | null } | null) => !q || nameOf(s).toLowerCase().includes(q);
+
+  if (kind === "hw" && (sp.view === "report" || sp.days || sp.student !== undefined)) {
+    return <div className="page">
+      <Link href="/teacher/homework" className="alink mb-3 inline-block">{lang === "en" ? "Back to review" : "Обратно к проверке"}</Link>
+      <HomeworkReport period={sp.days} student={sp.student}
+        teacherId={me.id} query={sp} en={lang === "en"} details={sp.details === "1"} />
+    </div>;
+  }
 
   const counts = await reviewCounts(me.id);
   const tab = kind === "tests" ? testTabs.find((key) => key === sp.tab) ?? "review"
@@ -124,8 +132,9 @@ export default async function ToReview({ searchParams }: { searchParams: Promise
         ))}
       </div>
 
-      {kind === "hw" && <HomeworkReport rows={history} students={students} period={sp.days} student={sp.student}
-        teacherId={me.id} query={sp} en={lang==="en"}/>}
+      {kind === "hw" && <Link className="btn secondary mb-4" href="/teacher/homework?view=report" prefetch={false}>
+        {lang === "en" ? "Homework report" : "Выполнение домашки"}
+      </Link>}
       {/* статусы — только у открытого раздела; поиск — по ученикам этого раздела */}
       <div className="rv-bar">
         <nav className="seg" aria-label={sections.find((s) => s[0] === kind)![2]}>

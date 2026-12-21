@@ -51,11 +51,13 @@ function history(live: unknown, scope: Scope): History {
 }
 
 /** Compact observations for a recipient already checked by the report. */
-export function readHomeworkObservation(live: unknown, scope: Scope) {
+export function readHomeworkObservation(live: unknown, scope: Scope, notify?: unknown) {
   const ledger = history(live, scope);
+  const links = confirmedShortFacts(notify, ledger, Date.now());
   return {
     issues: ledger.editions.map(issue => ({ ...issue, ...scope })),
-    facts: ledger.facts.map(fact => ({ ...fact, ...scope, id: JSON.stringify([scope.studentId, scope.lessonId, fact.id]) })),
+    facts: ledger.facts.map(fact => ({ ...fact, ...scope, id: JSON.stringify([scope.studentId, scope.lessonId, fact.id]),
+      shortSessionId: links.get(fact.id) })),
   };
 }
 
@@ -256,9 +258,12 @@ export async function loadHomeworkEvidence(tx: Tx, user: Pick<User, "id" | "role
   const issues: (Issue & Scope)[] = [];
   const facts: (Fact & Scope & { shortSessionId?: string })[] = [];
   if (user.role !== "TEACHER" || !lessonIds.length) return { issues, facts };
-  const rows = await tx.lessonInstance.findMany({ where: { id: { in: lessonIds }, teacherId: user.id,
-    student: { teacherId: user.id, ...(studentId ? { id: studentId } : {}) } },
-    select: { id: true, studentId: true, live: true } });
+  const rows = await tx.$queryRaw<{ id: string; studentId: string; live: unknown }[]>`
+    SELECT l.id, l."studentId", jsonb_build_object('homeworkObservationV1', l.live->'homeworkObservationV1') AS live
+    FROM "LessonInstance" l JOIN "Student" s ON s.id = l."studentId" AND s."teacherId" = l."teacherId"
+    WHERE l."teacherId" = ${user.id} AND l.id IN (${Prisma.join(lessonIds)})
+      ${studentId ? Prisma.sql`AND s.id = ${studentId}` : Prisma.empty}
+  `;
   const students = await tx.student.findMany({
     where: { teacherId: user.id, id: { in: [...new Set(rows.flatMap(r => r.studentId ?? []))] }, user: { role: "STUDENT" } },
     select: { id: true, user: { select: { notify: true } } },
@@ -267,11 +272,9 @@ export async function loadHomeworkEvidence(tx: Tx, user: Pick<User, "id" | "role
   for (const row of rows) {
     if (!row.studentId) continue;
     const scope = { lessonId: row.id, teacherId: user.id, studentId: row.studentId };
-    const h = history(row.live, scope);
-    for (const issue of h.editions) issues.push({ ...issue, ...scope });
-    const links = confirmedShortFacts(accounts.get(row.studentId), h, Date.now());
-    for (const f of h.facts) facts.push({ ...f, ...scope, id: JSON.stringify([row.studentId, row.id, f.id]),
-      shortSessionId: links.get(f.id) });
+    const evidence = readHomeworkObservation(row.live, scope, accounts.get(row.studentId));
+    for (const issue of evidence.issues) issues.push(issue);
+    for (const fact of evidence.facts) facts.push(fact);
   }
   return { issues, facts };
 }

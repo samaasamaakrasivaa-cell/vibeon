@@ -1,23 +1,21 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
-import type { homeworkHistoryForReview } from "@/lib/homework";
-import { sameLessonScope, type TopicWork } from "@/lib/class/lesson-discussion";
-import { readWritingWork } from "@/lib/homework-writing";
+import { sameLessonScope } from "@/lib/class/lesson-discussion";
 import { readPlans } from "@/lib/study/plan-store";
-import { resolveHomeworkTarget, type HomeworkTarget } from "@/lib/study/homework-target";
+import { type HomeworkTarget } from "@/lib/study/homework-target";
 import { homeworkCompletion, homeworkEditionKey, homeworkHour, type HomeworkFilter, type HomeworkPeriod } from "./homework-completion";
 import { homeworkObservationKey, validateHomeworkEvidence } from "./homework-observation";
-import { loadHomeworkEvidence } from "@/lib/homework-evidence";
+import { readHomeworkObservation } from "@/lib/homework-evidence";
 import { homeworkStudyHistoryAt, readHomeworkStudyHistory } from "../study/homework-analytics";
 import { homeworkStudyEdition, projectHomeworkStudyHistory } from "./homework-study-source";
 import { homeworkPlanReturns, homeworkReminderOutcomes, homeworkShortSessions } from "./homework-interventions";
-import { homeworkSupportFacts } from "@/lib/teacher/homework-support";
+import { homeworkSupportFactsForReport } from "@/lib/teacher/homework-support";
 import { homeworkRewardReport } from "./homework-rewards";
 import { compareHomeworkPeriods, type PilotPeriod } from "./homework-pilot";
 import { z } from "zod";
 
-type Row = Awaited<ReturnType<typeof homeworkHistoryForReview>>[number];
+import { homeworkActivityScopes, matchesActivityTarget } from "./homework-activity-scope";
 type Recipient = { id: string; userId: string | null };
 export type KnownSourceCounts = {
   actionsInPlan: number | null;
@@ -57,21 +55,61 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
   period: HomeworkPeriod, filter: HomeworkFilter, delivered: readonly ConfirmedReminder[] = []) {
   const selectedIds = recipients.filter(student => !filter.studentId || student.id === filter.studentId).map(s => s.id);
   if (!selectedIds.length) return;
-  const [teacher, lessons, learners] = await Promise.all([
+  const includeRewards = !filter.mode && !filter.format && !filter.category && filter.planned === undefined;
+  const [teacher, learners, rewardEvents] = await Promise.all([
     db.user.findUnique({ where: { id: teacherId, role: "TEACHER" }, select: { id: true, role: true } }),
-    db.$queryRaw<{ id: string }[]>`
-      SELECT l.id
-      FROM "LessonInstance" l JOIN "Student" s ON s.id = l."studentId" AND s."teacherId" = l."teacherId"
-      WHERE l."teacherId" = ${teacherId} AND l."studentId" IN (${Prisma.join(selectedIds)})
-        AND l.live ? ${homeworkObservationKey}`,
     db.student.findMany({ where: { teacherId, id: { in: selectedIds }, user: { role: "STUDENT" } },
       select: { id: true, user: { select: { notify: true } } } }),
+    includeRewards ? homeworkSupportFactsForReport(teacherId, selectedIds, period).catch(() => undefined) : undefined,
   ]);
   if (!teacher) return;
-  const { issues, facts } = validateHomeworkEvidence(await loadHomeworkEvidence(db, teacher, lessons.map(lesson => lesson.id)));
   const entries = learners.flatMap(learner => readHomeworkStudyHistory(learner.user?.notify, learner.id, -Infinity, period.to));
+  const windows = pilotWindows();
+  const from = Math.min(period.from, windows?.before.from ?? Infinity, windows?.after.from ?? Infinity);
+  const targetLessons = [...new Set([...delivered.map(entry => entry.target.lessonId),
+    ...entries.flatMap(entry => entry.target?.lessonId ?? []),
+    ...(rewardEvents ?? []).flatMap(event => within(event.confirmedAt, period) ? [event.lessonId] : []),
+  ])];
+  // Retain every version and event of a selected lesson. A dated event or an exact
+  // plan/reminder target can refer to an assignment issued before the report window.
+  const lessons = await db.$queryRaw<{ id: string | null; studentId: string | null; live: unknown; earliest: number | null }[]>`
+    WITH owned AS (
+      SELECT l.id, l."studentId", l.live->${homeworkObservationKey} AS ledger,
+        CASE WHEN jsonb_typeof(l.live->${homeworkObservationKey}->'editions') = 'array'
+          THEN l.live->${homeworkObservationKey}->'editions' ELSE '[]'::jsonb END AS editions,
+        CASE WHEN jsonb_typeof(l.live->${homeworkObservationKey}->'facts') = 'array'
+          THEN l.live->${homeworkObservationKey}->'facts' ELSE '[]'::jsonb END AS facts
+      FROM "LessonInstance" l JOIN "Student" s ON s.id = l."studentId" AND s."teacherId" = l."teacherId"
+      WHERE l."teacherId" = ${teacherId} AND l."studentId" IN (${Prisma.join(selectedIds)})
+        AND l.live->${homeworkObservationKey}->>'teacherId' = l."teacherId"
+        AND l.live->${homeworkObservationKey}->>'lessonId' = l.id
+        AND l.live->${homeworkObservationKey}->>'studentId' = l."studentId"
+    ), coverage AS (
+      SELECT min(CASE WHEN jsonb_typeof(e->'issuedAt') = 'number' THEN (e->>'issuedAt')::double precision END) AS earliest
+      FROM owned CROSS JOIN LATERAL jsonb_array_elements(editions) e WHERE e->'observed' = 'true'::jsonb
+    ), candidates AS (
+      SELECT id, "studentId", ledger FROM owned o WHERE EXISTS (
+        SELECT FROM jsonb_array_elements(o.editions) e
+        WHERE CASE WHEN jsonb_typeof(e->'issuedAt') = 'number' THEN (e->>'issuedAt')::numeric >= ${from}
+          AND (e->>'issuedAt')::numeric <= ${period.to} ELSE false END
+      ) OR EXISTS (
+        SELECT FROM jsonb_array_elements(o.facts) f
+        WHERE CASE WHEN jsonb_typeof(f->'at') = 'number' THEN (f->>'at')::numeric >= ${from}
+          AND (f->>'at')::numeric <= ${period.to} ELSE false END
+      ) ${targetLessons.length ? Prisma.sql`OR o.id IN (${Prisma.join(targetLessons)})` : Prisma.empty}
+    )
+    SELECT c.id, c."studentId", jsonb_build_object(${homeworkObservationKey}::text, c.ledger) AS live, coverage.earliest
+    FROM coverage LEFT JOIN candidates c ON true
+  `;
+  const accounts = new Map(learners.map(learner => [learner.id, learner.user?.notify]));
+  const sources = lessons.flatMap(lesson => lesson.id && lesson.studentId
+    ? [readHomeworkObservation(lesson.live, { teacherId, studentId: lesson.studentId, lessonId: lesson.id }, accounts.get(lesson.studentId))]
+    : []);
+  const { issues, facts } = validateHomeworkEvidence({
+    issues: sources.flatMap(source => source.issues), facts: sources.flatMap(source => source.facts),
+  });
   const study = projectHomeworkStudyHistory(teacherId, entries, issues, period, filter);
-  const earliest = issues.reduce((first, issue) => issue.observed ? Math.min(first, issue.issuedAt) : first, Infinity);
+  const earliest = lessons[0]?.earliest ?? Infinity;
   // Only versions explicitly marked observed by the source contribute negative
   // results. The first captured issue is not a claim about older assignments.
   const observation = Number.isFinite(earliest) ? { teacherId, from: earliest, to: period.to } : null;
@@ -102,14 +140,14 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
       if (value.total) trend.unshift({ ...interval, started: value.started, timely: value.timely, total: value.total });
     }
   }
-  const rewards = filter.mode || filter.format || filter.category || filter.planned !== undefined
-    ? undefined : await confirmedRewards(teacherId, selectedIds, issues, facts, period).catch(() => undefined);
-  const windows = pilotWindows();
+  const rewards = rewardEvents?.length
+    ? homeworkRewardReport(rewardEvents, issues, facts, { teacherId, ...period }, period) : undefined;
   const pilot = windows && observation && !filter.mode && filter.planned === undefined
     ? compareHomeworkPeriods(issues, facts, observation, windows.before, windows.after, filter)
     : null;
   return {
     observation,
+    formats: [...new Set(issues.flatMap(issue => issue.exercises.map(exercise => exercise.format)))],
     completion: observation ? homeworkCompletion(withStudy(study), facts, observation, period, filter) : null,
     plans,
     sessions: study.sessions.length ? homeworkShortSessions(study.sessions, facts, issues, time, period) : undefined,
@@ -122,31 +160,8 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
   };
 }
 
-async function confirmedRewards(teacherId: string, selectedIds: string[], issues: Parameters<typeof homeworkRewardReport>[1],
-  facts: Parameters<typeof homeworkRewardReport>[2], period: HomeworkPeriod) {
-  const participating = await db.studentEvent.findMany({
-    where: { teacherId, studentId: { in: selectedIds }, id: { startsWith: "hw-cheer-" },
-      student: { teacherId } },
-    distinct: ["studentId"], select: { studentId: true },
-  });
-  const events = (await Promise.all(participating.map(async ({ studentId }) =>
-    (await homeworkSupportFacts(teacherId, studentId)).map(event => ({ ...event, studentId }))))).flat();
-  if (!events.length) return;
-  const origins = await db.lessonInstance.findMany({
-    where: { teacherId, studentId: { in: participating.map(s => s.studentId) },
-      id: { in: [...new Set(events.map(event => event.lessonId))] } },
-    select: { id: true, studentId: true },
-  });
-  const owner = new Map(origins.map(lesson => [lesson.id, lesson.studentId]));
-  const scoped = events.filter(event => owner.get(event.lessonId) === event.studentId);
-  if (!scoped.length) return;
-  const observed = scoped.some(event => [event.shownAt, event.hiddenAt, event.confirmedAt].some(at => within(at, period)));
-  if (!observed) return;
-  return homeworkRewardReport(scoped, issues, facts, { teacherId, from: period.from, to: period.to }, period);
-}
-
 export async function confirmedHomeworkActivity(teacherId: string, recipients: readonly Recipient[],
-  rows: readonly Row[], period: HomeworkPeriod, filter: HomeworkFilter): Promise<{ counts: KnownSourceCounts; deliveries: ConfirmedReminder[] }> {
+  period: HomeworkPeriod, filter: HomeworkFilter): Promise<{ counts: KnownSourceCounts; deliveries: ConfirmedReminder[] }> {
   const unknown = { counts: { actionsInPlan: null, deliveredReminders: null, remindedStudents: null, discussionsResolved: null }, deliveries: [] };
   // These sources cannot classify confirmed facts by learning mode or by the
   // historical assignment priority. Apply those slices after a snapshot join.
@@ -154,11 +169,9 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
   const eligible = recipients.filter(student => !filter.studentId || student.id === filter.studentId);
   const learner = new Map(eligible.filter(s => s.userId).map(s => [s.userId!, s.id]));
   const recipientIds = new Set(eligible.map(s => s.id));
-  const owned = rows.filter(row => row.lesson.teacherId === teacherId && row.lesson.studentId && recipientIds.has(row.lesson.studentId));
   if (!recipientIds.size) return unknown;
-  const byLesson = new Map(owned.map(row => [row.lesson.id, row]));
   const userIds = [...learner.keys()];
-  const [accounts, notices, lessonScopes] = await Promise.all([
+  const [accounts, notices] = await Promise.all([
     db.user.findMany({ where: { id: { in: userIds }, role: "STUDENT" }, select: { id: true, notify: true } }),
     db.notification.findMany({
       where: {
@@ -171,8 +184,6 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
         deliveries: { where: { status: "sent", sentAt: { not: null } }, orderBy: { sentAt: "asc" }, take: 1,
           select: { sentAt: true, userId: true } } },
     }),
-    db.lessonInstance.findMany({ where: { teacherId, id: { in: [...byLesson.keys()] }, studentId: { in: [...recipientIds] } },
-      select: { id: true, teacherId: true, studentId: true, groupId: true } }),
   ]);
   const planOwners = new Map(accounts.map(account => [account.id, readPlans(account.notify)]));
   const planReminderRecipients = new Set(notices.filter(notice => notice.kind === "homework").map(notice => notice.userId));
@@ -182,14 +193,22 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
     const entries = readHomeworkStudyHistory(account.notify, studentId, -Infinity, period.to);
     return [[account.id, new Map(entries.filter(entry => entry.kind === "plan").map(entry => [entry.id, entry]))] as const];
   }));
+  const activePlanKeys = new Set(notices.flatMap(notice => {
+    const planId = notice.kind === "homework" ? /^study:(hwp_[\w-]+):\d+$/.exec(notice.dedupe ?? "")?.[1] : undefined;
+    return planId ? [JSON.stringify([notice.userId, planId])] : [];
+  }));
+  const planLessonIds = [...new Set([...planOwners].flatMap(([userId, plans]) => Object.entries(plans)
+    .filter(([id, plan]) => within(plan.firstActionAt, period) || activePlanKeys.has(JSON.stringify([userId, id])))
+    .map(([, plan]) => plan.target.lessonId)))];
+  const lessonScopes = await homeworkActivityScopes(teacherId, [...recipientIds], planLessonIds, period);
+  const byLesson = new Map(lessonScopes.map(row => [row.id, row]));
   const planActions = new Set<string>();
   for (const [userId, plans] of planOwners) for (const [slotId, plan] of Object.entries(plans)) {
     const row = byLesson.get(plan.target.lessonId);
-    if (!row || row.lesson.studentId !== learner.get(userId) || row.lesson.studentId !== plan.studentId ||
+    if (!row || row.studentId !== learner.get(userId) || row.studentId !== plan.studentId ||
         !within(plan.firstActionAt, period) || plan.start === undefined || plan.end === undefined ||
         plan.firstActionAt! < plan.start || plan.firstActionAt! > plan.end ||
-        (filter.format && (!plan.target.taskId || !row.steps.some(step => step.id === plan.target.taskId && step.type === filter.format))) ||
-        resolveHomeworkTarget(row, plan.target).status === "unavailable") continue;
+        !matchesActivityTarget(row, plan.target, filter.format)) continue;
     planActions.add(JSON.stringify([userId, plan.planId ?? slotId, plan.version]));
   }
 
@@ -206,9 +225,8 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
     if (planKey && notice.kind === "homework") {
       const plan = planOwners.get(notice.userId)?.[planKey[1]];
       const row = plan && byLesson.get(plan.target.lessonId);
-      if (plan && row && plan.studentId === student && row.lesson.studentId === student &&
-          plan.version === Number(planKey[2]) && resolveHomeworkTarget(row, plan.target).status !== "unavailable" &&
-          (!filter.format || (plan.target.taskId && row.steps.some(step => step.id === plan.target.taskId && step.type === filter.format)))) {
+      if (plan && row && plan.studentId === student && row.studentId === student &&
+          plan.version === Number(planKey[2]) && matchesActivityTarget(row, plan.target, filter.format)) {
         target = plan.target;
       } else {
         // Moving or cancelling a plan clears its live slot and link, but keeps sent deliveries.
@@ -225,13 +243,9 @@ export async function confirmedHomeworkActivity(teacherId: string, recipients: r
 
   const discussed = new Set<string>();
   for (const owner of lessonScopes) {
-    const row = byLesson.get(owner.id);
-    if (!row) continue;
-    const discussion: TopicWork = readWritingWork(row.lesson.live);
-    for (const topic of discussion.lessonDiscussionV1 ?? []) {
-      if (!sameLessonScope(topic, owner) || topic.reason !== "help" || topic.resolved !== true ||
-          !within(topic.resolvedAt, period) || !topic.batch ||
-          !row.steps.some(step => step.id === topic.taskId && step.generation === topic.generation &&
+    for (const topic of owner.topics) {
+      if (!topic.id || !sameLessonScope(topic, owner) || !topic.batch ||
+          !owner.steps.some(step => step.id === topic.taskId && step.generation === topic.generation &&
             step.batch === topic.batch && (!filter.format || step.type === filter.format))) continue;
       discussed.add(JSON.stringify([owner.id, topic.id]));
     }

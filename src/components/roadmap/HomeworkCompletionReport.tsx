@@ -9,6 +9,7 @@ type FilterOption = { value: string; label: string };
 type ReportProps = {
   en: boolean;
   days: 7 | 14 | 28 | 90;
+  details?: boolean;
   period: HomeworkPeriod;
   observation: Pick<HomeworkObservation, "from" | "to"> | null;
   filter: HomeworkFilter;
@@ -28,7 +29,7 @@ type ReportProps = {
 };
 
 export function HomeworkCompletionReport({
-  en, days, period, observation, filter, students, formats, modes, completion, plans, sessions, support, afterSupport, comparison, known, reminders, trend, rewards,
+  en, details, days, period, observation, filter, students, formats, modes, completion, plans, sessions, support, afterSupport, comparison, known, reminders, trend, rewards,
 }: ReportProps) {
   const language = (ru: string, english: string) => en ? english : ru;
   const noData = language("Нет данных", "No data");
@@ -66,6 +67,8 @@ export function HomeworkCompletionReport({
   return <section id="homework-completion" className="space-y-5">
     <h2 className="text-xl font-semibold">{language("Завершение домашних заданий", "Homework completion")}</h2>
     <form method="get" action="#homework-completion" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <input type="hidden" name="view" value="report" />
+      {details && <input type="hidden" name="details" value="1" />}
       <label className="min-w-0 text-sm">{language("Период", "Period")}
         <select name="days" defaultValue={days} className="input mt-1 w-full">
           {[7, 14, 28, 90].map(days => <option key={days} value={days}>

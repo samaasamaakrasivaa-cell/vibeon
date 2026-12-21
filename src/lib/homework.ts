@@ -18,7 +18,7 @@ import { readWritingWork, unfinishedReview, writingPrompts, writtenTask } from "
 export type HwState = "review" | "partial" | "notdone" | "checked";
 
 /** A lesson can have both submitted exercises and outstanding work. */
-type HomeworkOwner = Pick<Prisma.LessonInstanceWhereInput, "teacherId" | "studentId" | "groupId" | "startsAt">;
+type HomeworkOwner = Pick<Prisma.LessonInstanceWhereInput, "teacherId" | "studentId" | "groupId" | "startsAt" | "student">;
 
 export async function homeworkFor(where: HomeworkOwner, lessonIds?: string[], tx?: Prisma.TransactionClient) {
   return homeworkRows(where, lessonIds, "recent", tx);
@@ -31,6 +31,11 @@ export const homeworkPendingReview = cache(async (teacherId: string) =>
 
 export async function homeworkHistoryForReview(teacherId: string) {
   return homeworkRows({ teacherId }, undefined, "history");
+}
+
+export function homeworkReportDetails(teacherId: string, lessonIds: string[], studentIds: string[]) {
+  return homeworkRows({ teacherId, student: { teacherId, status: "ACTIVE", id: { in: studentIds } } },
+    lessonIds, "history");
 }
 
 export async function homeworkTimeline(where: Pick<HomeworkOwner, "teacherId" | "groupId" | "studentId">) {

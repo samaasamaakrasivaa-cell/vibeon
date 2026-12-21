@@ -68,3 +68,39 @@ test("H01 H08: teacher summary uses the same original versions as Roadmap", () =
   assert.deepEqual(result.firstMinimums.map(row => row.at), [6, 6]);
   assert.equal(homeworkDeadlineSummary("another", sources, { from: 0, to: 20 }).total, 0);
 });
+
+test("H12 H13: one dated word assignment per series and a separate legacy lesson count", async () => {
+  const { recordHomeworkIssue, recordWordPracticeIssue, removeTaskFromBatches, wordPracticeAssignments } = await import("../src/lib/class/homework-batches");
+  const now = Date.parse("2026-12-21T12:00:00Z");
+  const day = 86_400_000;
+  const old = new Date(now - 60 * day);
+  const recent = new Date(now - day);
+  const today = new Date(now);
+  let batches = recordHomeworkIssue([], [], ["exercise"], old, "old");
+  batches = recordWordPracticeIssue(batches, "new", old, "old", false);
+  batches = recordWordPracticeIssue(batches, "review", recent, "recent", true);
+  batches = recordWordPracticeIssue(batches, "new", recent, "recent", false);
+  assert.equal(recordWordPracticeIssue(batches, "new", recent, "recent", false), batches);
+  assert.deepEqual(batches[0].taskIds, []);
+  assert.deepEqual(batches[1].taskIds, ["exercise"]);
+  const again = recordHomeworkIssue(removeTaskFromBatches(batches, "exercise"), [], ["exercise"], today, "today", true);
+  assert.deepEqual(again.slice(1).map(batch => batch.taskIds), [[], []]);
+  assert.deepEqual(wordPracticeAssignments(again, ["new", "review"], +old, +today), { dated: 2, undated: 0 });
+
+  for (const [days, count] of [[7, 1], [14, 1], [28, 1], [90, 2]]) {
+    assert.deepEqual(wordPracticeAssignments(batches, ["new", "review"], now - days * day, now), { dated: count, undated: 0 });
+  }
+  assert.deepEqual(wordPracticeAssignments(batches, [], +recent, now), { dated: 1, undated: 0 });
+  assert.deepEqual(wordPracticeAssignments(batches, ["legacy-unknown"], +recent, now), { dated: 1, undated: 1 });
+  assert.deepEqual(wordPracticeAssignments([], ["new", "review"], +recent, now), { dated: 0, undated: 1 });
+  const future = recordWordPracticeIssue([], "review", today, "today", true);
+  assert.deepEqual(wordPracticeAssignments(future, ["review"], +recent, now), { dated: 0, undated: 0 });
+});
+
+test("H07: dated assignments without proof of a first composition are explicitly excluded", () => {
+  const lesson = { id: scope.lessonId, teacherId: scope.teacherId, studentId: scope.studentId,
+    live: { homeworkBatchesV1: [{ id: "legacy", issuedAt: new Date(1).toISOString(), taskIds: ["A"] }] } };
+  const result = homeworkDeadlineSummary(scope.teacherId, [lesson], { from: 0, to: 20 });
+  assert.equal(result.exclusions.unknownHistory, 1);
+  assert.equal(result.total, 0);
+});

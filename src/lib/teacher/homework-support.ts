@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { hasHomeworkComparison } from "../class/homework-comparison";
 import { db } from "../db";
@@ -212,5 +212,38 @@ export async function homeworkSupportFacts(teacherId: string, studentId: string)
     const { hiddenAt, confirmedAt, comparisonOpenedAt } = data;
     return [{ id, reason: "revisionAccepted" as const, lessonId: data.lessonId, batch: data.batch ?? "legacy",
       generation: data.generation, shownAt: +createdAt, hiddenAt, confirmedAt, comparisonOpenedAt }];
+  });
+}
+
+/** Read report events in one query. A decision can happen after the original showing. */
+export async function homeworkSupportFactsForReport(teacherId: string, studentIds: string[], period: { from: number; to: number }) {
+  if (!studentIds.length) return [];
+  const events = await db.$queryRaw<{ id: string; studentId: string; createdAt: Date; data: unknown }[]>`
+    WITH owned AS MATERIALIZED (
+      SELECT e.id, e."studentId", e."createdAt",
+        CASE WHEN pg_input_is_valid(e.text, 'jsonb') THEN e.text::jsonb END AS data
+      FROM "StudentEvent" e JOIN "Student" s ON s.id = e."studentId" AND s."teacherId" = e."teacherId"
+      WHERE e."teacherId" = ${teacherId} AND e."studentId" IN (${Prisma.join(studentIds)})
+        AND starts_with(e.id, ${supportPrefix})
+    )
+    SELECT e.id, e."studentId", e."createdAt",
+      jsonb_strip_nulls(jsonb_build_object('lessonId', e.data->'lessonId', 'taskId', e.data->'taskId',
+        'batch', e.data->'batch', 'generation', e.data->'generation', 'later', e.data->'later',
+        'hiddenAt', e.data->'hiddenAt', 'confirmedAt', e.data->'confirmedAt')) AS data
+    FROM owned e JOIN "LessonInstance" l ON l.id = e.data->>'lessonId'
+      AND l."teacherId" = ${teacherId} AND l."studentId" = e."studentId"
+    WHERE (e."createdAt" >= ${new Date(period.from)} AND e."createdAt" < ${new Date(period.to)})
+      OR EXISTS (
+        SELECT FROM (VALUES (e.data->'confirmedAt'), (e.data->'hiddenAt')) decision(at)
+        WHERE CASE WHEN jsonb_typeof(decision.at) = 'number'
+          THEN (decision.at::numeric) >= ${period.from} AND (decision.at::numeric) < ${period.to}
+          ELSE false END
+      )
+  `;
+  return events.flatMap(({ id, studentId, createdAt, data }) => {
+    const parsed = eventData.safeParse(data);
+    if (!parsed.success) return [];
+    const { lessonId, taskId, batch, generation, hiddenAt, confirmedAt } = parsed.data;
+    return [{ id, studentId, lessonId, taskId, batch: batch ?? "legacy", generation, shownAt: +createdAt, hiddenAt, confirmedAt }];
   });
 }

@@ -28,7 +28,7 @@ import { buildLessonSummary } from "@/lib/lessons/summary";
 import { NextResponse, type NextRequest } from "next/server";
 import { carriedOne, isEmptyPayload } from "@/lib/class/carry";
 import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
-import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue } from "@/lib/class/homework-batches";
+import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue, recordWordPracticeIssue } from "@/lib/class/homework-batches";
 import { Prisma, type Task } from "@prisma/client";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -576,10 +576,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     case "training": {
       if (!teacher) return bad("teacher only");
       const kind = body.kind === "review" ? "review" : "new";
+      const issuedAt = new Date();
+      const day = homeworkDay(issuedAt, user.timezone);
       await withLessonLifecycleLock(user.id, host, () => db.$transaction(async (tx) => {
         await restoreArchivedHomework(tx, slotIds);
         for (const lid of slotIds) {
           const hw = await tx.homework.upsert({ where: { lessonInstanceId: lid }, create: { lessonInstanceId: lid, taskIds: [] }, update: {} });
+          if (body.on && !hw.wordTraining.includes(kind)) {
+            const [lesson] = await tx.$queryRaw<{ live: Prisma.JsonValue }[]>`
+              SELECT live FROM "LessonInstance" WHERE id = ${lid} FOR UPDATE
+            `;
+            const batches = recordWordPracticeIssue(readHomeworkBatches(lesson.live), kind, issuedAt, day, batchAlreadyFinished(lesson.live));
+            await tx.lessonInstance.update({ where: { id: lid }, data: {
+              live: json({ ...(lesson.live as object), [homeworkBatchKey]: batches }),
+            } });
+          }
           const wordTraining = body.on ? [...new Set([...hw.wordTraining, kind])] : hw.wordTraining.filter((x) => x !== kind);
           await tx.homework.update({ where: { id: hw.id }, data: { wordTraining } });
         }
