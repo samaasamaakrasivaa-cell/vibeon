@@ -16,8 +16,10 @@ type Lesson = { id: string; slotId: string | null; startsAt: Date; live: unknown
 export function meetingAvailable(lesson:Pick<Lesson,"startsAt"|"live"> & {
   status:string; finishedAt:Date|null; durationMin:number;
 }) {
+  // Moving a previously finished slot back to PLANNED gives it a new
+  // revision. Keep finishedAt as history, just as the normal finish flow does.
+  if (lesson.status === "PLANNED") return !lesson.finishedAt || lessonOccurrence(lesson).revision !== null;
   if (lesson.finishedAt) return false;
-  if (lesson.status === "PLANNED") return true;
   const end = +lesson.startsAt + lesson.durationMin * 60000;
   return lesson.status === "DONE" && Date.now() >= end &&
     (Date.now() <= end + 30*60000 || readMeeting(lesson).endedAt !== null || readMeeting(lesson).sequence > 0);
@@ -42,6 +44,9 @@ export async function transitionMeeting(
   if (!meetingsEnabled() || teacher.role !== "TEACHER") return null;
   return withLessonLifecycleLock(teacher.id, host, async () => {
     const changed = await db.$transaction(async tx => {
+      const [profile] = await tx.$queryRaw<{userId:string}[]>`
+        SELECT "userId" FROM "TeacherProfile" WHERE "userId"=${teacher.id} AND "blockedAt" IS NULL FOR SHARE`;
+      if (!profile) return null;
       const match = host.slotId ? Prisma.sql`"slotId" = ${host.slotId}` : Prisma.sql`id = ${host.id} AND "slotId" IS NULL`;
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM "LessonInstance" WHERE "teacherId" = ${teacher.id} AND ${match} ORDER BY id FOR UPDATE
@@ -58,8 +63,8 @@ export async function transitionMeeting(
           current.some(l => +l.startsAt !== version.startsAt)) return null;
       const result = changeMeeting(readMeeting(source), version, action, Date.now());
       if (result.status === "stale") return null;
-      const recipients = current.flatMap(({ student }) =>
-        student?.userId && student.status === "ACTIVE" && student.teacherId === teacher.id ? [student.userId] : []);
+      const recipients = current.flatMap(({ student, id }) =>
+        student?.userId && student.status === "ACTIVE" && student.teacherId === teacher.id ? [[student.userId,id] as const] : []);
       if (result.status === "updated") {
         const session = result.session;
         const state = { ...session, startedFor: session.startedAt === null ? null : session.startsAt };
@@ -73,7 +78,10 @@ export async function transitionMeeting(
     });
     if (!changed) return null;
     if (changed.result.status === "updated") {
-      for (const id of new Set(changed.recipients)) publish("practice:" + id, "meeting", {});
+      for (const [userId,lessonId] of new Map(changed.recipients)) {
+        // Each group member can only navigate to their own instance.
+        publish("practice:" + userId, "meeting", action === "end" ? {} : { readyId:lessonId });
+      }
       publish("meeting:" + host.id, "meeting", changed.result.session);
     }
     return changed.result.session;

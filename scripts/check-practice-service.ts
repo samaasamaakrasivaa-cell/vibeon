@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { checkpointKind,checkpointStatus } from "../src/lib/checkpoints/definition";
-import { requestCheckpointReminder } from "../src/lib/checkpoints/practice-reminders";
+import { checkpointRequests, requestCheckpointReminder } from "../src/lib/checkpoints/practice-reminders";
 import { db } from "../src/lib/db";
 import { homeworkBatchKey } from "../src/lib/class/homework-batches";
 import { practiceRequest } from "../src/lib/study/practice-service";
@@ -76,12 +76,18 @@ async function main() {
     assert.equal(open.back?.id,meeting.id);
     assert.equal((await discover()).card,undefined);
     const notice = () => practiceRequest(student.id,{action:"startNotice",returnId:meeting.id,lessonId:old.id});
-    assert.equal((await notice()).back?.notice,true); // not due, does not consume
+    assert.equal((await notice()).back?.notice,false);
     assert.equal((await practiceRequest(student.id,{action:"startNotice",returnId:meeting.id,lessonId:"other"})).back?.notice,false);
     await savePracticeFrequency(teacher,learner.id,"gentle");
-    time+=420000;
+    time+=540000;
+    // Two minutes late: crossing the scheduled boundary must not interrupt work.
+    assert.equal((await notice()).back?.notice,false);
+    assert.equal((await notice()).back?.started,false);
+    const started = await transitionMeeting(teacher,meeting,readMeeting(meeting),"start");
+    assert.equal(started?.startedAt,time);
     const notices = await Promise.all([notice(),notice()]);
     assert.equal(notices.filter(r=>r.back?.notice).length,1);
+    assert.equal(notices.filter(r=>r.back?.continuing).length,1);
     assert.equal((await notice()).back?.notice,false);
     const interruptedId = ids.find(id=>open.url?.includes(id))!;
     assert.ok(interruptedId);
@@ -148,6 +154,66 @@ async function main() {
     await db.checkpoint.update({where:{id:cp.id},data:{status:checkpointStatus.review}});
     assert.equal((await practiceRequest(student.id,{action:"open",token:beforeSubmit.card!.token})).url,undefined);
     assert.equal(await requestCheckpointReminder(teacher,cp.id),false);
+    // A blocked teacher may still hold a session cookie. Check the persisted
+    // profile on each write, even if a stale in-memory teacher is passed.
+    const day = 86400000;
+    time+=8*day;
+    await db.checkpoint.update({where:{id:cp.id},data:{status:checkpointStatus.assigned}});
+    const early = await db.lessonInstance.create({data:{...owner,startsAt:new Date(time+45*60000)}});
+    const unchanged = await notify();
+    await db.teacherProfile.update({where:{userId:teacher.id},data:{blockedAt:new Date(time)}});
+    assert.equal(await transitionMeeting(teacher,early,readMeeting(early),"start"),null);
+    assert.equal(await savePracticeFrequency(teacher,learner.id,"often"),false);
+    assert.equal(await requestCheckpointReminder(teacher,cp.id),false);
+    assert.deepEqual(await notify(),unchanged);
+    assert.deepEqual(await db.lessonInstance.findUnique({where:{id:early.id}}),early);
+    await db.teacherProfile.update({where:{userId:teacher.id},data:{blockedAt:null}});
+    assert.equal(await requestCheckpointReminder(teacher,cp.id),true);
+    const beforeEarly = await discover();
+    assert.equal(beforeEarly.card?.copy.moment,"checkpoint");
+    const entered = await transitionMeeting(teacher,early,readMeeting(early),"start");
+    assert.ok(entered);
+    assert.equal((await practiceRequest(student.id,{action:"open",token:beforeEarly.card!.token})).url,undefined);
+    // A second tab with an eligible homework receipt or checkpoint must be
+    // quiet even when the start is earlier than the 30-minute waiting window.
+    await db.user.update({where:{id:student.id},data:{notify:{}}});
+    assert.equal(await requestCheckpointReminder(teacher,cp.id),true);
+    assert.equal((await discover()).card,undefined);
+    await db.lessonInstance.update({where:{id:current.id},data:{live:{[milestonesKey]:markActivity({},[taskId],["started","completed","lastAction"])}}});
+    const detach=subscribe("practice:"+student.id,(event,data)=>{if(event==="homeworkReady") receipt=(data as {receipt:string}).receipt;});
+    savedPracticeStep(student.id,current.id,taskId,"autoSave");
+    detach();
+    const completion=()=>practiceRequest(student.id,{action:"discover",lessonId:current.id,receipt});
+    assert.equal((await completion()).card,undefined);
+    assert.ok(await transitionMeeting(teacher,early,entered,"end"));
+    const free=await completion();
+    assert.ok(free.card);
+    assert.ok(await transitionMeeting(teacher,early,entered,"next"));
+    assert.equal((await practiceRequest(student.id,{action:"refresh",lessonId:current.id,receipt,token:free.card.token})).valid,undefined);
+    assert.equal((await practiceRequest(student.id,{action:"open",lessonId:current.id,receipt,token:free.card.token})).url,undefined);
+
+    // Reminder requested almost seven days ago, actually shown just now.
+    time+=7*day-5000;
+    const delayed=await discover();
+    assert.equal(delayed.card?.copy.moment,"checkpoint");
+    await practiceRequest(student.id,{action:"later",token:delayed.card!.token});
+    const whenShown=time;
+    time+=18*3600000;
+    assert.equal(await requestCheckpointReminder(teacher,cp.id),true);
+    assert.equal(checkpointRequests(await notify(),time).find(r=>r.id===cp.id)?.shown,whenShown);
+    for(let i=0;i<20;i++) {
+      const queued=await db.checkpoint.create({data:{studentId:learner.id,kind:checkpointKind,status:checkpointStatus.assigned}});
+      assert.equal(await requestCheckpointReminder(teacher,queued.id),i<19);
+    }
+    const full=checkpointRequests(await notify(),time);
+    assert.equal(full.length,20);
+    assert.equal(full.find(r=>r.id===cp.id)?.shown,whenShown);
+    time=whenShown+day-1;
+    assert.equal(checkpointRequests(await notify(),time).length,20);
+    time++;
+    assert.equal(checkpointRequests(await notify(),time).length,19);
+    assert.equal(await requestCheckpointReminder(teacher,cp.id),true);
+    assert.equal(checkpointRequests(await notify(),time).find(r=>r.id===cp.id)?.at,time);
     assert.equal(await db.notification.count({where:{userId:student.id}}),0);
   } finally {
     Date.now=realNow;

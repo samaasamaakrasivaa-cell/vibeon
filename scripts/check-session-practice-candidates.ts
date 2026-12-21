@@ -57,6 +57,14 @@ async function main() {
       assert.match(destination?.href ?? "", /[?&]item=3#/);
       assert.equal(await resolvePracticeChoice(tx, other.id, choice.target, 2, now), null);
       assert.equal(await resolvePracticeChoice(tx, student.id, { ...choice.target, version:"old" }, 2, now), null);
+      await tx.lessonInstance.update({where:{id:lesson.id},data:{live:{}}});
+      const [legacy] = await readPracticeChoices(tx,options);
+      assert.equal(legacy.issuedAt,undefined);
+      const after = {...options,sessionStartedAt:now-60000};
+      assert.deepEqual(await readPracticeChoices(tx,after),[]);
+      assert.deepEqual(await readPracticeChoices(tx,{...after,resume:choice.target}),[]);
+      assert.deepEqual(await readPracticeChoices(tx,{...after,resume:{...legacy.target,version:"wrong"}}),[]);
+      assert.equal((await readPracticeChoices(tx,{...after,resume:legacy.target}))[0]?.target.taskId,task.id);
       await tx.homework.update({ where:{ lessonInstanceId:lesson.id }, data:{ removedTaskIds:[task.id] } });
       assert.deepEqual(await readPracticeChoices(tx, options), []);
       assert.equal(await resolvePracticeChoice(tx, student.id, choice.target, 2, now), null);

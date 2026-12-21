@@ -9,6 +9,7 @@
 .symbol {display:grid;place-items:center;flex:none;background:var(--accent-bg);color:var(--accent-text);width:30px;height:30px;border-radius:50%}
 .close {position:absolute;top:4px;right:4px;display:grid;place-items:center;width:44px;height:44px;color:var(--text2)}
 .prompt h3 {font-size:1.1875rem;line-height:1.23;letter-spacing:-.3px;margin:13px 0 6px;font-weight:700;text-wrap:balance}
+.prompt h3.ready {margin-bottom:16px}
 .prompt p {font-size:.9375rem;line-height:1.35;margin:0 0 15px;color:var(--text2)}
 .actions {display:flex;align-items:center;flex-wrap:wrap;gap:4px;justify-content:space-between}
 .actions button {padding-inline:10px;min-height:44px;font-size:.875rem;line-height:1.2;letter-spacing:-.15px;white-space:normal}

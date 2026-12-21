@@ -104,7 +104,7 @@ type Msg = PersonalMessage;
 export type Review = { ok: boolean; comment: string | null; at?: string; ai?: AiCheck; ai2?: StudentCheckData; speechSource?: string };
 export type { AiCheck };
 export type ClassData = {
-  practiceEnabled?:boolean; meeting?:SessionMeeting; early?:boolean;
+  practiceEnabled?:boolean; meeting?:SessionMeeting;
   id: string; templateId: string | null; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
   teacher: { id: string; name: string; lastName: string | null }; student: { id: string; userId: string | null; name: string; lastName: string | null; level: string | null; course: string | null; gender?: string | null } | null;
   title: string | null; crumbs: string | null; course: { title: string; cover: string | null } | null; rubrics: Rubric[]; tasks: CTask[];
@@ -447,6 +447,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   useEffect(() => setMeeting(d.meeting), [d.meeting]);
   const [receipt, setReceipt] = useState<{id:string; token:string}>();
   const [practiceSignal, setPracticeSignal] = useState(0);
+  const [readyId, setReadyId] = useState<string>();
   const [finished, setFinished] = useState(false);
   const [wordPickerOpen, setWordPickerOpen] = useState(false);
   const [cheers, setCheers] = useState<NewAward[]>([]); // «приятности» от учителя — праздничное окно прямо на уроке
@@ -797,7 +798,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setReceipt({id:d.id, token:x.receipt});
     else if (ev === "meeting") {
       if (teacher) setMeeting(x as unknown as SessionMeeting);
-      else setPracticeSignal(s => s + 1);
+      else {
+        setReadyId(typeof x.readyId === "string" ? x.readyId : undefined);
+        setPracticeSignal(s => s + 1);
+      }
     }
     else if (ev === "finished" && teacher) setMeeting(undefined);
     else if (ev === "finished" && !teacher) {
@@ -1988,9 +1992,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
           <header className={`cls-top ${styles.top}`}>
             <Link href={d.homeHref} onNavigate={onCabinetNavigate} className="cls-logo" aria-label="VibeOn"><LogoMark size={36} /><small>Vibe<span>On</span></small></Link>
             <div className={styles.heading}>
-              <div className="cls-crumb">
-                <small title={d.crumbs ?? undefined}>{d.crumbs ?? t("cls.lesson")}</small>
-                <b title={d.title ?? undefined}>{d.title ?? t("cls.noTemplate")}</b>
+              <div className={styles.courseHeading}>
+                <div className="cls-crumb">
+                  <small title={d.crumbs ?? undefined}>{d.crumbs ?? t("cls.lesson")}</small>
+                  <b title={d.title ?? undefined}>{d.title ?? t("cls.noTemplate")}</b>
+                </div>
+                {teacher && !d.preview && d.meeting && meeting && <MeetingControls key={d.id} meeting={meeting}
+                  en={en} send={rawSend} changed={setMeeting} />}
               </div>
               {teacher && (
                 <div className={styles.tools}>
@@ -2039,12 +2047,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
             </div>
           </header>
           {!teacher && !d.preview && d.practiceEnabled && <PracticePrompt key={d.id} lessonId={homeworkLessonId} lang={lang}
-            signal={practiceSignal} receipt={receipt?.id === d.id ? receipt.token : undefined} waiting={tab==="lesson"}
+            readyId={readyId} steps={steps} signal={practiceSignal} receipt={receipt?.id === d.id ? receipt.token : undefined} waiting={tab==="lesson"}
             safeExit={practiceExit} blocked={!connected || !!panel || !!dlg || !!recordingHere || finished || conflict ||
               !!leaving || !!recovery.length || saveState === "saving" || saveState === "error" || !!discussionEditor ||
               !!(live.timer && (live.timer.left ?? live.timer.endsAt-Date.now()) > 0) || !!d.homeworkSupport?.locked.length} />}
-          {teacher && !d.preview && d.meeting && meeting && <MeetingControls meeting={meeting} early={!!d.early}
-            en={en} send={rawSend} changed={setMeeting} />}
           {translationFailed && dlg !== "class" && <div className={styles.translationError} role="alert">{t("cls.contextToggleError")}</div>}
         </div>
 

@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
+import { homeworkTarget } from "@/lib/study/homework-target";
+import type { StepInfo } from "@/lib/homework-progress";
 import type { LangCode } from "@/lib/i18n/dict";
 import type { PracticeRequest, PracticeResult } from "@/lib/study/practice-service";
 import { sessionPracticeCopy } from "@/lib/study/session-practice-copy";
@@ -9,7 +11,7 @@ import { Icon } from "../Icon";
 import styles from "./PracticePrompt.module.css";
 
 type Props = { lang:LangCode; lessonId?:string; signal?:number; receipt?:string; waiting?:boolean;
-  blocked?:boolean; safeExit?:()=>Promise<boolean> };
+  readyId?:string; steps?:StepInfo[]; blocked?:boolean; safeExit?:()=>Promise<boolean> };
 type Card = NonNullable<PracticeResult["card"]>;
 const inClass = "vo:in-call";
 const call = "a.cls-call,a[data-join-call]";
@@ -27,11 +29,15 @@ function unsafe() {
     !!document.activeElement?.matches("textarea,input,select,[contenteditable=true]");
 }
 
-export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocked,safeExit}:Props) {
+export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocked,safeExit,readyId,steps}:Props) {
   const en = lang==="en";
   const router = useRouter();
   const [back,setBack] = useState<PracticeResult["back"]>();
   const [notice,setNotice] = useState(false);
+  const [continuing,setContinuing] = useState(false);
+  const [dashboardReady,setDashboardReady] = useState<string>();
+  const ready = readyId ?? dashboardReady;
+  const lastTask = useRef<string | undefined>(undefined);
   const [card,set] = useState<Card>();
   const [clock,setClock] = useState(0);
   const [problem,setProblem] = useState("");
@@ -66,6 +72,8 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
         dismiss();
       }
       if (lessonId && target.closest("[id^=task-],.cls-board,canvas")) {
+        const task = target.closest("[id^=task-]");
+        if (task) lastTask.current=task.id.slice(5);
         working.current=true;
         if (current.current?.copy.moment === "waiting") dismiss();
       }
@@ -77,7 +85,11 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
     }
     const wake = () => refresh(x=>x+1);
     const events = !lessonId ? new EventSource("/api/practice/events") : null;
-    if (events) events.onmessage=wake;
+    if (events) events.onmessage=event=>{
+      const data = JSON.parse(event.data);
+      setDashboardReady(data.readyId);
+      wake();
+    };
     document.addEventListener("keydown",key);
     document.addEventListener("pointerdown",interaction,true);
     document.addEventListener("focusin",interaction,true);
@@ -92,7 +104,8 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
   useEffect(()=>{
     let cancelled=false;
     const search = new URLSearchParams(location.search);
-    const from = search.get("returnClass") ?? undefined;
+    const from = ready && ready !== lessonId ? ready : search.get("returnClass") ?? undefined;
+    if (!from) {setBack(undefined);setNotice(false);}
     const practice = search.has("practice");
     let timer:number;
     function later(ms:number){timer=window.setTimeout(poll,ms);}
@@ -114,11 +127,11 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
         setClock(result.now);
         if (from) {
           const destination = result.back;
+          if (old) show();
           setBack(destination);
           if (!destination) {setNotice(false);return;}
-          const due = destination.started || destination.startsAt <= result.now;
-          if (!due || !destination.eligible) setNotice(false);
-          return later(due ? 20000 : Math.min(20000,destination.startsAt-result.now+25));
+          if (!destination.started) setNotice(false);
+          return later(20000);
         }
         if (result.card) show(result.card);
         else if (old && result.stale) {
@@ -135,7 +148,7 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
     lastReceipt.current=receipt;
     later(fresh?1800:150);
     return ()=>{cancelled=true;clearTimeout(timer);};
-  },[lessonId,signal,receipt,tick,waiting,en]);
+  },[lessonId,signal,receipt,tick,waiting,en,ready]);
   useEffect(()=>{
     if (!card && !back) return;
     function check(){
@@ -150,20 +163,23 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
   },[card,back]);
   // Keep the class shortcut visible during typing. Claim the floating notice
   // only once the workspace is safe, without stealing focus or changing routes.
-  const due = !!back && (back.started || back.startsAt <= clock);
+  const due = !!back?.started;
   const canNotify = !!back?.notice && due && !hidden && !blocked && !pending && !notice;
   const claiming = useRef(false);
   useEffect(()=>{
     if (!canNotify || !back || claiming.current || unsafe()) return;
     claiming.current=true;
-    void request({action:"startNotice",returnId:back.id,lessonId}).then(result=>{
+    const task = steps?.find(step => step.id === lastTask.current);
+    const target = lessonId && steps && task ? homeworkTarget(lessonId,steps,task) : undefined;
+    void request({action:"startNotice",returnId:back.id,lessonId,target}).then(result=>{
       const destination = result.back;
-      if (destination && (destination.started || destination.startsAt<=result.now)) {
+      if (destination?.started) {
+        setContinuing(!!destination.continuing);
         setBack({...destination,notice:false});
         setNotice(!!destination.notice);
       } else setBack(destination);
     }).catch(()=>{}).finally(()=>{claiming.current=false;});
-  },[canNotify,back,lessonId]);
+  },[canNotify,back,lessonId,steps]);
   async function act(action:"another"|"open"|"help"|"return") {
     if (busy.current || unsafe()) return;
     busy.current=true;setPending(true);setProblem("");
@@ -195,28 +211,33 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
     finally {busy.current=false;setPending(false);}
   }
   if (back) {
-    const soon=back.started || back.startsAt-clock<=120000;
+    const waitingForTeacher = !back.started && back.startsAt<=clock;
+    const soon=back.started || (!waitingForTeacher && back.startsAt-clock<=120000);
     const floating = notice && due && !hidden && !blocked;
     return <><div className={styles.back}>
       {due && !floating && <strong role="status">{en?"Class is starting!":"Урок начинается!"}</strong>}
       <button className={"btn "+(soon?"primary":"tinted")} disabled={pending} onClick={()=>void act("return")}>
-      {en?"Return to class":"Вернуться в класс"} · {back.started || back.startsAt<=clock ? en?"Now":"Сейчас" :
+      {en?"Return to class":"Вернуться в класс"} · {back.started ? en?"Now":"Сейчас" :
+        waitingForTeacher ? en?"Waiting for teacher":"Ждём учителя" :
         Math.max(1,Math.floor((back.startsAt-clock)/60000))+(en?" min":" мин")}</button>{!floating && <span role="status">{problem}</span>}</div>
       {floating && createPortal(<section className={styles.prompt} aria-label={en?"Lesson start":"Начало урока"} ref={box}>
         <button className={styles.close} disabled={pending} onClick={()=>setNotice(false)}
           aria-label={en?"Close":"Закрыть"}><Icon name="close" size="sm"/></button>
         <strong role="status"><span className={styles.symbol}><Icon name="clock"/></span>{en?"Class is starting!":"Урок начинается!"}</strong>
-        <h3>{en?"Continue this exercise after class?":"Продолжим задание после урока?"}</h3>
-        <p>{en?"We’ll save your answer when you go to class and remind you where you left off afterwards.":
-          "При переходе в класс сохраним твой ответ. После урока напомним, на чём остановились."}</p>
+        {continuing ? <>
+          <h3>{en?"Continue this exercise after class?":"Продолжим задание после урока?"}</h3>
+          <p>{en?"We’ll save your answer when you go to class and remind you where you left off afterwards.":
+            "При переходе в класс сохраним твой ответ. После урока напомним, на чём остановились."}</p>
+        </> : <h3 className={styles.ready}>{en?"Your teacher is ready. Join now?":"Преподаватель уже в классе. Присоединимся?"}</h3>}
         {problem && <p role="status">{problem}</p>}
         <div className={styles.actions}>
           <button className={"btn "+styles.primary+" "+styles.join} disabled={pending} onClick={()=>void act("return")}>
-            {en?"Go to class and continue later":"Перейти к уроку и продолжить позже"}
+            {continuing ? en?"Go to class and continue later":"Перейти к уроку и продолжить позже" : en?"Go to class":"Перейти к уроку"}
           </button>
         </div>
       </section>,document.body)}</>;
   }
+  if (ready && ready === lessonId) return <div className={styles.back} role="status">{en?"Your teacher has started the lesson":"Преподаватель начал урок"}</div>;
   if (!card || hidden || blocked) return null;
   const waitingNow = card.copy.moment === "waiting";
   const copy = sessionPracticeCopy(lang,waitingNow ? {...card.copy,minutes:5+Math.floor((card.until-clock)/60000)}:card.copy);

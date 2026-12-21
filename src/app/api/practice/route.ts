@@ -1,3 +1,4 @@
+import { isHomeworkTarget, type HomeworkTarget } from "@/lib/study/homework-target";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { rateLimit } from "@/lib/rate-limit";
@@ -6,6 +7,7 @@ import { practiceRequest } from "@/lib/study/practice-service";
 const id = z.string().regex(/^[\w-]{1,100}$/).optional();
 const request = z.object({
   action:z.enum(["discover","refresh","later","another","open","help","return","startNotice"]),
+  target:z.custom<HomeworkTarget>(isHomeworkTarget).optional(),
   lessonId:id, returnId:id, token:id, receipt:id, waiting:z.boolean().optional(),
 }).strict();
 

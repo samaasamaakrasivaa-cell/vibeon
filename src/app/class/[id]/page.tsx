@@ -317,7 +317,6 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         practiceEnabled:studentHomework && process.env.SESSION_PRACTICE !== "off",
         meeting:role === "teacher" && meetingsEnabled() && meetingAvailable(lesson) && !slot.some(l => l.status === "DONE" && !meetingAvailable(l))
           ? readMeeting(host) : undefined,
-        early:host.startsAt.getTime() > Date.now(),
         id, templateId: templateId, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),
         ...(group ? { group: { title: grp?.title ?? members.map((m) => m.name.split(" ")[0]).join(", "), members: role === "teacher" ? members : members.filter((m) => m.instanceId === lesson.id) } } : {}),
         ...(group && role === "teacher" ? { byStudent: Object.fromEntries(members.map((m) => [m.sid, pack(m.sid)])) } : {}),

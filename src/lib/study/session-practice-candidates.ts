@@ -75,7 +75,9 @@ export async function readPracticeChoices(tx: Prisma.TransactionClient, {
       const marks = activity(row.lesson.live, step.id, step.generation);
       const issuedAt = marks.issued ?? step.issued;
       if (issuedAt !== undefined && (!Number.isFinite(issuedAt) || issuedAt > now)) return [];
-      if (sessionStartedAt !== undefined && (issuedAt === undefined || issuedAt >= sessionStartedAt)) return [];
+      // An undated legacy assignment is only safe on an exact-version
+      // return. It is never a new candidate after a session.
+      if (sessionStartedAt !== undefined && (issuedAt === undefined ? !resume : issuedAt >= sessionStartedAt)) return [];
       const target = homeworkTarget(row.lesson.id, row.steps, step);
       if (resume && (target.taskId !== resume.taskId || target.batch !== resume.batch || target.version !== resume.version)) return [];
       if (hasActivePlan(row, plans, target)) return [];

@@ -1,7 +1,7 @@
 import { getSessionUser } from "@/lib/auth/session";
 import { subscribe } from "@/lib/live/bus";
 
-// The dashboard only needs an invalidation, never a class subscription.
+// Forward only the private classroom entry point, never a class subscription.
 export async function GET(req:Request) {
   const user = await getSessionUser();
   if (user?.role !== "STUDENT" || process.env.SESSION_PRACTICE === "off") return new Response(null,{status:204});
@@ -10,8 +10,10 @@ export async function GET(req:Request) {
     start(controller) {
       const enc = new TextEncoder();
       const push = (value:string) => controller.enqueue(enc.encode(value));
-      const remove = subscribe("practice:"+user.id,event => {
-        if (event === "meeting") push("data: changed\n\n");
+      const remove = subscribe("practice:"+user.id,(event,data) => {
+        if (event !== "meeting") return;
+        const id = (data as {readyId?:string})?.readyId;
+        push("data: " + JSON.stringify({readyId:id}) + "\n\n");
       });
       const ping = setInterval(()=>{try{push(": ping\n\n");} catch {stop();}},20000);
       stop = () => {clearInterval(ping);remove();};

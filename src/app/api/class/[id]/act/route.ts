@@ -35,7 +35,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { classAccess, type LiveState } from "@/lib/live/access";
 import { publish, withLock } from "@/lib/live/bus";
-import { meetingAvailable, meetingsEnabled, readMeeting, transitionMeeting } from "@/lib/live/meeting-server";
+import { meetingAvailable, transitionMeeting } from "@/lib/live/meeting-server";
 import { withLessonLifecycleLock, type LessonFinishedEvent } from "@/lib/live/lesson-session";
 import { inLessonNow } from "@/lib/student/in-lesson";
 import { saveDictionaryForStudents, type DictionaryConfirmation } from "@/lib/class/dictionary-audience";
@@ -420,8 +420,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         });
         if (!patch) return bad("stale destination");
         publish(ch, "live", patch);
-        if (meetingsEnabled() && host.status === "PLANNED" && Date.now() < +host.startsAt)
-          await transitionMeeting(user, host, readMeeting(host), "start").catch(() => null);
         return NextResponse.json({ ok: true });
       });
     }
@@ -463,8 +461,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         });
         if (!saved) return bad("stale spotlight");
         publish(ch, "live", clean);
-        if ((clean.spotlight || clean.timer) && meetingsEnabled() && host.status === "PLANNED" && Date.now() < +host.startsAt)
-          await transitionMeeting(user, host, readMeeting(host), "start").catch(() => null);
         return NextResponse.json({ ok: true });
       });
     }

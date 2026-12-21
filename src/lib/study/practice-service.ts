@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { readMeeting } from "../live/meeting-server";
+import { meetingAvailable, readMeeting } from "../live/meeting-server";
 import { isoDay } from "../time";
 import { required } from "../homework-priority";
 import { confirmedCompletion } from "./practice-completion";
@@ -19,7 +19,8 @@ type Choice = Awaited<ReturnType<typeof readPracticeChoices>>[number];
 type Opportunity = PracticeOccasion & { source:string; moment:PracticeCopy["moment"]; earlier:number; cutoff?:number; limit:2|4 };
 type Offer = Opportunity & { token:string; tried:string[]; target:HomeworkTarget; version:string; help:boolean; variant:number };
 type State = {
-  resume?:{ endKey:string; target:HomeworkTarget; until:number; notified?:boolean; shown?:boolean };
+  invited?:{key:string; at:number};
+  resume?:{ endKey:string; target:HomeworkTarget; until:number; shown?:boolean };
   checkpoint?:{token:string; id:string; until:number};
   studentId:string; impressions:{ key:string; at:number; visibleUntil:number }[];
   history:Record<string,PracticeDeferrals>; hidden:Record<string,number>; active?:Offer; variant:number;
@@ -31,7 +32,8 @@ function stateFor(notify:unknown, studentId:string, now:number, zone:string):Sta
   const history = Object.entries(saved.history).filter(([,h]) =>
     Math.max(h.helpShownAt ?? 0,...h.days) >= now-limits.helpHistory).slice(-90);
   const hidden = Object.entries(saved.hidden).filter(([,at]) => isoDay(new Date(at),zone) === isoDay(new Date(now),zone));
-  return { studentId, resume:saved.resume && saved.resume.until >= now ? saved.resume : undefined,
+  return { studentId, invited:saved.invited && saved.invited.at >= now-day ? saved.invited : undefined,
+    resume:saved.resume && saved.resume.until >= now ? saved.resume : undefined,
     checkpoint:saved.checkpoint && saved.checkpoint.until >= now ? saved.checkpoint : undefined, impressions:saved.impressions.filter(i => i.at > now-7*day).slice(-24),
     history:Object.fromEntries(history), hidden:Object.fromEntries(hidden), variant:saved.variant,
     active:saved.active && saved.active.validUntil >= now ? saved.active : undefined };
@@ -42,10 +44,10 @@ async function persist(tx:Tx, userId:string, state:State) {
 }
 
 export type PracticeRequest = { action:"discover"|"refresh"|"later"|"another"|"open"|"help"|"return"|"startNotice";
-  lessonId?:string; receipt?:string; token?:string; returnId?:string; waiting?:boolean };
+  target?:HomeworkTarget; lessonId?:string; receipt?:string; token?:string; returnId?:string; waiting?:boolean };
 export type PracticeResult = {
   now:number; next?:number; card?:{ token:string; copy:PracticeCopy; another:boolean; until:number };
-  valid?:boolean; url?:string; back?:{ id:string; startsAt:number; started:boolean; eligible?:boolean; notice?:boolean }; stale?:boolean; noReplacement?:boolean;
+  valid?:boolean; url?:string; back?:{ id:string; startsAt:number; started:boolean; continuing?:boolean; notice?:boolean }; stale?:boolean; noReplacement?:boolean;
 };
 
 function forStudent(choice:Choice, offer:Offer, timeZone:string, now:number):PracticeResult {
@@ -72,6 +74,7 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
   return db.$transaction(async tx => {
     const [user] = await tx.$queryRaw<{notify:unknown; timezone:string; studentId:string; teacherId:string}[]>`
       SELECT u.notify,u.timezone,s.id AS "studentId",s."teacherId" FROM "User" u JOIN "Student" s ON s."userId"=u.id
+      JOIN "TeacherProfile" t ON t."userId"=s."teacherId" AND t."blockedAt" IS NULL
       WHERE u.id=${userId} AND u.role='STUDENT' AND s.status='ACTIVE' FOR UPDATE OF u`;
     const now = Date.now();
     if (!user) return {now};
@@ -81,22 +84,36 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
     const state = stateFor(notify,studentId,now,zone);
     if (input.action === "return" || input.action === "startNotice") {
       if (!input.returnId) return {now};
-      const l = await tx.lessonInstance.findFirst({where:{...owner,id:input.returnId,status:"PLANNED"},select});
-      if (!l || readMeeting(l).endedAt !== null) return {now};
+      const l = await tx.lessonInstance.findFirst({where:{...owner,id:input.returnId},select});
+      if (!l || !meetingAvailable(l)) return {now};
       const session = readMeeting(l);
+      if (session.endedAt !== null) return {now};
       const started = session.startedAt !== null;
-      const resume = state.resume;
-      const eligible = mode !== "off" && !!resume && resume.endKey === endKey(l.id,session)
-        && resume.target.lessonId === input.lessonId && now < +l.startsAt + l.durationMin*60000;
-      let notice = eligible && !resume?.notified;
-      if (notice && resume && input.action === "startNotice" && (started || +l.startsAt <= now)) {
-        // The learner may have finished the work before the lesson started.
-        // In that case the timed class shortcut is enough.
-        notice = !!await resolvePracticeChoice(tx,userId,resume.target,4,now);
-        resume.notified = true;
-        await persist(tx,userId,state);
+      const key = endKey(l.id,session);
+      const resume = state.resume?.endKey === key ? state.resume : undefined;
+      const back = {id:l.id,startsAt:+l.startsAt,started};
+      // A scheduled time is only a clock. Only a teacher transition invites
+      // the student, even if the student is finishing independently opened work.
+      const notice = started && state.invited?.key !== key && input.lessonId !== l.id;
+      if (!notice || input.action !== "startNotice") return {now,back:{...back,notice}};
+      const target = input.target ?? resume?.target;
+      let continuing = false;
+      if (mode !== "off" && target?.taskId && target.lessonId === input.lessonId && session.startedAt !== null) {
+        const [choice] = await readPracticeChoices(tx,{userId,now,sourceLessonId:l.id,
+          earlierThan:new Date(Math.min(+l.startsAt,now)),sessionStartedAt:session.startedAt,
+          limit:4,excludedKeys:new Set(),resume:target});
+        if (choice) {
+          state.resume = {endKey:key,target:choice.target,until:now+day};
+          continuing = true;
+        }
       }
-      return {now,back:{id:l.id,startsAt:+l.startsAt,started,eligible,notice}};
+      state.invited = {key,at:now};
+      if (state.active?.reason === "waiting" && state.active.source === l.id) {
+        for (const impression of state.impressions) if (impression.key === state.active.key) impression.visibleUntil = now-1;
+        delete state.active;
+      }
+      await persist(tx,userId,state);
+      return {now,back:{...back,notice,continuing}};
     }
     const active = state.active;
     const discover = input.action === "discover";
@@ -120,9 +137,21 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
     const nextAt = next ? +next.startsAt : null;
     const empty = { now, next:nextAt ?? undefined };
     if (input.lessonId && !source) return discover ? empty : close(empty);
-    const recent = await tx.lessonInstance.findFirst({where:{...owner,status:"PLANNED",
-      startsAt:{gt:new Date(now-6*3600000),lte:new Date(now)}},orderBy:{startsAt:"desc"},select});
-    const busy = recent && readMeeting(recent).endedAt === null && now < +recent.startsAt + recent.durationMin * 60000;
+    // Check *all* started occurrences, including early starts outside the
+    // 30-minute practice window. Shared by discover, refresh and open.
+    const [{busy}] = await tx.$queryRaw<{busy:boolean}[]>`
+      SELECT EXISTS (
+        SELECT 1 FROM "LessonInstance" l
+        WHERE l."studentId"=${studentId} AND l."teacherId"=${teacherId}
+          AND (l.status='PLANNED' OR (l.status='DONE' AND l."finishedAt" IS NULL))
+          AND l."startsAt" + (l."durationMin"+30)*interval '1 minute' > ${new Date(now)}
+          AND l.live #>> '{lessonSession,endedAt}' IS NULL
+          AND (l.live #>> '{lessonSession,startedFor}' = (extract(epoch from l."startsAt")*1000)::bigint::text
+            OR (l.live #>> '{lessonSession,startedAt}' IS NOT NULL AND
+                l.live #>> '{lessonSession,startsAt}' = (extract(epoch from l."startsAt")*1000)::bigint::text)
+            OR (l.status='PLANNED' AND l."startsAt" <= ${new Date(now)}
+                AND l."startsAt"+l."durationMin"*interval '1 minute' > ${new Date(now)}))
+      ) AS busy`;
     // A teacher-requested checkpoint is a separate dashboard visit. It never
     // becomes a short exercise, starts a test or competes with an imminent lesson.
     const checkpointWindow = !source && !busy && (nextAt === null || nextAt-now > limits.waitingFrom);
@@ -153,7 +182,7 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
       }
     }
     const opportunities:Opportunity[] = [];
-    if (source && !source.finishedAt) {
+    if (!busy && source && meetingAvailable(source)) {
       const session = readMeeting(source);
       if (session.endedAt !== null && recentSessionEnd(session.endedAt,now))
         opportunities.push({key:endKey(source.id,session),
