@@ -140,6 +140,18 @@ async function main() {
       assert.equal(calls(),0);
       await restore();
     }
+    // A pre-upgrade row has no timestamp fingerprint. A recorded move is ambiguous.
+    await queue();
+    const moved = new Date(+now+2*hour);
+    await db.lessonInstance.update({where:{id:next.id},data:{startsAt:moved,movedFrom:next.startsAt}});
+    assert.equal(await run(),"cancelled");
+    assert.equal(calls(),0);
+    // A reminder created after the move is allowed for the current time.
+    const fresh = await queue();
+    await db.delivery.update({where:{id:fresh.id},data:{id:dueId(note.id,"email",moved,teacherId)}});
+    assert.equal(await run(),"sent");
+    assert.equal(calls(),1);
+    await db.lessonInstance.update({where:{id:next.id},data:{startsAt:next.startsAt,movedFrom:null}});
     const original = await queue();
     await db.delivery.update({where:{id:original.id},data:{id:dueId(note.id,"email",next.startsAt,teacherId)}});
     await visit(new Date(+now+2*hour));

@@ -28,7 +28,7 @@ export async function dueLesson(dedupe:string|null|undefined, userId:string) {
   const match = /^hw:([^:]+):([^:]+)$/.exec(dedupe ?? "");
   if (!match) return;
   return db.lessonInstance.findFirst({where:{id:match[2],studentId:match[1],status:"PLANNED",
-    student:{userId,status:"ACTIVE"}},select:{id:true,startsAt:true,teacherId:true,studentId:true}});
+    student:{userId,status:"ACTIVE"}},select:{id:true,startsAt:true,movedFrom:true,teacherId:true,studentId:true}});
 }
 
 async function resolve(d:Row, now:Date) {
@@ -56,8 +56,11 @@ async function resolve(d:Row, now:Date) {
   } else {
     if (n.kind !== "hw_due" || d.status !== "pending") return;
     const visit = await dueLesson(n.dedupe,d.userId);
-    if (!visit?.studentId || !visit.teacherId || (d.id.startsWith("due-") &&
-      d.id !== dueId(d.notificationId,d.channel,visit.startsAt,visit.teacherId))) return;
+    if (!visit?.studentId || !visit.teacherId) return;
+    // A legacy delivery cannot prove it was created after a recorded move.
+    if (d.id.startsWith("due-")) {
+      if (d.id !== dueId(d.notificationId,d.channel,visit.startsAt,visit.teacherId)) return;
+    } else if (visit.movedFrom) return;
     studentId = visit.studentId;
     teacherId = visit.teacherId;
     deadline = visit.startsAt;
@@ -66,7 +69,7 @@ async function resolve(d:Row, now:Date) {
     title = () => active.title;
     link = active.link;
     scope = { AND:[
-      {lessons:{some:{id:visit.id, teacherId, status:"PLANNED", startsAt:deadline}}},
+      {lessons:{some:{id:visit.id, teacherId, status:"PLANNED", startsAt:deadline, movedFrom:visit.movedFrom}}},
       {lessons:{some:{id:link.split("?")[0].split("/")[2], teacherId, status:{in:["PLANNED","DONE"]}}}},
     ] };
   }
