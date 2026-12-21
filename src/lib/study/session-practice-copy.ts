@@ -1,6 +1,6 @@
 import { pluralForm, type LangCode } from "../i18n/dict";
 
-type Moment = "checkpoint" | "waiting" | "ready" | "sent" | "minimum" | "sessionEnded" | "help";
+type Moment = "resume" | "checkpoint" | "waiting" | "ready" | "sent" | "minimum" | "sessionEnded" | "help";
 export type PracticeCopy = {
   timeZone?:string; issuedAt?:number; variant?:number; count?:number; filled?:number; completesHomework?:boolean;
   moment: Moment;
@@ -19,10 +19,10 @@ export function practiceTitle(moment: Moment, lang: LangCode, minutes: number) {
     return lang === "en" ? `Lesson in ${minutes} ${unit}` : `До урока ещё ${minutes % 10 === 1 && minutes !== 11 ? "целая" : "целых"} ${minutes} ${unit}`;
   }
   return (lang === "en" ? {
-    checkpoint:"Checkpoint", ready:"Homework complete!", sent:"Sent for review", minimum:"Required work is complete",
+    resume:"Great work today!", checkpoint:"Checkpoint", ready:"Homework complete!", sent:"Sent for review", minimum:"Required work is complete",
     sessionEnded:"Thanks for the lesson!", help:"Review it together?",
   } : {
-    checkpoint:"Контрольный срез", ready:"Домашка готова!", sent:"Работа отправлена на проверку", minimum:"Обязательная часть готова",
+    resume:"Отлично позанимались!", checkpoint:"Контрольный срез", ready:"Домашка готова!", sent:"Работа отправлена на проверку", minimum:"Обязательная часть готова",
     sessionEnded:"Спасибо за занятие!", help:"Разберём на уроке?",
   })[moment];
 }
@@ -73,6 +73,16 @@ export function sessionPracticeCopy(lang: LangCode, input: PracticeCopy) {
     ? { fill:"Let’s go", check:"Check answers", submit:"Go to draft", revise:"See feedback" }
     : { fill:"Давай", check:"К проверке", submit:"К черновику", revise:"К замечаниям" };
   const buttons = {primary:labels[input.action], secondary:en ? "Another exercise" : "Другое задание", later:en ? "I’ll do it later" : "Сделаю позже"};
+  if (input.moment === "resume") {
+    const articles = /^(articles|артикли)$/i.test(topic) && ["gap","dropdown","translate","transform"].includes(input.type);
+    const n = input.missing;
+    const precise = !en && articles && date && input.action === "fill" && !optional && n === input.selected && n >= 1 && n <= 4;
+    const amount = ["","осталась всего одна фраза","осталось всего две фразы","осталось всего три фразы","осталось всего четыре фразы"][n];
+    return { title, motivation:en ? "Pick up the exercise you started before class?" : "Вернёмся к заданию, которое начали до урока?",
+      detail:precise ? "В домашке" + when + " " + amount + " с артиклями. Закончим?" : detail,
+      primary:input.action === "fill" ? en ? "Continue" : "Продолжить" : labels[input.action],
+      secondary:"",later:buttons.later };
+  }
   const motivation = en ? {
     check:"Check your answers while they’re fresh?", submit:"Ready to send your draft for review?",
     revise:"Let’s use your teacher’s feedback", fill:"A little practice now saves time later",

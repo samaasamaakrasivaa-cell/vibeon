@@ -19,6 +19,7 @@ type Choice = Awaited<ReturnType<typeof readPracticeChoices>>[number];
 type Opportunity = PracticeOccasion & { source:string; moment:PracticeCopy["moment"]; earlier:number; cutoff?:number; limit:2|4 };
 type Offer = Opportunity & { token:string; tried:string[]; target:HomeworkTarget; version:string; help:boolean; variant:number };
 type State = {
+  resume?:{ endKey:string; target:HomeworkTarget; until:number; notified?:boolean; shown?:boolean };
   checkpoint?:{token:string; id:string; until:number};
   studentId:string; impressions:{ key:string; at:number; visibleUntil:number }[];
   history:Record<string,PracticeDeferrals>; hidden:Record<string,number>; active?:Offer; variant:number;
@@ -30,7 +31,8 @@ function stateFor(notify:unknown, studentId:string, now:number, zone:string):Sta
   const history = Object.entries(saved.history).filter(([,h]) =>
     Math.max(h.helpShownAt ?? 0,...h.days) >= now-limits.helpHistory).slice(-90);
   const hidden = Object.entries(saved.hidden).filter(([,at]) => isoDay(new Date(at),zone) === isoDay(new Date(now),zone));
-  return { studentId, checkpoint:saved.checkpoint && saved.checkpoint.until >= now ? saved.checkpoint : undefined, impressions:saved.impressions.filter(i => i.at > now-7*day).slice(-24),
+  return { studentId, resume:saved.resume && saved.resume.until >= now ? saved.resume : undefined,
+    checkpoint:saved.checkpoint && saved.checkpoint.until >= now ? saved.checkpoint : undefined, impressions:saved.impressions.filter(i => i.at > now-7*day).slice(-24),
     history:Object.fromEntries(history), hidden:Object.fromEntries(hidden), variant:saved.variant,
     active:saved.active && saved.active.validUntil >= now ? saved.active : undefined };
 }
@@ -39,11 +41,11 @@ async function persist(tx:Tx, userId:string, state:State) {
   await tx.$executeRaw`UPDATE "User" SET notify=jsonb_set(notify,'{practiceOffersV1}',${JSON.stringify(state)}::jsonb) WHERE id=${userId}`;
 }
 
-export type PracticeRequest = { action:"discover"|"refresh"|"later"|"another"|"open"|"help"|"return";
+export type PracticeRequest = { action:"discover"|"refresh"|"later"|"another"|"open"|"help"|"return"|"startNotice";
   lessonId?:string; receipt?:string; token?:string; returnId?:string; waiting?:boolean };
 export type PracticeResult = {
   now:number; next?:number; card?:{ token:string; copy:PracticeCopy; another:boolean; until:number };
-  valid?:boolean; url?:string; back?:{ id:string; startsAt:number; started:boolean }; stale?:boolean; noReplacement?:boolean;
+  valid?:boolean; url?:string; back?:{ id:string; startsAt:number; started:boolean; eligible?:boolean; notice?:boolean }; stale?:boolean; noReplacement?:boolean;
 };
 
 function forStudent(choice:Choice, offer:Offer, timeZone:string, now:number):PracticeResult {
@@ -59,6 +61,10 @@ function forStudent(choice:Choice, offer:Offer, timeZone:string, now:number):Pra
   } } };
 }
 
+function endKey(id:string, session:ReturnType<typeof readMeeting>) {
+  return JSON.stringify(["end",id,session.revision,session.startsAt,session.sequence]);
+}
+
 const select = {id:true, startsAt:true, live:true, status:true, finishedAt:true, slotId:true, durationMin:true} as const;
 
 export async function practiceRequest(userId:string, input:PracticeRequest):Promise<PracticeResult> {
@@ -71,14 +77,27 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
     if (!user) return {now};
     const {studentId,teacherId,timezone:zone,notify} = user;
     const owner = {studentId,teacherId};
-    if (input.action === "return") {
+    const mode = practiceMode(notify,teacherId,studentId);
+    const state = stateFor(notify,studentId,now,zone);
+    if (input.action === "return" || input.action === "startNotice") {
       if (!input.returnId) return {now};
       const l = await tx.lessonInstance.findFirst({where:{...owner,id:input.returnId,status:"PLANNED"},select});
       if (!l || readMeeting(l).endedAt !== null) return {now};
-      return {now,back:{id:l.id,startsAt:+l.startsAt,started:readMeeting(l).startedAt !== null}};
+      const session = readMeeting(l);
+      const started = session.startedAt !== null;
+      const resume = state.resume;
+      const eligible = mode !== "off" && !!resume && resume.endKey === endKey(l.id,session)
+        && resume.target.lessonId === input.lessonId && now < +l.startsAt + l.durationMin*60000;
+      let notice = eligible && !resume?.notified;
+      if (notice && resume && input.action === "startNotice" && (started || +l.startsAt <= now)) {
+        // The learner may have finished the work before the lesson started.
+        // In that case the timed class shortcut is enough.
+        notice = !!await resolvePracticeChoice(tx,userId,resume.target,4,now);
+        resume.notified = true;
+        await persist(tx,userId,state);
+      }
+      return {now,back:{id:l.id,startsAt:+l.startsAt,started,eligible,notice}};
     }
-    const mode = practiceMode(notify,teacherId,studentId);
-    const state = stateFor(notify,studentId,now,zone);
     const active = state.active;
     const discover = input.action === "discover";
     const check = !discover && state.checkpoint && state.checkpoint.token === input.token ? state.checkpoint : undefined;
@@ -92,11 +111,14 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
       return result;
     }
     if (mode === "off" || input.action === "later") return active || check ? close({now},input.action === "later") : {now};
-    const next = await tx.lessonInstance.findFirst({where:{...owner,status:"PLANNED",startsAt:{ gt:new Date(now) }},
+    const source = input.lessonId ? await tx.lessonInstance.findFirst({where:{...owner,id:input.lessonId,status:{in:["PLANNED","DONE"]}},select}) : null;
+    // A session started and ended early is not the next upcoming lesson.
+    const ended = source && readMeeting(source).endedAt !== null;
+    const next = await tx.lessonInstance.findFirst({where:{...owner,status:"PLANNED",
+      ...(ended ? {id:{not:source.id}} : {}),startsAt:{ gt:new Date(now) }},
       orderBy:[{startsAt:"asc"},{id:"asc"}],select});
     const nextAt = next ? +next.startsAt : null;
     const empty = { now, next:nextAt ?? undefined };
-    const source = input.lessonId ? await tx.lessonInstance.findFirst({where:{...owner,id:input.lessonId,status:{in:["PLANNED","DONE"]}},select}) : null;
     if (input.lessonId && !source) return discover ? empty : close(empty);
     const recent = await tx.lessonInstance.findFirst({where:{...owner,status:"PLANNED",
       startsAt:{gt:new Date(now-6*3600000),lte:new Date(now)}},orderBy:{startsAt:"desc"},select});
@@ -134,7 +156,7 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
     if (source && !source.finishedAt) {
       const session = readMeeting(source);
       if (session.endedAt !== null && recentSessionEnd(session.endedAt,now))
-        opportunities.push({key:JSON.stringify(["end",source.id,session.revision,session.startsAt,session.sequence]),
+        opportunities.push({key:endKey(source.id,session),
           source:source.id, moment:"sessionEnded", reason:"sessionEnded", validUntil:session.endedAt+limits.sessionSignalAge,
           earlier:Math.min(+source.startsAt,now), cutoff:session.startedAt ?? Math.min(+source.startsAt,session.endedAt), limit:4});
     }
@@ -149,7 +171,11 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
       const event = await confirmedCompletion(tx,input.receipt,userId,studentId,source.id,now);
       if (event) opportunities.push({...event,source:source.id,reason:"homeworkCompleted",earlier:Math.min(now,+source.startsAt),limit:4});
     }
-    const chosen = discover ? nextPracticeOccasion({occasions:opportunities, impressions:state.impressions,
+    // A continuation is the learner's own accepted exercise. Consume it once
+    // under the user lock, independently of the quota for new suggestions.
+    const continuation = opportunities.find(o => o.reason === "sessionEnded" && o.key === state.resume?.endKey);
+    if (discover && (state.active?.moment === "resume" || (continuation && (state.resume?.shown || active || state.checkpoint)))) return empty;
+    const chosen = discover ? continuation ?? nextPracticeOccasion({occasions:opportunities, impressions:state.impressions,
       now,timeZone:zone,nextLessonAt:nextAt,mode}) : active;
     const occasion = opportunities.find(o => o.key === chosen?.key);
     if (!occasion || (nextAt !== null && nextAt-now < limits.waitingUntil) || (source && runningTimer(source.live))) {
@@ -161,7 +187,8 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
     const blocked = new Set(Object.keys(state.hidden));
     if (active && !discover) active.tried.forEach(k => blocked.add(k));
     const choices = () => readPracticeChoices(tx,{userId,now,sourceLessonId:occasion.source,earlierThan:new Date(occasion.earlier),
-      sessionStartedAt:occasion.cutoff,limit:occasion.limit,excludedKeys:blocked});
+      sessionStartedAt:occasion.cutoff,limit:occasion.limit,excludedKeys:blocked,
+      resume:continuation ? state.resume?.target : undefined});
     let defer = false;
     if (active && !discover) {
       const choice = await resolvePracticeChoice(tx,userId,active.target,occasion.limit,now);
@@ -170,20 +197,27 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
         if (choice) {
           const [path,hash] = choice.href.split("#");
           const url = path + "&practice=" + (input.action === "help" ? "help" : "exercise") + "#" + hash;
+          if (occasion.reason === "waiting" && next && input.action === "open") {
+            state.resume = { endKey:endKey(next.id,readMeeting(next)), target:active.target, until:now+day };
+          }
           return close({now,url,back:occasion.reason === "waiting" ?
             {id:occasion.source,startsAt:occasion.earlier,started:false}:undefined});
         }
       }
       if (!choice && input.action !== "another") {
-        const alternative = active.tried.length < limits.maxChoices && (await choices()).length > 0;
+        const alternative = !continuation && active.tried.length < limits.maxChoices && (await choices()).length > 0;
         return alternative ? {now,stale:true} : close({now,stale:true,noReplacement:true});
       }
       if (input.action === "refresh") return {...empty,valid:true};
       defer = !!choice;
-      if (input.action !== "another" || active.help || active.tried.length >= limits.maxChoices) return {now,noReplacement:true};
+      if (continuation || input.action !== "another" || active.help || active.tried.length >= limits.maxChoices) return {now,noReplacement:true};
     }
     const options = await choices();
     const choice = options[0];
+    if (continuation && state.resume) {
+      state.resume.shown = true;
+      if (!choice) {await persist(tx,userId,state);return empty;}
+    }
     if (!choice) return discover ? empty : {now,noReplacement:true};
     const tried = discover ? [] : active!.tried;
     if (active && defer) {
@@ -192,13 +226,13 @@ export async function practiceRequest(userId:string, input:PracticeRequest):Prom
       state.history[prior] = addPracticeDeferral(state.history[prior],active.version,zone,now);
     }
     const history = state.history[choice.key];
-    const help = !!history && !choice.step.help && canOfferPracticeHelp(history,choice.progressVersion,now);
+    const help = !continuation && !!history && !choice.step.help && canOfferPracticeHelp(history,choice.progressVersion,now);
     if (help) history.helpShownAt = now;
-    const offer = { ...occasion, tried:[...tried,choice.key], target:choice.target, token:randomUUID(),
+    const offer:Offer = { ...occasion, moment:continuation ? "resume" : occasion.moment, tried:[...tried,choice.key], target:choice.target, token:randomUUID(),
       version:choice.progressVersion, help, variant:state.variant };
     state.active = offer;
     state.variant = (state.variant+1)%3;
-    if (discover) state.impressions.push({key:occasion.key,at:now,visibleUntil:occasion.validUntil});
+    if (discover && !continuation) state.impressions.push({key:occasion.key,at:now,visibleUntil:occasion.validUntil});
     await persist(tx,userId,state);
     const result = forStudent(choice,offer,zone,now);
     if (result.card) result.card.another = !help && offer.tried.length < limits.maxChoices && options.length > 1;

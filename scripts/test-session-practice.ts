@@ -155,3 +155,18 @@ test("motivation varies with the real assignment, local issue date and next acti
   assert.match(sessionPracticeCopy("en",{...input,topic:"Articles"}).detail,/18\sDecember/);
   assert.match(sessionPracticeCopy("ru",{...input,optional:true}).detail,/По желанию/);
 });
+
+test("returning after class names the remaining task without promising completion", async () => {
+  const { sessionPracticeCopy } = await import("../src/lib/study/session-practice-copy");
+  const input = {moment:"resume",topic:"Артикли",type:"gap",issuedAt:Date.UTC(2026,11,18,12),
+    timeZone:"Europe/Moscow",action:"fill",selected:1,missing:1,optional:false} as const;
+  const ru = sessionPracticeCopy("ru",input);
+  assert.match(ru.detail,/18\sдекабря осталась всего одна фраза с артиклями/);
+  assert.equal(ru.primary,"Продолжить");
+  assert.equal(ru.secondary,"");
+  assert.match(sessionPracticeCopy("ru",{...input,missing:6}).detail,/Для начала/);
+  assert.match(sessionPracticeCopy("ru",{...input,optional:true}).detail,/По желанию/);
+  assert.equal(sessionPracticeCopy("ru",{...input,action:"check"}).primary,"К проверке");
+  assert.equal(sessionPracticeCopy("en",{...input,action:"submit"}).primary,"Go to draft");
+  assert.equal(sessionPracticeCopy("en",input).primary,"Continue");
+});

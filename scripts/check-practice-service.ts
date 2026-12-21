@@ -75,12 +75,39 @@ async function main() {
     assert.ok(open.url?.includes("item=2"));
     assert.equal(open.back?.id,meeting.id);
     assert.equal((await discover()).card,undefined);
-    time+=3600000;
+    const notice = () => practiceRequest(student.id,{action:"startNotice",returnId:meeting.id,lessonId:old.id});
+    assert.equal((await notice()).back?.notice,true); // not due, does not consume
+    assert.equal((await practiceRequest(student.id,{action:"startNotice",returnId:meeting.id,lessonId:"other"})).back?.notice,false);
+    await savePracticeFrequency(teacher,learner.id,"gentle");
+    time+=420000;
+    const notices = await Promise.all([notice(),notice()]);
+    assert.equal(notices.filter(r=>r.back?.notice).length,1);
+    assert.equal((await notice()).back?.notice,false);
+    const interruptedId = ids.find(id=>open.url?.includes(id))!;
+    assert.ok(interruptedId);
+    await db.answer.updateMany({where:{lessonInstanceId:old.id,taskId:interruptedId},
+      data:{payload:{val:{"0:1":"a","1:1":"the"}}}});
+    time+=3180000;
     assert.equal((await practiceRequest(student.id,{action:"discover",lessonId:meeting.id})).card,undefined);
     await transitionMeeting(teacher,meeting,readMeeting(meeting),"end");
-    const ended = await practiceRequest(student.id,{action:"discover",lessonId:meeting.id});
-    assert.equal(ended.card?.copy.moment,"sessionEnded");
-    await practiceRequest(student.id,{action:"later",token:ended.card!.token});
+    const after = () => practiceRequest(student.id,{action:"discover",lessonId:meeting.id});
+    assert.equal((await notice()).back,undefined);
+    await savePracticeFrequency(teacher,learner.id,"off");
+    assert.equal((await after()).card,undefined);
+    await savePracticeFrequency(teacher,learner.id,"gentle");
+    const ended = (await Promise.all([after(),after()])).flatMap(r=>r.card?[r.card]:[]);
+    assert.equal(ended.length,1);
+    assert.equal(ended[0].copy.moment,"resume");
+    assert.equal(ended[0].copy.topic,third.copy.topic);
+    assert.equal(ended[0].copy.missing,1);
+    assert.equal(ended[0].another,false);
+    assert.equal((await practiceRequest(student.id,{action:"another",lessonId:meeting.id,token:ended[0].token})).card,undefined);
+    const resume=await practiceRequest(student.id,{action:"open",lessonId:meeting.id,token:ended[0].token});
+    assert.ok(resume.url?.includes("item=3") && resume.url.includes(interruptedId));
+    assert.equal(resume.back,undefined);
+    assert.equal((await after()).card,undefined);
+    assert.equal((await notify()).practiceOffersV1.impressions.length,1);
+    await savePracticeFrequency(teacher,learner.id,"often");
     assert.equal(Object.keys((await notify()).practiceOffersV1.history).length,2);
     time+=3600000;
     const taskId=ids[0];
@@ -94,7 +121,7 @@ async function main() {
     assert.ok(receipt);
     const ready=await practiceRequest(student.id,{action:"discover",lessonId:current.id,receipt});
     assert.equal(ready.card?.copy.moment,"ready");
-    assert.equal((await notify()).practiceOffersV1.impressions.length,3);
+    assert.equal((await notify()).practiceOffersV1.impressions.length,2);
     const cp = await db.checkpoint.create({data:{studentId:learner.id,kind:checkpointKind,status:checkpointStatus.assigned,
       answers:{cursor:0,answers:{}},results:{topic:"Grammar",definition:{version:1,title:"Test",level:"A2",stages:[{
         title:"Quiz",graded:true,hints:false,tasks:[{type:"gap",title:"Articles",content:"I saw [a] cat."}],
@@ -103,6 +130,8 @@ async function main() {
     assert.equal(await requestCheckpointReminder({...teacher,id:"foreign"},cp.id),false);
     assert.equal(await requestCheckpointReminder(teacher,cp.id),true);
     assert.equal(await requestCheckpointReminder(teacher,cp.id),true);
+    const off = await savePracticeFrequency(teacher,learner.id,"daily");
+    assert.ok(off);
     assert.equal((await discover()).card,undefined);
     time+=86400000;
     const checkpoint=await discover();

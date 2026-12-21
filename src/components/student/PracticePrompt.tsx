@@ -31,6 +31,7 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
   const en = lang==="en";
   const router = useRouter();
   const [back,setBack] = useState<PracticeResult["back"]>();
+  const [notice,setNotice] = useState(false);
   const [card,set] = useState<Card>();
   const [clock,setClock] = useState(0);
   const [problem,setProblem] = useState("");
@@ -70,7 +71,9 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
       }
     }
     function key(e:KeyboardEvent) {
-      if (e.key === "Escape" && current.current && !unsafe() && !busy.current) dismiss();
+      if (e.key !== "Escape" || unsafe() || busy.current) return;
+      setNotice(false);
+      if (current.current) dismiss();
     }
     const wake = () => refresh(x=>x+1);
     const events = !lessonId ? new EventSource("/api/practice/events") : null;
@@ -104,12 +107,19 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
       try{inCall=Number(sessionStorage.getItem(inClass))>Date.now();}catch{}
       if (!from && !old && !signal && !receipt && (inCall || working.current)) return;
       try {
-        const result = await request(from ? {action:"return",returnId:from} :
+        const result = await request(from ? {action:"return",returnId:from,lessonId} :
           {action:old?"refresh":"discover",lessonId,token:old?.token,waiting:waiting && !working.current && !inCall,receipt});
         if (cancelled || busy.current || current.current !== old) return later(3000);
         offset.current=result.now-Date.now();
         setClock(result.now);
-        if (from) {setBack(result.back);return later(20000);}
+        if (from) {
+          const destination = result.back;
+          setBack(destination);
+          if (!destination) {setNotice(false);return;}
+          const due = destination.started || destination.startsAt <= result.now;
+          if (!due || !destination.eligible) setNotice(false);
+          return later(due ? 20000 : Math.min(20000,destination.startsAt-result.now+25));
+        }
         if (result.card) show(result.card);
         else if (old && result.stale) {
           if (result.noReplacement) {show();return later(60000);}
@@ -138,6 +148,22 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
     const timer=window.setInterval(check,500);
     return ()=>clearInterval(timer);
   },[card,back]);
+  // Keep the class shortcut visible during typing. Claim the floating notice
+  // only once the workspace is safe, without stealing focus or changing routes.
+  const due = !!back && (back.started || back.startsAt <= clock);
+  const canNotify = !!back?.notice && due && !hidden && !blocked && !pending && !notice;
+  const claiming = useRef(false);
+  useEffect(()=>{
+    if (!canNotify || !back || claiming.current || unsafe()) return;
+    claiming.current=true;
+    void request({action:"startNotice",returnId:back.id,lessonId}).then(result=>{
+      const destination = result.back;
+      if (destination && (destination.started || destination.startsAt<=result.now)) {
+        setBack({...destination,notice:false});
+        setNotice(!!destination.notice);
+      } else setBack(destination);
+    }).catch(()=>{}).finally(()=>{claiming.current=false;});
+  },[canNotify,back,lessonId]);
   async function act(action:"another"|"open"|"help"|"return") {
     if (busy.current || unsafe()) return;
     busy.current=true;setPending(true);setProblem("");
@@ -170,9 +196,25 @@ export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocke
   }
   if (back) {
     const soon=back.started || back.startsAt-clock<=120000;
-    return <div className={styles.back}><button className={"btn "+(soon?"primary":"tinted")} disabled={pending} onClick={()=>void act("return")}>
+    const floating = notice && due && !hidden && !blocked;
+    return <><div className={styles.back}>
+      {due && !floating && <strong role="status">{en?"Class is starting!":"Урок начинается!"}</strong>}
+      <button className={"btn "+(soon?"primary":"tinted")} disabled={pending} onClick={()=>void act("return")}>
       {en?"Return to class":"Вернуться в класс"} · {back.started || back.startsAt<=clock ? en?"Now":"Сейчас" :
-        Math.max(1,Math.floor((back.startsAt-clock)/60000))+(en?" min":" мин")}</button><span role="status">{problem}</span></div>;
+        Math.max(1,Math.floor((back.startsAt-clock)/60000))+(en?" min":" мин")}</button>{!floating && <span role="status">{problem}</span>}</div>
+      {floating && createPortal(<section className={styles.prompt} aria-label={en?"Lesson start":"Начало урока"} ref={box}>
+        <button className={styles.close} disabled={pending} onClick={()=>setNotice(false)}
+          aria-label={en?"Close":"Закрыть"}><Icon name="close" size="sm"/></button>
+        <strong role="status"><span className={styles.symbol}><Icon name="clock"/></span>{en?"Class is starting!":"Урок начинается!"}</strong>
+        <h3>{en?"Continue this exercise after class?":"Продолжим задание после урока?"}</h3>
+        <p>{en?"We’ll save your answer when you go to class and remind you where you left off afterwards.":
+          "При переходе в класс сохраним твой ответ. После урока напомним, на чём остановились."}</p>
+        {problem && <p role="status">{problem}</p>}
+        <div className={styles.actions}>
+          <button className={"btn "+styles.primary} disabled={pending} onClick={()=>void act("return")}>{en?"Go to class":"Перейти в класс"}</button>
+          <button className={"btn "+styles.later} disabled={pending} onClick={()=>setNotice(false)}>{en?"Stay here":"Остаться здесь"}</button>
+        </div>
+      </section>,document.body)}</>;
   }
   if (!card || hidden || blocked) return null;
   const waitingNow = card.copy.moment === "waiting";

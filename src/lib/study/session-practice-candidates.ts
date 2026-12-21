@@ -40,7 +40,7 @@ function publishedFeedback(row:Work, id:string) {
 }
 
 export async function readPracticeChoices(tx: Prisma.TransactionClient, {
-  userId, now, earlierThan, sourceLessonId, sessionStartedAt, limit, excludedKeys,
+  userId, now, earlierThan, sourceLessonId, sessionStartedAt, limit, excludedKeys, resume,
 }: {
   userId: string;
   now: number;
@@ -49,14 +49,16 @@ export async function readPracticeChoices(tx: Prisma.TransactionClient, {
   sessionStartedAt?: number;
   limit: 2 | 4;
   excludedKeys: ReadonlySet<string>;
+  resume?: HomeworkTarget;
 }) {
   const account = await practiceAccount(tx, userId);
   const student = account?.studentRecord;
   if (!student) return [];
   const lessons = await tx.lessonInstance.findMany({
     where: {
+      ...(resume ? {id:resume.lessonId} : {}),
       studentId:student.id, teacherId:student.teacherId, status:{ in:["PLANNED","DONE"] }, homework:{ isNot:null },
-      startsAt:{ lt:earlierThan }, ...(sourceLessonId ? { id:{ not:sourceLessonId } } : {}),
+      startsAt:{ lt:earlierThan }, ...(sourceLessonId ? { NOT:{ id:sourceLessonId } } : {}),
     },
     select:{ id:true },
     orderBy:[{ startsAt:"desc" },{ id:"asc" }],
@@ -75,6 +77,7 @@ export async function readPracticeChoices(tx: Prisma.TransactionClient, {
       if (issuedAt !== undefined && (!Number.isFinite(issuedAt) || issuedAt > now)) return [];
       if (sessionStartedAt !== undefined && (issuedAt === undefined || issuedAt >= sessionStartedAt)) return [];
       const target = homeworkTarget(row.lesson.id, row.steps, step);
+      if (resume && (target.taskId !== resume.taskId || target.batch !== resume.batch || target.version !== resume.version)) return [];
       if (hasActivePlan(row, plans, target)) return [];
       const resolution = resolveHomeworkTarget(row, target);
       if (resolution.status !== "open") return [];
