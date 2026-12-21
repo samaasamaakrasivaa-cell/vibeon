@@ -1,0 +1,23 @@
+.prompt {
+  position:fixed; z-index:90; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:min(366px,calc(100vw - 28px)); max-height:calc(100dvh - 40px); overflow:auto;
+  padding:16px; border-radius:21px; box-sizing:border-box; background:var(--surface);
+  color:var(--text); box-shadow:0 10px 40px #17294730,0 2px 6px #17294712;
+  border:1px solid var(--sep); text-align:left; overflow-wrap:anywhere; font-size:1rem;
+}
+.prompt strong {display:flex;align-items:center;gap:8px;line-height:1.2;padding-right:25px}
+.symbol {display:grid;place-items:center;flex:none;background:var(--accent-bg);color:var(--accent-text);width:30px;height:30px;border-radius:50%}
+.close {position:absolute;top:4px;right:4px;display:grid;place-items:center;width:44px;height:44px;color:var(--text2)}
+.prompt h3 {font-size:1.1875rem;line-height:1.23;letter-spacing:-.3px;margin:13px 0 6px;font-weight:700;text-wrap:balance}
+.prompt p {font-size:.9375rem;line-height:1.35;margin:0 0 15px;color:var(--text2)}
+.actions {display:flex;align-items:center;flex-wrap:wrap;gap:4px;justify-content:space-between}
+.actions button {padding-inline:10px;min-height:44px;font-size:.875rem;line-height:1.2;letter-spacing:-.15px;white-space:normal}
+.actions .later {color:var(--text2);padding-inline:5px}
+.actions .primary {background:#0562c8;color:white}
+.prompt button:focus-visible {outline:3px solid var(--accent);outline-offset:1px}
+.back {display:flex;justify-content:center;align-items:center;padding:0 8px 6px;gap:8px;flex-wrap:wrap}
+@media(max-width:375px){.actions .later{width:100%}.actions button:not(.later){flex:1 0 auto}}
+@media(prefers-reduced-motion:no-preference) {
+  .prompt {animation:appear .18s ease-out}
+  @keyframes appear {from {opacity:0;transform:translate(-50%,calc(-50% + 5px))}}
+}

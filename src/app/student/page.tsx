@@ -1,3 +1,4 @@
+import { PracticePrompt } from "@/components/student/PracticePrompt";
 import { planSummaries } from "@/lib/study/planning";
 import { MyTests } from "@/components/student/MyTests";
 import { studentTests } from "@/lib/student/tests";
@@ -129,6 +130,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
 
   return (
     <div className="page student-home-page">
+      {s?.status === "ACTIVE" && process.env.SESSION_PRACTICE !== "off" && <PracticePrompt lang={lang} />}
       {tips && <StartTips tips={tips} />}
       <section className="card student-home-main">
         {s?.avatarNotice && <AvatarNotice id={s.id} avatar={s.avatar} />}

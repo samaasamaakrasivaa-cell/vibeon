@@ -1,3 +1,4 @@
+import { withinPracticeLimit, type PracticeMode } from "./practice-frequency";
 import { remainingStep, type StepInfo } from "../homework-progress";
 import { lockedFormat, priorities } from "../homework-priority";
 import { isoDay } from "../time";
@@ -11,7 +12,6 @@ export const sessionPracticeLimits = {
   returnBefore: 2 * minute,
   sessionSignalAge: minute,
   maxChoices: 3,
-  dailyOffers: 3,
   offerInterval: 15 * minute,
   helpHistory: 14 * 24 * 60 * minute,
   helpDelay: 24 * 60 * minute,
@@ -118,29 +118,28 @@ export function canOfferPracticeHelp(history: PracticeDeferrals | undefined, ver
 
 export type PracticeOccasion = {
   key: string;
-  reason: "sessionEnded" | "waiting" | "homeworkCompleted";
+  reason: "sessionEnded" | "waiting" | "homeworkCompleted" | "checkpoint";
   validUntil: number;
 };
 
 type PracticeImpression = { key: string; at: number; visibleUntil: number };
-const reasonOrder = { sessionEnded: 0, waiting: 1, homeworkCompleted: 2 } as const;
+const reasonOrder = { sessionEnded: 0, waiting: 1, homeworkCompleted: 2, checkpoint:3 } as const;
 
 export function nextPracticeOccasion({
-  occasions, impressions, now, timeZone, nextLessonAt,
+  occasions, impressions, now, timeZone, nextLessonAt, mode,
 }: {
   occasions: readonly PracticeOccasion[];
   impressions: readonly PracticeImpression[];
   now: number;
   timeZone: string;
   nextLessonAt: number | null;
+  mode: PracticeMode;
 }) {
   if (nextLessonAt !== null && nextLessonAt - now < sessionPracticeLimits.waitingUntil) return null;
   if (impressions.some(seen => seen.visibleUntil >= now ||
      (seen.at <= now && now - seen.at < sessionPracticeLimits.offerInterval))) return null;
 
-  const day = isoDay(new Date(now), timeZone);
-  const today = impressions.filter(seen => seen.at <= now && isoDay(new Date(seen.at), timeZone) === day);
-  if (today.length >= sessionPracticeLimits.dailyOffers) return null;
+  if (!withinPracticeLimit(mode, impressions, now, timeZone)) return null;
 
   return occasions.filter(occasion => occasion.validUntil >= now && !impressions.some(seen => seen.key === occasion.key))
     .sort((a, b) => reasonOrder[a.reason] - reasonOrder[b.reason] ||

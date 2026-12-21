@@ -1,3 +1,4 @@
+import { PendingCheckpoints } from "@/components/checkpoints/PendingCheckpoints";
 import { RevisionNotices } from "@/components/checkpoints/RevisionNotices";
 import { Dashboard } from "@/components/Dashboard";
 import { NewsBanner } from "@/components/teacher/NewsBanner";
@@ -12,7 +13,7 @@ export default async function TeacherHome({ searchParams }: { searchParams: Prom
       user={user}
       role="TEACHER"
       day={/^\d{4}-\d{2}-\d{2}$/.test(d ?? "") ? d : undefined}
-      top={<><RevisionNotices teacher userId={user.id} /><NewsBanner userId={user.id} /></>}
+      top={<><RevisionNotices teacher userId={user.id} /><PendingCheckpoints teacherId={user.id} /><NewsBanner userId={user.id} /></>}
     />
   );
 }

@@ -1,0 +1,191 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import type { LangCode } from "@/lib/i18n/dict";
+import type { PracticeRequest, PracticeResult } from "@/lib/study/practice-service";
+import { sessionPracticeCopy } from "@/lib/study/session-practice-copy";
+import { Icon } from "../Icon";
+import styles from "./PracticePrompt.module.css";
+
+type Props = { lang:LangCode; lessonId?:string; signal?:number; receipt?:string; waiting?:boolean;
+  blocked?:boolean; safeExit?:()=>Promise<boolean> };
+type Card = NonNullable<PracticeResult["card"]>;
+const inClass = "vo:in-call";
+const call = "a.cls-call,a[data-join-call]";
+
+async function request(input:PracticeRequest):Promise<PracticeResult> {
+  const res = await fetch("/api/practice", {method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify(input),signal:AbortSignal.timeout(8000)});
+  if (!res.ok) throw new Error("unavailable");
+  return res.json();
+}
+
+function unsafe() {
+  return document.visibilityState !== "visible" || !!document.querySelector("dialog[open],[data-local-audio]") ||
+    Array.from(document.querySelectorAll("[role=dialog]")).some(el => el.getClientRects().length > 0) ||
+    !!document.activeElement?.matches("textarea,input,select,[contenteditable=true]");
+}
+
+export function PracticePrompt({lang,lessonId,signal,receipt,waiting=true,blocked,safeExit}:Props) {
+  const en = lang==="en";
+  const router = useRouter();
+  const [back,setBack] = useState<PracticeResult["back"]>();
+  const [card,set] = useState<Card>();
+  const [clock,setClock] = useState(0);
+  const [problem,setProblem] = useState("");
+  const [stale,setStale] = useState(false);
+  const [hidden,hide] = useState(false);
+  const [pending,setPending] = useState(false);
+  const [tick,refresh] = useState(0);
+  const current = useRef<Card|undefined>(undefined);
+  const offset = useRef(0);
+  const busy = useRef(false);
+  const working = useRef(false);
+  const lastReceipt = useRef<string|undefined>(undefined);
+  const box = useRef<HTMLElement>(null);
+  const params = {lessonId,waiting,receipt};
+  const guard = useRef({blocked,safeExit});
+  guard.current = {blocked,safeExit};
+  function show(value?:Card) {
+    current.current = value; set(value); setProblem(""); setStale(false);
+  }
+  function dismiss() {
+    const token = current.current?.token;
+    show();
+    if (token) void request({action:"later",token}).catch(()=>{});
+  }
+  useEffect(()=>{
+    function interaction(e:Event) {
+      const target = e.target;
+      if (!(target instanceof Element) || box.current?.contains(target)) return;
+      if (target.closest(call)) {
+        try { sessionStorage.setItem(inClass,String(Date.now()+90*60000)); } catch {}
+        working.current = true;
+        dismiss();
+      }
+      if (lessonId && target.closest("[id^=task-],.cls-board,canvas")) {
+        working.current=true;
+        if (current.current?.copy.moment === "waiting") dismiss();
+      }
+    }
+    function key(e:KeyboardEvent) {
+      if (e.key === "Escape" && current.current && !unsafe() && !busy.current) dismiss();
+    }
+    const wake = () => refresh(x=>x+1);
+    const events = !lessonId ? new EventSource("/api/practice/events") : null;
+    if (events) events.onmessage=wake;
+    document.addEventListener("keydown",key);
+    document.addEventListener("pointerdown",interaction,true);
+    document.addEventListener("focusin",interaction,true);
+    document.addEventListener("visibilitychange",wake);
+    window.addEventListener("online",wake);
+    return ()=>{
+      events?.close(); document.removeEventListener("keydown",key);
+      document.removeEventListener("pointerdown",interaction,true); document.removeEventListener("focusin",interaction,true);
+      document.removeEventListener("visibilitychange",wake); window.removeEventListener("online",wake);
+    };
+  },[lessonId]);
+  useEffect(()=>{
+    let cancelled=false;
+    const search = new URLSearchParams(location.search);
+    const from = search.get("returnClass") ?? undefined;
+    const practice = search.has("practice");
+    let timer:number;
+    function later(ms:number){timer=window.setTimeout(poll,ms);}
+    async function poll() {
+      if (cancelled) return;
+      if (document.hidden || busy.current) return later(3000);
+      const old = current.current;
+      if (practice && !from) return;
+      if (!from && !old && (guard.current.blocked || unsafe())) return later(1500);
+      if (!from && !old && lessonId && !waiting && !receipt && !signal) return;
+      let inCall=false;
+      try{inCall=Number(sessionStorage.getItem(inClass))>Date.now();}catch{}
+      if (!from && !old && !signal && !receipt && (inCall || working.current)) return;
+      try {
+        const result = await request(from ? {action:"return",returnId:from} :
+          {action:old?"refresh":"discover",lessonId,token:old?.token,waiting:waiting && !working.current && !inCall,receipt});
+        if (cancelled || busy.current || current.current !== old) return later(3000);
+        offset.current=result.now-Date.now();
+        setClock(result.now);
+        if (from) {setBack(result.back);return later(20000);}
+        if (result.card) show(result.card);
+        else if (old && result.stale) {
+          if (result.noReplacement) {show();return later(60000);}
+          setStale(true);setProblem(en?"The assignment has changed.":"Задание изменилось.");
+        } else if (old && !result.valid) show();
+        const delay = result.next ? result.next-result.now-1800000 : 0;
+        later(delay>0 ? Math.min(delay+20,60000) : current.current ? 15000 : 60000);
+      } catch {
+        if (!cancelled) {if (current.current===old) show();later(30000);}
+      }
+    }
+    const fresh = receipt && lastReceipt.current !== receipt;
+    lastReceipt.current=receipt;
+    later(fresh?1800:150);
+    return ()=>{cancelled=true;clearTimeout(timer);};
+  },[lessonId,signal,receipt,tick,waiting,en]);
+  useEffect(()=>{
+    if (!card && !back) return;
+    function check(){
+      const now = Date.now()+offset.current;
+      setClock(now);
+      if (card && card.until<now && current.current === card) show();
+      hide(unsafe());
+    }
+    check();
+    const timer=window.setInterval(check,500);
+    return ()=>clearInterval(timer);
+  },[card,back]);
+  async function act(action:"another"|"open"|"help"|"return") {
+    if (busy.current || unsafe()) return;
+    busy.current=true;setPending(true);setProblem("");
+    try {
+      if (action !== "another" && guard.current.safeExit && !await guard.current.safeExit())
+        return setProblem(en?"Save your work before leaving.":"Сначала сохрани ответ.");
+      if (action === "return" && back) {
+        const check = await request({action:"return",returnId:back.id});
+        if (!check.back) {setBack(undefined);return;}
+        if (!unsafe() && (!guard.current.safeExit || await guard.current.safeExit())) router.push("/class/"+check.back.id);
+        return;
+      }
+      const result = await request({...params,action,token:card?.token});
+      if (current.current !== card) return;
+      if (result.card) return show(result.card);
+      if (result.url) {
+        if (unsafe() || guard.current.blocked || guard.current.safeExit && !await guard.current.safeExit())
+          return setProblem(en?"Save your work before leaving.":"Сначала сохрани ответ.");
+        const dest = new URL(result.url,location.origin);
+        if (result.back) dest.searchParams.set("returnClass",result.back.id);
+        show();router.push(dest.pathname+dest.search+dest.hash);
+      } else {
+        if (result.noReplacement && card) show({...card,another:false});
+        setStale(!!result.stale);
+        setProblem(result.stale ? en?"This assignment has changed.":"Это задание изменилось." :
+          en?"No other exercise is available.":"Другого задания сейчас нет.");
+      }
+    } catch {setProblem(en?"Try again when you’re online.":"Проверь соединение и попробуй ещё раз.");}
+    finally {busy.current=false;setPending(false);}
+  }
+  if (back) {
+    const soon=back.started || back.startsAt-clock<=120000;
+    return <div className={styles.back}><button className={"btn "+(soon?"primary":"tinted")} disabled={pending} onClick={()=>void act("return")}>
+      {en?"Return to class":"Вернуться в класс"} · {back.started || back.startsAt<=clock ? en?"Now":"Сейчас" :
+        Math.max(1,Math.floor((back.startsAt-clock)/60000))+(en?" min":" мин")}</button><span role="status">{problem}</span></div>;
+  }
+  if (!card || hidden || blocked) return null;
+  const waitingNow = card.copy.moment === "waiting";
+  const copy = sessionPracticeCopy(lang,waitingNow ? {...card.copy,minutes:5+Math.floor((card.until-clock)/60000)}:card.copy);
+  const help = card.copy.moment === "help";
+  return createPortal(<section ref={box} className={styles.prompt} aria-label={en?"Short practice":"Короткая практика"}>
+    <button className={styles.close} disabled={pending} onClick={dismiss} aria-label={en?"Close":"Закрыть"}><Icon name="close" size="sm"/></button>
+    <strong><span className={styles.symbol}><Icon name={waitingNow?"clock":help || card.copy.moment==="sessionEnded"?"msg":"check"}/></span>{copy.title}</strong>
+    <div aria-live="polite"><h3>{copy.motivation}</h3><p>{copy.detail}</p>{problem && <p>{problem}</p>}</div>
+    <div className={styles.actions}>
+      {!stale && <button className={"btn "+styles.primary} disabled={pending} onClick={()=>void act(help?"help":"open")}>{copy.primary}</button>}
+      {(card.another || help && !stale) && <button className="btn secondary" disabled={pending} onClick={()=>void act(help?"open":"another")}>{copy.secondary}</button>}
+      <button className={"btn "+styles.later} disabled={pending} onClick={dismiss}>{help && !en?"Позже":copy.later}</button>
+    </div>
+  </section>,document.body);
+}

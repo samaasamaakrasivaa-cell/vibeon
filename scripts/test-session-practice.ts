@@ -69,7 +69,7 @@ test("the session-end trigger wins, with a single active offer, a cooldown and a
   const now = Date.parse("2026-12-21T12:00:00Z");
   const minute = 60_000;
   const options = {
-    now, timeZone:"UTC", nextLessonAt:now + 5 * minute,
+    mode:"often" as const, now, timeZone:"UTC", nextLessonAt:now + 5 * minute,
     occasions:[
       { key:"homework", reason:"homeworkCompleted" as const, validUntil:now + minute },
       { key:"waiting", reason:"waiting" as const, validUntil:now + minute },
@@ -108,11 +108,50 @@ test("Russian time and phrase copy distinguishes all plural classes", async () =
     moment:"waiting" as const, type:"translate", action:"fill" as const, topic:"Артикли", optional:false,
   };
   assert.deepEqual([1, 2, 5, 11, 21].map(n => practiceTitle("waiting", "ru", n)), [
-    "До урока 1 минута", "До урока 2 минуты", "До урока 5 минут", "До урока 11 минут", "До урока 21 минута",
+    "До урока ещё целая 1 минута", "До урока ещё целых 2 минуты", "До урока ещё целых 5 минут", "До урока ещё целых 11 минут", "До урока ещё целая 21 минута",
   ]);
-  assert.deepEqual([1, 2, 5, 11, 21].map(n => sessionPracticeCopy("ru", { ...input, selected:n, missing:n }).detail), [
+  assert.deepEqual([1, 2, 5, 11, 21].map(n => sessionPracticeCopy("ru", { ...input, selected:n, missing:n }).detail.replace(". Успеем?", "")), [
     "Артикли · Осталась 1 фраза", "Артикли · Осталось 2 фразы", "Артикли · Осталось 5 фраз",
     "Артикли · Осталось 11 фраз", "Артикли · Осталась 21 фраза",
   ]);
   assert.equal(sessionPracticeCopy("en", { ...input, topic:"Articles", selected:2, missing:7 }).detail, "Articles · Try 2 phrases");
+});
+
+test("the teacher sets a cap per active learner, with no automatic escalation", async () => {
+  const { practiceMode, withinPracticeLimit } = await import("../src/lib/study/practice-frequency");
+  const notify = { practiceFrequencyV1:{teacherId:"teacher",studentId:"a",mode:"often"} };
+  assert.equal(practiceMode(null, "teacher", "a"), "gentle");
+  assert.equal(practiceMode(notify, "teacher", "b"), "gentle");
+  assert.equal(practiceMode(notify, "other", "a"), "gentle");
+  assert.equal(practiceMode(notify, "teacher", "a"), "often");
+  const day = 86400000;
+  const now = Date.parse("2026-12-21T00:05:00Z");
+  const recent = [{at:now - day}, {at:now - 7*day + 1}];
+  assert.equal(withinPracticeLimit("off", [], now, "UTC"), false);
+  assert.equal(withinPracticeLimit("gentle", recent, now, "UTC"), false);
+  assert.equal(withinPracticeLimit("gentle", recent, now + 1, "UTC"), true);
+  assert.equal(withinPracticeLimit("daily", [{at:now-3600000}], now, "UTC"), true);
+  assert.equal(withinPracticeLimit("daily", [{at:now-3600000}], now, "Europe/Moscow"), false);
+  assert.equal(withinPracticeLimit("often", [{at:now-3600000}], now, "Europe/Moscow"), true);
+});
+
+test("motivation varies with the real assignment, local issue date and next action", async () => {
+  const { sessionPracticeCopy } = await import("../src/lib/study/session-practice-copy");
+  const input = {
+    moment:"waiting" as const, type:"gap", action:"fill" as const, topic:"Артикли", optional:false,
+    selected:2, missing:2, filled:8, count:10, issuedAt:Date.parse("2026-12-17T22:00Z"), timeZone:"Europe/Moscow", minutes:7,
+  };
+  const options = [0,1,2].map(variant=>sessionPracticeCopy("ru",{...input,variant}));
+  assert.equal(new Set(options.map(o=>o.motivation)).size,3);
+  assert.match(options[0].detail,/18\sдекабря.*две фразы/);
+  assert.match(options[2].detail,/8 из\s10/);
+  assert.equal(options[0].title,"До урока ещё целых 7 минут");
+  assert.equal(options[0].secondary,"Другое задание");
+  assert.equal(options[0].later,"Сделаю позже");
+  const part = sessionPracticeCopy("ru",{...input, missing:7,filled:3});
+  assert.doesNotMatch(part.detail,/осталось 2/i);
+  assert.doesNotMatch(part.motivation,/закончим домашку/i);
+  assert.match(sessionPracticeCopy("ru",{...input,action:"check"}).motivation,/проверить/);
+  assert.match(sessionPracticeCopy("en",{...input,topic:"Articles"}).detail,/18\sDecember/);
+  assert.match(sessionPracticeCopy("ru",{...input,optional:true}).detail,/По желанию/);
 });

@@ -1,3 +1,4 @@
+import { savedPracticeStep } from "@/lib/study/practice-completion";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth/session";
@@ -62,6 +63,8 @@ export async function POST(request: Request, { params }: Context) {
   }
   const result = await changeWritingHomework(id, user, command);
   if (result.status === 200 && command.type !== "save" && (command.type !== "revision" || command.submit)) {
+    if (user.role === "STUDENT" && command.type === "revision" && command.submit)
+      savedPracticeStep(user.id, id, command.taskId, "submit");
     await publishHomeworkChange(id, command.type !== "comment");
   }
   return NextResponse.json(result, { status: result.status });

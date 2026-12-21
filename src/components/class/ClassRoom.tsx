@@ -30,6 +30,9 @@ import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, us
 import { useRouter } from "next/navigation";
 import { readSavedReading, useReadingPosition } from "./reading-position";
 import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
+import { PracticePrompt } from "../student/PracticePrompt";
+import { MeetingControls } from "./MeetingControls";
+import type { SessionMeeting } from "@/lib/live/session-meeting";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
@@ -101,6 +104,7 @@ type Msg = PersonalMessage;
 export type Review = { ok: boolean; comment: string | null; at?: string; ai?: AiCheck; ai2?: StudentCheckData; speechSource?: string };
 export type { AiCheck };
 export type ClassData = {
+  practiceEnabled?:boolean; meeting?:SessionMeeting; early?:boolean;
   id: string; templateId: string | null; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
   teacher: { id: string; name: string; lastName: string | null }; student: { id: string; userId: string | null; name: string; lastName: string | null; level: string | null; course: string | null; gender?: string | null } | null;
   title: string | null; crumbs: string | null; course: { title: string; cover: string | null } | null; rubrics: Rubric[]; tasks: CTask[];
@@ -439,6 +443,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (result.ok) setMsgs((items) => items.map((item) => ids.includes(item.id) ? { ...item, read: true } : item));
     return result;
   };
+  const [meeting, setMeeting] = useState(d.meeting);
+  useEffect(() => setMeeting(d.meeting), [d.meeting]);
+  const [receipt, setReceipt] = useState<{id:string; token:string}>();
+  const [practiceSignal, setPracticeSignal] = useState(0);
   const [finished, setFinished] = useState(false);
   const [wordPickerOpen, setWordPickerOpen] = useState(false);
   const [cheers, setCheers] = useState<NewAward[]>([]); // «приятности» от учителя — праздничное окно прямо на уроке
@@ -785,6 +793,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (!teacher) prepareStudentRefresh(false);
       router.refresh();
     }
+    else if (ev === "homeworkReady" && !teacher && x.lessonId === (d.homeworkLessonId ?? d.id) && typeof x.receipt === "string")
+      setReceipt({id:d.id, token:x.receipt});
+    else if (ev === "meeting") {
+      if (teacher) setMeeting(x as unknown as SessionMeeting);
+      else setPracticeSignal(s => s + 1);
+    }
+    else if (ev === "finished" && teacher) setMeeting(undefined);
     else if (ev === "finished" && !teacher) {
       setFinished(true);
       if (!d.preview) router.refresh();
@@ -844,6 +859,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
     queuedAnswers.current[key] = { firstEditAt, timer: setTimeout(() => void fire(), Math.max(idle, earliest - now)), run: fire };
   }, []);
   const send = useCallback((type: string, data: Record<string, unknown> = {}, keepalive = false) => {
+    if (!teacher && (type === "answer" || type === "hwSubmit") && new URLSearchParams(location.search).has("practice"))
+      data = {...data,fromPractice:true};
     const request = rawSend(type, gTeacher ? { studentId: viewRef.current, ...data } : data, keepalive);
     if (!teacher && !keepalive && type === "answer" && typeof data.taskId === "string") {
       const taskId = data.taskId;
@@ -1587,6 +1604,23 @@ export function ClassRoom({ d }: { d: ClassData }) {
   }, [tab, teacher, d.preview, d.id, hwTasks.length, send]);
   const currentSteps = useRef<StepInfo[]>(steps);
   useLayoutEffect(() => { currentSteps.current = steps; });
+  useEffect(() => {
+    if (teacher || d.preview || tab !== "homework" || !d.practiceEnabled) return;
+    const url = new URL(location.href);
+    const q = url.searchParams;
+    if (q.get("practice") !== "help") return;
+    const step = currentSteps.current.find(s => "#task-"+s.id === url.hash);
+    if (!step || step.help || step.locked || step.phase === "completed" ||
+      q.get("generation") !== String(step.generation) || q.get("planVersion") !== String(step.planVersion ?? 0) ||
+      q.get("batch") !== step.batch) return;
+    setDiscussionEditor({lesson:homeworkLessonId,target:{type:"help",taskId:step.id,count:step.count,
+      generation:step.generation,item:step.missing[0]}});
+  },[homeworkLessonId,teacher,d.preview,d.practiceEnabled,tab]);
+  async function practiceExit() {
+    await flushAnswers();
+    return !pendingStudentText.current.size && !answerWrites.current.length && !Object.keys(queuedAnswers.current).length &&
+      !conflict && saveState !== "error" && !recovery.length && !document.querySelector("[data-local-audio]");
+  }
   // Проработанные на уроке — зелёный фон, когда заполнены все пункты, а не первый пропуск.
   // Текст, видео и обсуждение ответов не имеют: их отмечает учитель кнопкой «Проработали».
   const workedA = (a: Record<string, unknown> | undefined) => !!a && a.worked === true;
@@ -2004,6 +2038,13 @@ export function ClassRoom({ d }: { d: ClassData }) {
               </div>
             </div>
           </header>
+          {!teacher && !d.preview && d.practiceEnabled && <PracticePrompt key={d.id} lessonId={homeworkLessonId} lang={lang}
+            signal={practiceSignal} receipt={receipt?.id === d.id ? receipt.token : undefined} waiting={tab==="lesson"}
+            safeExit={practiceExit} blocked={!connected || !!panel || !!dlg || !!recordingHere || finished || conflict ||
+              !!leaving || !!recovery.length || saveState === "saving" || saveState === "error" || !!discussionEditor ||
+              !!(live.timer && (live.timer.left ?? live.timer.endsAt-Date.now()) > 0) || !!d.homeworkSupport?.locked.length} />}
+          {teacher && !d.preview && d.meeting && meeting && <MeetingControls meeting={meeting} early={!!d.early}
+            en={en} send={rawSend} changed={setMeeting} />}
           {translationFailed && dlg !== "class" && <div className={styles.translationError} role="alert">{t("cls.contextToggleError")}</div>}
         </div>
 

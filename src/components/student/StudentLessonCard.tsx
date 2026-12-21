@@ -73,7 +73,7 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, o
         </div>
         <div className="tl-act">
           <Link href={`/class/${lesson.id}`} prefetch={false} className="btn primary"><Icon name="class" size="sm" />{t("dash.openClass")}</Link>
-          {callLink ? <a href={callLink} className="btn" target="_blank" rel="noreferrer"><Icon name="video" size="sm" />{en ? "Join call" : "Войти в звонок"}</a> :
+          {callLink ? <a data-join-call href={callLink} className="btn" target="_blank" rel="noreferrer"><Icon name="video" size="sm" />{en ? "Join call" : "Войти в звонок"}</a> :
             <span className="small muted">{t("st.noCallLink")}</span>}
           <div className="tl-quick">
             <Link href="/student/messages" className="btn plain sm" title={t("st.requestInChat")}>{t("sch.move")}</Link>

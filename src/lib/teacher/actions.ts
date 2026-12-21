@@ -8,6 +8,7 @@ import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { addDaysIso, fromZoned, hhmm, isoDay, parseIsoDay } from "../time";
 import { getT } from "../i18n/server";
+import { invalidatePracticeSchedule } from "../live/meeting-server";
 import { invalidateLessonSessions, withLessonLifecycleLock } from "../live/lesson-session";
 import { notify, notifyPayer } from "../notify";
 import { paymentDate } from "../billing/payment-date";
@@ -288,6 +289,7 @@ export async function setLessonStatus(id: string, status: LessonStatus, charged 
     throw failure;
   });
   if (changed !== true) return { ok: false, error: (await getT()).t(changed || "sch.restoreConflict") };
+  await invalidatePracticeSchedule(teacher.id,l).catch(() => undefined);
   refresh(l.studentId);
   revalidatePath("/student", "layout");
   return { ok: true };
@@ -342,6 +344,7 @@ export async function moveLesson(id: string, date: string, start: string, fix = 
     throw failure;
   });
   if (moved) return { ok: false, error: t(moved) };
+  await invalidatePracticeSchedule(teacher.id,l).catch(() => undefined);
   refresh(l.studentId);
   revalidatePath("/student", "layout");
   return { ok: true };
