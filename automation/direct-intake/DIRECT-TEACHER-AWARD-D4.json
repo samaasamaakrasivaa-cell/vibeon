@@ -8,9 +8,10 @@
     "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
     "branch": "codex/teacher/d4-award-delivery",
     "head_sha": "c8f48bc7896acbb6f90fe72351c3727cba5e4833",
-    "next": "Сверить #584 с 01, дождаться его интеграции 00, перенаправить #585 на main, повторить CI и D4/P3.",
+    "next": "Совместное дерево d76ad946 проверено. 00 интегрирует #584, затем 03 меняет базу #585 на main, повторяет CI и D4/P3.",
     "pr": 585,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 50791425342
   },
   "release": null,
   "source": "direct",
