@@ -1,7 +1,7 @@
 "use client";
 // Задание глазами ученика: показ и проверка для всех типов конструктора.
 // Используется в превью конструктора («Ученик увидит»), в «Поделиться», а на этапах 5–6 — в уроке и кабинете ученика.
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { arrowCheck } from "@/lib/homework-self-check";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
@@ -172,9 +172,33 @@ function Key({ text, pre = "✓", mode = "inline" }: { text: string; pre?: strin
 }
 
 /** Выпадающий список пропуска — свой, а не системный: у учителя правильный вариант подсвечен зелёным прямо в списке. */
+function visibleFrame(anchor: HTMLElement) {
+  let left = 12;
+  let top = 12;
+  let right = document.documentElement.clientWidth - 12;
+  let bottom = window.innerHeight - 12;
+  const tighten = (box: DOMRect, pad = 8) => {
+    if (box.width < 200 || box.height < 80) return;
+    left = Math.max(left, box.left + pad);
+    top = Math.max(top, box.top + pad);
+    right = Math.min(right, box.right - pad);
+    bottom = Math.min(bottom, box.bottom - pad);
+  };
+  const card = anchor.closest("article.tk, main.cls-main");
+  if (card) tighten(card.getBoundingClientRect());
+  let node = anchor.parentElement;
+  while (node && node !== document.body) {
+    const style = getComputedStyle(node);
+    if (/(auto|scroll|hidden|clip)/.test(style.overflow + style.overflowX + style.overflowY)) tighten(node.getBoundingClientRect());
+    node = node.parentElement;
+  }
+  return { left, top, right: Math.max(left + 160, right), bottom: Math.max(top + 80, bottom) };
+}
+
 export function Drop({ value, options, answers = [], onChange, mark, label }: { value: string; options: string[]; answers?: string[]; onChange: (v: string) => void; mark?: string; label: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  const pop = useRef<HTMLSpanElement>(null);
   const key = useKey();
   useEffect(() => {
     if (!open) return;
@@ -183,13 +207,46 @@ export function Drop({ value, options, answers = [], onChange, mark, label }: { 
     document.addEventListener("mousedown", h); document.addEventListener("keydown", k);
     return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", k); };
   }, [open]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const menu = pop.current;
+      const anchor = box.current?.querySelector("button") ?? box.current;
+      if (!menu || !anchor) return;
+      const bounds = visibleFrame(anchor);
+      const width = Math.min(440, bounds.right - bounds.left);
+      const anchorBox = anchor.getBoundingClientRect();
+      menu.style.position = "fixed";
+      menu.style.width = "max-content";
+      menu.style.maxWidth = `${width}px`;
+      menu.style.left = `${anchorBox.left}px`;
+      menu.style.top = `${anchorBox.bottom + 6}px`;
+      let rect = menu.getBoundingClientRect();
+      if (rect.width > width + 1) menu.style.width = `${width}px`;
+      rect = menu.getBoundingClientRect();
+      let left = anchorBox.left;
+      if (rect.right > bounds.right) left -= rect.right - bounds.right;
+      if (left < bounds.left) left = bounds.left;
+      menu.style.left = `${left}px`;
+      rect = menu.getBoundingClientRect();
+      const roomBelow = bounds.bottom - (anchorBox.bottom + 6);
+      const roomAbove = anchorBox.top - 6 - bounds.top;
+      const openUp = roomBelow < Math.min(rect.height, 120) && roomAbove > roomBelow;
+      menu.style.maxHeight = `${Math.max(80, Math.min(260, openUp ? roomAbove : Math.max(roomBelow, 80)))}px`;
+      menu.style.top = `${openUp ? Math.max(bounds.top, anchorBox.top - 6 - menu.getBoundingClientRect().height) : anchorBox.bottom + 6}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    document.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); document.removeEventListener("scroll", place, true); };
+  }, [open, options]);
   return (
     <span className="tk-dd" ref={box}>
       <button type="button" className={`tk-sel ${mark ?? ""} ${value ? "full" : ""}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} data-ans={key ? answers.join(" / ") : undefined} onClick={() => setOpen((x) => !x)}>
         {value && <span className="grow">{value}</span>}<Icon name="chevd" size="sm" />
       </button>
       {open && (
-        <span className="tk-dd-pop" role="listbox">
+        <span className="tk-dd-pop" role="listbox" ref={pop}>
           {options.map((x) => (
             <button key={x} type="button" role="option" aria-selected={value === x} className={`tk-dd-opt ${value === x ? "on" : ""} ${key && answers.includes(x) ? "right" : ""}`} onClick={() => { onChange(x); setOpen(false); }}>{x}</button>
           ))}
