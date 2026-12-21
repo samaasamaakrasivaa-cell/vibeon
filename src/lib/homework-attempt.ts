@@ -4,7 +4,7 @@ import { priorityState, priorityKey, isPriority, appendPriority } from "./homewo
 import { examInProgress, lockedAssignments, priorityEnabled } from "./homework-priority-server";
 import { Prisma, type User } from "@prisma/client";
 import { db } from "./db";
-import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue } from "./class/homework-batches";
+import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue, removeTaskFromBatches } from "./class/homework-batches";
 import { markActivity, milestonesKey } from "./homework-milestones";
 import { aiDialogue, hasTurn } from "./tasks/homework-shape";
 import { homeworkTaskDone, isHomeworkDraft, submissionRequired } from "./homework-review";
@@ -95,9 +95,7 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       delete work.speaking4ByTask?.[id];
       delete work.acceptedRows?.[id];
       for (const thread of Object.values(work.discussions?.[id] ?? {})) thread.attemptStart = thread.messages.length;
-      const earlier = readHomeworkBatches(live).map((batch) => ({
-        ...batch, taskIds: batch.taskIds.filter((key) => key !== id),
-      })).filter((batch) => batch.taskIds.length);
+      const earlier = removeTaskFromBatches(readHomeworkBatches(live), id);
       const day = new Intl.DateTimeFormat("en-CA", { timeZone: user.timezone }).format(now);
       live[homeworkBatchKey] = json(recordHomeworkIssue(earlier, data.batches.flatMap((b) => b.taskIds).filter((key) => key !== id), [id], now, day, true));
       live[priorityKey]=appendPriority(live,id,generation+1,at,priority,lesson.homework!.dueAt,+now);

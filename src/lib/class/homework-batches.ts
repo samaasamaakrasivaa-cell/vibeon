@@ -49,6 +49,11 @@ export function recordHomeworkIssue(batches: HomeworkBatch[], existingIds: strin
   return [{ id: issuedAt, issuedAt, day, taskIds: added }, ...next];
 }
 
+export function removeTaskFromBatches(batches: HomeworkBatch[], taskId: string) {
+  return batches.map(batch => ({ ...batch, taskIds: batch.taskIds.filter(id => id !== taskId) }))
+    .filter(batch => batch.taskIds.length > 0 || batch.wordPractice !== undefined);
+}
+
 export function closeHomeworkBatch(batches: HomeworkBatch[], batch: HomeworkBatch) {
   return batches.some(({ id }) => id === batch.id)
     ? batches.map((item) => item.id === batch.id ? { ...item, closed: true } : item)

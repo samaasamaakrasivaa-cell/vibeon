@@ -34,7 +34,7 @@ const batchOf = (s: StepInfo) => s.batch ?? legacyHomeworkBatch;
 
 // Include completed steps and materials so completing one item moves the suggestion
 // within the same batch, but replacing, removing or reassigning it invalidates a plan.
-function version(steps: StepInfo[]) {
+export function homeworkTargetVersion(steps: readonly Pick<StepInfo, "id" | "generation" | "planVersion">[]) {
   return JSON.stringify([...steps].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
     .map(s => [s.id, s.generation, s.planVersion ?? 0]));
 }
@@ -42,7 +42,7 @@ function version(steps: StepInfo[]) {
 export function homeworkTarget(lessonId: string, steps: StepInfo[], step: StepInfo, series = false): HomeworkTarget {
   const batch = batchOf(step);
   return { lessonId, batch, taskId: series ? null : step.id,
-    version: version(series ? steps.filter(s => batchOf(s) === batch) : [step]) };
+    version: homeworkTargetVersion(series ? steps.filter(s => batchOf(s) === batch) : [step]) };
 }
 
 // Narrow projection for synthetic checks. In production, always load the row with
@@ -63,7 +63,7 @@ export function resolveHomeworkTarget(row: HomeworkRow | undefined, target: Home
     return { status: "unavailable" };
   const matches = (s: StepInfo) => batchOf(s) === target.batch && (target.taskId === null || target.taskId === s.id);
   const scope = row.steps.filter(matches);
-  if (!scope.length || version(scope) !== target.version) return { status: "unavailable" };
+  if (!scope.length || homeworkTargetVersion(scope) !== target.version) return { status: "unavailable" };
 
   // Keep the P1 priority and recalculate the first missing line from current answers.
   const step = row.actions.find(matches);

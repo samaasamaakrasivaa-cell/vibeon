@@ -30,8 +30,8 @@ export async function homeworkReportSelection(teacherId: string, studentIds: str
       SELECT l.id, l."teacherId", l."studentId", l.live->${homeworkObservationKey} AS ledger,
         CASE WHEN jsonb_typeof(l.live->${homeworkBatchKey}) = 'array'
           THEN l.live->${homeworkBatchKey} ELSE '[]'::jsonb END AS batches,
-        h."taskIds" || h."extraTaskIds" AS tasks, h."removedTaskIds" AS removed,
-        h."wordTraining" AS words, NOT h.manual AS implicit_tasks,
+        h."taskIds" || h."extraTaskIds" AS tasks, coalesce(h."removedTaskIds", ARRAY[]::text[]) AS removed,
+        coalesce(h."wordTraining", ARRAY[]::text[]) AS words, NOT h.manual AS implicit_tasks,
         CASE WHEN l.live->'hwHistoryRestored' IS DISTINCT FROM 'true'::jsonb AND
           jsonb_typeof(l.live->'hwByTemplate') = 'object'
           THEN (l.live->'hwByTemplate') - coalesce(l."templateId", '') ELSE '{}'::jsonb END AS archive

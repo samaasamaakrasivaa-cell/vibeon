@@ -26,8 +26,12 @@ async function main() {
   assert.equal(await db.user.count(), 0, "use a fresh disposable database");
   const owner = await db.user.create({ data: { email: "audit-teacher@example.invalid", name: "Synthetic teacher", role: "TEACHER", teacherProfile: { create: {} } } });
   const foreign = await db.user.create({ data: { email: "audit-foreign@example.invalid", name: "Synthetic control", role: "TEACHER", teacherProfile: { create: {} } } });
-  const student = (teacherId: string, name: string, status: "ACTIVE" | "ARCHIVED" = "ACTIVE") =>
-    db.student.create({ data: { teacherId, name, status } });
+  const student = async (teacherId: string, name: string, status: "ACTIVE" | "ARCHIVED" = "ACTIVE") => {
+    const user = await db.user.create({ data: {
+      name, email: name.toLowerCase().replaceAll(" ", "-") + "@example.invalid", role: "STUDENT",
+    } });
+    return db.student.create({ data: { teacherId, name, status, userId: user.id } });
+  };
   const [a, b, empty, outside, archived] = await Promise.all([
     student(owner.id, "A"), student(owner.id, "B"), student(owner.id, "No debt"),
     student(foreign.id, "Outside"), student(owner.id, "Archived", "ARCHIVED"),
@@ -104,6 +108,41 @@ async function main() {
   const { observedHomeworkReport } = await import("../src/lib/roadmap/homework-report-source");
   const roadmap = await observedHomeworkReport(owner.id, [a, b, empty], period, { studentId: b.id });
   assert.deepEqual([roadmap?.completion?.timely, roadmap?.completion?.started, roadmap?.completion?.total], [7, 7, 7]);
+
+  const oldAssignment = rows.find(row => row.id === "audit-1-60")!;
+  const batch = oldAssignment.live.homeworkBatchesV1[0].id;
+  const topic = { id: "resolved-help", teacherId: owner.id, groupId: group.id, studentId: b.id,
+    taskId: task.id, batch, generation: 0, reason: "help", resolved: true, resolvedAt: at(1),
+    text: "SYNTHETIC_PRIVATE_HELP", context: { answer: currentText } };
+  await db.lessonInstance.update({ where: { id: oldAssignment.id }, data: { live: {
+    ...oldAssignment.live, homeworkWritingV1: { lessonDiscussionV1: [
+      topic, { ...topic, id: "foreign-topic", teacherId: foreign.id },
+      { ...topic, id: "old-topic", resolvedAt: at(20) },
+      { ...topic, id: "previous-attempt", generation: 1 },
+      { ...topic, id: "previous-series", batch: "other" },
+    ] },
+  } } });
+  assert.ok(!scoped.some(row => row.lesson.id === oldAssignment.id));
+  const { writePlans } = await import("../src/lib/study/plan-store");
+  const planId = "hwp_audit";
+  await db.$transaction(tx => writePlans(tx, b.userId!, { [planId]: {
+    planId, studentId: b.id, optIn: false, version: 1, savedAt: at(3), start: at(2), end: at(1),
+    firstActionAt: at(1), target: { lessonId: oldAssignment.id, batch, taskId: task.id, version: JSON.stringify([[task.id, 0, 0]]) },
+  } }));
+  const { confirmedHomeworkActivity } = await import("../src/lib/roadmap/homework-report-source");
+  const activity = () => confirmedHomeworkActivity(owner.id, [a, b, empty], period, { studentId: b.id });
+  const result = await activity();
+  assert.equal(result.counts.discussionsResolved, 1);
+  assert.equal(result.counts.actionsInPlan, 1);
+  await homeworkReportDetails(owner.id, scoped.map(row => row.lesson.id), [b.id]);
+  assert.deepEqual(await activity(), result);
+  const wrongStudent = await confirmedHomeworkActivity(owner.id, [a, b], period, { studentId: a.id });
+  assert.equal(wrongStudent.counts.discussionsResolved, null);
+  const wrongFormat = await confirmedHomeworkActivity(owner.id, [a, b], period, { studentId: b.id, format: "essay" });
+  assert.equal(wrongFormat.counts.discussionsResolved, null);
+  assert.equal(wrongFormat.counts.actionsInPlan, null);
+  console.log("D5: the same confirmed discussion and plan action on a previous series with and without exercise details");
+
 
   await db.answer.update({ where: { lessonInstanceId_taskId_studentId: {
     lessonInstanceId: "audit-0-365", taskId: essay.id, studentId: a.id,

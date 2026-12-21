@@ -70,7 +70,7 @@ test("H01 H08: teacher summary uses the same original versions as Roadmap", () =
 });
 
 test("H12 H13: one dated word assignment per series and a separate legacy lesson count", async () => {
-  const { recordHomeworkIssue, recordWordPracticeIssue, wordPracticeAssignments } = await import("../src/lib/class/homework-batches");
+  const { recordHomeworkIssue, recordWordPracticeIssue, removeTaskFromBatches, wordPracticeAssignments } = await import("../src/lib/class/homework-batches");
   const now = Date.parse("2026-12-21T12:00:00Z");
   const day = 86_400_000;
   const old = new Date(now - 60 * day);
@@ -83,6 +83,10 @@ test("H12 H13: one dated word assignment per series and a separate legacy lesson
   assert.equal(recordWordPracticeIssue(batches, "new", recent, "recent", false), batches);
   assert.deepEqual(batches[0].taskIds, []);
   assert.deepEqual(batches[1].taskIds, ["exercise"]);
+  const again = recordHomeworkIssue(removeTaskFromBatches(batches, "exercise"), [], ["exercise"], today, "today", true);
+  assert.deepEqual(again.slice(1).map(batch => batch.taskIds), [[], []]);
+  assert.deepEqual(wordPracticeAssignments(again, ["new", "review"], +old, +today), { dated: 2, undated: 0 });
+
   for (const [days, count] of [[7, 1], [14, 1], [28, 1], [90, 2]]) {
     assert.deepEqual(wordPracticeAssignments(batches, ["new", "review"], now - days * day, now), { dated: count, undated: 0 });
   }

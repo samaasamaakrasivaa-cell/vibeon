@@ -63,15 +63,19 @@ export async function HomeworkReport({students, en, period, student, teacherId, 
         {row.lesson.student?.name} · {row.title} · № {row.steps.indexOf(step)+1} {step.count ? " · "+step.filled+"/"+step.count : ""}
       </Link>)}</details>;
   }
+  const p3Filters = [
+    ["p3Format", query.p3Format], ["p3Category", query.p3Category],
+    ["p3Mode", query.p3Mode], ["p3Planned", query.p3Planned],
+  ] as const;
   const detailQuery = new URLSearchParams({ view: "report", days: String(days), details: "1" });
   if (student) detailQuery.set("student", student);
-  for (const [key, value] of Object.entries(query)) {
-    if (key.startsWith("p3") && typeof value === "string") detailQuery.set(key, value);
-  }
+  for (const [key, value] of p3Filters) if (value) detailQuery.set(key, value);
   return <section className="card mb-4 hw-report">
     <h1 className="font-semibold">{en ? "Homework report" : "Выполнение домашки"}</h1>
     <form className="flex flex-wrap gap-2 my-3">
       <input type="hidden" name="view" value="report" />
+      {details && <input type="hidden" name="details" value="1" />}
+      {p3Filters.flatMap(([key, value]) => value ? [<input key={key} type="hidden" name={key} value={value} />] : [])}
       <select aria-label={en?"Period":"Период"} className="input flex-1" name="days" defaultValue={days}>
         {[7,14,28,90].map(n=><option key={n} value={n}>{n} {en?"days":"дней"}</option>)}
       </select>
@@ -82,7 +86,7 @@ export async function HomeworkReport({students, en, period, student, teacherId, 
       </select>
       <button className="btn tinted sm">{en?"Show":"Показать"}</button>
     </form>
-    <p>{en?"Students":"Учеников"} · {selected.length} 　{en?"Assignments":"Выдач"} · {overview.assignments}</p>
+    <p>{en?"Students":"Учеников"} · {selected.length} 　{en?"Series with exercises in this period":"Серии с упражнениями за период"} · {overview.assignments}</p>
     <b>{en?"Started and finished on time":"Завершены в срок среди начатых"} · {ratio(d.timely,d.started)}</b>
     <p className="small">{en?"All due":"Среди всех со сроком"} · {ratio(d.timely,d.total)}　{en?"Not started":"Без старта"} · {ratio(d.total-d.started,d.total)}</p>
     <p className="small muted">{en?"Excluded from deadlines":"Вне расчёта по сроку"} · {reasons.join(", ") || "0"}　{en?"Recipient lessons without assignment dates (all time)":"Уроки получателей без даты выдачи за всё время"} · {overview.undated}</p>
@@ -124,7 +128,7 @@ export async function HomeworkReport({students, en, period, student, teacherId, 
     <p className="small">{en?"Reminders":"Напоминаний"} · {notices.length}　{en?"External delivery":"Доставлено внешним каналом"} · {notices.filter(n=>n.deliveries.some(d=>d.sentAt)).length}　{en?"Read":"Прочитано"} · {notices.filter(n=>n.readAt).length}</p>
     <p className="small">{en?"Finished within 48 hours after reminder":"Завершено за 48 часов после напоминания"} · {ratio(followed.length,observed.length)}</p>
     </div>}
-    <HomeworkReportSection teacherId={teacherId} rows={history} students={students} en={en}
+    <HomeworkReportSection teacherId={teacherId} rows={history} students={students} en={en} details={details}
       days={days as 7 | 14 | 28 | 90} student={student} query={query} now={now} />
   </section>;
 }

@@ -59,7 +59,7 @@ async function checkReminder({ changedAt, exact, removed, retainedPlanVersion }:
     ]));
     const period = {from: begin, to};
     async function readReport() {
-      const activity = await confirmedHomeworkActivity(teacher.id, [student], await rows(), period, {});
+      const activity = await confirmedHomeworkActivity(teacher.id, [student], period, {});
       const observed = await observedHomeworkReport(teacher.id, [student], period, {}, activity.deliveries);
       return { delivered: observed?.reminderCounts.deliveredReminders, completed: observed?.reminders?.completed, unavailable: observed?.reminders?.unavailable };
     }
