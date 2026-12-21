@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 50792965758
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 50792965758,
+      "sha": "030aeb67de022fe8b51da537a16631437f3471f1"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 50826228478,
+      "sha": "8afd84edc342c3a4cf95260707555d8af6c97eb6"
+    },
+    "owner_note": "Для владельца: Домашние задания — перед отправкой напоминания система повторно проверяет актуальность задания, время урока и настройки получателя.",
+    "review": {
+      "comment": 6442441011,
+      "result": "success",
+      "sha": "030aeb67de022fe8b51da537a16631437f3471f1"
+    },
+    "site_sha": "8afd84edc342c3a4cf95260707555d8af6c97eb6"
+  },
   "source": "direct",
   "version": 1
 }
