@@ -1,6 +1,7 @@
 import {required,priorityLabel,priorities} from "@/lib/homework-priority";
 import Link from "next/link";
-import type { homeworkHistoryForReview } from "@/lib/homework";
+import { homeworkReportDetails } from "@/lib/homework";
+import { homeworkReportOverview, homeworkReportSelection, homeworkReportStudents } from "@/lib/homework-report-selection";
 import { activity } from "@/lib/homework-milestones";
 import { homeworkDeadlineSummary } from "@/lib/homework-report-summary";
 import { homeworkUrl, remainingStep } from "@/lib/homework-progress";
@@ -10,29 +11,27 @@ import { db } from "@/lib/db";
 import { paused, sameAttempt } from "@/lib/homework-notices";
 import { HomeworkReportSection, type HomeworkReportQuery } from "@/components/roadmap/HomeworkReportSection";
 
-type Row = Awaited<ReturnType<typeof homeworkHistoryForReview>>[number];
-
-export async function HomeworkReport({rows, students, en, period, student, teacherId, query}: {
-  rows: Row[]; students: {id:string; name:string; lastName:string|null;userId:string|null}[]; en:boolean; period?:string; student?:string;
-  teacherId: string; query: HomeworkReportQuery;
+export async function HomeworkReport({students, en, period, student, teacherId, query, details}: {
+  students: {id:string; name:string; lastName:string|null;userId:string|null}[]; en:boolean; period?:string; student?:string;
+  teacherId: string; query: HomeworkReportQuery; details: boolean;
 }) {
   const days = [7,14,28,90].includes(Number(period)) ? Number(period) : homeworkPolicy.days;
   const now = Date.now(), since = now - days * homeworkPolicy.interval;
-  const selected = new Set(students.filter(s => !student || s.id === student).map(s=>s.id));
-  const history = rows.filter(r=>r.lesson.studentId && selected.has(r.lesson.studentId));
-  const series = history.flatMap(row => {
-    const batches = [...new Set(row.steps.map(s => s.batch))];
-    if (!batches.length && row.words) batches.push(undefined);
-    return batches.map(batch => {
-      const steps = row.steps.filter(s=>s.batch === batch);
-      return {row,steps,live:row.lesson.live,issued:steps[0]?.issued,due:row.lesson.homework?.dueAt?.getTime()};
-    });
+  const window = { from: since, to: now };
+  const selected = homeworkReportStudents(students, student);
+  const selectedIds = selected.map(recipient => recipient.id);
+  const selection = await homeworkReportSelection(teacherId, selectedIds, window);
+  const overview = homeworkReportOverview(selection, window);
+  const detailIds = selection.filter(row => row.matchesPeriod).map(row => row.id);
+  const history = details ? await homeworkReportDetails(teacherId, detailIds, selectedIds) : [];
+  const dated = history.flatMap(row => {
+    const steps = row.steps.filter(step => step.issued !== undefined && step.issued >= since && step.issued < now);
+    return steps.length ? [{ row, steps, live: row.lesson.live }] : [];
   });
-  const dated = series.filter(s=>s.issued && s.issued >= since && s.issued < now);
   const allItems = dated.flatMap(s=>s.steps.map(step=>({row:s.row,step,mark:activity(s.live,step.id,step.generation)})));
   const items=allItems.filter(i=>required(i.step));
   const counted = items.filter(i=>!["material","blocked"].includes(i.step.phase));
-  const d = homeworkDeadlineSummary(teacherId, history.map(row => row.lesson), { from: since, to: now });
+  const d = homeworkDeadlineSummary(teacherId, selection, window);
   const exclusionLabels = {
     unknownHistory: en ? "Unconfirmed history" : "История не подтверждена",
     blocked: en ? "Blocked" : "Заблокированы",
@@ -45,9 +44,9 @@ export async function HomeworkReport({rows, students, en, period, student, teach
   if (d.noDeadline.issues) reasons.push((en ? "No deadline" : "Без срока") + " · " + d.noDeadline.issues);
   if (d.future) reasons.push((en ? "Deadline ahead" : "Срок ещё не наступил") + " · " + d.future);
   const ratio = (a:number,b:number) => b ? a+" / "+b+" ("+Number((100*a/b).toFixed(1))+"%)" : en ? "No data" : "Нет данных";
-  const notices = await db.notification.findMany({where:{userId:{in:students.filter(s=>selected.has(s.id)).map(s=>s.userId).filter((s):s is string=>!!s)},
-    kind:{in:["hw_due","homework_reminder"]},createdAt:{gte:new Date(since)}},
-    orderBy:{createdAt:"desc"},select:{kind:true,createdAt:true,link:true,readAt:true,deliveries:{select:{sentAt:true}}}});
+  const notices = details && selected.length ? await db.notification.findMany({where:{userId:{in:selected.map(s=>s.userId).filter((s):s is string=>!!s)},
+    kind:{in:["hw_due","homework_reminder"]},createdAt:{gte:new Date(since),lt:new Date(now)}},
+    orderBy:{createdAt:"desc"},select:{kind:true,createdAt:true,link:true,readAt:true,deliveries:{select:{sentAt:true}}}}) : [];
   const credited = new Set<string>();
   const observed = notices.filter(n=>+n.createdAt <= now-homeworkPolicy.observation);
   const followed = observed.filter(n=>{
@@ -64,24 +63,38 @@ export async function HomeworkReport({rows, students, en, period, student, teach
         {row.lesson.student?.name} · {row.title} · № {row.steps.indexOf(step)+1} {step.count ? " · "+step.filled+"/"+step.count : ""}
       </Link>)}</details>;
   }
-  const unknown=series.filter(s=>!s.issued);
-  return <details className="card mb-4 hw-report" open={!!student || !!period}>
-    <summary className="cursor-pointer font-semibold">{en?"Homework report":"Выполнение домашки"} · {days} {en?"days":"дней"}</summary>
+  const detailQuery = new URLSearchParams({ view: "report", days: String(days), details: "1" });
+  if (student) detailQuery.set("student", student);
+  for (const [key, value] of Object.entries(query)) {
+    if (key.startsWith("p3") && typeof value === "string") detailQuery.set(key, value);
+  }
+  return <section className="card mb-4 hw-report">
+    <h1 className="font-semibold">{en ? "Homework report" : "Выполнение домашки"}</h1>
     <form className="flex flex-wrap gap-2 my-3">
+      <input type="hidden" name="view" value="report" />
       <select aria-label={en?"Period":"Период"} className="input flex-1" name="days" defaultValue={days}>
         {[7,14,28,90].map(n=><option key={n} value={n}>{n} {en?"days":"дней"}</option>)}
       </select>
       <select name="student" aria-label={en?"Student":"Ученик"} className="input flex-1 min-w-0" defaultValue={student}>
         <option value="">{en?"All active students":"Все активные ученики"}</option>
+        {!!student && !selected.length && <option value={student}>{en ? "Unavailable student" : "Ученик недоступен"}</option>}
         {students.map(s=><option value={s.id} key={s.id}>{s.name} {s.lastName}</option>)}
       </select>
       <button className="btn tinted sm">{en?"Show":"Показать"}</button>
     </form>
-    <p>{en?"Students":"Учеников"} · {selected.size} 　{en?"Assignments":"Выдач"} · {dated.length} 　{en?"Exercises":"Упражнений"} · {counted.length}</p>
+    <p>{en?"Students":"Учеников"} · {selected.length} 　{en?"Assignments":"Выдач"} · {overview.assignments}</p>
     <b>{en?"Started and finished on time":"Завершены в срок среди начатых"} · {ratio(d.timely,d.started)}</b>
     <p className="small">{en?"All due":"Среди всех со сроком"} · {ratio(d.timely,d.total)}　{en?"Not started":"Без старта"} · {ratio(d.total-d.started,d.total)}</p>
-    <p className="small muted">{en?"Excluded from deadlines":"Вне расчёта по сроку"} · {reasons.join(", ") || "0"}　{en?"Unknown assignment date (all time)":"Дата выдачи неизвестна за всё время"} · {unknown.length}</p>
+    <p className="small muted">{en?"Excluded from deadlines":"Вне расчёта по сроку"} · {reasons.join(", ") || "0"}　{en?"Recipient lessons without assignment dates (all time)":"Уроки получателей без даты выдачи за всё время"} · {overview.undated}</p>
     <p className="small">{en?"First essential submissions recorded":"Зафиксировано первых сдач минимума"} · {d.firstMinimums.length}</p>
+    <p>{en ? "Assignments with word practice in this period" : "Выдачи с практикой слов за период"} · {overview.wordAssignments}</p>
+    {!!overview.undatedWords && <p className="small muted">
+      {en ? "Recipient lessons with undated word practice (all time)" : "Уроки получателей с практикой слов без даты выдачи за всё время"} · {overview.undatedWords}
+    </p>}
+    {!details ? <Link className="btn secondary sm my-3" href={`?${detailQuery}#exercise-details`} prefetch={false}>
+      {en ? "Exercise details" : "Детали упражнений"}
+    </Link> : <div id="exercise-details">
+    <p>{en ? "Required exercises" : "Обязательные упражнения"} · {counted.length}</p>
     <p className="small muted">{en?"Exercise counts may overlap":"Показатели по упражнениям могут пересекаться"}</p>
     {priorities.map(p=>{
       const list=allItems.filter(i=>i.step.priority===p && !["blocked","material"].includes(i.step.phase));
@@ -103,7 +116,6 @@ export async function HomeworkReport({rows, students, en, period, student, teach
     {section(en?"Opened without answering":"Открыты без ответа",items.filter(i=>i.mark.opened && i.step.phase==="unstarted"))}
     {section(en?"Opening unknown":"Нет данных об открытии",items.filter(i=>!i.mark.opened && !i.mark.issued))}
     {section(en?"Not opened":"Не открыты",items.filter(i=>i.mark.issued && !i.mark.opened && i.step.phase==="unstarted"))}
-    <p>{en?"Word practice, including undated":"Практика слов, включая выдачи без даты"} · {history.filter(h=>h.words).length}</p>
     {!!counted.length && <b>{en?"Remaining by type":"Осталось по форматам"}</b>}
     {[...new Set(counted.map(i=>i.step.type))].map(type=>{
       const all=counted.filter(i=>i.step.type===type);
@@ -111,7 +123,8 @@ export async function HomeworkReport({rows, students, en, period, student, teach
     })}
     <p className="small">{en?"Reminders":"Напоминаний"} · {notices.length}　{en?"External delivery":"Доставлено внешним каналом"} · {notices.filter(n=>n.deliveries.some(d=>d.sentAt)).length}　{en?"Read":"Прочитано"} · {notices.filter(n=>n.readAt).length}</p>
     <p className="small">{en?"Finished within 48 hours after reminder":"Завершено за 48 часов после напоминания"} · {ratio(followed.length,observed.length)}</p>
-    <HomeworkReportSection teacherId={teacherId} rows={rows} students={students} en={en}
+    </div>}
+    <HomeworkReportSection teacherId={teacherId} rows={history} students={students} en={en}
       days={days as 7 | 14 | 28 | 90} student={student} query={query} now={now} />
-  </details>;
+  </section>;
 }

@@ -110,6 +110,7 @@ export async function observedHomeworkReport(teacherId: string, recipients: read
     : null;
   return {
     observation,
+    formats: [...new Set(issues.flatMap(issue => issue.exercises.map(exercise => exercise.format)))],
     completion: observation ? homeworkCompletion(withStudy(study), facts, observation, period, filter) : null,
     plans,
     sessions: study.sessions.length ? homeworkShortSessions(study.sessions, facts, issues, time, period) : undefined,

@@ -256,9 +256,12 @@ export async function loadHomeworkEvidence(tx: Tx, user: Pick<User, "id" | "role
   const issues: (Issue & Scope)[] = [];
   const facts: (Fact & Scope & { shortSessionId?: string })[] = [];
   if (user.role !== "TEACHER" || !lessonIds.length) return { issues, facts };
-  const rows = await tx.lessonInstance.findMany({ where: { id: { in: lessonIds }, teacherId: user.id,
-    student: { teacherId: user.id, ...(studentId ? { id: studentId } : {}) } },
-    select: { id: true, studentId: true, live: true } });
+  const rows = await tx.$queryRaw<{ id: string; studentId: string; live: unknown }[]>`
+    SELECT l.id, l."studentId", jsonb_build_object('homeworkObservationV1', l.live->'homeworkObservationV1') AS live
+    FROM "LessonInstance" l JOIN "Student" s ON s.id = l."studentId" AND s."teacherId" = l."teacherId"
+    WHERE l."teacherId" = ${user.id} AND l.id IN (${Prisma.join(lessonIds)})
+      ${studentId ? Prisma.sql`AND s.id = ${studentId}` : Prisma.empty}
+  `;
   const students = await tx.student.findMany({
     where: { teacherId: user.id, id: { in: [...new Set(rows.flatMap(r => r.studentId ?? []))] }, user: { role: "STUDENT" } },
     select: { id: true, user: { select: { notify: true } } },

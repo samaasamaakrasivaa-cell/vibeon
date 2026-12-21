@@ -29,8 +29,11 @@ export async function HomeworkReportSection({ teacherId, rows, students, en, day
   const period = { from: now - days * 24 * homeworkHour, to: now };
   const known = await confirmedHomeworkActivity(teacherId, students, rows, period, filter).catch(() => undefined);
   const observed = await observedHomeworkReport(teacherId, students, period, filter, known?.deliveries).catch(() => undefined);
-  const formats = [...new Set(rows.filter(row => row.lesson.teacherId === teacherId).flatMap(row => row.steps.map(step => step.type)))]
-    .map(value => ({ value, label: TYPES[value as TaskType]?.[en ? "en" : "ru"] ?? value }));
+  const formats = [...new Set([
+    ...(observed?.formats ?? []),
+    ...rows.filter(row => row.lesson.teacherId === teacherId).flatMap(row => row.steps.map(step => step.type)),
+    ...(format ? [format] : []),
+  ])].map(value => ({ value, label: TYPES[value as TaskType]?.[en ? "en" : "ru"] ?? value }));
   return <HomeworkCompletionReport en={en} days={days} period={period} observation={observed?.observation ?? null} filter={filter}
     students={students.map(s => ({ value: s.id, label: [s.name, s.lastName].filter(Boolean).join(" ") }))}
     formats={formats} modes={[

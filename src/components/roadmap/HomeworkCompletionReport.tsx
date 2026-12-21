@@ -66,6 +66,7 @@ export function HomeworkCompletionReport({
   return <section id="homework-completion" className="space-y-5">
     <h2 className="text-xl font-semibold">{language("Завершение домашних заданий", "Homework completion")}</h2>
     <form method="get" action="#homework-completion" className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <input type="hidden" name="view" value="report" />
       <label className="min-w-0 text-sm">{language("Период", "Period")}
         <select name="days" defaultValue={days} className="input mt-1 w-full">
           {[7, 14, 28, 90].map(days => <option key={days} value={days}>
