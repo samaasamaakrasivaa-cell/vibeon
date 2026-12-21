@@ -8,9 +8,10 @@
     "base_sha": "2d48e8a0d6909b3d3509cc0bf610e59325fbaac2",
     "branch": "codex/live-classroom/session-practice",
     "head_sha": "09cd264749b0d8034419cebe46849e2d8e1eea48",
-    "next": "Ревью 00 от 09cd2647 и CI пройдены. Выпуск через main ведёт 00. Проверить Publish, образ, полный SHA и доступ к выделенным тестовым кабинетам на сайте.",
+    "merge_sha": "0409238a4f129e81d053d6f5d09a8bda51dc0a6b",
+    "next": "В main дерево совпало с проверенным. Следим за выпуском 50852398808. Проверить Publish, образ, публичный SHA и доступ к выделенным кабинетам.",
     "pr": 588,
-    "stage": "integration",
+    "stage": "publication",
     "test_run": 50850748991
   },
   "release": null,
