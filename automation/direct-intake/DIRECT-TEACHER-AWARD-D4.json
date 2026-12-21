@@ -1,10 +1,15 @@
 {
   "claim_id": "cf68705930a941588f1a794d79f56a2b",
   "handoff": null,
-  "issue": null,
+  "issue": 578,
   "key": "DIRECT-TEACHER-AWARD-D4",
   "owner": "teacher",
-  "progress": null,
+  "progress": {
+    "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
+    "branch": "codex/teacher/d4-award-delivery",
+    "next": "Проверка T01–15 и стыка с 01 #576.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
