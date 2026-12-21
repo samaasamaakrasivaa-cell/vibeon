@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { priorityProgress,required,optionalLabel } from "@/lib/homework-priority";
+import { priorityProgress, priorityLabel, required, optionalLabel } from "@/lib/homework-priority";
 import { describeAction, type StepInfo } from "@/lib/homework-progress";
 
 export function focusStep(step: StepInfo, requested = 0) {
@@ -75,8 +75,10 @@ export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pend
       {!!optional.total && <>
         <div className="small">{en ? `Optional practice — ${optional.done} of ${optional.total}` :
           `Дополнительная практика — ${optional.done} из ${optional.total}`}</div>
-        <div className="small muted">{en?"Recommended":"Рекомендуется"} · {recommended.done}/{recommended.total}
-          {" · "}{en?"Extra practice":"Дополнительно"} · {extra.done}/{extra.total}</div>
+        <div className="small muted">{[
+          recommended.total > 0 && `${priorityLabel("recommended", en)} · ${recommended.done}/${recommended.total}`,
+          extra.total > 0 && `${priorityLabel("extra", en)} · ${extra.done}/${extra.total}`,
+        ].filter(Boolean).join(" · ")}</div>
         {essentialReady && !saving && <p className="m-0 mt-1"><strong>{en?"You’re ready for class.":"К уроку всё готово."}</strong>
           {!!optional.remaining && (en ? optional.remaining===2 ? " Two optional exercises are available." :
             ` Optional exercises available — ${optional.remaining}.` : optional.remaining===2 ?
