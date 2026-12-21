@@ -5,10 +5,13 @@
   "key": "DIRECT-CLASSROOM-SESSION-PRACTICE",
   "owner": "live-classroom",
   "progress": {
-    "base_sha": "eb87958e9f679fab2aed815d9b86378c4c156579",
+    "base_sha": "2d48e8a0d6909b3d3509cc0bf610e59325fbaac2",
     "branch": "codex/live-classroom/session-practice",
-    "next": "Макеты на синтетике, согласование жизненного цикла сессии и стыков с #582 и #537, затем реализация и приёмка.",
-    "stage": "registered"
+    "head_sha": "027ee504f6e02554fde0e0d8fa1dfc3ee210acf9",
+    "next": "Макеты показаны, базовая логика проверена. Ожидается выбор дизайна и согласование 00/01/03/04/07 перед подключением общих контрактов.",
+    "pr": 588,
+    "stage": "implementation",
+    "test_run": 50834868825
   },
   "release": null,
   "source": "direct",
