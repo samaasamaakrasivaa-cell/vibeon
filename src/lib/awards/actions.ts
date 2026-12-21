@@ -7,8 +7,9 @@ import { notify } from "../notify";
 import { fromZoned, parseIsoDay } from "../time";
 import { CHARACTER_KEYS } from "@/components/awards/Characters";
 import { ICONS, METALS } from "./catalog";
-import { getCatalog } from "./catalog-db";
-import { isRu, translateTemplates } from "./translate";
+import { issueOrdinaryAward } from "./issue";
+import { tgEnabled } from "../notify/telegram";
+import { settingsOf } from "../notify/settings";
 import { takeTgAvatar } from "./avatar";
 
 type R = { ok: true } | { ok: false; error: string };
@@ -28,22 +29,38 @@ const refresh = (studentId: string) => { revalidatePath(`/teacher/students/${stu
 
 export type GiveInput = {
   kind: "title" | "cheer"; key: string | null; name: string; why: string; icon: string; color: string;
-  term: "week" | "month" | "date" | "forever"; until?: string; onMain: boolean; tg: boolean;
+  term: "week" | "month" | "date" | "forever"; until?: string; onMain: boolean; telegramRequested: boolean; operationId: string;
   /** выдаём из «Моих» — обновляем этот статус, а не создаём копию (например, на другом языке) */
   tplId?: string | null;
 };
 
+/** Only expose the available action. Delivery eligibility is checked again by Platform. */
+export async function canNotifyAwardInTelegram(studentId: string) {
+  const me = await requireUser("TEACHER");
+  const student = await db.student.findFirst({
+    where: { id: studentId, teacherId: me.id, status: "ACTIVE" },
+    select: { user: { select: { telegramChatId: true, role: true, notify: true } } },
+  });
+  const user = student?.user;
+  return !!user?.telegramChatId && user.role === "STUDENT" && tgEnabled() && settingsOf(user.role, user.notify).tg.progress === true;
+}
+
 /** Выдать статус: титул (качество; можно показать на главном экране) или поощрение (момент; только в «Мои награды»). */
-export async function giveAward(studentId: string, x: GiveInput | { supportId: string; name: string; why: string; external: boolean }): Promise<R & { id?: string }> {
-  const { me, s } = await teacherStudent(studentId);
-  const name = x.name.trim().slice(0, 80);
-  if (!name) return { ok: false, error: "name" };
+export async function giveAward(studentId: string, x: GiveInput | { supportId: string; name: string; why: string; external: boolean }) {
+  const me = await requireUser("TEACHER");
+  if (typeof studentId !== "string" || !x || typeof x !== "object") return { ok: false as const, error: "source" };
   // Personal encouragement never enters the reusable templates or translation queue.
   if ("supportId" in x) {
+    if (typeof x.supportId !== "string" || typeof x.name !== "string" || typeof x.why !== "string" ||
+      typeof x.external !== "boolean" || Object.keys(x).some(k => !["supportId", "name", "why", "external"].includes(k))) {
+      return { ok: false as const, error: "source" };
+    }
+    const name = x.name.trim().slice(0, 80);
+    if (!name) return { ok: false as const, error: "name" };
     const result = await decideSupport(me.id, studentId, x.supportId, {
       name, why: x.why.trim().slice(0, 500), external: x.external === true,
     });
-    if (!result) return { ok: false, error: "stale" };
+    if (!result) return { ok: false as const, error: "stale" };
     if (result.notice) {
       try {
         await notify({ ...result.notice, quiet: [22, 9] });
@@ -54,51 +71,11 @@ export async function giveAward(studentId: string, x: GiveInput | { supportId: s
     }
     revalidatePath("/teacher");
     refresh(studentId);
-    return { ok: true, id: result.id };
+    return { ok: true as const, id: result.id };
   }
-  if (!(x.icon in ICONS) || !(x.color in METALS)) return { ok: false, error: "style" };
-  const kind = x.kind === "cheer" ? "cheer" : "title";
-  let until: Date | null = null;
-  if (kind === "title") {
-    if (x.term === "week") until = new Date(Date.now() + 7 * 864e5);
-    else if (x.term === "month") until = new Date(Date.now() + 31 * 864e5);
-    else if (x.term === "date") {
-      const d = parseIsoDay(x.until ?? "");
-      if (!d) return { ok: false, error: "date" };
-      until = fromZoned(d.y, d.m, d.d, 23, 59, me.timezone);
-    }
-  }
-  const onMain = kind === "title" && !!x.onMain;
-  // первый титул на главном экране — сразу главный (корона, под именем)
-  const hasPinned = onMain ? await db.award.count({ where: { studentId, pinned: true, kind: "title", OR: [{ until: null }, { until: { gt: new Date() } }] } }) : 1;
-  // свой статус (не из каталога) — сохраняем в картотеку «Мои», чтобы выдавать снова
-  const catalog = await getCatalog();
-  const inCatalog = !!x.key && catalog.some((c) => c.key === x.key);
-  if (!inCatalog) {
-    const why = x.why.trim().slice(0, 500) || null;
-    const ru = isRu(name);
-    const lang = ru ? { nameRu: name, whyRu: why } : { nameEn: name, whyEn: why };
-    const tpl = { icon: x.icon, color: x.color, term: kind === "title" ? x.term : "forever" };
-    const own = x.tplId ? await db.awardTemplate.findFirst({ where: { id: x.tplId, teacherId: me.id } })
-      : await db.awardTemplate.findFirst({ where: { teacherId: me.id, kind, OR: [{ name }, { nameRu: name }, { nameEn: name }] } });
-    if (own) await db.awardTemplate.update({ where: { id: own.id }, data: { ...tpl, ...lang } });
-    else await db.awardTemplate.create({ data: { teacherId: me.id, kind, name, why, ...tpl, ...lang } });
-    void translateTemplates(me.id); // второй язык — ИИ, в фоне
-  }
-  const created = await db.award.create({
-    data: {
-      studentId, teacherId: me.id, kind, key: inCatalog ? x.key : null, name,
-      why: x.why.trim().slice(0, 500) || null, icon: x.icon, color: x.color, onMain, pinned: onMain && !hasPinned, until,
-    },
-  });
-  if (s.userId) {
-    const title = kind === "title" ? `Новый титул от преподавателя: «${name}»` : `Поощрение от преподавателя: «${name}»`;
-    // в Telegram — по галочке учителя; в «Что нового» — всегда
-    if (x.tg) await notify({ userId: s.userId, kind: "award", title, link: "/student/progress?tab=awards", quiet: [22, 9] });
-    else await db.notification.create({ data: { userId: s.userId, kind: "award", title, link: "/student/progress?tab=awards" } });
-  }
-  refresh(studentId);
-  return { ok: true, id: created.id };
+  const result = await issueOrdinaryAward(me.id, studentId, x);
+  if (result.ok) refresh(studentId);
+  return result;
 }
 
 async function ownAward(id: string) {

@@ -8,6 +8,7 @@ import { setStudentField } from "@/lib/teacher/actions";
 import { useRun } from "../courses/useRun";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
+import { AwardDelivery, awardMessage, useAwardDelivery } from "./AwardDelivery";
 import { Medal } from "./Medal";
 
 export type AwardRow = { id: string; kind: string; name: string; why: string | null; icon: string; color: string; onMain: boolean; pinned: boolean; until: string | null; untilIso: string | null; expired: boolean; date: string };
@@ -18,9 +19,10 @@ const tplName = (x: AwardTpl, pl: string) => (pl === "en" ? x.nameEn ?? x.nameRu
 const tplWhy = (x: AwardTpl, pl: string) => (pl === "en" ? x.whyEn ?? x.whyRu : x.whyRu ?? x.whyEn) ?? x.why ?? "";
 
 /** Анкета → «Статусы»: титулы (на главном экране или нет, главный) и поощрения; «Выдать статус». */
-export function AwardsCard({ studentId, studentName, gender, rows, linked, templates, preset = null, catalog, owner = false }: { studentId: string; studentName: string; gender: string | null; rows: AwardRow[]; linked: boolean; templates: AwardTpl[]; preset?: { key: string; name?: string } | null; catalog: CatalogItem[]; owner?: boolean }) {
+export function AwardsCard({ studentId, studentName, gender, rows, templates, preset = null, catalog, owner = false }: { studentId: string; studentName: string; gender: string | null; rows: AwardRow[]; templates: AwardTpl[]; preset?: { key: string; name?: string } | null; catalog: CatalogItem[]; owner?: boolean }) {
   const { t } = useT();
   const { pending, run } = useRun();
+  const [notice, setNotice] = useState<string | null>(null);
   const [give, setGive] = useState(!!preset); // пришли по «Выдать награду» — окно сразу открыто
   const [edit, setEdit] = useState<AwardRow | null>(null);
   const titles = rows.filter((r) => r.kind === "title" && !r.expired);
@@ -30,8 +32,9 @@ export function AwardsCard({ studentId, studentName, gender, rows, linked, templ
     <section className="card sm" id="awards">
       <div className="mb-3 flex items-center gap-2">
         <p className="cardtitle m-0">{t("aw.title")}</p>
-        <button type="button" className="btn primary sm" style={{ marginLeft: "auto" }} onClick={() => setGive(true)}><Icon name="plus" size="sm" />{t("aw.give")}</button>
+        <button type="button" className="btn primary sm" style={{ marginLeft: "auto" }} onClick={() => { setNotice(null); setGive(true); }}><Icon name="plus" size="sm" />{t("aw.give")}</button>
       </div>
+      {notice && <p role="status" className="alert ok">{notice}</p>}
       {rows.length === 0 && <p className="hint m-0">{t("aw.none")}</p>}
       <div className="flex flex-col gap-2">
         {titles.map((a) => (
@@ -71,13 +74,13 @@ export function AwardsCard({ studentId, studentName, gender, rows, linked, templ
           ))}
         </div>
       )}
-      {give && <GiveDialog studentId={studentId} studentName={studentName} gender={gender} linked={linked} templates={templates} preset={preset} catalog={catalog} owner={owner} onClose={() => setGive(false)} />}
+      {give && <GiveDialog key={studentId} onGiven={setNotice} studentId={studentId} studentName={studentName} gender={gender} templates={templates} preset={preset} catalog={catalog} owner={owner} onClose={() => setGive(false)} />}
       {edit && <EditDialog a={edit} onClose={() => setEdit(null)} />}
     </section>
   );
 }
 
-function GiveDialog({ studentId, studentName, gender: g0, linked, templates, preset = null, catalog: CATALOG, owner, onClose }: { studentId: string; studentName: string; gender: string | null; linked: boolean; templates: AwardTpl[]; preset?: { key: string; name?: string } | null; catalog: CatalogItem[]; owner: boolean; onClose: () => void }) {
+function GiveDialog({ studentId, studentName, gender: g0, onGiven, templates, preset = null, catalog: CATALOG, owner, onClose }: { studentId: string; studentName: string; gender: string | null; templates: AwardTpl[]; preset?: { key: string; name?: string } | null; catalog: CatalogItem[]; owner: boolean; onGiven: (notice: string) => void; onClose: () => void }) {
   const { t, lang } = useT();
   const { pending, error, run } = useRun();
   const [kind, setKind] = useState<AwardKind>("title");
@@ -93,18 +96,20 @@ function GiveDialog({ studentId, studentName, gender: g0, linked, templates, pre
   const [term, setTerm] = useState<"week" | "month" | "date" | "forever">("month");
   const [until, setUntil] = useState("");
   const [onMain, setOnMain] = useState(true);
-  const [tg, setTg] = useState(true);
+  const delivery = useAwardDelivery(studentId);
   const L = lang === "en" ? "en" : "ru"; // язык интерфейса — для групп
   const [pl, setPl] = usePhraseLang(); // язык самой фразы — выбирает учитель
   const list = useMemo(() => (group === "mine" ? [] : CATALOG.filter((c) => c.kind === kind && (group === "all" || c.group === group))), [kind, group]);
   const mine = mineList.filter((x) => x.kind === kind && (group === "all" || group === "mine"));
   const chooseTpl = (x: AwardTpl) => {
+    delivery.reset();
     setPick(null); setTpl(x);
     setName(tplName(x, pl)); setWhy(tplWhy(x, pl)); setIcon(x.icon); setColor(x.color);
     if (["week", "month", "date", "forever"].includes(x.term)) setTerm(x.term as "month");
   };
   const dropTpl = (x: AwardTpl) => { if (!confirm(t("aw.tplDelQ", { n: x.name }))) return; setMineList((l) => l.filter((y) => y.id !== x.id)); if (tpl?.id === x.id) setTpl(null); void deleteTemplate(x.id); };
   const choose = (c: CatalogItem | null) => {
+    delivery.reset();
     setPick(c); setTpl(null);
     if (!c) { setName(""); setWhy(""); return; }
     setName(nameFor(c, pl, gender)); setWhy(whyFor(c, pl, gender)); setIcon(c.icon); setColor(c.color); setTerm(c.term);
@@ -121,10 +126,17 @@ function GiveDialog({ studentId, studentName, gender: g0, linked, templates, pre
     setKind(c.kind); setGroup("all"); choose(c);
     if (preset?.name) setName(preset.name);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const submit = () => run(() => giveAward(studentId, { kind, key: pick?.key ?? null, name, why, icon, color, term, until, onMain: kind === "title" && onMain, tg, tplId: tpl?.id ?? null }), onClose);
+  const submit = () => run(async () => {
+    const result = await giveAward(studentId, {
+      kind, key: pick?.key ?? null, name, why, icon, color, term, until,
+      onMain: kind === "title" && onMain, tplId: tpl?.id ?? null, ...delivery.confirm(),
+    });
+    if (result.ok) onGiven(t(awardMessage(result)));
+    return result;
+  }, onClose);
   return (
     <Dialog open onClose={onClose} title={t("aw.giveTo", { n: studentName })} wide>
-      {editTpl && <TplEdit x={editTpl} onClose={(u) => { if (u) { setMineList((l) => l.map((y) => (y.id === u.id ? u : y))); if (tpl?.id === u.id) { setTpl(u); setName(tplName(u, pl)); setWhy(tplWhy(u, pl)); } } setEditTpl(null); }} />}
+      {editTpl && <TplEdit x={editTpl} onClose={(u) => { delivery.reset(); if (u) { setMineList((l) => l.map((y) => (y.id === u.id ? u : y))); if (tpl?.id === u.id) { setTpl(u); setName(tplName(u, pl)); setWhy(tplWhy(u, pl)); } } setEditTpl(null); }} />}
       <div className="awgive">
         <div className="flex flex-col gap-3 min-w-0">
           <div className="seg w-full">
@@ -211,10 +223,7 @@ function GiveDialog({ studentId, studentName, gender: g0, linked, templates, pre
               </label>
             </>
           )}
-          <label className="setting">
-            <span><span>{t("aw.tg")}</span><br /><span className="small muted">{linked ? t("aw.tgNight") : t("aw.tgOff")}</span></span>
-            <span className="switch"><input type="checkbox" checked={tg} onChange={(e) => setTg(e.target.checked)} /><span /></span>
-          </label>
+          <AwardDelivery {...delivery.control} />
           {error && <div className="alert">{t("aw.err")}</div>}
         </div>
       </div>
