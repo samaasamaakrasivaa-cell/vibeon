@@ -96,3 +96,11 @@ test("H12 H13: one dated word assignment per series and a separate legacy lesson
   const future = recordWordPracticeIssue([], "review", today, "today", true);
   assert.deepEqual(wordPracticeAssignments(future, ["review"], +recent, now), { dated: 0, undated: 0 });
 });
+
+test("H07: dated assignments without proof of a first composition are explicitly excluded", () => {
+  const lesson = { id: scope.lessonId, teacherId: scope.teacherId, studentId: scope.studentId,
+    live: { homeworkBatchesV1: [{ id: "legacy", issuedAt: new Date(1).toISOString(), taskIds: ["A"] }] } };
+  const result = homeworkDeadlineSummary(scope.teacherId, [lesson], { from: 0, to: 20 });
+  assert.equal(result.exclusions.unknownHistory, 1);
+  assert.equal(result.total, 0);
+});
