@@ -1,10 +1,14 @@
 {
   "claim_id": "91c8b9feb7714bf09238a47db0ecfee2",
   "handoff": null,
-  "issue": null,
+  "issue": 589,
   "key": "DIRECT-PLATFORM-AGENT-TEST-ENV",
   "owner": "platform-access",
-  "progress": null,
+  "progress": {
+    "base_sha": "2d48e8a0d6909b3d3509cc0bf610e59325fbaac2",
+    "next": "01 готовит проект и синтетическую проверку двух одновременных изолированных прогонов, без изменений инфраструктуры и production.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
