@@ -2729,7 +2729,7 @@ function Homework({ myLessons, priorityControls, steps, saving, independent, onO
       {!list.length
         ? f !== "all" || filterErrors
           ? <div className="tk-empty"><Icon name="check" />{!teacher && !filterErrors ? en ? "No exercises in this filter" : "В этом разделе пока нет упражнений" : t(filterErrors ? "cls.errNone" : f === "unfinished" ? "cls.hwUnfinishedEmpty" : f === "needs" ? "cls.hwNeedsEmpty" : "cls.hwAutoEmpty")}</div>
-          : <div className={styles.homeworkTasks}>{render([], true)}</div>
+          : training.length ? null : <div className={styles.homeworkTasks}>{render([], true)}</div>
         : <div className={styles.homeworkBatches}>
             {renderBatches(false)}
             {previous.length > 0 && <section className={styles.completedHomework}>

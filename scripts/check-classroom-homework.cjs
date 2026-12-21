@@ -287,6 +287,31 @@ async function run(test) {
       assert(!/0\s*\/\s*0\b/.test(await summary.textContent()));
       await fit(page);
     };
+    if (test === "focus") {
+      const field = (id, selector) => card(a, id).locator(selector).nth(1);
+      const gapField = field(gap, ".tk-gapw input");
+      const translation = field(trans, ".tk-line");
+      const focused = async (target) => {
+        await target.waitFor();
+        await a.waitForFunction(el => el === document.activeElement, await target.elementHandle());
+      };
+      await a.goto("/class/" + la + "?tab=homework&err=0&generation=0&batch=" + key + "&item=2#task-" + gap,
+        { waitUntil: "domcontentloaded" });
+      await focused(gapField);
+      const follow = (id) => a.evaluate(taskId => { location.hash = "task-" + taskId; }, id);
+      await follow(trans);
+      await focused(translation);
+      await card(a, gap).locator("xpath=ancestor::section[1]").locator("header button[aria-expanded]").first().click();
+      assert(!(await gapField.isVisible()));
+      await follow(gap);
+      await focused(gapField);
+      await click(a, "Выполненные · 0");
+      assert(!(await translation.isVisible()));
+      await follow(trans);
+      await focused(translation);
+      assert.equal((await current(la)).answers.length, 0);
+      console.log("G02 fragment navigation OK");
+    }
     if (test === "practice") {
       await b.context().addCookies([{ name: "lang", value: "en", url: baseURL }]);
       const bad = await task("Invalid", "gap", "No fields.");
@@ -339,6 +364,11 @@ async function run(test) {
             assert.equal(content.includes(ready), ["C01", "C02", "C09"].includes(id));
             assert.equal(content.includes(blocked), required.includes(bad));
             if (!line) assert(!content.includes(en ? "Optional practice —" : "Дополнительная практика —"));
+            if (id.startsWith("C07")) {
+              assert.equal(content.includes(en ? "Practise the lesson words" : "Повторить слова урока"), id === "C07-words");
+              assert.equal(content.includes(en ? "No homework yet." : "Домашки пока нет."), id === "C07-empty");
+              if (id === "C07-material") assert(await card(page, material).isVisible());
+            }
             if (id === "C04") await text(page, en ? "0 of 2 complete · 2 left" : "Выполнено 0 из 2 · Осталось 2").waitFor();
             if (id === "C05" || id === "C06") {
               await text(page, voluntary).waitFor();
@@ -795,7 +825,7 @@ async function main() {
   const tests =
     process.env.HOMEWORK_PRIORITY_READ_ONLY === "1"
       ? ["readonly"]
-      : ["practice", "group", "discussion", "student", "plan", "edge", "finish", "cancelledHost", "otherDraft", "compare"];
+      : ["focus", "practice", "group", "discussion", "student", "plan", "edge", "finish", "cancelledHost", "otherDraft", "compare"];
   const chosen = process.argv.slice(2);
   for (const test of chosen.length ? chosen : tests) {
     assert(tests.includes(test) || ["short", "short-conflict", "short-fast"].includes(test));

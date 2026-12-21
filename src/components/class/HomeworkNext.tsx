@@ -44,22 +44,31 @@ export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pend
     else if (previous.current && !blocked && total) setFinished(true);
     previous.current = essential.remaining;
   }, [essential.remaining, skipped, blocked, total, saving]);
-  const visited = useRef(false);
+  // Read the latest assignment only when following a link. Saving an answer must not move focus.
+  const linkTarget = useRef({ steps, en, go });
+  useEffect(() => { linkTarget.current = { steps, en, go }; }, [steps, en, go]);
   useEffect(() => {
-    if (visited.current) return;
-    visited.current = true;
-    const url = new URL(location.href);
-    if (!url.hash.startsWith("#task-")) return;
-    const step = steps.find(s => "#task-" + s.id === url.hash);
-    if (!step) return setNotice(en ? "This assignment is no longer available." : "Эта выдача больше недоступна.");
-    const q = url.searchParams;
-    if (q.has("generation") && Number(q.get("generation")) !== step.generation ||
-      q.has("planVersion") && Number(q.get("planVersion")) !== step.planVersion ||
-      q.has("batch") && q.get("batch") !== step.batch)
-      return setNotice(en ? "The assignment has changed. Open the current attempt." : "Выдача изменилась. Открой текущую попытку.");
-    if (step.phase === "completed") setNotice(en ? "This exercise is already complete" : "Это упражнение уже выполнено");
-    const id = setTimeout(() => focusStep(step, Number(q.get("item"))), 350);
-    return () => { clearTimeout(id); visited.current = false; };
+    function follow(changed: boolean) {
+      const { steps, en, go } = linkTarget.current;
+      setNotice("");
+      const url = new URL(location.href);
+      if (!url.hash.startsWith("#task-")) return;
+      const step = steps.find(s => "#task-" + s.id === url.hash);
+      if (!step) return setNotice(en ? "This assignment is no longer available." : "Эта выдача больше недоступна.");
+      const q = url.searchParams;
+      if (q.has("generation") && Number(q.get("generation")) !== step.generation ||
+        q.has("planVersion") && Number(q.get("planVersion")) !== step.planVersion ||
+        q.has("batch") && q.get("batch") !== step.batch)
+        return setNotice(en ? "The assignment has changed. Open the current attempt." : "Выдача изменилась. Открой текущую попытку.");
+      if (step.phase === "completed") setNotice(en ? "This exercise is already complete" : "Это упражнение уже выполнено");
+      const item = Number(q.get("item"));
+      if (changed) go(step, item); // Reopen a hidden batch or clear an incompatible filter.
+      else focusStep(step, item);
+    }
+    const timer = window.setTimeout(() => follow(false), 350);
+    const navigate = () => { clearTimeout(timer); follow(true); };
+    window.addEventListener("hashchange", navigate);
+    return () => { clearTimeout(timer); window.removeEventListener("hashchange", navigate); };
   }, []);
   const [detail, label] = first ? describeAction(first, en) : ["",""];
   if (!total && !optional.total && !blocked && !notice) return null;
