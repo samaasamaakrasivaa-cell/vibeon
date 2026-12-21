@@ -5,7 +5,7 @@ import { homeworkCompletion, type HomeworkFact, type HomeworkIssue } from "../sr
 
 const scope = { teacherId: "teacher", studentId: "learner", lessonId: "lesson", seriesId: "batch" };
 const exercises = ["A", "B"].map(id => ({
-  id, generation: 0, format: "translate", priority: "required" as const, tracked: true,
+  id, generation: 0, format: "translate", planVersion: 0, priority: "required" as const, tracked: true,
 }));
 const original: HomeworkIssue = {
   ...scope, version: 1, issuedAt: 1, dueAt: 10, reason: "issued", observed: true, categoriesEnabled: true, exercises,
