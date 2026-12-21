@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
     "branch": "codex/homework/audit-d1-d5-d6",
-    "next": "D1: сверка исходной выдачи с 09. Затем D5/D6.",
-    "stage": "implementation"
+    "head_sha": "1a6aacb7d7537204329592954780f5ccf989b4ca",
+    "next": "D1 #580 прошёл CI, 06 подтвердил стык. D5/D6 Draft #582 проверены на PostgreSQL. Ждём 00/09 и очередь.",
+    "pr": 580,
+    "stage": "review",
+    "test_run": 50789743547
   },
   "release": null,
   "source": "direct",
