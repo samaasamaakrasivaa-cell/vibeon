@@ -22,7 +22,10 @@ export type HomeworkReviewAssignment = {
   removedTaskIds?: string[];
 };
 
-export function isAssignedHomeworkTask(task: HomeworkTask, hw: HomeworkReviewAssignment) {
+export function isAssignedHomeworkTask(
+  task: Pick<HomeworkTask, "id" | "options" | "section" | "hidden">,
+  hw: HomeworkReviewAssignment,
+) {
   const options = task.options as TaskOptions | null;
   if (options?.teacherOnly || hw.removedTaskIds?.includes(task.id)) return false;
   const listed = hw.extraTaskIds.includes(task.id) || !!hw.taskIds?.includes(task.id);
