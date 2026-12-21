@@ -38,6 +38,19 @@ jobs:
           npx prisma migrate deploy
           node --conditions=react-server --import tsx scripts/check-study-history-maintenance.ts
           node --conditions=react-server --import tsx scripts/check-homework-pair.ts
+      - name: Check pending homework and award routes with isolated providers
+        env:
+          DATABASE_URL: postgresql://vibeon:vibeon@localhost:5432/delivery_test
+          BILLING_SCHEDULER: "off"
+          TELEGRAM_MOCK: "1"
+          AI_PROVIDER: mock
+          TELEGRAM_BOT_TOKEN: ""
+          SMTP_HOST: ""
+        run: |
+          docker exec "${{ job.services.postgres.id }}" createdb -U vibeon delivery_test
+          npx prisma migrate deploy
+          node --conditions=react-server --import tsx scripts/check-notify-delivery.ts
+          node --conditions=react-server --import tsx scripts/check-award-delivery.ts
       - name: Check local document recognition and homework audio conversion
         run: |
           sudo apt-get update -qq

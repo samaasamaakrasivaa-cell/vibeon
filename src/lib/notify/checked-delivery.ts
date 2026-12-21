@@ -35,8 +35,9 @@ async function resolve(d:Row, now:Date) {
   const n = d.notification;
   if (!n || !d.notificationId || n.userId !== d.userId) return;
   const award = d.status === AWARD_PENDING;
-  let content: { title:string; link:string };
-  let gift: {name:string;kind:string} | undefined;
+  let title: (en: boolean) => string;
+  let link: string;
+  let scope: Prisma.StudentWhereInput;
   let deadline: Date | undefined;
   let studentId: string;
   let teacherId: string;
@@ -46,11 +47,12 @@ async function resolve(d:Row, now:Date) {
     if (!id || id.startsWith(supportPrefix)) return;
     const found = await db.award.findUnique({where:{id},select:{name:true,kind:true,until:true,studentId:true,teacherId:true}});
     if (!found) return;
-    gift = found;
+    scope = { awards:{ some:{id,teacherId:found.teacherId} } };
     studentId = found.studentId;
     teacherId = found.teacherId;
     deadline = found.until ?? undefined;
-    content = {title:"",link:awardLink};
+    title = en => awardTitle(found,en);
+    link = awardLink;
   } else {
     if (n.kind !== "hw_due" || d.status !== "pending") return;
     const visit = await dueLesson(n.dedupe,d.userId);
@@ -61,25 +63,29 @@ async function resolve(d:Row, now:Date) {
     deadline = visit.startsAt;
     const active = await currentDue(d.userId,n.link,n.dedupe,now);
     if (!active) return;
-    content = active;
+    title = () => active.title;
+    link = active.link;
+    scope = { AND:[
+      {lessons:{some:{id:visit.id, teacherId, status:"PLANNED", startsAt:deadline}}},
+      {lessons:{some:{id:link.split("?")[0].split("/")[2], teacherId, status:{in:["PLANNED","DONE"]}}}},
+    ] };
   }
-  const user = await db.user.findFirst({where:{id:d.userId,role:"STUDENT",studentRecord:{id:studentId,teacherId,status:"ACTIVE"}},
+  const user = await db.user.findFirst({where:{id:d.userId,role:"STUDENT",studentRecord:{...scope,id:studentId,teacherId,status:"ACTIVE"}},
     select:{role:true,notify:true,lang:true,timezone:true,telegramChatId:true,email:true}});
   if (!user || (d.channel === "email" && isInternalEmail(user.email))) return;
   const route = deliveryRoutes(user,n.kind,now).find(r=>r.channel === d.channel && r.to === d.to);
   if (!route) return;
   const en = user.lang === "EN";
   const quiet = settingsOf(user.role,user.notify).quiet;
-  const when = allowedAt(now,user.timezone,quiet,award);
-  if (!when || (deadline && when >= deadline)) return;
+
   const guard: Prisma.DeliveryWhereInput = { notification:{ is:{
     kind:n.kind, userId:d.userId, dedupe:n.dedupe, link:n.link,
     user:{role:"STUDENT",lang:user.lang,timezone:user.timezone,notify:{equals:user.notify as Prisma.InputJsonValue},
       ...(d.channel === "telegram" ? {telegramChatId:d.to} : {email:d.to}),
-      studentRecord:{id:studentId,status:"ACTIVE",teacherId}},
+      studentRecord:{...scope,id:studentId,status:"ACTIVE",teacherId}},
   }}};
-  return { when, deadline, guard, quiet, timezone:user.timezone, award,
-    message:{text:gift ? awardTitle(gift,en) : content.title,link:env.appUrl+content.link,en} };
+  return { deadline, guard, quiet, timezone:user.timezone, award,
+    message:{text:title(en),link:env.appUrl+link,en} };
 }
 
 async function send(row:Row, message:Message) {
@@ -90,7 +96,7 @@ async function send(row:Row, message:Message) {
   }
 }
 
-export async function deliverChecked(row:Row, clock:()=>Date, dispatch = send) {
+export async function deliverChecked(row:Row, clock:()=>Date, dispatch = send, read = resolve) {
   const pending = { id:row.id, notificationId:row.notificationId, userId:row.userId,
     attempts:row.attempts, status:row.status, notBefore:row.notBefore, channel:row.channel, to:row.to };
   const cancel = (reason:string) => db.delivery.updateMany({where:pending,data:{status:"cancelled",error:reason}});
@@ -98,7 +104,7 @@ export async function deliverChecked(row:Row, clock:()=>Date, dispatch = send) {
   if (row.notBefore > now || row.attempts >= 5) return;
   let active;
   try {
-    active = await resolve(row, now);
+    active = await read(row, now);
   } catch {
     // Nothing reached the provider. Never replace a concurrent cancellation.
     await db.delivery.updateMany({where:pending,data:{error:"read_failed",attempts:{increment:1},

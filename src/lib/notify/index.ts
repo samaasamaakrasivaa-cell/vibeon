@@ -7,7 +7,8 @@ export { notifyAward } from "./award";
 import { currentPaymentReminder } from "../billing/reminders";
 import { env } from "../env";
 import { mailNotice } from "../mail";
-import { deliveryRoutes } from "./routes";
+import { settingsOf } from "./settings";
+import { allowedAt, deliveryRoutes } from "./routes";
 import { deliverPlan } from "./plan-delivery";
 import { PLAN_SENDING, PLAN_PENDING } from "../study/plan-reminders";
 import { tgEnabled, tgSend } from "./telegram";
@@ -28,9 +29,15 @@ export async function notify(n: Notice) {
   if (n.kind === "award" && !n.dedupe?.startsWith(supportPrefix)) return row;
   const visit = n.kind === "hw_due" ? await dueLesson(n.dedupe, user.id) : null;
   if (n.kind === "hw_due" && !visit?.teacherId) return row;
-  const rows = deliveryRoutes(user, n.kind, new Date(), n.quiet);
+  const now = new Date();
+  const rows = deliveryRoutes(user, n.kind, now, n.quiet);
+  const dueAt = visit ? allowedAt(now, user.timezone, settingsOf(user.role, user.notify).quiet, false) : undefined;
+  if (visit && (!dueAt || dueAt >= visit.startsAt)) return row;
   if (rows.length) {
-    await db.delivery.createMany({ data: rows.map((r) => ({ ...r, ...(visit?.teacherId ? {id:dueId(row.id,r.channel,visit.startsAt,visit.teacherId)} : {}), notificationId: row.id, userId: user.id, text: n.title, link: url })) });
+    await db.delivery.createMany({ data: rows.map((r) => ({
+      ...r, notificationId: row.id, userId: user.id, text: n.title, link: url,
+      ...(visit?.teacherId ? {id:dueId(row.id,r.channel,visit.startsAt,visit.teacherId), notBefore:dueAt} : {}),
+    })) });
     void deliverPending().catch((e) => console.error("[notify]", e));
   }
   return row;
