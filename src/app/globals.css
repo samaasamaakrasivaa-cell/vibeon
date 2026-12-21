@@ -2808,8 +2808,8 @@ body.lmoving, body.lmoving * { cursor: grabbing !important; user-select: none; }
 .tk-dd > .tk-sel.bad, .tk-slot.bad { border-color: color-mix(in srgb, var(--bad) 55%, transparent); background: var(--bad-bg); color: var(--bad-text); }
 .tk-dd > .tk-sel.ok svg, .tk-dd > .tk-sel.bad svg { color: currentColor; opacity: .6; }
 /* варианты — плитками под пропуском, тем же шрифтом, что и текст */
-.tk-dd-pop { flex-direction: row; flex-wrap: wrap; gap: 6px; width: max-content; min-width: 0; max-width: min(440px, 82vw); padding: 8px; border-radius: 14px; line-height: 1.45; }
-.tk-dd-opt { width: auto; padding: 3px 12px; border: 1px solid var(--sep); border-radius: 9px; background: var(--surface); font: inherit; line-height: 1.45; color: var(--text); }
+.tk-dd-pop { flex-direction: row; flex-wrap: wrap; align-items: flex-start; gap: 6px; width: max-content; min-width: 0; max-width: min(440px, calc(100vw - 24px)); box-sizing: border-box; padding: 8px; border-radius: 14px; line-height: 1.45; }
+.tk-dd-opt { width: auto; max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; padding: 3px 12px; border: 1px solid var(--sep); border-radius: 9px; background: var(--surface); font: inherit; line-height: 1.45; color: var(--text); text-align: left; }
 .tk-dd-opt:hover { background: var(--surface); border-color: var(--accent); color: var(--accent-text); }
 .tk-dd-opt.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 500; }
 .tk-dd-opt.right { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 45%, transparent); color: var(--ok-text); }
