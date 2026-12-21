@@ -1,3 +1,4 @@
+import { savedPracticeStep } from "@/lib/study/practice-completion";
 import { syncHomeworkSeries, learnerSignals, recordHomeworkActions } from "@/lib/homework-evidence";
 import { lockShortAccount, type OpenedShort } from "@/lib/homework-short-evidence";
 import { capturePlanAction } from "@/lib/study/plan-metrics";
@@ -34,7 +35,8 @@ import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { classAccess, type LiveState } from "@/lib/live/access";
 import { publish, withLock } from "@/lib/live/bus";
-import { startLessonSession, withLessonLifecycleLock, type LessonFinishedEvent } from "@/lib/live/lesson-session";
+import { meetingAvailable, transitionMeeting } from "@/lib/live/meeting-server";
+import { withLessonLifecycleLock, type LessonFinishedEvent } from "@/lib/live/lesson-session";
 import { inLessonNow } from "@/lib/student/in-lesson";
 import { saveDictionaryForStudents, type DictionaryConfirmation } from "@/lib/class/dictionary-audience";
 import { savePersonalWord, withPersonalWordTransaction } from "@/lib/student/save-personal-word";
@@ -168,6 +170,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!tg?.studentId || !await homeworkAttempt(tg.id, user, {
         type: body.type, taskId: str(body.taskId, 60), generation: body.generation, value: body.value, on: body.on, priority:body.priority, version:body.version,
       })) return NextResponse.json({ ok: false }, { status: 409 });
+      if (body.type === "hwSubmit" && !teacher && !body.fromPractice)
+        savedPracticeStep(user.id, tg.id, body.taskId, "submit");
       if (body.type !== "hwBookmark") {
         publish(ch, "reload", {});
         publish(`homework-review:${tg.teacherId}`, "change", {});
@@ -254,6 +258,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           const marks = markActivity(current.live, [taskId], ["started", "lastAction",
             ...(!s.missing.length ? ["filled" as const] : []),
             ...(s.phase === "completed" ? ["completed" as const] : [])], current.homework?.dueAt, at);
+          if (s.phase === "completed" && !s.skipped && !body.fromPractice && !homeworkTaskDone(task, previousPayload))
+            afterCommit(() => savedPracticeStep(user.id, tg.id, taskId, "autoSave", at));
           const batch = readHomeworkBatches(current.live).find(b => b.taskIds.includes(taskId))?.id;
           afterCommit(() => capturePlanAction(db, user, sid, tg.id, taskId, at, batch).catch(() => undefined));
           await recordHomeworkActions(client, tg.id, learnerSignals(s, key === "checked" && checkedHomework(task, payload), at, task, payload), opened);
@@ -367,12 +373,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         return NextResponse.json({ ok: true });
       }, true));
     }
-    case "startLessonSession": {
-      if (!teacher) return bad("teacher only");
-      const revision: unknown = body.revision;
-      if (body.startsAt !== host.startsAt.getTime() || (revision !== null && (typeof revision !== "string" || revision.length !== 36))) return bad("stale lesson");
-      if (!await startLessonSession(host.id, user.id, host.startsAt, revision)) return bad("stale lesson");
-      return NextResponse.json({ ok: true });
+    case "startLessonSession": case "endLessonSession": case "nextLessonSession": {
+      if (!teacher || !meetingAvailable(lesson) || body.preview || req.nextUrl.searchParams.has("preview") ||
+        (req.headers.get("referer")?.split("?")[1] && new URLSearchParams(req.headers.get("referer")!.split("?")[1]).get("preview") === "student"))
+        return bad("teacher only");
+      const action = body.type === "endLessonSession" ? "end" : body.type === "nextLessonSession" ? "next" : "start";
+      const sequence = action === "start" && body.sequence === undefined ? 0 : body.sequence;
+      if (!Number.isSafeInteger(sequence) || sequence < 0 || !Number.isSafeInteger(body.startsAt) ||
+          (body.revision !== null && (typeof body.revision !== "string" || body.revision.length !== 36))) return bad("version");
+      const meeting = await transitionMeeting(user, host, { startsAt:body.startsAt, revision:body.revision, sequence }, action);
+      return meeting ? NextResponse.json({ ok:true, meeting }) : NextResponse.json({ ok:false }, { status:409 });
     }
     case "classPosition": {
       if (teacher) return bad();
@@ -1052,7 +1062,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           include: { student: true },
           orderBy: { id: "asc" },
         });
-        if (!participants.length) return null;
+        if (!participants.length || participants.some(l => l.status === "DONE" && l.finishedAt !== null)) return null;
         return db.$transaction(async (tx) => {
           const ids = participants.map(({ id }) => id);
           // A cancelled slot member can still own the pinned classroom template.
@@ -1063,11 +1073,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           await restoreArchivedHomework(tx, ids);
           const roster = await tx.lessonInstance.findMany({
             where: { teacherId:user.id, ...(host.slotId ? {slotId:host.slotId} : {id:host.id,slotId:null}) },
-            select: { id:true, studentId:true, templateId:true, live:true, homework:true, status:true },
+            select: { id:true, studentId:true, templateId:true, live:true, homework:true, status:true, finishedAt:true },
           });
           const current = roster.find(p=>p.id===host.id);
           const fresh = roster.filter(p=>p.status!=="CANCELLED");
-          if (!current || fresh.length !== ids.length ||
+          if (!current || fresh.some(row => row.status === "DONE" && row.finishedAt !== null) || fresh.length !== ids.length ||
             fresh.some(row=>!participants.some(p=>p.id===row.id && p.studentId===row.studentId))) return null;
           const tpl = current.templateId ? await tx.lessonTemplate.findUnique({ where: { id: current.templateId }, include: { tasks: true } }) : null;
           const hwTasks = tpl?.tasks.filter((t) => t.section === "homework" && !t.hidden && !(t.options as { teacherOnly?: boolean } | null)?.teacherOnly).sort((a, b) => a.order - b.order).map((t) => t.id) ?? [];
@@ -1104,6 +1114,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         });
       });
       if (!completed) return NextResponse.json({ ok: false, error: "lesson cancelled" }, { status: 409 });
+      for (const {lesson:l} of completed) {
+        if (l.student?.userId) publish("practice:"+l.student.userId,"meeting",{endedId:l.id});
+      }
       for (const { lesson: l, hasHw } of completed) {
         if (l.studentId) await notifyPayer(l.studentId, `Урок английского прошёл: ${l.student?.name ?? ""}, ${new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", timeZone: user.timezone })}.${hasHw ? " Домашнее задание выдано." : ""}`);
         if (l.student?.userId) {

@@ -15,7 +15,7 @@ async function write(lesson: string, command: object) {
 }
 
 type Target = { type: "goal"; taskIds: string[]; generations: Record<string, number>; goalVersions: Record<string, number>; name: string; initial?: string; choices: {id:string;title:string}[] }
-  | { type: "help"; taskId: string; generation: number; count: number };
+  | { type: "help"; taskId: string; generation: number; count: number; item?:number };
 
 export function DiscussionEditor({ lesson, target, en, close, saved, flush }: {
   lesson: string; target: Target; en: boolean; close: () => void; saved: () => void; flush: () => Promise<boolean>;
@@ -23,7 +23,7 @@ export function DiscussionEditor({ lesson, target, en, close, saved, flush }: {
   const goal = target.type === "goal";
   const [text, setText] = useState(goal ? target.initial ?? "" : "");
   const [ids,setIds] = useState(goal ? target.taskIds : []);
-  const [item, setItem] = useState("");
+  const [item, setItem] = useState(!goal && target.item ? String(target.item) : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const key = useRef<string>(undefined);

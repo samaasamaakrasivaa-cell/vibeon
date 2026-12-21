@@ -59,6 +59,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       };
 
       const unsub = subscribe(ch, send);
+      const unsubMeeting = subscribe(acc.role === "teacher" ? "meeting:" + acc.host.id : "practice:" + user.id, send);
       const studentId = acc.group ? null : acc.lesson.studentId;
       const groupId = acc.group ? acc.host.groupId ?? acc.lesson.groupId : null;
       const unsubChat = studentId ? subscribe(`chat:${studentId}`, send)
@@ -72,7 +73,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         try { ctrl.enqueue(enc.encode(": ping\n\n")); send("presence", { online: online(ch) }); void sendPlatformPresence(); } catch { cleanup(); }
       }, 20000);
       // закрыть соединение — один раз (обрыв и отмена потока приходят оба)
-      cleanup = () => { if (done) return; done = true; clearInterval(ping); unsub(); unsubChat?.(); leave(ch, user.id, conn); publish(ch, "presence", { online: online(ch) }); };
+      cleanup = () => { if (done) return; done = true; clearInterval(ping); unsub(); unsubMeeting(); unsubChat?.(); leave(ch, user.id, conn); publish(ch, "presence", { online: online(ch) }); };
       const abort = () => { cleanup(); try { ctrl.close(); } catch { /* уже закрыто */ } };
       req.signal.addEventListener("abort", abort, { once: true });
       if (req.signal.aborted) abort();

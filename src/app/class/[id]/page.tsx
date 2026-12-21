@@ -1,3 +1,4 @@
+import { meetingAvailable, meetingsEnabled, readMeeting } from "@/lib/live/meeting-server";
 import { hasHomeworkComparison } from "@/lib/class/homework-comparison";
 import { priorityState } from "@/lib/homework-priority";
 import { priorityEnabled, lockedAssignments, examInProgress } from "@/lib/homework-priority-server";
@@ -313,6 +314,9 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     {role === "student" && !preview && <ActivityPing cls presence />}
     <ClassRoom
       d={{
+        practiceEnabled:studentHomework && process.env.SESSION_PRACTICE !== "off",
+        meeting:role === "teacher" && meetingsEnabled() && meetingAvailable(lesson) && !slot.some(l => l.status === "DONE" && !meetingAvailable(l))
+          ? readMeeting(host) : undefined,
         id, templateId: templateId, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),
         ...(group ? { group: { title: grp?.title ?? members.map((m) => m.name.split(" ")[0]).join(", "), members: role === "teacher" ? members : members.filter((m) => m.instanceId === lesson.id) } } : {}),
         ...(group && role === "teacher" ? { byStudent: Object.fromEntries(members.map((m) => [m.sid, pack(m.sid)])) } : {}),
