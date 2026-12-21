@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "4dbacb5adbee894dd2e23abf06395bd0928a1778",
     "branch": "codex/live-classroom/stale-draft",
-    "next": "Protect own draft without sending across attempts",
-    "stage": "implementation"
+    "head_sha": "a6a89b5e3f93949954cf7df4caea644a93e54c51",
+    "next": "Recheck local text and audio on joint build and verify CI",
+    "pr": 586,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
