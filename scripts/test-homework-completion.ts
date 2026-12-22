@@ -10,6 +10,7 @@ import { teacherCanGradeWriting, withoutHomeworkDraft, writingHasCountedGrammar 
 import { milestonesKey } from "../src/lib/homework-milestones";
 import { autoTarget, currentDue, sameAttempt } from "../src/lib/homework-notices";
 import { ege38Source } from "../src/lib/homework-writing-publication";
+import { arrowErrorRowVisible } from "../src/lib/homework-arrow";
 
 const task = (type:string, content="One", options={})=>({id:"ex",type,content,options});
 for (const type of ALL_TYPES.filter(t=>TYPES[t].checkable)) test("Self check "+type,()=>{
@@ -58,6 +59,18 @@ test("Criteria stay available when a filled essay has no grammar errors", () => 
   assert.equal(writingHasCountedGrammar({ spans: [{ start: 0, end: 1, kind: "grammar", note: "Fix", countsAsError: false }] }), false);
   assert.equal(writingHasCountedGrammar({ spans: [{ start: 0, end: 1, kind: "vocabulary", note: "Word" }] }), false);
   assert.equal(writingHasCountedGrammar({ spans: [{ start: 0, end: 1, kind: "grammar", note: "Agreement" }] }), true);
+});
+test("Accepted arrow lines stay visible in error review", () => {
+  const row = { hasKey: true, filled: true, keyMatch: false, wasWrong: false, manuallyAccepted: false, exerciseAccepted: false };
+  assert.equal(arrowErrorRowVisible(row), true);
+  assert.equal(arrowErrorRowVisible({ ...row, keyMatch: true }), false);
+  assert.equal(arrowErrorRowVisible({ ...row, keyMatch: true, wasWrong: true }), true);
+  assert.equal(arrowErrorRowVisible({ ...row, manuallyAccepted: true }), true);
+  assert.equal(arrowErrorRowVisible({ ...row, keyMatch: true, manuallyAccepted: true }), true);
+  assert.equal(arrowErrorRowVisible({ ...row, exerciseAccepted: true }), true);
+  assert.equal(arrowErrorRowVisible({ ...row, keyMatch: true, exerciseAccepted: true }), false);
+  assert.equal(arrowErrorRowVisible({ ...row, filled: false, exerciseAccepted: true }), true);
+  assert.equal(arrowErrorRowVisible({ ...row, hasKey: false, manuallyAccepted: true }), false);
 });
 test("A04–A07 B03 Priority, explicit submission and dialogue",()=>{
   const partial=describeHomework(task("open","a\nb"),{val:{0:"ok",1:" "},hwDraft:true});

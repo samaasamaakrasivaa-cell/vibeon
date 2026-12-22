@@ -3,6 +3,7 @@
 // Используется в превью конструктора («Ученик увидит»), в «Поделиться», а на этапах 5–6 — в уроке и кабинете ученика.
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { arrowCheck } from "@/lib/homework-self-check";
+import { arrowErrorRowVisible } from "@/lib/homework-arrow";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { isTaskTimerSeconds, numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
@@ -151,7 +152,7 @@ export const Num = ({ i, o }: { i: number; o: TaskOptions }) => (o.nonum ? null 
 
 /** Режим «ответы» у учителя (урок, конструктор, редактор): правильный ответ виден заранее. Ученику — никогда. */
 export const KeyCtx = createContext(false);
-/** «Только ошибки» (разбор домашки): в задании видны только строки с ошибкой или без ответа, верные скрыты. */
+/** «Только ошибки»: строки с ошибкой, без ответа и засчитанные преподавателем. Точный ключ без ошибки скрыт. */
 export const ErrOnlyCtx = createContext<boolean | null>(null);
 
 // ErrCard mounts on entering review. Keep only the initial row mask for the
@@ -896,9 +897,16 @@ function Arrow({ task }: { task: TaskData }) {
     const change = localVerdicts?.lessonId === lessonId && localVerdicts?.savedRows === savedRows ? localVerdicts?.rows[index] : undefined;
     return change?.answer === answer ? change.accepted : savedRows?.[index] === answer;
   };
-  const approved = (index: number) => !!val[index]?.trim() && (!!discussion?.approved?.includes(task.id) || manuallyAccepted(index));
-  const visible = useReviewRows(items, (item, i) =>
-    item.answers.length > 0 && !approved(i) && (!keyMatch(i) || ck.wasWrong(String(i))));
+  const exerciseAccepted = !!discussion?.approved?.includes(task.id);
+  const approved = (index: number) => !!val[index]?.trim() && (exerciseAccepted || manuallyAccepted(index));
+  const visible = useReviewRows(items, (item, i) => arrowErrorRowVisible({
+    hasKey: item.answers.length > 0,
+    filled: !!val[i]?.trim(),
+    keyMatch: keyMatch(i),
+    wasWrong: ck.wasWrong(String(i)),
+    manuallyAccepted: manuallyAccepted(i),
+    exerciseAccepted,
+  }));
   if (p.kind !== "pairsArrow") return null;
   const recordVerdict = (index: number, accepted: boolean) => {
     if (!lessonId) return;
@@ -923,7 +931,10 @@ function Arrow({ task }: { task: TaskData }) {
           {(it.answers.length > 0 || discussion) && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey
             comment={{ label: t("tk.rowComment", { n: i + 1 }), answered: !matched && !!val[i]?.trim() }} />}
         </span>;
-        const reference = ck.showSolutions && !approved(i) && !matched && it.answers.length
+        const countedAlternative = !!val[i]?.trim() && !!it.answers.length && !matched && (manuallyAccepted(i) || exerciseAccepted);
+        const reference = countedAlternative
+          ? <Solution skipped={false} text={it.answers.join(" / ")} />
+          : ck.showSolutions && !approved(i) && !matched && it.answers.length
           ? <Solution skipped={!val[i]?.trim()} text={it.answers.join(" / ")} />
           : (!discussion || m === "bad") && (ck.reveal(String(i)) && m === "bad"
           ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />);
