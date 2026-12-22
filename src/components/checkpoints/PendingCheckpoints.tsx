@@ -21,7 +21,7 @@ export async function PendingCheckpoints({teacherId}:{teacherId:string}) {
     "use server";
     return requestCheckpointReminder(await requireUser("TEACHER"),id);
   }
-  return <details className="card mb-3">
+  return <details className="card">
     <summary className="font-semibold cursor-pointer">{en?"Checkpoints awaiting submission":"Ещё не сдали срез"} · {rows.length}</summary>
     {rows.map(r=><div key={r.id} className="mt-3 flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0 break-words"><b>{r.name}</b> · {r.topic}

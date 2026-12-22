@@ -46,7 +46,7 @@ function financeInvoiceHref(invoice: { id: string; status: string }) {
 }
 
 /** Главный экран «Обновления»: приветствие, часы, «Сегодня», неделя, «Что нового». */
-export async function Dashboard({ user, role, day, top }: { user: User; role: "TEACHER" | "STUDENT"; day?: string; top?: React.ReactNode }) {
+export async function Dashboard({ user, role, day, top, belowNews }: { user: User; role: "TEACHER" | "STUDENT"; day?: string; top?: React.ReactNode; belowNews?: React.ReactNode }) {
   const { t, lang } = await getT();
   const tz = user.timezone;
   const now = new Date();
@@ -352,7 +352,8 @@ export async function Dashboard({ user, role, day, top }: { user: User; role: "T
           }))}
         />
       </section>
-      {/* под «Что нового» — события учеников: дни рождения, вехи, активность, свои события */}
+      {belowNews}
+      {/* под «Что нового» — несданные срезы, затем события учеников */}
       {moments && <MomentsCard moments={moments} students={momentStudents} />}
     </div>
   );
