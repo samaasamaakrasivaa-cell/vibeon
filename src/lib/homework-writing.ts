@@ -96,6 +96,19 @@ export function writingComplete(values: WritingValues) {
   return items.length > 0 && items.every((value) => value.trim().length > 0);
 }
 
+/** A filled essay, open answer, translation or transformation can be graded before submit. */
+export function teacherCanGradeWriting(task: { type: string; content: string }, payload: unknown) {
+  return writtenTask(task.type) && writingComplete(writingValues(task, payload));
+}
+
+/** Drop the student draft flag when the teacher grades that saved answer. */
+export function withoutHomeworkDraft(payload: unknown) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return;
+  if ((payload as { hwDraft?: unknown }).hwDraft !== true) return;
+  const { hwDraft: _draft, ...rest } = payload as Record<string, unknown>;
+  return rest;
+}
+
 // Older group decisions also graded untouched or partly filled exercises.
 // Reopen only an original, visibly incomplete answer with the same prompt set.
 // Real resubmissions, saved revision drafts and reviews of complete work stay locked.

@@ -67,7 +67,7 @@ import { exerciseDiscussion, type DiscussionSummary } from "@/lib/homework-discu
 import { arrowHomeworkStatus, type ArrowAcceptances } from "@/lib/homework-arrow";
 import { HomeworkTools, type PastHomework } from "./HomeworkTools";
 import { checkedHomework, homeworkHints } from "@/lib/homework-self-check";
-import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
+import { homeworkTaskDone, isHomeworkDraft, submissionRequired } from "@/lib/homework-review";
 import { HomeworkReminder } from "./HomeworkReminder";
 import { ClassContextDictionary } from "./ClassContextDictionary";
 import { WordSavedNotice, useWordSavedNotice } from "../WordSavedNotice";
@@ -1935,7 +1935,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {teacher && <Rounds task={task} a={answer} />}
           {writing && teacher && !(autoCheckedHomework.has(task.id) && !writingComplete(writingValues(task, answer))) && !returnedHomework.has(task.id) && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
             taskId={task.id} values={writingValues(task, answer)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id}
-            complete={savedTaskIds.has(task.id) && homeworkTaskDone(task, answer, confirmedWriting(task.id)) === true} marked={!!writingCard?.marked || !!(revBy[sid ?? own] ?? {})[task.id]?.ok}
+            complete={(savedTaskIds.has(task.id) && homeworkTaskDone(task, answer, confirmedWriting(task.id)) === true) || (writing && writingComplete(writingValues(task, answer)))}
+            unsubmitted={isHomeworkDraft(answer)} marked={!!writingCard?.marked || !!(revBy[sid ?? own] ?? {})[task.id]?.ok}
             historyFrom={d.homeworkHistoryFrom ?? d.id} beforeReview={flushAnswers} />}
           {inHw && <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={writingCard?.comment}
             hideTrigger={teacher} label="Комментарий к упражнению" openRequest={exerciseComment?.lessonId === writingLessonId &&
