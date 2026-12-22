@@ -801,6 +801,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
     else if (ev === "imageAnnotationsChanged") router.refresh();
     else if (ev === "reload") {
       if (!teacher && x.templateChanged === true) {
+        // The open student page must show the newly pinned lesson immediately.
+        // Draft text from the previous material stays in this tab and is retried on return.
+        prepareStudentRefresh(true);
+        router.refresh();
         checkPinnedLesson();
         return;
       }
