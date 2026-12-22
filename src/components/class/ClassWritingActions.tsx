@@ -47,13 +47,13 @@ export function ClassWritingActions({ lessonId, taskId, batchId, values, beforeR
   }
 
   if (!complete) return <p className="mt-3 small muted">Упражнение ещё не заполнено. Ученик может продолжать работу.</p>;
+  const checked = marked || localMark;
   return <div className="mt-3 flex flex-wrap items-center gap-2">
-    <button className={`btn sm ${marked || localMark ? "tinted" : "secondary"}`} type="button" aria-pressed={marked || localMark}
-      disabled={busy || marked || localMark} onClick={() => void save()}><Icon name="check" size="sm" />Всё верно</button>
+    {!checked && <button className="btn secondary sm" type="button" disabled={busy} onClick={() => void save()}><Icon name="check" size="sm" />Всё верно</button>}
     <Link className="btn tinted sm" href={href} prefetch={false} onNavigate={(event) => {
       event.preventDefault();
       if (!busy) void beforeReview().then(() => router.push(href));
-    }}><Icon name="pencil" size="sm" />Проверить</Link>
+    }}><Icon name="pencil" size="sm" />{checked ? "Изменить проверку" : "Проверить"}</Link>
     {message && <span className="small muted order-1 basis-full" role="status">{message}</span>}
   </div>;
 }

@@ -188,6 +188,15 @@ async function main() {
     assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "accept", version: 6, feedback: {} })).status, 200);
     assert.deepEqual((await view(a)).tasks.map(({ state }) => state), ["accepted", "accepted", "accepted"]);
     assert.equal((await view(a)).tasks[1].attempts[0].feedback.fields["0"].spans[0].note, "Use have");
+    const rewrite = { type: "revision" as const, taskId: essay.id, version: (await view(a)).version, values: { text: "Synthetic essay rewritten." }, submit: true };
+    assert.equal((await changeWritingHomework(a.lesson.id, a.user, rewrite)).status, 200);
+    assert.equal((await view(a)).tasks[0].state, "submitted");
+    assert.equal((await view(a)).tasks[0].attempts.length, 1);
+    assert.equal((await view(a)).tasks[0].attempts[0].values.text, "Synthetic essay 0");
+    assert.equal((await view(a)).tasks[0].values.text, "Synthetic essay rewritten.");
+    assert.equal((await homeworkPendingReview(teacher.id)).length, 2);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "accept", version: (await view(a, true)).version, feedback: {} })).status, 200);
+    assert.equal((await view(a)).tasks[0].state, "accepted");
     assert.equal((await homeworkPendingReview(teacher.id)).length, 1);
     for (const task of [translate, transform]) {
       assert.equal(writingComplete(writingValues(task, { val: incomplete.values })), false);

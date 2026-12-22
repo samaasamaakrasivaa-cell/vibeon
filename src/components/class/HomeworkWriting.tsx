@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AiCheckView } from "../ai/AiCheckView";
 import { StudentCheck } from "../ai/AiReviewPanel";
@@ -162,12 +163,12 @@ export function PublishedWritingFeedback({ original, field }: { original: string
   const corrected = different ? undefined : correctedWriting(field);
   return <div className={styles.publishedFeedback}>
     <div>
-      <h3>Пометки преподавателя</h3>
-      <div className={styles.paper}><MarkedText field={different ? { text: original, spans: [] } : field} /></div>
+      <h3>Работа с исправлениями</h3>
+      <div className={styles.paper}><MarkedText field={field} /></div>
     </div>
-    {(different || corrected !== undefined) && <details className={styles.correctedWriting}>
+    {corrected !== undefined && !different && <details className={styles.correctedWriting}>
       <summary>Исправленная версия</summary>
-      <div className={styles.paper}>{different ? <MarkedText field={field} /> : <div className={styles.text}>{corrected}</div>}</div>
+      <div className={styles.paper}><div className={styles.text}>{corrected}</div></div>
     </details>}
   </div>;
 }
@@ -306,9 +307,62 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false, ac
   </div>;
 }
 
+export function StudentWritingRewrite({ lessonId, taskId, prompts, batchId }: {
+  lessonId: string; taskId: string; prompts: { key: string; prompt: string }[]; batchId?: string;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [values, setValues] = useState<WritingValues>(() => Object.fromEntries(prompts.map(({ key }) => [key, ""])));
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const query = batchId ? `?batch=${encodeURIComponent(batchId)}` : "";
+
+  async function send(submit: boolean) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const current = await fetch(`/api/homework/${lessonId}${query}`, { cache: "no-store" });
+      if (!current.ok) throw new Error();
+      const view: WritingView = await current.json();
+      const response = await fetch(`/api/homework/${lessonId}${query}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "revision", taskId, values, submit, version: view.version, answerKey: view.answerKey, batchId }),
+      });
+      if (!response.ok) throw new Error();
+      setMessage(submit ? "Новая попытка отправлена на проверку." : "Черновик ответа сохранён.");
+      if (submit) {
+        setSent(true);
+        setOpen(false);
+        setValues(Object.fromEntries(prompts.map(({ key }) => [key, ""])));
+        router.refresh();
+      }
+    } catch {
+      setMessage("Изменение не сохранено. Повторите попытку.");
+    } finally { setBusy(false); }
+  }
+
+  return <div className={styles.revision}>
+    {!sent && !open && <button className="btn secondary sm" type="button" onClick={() => setOpen(true)}>Переписать работу</button>}
+    {open && <>
+      <h3>Новая попытка</h3>
+      {prompts.map(({ key, prompt }, position) => <label key={key}>{prompt || `Ответ ${position + 1}`}
+        <textarea className="textarea" aria-label={`Новая попытка · строка ${position + 1}`} disabled={busy} maxLength={maxWritingText}
+          value={values[key] ?? ""} onChange={(event) => setValues((before) => ({ ...before, [key]: event.target.value }))} />
+      </label>)}
+      <div className={styles.actions}>
+        <button className="btn secondary sm" type="button" disabled={busy} onClick={() => void send(false)}>Сохранить черновик ответа</button>
+        <button className="btn primary" type="button" disabled={busy || !writingComplete(values)} onClick={() => void send(true)}>Отправить на проверку</button>
+      </div>
+      {!writingComplete(values) && <p className={styles.muted}>Для отправки заполните все строки упражнения.</p>}
+    </>}
+    {message && <p className={styles.muted} role="status">{message}</p>}
+  </div>;
+}
+
 export function History({ task }: { task: Pick<Task, "attempts" | "prompts"> }) {
   if (!task.attempts.length) return null;
-  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38, partial, ai, ai2 }, index) =>
+  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38, speaking4, partial, ai, ai2 }, index) =>
     <details key={`${returnedAt}-${index}`}>
       <summary>{partial ? "До продолжения работы" : "Попытка " + (index + 1)} · ответ и комментарии</summary>
       {legacyComment && <p className={styles.note}>{legacyComment}</p>}
@@ -316,6 +370,7 @@ export function History({ task }: { task: Pick<Task, "attempts" | "prompts"> }) 
       {feedback.note && <p className={styles.note}>{feedback.note}</p>}
       {comment && <p className={styles.note}>{comment}</p>}
       {ege38 && <Ege38Published report={ege38} />}
+      {speaking4 && <Speaking4Published report={speaking4} hideText />}
       {task.prompts.map(({ key, prompt }) => <div key={key} className={styles.field}>
         <p>{prompt}</p>
         {feedback.fields[key] ? <PublishedWritingFeedback original={values[key] ?? ""} field={feedback.fields[key]} /> :
@@ -727,7 +782,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               return ok;
             }} />}
         {ege38?.published && <Ege38Published report={ege38.published} />}
-        {task.speaking4Published && <Speaking4Published report={task.speaking4Published} />}
+        {task.speaking4Published && <Speaking4Published report={task.speaking4Published} hideText={!!task.published} />}
 
         {teacher && <div className={`${styles.actions} ${styles.taskActions}`}>
           {complete && task.state !== "accepted" && <button className="btn tinted sm" disabled={busy} type="button" onClick={() => {
@@ -750,10 +805,10 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         </div>}
         {!teacher && <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={task.comment} label="Комментарий к упражнению" />}
         <History task={task} />
-        {!teacher && task.state === "returned" && <>
+        {!teacher && (task.state === "returned" || task.state === "accepted") && <>
           <div className={styles.actions}>
-            <button className="btn secondary sm" type="button" onClick={() => updateRevision(task, { ...task.values })}>Редактировать ответ</button>
-            <button className="btn secondary sm" type="button" onClick={() => updateRevision(task, Object.fromEntries(task.prompts.map(({ key }) => [key, ""])))}>Переписать ответ</button>
+            {task.state === "returned" && <button className="btn secondary sm" type="button" onClick={() => updateRevision(task, { ...task.values })}>Редактировать ответ</button>}
+            <button className="btn secondary sm" type="button" onClick={() => updateRevision(task, Object.fromEntries(task.prompts.map(({ key }) => [key, ""])))}>{task.state === "accepted" ? "Переписать работу" : "Переписать ответ"}</button>
           </div>
           {revision && <div className={styles.revision}>
             <h3>Новая попытка</h3>
