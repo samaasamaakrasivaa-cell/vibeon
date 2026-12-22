@@ -64,7 +64,7 @@ import { Speaking4Published } from "./Speaking4Published";
 import { FinishHomeworkReview } from "./FinishHomeworkReview";
 import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
 import { exerciseDiscussion, type DiscussionSummary } from "@/lib/homework-discussion";
-import { arrowHomeworkStatus, type ArrowAcceptances } from "@/lib/homework-arrow";
+import { arrowHomeworkStatus, isHomeworkArrow, type ArrowAcceptances } from "@/lib/homework-arrow";
 import { HomeworkTools, type PastHomework } from "./HomeworkTools";
 import { checkedHomework, homeworkHints } from "@/lib/homework-self-check";
 import { homeworkTaskDone, isHomeworkDraft, submissionRequired } from "@/lib/homework-review";
@@ -1849,9 +1849,19 @@ export function ClassRoom({ d }: { d: ClassData }) {
               status === "AUTO_CHECKED" ? t("cls.st.auto") : lang === "ru" ? "Принято" : "Accepted"}</span>}
             {tools}
             {publishedWriting}
-            {!publishedWriting && status === "NEEDS_REVIEW" && <div className={styles.homeworkPublication}>
-              {writingPrompts(task).map(({ key }) => <p key={key} className="m-0 whitespace-pre-wrap">{writingValues(task, answer)[key]}</p>)}
-            </div>}
+            {/* Принятая письменная работа остаётся на карточке: ученик видит свои строки и другой верный вариант. */}
+            {!publishedWriting && isHomeworkArrow(task.type) ? (
+              errOnly
+                ? <ErrCard attempt={resetTick[task.id] ?? 0}><fieldset disabled className="min-w-0 m-0 border-0 p-0"><TaskBody task={task} /></fieldset></ErrCard>
+                : <fieldset disabled className="min-w-0 m-0 border-0 p-0"><TaskBody task={task} /></fieldset>
+            ) : !publishedWriting && writingPrompts(task).some(({ key }) => writingValues(task, answer)[key]?.trim()) ? (
+              <div className={styles.homeworkPublication}>
+                {writingPrompts(task).map(({ key }) => {
+                  const line = writingValues(task, answer)[key];
+                  return line.trim() ? <p key={key} className="m-0 whitespace-pre-wrap">{line}</p> : null;
+                })}
+              </div>
+            ) : null}
             {speaking4 && <Speaking4Published report={speaking4} hideText={!!publishedWriting} />}
             {!teacher && writingCard?.accepted && <StudentWritingRewrite lessonId={writingLessonId} taskId={task.id} prompts={writingPrompts(task)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id} />}
             {writingPrompts(task).map(({ key }, index) => <HomeworkThread key={key} taskId={task.id} row={key}
@@ -2734,7 +2744,7 @@ function Homework({ localAudio, myLessons, priorityControls, steps, saving, inde
   const [completedOnOpen] = useState(completed);
   const [reviewIds, setReviewIds] = useState<Set<string> | null>(null);
   const showPrepared = teacher && section === "prepared";
-  // разбор ошибок: только задания с ошибками, а в них — только строки с ошибкой (задание целиком — кнопкой у задания)
+  // разбор ошибок: задания с ошибками; засчитанная строка остаётся, точный ключ без ошибки скрыт
   const say = (w: string) => { const u = new SpeechSynthesisUtterance(w); u.lang = "en-GB"; u.rate = 0.9; speechSynthesis.cancel(); speechSynthesis.speak(u); };
   const [f, setF] = useState<"all" | "auto" | "needs" | "unfinished" | "optional" | "ready" | "revision" | "completed">("all");
   const [retained, setRetained] = useState<string[]>([]);

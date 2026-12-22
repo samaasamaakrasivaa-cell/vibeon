@@ -42,3 +42,13 @@ export function arrowKeyMatches(task: { type: string; content: string }, value: 
   if (parsed.kind !== "pairsArrow") return undefined;
   return Object.fromEntries(parsed.items.map(({ answers }, index) => [index, !!value[index]?.trim() && !!answers.length && same(value[index], answers)]));
 }
+
+/** Error review keeps a counted alternative. A clean key match with no wrong try stays hidden. */
+export function arrowErrorRowVisible(row: {
+  hasKey: boolean; filled: boolean; keyMatch: boolean; wasWrong: boolean; manuallyAccepted: boolean; exerciseAccepted: boolean;
+}) {
+  if (!row.hasKey) return false;
+  if (row.manuallyAccepted) return true;
+  if (row.exerciseAccepted && row.filled && !row.keyMatch) return true;
+  return !row.keyMatch || row.wasWrong;
+}
