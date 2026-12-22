@@ -1102,25 +1102,47 @@ function Pic({ im, cls = "" }: { im: TaskPhoto; cls?: string }) {
   );
 }
 
-function Images({ o }: { o: TaskOptions }) {
+function ImageAnswer({ task, index }: { task: TaskData; index: number }) {
+  const { t } = useT();
+  const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
+  const key = String(index);
+  const text = val[key] ?? "";
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const lim = task.options.limitWords;
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <Fixable tid={task.id} k={key} src={text} rows={6}>
+        <AnswerTextarea fit className="textarea" style={{ minHeight: 140 }} value={text} onAnswer={(value) => setVal((current) => ({ ...current, [key]: value }))} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
+        <span className={`small ${lim && words > lim ? "text-bad" : "text-text3"}`}>{t("tk.words", { n: words })}{lim ? ` / ${lim}` : ""} · {t("tk.teacherChecks")}</span>
+      </Fixable>
+      <AnswerDiscussion taskId={task.id} row={key} value={text} />
+    </div>
+  );
+}
+
+function Images({ task, o }: { task?: TaskData; o: TaskOptions }) {
   const { t } = useT();
   const imgs = o.images ?? [];
   const [i, setI] = useState(0);
+  const answer = !!task && o.answer === true;
   useEffect(() => { for (const im of o.images ?? []) { const x = new Image(); x.src = im.src; } }, [o.images]);
   if (!imgs.length) return <div className="tk-empty"><Icon name="image" />{t("tk.noImages")}</div>;
   if (o.layout === "stack" || imgs.length === 1)
-    return <div className="flex flex-col gap-3">{imgs.map((im, k) => <figure key={k} className="m-0"><Pic im={im} />{im.caption && <figcaption className="small muted mt-1">{im.caption}</figcaption>}</figure>)}</div>;
+    return <div className="flex flex-col gap-3">{imgs.map((im, k) => <figure key={k} className="m-0"><Pic im={im} />{im.caption && <figcaption className="small muted mt-1">{im.caption}</figcaption>}{answer && task && <ImageAnswer task={task} index={k} />}</figure>)}</div>;
   const im = imgs[Math.min(i, imgs.length - 1)];
   const go = (delta: number) => setI((cur) => (cur + delta + imgs.length) % imgs.length);
   return (
-    <figure className="tk-gallery m-0">
-      <Pic key={`${i}-${im.src}`} im={im} />
-      <figcaption className="tk-gallery-bar">
-        <button type="button" className="tk-nav" onClick={() => go(-1)} aria-label={t("tk.prevImage")}><Icon name="chevl" /></button>
-        <span className="tk-gallery-count small muted">{im.caption ? `${im.caption} · ` : ""}{i + 1}/{imgs.length}</span>
-        <button type="button" className="tk-nav" onClick={() => go(1)} aria-label={t("tk.nextImage")}><Icon name="right" /></button>
-      </figcaption>
-    </figure>
+    <div className="flex flex-col gap-2">
+      <figure className="tk-gallery m-0">
+        <Pic key={`${i}-${im.src}`} im={im} />
+        <figcaption className="tk-gallery-bar">
+          <button type="button" className="tk-nav" onClick={() => go(-1)} aria-label={t("tk.prevImage")}><Icon name="chevl" /></button>
+          <span className="tk-gallery-count small muted">{im.caption ? `${im.caption} · ` : ""}{i + 1}/{imgs.length}</span>
+          <button type="button" className="tk-nav" onClick={() => go(1)} aria-label={t("tk.nextImage")}><Icon name="right" /></button>
+        </figcaption>
+      </figure>
+      {answer && task && <ImageAnswer task={task} index={Math.min(i, imgs.length - 1)} />}
+    </div>
   );
 }
 
@@ -1371,7 +1393,7 @@ export function TaskBody({ task, teacherPreview }: { task: TaskData; teacherPrev
     case "translate": return <Arrow key={task.content} task={task} />;
     case "dictation": return <Dictation key={task.content} task={task} />;
     case "crossword": return <CrosswordView key={task.content} task={task} />;
-    case "image": return <Images o={o} />;
+    case "image": return <Images task={task} o={o} />;
     case "video":
       return <div><TaskVideo key={o.src} title={task.title} options={o} /><Script o={o} /></div>;
     case "audio":

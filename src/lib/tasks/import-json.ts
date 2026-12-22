@@ -8,7 +8,7 @@ import { cleanInfo, type TInfo } from "./teacher-info";
 /** Опции из файла: в том числе режим пропусков и закреплённые строки (0-based). */
 export type ImpOpts = {
   homeworkContext?: HomeworkContext; aiTalk?: boolean; aiMins?: number; limitSec?: number;
-  markRequired?: boolean; markable?: boolean; nonum?: boolean; mode?: "drag"; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
+  markRequired?: boolean; markable?: boolean; answer?: boolean; limitWords?: number; aipre?: boolean; nonum?: boolean; mode?: "drag"; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
 type ImportOptions = { allowDrag?: boolean; keepMedia?: boolean };
 type ImportedMedia = { urls: unknown[]; label?: unknown; images?: unknown; layout?: unknown; clipStart?: unknown; clipEnd?: unknown; script?: unknown; showScript?: unknown };
 export type ImpTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: ImpOpts; media?: ImportedMedia };
@@ -38,6 +38,9 @@ export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
     ...conditions(o, type),
     ...(typeof o.markRequired === "boolean" && (type === "text" || type === "mark") ? { markRequired: o.markRequired } : {}),
     ...(o.markable === true && type === "text" ? { markable: true } : {}),
+    ...(o.answer === true && type === "image" ? { answer: true } : {}),
+    ...(type === "image" && o.answer === true && typeof o.limitWords === "number" && o.limitWords > 0 ? { limitWords: Math.round(o.limitWords) } : {}),
+    ...(type === "image" && o.answer === true && o.aipre === true ? { aipre: true } : {}),
     ...(o.nonum === true ? { nonum: true } : {}),
     ...(type === "gap" && o.mode === "drag" ? { mode: "drag" } : {}),
     ...(typeof o.teacherKey === "string" && o.teacherKey.trim() ? { teacherKey: o.teacherKey.trim().slice(0, 5000) } : {}),
@@ -51,6 +54,12 @@ function opts(o: Record<string, unknown>, type: string): ImpOpts | undefined {
   const r = conditions(options, type);
   const required = o.markRequired ?? options?.markRequired;
   if ((o.markable ?? options?.markable) === true && type === "text") r.markable = true;
+  if (type === "image" && (o.answer ?? options?.answer) === true) {
+    r.answer = true;
+    const limit = o.limitWords ?? options?.limitWords;
+    if (typeof limit === "number" && limit > 0) r.limitWords = Math.round(limit);
+    if ((o.aipre ?? options?.aipre) === true) r.aipre = true;
+  }
   if (typeof required === "boolean" && (type === "mark" || type === "text")) r.markRequired = required;
   if (o.nonum === true) r.nonum = true;
   if (type === "gap" && (o.options as { mode?: unknown } | null | undefined)?.mode === "drag") r.mode = "drag";

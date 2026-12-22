@@ -31,7 +31,8 @@ export async function editEarlierHomeworkTask(
     // must keep the original options verbatim, including older formats.
     const optionsChanged = !isDeepStrictEqual(task.options, submittedOptions) && !isDeepStrictEqual(task.options, edit.options);
     const changingExercise = edit.content !== task.content || optionsChanged;
-    const freeResponse = ["essay", "record"].includes(task.type) || (task.type === "speak" && !optionsChanged);
+    const freeResponse = ["essay", "record"].includes(task.type) || (task.type === "speak" && !optionsChanged)
+      || (task.type === "image" && (task.options as { answer?: boolean } | null)?.answer === true);
     const protectedAnswer: Prisma.AnswerWhereInput = freeResponse
       ? { status: { not: "DRAFT" } }
       : { OR: [{ status: { not: "DRAFT" } }, { NOT: { payload: { equals: {} } } }] };

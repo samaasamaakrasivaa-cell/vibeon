@@ -45,7 +45,7 @@ export async function POST(request: Request, { params }: Context) {
     if (!Object.values(values).some((text) => text.trim())) return reply(422);
     try {
       const result = await suggestWritingEdits(values, user.id,
-        [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null], user.lang === "EN" ? "en" : "ru", task.type === "essay", task.type === "essay" && command.speaking4);
+        [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null], user.lang === "EN" ? "en" : "ru", task.type === "essay" || task.type === "image", task.type === "essay" && command.speaking4);
       return NextResponse.json({ values, ...result });
     } catch (error) {
       const reason = error instanceof WritingAiError || error instanceof AiError ? error.code

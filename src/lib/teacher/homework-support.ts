@@ -86,7 +86,7 @@ function sources(teacherId: string, ids: string[]): Prisma.AnswerWhereInput {
     studentId: { in: ids }, status: "REVIEWED",
     student: { teacherId, status: "ACTIVE", teacher: { blockedAt: null } },
     lessonInstance: { teacherId, status: { in: ["PLANNED", "DONE"] }, homework: { isNot: null } },
-    task: { type: { in: ["essay", "open", "translate", "transform", "record", "speak"] }, template: { unit: { course: { teacherId } } } },
+    task: { type: { in: ["essay", "open", "translate", "transform", "record", "speak", "image"] }, template: { unit: { course: { teacherId } } } },
   };
 }
 

@@ -34,7 +34,7 @@ export function HomeworkTools({ teacher, task, plan, answer, history = [], bookm
   const complete = homeworkTaskDone(task, { ...answer, hwDraft: false });
   const dialogue = aiDialogue(task);
   const value = dialogue ? answer?.talk : speech ? speechSubmissionValue(answer) : task.type === "essay" ? answer?.text : answer?.val;
-  const submit = !managed && submissionRequired(task.type) && !task.options.aiTalk && draft;
+  const submit = !managed && submissionRequired(task.type, task.options) && !task.options.aiTalk && draft;
   const run = async (type: "hwSubmit" | "hwBookmark") => {
     setBusy(true);
     try {

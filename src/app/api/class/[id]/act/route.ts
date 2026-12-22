@@ -21,7 +21,7 @@ import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
 import { currentCorrection, reviewedArrowStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
-import { readWritingWork, unfinishedReview, writingLiveKey, writtenTask } from "@/lib/homework-writing";
+import { readWritingWork, unfinishedReview, writingLiveKey, writtenExercise } from "@/lib/homework-writing";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
 import { cleanFinal, compareEdits, editRevision, type CheckResult } from "@/lib/ai/check-core";
 import { speechAnswerSource } from "@/lib/ai/speech-answer-source";
@@ -47,7 +47,7 @@ import { setHomeworkAssignment } from "@/lib/tasks/homework-selection";
 import { completeNotes, notify, notifyPayer } from "@/lib/notify";
 
 async function withLegacyAnswer(
-  lessonId: string, task: { id: string; type: string },
+  lessonId: string, task: { id: string; type: string; options?: unknown },
   run: (client: Prisma.TransactionClient, afterCommit: (effect: () => void | Promise<void>) => void) => Promise<NextResponse>,
   useTransaction = false,
   resume?: { studentId: string; task: Task },
@@ -55,7 +55,7 @@ async function withLegacyAnswer(
 ) {
   const effects: (() => void | Promise<void>)[] = [];
   const defer = (effect: () => void | Promise<void>) => { effects.push(effect); };
-  const written = writtenTask(task.type);
+  const written = writtenExercise(task);
   const transaction = async (tx: Prisma.TransactionClient) => {
     if (opened) await lockShortAccount(tx, opened, lessonId, task.id);
     if (written) {
@@ -224,14 +224,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         else if (rec.recording !== previousPayload.recording) return bad("stale recording");
       }
       const payload: Prisma.JsonObject = { ...previousPayload, [key]: body.value ?? null };
-      const teacherCheck = ["essay", "open", "record", "transform", "translate"].includes(task.type);
+      const teacherCheck = ["essay", "open", "record", "transform", "translate"].includes(task.type)
+        || (task.type === "image" && (task.options as TaskOptions | null)?.answer === true);
       // комментарии учителя к полям (gnotes) — не ответ ученика: статус не меняется
       // комментарии и исправленная версия от учителя (gnotes, corr, corrSent) — не ответ ученика; ученик их не пишет
       // «проработали» (worked) — отметка учителя в уроке, тоже не ответ ученика
       if (["gnotes", "corr", "corrSent", "worked"].includes(key) && !teacher) return bad("teacher only");
       if (key === "talkFinished" || key === "rounds" || key === "recording" || key === "hwDraft") return bad(key);
       const teacherNote = ["gnotes", "corr", "corrSent", "worked"].includes(key);
-      const explicit = assigned && submissionRequired(task.type) && !teacherNote && !teacher;
+      const explicit = assigned && submissionRequired(task.type, task.options) && !teacherNote && !teacher;
       const speechAnswerEdit = explicit && key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk));
       const returned = (prev?.teacherReview as { ok?: boolean } | null)?.ok === false;
       if (explicit && previousPayload.talkFinished === true) return bad("reviewed");
@@ -280,7 +281,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           await client.$executeRaw`UPDATE "LessonInstance" SET live = jsonb_set(coalesce(nullif(live,'null'::jsonb),'{}'::jsonb), '{homeworkMilestonesV1}', ${JSON.stringify(marks)}::jsonb) WHERE id = ${tg.id}`;
         }
       }
-      const writingChanged = writtenTask(task.type) && (key === "text" || key === "val") &&
+      const writingChanged = writtenExercise(task) && (key === "text" || key === "val") &&
         JSON.stringify(previousPayload[key]) !== JSON.stringify(payload[key]);
       const transcriptChanged = key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk)) &&
         speechAnswerSource(previousPayload)?.fingerprint !== speechAnswerSource(payload)?.fingerprint;

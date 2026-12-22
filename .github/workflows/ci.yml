@@ -75,6 +75,7 @@ jobs:
         run: |
           node --conditions=react-server --import tsx scripts/check-teacher-review-queue.ts
           node --conditions=react-server --import tsx scripts/check-homework-writing.ts
+          node --import tsx scripts/check-image-answer.ts
           AI_PROVIDER=mock node --conditions=react-server --import tsx scripts/check-homework-ege-38.ts
           UPLOAD_DIR="$RUNNER_TEMP/vibeon-ege-condition" AI_PROVIDER=mock node --conditions=react-server --import tsx scripts/check-homework-ege-condition.ts
           UPLOAD_DIR="$RUNNER_TEMP/vibeon-ege-speaking" AI_PROVIDER=mock node --conditions=react-server --import tsx scripts/check-ege-speaking-4.ts

@@ -20,7 +20,7 @@ import { useVisibleReads } from "@/components/chat/useChatHistory";
 import { markThreadRead } from "@/lib/student/actions";
 import { TgAskInMsg } from "../TgAskInMsg";
 import Link from "next/link";
-import { writingComplete, writtenTask, writingPrompts, writingValues } from "@/lib/homework-writing";
+import { writingComplete, writtenExercise, writingPrompts, writingValues } from "@/lib/homework-writing";
 import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import type { Speaking4Report } from "@/lib/speaking4-review";
 import { HomeworkTimeline, homeworkHistoryLink, type HomeworkHistoryEntry } from "./HomeworkTimeline";
@@ -301,11 +301,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
       const incoming = gTeacher ? d.byStudent?.[sid]?.answers ?? {} : d.answers;
       const selection = reviewAssignmentFor(sid);
       if (!selection) continue;
-      const changed = assignedHomeworkTasks(d.tasks, selection).filter(({ id, type }) =>
-        (before.discussionByLesson?.[instanceId]?.history?.[id]?.length ?? 0) !== generationFor(id, sid) ||
-        (teacher && (writtenTask(type) || submissionRequired(type))) ||
-        (!teacher && (type === "record" || type === "speak" || d.managedWriting?.includes(id))) ||
-        !before.tasks.some((t) => t.id === id && isAssignedHomeworkTask(t, before.groupReviewAssignments?.[sid] ?? before.homework))
+      const changed = assignedHomeworkTasks(d.tasks, selection).filter((task) =>
+        (before.discussionByLesson?.[instanceId]?.history?.[task.id]?.length ?? 0) !== generationFor(task.id, sid) ||
+        (teacher && (writtenExercise(task) || submissionRequired(task.type, task.options))) ||
+        (!teacher && (task.type === "record" || task.type === "speak" || d.managedWriting?.includes(task.id))) ||
+        !before.tasks.some((t) => t.id === task.id && isAssignedHomeworkTask(t, before.groupReviewAssignments?.[sid] ?? before.homework))
       ).map(({ id }) => id);
       if (!changed.length) continue;
       setAnsBy((all) => {
@@ -379,14 +379,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
   useEffect(() => {
     if (!d.preview) return;
     const lessonId = d.homeworkLessonId ?? d.id;
-    const taskIds = d.tasks.filter((task) => (writtenTask(task.type) || (isRecordingTask(task) && isAssignedHomeworkTask(task, d.homework))) &&
+    const taskIds = d.tasks.filter((task) => (writtenExercise(task) || (isRecordingTask(task) && isAssignedHomeworkTask(task, d.homework))) &&
       d.writingSnapshotAt > (writingChangedAt[`${lessonId}:${task.id}`] ?? 0)).map(({ id }) => id);
     if (taskIds.length) setAnsBy((all) => ({ ...all, [own]: restoreVisibleHomework(all[own], d.answers, taskIds) }));
   }, [d.preview, d.id, d.homeworkLessonId, d.homework, d.tasks, d.answers, d.writingSnapshotAt, own, writingChangedAt]);
   const refreshWriting = useCallback((taskId: string, studentId: string | null, changedAt: unknown, reset: boolean) => {
     if (typeof changedAt !== "number") return;
     const task = d.tasks.find((candidate) => candidate.id === taskId);
-    if (task && !writtenTask(task.type) && !isRecordingTask(task)) return;
+    if (task && !writtenExercise(task) && !isRecordingTask(task)) return;
     const lessonIds = gTeacher ? d.group!.members.filter(({ sid }) => !studentId || sid === studentId).map(({ instanceId }) => instanceId)
       : [d.homeworkLessonId ?? d.id];
     setWritingChangedAt((previous) => {
@@ -835,7 +835,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (lastChatConnection.current === d.id) {
       if (!teacher) prepareStudentRefresh(true, true);
       router.refresh();
-    } else if (d.tasks.some((task) => writtenTask(task.type) || isRecordingTask(task) || (task.section === "lesson" && task.options.images?.length))
+    } else if (d.tasks.some((task) => writtenExercise(task) || isRecordingTask(task) || (task.section === "lesson" && task.options.images?.length))
       || (!teacher && !d.preview && tab === "homework")) {
       if (!teacher) prepareStudentRefresh(false);
       router.refresh();
@@ -1666,7 +1666,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       if (teacher ? needsReviewFor(task, sid) : done && statusesAll[task.id] === "NEEDS_REVIEW" && arrowHomeworkStatus(task, answer) !== "AUTO_CHECKED") pendingHomeworkReview.add(task.id);
       const status = d.homeworkReviewStatuses?.[sid]?.[task.id];
       if (done === true && completedHomework.has(task.id) && STUDENT_KEYS(answer) && (arrowHomeworkStatus(task, answer) === "AUTO_CHECKED" ||
-        countsAsAutoCheckedHomework(task.type, status, !!revBy[sid]?.[task.id]))) {
+        countsAsAutoCheckedHomework(task.type, status, !!revBy[sid]?.[task.id], task.options))) {
         autoCheckedHomework.add(task.id);
       }
     }
@@ -1753,9 +1753,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const assignment = speaking && sid ? reviewAssignmentFor(sid) : undefined;
         const canReview = answer?.hwDraft || (inHw && speaking && !speechAnswer?.recording && !speechAnswer?.source) ? false : speaking
           ? !!assignment && isAssignedHomeworkTask(task, assignment) && (task.type === "record" || !!(speechAnswer?.recording || speechAnswer?.source))
-          : canReviewHomeworkTask(task.type);
-        const writing = inHw && !d.preview && writtenTask(task.type) && writingPrompts(task).length > 0;
-        const managedWriting = !teacher && !d.preview && writtenTask(task.type) && d.managedWriting?.includes(task.id);
+          : canReviewHomeworkTask(task.type, task.options);
+        const writing = inHw && !d.preview && writtenExercise(task) && writingPrompts(task).length > 0;
+        const managedWriting = !teacher && !d.preview && writtenExercise(task) && d.managedWriting?.includes(task.id);
         const writingLessonId = m?.instanceId ?? d.homeworkLessonId ?? d.id;
         const writingCard = !gTeacher || m ? d.writingCards?.[writingLessonId]?.[task.id] : undefined;
         const publication = writingCard?.publication;
@@ -2660,7 +2660,7 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   const [commentEdit, setCommentEdit] = useState<string | null>(null);
   const c = commentEdit ?? (speechPublication === "current" ? review?.comment ?? "" : "");
   // эссе, открытый ответ, запись — новая проверка ИИ (2 шага, правки по тексту, сравнение моделей); остальное — как раньше
-  const v2 = task.type === "essay" || task.type === "open" || speaking;
+  const v2 = task.type === "essay" || task.type === "open" || speaking || (task.type === "image" && task.options.answer === true);
   const [selection, setSelection] = useState<{ source: string | null; pick: AiPick } | null>(null);
   const setPick = useCallback((pick: AiPick) => setSelection({ source: speechSource, pick }), [speechSource]);
   const pick = selection?.source === speechSource ? selection.pick : null;

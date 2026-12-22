@@ -343,9 +343,14 @@ export async function draftAnswer(id: string): Promise<Ok<{ answer: string }>> {
 
 // ───────── Проверка ответов ─────────
 
-function answerText(type: string, content: string, payload: Record<string, unknown>) {
+function answerText(type: string, content: string, payload: Record<string, unknown>, options?: unknown) {
   const p = parse(type as TaskType, content);
   if (type === "essay") return { text: String(payload.text ?? ""), task: content, expected: undefined };
+  if (type === "image" && (options as { answer?: boolean } | null)?.answer) {
+    const images = ((options as { images?: unknown[] } | null)?.images ?? []);
+    const val = (payload.val ?? {}) as Record<string, string>;
+    return { text: images.map((_, i) => String(val[i] ?? val[String(i)] ?? "")).join("\n"), task: content, expected: undefined };
+  }
   if (type === "record") { const r = payload.rec as { transcript?: string } | undefined; return { text: r?.transcript ?? "", task: content, expected: undefined }; }
   const val = (payload.val ?? {}) as Record<number, string>;
   if (p.kind === "pairsArrow") {
@@ -369,13 +374,13 @@ export async function checkAnswer(lessonInstanceId: string, taskId: string): Pro
   if (!task || !await classTaskCanBeUsed(task, lessonInstanceId, true)) return { ok: false, error: "not found" };
   const ans = await db.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: { lessonInstanceId, taskId, studentId: lesson.studentId } } });
   const payload = (ans?.payload ?? {}) as Record<string, unknown>;
-  const a = answerText(task.type, `${task.title}\n${task.content}`, payload);
+  const a = answerText(task.type, `${task.title}\n${task.content}`, payload, task.options);
   const { t } = await getT();
   if (!a.text.replace(/[\d.\s→—-]/g, "")) return { ok: false, error: t("ai.err.noAnswer") };
   const ctx = { ...(await aiCtx(user)), names: [lesson.student?.name, lesson.student?.lastName, user.name] };
   try {
     let check: Check;
-    if (task.type === "essay") check = await run("essay", { task: a.task, text: a.text, level: lesson.student?.level ?? undefined, limit: (task.options as { limitWords?: number })?.limitWords }, ctx);
+    if (task.type === "essay" || (task.type === "image" && (task.options as { answer?: boolean } | null)?.answer)) check = await run("essay", { task: a.task, text: a.text, level: lesson.student?.level ?? undefined, limit: (task.options as { limitWords?: number })?.limitWords }, ctx);
     else if (task.type === "record") check = await checkSpeech(a.task, a.text, ctx);
     else if ("items" in a && a.items) {
       // простые совпадения — кодом, без ИИ; остальное — ИИ оценивает альтернативные ответы

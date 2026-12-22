@@ -40,7 +40,7 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       work.bookmarks = [...bookmarks];
       if (action.on) live[milestonesKey] = markActivity(live,[id],["help"]);
     } else if (action.type === "hwSubmit") {
-      if (!answer || !submissionRequired(task.type) || work.exercises[id]?.state === "returned" ||
+      if (!answer || !submissionRequired(task.type, task.options) || work.exercises[id]?.state === "returned" ||
           (answer.teacherReview as {ok?: boolean} | null)?.ok === false) return false;
       if (aiDialogue(task)) {
         const payload = answer.payload as Prisma.JsonObject;
@@ -55,7 +55,7 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
         return true;
       }
       const { hwDraft: _, ...payload } = answer.payload as Prisma.JsonObject;
-      const value = task.type === "essay" ? payload.text : task.type === "open" ? payload.val : speechSubmissionValue(payload);
+      const value = task.type === "essay" ? payload.text : task.type === "open" || task.type === "image" ? payload.val : speechSubmissionValue(payload);
       if (value == null || !isDeepStrictEqual(value, action.value) || homeworkTaskDone(task, payload) !== true) return false;
       if (!isHomeworkDraft(answer.payload)) return false;
       if (answer.status !== "DRAFT") return false;

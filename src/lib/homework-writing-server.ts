@@ -21,7 +21,7 @@ import { arrowHomeworkStatus, arrowKeyMatches, isHomeworkArrow } from "./homewor
 import { archiveDiscussionNote, exerciseDiscussion, priorDiscussionNote, summarizeDiscussions } from "./homework-discussion";
 import {
   legacyWritingReturn, maxWritingText, readWritingWork, unfinishedReview, writingComplete, writingFeedback, writingHasFeedback, writingLiveKey,
-  writingPrompts, writingValues, writtenTask, teacherCanGradeWriting, withoutHomeworkDraft, type WritingFeedback, type WritingValues, type WritingWork,
+  writingPrompts, writingValues, writtenExercise, teacherCanGradeWriting, withoutHomeworkDraft, type WritingFeedback, type WritingValues, type WritingWork,
 } from "./homework-writing";
 
 const taskId = z.string().min(1).max(100);
@@ -69,14 +69,14 @@ export async function loadWritingHomework(client: Prisma.TransactionClient, less
   ]);
   const allAssigned = pool.filter((task) => (task.templateId === lesson.templateId || ids.includes(task.id)) && isAssignedHomeworkTask(task, homework));
   const batches = homeworkBatchesForTasks(homework.batches, allAssigned.map(({ id }) => id));
-  const writtenIds = new Set(allAssigned.filter((task) => writtenTask(task.type) && writingPrompts(task).length > 0).map(({ id }) => id));
+  const writtenIds = new Set(allAssigned.filter((task) => writtenExercise(task) && writingPrompts(task).length > 0).map(({ id }) => id));
   const batch = selection?.batchId ? batches.find(({ id }) => id === selection.batchId)
     : selection?.taskId ? batches.find(({ taskIds }) => taskIds.includes(selection.taskId!))
     : selection?.latestWriting ? batches.find(({ taskIds }) => taskIds.some((id) => writtenIds.has(id))) : undefined;
   if ((selection?.batchId || selection?.taskId) && !batch) return null;
   const assigned = batch ? allAssigned.filter(({ id }) => batch.taskIds.includes(id)) : allAssigned;
-  const tasks = assigned.filter((task) => writtenTask(task.type) && writingPrompts(task).length > 0);
-  const hasOtherReview = assigned.some((task) => !aiDialogue(task) && canReviewHomeworkTask(task.type) && !tasks.includes(task));
+  const tasks = assigned.filter((task) => writtenExercise(task) && writingPrompts(task).length > 0);
+  const hasOtherReview = assigned.some((task) => !aiDialogue(task) && canReviewHomeworkTask(task.type, task.options) && !tasks.includes(task));
   const order = new Map((homework.taskOrder.length ? homework.taskOrder : ids).map((id, index) => [id, index]));
   tasks.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
   const answerById = new Map(answers.map((answer) => [answer.taskId, answer]));
@@ -101,11 +101,11 @@ export function writingSourceKey(source: WritingValues) {
   return createHash("sha256").update(JSON.stringify(source)).digest("hex");
 }
 
-type WritingTask = { id: string; type: string; content: string };
+type WritingTask = { id: string; type: string; content: string; options?: unknown };
 
 export function currentWritingPublication(work: WritingWork, task: WritingTask,
   answer: (WritingAnswer & { shownToStudent: boolean }) | undefined) {
-  if (!answer || !writtenTask(task.type)) return;
+  if (!answer || !writtenExercise(task)) return;
   const exam = currentEge38Publication(work, task, answer);
   const exercise = work.exercises[task.id];
   const values = writingValues(task, answer.payload);
@@ -503,7 +503,7 @@ export async function startHomeworkEge38(lessonId: string, user: Owner, command:
 async function notifyHomeworkReviewed(
   tx: Prisma.TransactionClient,
   { lesson, answerById, work }: NonNullable<Awaited<ReturnType<typeof loadWritingHomework>>>,
-  tasks: { id: string; type: string; content: string }[],
+  tasks: { id: string; type: string; content: string; options?: unknown }[],
 ) {
   const student = lesson.student?.user;
   if (!student) return;

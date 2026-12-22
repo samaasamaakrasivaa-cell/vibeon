@@ -75,7 +75,7 @@ export function describeAction(s: StepInfo, en: boolean): [string, string] {
       en ? ["Draft saved. Submit it for review.", "View draft"] : ["Черновик сохранён. Осталось отправить.", "К черновику"];
     case "revise": return en ? ["Your teacher requested a revision", "Revise"] : ["Преподаватель вернул упражнение на доработку", "Исправить"];
     case "fill": {
-      if (s.type === "essay") return en ? ["Write your essay", "Open essay"] : ["Осталось написать эссе", "К эссе"];
+      if (s.type === "essay" || s.type === "image") return en ? ["Write your answer", "Open answer"] : ["Осталось написать ответ", "К ответу"];
       if (!s.filled && s.phase === "unstarted") return en ? ["Exercise not started", "Start"] : ["Упражнение не начато", "Начать"];
       const list = s.missing.slice(0,4).join(", ") + (s.missing.length > 4 ? " +" + (s.missing.length - 4) : "");
       return en ? [s.filled + " of " + s.count + " complete · Missing " + list, "Go to #" + s.missing[0]] :
