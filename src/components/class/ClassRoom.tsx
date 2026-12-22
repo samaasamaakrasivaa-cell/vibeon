@@ -2827,8 +2827,9 @@ function Homework({ localAudio, myLessons, priorityControls, steps, saving, inde
       !batch.taskIds.some((id) => returned.has(id) || unfinished.has(id) || pendingReview.has(id));
     const sectionKey = batch.id + String(done);
     const nextInBatch = !done && plan && f === "all" && actions.find(s => s.batch === batch.id);
-    const batchDone = batch.taskIds.filter((id) => completed.has(id)).length;
-    const batchRemaining = batch.taskIds.filter((id) => unfinished.has(id) || returned.has(id)).length;
+    const batchCounted = batch.taskIds.filter((id) => completed.has(id) || unfinished.has(id) || returned.has(id));
+    const batchDone = batchCounted.filter((id) => completed.has(id)).length;
+    const batchRemaining = batchCounted.filter((id) => unfinished.has(id) || returned.has(id)).length;
     const batchReview = batch.taskIds.some((id) => pendingReview.has(id));
     const batchRevision = batch.taskIds.some((id) => returned.has(id));
     const batchTone = batchRevision ? "orange" : batchReview ? "orange" : batchRemaining ? "blue" : "green";
@@ -2850,7 +2851,7 @@ function Homework({ localAudio, myLessons, priorityControls, steps, saving, inde
         status={batchStatus}
         tone={batchTone}
         done={batchDone}
-        total={batch.taskIds.length}
+        total={batchCounted.length}
         remaining={batchRemaining}
       />}
       {!teacher && !olderBatch && nextInBatch && plan?.(nextInBatch, true)}
