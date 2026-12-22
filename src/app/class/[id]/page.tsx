@@ -280,8 +280,9 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       if (!exercise && !publication && !speaking4) return [];
       const marked = role === "teacher" && exercise?.state === "accepted";
       const returned = exercise?.state === "returned";
+      const accepted = exercise?.state === "accepted";
       return exercise?.state || exercise?.comment || publication || speaking4
-        ? [[task.id, { comment: exercise?.comment, submitted: !!exercise?.state, marked, returned, publication, speaking4 }] as const] : [];
+        ? [[task.id, { comment: exercise?.comment, submitted: !!exercise?.state, marked, returned, accepted, publication, speaking4 }] as const] : [];
     });
     return [member.id, Object.fromEntries(entries)];
   }));

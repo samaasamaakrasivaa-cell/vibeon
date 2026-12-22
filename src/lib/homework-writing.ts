@@ -32,7 +32,7 @@ type PublishedCheck = {
   ai?: import("../components/ai/AiCheckView").AiCheck;
   ai2?: import("../components/ai/AiReviewPanel").StudentCheckData;
 };
-export type WritingAttempt = PublishedCheck & { partial?: boolean; values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report };
+export type WritingAttempt = PublishedCheck & { partial?: boolean; values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report; speaking4?: import("./speaking4-review").Speaking4Report };
 export type WritingExercise = {
   comment?: string;
   draft?: WritingFeedback;

@@ -156,7 +156,7 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
         hasRevision: teacher && !!saved?.revision,
         checkedWithSkips: isHomeworkArrow(task.type) && !writingComplete(values) && savedHomeworkDone(data, task) === true,
         awaitingSubmission: isHomeworkDraft(current?.payload) || (isHomeworkArrow(task.type) && !savedHomeworkDone(data, task)),
-        revisionKey: saved?.state === "returned" ? writingSourceKey({ id: current?.id ?? "", at: saved.returnedAt ?? "", source: sources[task.id], n: String(saved.attempts?.length ?? 0) }) : undefined,
+        revisionKey: (saved?.state === "returned" || saved?.state === "accepted") && saved.published ? writingSourceKey({ id: current?.id ?? "", at: saved.returnedAt ?? sources[task.id], source: sources[task.id], n: String(saved.attempts?.length ?? 0) }) : undefined,
         state: saved?.state ?? (!resumed && legacy?.ok === true ? "accepted" as const : undefined),
         acceptedRows: work.acceptedRows?.[task.id], keyMatches: arrowKeyMatches(task, values),
         draft: teacher && saved?.draftSource === sources[task.id] ? saved?.draft : undefined, published: publication?.language ?? saved?.published,
@@ -292,7 +292,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           if (!sameKeys(values, command.feedback.fields)) return { status: 400 } as const;
           exercises[task.id] = { ...saved, draft: command.feedback, draftSource: sources[task.id] };
         } else {
-          if (saved.state !== "returned" || !saved.published) return { status: 409 } as const;
+          if ((saved.state !== "returned" && saved.state !== "accepted") || !saved.published) return { status: 409 } as const;
           if (!sameKeys(values, command.values)) return { status: 400 } as const;
           if (!command.submit) {
             exercises[task.id] = { ...saved, revision: command.values };
@@ -308,6 +308,7 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
             const exam = currentEge38Publication(work, task, oldAnswer);
             const attempts = [...(saved.attempts ?? []), {
               values, feedback: exam?.language ?? saved.published, ege38: exam?.report,
+              speaking4: currentSpeaking4Publication(work, task, oldAnswer),
               legacyComment, comment: saved.comment, returnedAt: saved.returnedAt ?? new Date().toISOString(),
             }];
             if (work.ege38ByTask) delete work.ege38ByTask[task.id];
