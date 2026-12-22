@@ -681,6 +681,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           const manuallyAccepted = !!task.values[key]?.trim() && task.acceptedRows?.[key] === task.values[key];
           const accepted = task.state === "accepted" || manuallyAccepted;
           const matched = task.keyMatches?.[key] ?? false;
+          const counted = !!task.keyMatches && !matched && accepted && !!task.values[key]?.trim();
           const rowEditing = editing && !(task.keyMatches && (matched || accepted));
           const showPublished = published && (published.spans.length || published.text !== task.values[key]);
           return <div className={styles.row} key={key}>
@@ -691,7 +692,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                 <h3 className={styles.columnHeading}>{task.state === "submitted" ? `Попытка ${task.attempts.length + 1}` : "Ответ ученика"}
                   {editing && task.prompts.length > 1 ? ` · ${fieldIndex + 1}` : ""}
                 </h3>
-                <div className={`${styles.paper} ${task.keyMatches && (matched || accepted) ? styles.correct : ""}`}>
+                <div className={`${styles.paper} ${matched ? styles.correct : counted ? styles.counted : ""}`}>
                   <div className={styles.text}>{task.values[key] || "Ответ отсутствует"}</div>
                 </div>
               </div>
@@ -711,8 +712,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                   update={(field) => change(task, { ...feedback, fields: { ...feedback.fields, [key]: field } })} />
               </div>}
             </div>}
-            {task.keyMatches ? <HomeworkArrowReview taskId={task.id} row={key} answer={task.values[key] ?? ""} matched={matched} approved={accepted}
-              manuallyAccepted={manuallyAccepted} onVerdict={(accepted) => setWork((previous) => ({
+            {task.keyMatches ? <HomeworkArrowReview taskId={task.id} row={key} answer={task.values[key] ?? ""} keyText={task.keyTexts?.[key] ?? ""} matched={matched} approved={accepted}
+              manuallyAccepted={manuallyAccepted} reference={counted && task.keyTexts?.[key] ? <div className="hw-key-slot"><b>Ответ по ключу</b><span>{task.keyTexts[key]}</span></div> : undefined} onVerdict={(accepted) => setWork((previous) => ({
                 ...previous, tasks: previous.tasks.map((item) => {
                   if (item.id !== task.id || item.values[key] !== task.values[key]) return item;
                   const acceptedRows = { ...item.acceptedRows };

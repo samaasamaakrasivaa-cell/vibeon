@@ -1966,7 +1966,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
               exerciseComment.taskId === task.id ? exerciseComment.request : 0} />}
           {!speaking && reviewBox}
           {inHw && !teacher && !speaking && reviews[task.id] && <>
-              <TeacherReviewComment review={reviews[task.id]} />
+              {!(isHomeworkArrow(task.type) && reviews[task.id].ok && !reviews[task.id].comment?.trim()) &&
+                <TeacherReviewComment review={reviews[task.id]} />}
               {reviews[task.id].ai2 ? <div className="mt-2"><StudentCheck check={reviews[task.id].ai2!} /></div> :
                 reviews[task.id].ai && <div className="mt-2"><AiCheckView check={reviews[task.id].ai!} /></div>}
             </>}
