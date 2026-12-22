@@ -152,6 +152,10 @@ export type ClassData = {
 
 // Show only typed text. Never expose answer metadata, recording links or automatic check payloads.
 function previousText(key: string, value: unknown): string {
+  if (key === "rec") {
+    const transcript = value && typeof value === "object" && !Array.isArray(value) ? (value as { transcript?: unknown }).transcript : "";
+    return typeof transcript === "string" ? transcript.trim() : "";
+  }
   if (!["val", "text", "cell", "fix"].includes(key) && !key.startsWith("wordExample:")) return "";
   const parts = value && typeof value === "object" ? Object.values(value) : [value];
   return parts.filter(v => typeof v === "string" && v.trim()).join("\n");
@@ -304,7 +308,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
         !before.tasks.some((t) => t.id === id && isAssignedHomeworkTask(t, before.groupReviewAssignments?.[sid] ?? before.homework))
       ).map(({ id }) => id);
       if (!changed.length) continue;
-      setAnsBy((all) => ({ ...all, [sid]: restoreVisibleHomework(all[sid], incoming, changed) }));
+      setAnsBy((all) => {
+        const restored = restoreVisibleHomework(all[sid], incoming, changed);
+        if (teacher || sid !== own) return { ...all, [sid]: restored };
+        const next = { ...restored };
+        for (const edit of pendingStudentText.current.values()) {
+          if (edit.stamp !== lessonStampRef.current || !changed.includes(edit.taskId)) continue;
+          next[edit.taskId] = { ...(next[edit.taskId] ?? {}), [edit.field]: edit.value };
+        }
+        return { ...all, [sid]: next };
+      });
       setRevBy((all) => ({ ...all, [sid]: restoreVisibleHomework(all[sid], gTeacher ? d.byStudent?.[sid]?.reviews ?? {} : d.reviews, changed) }));
     }
   }, [d, generationFor, gTeacher, own, teacher, reviewAssignmentFor]);
@@ -1105,7 +1118,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const setAnswer = useCallback((taskId: string, key: string, value: unknown) => {
     const sid = viewRef.current;
     setAnsBy((all) => { const a = all[sid] ?? {}; return { ...all, [sid]: { ...a, [taskId]: { ...(a[taskId] ?? {}), [key]: value } } }; });
-    const text = !teacher && (key === "val" || key === "text" || key === "cell" || key === "fix" || key.startsWith("wordExample:"));
+    const text = !teacher && (key === "val" || key === "text" || key === "cell" || key === "fix" || key === "rec" || key.startsWith("wordExample:"));
     const queueKey = teacher ? sid + taskId + key : JSON.stringify([d.id, sid, taskId, key]);
     const assigned = !teacher && !d.preview && d.tasks.some((task) => task.id === taskId && isAssignedHomeworkTask(task, d.homework));
     const generation = generationFor(taskId, sid);
@@ -2169,7 +2182,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
                 {lang === "ru" ? "В этой вкладке остались несохранённые ответы." : "This tab contains unsaved answers."}
                 <div className="flex flex-wrap gap-2 items-center">
                   <b>{task.title}</b>
-                  <span className="small break-all">{typeof item.value === "string" ? item.value : JSON.stringify(item.value)}</span>
+                  <span className="small break-all">{previousText(item.key, item.value) || (typeof item.value === "string" ? item.value : "")}</span>
                   <button className="btn sm tinted" onClick={() => setAnswer(item.taskId, item.key, item.value)}>{lang === "ru" ? "Восстановить" : "Restore"}</button>
                   <button className="btn sm plain" onClick={discard}>{lang === "ru" ? "Оставить сохранённое" : "Keep saved answer"}</button>
                 </div>

@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { aiDialogue, hasTurn } from "@/lib/tasks/homework-shape";
-import { homeworkTaskDone, isHomeworkDraft, submissionRequired } from "@/lib/homework-review";
+import { homeworkTaskDone, isHomeworkDraft, speechSubmissionValue, submissionRequired } from "@/lib/homework-review";
 import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import type { Speaking4Report } from "@/lib/speaking4-review";
 import { AnswerProvider, type Answers } from "../tasks/store";
@@ -33,7 +33,7 @@ export function HomeworkTools({ teacher, task, plan, answer, history = [], bookm
   const draft = isHomeworkDraft(answer);
   const complete = homeworkTaskDone(task, { ...answer, hwDraft: false });
   const dialogue = aiDialogue(task);
-  const value = dialogue ? answer?.talk : speech ? answer?.recording : task.type === "essay" ? answer?.text : answer?.val;
+  const value = dialogue ? answer?.talk : speech ? speechSubmissionValue(answer) : task.type === "essay" ? answer?.text : answer?.val;
   const submit = !managed && submissionRequired(task.type) && !task.options.aiTalk && draft;
   const run = async (type: "hwSubmit" | "hwBookmark") => {
     setBusy(true);
