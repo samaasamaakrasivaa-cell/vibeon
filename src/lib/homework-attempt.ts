@@ -7,7 +7,7 @@ import { db } from "./db";
 import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue, removeTaskFromBatches } from "./class/homework-batches";
 import { markActivity, milestonesKey } from "./homework-milestones";
 import { aiDialogue, hasTurn } from "./tasks/homework-shape";
-import { homeworkTaskDone, isHomeworkDraft, submissionRequired } from "./homework-review";
+import { homeworkTaskDone, isHomeworkDraft, speechSubmissionValue, submissionRequired } from "./homework-review";
 import { currentWritingPublication, loadWritingHomework, savedHomeworkDone } from "./homework-writing-server";
 import { currentSpeaking4Publication } from "./speaking4-review-server";
 import { writingLiveKey } from "./homework-writing";
@@ -55,8 +55,8 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
         return true;
       }
       const { hwDraft: _, ...payload } = answer.payload as Prisma.JsonObject;
-      const value = task.type === "essay" ? payload.text : task.type === "open" ? payload.val : payload.recording;
-      if (!isDeepStrictEqual(value, action.value) || homeworkTaskDone(task, payload) !== true) return false;
+      const value = task.type === "essay" ? payload.text : task.type === "open" ? payload.val : speechSubmissionValue(payload);
+      if (value == null || !isDeepStrictEqual(value, action.value) || homeworkTaskDone(task, payload) !== true) return false;
       if (!isHomeworkDraft(answer.payload)) return false;
       if (answer.status !== "DRAFT") return false;
       await tx.answer.update({ where: { id: answer.id }, data: { payload, status: "NEEDS_REVIEW" } });

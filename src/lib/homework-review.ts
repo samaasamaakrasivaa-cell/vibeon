@@ -49,6 +49,18 @@ export function isHomeworkDraft(payload: unknown) {
   return (payload as { hwDraft?: unknown } | null)?.hwDraft === true;
 }
 
+/** What the student submits: the saved recording, or a typed transcript when there is no audio. */
+export function speechSubmissionValue(payload: unknown): string | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const { recording, rec } = payload as { recording?: unknown; rec?: unknown };
+  if (typeof recording === "string" && recording) return recording;
+  if (!rec || typeof rec !== "object" || Array.isArray(rec)) return null;
+  const { recording: transcriptRecording, transcript } = rec as { recording?: unknown; transcript?: unknown };
+  if (typeof transcript !== "string" || !transcript.trim()) return null;
+  if ((recording ?? null) !== (transcriptRecording ?? null)) return null;
+  return transcript;
+}
+
 export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "content" | "options">, payload: unknown, confirmed = false) {
   if (homeworkDefect(task)) return null;
   if (aiDialogue(task)) {

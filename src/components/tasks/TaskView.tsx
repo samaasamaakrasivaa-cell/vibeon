@@ -1165,6 +1165,7 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
   const mounted = useRef(false);
   const [saved, setSaved] = useSlot<SavedSpeech | null>(task.id, "rec", null);
   const [recording] = useSlot<string | null>(task.id, "recording", null);
+  const [draftFlag] = useSlot<boolean>(task.id, "hwDraft", false);
   const savedUrl = recording && /^\/api\/class\/[\w-]+\/recording\/[\w-]{24}\.(webm|ogg|mp4|wav)$/.test(recording) ? recording : null;
   const activeRecording = uploaded ?? savedUrl;
   const currentSpeech = (!blob || !lessonId || uploaded) && (saved?.recording ?? null) === activeRecording ? saved : null;
@@ -1267,6 +1268,19 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
   };
 
   const localAudio = !!lessonId && (!!rec || uploading || !!blob && !uploaded);
+  const canType = role === "student" && !!homeworkSpeaking && !attempt.accepted;
+  const saveTranscript = (text: string) => {
+    if (rec || uploading) return;
+    const linked = activeRecording;
+    if (!text.trim()) {
+      setSaved(linked ? { transcript: "", recording: linked } : null);
+      return;
+    }
+    const next: SavedSpeech = linked ? { transcript: text, recording: linked } : { transcript: text };
+    if (JSON.stringify(next).length > MAX_SAVED_SPEECH) { setErr(t("air.speechTooLong")); return; }
+    setErr(null);
+    setSaved(next);
+  };
   useEffect(() => {
     if (!localAudio) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
@@ -1274,6 +1288,8 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
     return () => window.removeEventListener("beforeunload",warn);
   },[localAudio]);
   const url = previewUrl ?? uploaded ?? savedUrl;
+  const showTranscript = !!transcript && !teacherSpeakingReview && !canType && !(teacher && draftFlag) &&
+    (homeworkSpeaking === "homework" || role === "guest" || attempt.accepted);
   return (
     <div className="flex flex-col gap-2" data-local-audio={localAudio || undefined}>
       {limit ? <div className="small muted" role={deadline !== null ? "timer" : undefined}>
@@ -1281,9 +1297,15 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
       </div> : null}
       {teacher || attempt.accepted ? savedUrl
         ? <audio key={savedUrl} controls preload="none" src={savedUrl} className="w-full" aria-label={t("tk.listenAnswer")} onError={() => setErr(t("tk.recordPlayError"))} />
-        : <div role="group" tabIndex={0} title={t("tk.recordAwaiting")} aria-label={t("tk.recordAwaiting")}>
-          <audio controls tabIndex={-1} aria-hidden="true" className="w-full pointer-events-none opacity-60" />
-        </div> : <>
+        : teacher && draftFlag
+          ? <p className="small muted m-0">{t("tk.recordDraft")}</p>
+          : teacher && transcript
+            ? <p className="small muted m-0">{t("tk.recordTyped")}</p>
+            : teacher
+              ? <div role="group" tabIndex={0} title={t("tk.recordAwaiting")} aria-label={t("tk.recordAwaiting")}>
+                <audio controls tabIndex={-1} aria-hidden="true" className="w-full pointer-events-none opacity-60" />
+              </div>
+              : null : <>
         {rec ? (
           <button type="button" className="btn danger lg w-full" onClick={() => { if (rec.state === "recording") rec.stop(); }}><span className="dot" style={{ background: "var(--bad)" }} />{t("tk.stop")}</button>
         ) : (
@@ -1297,9 +1319,16 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
           <Icon name={homeworkSpeaking ? "sound" : "spark"} size="sm" />
           {t(homeworkSpeaking ? (busy ? "air.speechTranscribing" : "air.speechTranscribe") : (busy ? "ai.thinking" : "tk.transcript"))}
         </button>}
+        {canType && <label className="flex flex-col gap-1">
+          <span className="small muted">{t("tk.recordType")}</span>
+          <AnswerTextarea fit className="textarea" rows={5} style={{ minHeight: 120 }} disabled={!!rec || uploading || busy}
+            value={typeof saved?.transcript === "string" ? saved.transcript : ""} onAnswer={saveTranscript}
+            placeholder={t("tk.recordTypePh")} aria-label={t("tk.recordType")} />
+          <span className="small text-text3">{t("tk.teacherChecks")}</span>
+        </label>}
       </>}
       {role === "teacher" && teacherSpeakingReview}
-      {transcript && homeworkSpeaking === "homework" && !teacherSpeakingReview &&
+      {showTranscript &&
         <div className="tpassage plpassage">{readableText || speechText || transcript}</div>}
       {transcript && !homeworkSpeaking && <SpeakingFeedback
         key={activeRecording ?? transcript}
