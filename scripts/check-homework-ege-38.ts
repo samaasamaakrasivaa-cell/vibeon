@@ -697,6 +697,43 @@ async function database() {
       await db.aiCall.deleteMany({ where: { teacherId: teacher.id } });
     }
 
+    const image = await db.task.create({ data: { templateId: template.id, type: "image", title: "Picture writing", order: 1, section: "homework", content: "Describe the picture.",
+      options: { answer: true, images: [{ src: "/api/files/one.png", caption: "First picture" }, { src: "/api/files/two.png", caption: "Second picture" }] } } });
+    await db.homework.update({ where: { lessonInstanceId: a.lesson.id }, data: { taskIds: [task.id, image.id] } });
+    const first = answer;
+    const second = answer.replace("library", "museum");
+    await db.answer.create({ data: { lessonInstanceId: a.lesson.id, studentId: a.student.id, taskId: image.id, payload: { val: { "0": first, "1": second } }, status: "NEEDS_REVIEW" } });
+    const imageView = async (staff = false) => writingView((await loadWritingHomework(db, a.lesson.id, staff ? teacher : a.pupil))!, staff).tasks.find((item) => item.id === image.id)!;
+    const imageCredentials = async () => {
+      const { version, answerKey, batchId } = writingView((await loadWritingHomework(db, a.lesson.id, teacher))!, true);
+      return { version, answerKey, batchId };
+    };
+    const firstKey = (await imageView(true)).ege38Slots?.["0"]?.attemptKey;
+    const secondKey = (await imageView(true)).ege38Slots?.["1"]?.attemptKey;
+    assert.ok(firstKey && secondKey && firstKey !== secondKey);
+    const firstFeedback = { correct: false, fields: { "0": { text: first, spans: [] }, "1": { text: second, spans: [] } } };
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "publishLanguage", taskId: image.id, slot: "0", attemptKey: firstKey, feedback: firstFeedback, ...await imageCredentials() })).status, 200);
+    assert.equal((await imageView()).published?.fields["0"]?.text, first);
+    assert.equal((await imageView()).published?.fields["1"], undefined);
+    assert.equal((await imageView(true)).ege38Slots?.["0"]?.languageReady, true);
+    assert.equal((await imageView(true)).ege38Slots?.["1"]?.languageReady, false);
+    const firstManual = { type: "publishManualEge38" as const, taskId: image.id, slot: "0", attemptKey: firstKey, marks: { k1: 2, k2: 2, k3: 2, k4: 2, k5: 2 }, comments: emptyComments, ...await imageCredentials() };
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, firstManual)).status, 200);
+    assert.equal((await imageView()).ege38Slots?.["0"]?.published?.total, 10);
+    assert.equal((await imageView()).ege38Slots?.["1"]?.published, undefined);
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, { type: "publishLanguage", taskId: image.id, slot: "1", attemptKey: secondKey, feedback: firstFeedback, ...await imageCredentials() })).status, 200);
+    const secondManual = { ...firstManual, slot: "1", attemptKey: secondKey, marks: { k1: 1, k2: 1, k3: 1, k4: 1, k5: 1 }, ...await imageCredentials() };
+    assert.equal((await changeWritingHomework(a.lesson.id, teacher, secondManual)).status, 200);
+    assert.equal((await imageView()).ege38Slots?.["1"]?.published?.total, 5);
+    assert.equal((await publication())?.report?.total, 0);
+    const imagePublication = currentWritingPublication((await loadWritingHomework(db, a.lesson.id, teacher))!.work, image, (await loadWritingHomework(db, a.lesson.id, teacher))!.answerById.get(image.id) as never);
+    assert.equal(imagePublication?.reports?.["0"]?.total, 10);
+    assert.equal(imagePublication?.reports?.["1"]?.total, 5);
+    await db.answer.update({ where: { lessonInstanceId_taskId_studentId: { lessonInstanceId: a.lesson.id, taskId: image.id, studentId: a.student.id } },
+      data: { payload: { val: { "0": first + " Extra.", "1": second } } } });
+    assert.equal((await imageView()).ege38Slots?.["0"]?.published, undefined);
+    assert.equal((await imageView()).ege38Slots?.["1"]?.published?.total, 5);
+
   } finally { await db.user.deleteMany({ where: { id: { in: actorIds } } }); }
 }
 

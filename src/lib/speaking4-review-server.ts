@@ -6,8 +6,9 @@ import { db } from "./db";
 import { speechAnswerSource } from "./ai/speech-answer-source";
 import { conditionTaskIds, lockConditionTasks } from "./ege-condition-server";
 import { currentSpeaking4Condition, savedSpeaking4Condition, speaking4Scope } from "./ege-speaking-4-server";
-import { readWritingWork, writingField, writingLiveKey, type WritingWork } from "./homework-writing";
-import { currentEge38Publication, ege38Source, writingLanguageRevision } from "./homework-writing-publication";
+import { criteriaSlot, criteriaSlots, criteriaWriting, readWritingWork, writingField, writingLiveKey, writingValues, type WritingWork } from "./homework-writing";
+import { criteriaStoreKey, currentEge38Publication, ege38Source, slotLanguageField, writingLanguageRevision } from "./homework-writing-publication";
+import { imageAnswerOn } from "./tasks/image-answer";
 import {
   publishedSpeakingMarks, soundPositions, soundConflict,
   legacyPositions,
@@ -26,9 +27,9 @@ import {
 import { analyzeSpeaking4 } from "./speaking4-analysis";
 
 type Client = Prisma.TransactionClient;
-type Task = { id: string; type: string; content: string };
+type Task = { id: string; type: string; content: string; options?: unknown };
 type Answer = { id: string; attempts: number; status?: string; payload: unknown };
-type Selection = { taskId: string; batchId?: string };
+type Selection = { taskId: string; batchId?: string; slot?: string };
 type Language = { text: string; marks: Speaking4Mark[]; until: number; reviewId?: string };
 export type Speaking4Workflow = Speaking4ReviewState & {
   language?: Language;
@@ -38,54 +39,60 @@ export type Speaking4Workflow = Speaking4ReviewState & {
     after: Speaking4Draft["input"]["aspects"]; readings: Speaking4Draft["readings"]; range: [number, number] }[];
 };
 
-function sourceKey(work: WritingWork, task: Task, answer?: Answer) {
-  if (!answer || !["essay", "record", "speak"].includes(task.type)) return;
-  const payload = answer.payload as { text?: unknown; rounds?: { at?: unknown }[]; recording?: unknown } | null;
-  const identity = task.type === "essay" ? payload?.text : speechAnswerSource(payload)?.fingerprint;
+function sourceKey(work: WritingWork, task: Task, answer?: Answer, slot?: string) {
+  if (!answer) return;
+  const field = criteriaWriting(task) ? criteriaSlot(task, slot) : undefined;
+  if (criteriaWriting(task) && !field) return;
+  if (!criteriaWriting(task) && !["record", "speak"].includes(task.type)) return;
+  const payload = answer.payload as { text?: unknown; val?: unknown; rounds?: { at?: unknown }[]; recording?: unknown } | null;
+  const identity = field ? writingValues(task, answer.payload)[field] : speechAnswerSource(payload)?.fingerprint;
   // Audio still needs an explicit submit. A filled typed essay can be checked before it.
-  if (answer.status === "DRAFT" && task.type !== "essay") return;
+  if (answer.status === "DRAFT" && !criteriaWriting(task)) return;
   if (typeof identity !== "string" || !identity.trim()) return;
-  return createHash("sha256")
-    .update(
-      JSON.stringify([
-        task.id,
-        task.type,
-        task.content,
-        answer.id,
-        answer.attempts,
-        Array.isArray(payload?.rounds) ? payload.rounds.at(-1)?.at : null,
-        work.exercises[task.id]?.attempts?.length ?? 0,
-        identity,
-      ]),
-    )
-    .digest("hex");
+  const parts = task.type === "essay"
+    ? [task.id, task.type, task.content, answer.id, answer.attempts, Array.isArray(payload?.rounds) ? payload.rounds.at(-1)?.at : null, work.exercises[task.id]?.attempts?.length ?? 0, identity]
+    : [task.id, task.type, field ?? null, task.content, answer.id, answer.attempts, Array.isArray(payload?.rounds) ? payload.rounds.at(-1)?.at : null, work.exercises[task.id]?.attempts?.length ?? 0, identity];
+  return createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 }
 
 // Only for an authorized snapshot, after scoping the assignment to this learner.
-export function currentSpeaking4Publication(work: WritingWork, task: Task, answer?: Answer) {
-  const record = work.speaking4ByTask?.[task.id];
-  if (!record?.published || !record.source || record.source !== sourceKey(work, task, answer)) return;
+export function currentSpeaking4Publication(work: WritingWork, task: Task, answer?: Answer, slot?: string) {
+  const field = criteriaWriting(task) ? criteriaSlot(task, slot) : undefined;
+  if (criteriaWriting(task) && !field) return;
+  const storeKey = field ? criteriaStoreKey(task, field) : task.id;
+  const record = work.speaking4ByTask?.[storeKey];
+  if (!record?.published || !record.source || record.source !== sourceKey(work, task, answer, field)) return;
   const report = speaking4Report.safeParse(record.published);
   return report.success ? report.data : undefined;
 }
 
-function typedWorkflow(row: Speaking4Workflow, work: WritingWork, task: Task, answer: Answer): Speaking4Workflow {
-  const approval = currentEge38Publication(work, task, answer)?.language;
-  const field = writingField.safeParse(approval?.fields?.text);
-  const text = (answer.payload as { text: string }).text;
+export function currentSpeaking4Publications(work: WritingWork, task: Task, answer?: Answer) {
+  if (task.type !== "image" || !criteriaWriting(task)) return;
+  const reports = Object.fromEntries(criteriaSlots(task).flatMap((slot) => {
+    const report = currentSpeaking4Publication(work, task, answer, slot);
+    return report ? [[slot, report] as const] : [];
+  }));
+  return Object.keys(reports).length ? reports : undefined;
+}
+
+function typedWorkflow(row: Speaking4Workflow, work: WritingWork, task: Task, answer: Answer, slot?: string): Speaking4Workflow {
+  const fieldKey = criteriaSlot(task, slot) ?? "text";
+  const approval = currentEge38Publication(work, task, answer, fieldKey)?.language;
+  const field = writingField.safeParse(slotLanguageField(approval, fieldKey));
+  const text = writingValues(task, answer.payload)[fieldKey];
   if (!field.success || field.data.text !== text) {
     // Keep an approval saved by the previous teacher workflow for this exact attempt.
     if (!speaking4WritingApproval.safeParse(row.approved).success) return row;
     return { source: row.source, version: row.version, published: row.published };
   }
   const language = { text, marks: writtenLanguageMarks(field.data), until: text.length };
-  const approved = writingLanguageRevision(ege38Source(work, task, answer), field.data);
+  const approved = writingLanguageRevision(ege38Source(work, task, answer, fieldKey), field.data);
   if (row.approved === approved) return { ...row, language };
   return { source: row.source, version: row.version, published: row.published, approved, language };
 }
 
 async function context(client: Client, id: string, teacherId: string, selection: Selection, lock = false) {
-  const { taskId } = selection;
+  const { taskId, slot } = selection;
   if (lock)
     await client.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${id} AND "teacherId" = ${teacherId} FOR UPDATE`;
   const lesson = await client.lessonInstance.findFirst({
@@ -110,12 +117,15 @@ async function context(client: Client, id: string, teacherId: string, selection:
     where: { lessonInstanceId_taskId_studentId: { lessonInstanceId: id, studentId, taskId } },
   });
   const work = readWritingWork(lesson.live);
-  const source = sourceKey(work, scope.essay, answer ?? undefined);
+  const field = criteriaWriting(scope.essay) ? criteriaSlot(scope.essay, slot) : undefined;
+  if (criteriaWriting(scope.essay) && !field) return;
+  const source = sourceKey(work, scope.essay, answer ?? undefined, field);
   if (!source || !answer) return;
-  const mode = scope.essay.type === "essay" ? ("typed" as const) : ("audio" as const);
-  const prior = work.speaking4ByTask?.[taskId];
+  const mode = criteriaWriting(scope.essay) ? ("typed" as const) : ("audio" as const);
+  const storeKey = field ? criteriaStoreKey(scope.essay, field) : taskId;
+  const prior = work.speaking4ByTask?.[storeKey];
   const current: Speaking4Workflow = prior?.source === source ? prior : { source, version: "new" };
-  const row = mode === "typed" ? typedWorkflow(current, work, scope.essay, answer) : current;
+  const row = mode === "typed" ? typedWorkflow(current, work, scope.essay, answer, field) : current;
   const saved = await savedSpeaking4Condition(client, scope);
   const confirmed = !lock || candidate?.binding === saved?.binding
     ? await currentSpeaking4Condition(client, scope, saved)
@@ -126,7 +136,7 @@ async function context(client: Client, id: string, teacherId: string, selection:
   );
   const save = async (value: Speaking4Workflow) => {
     value.version = randomUUID();
-    work.speaking4ByTask = { ...work.speaking4ByTask, [taskId]: value };
+    work.speaking4ByTask = { ...work.speaking4ByTask, [storeKey]: value };
     await client.lessonInstance.update({
       where: { id },
       data: {

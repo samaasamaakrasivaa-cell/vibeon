@@ -15,7 +15,7 @@ import { Speaking4Published } from "./Speaking4Published";
 
 export type PastHomework = {
   at: string; attempts?: WritingAttempt[]; payload: Record<string, unknown>; comment?: string;
-  publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report;
+  publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report | Record<string, Speaking4Report>;
 };
 
 export function HomeworkTools({ teacher, task, plan, answer, history = [], bookmark, help, ask, act, status, managed, recordings = [] }: {
@@ -95,7 +95,12 @@ export function HomeworkTools({ teacher, task, plan, answer, history = [], bookm
           <PublishedWritingFeedback key={key} original={original} field={publication.feedback.fields[key]} />)}
         {publication?.feedback.note && <p>{publication.feedback.note}</p>}
         {publication?.report && <Ege38Published report={publication.report} />}
-        {speaking4 && <Speaking4Published report={speaking4} hideText={!!publication} />}
+        {publication?.reports && Object.entries(publication.reports).filter(([slot]) => slot !== "text").map(([slot, report]) =>
+          <Ege38Published key={slot} report={report} />)}
+        {speaking4 && ("marks" in speaking4
+          ? <Speaking4Published report={speaking4 as Speaking4Report} hideText={!!publication} />
+          : Object.entries(speaking4 as Record<string, Speaking4Report>).map(([slot, report]) =>
+            <Speaking4Published key={slot} report={report} hideText={!!publication} />))}
       </div>)}
     </details>}
     {practice && <div className="mt-3">

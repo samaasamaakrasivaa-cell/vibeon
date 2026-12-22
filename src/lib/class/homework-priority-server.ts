@@ -30,7 +30,7 @@ export async function lockedExamTasks(client: Prisma.TransactionClient, teacherI
   const protectedIds = await lockedAssignments(client,tasks.map(t=>t.id));
   const keys = new Map<string, string>();
   for (const task of tasks) {
-    const prefix = task.type === "essay" ? "ege38" : ["record", "speak"].includes(task.type) ? "ege-speaking4" : null;
+    const prefix = task.type === "essay" || task.type === "image" ? "ege38" : ["record", "speak"].includes(task.type) ? "ege-speaking4" : null;
     if (prefix && task.templateId) keys.set(`${prefix}-condition:v1:${teacherId}:${task.templateId}:${task.id}`, task.id);
   }
   if (!keys.size) return [...protectedIds];
@@ -51,7 +51,9 @@ export function prioritySnapshot(live: unknown, homework: PriorityHomework, temp
   // Approval keys contain private source and revision IDs. Only the task ID
   // is needed for the editor and server-side eligibility check.
   const approved = Object.keys(work.ege38Approvals ?? {}).map(key => key.split(":",1)[0]);
-  const locked = new Set([...exams, ...approved, ...Object.keys(work.ege38ByTask ?? {}), ...Object.keys(work.speaking4ByTask ?? {})]);
+  const locked = new Set([...exams, ...approved,
+    ...Object.keys(work.ege38ByTask ?? {}).map((key) => key.split(":", 1)[0]),
+    ...Object.keys(work.speaking4ByTask ?? {}).map((key) => key.split(":", 1)[0])]);
   const generations = Object.entries(work.history ?? {}).sort(([a],[b]) => a.localeCompare(b))
     .map(([key, history]) => [key, history.length]);
   const version = createHash("sha256").update(JSON.stringify([

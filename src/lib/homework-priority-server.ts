@@ -6,6 +6,7 @@ import { loadWritingHomework } from "./homework-writing-server";
 import { homeworkTaskDone } from "./homework-review";
 import { appendPriority, isPriority, lockedFormat, priorityKey, priorityState } from "./homework-priority";
 import { readWritingWork } from "./homework-writing";
+import { taskHasCriteriaWork } from "./homework-writing-publication";
 
 export const priorityEnabled = () => process.env.HOMEWORK_PRIORITY_READ_ONLY !== "1";
 
@@ -17,7 +18,7 @@ export async function lockedAssignments(tx:Prisma.TransactionClient, ids:string[
 }
 export function examInProgress(live:unknown,id:string) {
   const work=readWritingWork(live);
-  return !!(work.ege38ByTask?.[id] || work.speaking4ByTask?.[id] || work.ege38Approvals?.[id]);
+  return taskHasCriteriaWork(work, id);
 }
 
 type Choice = {id:string; generation:number; batch:string; version:number};

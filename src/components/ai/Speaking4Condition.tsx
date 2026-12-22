@@ -54,6 +54,7 @@ export function Speaking4Condition({
   recordingUrl,
   lessonId,
   taskId,
+  slot,
   batchId,
   language,
   mode,
@@ -61,6 +62,7 @@ export function Speaking4Condition({
 }: {
   lessonId: string;
   taskId: string;
+  slot?: string;
   batchId?: string;
   language?: LanguageInput;
   recordingUrl?: string;
@@ -69,7 +71,7 @@ export function Speaking4Condition({
 }) {
   const { lang } = useT();
   const endpoint = `/api/homework/${encodeURIComponent(lessonId)}/speaking4`;
-  const query = new URLSearchParams({ task: taskId, ...(batchId ? { batch: batchId } : {}) }).toString();
+  const query = new URLSearchParams({ task: taskId, ...(slot ? { slot } : {}), ...(batchId ? { batch: batchId } : {}) }).toString();
   const [state, setState] = useState<Speaking4State>();
   const [selected, select] = useState("");
   const [preview, show] = useState<Speaking4Preview>();
@@ -483,6 +485,7 @@ export function Speaking4Condition({
           endpoint={endpoint + "/review"}
           query={query}
           taskId={taskId}
+          slot={slot}
           batchId={batchId}
           language={language}
           disabled={disabled || busy}

@@ -125,7 +125,7 @@ export type ClassData = {
   compare?: {taskId: string; generation?: number};
   discussionByLesson?: Record<string, { links?: LessonLinks; compareIds?: string[]; priorities?: Record<string,PriorityState & {editable:boolean}>; previousRecordings?: Record<string, Array<{ at: string; recording: string; comment?: string }>>; history?: Record<string, PastHomework[]>; bookmarks?: string[]; summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
   writingCards?: Record<string, Record<string, {
-    comment?: string; marked: boolean; submitted?: boolean; returned?: boolean; accepted?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report;
+    comment?: string; marked: boolean; submitted?: boolean; returned?: boolean; accepted?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report; speaking4Slots?: Record<string, Speaking4Report>;
   }>>;
   writingSnapshotAt: number;
   savedHomeworkTaskIds?: string[];
@@ -399,7 +399,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     });
     if (reset || lessonIds.some((id) => {
       const card = d.writingCards?.[id]?.[taskId];
-      return card?.publication || card?.speaking4;
+      return card?.publication || card?.speaking4 || card?.speaking4Slots;
     })) refreshHomework();
   }, [d.group, d.homeworkLessonId, d.id, d.tasks, d.writingCards, gTeacher, refreshHomework]);
   const [classPresence, setClassPresence] = useState<{ lesson: string; viewers: string[] }>();
@@ -1761,11 +1761,19 @@ export function ClassRoom({ d }: { d: ClassData }) {
         const publication = writingCard?.publication;
         const freshPublication = d.writingSnapshotAt > (writingChangedAt[`${writingLessonId}:${task.id}`] ?? 0);
         const speaking4 = freshPublication ? writingCard?.speaking4 : undefined;
+        const speaking4Slots = freshPublication ? writingCard?.speaking4Slots : undefined;
         const publishedWriting = publication && freshPublication ? (
           <div className={styles.homeworkPublication} key={writingLessonId}>
             {Object.entries(publication.values).map(([key, original]) => {
               const field = publication.feedback.fields[key];
-              return field && (original || field.text) ? <PublishedWritingFeedback key={key} original={original} field={field} /> : null;
+              const report = key === "text" ? undefined : publication.reports?.[key];
+              const speech = speaking4Slots?.[key];
+              return <div key={key}>
+                {field && (original || field.text) ? <PublishedWritingFeedback original={original} field={field} /> :
+                  original ? <p className="m-0 whitespace-pre-wrap">{original}</p> : null}
+                {report && <Ege38Published report={report} />}
+                {speech && <Speaking4Published report={speech} hideText />}
+              </div>;
             })}
             {publication.feedback.note && (!inHw || publication.feedback.note !== writingCard?.comment) &&
               <p className="m-0 whitespace-pre-wrap">{publication.feedback.note}</p>}
@@ -1863,6 +1871,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
               </div>
             ) : null}
             {speaking4 && <Speaking4Published report={speaking4} hideText={!!publishedWriting} />}
+            {speaking4Slots && Object.entries(speaking4Slots).map(([slot, report]) =>
+              <Speaking4Published key={slot} report={report} hideText={!!publishedWriting} />)}
             {!teacher && writingCard?.accepted && <StudentWritingRewrite lessonId={writingLessonId} taskId={task.id} prompts={writingPrompts(task)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id} />}
             {writingPrompts(task).map(({ key }, index) => <HomeworkThread key={key} taskId={task.id} row={key}
               label={t("tk.rowComment", { n: index + 1 })} />)}
@@ -1938,6 +1948,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {publishedWriting}
           </div>}
           {speaking4 && <Speaking4Published report={speaking4} hideText={!!publishedWriting} />}
+          {speaking4Slots && Object.entries(speaking4Slots).map(([slot, report]) =>
+            <Speaking4Published key={slot} report={report} hideText={!!publishedWriting} />)}
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t(task.type === "wordset" && !inHw ? "grp.wordRecipient" : inHw ? "grp.viewingHomework" : "grp.viewing", { name: m?.name ?? "" })}</div>}
           {inHw && teacher && !d.preview && (gTeacher ? !!homeworkMember : !!d.student) && unfinishedHomework.has(task.id) &&
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}

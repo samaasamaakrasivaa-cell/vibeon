@@ -145,6 +145,7 @@ export type Speaking4ReviewState = {
 
 const base = z.object({
   taskId: z.string().min(1).max(100),
+  slot: z.string().min(1).max(20).optional(),
   batchId: z.string().max(100).optional(),
   version: z.string().min(1).max(100),
   source: z.string().length(64),

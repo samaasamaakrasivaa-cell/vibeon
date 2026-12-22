@@ -8,6 +8,7 @@ import { gradingFacts, speaking4Confirmation, speaking4Draft, type Speaking4Cond
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { homeworkBatchesForTasks } from "./class/homework-batches";
 import { isAssignedHomeworkTask } from "./homework-review";
+import { imageAnswerOn } from "./tasks/image-answer";
 
 type Client = Prisma.TransactionClient;
 type Selection = { taskId: string; batchId?: string };
@@ -21,10 +22,11 @@ export async function speaking4Scope(client: Client, lessonId: string, teacherId
   if (!lesson?.homework) return null;
   const homework = classroomHomework(lesson.homework, lesson.live, lesson.templateId);
   const target = await client.task.findFirst({ where: { id: selection.taskId, hidden: false,
-    template: { unit: { course: { teacherId } } }, type: { in: ["essay", "record", "speak"] } } });
+    template: { unit: { course: { teacherId } } }, type: { in: ["essay", "record", "speak", "image"] } } });
   if (!target || (target.templateId !== lesson.templateId && !homeworkTaskIds(homework).includes(target.id))
       || !isAssignedHomeworkTask(target, homework) ||
-      (target.type === "speak" && (target.options as { aiTalk?: boolean } | null)?.aiTalk)) return null;
+      (target.type === "speak" && (target.options as { aiTalk?: boolean } | null)?.aiTalk) ||
+      (target.type === "image" && !imageAnswerOn(target))) return null;
   const batch = homeworkBatchesForTasks(homework.batches, [target.id])[0];
   if (!batch || (selection.batchId && selection.batchId !== batch.id)) return null;
   return egeConditionScope(client, teacherId, target, homework, undefined, true);
