@@ -1047,6 +1047,17 @@
   line-height: 1.3;
 }
 
+.homeworkPlaqueAction {
+  grid-column: 2;
+  grid-row: 2;
+  justify-self: end;
+  align-self: center;
+}
+
+.homeworkPlaque:has(.homeworkPlaqueAction) .homeworkPlaqueTitle {
+  grid-column: 1;
+}
+
 .homeworkProgressLine {
   grid-column: 1 / -1;
   display: grid;

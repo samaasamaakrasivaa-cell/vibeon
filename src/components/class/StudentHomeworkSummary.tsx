@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useT } from "@/lib/i18n/client";
 import {
   homeworkHistoryLink,
@@ -24,14 +24,16 @@ export function HomeworkProgressLine({ done, total, remaining, label }: {
   </div>;
 }
 
-export function HomeworkPlaque({ date, title, status, tone, done, total, remaining }: {
+export function HomeworkPlaque({ date, title, status, tone, done, total, remaining, action }: {
   date: string; title: string; status: string; tone: string; done: number; total: number; remaining: number;
+  action?: ReactNode;
 }) {
   const { t } = useT();
   return <div className={styles.homeworkPlaque}>
     <span className={styles.homeworkPlaqueDate}>{date}</span>
     <span className={`pill ${tone}`}>{status}</span>
     <strong className={styles.homeworkPlaqueTitle}>{title}</strong>
+    {action && <div className={styles.homeworkPlaqueAction}>{action}</div>}
     {total > 0 && <HomeworkProgressLine done={done} total={total} remaining={remaining} label={t("cls.hwTimelineTitle")} />}
   </div>;
 }

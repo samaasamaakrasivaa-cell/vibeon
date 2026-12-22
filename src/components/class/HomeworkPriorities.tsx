@@ -55,6 +55,26 @@ export function PriorityEditor({tasks, members, initial, selected, en, close, sa
   const any = affected.some(a => a.changes.length);
   const personal = whole && audience.some(m => selectedTasks.some(t => m.snapshot.personal.includes(t.id)));
   const unavailable = selectedTasks.length !== checked.length;
+  const savedPriority = (taskId: string): Priority | "mixed" => {
+    const values = new Set(audience.map(m => m.snapshot.values[taskId] ?? "essential"));
+    return values.size > 1 ? "mixed" : [...values][0] ?? "essential";
+  };
+  const pick = (taskId: string, priority: Priority) => {
+    setFailed(false);
+    setInclude(false);
+    if (value && value !== priority) {
+      setChecked([taskId]);
+      setValue(priority);
+      return;
+    }
+    setValue(priority);
+    setChecked(list => list.includes(taskId) ? list.filter(id => id !== taskId) : [...list, taskId]);
+  };
+  const tone = {
+    essential: { background: "var(--ok-bg)", color: "var(--ok-text)" },
+    recommended: { background: "var(--violet-bg)", color: "var(--violet)" },
+    extra: { background: "var(--warn-bg)", color: "var(--warn-text)" },
+  } as const;
   return <Dialog open locked={busy} onClose={close} title={en ? "Homework priority" : "Приоритет домашнего задания"}>
     {group && <label className="block mb-3">{en ? "Apply to" : "Для кого"}
       <select className="input w-full mt-1" value={recipient} disabled={busy}
@@ -63,32 +83,34 @@ export function PriorityEditor({tasks, members, initial, selected, en, close, sa
         {members.map(m => <option key={m.sid} value={m.sid}>{m.name}</option>)}
       </select>
     </label>}
-    <div className="grid gap-2 overflow-auto mb-4" style={{maxHeight:"30dvh"}}>
-      {tasks.map((t,i) => <label key={t.id} className="flex items-start gap-2">
-        <input type="checkbox" className="mt-1 shrink-0" checked={checked.includes(t.id)} disabled={busy || (!eligible(t) && !checked.includes(t.id))}
-          onChange={e => { setChecked(e.target.checked ? [...checked,t.id] : checked.filter(id => id !== t.id)); setInclude(false); }} />
-        <span className="min-w-0 break-words">{t.title || (en ? "Exercise " : "Упражнение ") + (i+1)}
-          <span className="block small muted">{eligible(t) ? mixedLabel(t.id,audience,en) : en ? "Priority unavailable" : "Приоритет недоступен"}</span>
-        </span>
-      </label>)}
+    <div className="grid gap-3 overflow-auto mb-4" style={{maxHeight:"40dvh"}}>
+      {tasks.map((t,i) => {
+        const title = t.title || (en ? "Exercise " : "Упражнение ") + (i + 1);
+        const allowed = eligible(t);
+        const saved = savedPriority(t.id);
+        return <div key={t.id} className="grid gap-1">
+          <span className="min-w-0 break-words">{title}
+            {!allowed && <span className="block small muted">{en ? "Priority unavailable" : "Приоритет недоступен"}</span>}
+          </span>
+          {allowed && <div className="flex flex-wrap gap-1">
+            {priorities.map(p => {
+              const picked = checked.includes(t.id) && value === p;
+              const current = !checked.includes(t.id) && saved === p;
+              return <button key={p} type="button" className="btn sm" disabled={busy}
+                aria-label={`${title} · ${priorityName(p, en)}`} aria-pressed={picked || current}
+                style={{ ...tone[p], outline: picked ? "2px solid currentColor" : undefined, outlineOffset: 1 }}
+                onClick={() => pick(t.id, p)}>{priorityName(p, en)}</button>;
+            })}
+          </div>}
+        </div>;
+      })}
     </div>
     {checked.length>100 && <p role="status">{en ? "Select up to 100 exercises." : "Выберите до 100 упражнений."}</p>}
     {unavailable && <p role="status">{en ? "Uncheck unavailable exercises or change the recipient." : "Снимите отметки с недоступных заданий или смените адресата."}</p>}
-    <div className="flex flex-wrap gap-2">
-      {priorities.map(p => <button key={p} type="button" className={`btn sm ${p === value ? "primary" : "secondary"}`}
-        aria-pressed={p === value} disabled={busy} onClick={() => setValue(p)}>{priorityName(p,en)}</button>)}
-    </div>
     {personal && <label className="flex gap-2 mt-4">
       <input type="checkbox" disabled={busy} checked={include} onChange={e=>setInclude(e.target.checked)} />
       {en ? "Replace individual priorities for everyone" : "Заменить индивидуальные приоритеты у всех"}
     </label>}
-    <div className="my-4 grid gap-2" aria-live="polite">
-      {affected.map(({m,changes,values}) => <div key={m.instanceId} className="small">
-        <b>{m.name} · {en ? "Selected" : "Выбрано"} — {changes.length}</b>
-        {changes.length < selectedTasks.length && <span> · {en ? "Individual priorities kept" : "Исключения сохранены"}</span>}
-        {!!changes.length && <div>{minimumLabel(changes,values,en)}</div>}
-      </div>)}
-    </div>
     {changingIssued && <p className="alert">{value === "essential" ?
       en ? "These exercises will become required. Submitted answers stay submitted." :
         selectedTasks.length === 1 ? "У ученика появится ещё одно обязательное упражнение. Сданные ответы сохранятся." :
