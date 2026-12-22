@@ -158,6 +158,12 @@ export function writingHasFeedback(feedback: WritingFeedback | undefined, values
       writingColors.some((color) => color === span.kind)));
 }
 
+/** A grammar mark that changes the EGE language score. Recommendations do not. */
+export function writingHasCountedGrammar(field: { spans: WritingSpan[] } | undefined) {
+  return !!field?.spans.some((span) => span.kind === "grammar" && span.countsAsError !== false &&
+    (!!span.note?.trim() || span.replacement !== undefined));
+}
+
 export function replaceWriting(field: WritingField, text: string, color: WritingColor): WritingField {
   const previous = field.text;
   let start = 0;
