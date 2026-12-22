@@ -1111,14 +1111,15 @@ function Images({ o }: { o: TaskOptions }) {
   if (o.layout === "stack" || imgs.length === 1)
     return <div className="flex flex-col gap-3">{imgs.map((im, k) => <figure key={k} className="m-0"><Pic im={im} />{im.caption && <figcaption className="small muted mt-1">{im.caption}</figcaption>}</figure>)}</div>;
   const im = imgs[Math.min(i, imgs.length - 1)];
+  const go = (delta: number) => setI((cur) => (cur + delta + imgs.length) % imgs.length);
   return (
-    <figure className="m-0">
-      <div className="relative">
-        <Pic key={`${i}-${im.src}`} im={im} />
-        <button type="button" className="tk-nav l" onClick={() => setI((i - 1 + imgs.length) % imgs.length)} aria-label="prev"><Icon name="chevl" /></button>
-        <button type="button" className="tk-nav r" onClick={() => setI((i + 1) % imgs.length)} aria-label="next"><Icon name="right" /></button>
-      </div>
-      <figcaption className="small muted mt-1 text-center">{im.caption} · {i + 1}/{imgs.length}</figcaption>
+    <figure className="tk-gallery m-0">
+      <Pic key={`${i}-${im.src}`} im={im} />
+      <figcaption className="tk-gallery-bar">
+        <button type="button" className="tk-nav" onClick={() => go(-1)} aria-label={t("tk.prevImage")}><Icon name="chevl" /></button>
+        <span className="tk-gallery-count small muted">{im.caption ? `${im.caption} · ` : ""}{i + 1}/{imgs.length}</span>
+        <button type="button" className="tk-nav" onClick={() => go(1)} aria-label={t("tk.nextImage")}><Icon name="right" /></button>
+      </figcaption>
     </figure>
   );
 }
