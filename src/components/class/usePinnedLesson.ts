@@ -1,8 +1,11 @@
 "use client";
 
+import { pinnedLessonDecision } from "@/lib/class/pinned-lesson";
 import { useCallback, useEffect, useRef } from "react";
 
 const CHECK_INTERVAL_MS = 15_000;
+const MISMATCH_RETRY_MS = 1_000;
+const MAX_MISMATCH_RETRIES = 5;
 
 /** Recheck the pinned lesson even if a one-off stream event was lost. */
 export function usePinnedLesson(
@@ -20,9 +23,12 @@ export function usePinnedLesson(
     let request: AbortController | undefined;
     let running = false;
     let checkAgain = false;
+    let mismatches = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const reconcile = async () => {
+      if (!active) return;
+      if (document.hidden) return;
       if (running) { checkAgain = true; return; }
-      if (!active || document.hidden) return;
       running = true;
       request = new AbortController();
       const timeout = setTimeout(() => request?.abort(), 8_000);
@@ -34,11 +40,23 @@ export function usePinnedLesson(
         if (!response.ok) return;
         const result = await response.json();
         const view = current.current;
-        if (!active || view.lessonId !== lessonId ||
-            (result.templateId !== null && typeof result.templateId !== "string") ||
-            !Number.isSafeInteger(result.pinnedAt) || result.pinnedAt < view.pinnedAt) return;
-        if (result.templateId !== view.templateId || result.pinnedAt !== view.pinnedAt) view.refresh();
-        else view.onCurrent();
+        if (!active || view.lessonId !== lessonId) return;
+        const decision = pinnedLessonDecision(
+          { templateId: view.templateId, pinnedAt: view.pinnedAt },
+          result,
+        );
+        if (decision === "refresh") {
+          view.refresh();
+          // The page refresh may have started before this pin was saved.
+          if (mismatches < MAX_MISMATCH_RETRIES) {
+            mismatches += 1;
+            clearTimeout(retryTimer);
+            retryTimer = setTimeout(() => { void reconcile(); }, MISMATCH_RETRY_MS);
+          }
+        } else if (decision === "current") {
+          mismatches = 0;
+          view.onCurrent();
+        }
       } catch {
         // The next connection, foreground event or interval will try again.
       } finally {
@@ -58,6 +76,7 @@ export function usePinnedLesson(
     return () => {
       active = false;
       request?.abort();
+      clearTimeout(retryTimer);
       checkRef.current = () => {};
       document.removeEventListener("visibilitychange", run);
       window.removeEventListener("focus", run);
@@ -67,7 +86,7 @@ export function usePinnedLesson(
     };
   }, [enabled, lessonId]);
 
-  // A refresh may have started before the teacher pinned a third lesson.
+  // A refresh may have started before the teacher pinned another lesson.
   useEffect(check, [check, enabled, lessonId, templateId, pinnedAt]);
   return check;
 }
