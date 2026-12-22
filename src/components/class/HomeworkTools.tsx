@@ -95,7 +95,7 @@ export function HomeworkTools({ teacher, task, plan, answer, history = [], bookm
           <PublishedWritingFeedback key={key} original={original} field={publication.feedback.fields[key]} />)}
         {publication?.feedback.note && <p>{publication.feedback.note}</p>}
         {publication?.report && <Ege38Published report={publication.report} />}
-        {speaking4 && <Speaking4Published report={speaking4} />}
+        {speaking4 && <Speaking4Published report={speaking4} hideText={!!publication} />}
       </div>)}
     </details>}
     {practice && <div className="mt-3">

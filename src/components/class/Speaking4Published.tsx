@@ -64,9 +64,9 @@ function PublishedTranscript({ report }: { report: Speaking4Report }) {
   </div>;
 }
 
-export function Speaking4Published({ report }: { report: Speaking4Report }) {
+export function Speaking4Published({ report, hideText = false }: { report: Speaking4Report; hideText?: boolean }) {
   const [lower, upper] = report.range;
-  const score = report.estimated ? `Ориентир до ${upper}/10` : lower === upper ? `${lower}/10` : `${lower}–${upper} из 10`;
+  const score = report.estimated ? `Ориентир до ${upper}/10` : lower === upper ? `${lower} из 10` : `${lower}–${upper} из 10`;
   const criteria = [
     { label: "К1 · Решение коммуникативной задачи", score: `${report.k1}/4`, note: report.comments[0] },
     { label: "К2 · Организация высказывания", score: `${report.k2}/3`, note: report.comments[1] },
@@ -78,22 +78,31 @@ export function Speaking4Published({ report }: { report: Speaking4Report }) {
     { title: "Обратная связь", body: report.feedback },
     { title: "Рекомендации", body: report.recommendations },
   ];
+  const comments = [
+    ...criteria.filter(({ note }) => note?.trim()).map(({ label, note }) => ({ title: label, body: note! })),
+    ...sections.filter(({ body }) => body.trim()),
+  ];
 
   return <section className={styles.publication} aria-label="Опубликованный разбор ЕГЭ Speaking №4">
-    <details className={styles.criteria}>
-      <summary>{report.rubricMode ? "Тренировка VibeOn" : "ЕГЭ"} · Speaking №4 · {score} <span className={styles.muted}> · Комментарии</span></summary>
+    <div className={styles.score}>
+      <strong>Баллы за работу: {score}</strong>
+      <span className={styles.muted}>{report.rubricMode ? "Тренировка VibeOn" : "ЕГЭ"} · Speaking №4</span>
+    </div>
+    <dl className={styles.report}>
+      {criteria.map(({ label, score }) => <div key={label}>
+        <dt><strong>{label}</strong> · {score}</dt>
+      </div>)}
+    </dl>
+    {comments.length > 0 && <details className={styles.criteria}>
+      <summary>Посмотреть комментарии</summary>
       <dl className={styles.report}>
-        {criteria.map(({ label, score, note }) => <div key={label}>
-          <dt><strong>{label}</strong> · {score}</dt>
-          {note && <dd><EgeReportText text={note} /></dd>}
-        </div>)}
-        {sections.filter(({ body }) => body.trim()).map(({ title, body }) => <div key={title}>
+        {comments.map(({ title, body }) => <div key={title}>
           <dt><strong>{title}</strong></dt>
           <dd><EgeReportText text={body} /></dd>
         </div>)}
       </dl>
-    </details>
-    {report.text && <PublishedTranscript key={report.text} report={report} />}
+    </details>}
+    {!hideText && report.text && <PublishedTranscript key={report.text} report={report} />}
     {report.script.trim() && <details className={styles.criteria}>
       <summary>Пример ответа</summary>
       <p className={styles.script}>{report.script}</p>

@@ -59,7 +59,7 @@ import { useLive } from "./useLive";
 import { usePinnedLesson } from "./usePinnedLesson";
 import { ClassWritingActions } from "./ClassWritingActions";
 import { Ege38Published } from "./Ege38Review";
-import { PublishedWritingFeedback } from "./HomeworkWriting";
+import { PublishedWritingFeedback, StudentWritingRewrite } from "./HomeworkWriting";
 import { Speaking4Published } from "./Speaking4Published";
 import { FinishHomeworkReview } from "./FinishHomeworkReview";
 import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
@@ -125,7 +125,7 @@ export type ClassData = {
   compare?: {taskId: string; generation?: number};
   discussionByLesson?: Record<string, { links?: LessonLinks; compareIds?: string[]; priorities?: Record<string,PriorityState & {editable:boolean}>; previousRecordings?: Record<string, Array<{ at: string; recording: string; comment?: string }>>; history?: Record<string, PastHomework[]>; bookmarks?: string[]; summaries: DiscussionSummary; latest?: string; acceptedRows?: Record<string, ArrowAcceptances>; approved?: string[] }>;
   writingCards?: Record<string, Record<string, {
-    comment?: string; marked: boolean; submitted?: boolean; returned?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report;
+    comment?: string; marked: boolean; submitted?: boolean; returned?: boolean; accepted?: boolean; publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report;
   }>>;
   writingSnapshotAt: number;
   savedHomeworkTaskIds?: string[];
@@ -1821,7 +1821,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             } : undefined} /> : null}>
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
           <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
-            body={managedWriting && !inHw ? <>
+            body={inHw && writing && (publishedWriting || speaking4) ? <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
               <fieldset disabled className="min-w-0 m-0 border-0 p-0"><TaskBody task={task} /></fieldset>
               <Link className="btn plain sm" href={writingHref}>{t("cls.hwOpenReview")}</Link>
             </> : undefined}
@@ -1840,7 +1840,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           ? homeworkHints(task, answer) : [];
         const card = errOnly ? <ErrCard practice={!teacher && checkedHomework(task, answer) ? { [task.id]: answer! } : undefined} key={teacher ? resetTick[task.id] : task.id} attempt={resetTick[task.id] ?? 0}>{card0}</ErrCard> : card0;
         if (managedWriting && inHw) return <HomeworkDiscussionContext.Provider value={discussion} key={task.id}>
-          <div id={`task-${task.id}`} className={publishedWriting || speaking4 ? styles.homeworkPublishedCard : "alert"}>
+          <div id={`task-${task.id}`} className={styles.homeworkPublishedCard}>
             {goal}
             {step && !required(step) && <span className="pill violet mr-1">{priorityLabel(step.priority!,en)}</span>}
             <b>{task.title}</b> · <Link href={writingHref}>{writingCard?.returned ? lang === "ru" ? "На доработке · исправить ответ" : "Revision requested · edit answer" :
@@ -1849,7 +1849,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
               status === "AUTO_CHECKED" ? t("cls.st.auto") : lang === "ru" ? "Принято" : "Accepted"}</span>}
             {tools}
             {publishedWriting}
-            {speaking4 && <Speaking4Published report={speaking4} />}
+            {!publishedWriting && status === "NEEDS_REVIEW" && <div className={styles.homeworkPublication}>
+              {writingPrompts(task).map(({ key }) => <p key={key} className="m-0 whitespace-pre-wrap">{writingValues(task, answer)[key]}</p>)}
+            </div>}
+            {speaking4 && <Speaking4Published report={speaking4} hideText={!!publishedWriting} />}
+            {!teacher && writingCard?.accepted && <StudentWritingRewrite lessonId={writingLessonId} taskId={task.id} prompts={writingPrompts(task)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id} />}
             {writingPrompts(task).map(({ key }, index) => <HomeworkThread key={key} taskId={task.id} row={key}
               label={t("tk.rowComment", { n: index + 1 })} />)}
             <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={writingCard?.comment} label="Комментарий к упражнению" />
@@ -1923,7 +1927,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {inHw && !d.preview && <Link href={writingHref}>Открыть ответ и пометки</Link>}
             {publishedWriting}
           </div>}
-          {speaking4 && <Speaking4Published report={speaking4} />}
+          {speaking4 && <Speaking4Published report={speaking4} hideText={!!publishedWriting} />}
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t(task.type === "wordset" && !inHw ? "grp.wordRecipient" : inHw ? "grp.viewingHomework" : "grp.viewing", { name: m?.name ?? "" })}</div>}
           {inHw && teacher && !d.preview && (gTeacher ? !!homeworkMember : !!d.student) && unfinishedHomework.has(task.id) &&
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}
