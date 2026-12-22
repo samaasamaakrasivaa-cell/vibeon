@@ -118,7 +118,7 @@ export function withoutHomeworkDraft(payload: unknown) {
 // Older group decisions also graded untouched or partly filled exercises.
 // Reopen only an original, visibly incomplete answer with the same prompt set.
 // Real resubmissions, saved revision drafts and reviews of complete work stay locked.
-export function unfinishedReview(task: { type: string; content: string }, saved: WritingExercise | undefined,
+export function unfinishedReview(task: { type: string; content: string; options?: unknown }, saved: WritingExercise | undefined,
   answer: { payload: unknown; status: string; teacherReview: unknown; shownToStudent?: boolean } | undefined): WritingExercise | undefined {
   if (!saved?.published || (saved.state !== "accepted" && saved.state !== "returned") ||
       saved.revision || saved.attempts?.length || answer?.status !== "REVIEWED") return;
@@ -142,7 +142,7 @@ export function unfinishedReview(task: { type: string; content: string }, saved:
 
 /** Old single-answer reviews predate the writing editor. Project them into its
  * return flow without modifying the answer or publishing a private AI draft. */
-export function legacyWritingReturn(task: { type: string; content: string }, saved: WritingExercise | undefined,
+export function legacyWritingReturn(task: { type: string; content: string; options?: unknown }, saved: WritingExercise | undefined,
   answer?: { payload: unknown; status: string; teacherReview: unknown }): WritingExercise | undefined {
   const review = record(answer?.teacherReview);
   if (saved?.state || answer?.status !== "REVIEWED" || review.ok !== false || !writtenExercise(task)) return;
