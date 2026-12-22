@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { imageAnswerOn, imageAnswerPrompts } from "../src/lib/tasks/image-answer";
-import { legacyWritingReturn, teacherCanGradeWriting, unfinishedReview, writingComplete, writingPrompts, writingValues, writtenExercise } from "../src/lib/homework-writing";
+import { criteriaSlot, criteriaSlots, criteriaWriting, legacyWritingReturn, teacherCanGradeWriting, unfinishedReview, writingComplete, writingPrompts, writingReviewDraft, writingValues, writtenExercise } from "../src/lib/homework-writing";
 import { canReviewHomeworkTask, homeworkTaskDone, submissionRequired } from "../src/lib/homework-review";
 import { progressOf } from "../src/lib/tasks/progress";
 
@@ -14,6 +14,11 @@ assert.equal(canReviewHomeworkTask("image", plain.options), false);
 assert.equal(submissionRequired("image", plain.options), false);
 
 assert.equal(imageAnswerOn(answered), true);
+assert.equal(criteriaWriting(answered), true);
+assert.deepEqual(criteriaSlots(answered), ["0", "1"]);
+assert.equal(criteriaSlot(answered, "1"), "1");
+assert.equal(criteriaSlot(answered), undefined);
+assert.equal(criteriaWriting(plain), false);
 assert.deepEqual(imageAnswerPrompts(answered).map(({ key }) => key), ["0", "1"]);
 assert.deepEqual(writingPrompts(answered).map(({ key }) => key), ["0", "1"]);
 assert.equal(writtenExercise(answered), true);
@@ -34,5 +39,12 @@ assert.equal(unfinishedReview(answered, {
   state: "returned",
   published: { correct: false, fields: { "0": { text: "First picture.", spans: [] }, "1": { text: "", spans: [] } } },
 }, { payload: { val: { "0": "First picture.", "1": "" } }, status: "REVIEWED", teacherReview: { ok: false, at: "2026-12-22T00:00:00.000Z" } })?.attempts?.[0].values["0"], "First picture.");
+
+const partialLanguage = writingReviewDraft({
+  values: { "0": "First picture.", "1": "Second picture." },
+  published: { correct: false, fields: { "0": { text: "First picture.", spans: [] } } },
+});
+assert.equal(partialLanguage.fields["0"]?.text, "First picture.");
+assert.equal(partialLanguage.fields["1"]?.text, "Second picture.");
 
 console.log("image answer checks passed");

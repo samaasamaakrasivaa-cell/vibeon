@@ -17,7 +17,7 @@ import { exerciseDiscussion } from "@/lib/homework-discussion";
 import { applyEdits } from "@/lib/ai/check-core";
 import type { WritingView } from "@/lib/homework-writing-server";
 import {
-  maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete, writingHasCountedGrammar,
+  maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete, writingHasCountedGrammar, writingReviewDraft,
   type WritingColor, type WritingFeedback, type WritingField, type WritingKind, type WritingSpan, type WritingValues,
 } from "@/lib/homework-writing";
 import styles from "./HomeworkWriting.module.css";
@@ -77,11 +77,6 @@ function ege38AssessmentMessage(status?: number, reason?: string, criterion?: un
     default: return "Не удалось подготовить оценку. Повторите попытку или выставьте баллы вручную.";
   }
 }
-const original = (task: Task): WritingFeedback => ({
-  correct: task.state === "accepted",
-  fields: Object.fromEntries(Object.entries(task.values).map(([key, text]) => [key, { text, spans: [] }])),
-});
-
 function AnnotationCard({ note, text, controls }: { note: WritingSpan; text: string; controls?: ReactNode }) {
   return <div className={`pl-correction ${styles.annotationCard}`} data-category={note.kind}>
     <strong>{labels[note.kind]}</strong>
@@ -362,7 +357,7 @@ export function StudentWritingRewrite({ lessonId, taskId, prompts, batchId }: {
 
 export function History({ task }: { task: Pick<Task, "attempts" | "prompts"> }) {
   if (!task.attempts.length) return null;
-  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38, speaking4, partial, ai, ai2 }, index) =>
+  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38, ege38Slots, speaking4, speaking4Slots, partial, ai, ai2 }, index) =>
     <details key={`${returnedAt}-${index}`}>
       <summary>{partial ? "До продолжения работы" : "Попытка " + (index + 1)} · ответ и комментарии</summary>
       {legacyComment && <p className={styles.note}>{legacyComment}</p>}
@@ -370,7 +365,9 @@ export function History({ task }: { task: Pick<Task, "attempts" | "prompts"> }) 
       {feedback.note && <p className={styles.note}>{feedback.note}</p>}
       {comment && <p className={styles.note}>{comment}</p>}
       {ege38 && <Ege38Published report={ege38} />}
+      {ege38Slots && Object.entries(ege38Slots).map(([slot, report]) => <Ege38Published key={slot} report={report} />)}
       {speaking4 && <Speaking4Published report={speaking4} hideText />}
+      {speaking4Slots && Object.entries(speaking4Slots).map(([slot, report]) => <Speaking4Published key={slot} report={report} hideText />)}
       {task.prompts.map(({ key, prompt }) => <div key={key} className={styles.field}>
         <p>{prompt}</p>
         {feedback.fields[key] ? <PublishedWritingFeedback original={values[key] ?? ""} field={feedback.fields[key]} /> :
@@ -442,14 +439,14 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const guidance = "Если упражнение выполнено верно, отметьте его кнопкой «Всё верно». Остальные заполненные упражнения вернутся ученику на доработку.";
 
   function draft(task: Task) {
-    return drafts[reviewKey(task)] ?? task.draft ?? (task.published && Object.keys(task.published.fields).every((key) => Object.hasOwn(task.values, key))
-      ? task.published : original(task));
+    return writingReviewDraft(task, drafts[reviewKey(task)]);
   }
   function change(task: Task, feedback: WritingFeedback) { setDrafts((before) => ({ ...before, [reviewKey(task)]: feedback })); }
   function chooseCriteria(task: Task, next?: Criteria) { setCriteria((before) => ({ ...before, [reviewKey(task)]: next })); }
   function noteIsAccepted(task: Task, key: string, span: WritingSpan) {
     const identity = noteKey(key, span);
-    return !!acceptedNotes[reviewKey(task)]?.includes(identity) || (!!task.ege38?.languageReady &&
+    const languageReady = !!task.ege38?.languageReady || !!task.ege38Slots?.[key]?.languageReady;
+    return !!acceptedNotes[reviewKey(task)]?.includes(identity) || (languageReady &&
       !!task.published?.fields[key]?.spans.some((saved) => noteKey(key, saved) === identity));
   }
   function acceptNote(task: Task, key: string, span: WritingSpan) {
@@ -534,10 +531,10 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     }
   }
 
-  async function saveLanguage(task: Task, feedback: WritingFeedback) {
-    const attemptKey = task.ege38?.attemptKey;
-    if (!attemptKey || !await send({ type: "publishLanguage", taskId: task.id, attemptKey, feedback })) return false;
-    setDrafts((before) => {
+  async function saveLanguage(task: Task, feedback: WritingFeedback, slot?: string) {
+    const attemptKey = slot ? task.ege38Slots?.[slot]?.attemptKey : task.ege38?.attemptKey;
+    if (!attemptKey || !await send({ type: "publishLanguage", taskId: task.id, slot, attemptKey, feedback })) return false;
+    if (!slot) setDrafts((before) => {
       const next = { ...before };
       delete next[reviewKey(task)];
       return next;
@@ -724,6 +721,91 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                   return { ...item, acceptedRows };
                 }),
               }))} /> : (!editing || !essay) && <HomeworkThread taskId={task.id} row={key} answered={!!task.values[key]?.trim()} />}
+            {task.type === "image" && (() => {
+              const slotReview = task.ege38Slots?.[key];
+              const originalSlot = task.values[key] ?? "";
+              const languageSlot = feedback.fields[key];
+              const savedSlot = task.published?.fields[key];
+              const slotMatches = languageSlot?.text === originalSlot;
+              const slotReady = !!slotReview?.languageReady && slotMatches && sameWritingField(languageSlot, savedSlot);
+              const slotNoGrammar = slotMatches && !writingHasCountedGrammar(languageSlot);
+              const slotOpen = !!slotReview?.attemptKey && (slotReady || slotNoGrammar);
+              const slotChoice = slotOpen ? criteria[`${task.id}:${key}`] : undefined;
+              const chooseSlot = (next?: Criteria) => setCriteria((before) => ({ ...before, [`${task.id}:${key}`]: next }));
+              return <>
+                {editing && slotReview && <div className={styles.reviewStages}>
+                  {slotMatches ? <div className={styles.reviewStage}>
+                    <div className={styles.actions}>
+                      {!slotReady && <button type="button" className={`btn ${slotOpen ? "secondary" : "primary"}`} disabled={!slotReview.attemptKey}
+                        onClick={() => void saveLanguage(task, feedback, key)}>Сохранить исправления</button>}
+                      {slotReady && <p role="status" className={styles.muted}>Исправления сохранены и доступны ученику.</p>}
+                    </div>
+                    {!slotReady && <p className={styles.muted}>{slotOpen
+                      ? "Грамматических ошибок нет. Проверку по критериям можно открыть сразу — отметка без этих пометок сохранится для ученика."
+                      : slotReview.languageReady ?
+                      "Пометки изменились. Сохраните исправления ещё раз перед проверкой по критериям." :
+                      "Сохранение отправит оставшиеся пометки ученику и откроет проверку по критериям. Если ошибок нет, сохраните без пометок."}</p>}
+                  </div> : <div className={styles.reviewStage}>
+                    <p className={styles.muted}>В черновике изменён текст ответа. Для проверки по критериям пометки должны относиться к исходному ответу.</p>
+                    <button type="button" className="btn secondary sm" onClick={() => {
+                      if (window.confirm("Вернуть исходный текст? Пометки исправленной версии в этом черновике будут сброшены.")) {
+                        const field = savedSlot?.text === originalSlot ? savedSlot : { text: originalSlot, spans: [] };
+                        change(task, { ...feedback, fields: { ...feedback.fields, [key]: field } });
+                      }
+                    }}>Вернуть исходный текст</button>
+                  </div>}
+                  {slotOpen && <div className={styles.reviewStage}>
+                    <button type="button" className={`btn ${slotChoice ? "tinted" : "primary"} lg`} aria-expanded={!!slotChoice}
+                      aria-controls={`criteria-${task.id}-${key}`} onClick={() => void (async () => {
+                        if (slotChoice) { chooseSlot(undefined); return; }
+                        if (!slotReady && !await saveLanguage(task, feedback, key)) return;
+                        chooseSlot("choose");
+                      })()}>
+                      Проверить работу по критериям
+                    </button>
+                    <div id={`criteria-${task.id}-${key}`} hidden={!slotChoice}>
+                      <div className={styles.actions} role="group" aria-label="Вид проверки по критериям">
+                        <button type="button" className={`btn ${slotChoice === "writing" ? "tinted" : "secondary"}`} aria-pressed={slotChoice === "writing"}
+                          onClick={() => void (async () => {
+                            if (!slotReady && !await saveLanguage(task, feedback, key)) return;
+                            chooseSlot("writing");
+                          })()}>ЕГЭ · Writing №38</button>
+                        <button type="button" className={`btn ${slotChoice === "speaking" ? "tinted" : "secondary"}`} aria-pressed={slotChoice === "speaking"}
+                          onClick={() => void (async () => {
+                            if (!slotReady && !await saveLanguage(task, feedback, key)) return;
+                            chooseSlot("speaking");
+                          })()}>ЕГЭ · Speaking №4</button>
+                      </div>
+                    </div>
+                  </div>}
+                </div>}
+                {editing && slotChoice === "speaking" && <Speaking4Condition key={slotReview?.attemptKey} lessonId={work.id} taskId={task.id} slot={key} batchId={batchId}
+                  mode="typed" disabled={busy} language={{ text: originalSlot, revision: slotReview?.languageRevision, marks: [] }} />}
+                {editing && slotReview && slotChoice === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={slotReview.attemptKey}
+                  originalText={originalSlot} prompt={prompt} draft={slotReview.draft} published={slotReview.published} publishedDraftId={slotReview.publishedDraftId}
+                  languageReady={slotReady} busy={busy}
+                  assess={async (condition, conditionBinding, repeats) => {
+                    let failure: string | undefined;
+                    const ok = await send({ type: "assessEge38", taskId: task.id, slot: key, condition, conditionBinding, repeats }, undefined,
+                      (status, reason, criterion) => { failure = ege38AssessmentMessage(status, reason, criterion); });
+                    if (ok) setNotice("Черновик оценки готов.");
+                    return failure;
+                  }}
+                  publish={async (assessmentId, marks, comments, overview, choices, decision) => {
+                    const ok = await send({ type: "publishEge38", taskId: task.id, slot: key, assessmentId, marks, comments, overview, choices, decision });
+                    if (ok) setNotice("Оценка опубликована.");
+                    return ok;
+                  }}
+                  publishManual={async (marks, comments) => {
+                    if (!slotReview.attemptKey) return false;
+                    const ok = await send({ type: "publishManualEge38", taskId: task.id, slot: key, attemptKey: slotReview.attemptKey, marks, comments });
+                    if (ok) setNotice("Оценка опубликована.");
+                    return ok;
+                  }} />}
+                {slotReview?.published && <Ege38Published report={slotReview.published} />}
+                {task.speaking4Slots?.[key] && <Speaking4Published report={task.speaking4Slots[key]} hideText={!!task.published} />}
+              </>;
+            })()}
           </div>;
         })}
         {editing && ege38 && <div className={styles.reviewStages}>

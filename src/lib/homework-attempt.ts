@@ -9,7 +9,8 @@ import { markActivity, milestonesKey } from "./homework-milestones";
 import { aiDialogue, hasTurn } from "./tasks/homework-shape";
 import { homeworkTaskDone, isHomeworkDraft, speechSubmissionValue, submissionRequired } from "./homework-review";
 import { currentWritingPublication, loadWritingHomework, savedHomeworkDone } from "./homework-writing-server";
-import { currentSpeaking4Publication } from "./speaking4-review-server";
+import { currentSpeaking4Publication, currentSpeaking4Publications } from "./speaking4-review-server";
+import { clearCriteriaForTask, criteriaExamSnapshot } from "./homework-writing-publication";
 import { writingLiveKey } from "./homework-writing";
 import { isDeepStrictEqual } from "node:util";
 
@@ -86,13 +87,12 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       const history = (work.history ??= {})[id] ??= [];
       // Keep the entire private snapshot. Only the public projection is sent to the classroom.
       history.push({ at, answer, exercise, acceptedRows: work.acceptedRows?.[id],
-        exam: work.ege38ByTask?.[id], speech: work.speaking4ByTask?.[id],
+        ...criteriaExamSnapshot(work, id),
         publication: currentWritingPublication(work, task, answer),
-        speaking4: currentSpeaking4Publication(work, task, answer) });
+        speaking4: currentSpeaking4Publication(work, task, answer) ?? currentSpeaking4Publications(work, task, answer) });
       live[milestonesKey] = markActivity({ ...live, [writingLiveKey]: work },[id],["issued"],lesson.homework?.dueAt);
       delete work.exercises[id];
-      delete work.ege38ByTask?.[id];
-      delete work.speaking4ByTask?.[id];
+      clearCriteriaForTask(work, id);
       delete work.acceptedRows?.[id];
       for (const thread of Object.values(work.discussions?.[id] ?? {})) thread.attemptStart = thread.messages.length;
       const earlier = removeTaskFromBatches(readHomeworkBatches(live), id);

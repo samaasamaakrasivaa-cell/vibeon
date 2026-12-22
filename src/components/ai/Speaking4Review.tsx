@@ -40,6 +40,7 @@ export function Speaking4Review({
   endpoint,
   query,
   taskId,
+  slot,
   batchId,
   language,
   mode,
@@ -49,6 +50,7 @@ export function Speaking4Review({
   endpoint: string;
   query: string;
   taskId: string;
+  slot?: string;
   batchId?: string;
   language: LanguageInput;
   recordingUrl?: string;
@@ -127,6 +129,7 @@ export function Speaking4Review({
     try {
       const command = {
         taskId,
+        slot,
         batchId,
         source: state.source,
         version: state.version,

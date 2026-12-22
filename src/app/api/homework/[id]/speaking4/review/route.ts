@@ -15,9 +15,10 @@ export async function GET(request: Request, { params }: Context) {
   if (user?.role !== "TEACHER") return reply(403);
   const query = new URL(request.url).searchParams;
   const taskId = query.get("task"),
-    batchId = query.get("batch") ?? undefined;
-  if (!taskId || taskId.length > 100 || (batchId?.length ?? 0) > 100) return reply(400);
-  const review = await getSpeaking4Review((await params).id, user.id, { taskId, batchId });
+    batchId = query.get("batch") ?? undefined,
+    slot = query.get("slot") ?? undefined;
+  if (!taskId || taskId.length > 100 || (batchId?.length ?? 0) > 100 || (slot?.length ?? 0) > 20) return reply(400);
+  const review = await getSpeaking4Review((await params).id, user.id, { taskId, batchId, slot });
   return review ? reply(200, review) : reply(404);
 }
 

@@ -520,7 +520,7 @@ export function Ege38Review({ originalText, attemptKey, publishManual, ...props 
   });
   const id = useId();
   const { busy, languageReady, published } = props;
-  const modeKey = `${props.endpoint}:${props.batchId ?? ""}:${props.taskId}`;
+  const modeKey = `${props.endpoint}:${props.batchId ?? ""}:${props.taskId}:${attemptKey ?? ""}`;
 
   function choose(mode: AssessmentMode) {
     setFlow((before) => ({ ...before, active: mode, [mode]: true }));

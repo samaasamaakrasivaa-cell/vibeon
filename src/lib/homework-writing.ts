@@ -33,7 +33,7 @@ type PublishedCheck = {
   ai?: import("../components/ai/AiCheckView").AiCheck;
   ai2?: import("../components/ai/AiReviewPanel").StudentCheckData;
 };
-export type WritingAttempt = PublishedCheck & { partial?: boolean; values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report; speaking4?: import("./speaking4-review").Speaking4Report };
+export type WritingAttempt = PublishedCheck & { partial?: boolean; values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report; ege38Slots?: Record<string, Ege38Report>; speaking4?: import("./speaking4-review").Speaking4Report; speaking4Slots?: Record<string, import("./speaking4-review").Speaking4Report> };
 export type WritingExercise = {
   comment?: string;
   draft?: WritingFeedback;
@@ -57,9 +57,9 @@ export type WritingWork = {
   previousRecordings?: Record<string, Array<{ at: string; recording: string; comment?: string; review: unknown }>>;
   history?: Record<string, Array<{
     at: string; answer: import("@prisma/client").Answer; exercise?: WritingExercise;
-    acceptedRows?: ArrowAcceptances; exam?: Ege38Workflow; speech?: unknown;
+    acceptedRows?: ArrowAcceptances; exam?: Ege38Workflow | Record<string, Ege38Workflow>; speech?: unknown;
     publication?: ReturnType<typeof import("./homework-writing-server").currentWritingPublication>;
-    speaking4?: ReturnType<typeof import("./speaking4-review-server").currentSpeaking4Publication>;
+    speaking4?: ReturnType<typeof import("./speaking4-review-server").currentSpeaking4Publication> | Record<string, import("./speaking4-review").Speaking4Report>;
   }>>;
   speaking4ByTask?: Record<string, import("./speaking4-review-server").Speaking4Workflow>;
   version: number;
@@ -76,6 +76,22 @@ export const writtenTask = (type: string) => ["essay", "open", "translate", "tra
 
 export function writtenExercise(task: { type: string; options?: unknown }) {
   return writtenTask(task.type) || imageAnswerOn(task);
+}
+
+/** Essay and image-answer cards can use the same exam criteria after language marks. */
+export function criteriaWriting(task: { type: string; options?: unknown }) {
+  return task.type === "essay" || imageAnswerOn(task);
+}
+
+export function criteriaSlots(task: { type: string; content: string; options?: unknown }) {
+  if (task.type === "essay") return ["text"];
+  return imageAnswerOn(task) ? writingPrompts(task).map(({ key }) => key) : [];
+}
+
+export function criteriaSlot(task: { type: string; content: string; options?: unknown }, slot?: string) {
+  const slots = criteriaSlots(task);
+  if (task.type === "essay") return !slot || slot === "text" ? "text" : undefined;
+  return slot && slots.includes(slot) ? slot : undefined;
 }
 
 export function writingPrompts(task: { type: string; content: string; options?: unknown }) {
@@ -162,6 +178,23 @@ export function writingHasFeedback(feedback: WritingFeedback | undefined, values
     (values && text !== values[key]) || spans.some((span) =>
       span.note?.trim() || (span.replacement !== undefined && span.replacement !== text.slice(span.start, span.end)) ||
       writingColors.some((color) => color === span.kind)));
+}
+
+/** Keep unpublished picture texts editable when only some slots have saved language marks. */
+export function writingReviewDraft(task: { values: WritingValues; draft?: WritingFeedback; published?: WritingFeedback; state?: string },
+  local?: WritingFeedback): WritingFeedback {
+  if (local) return local;
+  if (task.draft) return task.draft;
+  const original: WritingFeedback = {
+    correct: task.state === "accepted",
+    fields: Object.fromEntries(Object.entries(task.values).map(([key, text]) => [key, { text, spans: [] }])),
+  };
+  if (!task.published) return original;
+  const fields = { ...original.fields };
+  for (const [key, field] of Object.entries(task.published.fields)) {
+    if (Object.hasOwn(task.values, key)) fields[key] = field;
+  }
+  return { ...original, ...task.published, fields };
 }
 
 /** A grammar mark that changes the EGE language score. Recommendations do not. */
