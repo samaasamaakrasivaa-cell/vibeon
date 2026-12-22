@@ -3,6 +3,7 @@ import type { ArrowAcceptances } from "./homework-arrow";
 import type { HomeworkDiscussions } from "./homework-discussion";
 import { z } from "zod";
 import { parse } from "./tasks/parse";
+import { imageAnswerOn, imageAnswerPrompts } from "./tasks/image-answer";
 
 export const writingCategories = ["grammar", "vocabulary", "collocation", "punctuation", "spelling", "typo", "register", "cohesion"] as const;
 export const writingColors = ["green", "orange", "red"] as const;
@@ -73,8 +74,13 @@ export const writingLiveKey = "homeworkWritingV1";
 
 export const writtenTask = (type: string) => ["essay", "open", "translate", "transform"].includes(type);
 
-export function writingPrompts(task: { type: string; content: string }) {
+export function writtenExercise(task: { type: string; options?: unknown }) {
+  return writtenTask(task.type) || imageAnswerOn(task);
+}
+
+export function writingPrompts(task: { type: string; content: string; options?: unknown }) {
   if (task.type === "essay") return [{ key: "text", prompt: task.content }];
+  if (imageAnswerOn(task)) return imageAnswerPrompts(task);
   if (task.type !== "open" && task.type !== "translate" && task.type !== "transform") return [];
   const parsed = parse(task.type, task.content);
   if (parsed.kind === "lines") return parsed.items.map((prompt, index) => ({ key: String(index), prompt }));
@@ -86,7 +92,7 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-export function writingValues(task: { type: string; content: string }, payload: unknown): WritingValues {
+export function writingValues(task: { type: string; content: string; options?: unknown }, payload: unknown): WritingValues {
   const values = task.type === "essay" ? record(payload) : record(record(payload).val);
   return Object.fromEntries(writingPrompts(task).map(({ key }) => [key, typeof values[key] === "string" ? values[key] : ""]));
 }
@@ -97,8 +103,8 @@ export function writingComplete(values: WritingValues) {
 }
 
 /** A filled essay, open answer, translation or transformation can be graded before submit. */
-export function teacherCanGradeWriting(task: { type: string; content: string }, payload: unknown) {
-  return writtenTask(task.type) && writingComplete(writingValues(task, payload));
+export function teacherCanGradeWriting(task: { type: string; content: string; options?: unknown }, payload: unknown) {
+  return writtenExercise(task) && writingComplete(writingValues(task, payload));
 }
 
 /** Drop the student draft flag when the teacher grades that saved answer. */
@@ -112,7 +118,7 @@ export function withoutHomeworkDraft(payload: unknown) {
 // Older group decisions also graded untouched or partly filled exercises.
 // Reopen only an original, visibly incomplete answer with the same prompt set.
 // Real resubmissions, saved revision drafts and reviews of complete work stay locked.
-export function unfinishedReview(task: { type: string; content: string }, saved: WritingExercise | undefined,
+export function unfinishedReview(task: { type: string; content: string; options?: unknown }, saved: WritingExercise | undefined,
   answer: { payload: unknown; status: string; teacherReview: unknown; shownToStudent?: boolean } | undefined): WritingExercise | undefined {
   if (!saved?.published || (saved.state !== "accepted" && saved.state !== "returned") ||
       saved.revision || saved.attempts?.length || answer?.status !== "REVIEWED") return;
@@ -136,10 +142,10 @@ export function unfinishedReview(task: { type: string; content: string }, saved:
 
 /** Old single-answer reviews predate the writing editor. Project them into its
  * return flow without modifying the answer or publishing a private AI draft. */
-export function legacyWritingReturn(task: { type: string; content: string }, saved: WritingExercise | undefined,
+export function legacyWritingReturn(task: { type: string; content: string; options?: unknown }, saved: WritingExercise | undefined,
   answer?: { payload: unknown; status: string; teacherReview: unknown }): WritingExercise | undefined {
   const review = record(answer?.teacherReview);
-  if (saved?.state || answer?.status !== "REVIEWED" || review.ok !== false || !writtenTask(task.type)) return;
+  if (saved?.state || answer?.status !== "REVIEWED" || review.ok !== false || !writtenExercise(task)) return;
   const values = writingValues(task, answer.payload);
   if (!writingComplete(values)) return;
   return { ...saved, state: "returned", returnedAt: typeof review.at === "string" ? review.at : undefined,

@@ -84,7 +84,7 @@ export async function readPracticeChoices(tx: Prisma.TransactionClient, {
       const resolution = resolveHomeworkTarget(row, target);
       if (resolution.status !== "open") return [];
       const instant = (task.options as { checkMode?:string } | null)?.checkMode === "instant" &&
-        !buttonHomework(task) && !canReviewHomeworkTask(task.type) && !submissionRequired(task.type);
+        !buttonHomework(task) && !canReviewHomeworkTask(task.type, task.options) && !submissionRequired(task.type, task.options);
       return [{
         issuedAt, completesHomework: instant && step.action === "fill" && row.remainingAll === 1 &&
           !row.blocked.length && !row.needs && !row.words && !row.skipped && !row.needsRevision && required(step),

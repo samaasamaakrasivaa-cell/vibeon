@@ -9,7 +9,7 @@ export type DiscussionThread = { messages: DiscussionMessage[]; attemptStart?: n
 export type HomeworkDiscussions = Record<string, Record<string, DiscussionThread>>;
 export type DiscussionSummary = Record<string, Record<string, { count: number; unread: number; feedback?: DiscussionMessage; correction?: string }>>;
 
-export function homeworkDiscussionRow(task: { type: string; content: string }, row: string) {
+export function homeworkDiscussionRow(task: { type: string; content: string; options?: unknown }, row: string) {
   if (row === exerciseDiscussion) return true;
   if (writingPrompts(task).some(({ key }) => key === row)) return true;
   if (task.type !== "gap" && task.type !== "drag" && task.type !== "dropdown" && task.type !== "errors") return false;

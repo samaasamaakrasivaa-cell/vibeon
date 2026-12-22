@@ -13,7 +13,7 @@ import { db } from "./db";
 import { homeworkTaskIds, homeworkWithHistory } from "./class/homework-template";
 import { currentHomeworkAnswers, homeworkTaskDone, isAssignedHomeworkTask, needsHomeworkReview } from "./homework-review";
 
-import { readWritingWork, unfinishedReview, writingPrompts, writtenTask } from "./homework-writing";
+import { readWritingWork, unfinishedReview, writingPrompts, writtenExercise } from "./homework-writing";
 
 export type HwState = "review" | "partial" | "notdone" | "checked";
 
@@ -116,7 +116,7 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     });
     const needs = pending.length;
     const writingOrder = new Map((hw.taskOrder.length ? hw.taskOrder : ids).map((id, index) => [id, index]));
-    const pendingWritingTaskId = pending.filter((task) => writtenTask(task.type) && writingPrompts(task).length > 0)
+    const pendingWritingTaskId = pending.filter((task) => writtenExercise(task) && writingPrompts(task).length > 0)
       .sort((a, b) =>
         Number(writing.exercises[b.id]?.state === "submitted") - Number(writing.exercises[a.id]?.state === "submitted") ||
         (writingOrder.get(a.id) ?? Infinity) - (writingOrder.get(b.id) ?? Infinity))[0]?.id;

@@ -338,6 +338,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
                       <button type="button" aria-pressed={o.layout === "stack"} onClick={() => setO({ layout: "stack" })}>{t("bld.stack")}</button>
                     </div>
                   )}
+                  {type === "image" && !checkpoint && <label className="setting"><span>{t("bld.imageAnswer")}</span><span className="switch"><input type="checkbox" checked={!!o.answer} onChange={(e) => setO({ answer: e.target.checked || undefined, ...(!e.target.checked ? { limitWords: undefined, aipre: undefined } : {}) })} /><span /></span></label>}
                 </div>
               </div>
             );
@@ -441,7 +442,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
                 <IconOpt k="nonum" icon="levelI" label={t("bld.optNonum")} />
                 {CHECK_TYPES(type) && <IconOpt k="noreveal" icon="lock" label={t("bld.optNoreveal")} />}
                 {(TYPES[type].teacherCheck || type === "transform" || type === "translate") && <IconOpt k="check" icon="check" label={t("bld.optTeacher")} />}
-                {(type === "essay" || type === "open" || type === "transform" || type === "translate") && <IconOpt k="aipre" icon="spark" label={t("bld.optAipre")} />}
+                {(type === "essay" || type === "open" || type === "transform" || type === "translate" || (type === "image" && o.answer)) && <IconOpt k="aipre" icon="spark" label={t("bld.optAipre")} />}
               </div>
               <div className="mt-3 flex flex-col gap-2">
                 {!checkpoint && (CHECK_TYPES(type) || TYPES[type].teacherCheck || type === "speak" ||
@@ -488,8 +489,8 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
                   </>
                 )}
                 {type === "tf" && <label className="setting"><span>{t("bld.ns")}</span><span className="switch"><input type="checkbox" checked={!!o.ns} onChange={(e) => setO({ ns: e.target.checked })} /><span /></span></label>}
-                {type === "essay" && <label className="setting"><span>{t("bld.wordLimitOn")}</span><span className="switch"><input type="checkbox" checked={limitOn} onChange={(e) => { setLimitOn(e.target.checked); if (!e.target.checked) setO({ limitWords: undefined }); }} /><span /></span></label>}
-                {type === "essay" && limitOn && <div className="setting"><span className="small muted">{t("bld.wordLimit")}</span><input className="input" style={{ width: 90 }} inputMode="numeric" value={o.limitWords ?? ""} placeholder="150" autoFocus onChange={(e) => setO({ limitWords: Number(e.target.value.replace(/\D/g, "")) || undefined })} /></div>}
+                {(type === "essay" || (type === "image" && o.answer)) && <label className="setting"><span>{t("bld.wordLimitOn")}</span><span className="switch"><input type="checkbox" checked={limitOn} onChange={(e) => { setLimitOn(e.target.checked); if (!e.target.checked) setO({ limitWords: undefined }); }} /><span /></span></label>}
+                {(type === "essay" || (type === "image" && o.answer)) && limitOn && <div className="setting"><span className="small muted">{t("bld.wordLimit")}</span><input className="input" style={{ width: 90 }} inputMode="numeric" value={o.limitWords ?? ""} placeholder="150" autoFocus onChange={(e) => setO({ limitWords: Number(e.target.value.replace(/\D/g, "")) || undefined })} /></div>}
                 {type === "letters" && <div className="setting"><span>{t("bld.timer")}</span><input className="input" style={{ width: 90 }} inputMode="numeric" value={o.limitSec ?? ""} placeholder="—" onChange={(e) => setO({ limitSec: Number(e.target.value.replace(/\D/g, "")) || undefined })} /></div>}
                 {canSetRecordingLimit && <label className="setting">
                   <span>{t("bld.recordLimit")}</span>

@@ -114,6 +114,11 @@ function rawProgress(task: { id: string; type: TaskType; content: string; option
       return p.items.map((_, i) => (filled(val[i]) ? "done" : "todo"));
     }
     case "essay": return [filled(ans.text) ? "done" : "todo"];
+    case "image": {
+      if (task.options.answer !== true || !task.options.images?.length) return null;
+      const val = rec<string>(ans.val);
+      return task.options.images.map((_, i) => (filled(val[i]) ? "done" : "todo"));
+    }
     case "speak": if (task.options.aiTalk) return [ans.talkFinished ? "done" : "todo"];
     case "record": return [ans.recording || ans.rec ? "done" : "todo"];
     case "mark": return [Object.values(rec<boolean>(ans.sel)).some(Boolean) ? "done" : "todo"];

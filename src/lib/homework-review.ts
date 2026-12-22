@@ -2,7 +2,8 @@ import { aiDialogue, hasTurn, homeworkDefect, requiredHighlight } from "./tasks/
 import { arrowCheck, buttonHomework, checkedHomework } from "./homework-self-check";
 import { parse } from "./tasks/parse";
 import { arrowHomeworkStatus, isHomeworkArrow, type ArrowAcceptances } from "./homework-arrow";
-import { writingComplete, writingPrompts, writingValues, writtenTask } from "./homework-writing";
+import { writingComplete, writingPrompts, writingValues, writtenExercise } from "./homework-writing";
+import { imageAnswerOn } from "./tasks/image-answer";
 import { TYPES, type TaskOptions, type TaskType } from "./tasks/catalog";
 import { progressOf, summary } from "./tasks/progress";
 
@@ -32,17 +33,18 @@ export function isAssignedHomeworkTask(
   return hw.manual !== false ? listed && !task.hidden : listed || (task.section === "homework" && !task.hidden);
 }
 
-export function canReviewHomeworkTask(type: string) {
-  return !!TYPES[type as TaskType]?.teacherCheck || type === "speak" || type === "transform" || type === "translate";
+export function canReviewHomeworkTask(type: string, options?: unknown) {
+  return !!TYPES[type as TaskType]?.teacherCheck || type === "speak" || type === "transform" || type === "translate"
+    || imageAnswerOn({ type, options });
 }
 
-export function countsAsAutoCheckedHomework(type: string, status: string | undefined, hasReview: boolean) {
-  if (TYPES[type as TaskType]?.teacherCheck) return false;
-  return !canReviewHomeworkTask(type) || (status === "AUTO_CHECKED" && !hasReview);
+export function countsAsAutoCheckedHomework(type: string, status: string | undefined, hasReview: boolean, options?: unknown) {
+  if (TYPES[type as TaskType]?.teacherCheck || imageAnswerOn({ type, options })) return false;
+  return !canReviewHomeworkTask(type, options) || (status === "AUTO_CHECKED" && !hasReview);
 }
 
-export function submissionRequired(type: string) {
-  return ["essay", "open", "record", "speak"].includes(type);
+export function submissionRequired(type: string, options?: unknown) {
+  return ["essay", "open", "record", "speak"].includes(type) || imageAnswerOn({ type, options });
 }
 
 export function isHomeworkDraft(payload: unknown) {
@@ -77,7 +79,7 @@ export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "conte
       if (check === "skipped" || check === "checked") return true;
     }
   }
-  if (writtenTask(task.type) && writingPrompts(task).length) return writingComplete(writingValues(task, payload));
+  if (writtenExercise(task) && writingPrompts(task).length) return writingComplete(writingValues(task, payload));
   const answer = payload && typeof payload === "object" ? payload as Record<string, unknown> : undefined;
   const steps = progressOf({ ...task, type: task.type as TaskType, options: (task.options ?? {}) as TaskOptions }, answer);
   if (!steps) return null;
@@ -86,7 +88,7 @@ export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "conte
 }
 
 export function needsHomeworkReview(task: HomeworkTask, hw: HomeworkReviewAssignment | undefined, payload: unknown, status: string | undefined, hasReview: boolean, accepted?: ArrowAcceptances, confirmed = false) {
-  return !aiDialogue(task) && !!hw && status === "NEEDS_REVIEW" && !hasReview && canReviewHomeworkTask(task.type) &&
+  return !aiDialogue(task) && !!hw && status === "NEEDS_REVIEW" && !hasReview && canReviewHomeworkTask(task.type, task.options) &&
     isAssignedHomeworkTask(task, hw) && homeworkTaskDone(task, payload, confirmed) === true &&
     !["AUTO_CHECKED", "REVIEWED"].includes(arrowHomeworkStatus(task, payload, accepted) ?? "");
 }

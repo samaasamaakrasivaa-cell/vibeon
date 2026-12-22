@@ -90,7 +90,7 @@ export function PrintTask({ task, n, keys }: { task: TaskData; n: number; keys: 
       body = <table className="pwords"><tbody>{p.items.map((w, i) => <tr key={i}><td><b>{w.word}</b></td><td>{w.tr}</td><td><i>{w.ex}</i></td></tr>)}</tbody></table>;
       break;
     default:
-      if (task.type === "image") body = <div className="pimgs">{(o.images ?? []).map((im, i) => <figure key={i}><img src={im.src} alt="" />{im.caption && <figcaption>{im.caption}</figcaption>}</figure>)}</div>;
+      if (task.type === "image") body = <div className="pimgs">{(o.images ?? []).map((im, i) => <figure key={i}><img src={im.src} alt="" />{im.caption && <figcaption>{im.caption}</figcaption>}{o.answer && Array.from({ length: 6 }, (_, lineIndex) => <div key={lineIndex}>{line(60)}</div>)}</figure>)}</div>;
       else if (task.type === "video" || task.type === "audio") body = <p>{o.src}{o.script && <><br /><small>{o.script}</small></>}</p>;
       else if (task.type === "link") body = <p>{o.label} {o.url}</p>;
       else if (task.type === "essay" || task.type === "record") body = <><p>{task.content}</p>{task.type === "essay" && Array.from({ length: 8 }, (_, i) => <div key={i}>{line(60)}</div>)}</>;
