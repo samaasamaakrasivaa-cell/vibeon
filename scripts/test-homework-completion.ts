@@ -6,9 +6,10 @@ import { ALL_TYPES, SAMPLE, TYPES } from "../src/lib/tasks/catalog";
 import { parseImport } from "../src/lib/tasks/import-json";
 import { homeworkHints } from "../src/lib/homework-self-check";
 import { homeworkTaskDone } from "../src/lib/homework-review";
-import { teacherCanGradeWriting, withoutHomeworkDraft } from "../src/lib/homework-writing";
+import { teacherCanGradeWriting, withoutHomeworkDraft, writingHasCountedGrammar } from "../src/lib/homework-writing";
 import { milestonesKey } from "../src/lib/homework-milestones";
 import { autoTarget, currentDue, sameAttempt } from "../src/lib/homework-notices";
+import { ege38Source } from "../src/lib/homework-writing-publication";
 
 const task = (type:string, content="One", options={})=>({id:"ex",type,content,options});
 for (const type of ALL_TYPES.filter(t=>TYPES[t].checkable)) test("Self check "+type,()=>{
@@ -43,6 +44,20 @@ test("Filled writing can be graded before the student submits", () => {
   assert.equal(teacherCanGradeWriting(open, { val: { 0: "one", 1: "" }, hwDraft: true }), false);
   assert.deepEqual(withoutHomeworkDraft({ text: "Hello there", hwDraft: true }), { text: "Hello there" });
   assert.equal(withoutHomeworkDraft({ text: "Hello there" }), undefined);
+});
+test("Criteria stay available when a filled essay has no grammar errors", () => {
+  const essay = { id: "essay", type: "essay", content: "Write" };
+  const work = { version: 1, exercises: {} };
+  const draft = { id: "a", attempts: 0, status: "DRAFT", payload: { text: "A complete essay.", hwDraft: true } };
+  const source = ege38Source(work, essay, draft);
+  assert.ok(source);
+  assert.equal(ege38Source(work, essay, { ...draft, status: "NEEDS_REVIEW" }), source);
+  assert.equal(ege38Source(work, essay, { ...draft, payload: { text: "  ", hwDraft: true } }), null);
+  assert.equal(ege38Source(work, { ...essay, type: "open" }, draft), null);
+  assert.equal(writingHasCountedGrammar({ spans: [] }), false);
+  assert.equal(writingHasCountedGrammar({ spans: [{ start: 0, end: 1, kind: "grammar", note: "Fix", countsAsError: false }] }), false);
+  assert.equal(writingHasCountedGrammar({ spans: [{ start: 0, end: 1, kind: "vocabulary", note: "Word" }] }), false);
+  assert.equal(writingHasCountedGrammar({ spans: [{ start: 0, end: 1, kind: "grammar", note: "Agreement" }] }), true);
 });
 test("A04–A07 B03 Priority, explicit submission and dialogue",()=>{
   const partial=describeHomework(task("open","a\nb"),{val:{0:"ok",1:" "},hwDraft:true});

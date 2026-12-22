@@ -8,7 +8,8 @@ export type WritingAnswer = { id: string; attempts: number; payload: unknown; st
 
 export function ege38Source(work: WritingWork, task: WritingTask, answer: WritingAnswer | undefined) {
   const text = answer && writingValues(task, answer.payload).text;
-  if (task.type !== "essay" || !answer || answer.status === "DRAFT" || !text?.trim()) return null;
+  // Status is not part of the attempt. A filled essay can be checked before submit.
+  if (task.type !== "essay" || !answer || !text?.trim()) return null;
   const rounds = (answer.payload as { rounds?: unknown } | null)?.rounds;
   const lastRound = Array.isArray(rounds) ? rounds.at(-1)?.at : undefined;
   return createHash("sha256").update(JSON.stringify([
