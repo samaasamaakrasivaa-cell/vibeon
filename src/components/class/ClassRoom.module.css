@@ -813,6 +813,10 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.studentHomeworkFilters:global(.seg) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .homeworkAssignmentTabs:global(.seg) button,
 .homeworkFilters:global(.seg) button {
   justify-content: center;
@@ -1014,6 +1018,76 @@
 .homeworkBatch {
   padding-block-start: 14px;
   border-block-start: 1px solid var(--sep);
+}
+
+.studentHomeworkSummary {
+  display: grid;
+  gap: 12px;
+  margin-block-end: 16px;
+}
+
+.homeworkPlaque {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 16px;
+  padding: 16px;
+  border: 1px solid var(--accent);
+  border-radius: 14px;
+  background: var(--accent-bg);
+}
+
+.homeworkPlaqueDate {
+  color: var(--text2);
+  font-size: 13px;
+}
+
+.homeworkPlaqueTitle {
+  grid-column: 1 / -1;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.homeworkProgressLine {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  color: var(--text2);
+  font-size: 13px;
+}
+
+.homeworkOtherRow {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.homeworkOtherList {
+  display: grid;
+  border: 1px solid var(--sep);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.homeworkOtherList > a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  padding: 14px 16px;
+  color: var(--text);
+}
+
+.homeworkOtherList > a + a {
+  border-block-start: 1px solid var(--sep);
+}
+
+.homeworkOtherList > a[aria-current="page"],
+.homeworkOtherList > a:hover {
+  background: var(--accent-bg);
+}
+
+.homeworkBatch > .homeworkPlaque {
+  margin-block-end: 14px;
 }
 
 .homeworkBatchHeading,

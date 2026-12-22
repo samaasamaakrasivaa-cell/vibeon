@@ -26,9 +26,9 @@ export function focusStep(step: StepInfo, requested = 0) {
     field.animate([{outline:"3px solid #007aff"}, {outline:"3px solid transparent"}], { duration: 1800 });
 }
 
-export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pending, go }: {
+export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pending, go, hideProgress }: {
   plan?: (step:StepInfo,series:boolean)=>React.ReactNode; myLessons:()=>void; steps: StepInfo[]; actions: StepInfo[]; en: boolean; saving: boolean; pending: number;
-  go: (step: StepInfo, item?: number) => void;
+  go: (step: StepInfo, item?: number) => void; hideProgress?: boolean;
 }) {
   const {essential,optional,recommended,extra,essentialReady,skipped} = priorityProgress(steps);
   const previous = useRef(essential.remaining);
@@ -79,11 +79,11 @@ export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pend
     <div className="grow min-w-0" aria-live="polite">
       {!!notice && <p className="m-0 small">{notice}</p>}
       {saving && <span className="sr-only">{en ? "Waiting for save confirmation" : "Ждём подтверждения сохранения"}</span>}
-      {!total && optional.total>0 && !essential.blocked ? <b>{en?"Optional practice":"Практика по желанию"}</b> :
+      {!hideProgress && (!total && optional.total>0 && !essential.blocked ? <b>{en?"Optional practice":"Практика по желанию"}</b> :
         !!total && <b>{optional.total ? en ? `For class — ${essential.done} of ${total}` : `К уроку — ${essential.done} из ${total}` :
           <>{finished && !skipped && !saving ? en ? "All done! " : "Всё готово! " : ""}
           {en ? `${essential.done} of ${total} complete` : `Выполнено ${essential.done} из ${total}`}
-          {!!essential.remaining && (en ? ` · ${essential.remaining} left` : ` · Осталось ${essential.remaining}`)}</>}</b>}
+          {!!essential.remaining && (en ? ` · ${essential.remaining} left` : ` · Осталось ${essential.remaining}`)}</>}</b>)}
       {!!optional.total && <>
         <div className="small">{en ? `Optional practice — ${optional.done} of ${optional.total}` :
           `Дополнительная практика — ${optional.done} из ${optional.total}`}</div>

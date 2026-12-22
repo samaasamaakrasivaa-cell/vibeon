@@ -14,6 +14,7 @@ export type HomeworkHistoryEntry = {
   title: string;
   course?: string;
   date: string;
+  longDate?: string;
   optional?: {total:number;done:number}; blocked?: number; practice?:number;
   done: number;
   total: number;
@@ -28,6 +29,21 @@ const stateLabel = {
 } as const;
 
 const submitted = (entry: HomeworkHistoryEntry) => entry.total > 0 && !entry.remaining && !entry.blocked;
+
+export function homeworkHistoryTone(entry: HomeworkHistoryEntry) {
+  if (entry.needsRevision) return "orange";
+  if (!entry.total) return "grey";
+  return stateStyle[entry.state];
+}
+
+export function homeworkHistoryStatusText(entry: HomeworkHistoryEntry, t: ReturnType<typeof useT>["t"], lang: string) {
+  if (entry.needsRevision) return t("cls.hwHistoryRevision");
+  if (entry.blocked && !entry.remaining) return lang === "ru" ? "Проверить задание" : "Check exercise";
+  if (!entry.total && entry.optional?.total) return lang === "ru" ? "По желанию" : "Optional";
+  if (!entry.total && entry.practice) return t("stl.hwPractice");
+  if (!entry.total) return t("cls.hwTimelineAssigned");
+  return t(stateLabel[entry.state]);
+}
 
 export function homeworkHistoryLink(lessonId: string, historyFrom?: string, learner?: string, preview?: boolean) {
   const search = new URLSearchParams({ tab: "homework" });
