@@ -6,6 +6,7 @@ import { ALL_TYPES, SAMPLE, TYPES } from "../src/lib/tasks/catalog";
 import { parseImport } from "../src/lib/tasks/import-json";
 import { homeworkHints } from "../src/lib/homework-self-check";
 import { homeworkTaskDone } from "../src/lib/homework-review";
+import { teacherCanGradeWriting, withoutHomeworkDraft } from "../src/lib/homework-writing";
 import { milestonesKey } from "../src/lib/homework-milestones";
 import { autoTarget, currentDue, sameAttempt } from "../src/lib/homework-notices";
 
@@ -29,6 +30,19 @@ for (const type of ["translate","transform"]) test("A02 A03 B01 "+type,()=>{
   val[6]="A6";
   assert.equal(describeHomework(t,{val}).action,"check");
   assert.equal(describeHomework(task(type,"A → Key\nB"),{val:{0:"Key"},checked:true}).phase,"incomplete");
+});
+test("Filled writing can be graded before the student submits", () => {
+  const essay = task("essay");
+  assert.equal(teacherCanGradeWriting(essay, { text: "Hello there", hwDraft: true }), true);
+  assert.equal(teacherCanGradeWriting(essay, { text: "  ", hwDraft: true }), false);
+  assert.equal(teacherCanGradeWriting(essay, { hwDraft: true }), false);
+  assert.equal(homeworkTaskDone(essay, { text: "Hello there", hwDraft: true }), false);
+  assert.equal(teacherCanGradeWriting(task("record"), { text: "Hello", hwDraft: true }), false);
+  const open = task("open", "a\nb");
+  assert.equal(teacherCanGradeWriting(open, { val: { 0: "one", 1: "two" }, hwDraft: true }), true);
+  assert.equal(teacherCanGradeWriting(open, { val: { 0: "one", 1: "" }, hwDraft: true }), false);
+  assert.deepEqual(withoutHomeworkDraft({ text: "Hello there", hwDraft: true }), { text: "Hello there" });
+  assert.equal(withoutHomeworkDraft({ text: "Hello there" }), undefined);
 });
 test("A04–A07 B03 Priority, explicit submission and dialogue",()=>{
   const partial=describeHomework(task("open","a\nb"),{val:{0:"ok",1:" "},hwDraft:true});

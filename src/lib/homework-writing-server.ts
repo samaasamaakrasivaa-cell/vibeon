@@ -21,7 +21,7 @@ import { arrowHomeworkStatus, arrowKeyMatches, isHomeworkArrow } from "./homewor
 import { archiveDiscussionNote, exerciseDiscussion, priorDiscussionNote, summarizeDiscussions } from "./homework-discussion";
 import {
   legacyWritingReturn, maxWritingText, readWritingWork, unfinishedReview, writingComplete, writingFeedback, writingHasFeedback, writingLiveKey,
-  writingPrompts, writingValues, writtenTask, type WritingFeedback, type WritingValues, type WritingWork,
+  writingPrompts, writingValues, writtenTask, teacherCanGradeWriting, withoutHomeworkDraft, type WritingFeedback, type WritingValues, type WritingWork,
 } from "./homework-writing";
 
 const taskId = z.string().min(1).max(100);
@@ -155,7 +155,9 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
         speaking4Published: currentSpeaking4Publication(work, task, current),
         hasRevision: teacher && !!saved?.revision,
         checkedWithSkips: isHomeworkArrow(task.type) && !writingComplete(values) && savedHomeworkDone(data, task) === true,
-        awaitingSubmission: isHomeworkDraft(current?.payload) || (isHomeworkArrow(task.type) && !savedHomeworkDone(data, task)),
+        awaitingSubmission: (isHomeworkDraft(current?.payload) && (!teacher || !writingComplete(values))) ||
+          (isHomeworkArrow(task.type) && !writingComplete(values) && !savedHomeworkDone(data, task)),
+        studentDraft: teacher && isHomeworkDraft(current?.payload) && writingComplete(values),
         revisionKey: (saved?.state === "returned" || saved?.state === "accepted") && saved.published ? writingSourceKey({ id: current?.id ?? "", at: saved.returnedAt ?? sources[task.id], source: sources[task.id], n: String(saved.attempts?.length ?? 0) }) : undefined,
         state: saved?.state ?? (!resumed && legacy?.ok === true ? "accepted" as const : undefined),
         acceptedRows: work.acceptedRows?.[task.id], keyMatches: arrowKeyMatches(task, values),
@@ -189,7 +191,8 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
       if (command.type === "publishLanguage" || command.type === "publishEge38" || command.type === "publishManualEge38") {
         const task = tasks.find(({ id }) => id === command.taskId);
         if (!task || task.type !== "essay") return { status: 404 } as const;
-        if (isHomeworkDraft(answerById.get(task.id)?.payload)) return { status: 409 } as const;
+        const early = answerById.get(task.id);
+        if (isHomeworkDraft(early?.payload) && !teacherCanGradeWriting(task, early?.payload)) return { status: 409 } as const;
         const key = answerFor(task.id);
         if (command.type === "publishLanguage")
           await tx.$queryRaw`SELECT id FROM "Answer" WHERE "lessonInstanceId" = ${key.lessonInstanceId}
@@ -288,7 +291,9 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         if (command.type === "comment") {
           exercises[task.id] = { ...saved, comment: command.comment };
         } else if (command.type === "save") {
-          if (requiresRevision(task.id) || isHomeworkDraft(answerById.get(task.id)?.payload) || (command.feedback.correct && !writingComplete(values))) return { status: 422 } as const;
+          const payload = answerById.get(task.id)?.payload;
+          if (requiresRevision(task.id) || (!teacherCanGradeWriting(task, payload) &&
+            (isHomeworkDraft(payload) || command.feedback.correct))) return { status: 422 } as const;
           if (!sameKeys(values, command.feedback.fields)) return { status: 400 } as const;
           exercises[task.id] = { ...saved, draft: command.feedback, draftSource: sources[task.id] };
         } else {
@@ -327,9 +332,13 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
         // Grade only what the learner has finished, even for an older client.
         // Never silently drop feedback submitted against an incomplete answer.
         const only = command.type === "finish" ? undefined : command.only;
-        const ready = tasks.filter((task) => (!only || task.id === only) &&
-          !requiresRevision(task.id) && !exercises[task.id]?.revision && !isHomeworkDraft(answerById.get(task.id)?.payload) &&
-          savedHomeworkDone(data, task) && writingComplete(writingValues(task, answerById.get(task.id)?.payload)));
+        const ready = tasks.filter((task) => {
+          if (only && task.id !== only) return false;
+          const payload = answerById.get(task.id)?.payload;
+          if (requiresRevision(task.id) || exercises[task.id]?.revision || !writingComplete(writingValues(task, payload))) return false;
+          if (isHomeworkDraft(payload)) return teacherCanGradeWriting(task, payload);
+          return !!savedHomeworkDone(data, task);
+        });
         if ((command.type !== "finish" && !ready.length) ||
             Object.keys(supplied).some((id) => !ready.some((task) => task.id === id))) return { status: 422 } as const;
         const items = ready.map((task) => {
@@ -356,10 +365,11 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
           signals.push({ exerciseId: task.id, action: correct ? "accepted" : "returned", at: Date.parse(now) });
           exercises[task.id] = { state: correct ? "accepted" : "returned", published: { ...feedback, correct },
             attempts: saved.attempts, comment: saved.comment, revision: !correct ? saved.revision : undefined, returnedAt: correct ? undefined : now };
+          const cleared = withoutHomeworkDraft(answerById.get(task.id)?.payload);
           await writeAnswer(task.id, {
             status: "REVIEWED", shownToStudent: true, aiDraft: Prisma.DbNull,
             teacherReview: json({ ...(answerById.get(task.id)?.teacherReview as object ?? {}), ok: correct, at: now }),
-          });
+          }, cleared ? json(cleared) : undefined);
         }
 
         const changes = items.filter((item) => !item.unchanged);

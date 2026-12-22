@@ -633,7 +633,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         spans.some((span) => span.kind === "typo" && span.countsAsError !== false && isNote(span)));
       const revision = revisions[task.revisionKey ?? task.id] ?? task.revision;
       const draftStatus = teacher && (drafts[reviewKey(task)] || task.draft) ? (feedback.correct ? "Всё верно · черновик" : "Черновик проверки") : null;
-      const currentStatus = task.checkedWithSkips ? "Проверено автоматически" : task.awaitingSubmission ? "Черновик ученика" : task.state === "returned" && (task.hasRevision || revision) ? "Доработка начата" : !complete && !task.state ? "Не завершено" : draftStatus ?? (task.state && status[task.state]);
+      const currentStatus = task.checkedWithSkips ? "Проверено автоматически" : task.awaitingSubmission ? "Черновик ученика" : task.studentDraft && !task.state ? "Можно проверить" : task.state === "returned" && (task.hasRevision || revision) ? "Доработка начата" : !complete && !task.state ? "Не завершено" : draftStatus ?? (task.state && status[task.state]);
       return <section className={styles.card} key={`${task.id}:${reviewKey(task)}`} id={`exercise-${task.id}`}>
         <div className={styles.heading}>
           <h2>{index + 1}. {task.title || "Письменное упражнение"}</h2>
@@ -642,6 +642,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {!complete && !task.state && !task.checkedWithSkips && <p className={styles.muted}>{teacher
           ? "Ученик ещё не завершил упражнение. Оно останется открытым."
           : <Link href={classHref}>Продолжить в домашнем задании</Link>}</p>}
+        {teacher && task.studentDraft && complete && !task.state && <p className={styles.muted}>Ученик ещё не нажал «Отправить на проверку». Заполненный ответ уже можно принять, вернуть или исправить. Отметку потом можно изменить.</p>}
         <fieldset disabled={busy} className={styles.controls}>
         {editing && <>
           <div className={styles.assignment}>
