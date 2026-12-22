@@ -39,9 +39,11 @@ export type Speaking4Workflow = Speaking4ReviewState & {
 };
 
 function sourceKey(work: WritingWork, task: Task, answer?: Answer) {
-  if (!answer || answer.status === "DRAFT" || !["essay", "record", "speak"].includes(task.type)) return;
+  if (!answer || !["essay", "record", "speak"].includes(task.type)) return;
   const payload = answer.payload as { text?: unknown; rounds?: { at?: unknown }[]; recording?: unknown } | null;
   const identity = task.type === "essay" ? payload?.text : speechAnswerSource(payload)?.fingerprint;
+  // Audio still needs an explicit submit. A filled typed essay can be checked before it.
+  if (answer.status === "DRAFT" && task.type !== "essay") return;
   if (typeof identity !== "string" || !identity.trim()) return;
   return createHash("sha256")
     .update(

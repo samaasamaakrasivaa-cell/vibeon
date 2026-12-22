@@ -17,7 +17,7 @@ import { exerciseDiscussion } from "@/lib/homework-discussion";
 import { applyEdits } from "@/lib/ai/check-core";
 import type { WritingView } from "@/lib/homework-writing-server";
 import {
-  maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete,
+  maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete, writingHasCountedGrammar,
   type WritingColor, type WritingFeedback, type WritingField, type WritingKind, type WritingSpan, type WritingValues,
 } from "@/lib/homework-writing";
 import styles from "./HomeworkWriting.module.css";
@@ -536,13 +536,14 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
 
   async function saveLanguage(task: Task, feedback: WritingFeedback) {
     const attemptKey = task.ege38?.attemptKey;
-    if (!attemptKey || !await send({ type: "publishLanguage", taskId: task.id, attemptKey, feedback })) return;
+    if (!attemptKey || !await send({ type: "publishLanguage", taskId: task.id, attemptKey, feedback })) return false;
     setDrafts((before) => {
       const next = { ...before };
       delete next[reviewKey(task)];
       return next;
     });
     setNotice("Исправления сохранены и доступны ученику.");
+    return true;
   }
 
   async function checkWithAi(task: Task, feedback: WritingFeedback, color: WritingColor) {
@@ -620,7 +621,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       const languageMatchesOriginal = languageField?.text === originalText;
       const languageReady = !!ege38?.languageReady && languageMatchesOriginal &&
         sameWritingField(languageField, savedLanguage);
-      const assessment = languageReady ? criteria[reviewKey(task)] : undefined;
+      const noGrammarErrors = languageMatchesOriginal && !writingHasCountedGrammar(languageField);
+      const criteriaSlot = !!ege38?.attemptKey && (languageReady || noGrammarErrors);
+      const assessment = criteriaSlot ? criteria[reviewKey(task)] : undefined;
       const color = colors[task.id] ?? "green";
       const allSpans = Object.values(feedback.fields).flatMap(({ spans }) => spans);
       const aiCount = allSpans.filter((span) => span.ai && !span.local).length;
@@ -726,11 +729,13 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {editing && ege38 && <div className={styles.reviewStages}>
           {languageMatchesOriginal ? <div className={styles.reviewStage}>
             <div className={styles.actions}>
-              {!languageReady && <button type="button" className="btn primary" disabled={!ege38.attemptKey}
+              {!languageReady && <button type="button" className={`btn ${criteriaSlot ? "secondary" : "primary"}`} disabled={!ege38.attemptKey}
                 onClick={() => void saveLanguage(task, feedback)}>Сохранить исправления</button>}
               {languageReady && <p role="status" className={styles.muted}>Исправления сохранены и доступны ученику.</p>}
             </div>
-            {!languageReady && <p className={styles.muted}>{ege38.languageReady ?
+            {!languageReady && <p className={styles.muted}>{criteriaSlot
+              ? "Грамматических ошибок нет. Проверку по критериям можно открыть сразу — отметка без этих пометок сохранится для ученика."
+              : ege38.languageReady ?
               "Пометки изменились. Сохраните исправления ещё раз перед проверкой по критериям." :
               "Сохранение отправит оставшиеся пометки ученику и откроет проверку по критериям. Если ошибок нет, сохраните без пометок."}</p>}
           </div> : <div className={styles.reviewStage}>
@@ -742,17 +747,27 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               }
             }}>Вернуть исходный текст</button>
           </div>}
-          {languageReady && <div className={styles.reviewStage}>
+          {criteriaSlot && <div className={styles.reviewStage}>
             <button type="button" className={`btn ${assessment ? "tinted" : "primary"} lg`} aria-expanded={!!assessment}
-              aria-controls={`criteria-${task.id}`} onClick={() => chooseCriteria(task, assessment ? undefined : "choose")}>
+              aria-controls={`criteria-${task.id}`} onClick={() => void (async () => {
+                if (assessment) { chooseCriteria(task, undefined); return; }
+                if (!languageReady && !await saveLanguage(task, feedback)) return;
+                chooseCriteria(task, "choose");
+              })()}>
               Проверить работу по критериям
             </button>
             <div id={`criteria-${task.id}`} hidden={!assessment}>
               <div className={styles.actions} role="group" aria-label="Вид проверки по критериям">
                 <button type="button" className={`btn ${assessment === "writing" ? "tinted" : "secondary"}`} aria-pressed={assessment === "writing"}
-                  onClick={() => chooseCriteria(task, "writing")}>ЕГЭ · Writing №38</button>
+                  onClick={() => void (async () => {
+                    if (!languageReady && !await saveLanguage(task, feedback)) return;
+                    chooseCriteria(task, "writing");
+                  })()}>ЕГЭ · Writing №38</button>
                 <button type="button" className={`btn ${assessment === "speaking" ? "tinted" : "secondary"}`} aria-pressed={assessment === "speaking"}
-                  onClick={() => chooseCriteria(task, "speaking")}>ЕГЭ · Speaking №4</button>
+                  onClick={() => void (async () => {
+                    if (!languageReady && !await saveLanguage(task, feedback)) return;
+                    chooseCriteria(task, "speaking");
+                  })()}>ЕГЭ · Speaking №4</button>
               </div>
             </div>
           </div>}
