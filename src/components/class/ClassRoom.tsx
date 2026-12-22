@@ -1871,8 +1871,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
               </div>
             ) : null}
             {speaking4 && <Speaking4Published report={speaking4} hideText={!!publishedWriting} />}
-            {speaking4Slots && Object.entries(speaking4Slots).map(([slot, report]) =>
-              <Speaking4Published key={slot} report={report} hideText={!!publishedWriting} />)}
+            {!publishedWriting && speaking4Slots && Object.entries(speaking4Slots).map(([slot, report]) =>
+              <Speaking4Published key={slot} report={report} />)}
             {!teacher && writingCard?.accepted && <StudentWritingRewrite lessonId={writingLessonId} taskId={task.id} prompts={writingPrompts(task)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id} />}
             {writingPrompts(task).map(({ key }, index) => <HomeworkThread key={key} taskId={task.id} row={key}
               label={t("tk.rowComment", { n: index + 1 })} />)}
@@ -1948,8 +1948,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {publishedWriting}
           </div>}
           {speaking4 && <Speaking4Published report={speaking4} hideText={!!publishedWriting} />}
-          {speaking4Slots && Object.entries(speaking4Slots).map(([slot, report]) =>
-            <Speaking4Published key={slot} report={report} hideText={!!publishedWriting} />)}
+          {!publishedWriting && speaking4Slots && Object.entries(speaking4Slots).map(([slot, report]) =>
+            <Speaking4Published key={slot} report={report} />)}
           {gTeacher && sid && <div className="tk-viewing-note small muted">{t(task.type === "wordset" && !inHw ? "grp.wordRecipient" : inHw ? "grp.viewingHomework" : "grp.viewing", { name: m?.name ?? "" })}</div>}
           {inHw && teacher && !d.preview && (gTeacher ? !!homeworkMember : !!d.student) && unfinishedHomework.has(task.id) &&
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}
