@@ -9,7 +9,7 @@
     "branch": "codex/dot/personal-chat-edit-parity",
     "head_sha": "eafc1cee779fee95116a691ec6dbe23f1cdba349",
     "merge_sha": "56202e6932f7455d9df92c383def7475e11f44d9",
-    "next": "Owner waived independent review for #611 (comment 8027750036); PR merged, push CI/CD run 51553001757 pending; verify site SHA.",
+    "next": "Released 56202e693; CD 51553001757 and public health verified; owner note #610 comment 8028273307. Review waived; normal release proof cannot attest review.",
     "pr": 611,
     "stage": "publication",
     "test_run": 51547443427
