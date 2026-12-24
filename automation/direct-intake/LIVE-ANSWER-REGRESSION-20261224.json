@@ -1,10 +1,15 @@
 {
   "claim_id": "8ea3ff4f70784905861397c12b68033b",
   "handoff": null,
-  "issue": null,
+  "issue": 618,
   "key": "LIVE-ANSWER-REGRESSION-20261224",
   "owner": "dot",
-  "progress": null,
+  "progress": {
+    "base_sha": "390422108665c962c103b2bf8db34255ca846592",
+    "branch": "codex/dot/lesson-live-answers-20261224",
+    "next": "Reproduce in two isolated classroom sessions and correct lost real-time answers.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
