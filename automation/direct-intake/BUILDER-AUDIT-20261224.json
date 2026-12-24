@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "bce5a9632eceb044567ff9a1842ed774ff9ea950",
     "branch": "codex/dot/builder-audit-616",
-    "next": "Implement all 16 groups in isolated branches, integrate and verify preservation of historical work and test results.",
-    "stage": "implementation"
+    "head_sha": "57bea700eeeb047501fed0f096e2ec891861a949",
+    "next": "Exact tree independently reviewed and browser regressions passed; await PR CI, integrate then verify published SHA.",
+    "pr": 617,
+    "stage": "review",
+    "test_run": 51625509746
   },
   "release": null,
   "source": "direct",
