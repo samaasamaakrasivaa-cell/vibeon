@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "21123afe307f3eb0d495bfb389d849603b78cd70",
     "branch": "codex/dot/live-resilience-20261224",
-    "next": "Implement five audit fixes, isolated browser and full regression checks, independent exact-candidate review before release.",
-    "stage": "implementation"
+    "head_sha": "9eda41467de72674deb838b429782135c60b15d0",
+    "next": "Exact final tree independently reviewed and build/engine passed; draft PR CI and expanded final browser regression ongoing. Keep draft until complete.",
+    "pr": 621,
+    "stage": "review",
+    "test_run": 51648100808
   },
   "release": null,
   "source": "direct",
