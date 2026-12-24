@@ -3360,7 +3360,6 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, readIds, showNames, o
             {m.replyTo && <span className="bq">{showNames && byId.get(m.replyTo)?.by !== me && <b>{names[byId.get(m.replyTo)?.by ?? ""]}</b>}{quote(m.replyTo)}</span>}
             {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
             {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
-            {m.edited && !m.deleted && <span className="class-chat-edited">{t("cls.msgEdited")}</span>}
             <ChatMessageMeta message={m} mine={m.by === me} timeZone={timeZone} read={readIds.has(m.id)} />
             {menu === m.id && !m.deleted && (
               <span className="bmenu" onClick={(e) => e.stopPropagation()}>
