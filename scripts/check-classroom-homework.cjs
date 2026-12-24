@@ -9,6 +9,8 @@ const baseURL = process.env.HOMEWORK_PRIORITY_READ_ONLY === "1" ? "http://127.0.
 const sleep = (n) => new Promise((r) => setTimeout(r, n));
 const btn = (p, name) => p.getByRole("button", { name, exact: typeof name === "string" }).first();
 const click = async (p, name) => btn(p, name).click();
+const choosePriority = async (d, name, value) =>
+  d.getByRole("button", { name: `${name} · ${value}`, exact: true }).click();
 const text = (p, name) => p.getByText(name, { exact: true }).first();
 
 const fit = async (p) => assert(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2));
@@ -413,8 +415,7 @@ async function run(test) {
         const d = dialog(p);
         if (who) await d.locator("select").selectOption({ label: who });
         else await d.locator("select").selectOption({ index: 0 });
-        for (const name of [id, ...extra]) await d.locator("label").filter({ hasText: name }).locator("input").check();
-        await click(d, value);
+        for (const name of [id, ...extra]) await choosePriority(d, name, value);
         await fit(p);
         if (id === "Second")
           assert((await d.innerText()).includes(value === "Обязательно" ? "появится ещё одно" : "останется доступно"));
@@ -542,9 +543,7 @@ async function run(test) {
     if (test === "student") {
       await open(t, solo);
       await click(t, "Приоритет упражнений");
-      for (const name of ["Second", "Third"])
-        await dialog(t).locator("label").filter({ hasText: name }).locator("input").check();
-      await click(dialog(t), "Рекомендуется");
+      for (const name of ["Second", "Third"]) await choosePriority(dialog(t), name, "Рекомендуется");
       await act(t, "hwGroupPriority", () => click(dialog(t), "Сохранить приоритет"));
       await open(a, solo);
       await text(a, "К уроку — 0 из 1").waitFor();
@@ -649,9 +648,7 @@ async function run(test) {
       await open(t, lb);
       await click(t, "Приоритет упражнений");
       await dialog(t).locator("select").selectOption({ label: "Ben" });
-      for (const name of ["First", "Second", "Third"])
-        await dialog(t).locator("label").filter({ hasText: name }).locator("input").check();
-      await click(dialog(t), "Дополнительно");
+      for (const name of ["First", "Second", "Third"]) await choosePriority(dialog(t), name, "Дополнительно");
       await act(t, "hwGroupPriority", () => click(dialog(t), "Сохранить приоритет"));
       await text(b, "Практика по желанию").waitFor();
       assert(!(await b.locator("body").innerText()).includes("К уроку всё готово"));
@@ -663,8 +660,7 @@ async function run(test) {
       await open(t, la);
       await click(t, "Подготовленные задания");
       await click(t, "Приоритет упражнений");
-      await dialog(t).locator("label").filter({ hasText: "Fourth" }).locator("input").check();
-      await click(dialog(t), "Дополнительно");
+      await choosePriority(dialog(t), "Fourth", "Дополнительно");
       await act(t, "hwGroupPriority", () => click(dialog(t), "Сохранить приоритет"));
       await t.getByRole("button", { name: "Кому задать", exact: true }).last().click();
       await act(t, "hw", () => click(t, /^Задать · Ben$/));

@@ -74,6 +74,8 @@ export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pend
     return () => { clearTimeout(timer); window.removeEventListener("hashchange", navigate); };
   }, []);
   const [detail, label] = first ? describeAction(first, en) : ["",""];
+  const starting = !!hideProgress && !!first && first.phase === "unstarted" && !first.filled && first.action === "fill";
+  if (starting && !notice && !optional.total && !revision && !pending && !blocked) return null;
   if (!total && !optional.total && !blocked && !notice) return null;
   return <section className="mb-4 rounded-2xl p-4 flex flex-wrap items-center gap-3" style={{ background:"var(--accent-bg)" }}>
     <div className="grow min-w-0" aria-live="polite">
@@ -97,13 +99,13 @@ export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pend
               " Осталось два упражнения по желанию." : ` Осталось по желанию — ${optional.remaining}.`)}</p>}
       </>}
       {!!revision && <div className="small">{en?"Revision":"На доработке"} · {revision}</div>}
-      {first && <div className="small">{first.help && (en ? "Marked for discussion · " : "Отмечено для разбора · ")}{required(first)?detail:optionalLabel(first,en)}</div>}
+      {first && !starting && <div className="small">{first.help && (en ? "Marked for discussion · " : "Отмечено для разбора · ")}{required(first)?detail:optionalLabel(first,en)}</div>}
       {!!pending && <div className="small">{en ? "Awaiting teacher review" : "На проверке у преподавателя"} · {pending}</div>}
       {!!blocked && <div className="small">{en ? "Teacher needs to check the task" : "Преподавателю нужно проверить задание"} · {blocked}</div>}
     </div>
     {first && plan && <div key={first.id}>{plan?.(first,false)}</div>}
     {essentialReady && !!optional.total && <button className="btn primary sm" disabled={saving} onClick={myLessons}>{en?"My lessons":"К моим урокам"}</button>}
-    {first && <button className="btn primary sm" disabled={saving} onClick={() => go(first)}>{essentialReady && !required(first) && first.action!=="check" && first.phase!=="revision" ? en?"Continue practice":"Продолжить практику" : label}</button>}
+    {first && !starting && <button className="btn primary sm" disabled={saving} onClick={() => go(first)}>{essentialReady && !required(first) && first.action!=="check" && first.phase!=="revision" ? en?"Continue practice":"Продолжить практику" : label}</button>}
   </section>;
 }
 
