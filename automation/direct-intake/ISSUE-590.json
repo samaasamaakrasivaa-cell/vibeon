@@ -1,0 +1,18 @@
+{
+  "claim_id": "91dd480340df4d9cba238864a95f4471",
+  "handoff": null,
+  "issue": 590,
+  "key": "ISSUE-590",
+  "owner": "dot",
+  "progress": {
+    "base_sha": "63ca62ca6980c93b4c6214dfe476625babcada9d",
+    "branch": "codex/assessment/master-13",
+    "head_sha": "a330d15e334257fb168dfaad88f675847fc76754",
+    "next": "Owner asked Dot to resume stopped Codex; tested draft on #606 main; preserve Draft pending methodological and deployment gates.",
+    "pr": 591,
+    "stage": "implementation"
+  },
+  "release": null,
+  "source": "direct",
+  "version": 1
+}
