@@ -5,7 +5,8 @@ import { useT } from "@/lib/i18n/client";
 import { addDraftTasks, bookCreate, bookPlan, splitToTasks } from "@/lib/ai/actions";
 import type { DraftTask } from "@/lib/ai/tasks";
 import { COURSE_CATEGORIES, MAX_SECTION_TITLE, sectionTitle, TYPES } from "@/lib/tasks/catalog";
-import { countBySection, parseImport, wordCount, type ImpIssue, type ImpMeta, type ImpTask } from "@/lib/tasks/import-json";
+import { countBySection, parseImport, wordCount, MAX_TASKS, type ImpIssue, type ImpMeta, type ImpTask } from "@/lib/tasks/import-json";
+import { importBookLimitIssue, validateImportTask } from "@/lib/tasks/builder-import-validation";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { JsonImportInstructions } from "./JsonImportInstructions";
@@ -25,22 +26,24 @@ export async function extractFile(file: File): Promise<string> {
   return (await extractFileResult(file)).text;
 }
 
+const looksJson = (value: string) => /^[\s]*(?:[`]{3}(?:json)?\s*)?[\[{]/i.test(value);
 const ACCEPT = ".docx,.pptx,.pdf,.txt,.md,.json,image/png,image/jpeg,image/webp";
 
 function DraftList({ tasks, picked, setPicked }: { tasks: DraftTask[]; picked: Set<number>; setPicked: (s: Set<number>) => void }) {
   const { lang } = useT();
   return (
     <div className="pick" style={{ maxHeight: 360 }}>
-      {tasks.map((x, i) => (
+      {tasks.map((x, i) => { const check = validateImportTask(x, lang); return (
         <label key={i} className="drafttask">
           <input type="checkbox" checked={picked.has(i)} onChange={(e) => { const n = new Set(picked); if (e.target.checked) n.add(i); else n.delete(i); setPicked(n); }} />
           <span className="grow">
             <span className="pill grey">{lang === "en" ? TYPES[x.type].en : TYPES[x.type].ru}</span>{x.section === "homework" && <span className="pill orange ml-1">{lang === "en" ? "Homework" : "Домашка"}</span>}{x.teacherOnly && <span className="pill ml-1">{lang === "en" ? "Teacher only" : "Только учителю"}</span>}
             <b className="block mt-1">{x.title || "—"}</b>
             <span className="small muted whitespace-pre-line line-clamp-3">{x.content}</span>
+            {!check.ok && <span className="small text-bad block" role="status">{check.error}</span>}
           </span>
         </label>
-      ))}
+      ); })}
     </div>
   );
 }
@@ -54,7 +57,7 @@ function ImportSummary({ tasks, issues }: { tasks: ImpTask[]; issues: ImpIssue[]
       <span><b>{t("ai.impLesson")}</b> {c.lesson}</span><span><b>{t("ai.impHw")}</b> {c.homework}</span><span><b>{t("ai.impWords")}</b> {c.words}{w ? ` (${t("ai.impWordsN", { n: w })})` : ""}</span>
       {issues.length > 0 && (
         <details className="w-full"><summary className="small text-bad">{t("ai.impIssues", { n: issues.length })}</summary>
-          <ul className="small mt-1 mb-0">{issues.map((x, i) => <li key={i}>{t("ai.impIssue", { n: x.n, title: x.title || "—", why: t(`ai.impWhy.${x.reason}` as "ai.impWhy.type") })}</li>)}</ul>
+          <ul className="small mt-1 mb-0">{issues.map((x, i) => <li key={i}>{x.n === 0 ? `${x.title || "—"}: ${t("ai.impWhy.empty")}` : t("ai.impIssue", { n: x.n, title: x.title || "—", why: t(`ai.impWhy.${x.reason}` as "ai.impWhy.type") })}</li>)}</ul>
         </details>
       )}
     </div>
@@ -64,17 +67,17 @@ function ImportSummary({ tasks, issues }: { tasks: ImpTask[]; issues: ImpIssue[]
 /** «Импорт» в конструкторе: файл или вставленный текст → задания урока. */
 export function ImportDialog({ lessonId, section, rubricId, onClose, onDone, hasTasks = false, at }: { lessonId: string; section: "lesson" | "homework" | "words"; rubricId: string | null; onClose: () => void; onDone: () => void; hasTasks?: boolean; at?: number }) {
   // at — «+» между заданиями: упражнение встаёт на это место, урок никогда не заменяется
-  const { t } = useT();
+  const { t, lang } = useT();
   const [text, setText] = useState("");
   const [tasks, setTasks] = useState<DraftTask[] | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [fromJson, setFromJson] = useState(false);
-  const [replace, setReplace] = useState(hasTasks && at === undefined); // в уроке уже есть задания — по умолчанию файл заменяет урок целиком (исправленная версия)
+  const [replace, setReplace] = useState(false); // добавление безопасно; полная замена требует явного выбора
   const [meta, setMeta] = useState<ImpMeta | undefined>(); // блок «Для учителя», длительность, подзаголовок из файла
   const [issues, setIssues] = useState<ImpIssue[]>([]); // задания файла, которые пропущены (остальные загружаются)
-  const [result, setResult] = useState<{ by: Record<string, number>; failed: { title: string; error: string }[] } | null>(null);
+  const [result, setResult] = useState<{ by: Record<string, number>; failed: { title: string; error: string }[]; skipped: number } | null>(null);
   const code = (e: unknown) => { const c = String((e as Error).message); return ["limit", "tariff", "off", "fail", "type", "size"].includes(c) ? t(`ai.err.${c}` as "ai.err.fail") : c; };
   const read = async (f?: File) => {
     if (!f) return;
@@ -84,8 +87,10 @@ export function ImportDialog({ lessonId, section, rubricId, onClose, onDone, has
   };
   const split = async () => {
     // готовый JSON (например, от Claude) — задания сразу, без ИИ-разбора
+    setFromJson(false); setReplace(false); setMeta(undefined); setIssues([]); setErr(null);
     const plan = parseImport(text);
     if (plan) { const all = plan.units.flatMap((u) => u.lessons.flatMap((l) => l.tasks)); setTasks(all); setPicked(new Set(all.map((_, i) => i))); setFromJson(true); setMeta(plan.units[0]?.lessons[0]?.meta); setIssues(plan.issues ?? []); return; }
+    if (looksJson(text)) { setErr(t("ai.jsonBad")); return; }
     setBusy(t("ai.splitting")); setErr(null);
     const r = await splitToTasks(text).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
     setBusy(null);
@@ -93,26 +98,35 @@ export function ImportDialog({ lessonId, section, rubricId, onClose, onDone, has
   };
   const add = async () => {
     const selected = tasks?.filter((_, i) => picked.has(i)) ?? [];
+    if (selected.length > MAX_TASKS) { setErr(lang === "en" ? "Select no more than 300 tasks per import." : "Выберите не более 300 заданий за один импорт."); return; }
+    if (replace && (issues.length > 0 || selected.length !== tasks?.length)) {
+      setErr(lang === "en" ? "A full replacement requires every task in a valid file. Fix the file or choose Add." : "Для полной замены нужны все задания исправного файла. Исправьте файл или выберите «Добавить»."); return;
+    }
+    for (const [i, task] of selected.entries()) {
+      const validation = validateImportTask(task, lang);
+      if (!validation.ok) { setErr((task.title || String(i + 1)) + ": " + validation.error); return; }
+    }
     if (selected.some(task => sectionTitle(task.part).length > MAX_SECTION_TITLE)) {
       setErr(t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }));
       return;
     }
     setBusy(t("common.saving")); setErr(null);
-    if (replace && !confirm(t("ai.replaceSure"))) { setBusy(null); return; }
+    if (replace && !confirm(lang === "en" ? "Replace the unused lesson with this file? Assigned lessons and existing student work are protected from replacement." : "Заменить неиспользованный урок этим файлом? Назначенные уроки и работы учеников защищены от замены.")) { setBusy(null); return; }
     const r = await addDraftTasks(lessonId, section, rubricId, selected, fromJson && replace && at === undefined, fromJson && at === undefined ? meta : undefined, at)
       .catch(() => ({ ok: false as const, error: t("bld.uploadErr") }));
     setBusy(null);
-    if (!r.ok) { setErr(r.error === "answers" ? t("ai.replaceAnswers") : r.error); return; }
+    if (!r.ok) { setErr(r.error === "answers" ? (lang === "en" ? "This lesson is already assigned or has student history. Add new tasks instead, or import into a new lesson." : "Урок уже назначен или связан с историей ученика. Добавьте задания либо импортируйте файл в новый урок.") : r.error); return; }
     onDone();
     // итог по разделам; есть пропуски — показываем, иначе сразу закрываем
     const res = r as { by?: Record<string, number>; failed?: { title: string; error: string }[] };
-    if (fromJson || res.failed?.length) setResult({ by: res.by ?? {}, failed: res.failed ?? [] }); else onClose();
+    if (fromJson || res.failed?.length) setResult({ by: res.by ?? {}, failed: res.failed ?? [], skipped: issues.length + ((tasks?.length ?? 0) - selected.length) }); else onClose();
   };
   return (
     <Dialog open onClose={onClose} title={at !== undefined ? t("bld.attach") : t("bld.import")} wide>
       {result ? (
         <>
           <div className="impsum ok"><Icon name="check" size="sm" /><span>{t("ai.impDone", { l: result.by.lesson ?? 0, h: result.by.homework ?? 0, w: result.by.words ?? 0 })}</span></div>
+          {result.skipped > 0 && <p className="small text-bad" role="status">{lang === "en" ? "Not imported (skipped/unselected): " : "Не импортировано (пропущено/снята галочка): "}{result.skipped}</p>}
           {result.failed.length > 0 && <ul className="small mt-2 mb-0">{result.failed.map((f, i) => <li key={i}>{f.error.startsWith("limit:") ? t("ai.impLimit", { n: f.error.slice(6) }) : `${f.title || "—"}: ${f.error}`}</li>)}</ul>}
           <div className="actions"><button className="btn primary" onClick={onClose}>{t("ai.impOk")}</button></div>
         </>
@@ -126,11 +140,11 @@ export function ImportDialog({ lessonId, section, rubricId, onClose, onDone, has
         </>
       ) : tasks.length ? <>
         {fromJson && <ImportSummary tasks={tasks.filter((_, i) => picked.has(i)) as ImpTask[]} issues={issues} />}
-        {meta?.teacher && <p className="small m-0 mb-2"><Icon name="lock" size="sm" /> {t("ai.jsonTeacher")}</p>}
+        {meta?.teacher && <p className="small m-0 mb-2"><Icon name="lock" size="sm" /> {hasTasks && !replace ? (lang === "en" ? "Adding tasks keeps the existing lesson metadata." : "При добавлении заданий данные существующего урока сохраняются.") : t("ai.jsonTeacher")}</p>}
         <DraftList tasks={tasks} picked={picked} setPicked={setPicked} />
         {fromJson && hasTasks && at === undefined && (
           <div className="impmode mt-3" role="radiogroup" aria-label={t("ai.replace")}>
-            <label><input type="radio" checked={replace} onChange={() => setReplace(true)} /><span><b>{t("ai.replace")}</b><span className="block small muted">{t("ai.replaceHint")}</span></span></label>
+            <label><input type="radio" checked={replace} onChange={() => setReplace(true)} /><span><b>{lang === "en" ? "Replace the entire lesson" : "Заменить урок целиком"}</b><span className="block small muted">{lang === "en" ? "Available only for an unused lesson without student history." : "Доступно только для неиспользованного урока без ученической истории."}</span></span></label>
             <label><input type="radio" checked={!replace} onChange={() => setReplace(false)} /><span><b>{t("ai.appendAll")}</b><span className="block small muted">{t("ai.appendHint")}</span></span></label>
           </div>
         )}
@@ -139,7 +153,7 @@ export function ImportDialog({ lessonId, section, rubricId, onClose, onDone, has
       <div className="actions">
         {tasks && <button className="btn secondary" onClick={() => setTasks(null)}>{t("common.back")}</button>}
         {!tasks
-          ? <button className="btn primary" disabled={!text.trim() || !!busy} onClick={split}>{parseImport(text) ? <><Icon name="check" size="sm" />{t("ai.jsonUse")}</> : <><Icon name="spark" size="sm" />{busy ?? t("ai.split")}</>}</button>
+          ? <button className="btn primary" disabled={!text.trim() || !!busy} onClick={split}>{looksJson(text) ? <><Icon name="check" size="sm" />{t("ai.jsonUse")}</> : <><Icon name="spark" size="sm" />{busy ?? t("ai.split")}</>}</button>
           : <button className="btn primary" disabled={!picked.size || !!busy} onClick={add}>{busy ?? t("ai.addN", { n: picked.size })}</button>}
       </div>
       </>}
@@ -147,7 +161,7 @@ export function ImportDialog({ lessonId, section, rubricId, onClose, onDone, has
   );
 }
 
-type Plan = { units: { title: string; lessons: { title: string; tasks: DraftTask[] }[] }[] };
+type Plan = { units: { title: string; lessons: { title: string; tasks: DraftTask[]; meta?: ImpMeta }[] }[] };
 type BookFile = { name: string; role: string; text: string | null; err?: string };
 
 /** «Из учебника»: Student’s Book, Workbook, Teacher’s Book → курс; проверка урок за уроком перед созданием. */
@@ -170,6 +184,7 @@ export function BookDialog({ courseId, onClose }: { courseId?: string; onClose: 
     // готовый JSON курса или уроков — план сразу, без ИИ
     const js = list.find((x) => /\.json$/i.test(x.name));
     if (js) {
+      if (list.length !== 1) { setErr(lang === "en" ? "Choose one JSON file at a time." : "Выберите один JSON-файл за раз."); return; }
       const p = parseImport(await js.text());
       if (!p) { setErr(t("ai.jsonBad")); return; }
       setF((x) => ({ ...x, title: x.title || p.title || js.name.replace(/\.json$/i, ""), level: x.level || p.level || "" }));
@@ -190,11 +205,18 @@ export function BookDialog({ courseId, onClose }: { courseId?: string; onClose: 
     setBusy(t("ai.splitting")); setErr(null);
     const r = await bookPlan(files.filter((x) => x.text).map((x) => ({ role: x.role, name: x.name, text: x.text! }))).catch(() => ({ ok: false as const, error: t("ai.err.fail") }));
     setBusy(null);
-    if (r.ok) { setPlan({ units: r.units }); setOff(new Set()); } else setErr(r.error);
+    if (r.ok) { setPlan({ units: r.units }); setBookIssues([]); setOff(new Set()); } else setErr(r.error);
   };
   const create = async () => {
     if (!plan) return;
+    if (bookIssues.length) { setErr(lang === "en" ? "Fix the listed JSON import errors before creating the course." : "Исправьте перечисленные ошибки JSON перед созданием курса."); return; }
     const kept = { units: plan.units.map((u, ui) => ({ ...u, lessons: u.lessons.filter((_, li) => !off.has(`${ui}-${li}`)) })).filter((u) => u.lessons.length) };
+    const limit = importBookLimitIssue(kept, lang);
+    if (limit) { setErr(limit); return; }
+    for (const unit of kept.units) for (const lesson of unit.lessons) for (const task of lesson.tasks) {
+      const validation = validateImportTask(task, lang);
+      if (!validation.ok) { setErr(lesson.title + ": " + (task.title || "—") + ": " + validation.error); return; }
+    }
     if (kept.units.some(unit => unit.lessons.some(lesson => lesson.tasks.some(task => sectionTitle(task.part).length > MAX_SECTION_TITLE)))) {
       setErr(t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }));
       return;
@@ -247,7 +269,7 @@ export function BookDialog({ courseId, onClose }: { courseId?: string; onClose: 
                       </div>
                       {open === k && (
                         <ul className="ainotes mt-2">
-                          {l.tasks.map((x, i) => <li key={i}><span><span className="pill grey">{lang === "en" ? TYPES[x.type].en : TYPES[x.type].ru}</span> {x.title || x.content.slice(0, 80)}</span></li>)}
+                          {l.tasks.map((x, i) => { const checked = validateImportTask(x, lang); return <li key={i}><span><span className="pill grey">{lang === "en" ? TYPES[x.type].en : TYPES[x.type].ru}</span> {x.title || x.content.slice(0, 80)}{!checked.ok && <span className="small text-bad block">{checked.error}</span>}</span></li>; })}
                           {!l.tasks.length && <li className="muted">—</li>}
                         </ul>
                       )}

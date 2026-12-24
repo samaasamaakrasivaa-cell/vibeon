@@ -966,13 +966,22 @@ video.tk-img { max-height: 420px; }
 .ptask { margin: 14px 0; break-inside: avoid; } .ptask h3 { font-size: 15px; margin: 0 0 6px; }
 .ptask ol { margin: 0; padding-left: 22px; line-height: 2; list-style: decimal; }
 .ptask ol[type="a"] { list-style: lower-alpha; }
+.ptask ol.p-nonum { list-style: none; padding-left: 0; }
+.pcontext { font-style: italic; margin-bottom: 8px; overflow-wrap: anywhere; }
+.pmedia-source, .ptranscript, .ptext { overflow-wrap: anywhere; }
+.ptranscript { font-size: 13px; }
+.pimgs figure { width: 100%; margin: 0; break-inside: avoid; }
+.pimgs figure.pimg-small img { max-width: 45%; }
+.ppics { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 10px; }
+.ppics figure { margin: 0; text-align: center; break-inside: avoid; }
+.ppics img { width: 100%; max-height: 120px; object-fit: contain; }
 .pbox { border: 1px solid #999; border-radius: 8px; padding: 6px 10px; margin-bottom: 6px; }
 .popts { display: flex; gap: 18px; flex-wrap: wrap; }
 .pcols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .pkey { margin-top: 6px; font-size: 12px; color: #1E7B34; }
 .pcw { border-collapse: collapse; margin-bottom: 8px; } .pcw td { width: 24px; height: 24px; font-size: 8px; vertical-align: top; padding: 1px; position: relative; }
 .pcw td.c { border: 1px solid #000; } .pcw td b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #1E7B34; }
-.pwords td { padding: 3px 10px 3px 0; } .pimgs { display: flex; gap: 10px; flex-wrap: wrap; } .pimgs img { max-height: 200px; max-width: 100%; }
+.pwords td { padding: 3px 10px 3px 0; } .pimgs { display: flex; gap: 10px; flex-wrap: wrap; } .pimgs img { max-height: 230mm; max-width: 100%; object-fit: contain; }
 @media print { .noprint, .authtop { display: none !important; } body { background: #fff; } .print { padding: 0; } }
 }
 
@@ -1881,7 +1890,7 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 @media print {
   @page { size: A4; margin: 14mm 12mm; }
   body * { visibility: hidden !important; }
-  .rpt-sheet, .rpt-sheet * { visibility: visible !important; }
+  .rpt-sheet, .rpt-sheet *, body > main.print, body > main.print * { visibility: visible !important; }
   .rpt-sheet { position: absolute; left: 0; top: 0; width: 100%; max-width: none; box-shadow: none; padding: 0; border-radius: 0; }
   .rpt-b h3, .rpt-head { break-after: avoid; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }

@@ -1,5 +1,4 @@
 "use server";
-import { invalidErrorLine } from "../tasks/homework-shape";
 import { editEarlierHomeworkTask } from "./edit-homework-task";
 import { restoreArchivedHomework } from "../class/apply-homework-template";
 import { withLessonLifecycleLock } from "../live/lesson-session";
@@ -9,7 +8,8 @@ import { cleanTags } from "../tasks/tags";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import { isDeepStrictEqual } from "node:util";
+import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { randomToken } from "../auth/crypto";
@@ -18,6 +18,10 @@ import { COURSE_CATEGORIES, emptyTaskFields, cleanHomeworkContext, isTaskTimerSe
 import { cleanInfo, type TInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema } from "../tasks/course-outline";
 import { appendCourseUnit, orderCourseUnits, saveCourseOutlineUnits, withCourseUnits } from "./course-units";
+import { builderHistoryProtected, builderTransactionOptions, lockBuilderTemplates } from "./builder-history";
+import { validateBuilderTask } from "../tasks/builder-validation";
+import { importMediaIssue } from "../tasks/builder-import-validation";
+import { validateImportedMediaOwnership } from "./builder-import-media";
 
 export type R = { ok: true; id?: string; token?: string } | { ok: false; error: string };
 const clean = (v: unknown, max = 200) => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -43,6 +47,7 @@ async function ownTask(id: string, tid: string) {
   if (!t || t.template.unit.course.teacherId !== tid) throw new Error("not found");
   return t;
 }
+const historyError = async (): Promise<R> => { const { t } = await getT(); return { ok: false, error: t("crs.historyProtected") }; };
 const refreshBuilder = (lessonId: string) => revalidatePath(`/builder/${lessonId}`);
 const refreshCourse = (courseId: string) => { revalidatePath("/teacher/courses"); revalidatePath(`/teacher/courses/${courseId}`); };
 
@@ -82,10 +87,27 @@ export async function updateCourse(id: string, f: { title?: string; level?: stri
   return { ok: true };
 }
 
-export async function deleteCourse(id: string): Promise<never> {
+export async function deleteCourse(id: string): Promise<R> {
   const teacher = await me();
-  await ownCourse(id, teacher.id);
-  await db.course.delete({ where: { id } });
+  // Course and Unit locks stop a concurrent new child sliding into a cascade.
+  const result = await db.$transaction(async tx => {
+    const own = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Course" WHERE id = ${id} AND "teacherId" = ${teacher.id} FOR UPDATE
+    `;
+    if (!own.length) return "missing";
+    const units = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Unit" WHERE "courseId" = ${id} ORDER BY id FOR UPDATE
+    `;
+    const templates = units.length ? (await tx.lessonTemplate.findMany({
+      where: { unitId: { in: units.map(({ id }) => id) } }, select: { id: true },
+    })).map(({ id }) => id) : [];
+    await lockBuilderTemplates(tx, templates);
+    if (await builderHistoryProtected(tx, teacher.id, templates)) return "protected";
+    await tx.course.delete({ where: { id } });
+    return "deleted";
+  }, builderTransactionOptions);
+  if (result === "protected") return historyError();
+  if (result !== "deleted") return { ok: false, error: "not found" };
   revalidatePath("/teacher/courses");
   redirect("/teacher/courses");
 }
@@ -149,7 +171,19 @@ export async function updateUnit(id: string, f: { title?: string; collapsed?: bo
 export async function deleteUnit(id: string): Promise<R> {
   const teacher = await me();
   const u = await ownUnit(id, teacher.id);
-  const removed = await withCourseUnits(u.courseId, teacher.id, (tx) => tx.unit.deleteMany({ where: { id, courseId: u.courseId } }));
+  const removed = await withCourseUnits(u.courseId, teacher.id, async tx => {
+    const own = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Unit" WHERE id = ${id} AND "courseId" = ${u.courseId} FOR UPDATE
+    `;
+    if (!own.length) return null;
+    const templates = (await tx.lessonTemplate.findMany({
+      where: { unitId: id }, select: { id: true },
+    })).map(({ id }) => id);
+    await lockBuilderTemplates(tx, templates);
+    if (await builderHistoryProtected(tx, teacher.id, templates)) return "protected" as const;
+    return tx.unit.deleteMany({ where: { id, courseId: u.courseId } });
+  });
+  if (removed === "protected") return historyError();
   if (!removed?.count) return { ok: false, error: "not found" };
   refreshCourse(u.courseId);
   return { ok: true };
@@ -210,7 +244,14 @@ export async function updateLessonMeta(id: string, f: { title?: string; subtitle
 export async function deleteLessonTemplate(id: string): Promise<R> {
   const teacher = await me();
   const l = await ownLesson(id, teacher.id);
-  await db.lessonTemplate.delete({ where: { id } });
+  const result = await db.$transaction(async tx => {
+    if (!(await lockBuilderTemplates(tx, [id])).length) return "missing";
+    if (await builderHistoryProtected(tx, teacher.id, [id])) return "protected";
+    await tx.lessonTemplate.delete({ where: { id } });
+    return "deleted";
+  }, builderTransactionOptions);
+  if (result === "protected") return historyError();
+  if (result !== "deleted") return { ok: false, error: "not found" };
   refreshCourse(l.unit.courseId);
   return { ok: true };
 }
@@ -226,23 +267,59 @@ export async function placeLessons(unitId: string, ids: string[]): Promise<R> {
   return { ok: true };
 }
 
-/** Объединить отмеченные уроки в первый: задания переносятся, остальные уроки удаляются. */
+/** Объединить только неиспользованные шаблоны, атомарно и с защитой истории. */
 export async function mergeLessons(ids: string[]): Promise<R> {
   const teacher = await me();
-  if (ids.length < 2) return { ok: false, error: "few" };
-  const ls = await Promise.all(ids.map((id) => ownLesson(id, teacher.id)));
-  const [first, ...rest] = ls;
-  let order = await db.task.count({ where: { templateId: first.id } });
-  const rubrics = [...((first.sections as Rubric[]) ?? [])];
-  for (const l of rest) {
-    for (const r of (l.sections as Rubric[]) ?? []) if (!rubrics.some((x) => x.id === r.id)) rubrics.push(r);
-    const tasks = await db.task.findMany({ where: { templateId: l.id }, orderBy: { order: "asc" } });
-    for (const t of tasks) await db.task.update({ where: { id: t.id }, data: { templateId: first.id, order: order++ } });
-  }
-  await db.lessonTemplate.update({ where: { id: first.id }, data: { sections: rubrics, outcomes: [...new Set(ls.flatMap((l) => l.outcomes))] } });
-  await db.lessonTemplate.deleteMany({ where: { id: { in: rest.map((l) => l.id) } } });
-  refreshCourse(first.unit.courseId);
-  return { ok: true, id: first.id };
+  if (ids.length < 2 || new Set(ids).size !== ids.length) return { ok: false, error: "few" };
+  const owned = await Promise.all(ids.map((id) => ownLesson(id, teacher.id)));
+  const courseId = owned[0].unit.courseId;
+  if (owned.some(lesson => lesson.unit.courseId !== courseId)) return { ok: false, error: "not found" };
+  const result = await db.$transaction(async tx => {
+    if ((await lockBuilderTemplates(tx, ids)).length !== ids.length) return "missing";
+    const current = await tx.lessonTemplate.findMany({ where: {
+      id: { in: ids }, unit: { courseId, course: { teacherId: teacher.id } },
+    } });
+    if (current.length !== ids.length) return "missing";
+    if (await builderHistoryProtected(tx, teacher.id, ids)) return "protected";
+    const ls = ids.map(id => current.find(l => l.id === id)!);
+    const [first, ...rest] = ls;
+    const rubrics = [...((first.sections as Rubric[]) ?? [])];
+    if (!rubrics.length) rubrics.push({ id: randomUUID(), title: "Lead-in" });
+    const mappings = new Map<string, Map<string, string>>();
+    for (const l of rest) {
+      // Rubric ids are local to the source lesson; identical ids across
+      // imported templates must not mix two unrelated lesson sections.
+      const source = [...((l.sections as Rubric[]) ?? [])];
+      if (!source.length) source.push({ id: randomUUID(), title: "Lead-in" });
+      const mapped = new Map<string, string>();
+      for (const r of source) {
+        const id = rubrics.some(x => x.id === r.id) ? randomUUID() : r.id;
+        rubrics.push({ ...r, id });
+        mapped.set(r.id, id);
+      }
+      mapped.set("", mapped.get(source[0].id)!);
+      mappings.set(l.id, mapped);
+    }
+    if (rubrics.length > 30) return "limit";
+    let order = (await tx.task.aggregate({ where: { templateId: first.id }, _max: { order: true } }))._max.order ?? -1;
+    for (const l of rest) {
+      const mapped = mappings.get(l.id)!;
+      const tasks = await tx.task.findMany({ where: { templateId: l.id }, orderBy: [{ order: "asc" }, { id: "asc" }] });
+      for (const task of tasks) await tx.task.update({ where: { id: task.id }, data: {
+        templateId: first.id, order: ++order,
+        rubricId: task.section === "lesson" ? mapped.get(task.rubricId ?? "") ?? mapped.get("")! : null,
+      } });
+    }
+    await tx.lessonTemplate.update({ where: { id: first.id }, data: { sections: rubrics, outcomes: [...new Set(ls.flatMap(l => l.outcomes))] } });
+    await tx.lessonTemplate.deleteMany({ where: { id: { in: rest.map(l => l.id) } } });
+    return "merged";
+  }, builderTransactionOptions);
+  if (result === "protected") return historyError();
+  if (result === "limit") { const { t } = await getT(); return { ok: false, error: t("bld.secCountLimit", { max: 30 }) }; }
+  if (result !== "merged") return { ok: false, error: "not found" };
+  refreshCourse(courseId);
+  refreshBuilder(ids[0]);
+  return { ok: true, id: ids[0] };
 }
 
 /** Назначить урок ученику: на ближайшее занятие (или выбранное). Курс ученика становится ведущим. */
@@ -270,15 +347,41 @@ export async function assignLesson(templateId: string, studentId: string, lesson
 export async function setRubrics(lessonId: string, rubrics: Rubric[]): Promise<R> {
   const teacher = await me();
   await ownLesson(lessonId, teacher.id);
-  const list = rubrics.map((r) => ({ id: clean(r.id, 60) || randomUUID(), title: sectionTitle(r.title) || "Section" })).slice(0, 30);
+  if (rubrics.length > 30) {
+    const { t } = await getT();
+    return { ok: false, error: t("bld.secCountLimit", { max: 30 }) };
+  }
+  const list = rubrics.map((r) => ({ id: clean(r.id, 60) || randomUUID(), title: sectionTitle(r.title) || "Section" }));
   if (list.some(rubric => rubric.title.length > MAX_SECTION_TITLE)) {
     const { t } = await getT();
     return { ok: false, error: t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }) };
   }
   if (!list.length) list.push({ id: randomUUID(), title: "Lead-in" });
-  await db.lessonTemplate.update({ where: { id: lessonId }, data: { sections: list } });
-  // задания удалённых рубрик переходят в первую
-  await db.task.updateMany({ where: { templateId: lessonId, section: "lesson", rubricId: { notIn: list.map((r) => r.id) } }, data: { rubricId: list[0].id } });
+  const result = await db.$transaction(async tx => {
+    if (!(await lockBuilderTemplates(tx, [lessonId])).length) return "missing";
+    const template = await tx.lessonTemplate.findUniqueOrThrow({ where: { id: lessonId }, select: { sections: true } });
+    const first = ((template.sections as Rubric[]) ?? [])[0]?.id;
+    const valid = new Set(list.map(r => r.id));
+    if (valid.size !== list.length) return "invalid";
+    const tasks = await tx.task.findMany({ where: { templateId: lessonId, section: "lesson" }, select: { id: true, rubricId: true } });
+    const displaced = tasks.filter(task => {
+      const current = task.rubricId ?? first;
+      return current && !valid.has(current);
+    }).map(task => task.id);
+    // Deleting a section would relocate every card in it; do not make a
+    // previously completed/issued card disappear into a different section.
+    if (displaced.length && await builderHistoryProtected(tx, teacher.id, [lessonId], displaced)) return "protected";
+    await tx.lessonTemplate.update({ where: { id: lessonId }, data: { sections: list } });
+    if (displaced.length) await tx.task.updateMany({ where: { id: { in: displaced } }, data: { rubricId: list[0].id } });
+    // Preserve the actual section of pre-rubric (null) cards if its name/id
+    // still exists even when the sections are reordered.
+    if (first && valid.has(first) && first !== list[0].id) await tx.task.updateMany({
+      where: { templateId: lessonId, section: "lesson", rubricId: null }, data: { rubricId: first },
+    });
+    return "saved";
+  }, builderTransactionOptions);
+  if (result === "protected") return historyError();
+  if (result !== "saved") return { ok: false, error: "not found" };
   refreshBuilder(lessonId);
   return { ok: true };
 }
@@ -324,49 +427,108 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
   const teacher = await me();
   await ownLesson(lessonId, teacher.id);
   if (!isType(input.type)) return { ok: false, error: "type" };
-  if (input.type === "errors" && (taskId || input.content.trim()) && invalidErrorLine(input.content)) {
-    const { lang } = await getT();
-    return { ok: false, error: (lang === "ru" ? "Проверьте строку " : "Check line ") + invalidErrorLine(input.content) + " · She [go / goes*] to work." };
-  }
+  const { t, lang } = await getT();
+  const rawTitle = String(input.title ?? "");
+  const rawContent = typeof input.content === "string" ? input.content : "";
+  if (rawTitle.length > 1500) return { ok: false, error: t("bld.taskTitleTooLong", { max: 1500 }) };
+  if (rawContent.length > 50000) return { ok: false, error: t("bld.taskContentTooLong", { max: 50000 }) };
   const voiceAnswer = input.type === "record" || (input.type === "speak" && !input.options?.aiTalk);
   if (voiceAnswer && input.options?.limitSec !== undefined && !isTaskTimerSeconds(input.options.limitSec)) {
-    const { t } = await getT();
     return { ok: false, error: t("bld.recordLimitInvalid", { max: MAX_TASK_TIMER_SECONDS }) };
   }
-  if (attachment) {
-    const { t } = await getT();
-    if (typeof input.content !== "string" || input.content.length > EXERCISE_TEXT_LIMIT) return { ok: false, error: t("ai.exerciseTextSize") };
-    if (!exerciseKeyIsValid(input.type, input.content)) return { ok: false, error: t("ai.exerciseKeyInvalid") };
+  if (attachment && (typeof input.content !== "string" || input.content.length > EXERCISE_TEXT_LIMIT)) {
+    return { ok: false, error: t("ai.exerciseTextSize") };
   }
-  const section = ["lesson", "homework", "words"].includes(input.section) ? input.section : "lesson";
-  const data = {
-    type: input.type, title: cleanTitle(String(input.title ?? "")), content: typeof input.content === "string" ? input.content.slice(0, 50000) : "",
-    options: sanitizeOptions(input.options ?? {}), hidden: !!input.options?.hidden, section, rubricId: section === "lesson" ? input.rubricId ?? null : null,
+  const validatedContent = (current?: { type: string; content: string }) => {
+    // Older saved material can be opened or retagged without rewriting its
+    // key automatically. New or modified exercise content is validated.
+    if (!attachment && current?.type === input.type && current.content === rawContent)
+      return { ok: true as const, content: rawContent };
+    // Empty shells are intentionally created by addTaskOfType; the next
+    // authored save must contain a valid exercise.
+    const emptyShell = !taskId && !attachment && !rawContent.trim() && !rawTitle.trim()
+      && !Object.keys(input.options ?? {}).some(k => !["mode", "teacherOnly"].includes(k));
+    if (emptyShell) return { ok: true as const, content: rawContent };
+    const validated = validateBuilderTask(input.type, rawContent, input.options, lang);
+    if (!validated.ok) return validated;
+    if (attachment) {
+      if (!exerciseKeyIsValid(input.type as TaskType, validated.content)) return { ok: false as const, error: t("ai.exerciseKeyInvalid") };
+      const issue = importMediaIssue(input.type as TaskType, validated.content, input.options ?? {}, lang);
+      if (issue) return { ok: false as const, error: issue };
+    }
+    return validated;
   };
+  if (attachment && !(await validateImportedMediaOwnership(db, teacher.id, input.options ?? {}, input.type as TaskType)))
+    return { ok: false, error: lang === "ru" ? "Файл не принадлежит вашему кабинету или недоступен." : "This file is unavailable or not owned by your account." };
+  const section = ["lesson", "homework", "words"].includes(input.section) ? input.section : "lesson";
+  const taskData = (content: string) => ({
+    type: input.type, title: cleanTitle(rawTitle), content,
+    options: sanitizeOptions(input.options ?? {}), hidden: !!input.options?.hidden, section, rubricId: section === "lesson" ? input.rubricId ?? null : null,
+  });
   if (input.homeworkLessonId !== undefined) {
+    const current = taskId ? await ownTask(taskId, teacher.id) : null;
+    const validation = validatedContent(current ?? undefined);
+    if (!validation.ok) return validation;
+    const data = taskData(validation.content);
     const saved = taskId && await editEarlierHomeworkTask(teacher.id, input.homeworkLessonId, lessonId, taskId, data, input.options);
     if (!taskId || saved !== true) {
-      const { t } = await getT();
       return { ok: false, error: t(saved === "protected" ? "cls.homeworkEditAnswered" : "cls.homeworkEditChanged") };
     }
     refreshBuilder(lessonId);
     return { ok: true, id: taskId };
   }
   if (taskId) {
-    const t = await ownTask(taskId, teacher.id);
-    if (t.templateId !== lessonId) return { ok: false, error: "not found" };
-    await db.task.update({ where: { id: taskId }, data });
-    if (t.type !== data.type) await db.answer.deleteMany({ where: { taskId } }); // другой тип — старый ответ не подходит, задание снова не выполнено
-    refreshBuilder(lessonId);
-    return { ok: true, id: taskId };
+    const result = await db.$transaction(async tx => {
+      if (!(await lockBuilderTemplates(tx, [lessonId])).length) return { ok: false as const, error: "not found" };
+      const current = await tx.task.findFirst({ where: { id: taskId, templateId: lessonId, template: {
+        unit: { course: { teacherId: teacher.id } },
+      } } });
+      if (!current) return { ok: false as const, error: "not found" };
+      const validation = validatedContent(current);
+      if (!validation.ok) return validation;
+      const data = taskData(validation.content);
+      const old = (current.options ?? {}) as TaskOptions;
+      const submitted = input.options ?? {};
+      // A tags-only edit may not normalize/drop legacy knobs or empty arrays.
+      const withoutTags = (o: TaskOptions | Prisma.InputJsonObject) => {
+        const { tags: _tags, builderRevision: _revision, ...rest } = o;
+        return rest;
+      };
+      const optionsChanged = !isDeepStrictEqual(withoutTags(old), withoutTags(submitted)) &&
+        !isDeepStrictEqual(withoutTags(sanitizeOptions(old)), withoutTags(data.options));
+      const meaningChanged = current.type !== data.type || current.title !== data.title ||
+        current.content !== data.content || current.section !== data.section || current.rubricId !== data.rubricId ||
+        current.hidden !== data.hidden || optionsChanged;
+      if (meaningChanged && await builderHistoryProtected(tx, teacher.id, [lessonId], [taskId]))
+        return { ok: false as const, error: t("crs.historyProtected") };
+      if (!meaningChanged) {
+        const tags = cleanTags(submitted.tags);
+        if (!isDeepStrictEqual(old.tags, tags)) {
+          await tx.task.update({ where: { id: taskId }, data: { options: JSON.parse(JSON.stringify({ ...old, tags })) } });
+        }
+      } else {
+        // Never delete answers when changing type. The guard above requires
+        // no previous answer/assignment/history before any semantic rewrite.
+        await tx.task.update({ where: { id: taskId }, data: { ...data,
+          options: { ...data.options, builderRevision: randomUUID() },
+        } });
+      }
+      return { ok: true as const, id: taskId };
+    }, builderTransactionOptions);
+    if (result.ok) refreshBuilder(lessonId);
+    return result;
   }
+  const validation = validatedContent();
+  if (!validation.ok) return validation;
+  const data = taskData(validation.content);
   const created = await db.$transaction(async (tx) => {
     const [template] = await tx.$queryRaw<{ sections: Prisma.JsonValue }[]>`
       SELECT sections FROM "LessonTemplate" WHERE id = ${lessonId} FOR UPDATE
     `;
+    if (!template) return null;
     const rubrics = ((template.sections as Rubric[]) ?? []).filter((r) => r?.id);
     const anchored = typeof position === "object" && position !== null;
-    if (anchored && section === "lesson" && data.rubricId && !rubrics.some(({ id }) => id === data.rubricId)) return null;
+    if (section === "lesson" && data.rubricId && !rubrics.some(({ id }) => id === data.rubricId)) return null;
     const firstRubric = anchored && section === "lesson" && data.rubricId === rubrics[0]?.id;
     const siblings = await tx.task.findMany({
       where: {
@@ -397,39 +559,92 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
 
 export async function deleteTask(id: string): Promise<R> {
   const teacher = await me();
-  const t = await ownTask(id, teacher.id);
-  await db.task.delete({ where: { id } });
-  refreshBuilder(t.templateId);
+  const task = await ownTask(id, teacher.id);
+  const result = await db.$transaction(async tx => {
+    if (!(await lockBuilderTemplates(tx, [task.templateId])).length) return "missing";
+    if (!await tx.task.findFirst({ where: { id, templateId: task.templateId } })) return "missing";
+    if (await builderHistoryProtected(tx, teacher.id, [task.templateId], [id])) return "protected";
+    await tx.task.delete({ where: { id } });
+    return "deleted";
+  }, builderTransactionOptions);
+  if (result === "protected") return historyError();
+  if (result !== "deleted") return { ok: false, error: "not found" };
+  refreshBuilder(task.templateId);
   return { ok: true };
 }
 
 /** Глазик: видит ли задание ученик (закрытый глазик — только учитель). Старое «скрыто» снимается тем же нажатием. */
 export async function toggleStudentSees(id: string): Promise<R> {
   const teacher = await me();
-  const t = await ownTask(id, teacher.id);
-  const o = (t.options ?? {}) as Record<string, unknown>;
-  const options = t.hidden ? { ...o, hidden: undefined, teacherOnly: undefined } : { ...o, teacherOnly: o.teacherOnly ? undefined : true };
-  await db.task.update({ where: { id }, data: { hidden: false, options: JSON.parse(JSON.stringify(options)) } });
-  refreshBuilder(t.templateId);
+  const task = await ownTask(id, teacher.id);
+  const result = await db.$transaction(async tx => {
+    if (!(await lockBuilderTemplates(tx, [task.templateId])).length) return "missing";
+    const current = await tx.task.findFirst({ where: { id, templateId: task.templateId } });
+    if (!current) return "missing";
+    const o = (current.options ?? {}) as Record<string, unknown>;
+    // Never hide a card that gives access to a learner's previous work.
+    if (!current.hidden && !o.teacherOnly &&
+        await builderHistoryProtected(tx, teacher.id, [task.templateId], [id])) return "protected";
+    const options = current.hidden ? { ...o, hidden: undefined, teacherOnly: undefined } : { ...o, teacherOnly: o.teacherOnly ? undefined : true,
+      ...(!o.teacherOnly ? { builderRevision: randomUUID() } : {}),
+    };
+    await tx.task.update({ where: { id }, data: { hidden: false, options: JSON.parse(JSON.stringify(options)) } });
+    return "saved";
+  }, builderTransactionOptions);
+  if (result === "protected") return historyError();
+  if (result !== "saved") return { ok: false, error: "not found" };
+  refreshBuilder(task.templateId);
   return { ok: true };
 }
 
 export async function toggleTaskHidden(id: string): Promise<R> {
   const teacher = await me();
-  const t = await ownTask(id, teacher.id);
-  const options = { ...((t.options as object) ?? {}), hidden: !t.hidden || undefined };
-  await db.task.update({ where: { id }, data: { hidden: !t.hidden, options: JSON.parse(JSON.stringify(options)) } });
-  refreshBuilder(t.templateId);
+  const task = await ownTask(id, teacher.id);
+  const result = await db.$transaction(async tx => {
+    if (!(await lockBuilderTemplates(tx, [task.templateId])).length) return "missing";
+    const current = await tx.task.findFirst({ where: { id, templateId: task.templateId } });
+    if (!current) return "missing";
+    if (!current.hidden && await builderHistoryProtected(tx, teacher.id, [task.templateId], [id])) return "protected";
+    const options = { ...((current.options as object) ?? {}), hidden: !current.hidden || undefined,
+      ...(!current.hidden ? { builderRevision: randomUUID() } : {}),
+    };
+    await tx.task.update({ where: { id }, data: { hidden: !current.hidden, options: JSON.parse(JSON.stringify(options)) } });
+    return "saved";
+  }, builderTransactionOptions);
+  if (result === "protected") return historyError();
+  if (result !== "saved") return { ok: false, error: "not found" };
+  refreshBuilder(task.templateId);
   return { ok: true };
 }
 
-/** Новый порядок заданий секции; можно перенести задание в другую рубрику или в домашку. */
+/** Новый порядок заданий секции; можно перенести неиспользованное задание в другую рубрику или в домашку. */
 export async function placeTasks(lessonId: string, section: "lesson" | "homework" | "words", rubricId: string | null, ids: string[]): Promise<R> {
   const teacher = await me();
   await ownLesson(lessonId, teacher.id);
-  const own = await db.task.count({ where: { id: { in: ids }, templateId: lessonId } });
-  if (own !== ids.length) return { ok: false, error: "not found" };
-  await db.$transaction(ids.map((id, i) => db.task.update({ where: { id }, data: { order: i, section, rubricId: section === "lesson" ? rubricId : null } })));
+  if (new Set(ids).size !== ids.length || !["lesson", "homework", "words"].includes(section)) return { ok: false, error: "invalid" };
+  const result = await db.$transaction(async tx => {
+    if (!(await lockBuilderTemplates(tx, [lessonId])).length) return "missing";
+    const template = await tx.lessonTemplate.findUniqueOrThrow({ where: { id: lessonId }, select: { sections: true } });
+    const rubrics = (template.sections as Rubric[]) ?? [];
+    const first = rubrics[0]?.id;
+    if (section === "lesson" && rubricId && !rubrics.some(r => r.id === rubricId)) return "missing";
+    const own = await tx.task.findMany({ where: { id: { in: ids }, templateId: lessonId }, select: { id: true, section: true, rubricId: true, options: true } });
+    if (own.length !== ids.length) return "missing";
+    const moved = own.filter(task => task.section !== section ||
+      (section === "lesson" && (task.rubricId ?? first) !== (rubricId ?? first))).map(task => task.id);
+    if (moved.length && await builderHistoryProtected(tx, teacher.id, [lessonId], moved)) return "protected";
+    // Reordering without changing a card's section keeps its answers and visibility.
+    const movedSet = new Set(moved);
+    for (const [order, id] of ids.entries()) await tx.task.update({ where: { id }, data: {
+      order, section, rubricId: section === "lesson" ? rubricId : null,
+      ...(movedSet.has(id) ? { options: JSON.parse(JSON.stringify({
+        ...((own.find(task => task.id === id)?.options ?? {}) as object), builderRevision: randomUUID(),
+      })) } : {}),
+    } });
+    return "saved";
+  }, builderTransactionOptions);
+  if (result === "protected") return historyError();
+  if (result !== "saved") return { ok: false, error: "not found" };
   refreshBuilder(lessonId);
   return { ok: true };
 }

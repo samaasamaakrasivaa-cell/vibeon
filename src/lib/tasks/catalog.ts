@@ -228,6 +228,7 @@ export const cleanHomeworkContext = (v: unknown): HomeworkContext | undefined =>
   v === undefined ? undefined : isHomeworkContext(v) ? v : "uncertain";
 
 export type TaskOptions = {
+  builderRevision?: string; // internal server-issued revision; never imported from teacher JSON
   homeworkContext?: HomeworkContext;
   checkpointAudio?: string[]; // recorded audio, one URL per checkpoint dictation line
   hidden?: boolean; nonum?: boolean; noreveal?: boolean; checkMode?: "instant" | "button"; mode?: "gap" | "drag";

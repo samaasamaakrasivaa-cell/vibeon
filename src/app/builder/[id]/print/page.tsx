@@ -15,7 +15,14 @@ export default async function Print({ params, searchParams }: { params: Promise<
   const data = await loadLesson((await params).id);
   if (!data || data.l.unit.course.teacherId !== me.id) notFound();
   const keys = (await searchParams).keys === "1";
-  const g = ordered(data.rubrics, data.tasks, true);
+  // Strip non-printable transcripts before rendering the student variant, not just visually.
+  const tasks = keys ? data.tasks : data.tasks.map((task) => {
+    if ((task.type === "audio" || task.type === "video") && task.options.showScript !== true && task.options.script) {
+      return { ...task, options: { ...task.options, script: undefined } };
+    }
+    return task;
+  });
+  const g = ordered(data.rubrics, tasks, keys);
   let n = 0;
   return (
     <main className="print">

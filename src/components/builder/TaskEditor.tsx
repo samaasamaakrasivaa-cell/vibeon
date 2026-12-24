@@ -12,7 +12,8 @@ import { WordSetEditorContext } from "../tasks/WordSetCard";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
 import { useT } from "@/lib/i18n/client";
-import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, exerciseKeyIsValid, testQuestionsNeedingKeys, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
+import { EXERCISE_TEXT_LIMIT, EXERCISE_UNREADABLE, type ExerciseDraft } from "@/lib/tasks/exercise-attachment";
+import { validateBuilderTask, testQuestionsNeedingKeys, MAX_BUILDER_CONTENT, MAX_BUILDER_TITLE } from "@/lib/tasks/builder-validation";
 import { HELP, HOWTO, isHomeworkContext, isTaskTimerSeconds, MAX_TASK_TIMER_SECONDS, PRESET, SAMPLE, TYPES, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
 import { videoEmbed } from "@/lib/tasks/parse";
@@ -68,6 +69,21 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
   const [undo, setUndo] = useState<string | null>(null);
   const [retype, setRetype] = useState(false);
   const type = task.type;
+  // A ref captures the original draft once; user edits are never mistaken for
+  // a new baseline when the surrounding lesson refreshes.
+  const original = useRef(initial).current;
+  const dirty = JSON.stringify(task) !== JSON.stringify(original);
+  const closeAllowed = () => {
+    if (pending || uploading || ai) return false;
+    return !dirty || confirm(t("bld.discardDraftQ"));
+  };
+  const cancel = () => { if (closeAllowed()) onClose(); };
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const exampleFields = type === "wordset" && asTeacher && !checkpoint ? wordSetExampleFields(task.content) : null;
   const editExample = exampleFields && ((index: number) => {
     const field = exampleFields[index];
@@ -114,10 +130,16 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
     ].filter(Boolean).join(" ");
   };
   const checkpointMulti = checkpoint && type === "test" && (o.multi || isMultipleChoice(task.content));
-  const invalidAttachmentKey = attachmentAnswers !== undefined && !exerciseKeyIsValid(type, task.content);
-  const missingSource = invalidAttachmentKey && task.content.includes(EXERCISE_UNREADABLE);
+  // Existing published legacy material may open and be saved unchanged.
+  // New/revised content and type changes must pass the same validator as JSON.
+  const needsValidation = !checkpoint && (attachmentAnswers !== undefined || initial.id === "new" || task.content !== original.content || type !== original.type);
+  const validation = needsValidation ? validateBuilderTask(type, task.content, o, lang) : { ok: true as const, content: task.content };
+  const invalidKey = !validation.ok;
+  const missingSource = invalidKey && task.content.includes(EXERCISE_UNREADABLE);
   const oversizedAttachment = attachmentAnswers !== undefined && task.content.length > EXERCISE_TEXT_LIMIT;
-  const missingChoiceKeys = invalidAttachmentKey && type === "test" ? testQuestionsNeedingKeys(task.content) : [];
+  const oversizedContent = !checkpoint && task.content.length > MAX_BUILDER_CONTENT;
+  const oversizedTitle = !checkpoint && task.title.length > MAX_BUILDER_TITLE;
+  const missingChoiceKeys = invalidKey && type === "test" ? testQuestionsNeedingKeys(task.content) : [];
 
   /** Панель разметки: [ ] — пропуск, ✓ — верный вариант, 1. — нумерация строк. */
   // оформление выделенного текста: **жирный**, *курсив*, __подчёркнутый__, ==маркер==, {blue}цвет{/}
@@ -224,7 +246,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
     <>
     {/* «Сменить тип задания» — тот же каталог с картинками, что при добавлении; ✓ — содержание сохранится */}
     {retype && <Catalog fav={[]} current={type} title={t("bld.retype")} hint={t("bld.retypeHint")} mark={(k) => k !== type && famOf(k) >= 0 && famOf(k) === famOf(type)} onClose={() => setRetype(false)} onPick={changeType} />}
-    <Dialog open onClose={onClose} wide>
+    <Dialog open onClose={onClose} beforeClose={closeAllowed} locked={pending || uploading || !!ai} wide>
       <div className="ted">
         <div className="ted-l">
           <div className="mb-4 flex items-center gap-3">
@@ -522,31 +544,33 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
 
         <div className="ted-r">
           {/* как увидит ученик (без ответов) и как учитель (с подсказками правильных ответов) */}
-          {invalidAttachmentKey ? <p className="hint">{t("ai.exercisePreviewReview")}</p> : <>
+          {invalidKey ? <p className="hint">{t("ai.exercisePreviewReview")}</p> : <>
           <div className="seg mb-2" role="group" aria-label={t("bld.previewAs")}>
             <button type="button" aria-pressed={!asTeacher} onClick={() => setAsTeacher(false)}>{t("bld.studentSees")}</button>
             <button type="button" aria-pressed={asTeacher} onClick={() => setAsTeacher(true)}>{t("bld.teacherSees")}</button>
           </div>
           <div className="ted-prev"><WordSetEditorContext.Provider value={editExample}><KeyCtx.Provider value={asTeacher}>{checkpointMulti ? <CheckpointMultipleChoicePreview key={task.content} title={task.title} content={task.content} teacher={asTeacher} />
-              : <TaskCard key={asTeacher ? "t" : "s"} task={task} index={0} helpBelow={previewHelpBelow} teacherPreview={asTeacher} />}</KeyCtx.Provider></WordSetEditorContext.Provider></div>
+              : !asTeacher && (task.options.teacherOnly || task.options.hidden || ("hidden" in task && task.hidden === true)) ? <p className="hint">{t("bld.emptyStudent")}</p> : <TaskCard key={asTeacher ? "t" : "s"} task={validation.ok && validation.content !== task.content ? { ...task, content: validation.content } : task} index={0} helpBelow={previewHelpBelow} teacherPreview={asTeacher} />}</KeyCtx.Provider></WordSetEditorContext.Provider></div>
           </>}
         </div>
       </div>
       {error && <div className="alert mt-3" role="alert">{error}</div>}
       <div className="actions">
         {onDelete && <button type="button" className="btn danger" disabled={pending || uploading} onClick={onDelete}>{t("bld.delTask")}</button>}
-        <button className="btn secondary" onClick={onClose}>{t("common.cancel")}</button>
+        <button className="btn secondary" onClick={cancel} disabled={pending || uploading || !!ai}>{t("common.cancel")}</button>
         {missingSource && <p className="small text-bad" role="status">{t("ai.exerciseSourceMissing")}</p>}
-        {invalidAttachmentKey && <p className="small text-bad" role="status">{missingChoiceKeys.length
-          ? t("ai.exerciseQuestionsNeedKey", { numbers: missingChoiceKeys.slice(0, 15).join(", ") }) : t("ai.exerciseKeyInvalid")}</p>}
+        {invalidKey && <p className="small text-bad" role="status">{missingChoiceKeys.length
+          ? t("ai.exerciseQuestionsNeedKey", { numbers: missingChoiceKeys.slice(0, 15).join(", ") }) : !validation.ok ? validation.error : t("ai.exerciseKeyInvalid")}</p>}
         {oversizedAttachment && <p className="small text-bad" role="status">{t("ai.exerciseTextSize")}</p>}
+        {oversizedContent && <p className="small text-bad" role="alert">{t("bld.taskContentTooLong", { max: MAX_BUILDER_CONTENT })}</p>}
+        {oversizedTitle && <p className="small text-bad" role="alert">{t("bld.taskTitleTooLong", { max: MAX_BUILDER_TITLE })}</p>}
         {invalidRecordingLimit && <p className="small text-bad" role="status">{t("bld.recordLimitInvalidChoice")}</p>}
         {!checkpoint && (type === "mark" || type === "text" && o.markable) && <label className="small flex items-center gap-2">
           <input type="checkbox" checked={o.markRequired ?? type === "mark"} onChange={e => setO({ markRequired: e.target.checked })} />
           {lang === "ru" ? "Обязательно выделить слово в домашке" : "Require a highlight in homework"}
         </label>}
         {!!errorLine && <span role="alert" className="small text-bad">{lang === "ru" ? "Проверьте строку" : "Check line"} {errorLine} · She [go / goes*] to work.</span>}
-        <button className="btn primary" disabled={pending || !!errorLine || uploading || invalidAttachmentKey || oversizedAttachment || invalidRecordingLimit || invalidVideo} onClick={() => onSave(task)}>{t("bld.saveTask")}</button>
+        <button className="btn primary" disabled={pending || !!errorLine || uploading || !!ai || invalidKey || oversizedAttachment || oversizedContent || oversizedTitle || invalidRecordingLimit || invalidVideo} onClick={() => validation.ok && onSave({ ...task, content: validation.content })}>{t("bld.saveTask")}</button>
       </div>
     </Dialog>
     </>
