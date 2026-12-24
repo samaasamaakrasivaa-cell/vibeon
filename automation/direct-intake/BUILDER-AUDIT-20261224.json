@@ -1,10 +1,15 @@
 {
   "claim_id": "cb15a6a8e67949b59867f04d8a5e8a24",
   "handoff": null,
-  "issue": null,
+  "issue": 616,
   "key": "BUILDER-AUDIT-20261224",
   "owner": "dot",
-  "progress": null,
+  "progress": {
+    "base_sha": "bce5a9632eceb044567ff9a1842ed774ff9ea950",
+    "branch": "codex/dot/builder-audit-616",
+    "next": "Implement all 16 groups in isolated branches, integrate and verify preservation of historical work and test results.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
