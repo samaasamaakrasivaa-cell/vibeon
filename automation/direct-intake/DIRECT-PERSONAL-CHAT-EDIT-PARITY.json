@@ -8,9 +8,10 @@
     "base_sha": "53e53e6b4c4d070070cf833a87e037fc99697aca",
     "branch": "codex/dot/personal-chat-edit-parity",
     "head_sha": "eafc1cee779fee95116a691ec6dbe23f1cdba349",
-    "next": "CI, independent review and isolated browser acceptance pending",
+    "merge_sha": "56202e6932f7455d9df92c383def7475e11f44d9",
+    "next": "Owner waived independent review for #611 (comment 8027750036); PR merged, push CI/CD run 51553001757 pending; verify site SHA.",
     "pr": 611,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 51547443427
   },
   "release": null,
