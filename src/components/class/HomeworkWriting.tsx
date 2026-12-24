@@ -153,13 +153,13 @@ function correctedWriting(field: WritingField) {
   return applyEdits(field.text, unique);
 }
 
-export function PublishedWritingFeedback({ original, field }: { original: string; field: WritingField }) {
+export function PublishedWritingFeedback({ original, field, highlighted = false }: { original: string; field: WritingField; highlighted?: boolean }) {
   const different = original !== field.text;
   const corrected = different ? undefined : correctedWriting(field);
   return <div className={styles.publishedFeedback}>
     <div>
       <h3>Работа с исправлениями</h3>
-      <div className={styles.paper}><MarkedText field={field} /></div>
+      <div className={highlighted ? `${styles.paper} ${styles.correct}` : styles.paper}><MarkedText field={field} /></div>
     </div>
     {corrected !== undefined && !different && <details className={styles.correctedWriting}>
       <summary>Исправленная версия</summary>

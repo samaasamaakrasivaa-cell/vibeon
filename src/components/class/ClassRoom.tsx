@@ -1770,7 +1770,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               const report = key === "text" ? undefined : publication.reports?.[key];
               const speech = speaking4Slots?.[key];
               return <div key={key}>
-                {field && (original || field.text) ? <PublishedWritingFeedback original={original} field={field} /> :
+                {field && (original || field.text) ? <PublishedWritingFeedback original={original} field={field} highlighted={task.type === "essay" || task.type === "open"} /> :
                   original ? <p className="m-0 whitespace-pre-wrap">{original}</p> : null}
                 {report && <Ege38Published report={report} />}
                 {speech && <Speaking4Published report={speech} hideText />}
@@ -1781,6 +1781,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {publication.report && <Ege38Published report={publication.report} />}
           </div>
         ) : null;
+        const publishedEssay = !!publishedWriting && (task.type === "essay" || task.type === "open");
         const writingHref = `/homework/${writingLessonId}?task=${encodeURIComponent(task.id)}#exercise-${task.id}`;
         const discussion = inHw && !d.preview && (!gTeacher || !!sid) ? {
           lessonId: writingLessonId, role: d.role, summaries: d.discussionByLesson?.[writingLessonId]?.summaries ?? {},
@@ -1830,7 +1831,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
             } : undefined} /> : null}>
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
           <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
-            body={inHw && writing && (publishedWriting || speaking4) ? <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
+            body={inHw && writing && (publishedWriting || speaking4) ? task.type === "image" ?
+              <TaskBody task={{ ...task, options: { ...task.options, answer: false } }} /> : <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
               <fieldset disabled className="min-w-0 m-0 border-0 p-0"><TaskBody task={task} /></fieldset>
               <Link className="btn plain sm" href={writingHref}>{t("cls.hwOpenReview")}</Link>
             </> : undefined}
@@ -1916,7 +1918,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             onDrop: (e: React.DragEvent) => { e.preventDefault(); if (dragHw && overHw) { const ids = hwTasks.map((x) => x.id).filter((x) => x !== dragHw); const at = ids.indexOf(overHw.id) + (overHw.after ? 1 : 0); moveHw(dragHw, at); } setDragHw(null); setOverHw(null); },
             onDragEnd: () => { setDragHw(null); setOverHw(null); },
           } : {})}
-          className={`${!inHw ? styles.lessonTask : teacher ? "hwdrag" : ""} ${dragHw === task.id ? "hwdrag-src" : ""} ${overHw?.id === task.id ? (overHw.after ? "hwdrop-after" : "hwdrop-before") : ""} ${(inHw ? completedHomework.has(task.id) : isDone(task)) ? "tk-donebg" : !inHw && isWorked(task) ? "tk-workedbg" : ""} ${live.timer?.taskId === task.id && timerLeft > 0 ? "tk-timed" : ""} ${flash === task.id ? "cls-flash" : ""} ${teacher && hidden.has(task.id) ? "tk-teacheronly" : ""} ${gTeacher && sid ? "tk-viewing" : ""}`}>
+          className={`${!inHw ? styles.lessonTask : teacher ? "hwdrag" : ""} ${dragHw === task.id ? "hwdrag-src" : ""} ${overHw?.id === task.id ? (overHw.after ? "hwdrop-after" : "hwdrop-before") : ""} ${(inHw ? completedHomework.has(task.id) : isDone(task)) && !publishedEssay ? "tk-donebg" : !inHw && isWorked(task) ? "tk-workedbg" : ""} ${live.timer?.taskId === task.id && timerLeft > 0 ? "tk-timed" : ""} ${flash === task.id ? "cls-flash" : ""} ${teacher && hidden.has(task.id) ? "tk-teacheronly" : ""} ${gTeacher && sid ? "tk-viewing" : ""}`}>
           {/* ручка: зажать и перетащить задание домашки выше или ниже */}
           {inHw && teacher && <button type="button" className="hwgrip" title={t("cls.hwDrag")} aria-label={t("cls.hwDrag")} onPointerDown={() => setDragHw(task.id)} onPointerUp={() => !overHw && setDragHw(null)}><span aria-hidden="true">⠿</span></button>}
           {live.timer?.taskId === task.id && timerLeft > 0 && <div className={`tk-timer ${timerPaused ? "paused" : ""}`} aria-live="polite"><Icon name="clock" size="sm" />{fmtT(timerLeft)}{timerPaused ? ` · ${t("cls.tPaused")}` : ""}</div>}
@@ -1927,7 +1929,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             (lang === "ru" ? "Проверьте задание или замените его. Строка " : "Check or replace this exercise. Line ") + step.line :
             lang === "ru" ? "Преподавателю нужно проверить задание. Можно продолжать дальше." : "Your teacher needs to check this exercise. You can continue."}</div>}
           {!teacher && step?.action === "highlight" && <div className="small mb-2">{lang === "ru" ? "Выдели хотя бы одно слово" : "Highlight at least one word"}</div>}
-          {gTeacher ? (
+          {publishedEssay ? null : gTeacher ? (
             <AnswerProvider key={`${sid ?? "me"}-${resetTick[task.id] ?? 0}`} answers={sid ? ansBy[sid] ?? {} : sandbox}
               onSet={(tid, k, v) => { if (!sid) setSandbox((sb) => ({ ...sb, [tid]: { ...(sb[tid] ?? {}), [k]: v } })); else setAnswerFor(sid, tid, k, v); }} role="teacher">
               <MarkCtx.Provider value={{ ...marks, student: m?.name ?? "", members: d.group!.members, sid: sid ?? "", pick: (taskId, x) => setTaskView((v) => ({ ...v, [taskId]: x })) }}>{taskWithReview}</MarkCtx.Provider>
@@ -1944,9 +1946,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <button type="button" className="btn tinted sm mt-3" onClick={() => focusStep(step)}>
               {lang === "ru" ? "К следующему пропуску" : "Next blank"} · {step.missing[0]}/{step.count}
             </button>}
-          {publishedWriting && <div className={styles.homeworkPublishedCard}>
+          {publishedWriting && <div className={`${styles.homeworkPublishedCard}${publishedEssay ? ` ${styles.homeworkPublishedDone}` : ""}`}>
+            {publishedEssay && !!actions && <div className={styles.homeworkPublishedBar}>{actions}</div>}
+            {publishedEssay && (!!task.title.trim() || !!task.content.trim()) && <div className={styles.homeworkPublishedPrompt}>
+              {!!task.title.trim() && <b>{task.title}</b>}
+              {!!task.content.trim() && <p className="m-0 whitespace-pre-wrap">{task.content}</p>}
+            </div>}
             {inHw && !d.preview && <Link href={writingHref}>Открыть ответ и пометки</Link>}
             {publishedWriting}
+            {publishedEssay && footer && <div className={styles.homeworkPublishedFoot}>{footer}</div>}
           </div>}
           {speaking4 && <Speaking4Published report={speaking4} hideText={!!publishedWriting} />}
           {!publishedWriting && speaking4Slots && Object.entries(speaking4Slots).map(([slot, report]) =>
