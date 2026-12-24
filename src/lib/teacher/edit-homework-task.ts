@@ -1,5 +1,7 @@
 import "server-only";
 import { isDeepStrictEqual } from "node:util";
+import { randomUUID } from "node:crypto";
+import { builderRevision } from "../tasks/builder-revision";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { classroomHomework, homeworkTaskIds } from "../class/homework-template";
@@ -29,7 +31,12 @@ export async function editEarlierHomeworkTask(
     // use row indices in unfinished answers. Check all uses of the same Task.
     // Normalization can add empty arrays to old options. A title-only edit
     // must keep the original options verbatim, including older formats.
-    const optionsChanged = !isDeepStrictEqual(task.options, submittedOptions) && !isDeepStrictEqual(task.options, edit.options);
+    const withoutRevision = (value: unknown) => {
+      const { builderRevision: _revision, ...other } = (value ?? {}) as Record<string, unknown>;
+      return other;
+    };
+    const optionsChanged = !isDeepStrictEqual(withoutRevision(task.options), withoutRevision(submittedOptions)) &&
+      !isDeepStrictEqual(withoutRevision(task.options), withoutRevision(edit.options));
     const changingExercise = edit.content !== task.content || optionsChanged;
     const freeResponse = ["essay", "record"].includes(task.type) || (task.type === "speak" && !optionsChanged)
       || (task.type === "image" && (task.options as { answer?: boolean } | null)?.answer === true);
@@ -40,7 +47,13 @@ export async function editEarlierHomeworkTask(
       ...where, hidden: task.hidden, options: { equals: task.options ?? Prisma.JsonNull }, content: task.content,
       ...(changingExercise ? { answers: { none: protectedAnswer } } : {}),
     }, data: {
-      title: edit.title, content: edit.content, ...(optionsChanged ? { options: edit.options } : {}),
+      title: edit.title, content: edit.content,
+      // Preserve the established earlier-homework workflow; a card already
+      // stamped by Builder must never lose its revision through that path.
+      ...(changingExercise && builderRevision(task.options) ? { options: {
+        ...((optionsChanged ? edit.options : task.options ?? {}) as Prisma.InputJsonObject),
+        builderRevision: randomUUID(),
+      } } : optionsChanged ? { options: edit.options } : {}),
     } });
     if (!result.count && changingExercise && await tx.answer.findFirst({
       where: { taskId, ...protectedAnswer }, select: { id: true },

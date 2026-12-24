@@ -3,6 +3,16 @@ export const LANGS = ["ru", "en"] as const;
 export type LangCode = (typeof LANGS)[number];
 
 const ru = {
+  "crs.historyProtected": "Этот материал уже использовался или был назначен ученикам. Измените свободный материал или создайте новый урок, чтобы сохранить историю и ответы.",
+  "crs.mergeQ": "Объединить выбранные уроки в первый? Остальные шаблоны будут удалены. Уроки с историей не объединяются.",
+  "bld.secCountLimit": "В уроке может быть не более {max} секций. Удалите или объедините лишние секции.",
+  "bld.taskContentTooLong": "Содержание задания может содержать до {max} символов. Сократите текст, чтобы сохранить его полностью.",
+  "bld.taskTitleTooLong": "Формулировка задания может содержать до {max} символов. Сократите её, чтобы сохранить полностью.",
+  "bld.discardDraftQ": "Изменения не сохранены. Закрыть редактор и потерять черновик?",
+  "bld.saveFailed": "Не удалось подтвердить сохранение. Проверьте соединение и повторите сохранение.",
+  "bld.notSaved": "Не сохранено",
+  "bld.saveBusy": "Дождитесь сохранения предыдущего изменения и повторите действие.",
+  "ti.changedExternally": "Сведения об уроке изменились после начала редактирования. Чтобы не перезаписать новые данные, отмените редактирование и откройте актуальные сведения.",
   "app.name": "VibeOn",
   "ws.teacher": "Кабинет учителя",
   "ws.student": "Кабинет ученика",
@@ -4546,6 +4556,16 @@ const ru = {
 export type DictKey = keyof typeof ru;
 
 const en: Record<DictKey, string> = {
+  "crs.historyProtected": "This material has already been used or assigned. Edit unused material or create a new lesson to preserve the learning history and answers.",
+  "crs.mergeQ": "Merge the selected lessons into the first? The remaining templates will be deleted. Lessons with history are protected.",
+  "bld.secCountLimit": "A lesson can have at most {max} sections. Remove or merge extra sections.",
+  "bld.taskContentTooLong": "Task content can contain up to {max} characters. Shorten it to save the complete text.",
+  "bld.taskTitleTooLong": "Task instructions can contain up to {max} characters. Shorten them to save the complete text.",
+  "bld.discardDraftQ": "Your changes have not been saved. Close the editor and discard the draft?",
+  "bld.saveFailed": "Saving could not be confirmed. Check your connection and try saving again.",
+  "bld.notSaved": "Not saved",
+  "bld.saveBusy": "Wait for the previous change to finish saving, then try again.",
+  "ti.changedExternally": "Lesson information has changed since you began editing. Cancel and reopen to avoid overwriting the updated information.",
   "app.name": "VibeOn",
   "ws.teacher": "Teacher’s workspace",
   "ws.student": "Student’s workspace",

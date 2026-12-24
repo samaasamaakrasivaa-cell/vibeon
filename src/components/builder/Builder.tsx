@@ -11,6 +11,7 @@ import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { FittingTextarea } from "../tasks/AnswerText";
 import { SectionPicker } from "./SectionPicker";
 import { useRun } from "../courses/useRun";
+import { MAX_BUILDER_SECTIONS } from "@/lib/tasks/builder-validation";
 import { topicLabel } from "@/lib/tasks/tags";
 import { tagLesson } from "@/lib/tasks/tag-actions";
 
@@ -113,8 +114,11 @@ export function Builder({ d }: { d: BuilderData }) {
     if (!result.ok) throw new Error(result.error);
     router.refresh();
   });
-  const [saved, setSaved] = useState(true);
-  useEffect(() => { if (!pending) setSaved(true); }, [pending, d]);
+  // Only a successful server response may set the green saved status.
+  // Keep the failure independently of the editor's transient error state.
+  const [saveState, setSaveState] = useState<"saved" | "saving" | "failed">("saved");
+  const [saveFailure, setSaveFailure] = useState<string | null>(null);
+  const savingRef = useRef(false);
 
   const list = d.tasks.filter((x) => x.section === part && (part !== "lesson" || x.rubricId === active || (!x.rubricId && active === rubrics[0]?.id)));
   const visible = studentView ? list.filter((x) => !x.hidden && !x.options?.teacherOnly) : list; // «вид ученика» — без скрытых и без заметок для учителя
@@ -123,20 +127,47 @@ export function Builder({ d }: { d: BuilderData }) {
   const cur = rubrics[ri];
   const key = cur ? rubricKey(cur.title) : null;
   const L = (x: [string, string]) => (lang === "en" ? x[0] : x[1]);
-  const go = (fn: () => Promise<Awaited<ReturnType<typeof saveTask>>>, after?: () => void) => { setSaved(false); run(fn, after); };
+  const go = (fn: () => Promise<Awaited<ReturnType<typeof saveTask>>>, after?: () => void): Promise<boolean> => {
+    if (savingRef.current) {
+      // Do not launch overlapping writes from stale section/card snapshots.
+      setSaveFailure(t("bld.saveBusy"));
+      return Promise.resolve(false);
+    }
+    savingRef.current = true;
+    setSaveState("saving");
+    setSaveFailure(null);
+    return new Promise(resolve => {
+      run(fn, () => {
+        savingRef.current = false;
+        setSaveState("saved");
+        after?.();
+        resolve(true);
+      }, false, failure => {
+        savingRef.current = false;
+        setSaveState("failed");
+        setSaveFailure(failure === "Error" ? t("bld.saveFailed") : failure);
+        resolve(false);
+      });
+    });
+  };
 
-  const saveRubrics = (next: Rubric[]) => {
+  const saveRubrics = (next: Rubric[], after?: () => void) => {
+    if (next.length > MAX_BUILDER_SECTIONS) {
+      setSectionError(t("bld.secCountLimit", { max: MAX_BUILDER_SECTIONS }));
+      return false;
+    }
     if (next.some(rubric => sectionTitle(rubric.title).length > MAX_SECTION_TITLE)) {
       setSectionError(t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }));
       return false;
     }
     setSectionError(null);
-    setRub(next);
-    go(() => setRubrics(d.id, next));
+    void go(() => setRubrics(d.id, next), () => { setRub(next); after?.(); });
     return true;
   };
-  const newTask = (type: TaskType, index: number) =>
+  const newTask = (type: TaskType, index: number) => {
+    setError(null);
     setEditing({ index, task: { id: "new", ...emptyTaskFields(type), section: part, rubricId: part === "lesson" ? active : null, hidden: false } });
+  };
   const move = (i: number, dir: -1 | 1) => {
     const ids = list.map((x) => x.id);
     const j = i + dir;
@@ -172,7 +203,7 @@ export function Builder({ d }: { d: BuilderData }) {
           <button className="btn plain sm" title={t("bld.import")} aria-label={t("bld.import")} onClick={() => setImp("file")}><Icon name="down" size="sm" /><span className="hide-md">{t("bld.import")}</span></button>
           <button className="btn plain sm" title={t("bld.coursebook")} aria-label={t("bld.coursebook")} onClick={() => setImp("book")}><Icon name="book" size="sm" /><span className="hide-md">{t("bld.coursebook")}</span></button>
           <TagLessonButton lessonId={d.id} />
-          <span className="small hide-md" style={{ color: saved ? "var(--ok)" : "var(--text3)" }}>{saved ? `✓ ${t("common.saved")}` : t("common.saving")}</span>
+          <span className="small hide-md" role="status" style={{ color: saveState === "failed" ? "var(--bad)" : saveState === "saved" && !saveFailure ? "var(--ok)" : "var(--text3)" }}>{saveState === "saving" ? t("common.saving") : saveState === "failed" || saveFailure ? t("bld.notSaved") : `✓ ${t("common.saved")}`}</span>
           {/* превью урока глазами учителя (с ответами и заметками) или ученика */}
           <div className="seg" role="group" aria-label={t("bld.previewAs")}>
             <button type="button" aria-pressed={!studentView} onClick={() => setStudentView(false)}>{t("bld.teacherSees")}</button>
@@ -184,6 +215,7 @@ export function Builder({ d }: { d: BuilderData }) {
         </div>
       </header>
 
+      {saveFailure && <div className="alert mx-4 mt-2" role="alert">{saveFailure}</div>}
       <div className="bld-grid">
         <nav className="bld-rail" aria-label={t("bld.parts")}>
           {([["lesson", "book", t("bld.lesson")], ["homework", "inbox", t("nav.homework")], ["words", "cards", t("bld.newWords")]] as const).map(([p, ic, label]) => (
@@ -229,7 +261,7 @@ export function Builder({ d }: { d: BuilderData }) {
               </span>
             ) : (
               <div className="bld-acts">
-                <button type="button" className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} onClick={() => setEditing({ task })}><Icon name="pencil" size="sm" /></button>
+                <button type="button" className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} disabled={pending} onClick={() => { setError(null); setEditing({ task }); }}><Icon name="pencil" size="sm" /></button>
                 <button type="button" className="iconbtn" disabled={i === 0} title={t("bld.taskUp")} aria-label={t("bld.taskUp")} onClick={() => move(i, -1)}>↑</button>
                 <button type="button" className="iconbtn" disabled={i === visible.length - 1} title={t("bld.taskDown")} aria-label={t("bld.taskDown")} onClick={() => move(i, 1)}>↓</button>
                 <button type="button" className="iconbtn" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => confirm(t("bld.delTaskQ")) && go(() => deleteTask(task.id))}><Icon name="close" size="sm" /></button>
@@ -265,7 +297,7 @@ export function Builder({ d }: { d: BuilderData }) {
               <button className="btn secondary" disabled={ri <= 0} onClick={() => setActive(rubrics[ri - 1]?.id)}><Icon name="chevl" size="sm" />{rubrics[ri - 1]?.title ?? ""}</button>
               <div className="flex min-w-0 max-w-full items-start gap-2">
                 <SectionPicker sections={rubrics} active={active} onPick={setActive} />
-                {!studentView && <button className="btn tinted" aria-label={t("bld.addRubric")} title={t("bld.addRubric")} onClick={() => { const r = { id: randomId(), title: t("bld.newRubric") }; saveRubrics([...rubrics, r]); setActive(r.id); }}>+</button>}
+                {!studentView && <button className="btn tinted" aria-label={t("bld.addRubric")} title={t("bld.addRubric")} onClick={() => { const r = { id: randomId(), title: t("bld.newRubric") }; saveRubrics([...rubrics, r], () => setActive(r.id)); }}>+</button>}
               </div>
               <button className="btn secondary" disabled={ri >= rubrics.length - 1} onClick={() => setActive(rubrics[ri + 1]?.id)}>{rubrics[ri + 1]?.title ?? ""}<Icon name="right" size="sm" /></button>
             </div>
@@ -309,8 +341,9 @@ export function Builder({ d }: { d: BuilderData }) {
                 const x = sectionTitle(title);
                 if (!x) return;
                 const r = { id: randomId(), title: x };
-                if (!saveRubrics([...rubrics, r])) return;
-                setPart("lesson"); setActive(r.id); setSecName(""); setAddSec(false);
+                saveRubrics([...rubrics, r], () => {
+                  setPart("lesson"); setActive(r.id); setSecName(""); setAddSec(false);
+                });
               };
               const ready = RUBRICS.filter((x) => !rubrics.some((r) => r.title.toLowerCase() === x.toLowerCase()));
               return (
@@ -321,10 +354,10 @@ export function Builder({ d }: { d: BuilderData }) {
                   {sectionError && <div className="alert" role="alert">{sectionError}</div>}
                   {ready.length > 0 && <>
                     <div className="bs-hint">{t("bld.secPick")}</div>
-                    <div className="flex flex-wrap gap-1.5">{ready.map((x) => <button key={x} type="button" className="pchip" onClick={() => add(x)}>{x}</button>)}</div>
+                    <div className="flex flex-wrap gap-1.5">{ready.map((x) => <button key={x} type="button" className="pchip" disabled={pending} onClick={() => add(x)}>{x}</button>)}</div>
                   </>}
                   <div className="flex gap-2">
-                    <button type="button" className="btn primary sm" disabled={!secName.trim()} onClick={() => add(secName)}>{t("bld.secAdd")}</button>
+                    <button type="button" className="btn primary sm" disabled={pending || !secName.trim()} onClick={() => add(secName)}>{t("bld.secAdd")}</button>
                     <button type="button" className="btn plain sm" onClick={() => { setAddSec(false); setSecName(""); setSectionError(null); }}>{t("common.cancel")}</button>
                   </div>
                 </div>
@@ -368,12 +401,22 @@ export function Builder({ d }: { d: BuilderData }) {
         onPick={(ty) => { const idx = catalog.index; setCatalog(null); newTask(ty, idx); }} />}
       {attachment?.lessonId === d.id && <ExerciseAttachment lessonId={attachment.lessonId} format={attachment.format} onClose={() => setAttachment(null)}
         onInsert={async (draft) => {
-          const result = await saveTask(attachment.lessonId, null, {
-            section: attachment.section, rubricId: attachment.rubricId,
-            type: draft.type, title: draft.title, content: draft.content, options: draft.options ?? {},
-          }, attachment.position, true);
-          if (result.ok) setTimeout(() => router.refresh(), 0);
-          return result;
+          if (savingRef.current) return { ok: false, error: t("bld.saveBusy") };
+          savingRef.current = true;
+          setSaveState("saving"); setSaveFailure(null);
+          try {
+            const result = await saveTask(attachment.lessonId, null, {
+              section: attachment.section, rubricId: attachment.rubricId,
+              type: draft.type, title: draft.title, content: draft.content, options: draft.options ?? {},
+            }, attachment.position, true);
+            setSaveState(result.ok ? "saved" : "failed");
+            if (result.ok) setTimeout(() => router.refresh(), 0);
+            else setSaveFailure(result.error);
+            return result;
+          } catch {
+            setSaveState("failed"); setSaveFailure(t("bld.saveFailed"));
+            return { ok: false as const, error: t("bld.saveFailed") };
+          } finally { savingRef.current = false; }
         }}
         onPick={(draft) => {
           setEditing({

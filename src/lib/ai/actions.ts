@@ -1,23 +1,20 @@
 "use server";
 import { classTaskCanBeUsed } from "@/lib/class/apply-homework-template";
 import { revalidatePath } from "next/cache";
-import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { getT } from "../i18n/server";
-import { isType, MAX_SECTION_TITLE, sectionTitle, type TaskType } from "../tasks/catalog";
-import { cleanOpts, cleanTitle, MAX_TASKS, type ImpMeta } from "../tasks/import-json";
-import { cleanInfo } from "../tasks/teacher-info";
+import { isType, type TaskType } from "../tasks/catalog";
+import { type ImpMeta } from "../tasks/import-json";
 import { courseOutlineSchema, OUTLINE_SOURCE_LIMIT, type CourseOutline } from "../tasks/course-outline";
 import { parse } from "../tasks/parse";
 import { choiceExerciseDraft, EXERCISE_QUESTION_LIMIT, readExerciseChoices } from "../tasks/exercise-choices";
 import { EXERCISE_TEXT_LIMIT, type ExerciseDraft } from "../tasks/exercise-attachment";
 import { rateLimit } from "../rate-limit";
 import { safeExerciseSource } from "./exercise-privacy";
-import { saveTask } from "../teacher/courses";
 import { issueCourseOutlineDraft } from "../teacher/course-outline-draft";
-import { appendCourseUnit } from "../teacher/course-units";
+import { importLessonTasks, importBookTasks } from "../teacher/builder-import";
 import { aiCode, aiCtx } from "./ctx";
 import { parseCourseOutline } from "./course-outline";
 import { run, type Ctx } from "./gateway";
@@ -109,100 +106,20 @@ export async function draftAttachedExercise(lessonId: string, raw: string): Prom
 /** «Импорт»: текст из файла → несколько заданий (черновик, учитель выбирает, что добавить). */
 export async function splitToTasks(text: string): Promise<Ok<{ tasks: DraftTask[] }>> {
   const user = await requireUser("TEACHER");
-  if (!text.trim()) { const { t } = await getT(); return { ok: false, error: t("ai.err.empty") }; }
-  try { return { ok: true, ...(await run("split", { text: text.slice(0, 40000) }, await aiCtx(user))) }; }
+  const { t, lang } = await getT();
+  if (!text.trim()) return { ok: false, error: t("ai.err.empty") };
+  if (text.length > 40000) return { ok: false, error: lang === "en" ? "Split the source text into parts of up to 40,000 characters." : "Разделите исходный текст на части до 40 000 символов." };
+  try { return { ok: true, ...(await run("split", { text }, await aiCtx(user))) }; }
   catch (e) { return fail(e); }
 }
 
-/** Сведения урока из готового JSON: блок «Для учителя», длительность (ближайшая из 30/45/60/90/120), подзаголовок. */
-const lessonMeta = (m?: ImpMeta) => {
-  if (!m) return {};
-  const d = m.duration ? [30, 45, 60, 90, 120].reduce((a, b) => (Math.abs(b - m.duration!) < Math.abs(a - m.duration!) ? b : a)) : undefined;
-  const ti = cleanInfo(m.teacher);
-  return { ...(Object.keys(ti).length ? { teacherInfo: ti as Prisma.InputJsonObject } : {}), ...(d ? { durationMin: d } : {}), ...(m.subtitle ? { subtitle: str(m.subtitle, 160) } : {}) };
-};
-
+/** Atomic full import: all selected tasks are validated before making any change. */
 export async function addDraftTasks(lessonId: string, section: "lesson" | "homework" | "words", rubricId: string | null, tasks: DraftTask[], replace = false, meta?: ImpMeta, at?: number): Promise<Ok<{ n: number; by: Record<"lesson" | "homework" | "words", number>; failed: { title: string; error: string }[] }>> {
-  if (tasks.some(task => sectionTitle(task.part).length > MAX_SECTION_TITLE)) {
-    const { t } = await getT();
-    return { ok: false, error: t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }) };
-  }
-  if (meta) {
-    const user = await requireUser("TEACHER");
-    const l = await db.lessonTemplate.findUnique({ where: { id: lessonId }, include: { unit: { include: { course: true } } } });
-    if (!l || l.unit.course.teacherId !== user.id) return { ok: false, error: "not found" };
-    const m = lessonMeta(meta);
-    if (Object.keys(m).length) await db.lessonTemplate.update({ where: { id: lessonId }, data: m });
-  }
-  // этап урока не указан (импорт из списка уроков курса) — первый этап урока
-  if (section === "lesson" && !rubricId) {
-    const l = await db.lessonTemplate.findUnique({ where: { id: lessonId }, select: { sections: true } });
-    rubricId = ((l?.sections ?? []) as { id: string }[])[0]?.id ?? null;
-  }
-  // replace — исправленный файл заменяет урок целиком: старые задания удаляются (если ученики ещё ничего в нём не отвечали)
-  // замена урока: задания, которые в новом файле те же (тот же тип, формулировка и раздел), обновляются на месте —
-  // ответы учеников на них сохраняются; изменённые и новые создаются заново, лишние старые удаляются вместе с ответами
-  let old: { id: string; type: string; title: string; section: string }[] = [];
-  if (replace) {
-    const user = await requireUser("TEACHER");
-    const l = await db.lessonTemplate.findUnique({ where: { id: lessonId }, include: { unit: { include: { course: true } } } });
-    if (!l || l.unit.course.teacherId !== user.id) return { ok: false, error: "not found" };
-    old = await db.task.findMany({ where: { templateId: lessonId }, orderBy: { order: "asc" }, select: { id: true, type: true, title: true, section: true } });
-    const firstSection = tasks.map(task => sectionTitle(task.part)).find(Boolean);
-    if (firstSection) await db.lessonTemplate.update({ where: { id: lessonId }, data: { sections: [{ id: randomUUID(), title: firstSection }] } });
-  }
-  // готовый JSON с этапами («part») и разделами («section»): этап ищем среди рубрик урока по названию, нет — добавляем новую
-  const withParts = tasks.some((x) => x.part || (x.section && x.section !== "lesson"));
-  let rubricOf = (_x: DraftTask): string | null => rubricId;
-  let secOf = (_x: DraftTask) => section;
-  if (withParts) {
-    const user = await requireUser("TEACHER");
-    const l = await db.lessonTemplate.findUnique({ where: { id: lessonId }, include: { unit: { include: { course: true } } } });
-    if (!l || l.unit.course.teacherId !== user.id) return { ok: false, error: "not found" };
-    const secs = [...((l.sections ?? []) as { id: string; title: string }[])];
-    // урок пустой (или заменяется целиком) и в нём одна рубрика — она становится первым этапом из файла
-    let spare = secs.length === 1 && (replace || !(await db.task.count({ where: { templateId: lessonId, section: "lesson" } }))) ? secs[0] : null;
-    for (const part of new Set(tasks.filter((x) => (x.section ?? "lesson") === "lesson").map((x) => sectionTitle(x.part)).filter(Boolean))) {
-      const same = secs.find((r) => r.title.trim().toLowerCase() === part.toLowerCase());
-      if (same) { if (same === spare) spare = null; continue; }
-      if (spare) { spare.title = part; spare = null; continue; }
-      secs.push({ id: randomUUID(), title: part });
-    }
-    await db.lessonTemplate.update({ where: { id: lessonId }, data: { sections: secs } });
-    secOf = (x) => (x.section === "homework" || x.section === "words" ? x.section : x.section === "lesson" || x.part ? "lesson" : section);
-    rubricOf = (x) => (secOf(x) !== "lesson" ? null : secs.find((r) => r.title.trim().toLowerCase() === sectionTitle(x.part).toLowerCase())?.id ?? rubricId ?? secs[0]?.id ?? null);
-  }
-  let n = 0;
-  const final: { id: string; section: string; rubricId: string | null }[] = [];
-  const by = { lesson: 0, homework: 0, words: 0 }, failed: { title: string; error: string }[] = [];
-  // все задания файла (до MAX_TASKS) — раньше здесь было 80, и домашка со словами в конце длинного урока молча терялись
-  for (const x of tasks.slice(0, MAX_TASKS)) {
-    if (!isType(x.type)) { failed.push({ title: str(x.title, 80), error: "type" }); continue; }
-    const sec = secOf(x), rid = rubricOf(x);
-    const mi = old.findIndex((o) => o.type === x.type && o.title.trim() === str(x.title, 1500).trim() && o.section === sec);
-    const keep = mi >= 0 ? old.splice(mi, 1)[0].id : null;
-    const r = await saveTask(lessonId, keep, { section: sec, rubricId: rid, type: x.type, title: x.title, content: x.content, options: { ...(x.options ?? {}), ...(x.teacherOnly ? { teacherOnly: true } : {}) } });
-    if (r.ok) { n++; by[sec as keyof typeof by]++; if ("id" in r && r.id) final.push({ id: String(r.id), section: sec, rubricId: sec === "lesson" ? rid : null }); }
-    else failed.push({ title: str(x.title, 80), error: r.error ?? "fail" });
-  }
-  if (replace) {
-    if (old.length) await db.task.deleteMany({ where: { id: { in: old.map((o) => o.id) }, templateId: lessonId } });
-    // порядок — как в файле, внутри каждого раздела и этапа
-    const pos: Record<string, number> = {};
-    await db.$transaction(final.map((f) => { const k = `${f.section}:${f.rubricId}`; pos[k] = (pos[k] ?? -1) + 1; return db.task.update({ where: { id: f.id }, data: { order: pos[k] } }); }));
-  }
-  // «+» между заданиями: новые встают на это место (в своём разделе и этапе), а не в конец
-  if (!replace && typeof at === "number" && at >= 0 && final.length) {
-    const mine = final.filter((f) => f.section === section && f.rubricId === (section === "lesson" ? rubricId : null)).map((f) => f.id);
-    if (mine.length) {
-      const list = await db.task.findMany({ where: { templateId: lessonId, section, ...(section === "lesson" ? { rubricId } : {}) }, orderBy: { order: "asc" }, select: { id: true } });
-      const rest = list.map((x) => x.id).filter((id) => !mine.includes(id));
-      const ids = [...rest.slice(0, at), ...mine, ...rest.slice(at)];
-      await db.$transaction(ids.map((id, i) => db.task.update({ where: { id }, data: { order: i } })));
-    }
-  }
-  if (tasks.length > MAX_TASKS) failed.push({ title: "", error: `limit:${tasks.length - MAX_TASKS}` });
-  return { ok: true, n, by, failed };
+  const user = await requireUser("TEACHER");
+  const { lang } = await getT();
+  const result = await importLessonTasks({ teacherId: user.id, lessonId, section, rubricId, tasks, replace, meta, at, lang });
+  if (result.ok) revalidatePath("/builder/" + lessonId);
+  return result;
 }
 
 /** Предпросмотр оглавления. До подтверждения курс не меняется. */
@@ -226,14 +143,17 @@ export async function planCourseOutline(courseId: string, source: string): Promi
 /** «Из учебника»: файлы с ролями → план курса (юниты, уроки, задания) для проверки урок за уроком. */
 export async function bookPlan(files: { role: string; name: string; text: string }[]): Promise<Ok<{ units: { title: string; lessons: { title: string; tasks: DraftTask[] }[] }[] }>> {
   const user = await requireUser("TEACHER");
-  const list = files.filter((f) => f.text?.trim()).slice(0, 10).map((f) => ({ role: ["student", "workbook", "teacher"].includes(f.role) ? f.role : "student", text: f.text.slice(0, 400000) }));
+  const { lang } = await getT();
+  if (files.length > 10 || files.some(f => f.text.length > 400000)) return {ok:false,error:lang === "en" ? "Use up to 10 files with 400,000 characters each. Split the source." : "Не более 10 файлов по 400 000 символов. Разделите исходный материал."};
+  const list = files.filter((f) => f.text?.trim()).map((f) => ({ role: ["student", "workbook", "teacher"].includes(f.role) ? f.role : "student", text: f.text }));
   if (!list.length) { const { t } = await getT(); return { ok: false, error: t("ai.err.empty") }; }
   try {
     const ctx = await aiCtx(user);
     // Большой учебник — по юнитам: каждый кусок отдельно (и кэшируется отдельно).
     const chunks = splitUnits(list);
     const units: { title: string; lessons: { title: string; tasks: DraftTask[] }[] }[] = [];
-    for (const c of chunks.slice(0, 30)) units.push(...(await run("book", { files: c }, ctx)).units);
+    if (chunks.length > 30) return {ok:false,error:lang === "en" ? "Split the book into parts of up to 30 source units." : "Разделите учебник на части до 30 исходных юнитов."};
+    for (const c of chunks) units.push(...(await run("book", { files: c }, ctx)).units);
     return { ok: true, units };
   } catch (e) { return fail(e); }
 }
@@ -254,46 +174,13 @@ function splitUnits(files: { role: string; text: string }[]) {
 
 export async function bookCreate(plan: { units: { title: string; lessons: { title: string; tasks: DraftTask[]; meta?: ImpMeta }[] }[] }, f: { courseId?: string; title?: string; level?: string; category?: string }): Promise<Ok<{ id: string; firstLesson: string | null }>> {
   const user = await requireUser("TEACHER");
-  const { t } = await getT();
-  if (plan.units.some(unit => unit.lessons.some(lesson => lesson.tasks.some(task => sectionTitle(task.part).length > MAX_SECTION_TITLE))))
-    return { ok: false, error: t("bld.secTitleTooLong", { max: MAX_SECTION_TITLE }) };
-  let courseId = f.courseId;
-  if (courseId) {
-    const c = await db.course.findUnique({ where: { id: courseId } });
-    if (!c || c.teacherId !== user.id) return { ok: false, error: "not found" };
-  } else {
-    const title = str(f.title, 120);
-    if (!title) return { ok: false, error: t("crs.err.title") };
-    const order = await db.course.count({ where: { teacherId: user.id } });
-    courseId = (await db.course.create({ data: { teacherId: user.id, title, level: str(f.level, 40) || null, category: f.category || "general", order, color: order % 6 } })).id;
+  const { lang } = await getT();
+  const result = await importBookTasks(user.id, plan, f, lang);
+  if (result.ok) {
+    revalidatePath("/teacher/courses");
+    revalidatePath("/teacher/courses/" + result.id);
   }
-  let first: string | null = null;
-  for (const u of plan.units.slice(0, 40)) {
-    const unit = await appendCourseUnit(courseId, user.id, str(u.title, 120));
-    if (!unit) return { ok: false, error: "not found" };
-    let lo = 0;
-    for (const l of u.lessons.slice(0, 20)) {
-      const tasks = l.tasks.filter((x) => isType(x.type)).slice(0, MAX_TASKS);
-      // этапы урока: из «part» готового JSON (по порядку появления), иначе одна рубрика Lead-in
-      const parts = [...new Set(tasks.filter((x) => (x.section ?? "lesson") === "lesson").map((x) => sectionTitle(x.part)).filter(Boolean))];
-      const secs = (parts.length ? parts : ["Lead-in"]).map((title) => ({ id: randomUUID(), title }));
-      const rubricOf = (x: DraftTask) => secs.find((r) => r.title === sectionTitle(x.part))?.id ?? secs[0].id;
-      const lesson = await db.lessonTemplate.create({ data: { unitId: unit.id, title: str(l.title, 160) || `Lesson ${lo + 1}`, order: lo++, sections: secs, ...lessonMeta(l.meta) } });
-      first ??= lesson.id;
-      const order: Record<string, number> = {};
-      if (tasks.length)
-        await db.task.createMany({
-          data: tasks.map((x) => {
-            const section = x.section === "homework" || x.section === "words" ? x.section : "lesson";
-            order[section] = (order[section] ?? -1) + 1;
-            return { templateId: lesson.id, section, rubricId: section === "lesson" ? rubricOf(x) : null, type: x.type, title: cleanTitle(str(x.title, 3000)), content: String(x.content ?? "").slice(0, 50000), options: { ...cleanOpts(x.options, x.type), ...(x.teacherOnly ? { teacherOnly: true } : {}) } as Prisma.InputJsonObject, order: order[section] };
-          }),
-        });
-    }
-  }
-  revalidatePath("/teacher/courses");
-  revalidatePath(`/teacher/courses/${courseId}`);
-  return { ok: true, id: courseId, firstLesson: first };
+  return result;
 }
 
 // ───────── «Мне непонятно» и вопросы ─────────

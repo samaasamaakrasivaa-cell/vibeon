@@ -1,6 +1,6 @@
 import "server-only";
 // Разметка заданий ИИ без проверки прав (вызывают действия учителя и итог урока).
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { llmFor } from "../ai/gateway";
 import { modelsFor } from "../ai/models";
@@ -43,8 +43,12 @@ export async function tagTemplate(ctx: Ctx, templateId: string, o: { all?: boole
       const prev = ((task.options ?? {}) as { tags?: TaskTags }).tags;
       const hint = r.title && r.title !== task.title.trim() ? r.title : undefined;
       const opts = { ...((task.options ?? {}) as object), tags: { ...(prev ?? {}), ...r.tags, ...(hint ? { hint } : {}) } };
-      await db.task.update({ where: { id: task.id }, data: { options: JSON.parse(JSON.stringify(opts)) as Prisma.InputJsonValue } });
-      n++;
+      // AI preparation is asynchronous. Do not overwrite a revision/options
+      // saved by the teacher while the model was running.
+      const saved = await db.task.updateMany({ where: { id: task.id, type: task.type, title: task.title,
+        content: task.content, options: { equals: task.options ?? Prisma.JsonNull },
+      }, data: { options: JSON.parse(JSON.stringify(opts)) as Prisma.InputJsonValue } });
+      n += saved.count;
     }
   }
   return n;

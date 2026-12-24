@@ -3,7 +3,7 @@
 
 export type AnswerMap = Record<string, Record<string, unknown>>;
 
-const META = new Set(["gnotes", "corr", "corrSent", "worked", "rounds", "checked", "tries", "hist"]);
+const META = new Set(["gnotes", "corr", "corrSent", "worked", "rounds", "checked", "tries", "hist", "testPass"]);
 
 function scoreValue(v: unknown): number {
   if (typeof v === "string") return v.trim() ? v.trim().length : 0;
