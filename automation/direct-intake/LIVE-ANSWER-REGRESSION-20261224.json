@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 51636595199
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 51636595199,
+      "sha": "46e9f41b40f133b468611f5342e69676e3460c4f"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 51638195216,
+      "sha": "21123afe307f3eb0d495bfb389d849603b78cd70"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — ответы ученика восстанавливаются без перезагрузки урока, история сохранена.",
+    "review": {
+      "comment": 8041438083,
+      "result": "success",
+      "sha": "46e9f41b40f133b468611f5342e69676e3460c4f"
+    },
+    "site_sha": "21123afe307f3eb0d495bfb389d849603b78cd70"
+  },
   "source": "direct",
   "version": 1
 }
