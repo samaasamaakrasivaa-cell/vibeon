@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "63ca62ca6980c93b4c6214dfe476625babcada9d",
     "branch": "codex/assessment/master-13",
-    "head_sha": "a330d15e334257fb168dfaad88f675847fc76754",
-    "next": "Owner asked Dot to resume stopped Codex; tested draft on #606 main; preserve Draft pending methodological and deployment gates.",
+    "head_sha": "63ffb15e142d278b142507cd449cda0938c76f92",
+    "next": "Draft updated, mock/typecheck tests passed, CI pending; require real-model quality, separate switches, compatible rollback and role tests before activation.",
     "pr": 591,
-    "stage": "implementation"
+    "stage": "review",
+    "test_run": 51578092736
   },
   "release": null,
   "source": "direct",
