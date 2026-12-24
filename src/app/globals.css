@@ -1119,6 +1119,9 @@ video.tk-img { max-height: 420px; }
 .paycard .btn.glass { background: rgba(255, 255, 255, .22); color: #fff; }
 .paycard .badge { position: absolute; top: 14px; right: 14px; background: #fff; color: var(--accent); border-radius: 999px; font-size: 12px; font-weight: 700; padding: 4px 10px; }
 .packhead { border-radius: 22px 22px 0 0; padding: 16px 20px; color: #fff; background: linear-gradient(110deg, #34C759, #30B0C7); display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: space-between; }
+.packhead-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; }
+.packhead-actions > span { min-width: 0; max-width: 100%; }
+.packhead-actions .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: center; padding-block: 4px; }
 .packbody { background: var(--surface); border-radius: 0 0 22px 22px; padding: 18px 20px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
 .offer { background: var(--surface); border: 1px solid var(--sep); border-radius: 16px; padding: 14px; min-width: 200px; }
 .finrow .fr-n { width: 24px; } .finrow .fr-name { width: 12rem; } .finrow .fr-sum { width: 7rem; } .finrow .fr-cnt { width: 5rem; } .finrow .fr-debt { width: 7rem; }

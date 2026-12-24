@@ -74,7 +74,9 @@ export function HomeworkNext({ plan, myLessons, steps, actions, en, saving, pend
     return () => { clearTimeout(timer); window.removeEventListener("hashchange", navigate); };
   }, []);
   const [detail, label] = first ? describeAction(first, en) : ["",""];
-  const starting = !!hideProgress && !!first && first.phase === "unstarted" && !first.filled && first.action === "fill";
+  // Compact progress hides a redundant initial prompt, not the next optional exercise.
+  const starting = !!hideProgress && !!first && first.phase === "unstarted" && !first.filled && first.action === "fill" &&
+    !(essentialReady && !required(first));
   if (starting && !notice && !optional.total && !revision && !pending && !blocked) return null;
   if (!total && !optional.total && !blocked && !notice) return null;
   return <section className="mb-4 rounded-2xl p-4 flex flex-wrap items-center gap-3" style={{ background:"var(--accent-bg)" }}>

@@ -14,8 +14,17 @@ export async function getValidInvite(token: string) {
     where: { token },
     include: { student: true, teacher: { include: { user: { select: { name: true, lastName: true } } } } },
   });
-  if (!inv || inv.usedAt || inv.expiresAt < new Date()) return null;
+  if (!inv || !isValidStudentInvite(inv)) return null;
   return inv;
+}
+
+/** Used by both public invitation pages and the registration action's early check. */
+export function isValidStudentInvite(inv: {
+  teacherId: string; usedAt: Date | null; expiresAt: Date;
+  student: { teacherId: string; userId: string | null; status: string };
+}) {
+  return !inv.usedAt && inv.expiresAt > new Date() && inv.student.teacherId === inv.teacherId &&
+    inv.student.userId === null && inv.student.status !== "ARCHIVED";
 }
 
 export const initials = (a?: string | null, b?: string | null) => ((a?.[0] ?? "") + (b?.[0] ?? "")).toUpperCase();

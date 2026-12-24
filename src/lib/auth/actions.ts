@@ -2,13 +2,14 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { env } from "../env";
 import { getT } from "../i18n/server";
 import { mailMagic, mailReset, mailVerify } from "../mail";
 import { rateLimit } from "../rate-limit";
 import { shortCode } from "./crypto";
-import { accessUrl, buildMessage, inviteUrl } from "../invite";
+import { accessUrl, buildMessage, inviteUrl, isValidStudentInvite } from "../invite";
 import { MIN_PASSWORD, hashPassword, verifyPassword } from "./password";
 import { createSession, destroySession, homeFor, requireUser } from "./session";
 import { issueToken, useToken } from "./tokens";
@@ -163,7 +164,7 @@ async function newInvite(teacherId: string, studentId: string) {
     try {
       await db.$transaction(async (tx) => {
         const student = await tx.$queryRaw<{ id: string }[]>`
-          SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${teacherId} AND "userId" IS NULL FOR UPDATE
+          SELECT id FROM "Student" WHERE id = ${studentId} AND "teacherId" = ${teacherId} AND "userId" IS NULL AND status <> 'ARCHIVED' FOR UPDATE
         `;
         if (!student.length) throw new Error("Student is no longer awaiting an invitation");
         await tx.invite.deleteMany({ where: { studentId, usedAt: null } });
@@ -180,7 +181,7 @@ async function newInvite(teacherId: string, studentId: string) {
 export async function renewInviteAction(studentId: string): Promise<{ ok: boolean; link?: string; msg?: string }> {
   const { lang } = await getT();
   const teacher = await requireUser("TEACHER");
-  const s = await db.student.findFirst({ where: { id: studentId, teacherId: teacher.id, userId: null } });
+  const s = await db.student.findFirst({ where: { id: studentId, teacherId: teacher.id, userId: null, status: { not: "ARCHIVED" } } });
   if (!s) return { ok: false };
   const link = await newInvite(teacher.id, s.id);
   return { ok: true, link, msg: await buildMessage(teacher.id, "invite", lang, { name: s.name, teacher: [teacher.name, teacher.lastName].filter(Boolean).join(" "), link }) };
@@ -202,7 +203,7 @@ export async function accessLinkAction(studentId: string): Promise<{ ok: boolean
 export async function inviteFormAction(token: string, _: FormState, f: FormData): Promise<FormState> {
   const { t, lang } = await getT();
   const invite = await db.invite.findUnique({ where: { token }, include: { student: true } });
-  if (!invite || invite.usedAt || invite.expiresAt < new Date()) return { error: t("inv.bad.text") };
+  if (!invite || !isValidStudentInvite(invite)) return { error: t("inv.bad.text") };
 
   const keys = ["first", "last", "email", "phone", "bday", "other", "about", "since", "problem"] as const;
   const fields = Object.fromEntries(keys.map((k) => [k, str(f, k)])) as Record<(typeof keys)[number], string>;
@@ -232,7 +233,24 @@ export async function inviteFormAction(token: string, _: FormState, f: FormData)
     filledAt: new Date().toISOString(),
     wordGoalConfigured: false,
   };
+  // Hash before opening the transaction so the card lock is held only during DB writes.
+  const passwordHash = await hashPassword(password);
+  class InviteUnavailable extends Error {}
   const user = await db.$transaction(async (tx) => {
+    // Match newInvite and deleteInvite: lock the card BEFORE touching the invitation.
+    // An invite cannot replace an already linked learner, even if another unused token exists.
+    const student = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM "Student" WHERE id = ${invite.studentId} AND "teacherId" = ${invite.teacherId}
+        AND "userId" IS NULL AND status <> 'ARCHIVED' FOR UPDATE
+    `;
+    if (!student.length) throw new InviteUnavailable();
+    const now = new Date();
+    const claimed = await tx.invite.updateMany({
+      where: { id: invite.id, token, teacherId: invite.teacherId, studentId: invite.studentId, usedAt: null, expiresAt: { gt: now } },
+      data: { usedAt: now },
+    });
+    if (claimed.count !== 1) throw new InviteUnavailable();
+
     const u = await tx.user.create({
       data: {
         email: email.data,
@@ -241,16 +259,16 @@ export async function inviteFormAction(token: string, _: FormState, f: FormData)
         phone: fields.phone.slice(0, 40),
         role: "STUDENT",
         lang: lang === "en" ? "EN" : "RU",
-        consentAt: new Date(),
-        passwordHash: await hashPassword(password),
+        consentAt: now,
+        passwordHash,
         emailVerifiedAt: null, // подтверждение — по желанию, на вход не влияет
       },
     });
-    await tx.student.update({
-      where: { id: invite.studentId },
+    const linked = await tx.student.updateMany({
+      where: { id: invite.studentId, teacherId: invite.teacherId, userId: null, status: { not: "ARCHIVED" } },
       data: { userId: u.id, status: "ACTIVE", name: u.name, lastName: u.lastName, email: u.email, form },
     });
-    await tx.invite.update({ where: { id: invite.id }, data: { usedAt: new Date() } });
+    if (linked.count !== 1) throw new InviteUnavailable();
     await tx.notification.create({
       data: {
         userId: invite.teacherId,
@@ -261,7 +279,15 @@ export async function inviteFormAction(token: string, _: FormState, f: FormData)
       },
     });
     return u;
+  }).catch((e: unknown) => {
+    if (e instanceof InviteUnavailable) return "bad" as const;
+    // The preflight lookup alone cannot prevent another registration taking this email.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" &&
+      Array.isArray(e.meta?.target) && e.meta.target.includes("email")) return "taken" as const;
+    throw e;
   });
+  if (user === "bad") return { error: t("inv.bad.text"), fields };
+  if (user === "taken") return { error: t("ob.err.taken"), fields };
   if (!user.emailVerifiedAt)
     await mailVerify(user.email, user.name, `${env.appUrl}/auth/verify?token=${await issueToken(user.id, "VERIFY_EMAIL")}`, lang);
   await createSession(user.id, true, await ua());
