@@ -8,9 +8,10 @@
     "base_sha": "bce5a9632eceb044567ff9a1842ed774ff9ea950",
     "branch": "codex/dot/builder-audit-616",
     "head_sha": "57bea700eeeb047501fed0f096e2ec891861a949",
-    "next": "Exact tree independently reviewed and browser regressions passed; await PR CI, integrate then verify published SHA.",
+    "merge_sha": "390422108665c962c103b2bf8db34255ca846592",
+    "next": "PR #617 merged with identical tested tree; await CD run 51627027003 then verify actual full site SHA and database health.",
     "pr": 617,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 51625509746
   },
   "release": null,
