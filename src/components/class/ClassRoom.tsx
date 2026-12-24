@@ -281,7 +281,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setRubric(d.rubrics[0]?.id ?? null);
     }
     const server = gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers };
-    const pending = !teacher ? [...pendingStudentText.current.values()].filter((edit) => edit.stamp === lessonStamp) : [];
+    const pending = !teacher ? [...pendingStudentText.current.values()].filter((edit) => edit.stamp === lessonStamp && edit.generation === generationFor(edit.taskId, own)) : [];
     setAnsBy((local) => {
       const merged = Object.fromEntries([...new Set([...Object.keys(local), ...Object.keys(server)])].map((sid) => [sid, mergeAnswerMaps(local[sid], server[sid])]));
       for (const { taskId, field, value } of pending) {
@@ -314,7 +314,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
         if (teacher || sid !== own) return { ...all, [sid]: restored };
         const next = { ...restored };
         for (const edit of pendingStudentText.current.values()) {
-          if (edit.stamp !== lessonStampRef.current || !changed.includes(edit.taskId)) continue;
+          if (edit.stamp !== lessonStampRef.current || !changed.includes(edit.taskId) || edit.generation !== generationFor(edit.taskId, sid)) continue;
           next[edit.taskId] = { ...(next[edit.taskId] ?? {}), [edit.field]: edit.value };
         }
         return { ...all, [sid]: next };

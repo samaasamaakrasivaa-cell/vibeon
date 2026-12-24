@@ -1063,7 +1063,13 @@ video.tk-img { max-height: 420px; }
 .chatrow:hover { background: var(--surface2); }
 .chatrow.on { background: var(--accent-bg); }
 .count-pill { font-size: 11px; font-weight: 700; background: var(--accent); color: #fff; border-radius: 999px; min-width: 19px; height: 19px; display: inline-flex; align-items: center; justify-content: center; padding: 0 5px; }
-@media (max-width: 900px) { .chatgrid { grid-template-columns: 1fr; } .chatlist { max-height: 240px; } }
+@media (max-width: 900px) {
+  .chatgrid { grid-template-columns: minmax(0, 1fr); }
+  .chatgrid > * { min-width: 0; }
+  .chatgrid > section > div:first-child { flex-wrap: wrap; }
+  .chatgrid > section > div:first-child > .grow, .chatgrid .thread-form .textarea { min-width: 0; }
+  .chatlist { max-height: 240px; }
+}
 .hwcard { background: var(--surface); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .hwbar { flex: 1; height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
 .hwbar i { display: block; height: 100%; background: linear-gradient(90deg, #34C759, #0A84FF, #A55CF5); border-radius: 4px; }
@@ -2333,7 +2339,11 @@ button.grp-row:hover { background: var(--fill); }
 .rv-n { min-width: 20px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); font-size: 12px; font-weight: 600; text-align: center; color: var(--text2); }
 .rv-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 40px 20px; border-radius: 18px; background: var(--surface); color: var(--text2); text-align: center; }
 .rv-empty span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--ok-bg); color: var(--ok-text); }
-@media (max-width: 900px) { .rv-sections { grid-template-columns: 1fr; } .rv-bar .searchbox { width: 100%; } }
+@media (max-width: 900px) {
+  .rv-sections { grid-template-columns: minmax(0, 1fr); }
+  .rv-sec, .rv-sec .grow { min-width: 0; }
+  .rv-bar .searchbox { width: 100%; }
+}
 /* абонемент «билетом» */
 .pticket { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border-radius: 18px; color: #fff; background: linear-gradient(135deg, #34C759 0%, #30B0C7 100%); box-shadow: 0 8px 22px rgba(48, 176, 199, .25); }
 .pticket.low { background: linear-gradient(135deg, #FF9500 0%, #FFCC00 120%); box-shadow: 0 8px 22px rgba(255, 149, 0, .25); }

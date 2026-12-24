@@ -252,7 +252,7 @@ export default async function StudentProfile({ params, searchParams }: { params:
                 </dl>
               </section>
             )}
-            <PrivateNote id={s.id} initial={s.privateNote ?? ""} notes={(s.privateNotes as Record<string, string>) ?? {}} />
+            <PrivateNote key={`${me.id}:${s.id}`} ownerId={me.id} id={s.id} initial={s.privateNote ?? ""} notes={(s.privateNotes as Record<string, string>) ?? {}} />
           </div>
           <div>
             <PaymentCard
