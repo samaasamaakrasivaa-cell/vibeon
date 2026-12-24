@@ -1,0 +1,16 @@
+{
+  "claim_id": "45a0c29bd47b4c0bad7147bc65ead612",
+  "handoff": null,
+  "issue": 612,
+  "key": "ISSUE-612",
+  "owner": "dot",
+  "progress": {
+    "base_sha": "63ca62ca6980c93b4c6214dfe476625babcada9d",
+    "branch": "codex/dot/learner-audit-612",
+    "next": "Owner requests five fixes and release; implement isolated, test exact candidate, CI and deploy.",
+    "stage": "registered"
+  },
+  "release": null,
+  "source": "direct",
+  "version": 1
+}
