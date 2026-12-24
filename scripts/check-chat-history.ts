@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { db } from "../src/lib/db";
 import { acknowledgeChatReads, chatReadReceipts, messageForViewer } from "../src/lib/chat/reads";
+import { editPersonalMessage } from "../src/lib/chat/edit-personal";
 import { personalHistory, readPersonal, readSupport, supportHistory } from "../src/lib/chat/history";
 import { mergePersonal, messageBody, MESSAGE_LIMIT, personalMessage, type PersonalMessage } from "../src/lib/chat/messages";
 
@@ -114,6 +115,30 @@ async function main() {
     assert.equal((await readSupport(teacher.id, false, [sid(504), sid(505)])).count, 1);
     assert.equal((await db.supportMessage.findUniqueOrThrow({ where: { id: sid(1) } })).readAt, null);
     const original = latest.messages.at(-1)!;
+    const beforeEdit = await db.message.findUniqueOrThrow({ where: { id: mid(305) } });
+    assert.equal((await editPersonalMessage(student.id, learner.id, mid(305), "Not mine")).ok, false);
+    assert.equal((await editPersonalMessage(otherStudent.id, teacher.id, mid(305), "Wrong dialog")).ok, false);
+    assert.equal((await editPersonalMessage(student.id, learner.id, mid(304), "Deleted")).ok, false);
+    assert.equal((await editPersonalMessage(student.id, teacher.id, mid(305), "  ")).ok, false);
+    assert.equal((await editPersonalMessage(student.id, teacher.id, mid(305), "x".repeat(MESSAGE_LIMIT + 1))).ok, false);
+    assert.deepEqual(await db.message.findUniqueOrThrow({ where: { id: mid(305) } }), beforeEdit);
+    const countBefore = await db.message.count({ where: { studentId: student.id } });
+    const updated = await editPersonalMessage(student.id, teacher.id, mid(305), "  Updated from personal chat  ");
+    assert.ok(updated.ok);
+    assert.equal(updated.row.text, "Updated from personal chat");
+    assert.equal(updated.row.createdAt.toISOString(), beforeEdit.createdAt.toISOString());
+    assert.equal(updated.row.id, beforeEdit.id);
+    assert.equal(updated.row.readAt, beforeEdit.readAt);
+    assert.equal(updated.row.replyTo, beforeEdit.replyTo);
+    assert.ok(updated.row.editedAt);
+    const readBeforeEdit = await db.message.findUniqueOrThrow({ where: { id: mid(303) } });
+    const readEdit = await editPersonalMessage(student.id, teacher.id, mid(303), "Read message edited");
+    assert.ok(readEdit.ok);
+    assert.deepEqual(readEdit.row.readAt, readBeforeEdit.readAt);
+    const learnerEdit = await editPersonalMessage(student.id, learner.id, mid(302), "Learner edit");
+    assert.ok(learnerEdit.ok);
+    assert.equal(await db.message.count({ where: { studentId: student.id } }), countBefore);
+    assert.equal((await personalHistory(student.id)).messages.at(-1)?.edited, true);
     const edited: PersonalMessage = { ...original, text: "Current text", edited: true, revisedAt: time(309).toISOString() };
     const deleted: PersonalMessage = { ...edited, text: "", deleted: true, revisedAt: time(310).toISOString() };
     assert.deepEqual(mergePersonal(edited, original), edited);
@@ -122,6 +147,9 @@ async function main() {
     assert.equal(messageBody("x".repeat(MESSAGE_LIMIT)).ok, true);
     assert.deepEqual(messageBody("x".repeat(MESSAGE_LIMIT + 1)), { ok: false, error: "tooLong" });
     if (browserFixtures) {
+      await db.message.update({ where: { id: mid(305) }, data: { text: beforeEdit.text, editedAt: beforeEdit.editedAt } });
+      await db.message.update({ where: { id: mid(302) }, data: { text: "Personal 302", editedAt: null } });
+      await db.message.update({ where: { id: mid(303) }, data: { text: readBeforeEdit.text, editedAt: readBeforeEdit.editedAt } });
       const template = await db.lessonTemplate.create({ data: {
         title: "Test conversation", unit: { create: { title: "Test", course: { create: { title: "Test", teacherId: teacher.id } } } },
         tasks: { create: { type: "gap", title: "Sentence", content: "I [am] ready.", section: "lesson" } },
