@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "63ca62ca6980c93b4c6214dfe476625babcada9d",
     "branch": "codex/dot/learner-audit-612",
-    "next": "Owner requests five fixes and release; implement isolated, test exact candidate, CI and deploy.",
-    "stage": "registered"
+    "next": "Local build, PostgreSQL and 8 Chromium groups passed; exact PR CI queued; merge only on green and verify CD/health.",
+    "stage": "review",
+    "head_sha": "8032e73a514d73f9c1e3e72bae9d883ce4223a01",
+    "pr": 613,
+    "test_run": 51588676910
   },
   "release": null,
   "source": "direct",
