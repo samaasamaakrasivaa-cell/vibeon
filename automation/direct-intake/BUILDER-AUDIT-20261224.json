@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 51625509746
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 51625509746,
+      "sha": "57bea700eeeb047501fed0f096e2ec891861a949"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 51627027003,
+      "sha": "390422108665c962c103b2bf8db34255ca846592"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — 16 групп дефектов исправлены; история и проверенные ответы защищены, импорт и PDF исправлены.",
+    "review": {
+      "comment": 8039607441,
+      "result": "success",
+      "sha": "57bea700eeeb047501fed0f096e2ec891861a949"
+    },
+    "site_sha": "390422108665c962c103b2bf8db34255ca846592"
+  },
   "source": "direct",
   "version": 1
 }
