@@ -5,6 +5,7 @@ import { checkWith, cleanFinal, normalize, restoreSpeechDisplay, scrubWithMap, t
 import { locateSpeechQuote, readableSpeechText, sameSpeechWords } from "../src/lib/ai/speech-review";
 import { SPECS } from "../src/lib/ai/tasks";
 import { speechAnswerSource } from "../src/lib/ai/speech-answer-source";
+import { speechSubmissionValue } from "../src/lib/homework-review";
 
 const original = "smart drinks are expected to be outsell legacy watches they fit Daily outfits they they look like come on jewelry it s unnoticable";
 const text = "Smart drinks are expected to be outsell legacy watches. They fit daily outfits. They, they look like come on jewelry. It's unnoticeable.";
@@ -120,6 +121,16 @@ async function main() {
   assert.notEqual(speechAnswerSource(payload)?.fingerprint, speechAnswerSource({ ...payload, rec: { ...payload.rec, transcript: text } })?.fingerprint);
   assert.equal(speechAnswerSource({ recording: recording + "2", rec: payload.rec }), null);
   assert.equal(speechAnswerSource({ recording, rec: { recording, transcript: "" } }), null);
+  const typed = "I would choose the first photo because it is calmer.";
+  assert.equal(speechAnswerSource({ rec: { transcript: typed } })?.transcript, typed);
+  assert.equal(speechAnswerSource({ rec: { transcript: typed } })?.recording, null);
+  assert.equal(speechAnswerSource(payload)?.recording, recording);
+  assert.notEqual(speechAnswerSource({ rec: { transcript: typed } })?.fingerprint,
+    speechAnswerSource({ recording, rec: { recording, transcript: typed } })?.fingerprint);
+  assert.equal(speechAnswerSource({ recording: null, rec: { recording: null, transcript: "  " } }), null);
+  assert.equal(speechSubmissionValue({ rec: { transcript: typed } }), typed);
+  assert.equal(speechSubmissionValue({ recording, rec: { recording, transcript: typed } }), recording);
+  assert.equal(speechSubmissionValue({ recording, rec: { transcript: typed } }), recording);
 
   // Legacy homework: keep every spoken word even when the formatter turned I into a.
   const unpunctuated = "have you tried I new exercise how did it go well i enjoyed it what did you learn i learned a lot";

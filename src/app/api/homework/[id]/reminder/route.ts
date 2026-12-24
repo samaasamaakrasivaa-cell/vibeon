@@ -4,8 +4,8 @@ import { getSessionUser } from "@/lib/auth/session";
 import { sendHomeworkReminder } from "@/lib/homework-reminder";
 import { rateLimit } from "@/lib/rate-limit";
 
-const reminder = z.object({ taskId: z.string().min(1).max(100).optional(), batchId: z.string().min(1).max(80).optional() })
-  .refine((value) => !!value.taskId !== !!value.batchId);
+const reminder = z.object({ taskId: z.string().min(1).max(100).optional(), batchId: z.string().min(1).max(80).optional(), all: z.literal(true).optional() })
+  .refine((value) => Number(!!value.taskId) + Number(!!value.batchId) + Number(!!value.all) === 1);
 const reply = (status: number) => NextResponse.json({ ok: false }, { status });
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {

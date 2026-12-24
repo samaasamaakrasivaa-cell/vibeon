@@ -7,9 +7,10 @@ import { db } from "./db";
 import { homeworkBatchKey, readHomeworkBatches, recordHomeworkIssue, removeTaskFromBatches } from "./class/homework-batches";
 import { markActivity, milestonesKey } from "./homework-milestones";
 import { aiDialogue, hasTurn } from "./tasks/homework-shape";
-import { homeworkTaskDone, isHomeworkDraft, submissionRequired } from "./homework-review";
+import { homeworkTaskDone, isHomeworkDraft, speechSubmissionValue, submissionRequired } from "./homework-review";
 import { currentWritingPublication, loadWritingHomework, savedHomeworkDone } from "./homework-writing-server";
-import { currentSpeaking4Publication } from "./speaking4-review-server";
+import { currentSpeaking4Publication, currentSpeaking4Publications } from "./speaking4-review-server";
+import { clearCriteriaForTask, criteriaExamSnapshot } from "./homework-writing-publication";
 import { writingLiveKey } from "./homework-writing";
 import { isDeepStrictEqual } from "node:util";
 
@@ -40,7 +41,7 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       work.bookmarks = [...bookmarks];
       if (action.on) live[milestonesKey] = markActivity(live,[id],["help"]);
     } else if (action.type === "hwSubmit") {
-      if (!answer || !submissionRequired(task.type) || work.exercises[id]?.state === "returned" ||
+      if (!answer || !submissionRequired(task.type, task.options) || work.exercises[id]?.state === "returned" ||
           (answer.teacherReview as {ok?: boolean} | null)?.ok === false) return false;
       if (aiDialogue(task)) {
         const payload = answer.payload as Prisma.JsonObject;
@@ -55,8 +56,8 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
         return true;
       }
       const { hwDraft: _, ...payload } = answer.payload as Prisma.JsonObject;
-      const value = task.type === "essay" ? payload.text : task.type === "open" ? payload.val : payload.recording;
-      if (!isDeepStrictEqual(value, action.value) || homeworkTaskDone(task, payload) !== true) return false;
+      const value = task.type === "essay" ? payload.text : task.type === "open" || task.type === "image" ? payload.val : speechSubmissionValue(payload);
+      if (value == null || !isDeepStrictEqual(value, action.value) || homeworkTaskDone(task, payload) !== true) return false;
       if (!isHomeworkDraft(answer.payload)) return false;
       if (answer.status !== "DRAFT") return false;
       await tx.answer.update({ where: { id: answer.id }, data: { payload, status: "NEEDS_REVIEW" } });
@@ -86,13 +87,12 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
       const history = (work.history ??= {})[id] ??= [];
       // Keep the entire private snapshot. Only the public projection is sent to the classroom.
       history.push({ at, answer, exercise, acceptedRows: work.acceptedRows?.[id],
-        exam: work.ege38ByTask?.[id], speech: work.speaking4ByTask?.[id],
+        ...criteriaExamSnapshot(work, id),
         publication: currentWritingPublication(work, task, answer),
-        speaking4: currentSpeaking4Publication(work, task, answer) });
+        speaking4: currentSpeaking4Publication(work, task, answer) ?? currentSpeaking4Publications(work, task, answer) });
       live[milestonesKey] = markActivity({ ...live, [writingLiveKey]: work },[id],["issued"],lesson.homework?.dueAt);
       delete work.exercises[id];
-      delete work.ege38ByTask?.[id];
-      delete work.speaking4ByTask?.[id];
+      clearCriteriaForTask(work, id);
       delete work.acceptedRows?.[id];
       for (const thread of Object.values(work.discussions?.[id] ?? {})) thread.attemptStart = thread.messages.length;
       const earlier = removeTaskFromBatches(readHomeworkBatches(live), id);

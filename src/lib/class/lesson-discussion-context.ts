@@ -65,6 +65,9 @@ function parts(task: Exercise, payload: unknown): Part[] {
         p.lines.map(line => line.map(s => s.v).join("")).join("\n"));
     default:
       return task.type === "essay" ? [{ key: "text", prompt: task.content, answer: text(a.text) }] :
+        task.type === "image" && (task.options as TaskOptions | null)?.answer ? (task.options as TaskOptions).images?.map((image, index) => ({
+          key: String(index), prompt: image.caption || task.content, answer: text(values[index]),
+        })) ?? [] :
         one("", ["record", "text"].includes(task.type) ? task.content : task.title);
   }
 }

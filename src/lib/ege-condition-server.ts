@@ -15,6 +15,9 @@ import { parseSourceId, type SourceCard } from "./ege-source";
 import { homeworkBatchesForTasks } from "./class/homework-batches";
 import { assignedHomeworkTasks } from "./tasks/homework-selection";
 import { numbered, type TaskOptions } from "./tasks/catalog";
+import { imageAnswerOn } from "./tasks/image-answer";
+
+const writingConditionTask = (task: { type: string; options?: unknown }) => task.type === "essay" || imageAnswerOn(task);
 
 type Material = Pick<Task, "id" | "type" | "templateId" | "title" | "content" | "options" | "order" | "section" | "hidden" | "rubricId">;
 export type Scope = { speaking4?: boolean; teacherId: string; essay: Material; sources: Material[]; recommended?: string; key: string;
@@ -45,7 +48,7 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
     where: { id: essay.templateId, unit: { course: { teacherId } } },
     select: { sections: true, tasks: { orderBy: [{ order: "asc" }, { id: "asc" }] } },
   });
-  const currentEssay = template?.tasks.find((task) => task.id === essay.id && task.type === (speaking4 ? essay.type : "essay"));
+  const currentEssay = template?.tasks.find((task) => task.id === essay.id && (speaking4 ? task.type === essay.type : writingConditionTask(task)));
   if (!template || !currentEssay || !visible(currentEssay)) return null;
   const valid = template.tasks.filter(visible);
   const removed = new Set(homework.removedTaskIds);
@@ -388,7 +391,7 @@ async function freshWritingConditionScope(client: Prisma.TransactionClient, scop
   const tasks = await client.task.findMany({ where: { id: { in: ids }, templateId: scope.essay.templateId,
     template: { unit: { course: { teacherId: scope.teacherId } } } } });
   const essay = tasks.find(({ id }) => id === scope.essay.id);
-  if (!essay || essay.type !== "essay" || tasks.length !== ids.length || tasks.some((task) => {
+  if (!essay || !writingConditionTask(essay) || tasks.length !== ids.length || tasks.some((task) => {
     const prior = availableMaterial(scope, task.id);
     return !prior || !visible(task) || task.section !== prior.section || task.rubricId !== prior.rubricId || task.type !== prior.type;
   })) return null;

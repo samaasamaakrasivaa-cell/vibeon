@@ -26,7 +26,7 @@ import { homeworkPlanVersion } from "@/lib/homework-milestones";
 import { planFlags } from "@/lib/study/plan-flags";
 import { legacyWritingReturn, readWritingWork, unfinishedReview } from "@/lib/homework-writing";
 import { currentWritingPublication } from "@/lib/homework-writing-server";
-import { currentSpeaking4Publication } from "@/lib/speaking4-review-server";
+import { currentSpeaking4Publication, currentSpeaking4Publications } from "@/lib/speaking4-review-server";
 import { reviewedArrowStatus } from "@/lib/homework-arrow";
 import { currentHomeworkAnswers, isAssignedHomeworkTask } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
@@ -259,12 +259,15 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-US", {
       day: "numeric", month: "short", timeZone: user.timezone,
     });
+    const longDateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-GB", {
+      day: "numeric", month: "long", timeZone: user.timezone,
+    });
     for (const item of timeline) {
       const { id, slotId, startsAt, student } = item.lesson;
       if (!student) continue;
       if (role === "teacher" && group) homeworkHistoryMembers.set(student.id, [student.name, student.lastName].filter(Boolean).join(" "));
       homeworkHistory.push({ id, slotId, sid: student.id, blocked: item.essential.blocked, optional:item.optional, practice:item.words, done: item.essential.done, total: item.essential.total, remaining: item.essential.remaining, title: item.title,
-        course: item.lesson.template?.unit.course.title, state: item.needs ? "review" : item.essentialReady ? "checked" : item.state, needsRevision: item.actions.some(a=>a.priority==="essential" && a.phase==="revision"), date: dateFormat.format(startsAt) });
+        course: item.lesson.template?.unit.course.title, state: item.needs ? "review" : item.essentialReady ? "checked" : item.state, needsRevision: item.actions.some(a=>a.priority==="essential" && a.phase==="revision"), date: dateFormat.format(startsAt), longDate: longDateFormat.format(startsAt) });
     }
   }
   const writingCards = Object.fromEntries(memberSnapshots.map((member) => {
@@ -277,11 +280,13 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       const exercise = legacyWritingReturn(task, work.exercises[task.id], answer) ?? work.exercises[task.id];
       const publication = currentWritingPublication(work, task, answer);
       const speaking4 = currentSpeaking4Publication(work, task, answer);
-      if (!exercise && !publication && !speaking4) return [];
+      const speaking4Slots = currentSpeaking4Publications(work, task, answer);
+      if (!exercise && !publication && !speaking4 && !speaking4Slots) return [];
       const marked = role === "teacher" && exercise?.state === "accepted";
       const returned = exercise?.state === "returned";
-      return exercise?.state || exercise?.comment || publication || speaking4
-        ? [[task.id, { comment: exercise?.comment, submitted: !!exercise?.state, marked, returned, publication, speaking4 }] as const] : [];
+      const accepted = exercise?.state === "accepted";
+      return exercise?.state || exercise?.comment || publication || speaking4 || speaking4Slots
+        ? [[task.id, { comment: exercise?.comment, submitted: !!exercise?.state, marked, returned, accepted, publication, speaking4, speaking4Slots }] as const] : [];
     });
     return [member.id, Object.fromEntries(entries)];
   }));

@@ -21,7 +21,8 @@ import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
 import { currentCorrection, reviewedArrowStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
-import { readWritingWork, unfinishedReview, writingLiveKey, writtenTask } from "@/lib/homework-writing";
+import { readWritingWork, unfinishedReview, writingLiveKey, writtenExercise } from "@/lib/homework-writing";
+import { editPersonalMessage } from "@/lib/chat/edit-personal";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
 import { cleanFinal, compareEdits, editRevision, type CheckResult } from "@/lib/ai/check-core";
 import { speechAnswerSource } from "@/lib/ai/speech-answer-source";
@@ -47,7 +48,7 @@ import { setHomeworkAssignment } from "@/lib/tasks/homework-selection";
 import { completeNotes, notify, notifyPayer } from "@/lib/notify";
 
 async function withLegacyAnswer(
-  lessonId: string, task: { id: string; type: string },
+  lessonId: string, task: { id: string; type: string; options?: unknown },
   run: (client: Prisma.TransactionClient, afterCommit: (effect: () => void | Promise<void>) => void) => Promise<NextResponse>,
   useTransaction = false,
   resume?: { studentId: string; task: Task },
@@ -55,7 +56,7 @@ async function withLegacyAnswer(
 ) {
   const effects: (() => void | Promise<void>)[] = [];
   const defer = (effect: () => void | Promise<void>) => { effects.push(effect); };
-  const written = writtenTask(task.type);
+  const written = writtenExercise(task);
   const transaction = async (tx: Prisma.TransactionClient) => {
     if (opened) await lockShortAccount(tx, opened, lessonId, task.id);
     if (written) {
@@ -217,18 +218,31 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           !isDeepStrictEqual(previousPayload[key] ?? null,body.value ?? null)) {
         return NextResponse.json({ok:false,error:"stale field"},{status:409});
       }
-      if (key === "rec" && typeof previousPayload.recording === "string" && body.value?.recording !== previousPayload.recording) return bad("stale recording");
+      if (key === "rec" && body.value && typeof body.value === "object" && !Array.isArray(body.value) &&
+          typeof previousPayload.recording === "string") {
+        const rec = body.value as { recording?: unknown };
+        if (rec.recording == null || rec.recording === "") rec.recording = previousPayload.recording;
+        else if (rec.recording !== previousPayload.recording) return bad("stale recording");
+      }
       const payload: Prisma.JsonObject = { ...previousPayload, [key]: body.value ?? null };
-      const teacherCheck = ["essay", "open", "record", "transform", "translate"].includes(task.type);
+      const teacherCheck = ["essay", "open", "record", "transform", "translate"].includes(task.type)
+        || (task.type === "image" && (task.options as TaskOptions | null)?.answer === true);
       // комментарии учителя к полям (gnotes) — не ответ ученика: статус не меняется
       // комментарии и исправленная версия от учителя (gnotes, corr, corrSent) — не ответ ученика; ученик их не пишет
       // «проработали» (worked) — отметка учителя в уроке, тоже не ответ ученика
       if (["gnotes", "corr", "corrSent", "worked"].includes(key) && !teacher) return bad("teacher only");
       if (key === "talkFinished" || key === "rounds" || key === "recording" || key === "hwDraft") return bad(key);
       const teacherNote = ["gnotes", "corr", "corrSent", "worked"].includes(key);
-      const explicit = assigned && submissionRequired(task.type) && !teacherNote && !teacher;
-      if (explicit && (prev?.status === "REVIEWED" || previousPayload.talkFinished === true)) return bad("reviewed");
+      const explicit = assigned && submissionRequired(task.type, task.options) && !teacherNote && !teacher;
+      const speechAnswerEdit = explicit && key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk));
+      const returned = (prev?.teacherReview as { ok?: boolean } | null)?.ok === false;
+      if (explicit && previousPayload.talkFinished === true) return bad("reviewed");
+      // A returned speaking answer can be replaced with typed text, the same way a new recording replaces it.
+      if (explicit && prev?.status === "REVIEWED" && !(speechAnswerEdit && returned && payload.recording == null)) return bad("reviewed");
+      const typedSpeech = speechAnswerEdit && payload.recording == null && !!speechAnswerSource(payload);
       if (explicit && !["record", "speak"].includes(task.type)) payload.hwDraft = true;
+      if (typedSpeech) payload.hwDraft = true;
+      const returnedSpeech = typedSpeech && returned;
       const writing = !teacherNote && !prev?.teacherReview && isHomeworkArrow(task.type) ? readWritingWork(current.live) : null;
       if (writing && key === "val") {
         // Keep the thread, but a correction for the previous wording cannot grade a new answer.
@@ -246,7 +260,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const status = explicit && payload.hwDraft ? "DRAFT" :
         explicit && key === "rec" && prev?.status === "NEEDS_REVIEW" ? prev.status : arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : (assigned && checkedHomework(task, payload)) || (key === "checked" && body.value)
         ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");
-      await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: { payload: json(payload), status } });
+      await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: {
+        payload: json(payload), status, ...(returnedSpeech ? { teacherReview: Prisma.DbNull, shownToStudent: false } : {}),
+      } });
       if (assigned && !teacher && ["val","found","fix","sel","ans","link","place","built","ord","cell","text","talk","checked"].includes(key)
           && (key !== "talk" || Array.isArray(body.value) && body.value.at(-1)?.role === "user")
           && !isDeepStrictEqual(previousPayload[key] ?? null, payload[key] ?? null)) {
@@ -266,7 +282,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           await client.$executeRaw`UPDATE "LessonInstance" SET live = jsonb_set(coalesce(nullif(live,'null'::jsonb),'{}'::jsonb), '{homeworkMilestonesV1}', ${JSON.stringify(marks)}::jsonb) WHERE id = ${tg.id}`;
         }
       }
-      const writingChanged = writtenTask(task.type) && (key === "text" || key === "val") &&
+      const writingChanged = writtenExercise(task) && (key === "text" || key === "val") &&
         JSON.stringify(previousPayload[key]) !== JSON.stringify(payload[key]);
       const transcriptChanged = key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk)) &&
         speechAnswerSource(previousPayload)?.fingerprint !== speechAnswerSource(payload)?.fingerprint;
@@ -733,6 +749,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await db.groupMessage.updateMany({ where: { ...where, groupId: gid! }, data });
         const row = await db.groupMessage.findFirst({ where: scope });
         return row && (body.type === "chatDel" || !row.deletedAt) ? out(row) : bad("message");
+      }
+      if (body.type === "chatEdit") {
+        const result = await editPersonalMessage(lesson.studentId!, user.id, body.id, body.text);
+        return result.ok ? out(result.row) : bad(result.error);
       }
       const scope = { id, senderId: user.id, studentId: lesson.studentId! };
       await db.message.updateMany({ where: { ...where, studentId: lesson.studentId! }, data });

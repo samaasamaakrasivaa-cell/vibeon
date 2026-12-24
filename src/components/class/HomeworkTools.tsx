@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import { aiDialogue, hasTurn } from "@/lib/tasks/homework-shape";
-import { homeworkTaskDone, isHomeworkDraft, submissionRequired } from "@/lib/homework-review";
+import { homeworkTaskDone, isHomeworkDraft, speechSubmissionValue, submissionRequired } from "@/lib/homework-review";
 import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import type { Speaking4Report } from "@/lib/speaking4-review";
 import { AnswerProvider, type Answers } from "../tasks/store";
@@ -15,7 +15,7 @@ import { Speaking4Published } from "./Speaking4Published";
 
 export type PastHomework = {
   at: string; attempts?: WritingAttempt[]; payload: Record<string, unknown>; comment?: string;
-  publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report;
+  publication?: ReturnType<typeof currentWritingPublication>; speaking4?: Speaking4Report | Record<string, Speaking4Report>;
 };
 
 export function HomeworkTools({ teacher, task, plan, answer, history = [], bookmark, help, ask, act, status, managed, recordings = [] }: {
@@ -33,8 +33,8 @@ export function HomeworkTools({ teacher, task, plan, answer, history = [], bookm
   const draft = isHomeworkDraft(answer);
   const complete = homeworkTaskDone(task, { ...answer, hwDraft: false });
   const dialogue = aiDialogue(task);
-  const value = dialogue ? answer?.talk : speech ? answer?.recording : task.type === "essay" ? answer?.text : answer?.val;
-  const submit = !managed && submissionRequired(task.type) && !task.options.aiTalk && draft;
+  const value = dialogue ? answer?.talk : speech ? speechSubmissionValue(answer) : task.type === "essay" ? answer?.text : answer?.val;
+  const submit = !managed && submissionRequired(task.type, task.options) && !task.options.aiTalk && draft;
   const run = async (type: "hwSubmit" | "hwBookmark") => {
     setBusy(true);
     try {
@@ -95,7 +95,12 @@ export function HomeworkTools({ teacher, task, plan, answer, history = [], bookm
           <PublishedWritingFeedback key={key} original={original} field={publication.feedback.fields[key]} />)}
         {publication?.feedback.note && <p>{publication.feedback.note}</p>}
         {publication?.report && <Ege38Published report={publication.report} />}
-        {speaking4 && <Speaking4Published report={speaking4} />}
+        {publication?.reports && Object.entries(publication.reports).filter(([slot]) => slot !== "text").map(([slot, report]) =>
+          <Ege38Published key={slot} report={report} />)}
+        {speaking4 && ("marks" in speaking4
+          ? <Speaking4Published report={speaking4 as Speaking4Report} hideText={!!publication} />
+          : Object.entries(speaking4 as Record<string, Speaking4Report>).map(([slot, report]) =>
+            <Speaking4Published key={slot} report={report} hideText={!!publication} />))}
       </div>)}
     </details>}
     {practice && <div className="mt-3">

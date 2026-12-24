@@ -65,7 +65,7 @@ function sourceOf(task: Task, o: TaskOptions, source?: Conditions["source"]): So
  * No payload, answer keys, media URLs or teacher-authored strings leave this boundary. */
 export function actionRequirements(task: Task, step: StepInfo, conditions: Conditions = {}): ActionRequirements {
   if (step.id !== task.id || step.type !== task.type || !isType(task.type)) return unavailable("unknown");
-  const rule = rules[task.type];
+  const rule = task.type === "image" && (task.options as TaskOptions | null)?.answer === true ? "write" : rules[task.type];
   if (!rule) return unavailable("unknown");
   const o = (task.options ?? {}) as TaskOptions;
   if (o.teacherOnly || o.hidden || rule === "material" || step.phase === "material" ||

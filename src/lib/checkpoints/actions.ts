@@ -33,6 +33,8 @@ const reviewLink = (id: string) => `/teacher/placement/checkpoints/${id}`;
 const multipleChoiceWritesEnabled = true;
 // Enable recording of the new metadata after the compatible reader is live.
 const explanationWritesEnabled = true;
+// Release a compatible reader first. Never enroll new assignments until this profile is approved.
+const masterAssessmentWritesEnabled = false;
 
 export async function checkpointDefaultDueDate(studentId: string) {
   const teacher = await requireUser("TEACHER");
@@ -93,7 +95,7 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
       return { error: "Маршрут изменился. Обновите страницу и выберите точку заново." };
     await tx.checkpoint.create({ data: {
       id: operationId, studentId, kind: checkpointKind, source: checkpointKind, status: checkpointStatus.assigned,
-      results: json({ definition: { ...definition, assessmentVersion: master }, topic, assignment: settings.data, ...(route ? { routePoint: { roadmapId: route.id, stage } } : {}) }),
+      results: json({ definition: { ...definition, assessmentVersion: masterAssessmentWritesEnabled ? master : undefined }, topic, assignment: settings.data, ...(route ? { routePoint: { roadmapId: route.id, stage } } : {}) }),
     } });
     return { ok: true };
   });

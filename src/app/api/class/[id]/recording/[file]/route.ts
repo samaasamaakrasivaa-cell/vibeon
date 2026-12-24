@@ -75,7 +75,15 @@ export async function POST(req: NextRequest, { params }: Route) {
         if (assigned) await tx.lessonInstance.update({where:{id:lesson.id},data:{
           live: JSON.parse(JSON.stringify({...(current.live as object),[writingLiveKey]:work,
             [milestonesKey]:markActivity(current.live,[taskId],["started","filled","lastAction"],current.homework?.dueAt)})) }});
-        const payload = { ...earlier, rec: null, recording, ...(assigned ? { hwDraft: true } : {}) };
+        const earlierRec = earlier.rec;
+        const typed = earlierRec && typeof earlierRec === "object" && !Array.isArray(earlierRec)
+          ? earlierRec as { transcript?: unknown; recording?: unknown } : null;
+        const keepTyped = earlier.recording == null && typeof typed?.transcript === "string" && typed.transcript.trim() &&
+          (typed.recording ?? null) == null ? typed.transcript : null;
+        const payload = {
+          ...earlier, recording, ...(assigned ? { hwDraft: true } : {}),
+          rec: keepTyped ? { transcript: keepTyped, recording } : null,
+        };
         const status = assigned ? "DRAFT" : previous?.status === "REVIEWED" ? "REVIEWED" : task.type === "record" ? "NEEDS_REVIEW" : "SUBMITTED";
         await tx.answer.upsert({ where, create: { lessonInstanceId: lesson.id, taskId, studentId: sid, payload, status },
           update: { payload, status, ...(assigned ? { teacherReview: Prisma.DbNull, shownToStudent: false, aiDraft: Prisma.DbNull } : {}) } });

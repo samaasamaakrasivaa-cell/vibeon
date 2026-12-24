@@ -3,6 +3,7 @@ import type { ArrowAcceptances } from "./homework-arrow";
 import type { HomeworkDiscussions } from "./homework-discussion";
 import { z } from "zod";
 import { parse } from "./tasks/parse";
+import { imageAnswerOn, imageAnswerPrompts } from "./tasks/image-answer";
 
 export const writingCategories = ["grammar", "vocabulary", "collocation", "punctuation", "spelling", "typo", "register", "cohesion"] as const;
 export const writingColors = ["green", "orange", "red"] as const;
@@ -32,7 +33,7 @@ type PublishedCheck = {
   ai?: import("../components/ai/AiCheckView").AiCheck;
   ai2?: import("../components/ai/AiReviewPanel").StudentCheckData;
 };
-export type WritingAttempt = PublishedCheck & { partial?: boolean; values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report };
+export type WritingAttempt = PublishedCheck & { partial?: boolean; values: WritingValues; feedback: WritingFeedback; returnedAt: string; legacyComment?: string; comment?: string; ege38?: Ege38Report; ege38Slots?: Record<string, Ege38Report>; speaking4?: import("./speaking4-review").Speaking4Report; speaking4Slots?: Record<string, import("./speaking4-review").Speaking4Report> };
 export type WritingExercise = {
   comment?: string;
   draft?: WritingFeedback;
@@ -56,9 +57,9 @@ export type WritingWork = {
   previousRecordings?: Record<string, Array<{ at: string; recording: string; comment?: string; review: unknown }>>;
   history?: Record<string, Array<{
     at: string; answer: import("@prisma/client").Answer; exercise?: WritingExercise;
-    acceptedRows?: ArrowAcceptances; exam?: Ege38Workflow; speech?: unknown;
+    acceptedRows?: ArrowAcceptances; exam?: Ege38Workflow | Record<string, Ege38Workflow>; speech?: unknown;
     publication?: ReturnType<typeof import("./homework-writing-server").currentWritingPublication>;
-    speaking4?: ReturnType<typeof import("./speaking4-review-server").currentSpeaking4Publication>;
+    speaking4?: ReturnType<typeof import("./speaking4-review-server").currentSpeaking4Publication> | Record<string, import("./speaking4-review").Speaking4Report>;
   }>>;
   speaking4ByTask?: Record<string, import("./speaking4-review-server").Speaking4Workflow>;
   version: number;
@@ -73,8 +74,29 @@ export const writingLiveKey = "homeworkWritingV1";
 
 export const writtenTask = (type: string) => ["essay", "open", "translate", "transform"].includes(type);
 
-export function writingPrompts(task: { type: string; content: string }) {
+export function writtenExercise(task: { type: string; options?: unknown }) {
+  return writtenTask(task.type) || imageAnswerOn(task);
+}
+
+/** Essay and image-answer cards can use the same exam criteria after language marks. */
+export function criteriaWriting(task: { type: string; options?: unknown }) {
+  return task.type === "essay" || imageAnswerOn(task);
+}
+
+export function criteriaSlots(task: { type: string; content: string; options?: unknown }) {
+  if (task.type === "essay") return ["text"];
+  return imageAnswerOn(task) ? writingPrompts(task).map(({ key }) => key) : [];
+}
+
+export function criteriaSlot(task: { type: string; content: string; options?: unknown }, slot?: string) {
+  const slots = criteriaSlots(task);
+  if (task.type === "essay") return !slot || slot === "text" ? "text" : undefined;
+  return slot && slots.includes(slot) ? slot : undefined;
+}
+
+export function writingPrompts(task: { type: string; content: string; options?: unknown }) {
   if (task.type === "essay") return [{ key: "text", prompt: task.content }];
+  if (imageAnswerOn(task)) return imageAnswerPrompts(task);
   if (task.type !== "open" && task.type !== "translate" && task.type !== "transform") return [];
   const parsed = parse(task.type, task.content);
   if (parsed.kind === "lines") return parsed.items.map((prompt, index) => ({ key: String(index), prompt }));
@@ -86,7 +108,7 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
 
-export function writingValues(task: { type: string; content: string }, payload: unknown): WritingValues {
+export function writingValues(task: { type: string; content: string; options?: unknown }, payload: unknown): WritingValues {
   const values = task.type === "essay" ? record(payload) : record(record(payload).val);
   return Object.fromEntries(writingPrompts(task).map(({ key }) => [key, typeof values[key] === "string" ? values[key] : ""]));
 }
@@ -96,10 +118,23 @@ export function writingComplete(values: WritingValues) {
   return items.length > 0 && items.every((value) => value.trim().length > 0);
 }
 
+/** A filled essay, open answer, translation or transformation can be graded before submit. */
+export function teacherCanGradeWriting(task: { type: string; content: string; options?: unknown }, payload: unknown) {
+  return writtenExercise(task) && writingComplete(writingValues(task, payload));
+}
+
+/** Drop the student draft flag when the teacher grades that saved answer. */
+export function withoutHomeworkDraft(payload: unknown) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return;
+  if ((payload as { hwDraft?: unknown }).hwDraft !== true) return;
+  const { hwDraft: _draft, ...rest } = payload as Record<string, unknown>;
+  return rest;
+}
+
 // Older group decisions also graded untouched or partly filled exercises.
 // Reopen only an original, visibly incomplete answer with the same prompt set.
 // Real resubmissions, saved revision drafts and reviews of complete work stay locked.
-export function unfinishedReview(task: { type: string; content: string }, saved: WritingExercise | undefined,
+export function unfinishedReview(task: { type: string; content: string; options?: unknown }, saved: WritingExercise | undefined,
   answer: { payload: unknown; status: string; teacherReview: unknown; shownToStudent?: boolean } | undefined): WritingExercise | undefined {
   if (!saved?.published || (saved.state !== "accepted" && saved.state !== "returned") ||
       saved.revision || saved.attempts?.length || answer?.status !== "REVIEWED") return;
@@ -123,10 +158,10 @@ export function unfinishedReview(task: { type: string; content: string }, saved:
 
 /** Old single-answer reviews predate the writing editor. Project them into its
  * return flow without modifying the answer or publishing a private AI draft. */
-export function legacyWritingReturn(task: { type: string; content: string }, saved: WritingExercise | undefined,
+export function legacyWritingReturn(task: { type: string; content: string; options?: unknown }, saved: WritingExercise | undefined,
   answer?: { payload: unknown; status: string; teacherReview: unknown }): WritingExercise | undefined {
   const review = record(answer?.teacherReview);
-  if (saved?.state || answer?.status !== "REVIEWED" || review.ok !== false || !writtenTask(task.type)) return;
+  if (saved?.state || answer?.status !== "REVIEWED" || review.ok !== false || !writtenExercise(task)) return;
   const values = writingValues(task, answer.payload);
   if (!writingComplete(values)) return;
   return { ...saved, state: "returned", returnedAt: typeof review.at === "string" ? review.at : undefined,
@@ -143,6 +178,29 @@ export function writingHasFeedback(feedback: WritingFeedback | undefined, values
     (values && text !== values[key]) || spans.some((span) =>
       span.note?.trim() || (span.replacement !== undefined && span.replacement !== text.slice(span.start, span.end)) ||
       writingColors.some((color) => color === span.kind)));
+}
+
+/** Keep unpublished picture texts editable when only some slots have saved language marks. */
+export function writingReviewDraft(task: { values: WritingValues; draft?: WritingFeedback; published?: WritingFeedback; state?: string },
+  local?: WritingFeedback): WritingFeedback {
+  if (local) return local;
+  if (task.draft) return task.draft;
+  const original: WritingFeedback = {
+    correct: task.state === "accepted",
+    fields: Object.fromEntries(Object.entries(task.values).map(([key, text]) => [key, { text, spans: [] }])),
+  };
+  if (!task.published) return original;
+  const fields = { ...original.fields };
+  for (const [key, field] of Object.entries(task.published.fields)) {
+    if (Object.hasOwn(task.values, key)) fields[key] = field;
+  }
+  return { ...original, ...task.published, fields };
+}
+
+/** A grammar mark that changes the EGE language score. Recommendations do not. */
+export function writingHasCountedGrammar(field: { spans: WritingSpan[] } | undefined) {
+  return !!field?.spans.some((span) => span.kind === "grammar" && span.countsAsError !== false &&
+    (!!span.note?.trim() || span.replacement !== undefined));
 }
 
 export function replaceWriting(field: WritingField, text: string, color: WritingColor): WritingField {

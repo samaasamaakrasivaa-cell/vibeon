@@ -306,7 +306,7 @@ function ScoreEditor({ initial, strict = false, manual, busy, onPublish, recordi
           onError={() => { failAudio(true); update({ ...input, audioReviewed: false }); }} />}
         {audioFailed && <p role="alert">Запись не воспроизводится. Проверьте доступ к аудио. Произношение не оценено.</p>}
         {input.mode === "audio" && <label className={styles.check}>
-          <input type="checkbox" checked={!!input.audioReviewed} disabled={audioFailed || noAnswer || input.response === "unavailable" || input.response === "fragment"} onChange={(event) => {
+          <input type="checkbox" checked={!!input.audioReviewed} disabled={!recordingUrl || audioFailed || noAnswer || input.response === "unavailable" || input.response === "fragment"} onChange={(event) => {
             const audioReviewed = event.target.checked;
             update({ ...input, audioReviewed, language: { ...language, phonetics: audioReviewed ? language.phonetics : null } });
           }} />Я прослушал запись и проверил устное исполнение

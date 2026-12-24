@@ -9,14 +9,17 @@ export function ChatMessageMeta({ message, mine, timeZone, read }: { message: Pe
   const isRead = message.seen || read;
   const label = t(isRead ? "msg.read" : "msg.sent");
   return (
-    <span className="chat-message-meta">
-      <time dateTime={message.at}>{new Date(message.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", timeZone })}</time>
-      {mine && !message.deleted && (
-        <span className="chat-delivery" role="img" aria-label={label} title={label}>
-          <Icon name="check" size="sm" />
-          {isRead && <Icon name="check" size="sm" />}
-        </span>
-      )}
-    </span>
+    <>
+      {message.edited && !message.deleted && <span className="class-chat-edited">{t("cls.msgEdited")}</span>}
+      <span className="chat-message-meta">
+        <time dateTime={message.at}>{new Date(message.at).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit", timeZone })}</time>
+        {mine && !message.deleted && (
+          <span className="chat-delivery" role="img" aria-label={label} title={label}>
+            <Icon name="check" size="sm" />
+            {isRead && <Icon name="check" size="sm" />}
+          </span>
+        )}
+      </span>
+    </>
   );
 }

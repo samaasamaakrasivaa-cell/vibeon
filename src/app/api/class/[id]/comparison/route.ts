@@ -3,7 +3,7 @@ import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { homeworkComparison } from "@/lib/class/homework-comparison";
 import { loadWritingHomework } from "@/lib/homework-writing-server";
-import { currentEge38Publication } from "@/lib/homework-writing-publication";
+import { mergedCriteriaLanguage } from "@/lib/homework-writing-publication";
 
 const headers = { "Cache-Control": "private, no-store" };
 const failure = (status: number) => NextResponse.json({ ok: false }, { status, headers });
@@ -30,7 +30,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     if (!active) return null;
     const answer = data.answerById.get(taskId);
     return homeworkComparison(data.lesson, task, answer, data.work, raw === null ? undefined : Number(raw),
-      currentEge38Publication(data.work, task, answer)?.language);
+      mergedCriteriaLanguage(data.work, task, answer));
   }, { isolationLevel: "RepeatableRead" });
   return view ? NextResponse.json(view, { headers }) : failure(404);
 }

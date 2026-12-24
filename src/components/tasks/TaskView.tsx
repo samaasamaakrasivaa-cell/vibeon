@@ -1,8 +1,9 @@
 "use client";
 // Задание глазами ученика: показ и проверка для всех типов конструктора.
 // Используется в превью конструктора («Ученик увидит»), в «Поделиться», а на этапах 5–6 — в уроке и кабинете ученика.
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { arrowCheck } from "@/lib/homework-self-check";
+import { arrowErrorRowVisible } from "@/lib/homework-arrow";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { isTaskTimerSeconds, numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
@@ -24,7 +25,7 @@ import { formattedMarkLines, inlineHtml, richHtml } from "@/lib/tasks/rich-html"
 export { inlineHtml };
 
 export type TaskData = { id: string; type: TaskType; title: string; content: string; options: TaskOptions };
-type Mark = "ok" | "bad" | "spell" | undefined;
+type Mark = "ok" | "bad" | "spell" | "alt" | undefined;
 
 type Try = { v: string; ok: boolean };
 
@@ -151,7 +152,7 @@ export const Num = ({ i, o }: { i: number; o: TaskOptions }) => (o.nonum ? null 
 
 /** Режим «ответы» у учителя (урок, конструктор, редактор): правильный ответ виден заранее. Ученику — никогда. */
 export const KeyCtx = createContext(false);
-/** «Только ошибки» (разбор домашки): в задании видны только строки с ошибкой или без ответа, верные скрыты. */
+/** «Только ошибки»: строки с ошибкой, без ответа и засчитанные преподавателем. Точный ключ без ошибки скрыт. */
 export const ErrOnlyCtx = createContext<boolean | null>(null);
 
 // ErrCard mounts on entering review. Keep only the initial row mask for the
@@ -172,9 +173,33 @@ function Key({ text, pre = "✓", mode = "inline" }: { text: string; pre?: strin
 }
 
 /** Выпадающий список пропуска — свой, а не системный: у учителя правильный вариант подсвечен зелёным прямо в списке. */
+function visibleFrame(anchor: HTMLElement) {
+  let left = 12;
+  let top = 12;
+  let right = document.documentElement.clientWidth - 12;
+  let bottom = window.innerHeight - 12;
+  const tighten = (box: DOMRect, pad = 8) => {
+    if (box.width < 200 || box.height < 80) return;
+    left = Math.max(left, box.left + pad);
+    top = Math.max(top, box.top + pad);
+    right = Math.min(right, box.right - pad);
+    bottom = Math.min(bottom, box.bottom - pad);
+  };
+  const card = anchor.closest("article.tk, main.cls-main");
+  if (card) tighten(card.getBoundingClientRect());
+  let node = anchor.parentElement;
+  while (node && node !== document.body) {
+    const style = getComputedStyle(node);
+    if (/(auto|scroll|hidden|clip)/.test(style.overflow + style.overflowX + style.overflowY)) tighten(node.getBoundingClientRect());
+    node = node.parentElement;
+  }
+  return { left, top, right: Math.max(left + 160, right), bottom: Math.max(top + 80, bottom) };
+}
+
 export function Drop({ value, options, answers = [], onChange, mark, label }: { value: string; options: string[]; answers?: string[]; onChange: (v: string) => void; mark?: string; label: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
+  const pop = useRef<HTMLSpanElement>(null);
   const key = useKey();
   useEffect(() => {
     if (!open) return;
@@ -183,13 +208,46 @@ export function Drop({ value, options, answers = [], onChange, mark, label }: { 
     document.addEventListener("mousedown", h); document.addEventListener("keydown", k);
     return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", k); };
   }, [open]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const menu = pop.current;
+      const anchor = box.current?.querySelector("button") ?? box.current;
+      if (!menu || !anchor) return;
+      const bounds = visibleFrame(anchor);
+      const width = Math.min(440, bounds.right - bounds.left);
+      const anchorBox = anchor.getBoundingClientRect();
+      menu.style.position = "fixed";
+      menu.style.width = "max-content";
+      menu.style.maxWidth = `${width}px`;
+      menu.style.left = `${anchorBox.left}px`;
+      menu.style.top = `${anchorBox.bottom + 6}px`;
+      let rect = menu.getBoundingClientRect();
+      if (rect.width > width + 1) menu.style.width = `${width}px`;
+      rect = menu.getBoundingClientRect();
+      let left = anchorBox.left;
+      if (rect.right > bounds.right) left -= rect.right - bounds.right;
+      if (left < bounds.left) left = bounds.left;
+      menu.style.left = `${left}px`;
+      rect = menu.getBoundingClientRect();
+      const roomBelow = bounds.bottom - (anchorBox.bottom + 6);
+      const roomAbove = anchorBox.top - 6 - bounds.top;
+      const openUp = roomBelow < Math.min(rect.height, 120) && roomAbove > roomBelow;
+      menu.style.maxHeight = `${Math.max(80, Math.min(260, openUp ? roomAbove : Math.max(roomBelow, 80)))}px`;
+      menu.style.top = `${openUp ? Math.max(bounds.top, anchorBox.top - 6 - menu.getBoundingClientRect().height) : anchorBox.bottom + 6}px`;
+    };
+    place();
+    window.addEventListener("resize", place);
+    document.addEventListener("scroll", place, true);
+    return () => { window.removeEventListener("resize", place); document.removeEventListener("scroll", place, true); };
+  }, [open, options]);
   return (
     <span className="tk-dd" ref={box}>
       <button type="button" className={`tk-sel ${mark ?? ""} ${value ? "full" : ""}`} aria-haspopup="listbox" aria-expanded={open} aria-label={label} data-ans={key ? answers.join(" / ") : undefined} onClick={() => setOpen((x) => !x)}>
         {value && <span className="grow">{value}</span>}<Icon name="chevd" size="sm" />
       </button>
       {open && (
-        <span className="tk-dd-pop" role="listbox">
+        <span className="tk-dd-pop" role="listbox" ref={pop}>
           {options.map((x) => (
             <button key={x} type="button" role="option" aria-selected={value === x} className={`tk-dd-opt ${value === x ? "on" : ""} ${key && answers.includes(x) ? "right" : ""}`} onClick={() => { onChange(x); setOpen(false); }}>{x}</button>
           ))}
@@ -839,9 +897,16 @@ function Arrow({ task }: { task: TaskData }) {
     const change = localVerdicts?.lessonId === lessonId && localVerdicts?.savedRows === savedRows ? localVerdicts?.rows[index] : undefined;
     return change?.answer === answer ? change.accepted : savedRows?.[index] === answer;
   };
-  const approved = (index: number) => !!val[index]?.trim() && (!!discussion?.approved?.includes(task.id) || manuallyAccepted(index));
-  const visible = useReviewRows(items, (item, i) =>
-    item.answers.length > 0 && !approved(i) && (!keyMatch(i) || ck.wasWrong(String(i))));
+  const exerciseAccepted = !!discussion?.approved?.includes(task.id);
+  const approved = (index: number) => !!val[index]?.trim() && (exerciseAccepted || manuallyAccepted(index));
+  const visible = useReviewRows(items, (item, i) => arrowErrorRowVisible({
+    hasKey: item.answers.length > 0,
+    filled: !!val[i]?.trim(),
+    keyMatch: keyMatch(i),
+    wasWrong: ck.wasWrong(String(i)),
+    manuallyAccepted: manuallyAccepted(i),
+    exerciseAccepted,
+  }));
   if (p.kind !== "pairsArrow") return null;
   const recordVerdict = (index: number, accepted: boolean) => {
     if (!lessonId) return;
@@ -858,7 +923,9 @@ function Arrow({ task }: { task: TaskData }) {
       {p.items.map((it, i) => {
         if (!visible(i)) return null;
         const matched = keyMatch(i);
-        const m: Mark = approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
+        const countedAlternative = !!val[i]?.trim() && !!it.answers.length && !matched && (manuallyAccepted(i) || exerciseAccepted);
+        const m: Mark = countedAlternative ? "alt"
+          : approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
           : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (matched ? "ok" : "bad") : undefined;
         const field = <span className="flex items-center gap-2">
           <GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
@@ -866,7 +933,9 @@ function Arrow({ task }: { task: TaskData }) {
           {(it.answers.length > 0 || discussion) && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey
             comment={{ label: t("tk.rowComment", { n: i + 1 }), answered: !matched && !!val[i]?.trim() }} />}
         </span>;
-        const reference = ck.showSolutions && !approved(i) && !matched && it.answers.length
+        const reference = countedAlternative
+          ? <div className="hw-key-slot"><b>{t("tk.keyAnswer")}</b><span>{it.answers.join(" / ")}</span></div>
+          : ck.showSolutions && !approved(i) && !matched && it.answers.length
           ? <Solution skipped={!val[i]?.trim()} text={it.answers.join(" / ")} />
           : (!discussion || m === "bad") && (ck.reveal(String(i)) && m === "bad"
           ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />);
@@ -874,7 +943,7 @@ function Arrow({ task }: { task: TaskData }) {
           <div key={i}>
             <div className="mb-1.5"><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
             {discussion ? field : <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>{field}</Fixable>}
-            {discussion ? <HomeworkArrowReview key={`${lessonId}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} matched={matched} approved={!!approved(i)}
+            {discussion ? <HomeworkArrowReview key={`${lessonId}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} keyText={it.answers.join(" / ")} matched={matched} approved={!!approved(i)}
               manuallyAccepted={manuallyAccepted(i)} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)}
               reference={reference} pending={!skips && ck.checked && m === "bad" && discussion.role === "student" ? <span className="small text-text2">{t("tk.teacherWillSee")}</span> : undefined} /> : <>
               {m === "bad" && <span className="small text-text2">{t("tk.teacherWillSee")}</span>}
@@ -1045,24 +1114,47 @@ function Pic({ im, cls = "" }: { im: TaskPhoto; cls?: string }) {
   );
 }
 
-function Images({ o }: { o: TaskOptions }) {
+function ImageAnswer({ task, index }: { task: TaskData; index: number }) {
+  const { t } = useT();
+  const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
+  const key = String(index);
+  const text = val[key] ?? "";
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const lim = task.options.limitWords;
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      <Fixable tid={task.id} k={key} src={text} rows={6}>
+        <AnswerTextarea fit className="textarea" style={{ minHeight: 140 }} value={text} onAnswer={(value) => setVal((current) => ({ ...current, [key]: value }))} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
+        <span className={`small ${lim && words > lim ? "text-bad" : "text-text3"}`}>{t("tk.words", { n: words })}{lim ? ` / ${lim}` : ""} · {t("tk.teacherChecks")}</span>
+      </Fixable>
+      <AnswerDiscussion taskId={task.id} row={key} value={text} />
+    </div>
+  );
+}
+
+function Images({ task, o }: { task?: TaskData; o: TaskOptions }) {
   const { t } = useT();
   const imgs = o.images ?? [];
   const [i, setI] = useState(0);
+  const answer = !!task && o.answer === true;
   useEffect(() => { for (const im of o.images ?? []) { const x = new Image(); x.src = im.src; } }, [o.images]);
   if (!imgs.length) return <div className="tk-empty"><Icon name="image" />{t("tk.noImages")}</div>;
   if (o.layout === "stack" || imgs.length === 1)
-    return <div className="flex flex-col gap-3">{imgs.map((im, k) => <figure key={k} className="m-0"><Pic im={im} />{im.caption && <figcaption className="small muted mt-1">{im.caption}</figcaption>}</figure>)}</div>;
+    return <div className="flex flex-col gap-3">{imgs.map((im, k) => <figure key={k} className="m-0"><Pic im={im} />{im.caption && <figcaption className="small muted mt-1">{im.caption}</figcaption>}{answer && task && <ImageAnswer task={task} index={k} />}</figure>)}</div>;
   const im = imgs[Math.min(i, imgs.length - 1)];
+  const go = (delta: number) => setI((cur) => (cur + delta + imgs.length) % imgs.length);
   return (
-    <figure className="m-0">
-      <div className="relative">
+    <div className="flex flex-col gap-2">
+      <figure className="tk-gallery m-0">
         <Pic key={`${i}-${im.src}`} im={im} />
-        <button type="button" className="tk-nav l" onClick={() => setI((i - 1 + imgs.length) % imgs.length)} aria-label="prev"><Icon name="chevl" /></button>
-        <button type="button" className="tk-nav r" onClick={() => setI((i + 1) % imgs.length)} aria-label="next"><Icon name="right" /></button>
-      </div>
-      <figcaption className="small muted mt-1 text-center">{im.caption} · {i + 1}/{imgs.length}</figcaption>
-    </figure>
+        <figcaption className="tk-gallery-bar">
+          <button type="button" className="tk-nav" onClick={() => go(-1)} aria-label={t("tk.prevImage")}><Icon name="chevl" /></button>
+          <span className="tk-gallery-count small muted">{im.caption ? `${im.caption} · ` : ""}{i + 1}/{imgs.length}</span>
+          <button type="button" className="tk-nav" onClick={() => go(1)} aria-label={t("tk.nextImage")}><Icon name="right" /></button>
+        </figcaption>
+      </figure>
+      {answer && task && <ImageAnswer task={task} index={Math.min(i, imgs.length - 1)} />}
+    </div>
   );
 }
 
@@ -1108,6 +1200,7 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
   const mounted = useRef(false);
   const [saved, setSaved] = useSlot<SavedSpeech | null>(task.id, "rec", null);
   const [recording] = useSlot<string | null>(task.id, "recording", null);
+  const [draftFlag] = useSlot<boolean>(task.id, "hwDraft", false);
   const savedUrl = recording && /^\/api\/class\/[\w-]+\/recording\/[\w-]{24}\.(webm|ogg|mp4|wav)$/.test(recording) ? recording : null;
   const activeRecording = uploaded ?? savedUrl;
   const currentSpeech = (!blob || !lessonId || uploaded) && (saved?.recording ?? null) === activeRecording ? saved : null;
@@ -1210,6 +1303,19 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
   };
 
   const localAudio = !!lessonId && (!!rec || uploading || !!blob && !uploaded);
+  const canType = role === "student" && !!homeworkSpeaking && !attempt.accepted;
+  const saveTranscript = (text: string) => {
+    if (rec || uploading) return;
+    const linked = activeRecording;
+    if (!text.trim()) {
+      setSaved(linked ? { transcript: "", recording: linked } : null);
+      return;
+    }
+    const next: SavedSpeech = linked ? { transcript: text, recording: linked } : { transcript: text };
+    if (JSON.stringify(next).length > MAX_SAVED_SPEECH) { setErr(t("air.speechTooLong")); return; }
+    setErr(null);
+    setSaved(next);
+  };
   useEffect(() => {
     if (!localAudio) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
@@ -1217,6 +1323,8 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
     return () => window.removeEventListener("beforeunload",warn);
   },[localAudio]);
   const url = previewUrl ?? uploaded ?? savedUrl;
+  const showTranscript = !!transcript && !teacherSpeakingReview && !canType && !(teacher && draftFlag) &&
+    (homeworkSpeaking === "homework" || role === "guest" || attempt.accepted);
   return (
     <div className="flex flex-col gap-2" data-local-audio={localAudio || undefined}>
       {limit ? <div className="small muted" role={deadline !== null ? "timer" : undefined}>
@@ -1224,9 +1332,15 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
       </div> : null}
       {teacher || attempt.accepted ? savedUrl
         ? <audio key={savedUrl} controls preload="none" src={savedUrl} className="w-full" aria-label={t("tk.listenAnswer")} onError={() => setErr(t("tk.recordPlayError"))} />
-        : <div role="group" tabIndex={0} title={t("tk.recordAwaiting")} aria-label={t("tk.recordAwaiting")}>
-          <audio controls tabIndex={-1} aria-hidden="true" className="w-full pointer-events-none opacity-60" />
-        </div> : <>
+        : teacher && draftFlag
+          ? <p className="small muted m-0">{t("tk.recordDraft")}</p>
+          : teacher && transcript
+            ? <p className="small muted m-0">{t("tk.recordTyped")}</p>
+            : teacher
+              ? <div role="group" tabIndex={0} title={t("tk.recordAwaiting")} aria-label={t("tk.recordAwaiting")}>
+                <audio controls tabIndex={-1} aria-hidden="true" className="w-full pointer-events-none opacity-60" />
+              </div>
+              : null : <>
         {rec ? (
           <button type="button" className="btn danger lg w-full" onClick={() => { if (rec.state === "recording") rec.stop(); }}><span className="dot" style={{ background: "var(--bad)" }} />{t("tk.stop")}</button>
         ) : (
@@ -1240,9 +1354,16 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
           <Icon name={homeworkSpeaking ? "sound" : "spark"} size="sm" />
           {t(homeworkSpeaking ? (busy ? "air.speechTranscribing" : "air.speechTranscribe") : (busy ? "ai.thinking" : "tk.transcript"))}
         </button>}
+        {canType && <label className="flex flex-col gap-1">
+          <span className="small muted">{t("tk.recordType")}</span>
+          <AnswerTextarea fit className="textarea" rows={5} style={{ minHeight: 120 }} disabled={!!rec || uploading || busy}
+            value={typeof saved?.transcript === "string" ? saved.transcript : ""} onAnswer={saveTranscript}
+            placeholder={t("tk.recordTypePh")} aria-label={t("tk.recordType")} />
+          <span className="small text-text3">{t("tk.teacherChecks")}</span>
+        </label>}
       </>}
       {role === "teacher" && teacherSpeakingReview}
-      {transcript && homeworkSpeaking === "homework" && !teacherSpeakingReview &&
+      {showTranscript &&
         <div className="tpassage plpassage">{readableText || speechText || transcript}</div>}
       {transcript && !homeworkSpeaking && <SpeakingFeedback
         key={activeRecording ?? transcript}
@@ -1284,7 +1405,7 @@ export function TaskBody({ task, teacherPreview }: { task: TaskData; teacherPrev
     case "translate": return <Arrow key={task.content} task={task} />;
     case "dictation": return <Dictation key={task.content} task={task} />;
     case "crossword": return <CrosswordView key={task.content} task={task} />;
-    case "image": return <Images o={o} />;
+    case "image": return <Images task={task} o={o} />;
     case "video":
       return <div><TaskVideo key={o.src} title={task.title} options={o} /><Script o={o} /></div>;
     case "audio":

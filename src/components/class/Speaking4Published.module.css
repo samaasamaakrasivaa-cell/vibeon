@@ -9,6 +9,15 @@
   overflow-wrap: anywhere;
 }
 
+.score {
+  display: grid;
+  gap: .2rem;
+}
+
+.score strong {
+  font-size: 1.15rem;
+}
+
 .criteria > summary {
   cursor: pointer;
   color: var(--accent-text);

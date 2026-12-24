@@ -1,6 +1,8 @@
 import { getSessionUser } from "@/lib/auth/session";
 import { classAccess, type LiveState } from "@/lib/live/access";
 
+export const dynamic = "force-dynamic";
+
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const headers = { "Cache-Control": "private, no-store" };
   const user = await getSessionUser();

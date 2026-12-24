@@ -16,6 +16,7 @@
 | Типы | Без микрофона | Без звука | Только письменные | Короткий переход |
 |---|---|---|---|---|
 | image, video, audio, text, wordset, vocab, info, note, link, divider | — | — | — | Нет отдельного действия |
+| image с полем ответа | да | да | да | Нет, тексты картинок остаются вместе |
 | gap, errors, translate, transform | да | да | да | Каждый пропуск или строка |
 | test, tf, dropdown | да | да | нет | Целый вопрос или список |
 | drag, gap с mode=drag, pairs, columns, picture, sentence, textorder, letters | да | да | нет | Нет, общий набор или нет адреса P1 |

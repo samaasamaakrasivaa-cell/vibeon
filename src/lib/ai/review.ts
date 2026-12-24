@@ -55,7 +55,8 @@ async function load(lessonInstanceId: string, taskId: string) {
     include: { template: { select: { teacherInfo: true, tasks: { where: { type: "vocab" }, select: { content: true } } } } },
   });
   if (!task || !await classTaskCanBeUsed(task, lessonInstanceId, true)) throw new Error("not found");
-  const taskType = TYPE_OF[task.type];
+  const imageAnswer = task.type === "image" && (task.options as { answer?: boolean } | null)?.answer === true;
+  const taskType = imageAnswer ? "essay" : TYPE_OF[task.type];
   if (!taskType) throw new Error("type");
   if (taskType === "speech_transcript" && (!lesson.homework ||
       (task.type === "speak" && (task.options as { aiTalk?: boolean } | null)?.aiTalk) ||
@@ -69,6 +70,12 @@ async function load(lessonInstanceId: string, taskId: string) {
   const formatted = source && typeof proposed === "string" ? readableSpeechText(source.transcript, proposed) : undefined;
   let text = "", taskPrompt = `${task.title}\n${task.content}`;
   if (task.type === "essay") text = String(p.text ?? "");
+  else if (imageAnswer) {
+    const images = ((task.options as { images?: { caption?: string }[] } | null)?.images ?? []);
+    const val = (p.val ?? {}) as Record<string, string>;
+    text = images.map((_, i) => (val[i] ?? val[String(i)] ?? "").trim()).map((answer, i) => (images.length > 1 ? `${i + 1}) ${answer || "—"}` : answer)).join("\n");
+    taskPrompt = `${task.title}\n${images.map((image, i) => image.caption || task.content || `Picture ${i + 1}`).join("\n")}`;
+  }
   else if (taskType === "speech_transcript") text = source?.transcript ?? "";
   else {
     // открытый ответ: вопросы — в задании, ответы ученика — по номерам

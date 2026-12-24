@@ -309,6 +309,7 @@ function sanitizeOptions(o: TaskOptions): Prisma.InputJsonObject {
     homeworkContext: cleanHomeworkContext(o.homeworkContext),
     markRequired: typeof o.markRequired === "boolean" ? o.markRequired : undefined,
     markable: !!o.markable || undefined,
+    answer: !!o.answer || undefined,
     help: o.help && (clean(o.help.vocab, 3000) || clean(o.help.grammar, 3000)) ? { vocab: clean(o.help.vocab, 3000) || undefined, grammar: clean(o.help.grammar, 3000) || undefined, hidden: !!o.help.hidden || undefined } : undefined,
     teacherKey: clean(o.teacherKey, 5000) || undefined,
     aiTalk: !!o.aiTalk || undefined,

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { AiCheckView } from "../ai/AiCheckView";
 import { StudentCheck } from "../ai/AiReviewPanel";
@@ -16,7 +17,7 @@ import { exerciseDiscussion } from "@/lib/homework-discussion";
 import { applyEdits } from "@/lib/ai/check-core";
 import type { WritingView } from "@/lib/homework-writing-server";
 import {
-  maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete,
+  maxWritingText, replaceWriting, writingCategories, writingColors, writingComplete, writingHasCountedGrammar, writingReviewDraft,
   type WritingColor, type WritingFeedback, type WritingField, type WritingKind, type WritingSpan, type WritingValues,
 } from "@/lib/homework-writing";
 import styles from "./HomeworkWriting.module.css";
@@ -76,11 +77,6 @@ function ege38AssessmentMessage(status?: number, reason?: string, criterion?: un
     default: return "Не удалось подготовить оценку. Повторите попытку или выставьте баллы вручную.";
   }
 }
-const original = (task: Task): WritingFeedback => ({
-  correct: task.state === "accepted",
-  fields: Object.fromEntries(Object.entries(task.values).map(([key, text]) => [key, { text, spans: [] }])),
-});
-
 function AnnotationCard({ note, text, controls }: { note: WritingSpan; text: string; controls?: ReactNode }) {
   return <div className={`pl-correction ${styles.annotationCard}`} data-category={note.kind}>
     <strong>{labels[note.kind]}</strong>
@@ -157,17 +153,17 @@ function correctedWriting(field: WritingField) {
   return applyEdits(field.text, unique);
 }
 
-export function PublishedWritingFeedback({ original, field }: { original: string; field: WritingField }) {
+export function PublishedWritingFeedback({ original, field, highlighted = false }: { original: string; field: WritingField; highlighted?: boolean }) {
   const different = original !== field.text;
   const corrected = different ? undefined : correctedWriting(field);
   return <div className={styles.publishedFeedback}>
     <div>
-      <h3>Пометки преподавателя</h3>
-      <div className={styles.paper}><MarkedText field={different ? { text: original, spans: [] } : field} /></div>
+      <h3>Работа с исправлениями</h3>
+      <div className={highlighted ? `${styles.paper} ${styles.correct}` : styles.paper}><MarkedText field={field} /></div>
     </div>
-    {(different || corrected !== undefined) && <details className={styles.correctedWriting}>
+    {corrected !== undefined && !different && <details className={styles.correctedWriting}>
       <summary>Исправленная версия</summary>
-      <div className={styles.paper}>{different ? <MarkedText field={field} /> : <div className={styles.text}>{corrected}</div>}</div>
+      <div className={styles.paper}><div className={styles.text}>{corrected}</div></div>
     </details>}
   </div>;
 }
@@ -306,9 +302,62 @@ function FieldEditor({ field, update, label, filter, color, readOnly = false, ac
   </div>;
 }
 
+export function StudentWritingRewrite({ lessonId, taskId, prompts, batchId }: {
+  lessonId: string; taskId: string; prompts: { key: string; prompt: string }[]; batchId?: string;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [values, setValues] = useState<WritingValues>(() => Object.fromEntries(prompts.map(({ key }) => [key, ""])));
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const query = batchId ? `?batch=${encodeURIComponent(batchId)}` : "";
+
+  async function send(submit: boolean) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const current = await fetch(`/api/homework/${lessonId}${query}`, { cache: "no-store" });
+      if (!current.ok) throw new Error();
+      const view: WritingView = await current.json();
+      const response = await fetch(`/api/homework/${lessonId}${query}`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "revision", taskId, values, submit, version: view.version, answerKey: view.answerKey, batchId }),
+      });
+      if (!response.ok) throw new Error();
+      setMessage(submit ? "Новая попытка отправлена на проверку." : "Черновик ответа сохранён.");
+      if (submit) {
+        setSent(true);
+        setOpen(false);
+        setValues(Object.fromEntries(prompts.map(({ key }) => [key, ""])));
+        router.refresh();
+      }
+    } catch {
+      setMessage("Изменение не сохранено. Повторите попытку.");
+    } finally { setBusy(false); }
+  }
+
+  return <div className={styles.revision}>
+    {!sent && !open && <button className="btn secondary sm" type="button" onClick={() => setOpen(true)}>Переписать работу</button>}
+    {open && <>
+      <h3>Новая попытка</h3>
+      {prompts.map(({ key, prompt }, position) => <label key={key}>{prompt || `Ответ ${position + 1}`}
+        <textarea className="textarea" aria-label={`Новая попытка · строка ${position + 1}`} disabled={busy} maxLength={maxWritingText}
+          value={values[key] ?? ""} onChange={(event) => setValues((before) => ({ ...before, [key]: event.target.value }))} />
+      </label>)}
+      <div className={styles.actions}>
+        <button className="btn secondary sm" type="button" disabled={busy} onClick={() => void send(false)}>Сохранить черновик ответа</button>
+        <button className="btn primary" type="button" disabled={busy || !writingComplete(values)} onClick={() => void send(true)}>Отправить на проверку</button>
+      </div>
+      {!writingComplete(values) && <p className={styles.muted}>Для отправки заполните все строки упражнения.</p>}
+    </>}
+    {message && <p className={styles.muted} role="status">{message}</p>}
+  </div>;
+}
+
 export function History({ task }: { task: Pick<Task, "attempts" | "prompts"> }) {
   if (!task.attempts.length) return null;
-  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38, partial, ai, ai2 }, index) =>
+  return <div className={styles.history}>{task.attempts.map(({ values, feedback, returnedAt, legacyComment, comment, ege38, ege38Slots, speaking4, speaking4Slots, partial, ai, ai2 }, index) =>
     <details key={`${returnedAt}-${index}`}>
       <summary>{partial ? "До продолжения работы" : "Попытка " + (index + 1)} · ответ и комментарии</summary>
       {legacyComment && <p className={styles.note}>{legacyComment}</p>}
@@ -316,6 +365,9 @@ export function History({ task }: { task: Pick<Task, "attempts" | "prompts"> }) 
       {feedback.note && <p className={styles.note}>{feedback.note}</p>}
       {comment && <p className={styles.note}>{comment}</p>}
       {ege38 && <Ege38Published report={ege38} />}
+      {ege38Slots && Object.entries(ege38Slots).map(([slot, report]) => <Ege38Published key={slot} report={report} />)}
+      {speaking4 && <Speaking4Published report={speaking4} hideText />}
+      {speaking4Slots && Object.entries(speaking4Slots).map(([slot, report]) => <Speaking4Published key={slot} report={report} hideText />)}
       {task.prompts.map(({ key, prompt }) => <div key={key} className={styles.field}>
         <p>{prompt}</p>
         {feedback.fields[key] ? <PublishedWritingFeedback original={values[key] ?? ""} field={feedback.fields[key]} /> :
@@ -387,14 +439,14 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
   const guidance = "Если упражнение выполнено верно, отметьте его кнопкой «Всё верно». Остальные заполненные упражнения вернутся ученику на доработку.";
 
   function draft(task: Task) {
-    return drafts[reviewKey(task)] ?? task.draft ?? (task.published && Object.keys(task.published.fields).every((key) => Object.hasOwn(task.values, key))
-      ? task.published : original(task));
+    return writingReviewDraft(task, drafts[reviewKey(task)]);
   }
   function change(task: Task, feedback: WritingFeedback) { setDrafts((before) => ({ ...before, [reviewKey(task)]: feedback })); }
   function chooseCriteria(task: Task, next?: Criteria) { setCriteria((before) => ({ ...before, [reviewKey(task)]: next })); }
   function noteIsAccepted(task: Task, key: string, span: WritingSpan) {
     const identity = noteKey(key, span);
-    return !!acceptedNotes[reviewKey(task)]?.includes(identity) || (!!task.ege38?.languageReady &&
+    const languageReady = !!task.ege38?.languageReady || !!task.ege38Slots?.[key]?.languageReady;
+    return !!acceptedNotes[reviewKey(task)]?.includes(identity) || (languageReady &&
       !!task.published?.fields[key]?.spans.some((saved) => noteKey(key, saved) === identity));
   }
   function acceptNote(task: Task, key: string, span: WritingSpan) {
@@ -479,15 +531,16 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
     }
   }
 
-  async function saveLanguage(task: Task, feedback: WritingFeedback) {
-    const attemptKey = task.ege38?.attemptKey;
-    if (!attemptKey || !await send({ type: "publishLanguage", taskId: task.id, attemptKey, feedback })) return;
-    setDrafts((before) => {
+  async function saveLanguage(task: Task, feedback: WritingFeedback, slot?: string) {
+    const attemptKey = slot ? task.ege38Slots?.[slot]?.attemptKey : task.ege38?.attemptKey;
+    if (!attemptKey || !await send({ type: "publishLanguage", taskId: task.id, slot, attemptKey, feedback })) return false;
+    if (!slot) setDrafts((before) => {
       const next = { ...before };
       delete next[reviewKey(task)];
       return next;
     });
     setNotice("Исправления сохранены и доступны ученику.");
+    return true;
   }
 
   async function checkWithAi(task: Task, feedback: WritingFeedback, color: WritingColor) {
@@ -556,7 +609,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       const complete = !task.awaitingSubmission && task.state !== "returned" && !task.hasRevision && writingComplete(task.values);
       const editing = teacher && complete && focused === task.id;
       const feedback = editing ? { ...draft(task), correct: false } : draft(task);
-      const essay = task.type === "essay";
+      const essay = task.type === "essay" || task.type === "image";
       const ege38 = essay ? task.ege38 : undefined;
       const egePrompt = task.prompts[0]?.prompt ?? "";
       const originalText = task.values.text ?? "";
@@ -565,7 +618,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       const languageMatchesOriginal = languageField?.text === originalText;
       const languageReady = !!ege38?.languageReady && languageMatchesOriginal &&
         sameWritingField(languageField, savedLanguage);
-      const assessment = languageReady ? criteria[reviewKey(task)] : undefined;
+      const noGrammarErrors = languageMatchesOriginal && !writingHasCountedGrammar(languageField);
+      const criteriaSlot = !!ege38?.attemptKey && (languageReady || noGrammarErrors);
+      const assessment = criteriaSlot ? criteria[reviewKey(task)] : undefined;
       const color = colors[task.id] ?? "green";
       const allSpans = Object.values(feedback.fields).flatMap(({ spans }) => spans);
       const aiCount = allSpans.filter((span) => span.ai && !span.local).length;
@@ -578,7 +633,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         spans.some((span) => span.kind === "typo" && span.countsAsError !== false && isNote(span)));
       const revision = revisions[task.revisionKey ?? task.id] ?? task.revision;
       const draftStatus = teacher && (drafts[reviewKey(task)] || task.draft) ? (feedback.correct ? "Всё верно · черновик" : "Черновик проверки") : null;
-      const currentStatus = task.checkedWithSkips ? "Проверено автоматически" : task.awaitingSubmission ? "Черновик ученика" : task.state === "returned" && (task.hasRevision || revision) ? "Доработка начата" : !complete && !task.state ? "Не завершено" : draftStatus ?? (task.state && status[task.state]);
+      const currentStatus = task.checkedWithSkips ? "Проверено автоматически" : task.awaitingSubmission ? "Черновик ученика" : task.studentDraft && !task.state ? "Можно проверить" : task.state === "returned" && (task.hasRevision || revision) ? "Доработка начата" : !complete && !task.state ? "Не завершено" : draftStatus ?? (task.state && status[task.state]);
       return <section className={styles.card} key={`${task.id}:${reviewKey(task)}`} id={`exercise-${task.id}`}>
         <div className={styles.heading}>
           <h2>{index + 1}. {task.title || "Письменное упражнение"}</h2>
@@ -587,6 +642,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {!complete && !task.state && !task.checkedWithSkips && <p className={styles.muted}>{teacher
           ? "Ученик ещё не завершил упражнение. Оно останется открытым."
           : <Link href={classHref}>Продолжить в домашнем задании</Link>}</p>}
+        {teacher && task.studentDraft && complete && !task.state && <p className={styles.muted}>Ученик ещё не нажал «Отправить на проверку». Заполненный ответ уже можно принять, вернуть или исправить. Отметку потом можно изменить.</p>}
         <fieldset disabled={busy} className={styles.controls}>
         {editing && <>
           <div className={styles.assignment}>
@@ -625,6 +681,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
           const manuallyAccepted = !!task.values[key]?.trim() && task.acceptedRows?.[key] === task.values[key];
           const accepted = task.state === "accepted" || manuallyAccepted;
           const matched = task.keyMatches?.[key] ?? false;
+          const counted = !!task.keyMatches && !matched && accepted && !!task.values[key]?.trim();
           const rowEditing = editing && !(task.keyMatches && (matched || accepted));
           const showPublished = published && (published.spans.length || published.text !== task.values[key]);
           return <div className={styles.row} key={key}>
@@ -635,7 +692,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                 <h3 className={styles.columnHeading}>{task.state === "submitted" ? `Попытка ${task.attempts.length + 1}` : "Ответ ученика"}
                   {editing && task.prompts.length > 1 ? ` · ${fieldIndex + 1}` : ""}
                 </h3>
-                <div className={`${styles.paper} ${task.keyMatches && (matched || accepted) ? styles.correct : ""}`}>
+                <div className={`${styles.paper} ${matched ? styles.correct : counted ? styles.counted : ""}`}>
                   <div className={styles.text}>{task.values[key] || "Ответ отсутствует"}</div>
                 </div>
               </div>
@@ -655,8 +712,8 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                   update={(field) => change(task, { ...feedback, fields: { ...feedback.fields, [key]: field } })} />
               </div>}
             </div>}
-            {task.keyMatches ? <HomeworkArrowReview taskId={task.id} row={key} answer={task.values[key] ?? ""} matched={matched} approved={accepted}
-              manuallyAccepted={manuallyAccepted} onVerdict={(accepted) => setWork((previous) => ({
+            {task.keyMatches ? <HomeworkArrowReview taskId={task.id} row={key} answer={task.values[key] ?? ""} keyText={task.keyTexts?.[key] ?? ""} matched={matched} approved={accepted}
+              manuallyAccepted={manuallyAccepted} reference={counted && task.keyTexts?.[key] ? <div className="hw-key-slot"><b>Ответ по ключу</b><span>{task.keyTexts[key]}</span></div> : undefined} onVerdict={(accepted) => setWork((previous) => ({
                 ...previous, tasks: previous.tasks.map((item) => {
                   if (item.id !== task.id || item.values[key] !== task.values[key]) return item;
                   const acceptedRows = { ...item.acceptedRows };
@@ -665,16 +722,103 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                   return { ...item, acceptedRows };
                 }),
               }))} /> : (!editing || !essay) && <HomeworkThread taskId={task.id} row={key} answered={!!task.values[key]?.trim()} />}
+            {task.type === "image" && (() => {
+              const slotReview = task.ege38Slots?.[key];
+              const originalSlot = task.values[key] ?? "";
+              const languageSlot = feedback.fields[key];
+              const savedSlot = task.published?.fields[key];
+              const slotMatches = languageSlot?.text === originalSlot;
+              const slotReady = !!slotReview?.languageReady && slotMatches && sameWritingField(languageSlot, savedSlot);
+              const slotNoGrammar = slotMatches && !writingHasCountedGrammar(languageSlot);
+              const slotOpen = !!slotReview?.attemptKey && (slotReady || slotNoGrammar);
+              const slotChoice = slotOpen ? criteria[`${task.id}:${key}`] : undefined;
+              const chooseSlot = (next?: Criteria) => setCriteria((before) => ({ ...before, [`${task.id}:${key}`]: next }));
+              return <>
+                {editing && slotReview && <div className={styles.reviewStages}>
+                  {slotMatches ? <div className={styles.reviewStage}>
+                    <div className={styles.actions}>
+                      {!slotReady && <button type="button" className={`btn ${slotOpen ? "secondary" : "primary"}`} disabled={!slotReview.attemptKey}
+                        onClick={() => void saveLanguage(task, feedback, key)}>Сохранить исправления</button>}
+                      {slotReady && <p role="status" className={styles.muted}>Исправления сохранены и доступны ученику.</p>}
+                    </div>
+                    {!slotReady && <p className={styles.muted}>{slotOpen
+                      ? "Грамматических ошибок нет. Проверку по критериям можно открыть сразу — отметка без этих пометок сохранится для ученика."
+                      : slotReview.languageReady ?
+                      "Пометки изменились. Сохраните исправления ещё раз перед проверкой по критериям." :
+                      "Сохранение отправит оставшиеся пометки ученику и откроет проверку по критериям. Если ошибок нет, сохраните без пометок."}</p>}
+                  </div> : <div className={styles.reviewStage}>
+                    <p className={styles.muted}>В черновике изменён текст ответа. Для проверки по критериям пометки должны относиться к исходному ответу.</p>
+                    <button type="button" className="btn secondary sm" onClick={() => {
+                      if (window.confirm("Вернуть исходный текст? Пометки исправленной версии в этом черновике будут сброшены.")) {
+                        const field = savedSlot?.text === originalSlot ? savedSlot : { text: originalSlot, spans: [] };
+                        change(task, { ...feedback, fields: { ...feedback.fields, [key]: field } });
+                      }
+                    }}>Вернуть исходный текст</button>
+                  </div>}
+                  {slotOpen && <div className={styles.reviewStage}>
+                    <button type="button" className={`btn ${slotChoice ? "tinted" : "primary"} lg`} aria-expanded={!!slotChoice}
+                      aria-controls={`criteria-${task.id}-${key}`} onClick={() => void (async () => {
+                        if (slotChoice) { chooseSlot(undefined); return; }
+                        if (!slotReady && !await saveLanguage(task, feedback, key)) return;
+                        chooseSlot("choose");
+                      })()}>
+                      Проверить работу по критериям
+                    </button>
+                    <div id={`criteria-${task.id}-${key}`} hidden={!slotChoice}>
+                      <div className={styles.actions} role="group" aria-label="Вид проверки по критериям">
+                        <button type="button" className={`btn ${slotChoice === "writing" ? "tinted" : "secondary"}`} aria-pressed={slotChoice === "writing"}
+                          onClick={() => void (async () => {
+                            if (!slotReady && !await saveLanguage(task, feedback, key)) return;
+                            chooseSlot("writing");
+                          })()}>ЕГЭ · Writing №38</button>
+                        <button type="button" className={`btn ${slotChoice === "speaking" ? "tinted" : "secondary"}`} aria-pressed={slotChoice === "speaking"}
+                          onClick={() => void (async () => {
+                            if (!slotReady && !await saveLanguage(task, feedback, key)) return;
+                            chooseSlot("speaking");
+                          })()}>ЕГЭ · Speaking №4</button>
+                      </div>
+                    </div>
+                  </div>}
+                </div>}
+                {editing && slotChoice === "speaking" && <Speaking4Condition key={slotReview?.attemptKey} lessonId={work.id} taskId={task.id} slot={key} batchId={batchId}
+                  mode="typed" disabled={busy} language={{ text: originalSlot, revision: slotReview?.languageRevision, marks: [] }} />}
+                {editing && slotReview && slotChoice === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={slotReview.attemptKey}
+                  originalText={originalSlot} prompt={prompt} draft={slotReview.draft} published={slotReview.published} publishedDraftId={slotReview.publishedDraftId}
+                  languageReady={slotReady} busy={busy}
+                  assess={async (condition, conditionBinding, repeats, omitHeading) => {
+                    let failure: string | undefined;
+                    const ok = await send({ type: "assessEge38", taskId: task.id, slot: key, condition, conditionBinding, repeats, omitHeading }, undefined,
+                      (status, reason, criterion) => { failure = ege38AssessmentMessage(status, reason, criterion); });
+                    if (ok) setNotice("Черновик оценки готов.");
+                    return failure;
+                  }}
+                  publish={async (assessmentId, marks, comments, overview, choices, decision) => {
+                    const ok = await send({ type: "publishEge38", taskId: task.id, slot: key, assessmentId, marks, comments, overview, choices, decision });
+                    if (ok) setNotice("Оценка опубликована.");
+                    return ok;
+                  }}
+                  publishManual={async (marks, comments, omitHeading) => {
+                    if (!slotReview.attemptKey) return false;
+                    const ok = await send({ type: "publishManualEge38", taskId: task.id, slot: key, attemptKey: slotReview.attemptKey, marks, comments, omitHeading });
+                    if (ok) setNotice("Оценка опубликована.");
+                    return ok;
+                  }} />}
+                {slotReview?.published && <Ege38Published report={slotReview.published} />}
+                {task.speaking4Slots?.[key] && <Speaking4Published report={task.speaking4Slots[key]} hideText={!!task.published} />}
+              </>;
+            })()}
           </div>;
         })}
         {editing && ege38 && <div className={styles.reviewStages}>
           {languageMatchesOriginal ? <div className={styles.reviewStage}>
             <div className={styles.actions}>
-              {!languageReady && <button type="button" className="btn primary" disabled={!ege38.attemptKey}
+              {!languageReady && <button type="button" className={`btn ${criteriaSlot ? "secondary" : "primary"}`} disabled={!ege38.attemptKey}
                 onClick={() => void saveLanguage(task, feedback)}>Сохранить исправления</button>}
               {languageReady && <p role="status" className={styles.muted}>Исправления сохранены и доступны ученику.</p>}
             </div>
-            {!languageReady && <p className={styles.muted}>{ege38.languageReady ?
+            {!languageReady && <p className={styles.muted}>{criteriaSlot
+              ? "Грамматических ошибок нет. Проверку по критериям можно открыть сразу — отметка без этих пометок сохранится для ученика."
+              : ege38.languageReady ?
               "Пометки изменились. Сохраните исправления ещё раз перед проверкой по критериям." :
               "Сохранение отправит оставшиеся пометки ученику и откроет проверку по критериям. Если ошибок нет, сохраните без пометок."}</p>}
           </div> : <div className={styles.reviewStage}>
@@ -686,17 +830,27 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               }
             }}>Вернуть исходный текст</button>
           </div>}
-          {languageReady && <div className={styles.reviewStage}>
+          {criteriaSlot && <div className={styles.reviewStage}>
             <button type="button" className={`btn ${assessment ? "tinted" : "primary"} lg`} aria-expanded={!!assessment}
-              aria-controls={`criteria-${task.id}`} onClick={() => chooseCriteria(task, assessment ? undefined : "choose")}>
+              aria-controls={`criteria-${task.id}`} onClick={() => void (async () => {
+                if (assessment) { chooseCriteria(task, undefined); return; }
+                if (!languageReady && !await saveLanguage(task, feedback)) return;
+                chooseCriteria(task, "choose");
+              })()}>
               Проверить работу по критериям
             </button>
             <div id={`criteria-${task.id}`} hidden={!assessment}>
               <div className={styles.actions} role="group" aria-label="Вид проверки по критериям">
                 <button type="button" className={`btn ${assessment === "writing" ? "tinted" : "secondary"}`} aria-pressed={assessment === "writing"}
-                  onClick={() => chooseCriteria(task, "writing")}>ЕГЭ · Writing №38</button>
+                  onClick={() => void (async () => {
+                    if (!languageReady && !await saveLanguage(task, feedback)) return;
+                    chooseCriteria(task, "writing");
+                  })()}>ЕГЭ · Writing №38</button>
                 <button type="button" className={`btn ${assessment === "speaking" ? "tinted" : "secondary"}`} aria-pressed={assessment === "speaking"}
-                  onClick={() => chooseCriteria(task, "speaking")}>ЕГЭ · Speaking №4</button>
+                  onClick={() => void (async () => {
+                    if (!languageReady && !await saveLanguage(task, feedback)) return;
+                    chooseCriteria(task, "speaking");
+                  })()}>ЕГЭ · Speaking №4</button>
               </div>
             </div>
           </div>}
@@ -727,7 +881,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               return ok;
             }} />}
         {ege38?.published && <Ege38Published report={ege38.published} />}
-        {task.speaking4Published && <Speaking4Published report={task.speaking4Published} />}
+        {task.speaking4Published && <Speaking4Published report={task.speaking4Published} hideText={!!task.published} />}
 
         {teacher && <div className={`${styles.actions} ${styles.taskActions}`}>
           {complete && task.state !== "accepted" && <button className="btn tinted sm" disabled={busy} type="button" onClick={() => {
@@ -750,10 +904,10 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         </div>}
         {!teacher && <HomeworkThread taskId={task.id} row={exerciseDiscussion} legacy={task.comment} label="Комментарий к упражнению" />}
         <History task={task} />
-        {!teacher && task.state === "returned" && <>
+        {!teacher && (task.state === "returned" || task.state === "accepted") && <>
           <div className={styles.actions}>
-            <button className="btn secondary sm" type="button" onClick={() => updateRevision(task, { ...task.values })}>Редактировать ответ</button>
-            <button className="btn secondary sm" type="button" onClick={() => updateRevision(task, Object.fromEntries(task.prompts.map(({ key }) => [key, ""])))}>Переписать ответ</button>
+            {task.state === "returned" && <button className="btn secondary sm" type="button" onClick={() => updateRevision(task, { ...task.values })}>Редактировать ответ</button>}
+            <button className="btn secondary sm" type="button" onClick={() => updateRevision(task, Object.fromEntries(task.prompts.map(({ key }) => [key, ""])))}>{task.state === "accepted" ? "Переписать работу" : "Переписать ответ"}</button>
           </div>
           {revision && <div className={styles.revision}>
             <h3>Новая попытка</h3>
