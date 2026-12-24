@@ -8,9 +8,9 @@
     "base_sha": "63ca62ca6980c93b4c6214dfe476625babcada9d",
     "branch": "codex/assessment/master-13",
     "head_sha": "63ffb15e142d278b142507cd449cda0938c76f92",
-    "next": "Draft updated, mock/typecheck tests passed, CI pending; require real-model quality, separate switches, compatible rollback and role tests before activation.",
+    "next": "Exact CI passed. Before activation: real-model calibration, independent profile switches, reader-first compatible rollback, teacher/student history and marking acceptance.",
     "pr": 591,
-    "stage": "review",
+    "stage": "blocked",
     "test_run": 51578092736
   },
   "release": null,
