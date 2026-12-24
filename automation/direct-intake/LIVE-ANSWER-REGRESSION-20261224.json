@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "390422108665c962c103b2bf8db34255ca846592",
     "branch": "codex/dot/lesson-live-answers-20261224",
-    "next": "Reproduce in two isolated classroom sessions and correct lost real-time answers.",
-    "stage": "implementation"
+    "head_sha": "46e9f41b40f133b468611f5342e69676e3460c4f",
+    "next": "Exact production build/typecheck/browser sync incl missed event, partial typing, stale snapshot, group isolation and old checked history passed; prior classroom regression and CI in progress.",
+    "pr": 619,
+    "stage": "review",
+    "test_run": 51636595199
   },
   "release": null,
   "source": "direct",
