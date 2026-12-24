@@ -1,10 +1,15 @@
 {
   "claim_id": "baeb98b4b1444fb795a28cedb7f2672b",
   "handoff": null,
-  "issue": null,
+  "issue": 610,
   "key": "DIRECT-PERSONAL-CHAT-EDIT-PARITY",
   "owner": "dot",
-  "progress": null,
+  "progress": {
+    "base_sha": "53e53e6b4c4d070070cf833a87e037fc99697aca",
+    "branch": "codex/dot/personal-chat-edit-parity",
+    "next": "Implement personal chat edit parity and test in isolation",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
