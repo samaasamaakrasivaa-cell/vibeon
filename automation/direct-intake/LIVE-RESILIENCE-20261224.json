@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 51648100808
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 51648100808,
+      "sha": "9eda41467de72674deb838b429782135c60b15d0"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 51649400801,
+      "sha": "3754affc3dbd986ea6dc2ae52989966bbff0b3fe"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — восстановление синхронизации, новых заданий и попыток без перезагрузки; прежние работы защищены.",
+    "review": {
+      "comment": 8043282723,
+      "result": "success",
+      "sha": "9eda41467de72674deb838b429782135c60b15d0"
+    },
+    "site_sha": "3754affc3dbd986ea6dc2ae52989966bbff0b3fe"
+  },
   "source": "direct",
   "version": 1
 }
