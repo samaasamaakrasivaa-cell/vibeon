@@ -7,7 +7,7 @@
   "issue": 614,
   "progress": {
     "stage": "publication",
-    "next": "PR CI green; merge equals tested content; push run 51601622707 pending. Confirm CD and site SHA before release receipt.",
+    "next": "LIVE verified 17:21 MSK; CD 51601622707, PR proof comment 8036012750. Independent review waived by owner; no fabricated review receipt.",
     "base_sha": "999951dd6c3dbcd206d89180dabe5078f86c3f26",
     "branch": "codex/dot/teacher-audit-614",
     "head_sha": "32f6213f31177efc2f6ed9f07ccdde8dd240fcb5",
