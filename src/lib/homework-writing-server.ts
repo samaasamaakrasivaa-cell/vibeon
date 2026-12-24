@@ -17,7 +17,7 @@ import { checkEgeConditionBinding, egeConditionScope } from "./ege-condition-ser
 import { classroomHomework, homeworkTaskIds } from "./class/homework-template";
 import { closeHomeworkBatch, homeworkBatchKey, homeworkBatchesForTasks, readHomeworkBatches } from "./class/homework-batches";
 import { isHomeworkDraft, canReviewHomeworkTask, homeworkTaskDone, isAssignedHomeworkTask } from "./homework-review";
-import { arrowHomeworkStatus, arrowKeyMatches, isHomeworkArrow } from "./homework-arrow";
+import { arrowHomeworkStatus, arrowKeyMatches, arrowKeyTexts, isHomeworkArrow } from "./homework-arrow";
 import { archiveDiscussionNote, exerciseDiscussion, priorDiscussionNote, summarizeDiscussions } from "./homework-discussion";
 import {
   legacyWritingReturn, maxWritingText, readWritingWork, unfinishedReview, writingComplete, writingFeedback, writingHasFeedback, writingLiveKey,
@@ -179,7 +179,7 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
         studentDraft: teacher && isHomeworkDraft(current?.payload) && writingComplete(values),
         revisionKey: (saved?.state === "returned" || saved?.state === "accepted") && saved.published ? writingSourceKey({ id: current?.id ?? "", at: saved.returnedAt ?? sources[task.id], source: sources[task.id], n: String(saved.attempts?.length ?? 0) }) : undefined,
         state: saved?.state ?? (!resumed && legacy?.ok === true ? "accepted" as const : undefined),
-        acceptedRows: work.acceptedRows?.[task.id], keyMatches: arrowKeyMatches(task, values),
+        acceptedRows: work.acceptedRows?.[task.id], keyMatches: arrowKeyMatches(task, values), keyTexts: arrowKeyTexts(task),
         draft: teacher && saved?.draftSource === sources[task.id] ? saved?.draft : undefined, published: mergedCriteriaLanguage(work, task, current) ?? saved?.published,
         attempts: saved?.attempts ?? [], revision: teacher ? undefined : saved?.revision,
         legacyComment: legacy?.comment ?? null, comment: saved?.comment,

@@ -25,7 +25,7 @@ import { formattedMarkLines, inlineHtml, richHtml } from "@/lib/tasks/rich-html"
 export { inlineHtml };
 
 export type TaskData = { id: string; type: TaskType; title: string; content: string; options: TaskOptions };
-type Mark = "ok" | "bad" | "spell" | undefined;
+type Mark = "ok" | "bad" | "spell" | "alt" | undefined;
 
 type Try = { v: string; ok: boolean };
 
@@ -923,7 +923,9 @@ function Arrow({ task }: { task: TaskData }) {
       {p.items.map((it, i) => {
         if (!visible(i)) return null;
         const matched = keyMatch(i);
-        const m: Mark = approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
+        const countedAlternative = !!val[i]?.trim() && !!it.answers.length && !matched && (manuallyAccepted(i) || exerciseAccepted);
+        const m: Mark = countedAlternative ? "alt"
+          : approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
           : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (matched ? "ok" : "bad") : undefined;
         const field = <span className="flex items-center gap-2">
           <GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
@@ -931,9 +933,8 @@ function Arrow({ task }: { task: TaskData }) {
           {(it.answers.length > 0 || discussion) && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey
             comment={{ label: t("tk.rowComment", { n: i + 1 }), answered: !matched && !!val[i]?.trim() }} />}
         </span>;
-        const countedAlternative = !!val[i]?.trim() && !!it.answers.length && !matched && (manuallyAccepted(i) || exerciseAccepted);
         const reference = countedAlternative
-          ? <Solution skipped={false} text={it.answers.join(" / ")} />
+          ? <div className="hw-key-slot"><b>{t("tk.keyAnswer")}</b><span>{it.answers.join(" / ")}</span></div>
           : ck.showSolutions && !approved(i) && !matched && it.answers.length
           ? <Solution skipped={!val[i]?.trim()} text={it.answers.join(" / ")} />
           : (!discussion || m === "bad") && (ck.reveal(String(i)) && m === "bad"
@@ -942,7 +943,7 @@ function Arrow({ task }: { task: TaskData }) {
           <div key={i}>
             <div className="mb-1.5"><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
             {discussion ? field : <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>{field}</Fixable>}
-            {discussion ? <HomeworkArrowReview key={`${lessonId}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} matched={matched} approved={!!approved(i)}
+            {discussion ? <HomeworkArrowReview key={`${lessonId}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} keyText={it.answers.join(" / ")} matched={matched} approved={!!approved(i)}
               manuallyAccepted={manuallyAccepted(i)} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)}
               reference={reference} pending={!skips && ck.checked && m === "bad" && discussion.role === "student" ? <span className="small text-text2">{t("tk.teacherWillSee")}</span> : undefined} /> : <>
               {m === "bad" && <span className="small text-text2">{t("tk.teacherWillSee")}</span>}

@@ -512,6 +512,14 @@ details.how[open] summary { margin-bottom: 6px; }
 .tk-gap.ok, .tk-slot.ok, .tk-sel.ok, .tk-line.ok { border-color: var(--ok); color: var(--ok-text); background: var(--ok-bg); }
 .tk-gap.bad, .tk-slot.bad, .tk-sel.bad, .tk-line.bad { border-color: var(--bad); color: var(--bad-text); background: var(--bad-bg); }
 .tk-line.spell { border-color: var(--warn); color: var(--warn-text); background: var(--warn-bg); }
+.tk-line.alt { border-color: var(--accent); color: var(--accent-text); background: var(--accent-bg); }
+.hw-counted { padding: 12px 14px; border-radius: 14px; background: var(--accent-bg); color: var(--accent-text); }
+.hw-counted p { margin: 0; }
+.hw-counted b { display: block; margin-top: 8px; }
+.hw-counted b + p { margin-top: 4px; }
+.hw-key-slot { margin-top: 10px; padding: 12px 14px; border-radius: 14px; border: 2px solid var(--ok); background: var(--ok-bg); color: var(--ok-text); }
+.hw-key-slot b { display: block; font-size: 13px; }
+.hw-key-slot span { display: block; margin-top: 4px; font-weight: 700; }
 .tk-hint { font-size: 13px; color: var(--text3); }
 .hw-solution {
   display: inline-block;
