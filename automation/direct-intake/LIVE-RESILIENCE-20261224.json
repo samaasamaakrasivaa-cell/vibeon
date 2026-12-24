@@ -1,10 +1,15 @@
 {
   "claim_id": "70073260bc2a4f8499a863291389c3af",
   "handoff": null,
-  "issue": null,
+  "issue": 620,
   "key": "LIVE-RESILIENCE-20261224",
   "owner": "dot",
-  "progress": null,
+  "progress": {
+    "base_sha": "21123afe307f3eb0d495bfb389d849603b78cd70",
+    "branch": "codex/dot/live-resilience-20261224",
+    "next": "Implement five audit fixes, isolated browser and full regression checks, independent exact-candidate review before release.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
