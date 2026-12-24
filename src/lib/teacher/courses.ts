@@ -499,7 +499,11 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
       const meaningChanged = current.type !== data.type || current.title !== data.title ||
         current.content !== data.content || current.section !== data.section || current.rubricId !== data.rubricId ||
         current.hidden !== data.hidden || optionsChanged;
-      if (meaningChanged && await builderHistoryProtected(tx, teacher.id, [lessonId], [taskId]))
+      const sameLiveCard = current.type === data.type && current.section === "lesson" && data.section === "lesson" &&
+        current.rubricId === data.rubricId && !current.hidden && !data.hidden &&
+        !!old.teacherOnly === !!submitted.teacherOnly;
+      if (meaningChanged && await builderHistoryProtected(tx, teacher.id, [lessonId], [taskId],
+        { allowTimingOnlyAnswers: sameLiveCard }))
         return { ok: false as const, error: t("crs.historyProtected") };
       if (!meaningChanged) {
         const tags = cleanTags(submitted.tags);
@@ -507,8 +511,9 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
           await tx.task.update({ where: { id: taskId }, data: { options: JSON.parse(JSON.stringify({ ...old, tags })) } });
         }
       } else {
-        // Never delete answers when changing type. The guard above requires
-        // no previous answer/assignment/history before any semantic rewrite.
+        // Never delete answers during an edit. The sole exception to the
+        // previous-work guard above is an empty timing-only row, whose id and
+        // durations must survive a same-card edit.
         await tx.task.update({ where: { id: taskId }, data: { ...data,
           options: { ...data.options, builderRevision: randomUUID() },
         } });

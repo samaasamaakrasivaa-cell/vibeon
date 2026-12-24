@@ -1,3 +1,4 @@
+import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import { savedPracticeStep } from "@/lib/study/practice-completion";
 import { syncHomeworkSeries, learnerSignals, recordHomeworkActions } from "@/lib/homework-evidence";
 import { lockShortAccount, type OpenedShort } from "@/lib/homework-short-evidence";
@@ -19,7 +20,7 @@ import { readWordExample, wordExampleKey } from "@/lib/tasks/word-example";
 import type { TaskOptions } from "@/lib/tasks/catalog";
 import { homeworkAttempt } from "@/lib/homework-attempt";
 import { checkedHomework } from "@/lib/homework-self-check";
-import { buttonTest, testRoundToken, validTestSelections } from "@/lib/tasks/test-result";
+import { buttonTest, testRecoveryFields, testRoundToken, validTestSelections } from "@/lib/tasks/test-result";
 import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
 import { currentCorrection, reviewedArrowStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
@@ -259,7 +260,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const testChoices = test && key === "checked" && body.value === true && Object.hasOwn(body, "testAnswers");
       if (test && ["ans", "checked", "tries", "hist"].includes(key)) {
         const conflict = (error: string) => NextResponse.json({ ok: false, error,
-          testResult: { ans: previousPayload.ans ?? {}, checked: previousPayload.checked === true } }, { status: 409 });
+          testResult: testRecoveryFields(previousPayload, teacher) }, { status: 409 });
         if ((Object.hasOwn(body, "testRound") || typeof previousPayload.testPass === "string") && body.testRound !== testRoundToken(previousPayload)) return conflict("test attempt changed");
         if (testChoices && (!validTestSelections(task, body.testAnswers) || JSON.stringify(body.testAnswers).length > 20000)) return bad("test answers");
         if (previousPayload.checked === true) {
@@ -437,31 +438,46 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
       return withLock(`answer:${tg.id}:${taskId}`, () => withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
         await client.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE`;
+        const materialTeacherId = tg.teacherId ?? tg.student?.teacherId;
+        if (!materialTeacherId || !await lockClassTaskReferences(client, [taskId], materialTeacherId))
+          return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
+        const lockedTask = await client.task.findUnique({ where: { id: taskId } });
+        if (!lockedTask || !sameClassTaskRevision(task, lockedTask) || !acceptsBuilderRevision(lockedTask.options, body.taskRevision))
+          return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
         const current = await client.lessonInstance.findUniqueOrThrow({ where: { id: tg.id }, include: { homework: true } });
         if (current.homework && (isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId)) ||
             readHomeworkBatches(current.live).some((batch) => batch.taskIds.includes(taskId)))) return bad("assigned");
+        // A group displays the host's material, including legacy slots whose
+        // individual member rows don't yet carry that same template. The
+        // current member lock also excludes a concurrent group re-pin.
+        const pinnedTemplate = group ? (await client.lessonInstance.findUnique({
+          where: { id: host.id }, select: { templateId: true },
+        }))?.templateId : current.templateId;
+        if (pinnedTemplate !== task.templateId || (body.generation ?? 0) !== (readWritingWork(current.live).history?.[taskId]?.length ?? 0))
+          return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
         const prev0 = await client.answer.findUnique({ where });
         const carried = task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
         const prev = carried ? { payload: carried.payload } : prev0;
         const p = ((prev?.payload as Record<string, unknown>) ?? {});
         const test = buttonTest(task);
         if (test && (Object.hasOwn(body, "testRound") || typeof p.testPass === "string") && body.testRound !== testRoundToken(p))
-          return NextResponse.json({ ok: false, error: "test attempt changed" }, { status: 409 });
+          return NextResponse.json({ ok: false, error: "test attempt changed", testResult: testRecoveryFields(p, teacher) }, { status: 409 });
         // A published review belongs to that historical work. Do not copy
         // private review metadata into student-visible rounds or clear it.
         if (test && ((carried?.status ?? prev0?.status) === "REVIEWED" || carried?.teacherReview || prev0?.teacherReview || prev0?.shownToStudent || prev0?.aiDraft))
           return NextResponse.json({ ok: false, error: "reviewed test" }, { status: 409 });
         const KEEP = ["rounds", "gnotes", "corr", "corrSent", ...(test ? ["testPass"] : [])];
         const snap = Object.fromEntries(Object.entries(p).filter(([k]) => !KEEP.includes(k)));
-        if (!prev || !Object.keys(snap).length) return NextResponse.json({ ok: true });
+        if (!prev || !Object.keys(snap).length) return NextResponse.json({ ok: true, ...(test ? { testResult: testRecoveryFields(p, teacher) } : {}) });
         const priorRounds = Array.isArray(p.rounds) ? p.rounds : [];
         const allRounds = [...priorRounds, { at: new Date().toISOString(), by: teacher ? "teacher" : "student", p: snap }];
         const rounds = test ? allRounds : allRounds.slice(-10);
         const payload = { ...Object.fromEntries(Object.entries(p).filter(([k]) => KEEP.includes(k) && k !== "rounds")), rounds,
           ...(test ? { testPass: randomUUID() } : {}) };
         await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status: "DRAFT" }, update: { payload: json(payload), status: "DRAFT", teacherReview: Prisma.DbNull, shownToStudent: false } });
-        afterCommit(() => publish(ch, "retry", { taskId, sid, payload, by, writingChangedAt: Date.now() }));
-        return NextResponse.json({ ok: true });
+        afterCommit(() => publish(ch, "retry", { taskId, sid, payload, by, taskRevision: body.taskRevision, generation: body.generation ?? 0, writingChangedAt: Date.now() }));
+        return NextResponse.json({ ok: true, retryResult: teacher ? payload : publicLearnerAnswer(payload),
+          ...(test ? { testResult: testRecoveryFields(payload, teacher) } : {}) });
       }, true));
     }
     case "startLessonSession": case "endLessonSession": case "nextLessonSession": {
@@ -915,6 +931,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         SELECT live, "templateId" FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE
       `;
       if (!current) return bad("lesson");
+      // Do not publish a review for a task that was edited after this view
+      // opened. The same lock order is used by answer writes and the Builder.
+      const materialTeacherId = tg.teacherId ?? tg.student?.teacherId;
+      if (!materialTeacherId || !await lockClassTaskReferences(client, [taskId], materialTeacherId))
+        return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
+      const lockedTask = await client.task.findUnique({ where: { id: taskId } });
+      if (!lockedTask || !sameClassTaskRevision(task, lockedTask) || !acceptsBuilderRevision(lockedTask.options, body.taskRevision))
+        return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
       const candidate = await client.answer.findUnique({ where });
       if ((candidate?.payload as { hwDraft?: boolean } | null)?.hwDraft) return bad("draft");
       if (task.type === "record" || task.type === "speak") {

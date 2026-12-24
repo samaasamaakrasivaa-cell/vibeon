@@ -1,3 +1,7 @@
+import { submissionRequired } from "../homework-review";
+import { writtenExercise } from "../homework-writing";
+import { isHomeworkArrow } from "../homework-arrow";
+
 // Ответы занятия живут в базе по занятию и заданию. Смена урока в классе меняет только шаблон,
 // поэтому при возврате нужно снова показать сохранённое, а не пустую пробу и не черновик другого урока.
 
@@ -53,4 +57,43 @@ export function recoverAnswerMap(
     }
   }
   return recovered;
+}
+
+/** Assigned ordinary cards may still be used during a live lesson, but
+ * submitted writing/speech and row discussions have their own lifecycle. */
+export function canRecoverLessonAnswer(task: { type: string; options?: unknown }, assigned: boolean) {
+  return !assigned || (!submissionRequired(task.type, task.options) &&
+    !writtenExercise(task) && !isHomeworkArrow(task.type));
+}
+
+export type AnswerScope = { revision: string | null; generation: number; assigned: boolean };
+export type LearnerAnswerSnapshot = { answers: AnswerMap; scopes: Record<string, AnswerScope>; pinnedAt: number };
+
+const LEARNER_FIELDS = new Set(["ans", "built", "cell", "checked", "corrSent", "fix", "found", "gnotes", "hist",
+  "hwDraft", "link", "miss", "ord", "place", "rec", "recording", "sel", "text", "tries", "val", "talk", "talkFinished",
+  "worked", "testPass", "rounds"]);
+export function publicLearnerAnswer(payload: Record<string, unknown>): Record<string, unknown> {
+  const out = Object.fromEntries(Object.entries(payload).filter(([key]) =>
+    LEARNER_FIELDS.has(key) || /^wordExample:\d+$/.test(key)));
+  // A learner needs round identity, not archived answers or unpublished correction drafts.
+  if (Array.isArray(out.rounds)) out.rounds = out.rounds.map(round => ({
+    at: round?.at, by: round?.by,
+  }));
+  return out;
+}
+
+export function sameAnswerScope(a?: AnswerScope, b?: AnswerScope): boolean {
+  return !!a && !!b && a.revision === b.revision && a.generation === b.generation && a.assigned === b.assigned;
+}
+
+/** Do not reconcile even a single field of an answer edited while the snapshot was loading.
+ * Its next snapshot after the local write settles will be authoritative. */
+export function recoverLearnerAnswerMap(current: AnswerMap, before: AnswerMap, saved: AnswerMap, taskIds: string[]): AnswerMap {
+  const result = { ...current };
+  for (const id of taskIds) {
+    if (current[id] !== before[id]) continue;
+    if (saved[id]) result[id] = publicLearnerAnswer(saved[id]);
+    else delete result[id];
+  }
+  return result;
 }

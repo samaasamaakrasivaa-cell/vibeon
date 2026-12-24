@@ -7,6 +7,7 @@ import { arrowErrorRowVisible } from "@/lib/homework-arrow";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { isTaskTimerSeconds, numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
+import { builderRevision } from "@/lib/tasks/builder-revision";
 import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, type Seg } from "@/lib/tasks/parse";
 import { availableDragWord, GAP_DRAG_TILE_TYPE, occupiedDragTiles, parseGapDragTile, type GapDragTile } from "@/lib/tasks/drag-bank";
 import { TaskVideo } from "./TaskVideo";
@@ -1278,6 +1279,10 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
     const data = new FormData();
     data.append("file", audio, "recording");
     data.append("generation", String(attempt.generation));
+    // Bind audio to the exact prompt shown at recording start (this callback
+    // is captured by the recorder), just like ordinary classroom answers.
+    const revision = builderRevision(task.options);
+    if (revision) data.append("taskRevision", revision);
     try {
       const response = await fetch(`/api/class/${encodeURIComponent(lessonId)}/recording/${encodeURIComponent(task.id)}`, { method: "POST", body: data });
       const result = await response.json();

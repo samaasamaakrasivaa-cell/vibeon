@@ -29,3 +29,32 @@ export function testRoundToken(payload?: Record<string, unknown> | null): string
 
 export const buttonTest = (task?: { type: string; options?: unknown } | null) =>
   task?.type === "test" && (task.options as TaskOptions | null)?.checkMode !== "instant";
+
+/** Authoritative test state includes the pass identity, not just the choices.
+ * Absence of the token and history is explicit so a legacy pass can be restored. */
+export function testRecoveryFields(payload: Record<string, unknown>, teacher: boolean) {
+  const rounds = Array.isArray(payload.rounds) ? payload.rounds : [];
+  return {
+    ans: payload.ans ?? {}, checked: payload.checked === true,
+    testPass: typeof payload.testPass === "string" ? payload.testPass : null,
+    rounds: teacher ? rounds : rounds.map(round => ({ at: round?.at, by: round?.by })),
+    hist: payload.hist ?? {}, tries: payload.tries ?? {},
+  };
+}
+
+export function applyTestRecovery(current: Record<string, unknown> | undefined, expected: string | undefined, saved: Record<string, unknown>) {
+  if (testRoundToken(current) !== expected) return current;
+  return { ...current, ...saved };
+}
+
+/** Retries can arrive twice (HTTP and SSE), or after a later attempt. Applying
+ * duplicate reset events would erase the first selection of the new attempt.
+ * Non-test retries share legacy round identities but cap the history at ten. */
+export function isNewRetry(current: Record<string, unknown> | undefined, incoming: Record<string, unknown>) {
+  if (testRoundToken(current) === testRoundToken(incoming)) return false;
+  const previous = Array.isArray(current?.rounds) ? current.rounds : [];
+  const next = Array.isArray(incoming.rounds) ? incoming.rounds : [];
+  if (next.length < previous.length) return false;
+  const a = previous.at(-1)?.at, b = next.at(-1)?.at;
+  return !(typeof a === "string" && typeof b === "string" && b < a);
+}

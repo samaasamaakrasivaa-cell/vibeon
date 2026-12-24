@@ -1,3 +1,4 @@
+import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import type { NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -27,6 +28,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       const send = (event: string, data: unknown) => {
         if (acc.role === "student" && ["word", "answer", "review", "retry"].includes(event) &&
             (data as { sid: string }).sid !== acc.own.studentId) return;
+        if (acc.role === "student" && event === "retry") {
+          const retry = data as { payload?: Record<string, unknown> };
+          if (retry.payload) data = { ...retry, payload: publicLearnerAnswer(retry.payload) };
+        }
         if (event === "classPosition" && acc.role !== "teacher") return;
         if (event === "classPositionRequest" && acc.role !== "student") return;
         if (event === "chatRead") {
