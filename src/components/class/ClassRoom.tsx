@@ -1831,7 +1831,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
             } : undefined} /> : null}>
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
           <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
-            body={inHw && writing && (publishedWriting || speaking4) ? <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
+            body={inHw && writing && (publishedWriting || speaking4) ? task.type === "image" ?
+              <TaskBody task={{ ...task, options: { ...task.options, answer: false } }} /> : <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
               <fieldset disabled className="min-w-0 m-0 border-0 p-0"><TaskBody task={task} /></fieldset>
               <Link className="btn plain sm" href={writingHref}>{t("cls.hwOpenReview")}</Link>
             </> : undefined}
