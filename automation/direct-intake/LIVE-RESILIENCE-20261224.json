@@ -8,9 +8,10 @@
     "base_sha": "21123afe307f3eb0d495bfb389d849603b78cd70",
     "branch": "codex/dot/live-resilience-20261224",
     "head_sha": "9eda41467de72674deb838b429782135c60b15d0",
-    "next": "Exact final tree independently reviewed and build/engine passed; draft PR CI and expanded final browser regression ongoing. Keep draft until complete.",
+    "merge_sha": "3754affc3dbd986ea6dc2ae52989966bbff0b3fe",
+    "next": "PR #621 merged exact reviewed tree, all CI success; await CD run 51649400801 and live exact health.",
     "pr": 621,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 51648100808
   },
   "release": null,
