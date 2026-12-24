@@ -10,7 +10,7 @@ import { teacherCanGradeWriting, withoutHomeworkDraft, writingHasCountedGrammar 
 import { milestonesKey } from "../src/lib/homework-milestones";
 import { autoTarget, currentDue, sameAttempt } from "../src/lib/homework-notices";
 import { ege38Source } from "../src/lib/homework-writing-publication";
-import { arrowErrorRowVisible } from "../src/lib/homework-arrow";
+import { arrowErrorRowVisible, arrowKeyTexts } from "../src/lib/homework-arrow";
 
 const task = (type:string, content="One", options={})=>({id:"ex",type,content,options});
 for (const type of ALL_TYPES.filter(t=>TYPES[t].checkable)) test("Self check "+type,()=>{
@@ -71,6 +71,12 @@ test("Accepted arrow lines stay visible in error review", () => {
   assert.equal(arrowErrorRowVisible({ ...row, keyMatch: true, exerciseAccepted: true }), false);
   assert.equal(arrowErrorRowVisible({ ...row, filled: false, exerciseAccepted: true }), true);
   assert.equal(arrowErrorRowVisible({ ...row, hasKey: false, manuallyAccepted: true }), false);
+});
+test("A correction field starts from the key, including several options", () => {
+  assert.deepEqual(arrowKeyTexts(task("transform", "It seems that Nora does not enjoy it. | SEEM → Nora does not seem to enjoy it. / Nora doesn't seem to enjoy it.")), {
+    "0": "Nora does not seem to enjoy it. / Nora doesn't seem to enjoy it.",
+  });
+  assert.equal(arrowKeyTexts(task("essay", "text")), undefined);
 });
 test("A04–A07 B03 Priority, explicit submission and dialogue",()=>{
   const partial=describeHomework(task("open","a\nb"),{val:{0:"ok",1:" "},hwDraft:true});

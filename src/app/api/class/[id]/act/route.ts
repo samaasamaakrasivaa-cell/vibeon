@@ -22,6 +22,7 @@ import { currentCorrection, reviewedArrowStatus, isHomeworkArrow } from "@/lib/h
 import { acknowledgeChatReads } from "@/lib/chat/reads";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { readWritingWork, unfinishedReview, writingLiveKey, writtenExercise } from "@/lib/homework-writing";
+import { editPersonalMessage } from "@/lib/chat/edit-personal";
 import { messageBody, messageRequestId, personalMessage } from "@/lib/chat/messages";
 import { cleanFinal, compareEdits, editRevision, type CheckResult } from "@/lib/ai/check-core";
 import { speechAnswerSource } from "@/lib/ai/speech-answer-source";
@@ -748,6 +749,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await db.groupMessage.updateMany({ where: { ...where, groupId: gid! }, data });
         const row = await db.groupMessage.findFirst({ where: scope });
         return row && (body.type === "chatDel" || !row.deletedAt) ? out(row) : bad("message");
+      }
+      if (body.type === "chatEdit") {
+        const result = await editPersonalMessage(lesson.studentId!, user.id, body.id, body.text);
+        return result.ok ? out(result.row) : bad(result.error);
       }
       const scope = { id, senderId: user.id, studentId: lesson.studentId! };
       await db.message.updateMany({ where: { ...where, studentId: lesson.studentId! }, data });

@@ -897,6 +897,33 @@
   color: var(--text);
 }
 
+.homeworkPublishedDone {
+  background: color-mix(in srgb, var(--ok) 7%, var(--surface));
+  border-color: color-mix(in srgb, var(--ok) 30%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 30%, transparent);
+}
+
+.homeworkPublishedBar {
+  display: flex;
+  justify-content: flex-end;
+  margin-block-end: 6px;
+}
+
+.homeworkPublishedPrompt {
+  display: grid;
+  gap: 6px;
+  margin-block-end: 10px;
+}
+
+.homeworkPublishedFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+  margin-block-start: 10px;
+}
+
 .homeworkPublication {
   display: grid;
   min-width: 0;

@@ -16,7 +16,7 @@ export function HomeworkReminder({ lessonId, taskId, batchId, compact }: {
       const response = await fetch(`/api/homework/${encodeURIComponent(lessonId)}/reminder`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ taskId, batchId }),
+        body: JSON.stringify({ taskId, batchId, ...(!taskId && !batchId && compact ? { all: true } : {}) }),
       });
       if (response.status === 409) {
         setState("finished");

@@ -43,6 +43,14 @@ export function arrowKeyMatches(task: { type: string; content: string }, value: 
   return Object.fromEntries(parsed.items.map(({ answers }, index) => [index, !!value[index]?.trim() && !!answers.length && same(value[index], answers)]));
 }
 
+/** Joined key variants for a correction field. The teacher can edit this text. */
+export function arrowKeyTexts(task: { type: string; content: string }) {
+  if (!isHomeworkArrow(task.type)) return undefined;
+  const parsed = parse(task.type, task.content);
+  if (parsed.kind !== "pairsArrow") return undefined;
+  return Object.fromEntries(parsed.items.map(({ answers }, index) => [String(index), answers.join(" / ")]));
+}
+
 /** Error review keeps a counted alternative. A clean key match with no wrong try stays hidden. */
 export function arrowErrorRowVisible(row: {
   hasKey: boolean; filled: boolean; keyMatch: boolean; wasWrong: boolean; manuallyAccepted: boolean; exerciseAccepted: boolean;

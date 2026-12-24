@@ -1,5 +1,6 @@
 "use server";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
+import { editPersonalMessage } from "@/lib/chat/edit-personal";
 import { announceStudentMessage, refreshTeacherChat } from "@/lib/chat/teacher-notices";
 import { revalidatePath } from "next/cache";
 import { loginOf } from "../auth/cabinet";
@@ -63,6 +64,18 @@ export async function sendMessage(studentId: string, text: string, requestId?: s
     console.error("[chat] message notification failed", error instanceof Error ? error.name : "");
   }
   return { ok: true, message };
+}
+
+/** Edit an existing personal message without creating another message or notification. */
+export async function editThreadMessage(studentId: string, id: string, text: string) {
+  const acc = await chatAccess(studentId);
+  if (!acc) return { ok: false as const, error: "forbidden" };
+  const result = await editPersonalMessage(studentId, acc.u.id, id, text);
+  if (!result.ok) return result;
+  const message = personalMessage(result.row);
+  publish(`chat:${studentId}`, "chat", message);
+  refreshTeacherChat(acc.s.teacherId);
+  return { ok: true as const, message };
 }
 
 export async function loadThreadHistory(studentId: string, before?: string) {

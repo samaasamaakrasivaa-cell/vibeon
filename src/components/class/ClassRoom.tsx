@@ -1772,7 +1772,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               const report = key === "text" ? undefined : publication.reports?.[key];
               const speech = speaking4Slots?.[key];
               return <div key={key}>
-                {field && (original || field.text) ? <PublishedWritingFeedback original={original} field={field} /> :
+                {field && (original || field.text) ? <PublishedWritingFeedback original={original} field={field} highlighted={task.type === "essay" || task.type === "open"} /> :
                   original ? <p className="m-0 whitespace-pre-wrap">{original}</p> : null}
                 {report && <Ege38Published report={report} />}
                 {speech && <Speaking4Published report={speech} hideText />}
@@ -1783,6 +1783,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {publication.report && <Ege38Published report={publication.report} />}
           </div>
         ) : null;
+        const publishedEssay = !!publishedWriting && (task.type === "essay" || task.type === "open");
         const writingHref = `/homework/${writingLessonId}?task=${encodeURIComponent(task.id)}#exercise-${task.id}`;
         const discussion = inHw && !d.preview && (!gTeacher || !!sid) ? {
           lessonId: writingLessonId, role: d.role, summaries: d.discussionByLesson?.[writingLessonId]?.summaries ?? {},
@@ -1832,7 +1833,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
             } : undefined} /> : null}>
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
           <TaskCard key={resetTick[task.id] ?? 0} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
-            body={inHw && writing && (publishedWriting || speaking4) ? <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
+            body={inHw && writing && (publishedWriting || speaking4) ? task.type === "image" ?
+              <TaskBody task={{ ...task, options: { ...task.options, answer: false } }} /> : <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
               <fieldset disabled className="min-w-0 m-0 border-0 p-0"><TaskBody task={task} /></fieldset>
               <Link className="btn plain sm" href={writingHref}>{t("cls.hwOpenReview")}</Link>
             </> : undefined}
@@ -1918,7 +1920,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             onDrop: (e: React.DragEvent) => { e.preventDefault(); if (dragHw && overHw) { const ids = hwTasks.map((x) => x.id).filter((x) => x !== dragHw); const at = ids.indexOf(overHw.id) + (overHw.after ? 1 : 0); moveHw(dragHw, at); } setDragHw(null); setOverHw(null); },
             onDragEnd: () => { setDragHw(null); setOverHw(null); },
           } : {})}
-          className={`${!inHw ? styles.lessonTask : teacher ? "hwdrag" : ""} ${dragHw === task.id ? "hwdrag-src" : ""} ${overHw?.id === task.id ? (overHw.after ? "hwdrop-after" : "hwdrop-before") : ""} ${(inHw ? completedHomework.has(task.id) : isDone(task)) ? "tk-donebg" : !inHw && isWorked(task) ? "tk-workedbg" : ""} ${live.timer?.taskId === task.id && timerLeft > 0 ? "tk-timed" : ""} ${flash === task.id ? "cls-flash" : ""} ${teacher && hidden.has(task.id) ? "tk-teacheronly" : ""} ${gTeacher && sid ? "tk-viewing" : ""}`}>
+          className={`${!inHw ? styles.lessonTask : teacher ? "hwdrag" : ""} ${dragHw === task.id ? "hwdrag-src" : ""} ${overHw?.id === task.id ? (overHw.after ? "hwdrop-after" : "hwdrop-before") : ""} ${(inHw ? completedHomework.has(task.id) : isDone(task)) && !publishedEssay ? "tk-donebg" : !inHw && isWorked(task) ? "tk-workedbg" : ""} ${live.timer?.taskId === task.id && timerLeft > 0 ? "tk-timed" : ""} ${flash === task.id ? "cls-flash" : ""} ${teacher && hidden.has(task.id) ? "tk-teacheronly" : ""} ${gTeacher && sid ? "tk-viewing" : ""}`}>
           {/* ручка: зажать и перетащить задание домашки выше или ниже */}
           {inHw && teacher && <button type="button" className="hwgrip" title={t("cls.hwDrag")} aria-label={t("cls.hwDrag")} onPointerDown={() => setDragHw(task.id)} onPointerUp={() => !overHw && setDragHw(null)}><span aria-hidden="true">⠿</span></button>}
           {live.timer?.taskId === task.id && timerLeft > 0 && <div className={`tk-timer ${timerPaused ? "paused" : ""}`} aria-live="polite"><Icon name="clock" size="sm" />{fmtT(timerLeft)}{timerPaused ? ` · ${t("cls.tPaused")}` : ""}</div>}
@@ -1931,7 +1933,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             (lang === "ru" ? "Проверьте задание или замените его. Строка " : "Check or replace this exercise. Line ") + step.line :
             lang === "ru" ? "Преподавателю нужно проверить задание. Можно продолжать дальше." : "Your teacher needs to check this exercise. You can continue."}</div>}
           {!teacher && step?.action === "highlight" && <div className="small mb-2">{lang === "ru" ? "Выдели хотя бы одно слово" : "Highlight at least one word"}</div>}
-          {gTeacher ? (
+          {publishedEssay ? null : gTeacher ? (
             <AnswerProvider key={`${sid ?? "me"}-${resetTick[task.id] ?? 0}`} answers={sid ? ansBy[sid] ?? {} : sandbox}
               onSet={(tid, k, v) => { if (!sid) setSandbox((sb) => ({ ...sb, [tid]: { ...(sb[tid] ?? {}), [k]: v } })); else setAnswerFor(sid, tid, k, v); }} role="teacher">
               <MarkCtx.Provider value={{ ...marks, student: m?.name ?? "", members: d.group!.members, sid: sid ?? "", pick: (taskId, x) => setTaskView((v) => ({ ...v, [taskId]: x })) }}>{taskWithReview}</MarkCtx.Provider>
@@ -1948,9 +1950,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <button type="button" className="btn tinted sm mt-3" onClick={() => focusStep(step)}>
               {lang === "ru" ? "К следующему пропуску" : "Next blank"} · {step.missing[0]}/{step.count}
             </button>}
-          {publishedWriting && <div className={styles.homeworkPublishedCard}>
+          {publishedWriting && <div className={`${styles.homeworkPublishedCard}${publishedEssay ? ` ${styles.homeworkPublishedDone}` : ""}`}>
+            {publishedEssay && !!actions && <div className={styles.homeworkPublishedBar}>{actions}</div>}
+            {publishedEssay && (!!task.title.trim() || !!task.content.trim()) && <div className={styles.homeworkPublishedPrompt}>
+              {!!task.title.trim() && <b>{task.title}</b>}
+              {!!task.content.trim() && <p className="m-0 whitespace-pre-wrap">{task.content}</p>}
+            </div>}
             {inHw && !d.preview && <Link href={writingHref}>Открыть ответ и пометки</Link>}
             {publishedWriting}
+            {publishedEssay && footer && <div className={styles.homeworkPublishedFoot}>{footer}</div>}
           </div>}
           {speaking4 && <Speaking4Published report={speaking4} hideText={!!publishedWriting} />}
           {!publishedWriting && speaking4Slots && Object.entries(speaking4Slots).map(([slot, report]) =>
@@ -1970,7 +1978,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
               exerciseComment.taskId === task.id ? exerciseComment.request : 0} />}
           {!speaking && reviewBox}
           {inHw && !teacher && !speaking && reviews[task.id] && <>
-              <TeacherReviewComment review={reviews[task.id]} />
+              {!(isHomeworkArrow(task.type) && reviews[task.id].ok && !reviews[task.id].comment?.trim()) &&
+                <TeacherReviewComment review={reviews[task.id]} />}
               {reviews[task.id].ai2 ? <div className="mt-2"><StudentCheck check={reviews[task.id].ai2!} /></div> :
                 reviews[task.id].ai && <div className="mt-2"><AiCheckView check={reviews[task.id].ai!} /></div>}
             </>}
@@ -2776,6 +2785,8 @@ function Homework({ localAudio, myLessons, priorityControls, steps, saving, inde
   const attachmentIds = new Set(steps.filter((step) => step.phase === "material").map((step) => step.id));
   const exerciseTasks = tasks.filter((task) => !attachmentIds.has(task.id));
   const remainingIds = exerciseTasks.filter((task) => unfinished.has(task.id) || returned.has(task.id)).map((task) => task.id);
+  const studentRemainingIds = exerciseTasks.filter((task) => !completed.has(task.id) || returned.has(task.id)).map(({id}) => id);
+  const studentCompletedIds = exerciseTasks.filter((task) => completed.has(task.id) && !returned.has(task.id)).map(({id}) => id);
   const filters = (teacher ? [
     ["all", en ? "All" : "Все", exerciseTasks.map(t => t.id)],
     ["unfinished", en ? "Remaining" : "Осталось", remainingIds],
@@ -2785,8 +2796,8 @@ function Homework({ localAudio, myLessons, priorityControls, steps, saving, inde
     ["completed", en ? "Completed" : "Выполненные", [...completed]],
   ] : [
     ["all", t("cls.all"), exerciseTasks.map(task => task.id)],
-    ["unfinished", t("cls.hwRemaining"), remainingIds],
-    ["completed", t("cls.hwCompletedFilter"), [...completed]],
+    ["unfinished", t("cls.hwRemaining"), studentRemainingIds],
+    ["completed", t("cls.hwCompletedFilter"), studentCompletedIds],
   ]) as readonly (readonly [typeof f, string, string[]])[];
   const [audioWarning, setAudioWarning] = useState(false);
   useEffect(() => { if (!localAudio) setAudioWarning(false); }, [localAudio]);
@@ -2829,8 +2840,9 @@ function Homework({ localAudio, myLessons, priorityControls, steps, saving, inde
     const complete = exerciseIds.some((id) => completed.has(id)) &&
       !exerciseIds.some((id) => returned.has(id) || unfinished.has(id) || pendingReview.has(id));
     const nextInBatch = !done && plan && f === "all" && actions.find(s => s.batch === batch.id);
-    const batchDone = exerciseIds.filter((id) => completed.has(id)).length;
-    const batchRemaining = exerciseIds.filter((id) => unfinished.has(id) || returned.has(id)).length;
+    const batchCounted = exerciseIds.filter((id) => completed.has(id) || unfinished.has(id) || returned.has(id));
+    const batchDone = batchCounted.filter((id) => completed.has(id)).length;
+    const batchRemaining = batchCounted.filter((id) => unfinished.has(id) || returned.has(id)).length;
     const batchReview = exerciseIds.some((id) => pendingReview.has(id));
     const batchRevision = exerciseIds.some((id) => returned.has(id));
     const batchTone = batchRevision ? "orange" : batchReview ? "orange" : batchRemaining ? "blue" : "green";
@@ -2843,7 +2855,7 @@ function Homework({ localAudio, myLessons, priorityControls, steps, saving, inde
         status={batchStatus}
         tone={batchTone}
         done={batchDone}
-        total={exerciseIds.length}
+        total={batchCounted.length}
         remaining={batchRemaining}
         action={teacher && lessonId && batchRemaining > 0
           ? <HomeworkReminder lessonId={lessonId} batchId={batch.id} compact /> : undefined}
@@ -3358,7 +3370,6 @@ function Chat({ msgs, me, send, names, tgLinked, timeZone, readIds, showNames, o
             {m.replyTo && <span className="bq">{showNames && byId.get(m.replyTo)?.by !== me && <b>{names[byId.get(m.replyTo)?.by ?? ""]}</b>}{quote(m.replyTo)}</span>}
             {m.deleted ? <i>{t("cls.msgDeleted")}</i> : m.text}
             {!m.deleted && <TgAskInMsg text={m.text} mine={m.by === me} linked={tgLinked} />}
-            {m.edited && !m.deleted && <span className="class-chat-edited">{t("cls.msgEdited")}</span>}
             <ChatMessageMeta message={m} mine={m.by === me} timeZone={timeZone} read={readIds.has(m.id)} />
             {menu === m.id && !m.deleted && (
               <span className="bmenu" onClick={(e) => e.stopPropagation()}>
