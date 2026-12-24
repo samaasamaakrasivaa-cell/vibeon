@@ -42,7 +42,6 @@ import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
 import { ErrOnlyCtx, RecordingAttemptCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, Solution, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap } from "@/lib/class/lesson-answers";
-import { loadTeacherAnswers } from "@/lib/class/teacher-answers";
 import { liveWriteDelay } from "@/lib/class/live-write";
 import { hadWrongTry, isFinal, progressOf, summary, type Step } from "@/lib/tasks/progress";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
@@ -280,6 +279,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [recovery, setRecovery] = useState<LocalDraft[]>([]);
   const draftPrefix = `vo:assignment:${d.me.id}:${d.homeworkLessonId ?? d.id}:${own}:`;
   const answerRecovery = useRef(0);
+  const recoveryInFlight = useRef<{ stamp: string; controller: AbortController } | undefined>(undefined);
   const [lessonSeen, setLessonSeen] = useState({ id: d.id, stamp: lessonStamp });
   if (lessonSeen.stamp !== lessonStamp) {
     if (lessonSeen.id !== d.id) { pendingStudentText.current.clear(); acknowledged.current.clear(); setSaveState(undefined); setConflict(false); }
@@ -873,7 +873,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   }, [d.id, d.me.id, d.preview, d.tasks, d.templateId, pinnedAt, tab, reviewAssignmentFor, refreshHomework, refreshWriting, teacher, router, own, showStudentNavigation, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice, checkPinnedLesson, prepareStudentRefresh]);
   const lastChatConnection = useRef<string | null>(null);
   const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
-    if (teacher) void recoverTeacherAnswers();
+    if (teacher) void recoverTeacherAnswers(true);
     else checkPinnedLesson();
     if (lastChatConnection.current === d.id) {
       if (!teacher) prepareStudentRefresh(true, true);
@@ -1045,21 +1045,70 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const entry = d.homeworkHistory?.find((item) => item.sid === sid);
     if (entry) void navigateHomework(homeworkHistoryLink(entry.id, historyFrom, sid));
   }
-  async function recoverTeacherAnswers() {
+  async function recoverTeacherAnswers(onReconnect = false) {
+    if (onReconnect) await flushAnswers();
+    if (lessonStamp !== lessonStampRef.current) return;
+    // When the teacher has a local write in flight, don't replace that optimistic
+    // value with a snapshot read before its commit. The next check will reconcile.
+    if (!teacher || recoveryInFlight.current?.stamp === lessonStamp ||
+        answerWrites.current.length || Object.keys(queuedAnswers.current).length) return;
+    recoveryInFlight.current?.controller.abort();
+    const controller = new AbortController();
+    const flight = { stamp: lessonStamp, controller };
+    recoveryInFlight.current = flight;
     const request = ++answerRecovery.current;
     const before = answersRef.current;
-    await flushAnswers();
-    const saved = await loadTeacherAnswers(d.id, d.templateId).catch(() => null);
-    if (!saved || request !== answerRecovery.current || lessonStamp !== lessonStampRef.current) return;
-    const taskIds = d.tasks.map(({ id }) => id);
-    setAnsBy((current) => {
-      const next = { ...current };
-      for (const [sid, answers] of Object.entries(saved)) {
-        next[sid] = recoverAnswerMap(current[sid] ?? {}, before[sid] ?? {}, answers, taskIds);
-      }
-      return next;
-    });
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const response = await fetch(`/api/class/${d.id}/answers?templateId=${encodeURIComponent(d.templateId ?? "")}`, {
+        cache: "no-store", signal: controller.signal,
+      });
+      if (!response.ok) return;
+      const saved = await response.json() as Record<string, Answers> | null;
+      if (!saved || request !== answerRecovery.current || lessonStamp !== lessonStampRef.current || controller.signal.aborted) return;
+      const taskIds = d.tasks.filter(task => onReconnect || task.section === "lesson").map(({ id }) => id);
+      setAnsBy((current) => {
+        const next = { ...current };
+        let changed = false;
+        for (const [sid, answers] of Object.entries(saved)) {
+          const old = current[sid] ?? {};
+          const recovered = recoverAnswerMap(old, before[sid] ?? {}, answers, taskIds);
+          if (JSON.stringify(recovered) !== JSON.stringify(old)) {
+            next[sid] = recovered;
+            changed = true;
+          }
+        }
+        return changed ? next : current;
+      });
+    } catch { /* The next visible-tab check or reconnect retries. */ }
+    finally {
+      clearTimeout(timeout);
+      if (recoveryInFlight.current === flight) recoveryInFlight.current = undefined;
+    }
   }
+  const answerRecoveryRef = useRef(recoverTeacherAnswers);
+  answerRecoveryRef.current = recoverTeacherAnswers;
+  useEffect(() => {
+    if (!teacher || tab !== "lesson") return;
+    // SSE is still the fast path. A stream can remain open while an individual
+    // event is lost (or a proxy buffers it), so reconcile saved answers without
+    // reloading the lesson or interrupting the teacher's local navigation.
+    const check = () => { if (!document.hidden && navigator.onLine) void answerRecoveryRef.current(); };
+    check();
+    const timer = setInterval(check, 1_500);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    window.addEventListener("online", check);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
+      recoveryInFlight.current?.controller.abort();
+      recoveryInFlight.current = undefined;
+      ++answerRecovery.current;
+    };
+  }, [teacher, tab, d.id, d.templateId]);
   const returnToCabinet = async () => {
     await Promise.allSettled(homeworkWrites.current);
     try {
