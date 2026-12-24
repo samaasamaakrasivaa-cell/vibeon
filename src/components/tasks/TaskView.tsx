@@ -8,6 +8,7 @@ import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { isTaskTimerSeconds, numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
 import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, type Seg } from "@/lib/tasks/parse";
+import { availableDragWord, GAP_DRAG_TILE_TYPE, occupiedDragTiles, parseGapDragTile, type GapDragTile } from "@/lib/tasks/drag-bank";
 import { TaskVideo } from "./TaskVideo";
 import { Icon } from "../Icon";
 import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
@@ -265,7 +266,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const drag = kind === "gap" && (task.type === "drag" || o.mode === "drag");
   const ck = useChecker(o, task.id);
   const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
-  const [pick, setPick] = useState<string | null>(null);
+  const [pick, setPick] = useState<GapDragTile | null>(null);
   const visible = useReviewRows(p.kind === "gaps" ? p.lines : [], (line, i) =>
     line.some((s, si) => s.t === "gap" && (!same(val[`${i}:${si}`] ?? "", s.answers) || ck.wasWrong(`${i}:${si}`))));
   const key = useKey(); // учителю правильный ответ всплывает зелёным словом при наведении на пропуск
@@ -288,16 +289,30 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
     <div className="flex flex-col gap-4">
       {groups.map((g, gi) => {
         const bank = shuffle(g.flatMap(({ l }) => l.flatMap((s) => (s.t === "gap" ? [s.answers[0]] : []))), task.id + gi);
-        const used = new Set(g.flatMap(({ l, i }) => l.map((_, si) => val[`${i}:${si}`]).filter(Boolean)));
+        const used = occupiedDragTiles(bank, g.flatMap(({ l, i }) => l.flatMap((s, si) => s.t === "gap" ? [val[`${i}:${si}`] ?? ""] : [])));
+        const pickedWord = availableDragWord(pick, task.id, gi, bank, used);
+        const place = (k: string, tile: GapDragTile | null) => {
+          const word = availableDragWord(tile, task.id, gi, bank, used);
+          if (word !== undefined && val[k] !== word) set(k, word);
+        };
         return (
           <div key={gi} className={groups.length > 1 ? "tk-series" : ""}>
             {groups.length > 1 && <div className="small mb-2 font-semibold text-text3">{t("tk.series", { n: gi + 1 })}</div>}
             {drag && (
               <div className="tk-bank">
-                {bank.map((w, wi) => (
-                  <button key={wi} type="button" className={`tk-chip ${pick === w ? "on" : ""}`} disabled={used.has(w)} onClick={() => setPick(pick === w ? null : w)}
-                    draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", w)}>{w}</button>
-                ))}
+                {bank.map((w, wi) => {
+                  const tile = { taskId: task.id, series: gi, index: wi, word: w };
+                  const selected = pickedWord !== undefined && pick?.index === wi;
+                  return (
+                    <button key={wi} type="button" className={`tk-chip ${selected ? "on" : ""}`} disabled={used.has(wi)} aria-pressed={selected}
+                      onClick={() => setPick(selected ? null : tile)}
+                      draggable={!used.has(wi)} onDragStart={(e) => {
+                        if (used.has(wi)) { e.preventDefault(); return; }
+                        e.dataTransfer.setData(GAP_DRAG_TILE_TYPE, JSON.stringify(tile));
+                        e.dataTransfer.effectAllowed = "move";
+                      }}>{w}</button>
+                  );
+                })}
               </div>
             )}
             <ol className="tk-lines">
@@ -316,8 +331,17 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                             <Drop value={val[k] ?? ""} options={s.options!} answers={s.answers} onChange={(v) => set(k, v)} mark={m} label={`gap ${i + 1}`} />
                           ) : drag ? (
                             <button type="button" data-ans={key ? s.answers.join(" / ") : undefined} className={`tk-slot ${m ?? ""} ${val[k] ? "full" : ""}`}
-                              onClick={() => { if (pick) { set(k, pick); setPick(null); } else set(k, ""); }}
-                              onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); set(k, e.dataTransfer.getData("text/plain")); }}>
+                              aria-label={`gap ${gapNumbers.get(k)}${val[k] ? `: ${val[k]}` : ""}`}
+                              onClick={() => {
+                                if (pick) { place(k, pick); setPick(null); } else set(k, "");
+                              }}
+                              onDragOver={(e) => {
+                                if (e.dataTransfer.types.includes(GAP_DRAG_TILE_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }
+                              }} onDrop={(e) => {
+                                e.preventDefault();
+                                place(k, parseGapDragTile(e.dataTransfer.getData(GAP_DRAG_TILE_TYPE)));
+                                setPick(null);
+                              }}>
                               {val[k] || " "}
                             </button>
                           ) : <>
