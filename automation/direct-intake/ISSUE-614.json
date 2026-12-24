@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "key": "ISSUE-614",
+  "source": "direct",
+  "owner": "dot",
+  "claim_id": "8f614bd50621424b8e6296164b8ac614",
+  "issue": 614,
+  "progress": {
+    "stage": "implementation",
+    "next": "Implement five confirmed teacher-audit fixes on exact base, isolated regression tests, then standard CI/CD. Owner waived independent review.",
+    "base_sha": "999951dd6c3dbcd206d89180dabe5078f86c3f26",
+    "branch": "codex/dot/teacher-audit-614"
+  },
+  "handoff": null,
+  "release": null
+}
