@@ -1,7 +1,6 @@
 import "server-only";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
-import { builderRevision } from "../tasks/builder-revision";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { classroomHomework, homeworkTaskIds } from "../class/homework-template";
@@ -25,12 +24,24 @@ export async function editEarlierHomeworkTask(
     const homework = classroomHomework(row, lesson.live, lesson.templateId);
     if (!homeworkTaskIds(homework).includes(taskId)) return false;
     const where = { id: taskId, templateId, type: edit.type, template: { unit: { course: { teacherId } } } };
+    // Match the answer transaction's LessonInstance -> Task lock order.
+    // Take the Task lock before reading answers so a concurrent save either
+    // commits before our protection check or observes the new revision.
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT t.id FROM "Task" t
+      JOIN "LessonTemplate" l ON l.id = t."templateId"
+      JOIN "Unit" u ON u.id = l."unitId"
+      JOIN "Course" c ON c.id = u."courseId"
+      WHERE t.id = ${taskId} AND t."templateId" = ${templateId} AND c."teacherId" = ${teacherId}
+      FOR UPDATE OF t
+    `;
+    if (!locked.length) return false;
     const task = await tx.task.findFirst({ where });
     if (!task || !isAssignedHomeworkTask(task, homework)) return false;
     // Published reviews are bound to the exact prompt. Other exercises can also
     // use row indices in unfinished answers. Check all uses of the same Task.
     // Normalization can add empty arrays to old options. A title-only edit
-    // must keep the original options verbatim, including older formats.
+    // must keep the original options apart from the internal revision token.
     const withoutRevision = (value: unknown) => {
       const { builderRevision: _revision, ...other } = (value ?? {}) as Record<string, unknown>;
       return other;
@@ -38,6 +49,7 @@ export async function editEarlierHomeworkTask(
     const optionsChanged = !isDeepStrictEqual(withoutRevision(task.options), withoutRevision(submittedOptions)) &&
       !isDeepStrictEqual(withoutRevision(task.options), withoutRevision(edit.options));
     const changingExercise = edit.content !== task.content || optionsChanged;
+    const changingRevision = changingExercise || edit.title !== task.title;
     const freeResponse = ["essay", "record"].includes(task.type) || (task.type === "speak" && !optionsChanged)
       || (task.type === "image" && (task.options as { answer?: boolean } | null)?.answer === true);
     const protectedAnswer: Prisma.AnswerWhereInput = freeResponse
@@ -48,12 +60,14 @@ export async function editEarlierHomeworkTask(
       ...(changingExercise ? { answers: { none: protectedAnswer } } : {}),
     }, data: {
       title: edit.title, content: edit.content,
-      // Preserve the established earlier-homework workflow; a card already
-      // stamped by Builder must never lose its revision through that path.
-      ...(changingExercise && builderRevision(task.options) ? { options: {
+      // Every actual edit to the prompt (including a formerly unversioned
+      // task or title-only correction) must give old tabs a stale-task
+      // response. Keep all existing option fields on a title-only edit;
+      // published reviews and saved drafts are not rewritten.
+      ...(changingRevision ? { options: {
         ...((optionsChanged ? edit.options : task.options ?? {}) as Prisma.InputJsonObject),
         builderRevision: randomUUID(),
-      } } : optionsChanged ? { options: edit.options } : {}),
+      } } : {}),
     } });
     if (!result.count && changingExercise && await tx.answer.findFirst({
       where: { taskId, ...protectedAnswer }, select: { id: true },

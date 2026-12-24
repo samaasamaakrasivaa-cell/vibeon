@@ -35,6 +35,7 @@ export async function lockBuilderTemplates(tx: Prisma.TransactionClient, templat
  */
 export async function builderHistoryProtected(
   tx: Prisma.TransactionClient, teacherId: string, templateIds: string[], taskIds?: string[],
+  options: { allowTimingOnlyAnswers?: boolean } = {},
 ): Promise<boolean> {
   const whole = taskIds === undefined;
   if (!templateIds.length) return false;
@@ -51,9 +52,27 @@ export async function builderHistoryProtected(
     where: { templateId: { in: templateIds } }, select: { id: true },
   })).map(({ id }) => id);
   if (ids.length) {
-    // All stored answers count, including empty (timing-only) drafts: the
-    // learner has interacted with this version of the material.
-    if (await tx.answer.findFirst({ where: { taskId: { in: ids } }, select: { id: true } })) return true;
+    // Only a same-card edit in the live lesson may exempt a row created by
+    // timing telemetry. A deletion, change of type/placement/visibility, or
+    // template rewrite still protects every row (including duration).
+    // Compare the entire JSON object to {}, not a score/truthiness test:
+    // choice 0, explicit blanks, and any comments/attempt metadata are work.
+    const timingOnly: Prisma.AnswerWhereInput = {
+      status: "DRAFT", payload: { equals: {} }, attempts: 0,
+      teacherReview: { equals: Prisma.DbNull }, aiDraft: { equals: Prisma.DbNull },
+      shownToStudent: false,
+      lessonMs: { gte: 0 }, hwMs: { gte: 0 },
+      OR: [{ lessonMs: { gt: 0 } }, { hwMs: { gt: 0 } }],
+      lessonInstance: { status: "PLANNED", finishedAt: null, templateId: { in: templateIds } },
+    };
+    const mayIgnoreTiming = !whole && options.allowTimingOnlyAnswers === true;
+    if (await tx.answer.findFirst({ where: {
+      taskId: { in: ids }, ...(mayIgnoreTiming ? { NOT: timingOnly } : {}),
+    }, select: { id: true } })) return true;
+    // The AI-review journal can retain a review independently of Answer.
+    if (mayIgnoreTiming && await tx.aiReview.findFirst({
+      where: { teacherId, taskId: { in: ids } }, select: { id: true },
+    })) return true;
     if (await tx.question.findFirst({ where: { taskId: { in: ids } }, select: { id: true } })) return true;
     if (await tx.homework.findFirst({
       where: { OR: [

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { PrismaClient } from "@prisma/client";
+import { PrismaClient, Prisma } from "@prisma/client";
 
 const url = new URL(process.env.DATABASE_URL ?? "");
 assert.ok(["localhost", "127.0.0.1"].includes(url.hostname) &&
@@ -116,6 +116,66 @@ async function main() {
     assert.notEqual(builderRevision(latestOptions), revision);
     assert.equal(acceptsBuilderRevision(latestOptions, revision), false);
     assert.equal(acceptsBuilderRevision(latestOptions, builderRevision(latestOptions)), true);
+
+    // A real tick creates only a duration row. The same-card prompt may be
+    // fixed live, but neither a destructive change nor any learner content
+    // (especially first-choice index 0) may be mistaken for timing telemetry.
+    const viewed = await card(planned.id);
+    const viewedLesson = await lesson(planned.id, learner2.id);
+    const timing = await db.answer.create({ data: {
+      lessonInstanceId: viewedLesson.id, studentId: learner2.id, taskId: viewed.id,
+      status: "DRAFT", payload: {}, lessonMs: 5432,
+    } });
+    assert.equal((await actions.saveTask(planned.id, viewed.id, input("Fix wording?\nYes*\nNo"))).ok, true);
+    assert.ok(builderRevision((await db.task.findUniqueOrThrow({ where: { id: viewed.id } })).options));
+    assert.deepEqual(await db.answer.findUnique({ where: { id: timing.id } }), timing);
+    assert.deepEqual(await actions.deleteTask(viewed.id), protectedResult);
+    assert.deepEqual(await actions.toggleStudentSees(viewed.id), protectedResult);
+    assert.deepEqual(await actions.toggleTaskHidden(viewed.id), protectedResult);
+    assert.deepEqual(await actions.saveTask(planned.id, viewed.id, input("Topic", "essay")), protectedResult);
+    assert.deepEqual(await actions.placeTasks(planned.id, "homework", null, [viewed.id]), protectedResult);
+    assert.deepEqual(await actions.saveTask(planned.id, viewed.id, { ...input("Private?\nYes*\nNo"), options: { teacherOnly: true } }), protectedResult);
+    const changeViewed = () => actions.saveTask(planned.id, viewed.id, input("Another wording?\nYes*\nNo"));
+    for (const payload of [{ ans: { 0: [0] } }, { text: "" }, { gnotes: { 0: "Comment" } }, { rounds: [] }]) {
+      await db.answer.update({ where: { id: timing.id }, data: { payload } });
+      assert.deepEqual(await changeViewed(), protectedResult);
+    }
+    await db.answer.update({ where: { id: timing.id }, data: { payload: {}, attempts: 1 } });
+    assert.deepEqual(await changeViewed(), protectedResult);
+    await db.answer.update({ where: { id: timing.id }, data: { attempts: 0, teacherReview: { comment: "Retain" } } });
+    assert.deepEqual(await changeViewed(), protectedResult);
+    await db.answer.update({ where: { id: timing.id }, data: { teacherReview: Prisma.DbNull, shownToStudent: true } });
+    assert.deepEqual(await changeViewed(), protectedResult);
+    await db.answer.update({ where: { id: timing.id }, data: { shownToStudent: false, aiDraft: { source: "Retain" } } });
+    assert.deepEqual(await changeViewed(), protectedResult);
+    await db.answer.update({ where: { id: timing.id }, data: { aiDraft: Prisma.DbNull } });
+    const viewingAssignment = await db.homework.create({ data: {
+      lessonInstanceId: viewedLesson.id, taskIds: [viewed.id], extraTaskIds: [], wordTraining: [],
+    } });
+    assert.deepEqual(await changeViewed(), protectedResult);
+    await db.homework.delete({ where: { id: viewingAssignment.id } });
+    // The existing timing row can race with the first real answer (FK
+    // insertion alone no longer provides protection). Match the act route's
+    // task share lock. The editor must wait and observe the committed answer.
+    let finishViewing!: () => void, viewingStarted!: () => void;
+    const viewingGate = new Promise<void>(resolve => { finishViewing = resolve; });
+    const viewingBegun = new Promise<void>(resolve => { viewingStarted = resolve; });
+    const firstAnswer = db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${viewedLesson.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${viewed.id} FOR SHARE`;
+      await tx.answer.update({ where: { id: timing.id }, data: { payload: { ans: { 0: [0] } } } });
+      viewingStarted();
+      await viewingGate;
+    }, builderTransactionOptions);
+    await viewingBegun;
+    const raceEdit = changeViewed();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    finishViewing();
+    await firstAnswer;
+    assert.deepEqual(await raceEdit, protectedResult);
+    const answeredTiming = await db.answer.findUniqueOrThrow({ where: { id: timing.id } });
+    assert.deepEqual(answeredTiming.payload, { ans: { 0: [0] } });
+    assert.equal(answeredTiming.lessonMs, timing.lessonMs);
 
     assert.equal((await actions.saveTask(planned.id, null, input("Insert [card]", "gap", "New card"))).ok, true);
     assert.deepEqual(await actions.deleteLessonTemplate(planned.id), protectedResult);

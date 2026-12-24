@@ -3,17 +3,17 @@
 import { pinnedLessonDecision } from "@/lib/class/pinned-lesson";
 import { useCallback, useEffect, useRef } from "react";
 
-const CHECK_INTERVAL_MS = 15_000;
+const CHECK_INTERVAL_MS = 5_000;
 const MISMATCH_RETRY_MS = 1_000;
 const MAX_MISMATCH_RETRIES = 5;
 
 /** Recheck the pinned lesson even if a one-off stream event was lost. */
 export function usePinnedLesson(
-  lessonId: string, templateId: string | null, pinnedAt: number, enabled: boolean,
-  refresh: () => void, onCurrent: () => void,
+  lessonId: string, templateId: string | null, pinnedAt: number, materialRevision: string, preview: boolean, enabled: boolean,
+  refresh: (reason: "pin" | "material") => void, onCurrent: () => void,
 ) {
-  const current = useRef({ lessonId, templateId, pinnedAt, refresh, onCurrent });
-  current.current = { lessonId, templateId, pinnedAt, refresh, onCurrent };
+  const current = useRef({ lessonId, templateId, pinnedAt, materialRevision, refresh, onCurrent });
+  current.current = { lessonId, templateId, pinnedAt, materialRevision, refresh, onCurrent };
   const checkRef = useRef<() => void>(() => {});
   const check = useCallback(() => checkRef.current(), []);
 
@@ -27,13 +27,14 @@ export function usePinnedLesson(
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const reconcile = async () => {
       if (!active) return;
-      if (document.hidden) return;
+      if (document.hidden || !navigator.onLine) return;
       if (running) { checkAgain = true; return; }
       running = true;
+      const requestedView = current.current;
       request = new AbortController();
       const timeout = setTimeout(() => request?.abort(), 8_000);
       try {
-        const response = await fetch(`/api/class/${lessonId}/template`, {
+        const response = await fetch(`/api/class/${lessonId}/template${preview ? "?preview=student" : ""}`, {
           cache: "no-store",
           signal: request.signal,
         });
@@ -41,12 +42,21 @@ export function usePinnedLesson(
         const result = await response.json();
         const view = current.current;
         if (!active || view.lessonId !== lessonId) return;
+        // A material/pin snapshot that arrived during this request could be
+        // newer than the response. Recheck instead of refreshing from it.
+        if (view.templateId !== requestedView.templateId || view.pinnedAt !== requestedView.pinnedAt ||
+            view.materialRevision !== requestedView.materialRevision) {
+          checkAgain = true;
+          return;
+        }
         const decision = pinnedLessonDecision(
-          { templateId: view.templateId, pinnedAt: view.pinnedAt },
+          { templateId: view.templateId, pinnedAt: view.pinnedAt, materialRevision: view.materialRevision },
           result,
         );
         if (decision === "refresh") {
-          view.refresh();
+          if (!navigator.onLine) return;
+          const pin = result.templateId !== view.templateId || result.pinnedAt !== view.pinnedAt;
+          view.refresh(pin ? "pin" : "material");
           // The page refresh may have started before this pin was saved.
           if (mismatches < MAX_MISMATCH_RETRIES) {
             mismatches += 1;
@@ -84,9 +94,9 @@ export function usePinnedLesson(
       window.removeEventListener("online", run);
       clearInterval(interval);
     };
-  }, [enabled, lessonId]);
+  }, [enabled, lessonId, preview]);
 
   // A refresh may have started before the teacher pinned another lesson.
-  useEffect(check, [check, enabled, lessonId, templateId, pinnedAt]);
+  useEffect(check, [check, enabled, lessonId, templateId, pinnedAt, materialRevision]);
   return check;
 }

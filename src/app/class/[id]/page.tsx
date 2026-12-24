@@ -37,6 +37,7 @@ import { lessonLinks } from "@/lib/class/lesson-discussion";
 import { lockedExamTasks, prioritySnapshot } from "@/lib/class/homework-priority-server";
 import { isEmptyPayload } from "@/lib/class/carry";
 import { loadClassAnswers } from "@/lib/class/load-answers";
+import { materialRevision } from "@/lib/class/material-revision";
 import { hadWrongTry, isFinal, progressOf } from "@/lib/tasks/progress";
 import type { TaskOptions, TaskType } from "@/lib/tasks/catalog";
 
@@ -151,6 +152,14 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     ...(role === "teacher" ? { sourceTemplateId: task.templateId } : {}),
   }))];
   const assigned = new Set(assignedHomeworkTasks(tasks, homeworkAssignment).map((task) => task.id));
+  // Fingerprint the same rows the rendered material came from, not a second
+  // read which may already contain an edit that the current page cannot see.
+  const revision = materialRevision({
+    role, template: data?.l ?? null, tasks: [...(data?.l.tasks ?? []), ...historical],
+    assignments: [...memberSnapshots].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+      .map(member => classroomHomework(member.homework, member.live, member.templateId)),
+    liveHidden: live.hidden,
+  });
   // Never project an earlier lesson's inherited answers into a new assignment.
   for (const member of memberSnapshots) {
     const selection = classroomHomework(member.homework, member.live, member.templateId);
@@ -322,7 +331,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         practiceEnabled:studentHomework && process.env.SESSION_PRACTICE !== "off",
         meeting:role === "teacher" && meetingsEnabled() && meetingAvailable(lesson) && !slot.some(l => l.status === "DONE" && !meetingAvailable(l))
           ? readMeeting(host) : undefined,
-        id, templateId: templateId, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),
+        id, templateId: templateId, materialRevision: revision, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),
         ...(group ? { group: { title: grp?.title ?? members.map((m) => m.name.split(" ")[0]).join(", "), members: role === "teacher" ? members : members.filter((m) => m.instanceId === lesson.id) } } : {}),
         ...(group && role === "teacher" ? { byStudent: Object.fromEntries(members.map((m) => [m.sid, pack(m.sid)])) } : {}),
         teacher: { id: teacherUser.id, name: teacherUser.name, lastName: teacherUser.lastName },
