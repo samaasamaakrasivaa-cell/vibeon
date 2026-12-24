@@ -7,7 +7,7 @@
   "progress": {
     "base_sha": "63ca62ca6980c93b4c6214dfe476625babcada9d",
     "branch": "codex/dot/learner-audit-612",
-    "next": "PR CI green; merge equals tested content; push run 51590303622 pending. Confirm CD and site SHA before release receipt.",
+    "next": "LIVE verified 16:12 MSK; CD 51590303622, PR proof comment 8034058224. Independent review waived by owner; no fabricated review receipt.",
     "stage": "publication",
     "head_sha": "8032e73a514d73f9c1e3e72bae9d883ce4223a01",
     "pr": 613,
