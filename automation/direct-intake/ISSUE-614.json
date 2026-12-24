@@ -6,10 +6,13 @@
   "claim_id": "8f614bd50621424b8e6296164b8ac614",
   "issue": 614,
   "progress": {
-    "stage": "implementation",
-    "next": "Implement five confirmed teacher-audit fixes on exact base, isolated regression tests, then standard CI/CD. Owner waived independent review.",
+    "stage": "review",
+    "next": "All five local regressions and build pass; exact final build rerun + PR CI pending. Owner waived independent review; no merge before green.",
     "base_sha": "999951dd6c3dbcd206d89180dabe5078f86c3f26",
-    "branch": "codex/dot/teacher-audit-614"
+    "branch": "codex/dot/teacher-audit-614",
+    "head_sha": "32f6213f31177efc2f6ed9f07ccdde8dd240fcb5",
+    "pr": 615,
+    "test_run": 51599612973
   },
   "handoff": null,
   "release": null
