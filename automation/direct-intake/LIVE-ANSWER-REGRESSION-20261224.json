@@ -8,9 +8,10 @@
     "base_sha": "390422108665c962c103b2bf8db34255ca846592",
     "branch": "codex/dot/lesson-live-answers-20261224",
     "head_sha": "46e9f41b40f133b468611f5342e69676e3460c4f",
-    "next": "Exact production build/typecheck/browser sync incl missed event, partial typing, stale snapshot, group isolation and old checked history passed; prior classroom regression and CI in progress.",
+    "merge_sha": "21123afe307f3eb0d495bfb389d849603b78cd70",
+    "next": "PR #619 merged; exact tested tree matched, all 3 PR CI jobs successful. Await CD run 51638195216, verify released status and public health twice.",
     "pr": 619,
-    "stage": "review",
+    "stage": "publication",
     "test_run": 51636595199
   },
   "release": null,
