@@ -26,6 +26,7 @@ import type { currentWritingPublication } from "@/lib/homework-writing-server";
 import type { Speaking4Report } from "@/lib/speaking4-review";
 import { HomeworkTimeline, homeworkHistoryLink, homeworkHistoryStatusText, homeworkHistoryTone, type HomeworkHistoryEntry } from "./HomeworkTimeline";
 import { HomeworkPlaque, StudentHomeworkSummary } from "./StudentHomeworkSummary";
+import { homeworkMaterialTitle } from "@/lib/class/homework-material-title";
 import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -96,7 +97,7 @@ type AttachmentTarget = {
   rubricId: string | null;
   position: { index: number; before?: string; after?: string };
 };
-type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean; archivedMaterial?: boolean; sourceTemplateId?: string };
+type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean; archivedMaterial?: boolean; sourceTemplateId?: string; sourceTitle?: string };
 const KEYSTROKE_IDLE_MS = 50;
 const KEYSTROKE_MAX_WAIT_MS = 100;
 const KEYSTROKE_MIN_INTERVAL_MS = 150;
@@ -272,7 +273,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     setStaleTaskDrafts(current => ({ ...current, [taskId + ":" + key]: previousText(key, value) }));
   }, []);
   const pendingStudentText = useRef(new Map<string, {
-    stamp: string; taskId: string; generation: number; taskRevision?: string; field: string; value: unknown; retryAfter: number;
+    stamp: string; taskId: string; generation: number; taskRevision?: string; field: string; value: unknown; retryAfter: number; assigned?: boolean;
     write: (keepalive: boolean) => Promise<unknown>;
   }>());
   const [saveState, setSaveState] = useState<"saving" | "saved" | "error">();
@@ -300,8 +301,21 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (lessonSeen.id !== d.id) { pendingStudentText.current.clear(); acknowledged.current.clear(); setSaveState(undefined); setConflict(false); }
     setLessonSeen({ id: d.id, stamp: lessonStamp });
     if (!teacher && lessonSeen.id === d.id) {
-      setTab("lesson");
+      // The pinned material changes in the background. Don't take a student
+      // out of an already assigned homework (or unmount their recording).
+      if (tab !== "homework") setTab("lesson");
       setRubric(d.rubrics[0]?.id ?? null);
+      // A homework draft belongs to this lesson instance, task revision and
+      // attempt, not the current material. Keep retrying it only when that
+      // exact assignment survives the switch. Ordinary lesson drafts keep
+      // their old stamp until that lesson is opened again.
+      for (const draft of pendingStudentText.current.values()) {
+        const scope = answerScopeFor(draft.taskId, own);
+        if (draft.stamp === lessonSeen.stamp && draft.assigned && scope?.assigned &&
+            scope.generation === draft.generation && scope.revision === (draft.taskRevision ?? null)) {
+          draft.stamp = lessonStamp;
+        }
+      }
     }
     const server = gTeacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.answers])) : { [own]: d.answers };
     const pending = !teacher ? [...pendingStudentText.current.values()].filter((edit) => edit.stamp === lessonStamp && edit.generation === generationFor(edit.taskId, own) &&
@@ -1374,7 +1388,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       try { sessionStorage.setItem(storage, snapshot); } catch { /* Keep in-memory retry and exit warning. */ }
       setSaveState("saving");
       setRecovery((items) => items.filter((item) => item.storage !== storage));
-      const draft = { stamp: lessonStamp, taskId, generation, taskRevision, field: key, value, retryAfter: 0, write: async (keepalive: boolean) => {
+      const draft = { stamp: lessonStamp, assigned: true, taskId, generation, taskRevision, field: key, value, retryAfter: 0, write: async (keepalive: boolean) => {
         if (!keepalive && opening?.ready && opening === shortOpening.current) await opening.ready;
         if (pendingStudentText.current.get(queueKey) !== draft) return;
         const result = await write(keepalive);
@@ -3143,9 +3157,9 @@ function Homework({ localAudio, myLessons, priorityControls, steps, saving, inde
     const batchStatus = batchRevision ? t("cls.hwHistoryRevision") : batchReview ? t("hwT.review") : batchRemaining ? t(batchDone ? "cls.hwTimelineInProgress" : "cls.hwTimelineNotStarted") : t("cls.hwTimelineDone");
     const olderBatch = batches[0]?.id !== batch.id;
     return <section key={batch.id} className={styles.homeworkBatch}>
-      {olderBatch && <HomeworkPlaque
+      {(olderBatch || batches.length > 1 || homeworkMaterialTitle(tasks.filter(task => assigned.has(task.id)), lessonTitle) !== lessonTitle) && <HomeworkPlaque
         date={batch.issuedAt ? t("cls.hwBatchFrom", { d: batchDateFormat.format(new Date(batch.issuedAt)) }) : t("cls.hwBatchEarlier")}
-        title={currentHistory?.title ?? lessonTitle}
+        title={homeworkMaterialTitle(tasks.filter(task => assigned.has(task.id)), currentHistory?.title ?? lessonTitle)}
         status={batchStatus}
         tone={batchTone}
         done={batchDone}
@@ -3195,13 +3209,13 @@ function Homework({ localAudio, myLessons, priorityControls, steps, saving, inde
           <button type="button" aria-pressed={f === "unfinished"} onClick={() => setF("unfinished")}>{t("cls.hwUnfinished")} · {unfinished.size}</button>
         </div>
       )}
-      {!teacher && tasks.length > 0 && <>
-        {currentHistory && currentLesson && currentStudent && navigateHomework ? <StudentHomeworkSummary
+      {!teacher && (currentHistory || history.length > 0) && (currentLesson && currentStudent && navigateHomework ? <StudentHomeworkSummary
           entry={currentHistory} history={history} currentLesson={currentLesson} currentStudent={currentStudent}
           historyFrom={historyFrom} preview={preview} navigate={navigateHomework} /> : currentHistory && <HomeworkPlaque
           date={currentHistory.longDate ?? currentHistory.date} title={currentHistory.title}
           status={homeworkHistoryStatusText(currentHistory, t, lang)} tone={homeworkHistoryTone(currentHistory)}
-          done={currentHistory.done} total={currentHistory.total} remaining={currentHistory.remaining} />}
+          done={currentHistory.done} total={currentHistory.total} remaining={currentHistory.remaining} />)}
+      {!teacher && tasks.length > 0 && <>
         <HomeworkNext plan={plan} myLessons={myLessons} steps={steps} actions={actions} en={en} saving={saving} pending={pendingReview.size} go={go} hideProgress />
         {independent?.fragments && <ShortHomework key={independent.lesson} lesson={independent.lesson}
           steps={steps} rules={fragmentRules(steps, tasks)} en={en} disabled={saving} planning={independent.planning}

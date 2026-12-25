@@ -40,7 +40,7 @@ export function HomeworkPlaque({ date, title, status, tone, done, total, remaini
 }
 
 export function StudentHomeworkSummary({ entry, history, currentLesson, currentStudent, historyFrom, preview, navigate }: {
-  entry: HomeworkHistoryEntry;
+  entry?: HomeworkHistoryEntry;
   history: HomeworkHistoryEntry[];
   currentLesson: string;
   currentStudent: string;
@@ -50,9 +50,22 @@ export function StudentHomeworkSummary({ entry, history, currentLesson, currentS
 }) {
   const { t, lang } = useT();
   const [open, setOpen] = useState(false);
-  const others = history.filter((item) => item.sid === currentStudent);
+  const others = history.filter((item) => item.sid === currentStudent && item.id !== currentLesson);
+  const outstanding = others.filter(item => item.remaining > 0 || item.needsRevision || (item.optional && item.optional.done < item.optional.total));
+  const otherLinks = others.filter(item => !outstanding.includes(item));
+  const renderLink = (item: HomeworkHistoryEntry) => {
+    const href = homeworkHistoryLink(item.id, historyFrom, undefined, preview);
+    return <Link key={item.id} href={href} prefetch={false}
+      onNavigate={(event) => { event.preventDefault(); navigate(href); setOpen(false); }}>
+      <span className={styles.homeworkPlaqueDate}>{item.longDate ?? item.date}</span>
+      <span className={`pill ${homeworkHistoryTone(item)}`}>{homeworkHistoryStatusText(item, t, lang)}</span>
+      <strong className={styles.homeworkPlaqueTitle}>{item.title}</strong>
+      {item.total > 0 && <HomeworkProgressLine done={item.done} total={item.total} remaining={item.remaining} label={item.title} />}
+    </Link>;
+  };
+  if (!entry && !others.length) return null;
   return <div className={styles.studentHomeworkSummary}>
-    <HomeworkPlaque
+    {entry && <HomeworkPlaque
       date={entry.longDate ?? entry.date}
       title={entry.title}
       status={homeworkHistoryStatusText(entry, t, lang)}
@@ -60,25 +73,19 @@ export function StudentHomeworkSummary({ entry, history, currentLesson, currentS
       done={entry.done}
       total={entry.total}
       remaining={entry.remaining}
-    />
-    {others.length > 1 && <>
+    />}
+    {!!outstanding.length && <nav className={styles.homeworkOtherList} aria-label={lang === "ru" ? "Незавершённые домашние задания" : "Unfinished homework"}>
+      <strong>{lang === "ru" ? "Незавершённые домашние задания" : "Unfinished homework"}</strong>
+      {outstanding.map(renderLink)}
+    </nav>}
+    {!!otherLinks.length && <>
       <div className={styles.homeworkOtherRow}>
         <button type="button" className="btn plain sm" aria-expanded={open} aria-controls="student-homework-other" onClick={() => setOpen((value) => !value)}>
           {t("cls.hwOther")}
         </button>
       </div>
       {open && <nav id="student-homework-other" className={styles.homeworkOtherList} aria-label={t("cls.hwOther")}>
-        {others.map((item) => {
-          const href = homeworkHistoryLink(item.id, historyFrom, undefined, preview);
-          const selected = item.id === currentLesson;
-          return <Link key={item.id} href={href} prefetch={false} aria-current={selected ? "page" : undefined}
-            onNavigate={(event) => { event.preventDefault(); navigate(href); setOpen(false); }}>
-            <span className={styles.homeworkPlaqueDate}>{item.longDate ?? item.date}</span>
-            <span className={`pill ${homeworkHistoryTone(item)}`}>{homeworkHistoryStatusText(item, t, lang)}</span>
-            <strong className={styles.homeworkPlaqueTitle}>{item.title}</strong>
-            {item.total > 0 && <HomeworkProgressLine done={item.done} total={item.total} remaining={item.remaining} label={item.title} />}
-          </Link>;
-        })}
+        {otherLinks.map(renderLink)}
       </nav>}
     </>}
   </div>;

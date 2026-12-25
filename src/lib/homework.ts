@@ -10,6 +10,7 @@ import { homeworkPlanVersion } from "./homework-milestones";
 import { reviewedArrowStatus } from "./homework-arrow";
 import { cache } from "react";
 import { db } from "./db";
+import { homeworkMaterialTitle } from "./class/homework-material-title";
 import { homeworkTaskIds, homeworkWithHistory } from "./class/homework-template";
 import { currentHomeworkAnswers, homeworkTaskDone, isAssignedHomeworkTask, needsHomeworkReview } from "./homework-review";
 
@@ -82,7 +83,7 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
   const historical = historicalIds.length ? await client.task.findMany({
     where: { id: { in: historicalIds } },
     select: { id: true, type: true, title: true, content: true, options: true, section: true, hidden: true,
-      template: { select: { unit: { select: { course: { select: { teacherId: true, category: true } } } } } } },
+      template: { select: { title: true, unit: { select: { course: { select: { title: true, teacherId: true, category: true } } } } } } },
   }) : [];
   const historicalById = new Map(historical.map((task) => [task.id, task]));
   return work.map(({ lesson: l, hw, ids }) => {
@@ -146,12 +147,27 @@ async function homeworkRows(where: HomeworkOwner, lessonIds: string[] | undefine
     const state: HwState = needs ? "review" : total && !remaining && !blocked.length ? "checked" : steps.some(s => s.filled) || done ? "partial" : "notdone";
     const outstanding = actions.map(s => s.id);
     const assignedIds = new Set(assigned.map((task) => task.id));
+    const sourced = assigned.map(task => ({ id: task.id, sourceTitle: currentIds.has(task.id) ? l.template?.title : historicalById.get(task.id)?.template.title }));
+    const title = homeworkMaterialTitle(sourced, l.template?.title ?? "—");
+    const courseTitle = homeworkMaterialTitle(assigned.map(task => ({
+      sourceTitle: currentIds.has(task.id) ? l.template?.unit.course.title : historicalById.get(task.id)?.template.unit.course.title,
+    })), l.template?.unit.course.title ?? "");
+    // Make dated issues individually discoverable even if one classroom has
+    // been re-used for a different material. This is display-only, not a new
+    // assignment, and the original task / lesson / attempt identity is unchanged.
+    const issuedBatches = batches.map(batch => {
+      const ids = new Set(batch.taskIds);
+      const batchSteps = steps.filter(step => ids.has(step.id));
+      return { id: batch.id, taskIds: batch.taskIds, issuedAt: batch.issuedAt,
+        title: homeworkMaterialTitle(sourced.filter(task => ids.has(task.id)), title),
+        ...priorityProgress(batchSteps), next: orderedActions(batchSteps)[0] };
+    });
     const ans = [...byTask.values()].filter((a) => assignedIds.has(a.taskId));
     const last = ans.reduce<Date | null>((m, a) => (!m || a.updatedAt > m ? a.updatedAt : m), null);
     // активное время над домашкой — вне урока по расписанию
     const timeMs = ans.reduce((a2, x) => a2 + x.hwMs, 0);
     return { lesson: l, projectedStatusIds, groupTimer: timers.get(l.slotId + ":" + l.teacherId), ...priorityProgress(steps),
       firstMinimumByBatch: batches.map(batch=>({batch:batch.id,at:firstMinimumAt({live:l.live,steps:steps.filter(s=>s.batch===batch.id)})})),
-      steps, blocked, actions, studentDone: total - remaining, assignedTasks: assigned, title: l.template?.title ?? "—", total, done, remaining, outstanding, returnedIds: [...returned], needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision: returned.size > 0, pendingWritingTaskId };
+      steps, blocked, actions, studentDone: total - remaining, assignedTasks: assigned, title, courseTitle, issuedBatches, total, done, remaining, outstanding, returnedIds: [...returned], needs, state, lastAt: last, comment: hw.teacherComment, words: hw.wordTraining.length, timeMs, materials, needsRevision: returned.size > 0, pendingWritingTaskId };
   }).filter((h) => h.total > 0 || h.words > 0 || h.materials);
 }

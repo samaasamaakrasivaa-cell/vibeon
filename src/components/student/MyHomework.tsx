@@ -86,6 +86,15 @@ export function MyHomework({ items, plans, en, tz }: { items: Item[]; plans: Pla
         en ? "One last step" : "Остался последний шаг" : "", choice?"":hint?.[0],
         item.needs && item.remaining ? (en ? "In review" : "На проверке") + " · " + item.needs : ""].filter(Boolean).join(" · ")}
       progress={{ done: item.essential.done, total: item.essential.total, unit: "exercises" }} />
+      {(item.issuedBatches.length > 1 || item.title !== item.lesson.template?.title) && item.issuedBatches.length > 0 && <div className="flex flex-col gap-1 my-2" aria-label={en ? "Homework assignments by date" : "Домашние задания по датам"}>
+        {item.issuedBatches.map(batch => <Link key={batch.id}
+          className="small flex items-center justify-between gap-2 wrap-anywhere"
+          href={batch.next ? homeworkUrl(item.lesson.id, batch.next) : `/class/${item.lesson.id}?tab=homework&err=0#task-${batch.taskIds[0]}`}
+          prefetch={false}>
+          <span><span className="muted">{batch.issuedAt ? date.format(new Date(batch.issuedAt)) : en ? "Earlier" : "Ранее"}</span> · {batch.title}</span>
+          <span className={`pill ${batch.remainingAll || batch.essential.blocked ? "orange" : "green"}`}>{batch.essential.done + batch.optional.done}/{batch.essential.total + batch.optional.total}</span>
+        </Link>)}
+      </div>}
       {!runningTimer(item.lesson.live) && !runningTimer({ timer: item.groupTimer }) && <AcceptedFeedback item={item} en={en} />}
       {linked.map(plan => <PlanControls key={plan.slotId} plan={plan} en={en} />)}
       {next && !runningTimer(item.lesson.live) && !runningTimer({ timer: item.groupTimer }) && <div className="flex flex-wrap gap-x-2 items-center">

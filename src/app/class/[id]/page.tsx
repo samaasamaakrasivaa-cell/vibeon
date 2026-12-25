@@ -32,7 +32,7 @@ import { currentSpeaking4Publication, currentSpeaking4Publications } from "@/lib
 import { reviewedArrowStatus } from "@/lib/homework-arrow";
 import { currentHomeworkAnswers, isAssignedHomeworkTask } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
-import { restoreArchivedHomework } from "@/lib/class/apply-homework-template";
+import { preserveHomeworkBeforeTemplateChange, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
 import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
 import { publicClassState } from "@/lib/class/public-state";
 import { lessonLinks } from "@/lib/class/lesson-discussion";
@@ -73,6 +73,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         await restoreArchivedHomework(tx, slotIds);
         const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true } });
         if (current.templateId) return current.templateId;
+        await preserveHomeworkBeforeTemplateChange(tx, slotIds, inherited, teacherUser.id);
         await tx.lessonInstance.updateMany({ where: { id: { in: slotIds } }, data: { templateId: inherited } });
         return inherited;
       });
@@ -141,17 +142,18 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   )) : undefined;
   const homeworkAssignment = classroomHomework(lessonSnapshot.homework, lessonSnapshot.live, lessonSnapshot.templateId);
   const writingExercises = role === "student" && !preview ? readWritingWork(lessonSnapshot.live).exercises : {};
-  const currentTasks = data?.tasks ?? [];
+  const currentTasks = (data?.tasks ?? []).map(task => ({ ...task, sourceTitle: data?.l.title }));
   const currentIds = new Set(currentTasks.map((task) => task.id));
   const historicalIds = [...new Set([homeworkAssignment, ...Object.values(groupReviewAssignments ?? {})].flatMap(homeworkTaskIds))]
     .filter((taskId) => !currentIds.has(taskId));
   const historical = historicalIds.length ? await db.task.findMany({
     where: { id: { in: historicalIds }, template: { unit: { course: { teacherId: teacherUser.id } } } },
+    include: { template: { select: { title: true } } },
   }) : [];
   const tasks = [...currentTasks, ...historical.map((task) => ({
     id: task.id, type: task.type as TaskType, title: task.title, content: task.content, options: (task.options ?? {}) as TaskOptions,
     section: "homework" as const, rubricId: null, hidden: task.hidden, homeworkOnly: true,
-    archivedMaterial: isArchivedMaterial(task.section),
+    archivedMaterial: isArchivedMaterial(task.section), sourceTitle: task.template.title,
     ...(role === "teacher" ? { sourceTemplateId: task.templateId } : {}),
   }))];
   const assigned = new Set(assignedHomeworkTasks(tasks, homeworkAssignment).map((task) => task.id));
@@ -288,7 +290,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const historyGroup = group ? host.groupId ?? lesson.groupId : null;
   if (group ? historyGroup : lesson.studentId) {
     const timeline = await homeworkTimeline({
-      teacherId: teacherUser.id, groupId: historyGroup,
+      teacherId: teacherUser.id,
+      ...(role === "teacher" ? { groupId: historyGroup } : {}),
       ...(role === "teacher" && group ? {} : { studentId: lesson.studentId }),
     });
     const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-US", {
@@ -302,7 +305,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       if (!student) continue;
       if (role === "teacher" && group) homeworkHistoryMembers.set(student.id, [student.name, student.lastName].filter(Boolean).join(" "));
       homeworkHistory.push({ id, slotId, sid: student.id, blocked: item.essential.blocked, optional:item.optional, practice:item.words, done: item.essential.done, total: item.essential.total, remaining: item.essential.remaining, title: item.title,
-        course: item.lesson.template?.unit.course.title, state: item.needs ? "review" : item.essentialReady ? "checked" : item.state, needsRevision: item.actions.some(a=>a.priority==="essential" && a.phase==="revision"), date: dateFormat.format(startsAt), longDate: longDateFormat.format(startsAt) });
+        course: item.courseTitle, state: item.needs ? "review" : item.essentialReady ? "checked" : item.state, needsRevision: item.actions.some(a=>a.priority==="essential" && a.phase==="revision"), date: dateFormat.format(startsAt), longDate: longDateFormat.format(startsAt) });
     }
   }
   const writingCards = Object.fromEntries(memberSnapshots.map((member) => {
