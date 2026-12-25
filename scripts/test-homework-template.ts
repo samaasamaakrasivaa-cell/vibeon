@@ -29,3 +29,8 @@ assert.deepEqual(assignedHomeworkTasks(tasks, { ...removed, manual: false }).map
 assert.deepEqual(homeworkWithHistory(fields, { hwByTemplate: { a: { extraTaskIds: 123 } } }, "b"), fields);
 
 console.log("Homework history, retained removals and template switching: passed");
+
+import { homeworkMaterialTitle } from "../src/lib/class/homework-material-title";
+assert.equal(homeworkMaterialTitle([{sourceTitle:"Original"}, {sourceTitle:"Original"}], "Replacement"), "Original");
+assert.equal(homeworkMaterialTitle([{sourceTitle:"Original"}, {sourceTitle:"New"}], "Replacement"), "Original · New");
+assert.equal(homeworkMaterialTitle([], "Replacement"), "Replacement");

@@ -1107,6 +1107,11 @@
   overflow: hidden;
 }
 
+.homeworkOtherList > strong {
+  padding: 12px 16px 0;
+  overflow-wrap: anywhere;
+}
+
 .homeworkOtherList > a {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

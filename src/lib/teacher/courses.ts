@@ -1,6 +1,6 @@
 "use server";
 import { editEarlierHomeworkTask } from "./edit-homework-task";
-import { restoreArchivedHomework } from "../class/apply-homework-template";
+import { preserveHomeworkBeforeTemplateChange } from "../class/apply-homework-template";
 import { withLessonLifecycleLock } from "../live/lesson-session";
 import { EXERCISE_TEXT_LIMIT, exerciseKeyIsValid } from "../tasks/exercise-attachment";
 import { cleanTitle } from "../tasks/import-json";
@@ -335,7 +335,7 @@ export async function assignLesson(templateId: string, studentId: string, lesson
     : await db.lessonInstance.findFirst({ where: { studentId, teacherId: teacher.id, status: "PLANNED", startsAt: { gt: new Date(Date.now() - 3600e3) } }, orderBy: { startsAt: "asc" } });
   if (!inst) return { ok: false, error: t("crs.err.noLesson") };
   await withLessonLifecycleLock(teacher.id, inst, () => db.$transaction(async (tx) => {
-    await restoreArchivedHomework(tx, [inst.id]);
+    await preserveHomeworkBeforeTemplateChange(tx, [inst.id], templateId, teacher.id);
     await tx.lessonInstance.update({ where: { id: inst.id }, data: { templateId } });
     await tx.student.update({ where: { id: studentId }, data: { courseId: l.unit.courseId, course: l.unit.course.title } });
   }));

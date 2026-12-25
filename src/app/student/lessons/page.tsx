@@ -114,6 +114,7 @@ export default async function MyLessons({ searchParams }: { searchParams: Promis
         <div className="min-w-0 grow basis-[180px]">
           <div className="t break-words">{title}</div>
           {courseLabel && <div className="s break-words">{[courseLabel, lesson.template?.unit.title, lesson.template?.subtitle].filter(Boolean).join(" · ")}</div>}
+          {h && h.title !== title && <div className="s break-words">{lang === "ru" ? "Домашка: " : "Homework: "}{h.title}</div>}
           <div className="mt-2 flex flex-wrap gap-2">
             {(active || future) && <span className="pill blue">{t(lesson.id === current?.id ? "today.live" : "sts.upcoming")}</span>}
             {lesson.status === "MISSED" && <span className="pill grey">{t("sch.st.missed")}</span>}

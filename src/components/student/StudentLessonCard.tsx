@@ -89,9 +89,8 @@ export async function StudentLessonCard({ lesson, current, callLink, homework, o
               {progress && <small>{progress}{detail && ` · ${detail}`}</small>}
             </span>
             <Icon name="right" size="sm" />
-          </Link> : otherPending ?
-            <Link className="alink" href="#my-homework">{en ? "Unfinished homework from other lessons" : "Незавершённая домашка по другим урокам"}</Link> :
-            <span className="small muted">{t("st.homeworkNotAssigned")} <Link href="/student/messages" className="alink">{t("st.askHomework")}</Link></span>}
+          </Link> : !otherPending && <span className="small muted">{t("st.homeworkNotAssigned")} <Link href="/student/messages" className="alink">{t("st.askHomework")}</Link></span>}
+          {otherPending && <Link className="alink" href="#my-homework">{en ? "Unfinished homework from other lessons" : "Незавершённая домашка по другим урокам"}</Link>}
         </div>
         {lesson.note && <details className="lesson-message">
           <summary><Icon name="msg" size="sm" />{en ? "From your teacher" : "Комментарий преподавателя"}<Icon name="right" size="sm" /></summary>

@@ -47,7 +47,7 @@ import { inLessonNow } from "@/lib/student/in-lesson";
 import { saveDictionaryForStudents, type DictionaryConfirmation } from "@/lib/class/dictionary-audience";
 import { savePersonalWord, withPersonalWordTransaction } from "@/lib/student/save-personal-word";
 import { rateLimit } from "@/lib/rate-limit";
-import { canUseAssignedTask, classTaskCanBeUsed, loadClassTaskAssignment, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
+import { canUseAssignedTask, classTaskCanBeUsed, loadClassTaskAssignment, preserveHomeworkBeforeTemplateChange, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
 import { isAssignedHomeworkTask } from "@/lib/homework-review";
 import { setHomeworkAssignment } from "@/lib/tasks/homework-selection";
 import { completeNotes, notify, notifyPayer } from "@/lib/notify";
@@ -146,11 +146,18 @@ function homeworkDay(at: Date, timeZone: string) {
 }
 
 async function saveHomeworkIssues(
-  tx: Prisma.TransactionClient, lesson: { id: string; live: Prisma.JsonValue },
+  tx: Prisma.TransactionClient, lesson: { id: string; live: Prisma.JsonValue; templateId: string | null },
   existing: string[], added: string[], at: Date, day: string, newBatch: boolean, dueAt: Date | null,
 ) {
   const before = readHomeworkBatches(lesson.live);
-  const batches = recordHomeworkIssue(before, existing, added, at, day, newBatch || batchAlreadyFinished(lesson.live));
+  // Do not blend today's second material with the previous material's issue.
+  // Existing IDs are still authoritative, even if a teacher later switches
+  // back to a previously used template.
+  const latest = before[0];
+  const differentMaterial = latest?.taskIds.length && added.length && lesson.templateId
+    ? !!await tx.task.findFirst({ where: { id: { in: latest.taskIds }, templateId: { not: lesson.templateId } }, select: { id: true } })
+    : false;
+  const batches = recordHomeworkIssue(before, existing, added, at, day, newBatch || !!differentMaterial || batchAlreadyFinished(lesson.live));
   const fresh = added.filter(id => !existing.includes(id) && !before.some(b => b.taskIds.includes(id)));
   const live = batches === before ? json(lesson.live ?? {}) : json({ ...(lesson.live as object), [homeworkBatchKey]: batches,
     [milestonesKey]: markActivity(lesson.live, fresh, ["issued"], undefined, at.getTime()) });
@@ -1156,8 +1163,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const owner = host.groupId ? `g:${host.groupId}` : host.studentId ? `s:${host.studentId}` : null;
       const prev = body.prev === "done" || body.prev === "paused" ? body.prev : null;
       await withLessonLifecycleLock(user.id, host, () => db.$transaction(async (tx) => {
-        await restoreArchivedHomework(tx, slotIds);
-        // restoreArchivedHomework holds the row locks until commit.
+        await preserveHomeworkBeforeTemplateChange(tx, slotIds, t.id, user.id);
+        // preserveHomeworkBeforeTemplateChange holds the row locks until commit.
         const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true, live: true } });
         if (owner && prev && current.templateId && current.templateId !== t.id) {
           await tx.lessonProgress.upsert({ where: { owner_templateId: { owner, templateId: current.templateId } }, create: { owner, templateId: current.templateId, state: prev }, update: { state: prev } });
