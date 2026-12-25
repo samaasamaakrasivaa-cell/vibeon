@@ -16,5 +16,23 @@
     "merge_sha": "7a37a83ac800b7506cd0a94b196e6056c2c4c0ca"
   },
   "handoff": null,
-  "release": null
+  "release": {
+    "review": {
+      "sha": "938e4fe1324b79c0e6103bc0b9f877941582f6d8",
+      "comment": 8063778768,
+      "result": "success"
+    },
+    "ci": {
+      "sha": "938e4fe1324b79c0e6103bc0b9f877941582f6d8",
+      "run": 51771987481,
+      "result": "success"
+    },
+    "delivery": {
+      "sha": "7a37a83ac800b7506cd0a94b196e6056c2c4c0ca",
+      "run": 51773202927,
+      "result": "success"
+    },
+    "site_sha": "7a37a83ac800b7506cd0a94b196e6056c2c4c0ca",
+    "owner_note": "Для владельца: Домашние задания — при прикреплении нового урока прежние выдачи остаются со своей темой, датой и сохранёнными ответами; незаконченная домашка доступна даже при пустом новом уроке."
+  }
 }
