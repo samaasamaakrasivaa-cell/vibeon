@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { SPECS } from "../src/lib/ai/tasks";
 import { emptyState, type SpeakItem } from "../src/lib/placement/engine";
 import { formatProductionFeedback, type SpeakingFeedbackInput } from "../src/lib/placement/production-feedback";
+import { annotationRevision, publishedAnnotations } from "../src/lib/placement/ai-feedback";
 import { RUB_V2 } from "../src/lib/placement/rubric";
 import { speechSource, TRANSCRIPT_DISPLAY_VERSION } from "../src/lib/placement/speech-transcript";
-import { currentSpeakingLanguage, parseSpeakingLanguage, rubricSpeakingEvidence, speakingLanguageSource } from "../src/lib/placement/speaking-language";
+import { changeSpeakingLanguageAnnotation, currentSpeakingLanguage, parseSpeakingLanguage, rubricSpeakingEvidence, speakingLanguageSource } from "../src/lib/placement/speaking-language";
 
 const item: SpeakItem = {
   id: "synthetic-speaking", type: "speaking", skill: "speaking", level: "B1", band: 2,
@@ -60,6 +61,30 @@ assert.equal(currentSpeakingLanguage({ ...state, items: { [item.id]: { ...item, 
 assert.equal(currentSpeakingLanguage(state, { ...withLanguage, speechDisplay: { ...stored.speechDisplay,
   questions: { ...stored.speechDisplay.questions, 1: { text: "A corrected transcript.", version: TRANSCRIPT_DISPLAY_VERSION } } } }), null);
 
+const originalAnalysis = withLanguage.speakingLanguage;
+const dismiss = changeSpeakingLanguageAnnotation(originalAnalysis, answers, { index: 0, current: annotationRevision(language.edits[0]), decision: "dismissed" })!;
+assert.equal(dismiss.next.decision, "dismissed");
+assert.equal(originalAnalysis.edits[0].decision, undefined);
+assert.equal(dismiss.edits[1].decision, undefined); // repeated quote in the same recording is independent
+assert.equal(rubricSpeakingEvidence(answers, dismiss.edits).verified.length, 1);
+assert.equal(publishedAnnotations(dismiss.edits, answers[1], 1).length, 0);
+const dismissed = { ...originalAnalysis, edits: dismiss.edits };
+assert.equal(changeSpeakingLanguageAnnotation(dismissed, answers, { index: 0, current: annotationRevision(language.edits[0]), decision: "accepted" }), null); // stale edit
+const restored = changeSpeakingLanguageAnnotation(dismissed, answers, { index: 0, current: annotationRevision(dismiss.next), decision: "restored" })!;
+assert.equal(restored.next.decision, undefined);
+const accepted = changeSpeakingLanguageAnnotation({ ...originalAnalysis, edits: restored.edits }, answers, { index: 0, current: annotationRevision(restored.next), decision: "accepted" })!;
+assert.equal(publishedAnnotations(accepted.edits, answers[1], 1).length, 1);
+const amended = changeSpeakingLanguageAnnotation({ ...originalAnalysis, edits: accepted.edits }, answers, { index: 0, current: annotationRevision(accepted.next), decision: "accepted", corrected: "We arrived", explanation: "Teacher revision" })!;
+assert.equal(amended.next.corrected, "We arrived");
+assert.equal(rubricSpeakingEvidence(answers, amended.edits).examples[0].corrected, "We arrived");
+assert.equal(changeSpeakingLanguageAnnotation(originalAnalysis, answers, { index: 2, current: annotationRevision(language.edits[2]), decision: "accepted" }), null); // unverified ASR
+assert.ok(changeSpeakingLanguageAnnotation(originalAnalysis, answers, { index: 2, current: annotationRevision(language.edits[2]), decision: "dismissed" }));
+assert.equal(changeSpeakingLanguageAnnotation(originalAnalysis, ["", "Changed text", answers[2]], { index: 0, current: annotationRevision(language.edits[0]), decision: "dismissed" }), null);
+const added = changeSpeakingLanguageAnnotation(originalAnalysis, answers, { index: -1, decision: "accepted", add: { part: 2, occurrence: 1, original: "very useful", criterion: "vocabulary" }, corrected: "extremely useful", category: "range", kind: "suggestion", explanation: "Teacher suggestion" })!;
+assert.equal(added.next.part, 2);
+assert.equal(added.next.decision, "accepted");
+assert.equal(added.next.kind, "suggestion");
+assert.equal(added.edits.length, language.edits.length + 1);
 const evidence = rubricSpeakingEvidence(answers, language.edits);
 assert.equal(evidence.verified.length, 2);
 const rubric: SpeakingFeedbackInput = {

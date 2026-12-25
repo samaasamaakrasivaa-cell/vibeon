@@ -25,7 +25,7 @@ import { acceptOpenAnnotations, annotationRevision, applyScore, EDIT_CATEGORIES,
 import { evaluateWritingPilot, writingPilotMode, WRITING_PILOT_VERSION } from "./writing-pilot";
 import { compareProductionReview, formatProductionFeedback, type ProductionDraft, type SkillTeacherNotes } from "./production-feedback";
 import { flowTranscript, polishTranscript, speechSource, speechTranscript, transcriptDisplays, TRANSCRIPT_DISPLAY_VERSION, type TranscriptDisplay } from "./speech-transcript";
-import { currentSpeakingLanguage, rubricSpeakingEvidence, speakingLanguageSource, type SpeakingLanguageAnalysis } from "./speaking-language";
+import { changeSpeakingLanguageAnnotation, currentSpeakingLanguage, rubricSpeakingEvidence, speakingLanguageSource, type SpeakingLanguageAnalysis } from "./speaking-language";
 import { revealedScripts } from "./review";
 import { R_BLOCKS, type RCfg, type RVariant } from "./report";
 import { reportData } from "./report-data";
@@ -539,12 +539,37 @@ export async function saveReview(id: string, r: ReviewInput): Promise<R> {
   });
 }
 
+/** Decisions on the first Speaking stage persist before the rubric call. No marks or publication are changed. */
+export async function decidePlacementSpeechLanguage(id: string, expected: string, expectedAt: string,
+  change: AnnotationDecision): Promise<R & { analysis?: SpeakingLanguageAnalysis }> {
+  return wrap(async () => {
+    const { a, me } = await teacherAttempt(id);
+    const state = stateOf(a.state), draft = teacherReview(a);
+    const prepared = speakingLanguageSource(state, a.review), language = currentSpeakingLanguage(state, a.review);
+    if (!prepared || !language || language.revision !== expected || language.at !== expectedAt ||
+        prepared.version.approvedCriteria.length || draft.active.ai?.speaking?.languageRevision === language.revision ||
+        (speakingRequest(a.review) && Date.now() - speakingRequest(a.review)!.startedAt < 240_000)) return changed;
+    const decision = changeSpeakingLanguageAnnotation(language, prepared.answers, change);
+    if (!decision) return changed;
+    const analysis = { ...language, edits: decision.edits, at: new Date().toISOString() };
+    const history: unknown[] = Array.isArray(draft.stored.placementAnnotationEvents) ? draft.stored.placementAnnotationEvents : [];
+    const review = { ...draft.stored, speakingLanguage: analysis, placementAnnotationEvents: [...history, {
+      at: analysis.at, actor: me.id, kind: "speaking", stage: "language", expected, taskId: state.speaking?.id,
+      index: decision.index, previous: decision.previous, next: decision.next,
+    }] };
+    const saved = await db.placementAttempt.updateMany({ where: { ...revision(a), state: { equals: json(a.state) } }, data: { review: json(review) } });
+    if (!saved.count) return changed;
+    revalidatePath(`/teacher/placement/${id}`);
+    return { ok: true, analysis };
+  });
+}
+
 export async function decidePlacementAnnotation(id: string, kind: "writing" | "speaking", expected: string,
   change: AnnotationDecision): Promise<R & { edits?: PlScore["edits"]; comments?: Record<string, string>; note?: string; reviewCriterion?: string }> {
   return wrap(async () => {
     const { a, me } = await teacherAttempt(id);
     if ((kind !== "writing" && kind !== "speaking") || !change ||
-        (change.decision !== "accepted" && change.decision !== "dismissed")) return changed;
+        (!["accepted", "dismissed", "restored"].includes(change.decision)) || (kind !== "speaking" && change.decision === "restored")) return changed;
     const state = stateOf(a.state);
     const draft = teacherReview(a);
     const result = draft.active.ai?.[kind];
@@ -561,22 +586,25 @@ export async function decidePlacementAnnotation(id: string, kind: "writing" | "s
         (!adding && annotationRevision(annotation) !== change.current)) return changed;
     const source = answers[annotation.part];
     if (source?.slice(annotation.start, annotation.end) !== annotation.original) return changed;
-    const category = change.category ?? annotation.category;
-    if (category && (!EDIT_CATEGORIES.includes(category) || category === "pronunciation" ||
+    const stateOnly = kind === "speaking" && (change.decision === "dismissed" || change.decision === "restored");
+    if (change.decision === "restored" && annotation.decision !== "dismissed") return changed;
+    const category = stateOnly ? annotation.category : change.category ?? annotation.category;
+    if (!stateOnly && category && (!EDIT_CATEGORIES.includes(category) || category === "pronunciation" ||
         (kind === "writing" && category === "transcription") ||
         (kind === "speaking" && (category === "punctuation" || category === "spelling")))) return changed;
     if (change.decision === "accepted" && (category === "transcription" || annotation.kind === "uncertain" || change.kind === "uncertain")) return changed;
-    const corrected = change.corrected === undefined ? annotation.corrected : str(change.corrected, 700);
-    const explanation = change.explanation === undefined ? annotation.explanation : str(change.explanation, 1600);
-    if (!explanation || corrected === annotation.original) return changed;
-    const edited = { ...annotation, corrected, explanation, category, kind: category === "range" ? "suggestion" as const : change.kind ?? annotation.kind, decision: change.decision };
+    const corrected = stateOnly || change.corrected === undefined ? annotation.corrected : str(change.corrected, 700);
+    const explanation = stateOnly || change.explanation === undefined ? annotation.explanation : str(change.explanation, 1600);
+    if (!stateOnly && (!explanation || corrected === annotation.original)) return changed;
+    const edited = { ...annotation, corrected, explanation, category, kind: stateOnly ? annotation.kind : category === "range" ? "suggestion" as const : change.kind ?? annotation.kind,
+      decision: change.decision === "restored" ? undefined : change.decision };
     const oldEdits = result.edits ?? [];
     if (adding && oldEdits.some((edit) => annotationRevision({ ...edit, decision: undefined }) === annotationRevision(annotation))) return changed;
     const edits = adding ? [...oldEdits, edited] : oldEdits.map((edit, index) => index === change.index ? edited : edit);
     const noteKey = kind === "writing" ? "wc" : "sc";
     const summaryKey = kind === "writing" ? "wNote" : "sNote";
     const notes = { ...draft.active[noteKey] };
-    const materiallyChanged = !!adding || change.decision === "dismissed" || change.kind !== undefined && change.kind !== annotation.kind || corrected !== annotation.corrected ||
+    const materiallyChanged = !!adding || stateOnly || change.decision === "dismissed" || change.kind !== undefined && change.kind !== annotation.kind || corrected !== annotation.corrected ||
       category !== annotation.category || explanation !== annotation.explanation;
     const needsExplanation = materiallyChanged && notes[annotation.criterion] === result.why[annotation.criterion];
     if (needsExplanation) delete notes[annotation.criterion];
@@ -1334,7 +1362,7 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
         const input = { ...request, kind, points, answers: clear, languageEvidence: evidence.examples };
         checked = await run("plspeaking", input, ctx, { singleAttempt: true });
         feedback = formatProductionFeedback(input, checked, {
-          edits: language.edits.filter((edit) => edit.kind === "uncertain" || evidence.verified.includes(edit) ||
+          edits: language.edits.filter((edit) => edit.decision === "dismissed" || edit.kind === "uncertain" || evidence.verified.includes(edit) ||
             edit.kind === "context" || edit.kind === "suggestion"),
           unplaced: language.unplaced,
         });

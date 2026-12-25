@@ -141,6 +141,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
         <ReviewFlags key={id} initial={flags}>
         <PlacementReview key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript}
           speakingSubmitted={doneOf(st).includes("speaking")} speakingLanguage={currentSpeakingLanguage(st, draft.stored)}
+          speakingAnnotationVersion={wsReviewVersion(st, draft.stored, "speaking")}
           regrading={draft.regrading} reportHref={reportHref} backHref={back}
           parts={partsOf(st)} dates={dates} base={base} who={who} reveal={a.reveal} manualCredits={manualCredits}
           wsReview={complete ? { writing: wsReviewVersion(st, draft.stored, "writing"), speaking: wsReviewVersion(st, draft.stored, "speaking") } : undefined} finalApproval={final ? { level: final.level, applied: !!final.appliedAt && (a.mode !== "student" || !a.studentId || !!a.checkpointId) } : undefined} hasStudentRecord={a.mode === "student" && !!a.studentId}

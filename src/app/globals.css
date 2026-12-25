@@ -1690,6 +1690,8 @@ select.iedit, select.iedit:hover, select.iedit:focus { background-position: righ
 .pl-error-mark:focus-visible { outline: 2px solid var(--edit-color, #c23b56); outline-offset: 1px; }
 .pl-correction { display: grid; gap: .3rem; border-inline-start: 3px solid var(--edit-color, #c23b56); padding: .4rem .75rem; overflow-wrap: anywhere; }
 .pl-correction strong { color: var(--edit-color, #c23b56); }
+.pl-annotated [data-dismissed="true"] { --edit-color: var(--text3); }
+.pl-annotated .pl-error-mark[data-dismissed="true"] { background: transparent; font-weight: inherit; text-decoration: none; }
 .pl-review-selection { display: grid; gap: .5rem; border-radius: .75rem; background: var(--surface2); padding: .5rem; }
 .plscale { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .plscrow { display: flex; align-items: flex-start; gap: 10px; text-align: left; padding: 6px 8px; border-radius: 8px; font-size: 13px; line-height: 1.4; color: var(--text2); }
