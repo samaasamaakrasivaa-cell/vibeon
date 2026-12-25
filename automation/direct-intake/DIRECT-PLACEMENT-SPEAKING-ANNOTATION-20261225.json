@@ -1,10 +1,15 @@
 {
   "claim_id": "5fb69469a5d848c18835714362325c1d",
   "handoff": null,
-  "issue": null,
+  "issue": 626,
   "key": "DIRECT-PLACEMENT-SPEAKING-ANNOTATION-20261225",
   "owner": "dot",
-  "progress": null,
+  "progress": {
+    "stage": "implementation",
+    "next": "Ручные решения языкового этапа; сохранить утверждённые результаты, тестировать на синтетике.",
+    "branch": "codex/dot/placement-speaking-annotations-626",
+    "base_sha": "7a37a83ac800b7506cd0a94b196e6056c2c4c0ca"
+  },
   "release": null,
   "source": "direct",
   "version": 1
