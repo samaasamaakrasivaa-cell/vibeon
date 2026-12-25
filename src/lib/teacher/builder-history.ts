@@ -70,7 +70,7 @@ export async function builderHistoryProtected(
       taskId: { in: ids }, ...(mayIgnoreTiming ? { NOT: timingOnly } : {}),
     }, select: { id: true } })) return true;
     // The AI-review journal can retain a review independently of Answer.
-    if (mayIgnoreTiming && await tx.aiReview.findFirst({
+    if (await tx.aiReview.findFirst({
       where: { teacherId, taskId: { in: ids } }, select: { id: true },
     })) return true;
     if (await tx.question.findFirst({ where: { taskId: { in: ids } }, select: { id: true } })) return true;

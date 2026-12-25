@@ -218,6 +218,52 @@ async function main() {
     assert.ok((await db.lessonTemplate.findUniqueOrThrow({ where: { id: normal.id } })).sections);
     assert.equal(await db.lessonTemplate.findUnique({ where: { id: normal2.id } }), null);
 
+    // Explicit deletion archives used material without changing the saved
+    // prompt, row identity, answer, review, or assigned homework reference.
+    const archiveTemplate = await template("Archive exact material");
+    const assignedCard = await card(archiveTemplate.id);
+    const oldNull = await card(archiveTemplate.id, input("Read this", "text", "Legacy first rubric", null));
+    const keepCard = await card(archiveTemplate.id, input("Keep", "text", "Retained", "b"));
+    const archivedLesson = await lesson(archiveTemplate.id, learner.id, "DONE");
+    const archiveAnswer = await db.answer.create({ data: { lessonInstanceId: archivedLesson.id, studentId: learner.id,
+      taskId: assignedCard.id, status: "REVIEWED", teacherReview: { comment: "Keep review", ok: false }, shownToStudent: true,
+      payload: { ans: { 0: [1] }, checked: true, rounds: [{ p: { ans: { 0: [0] } }, at: "2026-01-01" }] } } });
+    const archiveHw = await db.homework.create({ data: { lessonInstanceId: archivedLesson.id, taskIds: [assignedCard.id], extraTaskIds: [], wordTraining: [] } });
+    assert.deepEqual(await actions.deleteTask(assignedCard.id), protectedResult);
+    assert.equal((await actions.archiveBuilderSection(archiveTemplate.id, "a")).ok, true);
+    assert.deepEqual((await db.lessonTemplate.findUniqueOrThrow({ where: { id: archiveTemplate.id } })).sections, [{ id: "b", title: "B" }]);
+    for (const original of [assignedCard, oldNull]) {
+      assert.deepEqual(await db.task.findUniqueOrThrow({ where: { id: original.id } }), { ...original, section: "archived:lesson" });
+    }
+    assert.deepEqual(await db.task.findUniqueOrThrow({ where: { id: keepCard.id } }), keepCard);
+    assert.deepEqual(await db.answer.findUniqueOrThrow({ where: { id: archiveAnswer.id } }), archiveAnswer);
+    assert.deepEqual(await db.homework.findUniqueOrThrow({ where: { id: archiveHw.id } }), archiveHw);
+    assert.equal((await actions.saveTask(archiveTemplate.id, assignedCard.id, input())).ok, false);
+    assert.equal((await actions.placeTasks(archiveTemplate.id, "lesson", "b", [assignedCard.id])).ok, false);
+    const { loadLesson } = load("../src/lib/teacher/builder-data") as typeof import("../src/lib/teacher/builder-data");
+    assert.deepEqual((await loadLesson(archiveTemplate.id))?.tasks.map(card => card.id), [keepCard.id]);
+    const { classTaskCanBeUsed } = load("../src/lib/class/apply-homework-template") as typeof import("../src/lib/class/apply-homework-template");
+    assert.equal(await classTaskCanBeUsed((await db.task.findUniqueOrThrow({ where: { id: assignedCard.id } })), archivedLesson.id, false), true);
+    const freshLesson = await lesson(archiveTemplate.id, learner2.id);
+    assert.equal(await classTaskCanBeUsed((await db.task.findUniqueOrThrow({ where: { id: assignedCard.id } })), freshLesson.id, false), false);
+    assert.equal(await classTaskCanBeUsed((await db.task.findUniqueOrThrow({ where: { id: assignedCard.id } })), freshLesson.id, true), false);
+    // Legacy implicit homework is pinned to its original learner; future
+    // assignments do not silently acquire the removed exercise.
+    const legacyPrepared = await db.task.create({ data: { templateId: archiveTemplate.id, ...input(), section: "homework", rubricId: null } });
+    const legacyLesson = await lesson(archiveTemplate.id, learner2.id);
+    const legacyRow = await db.homework.create({ data: { lessonInstanceId: legacyLesson.id, taskIds: [], extraTaskIds: [], wordTraining: [], manual: false } });
+    assert.equal((await actions.deleteTask(legacyPrepared.id, true)).ok, true);
+    assert.deepEqual((await db.homework.findUniqueOrThrow({ where: { id: legacyRow.id } })).taskIds, [legacyPrepared.id]);
+    assert.equal(await classTaskCanBeUsed((await db.task.findUniqueOrThrow({ where: { id: legacyPrepared.id } })), legacyLesson.id, false), true);
+    assert.equal(await classTaskCanBeUsed((await db.task.findUniqueOrThrow({ where: { id: legacyPrepared.id } })), freshLesson.id, false), false);
+    // Confirmed section-only removal continues to preserve task identity.
+    assert.equal((await actions.setRubrics(archiveTemplate.id, [{ id: "new", title: "New" }], true)).ok, true);
+    assert.equal((await db.task.findUniqueOrThrow({ where: { id: keepCard.id } })).rubricId, "new");
+    assert.equal((await actions.archiveBuilderSection(archiveTemplate.id, "new")).ok, true);
+    assert.equal((await loadLesson(archiveTemplate.id))?.rubrics.length, 1);
+    assert.equal((await loadLesson(archiveTemplate.id))?.tasks.length, 0);
+    console.log("PASS confirmed section/card removal, legacy homework and immutable history");
+
     // Malformed keys are rejected for authored changes, but unchanged legacy
     // exercises still open. Explicit prefix keys normalize rather than guess.
     const key = await actions.saveTask(normal.id, null, input("2+2?\n3\n4"));

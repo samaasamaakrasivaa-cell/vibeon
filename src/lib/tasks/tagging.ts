@@ -1,3 +1,4 @@
+import { isArchivedMaterial } from "./archived-material";
 import "server-only";
 // Разметка заданий ИИ без проверки прав (вызывают действия учителя и итог урока).
 import { Prisma } from "@prisma/client";
@@ -28,7 +29,7 @@ export async function tagTemplate(ctx: Ctx, templateId: string, o: { all?: boole
   const l = await db.lessonTemplate.findUnique({ where: { id: templateId }, include: { unit: { include: { course: true } }, tasks: { orderBy: { order: "asc" } } } });
   if (!l) return 0;
   const todo = l.tasks.filter((x) => {
-    if (NO_TAG.has(x.type)) return false;
+    if (isArchivedMaterial(x.section) || NO_TAG.has(x.type)) return false;
     if (o.only && !o.only.includes(x.id)) return false;
     const tg = ((x.options ?? {}) as { tags?: TaskTags }).tags;
     return o.all ? tg?.by !== "teacher" : !tg?.topic && !tg?.topicName;
@@ -45,7 +46,7 @@ export async function tagTemplate(ctx: Ctx, templateId: string, o: { all?: boole
       const opts = { ...((task.options ?? {}) as object), tags: { ...(prev ?? {}), ...r.tags, ...(hint ? { hint } : {}) } };
       // AI preparation is asynchronous. Do not overwrite a revision/options
       // saved by the teacher while the model was running.
-      const saved = await db.task.updateMany({ where: { id: task.id, type: task.type, title: task.title,
+      const saved = await db.task.updateMany({ where: { id: task.id, section: task.section, type: task.type, title: task.title,
         content: task.content, options: { equals: task.options ?? Prisma.JsonNull },
       }, data: { options: JSON.parse(JSON.stringify(opts)) as Prisma.InputJsonValue } });
       n += saved.count;

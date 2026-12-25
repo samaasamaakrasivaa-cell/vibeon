@@ -19,6 +19,7 @@ import { cleanInfo, type TInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema } from "../tasks/course-outline";
 import { appendCourseUnit, orderCourseUnits, saveCourseOutlineUnits, withCourseUnits } from "./course-units";
 import { builderHistoryProtected, builderTransactionOptions, lockBuilderTemplates } from "./builder-history";
+import { activeMaterialSections, isArchivedMaterial } from "../tasks/archived-material";
 import { validateBuilderTask } from "../tasks/builder-validation";
 import { importMediaIssue } from "../tasks/builder-import-validation";
 import { validateImportedMediaOwnership } from "./builder-import-media";
@@ -344,7 +345,7 @@ export async function assignLesson(templateId: string, studentId: string, lesson
 
 // ───────── Конструктор: рубрики ─────────
 
-export async function setRubrics(lessonId: string, rubrics: Rubric[]): Promise<R> {
+export async function setRubrics(lessonId: string, rubrics: Rubric[], confirmedMove = false): Promise<R> {
   const teacher = await me();
   await ownLesson(lessonId, teacher.id);
   if (rubrics.length > 30) {
@@ -370,7 +371,7 @@ export async function setRubrics(lessonId: string, rubrics: Rubric[]): Promise<R
     }).map(task => task.id);
     // Deleting a section would relocate every card in it; do not make a
     // previously completed/issued card disappear into a different section.
-    if (displaced.length && await builderHistoryProtected(tx, teacher.id, [lessonId], displaced)) return "protected";
+    if (displaced.length && confirmedMove !== true && await builderHistoryProtected(tx, teacher.id, [lessonId], displaced)) return "protected";
     await tx.lessonTemplate.update({ where: { id: lessonId }, data: { sections: list } });
     if (displaced.length) await tx.task.updateMany({ where: { id: { in: displaced } }, data: { rubricId: list[0].id } });
     // Preserve the actual section of pre-rubric (null) cards if its name/id
@@ -382,6 +383,31 @@ export async function setRubrics(lessonId: string, rubrics: Rubric[]): Promise<R
   }, builderTransactionOptions);
   if (result === "protected") return historyError();
   if (result !== "saved") return { ok: false, error: "not found" };
+  refreshBuilder(lessonId);
+  return { ok: true };
+}
+
+/** Remove an entire section from the editable material, not from student history.
+ * Retain its exact task identities, prompts and existing answer records. */
+export async function archiveBuilderSection(lessonId: string, rubricId: string): Promise<R> {
+  const teacher = await me();
+  await ownLesson(lessonId, teacher.id);
+  const result = await db.$transaction(async tx => {
+    if (!(await lockBuilderTemplates(tx, [lessonId])).length) return false;
+    const template = await tx.lessonTemplate.findUniqueOrThrow({ where: { id: lessonId }, select: { sections: true } });
+    const rubrics = ((template.sections as Rubric[]) ?? []).filter(r => r?.id);
+    if (!rubrics.some(r => r.id === rubricId)) return false;
+    const first = rubrics[0]?.id;
+    const list = rubrics.filter(r => r.id !== rubricId);
+    if (!list.length) list.push({ id: randomUUID(), title: "Lead-in" });
+    // Legacy null rubric IDs belong to the first section.
+    await tx.task.updateMany({ where: { templateId: lessonId, section: "lesson",
+      OR: [{ rubricId }, ...(rubricId === first ? [{ rubricId: null }] : [])] },
+      data: { section: "archived:lesson" } });
+    await tx.lessonTemplate.update({ where: { id: lessonId }, data: { sections: list } });
+    return true;
+  }, builderTransactionOptions);
+  if (!result) return { ok: false, error: "not found" };
   refreshBuilder(lessonId);
   return { ok: true };
 }
@@ -483,7 +509,7 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
       const current = await tx.task.findFirst({ where: { id: taskId, templateId: lessonId, template: {
         unit: { course: { teacherId: teacher.id } },
       } } });
-      if (!current) return { ok: false as const, error: "not found" };
+      if (!current || isArchivedMaterial(current.section)) return { ok: false as const, error: "not found" };
       const validation = validatedContent(current);
       if (!validation.ok) return validation;
       const data = taskData(validation.content);
@@ -562,14 +588,29 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
   return { ok: true, id: created.id };
 }
 
-export async function deleteTask(id: string): Promise<R> {
+export async function deleteTask(id: string, confirmed = false): Promise<R> {
   const teacher = await me();
   const task = await ownTask(id, teacher.id);
   const result = await db.$transaction(async tx => {
     if (!(await lockBuilderTemplates(tx, [task.templateId])).length) return "missing";
-    if (!await tx.task.findFirst({ where: { id, templateId: task.templateId } })) return "missing";
-    if (await builderHistoryProtected(tx, teacher.id, [task.templateId], [id])) return "protected";
-    await tx.task.delete({ where: { id } });
+    const current = await tx.task.findFirst({ where: { id, templateId: task.templateId } });
+    if (!current || isArchivedMaterial(current.section)) return "missing";
+    const protectedHistory = await builderHistoryProtected(tx, teacher.id, [task.templateId], [id]);
+    // Legacy automatic homework may lack an explicit ID; preserve its current
+    // assignment before the row leaves the prepared homework section.
+    const legacy = current.section === "homework" && !current.hidden &&
+      !(current.options as TaskOptions | null)?.teacherOnly ? await tx.homework.findMany({ where: {
+        manual: false, lessonInstance: { teacherId: teacher.id, templateId: task.templateId },
+        NOT: { removedTaskIds: { has: id } },
+      }, select: { id: true, taskIds: true, extraTaskIds: true } }) : [];
+    if (protectedHistory || legacy.length) {
+      if (confirmed !== true) return "protected";
+      for (const row of legacy) if (!row.taskIds.includes(id) && !row.extraTaskIds.includes(id)) {
+        await tx.homework.updateMany({ where: { id: row.id, manual: false,
+          NOT: [{ removedTaskIds: { has: id } }, { taskIds: { has: id } }, { extraTaskIds: { has: id } }] }, data: { taskIds: { push: id } } });
+      }
+      await tx.task.update({ where: { id }, data: { section: `archived:${current.section}` } });
+    } else await tx.task.delete({ where: { id } });
     return "deleted";
   }, builderTransactionOptions);
   if (result === "protected") return historyError();
@@ -585,7 +626,7 @@ export async function toggleStudentSees(id: string): Promise<R> {
   const result = await db.$transaction(async tx => {
     if (!(await lockBuilderTemplates(tx, [task.templateId])).length) return "missing";
     const current = await tx.task.findFirst({ where: { id, templateId: task.templateId } });
-    if (!current) return "missing";
+    if (!current || isArchivedMaterial(current.section)) return "missing";
     const o = (current.options ?? {}) as Record<string, unknown>;
     // Never hide a card that gives access to a learner's previous work.
     if (!current.hidden && !o.teacherOnly &&
@@ -608,7 +649,7 @@ export async function toggleTaskHidden(id: string): Promise<R> {
   const result = await db.$transaction(async tx => {
     if (!(await lockBuilderTemplates(tx, [task.templateId])).length) return "missing";
     const current = await tx.task.findFirst({ where: { id, templateId: task.templateId } });
-    if (!current) return "missing";
+    if (!current || isArchivedMaterial(current.section)) return "missing";
     if (!current.hidden && await builderHistoryProtected(tx, teacher.id, [task.templateId], [id])) return "protected";
     const options = { ...((current.options as object) ?? {}), hidden: !current.hidden || undefined,
       ...(!current.hidden ? { builderRevision: randomUUID() } : {}),
@@ -633,7 +674,7 @@ export async function placeTasks(lessonId: string, section: "lesson" | "homework
     const rubrics = (template.sections as Rubric[]) ?? [];
     const first = rubrics[0]?.id;
     if (section === "lesson" && rubricId && !rubrics.some(r => r.id === rubricId)) return "missing";
-    const own = await tx.task.findMany({ where: { id: { in: ids }, templateId: lessonId }, select: { id: true, section: true, rubricId: true, options: true } });
+    const own = await tx.task.findMany({ where: { id: { in: ids }, templateId: lessonId, section: { in: [...activeMaterialSections] } }, select: { id: true, section: true, rubricId: true, options: true } });
     if (own.length !== ids.length) return "missing";
     const moved = own.filter(task => task.section !== section ||
       (section === "lesson" && (task.rubricId ?? first) !== (rubricId ?? first))).map(task => task.id);

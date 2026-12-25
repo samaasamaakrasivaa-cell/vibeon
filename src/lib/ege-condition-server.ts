@@ -1,3 +1,4 @@
+import { isArchivedMaterial, originalMaterialSection } from "./tasks/archived-material";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type Task, type Upload } from "@prisma/client";
@@ -40,7 +41,7 @@ function visible(source: Material) {
   return !source.hidden && !(source.options as TaskOptions | null)?.teacherOnly;
 }
 
-const sectionKey = (task: Material) => task.section === "homework" ? "homework" : `${task.section}:${task.rubricId ?? ""}`;
+const sectionKey = (task: Material) => originalMaterialSection(task.section) === "homework" ? "homework" : `${originalMaterialSection(task.section)}:${task.rubricId ?? ""}`;
 
 export async function egeConditionScope(client: Prisma.TransactionClient, teacherId: string, essay: Material,
   homework: ClassHomework, batchIdOrder?: string[], speaking4 = false): Promise<Scope | null> {
@@ -53,6 +54,15 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   const valid = template.tasks.filter(visible);
   const removed = new Set(homework.removedTaskIds);
   const assigned = assignedHomeworkTasks(valid, homework);
+  // Previously confirmed exam conditions can reference a removed source card.
+  // Retain that exact source and its original placement fingerprint, rather
+  // than invalidating a historical review because the Builder archived it.
+  const key = `${speaking4 ? "ege-speaking4-condition" : "ege38-condition"}:v1:${teacherId}:${essay.templateId}:${essay.id}`;
+  const previous = await client.aiCache.findUnique({ where: { key }, select: { value: true } });
+  const saved = egeConditionConfirmation.safeParse(previous?.value);
+  const priorSources = new Set(saved.success ? conditionTaskIds(essay.id, saved.data.sourceId) ?? [] : []);
+  const historicalSource = (task: Material) => isArchivedMaterial(task.section) &&
+    (priorSources.has(task.id) || isArchivedMaterial(currentEssay.section) && sectionKey(task) === sectionKey(currentEssay));
   const batchIds = speaking4 ? homeworkBatchesForTasks(homework.batches, assigned.map(task => task.id))
     .find(batch => batch.taskIds.includes(essay.id))?.taskIds : batchIdOrder;
   if (speaking4 && !batchIds) return null;
@@ -64,7 +74,7 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   const sections = Array.isArray(template.sections)
     ? template.sections.flatMap((section) => section && typeof section === "object" && "id" in section &&
       typeof section.id === "string" ? [section.id] : []) : [];
-  const lessonOrder = valid.filter((task) => task.section === "lesson" && !removed.has(task.id))
+  const lessonOrder = valid.filter((task) => (task.section === "lesson" || historicalSource(task) && originalMaterialSection(task.section) === "lesson") && !removed.has(task.id))
     .sort((a, b) => Math.max(0, sections.indexOf(a.rubricId ?? "")) - Math.max(0, sections.indexOf(b.rubricId ?? "")));
   const eligible = (task: Material) => task.id !== essay.id && allowedTypes.has(task.type) && (!!task.content.trim() || images(task).length > 0);
   const nearestAbove = (ordered: Material[]) => {
@@ -73,7 +83,7 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   };
   const recommended = nearestAbove(homeworkOrder) ?? nearestAbove(lessonOrder) ??
     (!images(currentEssay).length && currentEssay.section === "homework" ? lessonOrder.findLast(eligible)?.id : undefined);
-  const candidates = [...homeworkOrder, ...lessonOrder].filter(eligible);
+  const candidates = [...homeworkOrder, ...lessonOrder, ...valid.filter(historicalSource)].filter(eligible);
   const sources = [...new Map(candidates.map((source) => [source.id, source])).values()];
   const sectionTitles = new Map(Array.isArray(template.sections) ? template.sections.flatMap((section) =>
     section && typeof section === "object" && "id" in section && typeof section.id === "string" && "title" in section && typeof section.title === "string"
@@ -91,11 +101,10 @@ export async function egeConditionScope(client: Prisma.TransactionClient, teache
   if (speaking4) {
     sources.unshift(currentEssay);
     return { speaking4, teacherId, essay: currentEssay, sources, sectionTitles, numbers, positions,
-      key: `ege-speaking4-condition:v1:${teacherId}:${essay.templateId}:${essay.id}`,
+      key,
       recommended: images(currentEssay).length || !recommended ? currentEssay.id : recommended };
   }
   if (images(currentEssay).length) sources.unshift(currentEssay);
-  const key = `ege38-condition:v1:${teacherId}:${essay.templateId}:${essay.id}`;
   return { teacherId, essay: currentEssay, sources, sectionTitles, numbers, positions, key,
     recommended: recommended ?? (images(currentEssay).length ? currentEssay.id : undefined) };
 }
@@ -144,7 +153,7 @@ export async function sourceDetails(client: Prisma.TransactionClient, scope: Sco
     for (const { taskId, slide } of selection.mode === "lesson" ? selection.items : []) {
       const task = availableMaterial(scope, taskId);
       if (!task || !visible(task) || task.templateId !== scope.essay.templateId) return null;
-      const identity = [task.id, slide, task.type, task.title, task.section, task.rubricId];
+      const identity = [task.id, slide, task.type, task.title, originalMaterialSection(task.section), task.rubricId];
       if (slide === -1) {
         const text = task.content.trim() || task.title.trim();
         if (!text) return null;
@@ -176,7 +185,7 @@ export async function sourceDetails(client: Prisma.TransactionClient, scope: Sco
   const attachments = sourceImages.length ? sourceImages : targetImages;
   const files = await ownedFiles(client, scope.teacherId, attachments);
   const sourceRevision = createHash("sha256").update(JSON.stringify([
-    ...(scope.speaking4 ? ["speaking4-v2", scope.essay.title, scope.essay.type, source.title, targetImages] : ["ege-source-v1"]), scope.essay.id, scope.essay.content, scope.essay.templateId, source.id, source.type, source.content, source.section,
+    ...(scope.speaking4 ? ["speaking4-v2", scope.essay.title, scope.essay.type, source.title, targetImages] : ["ege-source-v1"]), scope.essay.id, scope.essay.content, scope.essay.templateId, source.id, source.type, source.content, originalMaterialSection(source.section),
     source.rubricId, attachments, files.map((file) => file && [file.id, file.mime, file.size]),
   ])).digest("hex");
   return { source, attachments, sourceRevision, files };

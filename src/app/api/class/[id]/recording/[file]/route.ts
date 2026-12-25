@@ -63,7 +63,7 @@ export async function POST(req: NextRequest, { params }: Route) {
         const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Task" WHERE id = ${taskId} FOR SHARE`;
         if (!locked.length) return false;
         const latest = await tx.task.findUnique({ where: { id: taskId } });
-        if (!latest || latest.type !== task.type || !acceptsBuilderRevision(latest.options, taskRevision)) return false;
+        if (!latest || latest.type !== task.type || latest.section !== task.section || !acceptsBuilderRevision(latest.options, taskRevision)) return false;
         const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: lesson.id }, include: { homework: true } });
         const assigned = isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId));
         const work = readWritingWork(current.live);

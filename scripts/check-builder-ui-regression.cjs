@@ -128,6 +128,7 @@ async function main() {
     assert.equal(await page.locator("article.tk").filter({ has: page.locator("hr.tk-hr") }).count(), 0);
     await button("Учитель увидит").click();
     await button("Удалить", frame).click();
+    await button("Удалить задание", dialog()).click();
     await until(() => db.task.findUnique({ where: { id: divider.id } }), row => !row);
   });
   await check("B15 student preview does not show teacher key or hidden help (Builder and editor)", async () => {
