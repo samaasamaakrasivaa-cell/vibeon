@@ -146,6 +146,30 @@ async function main() {
     assert.deepEqual(three.live.homeworkBatchesV1[0].taskIds,[pastTask.id]);
     assert.deepEqual(three.live.homeworkBatchesV1[1].taskIds,[newer.id]);
     assert.deepEqual(three.answers.find(answer=>answer.taskId===answered.id),before.answers[0]);
+    // Recovery, not just prevention: the pre-fix data already points at B,
+    // with an explicit old task and an archived earlier issue. No switch or
+    // repair mutation is performed before the learner opens the dashboard.
+    const existing = await db.lessonInstance.create({data:{teacherId,studentId:a.id,templateId:B.id,startsAt:days(-3),status:"DONE",
+      homework:{create:{manual:true,taskIds:[first.id],removedTaskIds:[withdrawn.id]}},
+      live:{homeworkBatchesV1:[row(oldIssue,oldIssue,[first.id,withdrawn.id])]}}});
+    const fresh = await pupil.page.context().newPage();
+    await fresh.goto("/student");
+    const recovered = fresh.locator('#my-homework a[href*="'+existing.id+'"]').first();
+    // More than three assignments can be collapsed by the dashboard.
+    if (!(await recovered.isVisible())) await fresh.locator("#my-homework details.study-more summary").click();
+    await recovered.waitFor();
+    assert((await recovered.innerText()).includes("Original homework topic"));
+    await recovered.click();
+    await fresh.waitForURL("**/class/"+existing.id+"?**");
+    await taskVisible(fresh,first.id);
+    await taskAbsent(fresh,withdrawn.id);
+    await taskAbsent(fresh,newer.id);
+    const saved = fresh.waitForResponse(r=>r.url().endsWith("/act") && r.request().postDataJSON().type==="answer" && r.request().postDataJSON().taskId===first.id);
+    await fresh.locator("#task-"+first.id+" .tk-gapw input").first().fill("one");
+    assert.equal((await saved).status(),200);
+    assert((await state(existing.id)).answers.some(answer=>JSON.stringify(answer.payload).includes("one")));
+    assert.equal((await state(existing.id)).templateId,B.id);
+    await fresh.close();
     // Independent assignments when a group changes its shared material.
     const group = await db.group.create({data:{teacherId,title:"Synthetic group"}});
     const slotId = randomUUID();
