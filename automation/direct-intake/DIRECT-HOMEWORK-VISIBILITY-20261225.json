@@ -6,10 +6,13 @@
   "claim_id": "16acd4aaabc74bbfa702bbf73be74d3e",
   "issue": 624,
   "progress": {
-    "stage": "implementation",
-    "next": "Воспроизвести исчезновение старой выдачи, исправить проектирование темы и доступ, проверить обе роли.",
+    "stage": "review",
+    "next": "Локальные проверки пройдены; дождаться точного CI, затем merge и подтверждение публикации.",
     "branch": "codex/dot/homework-visibility-624",
-    "base_sha": "c68945a8b46781622025ac3769b1caa94bc89e14"
+    "base_sha": "c68945a8b46781622025ac3769b1caa94bc89e14",
+    "pr": 625,
+    "head_sha": "938e4fe1324b79c0e6103bc0b9f877941582f6d8",
+    "test_run": 51771987481
   },
   "handoff": null,
   "release": null
