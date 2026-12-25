@@ -82,19 +82,22 @@ function AddAnnotation({ review }: { review: ReviewControls }) {
 function AnnotationControls({ edit, review }: { edit: ResponseEdit; review: ReviewControls }) {
   const { t, lang } = useT();
   const [editing, setEditing] = useState(false);
-  const uncertain = edit.kind === "uncertain";
+  const uncertain = edit.kind === "uncertain" || edit.category === "transcription";
+  const removedSpeech = review.kind === "speaking" && edit.decision === "dismissed";
   const options = reviewCategories(review.kind);
   return <>
     {edit.decision && <small className="muted">{t(`pl.annotationStatus.${edit.decision}`)}</small>}
     {review.canReview(edit) && <div className="flex flex-wrap gap-2">
-      {!uncertain && edit.decision !== "accepted" && <button type="button" className="btn secondary sm" disabled={review.pending}
+      {removedSpeech && <button type="button" className="btn secondary sm" disabled={review.pending}
+        onClick={() => review.onDecision(edit, { decision: "restored" })}>{t("pl.annotationRestore")}</button>}
+      {!uncertain && edit.decision !== "accepted" && !removedSpeech && <button type="button" className="btn secondary sm" disabled={review.pending}
         onClick={() => review.onDecision(edit, { decision: "accepted" })}>{t("pl.annotationAccept")}</button>}
-      {!uncertain && <button type="button" className="btn plain sm" disabled={review.pending}
+      {!uncertain && !removedSpeech && <button type="button" className="btn plain sm" disabled={review.pending}
         onClick={() => setEditing(!editing)}>{t("pl.annotationEdit")}</button>}
       {edit.decision !== "dismissed" && <button type="button" className="btn plain sm" disabled={review.pending}
         onClick={() => review.onDecision(edit, { decision: "dismissed" })}>{t("pl.annotationDismiss")}</button>}
     </div>}
-    {editing && review.canReview(edit) && <form className="grid gap-2" onSubmit={(event) => {
+    {editing && !removedSpeech && review.canReview(edit) && <form className="grid gap-2" onSubmit={(event) => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
       review.onDecision(edit, { decision: "accepted", corrected: String(values.get("corrected") ?? ""),
@@ -136,8 +139,9 @@ export function AnnotatedResponse({ text, edits, review, audioFragment, kind: di
   const categories = [...new Set(indexed.map(({ edit }) => category(edit, kind)))];
   const visible = indexed.filter(({ edit }) => !filter || category(edit, kind) === filter);
   const activeSelection = reviewPresentation?.editingIndex === undefined ? selected : [reviewPresentation.editingIndex];
-  const active = visible.filter(({ index }) => activeSelection.includes(index))
-    .sort((a, b) => (a.edit.end - a.edit.start) - (b.edit.end - b.edit.start) || a.index - b.index);
+  // Speaking has a stable, visible list of decisions as in checkpoints (also keyboard/touch accessible).
+  const active = visible.filter(({ index }) => review?.kind === "speaking" || activeSelection.includes(index))
+    .sort((a, b) => review?.kind === "speaking" ? a.edit.start - b.edit.start || a.index - b.index : (a.edit.end - a.edit.start) - (b.edit.end - b.edit.start) || a.index - b.index);
   const repetitions = reviewPresentation ? [] : repeatedAnnotationTopics(visible.map(({ edit }) => edit));
   const bounds = [...new Set([0, text.length, ...visible.flatMap(({ edit }) => [edit.start, edit.end])])].sort((a, b) => a - b);
   const corrections = reviewPresentation ? [] : indexed.map(({ edit }) => edit).filter((edit) =>
@@ -164,7 +168,7 @@ export function AnnotatedResponse({ text, edits, review, audioFragment, kind: di
         if (!covering.length) return <span key={start}>{fragment}</span>;
         const ids = covering.map(({ index }) => index);
         const open = () => select(ids);
-        return <button key={start} type="button" className="pl-error-mark" data-category={category(covering[0].edit, kind)}
+        return <button key={start} type="button" className="pl-error-mark" data-dismissed={review?.kind === "speaking" && covering.every(({ edit }) => edit.decision === "dismissed") || undefined} data-category={category(covering.find(({ edit }) => edit.decision !== "dismissed")?.edit ?? covering[0].edit, kind)}
           aria-pressed={ids.length === activeSelection.length && ids.every((id) => activeSelection.includes(id))}
           onPointerEnter={open} onFocus={open} onClick={() => { reviewPresentation?.onChoose?.(); open(); }}
           aria-label={`${fragment} · ${[...new Set(covering.map(({ edit }) => label(category(edit, kind))))].join(", ")}`}>
@@ -177,7 +181,7 @@ export function AnnotatedResponse({ text, edits, review, audioFragment, kind: di
       const key = category(edit, kind);
       const noteKind = edit.kind ?? (key === "register" || key === "cohesion" ? "context" : "error");
       const audio = audioFragment?.(edit);
-      return <div key={index} className="pl-correction" data-category={key}>
+      return <div key={index} className="pl-correction" data-dismissed={review?.kind === "speaking" && edit.decision === "dismissed" || undefined} data-category={key}>
         <strong>{label(key)}</strong>
         <span className="small muted">{t(`pl.annotationKind.${noteKind}`)}</span>
         <span className="small muted">{t("pl.annotationOriginal")}</span>

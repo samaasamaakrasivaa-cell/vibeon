@@ -2,7 +2,7 @@
 import type { TranscriptDisplay } from "@/lib/placement/speech-transcript";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
-import { addSpeakingToLesson, acceptAllWritingAnnotations, aiScore, analyzePlacementSpeech, approvePlacementFinal, assignExtraWS, correctPlacementTranscript, decidePlacementAnnotation, decidePlacementRubric, deletePlacement, editSpeechDisplay, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
+import { addSpeakingToLesson, acceptAllWritingAnnotations, aiScore, analyzePlacementSpeech, approvePlacementFinal, assignExtraWS, correctPlacementTranscript, decidePlacementAnnotation, decidePlacementSpeechLanguage, decidePlacementRubric, deletePlacement, editSpeechDisplay, finalizePlacement, requestPlacementFinalAnalysis, saveReview, saveSpeechTranscript, sendResultTelegram, setShowResult, type ReviewInput } from "@/lib/placement/actions";
 import type { SpeakingLanguageAnalysis } from "@/lib/placement/speaking-language";
 import { AnnotatedResponse } from "./AnnotatedResponse";
 import { RichNote } from "./RichNote";
@@ -39,6 +39,7 @@ export type ReviewProps = {
   transcript: { source: string; texts: string[]; matched: boolean; english: number[]; timings?: WordTiming[][]; displays?: Record<string, TranscriptDisplay> }; regrading: boolean; howTo: string; sublevels: string;
   speakingSubmitted: boolean;
   speakingLanguage?: SpeakingLanguageAnalysis | null;
+  speakingAnnotationVersion?: WsReviewVersion;
   parts?: string[]; dates?: Record<string, string>; // разделы теста и даты, когда каждый пройден
   base?: { sub: string; from: "test" | "teacher" } | null; // грамматику не проверяли: от какого уровня шли остальные разделы
   who?: string; reveal?: string[]; // имя ученика (для PDF таблицы и списков) и скрипты, открытые ученику
@@ -70,7 +71,7 @@ export function PlacementReview(p: ReviewProps) {
   const [ai, setAi] = useState(p.review.ai ?? {});
   const [aiBusy, setAiBusy] = useState<"" | "writing" | "speaking" | "speechLanguage">("");
   const [aiErr, setAiErr] = useState<{ kind: string; msg: string } | null>(null);
-  const savedLanguageRevision = p.speakingLanguage?.revision ?? "";
+  const savedLanguageRevision = p.speakingLanguage ? `${p.speakingLanguage.revision}:${p.speakingLanguage.at}` : "";
   const [languageUpdate, setLanguageUpdate] = useState<{ base: string; value: SpeakingLanguageAnalysis | null }>();
   const language = languageUpdate?.base === savedLanguageRevision ? languageUpdate.value : p.speakingLanguage;
   const [texts, setTexts] = useState(p.transcript.matched ? p.transcript.texts : []);
@@ -233,6 +234,22 @@ export function PlacementReview(p: ReviewProps) {
       return saved;
     });
   }
+  function reviewSpeechLanguage(edit: ResponseEdit | null, change: Omit<AnnotationDecision, "index">) {
+    if (!speechLanguage || p.speakingAnnotationVersion?.approvedCriteria.length) return;
+    const index = edit ? speechLanguage.edits.indexOf(edit) : -1;
+    if (edit && index < 0) return;
+    afterSaving(async () => {
+      const saved = await decidePlacementSpeechLanguage(p.id, speechLanguage.revision, speechLanguage.at,
+        { ...change, index, current: edit ? annotationRevision(edit) : undefined });
+      if (saved.ok && saved.analysis) setLanguageUpdate({ base: savedLanguageRevision, value: saved.analysis });
+      return saved;
+    });
+  }
+  function speechLanguageReview(part: number) {
+    const editable = !!speechLanguage && p.speakingSubmitted && !p.speakingAnnotationVersion?.approvedCriteria.length;
+    return { kind: "speaking" as const, part, pending, canReview: () => editable,
+      onDecision: reviewSpeechLanguage, criteria: editable ? RS.speaking.filter(c => c.id !== "pronunciation") : [] };
+  }
   function acceptAllWriting() {
     const result = ai.writing;
     if (!result?.at) return;
@@ -258,12 +275,13 @@ export function PlacementReview(p: ReviewProps) {
     });
   }
   function annotationReview(kind: "writing" | "speaking", part = 0) {
+    const version = kind === "speaking" ? p.speakingAnnotationVersion : p.wsReview?.writing;
     return {
       pending,
-      canReview: (edit: ResponseEdit) => !!ai[kind]?.at && !!p.wsReview?.[kind] && !p.wsReview[kind]?.approvedCriteria.includes(edit.criterion),
+      canReview: (edit: ResponseEdit) => !!ai[kind]?.at && !!version && !version.approvedCriteria.includes(edit.criterion),
       onDecision: (edit: ResponseEdit | null, change: Omit<AnnotationDecision, "index">) => reviewAnnotation(kind, edit, change),
-      criteria: ai[kind]?.at && p.wsReview?.[kind] ? RS[kind].filter((criterion) =>
-        criterion.id !== "pronunciation" && !p.wsReview?.[kind]?.approvedCriteria.includes(criterion.id)) : [],
+      criteria: ai[kind]?.at && version ? RS[kind].filter((criterion) =>
+        criterion.id !== "pronunciation" && !version.approvedCriteria.includes(criterion.id)) : [],
       kind, part,
     };
   }
@@ -585,9 +603,9 @@ export function PlacementReview(p: ReviewProps) {
               {q.url ? <>
                 <audio controls preload="none" src={q.url} className="w-full" />
                 {readable ? <div className="flex flex-col gap-2 mt-1">
-                  {edits.length > 0 ? <AnnotatedResponse review={useAssessment ? annotationReview("speaking", i) : undefined}
-                    reviewPresentation={useAssessment ? undefined : {}} kind="speaking" text={readable} edits={edits} />
-                    : <div className="tpassage plpassage">{readable}</div>}
+                  {(useAssessment || speechLanguage) ? <AnnotatedResponse review={useAssessment ? annotationReview("speaking", i) : speechLanguageReview(i)}
+                    kind="speaking" text={readable} edits={edits} /> : <div className="tpassage plpassage">{readable}</div>}
+                  {useAssessment && !!p.speakingAnnotationVersion?.approvedCriteria.length && <span className="small muted">{t("pl.speechAnnotationLocked")}</span>}
                   {(edits.some((edit) => edit.kind === "uncertain" || edit.category === "transcription") || !!legacySuggestions?.length) &&
                     <p className="small muted m-0">{t("pl.speechRecognitionNote")}</p>}
                   {legacySuggestions?.map(({ original, possible }) =>
