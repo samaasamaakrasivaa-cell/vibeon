@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma, type Task } from "@prisma/client";
 import { classroomHomework, homeworkHistoryRestored, homeworkTaskIds, homeworkWithHistory } from "./homework-template";
 import { db } from "../db";
+import { isArchivedMaterial } from "../tasks/archived-material";
 import { isAssignedHomeworkTask } from "../homework-review";
 
 export async function restoreArchivedHomework(tx: Prisma.TransactionClient, lessonIds: string[]) {
@@ -44,7 +45,7 @@ export async function canUseAssignedTask(
   lesson: NonNullable<Awaited<ReturnType<typeof loadClassTaskAssignment>>>,
   teacher: boolean,
 ) {
-  if (task.templateId === lesson.classTemplateId && (teacher || task.section !== "homework")) return true;
+  if (!isArchivedMaterial(task.section) && task.templateId === lesson.classTemplateId && (teacher || task.section !== "homework")) return true;
   if (!lesson.homework) return false;
   const homework = classroomHomework(lesson.homework, lesson.live, lesson.templateId);
   if (!isAssignedHomeworkTask(task, homework)) return false;

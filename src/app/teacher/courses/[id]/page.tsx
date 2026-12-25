@@ -16,7 +16,7 @@ export default async function CoursePage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const c = await db.course.findUnique({
     where: { id },
-    include: { units: { orderBy: { order: "asc" }, include: { lessons: { orderBy: { order: "asc" }, include: { _count: { select: { tasks: true } } } } } } },
+    include: { units: { orderBy: { order: "asc" }, include: { lessons: { orderBy: { order: "asc" }, include: { _count: { select: { tasks: { where: { section: { in: ["lesson", "homework", "words"] } } } } } } } } } },
   });
   if (!c || c.teacherId !== me.id) notFound();
   const students = await db.student.findMany({

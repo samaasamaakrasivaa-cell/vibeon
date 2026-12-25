@@ -194,6 +194,11 @@ async function main() {
       const shared = (await egeConditionState(db, await scopeFor(b))).confirmed;
       assert.deepEqual(shared?.condition, condition);
       assert.ok(shared);
+      // Archiving a previously used source must preserve its binding and the
+      // ability to finish the already issued essay review.
+      await db.task.update({ where: { id: material.id }, data: { section: "archived:homework" } });
+      assert.equal((await egeConditionState(db, await scopeFor(b))).confirmed?.binding, shared.binding);
+      await db.task.update({ where: { id: material.id }, data: { section: "homework" } });
       const context = (await load())!;
       const keys = { version: context.work.version, answerKey: context.answerKey, taskId: essay.id, batchId: context.batch?.id };
       const attemptKey = writingView(context, true).tasks.find(({ id }) => id === essay.id)?.ege38?.attemptKey;
@@ -250,6 +255,10 @@ async function main() {
       const { binding } = linked.confirmation;
       const verify = () => db.$transaction((tx) => checkEgeConditionBinding(tx, selectedScope, binding, condition));
       assert.equal(await verify(), true);
+      const archivedSource = await db.task.findUniqueOrThrow({ where: { id: selectedIds[1] } });
+      await db.task.update({ where: { id: archivedSource.id }, data: { section: `archived:${archivedSource.section}` } });
+      assert.equal((await egeConditionState(db, await scopeFor())).confirmed?.binding, binding);
+      await db.task.update({ where: { id: archivedSource.id }, data: { section: archivedSource.section } });
       await db.task.update({ where: { id: selectedIds[1] }, data: { content: options.slice(1, 2).join("\n") } });
       assert.equal(await verify(), false);
     } finally { globalThis.fetch = priorFetch; }

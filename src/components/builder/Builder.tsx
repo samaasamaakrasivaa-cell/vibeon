@@ -35,7 +35,7 @@ import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
 import { emptyTaskFields, GROUPS, MAX_SECTION_TITLE, numbered, RTIPS, RUBRICS, TYPES, rubricKey, sectionTitle, type Rubric, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
-import { assignLesson, deleteTask, placeTasks, resetShare, saveTask, setFavourites, setRubrics, setShare, toggleStudentSees, updateLessonMeta, updateTeacherInfo } from "@/lib/teacher/courses";
+import { archiveBuilderSection, assignLesson, deleteTask, placeTasks, resetShare, saveTask, setFavourites, setRubrics, setShare, toggleStudentSees, updateLessonMeta, updateTeacherInfo } from "@/lib/teacher/courses";
 import { TeacherInfo } from "../lesson/TeacherInfo";
 import type { TInfo } from "@/lib/tasks/teacher-info";
 
@@ -90,6 +90,8 @@ export function Builder({ d }: { d: BuilderData }) {
   const [addSec, setAddSec] = useState(false); // «Новая секция»: своё название или готовое
   const [secName, setSecName] = useState("");
   const [sectionError, setSectionError] = useState<string | null>(null);
+  const [removeSection, setRemoveSection] = useState<Rubric | null>(null);
+  const [removeCard, setRemoveCard] = useState<BTask | null>(null);
   const inDest = (x: BTask, sec: Part, rid: string | null) => x.section === sec && (sec !== "lesson" || x.rubricId === rid || (!x.rubricId && rid === d.rubrics[0]?.id));
   const moveTo = (task: BTask, sec: Part, rid: string | null) => {
     go(() => placeTasks(d.id, sec, rid, [...d.tasks.filter((x) => x.id !== task.id && inDest(x, sec, rid)).map((x) => x.id), task.id]));
@@ -215,6 +217,25 @@ export function Builder({ d }: { d: BuilderData }) {
         </div>
       </header>
 
+      <Dialog open={!!removeCard || !!removeSection} onClose={() => { setRemoveCard(null); setRemoveSection(null); }} locked={pending}
+        title={removeSection ? L([`Remove section “${removeSection.title}”?`, `Удалить секцию «${removeSection.title}»?`]) : t("bld.delTaskQ")}>
+        <p>{L(["The selected material will disappear from the Builder and current lesson material. Previously assigned homework and saved student answers and reviews will remain.",
+          "Выбранный материал исчезнет из конструктора и материала урока. Уже выданная домашняя работа, сохранённые ответы и проверки учеников останутся доступны."])}</p>
+        <div className="flex flex-wrap gap-2 justify-end">
+          <button type="button" className="btn secondary" disabled={pending} onClick={() => { setRemoveSection(null); setRemoveCard(null); }}>{t("common.cancel")}</button>
+          {removeSection && rubrics.length > 1 && <button type="button" className="btn secondary" disabled={pending} onClick={async () => {
+            const next = rubrics.filter(r => r.id !== removeSection.id);
+            if (await go(() => setRubrics(d.id, next, true), () => setRub(next))) setRemoveSection(null);
+          }}>{L(["Remove section; keep exercises", "Удалить секцию, перенести задания"])}</button>}
+          {removeSection ? <button type="button" className="btn primary" disabled={pending} onClick={async () => {
+            if (await go(() => archiveBuilderSection(d.id, removeSection.id))) setRemoveSection(null);
+          }}>{L(["Remove section and exercises", "Удалить секцию и задания"])}</button>
+            : removeCard && <button type="button" className="btn primary" disabled={pending} onClick={async () => {
+              if (await go(() => deleteTask(removeCard.id, true))) setRemoveCard(null);
+            }}>{L(["Remove exercise", "Удалить задание"])}</button>}
+        </div>
+        {saveFailure && <p className="alert mt-3" role="alert">{saveFailure}</p>}
+      </Dialog>
       {saveFailure && <div className="alert mx-4 mt-2" role="alert">{saveFailure}</div>}
       <div className="bld-grid">
         <nav className="bld-rail" aria-label={t("bld.parts")}>
@@ -234,8 +255,8 @@ export function Builder({ d }: { d: BuilderData }) {
                   if (title && title !== cur.title) saveRubrics(rubrics.map(rubric => rubric.id === cur.id ? { ...rubric, title } : rubric));
                 }} aria-label={t("bld.rubric")} />
             ) : <h1 className="bld-sec-title">{title}</h1>}
-            {part === "lesson" && rubrics.length > 1 && !studentView && (
-              <button className="iconbtn shrink-0" title={t("bld.delRubric")} aria-label={t("bld.delRubric")} onClick={() => confirm(t("bld.delRubricQ", { name: cur?.title ?? "" })) && saveRubrics(rubrics.filter((r) => r.id !== active))}><Icon name="close" size="sm" /></button>
+            {part === "lesson" && cur && !studentView && (
+              <button className="iconbtn shrink-0" title={t("bld.delRubric")} aria-label={t("bld.delRubric")} onClick={() => { setSaveFailure(null); if (cur) setRemoveSection(cur); }}><Icon name="close" size="sm" /></button>
             )}
           </div>
           {sectionError && !addSec && <div className="alert mb-3" role="alert">{sectionError}</div>}
@@ -264,7 +285,7 @@ export function Builder({ d }: { d: BuilderData }) {
                 <button type="button" className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} disabled={pending} onClick={() => { setError(null); setEditing({ task }); }}><Icon name="pencil" size="sm" /></button>
                 <button type="button" className="iconbtn" disabled={i === 0} title={t("bld.taskUp")} aria-label={t("bld.taskUp")} onClick={() => move(i, -1)}>↑</button>
                 <button type="button" className="iconbtn" disabled={i === visible.length - 1} title={t("bld.taskDown")} aria-label={t("bld.taskDown")} onClick={() => move(i, 1)}>↓</button>
-                <button type="button" className="iconbtn" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => confirm(t("bld.delTaskQ")) && go(() => deleteTask(task.id))}><Icon name="close" size="sm" /></button>
+                <button type="button" className="iconbtn" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => { setSaveFailure(null); setRemoveCard(task); }}><Icon name="close" size="sm" /></button>
                 <BuilderTaskMenu>
                   <button type="button" aria-pressed={!sees} onClick={() => go(() => toggleStudentSees(task.id))}>
                     <Icon name={sees ? "eye" : "eyeoff"} size="sm" />{visibilityLabel}

@@ -1,4 +1,5 @@
 import "server-only";
+import { isArchivedMaterial } from "../tasks/archived-material";
 import { db } from "../db";
 import type { Rubric, TaskOptions, TaskType } from "../tasks/catalog";
 
@@ -13,7 +14,7 @@ export async function loadLesson(id: string) {
   const unitNo = units.findIndex((u) => u.id === l.unitId) + 1;
   const flat = units.flatMap((u) => u.lessons.map((x) => x.id));
   const rubrics = ((l.sections as Rubric[]) ?? []).filter((r) => r?.id);
-  const tasks = l.tasks.map((t) => ({
+  const tasks = l.tasks.filter(t => !isArchivedMaterial(t.section)).map((t) => ({
     id: t.id, type: t.type as TaskType, title: t.title, content: t.content, options: (t.options ?? {}) as TaskOptions,
     section: t.section as "lesson" | "homework" | "words", rubricId: t.rubricId, hidden: t.hidden,
   }));

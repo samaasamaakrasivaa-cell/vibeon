@@ -1,3 +1,4 @@
+import { isArchivedMaterial } from "@/lib/tasks/archived-material";
 import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import { savedPracticeStep } from "@/lib/study/practice-completion";
 import { syncHomeworkSeries, learnerSignals, recordHomeworkActions } from "@/lib/homework-evidence";
@@ -388,9 +389,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           SELECT "live" FROM "LessonInstance" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE
         `;
         if (rows.some(({ live }) => readWritingWork(live).exercises[taskId]?.state)) return false;
+        if (!await lockClassTaskReferences(tx, [taskId], user.id)) return false;
         const task = await tx.task.findUnique({ where: { id: taskId } });
         const lessons = await tx.lessonInstance.findMany({ where: { id: { in: ids } }, include: { homework: true } });
-        if (!task || lessons.some((item) => item.homework && (isAssignedHomeworkTask(task,
+        if (!task || isArchivedMaterial(task.section) || lessons.some((item) => item.homework && (isAssignedHomeworkTask(task,
           classroomHomework(item.homework, item.live, item.templateId)) ||
           readHomeworkBatches(item.live).some((batch) => batch.taskIds.includes(taskId))))) return false;
         // The group-wide legacy reset deletes answers. Checked tests must use
@@ -617,7 +619,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           if (!await lockClassTaskReferences(tx, list, user.id)) return null;
           const tasks = (await tx.task.findMany({
             where: { id: { in: list }, template: { unit: { course: { teacherId: user.id } } } },
-          })).filter((task) => task.templateId === fresh.templateId || (!on && assigned.has(task.id)));
+          })).filter((task) => (!isArchivedMaterial(task.section) && task.templateId === fresh.templateId) || (!on && assigned.has(task.id)));
           const byId = new Map(tasks.map((task) => [task.id, task]));
           if (tasks.length !== list.length || (on && tasks.some((t) => t.hidden || (t.options as { teacherOnly?: boolean } | null)?.teacherOnly))) return null;
           const ordered = list.map((taskId) => byId.get(taskId)!);

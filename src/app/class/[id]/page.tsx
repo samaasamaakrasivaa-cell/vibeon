@@ -1,3 +1,5 @@
+import { archivedMaterialSections, isArchivedMaterial } from "@/lib/tasks/archived-material";
+import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import { meetingAvailable, meetingsEnabled, readMeeting } from "@/lib/live/meeting-server";
 import { hasHomeworkComparison } from "@/lib/class/homework-comparison";
 import { priorityState } from "@/lib/homework-priority";
@@ -149,13 +151,14 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const tasks = [...currentTasks, ...historical.map((task) => ({
     id: task.id, type: task.type as TaskType, title: task.title, content: task.content, options: (task.options ?? {}) as TaskOptions,
     section: "homework" as const, rubricId: null, hidden: task.hidden, homeworkOnly: true,
+    archivedMaterial: isArchivedMaterial(task.section),
     ...(role === "teacher" ? { sourceTemplateId: task.templateId } : {}),
   }))];
   const assigned = new Set(assignedHomeworkTasks(tasks, homeworkAssignment).map((task) => task.id));
   // Fingerprint the same rows the rendered material came from, not a second
   // read which may already contain an edit that the current page cannot see.
   const revision = materialRevision({
-    role, template: data?.l ?? null, tasks: [...(data?.l.tasks ?? []), ...historical],
+    role, template: data?.l ?? null, tasks: [...(data?.l.tasks ?? []).filter(task => !isArchivedMaterial(task.section)), ...historical],
     assignments: [...memberSnapshots].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
       .map(member => classroomHomework(member.homework, member.live, member.templateId)),
     liveHidden: live.hidden,
@@ -172,6 +175,29 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       else allRows.splice(i, 1);
     }
   }
+  // Removed ordinary lesson cards are still accessible in a read-only history
+  // panel, but only to the member with a saved answer (or their teacher).
+  // Previously assigned cards instead remain in the normal homework flow.
+  const savedHistoryIds = [...new Set(rows0.map(row => row.taskId))];
+  const archivedRows = savedHistoryIds.length ? await db.task.findMany({ where: {
+    id: { in: savedHistoryIds }, section: { in: archivedMaterialSections }, template: { unit: { course: { teacherId: teacherUser.id } } },
+  }, orderBy: [{ order: "asc" }, { id: "asc" }] }) : [];
+  const archivedHistory = Object.fromEntries(memberSnapshots.flatMap(member => {
+    if (!member.studentId) return [];
+    const assignment = classroomHomework(member.homework, member.live, member.templateId);
+    const memberAnswers = new Map(currentHomeworkAnswers(rows0, member.id, member.studentId).map(row => [row.taskId, row]));
+    const cards = archivedRows.flatMap(task => {
+      const answer = memberAnswers.get(task.id);
+      if (!answer || isAssignedHomeworkTask(task, assignment)) return [];
+      const options = (task.options ?? {}) as TaskOptions;
+      if (role === "student" && (task.hidden || options.teacherOnly)) return [];
+      return [{ task: { id: task.id, type: task.type as TaskType, title: task.title, content: task.content,
+        options: role === "teacher" ? options : { ...options, teacherKey: undefined, help: options.help?.hidden ? undefined : options.help } },
+        answer: role === "teacher" ? (answer.payload as Record<string, unknown>) : publicLearnerAnswer(answer.payload as Record<string, unknown>),
+        review: role === "teacher" || answer.shownToStudent ? (answer.teacherReview as Review | null) : null }];
+    });
+    return [[member.studentId, cards] as const];
+  }));
   const visibleTasks = role === "teacher" ? tasks : tasks.filter((task) =>
     !task.options?.teacherOnly && (task.section !== "homework" || assigned.has(task.id)),
   ).map((task) => !task.options?.teacherKey && !task.options?.help?.hidden ? task : {
@@ -339,7 +365,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         title: data?.l.title ?? null,
         crumbs: data ? `${data.l.unit.course.title} · Unit ${data.unitNo} · Lesson ${data.lessonNo}` : null,
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
-        rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
+        rubrics: data?.rubrics ?? [], tasks: visibleTasks, archivedHistory, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
         savedHomeworkTaskIds: role === "student" ? Array.from(savedHomeworkAnswers.keys()) : undefined,
         live, homeworkSupport, assignmentPriorities, priorityEditing,
         cancelledMembers: assignmentPriorities ? slot.filter(m=>m.status==="CANCELLED").map(m=>m.id) : undefined,

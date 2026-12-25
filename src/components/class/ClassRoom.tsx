@@ -96,7 +96,7 @@ type AttachmentTarget = {
   rubricId: string | null;
   position: { index: number; before?: string; after?: string };
 };
-type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean; sourceTemplateId?: string };
+type CTask = TaskData & { section: "lesson" | "homework" | "words"; rubricId: string | null; hidden: boolean; homeworkOnly?: boolean; archivedMaterial?: boolean; sourceTemplateId?: string };
 const KEYSTROKE_IDLE_MS = 50;
 const KEYSTROKE_MAX_WAIT_MS = 100;
 const KEYSTROKE_MIN_INTERVAL_MS = 150;
@@ -110,6 +110,7 @@ export type ClassData = {
   id: string; templateId: string | null; materialRevision: string; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
   teacher: { id: string; name: string; lastName: string | null }; student: { id: string; userId: string | null; name: string; lastName: string | null; level: string | null; course: string | null; gender?: string | null } | null;
   title: string | null; crumbs: string | null; course: { title: string; cover: string | null } | null; rubrics: Rubric[]; tasks: CTask[];
+  archivedHistory?: Record<string, { task: TaskData; answer: Record<string, unknown>; review: Review | null }[]>;
   answers: Answers; statuses: Record<string, string>; reviews: Record<string, Review>; aiDrafts: Record<string, AiCheck>; live: LiveState;
   canChooseLessonWords?: boolean;
   homeworkLessonId?: string;
@@ -1829,7 +1830,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               onClick={() => setExerciseComment((current) => ({ lessonId: homeworkLessonId, taskId: task.id, request: (current?.request ?? 0) + 1 }))}>
               <Icon name="msg" size="sm" />Комментарий к упражнению
             </button>}
-            {!d.preview && completedHomework.has(task.id) && <button type="button" disabled={assignmentPending} onClick={() => setPriorityEditor({lesson:homeworkLessonId,again:task.id})}><Icon name="undo" size="sm" />{lang === "ru" ? "Задать заново" : "Assign again"}</button>}
+            {!d.preview && !task.archivedMaterial && completedHomework.has(task.id) && <button type="button" disabled={assignmentPending} onClick={() => setPriorityEditor({lesson:homeworkLessonId,again:task.id})}><Icon name="undo" size="sm" />{lang === "ru" ? "Задать заново" : "Assign again"}</button>}
             <button type="button" disabled={hwIndex <= 0} onClick={() => moveHw(task.id, hwIndex - 1)}><span aria-hidden="true">↑</span>{t("cls.hwUp")}</button>
             <button type="button" disabled={hwIndex < 0 || hwIndex >= hwTasks.length - 1} onClick={() => moveHw(task.id, hwIndex + 1)}><span aria-hidden="true">↓</span>{t("cls.hwDown")}</button>
             <button type="button" disabled={assignmentPending} onClick={() => removeHw(task)}><Icon name="close" size="sm" />{t("cls.hwRemove")}</button>
@@ -1838,7 +1839,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             {!d.preview && <button type="button" aria-pressed={markedWorked(task)} onClick={() => toggleWorked(task)}><Icon name="check" size="sm" />{t(markedWorked(task) ? "cls.workedOff" : "cls.workedOn")}</button>}
           </>}
           {hasAnswer && !inHw && !assignedHwIds.has(task.id) && <button type="button" onClick={reset}><Icon name="undo" size="sm" />{t(gTeacher && !sid ? "cls.resetAll" : "cls.reset")}</button>}
-          <button type="button" onClick={() => setEditing({ task, index: -1, homeworkLessonId: task.homeworkOnly ? homeworkLessonId : undefined })}><Icon name="pencil" size="sm" />{t("bld.editTask")}</button>
+          {!task.archivedMaterial && <button type="button" onClick={() => setEditing({ task, index: -1, homeworkLessonId: task.homeworkOnly ? homeworkLessonId : undefined })}><Icon name="pencil" size="sm" />{t("bld.editTask")}</button>}
         </TaskActionMenu>
       </div>
     );
@@ -2538,6 +2539,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
                     <h1 className="bld-sec-title">{cur?.title ?? t("bld.lesson")}</h1>
                   </div>
                   {renderTasks(inRubric)}
+                  {!!d.archivedHistory?.[viewSid]?.length && <details className="mt-4 mb-4">
+                    <summary className="small muted cursor-pointer">{en ? "Removed material · saved answers" : "Удалённый материал · сохранённые ответы"} ({d.archivedHistory[viewSid].length})</summary>
+                    {d.archivedHistory[viewSid].map(({ task, answer, review }) => <div key={task.id} className="mt-3">
+                      <AnswerProvider answers={{ [task.id]: answer }} onSet={() => {}} role={teacher ? "teacher" : "student"}>
+                        <fieldset disabled className="border-0 p-0 min-w-0"><TaskCard task={task} index={-1} /></fieldset>
+                      </AnswerProvider>
+                      {teacher && <Rounds task={{ ...task, section: "lesson", rubricId: null, hidden: false }} a={answer} />}
+                      {review && <p className="small whitespace-pre-wrap">{review.ok ? (en ? "Accepted" : "Принято") : (en ? "Needs revision" : "На доработку")}{review.comment ? ` · ${review.comment}` : ""}</p>}
+                    </div>)}
+                  </details>}
                   <div className={`bld-foot ${styles.sectionFoot}`}>
                     <button type="button" className="btn secondary" disabled={!previousSection} aria-label={t("cls.previousSection")} onClick={() => previousSection && go(previousSection.id)}><Icon name="chevl" size="sm" />{previousSection?.title ?? ""}</button>
                     <span />

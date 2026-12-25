@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { isArchivedMaterial } from "../tasks/archived-material";
 import { assignedHomeworkTasks } from "../tasks/homework-selection";
-import type { classroomHomework } from "./homework-template";
+import { homeworkTaskIds, type classroomHomework } from "./homework-template";
 
 type Assignment = ReturnType<typeof classroomHomework>;
 type TaskRow = {
@@ -32,10 +33,11 @@ export function materialRevision({
   role: "teacher" | "student"; template: MaterialTemplate | null;
   tasks: MaterialTask[]; assignments: Assignment[]; liveHidden?: string[];
 }) {
-  const entries = tasks.map(task => ({
-    ...task, homeworkOnly: task.templateId !== template?.id,
-    section: task.templateId === template?.id ? task.section : "homework",
-  }));
+  const explicit = new Set(assignments.flatMap(homeworkTaskIds));
+  const entries = tasks.filter(task => !isArchivedMaterial(task.section) || explicit.has(task.id)).map(task => {
+    const homeworkOnly = isArchivedMaterial(task.section) || task.templateId !== template?.id;
+    return { ...task, homeworkOnly, section: homeworkOnly ? "homework" : task.section };
+  });
   const assigned = new Set(assignments.flatMap(assignment => assignedHomeworkTasks(entries, assignment).map(task => task.id)));
   const hidden = new Set(liveHidden);
   const rubrics = Array.isArray(template?.sections) ? template.sections.flatMap(value => {

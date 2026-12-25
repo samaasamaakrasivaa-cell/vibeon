@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { classroomHomework, homeworkTaskIds } from "../class/homework-template";
+import { isArchivedMaterial } from "../tasks/archived-material";
 import { isAssignedHomeworkTask } from "../homework-review";
 
 /** An assignment from another template is shown as "homework" even for an in-class task.
@@ -37,7 +38,7 @@ export async function editEarlierHomeworkTask(
     `;
     if (!locked.length) return false;
     const task = await tx.task.findFirst({ where });
-    if (!task || !isAssignedHomeworkTask(task, homework)) return false;
+    if (!task || isArchivedMaterial(task.section) || !isAssignedHomeworkTask(task, homework)) return false;
     // Published reviews are bound to the exact prompt. Other exercises can also
     // use row indices in unfinished answers. Check all uses of the same Task.
     // Normalization can add empty arrays to old options. A title-only edit
