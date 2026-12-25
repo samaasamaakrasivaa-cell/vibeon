@@ -14,7 +14,25 @@
     "merge_sha": "761d508ba334157c589daa2c65586e52c928fbac",
     "test_run": 51811729400
   },
-  "release": null,
+  "release": {
+    "review": {
+      "comment": 8070654195,
+      "result": "success",
+      "sha": "c2878f4e816a6a11e2491b7e9e6e0bc06ac6cee8"
+    },
+    "ci": {
+      "result": "success",
+      "run": 51811729400,
+      "sha": "c2878f4e816a6a11e2491b7e9e6e0bc06ac6cee8"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 51813109624,
+      "sha": "761d508ba334157c589daa2c65586e52c928fbac"
+    },
+    "site_sha": "761d508ba334157c589daa2c65586e52c928fbac",
+    "owner_note": "Для владельца: Placement Test — в Speaking можно принять, отклонить, вернуть или отредактировать пометки ИИ; исходные ответы и утверждённые баллы сохранены."
+  },
   "source": "direct",
   "version": 1
 }
