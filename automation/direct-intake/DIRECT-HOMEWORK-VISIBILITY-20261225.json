@@ -6,13 +6,14 @@
   "claim_id": "16acd4aaabc74bbfa702bbf73be74d3e",
   "issue": 624,
   "progress": {
-    "stage": "review",
-    "next": "Локальные проверки пройдены; дождаться точного CI, затем merge и подтверждение публикации.",
+    "stage": "publication",
+    "next": "CI успешно, merge выполнен. Дождаться CD, released и двух совпадений SHA сайта.",
     "branch": "codex/dot/homework-visibility-624",
     "base_sha": "c68945a8b46781622025ac3769b1caa94bc89e14",
     "pr": 625,
     "head_sha": "938e4fe1324b79c0e6103bc0b9f877941582f6d8",
-    "test_run": 51771987481
+    "test_run": 51771987481,
+    "merge_sha": "7a37a83ac800b7506cd0a94b196e6056c2c4c0ca"
   },
   "handoff": null,
   "release": null
