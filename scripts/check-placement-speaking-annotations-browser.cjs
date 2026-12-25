@@ -47,16 +47,19 @@ async function main() {
     const language={source,revision:prepared.revision,at:new Date().toISOString(),unplaced:0,edits:[make('We was','We were','grammar'),make('equipment','gear','vocabulary')]};
     const initial=await db.placementAttempt.create({data:{teacherId:own.user.id,mode:'link',guestName:'Synthetic pupil',token:randomUUID(),status:'submitted',state,review:{...base,speakingLanguage:language}}}); attempts.push(initial.id);
     await open(own.page,initial.id);
-    const stale=await own.page.context().newPage(); await open(stale,initial.id);
     // Another teacher cannot see this review.
     const denied=await outsider.page.goto('/teacher/placement/'+initial.id); assert.equal(denied.status(),404);
+    const firstPost=own.page.waitForRequest(r=>r.method()==='POST' && !!r.headers()['next-action'] && !!r.postData()?.includes('dismissed'));
     await click(own.page,'We was','Отклонить замечание');
+    const firstRequest=await firstPost;
     const dismissed=await waitFor(initial.id,a=>a.review.speakingLanguage.edits[0].decision==='dismissed');
     assert.deepEqual(dismissed.state,initial.state);assert.deepEqual(dismissed.review.speechTranscript,initial.review.speechTranscript);assert.deepEqual(dismissed.review.syntheticHistory,{untouched:true});assert.equal(dismissed.review.placementAnnotationEvents.length,1);
-    // Old tab cannot overwrite the other tab's decision.
-    await click(stale,'We was','Принять замечание');
-    await stale.getByRole('alert').filter({hasText:'Проверка изменилась'}).waitFor();
-    assert.equal((await read(initial.id)).review.speakingLanguage.edits[0].decision,'dismissed');await stale.close();
+    // Replay the exact old server action as a stale tab would, with the original revision.
+    const replay=async (page,req)=>{ const {cookie, 'content-length':length, ...headers}=req.headers();return page.request.post(req.url(),{headers,data:req.postDataBuffer()}); };
+    const refused=await replay(own.page,firstRequest); assert.match(await refused.text(),/Проверка изменилась/);
+    assert.equal((await read(initial.id)).review.placementAnnotationEvents.length,1);
+    const foreign=await replay(outsider.page,firstRequest); assert.ok(foreign.status() >= 400 || /not found|Error|\"ok\":false/.test(await foreign.text())); // no mutation from another teacher
+    assert.equal((await read(initial.id)).review.placementAnnotationEvents.length,1);
     await open(own.page,initial.id); await row(own.page,'We was').getByText('Отклонено',{exact:true}).waitFor();
     await click(own.page,'We was','Вернуть замечание'); await waitFor(initial.id,a=>!a.review.speakingLanguage.edits[0].decision);
     await click(own.page,'We was','Отклонить замечание'); await waitFor(initial.id,a=>a.review.speakingLanguage.edits[0].decision==='dismissed');
@@ -67,7 +70,8 @@ async function main() {
     assert(!assessed.review.ai.speaking.why.grammar.includes('We were'));
     assert.deepEqual(publishedAnnotations(assessed.review.ai.speaking.edits,answer,0).map(e=>e.original),['equipment']);
     await open(own.page,initial.id); await row(own.page,'We was').getByText('Отклонено',{exact:true}).waitFor();
-    await click(own.page,'equipment','Отклонить замечание'); const final=await waitFor(initial.id,a=>a.review.ai.speaking.edits[1].decision==='dismissed');
+    const scoredPost=own.page.waitForRequest(r=>r.method()==='POST' && !!r.headers()['next-action'] && !!r.postData()?.includes('dismissed'));
+    await click(own.page,'equipment','Отклонить замечание'); const scoredRequest=await scoredPost; const final=await waitFor(initial.id,a=>a.review.ai.speaking.edits[1].decision==='dismissed');
     assert.deepEqual(final.review.speaking,assessed.review.speaking);assert.deepEqual(final.state,initial.state);
     assert.equal(publishedAnnotations(final.review.ai.speaking.edits,answer,0).length,0);
     await click(own.page,'equipment','Вернуть замечание'); await waitFor(initial.id,a=>!a.review.ai.speaking.edits[1].decision);
@@ -78,8 +82,7 @@ async function main() {
     const generation=readWsAssessment(synced,wsSource).generation;
     const locked=updateWsAssessment(synced,wsSource,{type:'criterion',generation,id:'vocabulary',decision:{mark:beforeLock.review.speaking.vocabulary,comment:'Synthetic approved comment',teacherId:own.user.id,at:new Date().toISOString()}});
     await db.placementAttempt.update({where:{id:initial.id},data:{review:locked}});
-    await click(own.page,'equipment','Отклонить замечание');
-    await own.page.getByRole('alert').filter({hasText:'Проверка изменилась'}).waitFor();
+    const lockedReply=await replay(own.page,scoredRequest); assert.match(await lockedReply.text(),/Проверка изменилась/);
     assert.equal((await read(initial.id)).review.ai.speaking.edits[1].decision,'accepted');
     await open(own.page,initial.id);
     assert.equal(await row(own.page,'equipment').getByRole('button',{name:'Отклонить замечание',exact:true}).count(),0);
