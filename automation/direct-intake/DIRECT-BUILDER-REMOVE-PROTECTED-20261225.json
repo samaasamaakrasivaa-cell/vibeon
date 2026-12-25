@@ -14,7 +14,25 @@
     "test_run": 51754673093,
     "merge_sha": "c68945a8b46781622025ac3769b1caa94bc89e14"
   },
-  "release": null,
+  "release": {
+    "review": {
+      "sha": "83df02b7559663cdccb253249100d14dc9adcc89",
+      "comment": 8060956507,
+      "result": "success"
+    },
+    "ci": {
+      "sha": "83df02b7559663cdccb253249100d14dc9adcc89",
+      "run": 51754673093,
+      "result": "success"
+    },
+    "delivery": {
+      "sha": "c68945a8b46781622025ac3769b1caa94bc89e14",
+      "run": 51755783479,
+      "result": "success"
+    },
+    "site_sha": "c68945a8b46781622025ac3769b1caa94bc89e14",
+    "owner_note": "Для владельца: Уроки и конструктор — можно подтвердить удаление секции или упражнения с сохранением прежних заданий и ответов ученика."
+  },
   "source": "direct",
   "version": 1
 }
