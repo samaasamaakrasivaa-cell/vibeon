@@ -5,10 +5,12 @@
   "key": "DIRECT-PLACEMENT-SPEAKING-ANNOTATION-20261225",
   "owner": "dot",
   "progress": {
-    "stage": "implementation",
-    "next": "Ручные решения языкового этапа; сохранить утверждённые результаты, тестировать на синтетике.",
+    "stage": "review",
+    "next": "Локальная сборка и синтетический браузер прошли; проверить CI точного HEAD, затем выпуск.",
     "branch": "codex/dot/placement-speaking-annotations-626",
-    "base_sha": "7a37a83ac800b7506cd0a94b196e6056c2c4c0ca"
+    "base_sha": "7a37a83ac800b7506cd0a94b196e6056c2c4c0ca",
+    "pr": 627,
+    "head_sha": "c2878f4e816a6a11e2491b7e9e6e0bc06ac6cee8"
   },
   "release": null,
   "source": "direct",
