@@ -8,10 +8,11 @@
     "base_sha": "3754affc3dbd986ea6dc2ae52989966bbff0b3fe",
     "branch": "codex/dot/confirmed-material-removal",
     "head_sha": "83df02b7559663cdccb253249100d14dc9adcc89",
-    "next": "Await exact CI and confirm site delivery",
+    "next": "Confirm CD and exact site health version",
     "pr": 623,
-    "stage": "review",
-    "test_run": 51754673093
+    "stage": "publication",
+    "test_run": 51754673093,
+    "merge_sha": "c68945a8b46781622025ac3769b1caa94bc89e14"
   },
   "release": null,
   "source": "direct",
