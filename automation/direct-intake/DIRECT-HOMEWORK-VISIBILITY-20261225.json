@@ -4,8 +4,13 @@
   "source": "direct",
   "owner": "dot",
   "claim_id": "16acd4aaabc74bbfa702bbf73be74d3e",
-  "issue": null,
-  "progress": null,
+  "issue": 624,
+  "progress": {
+    "stage": "implementation",
+    "next": "Воспроизвести исчезновение старой выдачи, исправить проектирование темы и доступ, проверить обе роли.",
+    "branch": "codex/dot/homework-visibility-624",
+    "base_sha": "c68945a8b46781622025ac3769b1caa94bc89e14"
+  },
   "handoff": null,
   "release": null
 }
