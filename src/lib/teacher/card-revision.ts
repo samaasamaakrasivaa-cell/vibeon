@@ -50,18 +50,25 @@ export async function cardRevision(
   if (choice) {
     // A classroom write can already hold the instance lock before requesting
     // a task lock. Fail fast and ask for a fresh preview in that case.
-    await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE "templateId"=${templateId} AND "teacherId"=${teacherId}
-      ORDER BY id FOR UPDATE NOWAIT`;
+    await tx.$queryRaw`SELECT l.id FROM "LessonInstance" l WHERE l."teacherId"=${teacherId} AND (
+      l."templateId"=${templateId} OR EXISTS (SELECT 1 FROM "Homework" h WHERE h."lessonInstanceId"=l.id
+        AND (${id}=ANY(h."taskIds") OR ${id}=ANY(h."extraTaskIds"))))
+      ORDER BY l.id FOR UPDATE OF l NOWAIT`;
     await tx.$queryRaw`SELECT id FROM "Answer" WHERE "taskId"=${id} ORDER BY id FOR UPDATE NOWAIT`;
     await tx.$queryRaw`SELECT h.id FROM "Homework" h JOIN "LessonInstance" l ON h."lessonInstanceId"=l.id
-      WHERE l."templateId"=${templateId} AND l."teacherId"=${teacherId} ORDER BY h.id FOR UPDATE OF h NOWAIT`;
+      WHERE l."teacherId"=${teacherId} AND (l."templateId"=${templateId} OR
+        ${id}=ANY(h."taskIds") OR ${id}=ANY(h."extraTaskIds")) ORDER BY h.id FOR UPDATE OF h NOWAIT`;
   }
   const lessons = await tx.lessonInstance.findMany({
-    where: { teacherId, templateId },
+    where: {
+      teacherId,
+      OR: [{ templateId }, { homework: { OR: [{ taskIds: { has: id } }, { extraTaskIds: { has: id } }] } }],
+    },
     orderBy: { id: "asc" },
     select: {
       id: true,
       studentId: true,
+      templateId: true,
       status: true,
       finishedAt: true,
       live: true,
@@ -84,8 +91,17 @@ export async function cardRevision(
   const plan = lessons.map((l) => {
     const hw = l.homework,
       live = object(l.live);
-    const assigned = isAssignedHomeworkTask(card, classroomHomework(hw, live, templateId));
-    const answer = l.answers.find((a) => a.studentId === l.studentId);
+    const assigned = isAssignedHomeworkTask(card, classroomHomework(hw, live, l.templateId));
+    const answer = l.answers.find(
+      (a) =>
+        a.studentId === l.studentId &&
+        (Object.keys(object(a.payload)).length ||
+          a.status !== "DRAFT" ||
+          a.shownToStudent ||
+          a.attempts ||
+          a.teacherReview ||
+          a.aiDraft),
+    );
     const payload = object(answer?.payload);
     const thread = JSON.stringify(live.homeworkWritingV1 ?? {}).includes(JSON.stringify(id));
     const protectedWork =
@@ -110,17 +126,19 @@ export async function cardRevision(
       hw?.status === "ASSIGNED" &&
       !protectedWork &&
       (hw.taskIds.includes(id) || hw.extraTaskIds.includes(id) || !hw.manual);
-    const active = assigned ? transferable : l.status === "PLANNED" && !l.finishedAt && !protectedWork;
+    const active = assigned
+      ? transferable
+      : l.templateId === templateId && l.status === "PLANNED" && !l.finishedAt && !protectedWork;
     return { l, hw, assigned, transferable, active, answer, payload };
   });
   const slots = revisionSlots(card, edit);
   const proof = digest([
     card,
     edit,
-    plan.map(({ l, active, assigned, transferable }) => [
+    plan.map(({ l, active, assigned, transferable, answer }) => [
       l.id,
       l.studentId,
-      l.answers,
+      answer,
       l.homework,
       active,
       assigned,
@@ -183,7 +201,7 @@ export async function cardRevision(
           taskOrder: replace(hw.taskOrder),
         },
       });
-    } else if (hw && !hw.manual && card.section === "homework") {
+    } else if (hw && l.templateId === templateId && !hw.manual && card.section === "homework") {
       // Freeze the legacy automatic selection, including prior exclusions.
       await tx.homework.update({
         where: { id: hw.id },

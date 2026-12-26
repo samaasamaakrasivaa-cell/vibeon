@@ -143,5 +143,10 @@ export function revisionSlots(old: Card, next: Card) {
     if (Object.keys(out).length && payload.hwDraft) out.hwDraft = true;
     return out;
   }
-  return { changed, uncertain, carry };
+  return {
+    changed,
+    uncertain,
+    carry,
+    targetFor: (id: string) => links.find((link) => link.source.id === id)?.target.id,
+  };
 }

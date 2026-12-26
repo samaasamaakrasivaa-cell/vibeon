@@ -53,6 +53,7 @@ import { AnswerProvider, type Answers, type AnswerWriteMeta } from "../tasks/sto
 import { applyTestRecovery, buttonTest, isNewRetry, testRoundToken } from "@/lib/tasks/test-result";
 import { FittingTextarea } from "../tasks/AnswerText";
 import { Catalog } from "../builder/Catalog";
+import { useRevisionFocus } from "../builder/useRevisionFocus";
 import type { RevisionChoice } from "@/lib/teacher/card-revision";
 import { TaskEditor } from "../builder/TaskEditor";
 import { SectionPicker } from "../builder/SectionPicker";
@@ -364,6 +365,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setRevBy((all) => ({ ...all, [sid]: restoreVisibleHomework(all[sid], gTeacher ? d.byStudent?.[sid]?.reviews ?? {} : d.reviews, changed) }));
     }
   }, [d, generationFor, gTeacher, own, teacher, reviewAssignmentFor]);
+  useRevisionFocus(d.tasks);
   const [previousTasks, setPreviousTasks] = useState(d.tasks);
   if (lessonSeen.stamp === lessonStamp && previousTasks !== d.tasks) {
     setPreviousTasks(d.tasks);
@@ -372,12 +374,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
       const previous = previousById.get(task.id);
       return previous ? builderRevision(previous.options) !== builderRevision(task.options) : !!task.options.previousCardId;
     }).map(task => task.id);
-    if (revised.length) {
+    const superseded = new Set(d.tasks.flatMap(t => t.options.previousCardId && previousById.has(t.options.previousCardId)
+      && !d.tasks.some(current => current.id === t.options.previousCardId) ? [t.options.previousCardId] : []));
+    if (revised.length || superseded.size) {
       // Restore only the changed card from the new server snapshot. Preserve
       // any unsent old text separately, never merge it into the new prompt.
       const saved: Record<string, string> = {};
       for (const [key, draft] of pendingStudentText.current) {
-        if (!revised.includes(draft.taskId) || draft.taskRevision === builderRevision(d.tasks.find(task => task.id === draft.taskId)?.options)) continue;
+        if (!superseded.has(draft.taskId) && (!revised.includes(draft.taskId) || draft.taskRevision === builderRevision(d.tasks.find(task => task.id === draft.taskId)?.options))) continue;
         saved[draft.taskId + ":" + draft.field] = previousText(draft.field, draft.value);
         pendingStudentText.current.delete(key);
       }

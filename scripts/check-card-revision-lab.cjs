@@ -5,6 +5,15 @@ module.exports = async ({ teacher, student, lessonId }) => {
   const db = new PrismaClient();
   try {
     const { teacherId, studentId, templateId } = await db.lessonInstance.findUniqueOrThrow({ where: { id: lessonId } });
+    await db.lessonTemplate.update({
+      where: { id: templateId },
+      data: {
+        sections: [
+          { id: "a", title: "Lead-in" },
+          { id: "b", title: "Practice" },
+        ],
+      },
+    });
     const l = await db.lessonInstance.create({
       data: { teacherId, studentId, templateId, noBill: true, status: "PLANNED", startsAt: new Date() },
     });
@@ -12,6 +21,7 @@ module.exports = async ({ teacher, student, lessonId }) => {
       data: {
         templateId,
         section: "lesson",
+        rubricId: "a",
         title: "Draft exercise",
         type: "gap",
         content: "A [wrong].\nB [other].\nC [stay].",
@@ -43,6 +53,10 @@ module.exports = async ({ teacher, student, lessonId }) => {
     await Promise.all([teacher.goto(url), student.goto(url)]);
     const old = teacher.locator("#task-" + card.id);
     await student.locator("#task-" + card.id).waitFor();
+    await student
+      .locator("#task-" + card.id + " input.tk-gap")
+      .nth(1)
+      .focus();
     await button(old, "Другие действия задания").click();
     await button(old, "Редактировать задание").click();
     const d = teacher.locator("dialog[open]:visible").last();
@@ -62,6 +76,12 @@ module.exports = async ({ teacher, student, lessonId }) => {
         "stay",
       ]);
     }
+    assert(
+      await student
+        .locator("#task-" + next.id + " input.tk-gap")
+        .nth(1)
+        .evaluate((el) => el === document.activeElement),
+    );
     assert(!(await student.content()).includes("private-teacher-reference"));
     const stale = await student.request.post("/api/class/" + l.id + "/act", {
       data: { type: "answer", taskId: card.id, key: "val", value: { "0:1": "late" } },
@@ -76,7 +96,8 @@ module.exports = async ({ teacher, student, lessonId }) => {
     await button(d, "Сохранить задание").click();
     await button(d, "Сохранить новую версию").click();
     await d.waitFor({ state: "hidden" });
-    await student.getByText("Revised title", { exact: true }).first().waitFor();
+    const latest = await db.task.findFirstOrThrow({ where: { templateId, section: "lesson", title: "Revised title" } });
+    await student.locator("#task-" + latest.id).waitFor();
     assert.deepEqual(await db.answer.findUniqueOrThrow({ where: { id: prior.id } }), prior);
   } finally {
     await db.$disconnect();

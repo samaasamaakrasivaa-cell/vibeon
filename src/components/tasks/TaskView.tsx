@@ -360,7 +360,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                               {val[k] || " "}
                             </button>
                           ) : <>
-                            <AnswerInput className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
+                            <AnswerInput data-revision-field={k} className={`tk-gap ${m ?? ""}`} value={val[k] ?? ""} size={Math.max(4, Math.max((s.answers[0] ?? "").length, (val[k] ?? "").length) + 1)}
                               onAnswer={(value) => setVal((x) => ({ ...x, [k]: value }))} onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(k); ck.record(k, e.target.value, same(e.target.value, s.answers)); } }}
                               aria-label={`gap ${i + 1}`} />
                             {s.hint && <span className="tk-hint" title={t("tk.baseWord")}>{s.hint}</span>}
@@ -426,7 +426,7 @@ function Errors({ task }: { task: TaskData }) {
                   <span key={si} className="tk-gapw">
                     <s className="text-bad">{wrong}</s>{" "}
                     <span className="tk-gapw" data-ans={keyE ? s.answers.join(" / ") : undefined}>
-                      <AnswerInput autoFocus={role === "student"} className={`tk-gap ${m ?? ""}`} value={fix[i] ?? ""} size={Math.max(4, (s.answers[0] ?? "").length + 1)} onAnswer={(value) => setFix((x) => ({ ...x, [i]: value }))}
+                      <AnswerInput data-revision-field={String(i)} autoFocus={role === "student"} className={`tk-gap ${m ?? ""}`} value={fix[i] ?? ""} size={Math.max(4, (s.answers[0] ?? "").length + 1)} onAnswer={(value) => setFix((x) => ({ ...x, [i]: value }))}
                         onBlur={(e) => { if (ck.instant && e.target.value) { ck.bump(String(i)); ck.record(String(i), e.target.value, same(e.target.value, s.answers)); } }} aria-label="fix" />
                     </span>
                     {ck.reveal(String(i)) && m === "bad" && <span className="tk-ans">{s.answers[0]}</span>}
@@ -981,10 +981,10 @@ function Arrow({ task }: { task: TaskData }) {
         const matched = keyMatch(i);
         const countedAlternative = !!val[i]?.trim() && !!it.answers.length && !matched && (manuallyAccepted(i) || exerciseAccepted);
         const m: Mark = countedAlternative ? "alt"
-          : (matched && revisionMatch(i, val[i])) || approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
+          : approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
           : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (matched ? "ok" : "bad") : undefined;
         const field = <span className="flex items-center gap-2">
-          <GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
+          <GrowLine className={`input tk-line ${m ?? (matched && revisionMatch(i, val[i]) ? "ok" : "")}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
             onBlur={(v) => { if (ck.instant && v) { ck.bump(String(i)); ck.record(String(i), v, same(v, it.answers)); } }} label={`answer ${i + 1}`} />
           {(it.answers.length > 0 || discussion) && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey
             comment={{ label: t("tk.rowComment", { n: i + 1 }), answered: !matched && !!val[i]?.trim() }} />}
