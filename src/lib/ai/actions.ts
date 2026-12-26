@@ -6,7 +6,7 @@ import { db } from "../db";
 import { requireUser } from "../auth/session";
 import { getT } from "../i18n/server";
 import { isType, type TaskType } from "../tasks/catalog";
-import { type ImpMeta } from "../tasks/import-json";
+import { type ImpMeta, type ImportDestination } from "../tasks/import-json";
 import { courseOutlineSchema, OUTLINE_SOURCE_LIMIT, type CourseOutline } from "../tasks/course-outline";
 import { parse } from "../tasks/parse";
 import { choiceExerciseDraft, EXERCISE_QUESTION_LIMIT, readExerciseChoices } from "../tasks/exercise-choices";
@@ -114,11 +114,11 @@ export async function splitToTasks(text: string): Promise<Ok<{ tasks: DraftTask[
 }
 
 /** Atomic full import: all selected tasks are validated before making any change. */
-export async function addDraftTasks(lessonId: string, section: "lesson" | "homework" | "words", rubricId: string | null, tasks: DraftTask[], replace = false, meta?: ImpMeta, at?: number): Promise<Ok<{ n: number; by: Record<"lesson" | "homework" | "words", number>; failed: { title: string; error: string }[] }>> {
+export async function addDraftTasks(lessonId: string, section: "lesson" | "homework" | "words", rubricId: string | null, tasks: DraftTask[], replace = false, meta?: ImpMeta, at?: number, destination?: ImportDestination): Promise<Ok<{ n: number; by: Record<"lesson" | "homework" | "words", number>; failed: { title: string; error: string }[]; lessonId:string; rubricId:string|null; section:"lesson"|"homework"|"words" }>> {
   const user = await requireUser("TEACHER");
   const { lang } = await getT();
-  const result = await importLessonTasks({ teacherId: user.id, lessonId, section, rubricId, tasks, replace, meta, at, lang });
-  if (result.ok) revalidatePath("/builder/" + lessonId);
+  const result = await importLessonTasks({ teacherId: user.id, lessonId, section, rubricId, tasks, replace, meta, at, lang, destination });
+  if (result.ok) { revalidatePath("/builder/" + lessonId); revalidatePath("/builder/" + result.lessonId); revalidatePath("/teacher/courses", "layout"); }
   return result;
 }
 

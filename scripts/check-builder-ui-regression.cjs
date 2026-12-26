@@ -152,10 +152,9 @@ async function main() {
     await button("Импорт").click();
     await dialog().locator("#imp-t").fill(JSON.stringify({ teacher: { notes: "New imported notes" }, tasks: [{ type: "gap", title: "Imported gap", content: "She [went] home." }] }));
     await button("Загрузить готовые задания", dialog()).click();
-    await dialog().locator(".drafttask").first().waitFor();
-    await button(/Добавить в урок:/, dialog()).click();
-    await button("Готово", dialog()).waitFor({ timeout: 30000 });
-    await button("Готово", dialog()).click();
+    await dialog().locator("#imp-mode").waitFor();
+    await dialog().getByRole("button",{name:/Добавить в урок:/}).click();
+    await dialog().waitFor({state:"hidden",timeout:30000});
     await until(() => db.lessonTemplate.findUnique({ where: { id: l.id } }), r => r.teacherInfo?.notes === "New imported notes");
     await page.locator("details.tinfo summary").click();
     await page.locator("details.tinfo").getByText("New imported notes", { exact: true }).waitFor();
