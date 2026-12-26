@@ -8,7 +8,7 @@
     "base_sha": "be2b5b71d6ba63dcfb3f47c9d18cd49f825fa03a",
     "branch": "codex/ai/lesson-writing",
     "head_sha": "d3a1fbe1a6f499728f62862c577ab993913b3070",
-    "next": "Verify #632 mock lab and CI on exact PR head, then independent review",
+    "next": "Lab PASS twice and CI 3/3. Independent review of publication, access and classroom integration. Await coordinator before merge.",
     "pr": 647,
     "stage": "review",
     "test_run": 51972155412
