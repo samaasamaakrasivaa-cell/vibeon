@@ -1,0 +1,37 @@
+import type { TaskOptions, TaskType } from "@/lib/tasks/catalog";
+import { buildCrossword, parse } from "@/lib/tasks/parse";
+import { imageAnswerOn, materialAnswerOn } from "@/lib/tasks/image-answer";
+
+export type DifficultyAttempt = {
+  lesson: string; sid: string; task: string; template: string; pin: number;
+  revision: string | null; generation: number; round: string; reset: string;
+};
+export type Difficulty = DifficultyAttempt & {
+  id: string; at: string; title: string; type: string; index: number;
+  itemId: string; archived?: boolean; topic?: string; topicName?: string; itemTopic?: string;
+};
+export type DifficultySnapshot = { flags: Difficulty[]; resets: Record<string, string> };
+export const attemptKey = (a: DifficultyAttempt) => JSON.stringify([
+  a.lesson, a.sid, a.task, a.template, a.pin, a.revision, a.generation, a.round, a.reset,
+]);
+
+// The source order is independent of shuffle, display numbering and filtering.
+// A repeated, identical prompt is distinguished within its revision.
+export function difficultyItems(task: { type: string; content: string; options: unknown }): unknown[] {
+  const p = parse(task.type as TaskType, task.content);
+  if (imageAnswerOn(task)) return (task.options as TaskOptions).images ?? [];
+  if (task.type === "essay" || task.type === "record" || (materialAnswerOn(task) && task.type !== "speak" && task.type !== "mark")) return [task.content];
+  switch (p.kind) {
+    case "gaps": return task.type === "errors" ? p.lines :
+      p.lines.flatMap(line => line.flatMap((s, i) => s.t === "gap" ? [[line, i]] : []));
+    case "test": return p.qs;
+    case "tf": case "pairsArrow": case "sentences": return p.items;
+    case "pairs": return p.pairs;
+    case "columns": return p.cols.flatMap(c => c.words.map(w => [c.name, w]));
+    case "words": return task.type === "crossword" && p.items.length
+      ? buildCrossword(p.items).words.map(w => [w.word, w.clue]) : p.items;
+    case "lines": return ["speak", "dictation", "textorder", "open"].includes(task.type) ? p.items : [];
+    case "mark": return p.lines;
+    default: return [];
+  }
+}

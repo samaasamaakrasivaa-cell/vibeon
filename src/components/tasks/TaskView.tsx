@@ -1,4 +1,5 @@
 "use client";
+import { DifficultySlot, DifficultyPair } from "./DifficultySlot";
 // Задание глазами ученика: показ и проверка для всех типов конструктора.
 // Используется в превью конструктора («Ученик увидит»), в «Поделиться», а на этапах 5–6 — в уроке и кабинете ученика.
 import { PlanReviewCtx, PlanReview } from "./PlanReview";
@@ -342,6 +343,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                       const shown = ck.reveal(k) && m === "bad";
                       return (
                         <span key={si} className="tk-gapw" data-ans={key && kind !== "dropdown" && !drag ? s.answers.join(" / ") : undefined}>
+                          <DifficultySlot index={gapNumbers.get(k)! - 1} />
                           {kind === "dropdown" ? (
                             <Drop value={val[k] ?? ""} options={s.options!} answers={s.answers} onChange={(v) => set(k, v)} mark={m} label={`gap ${i + 1}`} />
                           ) : drag ? (
@@ -411,7 +413,7 @@ function Errors({ task }: { task: TaskData }) {
           if (!visible(i)) return null;
           return (
           <li key={i}>
-            <Num i={i} o={o} />
+            <DifficultySlot index={i} /><Num i={i} o={o} />
             <div className="min-w-0">
               {l.map((s, si) => {
                 if (s.t === "text")
@@ -554,6 +556,7 @@ function MarkWords({ task, content }: { task: TaskData; content?: string }) {
       <div className={`tk-marktext ${canEdit ? "" : "ro"}`} onPointerMove={onMove}>
         {lines.map((line, li) => (
           <p key={li} className="m-0">
+            {task.type === "mark" && <DifficultySlot index={li} />}
             {line.length === 0 ? "\u00a0" : line.map((x, k) => {
               const label = x.html ? <InlineMarkup html={x.html} /> : x.v;
               if (x.t === "x") {
@@ -620,7 +623,7 @@ function Test({ task }: { task: TaskData }) {
         const multi = q.correct.length > 1 || o.multi;
         return (
           <div key={qi} data-hw-item={qi + 1}>
-            <div className={`mb-2 font-semibold${locked && !ok(qi) ? " text-bad" : ""}`}><Num i={qi} o={o} /> <Inl text={q.q} /></div>
+            <div className={`mb-2 font-semibold${locked && !ok(qi) ? " text-bad" : ""}`}><DifficultySlot index={qi} /><Num i={qi} o={o} /> <Inl text={q.q} /></div>
             <div className="flex flex-col gap-1.5">
               {q.options.map((op, oi) => {
                 const sel = (ans[qi] ?? []).includes(oi);
@@ -663,7 +666,7 @@ function TF({ task }: { task: TaskData }) {
     <div className="flex flex-col gap-3">
       {p.items.map((it, i) => !visible(i) ? null : (
         <div key={i} className="tk-tf">
-          <span className="grow"><Num i={i} o={o} /> <Inl text={it.s} /></span>
+          <span className="grow"><DifficultySlot index={i} /><Num i={i} o={o} /> <Inl text={it.s} /></span>
           <div className="seg xs">
             {opts.map(([v, l]) => {
               const sel = ans[i] === v;
@@ -702,10 +705,10 @@ function Pairs({ task }: { task: TaskData }) {
       <div className="tk-pairs">
         <div className="flex flex-col gap-2">
           {p.pairs.map((pr, i) => done.includes(i) ? null : (
-            <button key={i} type="button" className={`tk-card ${sel === i ? "on" : ""} ${ck.checked && link[i] !== undefined && !okPair(i) ? "bad" : ""}`}
+            <DifficultyPair key={i} index={i}><button type="button" className={`tk-card ${sel === i ? "on" : ""} ${ck.checked && link[i] !== undefined && !okPair(i) ? "bad" : ""}`}
               style={link[i] !== undefined ? { boxShadow: `inset 4px 0 0 ${LINK_COLORS[i % 8]}` } : undefined}
               onMouseEnter={() => setHov(i)} onMouseLeave={() => setHov((h) => (h === i ? null : h))} onFocus={() => setHov(i)} onBlur={() => setHov((h) => (h === i ? null : h))}
-              onClick={() => setSel(sel === i ? null : i)}>{pr[0]}</button>
+              onClick={() => setSel(sel === i ? null : i)}>{pr[0]}</button></DifficultyPair>
           ))}
         </div>
         <div className="flex flex-col gap-2">
@@ -723,7 +726,7 @@ function Pairs({ task }: { task: TaskData }) {
       </div>
       {done.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          {done.map((i) => <div key={i} className="tk-done">✓ {p.pairs[i][0]} — {p.pairs[i][1]}</div>)}
+          {done.map((i) => <div key={i} className="tk-done"><DifficultySlot index={i} />✓ {p.pairs[i][0]} — {p.pairs[i][1]}</div>)}
         </div>
       )}
       {!ck.checked && <p className="hint m-0">{t("tk.pairsHint")}</p>}
@@ -743,16 +746,17 @@ function Sort({ task, pictures }: { task: TaskData; pictures?: boolean }) {
   const [hover, setHover] = useState<string | null>(null);
   const key = useKey(); // учителю: нажать или навести на слово — нужная колонка подсвечивается зелёным
   const buckets: { name: string; words: string[]; pic?: string }[] = p.kind === "columns" ? p.cols.map((c) => ({ name: c.name, words: c.words })) : p.kind === "words" ? p.items.map((x, i) => ({ name: x.word, words: [x.word], pic: o.pics?.[i] })) : [];
-  const all = shuffle(buckets.flatMap((b) => b.words), task.id);
+  const sourceWords = buckets.flatMap(b => b.words);
+  const all = shuffle(sourceWords, task.id);
   const truth = (w: string) => buckets.findIndex((b) => b.words.includes(w));
   const errors = all.filter((w) => place[w] !== truth(w)).length;
   return (
     <div className="flex flex-col gap-3">
       <div className="tk-bank">
         {all.filter((w) => place[w] === undefined).map((w) => (
-          <button key={w} type="button" className={`tk-chip ${pick === w ? "on" : ""}`} onClick={() => setPick(pick === w ? null : w)}
+          <DifficultyPair key={w} index={sourceWords.indexOf(w)}><button type="button" className={`tk-chip ${pick === w ? "on" : ""}`} onClick={() => setPick(pick === w ? null : w)}
             onMouseEnter={() => setHover(w)} onMouseLeave={() => setHover(null)}
-            draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", w)}>{w}</button>
+            draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", w)}>{w}</button></DifficultyPair>
         ))}
         {all.every((w) => place[w] !== undefined) && <span className="hint">{t("tk.allPlaced")}</span>}
       </div>
@@ -766,7 +770,7 @@ function Sort({ task, pictures }: { task: TaskData; pictures?: boolean }) {
               {pictures && <Key text={b.name} />}
               <div className="flex min-h-[38px] flex-wrap gap-1.5">
                 {here.map((w) => (
-                  <button key={w} type="button" className={`tk-chip ${ck.checked ? (truth(w) === bi ? "ok" : "bad") : ""}`} onMouseEnter={() => setHover(w)} onMouseLeave={() => setHover(null)} onClick={(e) => { e.stopPropagation(); setPlace((x) => { const y = { ...x }; delete y[w]; return y; }); }}>{w}</button>
+                  <DifficultyPair key={w} index={sourceWords.indexOf(w)}><button type="button" className={`tk-chip ${ck.checked ? (truth(w) === bi ? "ok" : "bad") : ""}`} onMouseEnter={() => setHover(w)} onMouseLeave={() => setHover(null)} onClick={(e) => { e.stopPropagation(); setPlace((x) => { const y = { ...x }; delete y[w]; return y; }); }}>{w}</button></DifficultyPair>
                 ))}
               </div>
             </div>
@@ -839,7 +843,7 @@ function Build({ task, letters }: { task: TaskData; letters?: boolean }) {
         };
         return (
           <div key={i} className="flex gap-2">
-            <Num i={i} o={o} />
+            <DifficultySlot index={i} /><Num i={i} o={o} />
             <div className="grow flex flex-col gap-2">
               {it.hint && <span className="small muted">{it.hint}</span>}
               <div className={`tk-build ${m ?? ""}`}>
@@ -908,13 +912,13 @@ function Order({ task }: { task: TaskData }) {
       {ord.map((v, i) => fixed.has(i) ? (
         <div key={`f${v}`} className="tk-row pinned" title={t("tk.fixedRow")}>
           <Icon name="pin" size="sm" className="text-text3" />
-          <span className="grow">{items[v]}</span>
+          <DifficultySlot index={v} /><span className="grow">{items[v]}</span>
           <span className="small text-text3">{t("tk.fixedRow")}</span>
         </div>
       ) : (
         <div key={v} className={`tk-row ${ck.checked ? (v === i ? "ok" : "bad") : ""}`} draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={() => { if (drag !== null) move(drag, i); setDrag(null); }}>
           <Icon name="move" size="sm" className="text-text3" />
-          <span className="grow">{items[v]}</span><Key text={String(v + 1)} pre="№" />
+          <DifficultySlot index={v} /><span className="grow">{items[v]}</span><Key text={String(v + 1)} pre="№" />
           <button type="button" className="iconbtn" aria-label="up" disabled={near(i, -1) === null} onClick={() => move(i, near(i, -1)!)}>↑</button>
           <button type="button" className="iconbtn" aria-label="down" disabled={near(i, 1) === null} onClick={() => move(i, near(i, 1)!)}>↓</button>
         </div>
@@ -998,7 +1002,7 @@ function Arrow({ task }: { task: TaskData }) {
           ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />);
         return (
           <div key={i}>
-            <div className="mb-1.5"><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
+            <div className="mb-1.5"><DifficultySlot index={i} /><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
             {discussion ? field : <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>{field}</Fixable>}
             {discussion ? <HomeworkArrowReview key={`${lessonId}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} keyText={it.answers.join(" / ")} matched={matched} approved={approved}
               manuallyAccepted={manual} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)}
@@ -1036,7 +1040,7 @@ function Dictation({ task }: { task: TaskData }) {
         const g = ck.checked && val[i] ? grade(i) : undefined;
         return (
           <div key={i} className="flex items-center gap-2">
-            <Num i={i} o={o} />
+            <DifficultySlot index={i} /><Num i={i} o={o} />
             <button type="button" className="iconbtn" style={{ background: "var(--accent-bg)", color: "var(--accent)" }} onClick={() => speak(s)} aria-label={t("tk.listen")}><Icon name="sound" size="sm" /></button>
             <div className="grow">
               <GrowLine className={`input tk-line ${g === "exact" ? "ok" : g === "spelling" ? "spell" : g === "wrong" ? "bad" : ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))} onBlur={(v) => { if (ck.instant && v) ck.bump(String(i)); }} label={`sentence ${i + 1}`} />
@@ -1131,7 +1135,7 @@ function CrosswordView({ task }: { task: TaskData }) {
           <div key={String(across)}>
             <div className="small mb-1 font-semibold text-text2">{across ? t("tk.across") : t("tk.down")}</div>
             {cw.words.filter((w) => w.across === across).sort((a, b) => a.n - b.n).map((w) => (
-              <button type="button" key={w.n + w.word} className={`tk-clue small ${ck.checked ? (wordOk(w) ? "text-ok" : "") : ""} ${active === w ? "on" : ""}`} onClick={() => { setDir(w.across ? "across" : "down"); const first = cellsOf(w).find((x) => !cell[x]) ?? cellsOf(w)[0]; go(first); }}><b>{w.n}.</b> {w.clue || "—"} ({w.word.length})</button>
+              <DifficultyPair key={w.n + w.word} index={cw.words.indexOf(w)}><button type="button" className={`tk-clue small ${ck.checked ? (wordOk(w) ? "text-ok" : "") : ""} ${active === w ? "on" : ""}`} onClick={() => { setDir(w.across ? "across" : "down"); const first = cellsOf(w).find((x) => !cell[x]) ?? cellsOf(w)[0]; go(first); }}><b>{w.n}.</b> {w.clue || "—"} ({w.word.length})</button></DifficultyPair>
             ))}
           </div>
         ))}
@@ -1180,6 +1184,7 @@ function WrittenSlot({ task, index }: { task: TaskData; index: number }) {
   const lim = task.options.limitWords;
   return (
     <div className="mt-2 flex flex-col gap-2">
+      <DifficultySlot index={index} />
       <Fixable tid={task.id} k={key} src={text} rows={6}>
         <AnswerTextarea fit className="textarea" style={{ minHeight: 140 }} value={text} onAnswer={(value) => setVal((current) => ({ ...current, [key]: value }))} placeholder={t("tk.essayPh")} aria-label={t("tk.essayPh")} />
         <span className={`small ${lim && words > lim ? "text-bad" : "text-text3"}`}>{t("tk.words", { n: words })}{lim ? ` / ${lim}` : ""} · {t("tk.teacherChecks")}</span>
@@ -1500,7 +1505,7 @@ function TaskContent({ task, teacherPreview }: { task: TaskData; teacherPreview?
       return (
         <div className="flex flex-col gap-3">
           {/* один вопрос — без номера строки */}
-          {p.kind === "lines" && p.items.map((q, i) => <div key={i}>{p.items.length > 1 && <Num i={i} o={o} />} <Inl text={q} /></div>)}
+          {p.kind === "lines" && p.items.map((q, i) => <div key={i}><DifficultySlot index={i} />{p.items.length > 1 && <Num i={i} o={o} />} <Inl text={q} /></div>)}
           {/* по умолчанию — запись ответа (монолог); диалог с ИИ — только если учитель включил */}
           {o.aiTalk ? <AiTalk task={task} /> : <Recorder key={String(teacherPreview)} task={task} teacherPreview={teacherPreview} />}
         </div>
@@ -1519,7 +1524,7 @@ function Open({ task }: { task: TaskData }) {
   return (
     <div className="flex flex-col gap-4">
       {p.kind === "lines" && p.items.map((q, i) => (
-        <div key={i}><div className="mb-1.5">{p.items.length > 1 && <Num i={i} o={task.options} />} <Inl text={q} /></div>
+        <div key={i}><div className="mb-1.5"><DifficultySlot index={i} />{p.items.length > 1 && <Num i={i} o={task.options} />} <Inl text={q} /></div>
           <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={4}><AnswerTextarea fit className="textarea" aria-label={q} value={val[i] ?? ""} onAnswer={(value) => setVal((x) => ({ ...x, [i]: value }))} /></Fixable>
           <AnswerDiscussion taskId={task.id} row={String(i)} value={val[i]} /></div>
       ))}

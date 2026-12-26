@@ -1,3 +1,4 @@
+import { resetDifficulty } from "@/lib/class/difficulty-store";
 import { materialAnswerOn, materialWriting } from "@/lib/tasks/image-answer";
 import { isArchivedMaterial } from "@/lib/tasks/archived-material";
 import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
@@ -411,6 +412,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         // the individual retry path, which keeps every previous pass intact.
         if (buttonTest(task) && await tx.answer.count({ where: { lessonInstanceId: { in: ids }, taskId } })) return false;
         await tx.answer.deleteMany({ where: { lessonInstanceId: { in: ids }, taskId } });
+        for (const id of ids) await resetDifficulty(tx, user.id, id, taskId);
         return true;
       });
       if (!reset) return NextResponse.json({ ok: false, error: "homework revision" }, { status: 409 });

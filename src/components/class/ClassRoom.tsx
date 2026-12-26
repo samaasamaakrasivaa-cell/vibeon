@@ -31,6 +31,8 @@ import { HomeworkPlaque, StudentHomeworkSummary } from "./StudentHomeworkSummary
 import { homeworkMaterialTitle } from "@/lib/class/homework-material-title";
 import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homework-batches";
 import styles from "./ClassRoom.module.css";
+import { DifficultyContext, DifficultySlot } from "../tasks/DifficultySlot";
+import { useDifficulties } from "./Difficulties";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { type NoteState, useSharedNotes } from "./useSharedNotes";
@@ -1306,6 +1308,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const needsReviewFor = (task: CTask, sid: string) => needsHomeworkReview(
     task, reviewAssignmentFor(sid), ansBy[sid]?.[task.id], d.homeworkReviewStatuses?.[sid]?.[task.id], !!revBy[sid]?.[task.id], undefined, confirmedWriting(task.id),
   );
+  const difficulties = useDifficulties(d, ansBy, connected, resetTick, generationFor);
   const sidFor = (task: CTask): string | null => {
     if (!gTeacher) return viewSid;
     if (tab === "homework") return homeworkSid;
@@ -2176,6 +2179,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               return result.ok ? result.layer as ImageLayer : null;
             } : undefined} /> : null}>
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
+          <DifficultyContext.Provider value={inHw || !teacher || d.preview ? null : difficulties.slot(task, sid)}>
           <TaskCard key={`${resetTick[task.id] ?? 0}:${builderRevision(task.options) ?? ""}`} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
             body={inHw && writing && (publishedWriting || speaking4) ? materialWriting(task) || task.type === "image" ?
               <TaskBody task={{ ...task, options: { ...task.options, answer: false } }} /> : <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
@@ -2183,7 +2187,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <Link className="btn plain sm" href={writingHref}>{t("cls.hwOpenReview")}</Link>
             </> : undefined}
             actions={!teacher && inHw ? actions : undefined} toolbar={teacher || !inHw ? actions : undefined}
-            compactToolbar afterHeading={lessonDetails} footer={footer} />
+            compactToolbar afterHeading={<>
+              {(["essay", "record"].includes(task.type) || (materialWriting(task) && task.type !== "mark")) && <DifficultySlot index={0} />}
+              {lessonDetails}
+            </>} footer={footer} />
+          </DifficultyContext.Provider>
           </WordSetContext.Provider>
           </LessonImageContext.Provider>
         </WritingReviewCtx.Provider></PlanReviewCtx.Provider>;
@@ -2725,6 +2733,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
               </section>
             </div>
 
+            {teacher && !d.preview && difficulties.list(flag => {
+              if (gTeacher) setTaskView(v => ({ ...v, [flag.task]: flag.sid }));
+              spotlight(flag.task, "lesson");
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                const target = document.getElementById("task-" + flag.task)
+                  ?.querySelector<HTMLButtonElement>(`[data-difficulty="${flag.index}"]`);
+                target?.scrollIntoView({ block: "center" });
+                target?.focus({ preventScroll: true });
+              }));
+            })}
             <div className={styles.stickyNotes} data-classroom-sticky-notes>
               <SharedNotes
                 key={noteSid}
