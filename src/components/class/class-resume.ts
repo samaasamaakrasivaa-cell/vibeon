@@ -12,26 +12,37 @@ type Place = {
   viewer: string;
   note: string;
   learner?: string;
+  target?: string;
 };
 
 function entry() {
   const query = new URLSearchParams(location.search);
   // Only navigation hints. Never persist the URL or arbitrary query parameters.
   return JSON.stringify(["tab", "learner", "historyFrom", "generation", "compare", "err", "back", "practice", "pick", "addhw"]
-    .map(k => query.get(k)).concat(location.hash));
+    .map(k => query.get(k)).concat(location.hash.startsWith("#task-") ? location.hash : ""));
 }
 
 function readPlace(key: string, d: ClassData): Place | undefined {
   try {
+    // A task link opens the requested visible card even when a previous
+    // visit to this lesson ended on another tab.
+    if (d.initialTab === "lesson" && location.hash.startsWith("#task-")) {
+      const task = d.tasks.find(t => t.id === location.hash.slice(6) && t.section === "lesson" && !t.hidden &&
+        (d.role === "teacher" || (!t.options.teacherOnly && !d.live.hidden?.includes(t.id))));
+      if (task) return { tab: "lesson", rubric: task.rubricId, index: 0, viewer: "", note: "", target: task.id };
+    }
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     const reload = navigation?.type === "reload" && new URL(navigation.name).pathname === location.pathname;
     const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
     if (saved && CLASS_TABS.includes(saved.tab) && Number.isSafeInteger(saved.index) &&
         ((reload && saved.entry === entry()) || (d.role === "student" && !location.search && !location.hash && saved.tab === "lesson")))
-      return saved;
+      return { ...saved, target: undefined };
     if (d.role === "student" && !saved && !location.search && !location.hash) {
       const old = readSavedReading(`vibeon.reading:${d.me.id}:${d.id}:${d.templateId}`);
-      if (old) return { tab: "lesson", rubric: old.rubric, index: 0, viewer: "", note: "" };
+      if (old) {
+        sessionStorage.setItem(JSON.stringify([key, "lesson", old.rubric]), JSON.stringify(old));
+        return { tab: "lesson", rubric: old.rubric, index: 0, viewer: "", note: "" };
+      }
     }
   } catch { /* A blocked or malformed storage entry never prevents joining a class. */ }
 }
@@ -42,6 +53,7 @@ export function useClassResume(d: ClassData, place: Omit<Place, "index">, restor
   const key = d.preview ? null : JSON.stringify(["class-place", d.me.id, d.role, d.id, d.templateId]);
   const scope = JSON.stringify([d.me.id, d.role, d.id]);
   const previous = useRef({ scope: "", index: 0 });
+  const written = useRef("");
   const [ready, setReady] = useState<{ key: string | null; resume: boolean }>();
   const waiting = ready?.key !== key;
   const index = d.rubrics.findIndex(r => r.id === place.rubric);
@@ -68,7 +80,11 @@ export function useClassResume(d: ClassData, place: Omit<Place, "index">, restor
     if (index >= 0) previous.current.index = index;
     if (!key) return;
     try {
-      sessionStorage.setItem(key, JSON.stringify({ ...place, rubric, index: previous.current.index, entry: entry() }));
+      const data = JSON.stringify({ ...place, rubric, index: previous.current.index, entry: entry() });
+      if (written.current !== key + data) {
+        sessionStorage.setItem(key, data);
+        written.current = key + data;
+      }
     } catch { /* In-memory navigation still works. */ }
   });
   return { key, waiting, rubric, resume: !waiting && ready?.resume };

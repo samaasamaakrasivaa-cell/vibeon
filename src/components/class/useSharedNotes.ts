@@ -5,10 +5,11 @@ import { liveWriteDelay } from "@/lib/class/live-write";
 import type { ClassData } from "./ClassRoom";
 
 type Save = (sid: string, text: string, keepalive: boolean) => Promise<{ ok?: boolean }>;
+export type NoteState = "" | "saving" | "error" | "saved" | "conflict";
 type Note = {
   text: string;
   confirmed: string;
-  state: "" | "saving" | "error" | "saved" | "conflict";
+  state: NoteState;
   timer?: ReturnType<typeof setTimeout>;
   started?: number;
   inFlight?: string;

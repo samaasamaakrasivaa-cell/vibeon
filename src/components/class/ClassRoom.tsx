@@ -32,7 +32,7 @@ import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homewor
 import styles from "./ClassRoom.module.css";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useSharedNotes } from "./useSharedNotes";
+import { type NoteState, useSharedNotes } from "./useSharedNotes";
 import { useClassResume } from "./class-resume";
 import { useReadingPosition } from "./reading-position";
 import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
@@ -532,8 +532,12 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [finished, setFinished] = useState(false);
   const [wordPickerOpen, setWordPickerOpen] = useState(false);
   const [cheers, setCheers] = useState<NewAward[]>([]); // «приятности» от учителя — праздничное окно прямо на уроке
-  const [noteSid, setNoteSid] = useState<string>(d.group && teacher ? d.group.members[0]?.sid ?? "_" : d.student?.id ?? "_");
+  const [noteSelection, setNoteSid] = useState(openedSid);
+  const noteSid = gTeacher && (noteSelection === "*" || d.group!.members.some(m => m.sid === noteSelection))
+    ? noteSelection : openedSid;
+  const [scrollTarget, setScrollTarget] = useState<{ lesson: string; taskId?: string } | null>(null);
   const readingResume = useClassResume(d, { tab, rubric, viewer: viewSid, note: noteSid, learner: historyLearner }, saved => {
+    if (saved.target) setScrollTarget({ lesson: d.id, taskId: saved.target });
     setRubric(saved.rubric);
     setTab(saved.tab);
     if (gTeacher) {
@@ -548,7 +552,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
       (gTeacher ? reviewAssignmentFor(homeworkSid) : hw)?.batches?.map(batch => batch.id)]
     : [tab === "lesson" ? visibleRubricId : null];
   const readingStorageKey = readingResume.key && JSON.stringify([readingResume.key, tab, ...readingScope]);
-  const [scrollTarget, setScrollTarget] = useState<{ lesson: string; taskId?: string } | null>(null);
   const clearScrollTarget = useCallback(() => setScrollTarget(null), []);
   const currentScrollLocation = locationScrollKey(lessonStamp, tab, visibleRubricId);
   const committedScrollLocation = useRef(currentScrollLocation);
@@ -946,12 +949,28 @@ export function ClassRoom({ d }: { d: ClassData }) {
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
   }, [d.id, d.me.id, d.preview, d.tasks, d.templateId, pinnedAt, tab, reviewAssignmentFor, refreshHomework, refreshWriting, teacher, router, own, showStudentNavigation, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice, checkPinnedLesson, prepareStudentRefresh, commitRetry, lessonStamp]);
   const lastChatConnection = useRef<string | null>(null);
+  const reconnectCheck = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => reconnectCheck.current?.abort(), [lessonStamp]);
   const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
     void recoverTeacherAnswers(true);
     if (!teacher) checkPinnedLesson();
     if (lastChatConnection.current === d.id) {
-      if (!teacher) prepareStudentRefresh(true, true);
-      router.refresh();
+      // An RSC response from a different build can cause Next to replace
+      // both documents. Keep the open editors and the independent JSON/SSE
+      // recovery alive until the user accepts the existing update notice.
+      reconnectCheck.current?.abort();
+      const request = new AbortController();
+      reconnectCheck.current = request;
+      const timeout = setTimeout(() => request.abort(), 5000);
+      void fetch("/api/version", { cache: "no-store", signal: request.signal })
+        .then(response => response.ok ? response.json() : null)
+        .then(version => {
+          if (request.signal.aborted || !navigator.onLine || version?.v !== process.env.NEXT_PUBLIC_BUILD) return;
+          if (!teacher) prepareStudentRefresh(true, true);
+          router.refresh();
+        })
+        .catch(() => { /* Next connection retries. Keep the open room on network errors. */ })
+        .finally(() => clearTimeout(timeout));
     } else if (d.tasks.some((task) => writtenExercise(task) || isRecordingTask(task) || (task.section === "lesson" && task.options.images?.length))
       || (!teacher && !d.preview && tab === "homework")) {
       if (!teacher) prepareStudentRefresh(false);
@@ -3771,13 +3790,13 @@ function Timer({ left, paused, task, onSet, onClearTask }: { left: number; pause
 }
 
 /** Заметки урока ученика: пишут и ученик, и учитель, сохраняется на ходу и сразу видно у другого. */
-function SharedNotes({ value, onChange, state, who, hint, all, onPick, flash, point }: { value: string; onChange: (v: string) => void; state: ReturnType<ReturnType<typeof useSharedNotes>["state"]>; who: React.ReactNode; hint: string; all?: { sid: string; name: string; text: string }[]; onPick?: (sid: string) => void; flash?: boolean; point?: { label: string; go: () => void } }) {
+function SharedNotes({ value, onChange, state, who, hint, all, onPick, flash, point }: { value: string; onChange: (v: string) => void; state: NoteState; who: React.ReactNode; hint: string; all?: { sid: string; name: string; text: string }[]; onPick?: (sid: string) => void; flash?: boolean; point?: { label: string; go: () => void } }) {
   const [sent, setSent] = useState(false);
   const { t, lang } = useT();
   return (
     <div id="cls-snote" className={`cls-snote ${flash ? "cls-flash" : ""}`}>
       <div className="flex items-center justify-between gap-2"><b className="small">{t("cls.snote")}</b>
-        <span className="flex items-center gap-1.5"><span className="small muted" role="status">{state === "saving" ? "…" : state === "saved" ? "✓" : state === "error" ? t("cls.snoteSaveFailed") : ""}</span>
+        <span className="flex items-center gap-1.5"><span className="small muted" role="status">{state === "saving" ? "…" : state === "saved" ? "✓" : state === "error" ? "!" : ""}</span>
           {point && <button type="button" className={`iconbtn ${sent ? "bd-on" : ""}`} title={point.label} aria-label={point.label} onClick={() => { point.go(); setSent(true); setTimeout(() => setSent(false), 1500); }}><Icon name="pointer" size="sm" /></button>}</span></div>
       {who}
       {state === "conflict" && <span role="alert" className="small">{lang === "ru"
@@ -3795,7 +3814,7 @@ function SharedNotes({ value, onChange, state, who, hint, all, onPick, flash, po
         <textarea className="textarea" rows={5} maxLength={6000} value={value} placeholder={t("cls.snotePh")} aria-label={t("cls.snote")}
           onChange={(e) => onChange(e.target.value)} />
       )}
-      <span className="small muted">{hint}</span>
+      <span className="small muted" role="status">{state === "error" ? t("cls.snoteSaveFailed") : hint}</span>
     </div>
   );
 }
