@@ -5,8 +5,9 @@
   "key": "DIRECT-PLATFORM-AGENT-TEST-ENV",
   "owner": "platform-access",
   "progress": {
-    "base_sha": "2d48e8a0d6909b3d3509cc0bf610e59325fbaac2",
-    "next": "01 подтвердил два прогона на одной машине. Далее проверить запуск в двух ролевых средах, изоляцию, отзыв и полный сброс. Без изменений инфраструктуры и production.",
+    "base_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e",
+    "branch": "codex/platform-access/589-agent-test-env",
+    "next": "01 проверяет отдельные браузеры, сети, сброс, отзыв и сохранность данных. Приёмка Ща по поручению владельца.",
     "stage": "implementation"
   },
   "release": null,
