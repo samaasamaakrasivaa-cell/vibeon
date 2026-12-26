@@ -5,13 +5,13 @@
   "key": "DIRECT-CLASSROOM-TEACHER-DIFFICULTY-FLAGS",
   "owner": "live-classroom-06",
   "progress": {
-    "base_sha": "6fb9efabb2e66574fa0967ba0f9c49788bdbcd56",
+    "base_sha": "577a9037b42692152bed75e36da46c737f785e81",
     "branch": "codex/live-classroom/657-difficulty-flags",
-    "head_sha": "b49a36cec0444b83adfe37cf576008dc63910a51",
-    "next": "Isolated tests and CI, then coordinator approval",
+    "head_sha": "f0130d6396a0a66aed5ba6a65c0e029778282d55",
+    "next": "Wordset integration retest, then coordinator approval",
     "pr": 658,
     "stage": "review",
-    "test_run": 51994150819
+    "test_run": 51996609394
   },
   "release": null,
   "source": "direct",
