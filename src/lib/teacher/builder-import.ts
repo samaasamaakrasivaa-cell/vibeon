@@ -2,10 +2,10 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { COURSE_CATEGORIES, MAX_SECTION_TITLE, sectionTitle, type Rubric } from "../tasks/catalog";
+import { COURSE_CATEGORIES, MAX_SECTION_TITLE, sectionTitle, type Rubric, type TaskOptions } from "../tasks/catalog";
 import { MAX_BUILDER_SECTIONS } from "../tasks/builder-validation";
-import { MAX_TASKS, type ImpMeta, type ImpTask, type ImportDestination } from "../tasks/import-json";
-import { importBookLimitIssue, validateImportTask } from "../tasks/builder-import-validation";
+import { MAX_TASKS, cleanOpts, type ImpMeta, type ImpTask, type ImportDestination } from "../tasks/import-json";
+import { importBookLimitIssue, localImportKey, validateImportTask } from "../tasks/builder-import-validation";
 import { cleanInfo } from "../tasks/teacher-info";
 import { validateImportedMediaOwnership } from "./builder-import-media";
 import { lockBuilderTemplates, builderHistoryProtected } from "./builder-history";
@@ -71,6 +71,16 @@ function planSections(tasks: Prepared[], current: Rubric[], section: Part, selec
 function taskData(templateId: string, entry: ReturnType<typeof planSections>["entries"][number], order: number): Prisma.TaskCreateManyInput {
   const { task, section, rubricId } = entry;
   return { templateId, section, rubricId, type: task.type, title: task.title, content: task.content, options: task.options as Prisma.InputJsonObject, hidden: task.options.hidden === true, order };
+}
+
+/** Repeated directions do not make different clips, pictures or links duplicates.
+ * Canonicalize previously stored own-upload URLs as well as newly prepared ones. */
+function importFingerprint(row: {type:string;title:string;content:string;options?:unknown}) {
+  const o = cleanOpts(row.options as TaskOptions | undefined, row.type);
+  const media = (value?:string) => value ? localImportKey(value) ? "/api/files/" + localImportKey(value) : value : null;
+  return JSON.stringify([row.type,row.title,row.content,media(o.src),media(o.url),
+    (o.images ?? []).map(im => [media(im.src),im.caption ?? ""]),
+    (o.pics ?? []).map(media),o.clipStart ?? 0,o.clipEnd ?? null]);
 }
 
 /** A chosen insertion target is authoritative, not the part strings inside a file. */
@@ -160,9 +170,9 @@ export async function importLessonTasks(params: { teacherId: string; lessonId: s
       if (insertAt < 0) return fail(words(lang,"Место вставки изменилось. Выберите его заново.","Insertion position has changed. Select it again."));
     }
     if (destination && !destination.allowDuplicates) for (const [key, entries] of newGroups) {
-      const seen = new Set((destination.mode==="lesson" && destination.placement==="current" && !replace ? old : destination.mode==="section" && !destination.mergeId ? old : oldGroups.get(key) ?? []).map(row => JSON.stringify([row.type,row.title,row.content])));
+      const seen = new Set((destination.mode==="lesson" && destination.placement==="current" && !replace ? old : destination.mode==="section" && !destination.mergeId ? old : oldGroups.get(key) ?? []).map(importFingerprint));
       for (const {task} of entries) {
-        const fingerprint = JSON.stringify([task.type,task.title,task.content]);
+        const fingerprint = importFingerprint(task);
         if (task.type !== "divider" && seen.has(fingerprint)) return fail("import-duplicate");
         seen.add(fingerprint);
       }

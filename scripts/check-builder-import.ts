@@ -110,6 +110,17 @@ async function main(){
     assert.deepEqual(grouped.map(x=>x.title),["Inserted before","Second inserted","New card A","New card B"]);
     assert.ok(grouped.every(x=>x.section==="lesson"));
     assert.deepEqual(await addMode(sent,{mode:"exercises"},newId),{ok:false,error:"import-duplicate"});
+    // Equal titles and directions can refer to distinct owned media or clip ranges.
+    const clipA = "test/"+marker+"-a.mp3", clipB = "test/"+marker+"-b.mp3";
+    await db.upload.createMany({data:[clipA,clipB].map(path=>({ownerId:a.id,path,name:"clip.mp3",mime:"audio/mpeg",size:1}))});
+    const clip = (src:string, clipStart=0) => card({type:"audio",title:"Listen",content:"",options:{src,clipStart}});
+    const clips = [clip("/api/files/"+clipA),clip("/api/files/"+clipB),clip("/api/files/"+clipA,10)];
+    const mediaAdded=await addMode(clips,{mode:"exercises"},newId);
+    assert.ok(mediaAdded.ok,JSON.stringify(mediaAdded));assert.equal(mediaAdded.n,3);
+    const mediaSnapshot=await all();
+    assert.deepEqual(await addMode([card({title:"Do not write"}),clip("https://vibeon.online/api/files/"+clipA)],{mode:"exercises"},newId),{ok:false,error:"import-duplicate"});
+    assert.deepEqual(await all(),mediaSnapshot);
+
     assert.equal((await addMode([card({title:"Stale"})],{mode:"exercises",beforeTaskId:"missing"},newId)).ok,false);
     assert.equal((await addMode([card({title:"Wrong section"})],{mode:"exercises"},"missing")).ok,false);
     assert.equal((await addMode([card({title:"Bad",section:"homework"})],{mode:"section",title:"No"})).ok,false);
