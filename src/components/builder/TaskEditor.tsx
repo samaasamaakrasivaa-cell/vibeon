@@ -11,6 +11,8 @@ import { Icon } from "../Icon";
 import { isMultipleChoice } from "@/lib/checkpoints/multiple-choice";
 import { CheckpointMultipleChoicePreview } from "@/components/checkpoints/CheckpointExercise";
 import { wordSetExampleFields } from "@/lib/tasks/parse";
+import { WordSetEditor } from "./WordSetEditor";
+import { prefix } from "@/lib/tasks/wordset";
 import { WordSetEditorContext } from "../tasks/WordSetCard";
 import { KeyCtx, TaskCard, type TaskData } from "../tasks/TaskView";
 import { upload } from "../courses/CourseView";
@@ -67,7 +69,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
   const [overImg, setOverImg] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
   const [upErr, setUpErr] = useState<string | null>(null);
-  const [ai, setAi] = useState<"help" | "file" | null>(null);
+  const [ai, setAi] = useState<"help" | "file" | "examples" | null>(null);
   const [aiErr, setAiErr] = useState<string | null>(null);
   const [undo, setUndo] = useState<string | null>(null);
   const [retype, setRetype] = useState(false);
@@ -87,7 +89,8 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
-  const exampleFields = type === "wordset" && asTeacher && !checkpoint ? wordSetExampleFields(task.content) : null;
+  const structured = type==="wordset" && !checkpoint && task.content.startsWith(prefix);
+  const exampleFields = !structured && type === "wordset" && asTeacher && !checkpoint ? wordSetExampleFields(task.content) : null;
   const editExample = exampleFields && ((index: number) => {
     const field = exampleFields[index];
     if (!field) return null;
@@ -316,7 +319,9 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
             </div>
           )}
 
-          {CONTENT_TYPES.includes(type) && (
+          {type==="wordset" && !checkpoint && <WordSetEditor title={task.title} options={task.options} working={busy=>setAi(busy?"examples":null)} en={lang==="en"} value={task.content} fresh={initial.id==="new"}
+            update={content=>setTask(current=>current.type==="wordset" && current.content===task.content?{...current,content}:current)} />}
+          {!structured && CONTENT_TYPES.includes(type) && (
             <div className="field mt-4">
               <span className="flabel">{t("bld.content")}</span>
               <div className="tedbox">

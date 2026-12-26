@@ -52,7 +52,7 @@ export default async function Words({ searchParams }: { searchParams: Promise<{ 
             example: w.example, ownExample: w.ownExample, level: w.level, due: !w.nextReviewAt || w.nextReviewAt <= now,
             ipa: details?.ipa ?? null, synonyms: details?.synonyms ?? null, canEnrich: !!key,
             meanings: sp.tab === "list" ? translations : [],
-            enrich: !!key && (!w.definition?.trim() || !w.example?.trim() || !details),
+            enrich: !w.sourceLessonId && !!key && (!w.definition?.trim() || !w.example?.trim() || !details),
           };
         })}
         goal={s.wordGoal} days={s.wordDays} remindAt={s.remindAt} doneToday={byDay.get(today) ?? 0} week={week} streak={streak}

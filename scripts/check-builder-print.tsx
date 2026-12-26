@@ -54,3 +54,8 @@ assert.doesNotMatch(pictures, /class="pkey"|alt="Apple"|alt="Pear"/);
 assert.match(html("picture", "Apple\nPear", { pics: images.map(x => x.src) }, true), /Key:<\/b> 1\. Apple; 2\. Pear/);
 assert.match(html("essay", "Write an essay.\n\nCompare the options.", { limitWords: 200 }), /Word limit: 200/);
 console.log("builder print rendering passed: context, NS, transcript, privacy, keys, images, limits and escaped markup");
+
+const bilingual=html("wordset",'@wordset/v1 {"translation":true,"definition":true,"examples":true,"entries":[{"word":"join","translation":"присоединиться","definition":"to take part","examples":["Join us.","We join in."]}]}');
+assert.match(bilingual,/to take part<\/div><div>присоединиться/);
+assert.match(bilingual,/Join us\.<\/i><\/div><div><i>We join in\./);
+assert.doesNotMatch(bilingual,/@wordset/);

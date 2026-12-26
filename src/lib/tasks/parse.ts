@@ -1,4 +1,5 @@
 // Разбор содержания заданий (разметка из Разметка_заданий.md) в структуру для показа и проверки.
+import { decodeSet, visibleTerms, prefix } from "./wordset";
 import type { TaskType } from "./catalog";
 
 export type Seg = { t: "text"; v: string } | { t: "gap"; answers: string[]; hint?: string; options?: string[] };
@@ -12,7 +13,7 @@ export type Parsed =
   | { kind: "sentences"; items: string[][] } // sentence (токены)
   | { kind: "lines"; items: string[] } // textorder, speak, dictation, open
   | { kind: "pairsArrow"; items: { q: string; key?: string; answers: string[] }[] } // transform, translate
-  | { kind: "wordset"; items: { word: string; tr: string; ex: string }[] }
+  | { kind: "wordset"; items: import("./word-example").LessonEntry[] }
   | { kind: "text"; text: string }
   | { kind: "mark"; lines: MarkTok[][]; targets: number }; // выдели слова: строки из слов и промежутков
 
@@ -142,6 +143,10 @@ export function parse(type: TaskType, content: string): Parsed {
         }),
       };
     case "wordset":
+      if (c.startsWith(prefix)) {
+        const data = decodeSet(c);
+        return {kind:"wordset",items:data ? visibleTerms(data) : []};
+      }
       return {
         kind: "wordset",
         items: lines(c).map((l) => { const [word = "", tr = "", ...ex] = l.split(DASH); return { word: word.trim(), tr: tr.trim(), ex: ex.join(" — ").trim() }; }).filter((x) => x.word),
