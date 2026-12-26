@@ -7,10 +7,11 @@
   "progress": {
     "base_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e",
     "branch": "codex/builder/630-material-writing",
-    "head_sha": "1b2b7b548a87a425e83d51914dbfb2aab276a872",
+    "head_sha": "4cf79bb20194439ace64958701606f6537f22681",
     "next": "Confirm local regression and CI for PR 631, then coordinate merge approval.",
     "pr": 631,
-    "stage": "review"
+    "stage": "review",
+    "test_run": 51939392536
   },
   "release": null,
   "source": "direct",
