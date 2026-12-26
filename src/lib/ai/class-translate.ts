@@ -8,7 +8,7 @@ import { dictionaryOptions } from "./dictionary";
 import { provider } from "./providers";
 import { allowDictionaryRequest, searchDictionary } from "./dictionary-lookup";
 import { AiError, scrub, translateLessonText } from "./gateway";
-import { translationText, translationUnit, type TranslationResult } from "./lesson-translation";
+import { lessonHeadword, translationText, translationUnit, type TranslationResult } from "./lesson-translation";
 
 type Access = NonNullable<Awaited<ReturnType<typeof classAccess>>>;
 
@@ -22,7 +22,9 @@ export async function classTranslate(access: Access, userId: string, body: unkno
   // The independent Alice lookup charges its own dictionary rate limit.
   if (!adding && !await allowDictionaryRequest({ userId, teacherId })) return { error: "limit" };
   const text = translationText(body.query);
-  if (!text || ((adding || !selection) && translationUnit(text) === "text")) return { error: "input" };
+  if (!text) return { error: "input" };
+  const word = lessonHeadword(text);
+  if ((adding || !selection) && !word) return { error: "input" };
   const sentence = adding && selection && "sentence" in body ? translationText(body.sentence) : text;
   if (!sentence || (adding && sentence.length > 320) || !sentence.includes(text)) return { error: "input" };
   if (selection && !await lessonDictionaryContext(access, { taskId: "taskId" in body ? body.taskId : undefined, query: sentence }, true)) return { error: "input" };
@@ -34,19 +36,19 @@ export async function classTranslate(access: Access, userId: string, body: unkno
     .flatMap(name => name?.split(/\s+/) ?? []);
   if (scrub(text, names) !== text) return { error: "input" };
   try {
-    if (adding) {
+    if (adding && word) {
       const ctx = { userId, teacherId, names };
       const lookup = selection
-        ? await lookupLessonPhrase({ word: text, sentence }, ctx)
-        : await searchDictionary(async () => text, ctx);
+        ? await lookupLessonPhrase({ word, sentence }, ctx)
+        : await searchDictionary(async () => word, ctx);
       if ("error" in lookup) return { error: lookup.error };
       const values = "suggestions" in lookup ? lookup.suggestions.map(item => item.translation) : lookup.translations;
       return { source: provider() === "mock" ? "mock-alice" : "alice", meanings: dictionaryOptions(values) };
     }
     const result = await translateLessonText(text, { userId, teacherId, names });
-    if (translationUnit(text) !== "word" || access.role !== "student" || !access.own.studentId) return result;
+    if (!word || translationUnit(word) !== "word" || access.role !== "student" || !access.own.studentId) return result;
     const own = await db.word.findFirst({
-      where: { studentId: access.own.studentId, word: { equals: text, mode: "insensitive" } },
+      where: { studentId: access.own.studentId, word: { equals: word, mode: "insensitive" } },
       select: { translation: true },
     });
     return { ...result, personal: wordTranslations(own?.translation ?? null) };
