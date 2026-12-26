@@ -5,10 +5,13 @@
   "key": "DIRECT-CLASSROOM-TEACHER-DIFFICULTY-FLAGS",
   "owner": "live-classroom-06",
   "progress": {
-    "base_sha": "62a4b62e967023d4aa82309a0c8c500265bcfc50",
+    "base_sha": "6fb9efabb2e66574fa0967ba0f9c49788bdbcd56",
     "branch": "codex/live-classroom/657-difficulty-flags",
-    "next": "Teacher-only flags",
-    "stage": "implementation"
+    "head_sha": "b49a36cec0444b83adfe37cf576008dc63910a51",
+    "next": "Isolated tests and CI, then coordinator approval",
+    "pr": 658,
+    "stage": "review",
+    "test_run": 51994150819
   },
   "release": null,
   "source": "direct",
