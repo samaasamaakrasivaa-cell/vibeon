@@ -24,7 +24,13 @@ async function run(){
    await ctx.addCookies([{name:"vo_session",value:token,url:base},{name:"lang",value:"en",url:base}]);
    await ctx.route("**/*",r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
    const page=await ctx.newPage(); page.on("pageerror",e=>console.log("browser error",e.message));
-   if(teacher)await page.addInitScript(()=>{window.dropAnswer=false; const orig=EventSource.prototype.addEventListener; EventSource.prototype.addEventListener=function(type,listener,opts){if(type==="answer")return orig.call(this,type,e=>{if(!window.dropAnswer)listener(e)},opts);return orig.call(this,type,listener,opts)};});
+   if(teacher)await page.addInitScript(()=>{
+      window.dropAnswer=false; window.dropTraffic=false;window.liveStreams=0;window.clockOffset=0;
+      const realNow=Date.now.bind(Date);Date.now=()=>realNow()+window.clockOffset;
+      const Native=EventSource,orig=Native.prototype.addEventListener;
+      Native.prototype.addEventListener=function(type,listener,opts){return orig.call(this,type,e=>{if(!window.dropTraffic&&(type!=="answer"||!window.dropAnswer))listener(e)},opts)};
+      window.EventSource=class extends Native {constructor(...args){super(...args);window.liveStreams++;if(window.recoverSilentStream){window.recoverSilentStream=false;window.dropTraffic=false;}}};
+   });
    return {page,id:record.id,ctx};
   }
   const teacher=await user("Teacher",true), a=await user("Alice"), b=await user("Bob"), outsider=await user("Outsider",true); // restore main teacher reference
@@ -35,6 +41,7 @@ async function run(){
   const course=await db.course.create({data:{teacherId,title:"Synthetic only"}}), unit=await db.unit.create({data:{courseId:course.id,title:"Unit"}}), template=await db.lessonTemplate.create({data:{unitId:unit.id,title:"Sync"}});
   const test=await db.task.create({data:{templateId:template.id,title:"Test",type:"test",content:"Choose\nA. red*\nB. blue",order:0,section:"lesson"}});
   const gap=await db.task.create({data:{templateId:template.id,title:"Gap",type:"gap",content:"Write [correct].",order:1,section:"lesson",options:{builderRevision:randomUUID()}}});
+  const other=await db.task.create({data:{templateId:template.id,title:"Other gap",type:"gap",content:"Write [other].",order:2,section:"lesson",options:{builderRevision:randomUUID()}}});
   async function lesson(s, slotId){return db.lessonInstance.create({data:{teacherId,studentId:s.id,templateId:template.id,status:"PLANNED",startsAt:now,...slotId?{slotId,groupId:group.id}:{}}});}
   const solo=await lesson(A),slot=randomUUID(),ga=await lesson(A,slot),gb=await lesson(B,slot);
   const old=await db.answer.create({data:{lessonInstanceId:solo.id,studentId:A.id,taskId:test.id,payload:{ans:{0:[1]},checked:true},status:"AUTO_CHECKED"}});
@@ -59,6 +66,31 @@ async function run(){
   }
   await until(async()=>await field(t).inputValue()==="live beta","lost event not recovered");
   console.log("PASS lost SSE answer recovered without page reload");
+  // A release can leave an outstanding request on an already-open teacher tab.
+  // The missing SSE answer must still recover for another exercise while that request is stalled.
+  let releaseTeacherWrite, teacherWriteStarted;
+  const teacherWriteGate=new Promise(r=>releaseTeacherWrite=r), teacherWriteSeen=new Promise(r=>teacherWriteStarted=r);
+  const actPattern=/\/api\/class\/[^/]+\/act$/;
+  await t.route(actPattern,async route=>{ const body=route.request().postDataJSON(); if(body.type==="answer"&&body.taskId===other.id){teacherWriteStarted(); await teacherWriteGate;} await route.continue(); });
+  const otherField=t.locator("#task-"+other.id+" input").first();
+  await otherField.fill("teacher local draft");await otherField.blur();
+  await Promise.race([teacherWriteSeen,wait(5000).then(()=>{throw Error("teacher write not started")})]);
+  try { await submit(p,()=>field(p).fill("live during unrelated stalled request"));
+    await until(async()=>await field(t).inputValue()==="live during unrelated stalled request","unrelated stalled teacher request suppressed answer recovery",6000);
+    assert.equal(await otherField.inputValue(),"teacher local draft");
+    console.log("PASS lost-event recovery continues during stalled unrelated teacher write");
+  } finally {releaseTeacherWrite();await wait(300);await t.unroute(actPattern);}
+  // Simulate a proxy keeping the pre-release stream nominally open but silent.
+  // No manual navigation: the watchdog reopens it and new SSE updates arrive.
+  await t.route(snapshotPattern,r=>r.abort());
+  const streams=await t.evaluate(()=>{window.dropAnswer=false;window.dropTraffic=true;window.recoverSilentStream=true;window.clockOffset=31_000;return window.liveStreams;});
+  await until(async()=>await t.evaluate(()=>window.liveStreams)>streams,"silent stream did not reconnect",8500);
+  await wait(1200);
+  await submit(p,()=>field(p).fill("after silent stream reconnect"));
+  await until(async()=>await field(t).inputValue()==="after silent stream reconnect","new SSE answer missing after silent reconnect");
+  assert.equal(await t.evaluate(()=>location.pathname),"/class/"+solo.id);
+  await t.unroute(snapshotPattern);await t.evaluate(()=>{window.dropAnswer=true;window.clockOffset=0;});
+  console.log("PASS silent stream reconnect after release without page navigation");
   // A continuous typing sequence must be visible to the teacher before the
   // learner stops typing, even when individual answer events are dropped.
   await submit(p,()=>field(p).fill(""));
