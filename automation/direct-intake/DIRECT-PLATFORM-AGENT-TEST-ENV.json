@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e",
     "branch": "codex/platform-access/589-agent-test-env",
-    "next": "01 проверяет отдельные браузеры, сети, сброс, отзыв и сохранность данных. Приёмка Ща по поручению владельца.",
-    "stage": "implementation"
+    "head_sha": "adfc51c2c14d43d8444c66c4001ddba706c17490",
+    "next": "Проверка из отдельных рабочих сред 03 и 04 по команде в #8, независимая приёмка Ща в #589.",
+    "pr": 632,
+    "stage": "review",
+    "test_run": 51939452691
   },
   "release": null,
   "source": "direct",
