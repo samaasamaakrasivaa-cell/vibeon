@@ -15,18 +15,54 @@ export function useLive(lessonId: string, onEvent: Handler, onConnect?: () => vo
   useEffect(() => {
     let es: EventSource | null = null;
     let stop = false;
-    let retry: ReturnType<typeof setTimeout>;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let lastTraffic = Date.now();
+    // The server emits presence every 20 seconds. A proxy may keep a dead
+    // EventSource nominally open across a deploy without emitting an error.
+    const STALE_MS = 30_000;
+    const disconnect = () => { es?.close(); es = null; setConnected(false); };
     const open = () => {
-      es = new EventSource(`/api/class/${lessonId}/events`);
-      es.onopen = () => {
+      if (stop) return;
+      clearTimeout(retry);
+      disconnect();
+      lastTraffic = Date.now();
+      const stream = new EventSource(`/api/class/${lessonId}/events`);
+      es = stream;
+      stream.onopen = () => {
+        if (stop || es !== stream) return;
+        lastTraffic = Date.now();
         setConnected(true);
         connectedHandler.current?.();
       };
-      es.onerror = () => { setConnected(false); es?.close(); if (!stop) retry = setTimeout(open, 2000); };
-      for (const ev of EVENTS) es.addEventListener(ev, (e) => handler.current(ev, JSON.parse((e as MessageEvent).data)));
+      stream.onerror = () => {
+        if (stop || es !== stream) return;
+        disconnect();
+        retry = setTimeout(open, 2000);
+      };
+      for (const ev of EVENTS) stream.addEventListener(ev, (e) => {
+        if (stop || es !== stream) return;
+        lastTraffic = Date.now();
+        handler.current(ev, JSON.parse((e as MessageEvent).data));
+      });
     };
+    const check = () => {
+      if (!stop && !document.hidden && navigator.onLine && Date.now() - lastTraffic > STALE_MS) open();
+    };
+    const online = () => { if (!stop) open(); };
     open();
-    return () => { stop = true; clearTimeout(retry); es?.close(); };
+    const watchdog = setInterval(check, 5_000);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    window.addEventListener("online", online);
+    return () => {
+      stop = true;
+      clearTimeout(retry);
+      clearInterval(watchdog);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", online);
+      es?.close();
+    };
   }, [lessonId]);
   const send = useCallback((type: string, data: Record<string, unknown> = {}, keepalive = false) => {
     const body = JSON.stringify({ type, ...data });

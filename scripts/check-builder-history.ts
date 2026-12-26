@@ -311,6 +311,50 @@ async function main() {
     actor = primary;
     assert.deepEqual(await db.answer.findUnique({ where: { id: reviewed.id } }), reviewed);
     assert.equal((await db.lessonInstance.findUniqueOrThrow({ where: { id: old.id } })).templateId, used.id);
+    // Opt-in is the only permitted change, even if an old slot has a saved answer.
+    const options = { images: [{ src: "https://example.invalid/a.png" }], teacherKey: "private",
+      builderRevision: randomUUID(), answer: false, legacy: ["keep"] };
+    const image = { ...input("Original", "image"), options };
+    const picture = await card(used.id, image);
+    const existing = await db.answer.create({ data: {
+      lessonInstanceId: oldDraft.id, taskId: picture.id, studentId: learner2.id,
+      payload: { val: { 0: "previous" } }, attempts: 2, lessonMs: 125,
+    } });
+    const on = { ...image, options: { ...options, answer: true } };
+    const issued = await card(used.id, image);
+    const legacyIssued = await card(used.id, image);
+    const hwLesson = await lesson(null);
+    await db.homework.create({ data: { lessonInstanceId: hwLesson.id, taskIds: [], extraTaskIds: [issued.id], wordTraining: [] } });
+    await db.lessonInstance.update({ where: { id: hwLesson.id }, data: { live: {
+      hwByTemplate: { [used.id]: { taskIds: [legacyIssued.id] } },
+    } } });
+    for (const assigned of [issued, legacyIssued]) {
+      assert.equal((await actions.saveTask(used.id, assigned.id, on)).ok, false);
+      assert.deepEqual(await db.task.findUnique({ where: { id: assigned.id } }), assigned);
+    }
+    const enable = () => actions.saveTask(used.id, picture.id, on);
+    actor = foreign;
+    await assert.rejects(enable);
+    actor = primary;
+    for (const change of [
+      { ...on, content: "Changed" }, { ...on, title: "Changed" }, { ...on, type: "text" },
+      { ...on, rubricId: "b" }, { ...on, section: "homework" as const },
+      ...[{ teacherKey: "other" }, { images: [{ src: "https://example.invalid/b.png" }] },
+        { hidden: true }, { teacherOnly: true }, { builderRevision: randomUUID() }, { limitWords: 42 },
+        { aipre: true }, { legacy: [] }].map(patch => ({ ...on, options: { ...on.options, ...patch } })),
+    ]) assert.deepEqual(await actions.saveTask(used.id, picture.id, change), protectedResult);
+    assert.deepEqual(await actions.saveTask(used.id, task.id, { ...input(), options: { answer: true } }), protectedResult);
+    assert.deepEqual(await db.task.findUnique({ where: { id: picture.id } }), picture);
+    assert.equal((await enable()).ok, true);
+    const after = await db.task.findUniqueOrThrow({ where: { id: picture.id } });
+    const slotRevision = builderRevision(after.options);
+    assert.ok(slotRevision && slotRevision !== options.builderRevision);
+    assert.deepEqual(after.options, { ...on.options, builderRevision: slotRevision });
+    assert.deepEqual(await actions.saveTask(used.id, picture.id, image), protectedResult);
+    assert.deepEqual(await actions.saveTask(used.id, picture.id, { ...image, options: { ...options, builderRevision: slotRevision } }), protectedResult);
+    assert.deepEqual(await db.answer.findUnique({ where: { id: existing.id } }), existing);
+    assert.deepEqual(await db.task.findUnique({ where: { id: picture.id } }), after);
+
     const emptyCourse = await db.course.create({ data: { teacherId: actor.id, title: "Empty" } });
     await assert.rejects(() => actions.deleteCourse(emptyCourse.id), Redirect);
     assert.equal(await db.course.findUnique({ where: { id: emptyCourse.id } }), null);
