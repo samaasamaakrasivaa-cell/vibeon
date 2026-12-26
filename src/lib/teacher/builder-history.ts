@@ -112,3 +112,30 @@ export async function builderHistoryProtected(
 }
 
 export const builderTransactionOptions = { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 30_000 } as const;
+
+/** A lesson card is not homework merely because its template has been
+ * attached. Check explicit assignments, including legacy template switches. */
+export async function issuedHomeworkCard(tx: Prisma.TransactionClient, teacherId: string, taskId: string) {
+  if (await tx.homework.findFirst({
+    where: { OR: [{ taskIds: { has: taskId } }, { extraTaskIds: { has: taskId } }],
+      NOT: { removedTaskIds: { has: taskId } } },
+    select: { id: true },
+  })) return true;
+  const [legacy] = await tx.$queryRaw<{ present: boolean }[]>`
+    SELECT EXISTS (
+      SELECT 1 FROM "LessonInstance" l
+      WHERE (l."teacherId" = ${teacherId} OR EXISTS (
+        SELECT 1 FROM "Student" s WHERE s.id = l."studentId" AND s."teacherId" = ${teacherId}
+      ))
+      AND l.live->>'hwHistoryRestored' IS DISTINCT FROM 'true'
+      AND EXISTS (
+        SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(l.live->'hwByTemplate') = 'object'
+          THEN l.live->'hwByTemplate' ELSE '{}'::jsonb END) h
+        WHERE h.key IS DISTINCT FROM l."templateId"
+          AND (h.value->'taskIds' ? ${taskId} OR h.value->'extraTaskIds' ? ${taskId})
+          AND NOT coalesce(h.value->'removedTaskIds' ? ${taskId}, false)
+      )
+    ) AS present
+  `;
+  return legacy.present;
+}
