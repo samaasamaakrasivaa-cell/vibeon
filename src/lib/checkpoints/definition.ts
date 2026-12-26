@@ -347,7 +347,7 @@ export function checkpointCards(definition: Definition) {
       ...item, id: `${id}:${index}`, explanation: task.explanations?.[sourceIndex ?? index] || task.explanation,
     }));
     const instruction = isCheckpointInstruction(task.type);
-    const choiceMode = task.type === "test-multi" ? task.choiceMode ?? (definition.assessmentVersion ? "one" : undefined) : undefined;
+    const choiceMode = task.type === "test-multi" && definition.assessmentVersion ? task.choiceMode ?? "one" : undefined;
     const title = choiceMode ? [task.title === multipleChoiceInstruction ? "" : task.title, choicePrompt[choiceMode]].filter(Boolean).join(" ")
       : task.type === "test-multi" ? task.title || multipleChoiceInstruction : task.title;
     return {

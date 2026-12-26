@@ -30,6 +30,7 @@ export const ege38Condition = z.object({
 });
 export type Ege38Condition = z.infer<typeof ege38Condition>;
 export type Ege38Report = {
+  assessmentVersion?: "v1.3";
   marks: Ege38Mark;
   comments: z.infer<typeof ege38Comments>;
   total: number;
@@ -45,7 +46,8 @@ export type Ege38Report = {
 };
 export type Ege38Draft = Ege38Report & { repeats?: number[]; evidence?: WritingEvidence; review?: LanguageReview; id: string; condition: Ege38Condition; conditionBinding?: string; method?: string };
 export const ege38Rules = "fipi-2027-v1";
-export const ege38AssessmentMethod = "fipi-2027-assessment-v6";
+export const ege38AssessmentMethod = "fipi-2027-assessment-v5";
+export const masterWritingMethod = "fipi-2027-assessment-v6";
 export const ege38Materials = "https://doc.fipi.ru/ege/dlya-predmetnyh-komissiy-subektov-rf/2026/angl_yaz_pch_mr_ege_2026.pdf";
 
 export function ege38NamedVariants(text: string, includeTaskLabel = true) {
@@ -160,12 +162,12 @@ export function ege38Organization(errors: number, structure: { intro: boolean; c
 }
 
 export function ege38Language(grammar: number, vocabulary: number, spelling: number, punctuation: number,
-  ranges: { grammar: "adequate" | "limited"; vocabulary: "adequate" | "limited" } = { grammar: "adequate", vocabulary: "adequate" }) {
+  ranges: { grammar: "adequate" | "limited"; vocabulary: "adequate" | "limited" } = { grammar: "adequate", vocabulary: "adequate" }, master = true) {
   const k3 = vocabulary >= 5 ? 0 : vocabulary === 4 ? 1 : vocabulary >= 2 || ranges.vocabulary === "limited" ? 2 : 3;
   const k4 = grammar >= 8 ? 0 : grammar >= 5 ? 1 : grammar >= 3 || ranges.grammar === "limited" ? 2 : 3;
   const largest = Math.max(spelling, punctuation);
   const k5 = largest >= 5 ? 0 : largest >= 2 ? 1 : 2;
-  const ambiguity = spelling + punctuation >= 5 && largest <= 4 && !(spelling === 4 && punctuation === 1)
+  const ambiguity = spelling + punctuation >= 5 && largest <= 4 && !(master && spelling === 4 && punctuation === 1)
     ? `К5. Учитываем отдельно ${spelling} орфографических и ${punctuation} пунктуационных замечаний. Предложен 1 балл по раздельным порогам. При суммарном подсчёте получилось бы 0. Основание — шкала ФИПИ 2027, с. 33, и разбор ФИПИ 2026, с. 164.`
     : undefined;
   return { k3, k4, k5, ambiguity };
@@ -215,6 +217,11 @@ export const exceedsSourceLimit = (words: number, matched?: number) =>
   matched != null && matched >= 10 && matched <= words && matched * 10 > words * 3;
 
 // Inclusive, one-based word numbers in the counted original. Clip BEFORE applying the ten-word rule.
+export function legacyComparison(words: number, decision?: WritingDecision) {
+  const n = decision?.matchedWords;
+  const valid = n == null || (Number.isInteger(n) && n >= 10 && n <= words);
+  return { valid, zero: valid && exceedsSourceLimit(words, n), conflict: false, whole: n, part: n };
+}
 export function sourceComparison(words:number, evaluated:number, decision?:Pick<WritingDecision,"sourceIntervals"|"publication"|"matchDecision"|"matchedWords">) {
   const ranges = decision?.sourceIntervals?.trim();
   if (!ranges) {

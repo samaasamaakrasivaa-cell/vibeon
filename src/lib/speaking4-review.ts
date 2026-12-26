@@ -130,6 +130,8 @@ export function soundConflict(review: LanguageReview | undefined, input: Speakin
 }
 
 export type Speaking4ReviewState = {
+  assessmentVersion?: "v1.3";
+  readOnly?: boolean;
   soundReview?: LanguageReview;
   legacy?: LanguageReview;
   review?: LanguageReview;

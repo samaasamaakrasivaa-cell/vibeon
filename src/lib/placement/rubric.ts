@@ -62,8 +62,9 @@ export function stepBy(set: RubricSet, scores: (number | null | undefined)[], le
 
 /** Check names before projection. Mapping first would silently discard an extra criterion. */
 export function assessedSkill(set: RubricSet, kind: "writing" | "speaking",
-  marks: Record<string, number | null | undefined>, level: PLevel, teen = false) {
+  marks: Record<string, number | null | undefined>, level: PLevel, teen = false, master = true) {
   const criteria = set[kind];
+  if (!master) return stepBy(set, criteria.map(c => marks[c.id]), level, kind === "writing" ? marks[gateKey(set)] : undefined);
   if (!marks || Object.keys(marks).length !== criteria.length ||
       !criteria.every(c => Object.hasOwn(marks, c.id))) return null;
   const scores = criteria.map(c => marks[c.id]);

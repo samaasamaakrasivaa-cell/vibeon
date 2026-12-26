@@ -1,4 +1,5 @@
 import "server-only";
+import { frozenCheckpoint } from "../assessment-profiles";
 import { randomUUID } from "node:crypto";
 import { publish } from "../live/bus";
 import { revalidatePath } from "next/cache";
@@ -33,7 +34,7 @@ export function submitAttempt(data: Snapshot, key: string, revision: Revision, a
 export function improvementTarget(cp: { status: string; results: unknown; answers: unknown },
   key: string, published: string, voice: boolean) {
   const data = snapshot(cp.results);
-  if (!data || studentRevision(data, key)) return;
+  if (!data || frozenCheckpoint(data) || studentRevision(data, key)) return;
   const interim = cp.status === checkpointStatus.review ? data.interim : undefined;
   if (!interim && cp.status !== checkpointStatus.done) return;
   if ((interim ? "interim-" + interim.version : data.publicationVersion ?? "") !== published) return;
@@ -53,7 +54,7 @@ export function submitImprovement(target: NonNullable<ReturnType<typeof improvem
     previous.phase = "published";
     delete previous.language;
   }
-  const revision: Revision = { id: randomUUID(), initiator: "student", mode, previousLanguage, phase: "submitted",
+  const revision: Revision = { id: randomUUID(), initiator: "student", ...(data.definition.assessmentVersion && {mode, previousLanguage}), phase: "submitted",
     requestedAt: new Date().toISOString(), message: "", answer, feedback, mark };
   (data.revisions ??= {})[key] ??= [];
   data.revisions[key].push(revision);

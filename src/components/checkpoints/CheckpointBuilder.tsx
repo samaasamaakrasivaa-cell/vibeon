@@ -48,7 +48,7 @@ const example = {
   ],
 };
 
-const importInstructions = [
+const instructions = [
   "Подготовь один контрольный срез VibeOn в JSON. Добавь title, level и tasks. При необходимости добавь subtopic, например «Артикли в географических названиях».",
   `Для множественного выбора укажите type: test, multi: true и общую инструкцию в title. Например, ${multipleChoiceInstruction} В content разместите по четыре варианта на отдельных строках, разделяйте наборы пустой строкой и отмечайте каждый правильный вариант звёздочкой в конце строки.`,
   "Для задания с одним ответом добавьте explanation. Для нескольких вопросов или наборов заполните explanations — по одному конкретному пояснению на каждый ответ в исходном порядке. В 1–2 коротких предложениях объясните, почему ключ подходит в данном контексте и чем отличается ближайший неверный вариант. Например: «Это первая рекомендация, поэтому подходит To begin with. To sum up подводит итог, когда рекомендации уже прозвучали». Не копируйте общее правило и список всех выражений. Общую подсказку для разминки поместите в help.grammar. Для test и test с multi используйте порядок вопросов или наборов, для пропусков — порядок чтения, для колонок и кроссворда — порядок слов в content. Ставьте null, если отдельное пояснение не нужно.",
@@ -63,7 +63,8 @@ const importInstructions = [
 ].join("\n\n");
 
 export type Template = { id: string; title: string; topic: string; definition: Definition };
-export function CheckpointBuilder({ studentId, roadmapId, points = [], templates = [], template, recipients }: {
+export function CheckpointBuilder({ master, studentId, roadmapId, points = [], templates = [], template, recipients }: {
+  master?: boolean;
   studentId?: string; roadmapId?: string; points?: { index: number; title: string; label: string }[]; templates?: Template[]; template?: Template;
   recipients?: { id: string; label: string }[];
 }) {
@@ -89,6 +90,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
   const [explanation, setExplanation] = useState("");
   const [questionExplanations, setQuestionExplanations] = useState<Record<string, string>>({});
   const [importError, setImportError] = useState("");
+  const importInstructions = master ? instructions : instructions.split("\n\n").filter(line=>!line.includes("choiceMode")).join("\n\n");
   const [showInstructions, setShowInstructions] = useState(false);
   const [copyStatus, setCopyStatus] = useState("");
   const [templateQuery, setTemplateQuery] = useState("");
@@ -291,7 +293,7 @@ export function CheckpointBuilder({ studentId, roadmapId, points = [], templates
             </div>
             {s.tasks.map((t, task) => <div className="flex flex-wrap items-center gap-2" key={task}>
               <span className="grow">{isCheckpointInstruction(t.type) ? "Инструкция · " : `${++number}. `}{t.title || t.content.slice(0, 60)}</span>
-              {t.type === "test-multi" && <label className="field">Как засчитывать ответ
+              {master && t.type === "test-multi" && <label className="field">Как засчитывать ответ
                 <select className="input" value={t.choiceMode ?? "one"} onChange={event => {
                   const choiceMode = event.target.value as typeof t.choiceMode;
                   editStage(index, {tasks:s.tasks.map((item,i)=>i===task ? {...item,choiceMode} : item)});

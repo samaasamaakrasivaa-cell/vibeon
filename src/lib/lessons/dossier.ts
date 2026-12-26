@@ -24,20 +24,21 @@ export async function dossier(studentId: string, o: { approvedOnly?: boolean; th
     ORDER BY l."startsAt" DESC
   `;
   const now = Date.now();
-  const by = new Map<string, { name: string; skill?: string; w: number; ws: number; items: number; lessons: number; last: Date; scores: number[] }>();
+  const by = new Map<string, { name: string; skill?: string; w: number; ws: number; items: number; lessons: number; last: Date; exact?: boolean; scores: number[] }>();
   rows.forEach((r, idx) => {
     const decay = Math.pow(0.85, idx); // свежие уроки весят больше
     for (const t of r.topics ?? []) {
       if (t.key === "untagged" || !t.items) continue;
       const x = by.get(t.key) ?? { name: t.name, skill: t.skill, w: 0, ws: 0, items: 0, lessons: 0, last: r.startsAt, scores: [] };
       const w = t.items * decay;
+      if (t.weight != null) x.exact = true;
       x.w += w; x.ws += w * (t.weight && t.weighted != null ? 100*t.weighted/t.weight : t.score); x.items += t.items; x.lessons++; x.scores.push(t.score);
       if (r.startsAt > x.last) x.last = r.startsAt;
       by.set(t.key, x);
     }
   });
   const topics: DossierTopic[] = [...by.entries()].map(([key, x]) => {
-    const score = x.ws / x.w;
+    const score = x.exact ? x.ws / x.w : Math.round(x.ws / Math.max(1e-6, x.w));
     return { key, name: x.name, skill: x.skill, score, items: x.items, lessons: x.lessons, last: x.last.toISOString().slice(0, 10), daysAgo: Math.floor((now - x.last.getTime()) / 864e5),
       trend: x.scores.length > 1 ? Number((x.scores[0] - x.scores[1]).toFixed(2)) : null, status: score >= OWN_FROM ? "own" as const : score >= thr ? "watch" as const : "gap" as const };
   }).sort((a, b) => a.score - b.score);

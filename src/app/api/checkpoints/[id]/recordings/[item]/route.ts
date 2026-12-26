@@ -5,6 +5,7 @@ import { checkpointCards, checkpointKind, checkpointStatus } from "@/lib/checkpo
 import { syncRevisionNotice } from "@/lib/checkpoints/review-queue";
 import { improvementTarget, refreshRevision, submitImprovement } from "@/lib/checkpoints/revision-server";
 import { activeRevision } from "@/lib/checkpoints/revisions";
+import { frozenCheckpoint } from "@/lib/assessment-profiles";
 import { progress, snapshot } from "@/lib/checkpoints/data";
 import { recordingRange } from "@/lib/placement/recording-range";
 import { rateLimit } from "@/lib/rate-limit";
@@ -49,6 +50,7 @@ async function update(req: NextRequest, { params }: Route, remove: boolean) {
   if (mode !== "best" && mode !== "latest") return failure(400);
   if (improve !== null && (remove || revisionId !== null)) return failure(400);
   function editable(row: CheckpointData & {status: string}) {
+    if (frozenCheckpoint(snapshot(row.results))) return false;
     if (improve !== null) return Boolean(improvementTarget(row, item, improve, true));
     if (!revisionId) return row.status === checkpointStatus.assigned && isRecordingItem(row, item, true);
     const data = snapshot(row.results);

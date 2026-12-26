@@ -139,7 +139,7 @@ export default async function PlacementReviewPage({ params, searchParams }: { pa
       {a.mode === "student" && (a.status === "submitted" || a.status === "reviewed") && <div className="mb-5"><PlacementParts id={id} parts={partsOf(st)} done={doneOf(st)} dates={dates} canAdd compact /></div>}
       <div className="flex flex-col gap-6">
         <ReviewFlags key={id} initial={flags}>
-        <PlacementReview key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript}
+        <PlacementReview master={st.assessmentVersion === "v1.3"} key={`${id}-${draft.regrading}-${st.writing?.id}-${transcript.source}`} transcript={transcript}
           speakingSubmitted={doneOf(st).includes("speaking")} speakingLanguage={currentSpeakingLanguage(st, draft.stored)}
           speakingAnnotationVersion={wsReviewVersion(st, draft.stored, "speaking")}
           regrading={draft.regrading} reportHref={reportHref} backHref={back}

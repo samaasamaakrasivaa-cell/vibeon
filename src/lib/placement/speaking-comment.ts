@@ -4,7 +4,7 @@ import type { ResponseEdit } from "./ai-feedback";
 // Многоточие — пауза в речи: если мысль после неё продолжается, это не ошибка пунктуации.
 
 type SpeakingInput = { lang?: string; level: string; points: string[]; answers: string[] };
-type Row = { mark: number; strengths: { source: string; quote: string; comment: string }[]; growth?: { source: string; quote: string; comment: string }[] };
+type Row = { needsExample?: boolean; mark: number; strengths: { source: string; quote: string; comment: string }[]; growth?: { source: string; quote: string; comment: string }[] };
 type Draft = { coverage: { status: "full" | "partial" | "missing" | "unavailable"; reason: string; quote?: string }[]; criteria: Record<string, Row | undefined> };
 
 const say = (input: SpeakingInput, ru: string, eng: string) => input.lang === "en" ? eng : ru;
@@ -51,6 +51,7 @@ function sentenceWith(answers: string[], original: string) {
 export function speakingCriterionText(input: SpeakingInput, draft: Draft, id: string, edits: ResponseEdit[]) {
   const row = draft.criteria[id];
   if (!row || id === "pronunciation") return "";
+  if (row.needsExample && edits.some(e => e.decision === "dismissed") && !row.growth?.length) return "";
   const answers = input.answers;
   const counts = { full: 0, partial: 0, missing: 0, unavailable: 0 };
   draft.coverage.forEach((item) => { counts[item.status]++; });

@@ -1,7 +1,7 @@
 "use server";
 
 import { exactRecommendation, keepCurrent } from "./revisions";
-import { master } from "./master";
+import { newAssessmentVersion, frozenCheckpoint } from "../assessment-profiles";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
@@ -34,7 +34,7 @@ const multipleChoiceWritesEnabled = true;
 // Enable recording of the new metadata after the compatible reader is live.
 const explanationWritesEnabled = true;
 // Release a compatible reader first. Never enroll new assignments until this profile is approved.
-const masterAssessmentWritesEnabled = false;
+
 
 export async function checkpointDefaultDueDate(studentId: string) {
   const teacher = await requireUser("TEACHER");
@@ -55,7 +55,11 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
   const topic = typeof rawTopic === "string" ? rawTopic.trim() : "";
   if (!topic || topic.length > 200 || !token.safeParse(operationId).success) return { error: "Укажите тему среза." };
   let definition;
-  try { definition = validateDefinition(raw); }
+  try {
+    definition = validateDefinition(raw);
+    // A template cannot select a scoring version, even if it came from a newer client.
+    delete definition.assessmentVersion;
+  }
   catch (error) { return { error: (error as Error).message }; }
 
   if (!multipleChoiceWritesEnabled && definition.stages.some(stage => stage.tasks.some(task => task.type === "test-multi")))
@@ -95,7 +99,7 @@ export async function saveCheckpointDraft(raw: unknown, rawTopic: string, operat
       return { error: "Маршрут изменился. Обновите страницу и выберите точку заново." };
     await tx.checkpoint.create({ data: {
       id: operationId, studentId, kind: checkpointKind, source: checkpointKind, status: checkpointStatus.assigned,
-      results: json({ definition: { ...definition, assessmentVersion: masterAssessmentWritesEnabled ? master : undefined }, topic, assignment: settings.data, ...(route ? { routePoint: { roadmapId: route.id, stage } } : {}) }),
+      results: json({ definition: { ...definition, assessmentVersion: newAssessmentVersion("checkpoints") }, topic, assignment: settings.data, ...(route ? { routePoint: { roadmapId: route.id, stage } } : {}) }),
     } });
     return { ok: true };
   });
@@ -120,6 +124,7 @@ export async function updateCheckpointAttempt(id: string, index: number, inputs:
     if (!locked) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
+    if (frozenCheckpoint(data)) return { error: "Эта версия среза временно доступна только для чтения." };
     if (!data) return { error: "Не удалось открыть срез." };
     const submission = {
       studentId: cp.studentId, teacherId: locked.teacherId, topic: data.topic,
@@ -220,6 +225,7 @@ export async function saveCheckpointTheory(id: string, version: string, revision
     if (!await lockCheckpointReview(tx, id, teacher.id)) return { error: "invalid" } as const;
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
+    if (frozenCheckpoint(data)) return { error: "conflict" } as const;
     if (!data || (cp.status !== checkpointStatus.review && cp.status !== checkpointStatus.done) ||
       (data.publicationVersion ?? "") !== version || (data.revisionVersion ?? "") !== revisionVersion)
       return { error: "conflict" } as const;
@@ -264,6 +270,7 @@ export async function requestCheckpointRevision(id: string, key: string, version
     if (!await lockCheckpointReview(tx, id, teacher.id)) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
+    if (frozenCheckpoint(data)) return { error: "Эта версия среза временно доступна только для чтения." };
     if (!data || (cp.status !== checkpointStatus.review && cp.status !== checkpointStatus.done) ||
       (data.publicationVersion ?? "") !== version || (data.revisionVersion ?? "") !== revisionVersion ||
       (data.revisionDraft?.theoryVersion ?? "") !== theoryVersion ||
@@ -343,6 +350,7 @@ export async function submitCheckpointRevision(id: string, key: string, revision
     if (!locked) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
+    if (frozenCheckpoint(data)) return { error: "Эта версия среза временно доступна только для чтения." };
     const revision = data && activeRevision(data, key);
     if (!data || revision?.phase !== "open" || revision.id !== revisionId) return { error: "Задание уже закрыто. Обновите страницу." };
     const voice = checkpointCards(data.definition).some(c => c.type === "record" && c.items.some(i => i.id === key));
@@ -397,6 +405,7 @@ export async function confirmCheckpoint(id: string, input: unknown, version: str
     if (!await lockCheckpointReview(tx, id, teacher.id)) return { error: "Срез недоступен." };
     const cp = await tx.checkpoint.findUniqueOrThrow({ where: { id } });
     const data = snapshot(cp.results);
+    if (frozenCheckpoint(data)) return { error: "Эта версия среза временно доступна только для чтения." };
     if (!data || (cp.status !== checkpointStatus.done && cp.status !== checkpointStatus.review)) return { error: "Ученик ещё не отправил ответы." };
     const state = progress(cp.answers);
     const working = reviewState(data, state.answers);
@@ -543,10 +552,11 @@ export async function removeCheckpointAssignment(id: string, expectedStatus: str
   const teacher = await requireUser("TEACHER");
   const { t } = await getT();
   const result = await db.$transaction(async tx => {
-    const [checkpoint] = await tx.$queryRaw<{ studentId: string; status: string }[]>`
-      SELECT c."studentId", c.status FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
+    const [checkpoint] = await tx.$queryRaw<{ studentId: string; status: string; results: unknown }[]>`
+      SELECT c."studentId", c.status, c.results FROM "Checkpoint" c JOIN "Student" s ON s.id = c."studentId"
       WHERE c.id = ${id} AND c.kind = ${checkpointKind} AND s."teacherId" = ${teacher.id} FOR UPDATE OF c`;
     if (!checkpoint) return { ok: false as const, error: t("pl.checkpointUnavailable") };
+    if (frozenCheckpoint(snapshot(checkpoint.results))) return { ok: false as const, error: t("pl.err.assessmentReadOnly") };
     if (checkpoint.status === checkpointRemovedStatus) return { ok: true as const };
     if (checkpoint.status !== expectedStatus || !(Object.values(checkpointStatus) as string[]).includes(checkpoint.status))
       return { ok: false as const, error: t("pl.checkpointStatusChanged") };
@@ -582,7 +592,7 @@ export async function saveCheckpointQuestionNote(id: string, itemId: string, inp
       where: { id, status: { in: [checkpointStatus.review, checkpointStatus.done] } }, select: { results: true },
     });
     const data = snapshot(checkpoint?.results);
-    if (!data || !checkpointCards(data.definition).some(card => card.items.some(item => item.id === itemId))) return false;
+    if (!data || frozenCheckpoint(data) || !checkpointCards(data.definition).some(card => card.items.some(item => item.id === itemId))) return false;
     const questionNotes = { ...data.questionNotes };
     if (parsed.data === null) delete questionNotes[itemId];
     else questionNotes[itemId] = parsed.data;

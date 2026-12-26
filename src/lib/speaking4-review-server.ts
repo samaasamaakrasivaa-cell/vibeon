@@ -1,5 +1,7 @@
 import { decisionIssue, groupCounts, type LanguageReview } from "./ege-language-groups";
 import "server-only";
+import { hasStoredRecording } from "./storage";
+import { newAssessmentVersion, readOnlyAssessment } from "./assessment-profiles";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
@@ -83,12 +85,12 @@ function typedWorkflow(row: Speaking4Workflow, work: WritingWork, task: Task, an
   if (!field.success || field.data.text !== text) {
     // Keep an approval saved by the previous teacher workflow for this exact attempt.
     if (!speaking4WritingApproval.safeParse(row.approved).success) return row;
-    return { source: row.source, version: row.version, published: row.published };
+    return { assessmentVersion: row.assessmentVersion, source: row.source, version: row.version, published: row.published };
   }
   const language = { text, marks: writtenLanguageMarks(field.data), until: text.length };
   const approved = writingLanguageRevision(ege38Source(work, task, answer, fieldKey), field.data);
   if (row.approved === approved) return { ...row, language };
-  return { source: row.source, version: row.version, published: row.published, approved, language };
+  return { assessmentVersion: row.assessmentVersion, source: row.source, version: row.version, published: row.published, approved, language };
 }
 
 async function context(client: Client, id: string, teacherId: string, selection: Selection, lock = false) {
@@ -141,6 +143,7 @@ async function context(client: Client, id: string, teacherId: string, selection:
     n ? [n, ...n.split(/\s+/u)] : [],
   );
   const save = async (value: Speaking4Workflow) => {
+    value.assessmentVersion = row.assessmentVersion ?? (row.version === "new" ? newAssessmentVersion("speaking4") : undefined);
     value.version = randomUUID();
     work.speaking4ByTask = { ...work.speaking4ByTask, [storeKey]: value };
     await client.lessonInstance.update({
@@ -160,6 +163,8 @@ async function context(client: Client, id: string, teacherId: string, selection:
 
 function state(row: Speaking4Workflow, binding?: string): Speaking4ReviewState {
   return {
+    assessmentVersion: row.version === "new" ? newAssessmentVersion("speaking4") : row.assessmentVersion,
+    readOnly: readOnlyAssessment("speaking4", row.assessmentVersion),
     source: row.source,
     version: row.version,
     approved: row.approved,
@@ -198,6 +203,7 @@ async function validSpeechLanguage(
   const speech = speechAnswerSource(answer.payload);
   const fingerprint = speech?.fingerprint;
   if (!command.reviewId || !fingerprint || !speech) return false;
+  if (speech.recording && !await hasStoredRecording(answer.lessonInstanceId, speech.recording)) return false;
   if (!speech.recording && (until !== text.length || marks.some(m => m.kind === "pronunciation" || m.kind === "transcription"))) return false;
   const row = await client.aiReview.findFirst({
     where: {
@@ -231,7 +237,7 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
     const data = await context(tx, id, teacherId, cmd, true);
     if (!data) return { status: 404 } as const;
     const { row, mode, speechWorkflow, answer, confirmed, save } = data;
-    if (cmd.source !== row.source || cmd.version !== row.version) return conflict;
+    if (readOnlyAssessment("speaking4", row.assessmentVersion) || cmd.source !== row.source || cmd.version !== row.version) return conflict;
     if (cmd.action === "language") {
       if (!speechWorkflow || !(await validSpeechLanguage(tx, teacherId, answer, cmd))) return conflict;
       const language = {
@@ -332,7 +338,7 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
     const data = await context(tx, id, teacherId, cmd, true);
     if (
       !data ||
-      data.row.source !== cmd.source ||
+      readOnlyAssessment("speaking4", data.row.assessmentVersion) || data.row.source !== cmd.source ||
       data.row.pending?.id !== first.pending.id ||
       data.row.approved !== cmd.approved ||
       data.confirmed?.binding !== cmd.binding

@@ -1,5 +1,6 @@
 import { languageReview, groupCounts, ruleHints, type LanguageReview, type Position } from "./ege-language-groups";
 import "server-only";
+import { newAssessmentVersion } from "./assessment-profiles";
 import { z } from "zod";
 import { scrubWithMap } from "./ai/check-core";
 import { AiError, llmFor, scrub } from "./ai/gateway";
@@ -330,7 +331,7 @@ export function parseEge38Assessment(value: unknown, input: NonNullable<ReturnTy
   }
   const review = languageReview([...positions, ...input.hidden], draft.ranges);
   const counts = { ...groupCounts(review)!, cohesion: input.accepted.counts.cohesion };
-  const language = ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, draft.ranges);
+  const language = ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, draft.ranges, !!newAssessmentVersion("writing38"));
   const reviewedCohesion = [...input.approved, ...input.excluded].filter(({ kind }) => kind === "cohesion");
   const organization = new Map(draft.organization.flatMap((entry) => {
     const { kind } = entry;

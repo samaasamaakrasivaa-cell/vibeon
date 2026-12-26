@@ -17,7 +17,7 @@ import { CheckpointTopics } from "./CheckpointTopics";
 export type ReportRow = CheckpointAnswer & {
   audio?: string; feedback?: PublishedFeedback;
   practice?: { id: string; history?: SharedAttempt[]; active?: "open" | "submitted" | "published";
-    retry?: { prompt: RevisionPrompt; version: string } };
+    retry?: { master?: boolean; prompt: RevisionPrompt; version: string } };
 };
 export type CheckpointReportMeta = {
   topic: string; title: string; student: string; studentHref?: string; submittedAt?: string;
@@ -120,7 +120,7 @@ export function CheckpointReport({ meta, rows, correct, total, pending, draft, i
                     ru ? "Новый ответ на проверке" : "Revised answer under review"}
                 </a>}
                 {row.practice.retry && <SubmitRevision key={row.practice.retry.version} id={row.practice.id} item={row.id}
-                  prompt={row.practice.retry.prompt} attempt={{ kind: "voluntary", score: row.score, max: row.max, version: row.practice.retry.version }} />}
+                  prompt={row.practice.retry.prompt} attempt={{ kind: "voluntary", master: row.practice.retry.master, score: row.score, max: row.max, version: row.practice.retry.version }} />}
               </div>}
             </CheckpointAnswerCard>;
         })}

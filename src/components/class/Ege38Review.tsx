@@ -1,7 +1,7 @@
 "use client";
 
 import { WritingContentReview } from "./WritingContentReview";
-import { adjacentRepeats, sourceComparison, proposedWriting, readyForWriting, ege38Communication, type WritingDecision } from "@/lib/ege-writing-38";
+import { masterWritingMethod, legacyComparison, adjacentRepeats, sourceComparison, proposedWriting, readyForWriting, ege38Communication, type WritingDecision } from "@/lib/ege-writing-38";
 import { EgeLanguageGroups } from "../ai/EgeLanguageGroups";
 import { groupCounts, type LanguageChoices } from "@/lib/ege-language-groups";
 import { EgeComment, EgeReportText } from "../ai/EgeReportText";
@@ -76,6 +76,7 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
   draft?: Ege38Draft; volume: Volume; approved?: Ege38Report; disabled: boolean; publish: PublishMarks;
 }) {
   const manual = !draft;
+  const master = !!draft?.assessmentVersion;
   const review = draft?.review;
   const evidence = draft?.evidence;
   const confirmed = evidence && (evidence.confirmed ?? proposedWriting(evidence));
@@ -106,12 +107,12 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
   }
   const [choices, setChoices] = useState(review?.confirmed ?? review?.suggested);
   const counts = review && choices && groupCounts(review, choices);
-  const language = counts && ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, review?.ranges);
+  const language = counts && ege38Language(counts.grammar, counts.vocabulary, counts.spelling, counts.punctuation, review?.ranges, master);
   function regroup(next: LanguageChoices) {
     if (!review) return;
     const c = groupCounts(review, next);
     if (!c) return;
-    const { k3, k4, k5 } = ege38Language(c.grammar, c.vocabulary, c.spelling, c.punctuation, review.ranges);
+    const { k3, k4, k5 } = ege38Language(c.grammar, c.vocabulary, c.spelling, c.punctuation, review.ranges, master);
     setChoices(next);
     setMarks(old => ({
       ...old,
@@ -141,7 +142,7 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
   const [overview, setOverview] = useState(() => beforeZero?.overview ?? (approved ? approved.overview : draft?.overview) ?? "");
   const [confirming, setConfirming] = useState(false);
   const short = volume.volume === "short";
-  const comparison = sourceComparison(volume.words,volume.evaluatedWords,decision);
+  const comparison = master ? sourceComparison(volume.words,volume.evaluatedWords,decision) : legacyComparison(volume.words,decision);
   const sourceZero = comparison.zero;
   const zero = sourceZero || short || marks.k1 === 0;
   const checkedMarks = ege38Marks.safeParse(marks);
@@ -172,7 +173,16 @@ function AssessmentForm({ draft, volume, approved, disabled, publish }: {
       <VolumeInfo report={volume} manual={manual} />
       {manual ? <p className={styles.muted}>Выберите баллы по каждому критерию. Комментарии необязательны.</p> :
         <p className={styles.muted}>Искусственные повторы, спорные границы текста и совпадения с опубликованными источниками сверяет преподаватель.</p>}
-      {decision && <details>
+      {decision && !master && <details>
+        <summary>Совпадения с опубликованным источником · {decision.matchedWords ? decision.matchedWords + " слов" : "не проверены"}</summary>
+        <label>Подтверждённое число совпавших слов
+          <input className="input" type="number" min={10} max={volume.words} disabled={disabled}
+            value={decision.matchedWords ?? ""} onChange={e=>revise({...decision, matchedWords:e.target.value ? Number(e.target.value) : undefined})}/>
+        </label>
+        <p>Учитывайте только проверенные дословные отрезки от 10 слов без двойного подсчёта. Порог обнуления строго выше 30%.</p>
+        {decision.matchedWords != null && (decision.matchedWords < 10 || decision.matchedWords > volume.words || !Number.isInteger(decision.matchedWords)) && <p role="alert">Введите целое число от 10 до {volume.words} или очистите поле.</p>}
+      </details>}
+      {decision && master && <details>
         <summary>Совпадения с опубликованным источником · {comparison.whole == null ? "не проверено" : comparison.whole + " слов"}</summary>
         <label>Опубликованный источник
           <input className="input" disabled={disabled} maxLength={500} value={decision.publication ?? ""}
@@ -265,8 +275,8 @@ function sameCondition(condition: ConditionFields, selected: Ege38Condition) {
   return condition.variant === selected.variant && condition.text.trim() === selected.text && condition.data.trim() === selected.data;
 }
 
-function Ege38ConditionReview({ omitHeading, originalText, endpoint, taskId, batchId, prompt, draft, published, publishedDraftId, languageReady, busy, assess, publish }: {
-  endpoint: string; taskId: string; batchId?: string;
+function Ege38ConditionReview({ master, omitHeading, originalText, endpoint, taskId, batchId, prompt, draft, published, publishedDraftId, languageReady, busy, assess, publish }: {
+  master?: boolean; endpoint: string; taskId: string; batchId?: string;
   omitHeading?: boolean; originalText: string; prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
   assess: (condition: Ege38Condition, conditionBinding?: string, repeats?: number[], omitHeading?: boolean) => Promise<string | undefined>; publish: Publish;
 }) {
@@ -345,7 +355,7 @@ function Ege38ConditionReview({ omitHeading, originalText, endpoint, taskId, bat
     duplicate: "Один вариант указан дважды. Сверьте названия с оригиналом.",
     length: "Оставьте в этом поле только пять строк с названиями и процентами.",
   }[dataIssue];
-  const currentDraft = draft?.method === ege38AssessmentMethod && draft.omitHeading === omitHeading && JSON.stringify(draft.repeats??[]) === JSON.stringify(repeats) && valid && sameCondition(fields, draft.condition) && draft.conditionBinding === binding &&
+  const currentDraft = draft?.method === (master ? masterWritingMethod : ege38AssessmentMethod) && draft.omitHeading === omitHeading && JSON.stringify(draft.repeats??[]) === JSON.stringify(repeats) && valid && sameCondition(fields, draft.condition) && draft.conditionBinding === binding &&
     languageReady && !loading && (!linked || !!binding);
 
   function reloadSources() {
@@ -501,7 +511,7 @@ function Ege38ConditionReview({ omitHeading, originalText, endpoint, taskId, bat
         {(preview || confirmed) && !binding && <button type="button" className="btn primary" disabled={!valid || pending || sourceConflict}
           onClick={() => { if (valid) void confirmSource(parsed.data); }}>Подтвердить условие</button>}
         {languageReady && draft && !currentDraft && (!linked || binding) && <p role="status" className={styles.muted}>
-          {draft.method === ege38AssessmentMethod ? "Условие изменилось. Запустите оценивание заново."
+          {draft.method === (master ? masterWritingMethod : ege38AssessmentMethod) ? "Условие изменилось. Запустите оценивание заново."
             : "Доступен новый разбор по ФИПИ. Запустите оценивание, чтобы получить его."}
         </p>}
         {languageReady && !currentDraft && (!linked || binding) && <button type="submit" className="btn primary"
@@ -518,12 +528,12 @@ function Ege38ConditionReview({ omitHeading, originalText, endpoint, taskId, bat
 type AssessmentMode = "manual" | "ai";
 
 export function Ege38Review({ originalText, attemptKey, publishManual, ...props }: {
-  endpoint: string; taskId: string; batchId?: string; attemptKey?: string;
+  master?: boolean; endpoint: string; taskId: string; batchId?: string; attemptKey?: string;
   prompt: string; draft?: Ege38Draft; published?: Ege38Report; publishedDraftId?: string; languageReady: boolean; busy: boolean;
   originalText: string; assess: (condition: Ege38Condition, conditionBinding?: string, repeats?: number[], omitHeading?: boolean) => Promise<string | undefined>;
   publish: Publish; publishManual: (marks: Ege38Mark, comments: Ege38Report["comments"], omitHeading?: boolean) => Promise<boolean>;
 }) {
-  const heading = headingCandidate(originalText);
+  const heading = props.master && headingCandidate(originalText);
   const [omitHeading, setOmitHeading] = useState<boolean | undefined>(props.published?.manual ? props.published.omitHeading : props.draft?.omitHeading);
   const [fragment,setFragment] = useState(false);
   const [flow, setFlow] = useState<{ active?: AssessmentMode; manual: boolean; ai: boolean }>(() => {

@@ -1,6 +1,7 @@
 "use server";
 
 import { randomUUID,createHash } from "node:crypto";
+import { newAssessmentVersion } from "../assessment-profiles";
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireUser } from "../auth/session";
@@ -33,7 +34,7 @@ export async function reviseChoiceKey(raw:unknown):Promise<Result>{
         status:{in:[checkpointStatus.review,checkpointStatus.done]}};
       const current=await tx.checkpoint.findFirst({where:{...where,id},select:{results:true}});
       const source=snapshot(current?.results);
-      if(!source?.definition.assessmentVersion) throw Error();
+      if(!newAssessmentVersion("checkpoints") || !source?.definition.assessmentVersion) throw Error();
       const original=checkpointDefinition.parse(source.definition);
       const next=replaceChoiceKey(original,key,accepted,explanation);
       if(!next) throw Error();

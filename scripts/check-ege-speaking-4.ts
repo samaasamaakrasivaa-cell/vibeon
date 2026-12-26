@@ -331,8 +331,8 @@ async function main() {
     ignored[0].excluded="repair";
     assert.equal(decisionIssue(unresolved,ignored,true),undefined);
     assert.equal(groupCounts(unresolved,ignored)?.total,0);
-    const recording = "telescope telescope microscope group";
-    const sounds = soundPositions(recording, [0,10,20,31].map((start,i) => ({
+    const repeatedRecording = "telescope telescope microscope group";
+    const sounds = soundPositions(repeatedRecording, [0,10,20,31].map((start,i) => ({
       ...marks[0],kind:"pronunciation" as const, start, end:start+[9,9,10,5][i],
       replacement:"correct stress", note:"Same stress shift",
     })))!;
@@ -539,11 +539,26 @@ async function main() {
     assert.ok(edited.endsWith(generated.volume));
     assert.equal(aspectSections("Произвольный комментарий"), null);
     assert.equal(aspectSections(example.comments[0] + "\n\nЕщё один абзац."), null);
+    // Optional real synthesised speech fixture. The offline fallback exercises the
+    // file format and binding only. Neither route calls a speech recognition API.
+    const wav = Buffer.alloc(16044);
+    wav.write("RIFF"); wav.writeUInt32LE(wav.length-8,4); wav.write("WAVEfmt ",8);
+    wav.writeUInt32LE(16,16); wav.writeUInt16LE(1,20); wav.writeUInt16LE(1,22);
+    wav.writeUInt32LE(8000,24); wav.writeUInt32LE(16000,28); wav.writeUInt16LE(2,32);
+    wav.writeUInt16LE(16,34); wav.write("data",36); wav.writeUInt32LE(16000,40);
+    const bytes=process.env.SYNTHETIC_WAV ? await (await import("node:fs/promises")).readFile(process.env.SYNTHETIC_WAV) : wav;
+    const voiceKey = await saveFile(bytes,"audio/wav","private/class-recordings/"+lesson.id);
+    files.push(voiceKey);
+    const recording="/api/class/"+lesson.id+"/recording/"+voiceKey.split("/").at(-1);
+    const { readHomeworkSpeechWav } = await import("../src/lib/ai/homework-speech-audio");
+    const decoded=await readHomeworkSpeechWav(lesson.id,recording);
+    assert.ok(Buffer.isBuffer(decoded) && decoded.length>44);
+    console.log("Verified private recording and decode",process.env.SYNTHETIC_WAV ? "speech fixture" : "PCM fixture");
     for (const task of [essay, audio]) {
       const typed = task === essay;
       const taskId=task.id;
       const answer = await db.answer.create({ data:{lessonInstanceId:lesson.id,taskId,studentId:student.id,status:"NEEDS_REVIEW",
-        payload:typed?{text:sample}:{recording:"latest",rec:{recording:"latest",transcript:sample}}} });
+        payload:typed?{text:sample}:{recording,rec:{recording,transcript:sample}}} });
       const binding=(await speaking4State(db,(await scopeFor(taskId))!)).confirmed!.binding;
       const reviewId=typed?undefined:(await db.aiReview.create({data:{lessonInstanceId:lesson.id,teacherId:teacher.id,studentId:student.id,
         taskId,taskType:"speech_transcript",model:"mock",draft:{edits:[{start:0,end:5,category:"grammar",corrected:"Hi",explanation:"Private note",type:"error"}],speech:{mode:"grammar"}},
@@ -718,7 +733,8 @@ async function main() {
     assert.equal((await textPost(textPublish)).status,200);
     assert.equal((await textView())?.mode,"typed"); assert.equal((await textView())?.k3,null);
     const publishedText=await textView();
-    await db.answer.update({where:{id:textAnswer.id},data:{payload:{recording:"new",rec:{transcript:sample,recording:"new"}}}});
+    await db.answer.update({where:{id:textAnswer.id},data:{payload:{recording,rec:{transcript:sample,recording}}}});
+    assert.equal((await textPost({...textLanguage,source:(await textLoad()).source,version:(await textLoad()).version})).status,409);
     assert.equal(await textView(),undefined);
     assert.equal((await textLoad()).approved,undefined);
     assert.deepEqual(readWritingWork((await db.lessonInstance.findUniqueOrThrow({where:{id:lesson.id}})).live).speaking4ByTask?.[audio.id]?.published,publishedText);

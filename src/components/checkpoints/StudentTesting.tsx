@@ -1,3 +1,4 @@
+import { newAssessmentVersion } from "@/lib/assessment-profiles";
 import { approvedFinal } from "@/lib/placement/final-analysis";
 import Link from "next/link";
 import { CheckpointBuilder, type Template } from "./CheckpointBuilder";
@@ -96,7 +97,7 @@ export async function StudentTesting({ studentId, teacherId, email, age, timezon
       </details>}
     </TestOverviewSection>
     <TestOverviewSection category="checkpoint" lang={lang}>
-      <CheckpointBuilder studentId={studentId} roadmapId={route?.id} templates={templates} points={points} />
+      <CheckpointBuilder master={!!newAssessmentVersion("checkpoints")} studentId={studentId} roadmapId={route?.id} templates={templates} points={points} />
       <TestOverviewCards tests={slices} lang={lang} timezone={timezone} teacher empty={t("pl.noCheckpointAssignments")} />
     </TestOverviewSection>
   </div>;

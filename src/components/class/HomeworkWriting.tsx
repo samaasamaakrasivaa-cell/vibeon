@@ -782,7 +782,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                 </div>}
                 {editing && slotChoice === "speaking" && <Speaking4Condition key={slotReview?.attemptKey} lessonId={work.id} taskId={task.id} slot={key} batchId={batchId}
                   mode="typed" disabled={busy} language={{ text: originalSlot, revision: slotReview?.languageRevision, marks: [] }} />}
-                {editing && slotReview && slotChoice === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={slotReview.attemptKey}
+                {editing && slotReview && slotChoice === "writing" && <Ege38Review master={slotReview.master} endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={slotReview.attemptKey}
                   originalText={originalSlot} prompt={prompt} draft={slotReview.draft} published={slotReview.published} publishedDraftId={slotReview.publishedDraftId}
                   languageReady={slotReady} busy={busy}
                   assess={async (condition, conditionBinding, repeats, omitHeading) => {
@@ -859,7 +859,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {task.published?.note && task.published.note !== task.comment && <p className={styles.note}>{task.published.note}</p>}
         {editing && assessment === "speaking" && <Speaking4Condition key={ege38?.attemptKey} lessonId={work.id} taskId={task.id} batchId={batchId}
           mode="typed" disabled={busy} language={{ text: originalText, revision: ege38?.languageRevision, marks: [] }} />}
-        {editing && ege38 && assessment === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={ege38.attemptKey}
+        {editing && ege38 && assessment === "writing" && <Ege38Review master={ege38.master} endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={ege38.attemptKey}
             originalText={originalText} prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
             languageReady={languageReady} busy={busy}
             assess={async (condition, conditionBinding, repeats, omitHeading) => {

@@ -32,6 +32,7 @@ type LegacyReview = {
   lesson?: { level: string; marks: Marks }; ai?: Partial<Record<"writing" | "speaking", PlScore>>;
 };
 export type ReviewProps = {
+  master?: boolean;
   id: string; mode: string; status: string; level: string | null; showResult: boolean; teen?: boolean; tgSent?: string | null;
   reportHref: string; backHref: string;
   sm: Summary; d: ReviewData; review: { legacyReview?: LegacyReview; writing?: Record<string, unknown>; speaking?: Record<string, unknown>; points?: boolean[]; comment?: string; teacherObservation?: string; writingTaskId?: string; speakingTaskId?: string; wTeacherNote?: string; sTeacherNote?: string; wNote?: string; sNote?: string; wc?: Record<string, string>; sc?: Record<string, string>; lesson?: { level: string; marks: Record<string, unknown> } | null; report?: { student?: unknown; parent?: unknown; sent?: boolean; sentAt?: string }; ai?: Partial<Record<"writing" | "speaking", DraftScore>> };
@@ -225,7 +226,8 @@ export function PlacementReview(p: ReviewProps) {
     afterSaving(async () => {
       const saved = await decidePlacementAnnotation(p.id, kind, result.at!, { ...change, index, current: edit ? annotationRevision(edit) : undefined });
       if (saved.ok && saved.edits) {
-        setAi((current) => ({ ...current, [kind]: { ...result, edits: saved.edits,
+        if (saved.teacherNote !== undefined) setSTeacherNote(saved.teacherNote);
+        setAi((current) => ({ ...current, [kind]: saved.refreshed ?? { ...result, edits: saved.edits,
           ...(saved.reviewCriterion ? { needsExamples: [...new Set([...(result.needsExamples ?? []), saved.reviewCriterion])] } : {}),
         } }));
         if (saved.comments) (kind === "writing" ? setWc : setSc)(saved.comments);
@@ -290,16 +292,16 @@ export function PlacementReview(p: ReviewProps) {
       <ReviewNoteEditor id={id} value={v} label={label} locked={locked} onChange={set} placeholder={t("pl.scoreNotePh")} maxLength={3000} /></div>
   );
 
-  const wHint = p.d.writing ? assessedSkill(RS, "writing", w, p.d.writing.level as PLevel, p.teen) : null;
-  const sTask = p.d.speaking ? assessedSkill(RS, "speaking", s, p.d.speaking.level as PLevel, p.teen) : null;
+  const wHint = p.d.writing ? assessedSkill(RS, "writing", w, p.d.writing.level as PLevel, p.teen, !!p.master) : null;
+  const sTask = p.d.speaking ? assessedSkill(RS, "speaking", s, p.d.speaking.level as PLevel, p.teen, !!p.master) : null;
   // оценка говорения на уроке (вопросы уровнем выше/ниже) — самая свежая, поэтому идёт в итог, если заполнена полностью
-  const sLesson = lesson ? assessedSkill(RS, "speaking", lesson.marks, lesson.level as PLevel, p.teen) : null;
+  const sLesson = lesson ? assessedSkill(RS, "speaking", lesson.marks, lesson.level as PLevel, p.teen, !!p.master) : null;
   const sHint = sLesson ?? sTask;
   const has = (s: string) => !p.parts || p.parts.includes(s);
   const diagnostic = [has("core") && Object.values(p.sm.core).some(row => row.grammar[1] > 0) ? p.sm.coreStep : null,
     has("vocab") ? p.sm.vstep : null, has("reading") ? p.sm.readStep : null, has("listening") ? p.sm.listenStep : null,
     has("writing") ? wHint : null, sHint];
-  const hint = finalHint(diagnostic);
+  const hint = p.master ? finalHint(diagnostic) : finalHint([has("core") ? p.sm.coreStep : null, p.sm.vstep, p.sm.readStep, p.sm.listenStep, wHint, sHint], false);
   const completed = diagnostic.filter(x => x != null).length;
   const [lvl, setLvl] = useState(p.finalApproval?.level ?? p.level ?? (hint !== null ? STEPS[hint] : ""));
   const [generated, setGenerated] = useState<FinalSummary | null>(null);
@@ -440,6 +442,7 @@ export function PlacementReview(p: ReviewProps) {
         {blocked || scoreBlocked
           ? <p id="pl-ai-block-speaking" role="status" className="small muted m-0">{blocked || t("pl.aiErr.speechLanguageRequired")}</p>
           : <p role="status" className="small muted m-0">{t("pl.speechLanguageReady")}</p>}
+        {!!ai.speaking?.needsExamples?.length && <p role="status" className="small">{t("pl.reviewEvidence")}</p>}
         {!!speechLanguage?.unplaced && <p className="small muted m-0">{t("pl.speechLanguageUnplaced", { n: speechLanguage.unplaced })}</p>}
       </> : <div className="flex flex-wrap items-center gap-2">
         <div className="pr-ai-availability" tabIndex={blocked ? 0 : undefined} aria-describedby={blocked ? `pl-ai-block-${kind}` : undefined}>
@@ -666,10 +669,10 @@ export function PlacementReview(p: ReviewProps) {
       {!waiting && (
         <section className="card flex flex-col gap-3" id="pl-final-review">
           <h3 className="m-0">{t("pl.final")}</h3>
-          {hint === null ? <p className="small muted m-0">{lang === "ru"
+          {p.master && hint === null ? <p className="small muted m-0">{lang === "ru"
             ? "Предварительная диагностика · навыков с оценкой " + completed + "/6. Общий уровень можно установить вручную по частичной диагностике."
             : "Preliminary assessment · " + completed + "/6 skills assessed. You can set a level manually."}</p>
-            : <p className="small muted m-0">{t("pl.finalHint", { h: STEPS[hint] })}</p>}
+            : <p className="small muted m-0">{t("pl.finalHint", { h: hint === null ? "—" : STEPS[hint] })}</p>}
           <details><summary className="small">{t("pl.howTo")}</summary><p className="small mt-2">{p.sublevels}</p><p className="small">{p.howTo}</p></details>
           <div className="flex flex-wrap items-end gap-2">
             <div className="field"><label htmlFor="pl-lvl">{t("pl.finalLevel")}</label>

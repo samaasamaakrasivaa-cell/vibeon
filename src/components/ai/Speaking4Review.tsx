@@ -247,11 +247,11 @@ export function Speaking4Review({
       {error && <p className={styles.warning} role="alert">{error}</p>}
       {notice && <span role="status">{notice}</span>}
       {ready && !unresolved && binding && (
-        <Speaking4Scoring
+        <Speaking4Scoring master={!!state?.assessmentVersion}
           recordingUrl={recordingUrl}
           key={state?.approved + binding}
           mode={mode}
-          busy={!!busy || !!disabled}
+          busy={!!state?.readOnly || !!busy || !!disabled}
           lgTotal={marks.filter((m) => m.countsAsError && m.kind !== "pronunciation").length}
           pTotal={marks.filter((m) => m.countsAsError && m.kind === "pronunciation").length}
           published={state?.published}

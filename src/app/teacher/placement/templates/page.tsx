@@ -1,3 +1,4 @@
+import { newAssessmentVersion } from "@/lib/assessment-profiles";
 import Link from "next/link";
 import { CheckpointTemplateList } from "@/components/checkpoints/CheckpointTemplateList";
 import { CheckpointBuilder } from "@/components/checkpoints/CheckpointBuilder";
@@ -28,7 +29,7 @@ export default async function CheckpointTemplates({ searchParams }: { searchPara
     return <div className="page max-w-4xl flex min-w-0 flex-col gap-4">
       <Link className="alink self-start" href="/teacher/placement/templates">{t("pl.checkpointsTab")}</Link>
       <h1 className="m-0 [overflow-wrap:anywhere]">{template.title}</h1>
-      <CheckpointBuilder key={template.id} template={template} recipients={recipients} />
+      <CheckpointBuilder master={!!newAssessmentVersion("checkpoints")} key={template.id} template={template} recipients={recipients} />
     </div>;
   }
   return <div className="page max-w-4xl min-w-0">
@@ -36,7 +37,7 @@ export default async function CheckpointTemplates({ searchParams }: { searchPara
     <TeacherTestsTabs active="checkpoints" />
     <div className="flex flex-col gap-5">
       <a className="alink self-start" href="#checkpoint-history">{t("pl.assignmentHistory")}</a>
-      <CheckpointTemplateList templates={templates} recipients={recipients} />
+      <CheckpointTemplateList master={!!newAssessmentVersion("checkpoints")} templates={templates} recipients={recipients} />
       <CheckpointAssignmentHistory teacherId={teacher.id} timeZone={teacher.timezone} />
     </div>
   </div>;

@@ -39,14 +39,14 @@ export function RevisionTask({ prompt }: { prompt: RevisionPrompt }) {
   </div>;
 }
 
-type Attempt = { kind: "requested"; revisionId: string; initial?: string } | { kind: "voluntary"; version: string; score: number | null; max:number };
+type Attempt = { kind: "requested"; revisionId: string; initial?: string } | { kind: "voluntary"; master?: boolean; version: string; score: number | null; max:number };
 
 export function SubmitRevision({ id, item, prompt, attempt }: {
   id: string; item: string; prompt: RevisionPrompt; attempt: Attempt;
 }) {
   const { lang } = useT();
   const ru = lang === "ru";
-  const [mode,setMode] = useState<"best" | "latest">("best");
+  const [mode,setMode] = useState<"best" | "latest">(attempt.kind === "voluntary" && attempt.master ? "best" : "latest");
   const voluntary = attempt.kind === "voluntary";
   const [value, setValue] = useState("");
   const [recording, setRecording] = useState(voluntary ? undefined : attempt.initial);
@@ -98,7 +98,7 @@ export function SubmitRevision({ id, item, prompt, attempt }: {
         <button type="button" className="btn secondary sm" disabled={pending || busy}
           onClick={() => dialog.current?.close()}>{ru ? "Назад" : "Back"}</button>
       </header>
-      {voluntary && <fieldset className="grid gap-2 my-3" disabled={busy || pending || !!value || !!blob}>
+      {voluntary && attempt.master && <fieldset className="grid gap-2 my-3" disabled={busy || pending || !!value || !!blob}>
         <legend>{ru ? "Сейчас учтено" : "Current score"} · {attempt.score}/{attempt.max}</legend>
         <label><input type="radio" name={titleId} checked={mode==="best"} onChange={()=>setMode("best")}/> {ru ? "Улучшить результат. При равном или меньшем балле сохранится текущая работа." : "Improve. Keep the current answer on a tie or lower score."}</label>
         <label><input type="radio" name={titleId} checked={mode==="latest"} onChange={()=>setMode("latest")}/> {ru ? "Пройти повторную оценку. Новый балл заменит текущий, даже если он ниже." : "Reassess. The new score counts even if lower."}</label>
@@ -111,7 +111,7 @@ export function SubmitRevision({ id, item, prompt, attempt }: {
           onLocal={voluntary ? file => { setBlob(file); if (!file) setRecording(undefined); } : undefined} /> :
           <textarea className="textarea" aria-label={ru ? "Новый ответ" : "New answer"} rows={7} maxLength={8000}
             value={value} onChange={e => setValue(e.target.value)} />}
-        <p className="small muted m-0">{ru ?
+        <p className="small muted m-0">{mode === "best" ? (ru ? "При равном или меньшем балле сохранится прежний результат." : "Your previous result stays if your new score is equal or lower.") : ru ?
           "После проверки в итог войдёт последняя утверждённая оценка, даже если она ниже прежней. Предыдущий ответ останется в истории." :
           "Your latest approved grade will count, even if it is lower. Your previous answer stays in the history."}</p>
         {error && <p className="alert" role="alert">{error}</p>}

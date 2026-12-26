@@ -164,6 +164,9 @@ export function rubricSpeakingEvidence(answers: string[], edits: ResponseEdit[])
   return {
     readable,
     verified,
+    excluded: edits.filter(e => e.decision === "dismissed" && e.start >= 0 && e.end > e.start &&
+      readable[e.part]?.slice(e.start, e.end) === e.original)
+      .map(e => ({ question: e.part + 1, original: e.original })),
     examples: verified.slice(0, 40).map(({ part, category, original, corrected }) => ({ question: part + 1, category, original, corrected })),
   };
 }

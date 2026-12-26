@@ -75,7 +75,7 @@ export default async function StudentCheckpoint({ params }: { params: Promise<{ 
       return {
         practice: practicalAnswer(source) || history?.length || active ? {
           id, history, active: active?.phase,
-          retry: !active && practicalAnswer(source) ? { prompt: prompts.get(row.id)!, version } : undefined,
+          retry: !active && practicalAnswer(source) ? { master: !!data.definition.assessmentVersion, prompt: prompts.get(row.id)!, version } : undefined,
         } : undefined,
         ...row,
       };

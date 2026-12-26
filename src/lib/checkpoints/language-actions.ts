@@ -1,5 +1,6 @@
 "use server";
 
+import { frozenCheckpoint } from "../assessment-profiles";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
@@ -23,7 +24,7 @@ const maxTranscript = 12000;
 
 function responseData(results: unknown, answers: unknown, itemId: string) {
   const data = snapshot(results);
-  if (!data) return;
+  if (!data || frozenCheckpoint(data)) return;
   const card = checkpointCards(data.definition).find(card => card.items.some(item => item.id === itemId));
   if (!card || (card.type !== "record" && card.type !== "open" && card.type !== "essay")) return;
   const question = card.items.find(item => item.id === itemId)?.question;

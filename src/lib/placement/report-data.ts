@@ -37,20 +37,20 @@ export async function reportData(a: Attempt, st: PState, audience: "teacher" | "
   const set = rubricOf(rv as never), W = set.writing, S = set.speaking, weak = weakAt(set);
   const w = showWritingAssessment ? rv.writing ?? {} : {};
   const s = showSpeakingAssessment ? rv.speaking ?? {} : {};
-  const wStep = d.writing ? assessedSkill(set, "writing", w, d.writing.level as PLevel, st.track === "teen") : null;
-  const sTask = d.speaking ? assessedSkill(set, "speaking", s, d.speaking.level as PLevel, st.track === "teen") : null;
-  const sLesson = showSpeakingAssessment && rv.lesson ? assessedSkill(set, "speaking", rv.lesson.marks, rv.lesson.level as PLevel, st.track === "teen") : null;
+  const wStep = d.writing ? assessedSkill(set, "writing", w, d.writing.level as PLevel, st.track === "teen", st.assessmentVersion === "v1.3") : null;
+  const sTask = d.speaking ? assessedSkill(set, "speaking", s, d.speaking.level as PLevel, st.track === "teen", st.assessmentVersion === "v1.3") : null;
+  const sLesson = showSpeakingAssessment && rv.lesson ? assessedSkill(set, "speaking", rv.lesson.marks, rv.lesson.level as PLevel, st.track === "teen", st.assessmentVersion === "v1.3") : null;
   const sStep = sLesson ?? sTask;
   const speakingLesson = sLesson === null ? null : rv.lesson;
   const speakingMarks = speakingLesson?.marks ?? s;
   const grammarStep = Object.values(sm.core).some((row) => row.grammar[1] > 0) ? sm.coreStep : null;
   const parts = [grammarStep, sm.vstep, sm.readStep, sm.listenStep, wStep, sStep];
-  const hint = finalHint(parts);
+  const hint = finalHint(parts, st.assessmentVersion === "v1.3");
   const sub = (x: number | null | undefined) => (typeof x === "number" ? STEPS[x] : null);
   const skills: Record<RSkill, string | null> = { core: sub(grammarStep), vocab: sub(sm.vstep), reading: sub(sm.readStep), listening: sub(sm.listenStep), writing: sub(wStep), speaking: sub(sStep) };
   const name = a.mode === "student" ? `${a.student?.name ?? ""} ${a.student?.lastName ?? ""}`.trim() : a.guestName ?? "";
   const input: RInput = {
-    ...(hint===null && {partial:true}), name, teen: st.track === "teen", level: approval?.level ?? a.level ?? sub(hint), skills, vweak: sm.vweak, comment: [audience === "teacher" ? rv.teacherObservation : undefined, rv.comment].filter(Boolean).join("\n\n"),
+    ...(st.assessmentVersion && hint===null && {partial:true}), name, teen: st.track === "teen", level: approval?.level ?? a.level ?? sub(hint), skills, vweak: sm.vweak, comment: [audience === "teacher" ? rv.teacherObservation : undefined, rv.comment].filter(Boolean).join("\n\n"),
     families: sm.families.map((f) => { const r = f.lvl[1] >= 2 ? f.lvl : f.all; return { id: f.id, name: f.name, c: r[0], n: r[1] }; }),
     grammarDetail: sm.v6?.found ? { level: sm.v6.found, topics: sm.v6.topics.map(reportTopic), base: sm.v6.base.map(reportTopic), coverageKnown: sm.v6.coverageKnown, samples: sm.v6.samples } : undefined,
     // Для прежнего формата теста доступны итоги по группам.
