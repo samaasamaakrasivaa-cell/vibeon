@@ -5,13 +5,14 @@
   "key": "DIRECT-BUILDER-IMPORT-MODES-20261226",
   "owner": "dot",
   "progress": {
-    "stage": "review",
+    "stage": "publication",
     "branch": "codex/dot/628-import-modes",
     "base_sha": "761d508ba334157c589daa2c65586e52c928fbac",
     "head_sha": "ab87d75317134188127590314ee750a53999fdb4",
     "pr": 629,
-    "next": "Повторная полная приёмка и самопроверка точного head завершены; дождаться CI, затем merge и штатный релиз.",
-    "test_run": 51929705236
+    "next": "PR объединён, дерево совпадает с проверенным, ожидается штатная публикация и проверка публичного health.",
+    "test_run": 51929705236,
+    "merge_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e"
   },
   "release": null,
   "source": "direct",
