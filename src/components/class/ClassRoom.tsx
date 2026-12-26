@@ -56,6 +56,8 @@ import { AnswerProvider, type Answers, type AnswerWriteMeta } from "../tasks/sto
 import { applyTestRecovery, buttonTest, isNewRetry, testRoundToken } from "@/lib/tasks/test-result";
 import { FittingTextarea } from "../tasks/AnswerText";
 import { Catalog } from "../builder/Catalog";
+import { useRevisionFocus } from "../builder/useRevisionFocus";
+import type { RevisionChoice } from "@/lib/teacher/card-revision";
 import { TaskEditor } from "../builder/TaskEditor";
 import { SectionPicker } from "../builder/SectionPicker";
 import { ExerciseAttachment } from "../builder/ExerciseAttachment";
@@ -118,7 +120,7 @@ export type ClassData = {
   id: string; templateId: string | null; materialRevision: string; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
   teacher: { id: string; name: string; lastName: string | null }; student: { id: string; userId: string | null; name: string; lastName: string | null; level: string | null; course: string | null; gender?: string | null } | null;
   title: string | null; crumbs: string | null; course: { title: string; cover: string | null } | null; rubrics: Rubric[]; tasks: CTask[];
-  archivedHistory?: Record<string, { task: TaskData; answer: Record<string, unknown>; review: Review | null }[]>;
+  archivedHistory?: Record<string, { writing: import("@/lib/homework-writing").WritingField[][]; task: TaskData; answer: Record<string, unknown>; review: Review | null }[]>;
   answers: Answers; statuses: Record<string, string>; reviews: Record<string, Review>; aiDrafts: Record<string, AiCheck>; live: LiveState;
   canChooseLessonWords?: boolean;
   homeworkLessonId?: string;
@@ -368,20 +370,23 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setRevBy((all) => ({ ...all, [sid]: restoreVisibleHomework(all[sid], gTeacher ? d.byStudent?.[sid]?.reviews ?? {} : d.reviews, changed) }));
     }
   }, [d, generationFor, gTeacher, own, teacher, reviewAssignmentFor]);
+  useRevisionFocus(d.tasks);
   const [previousTasks, setPreviousTasks] = useState(d.tasks);
   if (lessonSeen.stamp === lessonStamp && previousTasks !== d.tasks) {
     setPreviousTasks(d.tasks);
     const previousById = new Map(previousTasks.map(task => [task.id, task]));
     const revised = d.tasks.filter(task => {
       const previous = previousById.get(task.id);
-      return previous && builderRevision(previous.options) !== builderRevision(task.options);
+      return previous ? builderRevision(previous.options) !== builderRevision(task.options) : !!task.options.previousCardId;
     }).map(task => task.id);
-    if (revised.length) {
+    const superseded = new Set(d.tasks.flatMap(t => t.options.previousCardId && previousById.has(t.options.previousCardId)
+      && !d.tasks.some(current => current.id === t.options.previousCardId) ? [t.options.previousCardId] : []));
+    if (revised.length || superseded.size) {
       // Restore only the changed card from the new server snapshot. Preserve
       // any unsent old text separately, never merge it into the new prompt.
       const saved: Record<string, string> = {};
       for (const [key, draft] of pendingStudentText.current) {
-        if (!revised.includes(draft.taskId) || draft.taskRevision === builderRevision(d.tasks.find(task => task.id === draft.taskId)?.options)) continue;
+        if (!superseded.has(draft.taskId) && (!revised.includes(draft.taskId) || draft.taskRevision === builderRevision(d.tasks.find(task => task.id === draft.taskId)?.options))) continue;
         saved[draft.taskId + ":" + draft.field] = previousText(draft.field, draft.value);
         pendingStudentText.current.delete(key);
       }
@@ -1791,7 +1796,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const removal = useCardRemoval(d.templateId, lang === "en", teacher && !d.preview && !studentView, () => { void send("reload"); });
   const editTemplateId = editing?.task.homeworkOnly ? editing.task.sourceTemplateId : d.templateId;
   const closeTaskEditor = () => { setEditing(null); setTaskSaveError(null); };
-  const saveEditedTask = async (task: TaskData) => {
+  const saveEditedTask = async (task: TaskData, revision?: RevisionChoice) => {
     if (!editing || saving) return;
     if (!editTemplateId || (editing.task.homeworkOnly && editing.homeworkLessonId !== homeworkLessonId)) {
       setTaskSaveError(t("cls.homeworkEditChanged"));
@@ -1810,7 +1815,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     setSaving(true);
     try {
       const result = await saveTask(editTemplateId, taskId, {
-        homeworkLessonId: editing.homeworkLessonId,
+        revision, homeworkLessonId: editing.homeworkLessonId,
         section: editing.task.section, rubricId: editing.task.rubricId,
         type: task.type, title: task.title, content: task.content, options: task.options,
       }, target?.position ?? (index < 0 ? undefined : index));
@@ -1825,7 +1830,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setSaving(false);
     }
     closeTaskEditor();
-    await send("reload");
+    if (!revision) await send("reload");
     router.refresh();
   };
 
@@ -2617,11 +2622,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
                   </div>
                   {renderTasks(inRubric)}
                   {!!d.archivedHistory?.[viewSid]?.length && <details className="mt-4 mb-4">
-                    <summary className="small muted cursor-pointer">{en ? "Removed material · saved answers" : "Удалённый материал · сохранённые ответы"} ({d.archivedHistory[viewSid].length})</summary>
-                    {d.archivedHistory[viewSid].map(({ task, answer, review }) => <div key={task.id} className="mt-3">
+                    <summary className="small muted cursor-pointer">{en ? "Removed material · saved answers / previous versions" : "Удалённый материал · сохранённые ответы / прошлые версии"} ({d.archivedHistory[viewSid].length})</summary>
+                    {d.archivedHistory[viewSid].map(({ task, answer, review, writing }) => <div key={task.id} className="mt-3">
                       <AnswerProvider answers={{ [task.id]: answer }} onSet={() => {}} role={teacher ? "teacher" : "student"}>
                         <fieldset disabled className="border-0 p-0 min-w-0"><TaskCard task={task} index={-1} /></fieldset>
                       </AnswerProvider>
+                      {writing.map((fields, index) => <div key={index} className="mt-3">
+                        <strong>{en ? "Published annotations · read only" : "Опубликованные пометки · только чтение"}</strong>
+                        {fields.map((field, i) => <PublishedWritingFeedback key={i} original={field.text} field={field} />)}
+                      </div>)}
                       {teacher && <Rounds task={{ ...task, section: "lesson", rubricId: null, hidden: false }} a={answer} />}
                       {review && <p className="small whitespace-pre-wrap">{review.ok ? (en ? "Accepted" : "Принято") : (en ? "Needs revision" : "На доработку")}{review.comment ? ` · ${review.comment}` : ""}</p>}
                     </div>)}
