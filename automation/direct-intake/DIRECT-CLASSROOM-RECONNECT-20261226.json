@@ -14,7 +14,25 @@
     "merge_sha": "703f13bf2f43eb73f509616f974ff28ec571d5a8",
     "test_run": 51958930701
   },
-  "release": null,
+  "release": {
+    "review": {
+      "sha": "211a7430bd9a118ffee99da18b942e88c493075f",
+      "comment": 8094975933,
+      "result": "success"
+    },
+    "ci": {
+      "sha": "211a7430bd9a118ffee99da18b942e88c493075f",
+      "run": 51958930701,
+      "result": "success"
+    },
+    "delivery": {
+      "sha": "703f13bf2f43eb73f509616f974ff28ec571d5a8",
+      "run": 51959765705,
+      "result": "success"
+    },
+    "site_sha": "703f13bf2f43eb73f509616f974ff28ec571d5a8",
+    "owner_note": "Для владельца: Уроки и конструктор — открытый класс автоматически восстанавливает молчащий поток; задержка одной записи не блокирует другие задания."
+  },
   "source": "direct",
   "version": 1
 }
