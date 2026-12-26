@@ -18,7 +18,7 @@ export default async function AiQuality({ searchParams }: { searchParams: Promis
   const owner = isOwner(me.email);
   const all = owner && (await searchParams).all === "1";
   const list = await db.aiReview.findMany({
-    where: all ? {} : { teacherId: me.id }, orderBy: { createdAt: "desc" }, take: 2000,
+    where: { taskType: { not: "lesson_writing" }, ...(all ? {} : { teacherId: me.id }) }, orderBy: { createdAt: "desc" }, take: 2000,
     select: { id: true, model: true, status: true, stats: true, meta: true, compareGroup: true, chosen: true, taskType: true, createdAt: true, approvedAt: true, student: { select: { name: true } } },
   });
   const by = new Map<string, Row>();

@@ -1,5 +1,5 @@
 import { materialAnswerOn } from "@/lib/tasks/image-answer";
-import { currentCorrection } from "./homework-arrow";
+import { currentCorrectionMessage } from "./homework-arrow";
 import { writingPrompts } from "./homework-writing";
 import { parse } from "./tasks/parse";
 
@@ -8,7 +8,7 @@ export type DiscussionRole = "teacher" | "student";
 export type DiscussionMessage = { id: string; author: DiscussionRole; text: string; correction?: string; at?: string };
 export type DiscussionThread = { messages: DiscussionMessage[]; attemptStart?: number; seen?: Partial<Record<DiscussionRole, number>> };
 export type HomeworkDiscussions = Record<string, Record<string, DiscussionThread>>;
-export type DiscussionSummary = Record<string, Record<string, { count: number; unread: number; feedback?: DiscussionMessage; correction?: string }>>;
+export type DiscussionSummary = Record<string, Record<string, { count: number; unread: number; feedback?: DiscussionMessage; correction?: string; correctionComment?: string }>>;
 
 export function homeworkDiscussionRow(task: { type: string; content: string; options?: unknown }, row: string) {
   if (row === exerciseDiscussion || (row === "0" && materialAnswerOn(task))) return true;
@@ -36,8 +36,9 @@ export function summarizeDiscussions(discussions: HomeworkDiscussions | undefine
       const last = incoming.at(-1);
       if (last && (!newest || (last.at ?? "") > (newest.at ?? ""))) newest = last;
       unread += incoming.length;
+      const fix = currentCorrectionMessage(thread);
       return [row, { count: thread.messages.length, unread: incoming.length, feedback: current.findLast((message) => message.author === "teacher"),
-        correction: currentCorrection(thread) }];
+        correction: fix?.correction, correctionComment: fix?.text }];
     }));
   }
   return { summaries, unread, latest: newest?.id };
