@@ -14,7 +14,25 @@
     "stage": "publication",
     "test_run": 51955208422
   },
-  "release": null,
+  "release": {
+    "ci": {
+      "result": "success",
+      "run": 51955208422,
+      "sha": "83ac0ca795a447a00f389adf0dd844775a9150aa"
+    },
+    "delivery": {
+      "result": "success",
+      "run": 51956210129,
+      "sha": "a11e9435dc4ca31a278a9a344d97ec9c6a8af521"
+    },
+    "owner_note": "Для владельца: Уроки и конструктор — В уже прикреплённом уроке можно включить поле ответа без потери истории. Для выданного ДЗ прежние условия сохранены. План Speaking не заменяет устный ответ.",
+    "review": {
+      "comment": 8094479861,
+      "result": "success",
+      "sha": "83ac0ca795a447a00f389adf0dd844775a9150aa"
+    },
+    "site_sha": "a11e9435dc4ca31a278a9a344d97ec9c6a8af521"
+  },
   "source": "direct",
   "version": 1
 }
