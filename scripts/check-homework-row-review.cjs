@@ -76,6 +76,7 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
 
   await student.goto("/homework/" + lessonId + "?task=" + taskId);
   await student.locator(".hw-inline-feedback").getByText("Review this.").first().waitFor();
+  await student.locator("#exercise-" + taskId).getByText("Проверено", { exact: true }).waitFor();
   await student.getByRole("button", { name: "Переписать работу", exact: true }).click();
   for (const [i, text] of ["Hello.", "Goodbye.", "Yes."].entries()) {
     await student.getByLabel("Новая попытка · строка " + (i + 1)).fill(text);
