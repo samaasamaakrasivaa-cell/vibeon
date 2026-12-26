@@ -1,4 +1,5 @@
 "use server";
+import { publish } from "../live/bus";
 import { cardRevision, type RevisionChoice, type Edit } from "./card-revision";
 import { imageAnswerOn, materialAnswerOn } from "../tasks/image-answer";
 import { editEarlierHomeworkTask } from "./edit-homework-task";
@@ -525,6 +526,7 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
       revisionEdit({...input,content:validation.content}),undefined,input.revision),builderTransactionOptions);
     if (!revised?.id) return {ok:false,error:t("cls.homeworkEditChanged")};
     refreshBuilder(lessonId);
+    for (const channel of revised.channels) publish(`class:${channel}`, "reload", {});
     return {ok:true,id:revised.id};
   }
   if (input.homeworkLessonId !== undefined) {

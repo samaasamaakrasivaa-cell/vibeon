@@ -67,6 +67,7 @@ export async function cardRevision(
     orderBy: { id: "asc" },
     select: {
       id: true,
+      slotId: true,
       studentId: true,
       templateId: true,
       status: true,
@@ -224,5 +225,16 @@ export async function cardRevision(
         },
       });
   }
-  return { impact, id: next.id };
+  // A group subscribes to its first instance, even when only one member has this homework.
+  const slotsInUse = [...new Set(lessons.flatMap((l) => (l.slotId ? [l.slotId] : [])))];
+  const hosts = slotsInUse.length
+    ? await tx.lessonInstance.groupBy({
+        by: ["slotId"],
+        where: { teacherId, slotId: { in: slotsInUse } },
+        _min: { id: true },
+      })
+    : [];
+  const channels = lessons.filter((l) => !l.slotId).map((l) => l.id);
+  for (const host of hosts) if (host._min.id) channels.push(host._min.id);
+  return { impact, id: next.id, channels };
 }

@@ -1788,7 +1788,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setSaving(false);
     }
     closeTaskEditor();
-    await send("reload");
+    if (!revision) await send("reload");
     router.refresh();
   };
 
