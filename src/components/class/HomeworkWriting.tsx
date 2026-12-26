@@ -14,6 +14,7 @@ import { Ege38Published, Ege38Review } from "./Ege38Review";
 import { Speaking4Published } from "./Speaking4Published";
 import { HomeworkReminder } from "./HomeworkReminder";
 import { HomeworkCommentToast, HomeworkDiscussionContext, HomeworkThread } from "./HomeworkThread";
+import { arrowRowDecision } from "@/lib/homework-arrow";
 import { exerciseDiscussion } from "@/lib/homework-discussion";
 import { applyEdits } from "@/lib/ai/check-core";
 import type { WritingView } from "@/lib/homework-writing-server";
@@ -679,8 +680,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         </div>}
         {task.prompts.map(({ key, prompt }, fieldIndex) => {
           const published = task.published?.fields[key];
-          const manuallyAccepted = !!task.values[key]?.trim() && task.acceptedRows?.[key] === task.values[key];
-          const accepted = task.state === "accepted" || manuallyAccepted;
+          const { manual: manuallyAccepted, approved: accepted, rejected } = arrowRowDecision(
+            task.values[key] ?? "", task.acceptedRows?.[key], task.state === "accepted", discussion.summaries[task.id]?.[key]?.correction,
+          );
           const matched = task.keyMatches?.[key] ?? false;
           const counted = !!task.keyMatches && !matched && accepted && !!task.values[key]?.trim();
           const rowEditing = editing && !(task.keyMatches && (matched || accepted));
@@ -693,7 +695,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                 <h3 className={styles.columnHeading}>{task.state === "submitted" ? `Попытка ${task.attempts.length + 1}` : "Ответ ученика"}
                   {editing && task.prompts.length > 1 ? ` · ${fieldIndex + 1}` : ""}
                 </h3>
-                <div className={`${styles.paper} ${matched ? styles.correct : counted ? styles.counted : ""}`}>
+                <div className={`${styles.paper} ${matched ? styles.correct : counted ? styles.counted : task.keyMatches && rejected ? styles.incorrect : ""}`}>
                   <div className={styles.text}>{task.values[key] || "Ответ отсутствует"}</div>
                 </div>
               </div>
@@ -719,7 +721,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                   if (item.id !== task.id || item.values[key] !== task.values[key]) return item;
                   const acceptedRows = { ...item.acceptedRows };
                   if (accepted) acceptedRows[key] = task.values[key];
-                  else delete acceptedRows[key];
+                  else acceptedRows[key] = null;
                   return { ...item, acceptedRows };
                 }),
               }))} /> : (!editing || !essay) && <HomeworkThread taskId={task.id} row={key} answered={!!task.values[key]?.trim()} />}

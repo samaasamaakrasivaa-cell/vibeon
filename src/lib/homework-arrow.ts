@@ -3,7 +3,17 @@ import type { WritingWork } from "./homework-writing";
 import { arrowCheck } from "./homework-self-check";
 import { parse, same } from "./tasks/parse";
 
-export type ArrowAcceptances = Record<string, string>;
+// null is an explicit undo. Missing rows retain the legacy whole-exercise fallback.
+export type ArrowAcceptances = Record<string, string | null>;
+
+export function arrowRowDecision(answer: string, accepted: string | null | undefined, exerciseAccepted: boolean, correction?: string) {
+  const filled = !!answer.trim();
+  const manual = filled && accepted === answer;
+  const rejected = filled && !manual && (accepted === null || !!correction?.trim());
+  const approved = manual || (filled && accepted === undefined && exerciseAccepted && !rejected);
+  return { manual, rejected, approved };
+}
+
 export const isHomeworkArrow = (type: string): type is "translate" | "transform" => type === "translate" || type === "transform";
 
 /** Corrections resolve review without turning an incorrect answer into a key match. */
