@@ -2,8 +2,9 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { AiHttpError, chat, provider, studioChat, yandexOcr, yandexReady, yandexPlacementStt, yandexStt, yandexTts, type ChatRes, type LlmMsg, type LlmOpts } from "./providers";
+import { yandexTranslate, AiHttpError, chat, provider, studioChat, yandexOcr, yandexReady, yandexPlacementStt, yandexStt, yandexTts, type ChatRes, type LlmMsg, type LlmOpts } from "./providers";
 import { mockLlm } from "./mock-llm";
+import { mockLessonTranslation, translationText } from "./lesson-translation";
 import { dictionaryOptions, dictionaryPrompt, mockDictionary } from "./dictionary";
 import { mockWordCard, parseWordCard, wordCardPrompt, type WordCardDetails, type WordCardInput } from "./word-card";
 import { SpeakingLanguageReplyError } from "../placement/speaking-language";
@@ -397,4 +398,34 @@ export async function ocr(buf: Buffer, mime: string, ctx: Ctx) {
   await guard("ocr", ctx);
   try { const text = await yandexOcr(buf, mime); await log("ocr", ctx, { model: "vision" }); return text; }
   catch (e) { await log("ocr", ctx, { ok: false }); console.error("[ai:ocr]", e); throw new AiError("fail"); }
+}
+
+export function lessonTranslateEnabled() {
+  const flag = process.env.LESSON_TRANSLATE_V2;
+  if (flag === "0") return false;
+  if (process.env.AI_PROVIDER === "mock") return flag === "1";
+  return process.env.AI_PROVIDER === "yandex" && !!process.env.YANDEX_CLOUD_API_KEY?.trim();
+}
+
+/** One billable attempt. Never retry with a generative model or write the text to AiCache. */
+export async function translateLessonText(text: string, ctx: Ctx) {
+  if (!lessonTranslateEnabled() || !ctx.teacherId || translationText(text) !== text || scrub(text, ctx.names) !== text) throw new AiError("off");
+  await guard("dictionary", ctx);
+  const mock = provider() === "mock";
+  if (!mock && (provider() !== "yandex" || !process.env.YANDEX_CLOUD_API_KEY)) throw new AiError("off");
+  const characters = Array.from(text).length;
+  const start = Date.now();
+  let ok = false;
+  try {
+    const translations = mock ? mockLessonTranslation(text)
+      : [await yandexTranslate(text)];
+    ok = true;
+    return { translations, characters, source: mock ? "mock" as const : "yandex-translate" as const };
+  } catch (error) {
+    if (error instanceof AiHttpError && error.message === "limit") throw new AiError("limit");
+    throw error;
+  } finally {
+    // AiCall has no character column. Keep token counters at zero and store only the unit count.
+    await log("translate", ctx, { model: `translate-v2:chars=${characters}`, ms: Date.now() - start, ok });
+  }
 }

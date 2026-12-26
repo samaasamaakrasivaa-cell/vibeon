@@ -116,6 +116,7 @@ type Msg = PersonalMessage;
 export type Review = { ok: boolean; comment: string | null; at?: string; ai?: AiCheck; ai2?: StudentCheckData; speechSource?: string };
 export type { AiCheck };
 export type ClassData = {
+  translateV2?: boolean;
   practiceEnabled?:boolean; meeting?:SessionMeeting;
   id: string; templateId: string | null; materialRevision: string; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
   teacher: { id: string; name: string; lastName: string | null }; student: { id: string; userId: string | null; name: string; lastName: string | null; level: string | null; course: string | null; gender?: string | null } | null;
@@ -2476,7 +2477,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
               <button className="iconbtn dlgx" onClick={() => setPanel(null)} aria-label="close"><Icon name="close" size="sm" /></button>
               {panel === "chat" && <Chat msgs={msgs} me={d.me.id} send={send} tgLinked={d.tgLinked} names={chatNames} timeZone={d.chatTimeZone} readIds={readIds} showNames={!!d.group && Object.keys(chatNames).length >= 3} onRead={markChatRead} />}
               {panel === "dict" && (
-                <ClassDictionary
+                <ClassDictionary translateV2={d.translateV2}
                   key={d.id}
                   lessonId={d.id}
                   preview={!!d.preview}
@@ -2525,7 +2526,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
 
           <main ref={mainRef} className={`cls-main ${styles.main}`} tabIndex={tab === "homework" ? 0 : undefined}>
             {!d.preview && (tab === "lesson" || tab === "homework") && (teacher || translationEnabled) && (
-              <ClassContextDictionary
+              <ClassContextDictionary key={JSON.stringify([d.id, d.materialRevision, tab, viewRef.current])} translateV2={d.translateV2}
                 lessonId={d.id}
                 canSave={gTeacher ? !!viewMember : !!d.student}
                 save={(word, translation, confirmation) => send("word", { op: "add", word, tr: translation, dictionary: true, confirmation })}

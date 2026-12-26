@@ -1,3 +1,4 @@
+import { lessonTranslateEnabled } from "@/lib/ai/gateway";
 import { archivedMaterialSections, isArchivedMaterial } from "@/lib/tasks/archived-material";
 import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import { meetingAvailable, meetingsEnabled, readMeeting } from "@/lib/live/meeting-server";
@@ -375,7 +376,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         practiceEnabled:studentHomework && process.env.SESSION_PRACTICE !== "off",
         meeting:role === "teacher" && meetingsEnabled() && meetingAvailable(lesson) && !slot.some(l => l.status === "DONE" && !meetingAvailable(l))
           ? readMeeting(host) : undefined,
-        id, templateId: templateId, materialRevision: revision, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),
+        id, translateV2: lessonTranslateEnabled(), templateId: templateId, materialRevision: revision, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),
         ...(group ? { group: { title: grp?.title ?? members.map((m) => m.name.split(" ")[0]).join(", "), members: role === "teacher" ? members : members.filter((m) => m.instanceId === lesson.id) } } : {}),
         ...(group && role === "teacher" ? { byStudent: Object.fromEntries(members.map((m) => [m.sid, pack(m.sid)])) } : {}),
         teacher: { id: teacherUser.id, name: teacherUser.name, lastName: teacherUser.lastName },

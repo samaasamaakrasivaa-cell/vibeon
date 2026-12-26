@@ -4,10 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { WordConfirmation } from "@/lib/student/save-personal-word";
 import { wordTranslations } from "@/lib/student/word-translations";
+import { dictionaryQuery } from "@/lib/ai/dictionary";
+import { AddDictionaryWord } from "./AddDictionaryWord";
+import { TranslationSource } from "./TranslationSource";
+import type { TranslationSource as Source } from "@/lib/ai/lesson-translation";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 
-type Lookup = { translations: string[] } | { error: string };
+type Lookup = { translations: string[]; source?: Source; personal?: string[] } | { error: string };
 export type DictPending = {
   studentId: string;
   name: string;
@@ -20,6 +24,7 @@ export type SavedWord =
   | { ok: false };
 type DictConfirmation = { studentId: string; id: string; translation: string | null };
 type Props = {
+  translateV2?: boolean;
   lessonId: string;
   preview: boolean;
   canSave: boolean;
@@ -30,8 +35,8 @@ type Props = {
   save: (word: string, translation: string, confirmation?: WordConfirmation | DictConfirmation[]) => Promise<SavedWord>;
 };
 
-export function ClassDictionary({ lessonId, preview, canSave, recipient, audience, who = "all", onWho, save }: Props) {
-  const { t } = useT();
+export function ClassDictionary({ translateV2, lessonId, preview, canSave, recipient, audience, who = "all", onWho, save }: Props) {
+  const { t, lang } = useT();
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [loading, setLoading] = useState(false);
@@ -43,6 +48,7 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, audienc
   useEffect(() => () => request.current?.abort(), []);
 
   const word = query.trim();
+  const tooLong = translateV2 && word.length > 120;
   const confirmation = saved?.ok && saved.status === "confirm" ? saved : null;
   const success = saved?.ok && (saved.status === "added" || saved.status === "updated") ? saved : null;
   const current = wordTranslations(confirmation?.existing.translation ?? null).join("; ");
@@ -52,7 +58,7 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, audienc
     : lookup && !options.length ? t("cls.dictEmpty") : null;
 
   const search = async () => {
-    if (!word || preview || loading || saving) return;
+    if (!word || tooLong || preview || loading || saving) return;
     const controller = new AbortController();
     request.current = controller;
     setLoading(true);
@@ -62,7 +68,7 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, audienc
       const response = await fetch(`/api/class/${encodeURIComponent(lessonId)}/dictionary`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: word }),
+        body: JSON.stringify({ query: word, v2: translateV2 }),
         signal: controller.signal,
       });
       const result: Lookup = await response.json();
@@ -94,7 +100,7 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, audienc
     <div>
       <h3 className="mb-2">{t("cls.dict")}</h3>
       <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void search(); }}>
-        <input className="input grow min-w-0" value={query} maxLength={120} autoFocus
+        <input className="input grow min-w-0" value={query} maxLength={translateV2 ? undefined : 120} autoFocus
           aria-label={t("cls.dictPh")} placeholder={t("cls.dictPh")} disabled={saving}
           onChange={(event) => {
             request.current?.abort();
@@ -105,8 +111,11 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, audienc
             setTranslation("");
             setSaved(null);
           }} />
-        <button type="submit" className="btn primary sm" disabled={!word || preview || loading || saving}>{t("cls.dictSearch")}</button>
+        <button type="submit" className="btn primary sm" disabled={!word || tooLong || preview || loading || saving}>{t("cls.dictSearch")}</button>
       </form>
+      {translateV2 && <p className="hint mt-2">{lang === "ru"
+        ? "Для поиска введите до 8 слов и 80 символов. Предложение выделите в задании."
+        : "Search up to 8 words and 80 characters. Select sentences in the exercise."}</p>}
       {audience && audience.length > 0 && (
         <div className="cls-who mt-2" role="group" aria-label={t("cls.dictWho")}>
           <span className="cls-who-l">{t("cls.dictWho")}</span>
@@ -159,12 +168,13 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, audienc
           </div>
         </Dialog>
       )}
+      {lookup && "translations" in lookup && <TranslationSource {...lookup} />}
       {options.length > 0 && (
         <ul className="mt-2 flex flex-col gap-2">
           {options.map((option) => (
             <li key={option} className="flex items-center justify-between gap-2">
               <span><b>{word}</b> — {option}</span>
-              {canSave && !preview && (
+              {!translateV2 && canSave && !preview && option.length <= 200 && (
                 <button type="button" className="iconbtn wplus" disabled={saving || !!success || !!confirmation}
                   aria-label={t("cls.dictAdd", { translation: option })} onClick={() => void add(option)}>
                   <Icon name="plus" size="sm" />
@@ -174,7 +184,10 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, audienc
           ))}
         </ul>
       )}
-      {word && (
+      {translateV2 && dictionaryQuery(word) && canSave && !preview && !saving && !manual && !confirmation && !success &&
+        !(saved?.ok && saved.status === "existing") &&
+        <AddDictionaryWord key={JSON.stringify([lessonId, word, who])} lessonId={lessonId} query={word} add={add} />}
+      {word && !tooLong && (
         <div className="mt-3 flex flex-col gap-2">
           {canSave && !preview && !success && (
             <>
