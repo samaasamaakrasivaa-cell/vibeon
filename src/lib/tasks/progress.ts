@@ -1,5 +1,7 @@
 // «Дорожка» выполнения задания: по пункту на вопрос/пропуск/строку — верно, ошибка, ещё не сделано, сделано (без автопроверки).
 // Считается по ответу ученика так же, как проверяют сами задания (TaskView), — для учителя в групповом уроке.
+import { materialWriting } from "@/lib/tasks/image-answer";
+import { hasHighlight, requiredHighlight } from "./homework-shape";
 import type { TaskOptions, TaskType } from "./catalog";
 import { buildCrossword, dictationGrade, parse, same, type Seg } from "./parse";
 
@@ -22,6 +24,13 @@ export function hadWrongTry(task: { type: string }, a: P | undefined): boolean {
 
 /** null — у задания нет ответа ученика. До проверки ответы — «сделано», без верно/ошибка: ученик ещё может передумать. */
 export function progressOf(task: { id: string; type: TaskType; content: string; options: TaskOptions }, a: P | undefined): Step[] | null {
+  if (materialWriting(task)) {
+    const steps: Step[] = [];
+    if (requiredHighlight(task)) steps.push(hasHighlight(a?.sel) ? "done" : "todo");
+    const value = rec<string>(a?.val)["0"];
+    steps.push(typeof value === "string" && value.trim() ? "done" : "todo");
+    return steps;
+  }
   const st = rawProgress(task, a);
   if (!st || isFinal(task, a)) return st;
   return st.map((x) => (x === "ok" || x === "bad" ? "done" : x));

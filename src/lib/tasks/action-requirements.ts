@@ -1,3 +1,4 @@
+import { materialWriting } from "@/lib/tasks/image-answer";
 import type { StepInfo } from "../homework-progress";
 import { isType, cleanHomeworkContext, type TaskOptions, type TaskType } from "./catalog";
 import { splitTestContent } from "./parse";
@@ -53,8 +54,8 @@ function unavailable(reason: Reason): ActionRequirements {
 
 function sourceOf(task: Task, o: TaskOptions, source?: Conditions["source"]): Source {
   const hint = cleanHomeworkContext(o.homeworkContext);
-  if (source === "video" || hint === "video") return "video";
-  if (source === "audio" || hint === "audio" || task.type === "dictation" || o.tags?.skill === "listening") return "audio";
+  if (task.type === "video" || source === "video" || hint === "video") return "video";
+  if (task.type === "audio" || source === "audio" || hint === "audio" || task.type === "dictation" || o.tags?.skill === "listening") return "audio";
   if (source === "unknown" || hint === "uncertain") return "unknown";
   if (source === "reading" || hint === "reading" || o.tags?.skill === "reading" ||
       (task.type === "test" && splitTestContent(task.content).context)) return "reading";
@@ -65,7 +66,7 @@ function sourceOf(task: Task, o: TaskOptions, source?: Conditions["source"]): So
  * No payload, answer keys, media URLs or teacher-authored strings leave this boundary. */
 export function actionRequirements(task: Task, step: StepInfo, conditions: Conditions = {}): ActionRequirements {
   if (step.id !== task.id || step.type !== task.type || !isType(task.type)) return unavailable("unknown");
-  const rule = task.type === "image" && (task.options as TaskOptions | null)?.answer === true ? "write" : rules[task.type];
+  const rule = materialWriting(task) || task.type === "image" && (task.options as TaskOptions | null)?.answer === true ? "write" : rules[task.type];
   if (!rule) return unavailable("unknown");
   const o = (task.options ?? {}) as TaskOptions;
   if (o.teacherOnly || o.hidden || rule === "material" || step.phase === "material" ||

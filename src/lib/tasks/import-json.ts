@@ -1,6 +1,7 @@
 // Импорт готового урока или курса из JSON (например, подготовленного Claude по PDF) — без ИИ-разбора на платформе.
 // Формат совпадает с заданиями конструктора: type + title + content в разметке платформы (см. HOWTO).
 
+import { supportsMaterialAnswer } from "@/lib/tasks/image-answer";
 import { invalidErrorLine } from "./homework-shape";
 import { HOWTO, cleanHomeworkContext, isTaskTimerSeconds, isType, sectionTitle, TYPES, type TaskOptions, type TaskType } from "./catalog";
 import { cleanTags } from "./tags";
@@ -36,7 +37,7 @@ export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
   if (type === "gap" && o.mode === "drag") r.mode = "drag";
   if (typeof o.markRequired === "boolean" && (type === "text" || type === "mark")) r.markRequired = o.markRequired;
   if (type === "text" && o.markable === true) r.markable = true;
-  if (type === "image" && o.answer === true) r.answer = true;
+  if ((type === "image" || supportsMaterialAnswer(type)) && o.answer === true) r.answer = true;
   if (type === "speak" && o.aiTalk === true) r.aiTalk = true;
   if (typeof o.limitWords === "number" && Number.isFinite(o.limitWords) && o.limitWords > 0) r.limitWords = Math.round(o.limitWords);
   if (typeof o.seriesSize === "number" && Number.isFinite(o.seriesSize) && o.seriesSize > 0 && o.seriesSize < 50) r.seriesSize = Math.round(o.seriesSize);
@@ -231,7 +232,7 @@ export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask
 /** Инструкция для Claude (или другого ИИ): как подготовить JSON, который платформа примет без правок. */
 export function importPrompt(scope: "lesson" | "section" | "exercise" | "exercises" = "lesson") {
   const types = (Object.keys(TYPES) as TaskType[]).filter((k) => TYPES[k].g !== "tech" && HOWTO[k] && !["image", "audio", "video", "picture"].includes(k));
-  const markup = types.map((k) => `- "${k}" — ${TYPES[k].en}. ${HOWTO[k]![0]}`).join("\n");
+  const markup = `- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.\n` + types.map((k) => `- "${k}" — ${TYPES[k].en}. ${HOWTO[k]![0]}`).join("\n");
   if (scope === "section") return `Prepare ONE new VibeOn lesson section, preserving exercise order and keys. Return only valid JSON:
 {"importKind":"section","title":"Grammar","tasks":[{"type":"gap","title":"Complete the sentences","content":"We [went](go) home yesterday."}]}
 All tasks belong to this new section. Use a single section title; don't include lesson-level metadata, homework or a separate words tab. Preserve supported options and teacher-only notes. Do not invent file URLs.
@@ -301,7 +302,7 @@ Rules:
 - "markable": true on a "text" task — the student can tap words in the text to highlight them (a free tool for working with a text, no right answers). Use it when the material asks to underline or highlight words in a text.
 - "fixed" on a "textorder" task — line numbers (from 1) that stay in place and are not shuffled, e.g. "fixed": [1, "last"] for a dialogue whose first and last lines are given.
 - "teacherOnly": true — only for a teacher note that must stay next to a specific task (answer key, tip). General lesson information goes to "teacher", not here. Every "note" task is hidden from the student automatically; add "teacherOnly": false only if the student must see that note.
-- Pictures, audio and video can't go into JSON: where the material has one, add a task { "type": "note", "teacherOnly": true, "part": "<stage>", "title": "Add media", "content": "Add the picture/audio here: <short description, page number>" }.
+- Use options.src for audio/video, options.url for links, options.images for pictures. If a media source is unavailable, add a task { "type": "note", "teacherOnly": true, "part": "<stage>", "title": "Add media", "content": "Add the picture/audio here: <short description, page number>" }.
 - If several lessons: { "lessons": [ { "title": "...", "teacher": {...}, "tasks": [...] }, ... ] }.
 - If I ask for ONE exercise only (to add to an existing lesson): output just that task object, e.g. { "type": "gap", "title": "Complete the sentences", "content": "...", "options": {} } — no lesson wrapper.
 - Before answering, check: is there a "teacher" block? Are all homework exercises in "homework"? Are all new words in one "wordset" in "words"?

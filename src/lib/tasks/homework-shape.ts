@@ -8,6 +8,12 @@ export function requiredHighlight(task: Shape) {
     task.type === "text" && !!o?.markable && o.markRequired === true;
 }
 
+// Older lessons used true. Current lesson cards store the selected colour plus one.
+export function hasHighlight(selection: unknown) {
+  return !!selection && typeof selection === "object" &&
+    Object.values(selection).some(value => value === true || (Number.isInteger(value) && value > 0));
+}
+
 export function aiDialogue(task: Pick<Shape, "type" | "options">) {
   return task.type === "speak" && !!(task.options as TaskOptions | null)?.aiTalk;
 }

@@ -2,8 +2,8 @@ import { aiDialogue, hasTurn, homeworkDefect, requiredHighlight } from "./tasks/
 import { arrowCheck, buttonHomework, checkedHomework } from "./homework-self-check";
 import { parse } from "./tasks/parse";
 import { arrowHomeworkStatus, isHomeworkArrow, type ArrowAcceptances } from "./homework-arrow";
-import { writingComplete, writingPrompts, writingValues, writtenExercise } from "./homework-writing";
-import { imageAnswerOn } from "./tasks/image-answer";
+import { teacherCanGradeWriting, writtenExercise, writingPrompts } from "./homework-writing";
+import { imageAnswerOn, materialWriting } from "./tasks/image-answer";
 import { TYPES, type TaskOptions, type TaskType } from "./tasks/catalog";
 import { progressOf, summary } from "./tasks/progress";
 
@@ -35,16 +35,16 @@ export function isAssignedHomeworkTask(
 
 export function canReviewHomeworkTask(type: string, options?: unknown) {
   return !!TYPES[type as TaskType]?.teacherCheck || type === "speak" || type === "transform" || type === "translate"
-    || imageAnswerOn({ type, options });
+    || imageAnswerOn({ type, options }) || materialWriting({ type, options });
 }
 
 export function countsAsAutoCheckedHomework(type: string, status: string | undefined, hasReview: boolean, options?: unknown) {
-  if (TYPES[type as TaskType]?.teacherCheck || imageAnswerOn({ type, options })) return false;
+  if (TYPES[type as TaskType]?.teacherCheck || imageAnswerOn({ type, options }) || materialWriting({ type, options })) return false;
   return !canReviewHomeworkTask(type, options) || (status === "AUTO_CHECKED" && !hasReview);
 }
 
 export function submissionRequired(type: string, options?: unknown) {
-  return ["essay", "open", "record", "speak"].includes(type) || imageAnswerOn({ type, options });
+  return ["essay", "open", "record", "speak"].includes(type) || imageAnswerOn({ type, options }) || materialWriting({ type, options });
 }
 
 export function isHomeworkDraft(payload: unknown) {
@@ -69,7 +69,7 @@ export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "conte
     const a = payload as { talk?: unknown; talkFinished?: boolean } | null;
     return confirmed || (!!a?.talkFinished && hasTurn(a.talk));
   }
-  if ((task.type === "mark" || task.type === "text") && !requiredHighlight(task)) return null;
+  if ((task.type === "mark" || task.type === "text") && !requiredHighlight(task) && !materialWriting(task)) return null;
   if (isHomeworkDraft(payload)) return false;
   if (isHomeworkArrow(task.type)) {
     const p = parse(task.type, task.content);
@@ -79,7 +79,7 @@ export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "conte
       if (check === "skipped" || check === "checked") return true;
     }
   }
-  if (writtenExercise(task) && writingPrompts(task).length) return writingComplete(writingValues(task, payload));
+  if (writtenExercise(task) && writingPrompts(task).length) return teacherCanGradeWriting(task, payload);
   const answer = payload && typeof payload === "object" ? payload as Record<string, unknown> : undefined;
   const steps = progressOf({ ...task, type: task.type as TaskType, options: (task.options ?? {}) as TaskOptions }, answer);
   if (!steps) return null;

@@ -2,8 +2,9 @@ import type { Ege38Draft, Ege38Report } from "./ege-writing-38";
 import type { ArrowAcceptances } from "./homework-arrow";
 import type { HomeworkDiscussions } from "./homework-discussion";
 import { z } from "zod";
+import { hasHighlight, requiredHighlight } from "./tasks/homework-shape";
 import { parse } from "./tasks/parse";
-import { imageAnswerOn, imageAnswerPrompts } from "./tasks/image-answer";
+import { imageAnswerOn, imageAnswerPrompts, materialWriting } from "./tasks/image-answer";
 
 export const writingCategories = ["grammar", "vocabulary", "collocation", "punctuation", "spelling", "typo", "register", "cohesion"] as const;
 export const writingColors = ["green", "orange", "red"] as const;
@@ -75,7 +76,7 @@ export const writingLiveKey = "homeworkWritingV1";
 export const writtenTask = (type: string) => ["essay", "open", "translate", "transform"].includes(type);
 
 export function writtenExercise(task: { type: string; options?: unknown }) {
-  return writtenTask(task.type) || imageAnswerOn(task);
+  return writtenTask(task.type) || materialWriting(task) || imageAnswerOn(task);
 }
 
 /** Essay and image-answer cards can use the same exam criteria after language marks. */
@@ -96,6 +97,7 @@ export function criteriaSlot(task: { type: string; content: string; options?: un
 
 export function writingPrompts(task: { type: string; content: string; options?: unknown }) {
   if (task.type === "essay") return [{ key: "text", prompt: task.content }];
+  if (materialWriting(task)) return [{ key: "0", prompt: task.content }];
   if (imageAnswerOn(task)) return imageAnswerPrompts(task);
   if (task.type !== "open" && task.type !== "translate" && task.type !== "transform") return [];
   const parsed = parse(task.type, task.content);
@@ -120,6 +122,8 @@ export function writingComplete(values: WritingValues) {
 
 /** A filled essay, open answer, translation or transformation can be graded before submit. */
 export function teacherCanGradeWriting(task: { type: string; content: string; options?: unknown }, payload: unknown) {
+  if (materialWriting(task) && requiredHighlight(task) &&
+      !hasHighlight(record(payload).sel)) return false;
   return writtenExercise(task) && writingComplete(writingValues(task, payload));
 }
 
