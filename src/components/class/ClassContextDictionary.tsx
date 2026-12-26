@@ -265,18 +265,20 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
       </>}
       {done && saved?.ok && "translation" in saved && <p className="small text-ok m-0">{t("cls.dictSaved", { word: selected.query, translation: saved.translation ?? "" })}</p>}
       {saved && !saved.ok && <p className="small text-bad m-0">{t("cls.dictSaveFailed")}</p>}
-      {!context && confirmation && (
+      {!context && confirmation && <>
         <button type="button" className={styles.wordRow} disabled={saving}
           onClick={() => void add(confirmation.value, { id: confirmation.existing.id, translation: confirmation.existing.translation })}>
           <Icon name="plus" size="sm" />{t("wd.updateTranslation")}{translateV2 && ` · ${confirmation.value}`}
         </button>
-      )}
+        {translateV2 && <button type="button" className={styles.wordRow} disabled={saving}
+          onClick={() => setSaved(null)}>{t("common.cancel")}</button>}
+      </>}
       {translations.map(translation => !translateV2 && canSave && !context && !!phrase && translation.length <= 200 ? (
         <button type="button" className={styles.wordRow} key={translation} disabled={saving || !!done} onClick={() => void add(translation)}>
           <Icon name="plus" size="sm" /><span>{translation}</span>
         </button>
       ) : (
-        <div className={styles.wordRow} key={translation}><span>{translation}</span></div>
+        <div className={translateV2 ? "px-2 py-1 break-words" : styles.wordRow} key={translation}><span>{translation}</span></div>
       ))}
       {translateV2 && canSave && !context && phrase && valid && !own && !done && !confirmation && !saving &&
         <AddDictionaryWord lessonId={lessonId} query={selected.query} taskId={selected.taskId} sentence={selected.sentence} add={add} />}

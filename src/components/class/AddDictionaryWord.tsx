@@ -37,7 +37,7 @@ export function AddDictionaryWord({ lessonId, query, taskId, sentence, add }: {
       });
       const data = await response.json();
       if (controller.signal.aborted) return;
-      if (!response.ok || data.source !== "alice" && data.source !== "mock-alice" || !Array.isArray(data.meanings)) {
+      if (!response.ok || !["alice", "mock-alice"].includes(data.source) || !Array.isArray(data.meanings)) {
         setError(t(response.status === 429 ? "cls.dictLimit" : "cls.dictUnavailable"));
         return;
       }

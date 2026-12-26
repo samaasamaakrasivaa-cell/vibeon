@@ -25,7 +25,7 @@ export async function classTranslate(access: Access, userId: string, body: unkno
   if (!text || ((adding || !selection) && translationUnit(text) === "text")) return { error: "input" };
   const sentence = adding && selection && "sentence" in body ? translationText(body.sentence) : text;
   if (!sentence || (adding && sentence.length > 320) || !sentence.includes(text)) return { error: "input" };
-  if (selection && !await lessonDictionaryContext(access, { ...body, query: sentence }, true)) return { error: "input" };
+  if (selection && !await lessonDictionaryContext(access, { taskId: "taskId" in body ? body.taskId : undefined, query: sentence }, true)) return { error: "input" };
   const users = await db.user.findMany({
     where: { id: { in: [teacherId, userId, ...access.slot.flatMap(m => m.student?.userId ? [m.student.userId] : [])] } },
     select: { name: true, lastName: true },
