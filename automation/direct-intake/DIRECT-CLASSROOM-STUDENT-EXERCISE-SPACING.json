@@ -5,13 +5,13 @@
   "key": "DIRECT-CLASSROOM-STUDENT-EXERCISE-SPACING",
   "owner": "live-classroom-06",
   "progress": {
-    "base_sha": "a11e9435dc4ca31a278a9a344d97ec9c6a8af521",
+    "base_sha": "703f13bf2f43eb73f509616f974ff28ec571d5a8",
     "branch": "codex/live-classroom/636-student-spacing",
-    "head_sha": "89733ce42e27db2dd0572e13fb13ecbf84e5f82b",
-    "next": "Coordinator review after CI, no merge or deployment by 06",
+    "head_sha": "6eaa8c09ca2c071d077018af65c260a57b95753e",
+    "next": "Combined #639 browser and CI checks, coordinator review, no deployment by 06",
     "pr": 637,
     "stage": "review",
-    "test_run": 51958939732
+    "test_run": 51959962025
   },
   "release": null,
   "source": "direct",
