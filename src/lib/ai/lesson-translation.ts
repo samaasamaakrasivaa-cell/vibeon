@@ -21,9 +21,11 @@ export function translationText(raw: unknown) {
 export function lessonHeadword(raw: string) {
   const text = translationText(raw);
   if (!text) return null;
-  const bare = text.replace(/^[("“«‘']+/, "").replace(/[)"”».,:;!?…]+$/, "");
-  const word = dictionaryQuery(bare.replace(/[’']$/, match =>
-    /s[’']$/i.test(bare) && !/^['‘]/.test(text) ? match : ""));
+  const unwrapped = text.replace(/^[("“«‘']+/, "").replace(/[)"”».,:;!?…]+$/, "");
+  // Keep a plural possessive apostrophe, but unwrap paired quotation marks.
+  const bare = /s[’']$/i.test(unwrapped) && !/^['‘]/.test(text) ? unwrapped
+    : unwrapped.replace(/[’']$/, "").replace(/[.,:;!?…]+$/, "");
+  const word = dictionaryQuery(bare);
   if (!word) return null;
   // A complete, capitalised sentence with final punctuation is for reading.
   if (word.includes(" ") && /^[A-Z]/.test(word) && /[.!?…][)"”»’']*$/.test(text)) return null;

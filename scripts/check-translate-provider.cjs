@@ -2,7 +2,7 @@
 // Fixtures are independent meaning cues for human comparison, never provider quality scores.
 const assert = require("node:assert/strict");
 const { dictionaryQuery } = require("../src/lib/ai/dictionary.ts");
-const { translationText, translationUnit, translationRubles } = require("../src/lib/ai/lesson-translation.ts");
+const { lessonHeadword, translationText, translationUnit, translationRubles } = require("../src/lib/ai/lesson-translation.ts");
 const cases = [
   ["bank", "банк или берег"], ["book", "книга или бронировать"], ["spring", "весна или пружина"],
   ["light", "лёгкий или свет"], ["match", "матч или спичка"], ["fair", "справедливый или ярмарка"],
@@ -26,6 +26,13 @@ const cases = [
   ["While looking for the best way to learn a new language, remember to practise a little every single day.", "ежедневная практика"],
 ];
 async function main() {
+  for (const [raw, expected] of [
+    ["boss.", "boss"], ["boss,", "boss"], ["“boss”", "boss"], ["«boss!»", "boss"],
+    ["'boss.'", "boss"], ["'boss'", "boss"], ["boss’s", "boss's"], ["bosses’", "bosses'"],
+    ["don't", "don't"], ["well-known", "well-known"], ["put off.", "put off"],
+    ["We can book a table.", null], ["The smell put me off.", null], ["one, two", null],
+    ["I put the meeting off because two people could not attend today", null],
+  ]) assert.equal(lessonHeadword(raw), expected, raw);
   const calls = [];
   const dbId = require.resolve("../src/lib/db.ts");
   require.cache[dbId] = { id: dbId, loaded: true, exports: { db: {

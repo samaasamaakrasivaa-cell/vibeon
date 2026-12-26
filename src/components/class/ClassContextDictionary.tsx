@@ -157,8 +157,8 @@ export function ClassContextDictionary(props: Props) {
     return () => {
       document.removeEventListener("scroll", follow, true);
       window.removeEventListener("resize", follow);
-    window.visualViewport?.removeEventListener("resize", follow);
-    window.visualViewport?.removeEventListener("scroll", follow);
+      window.visualViewport?.removeEventListener("resize", follow);
+      window.visualViewport?.removeEventListener("scroll", follow);
     };
   }, [selected]);
 
@@ -178,6 +178,7 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [lastMeaning, setLastMeaning] = useState("");
   const [saved, setSaved] = useState<SavedWord | null>(null);
 
   const [custom, setCustom] = useState("");
@@ -225,6 +226,7 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
   const add = async (translation: string, confirmation?: WordConfirmation) => {
     if (!phrase || !translation.trim() || saving) return;
     setSaving(true);
+    setLastMeaning(translation.trim());
     try { setSaved(await save(phrase, translation.trim(), confirmation)); } catch { setSaved({ ok: false }); }
     finally { setSaving(false); }
   };
@@ -276,7 +278,7 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
           <Icon name="plus" size="sm" />
         </button>}
       </form>}
-      {done && saved?.ok && "translation" in saved && <p className="small text-ok m-0">{t("cls.dictSaved", { word: phrase ?? query, translation: saved.translation ?? "" })}</p>}
+      {done && saved?.ok && "translation" in saved && <p role="status" className="small text-ok m-0">{t("cls.dictSaved", { word: phrase ?? query, translation: lastMeaning })}</p>}
       {saved && !saved.ok && <p className="small text-bad m-0">{t("cls.dictSaveFailed")}</p>}
     </div>, document.body,
   );

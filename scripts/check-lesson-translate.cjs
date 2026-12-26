@@ -183,10 +183,27 @@ module.exports = async ({ teacher, student, lessonId }) => {
   await popup(teacher).locator("form button").click();
   await popup(teacher).locator(".text-ok").waitFor();
   assert.equal(await db.word.count({ where: { studentId, word: "boss", translation: "начальник" } }), 1);
+  await teacher.route("**/context-dictionary", route => route.fulfill({ json:
+    route.request().postDataJSON().intent === "add"
+      ? { source: "mock-alice", meanings: ["плата"] }
+      : { source: "mock", translations: ["заряд"] } }), { times: 2 });
+  await select(teacher, "charge");
+  await popup(teacher).getByText("заряд", { exact: true }).waitFor();
+  await plus(popup(teacher)).click();
+  await popup(teacher).getByText("плата", { exact: true }).waitFor();
+  assert.equal(await db.word.count({ where: { word: "charge" } }), 0);
+  await popup(teacher).getByText("плата", { exact: true }).click();
+  await popup(teacher).locator(".text-ok").filter({ hasText: "плата" }).waitFor();
+  assert.equal(await db.word.count({ where: { studentId, word: "charge", translation: "плата" } }), 1);
   await teacher.setViewportSize({ width: 1360, height: 900 });
+  await student.setViewportSize({ width: 320, height: 480 });
   await select(student, "boss.");
   await popup(student).getByText("босс.", { exact: true }).waitFor();
   await fits(student);
+  assert.equal(requests.at(-1).query, "boss.");
+  const row = await popup(student).getByText("босс.", { exact: true }).boundingBox();
+  const button = await plus(popup(student)).boundingBox();
+  assert(button.x > row.x && Math.abs(button.y + button.height/2 - row.y - row.height/2) < 3);
   await student.route("**/context-dictionary", route => route.fulfill({ json: { source: "mock-alice", meanings: ["босс"] } }), { times: 1 });
   await plus(popup(student)).click();
   await popup(student).getByText(/Обновить перевод/).click();
@@ -212,6 +229,8 @@ module.exports = async ({ teacher, student, lessonId }) => {
   const before = await count();
   const cacheBefore = await db.aiCache.count();
   const callsBefore = await db.aiCall.count({ where: { kind: "dictionary" } });
+  const unmatched = await teacher.request.post(endpoint, { data: { taskId: task.id, v2: true, intent: "add", query: "boss!", sentence: "My boss." } });
+  assert.equal(unmatched.status(), 400);
   const bad = await teacher.request.post(endpoint, { data: { taskId: task.id, v2: true, intent: "add", query: "book", sentence: "Hidden book." } });
   assert.equal(bad.status(), 400);
   for (const value of ["Hidden clue", "not from this lesson", "teacher", "mail@example.test", "cat ".repeat(130)]) {
