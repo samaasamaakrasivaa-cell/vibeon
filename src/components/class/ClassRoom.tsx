@@ -53,6 +53,7 @@ import { AnswerProvider, type Answers, type AnswerWriteMeta } from "../tasks/sto
 import { applyTestRecovery, buttonTest, isNewRetry, testRoundToken } from "@/lib/tasks/test-result";
 import { FittingTextarea } from "../tasks/AnswerText";
 import { Catalog } from "../builder/Catalog";
+import type { RevisionChoice } from "@/lib/teacher/card-revision";
 import { TaskEditor } from "../builder/TaskEditor";
 import { SectionPicker } from "../builder/SectionPicker";
 import { ExerciseAttachment } from "../builder/ExerciseAttachment";
@@ -369,7 +370,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     const previousById = new Map(previousTasks.map(task => [task.id, task]));
     const revised = d.tasks.filter(task => {
       const previous = previousById.get(task.id);
-      return previous && builderRevision(previous.options) !== builderRevision(task.options);
+      return previous ? builderRevision(previous.options) !== builderRevision(task.options) : !!task.options.previousCardId;
     }).map(task => task.id);
     if (revised.length) {
       // Restore only the changed card from the new server snapshot. Preserve
@@ -1749,7 +1750,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   });
   const editTemplateId = editing?.task.homeworkOnly ? editing.task.sourceTemplateId : d.templateId;
   const closeTaskEditor = () => { setEditing(null); setTaskSaveError(null); };
-  const saveEditedTask = async (task: TaskData) => {
+  const saveEditedTask = async (task: TaskData, revision?: RevisionChoice) => {
     if (!editing || saving) return;
     if (!editTemplateId || (editing.task.homeworkOnly && editing.homeworkLessonId !== homeworkLessonId)) {
       setTaskSaveError(t("cls.homeworkEditChanged"));
@@ -1768,7 +1769,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     setSaving(true);
     try {
       const result = await saveTask(editTemplateId, taskId, {
-        homeworkLessonId: editing.homeworkLessonId,
+        revision, homeworkLessonId: editing.homeworkLessonId,
         section: editing.task.section, rubricId: editing.task.rubricId,
         type: task.type, title: task.title, content: task.content, options: task.options,
       }, target?.position ?? (index < 0 ? undefined : index));
@@ -2569,7 +2570,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
                   </div>
                   {renderTasks(inRubric)}
                   {!!d.archivedHistory?.[viewSid]?.length && <details className="mt-4 mb-4">
-                    <summary className="small muted cursor-pointer">{en ? "Removed material · saved answers" : "Удалённый материал · сохранённые ответы"} ({d.archivedHistory[viewSid].length})</summary>
+                    <summary className="small muted cursor-pointer">{en ? "Removed material · saved answers / previous versions" : "Удалённый материал · сохранённые ответы / прошлые версии"} ({d.archivedHistory[viewSid].length})</summary>
                     {d.archivedHistory[viewSid].map(({ task, answer, review }) => <div key={task.id} className="mt-3">
                       <AnswerProvider answers={{ [task.id]: answer }} onSet={() => {}} role={teacher ? "teacher" : "student"}>
                         <fieldset disabled className="border-0 p-0 min-w-0"><TaskCard task={task} index={-1} /></fieldset>

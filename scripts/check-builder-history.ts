@@ -355,6 +355,80 @@ async function main() {
     assert.deepEqual(await db.answer.findUnique({ where: { id: existing.id } }), existing);
     assert.deepEqual(await db.task.findUnique({ where: { id: picture.id } }), after);
 
+    // New versions fork only open attempts. Published reviews remain bound
+    // to their original question on another instance of the shared template.
+    const courseCopy = await template("Copy");
+    const prompt = input("One [old].\nTwo [before].\nThree [keep].", "gap");
+    const duplicate = await card(courseCopy.id, prompt);
+    const shared = await template("Revision");
+    const sourceCard = await card(shared.id, prompt);
+    const group = await db.group.create({data:{teacherId:primary.id,title:"Pair"}});
+    const slotId=randomUUID();
+    const pair = await Promise.all([learner,learner2].map(x=>db.lessonInstance.create({data:{
+      teacherId:primary.id,studentId:x.id,templateId:shared.id,startsAt:new Date(),groupId:group.id,slotId,
+    }})));
+    const marked=await lesson(shared.id,learner.id,"DONE");
+    const submitted=await db.answer.create({data:{lessonInstanceId:marked.id,studentId:learner.id,taskId:sourceCard.id,
+      payload:{val:{"0:1":"old"},checked:true},status:"REVIEWED",teacherReview:{ok:true},shownToStudent:true,attempts:3}});
+    const originalWork=await Promise.all(pair.map((l,i)=>db.answer.create({data:{lessonInstanceId:l.id,studentId:l.studentId!,
+      taskId:sourceCard.id,payload:{val:{"0:1":i?"other":"correct","1:1":"before","2:1":"keep"}}}})));
+    const issue = (lessonInstanceId:string)=>db.homework.create({data:{lessonInstanceId,taskIds:[sourceCard.id],extraTaskIds:[],wordTraining:[]}});
+    const fixed=await issue(marked.id), available=await issue(pair[1].id);
+    const next=input("Two [after].\nThree [keep].\nOne [correct].","gap");
+    const preview=()=>actions.previewRevision(shared.id,sourceCard.id,prompt,next);
+    actor=foreign;
+    await assert.rejects(preview);
+    actor=primary;
+    const summary=await preview();
+    assert(summary && "proof" in summary);
+    assert.deepEqual(summary.changed,[1,3]);
+    assert.equal(summary.frozen,1);
+    assert.equal(summary.homework,1);
+    const change=(proof:string)=>actions.saveTask(shared.id,sourceCard.id,{...next,revision:{proof,homework:true,clear:[1],blank:false}});
+    assert.equal((await change("stale")).ok,false);
+    const savedRevision=await change(summary.proof);
+    assert(savedRevision.ok && savedRevision.id);
+    assert.equal((await change(summary.proof)).ok,false);
+    const copies=await db.answer.findMany({where:{taskId:savedRevision.id}});
+    assert.equal(copies.length,2);
+    assert.deepEqual(copies.find(a=>a.studentId===learner.id)?.payload,{val:{"1:1":"keep","2:1":"correct"},revisionMatches:{"2:1":"correct"}});
+    assert.deepEqual(copies.find(a=>a.studentId===learner2.id)?.payload,{val:{"1:1":"keep","2:1":"other"}});
+    for (const a of [...originalWork,submitted]) assert.deepEqual(await db.answer.findUnique({where:{id:a.id}}),a);
+    assert.deepEqual(await db.homework.findUnique({where:{id:fixed.id}}),fixed);
+    assert.deepEqual((await db.homework.findUniqueOrThrow({where:{id:available.id}})).taskIds,[savedRevision.id]);
+    assert.deepEqual(await db.task.findUnique({where:{id:duplicate.id}}),duplicate);
+    assert.deepEqual(await db.task.findUnique({where:{id:sourceCard.id}}),{...sourceCard,section:"archived:lesson"});
+    // The fork contract applies to the entire catalog, including legacy
+    // materials with empty prompts. No content is reinterpreted on retype.
+    const { ALL_TYPES, SAMPLE } = load("../src/lib/tasks/catalog") as typeof import("../src/lib/tasks/catalog");
+    const { revisionSlots } = load("../src/lib/tasks/revision-slots") as typeof import("../src/lib/tasks/revision-slots");
+    const matrix = await template("Catalog");
+    await lesson(matrix.id);
+    for (const type of ALL_TYPES) {
+      const oldInput = input(SAMPLE[type] ?? "Legacy exercise",type,"Original title");
+      const row = await card(matrix.id,oldInput);
+      const update = {...oldInput,title:"Fixed title"};
+      const impact = await actions.previewRevision(matrix.id,row.id,oldInput,update);
+      assert(impact && "proof" in impact,type);
+      const result = await actions.saveTask(matrix.id,row.id,{...update,revision:{proof:impact.proof,blank:false,clear:[],homework:false}});
+      assert(result.ok && result.id,type);
+      assert.deepEqual(await db.task.findUnique({where:{id:row.id}}),{...row,section:"archived:lesson"});
+      const revised = await db.task.findUniqueOrThrow({where:{id:result.id}});
+      assert.equal(revised.type,type);
+      assert.equal(revised.title,update.title);
+    }
+    const choiceA=input("Colour?\nRed*\nGreen\n\nTime?\nDay\nNight*");
+    const choiceB=input("Time?\nNight*\nDay\n\nColour?\nGreen*\nRed");
+    assert.deepEqual(revisionSlots(choiceA,choiceB).carry({ans:{0:[1],1:[0]}},[]),
+      {ans:{0:[1],1:[0]},revisionMatches:{1:[0]}});
+    assert.deepEqual(revisionSlots(choiceA,input("Colour?\nYellow\nRed*")).carry({ans:{0:[1]}},[]),{});
+    assert.deepEqual(revisionSlots(choiceA,input("Colour?\nYellow\nRed*\n\nColour?\nRed*\nGreen")).carry({ans:{0:[0]}},[]),{});
+    assert.deepEqual(revisionSlots(prompt,choiceB).carry({val:{"0:1":"correct"}},[]),{});
+    const pictureInput={...input("Look","image"),options:{images:[{src:"/api/files/a"},{src:"/api/files/b"}],answer:true}};
+    assert.deepEqual(revisionSlots(pictureInput,{...pictureInput,options:{...pictureInput.options,images:[...pictureInput.options.images].reverse()}}).carry({val:{0:"first"}},[]),{});
+    assert.deepEqual(revisionSlots(input("Hello — F","tf"),input("Hello — T","tf")).carry({ans:{0:"T"}},[]),
+      {ans:{0:"T"},revisionMatches:{0:"T"}});
+    console.log("Card revisions: catalog",ALL_TYPES.length,"group, copies, reordering, stale writes, preview, immutable history passed");
     const emptyCourse = await db.course.create({ data: { teacherId: actor.id, title: "Empty" } });
     await assert.rejects(() => actions.deleteCourse(emptyCourse.id), Redirect);
     assert.equal(await db.course.findUnique({ where: { id: emptyCourse.id } }), null);

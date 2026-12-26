@@ -71,7 +71,7 @@ export type LearnerAnswerSnapshot = { answers: AnswerMap; scopes: Record<string,
 
 const LEARNER_FIELDS = new Set(["ans", "built", "cell", "checked", "corrSent", "fix", "found", "gnotes", "hist",
   "hwDraft", "link", "miss", "ord", "place", "rec", "recording", "sel", "text", "tries", "val", "talk", "talkFinished",
-  "worked", "testPass", "rounds"]);
+  "worked", "testPass", "rounds", "revisionMatches"]);
 export function publicLearnerAnswer(payload: Record<string, unknown>): Record<string, unknown> {
   const out = Object.fromEntries(Object.entries(payload).filter(([key]) =>
     LEARNER_FIELDS.has(key) || /^wordExample:\d+$/.test(key)));

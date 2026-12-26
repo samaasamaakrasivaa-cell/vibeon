@@ -265,7 +265,16 @@ export function Drop({ value, options, answers = [], onChange, mark, label }: { 
 }
 
 // ───────── Пропуски / выбор из списка ─────────
+// A match on a carried draft is feedback on that value only. It neither
+// submits the attempt nor marks a teacher correction as an accepted answer.
+function useRevisionMatch(task: TaskData) {
+  const [matches] = useSlot<Record<string, unknown>>(task.id, "revisionMatches", {});
+  return (id: number | string, value: unknown) => !!task.options.previousCardId && value != null &&
+    matches?.[id] != null && JSON.stringify(matches[id]) === JSON.stringify(value);
+}
+
 function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
+  const revisionMatch = useRevisionMatch(task);
   const { t } = useT();
   const o = task.options;
   const p = useMemo(() => parse(task.type, task.content), [task.type, task.content]);
@@ -283,7 +292,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const gapNumbers = new Map(gapKeys.map(({ k }, index) => [k, index + 1]));
   const markOf = (k: string, s: Extract<Seg, { t: "gap" }>): Mark => {
     const v = val[k];
-    if (!v || !ck.checked) return undefined;
+    if (!v || (!ck.checked && !(revisionMatch(k, v) && same(v, s.answers)))) return undefined;
     return same(v, s.answers) ? "ok" : "bad";
   };
   const errors = gapKeys.filter(({ k, s }) => !same(val[k] ?? "", s.answers)).length;
@@ -385,6 +394,7 @@ function Errors({ task }: { task: TaskData }) {
   const [found, setFound] = useSlot<Record<number, boolean>>(task.id, "found", {});
   const [miss, setMiss] = useSlot<Record<string, boolean>>(task.id, "miss", {});
   const [fix, setFix] = useSlot<Record<number, string>>(task.id, "fix", {});
+  const revisionMatch = useRevisionMatch(task);
   const keyE = useKey();
   const role = useTaskRole();
   const visible = useReviewRows(p.kind === "gaps" ? p.lines : [], (line, i) => {
@@ -411,7 +421,7 @@ function Errors({ task }: { task: TaskData }) {
                 const wrong = s.options!.find((x) => !s.answers.includes(x)) ?? s.options![0];
                 // учителю: слово с ошибкой подсвечено, а как правильно — всплывает при наведении (без точек, их легко принять за попытки)
                 if (!found[i]) return <span key={si} className="tk-gapw" data-ans={keyE ? `→ ${s.answers[0]}` : undefined}><span className={`tk-word ${keyE ? "tk-key-err" : ""}`} onClick={() => setFound((f) => ({ ...f, [i]: true }))}>{wrong}</span></span>;
-                const m: Mark = ck.checked && fix[i] ? (same(fix[i], s.answers) ? "ok" : "bad") : undefined;
+                const m: Mark = (ck.checked || (revisionMatch(i, fix[i]) && same(fix[i], s.answers))) && fix[i] ? (same(fix[i], s.answers) ? "ok" : "bad") : undefined;
                 return (
                   <span key={si} className="tk-gapw">
                     <s className="text-bad">{wrong}</s>{" "}
@@ -583,6 +593,7 @@ export function TaskChoiceOption({ text, index, name, checked, onChange, multi, 
 }
 
 function Test({ task }: { task: TaskData }) {
+  const revisionMatch = useRevisionMatch(task);
   const { lang } = useT();
   const role = useTaskRole();
   const recordingLesson = useRecordingLesson();
@@ -613,7 +624,7 @@ function Test({ task }: { task: TaskData }) {
             <div className="flex flex-col gap-1.5">
               {q.options.map((op, oi) => {
                 const sel = (ans[qi] ?? []).includes(oi);
-                const m: Mark = ck.checked && sel ? (q.correct.includes(oi) ? "ok" : "bad") : revealCorrect && q.correct.includes(oi) ? "ok" : undefined;
+                const m: Mark = (ck.checked || (revisionMatch(qi, ans[qi]) && ok(qi))) && sel ? (q.correct.includes(oi) ? "ok" : "bad") : revealCorrect && q.correct.includes(oi) ? "ok" : undefined;
                 return (
                   <TaskChoiceOption key={oi} text={op} index={oi} name={`${task.id}-${qi}`} checked={sel} mark={m}
                     right={q.correct.includes(oi)} showKey={keyT} multi={multi} disabled={locked}
@@ -636,6 +647,7 @@ function Test({ task }: { task: TaskData }) {
 
 // ───────── Верно / неверно ─────────
 function TF({ task }: { task: TaskData }) {
+  const revisionMatch = useRevisionMatch(task);
   const { t } = useT();
   const o = task.options;
   const p = useMemo(() => parse("tf", task.content), [task.content]);
@@ -655,7 +667,7 @@ function TF({ task }: { task: TaskData }) {
           <div className="seg xs">
             {opts.map(([v, l]) => {
               const sel = ans[i] === v;
-              const m: Mark = ck.checked && sel ? (v === it.a ? "ok" : "bad") : undefined;
+              const m: Mark = (ck.checked || (revisionMatch(i, ans[i]) && v === it.a)) && sel ? (v === it.a ? "ok" : "bad") : undefined;
               return <button key={v} type="button" aria-pressed={sel} className={`${m ? `tk-${m}` : ""} ${keyF && v === it.a ? "tk-right" : ""}`} onClick={() => { setAns((a) => ({ ...a, [i]: v })); if (ck.instant) ck.bump(String(i)); }}>{l}</button>;
             })}
           </div>
@@ -920,6 +932,7 @@ function AnswerDiscussion({ taskId, row, value, label }: { taskId: string; row: 
 
 // ───────── Перефразирование / перевод ─────────
 function Arrow({ task }: { task: TaskData }) {
+  const revisionMatch = useRevisionMatch(task);
   const { t } = useT();
   const o = task.options;
   const p = useMemo(() => parse(task.type, task.content), [task.type, task.content]);
@@ -968,7 +981,7 @@ function Arrow({ task }: { task: TaskData }) {
         const matched = keyMatch(i);
         const countedAlternative = !!val[i]?.trim() && !!it.answers.length && !matched && (manuallyAccepted(i) || exerciseAccepted);
         const m: Mark = countedAlternative ? "alt"
-          : approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
+          : (matched && revisionMatch(i, val[i])) || approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
           : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (matched ? "ok" : "bad") : undefined;
         const field = <span className="flex items-center gap-2">
           <GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}

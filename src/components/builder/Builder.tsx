@@ -460,7 +460,7 @@ export function Builder({ d }: { d: BuilderData }) {
           error={error}
           attachmentAnswers={editing.attachmentAnswers}
           onClose={() => { setEditing(null); setError(null); }}
-          onSave={(task) => go(() => saveTask(d.id, editing.task.id === "new" ? null : editing.task.id, { section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, editing.position ?? editing.index, editing.attachmentAnswers !== undefined ? true : undefined), () => setEditing(null))}
+          onSave={(task,revision) => go(() => saveTask(d.id, editing.task.id === "new" ? null : editing.task.id, { revision, section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, editing.position ?? editing.index, editing.attachmentAnswers !== undefined ? true : undefined), () => setEditing(null))}
         />
       )}
       {imp === "file" && <ImportDialog hasTasks={d.tasks.length > 0} lessonId={d.id} section={part} rubricId={part === "lesson" ? active : null} rubrics={rubrics} existingTasks={d.tasks} onClose={() => setImp(null)} onDone={result => { if (result && result.lessonId !== d.id) {router.push("/builder/"+result.lessonId);return;} if(result){setImportedCount(result.n);setPart(result.section);if(result.rubricId){pendingImportedRubric.current=result.rubricId;if(rubrics.some(r=>r.id===result.rubricId))setActive(result.rubricId);}} router.refresh(); }} />}

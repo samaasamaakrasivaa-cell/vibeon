@@ -1,4 +1,5 @@
 "use server";
+import { cardRevision, type RevisionChoice, type Edit } from "./card-revision";
 import { imageAnswerOn, materialAnswerOn } from "../tasks/image-answer";
 import { editEarlierHomeworkTask } from "./edit-homework-task";
 import { preserveHomeworkBeforeTemplateChange } from "../class/apply-homework-template";
@@ -415,7 +416,7 @@ export async function archiveBuilderSection(lessonId: string, rubricId: string):
 
 // ───────── Конструктор: задания ─────────
 
-type TaskInput = { homeworkLessonId?: string; section: "lesson" | "homework" | "words"; rubricId?: string | null; type: string; title: string; content: string; options: TaskOptions };
+type TaskInput = { revision?: RevisionChoice; homeworkLessonId?: string; section: "lesson" | "homework" | "words"; rubricId?: string | null; type: string; title: string; content: string; options: TaskOptions };
 
 function sanitizeOptions(o: TaskOptions): Prisma.InputJsonObject {
   const okUrl = (u?: string) => (u && (/^https?:\/\//.test(u) || u.startsWith("/api/files/")) ? u.slice(0, 1000) : undefined);
@@ -446,6 +447,30 @@ function sanitizeOptions(o: TaskOptions): Prisma.InputJsonObject {
     tags: cleanTags(o.tags),
     fixed: Array.isArray(o.fixed) && o.fixed.length ? [...new Set(o.fixed.filter((x) => Number.isInteger(x) && x >= 0 && x < 200))].sort((a, b) => a - b) : undefined,
   }));
+}
+
+// Use the very same normalized edit in the preview and in its locked replay.
+function revisionEdit(edit: Edit) {
+  return { type:edit.type, content:edit.content, title:cleanTitle(edit.title), options:sanitizeOptions(edit.options as TaskOptions) };
+}
+
+export async function previewRevision(templateId:string, id:string, initial:Edit, edit:Edit) {
+  const teacher=await me();
+  await ownLesson(templateId,teacher.id);
+  if (!isType(edit.type) || edit.content.length>50000 || edit.title.length>1500) return null;
+  return db.$transaction(async tx=>{
+    const card=await tx.task.findFirst({where:{id,templateId}});
+    if(!card || isArchivedMaterial(card.section) || initial.type!==card.type || initial.content!==card.content ||
+       initial.title!==card.title || !isDeepStrictEqual(initial.options,card.options??{})) return null;
+    const old=(card.options??{}) as TaskOptions;
+    // Preserve the simple, strictly additive #635 path, including its homework safeguards.
+    if (card.type===edit.type && card.title===edit.title && card.content===edit.content &&
+      (isDeepStrictEqual(old,edit.options) || (!old.answer && card.section==="lesson" &&
+        (imageAnswerOn(edit)||materialAnswerOn(edit)) && isDeepStrictEqual({...old,answer:true},edit.options)))) return {direct:true as const};
+    if (!await tx.lessonInstance.findFirst({where:{templateId},select:{id:true}}) &&
+        !await builderHistoryProtected(tx,teacher.id,[templateId],[id])) return {direct:true as const};
+    return (await cardRevision(tx,teacher.id,templateId,id,revisionEdit(edit),initial))?.impact ?? null;
+  },builderTransactionOptions);
 }
 
 type TaskInsertion = number | { index: number; before?: string; after?: string };
@@ -492,6 +517,16 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
     type: input.type, title: cleanTitle(rawTitle), content,
     options: sanitizeOptions(input.options ?? {}), hidden: !!input.options?.hidden, section, rubricId: section === "lesson" ? input.rubricId ?? null : null,
   });
+  if (taskId && input.revision && !attachment) {
+    const current=await ownTask(taskId,teacher.id);
+    const validation=validatedContent(current);
+    if (!validation.ok) return validation;
+    const revised=await db.$transaction(tx=>cardRevision(tx,teacher.id,lessonId,taskId,
+      revisionEdit({...input,content:validation.content}),undefined,input.revision),builderTransactionOptions);
+    if (!revised?.id) return {ok:false,error:t("cls.homeworkEditChanged")};
+    refreshBuilder(lessonId);
+    return {ok:true,id:revised.id};
+  }
   if (input.homeworkLessonId !== undefined) {
     const current = taskId ? await ownTask(taskId, teacher.id) : null;
     const validation = validatedContent(current ?? undefined);
