@@ -8,9 +8,9 @@
     "base_sha": "a11e9435dc4ca31a278a9a344d97ec9c6a8af521",
     "branch": "codex/live-classroom/636-student-spacing",
     "head_sha": "89733ce42e27db2dd0572e13fb13ecbf84e5f82b",
-    "next": "Finish isolated browser comparison and CI before coordinator review",
+    "next": "Coordinator review after CI, no merge or deployment by 06",
     "pr": 637,
-    "stage": "implementation",
+    "stage": "review",
     "test_run": 51958939732
   },
   "release": null,
