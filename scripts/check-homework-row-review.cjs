@@ -55,10 +55,46 @@ module.exports = async ({ teacher, student, lessonId, taskId }) => {
   await card(teacher).locator(".tk-line.alt").first().waitFor();
   for (const page of [teacher, student]) await check(page, ["alt", "bad", "ok"]);
 
+  // Switch the corrected row to an alternative, then undo it. Its original
+  // explanation must come back, not the comment from the later acceptance.
+  await click("Отметить как верный");
+  await card(teacher).locator('textarea[id$="-accept-note"]').first().fill("Another reading.");
+  await save();
+  await card(teacher).locator(".hw-counted").getByText("Another reading.").waitFor();
+  await student.reload();
+  await card(student).locator(".hw-counted").getByText("Another reading.").waitFor();
+  assert.equal(await card(student).locator("textarea.tk-line.alt").count(), 2);
+  await card(teacher).getByRole("button", { name: "Отменить отметку", exact: true }).nth(1).click();
+  await card(teacher).locator(".hw-inline-feedback").getByText("Review this.").first().waitFor();
+  for (const page of [teacher, student]) await check(page, ["alt", "bad", "ok"]);
+
   const answer = await db.answer.findUniqueOrThrow({ where: { id } });
   assert.equal(answer.attempts, 2);
   assert.deepEqual(answer.payload.hist, hist);
   assert.deepEqual(answer.teacherReview, published.teacherReview);
   assert.equal(answer.status, published.status);
+
+  await student.goto("/homework/" + lessonId + "?task=" + taskId);
+  await student.locator(".hw-inline-feedback").getByText("Review this.").first().waitFor();
+  await student.getByRole("button", { name: "Переписать работу", exact: true }).click();
+  for (const [i, text] of ["Hello.", "Goodbye.", "Yes."].entries()) {
+    await student.getByLabel("Новая попытка · строка " + (i + 1)).fill(text);
+  }
+  await student.getByRole("button", { name: "Отправить на проверку", exact: true }).click();
+  await student.getByText("Новая попытка отправлена на проверку.").first().waitFor();
+  await student.reload();
+  await student.getByText("Попытка 1 · ответ и комментарии").first().click();
+  await student.locator("details[open]").getByText("Bad.", { exact: true }).first().waitFor();
+  assert.equal(await student.locator(".hw-inline-feedback").getByText("Review this.").count(), 0);
+  assert.equal(await student.locator(".hw-counted").count(), 0);
+  const retry = await db.answer.findUniqueOrThrow({ where: { id } });
+  assert.equal(retry.status, "AUTO_CHECKED");
+  const { live } = await db.lessonInstance.findUniqueOrThrow({ where: { id: lessonId } });
+  const work = live.homeworkWritingV1;
+  assert.deepEqual(work.exercises[taskId].attempts[0].values, val);
+  assert.equal(work.acceptedRows[taskId], undefined);
+  const thread = work.discussions[taskId][1];
+  assert.equal(thread.messages[0].text, "Review this.");
+  assert.equal(thread.attemptStart, thread.messages.length);
   await db.$disconnect();
 };

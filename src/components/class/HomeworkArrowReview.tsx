@@ -14,7 +14,7 @@ export function HomeworkArrowReview({ taskId, row, answer, keyText, matched, app
   const [mode, setMode] = useState<"fix" | "accept" | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const [saved, setSaved] = useState<string>();
+  const [saved, setSaved] = useState<{ correction: string; text: string }>();
   const [localComment, setLocalComment] = useState<string>();
   const requestId = useRef<{ id: string; correction: string; text: string } | undefined>(undefined);
   const commentRequest = useRef<{ id: string; text: string } | undefined>(undefined);
@@ -24,7 +24,8 @@ export function HomeworkArrowReview({ taskId, row, answer, keyText, matched, app
   const teacher = discussion.role === "teacher";
   const endpoint = `/api/homework/${discussion.lessonId}/discussion`;
   const summary = discussion.summaries[taskId]?.[row];
-  const correction = saved ?? summary?.correction ?? oldCorrection;
+  const correction = saved?.correction ?? summary?.correction ?? oldCorrection;
+  const correctionComment = saved?.text ?? summary?.correctionComment;
   const feedback = summary?.feedback;
   const comment = (localComment ?? (manuallyAccepted && feedback?.correction ? "" : feedback?.text ?? "")).trim();
   const manual = teacher && !!answer.trim() && !matched && !approved && (!oldCorrection || !!summary?.correction);
@@ -70,6 +71,7 @@ export function HomeworkArrowReview({ taskId, row, answer, keyText, matched, app
       const result = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "accept", taskId, row, answer }) });
       if (!result.ok) throw new Error();
+      commentRequest.current = undefined;
       setLocalComment(text);
       setNote("");
       setMode(null);
@@ -90,9 +92,9 @@ export function HomeworkArrowReview({ taskId, row, answer, keyText, matched, app
       const result = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type: "send", taskId, row, answer, text, id: requestId.current.id, correction: correctionText }) });
       if (!result.ok) throw new Error();
-      setSaved(correctionText);
+      setSaved({ correction: correctionText, text });
       onVerdict(false);
-      setLocalComment(text);
+      setLocalComment(undefined);
       setDraft(null);
       setNote("");
       setMode(null);
@@ -132,7 +134,7 @@ export function HomeworkArrowReview({ taskId, row, answer, keyText, matched, app
     {correction && !matched && !counted && <div className="hw-inline-feedback mt-2">
       <b className="small">{teacher ? t("tk.teacherCorrection") : t("tk.yourCorrection")}</b>
       <p className="whitespace-pre-wrap">{correction}</p>
-      {comment && <><b className="small">{t("tk.countedComment")}</b><p className="whitespace-pre-wrap">{comment}</p></>}
+      {correctionComment && <><b className="small">{t("tk.countedComment")}</b><p className="whitespace-pre-wrap">{correctionComment}</p></>}
     </div>}
     {(!correction || counted) && <>{pending}{reference}</>}
     {error && <p className="alert" role="alert">{t("tk.markFailed")}</p>}
