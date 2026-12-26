@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "be2b5b71d6ba63dcfb3f47c9d18cd49f825fa03a",
     "branch": "codex/builder/644-revise",
-    "next": "Implement and verify revise with preserved history.",
-    "stage": "implementation"
+    "head_sha": "dd701dc450742fbedc1fd4b56e61c7ff7054e267",
+    "next": "Check exact CI and lab, coordinate review.",
+    "pr": 648,
+    "stage": "review",
+    "test_run": 51973140678
   },
   "release": null,
   "source": "direct",
