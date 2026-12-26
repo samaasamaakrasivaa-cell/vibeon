@@ -2,7 +2,7 @@ import { aiDialogue, hasTurn, homeworkDefect, requiredHighlight } from "./tasks/
 import { arrowCheck, buttonHomework, checkedHomework } from "./homework-self-check";
 import { parse } from "./tasks/parse";
 import { arrowHomeworkStatus, isHomeworkArrow, type ArrowAcceptances } from "./homework-arrow";
-import { writingComplete, writingPrompts, writingValues, writtenExercise } from "./homework-writing";
+import { teacherCanGradeWriting, writtenExercise, writingPrompts } from "./homework-writing";
 import { imageAnswerOn, materialWriting } from "./tasks/image-answer";
 import { TYPES, type TaskOptions, type TaskType } from "./tasks/catalog";
 import { progressOf, summary } from "./tasks/progress";
@@ -79,9 +79,7 @@ export function homeworkTaskDone(task: Pick<HomeworkTask, "id" | "type" | "conte
       if (check === "skipped" || check === "checked") return true;
     }
   }
-  if (materialWriting(task) && requiredHighlight(task) &&
-      !Object.values((payload as { sel?: Record<string, boolean> } | null)?.sel ?? {}).some(Boolean)) return false;
-  if (writtenExercise(task) && writingPrompts(task).length) return writingComplete(writingValues(task, payload));
+  if (writtenExercise(task) && writingPrompts(task).length) return teacherCanGradeWriting(task, payload);
   const answer = payload && typeof payload === "object" ? payload as Record<string, unknown> : undefined;
   const steps = progressOf({ ...task, type: task.type as TaskType, options: (task.options ?? {}) as TaskOptions }, answer);
   if (!steps) return null;

@@ -232,18 +232,16 @@ export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask
 /** Инструкция для Claude (или другого ИИ): как подготовить JSON, который платформа примет без правок. */
 export function importPrompt(scope: "lesson" | "section" | "exercise" | "exercises" = "lesson") {
   const types = (Object.keys(TYPES) as TaskType[]).filter((k) => TYPES[k].g !== "tech" && HOWTO[k] && !["image", "audio", "video", "picture"].includes(k));
-  const markup = types.map((k) => `- "${k}" — ${TYPES[k].en}. ${HOWTO[k]![0]}`).join("\n");
+  const markup = `- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.\n` + types.map((k) => `- "${k}" — ${TYPES[k].en}. ${HOWTO[k]![0]}`).join("\n");
   if (scope === "section") return `Prepare ONE new VibeOn lesson section, preserving exercise order and keys. Return only valid JSON:
 {"importKind":"section","title":"Grammar","tasks":[{"type":"gap","title":"Complete the sentences","content":"We [went](go) home yesterday."}]}
 All tasks belong to this new section. Use a single section title; don't include lesson-level metadata, homework or a separate words tab. Preserve supported options and teacher-only notes. Do not invent file URLs.
 Task types and markup:
-- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.
 ${markup}`;
   if (scope === "exercises") return `Prepare one or several VibeOn exercises for an existing section. Return only valid JSON:
 {"importKind":"exercises","tasks":[{"type":"gap","title":"Complete the sentences","content":"We [went](go) home yesterday."}]}
 Keep the exercise order and keys. The teacher selects the destination section during import; omit part, section and lesson metadata. Preserve supported options and teacher-only notes. Do not invent file URLs.
 Task types and markup:
-- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.
 ${markup}`;
   if (scope === "exercise") return `Turn the exercise I give you into exactly ONE VibeOn exercise. Output only a valid JSON object, without Markdown fences or a lesson wrapper:
 {"type":"gap","title":"Complete the sentences in the past simple","content":"We [went](go) home yesterday."}
@@ -251,7 +249,6 @@ ${markup}`;
 Choose the task type below that matches what the student does. Keep the original instruction, order, questions and options. Preserve provided answers, or fill missing answers from the exercise itself. Put answers in the platform's content markup. For a test, mark correct options with * and separate questions with a blank line. For a dropdown, use [wrong/right*] and mark exactly one correct option. For a gap, use [answer](hint) when a hint is given. Escape line breaks as \\n inside JSON strings. Leave title empty where there is no student-facing instruction.
 
 Task types and markup:
-- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.
 ${markup}`;
   return `You are preparing an English lesson for the VibeOn teaching platform. I will give you my lesson materials (for example, a PDF). Turn them into ONE JSON object that the platform can import as is.
 
@@ -305,13 +302,12 @@ Rules:
 - "markable": true on a "text" task — the student can tap words in the text to highlight them (a free tool for working with a text, no right answers). Use it when the material asks to underline or highlight words in a text.
 - "fixed" on a "textorder" task — line numbers (from 1) that stay in place and are not shuffled, e.g. "fixed": [1, "last"] for a dialogue whose first and last lines are given.
 - "teacherOnly": true — only for a teacher note that must stay next to a specific task (answer key, tip). General lesson information goes to "teacher", not here. Every "note" task is hidden from the student automatically; add "teacherOnly": false only if the student must see that note.
-- Pictures, audio and video can't go into JSON: where the material has one, add a task { "type": "note", "teacherOnly": true, "part": "<stage>", "title": "Add media", "content": "Add the picture/audio here: <short description, page number>" }.
+- Use options.src for audio/video, options.url for links, options.images for pictures. If a media source is unavailable, add a task { "type": "note", "teacherOnly": true, "part": "<stage>", "title": "Add media", "content": "Add the picture/audio here: <short description, page number>" }.
 - If several lessons: { "lessons": [ { "title": "...", "teacher": {...}, "tasks": [...] }, ... ] }.
 - If I ask for ONE exercise only (to add to an existing lesson): output just that task object, e.g. { "type": "gap", "title": "Complete the sentences", "content": "...", "options": {} } — no lesson wrapper.
 - Before answering, check: is there a "teacher" block? Are all homework exercises in "homework"? Are all new words in one "wordset" in "words"?
 - Output only the JSON, no comments before or after it.
 
 Task types and markup:
-- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.
 ${markup}`;
 }

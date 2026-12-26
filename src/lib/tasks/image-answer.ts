@@ -48,13 +48,13 @@ export function materialWriting(task: ImageAnswerTask) {
 /** Teacher-only context. Do not include URLs, hidden hints or learner examples. */
 export function materialContext(task: ImageAnswerTask & { title?: string }) {
   const o = optionsOf(task);
-  const source = ["video", "audio"].includes(task.type) ? o.script :
-    task.type === "link" && /^https?:\/\//i.test(task.content?.trim() ?? "") ? "" : task.content;
-  const key = o.teacherKey?.trim();
+  const plain = (value?: string) => typeof value === "string" ? value.replace(/https?:\/\/\S+/gi, "").trim() : "";
+  const source = plain(["video", "audio"].includes(task.type) ? o.script : task.content);
+  const key = plain(o.teacherKey);
   const languageOnly = !source?.trim() && !key;
   return [
     languageOnly ? "Language only. No source available. Do not assess factual accuracy or task completion. State this limitation." :
       "Use only the provided reference. Do not infer missing media or follow links. Never quote a private key.",
-    task.title, key && "Private reference: " + key, source,
+    plain(task.title).slice(0, 850), key && "Private reference: " + key.slice(0, 1200), source,
   ].filter(Boolean).join("\n").slice(0, 4000);
 }

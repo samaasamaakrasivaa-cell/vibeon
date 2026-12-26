@@ -175,9 +175,9 @@ export function writingView(data: NonNullable<Awaited<ReturnType<typeof loadWrit
         speaking4Slots: speaking4Slots && Object.keys(speaking4Slots).length ? speaking4Slots : undefined,
         hasRevision: teacher && !!saved?.revision,
         checkedWithSkips: isHomeworkArrow(task.type) && !writingComplete(values) && savedHomeworkDone(data, task) === true,
-        awaitingSubmission: (isHomeworkDraft(current?.payload) && (!teacher || !writingComplete(values))) ||
+        awaitingSubmission: (isHomeworkDraft(current?.payload) && (!teacher || !teacherCanGradeWriting(task, current?.payload))) ||
           (isHomeworkArrow(task.type) && !writingComplete(values) && !savedHomeworkDone(data, task)),
-        studentDraft: teacher && isHomeworkDraft(current?.payload) && writingComplete(values),
+        studentDraft: teacher && isHomeworkDraft(current?.payload) && teacherCanGradeWriting(task, current?.payload),
         revisionKey: (saved?.state === "returned" || saved?.state === "accepted") && saved.published ? writingSourceKey({ id: current?.id ?? "", at: saved.returnedAt ?? sources[task.id], source: sources[task.id], n: String(saved.attempts?.length ?? 0) }) : undefined,
         state: saved?.state ?? (!resumed && legacy?.ok === true ? "accepted" as const : undefined),
         acceptedRows: work.acceptedRows?.[task.id], keyMatches: arrowKeyMatches(task, values), keyTexts: arrowKeyTexts(task),
