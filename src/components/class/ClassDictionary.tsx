@@ -4,10 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { WordConfirmation } from "@/lib/student/save-personal-word";
 import { wordTranslations } from "@/lib/student/word-translations";
+import { TranslationSource } from "./TranslationSource";
+import type { TranslationSource as Source } from "@/lib/ai/lesson-translation";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 
-type Lookup = { translations: string[] } | { error: string };
+type Lookup = { translations: string[]; source?: Source; personal?: string[] } | { error: string };
 export type DictPending = {
   studentId: string;
   name: string;
@@ -20,6 +22,7 @@ export type SavedWord =
   | { ok: false };
 type DictConfirmation = { studentId: string; id: string; translation: string | null };
 type Props = {
+  translateV2?: boolean;
   lessonId: string;
   preview: boolean;
   canSave: boolean;
@@ -30,7 +33,7 @@ type Props = {
   save: (word: string, translation: string, confirmation?: WordConfirmation | DictConfirmation[]) => Promise<SavedWord>;
 };
 
-export function ClassDictionary({ lessonId, preview, canSave, recipient, audience, who = "all", onWho, save }: Props) {
+export function ClassDictionary({ translateV2, lessonId, preview, canSave, recipient, audience, who = "all", onWho, save }: Props) {
   const { t } = useT();
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState<Lookup | null>(null);
@@ -62,7 +65,7 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, audienc
       const response = await fetch(`/api/class/${encodeURIComponent(lessonId)}/dictionary`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: word }),
+        body: JSON.stringify({ query: word, v2: translateV2 }),
         signal: controller.signal,
       });
       const result: Lookup = await response.json();
@@ -159,12 +162,13 @@ export function ClassDictionary({ lessonId, preview, canSave, recipient, audienc
           </div>
         </Dialog>
       )}
+      {lookup && "translations" in lookup && <TranslationSource {...lookup} />}
       {options.length > 0 && (
         <ul className="mt-2 flex flex-col gap-2">
           {options.map((option) => (
             <li key={option} className="flex items-center justify-between gap-2">
               <span><b>{word}</b> — {option}</span>
-              {canSave && !preview && (
+              {canSave && !preview && option.length <= 200 && (
                 <button type="button" className="iconbtn wplus" disabled={saving || !!success || !!confirmation}
                   aria-label={t("cls.dictAdd", { translation: option })} onClick={() => void add(option)}>
                   <Icon name="plus" size="sm" />

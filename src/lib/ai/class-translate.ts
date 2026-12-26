@@ -1,0 +1,39 @@
+import "server-only";
+import { db } from "../db";
+import type { classAccess } from "../live/access";
+import { lessonDictionaryContext } from "../live/context-dictionary";
+import { wordTranslations } from "../student/word-translations";
+import { allowDictionaryRequest } from "./dictionary-lookup";
+import { AiError, scrub, translateLessonText } from "./gateway";
+import { translationText, translationUnit, type TranslationResult } from "./lesson-translation";
+
+type Access = NonNullable<Awaited<ReturnType<typeof classAccess>>>;
+
+export async function classTranslate(access: Access, userId: string, body: unknown, selection: boolean): Promise<TranslationResult> {
+  const teacherId = access.lesson.teacherId;
+  if (!teacherId || !body || typeof body !== "object" || !("query" in body) ||
+      !("v2" in body) || body.v2 !== true) return { error: "input" };
+  if (!await allowDictionaryRequest({ userId, teacherId })) return { error: "limit" };
+  const text = translationText(body.query);
+  if (!text || (!selection && translationUnit(text) === "text")) return { error: "input" };
+  if (selection && !await lessonDictionaryContext(access, body, true)) return { error: "input" };
+  const users = await db.user.findMany({
+    where: { id: { in: [teacherId, userId, ...access.slot.flatMap(m => m.student?.userId ? [m.student.userId] : [])] } },
+    select: { name: true, lastName: true },
+  });
+  const names = [...users, ...access.slot.map(m => m.student)].flatMap(u => [u?.name, u?.lastName])
+    .flatMap(name => name?.split(/\s+/) ?? []);
+  if (scrub(text, names) !== text) return { error: "input" };
+  try {
+    const result = await translateLessonText(text, { userId, teacherId, names });
+    if (translationUnit(text) !== "word" || access.role !== "student" || !access.own.studentId) return result;
+    const own = await db.word.findFirst({
+      where: { studentId: access.own.studentId, word: { equals: text, mode: "insensitive" } },
+      select: { translation: true },
+    });
+    return { ...result, personal: wordTranslations(own?.translation ?? null) };
+  } catch (error) {
+    return { error: error instanceof AiError && error.code === "limit" ? "limit" :
+      error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name) ? "timeout" : "unavailable" };
+  }
+}

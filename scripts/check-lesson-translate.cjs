@@ -1,0 +1,87 @@
+// #632 isolated browser pair. Add only LESSON_TRANSLATE_V2=1 to the mock app runtime.
+const assert = require("node:assert/strict");
+const { PrismaClient } = require("node:module").createRequire("/app/package.json")("@prisma/client");
+module.exports = async ({ teacher, student, lessonId }) => {
+  assert.equal(process.env.AI_PROVIDER, "mock");
+  assert.equal(process.env.LESSON_TRANSLATE_V2, "1");
+  const db = new PrismaClient();
+  const { templateId, studentId, teacherId } = await db.lessonInstance.findUniqueOrThrow({ where: { id: lessonId } });
+  const sentence = "We can book a table.";
+  const longer = "While looking for the best way to learn a new language, remember to practise a little every single day.";
+  const task = await db.task.create({ data: { templateId, type: "text", title: "Reading",
+    content: sentence + " The cat can run out of food. " + longer, options: { teacherKey: "Hidden clue" } } });
+  const path = "/class/" + lessonId + "?tab=lesson#task-" + task.id;
+  const endpoint = "/api/class/" + lessonId + "/context-dictionary";
+  const requests = [];
+  student.on("request", request => {
+    if (new URL(request.url()).pathname === endpoint) requests.push(request.postDataJSON());
+  });
+  await Promise.all([student.goto(path), teacher.goto(path)]);
+  const select = async (page, phrase) => {
+    const root = page.locator("#task-" + task.id + " .tk-read").first();
+    await root.scrollIntoViewIfNeeded();
+    await root.evaluate((element, phrase) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode, i = node.textContent.indexOf(phrase);
+        if (i < 0) continue;
+        const selection = getSelection();
+        selection.removeAllRanges();
+        const range = document.createRange();
+        range.setStart(node, i);
+        range.setEnd(node, i + phrase.length);
+        selection.addRange(range);
+        return;
+      }
+      throw Error("fixture");
+    }, phrase);
+  };
+  const popup = page => page.locator("[data-word-pop]");
+  await select(student, "cat");
+  await select(student, "book");
+  await popup(student).getByText("книга", { exact: true }).waitFor();
+  assert.deepEqual(requests, [{ v2: true, taskId: task.id, query: "book" }]);
+  await popup(student).getByText("Перевести предложение").click();
+  await popup(student).getByText("Мы можем забронировать столик.").waitFor();
+  assert.deepEqual(requests[1], { v2: true, taskId: task.id, query: sentence });
+  await popup(student).getByText("К выделению").click();
+  await popup(student).getByText("книга", { exact: true }).click();
+  await popup(student).locator(".text-ok").waitFor();
+  assert.equal(await db.word.count({ where: { studentId, word: "book", translation: "книга" } }), 1);
+  await select(student, longer);
+  await popup(student).getByText("Тестовый перевод").waitFor();
+  assert.equal(requests.at(-1).query, longer);
+  await select(teacher, "run out of");
+  await popup(teacher).getByText("исчерпать запас").waitFor();
+  await teacher.locator(".cls-rail button").nth(1).click();
+  const input = teacher.locator("input[aria-label='Слово или фраза на английском']");
+  await input.fill("cat");
+  await input.press("Enter");
+  await teacher.locator("li").filter({ hasText: "кошка" }).first().waitFor();
+  const post = (page, query, id = task.id) => page.request.post(endpoint, { data: { taskId: id, v2: true, query } });
+  const own = await post(student, "book").then(r => r.json());
+  assert.deepEqual(own.personal, ["книга"]);
+  assert.equal((await post(teacher, "book").then(r => r.json())).personal, undefined);
+  const count = () => db.aiCall.count({ where: { teacherId, kind: "translate" } });
+  const before = await count();
+  for (const value of ["Hidden clue", "not from this lesson", "teacher", "mail@example.test", "cat ".repeat(130)]) {
+    assert.equal((await post(student, value)).status(), 400);
+  }
+  await db.lessonInstance.update({ where: { id: lessonId }, data: { live: { contextTranslation: false } } });
+  assert.equal((await post(student, "cat")).status(), 400);
+  assert.equal(await count(), before);
+  assert.equal(await db.aiCache.count(), 0);
+  const other = await db.student.create({ data: { teacherId, name: "Second", status: "ACTIVE", billRule: "manual", price: 0 } });
+  const shared = { templateId, teacherId, startsAt: new Date(), noBill: true, slotId: "translate-pair" };
+  const group = await db.lessonInstance.create({ data: { ...shared, studentId } });
+  const member = await db.lessonInstance.create({ data: { ...shared, studentId: other.id } });
+  const groupResult = await student.request.post("/api/class/" + member.id + "/context-dictionary", {
+    data: { query: "book", v2: true, taskId: task.id },
+  });
+  assert.deepEqual((await groupResult.json()).personal, ["книга"]);
+  await db.lessonInstance.update({ where: { id: group.id }, data: { live: { hidden: [task.id] } } });
+  assert.equal((await student.request.post("/api/class/" + group.id + "/context-dictionary", {
+    data: { query: "book", v2: true, taskId: task.id },
+  })).status(), 400);
+  await db.$disconnect();
+};

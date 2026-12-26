@@ -1,23 +1,29 @@
 import "server-only";
 import { db } from "../db";
 import { classTaskCanBeUsed } from "../class/apply-homework-template";
-import type { TaskOptions } from "../tasks/catalog";
+import { parse } from "../tasks/parse";
+import type { TaskOptions, TaskType } from "../tasks/catalog";
+import { translationText } from "../ai/lesson-translation";
 import { dictionaryQuery } from "../ai/dictionary";
 import type { classAccess, LiveState } from "./access";
 
 type Access = NonNullable<Awaited<ReturnType<typeof classAccess>>>;
 const compact = (text: string) => text.replace(/\s+/g, " ").trim();
 
-export async function lessonDictionaryContext(access: Access, input: unknown) {
+export async function lessonDictionaryContext(access: Access, input: unknown, selectedOnly = false) {
   const live = access.host.live as LiveState;
   const teacher = access.role !== "student";
   if (!teacher && live.contextTranslation === false) return null;
-  if (!input || typeof input !== "object" || !("taskId" in input) || !("query" in input) || !("sentence" in input)) return null;
-  if (typeof input.taskId !== "string" || input.taskId.length > 100 ||
-      typeof input.sentence !== "string" || input.sentence.length > 320) return null;
-  const word = dictionaryQuery(input.query);
-  const wanted = compact(input.sentence);
-  if (!word || !wanted.replace(/[’‘]/g, "'").replace(/[–—]/g, "-").toLowerCase().includes(word.toLowerCase())) return null;
+  if (!input || typeof input !== "object" || !("taskId" in input) || !("query" in input)) return null;
+  if (typeof input.taskId !== "string" || input.taskId.length > 100) return null;
+  const word = selectedOnly ? translationText(input.query) : dictionaryQuery(input.query);
+  if (!word) return null;
+  let wanted = word;
+  if (!selectedOnly) {
+    if (!("sentence" in input) || typeof input.sentence !== "string" || input.sentence.length > 320) return null;
+    wanted = compact(input.sentence);
+    if (!wanted.replace(/[’‘]/g, "'").replace(/[–—]/g, "-").toLowerCase().includes(word.toLowerCase())) return null;
+  }
   if (!teacher && live.hidden?.includes(input.taskId)) return null;
 
   const task = await db.task.findFirst({
@@ -38,6 +44,26 @@ export async function lessonDictionaryContext(access: Access, input: unknown) {
     .replace(/__(.+?)__/g, "$1").replace(/==(.+?)==/g, "$1")
     .replace(/\{(blue|red|green|purple|orange)\}([\s\S]+?)\{\/\w*\}/g, "$2");
   const taskOptions = (task.options ?? {}) as TaskOptions;
+  if (selectedOnly) {
+    // Check only public reading text. Never search arbitrary options, keys or answer payloads.
+    const parsed = parse(task.type as TaskType, task.content);
+    const sources = [task.title, ...(taskOptions.images ?? []).map(image => image.caption ?? "")];
+    switch (parsed.kind) {
+      case "gaps": sources.push(...parsed.lines.flatMap(line => line.flatMap(s => s.t === "text" ? [s.v] : []))); break;
+      case "pairsArrow": sources.push(...parsed.items.map(item => item.q)); break;
+      case "words": sources.push(...parsed.items.map(item => item.hint)); break;
+      case "test": sources.push(parsed.context ?? "", ...parsed.qs.flatMap(q => [q.q, ...q.options])); break;
+      case "tf": sources.push(...parsed.items.map(item => item.s)); break;
+      case "wordset": sources.push(...parsed.items.flatMap(item => [item.word, item.ex])); break;
+      case "lines": if (task.type !== "dictation") sources.push(...parsed.items); break;
+      case "mark": sources.push(...parsed.lines.map(line => line.map(s => s.v).join(""))); break;
+      case "pairs": sources.push(...parsed.pairs.flat()); break;
+      case "columns": sources.push(...parsed.cols.flatMap(c => [c.name, ...c.words])); break;
+      case "sentences": sources.push(...parsed.items.flat()); break;
+      case "text": if (["text", "info", "note", "essay", "record"].includes(task.type)) sources.push(parsed.text); break;
+    }
+    return sources.some(source => compact(strip(source)).includes(word)) ? { word, sentence: word } : null;
+  }
   const options = teacher ? taskOptions : {
     ...taskOptions, teacherKey: undefined, help: taskOptions.help?.hidden ? undefined : taskOptions.help,
   };
