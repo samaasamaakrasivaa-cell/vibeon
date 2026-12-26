@@ -1,10 +1,15 @@
 {
   "claim_id": "0de1b973251be578a23465475ec07336",
   "handoff": null,
-  "issue": null,
+  "issue": 630,
   "key": "DIRECT-BUILDER-MATERIAL-WRITING",
   "owner": "05-builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e",
+    "branch": "codex/builder/630-material-writing",
+    "next": "Implement material answers and test isolated teacher and student flows.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
