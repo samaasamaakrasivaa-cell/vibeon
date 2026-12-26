@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "62a4b62e967023d4aa82309a0c8c500265bcfc50",
     "branch": "codex/builder/654-wordset",
-    "head_sha": "8a75b6ecaaa9451483884e4863f1cd2645b8ea68",
+    "head_sha": "478edbd5eb4f4304c72bf5852e484386aa396751",
     "next": "Check exact CI and lab, coordinate review.",
     "pr": 656,
     "stage": "review",
-    "test_run": 51992740224
+    "test_run": 51993250390
   },
   "release": null,
   "source": "direct",
