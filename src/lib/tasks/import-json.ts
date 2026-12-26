@@ -174,6 +174,32 @@ export function parseImport(text: string): ImpPlan | null {
   return parseImportValue(j);
 }
 
+export type ImportMode = "lesson" | "section" | "exercises";
+export type ImportDestination =
+  | { mode: "lesson"; title: string; placement: "current" | "new"; allowDuplicates?: boolean }
+  | { mode: "section"; title: string; mergeId?: string; allowDuplicates?: boolean }
+  | { mode: "exercises"; beforeTaskId?: string; allowDuplicates?: boolean };
+
+/** Infer the intent of old JSON, but keep the choice editable. Explicit importKind
+ * never depends on task.part heuristics. Multi-lesson documents stay in BookImport. */
+export function inspectLessonImport(raw: string, plan: ImpPlan) {
+  let value: unknown;
+  try { value = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "")); }
+  catch { return null; }
+  const o = record(value);
+  const declared = o.importKind;
+  if (declared !== undefined && declared !== "lesson" && declared !== "section" && declared !== "exercises") return null;
+  const lessons = plan.units.flatMap(u => u.lessons);
+  const multiple = Array.isArray(o.units) || Array.isArray(o.lessons) || lessons.length !== 1;
+  const tasks = lessons[0]?.tasks ?? [];
+  const parts = [...new Set(tasks.map(t => sectionTitle(t.part)).filter(Boolean))];
+  const title = text(o.title).trim();
+  const whole = Boolean(o.teacher || o.duration || o.durationMin || o.subtitle || o.level || tasks.some(t => t.section !== "lesson") || parts.length > 1);
+  const mode: ImportMode = declared === "lesson" || declared === "section" || declared === "exercises" ? declared :
+    Array.isArray(value) || typeof o.type === "string" ? "exercises" : whole ? "lesson" : parts.length === 1 ? "section" : title ? "lesson" : "exercises";
+  return { mode, title: mode === "section" ? (title || parts[0] || "") : title, multiple };
+}
+
 /** Shared normalization for importers that need to report JSON syntax separately. */
 export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask?: (value: unknown, number: number) => void, importOptions?: ImportOptions): ImpPlan | null {
   if (!j || typeof j !== "object") return null;
@@ -203,9 +229,19 @@ export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask
 }
 
 /** Инструкция для Claude (или другого ИИ): как подготовить JSON, который платформа примет без правок. */
-export function importPrompt(scope: "lesson" | "exercise" = "lesson") {
+export function importPrompt(scope: "lesson" | "section" | "exercise" | "exercises" = "lesson") {
   const types = (Object.keys(TYPES) as TaskType[]).filter((k) => TYPES[k].g !== "tech" && HOWTO[k] && !["image", "audio", "video", "picture"].includes(k));
   const markup = types.map((k) => `- "${k}" — ${TYPES[k].en}. ${HOWTO[k]![0]}`).join("\n");
+  if (scope === "section") return `Prepare ONE new VibeOn lesson section, preserving exercise order and keys. Return only valid JSON:
+{"importKind":"section","title":"Grammar","tasks":[{"type":"gap","title":"Complete the sentences","content":"We [went](go) home yesterday."}]}
+All tasks belong to this new section. Use a single section title; don't include lesson-level metadata, homework or a separate words tab. Preserve supported options and teacher-only notes. Do not invent file URLs.
+Task types and markup:
+${markup}`;
+  if (scope === "exercises") return `Prepare one or several VibeOn exercises for an existing section. Return only valid JSON:
+{"importKind":"exercises","tasks":[{"type":"gap","title":"Complete the sentences","content":"We [went](go) home yesterday."}]}
+Keep the exercise order and keys. The teacher selects the destination section during import; omit part, section and lesson metadata. Preserve supported options and teacher-only notes. Do not invent file URLs.
+Task types and markup:
+${markup}`;
   if (scope === "exercise") return `Turn the exercise I give you into exactly ONE VibeOn exercise. Output only a valid JSON object, without Markdown fences or a lesson wrapper:
 {"type":"gap","title":"Complete the sentences in the past simple","content":"We [went](go) home yesterday."}
 
@@ -217,6 +253,7 @@ ${markup}`;
 
 Format:
 {
+  "importKind": "lesson",
   "title": "Lesson title",
   "subtitle": "Short topic line, e.g. Vocabulary: work",
   "level": "B1",

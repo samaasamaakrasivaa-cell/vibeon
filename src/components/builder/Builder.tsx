@@ -87,6 +87,7 @@ export function Builder({ d }: { d: BuilderData }) {
   const [rubrics, setRub] = useState(d.rubrics);
   useEffect(() => { setRub(d.rubrics); }, [d.rubrics]);
   const [active, setActive] = useState(d.rubrics[0]?.id ?? null);
+  const pendingImportedRubric = useRef<string|null>(null);
   const [addSec, setAddSec] = useState(false); // «Новая секция»: своё название или готовое
   const [secName, setSecName] = useState("");
   const [sectionError, setSectionError] = useState<string | null>(null);
@@ -96,7 +97,7 @@ export function Builder({ d }: { d: BuilderData }) {
   const moveTo = (task: BTask, sec: Part, rid: string | null) => {
     go(() => placeTasks(d.id, sec, rid, [...d.tasks.filter((x) => x.id !== task.id && inDest(x, sec, rid)).map((x) => x.id), task.id]));
   };
-  useEffect(() => { if (!rubrics.some((r) => r.id === active)) setActive(rubrics[0]?.id ?? null); }, [rubrics, active]);
+  useEffect(() => { if (pendingImportedRubric.current && rubrics.some(r => r.id === pendingImportedRubric.current)) { setActive(pendingImportedRubric.current); pendingImportedRubric.current = null; } else if (!rubrics.some((r) => r.id === active)) setActive(rubrics[0]?.id ?? null); }, [rubrics, active]);
   // перешли на другой раздел — показать его с начала, а не там, где был прошлый
   const firstShow = useRef(true);
   useEffect(() => { if (firstShow.current) { firstShow.current = false; return; } window.scrollTo({ top: 0 }); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,6 +121,7 @@ export function Builder({ d }: { d: BuilderData }) {
   // Keep the failure independently of the editor's transient error state.
   const [saveState, setSaveState] = useState<"saved" | "saving" | "failed">("saved");
   const [saveFailure, setSaveFailure] = useState<string | null>(null);
+  const [importedCount,setImportedCount]=useState<number|null>(null);
   const savingRef = useRef(false);
 
   const list = d.tasks.filter((x) => x.section === part && (part !== "lesson" || x.rubricId === active || (!x.rubricId && active === rubrics[0]?.id)));
@@ -202,7 +204,7 @@ export function Builder({ d }: { d: BuilderData }) {
         </div>
         <div className="atr">
           {/* импорт виден всегда; на узком экране — только значок */}
-          <button className="btn plain sm" title={t("bld.import")} aria-label={t("bld.import")} onClick={() => setImp("file")}><Icon name="down" size="sm" /><span className="hide-md">{t("bld.import")}</span></button>
+          <button className="btn plain sm" title={t("bld.import")} aria-label={t("bld.import")} onClick={() => {setImportedCount(null);setImp("file");}}><Icon name="down" size="sm" /><span className="hide-md">{t("bld.import")}</span></button>
           <button className="btn plain sm" title={t("bld.coursebook")} aria-label={t("bld.coursebook")} onClick={() => setImp("book")}><Icon name="book" size="sm" /><span className="hide-md">{t("bld.coursebook")}</span></button>
           <TagLessonButton lessonId={d.id} />
           <span className="small hide-md" role="status" style={{ color: saveState === "failed" ? "var(--bad)" : saveState === "saved" && !saveFailure ? "var(--ok)" : "var(--text3)" }}>{saveState === "saving" ? t("common.saving") : saveState === "failed" || saveFailure ? t("bld.notSaved") : `✓ ${t("common.saved")}`}</span>
@@ -237,6 +239,7 @@ export function Builder({ d }: { d: BuilderData }) {
         {saveFailure && <p className="alert mt-3" role="alert">{saveFailure}</p>}
       </Dialog>
       {saveFailure && <div className="alert mx-4 mt-2" role="alert">{saveFailure}</div>}
+      {importedCount!==null&&<div className="impsum ok mx-4 mt-2" role="status"><Icon name="check" size="sm"/>{L(["Imported: ","Импортировано: "])}{importedCount}<button className="btn plain sm ml-auto" onClick={()=>setImportedCount(null)}>{L(["Dismiss","Закрыть"])}</button></div>}
       <div className="bld-grid">
         <nav className="bld-rail" aria-label={t("bld.parts")}>
           {([["lesson", "book", t("bld.lesson")], ["homework", "inbox", t("nav.homework")], ["words", "cards", t("bld.newWords")]] as const).map(([p, ic, label]) => (
@@ -460,7 +463,7 @@ export function Builder({ d }: { d: BuilderData }) {
           onSave={(task) => go(() => saveTask(d.id, editing.task.id === "new" ? null : editing.task.id, { section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, editing.position ?? editing.index, editing.attachmentAnswers !== undefined ? true : undefined), () => setEditing(null))}
         />
       )}
-      {imp === "file" && <ImportDialog hasTasks={d.tasks.length > 0} lessonId={d.id} section={part} rubricId={part === "lesson" ? active : null} onClose={() => setImp(null)} onDone={() => setTimeout(() => router.refresh(), 0)} />}
+      {imp === "file" && <ImportDialog hasTasks={d.tasks.length > 0} lessonId={d.id} section={part} rubricId={part === "lesson" ? active : null} rubrics={rubrics} existingTasks={d.tasks} onClose={() => setImp(null)} onDone={result => { if (result && result.lessonId !== d.id) {router.push("/builder/"+result.lessonId);return;} if(result){setImportedCount(result.n);setPart(result.section);if(result.rubricId){pendingImportedRubric.current=result.rubricId;if(rubrics.some(r=>r.id===result.rubricId))setActive(result.rubricId);}} router.refresh(); }} />}
       {imp === "book" && <BookDialog courseId={d.course.id} onClose={() => setImp(null)} />}
       {shareOpen && <ShareDialog d={d} onClose={() => setShareOpen(false)} />}
       {startOpen && (

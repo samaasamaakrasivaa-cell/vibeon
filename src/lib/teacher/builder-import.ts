@@ -2,9 +2,9 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "../db";
-import { COURSE_CATEGORIES, sectionTitle, type Rubric } from "../tasks/catalog";
+import { COURSE_CATEGORIES, MAX_SECTION_TITLE, sectionTitle, type Rubric } from "../tasks/catalog";
 import { MAX_BUILDER_SECTIONS } from "../tasks/builder-validation";
-import { MAX_TASKS, type ImpMeta, type ImpTask } from "../tasks/import-json";
+import { MAX_TASKS, type ImpMeta, type ImpTask, type ImportDestination } from "../tasks/import-json";
 import { importBookLimitIssue, validateImportTask } from "../tasks/builder-import-validation";
 import { cleanInfo } from "../tasks/teacher-info";
 import { validateImportedMediaOwnership } from "./builder-import-media";
@@ -73,29 +73,75 @@ function taskData(templateId: string, entry: ReturnType<typeof planSections>["en
   return { templateId, section, rubricId, type: task.type, title: task.title, content: task.content, options: task.options as Prisma.InputJsonObject, hidden: task.options.hidden === true, order };
 }
 
-export async function importLessonTasks(params: { teacherId: string; lessonId: string; section: Part; rubricId: string | null; tasks: InputTask[]; replace?: boolean; meta?: ImpMeta; at?: number; lang?: string }): Promise<Result<{ n: number; by: Record<Part,number>; failed: {title:string;error:string}[] }>> {
-  const { teacherId, lessonId, section, rubricId, tasks, replace = false, meta, at, lang = "ru" } = params;
+/** A chosen insertion target is authoritative, not the part strings inside a file. */
+export async function importLessonTasks(params: { teacherId: string; lessonId: string; section: Part; rubricId: string | null; tasks: InputTask[]; replace?: boolean; meta?: ImpMeta; at?: number; lang?: string; destination?: ImportDestination }): Promise<Result<{ n: number; by: Record<Part,number>; failed: {title:string;error:string}[]; lessonId: string; rubricId: string | null; section: Part }>> {
+  const { teacherId, lessonId, section, rubricId, tasks, replace = false, meta, at, lang = "ru", destination } = params;
   if (!["lesson","homework","words"].includes(section)) return fail("not found");
+  if (destination && (!["lesson", "section", "exercises"].includes(destination.mode) || (replace && destination.mode !== "lesson"))) return fail("not found");
+  if (destination?.mode === "lesson" && (!["current","new"].includes(destination.placement) || typeof destination.title !== "string" || destination.title.trim().length > 160 || (destination.placement === "new" && !destination.title.trim()))) return fail(words(lang, "Укажите название урока до 160 символов.", "Enter a lesson title up to 160 characters."));
+  if (destination?.mode === "section" && (typeof destination.title !== "string" || !sectionTitle(destination.title) || sectionTitle(destination.title).length > MAX_SECTION_TITLE)) return fail(words(lang,"Укажите название секции.","Enter a section title."));
   const checked = prepare(tasks, lang); if (!checked.ok) return checked;
+  if (destination?.mode === "section" && checked.tasks.some(t => t.section === "homework" || t.section === "words")) return fail(words(lang,"Для новой секции выберите только задания урока. Для домашки и слов используйте целый урок.","A new section must contain lesson tasks only. Use full lesson for homework and words."));
   if ((meta?.subtitle?.length ?? 0) > 160) return fail(words(lang, "Сократите подзаголовок урока до 160 символов.", "Shorten the lesson subtitle to 160 characters."));
   return db.$transaction(async tx => {
     const own = await tx.lessonTemplate.findFirst({ where: { id: lessonId, unit: { course: { teacherId } } }, select: { id: true } });
     if (!own) return fail("not found");
     await lockBuilderTemplates(tx, [lessonId]);
-    const lesson = await tx.lessonTemplate.findFirst({ where: { id: lessonId, unit: { course: { teacherId } } } });
+    const lesson = await tx.lessonTemplate.findFirst({ where: { id: lessonId, unit: { course: { teacherId } } }, include: { unit: { select: { courseId: true } } } });
     if (!lesson) return fail("not found");
-    if (replace && await builderHistoryProtected(tx, teacherId, [lessonId])) return fail("answers");
+    const isNew = destination?.mode === "lesson" && destination.placement === "new";
+    if (replace && !isNew && await builderHistoryProtected(tx, teacherId, [lessonId])) return fail("answers");
     const current = Array.isArray(lesson.sections) ? (lesson.sections as Rubric[]).filter(r => r?.id && typeof r.title === "string") : [];
-    if (!replace && section === "lesson" && rubricId && !current.some(r => r.id === rubricId))
-      return fail(words(lang, "Секция изменилась. Откройте импорт ещё раз.", "The section has changed. Open the import again."));
+    const staleSection = () => fail(words(lang, "Секция изменилась. Откройте импорт ещё раз.", "The section has changed. Open the import again."));
+    if (!replace && !isNew && !destination && section === "lesson" && rubricId && !current.some(r => r.id === rubricId)) return staleSection();
+    if (destination?.mode === "exercises" && section === "lesson" && rubricId && !current.some(r => r.id === rubricId)) return staleSection();
     for (const task of checked.tasks) if (!await validateImportedMediaOwnership(tx, teacherId, task.options, task.type)) return fail(mediaError(lang));
-    const old = await tx.task.findMany({ where: { templateId: lessonId }, orderBy: [{ order: "asc" }, { id: "asc" }] });
-    const planned = planSections(checked.tasks, current, section, rubricId, replace, !old.some(t => t.section === "lesson"));
+    const old = isNew ? [] : await tx.task.findMany({ where: { templateId: lessonId }, orderBy: [{ order: "asc" }, { id: "asc" }] });
+    let planned: ReturnType<typeof planSections>;
+    let targetSection: Part = section;
+    if (destination?.mode === "section") {
+      const title = sectionTitle(destination.title);
+      const rubrics = current.map(r => ({ ...r }));
+      let target = destination.mergeId ? rubrics.find(r => r.id === destination.mergeId && sectionTitle(r.title).toLowerCase() === title.toLowerCase()) : undefined;
+      if (destination.mergeId && !target) return staleSection();
+      if (!target) {
+        if (rubrics.some(r => sectionTitle(r.title).toLowerCase() === title.toLowerCase())) return fail("section-conflict");
+        // Preserve the implicit first rubric for any old legacy rows.
+        if (!rubrics.length && old.some(r => r.section === "lesson")) rubrics.push({id:randomUUID(),title:"Lead-in"});
+        target = {id:randomUUID(),title};
+        rubrics.push(target);
+      }
+      planned = {rubrics,entries:checked.tasks.map(task => ({task,section:"lesson",rubricId:target!.id})),fallback:target.id};
+      targetSection = "lesson";
+    } else if (destination?.mode === "exercises") {
+      const rubrics = current.length ? current : [{id:randomUUID(),title:"Lead-in"}];
+      const target = rubrics.find(r => r.id === rubricId) ?? rubrics[0];
+      planned = {rubrics,entries:checked.tasks.map(task => ({task,section,rubricId:section === "lesson" ? target.id : null})),fallback:target.id};
+    } else {
+      targetSection = destination?.mode === "lesson" ? "lesson" : section;
+      // Adding a whole lesson to populated material creates distinct lesson
+      // sections rather than merging equal names without a teacher decision.
+      let incoming = checked.tasks;
+      if (destination?.mode === "lesson" && !isNew && !replace && old.length) {
+        const used = new Set(current.map(r => sectionTitle(r.title).toLowerCase()));
+        const names = new Map<string,string>();
+        incoming = incoming.map(task => {
+          if (task.section === "homework" || task.section === "words") return task;
+          const base = sectionTitle(task.part) || "Lead-in", key = base.toLowerCase();
+          if (!names.has(key)) {
+            let name = base, i = 2;
+            while (used.has(name.toLowerCase())) { const suffix = " (" + i++ + ")"; name = base.slice(0,MAX_SECTION_TITLE-suffix.length) + suffix; }
+            used.add(name.toLowerCase()); names.set(key,name);
+          }
+          return {...task,section:"lesson",part:names.get(key)};
+        });
+      }
+      planned = planSections(incoming,isNew ? [] : current,targetSection,destination?.mode === "lesson" ? null : rubricId,isNew || replace,!old.some(t => t.section === "lesson"));
+    }
     if (planned.rubrics.length > MAX_BUILDER_SECTIONS) return fail(limitSections(lang));
     const oldGroups = new Map<string,typeof old>();
     const group = (s:string,rid:string|null) => s + ":" + (s === "lesson" ? rid ?? planned.rubrics[0].id : "");
-    if (!replace) for (const row of old) {
-      // Legacy tasks with null rubric belong to the first section.
+    if (!replace && !isNew) for (const row of old) {
       const key = group(row.section, row.rubricId);
       const rows = oldGroups.get(key) ?? [];
       rows.push(row); oldGroups.set(key, rows);
@@ -107,27 +153,51 @@ export async function importLessonTasks(params: { teacherId: string; lessonId: s
       const rows = newGroups.get(key) ?? [];
       rows.push(entry); newGroups.set(key, rows); by[entry.section]++;
     }
-    // All validation completed before any mutation. A failure during writes rolls everything back.
-    // Append does not overwrite metadata in an existing populated lesson.
-    await tx.lessonTemplate.update({ where: { id: lessonId }, data: { sections: planned.rubrics, ...(replace || !old.length ? lessonMeta(meta) : {}) } });
-    if (replace) await tx.task.deleteMany({ where: { templateId: lessonId } });
+    const targetKey = group(targetSection,planned.fallback);
+    let insertAt = at;
+    if (destination?.mode === "exercises" && destination.beforeTaskId !== undefined) {
+      insertAt = (oldGroups.get(targetKey) ?? []).findIndex(row => row.id === destination.beforeTaskId);
+      if (insertAt < 0) return fail(words(lang,"Место вставки изменилось. Выберите его заново.","Insertion position has changed. Select it again."));
+    }
+    if (destination && !destination.allowDuplicates) for (const [key, entries] of newGroups) {
+      const seen = new Set((destination.mode==="lesson" && destination.placement==="current" && !replace ? old : destination.mode==="section" && !destination.mergeId ? old : oldGroups.get(key) ?? []).map(row => JSON.stringify([row.type,row.title,row.content])));
+      for (const {task} of entries) {
+        const fingerprint = JSON.stringify([task.type,task.title,task.content]);
+        if (task.type !== "divider" && seen.has(fingerprint)) return fail("import-duplicate");
+        seen.add(fingerprint);
+      }
+    }
+    // All validation before mutation. New sibling creation and material are atomic.
+    let targetId = lessonId;
+    if (isNew && destination?.mode === "lesson") {
+      await tx.$queryRaw`SELECT id FROM "Unit" WHERE id = ${lesson.unitId} FOR UPDATE`;
+      const title = destination.title.trim();
+      const siblings = await tx.lessonTemplate.findMany({where:{unitId:lesson.unitId},select:{title:true,order:true}});
+      if (siblings.some(l => l.title.trim().toLowerCase() === title.toLowerCase())) return fail(words(lang,"Урок с таким названием уже есть. Укажите другое название.","A lesson with this name exists. Choose a different name."));
+      const added = await tx.lessonTemplate.create({data:{unitId:lesson.unitId,title,order:Math.max(-1,...siblings.map(l=>l.order))+1,sections:planned.rubrics,...lessonMeta(meta)}});
+      targetId = added.id;
+    } else {
+      const canSetMeta = !destination ? (replace || !old.length) : destination.mode === "lesson" && (replace || (!old.length && !await builderHistoryProtected(tx,teacherId,[lessonId])));
+      await tx.lessonTemplate.update({ where: { id: lessonId }, data: { sections: planned.rubrics, ...(canSetMeta ? lessonMeta(meta) : {}), ...(canSetMeta && destination?.mode === "lesson" && destination.title.trim() ? {title:destination.title.trim()} : {}) } });
+      if (replace) await tx.task.deleteMany({ where: { templateId: lessonId } });
+    }
     const data: Prisma.TaskCreateManyInput[] = [];
     for (const [key, entries] of newGroups) {
       const existing = oldGroups.get(key) ?? [];
-      const target = key === group(section, section === "lesson" ? planned.fallback : null);
-      if (!replace && target && typeof at === "number" && Number.isSafeInteger(at) && at >= 0 && at <= existing.length) {
+      if (!replace && !isNew && key === targetKey && typeof insertAt === "number" && Number.isSafeInteger(insertAt) && insertAt >= 0 && insertAt <= existing.length) {
         for (const [i, row] of existing.entries()) {
-          const order = i >= at ? i + entries.length : i;
+          const order = i >= insertAt ? i + entries.length : i;
           if (row.order !== order) await tx.task.update({ where: { id: row.id }, data: { order } });
         }
-        entries.forEach((entry, i) => data.push(taskData(lessonId, entry, at + i)));
+        entries.forEach((entry, i) => data.push(taskData(targetId, entry, insertAt! + i)));
       } else {
         const firstOrder = existing.reduce((max,row) => Math.max(max, row.order), -1) + 1;
-        entries.forEach((entry,i) => data.push(taskData(lessonId,entry,firstOrder+i)));
+        entries.forEach((entry,i) => data.push(taskData(targetId,entry,firstOrder+i)));
       }
     }
     await tx.task.createMany({ data });
-    return { ok: true as const, n: data.length, by, failed: [] };
+    const first = planned.entries[0];
+    return { ok: true as const, n: data.length, by, failed: [], lessonId:targetId, section:first?.section ?? targetSection, rubricId:first?.rubricId ?? null };
   }, { isolationLevel: "ReadCommitted", timeout: 60_000 });
 }
 
