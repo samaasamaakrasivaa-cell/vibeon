@@ -1,10 +1,15 @@
 {
   "claim_id": "4284798fe4d6a11a185fac4910a28bad",
   "handoff": null,
-  "issue": null,
+  "issue": 634,
   "key": "DIRECT-BUILDER-LIVE-ANSWER-SLOT",
   "owner": "05-builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "aa76bd548f6cfebd6d9d3d302c17fd3a95a6ddf2",
+    "branch": "codex/builder/634-live-answer-slot",
+    "next": "Implement and verify safe live answer slot activation.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
