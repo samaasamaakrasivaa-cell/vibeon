@@ -3,22 +3,29 @@ import { db } from "../db";
 import type { classAccess, LiveState } from "../live/access";
 import { lessonDictionaryContext } from "../live/context-dictionary";
 import { wordTranslations } from "../student/word-translations";
-import { allowDictionaryRequest } from "./dictionary-lookup";
+import { lookupLessonPhrase } from "./context-dictionary";
+import { dictionaryOptions } from "./dictionary";
+import { provider } from "./providers";
+import { allowDictionaryRequest, searchDictionary } from "./dictionary-lookup";
 import { AiError, scrub, translateLessonText } from "./gateway";
 import { translationText, translationUnit, type TranslationResult } from "./lesson-translation";
 
 type Access = NonNullable<Awaited<ReturnType<typeof classAccess>>>;
 
-export async function classTranslate(access: Access, userId: string, body: unknown, selection: boolean): Promise<TranslationResult> {
+export async function classTranslate(access: Access, userId: string, body: unknown, selection: boolean): Promise<TranslationResult | { source: "alice" | "mock-alice"; meanings: string[] }> {
   const teacherId = access.lesson.teacherId;
   if (!teacherId || !body || typeof body !== "object" || !("query" in body) ||
       !("v2" in body) || body.v2 !== true) return { error: "input" };
   if (access.role === "student" && (access.host.live as LiveState | null)?.contextTranslation === false)
     return { error: "input" };
-  if (!await allowDictionaryRequest({ userId, teacherId })) return { error: "limit" };
+  const adding = "intent" in body && body.intent === "add";
+  // The independent Alice lookup charges its own dictionary rate limit.
+  if (!adding && !await allowDictionaryRequest({ userId, teacherId })) return { error: "limit" };
   const text = translationText(body.query);
-  if (!text || (!selection && translationUnit(text) === "text")) return { error: "input" };
-  if (selection && !await lessonDictionaryContext(access, body, true)) return { error: "input" };
+  if (!text || ((adding || !selection) && translationUnit(text) === "text")) return { error: "input" };
+  const sentence = adding && selection && "sentence" in body ? translationText(body.sentence) : text;
+  if (!sentence || (adding && sentence.length > 320) || !sentence.includes(text)) return { error: "input" };
+  if (selection && !await lessonDictionaryContext(access, { ...body, query: sentence }, true)) return { error: "input" };
   const users = await db.user.findMany({
     where: { id: { in: [teacherId, userId, ...access.slot.flatMap(m => m.student?.userId ? [m.student.userId] : [])] } },
     select: { name: true, lastName: true },
@@ -27,6 +34,15 @@ export async function classTranslate(access: Access, userId: string, body: unkno
     .flatMap(name => name?.split(/\s+/) ?? []);
   if (scrub(text, names) !== text) return { error: "input" };
   try {
+    if (adding) {
+      const ctx = { userId, teacherId, names };
+      const lookup = selection
+        ? await lookupLessonPhrase({ word: text, sentence }, ctx)
+        : await searchDictionary(async () => text, ctx);
+      if ("error" in lookup) return { error: lookup.error };
+      const values = "suggestions" in lookup ? lookup.suggestions.map(item => item.translation) : lookup.translations;
+      return { source: provider() === "mock" ? "mock-alice" : "alice", meanings: dictionaryOptions(values) };
+    }
     const result = await translateLessonText(text, { userId, teacherId, names });
     if (translationUnit(text) !== "word" || access.role !== "student" || !access.own.studentId) return result;
     const own = await db.word.findFirst({

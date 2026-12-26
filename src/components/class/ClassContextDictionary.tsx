@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { translationLimit, translationText, type TranslationResult } from "@/lib/ai/lesson-translation";
+import { AddDictionaryWord } from "./AddDictionaryWord";
 import { TranslationSource } from "./TranslationSource";
 import { dictionaryQuery } from "@/lib/ai/dictionary";
 import { useT } from "@/lib/i18n/client";
@@ -267,7 +268,7 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
       {!context && confirmation && (
         <button type="button" className={styles.wordRow} disabled={saving}
           onClick={() => void add(confirmation.value, { id: confirmation.existing.id, translation: confirmation.existing.translation })}>
-          <Icon name="plus" size="sm" />{t("wd.updateTranslation")}
+          <Icon name="plus" size="sm" />{t("wd.updateTranslation")}{translateV2 && ` · ${confirmation.value}`}
         </button>
       )}
       {translations.map(translation => !translateV2 && canSave && !context && !!phrase && translation.length <= 200 ? (
@@ -277,6 +278,8 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
       ) : (
         <div className={styles.wordRow} key={translation}><span>{translation}</span></div>
       ))}
+      {translateV2 && canSave && !context && phrase && valid && !own && !done && !confirmation && !saving &&
+        <AddDictionaryWord lessonId={lessonId} query={selected.query} taskId={selected.taskId} sentence={selected.sentence} add={add} />}
       {canSave && !context && phrase && !done && (own ? (
         <form onSubmit={(event) => { event.preventDefault(); void add(custom); }}>
           <input className={styles.wordOwn} value={custom} maxLength={200} autoFocus placeholder={t("cls.dictOwn")} aria-label={t("cls.dictOwn")}

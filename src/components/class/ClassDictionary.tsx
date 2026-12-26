@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { WordConfirmation } from "@/lib/student/save-personal-word";
 import { wordTranslations } from "@/lib/student/word-translations";
+import { dictionaryQuery } from "@/lib/ai/dictionary";
+import { AddDictionaryWord } from "./AddDictionaryWord";
 import { TranslationSource } from "./TranslationSource";
 import type { TranslationSource as Source } from "@/lib/ai/lesson-translation";
 import { Dialog } from "../Dialog";
@@ -182,6 +184,9 @@ export function ClassDictionary({ translateV2, lessonId, preview, canSave, recip
           ))}
         </ul>
       )}
+      {translateV2 && dictionaryQuery(word) && canSave && !preview && !saving && !manual && !confirmation && !success &&
+        !(saved?.ok && saved.status === "existing") &&
+        <AddDictionaryWord key={JSON.stringify([lessonId, word, who])} lessonId={lessonId} query={word} add={add} />}
       {word && !tooLong && (
         <div className="mt-3 flex flex-col gap-2">
           {canSave && !preview && !success && (
