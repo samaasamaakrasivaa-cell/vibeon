@@ -9,6 +9,7 @@ module.exports = async ({ teacher, student, lessonId }) => {
   const old = await db.word.create({ data: { studentId, word: "cat", translation: "кот", level: 3, definition: "My definition", ownExample: "My cat.", example: "A black cat." } });
   const boundary = "word ".repeat(99) + "test.";
   assert.equal(boundary.length, 500);
+  const idiom = "The test was a piece of cake.";
   const sentence = "We can book a table.";
   const longer = "While looking for the best way to learn a new language, remember to practise a little every single day.";
   const cases = [
@@ -17,7 +18,7 @@ module.exports = async ({ teacher, student, lessonId }) => {
     ["The smell put me off.", "Запах меня оттолкнул."],
   ];
   const task = await db.task.create({ data: { templateId, type: "text", title: "Reading",
-    content: sentence + " The cat can sleep. " + longer + " " + cases.map(c => c[0]).join(" ") + ". " + boundary, options: { teacherKey: "Hidden clue" } } });
+    content: sentence + " The cat can sleep. " + longer + " " + cases.map(c => c[0]).join(" ") + ". " + boundary + " " + idiom, options: { teacherKey: "Hidden clue" } } });
   const path = "/class/" + lessonId + "?tab=lesson#task-" + task.id;
   const endpoint = "/api/class/" + lessonId + "/context-dictionary";
   const requests = [];
@@ -68,12 +69,14 @@ module.exports = async ({ teacher, student, lessonId }) => {
   await popup(student).getByText("книга", { exact: true }).click();
   assert.equal(await popup(student).locator("button").filter({ hasText: "книга" }).count(), 0);
   assert.equal(await db.word.count({ where: { studentId, word: "book" } }), 0);
-  const plus = root => root.locator("[data-ai-word]").getByText("Добавить в словарь", { exact: true });
+  const plus = root => root.locator("[data-ai-word] button").first();
   assert.equal(await db.aiCache.count(), 0);
   assert.equal(await db.aiCall.count({ where: { kind: "dictionary" } }), 0);
-  const meaning = student.waitForResponse(r => r.url().endsWith(endpoint) && r.request().postDataJSON().intent === "add");
-  await plus(popup(student)).click();
-  assert.deepEqual(await (await meaning).json(), { source: "mock-alice", meanings: ["книга", "бронировать"] });
+  const [meaning] = await Promise.all([
+    student.waitForResponse(r => new URL(r.url()).pathname === endpoint),
+    plus(popup(student)).click(),
+  ]);
+  assert.deepEqual(await meaning.json(), { source: "mock-alice", meanings: ["книга", "бронировать"] });
   assert.deepEqual(requests.at(-1), { v2: true, intent: "add", query: "book", taskId: task.id, sentence });
   assert.equal(await db.word.count({ where: { studentId, word: "book" } }), 0);
   await popup(student).locator("[data-ai-word]").getByText("бронировать").click();
@@ -141,6 +144,26 @@ module.exports = async ({ teacher, student, lessonId }) => {
   await manual.press("Enter");
   await popup(teacher).locator("button").filter({ hasText: /обновить|добавить перевод|добавить значение/i }).first().click();
   await popup(teacher).locator(".text-ok").waitFor();
+  // Simulate a literal machine translation and a distinct, context-aware Alice suggestion.
+  const idiomBodies = [];
+  await teacher.route("**/context-dictionary", route => {
+    const request = route.request().postDataJSON();
+    idiomBodies.push(request);
+    return route.fulfill({ json: request.intent === "add"
+      ? { source: "mock-alice", meanings: ["проще простого"] }
+      : { source: "mock", translations: ["кусочек торта"] } });
+  }, { times: 2 });
+  await select(teacher, "a piece of cake");
+  await popup(teacher).getByText("кусочек торта").waitFor();
+  await popup(teacher).getByText("Перевести предложение").waitFor();
+  await plus(popup(teacher)).click();
+  await popup(teacher).locator(".text-ok").waitFor();
+  assert.deepEqual(idiomBodies, [
+    { v2: true, taskId: task.id, query: "a piece of cake" },
+    { v2: true, taskId: task.id, intent: "add", query: "a piece of cake", sentence: idiom },
+  ]);
+  assert.equal(await db.word.count({ where: { studentId, word: "a piece of cake", translation: "проще простого" } }), 1);
+  assert.equal(await db.word.count({ where: { translation: "кусочек торта" } }), 0);
   await teacher.locator(".cls-rail button").nth(1).click();
   const input = teacher.locator("input[aria-label='Слово или фраза на английском']");
   await input.fill("cat");
