@@ -7,11 +7,11 @@
   "progress": {
     "base_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e",
     "branch": "codex/assessment/master-13",
-    "head_sha": "63ffb15e142d278b142507cd449cda0938c76f92",
-    "next": "Integrate current main in draft 591, isolate writes, test withdrawn Speaking evidence, snapshots, rollback and synthetic real-model access. No activation.",
+    "head_sha": "1dda393f4886449af880005c2b1c696869eacbdd",
+    "next": "Dot coordinates isolated Yandex access for synthetic provider run and QA.M01-M10 checks. Keep Draft and reader-only until owner approval.",
     "pr": 591,
-    "stage": "implementation",
-    "test_run": 51578092736
+    "stage": "blocked",
+    "test_run": 51939977553
   },
   "release": null,
   "source": "direct",
