@@ -9,7 +9,7 @@
     "branch": "codex/teacher/homework-p3",
     "head_sha": "41bc31a64a577f7222badd7c5e880c5b0756cdfa",
     "merge_sha": "b02bae956f8a6b0ad044729b43d8f8dcb16aef5e",
-    "next": "Продолжение #540 после #631 в PR #633, codex/teacher/homework-p3-materials, eeb4e173 от aa76bd54. Проверка CI и ревью 00. G3-06 ждёт демо-пару 01, урок, изоляцию и допуск 00. Пилот выключен.",
+    "next": "PR #633 codex/teacher/homework-p3-materials eeb4e173 от aa76bd54. CI 3/3, стык 09 принят #633:8093160084. Ждём 07, ревью 00 и выпуск. G3-06 требует пары и урока 01, изоляции и допуска 00. Пилот выкл.",
     "pr": 546,
     "stage": "review",
     "test_run": 50638916254
