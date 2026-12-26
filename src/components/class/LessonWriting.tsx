@@ -2,24 +2,25 @@
 
 import { useState } from "react";
 import type { WritingValues, WritingField, WritingSpan } from "@/lib/homework-writing";
+import type { AnswerScope } from "@/lib/class/lesson-answers";
 import { Icon } from "../Icon";
 import { FieldEditor, PublishedWritingFeedback } from "./HomeworkWriting";
 
 type Props = {
-  lessonId: string; studentId: string; taskId: string; revision?: string;
+  lessonId: string; studentId: string; taskId: string; answerScope?: AnswerScope;
   values: WritingValues; teacher: boolean;
 };
 type Fields = Record<string, WritingField>;
 type Result = { version: string; fields?: Fields; suggestions?: Record<string, WritingSpan[]>; partial?: boolean };
 
 export function LessonWriting(props: Props) {
-  const identity = JSON.stringify([props.lessonId, props.studentId, props.taskId, props.revision, props.values]);
+  const identity = JSON.stringify([props.lessonId, props.studentId, props.taskId, props.answerScope, props.values]);
   const [opened, setOpened] = useState("");
   return <Panel key={identity} {...props} changed={!!opened && opened !== identity}
     onOpen={() => setOpened(identity)} />;
 }
 
-function Panel({ lessonId, studentId, taskId, revision, values, teacher, changed, onOpen }: Props & {
+function Panel({ lessonId, studentId, taskId, answerScope, values, teacher, changed, onOpen }: Props & {
   changed: boolean; onOpen: () => void;
 }) {
   const [fields, setFields] = useState<Fields>();
@@ -36,7 +37,7 @@ function Panel({ lessonId, studentId, taskId, revision, values, teacher, changed
     try {
       const response = await fetch(`/api/class/${encodeURIComponent(lessonId)}/writing`, {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(90000),
-        body: JSON.stringify({ type, taskId, studentId, revision, values, ...(type === "publish" ? { fields, version } : {}) }),
+        body: JSON.stringify({ type, taskId, studentId, answerScope, values, ...(type === "publish" ? { fields, version } : {}) }),
       });
       if (response.status === 409) {
         setFields(undefined);

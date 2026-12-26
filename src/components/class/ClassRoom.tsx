@@ -2267,7 +2267,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           {!inHw && !d.preview && sid && sid !== "_" && (!gTeacher || m) && task.section === "lesson" &&
             !hidden.has(task.id) && !task.options.teacherOnly && lessonWriting(task) &&
             <LessonWriting key={sid} lessonId={d.id} studentId={sid} taskId={task.id} teacher={teacher}
-              revision={builderRevision(task.options)} values={writingValues(task, answer)} />}
+              answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
           {writing && teacher && !(autoCheckedHomework.has(task.id) && !writingComplete(writingValues(task, answer))) && !returnedHomework.has(task.id) && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
             taskId={task.id} values={writingValues(task, answer)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id}
             complete={(savedTaskIds.has(task.id) && homeworkTaskDone(task, answer, confirmedWriting(task.id)) === true) || (writing && writingComplete(writingValues(task, answer)))}

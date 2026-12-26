@@ -24,7 +24,8 @@ module.exports = async ({ teacher, student, lessonId }) => {
   assert.equal(await button(card(teacher, "speak"), ai).count(), 0);
   assert(await button(card(teacher, "open"), ai).isDisabled());
   const text = "I has a cat.";
-  const base = { taskId: tasks.open.id, studentId, values: { 0: text, 1: "" } };
+  const answerScope = { revision: null, assigned: false, generation: 0 };
+  const base = { answerScope, taskId: tasks.open.id, studentId, values: { 0: text, 1: "" } };
   const post = (p, data) => p.request.post(endpoint, { data: { ...base, ...data } });
   for (const type of ["open", "essay", "image", "text"]) {
     const t = card(teacher, type), s = card(student, type);
@@ -71,6 +72,52 @@ module.exports = async ({ teacher, student, lessonId }) => {
     assert.equal(await s.locator(".pl-error-mark").count(), 0);
   }
   assert.deepEqual(await db.homework.findUnique({ where: { lessonInstanceId: lessonId } }), homework);
+  // A continued lesson can show the prior text but must not inherit its publication.
+  const continued = await db.lessonInstance.create({ data: {
+    teacherId, templateId, studentId, startsAt: new Date(Date.now() - 3600000), noBill: true,
+  } });
+  const lessonUrl = "/class/" + continued.id + "?tab=lesson#task-" + base.taskId;
+  const request = (page, data) => page.request.post("/api/class/" + continued.id + "/writing", {
+    data: { ...base, values: { 0: "We have a cat.", 1: "" }, ...data },
+  });
+  await teacher.goto(lessonUrl);
+  await button(card(teacher, "open"), ai).click();
+  await card(teacher, "open").getByText(/Новых замечаний нет/).waitFor();
+  const carried = await request(teacher, { type: "read" }).then(r => r.json());
+  assert.equal(carried.fields, null);
+  const assignment = await db.homework.create({ data: {
+    lessonInstanceId: continued.id, extraTaskIds: [base.taskId], manual: true,
+  } });
+  const assigned = { ...answerScope, assigned: true };
+  // The still-open panel and a fresh request must both refuse to check the old text.
+  await button(card(teacher, "open"), "Отправить ученику").click();
+  await card(teacher, "open").getByText(/Ответ или пометки изменились/).waitFor();
+  assert.equal((await request(teacher, { type: "ai", answerScope: assigned })).status(), 409);
+  assert.equal((await request(student, { type: "read", answerScope: assigned })).status(), 409);
+  const key = { taskId: base.taskId, lessonInstanceId: continued.id, studentId };
+  const priorReview = { payload: { val: { 0: "We have a cat." } },
+    status: "REVIEWED", attempts: 1, teacherReview: { ok: true, comment: "Prior review" }, shownToStudent: true,
+  };
+  const current = await db.answer.upsert({ where: { lessonInstanceId_taskId_studentId: key },
+    create: { ...key, ...priorReview }, update: priorReview });
+  const fields = { 0: { text: "We have a cat.", spans: [] }, 1: { text: "", spans: [] } };
+  const publish = { type: "publish", answerScope: assigned, fields };
+  assert.equal((await request(teacher, { ...publish, version: carried.version })).status(), 409);
+  const fresh = await request(teacher, { type: "read", answerScope: assigned }).then(r => r.json());
+  assert.equal((await request(teacher, { ...publish, version: fresh.version })).status(), 200);
+  assert.deepEqual((await request(student, { type: "read", answerScope: assigned }).then(r => r.json())).fields, fields);
+  const publication = await db.aiReview.findFirstOrThrow({ where: { lessonInstanceId: continued.id, taskType: "lesson_writing" } });
+  const legacy = await teacher.request.post("/api/class/" + continued.id + "/act", {
+    data: { type: "review", taskId: base.taskId, aiReviewId: publication.id, ok: false },
+  });
+  assert.equal(legacy.status(), 400);
+  assert.equal((await legacy.json()).error, "review");
+  assert.deepEqual(await db.aiReview.findUnique({ where: { id: publication.id } }), publication);
+  assert.deepEqual(await db.homework.findUnique({ where: { id: assignment.id } }), assignment);
+  const saved = await db.answer.findUniqueOrThrow({ where: { id: current.id } });
+  for (const key of ["payload", "status", "attempts", "teacherReview", "shownToStudent"]) assert.deepEqual(saved[key], current[key]);
+  await db.lessonInstance.update({ where: { id: continued.id }, data: { live: { hidden: [base.taskId] } } });
+  assert.equal((await request(student, { type: "read", answerScope: assigned })).status(), 404);
   const second = await db.student.create({ data: { teacherId, name: "Second", billRule: "manual", price: 0, status: "ACTIVE" } });
   assert.equal((await post(teacher, { type: "ai", studentId: second.id })).status(), 404);
   const group = { teacherId, templateId, slotId: "test-writing", startsAt: new Date(), noBill: true };

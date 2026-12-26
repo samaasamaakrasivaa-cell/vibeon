@@ -10,13 +10,17 @@ import { lessonWriting } from "@/lib/class/lesson-writing";
 import { isEmptyPayload } from "@/lib/class/carry";
 import { builderRevision } from "@/lib/tasks/builder-revision";
 import { materialWriting } from "@/lib/tasks/image-answer";
-import { writingField, writingValues } from "@/lib/homework-writing";
+import { classroomHomework } from "@/lib/class/homework-template";
+import { sameAnswerScope } from "@/lib/class/lesson-answers";
+import { isAssignedHomeworkTask } from "@/lib/homework-review";
+import { readWritingWork, writingField, writingValues } from "@/lib/homework-writing";
 import { suggestWritingEdits, WritingAiError } from "@/lib/homework-writing-ai";
 import { AiError } from "@/lib/ai/gateway";
 
 const command = z.object({
   taskId: z.string().min(1).max(100), studentId: z.string().min(1).max(100),
-  revision: z.string().optional(), values: z.record(z.string().max(20000)),
+  answerScope: z.object({ revision: z.string().nullable(), generation: z.number().int().nonnegative(), assigned: z.boolean() }),
+  values: z.record(z.string().max(20000)),
 }).and(z.discriminatedUnion("type", [
   z.object({ type: z.literal("read") }),
   z.object({ type: z.literal("ai") }),
@@ -52,13 +56,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     template: { unit: { course: { teacherId } } },
   } });
   if (!task || !lessonWriting(task) || (task.options as { teacherOnly?: boolean } | null)?.teacherOnly) return reply(404);
-  if (builderRevision(task.options) !== action.revision) return reply(409);
 
   // The timer also updates Answer.updatedAt. Bind to the actual answer, attempt and exact slot contents.
   const where = { ...scope, teacherId, taskType: "lesson_writing", status: "published" };
   const snapshot = async (client: Prisma.TransactionClient) => {
+    const current = await client.lessonInstance.findFirst({ where: {
+      id: member.id, teacherId, studentId, slotId: member.slotId, student: { teacherId, ...(access.role === "student" ? { userId: user.id } : {}) },
+    }, include: { homework: true } });
+    const host = await client.lessonInstance.findUnique({ where: { id: access.host.id } });
+    const latest = await client.task.findUnique({ where: { id: task.id } });
+    if (!current || !host || host.teacherId !== teacherId || host.slotId !== member.slotId ||
+        host.templateId !== task.templateId || (host.live as LiveState | null)?.hidden?.includes(taskId) ||
+        !isDeepStrictEqual(task, latest)) return null;
+    const assigned = isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId));
+    const generation = readWritingWork(current.live).history?.[taskId]?.length ?? 0;
+    if (!sameAnswerScope(action.answerScope, {
+      revision: builderRevision(task.options) ?? null, assigned, generation: assigned ? generation : 0,
+    })) return null;
     let row = await client.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: scope } });
-    if (isEmptyPayload(row?.payload)) {
+    if (!assigned && isEmptyPayload(row?.payload)) {
       row = await client.answer.findFirst({ where: {
         taskId, studentId, lessonInstanceId: { notIn: access.slot.map(m => m.id) },
         lessonInstance: { teacherId, studentId, templateId: task.templateId, startsAt: { lt: access.host.startsAt } },
@@ -68,7 +84,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const values = writingValues(task, row?.payload);
     const last = await client.aiReview.findFirst({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { id: true, input: true, final: true } });
-    const source = createHash("sha256").update(JSON.stringify([scope, action.revision, row?.id, row?.attempts, values])).digest("hex");
+    const source = createHash("sha256").update(JSON.stringify([scope, action.answerScope, generation, row?.id, row?.attempts, values])).digest("hex");
     const version = createHash("sha256").update(JSON.stringify([source, last?.id])).digest("hex");
     const fields = (last?.input as { source?: string } | undefined)?.source === source ? last?.final : null;
     return { values, version, fields, source };
@@ -78,15 +94,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       // Same lock order as class input. Concurrent edits and other teacher tabs must not overwrite this review.
       await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id IN (${member.id}, ${access.host.id}) ORDER BY id FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${task.id} FOR SHARE`;
-      const current = await tx.lessonInstance.findFirst({ where: {
-        id: member.id, teacherId, studentId, slotId: member.slotId, student: { teacherId },
-      } });
-      const host = await tx.lessonInstance.findUnique({ where: { id: access.host.id } });
-      const latest = await tx.task.findUnique({ where: { id: task.id } });
-      if (!current || !host || host.teacherId !== teacherId || host.slotId !== member.slotId ||
-          host.templateId !== task.templateId || (host.live as LiveState | null)?.hidden?.includes(taskId) ||
-          !isDeepStrictEqual(task, latest)) return reply(409);
-      const { values, version, source } = await snapshot(tx);
+      const saved = await snapshot(tx);
+      if (!saved) return reply(409);
+      const { values, version, source } = saved;
       if (action.version !== version || !isDeepStrictEqual(values, action.values)) return reply(409);
       if (!Object.values(values).some(text => text.trim())) return reply(422);
       if (!isDeepStrictEqual(values, Object.fromEntries(Object.entries(action.fields).map(([k, f]) => [k, f.text]))) ||
@@ -96,7 +106,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       return reply(200);
     });
   }
-  const { values, version, fields } = await snapshot(db);
+  const saved = await snapshot(db);
+  if (!saved) return reply(409);
+  const { values, version, fields } = saved;
   if (!isDeepStrictEqual(values, action.values)) return reply(409);
   if (!Object.values(values).some(text => text.trim())) return reply(422);
   if (action.type === "read") return reply(200, { version, fields });
@@ -105,7 +117,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const result = await suggestWritingEdits(values, user.id,
       [user.name, user.lastName, member.student.name, member.student.lastName], user.lang === "EN" ? "en" : "ru",
       materialWriting(task) || task.type === "essay" || task.type === "image");
-    if ((await snapshot(db)).version !== version || !isDeepStrictEqual(task, await db.task.findUnique({ where: { id: task.id } }))) return reply(409);
+    if ((await snapshot(db))?.version !== version) return reply(409);
     return reply(200, { ...result, version, fields });
   } catch (error) {
     const reason = error instanceof WritingAiError || error instanceof AiError ? error.code :
