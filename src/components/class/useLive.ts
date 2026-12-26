@@ -70,15 +70,18 @@ export function useLive(lessonId: string, onEvent: Handler, onConnect?: () => vo
     // Leave room for smaller lifecycle requests such as the activity ping.
     const reserved = size && keepaliveBytes.current + size <= 60 * 1024 ? size : 0;
     keepaliveBytes.current += reserved;
+    // A half-open POST must not block all later edits to the same note.
+    const controller = type === "snote" && !keepalive ? new AbortController() : undefined;
+    const timeout = controller && setTimeout(() => controller.abort(), 8000);
     return fetch(`/api/class/${lessonId}/act`, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body, keepalive: reserved > 0,
+      body, signal: controller?.signal, keepalive: reserved > 0,
     })
       .then(async (response) => {
         const result = await response.json();
         return response.ok ? result : { ...result, ok: false };
       }).catch(() => ({ ok: false }))
-      .finally(() => { keepaliveBytes.current -= reserved; });
+      .finally(() => { clearTimeout(timeout); keepaliveBytes.current -= reserved; });
   }, [lessonId]);
   return { connected, send };
 }
