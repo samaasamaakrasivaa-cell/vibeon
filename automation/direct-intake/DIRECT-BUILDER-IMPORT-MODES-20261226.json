@@ -1,0 +1,16 @@
+{
+  "claim_id": "dot-628-import-modes-20261226",
+  "handoff": null,
+  "issue": 628,
+  "key": "DIRECT-BUILDER-IMPORT-MODES-20261226",
+  "owner": "dot",
+  "progress": {
+    "stage": "implementation",
+    "branch": "codex/dot/628-import-modes",
+    "base_sha": "761d508ba334157c589daa2c65586e52c928fbac",
+    "next": "Implement three modes, local isolated acceptance, CI and release."
+  },
+  "release": null,
+  "source": "direct",
+  "version": 1
+}
