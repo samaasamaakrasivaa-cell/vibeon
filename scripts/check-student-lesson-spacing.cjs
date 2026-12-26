@@ -14,7 +14,7 @@ module.exports = async function checkStudentLessonSpacing(student) {
         await new Promise(requestAnimationFrame);
         const main = document.querySelector(".as-student main");
         const cards = [...main.querySelectorAll(':scope > [id^="task-"]')];
-        const boxes = cards.map(card => card.querySelector(".tk, .tk-hr").getBoundingClientRect());
+        const boxes = cards.map(card => card.querySelector(".tk").getBoundingClientRect());
         const gaps = [], separators = [];
         for (let i = 1; i < cards.length; i++) {
           const divider = cards[i].querySelector(".tk-hr") || cards[i - 1].querySelector(".tk-hr");
@@ -28,8 +28,7 @@ module.exports = async function checkStudentLessonSpacing(student) {
       });
       const { gaps, separators, header, overflow } = measurement;
       assert.ok(gaps.length && separators.length >= 2, "Check mixed lesson fixture");
-      for (const gap of gaps) assert.equal(gap, width <= 820 ? 16 : 20, width + "px lesson");
-      for (const gap of separators) assert.equal(gap, 18, width + "px divider");
+      for (const gap of [...gaps, ...separators]) assert.equal(gap, width <= 820 ? 16 : 20, width + "px lesson");
       assert.equal(header, 16);
       assert.equal(overflow, 0);
       results.push({ width, ...measurement });

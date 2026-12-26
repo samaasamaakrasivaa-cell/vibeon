@@ -711,13 +711,12 @@
   container-type: inline-size;
 }
 
-/* Разделители без data-lesson-context уже имеют свои поля. */
-:global(.as-student) .lessonTask[data-lesson-context] + .lessonTask[data-lesson-context] {
+:global(.as-student) .lessonTask + .lessonTask {
   margin-block-start: calc(5 * var(--spacing));
 }
 
 @media (max-width: 820px) {
-  :global(.as-student) .lessonTask[data-lesson-context] + .lessonTask[data-lesson-context] {
+  :global(.as-student) .lessonTask + .lessonTask {
     margin-block-start: calc(4 * var(--spacing));
   }
 }
