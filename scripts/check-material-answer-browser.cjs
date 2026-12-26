@@ -147,6 +147,18 @@ async function main() {
     await modal().waitFor({ state: "hidden" });
     assert((await taskRows(l.id))[0].options.answer);
     console.log("PASS previews, toggle, edit");
+    const dialogue = await db.task.create({
+      data: {
+        section: "lesson",
+        rubricId: "a",
+        order: 10,
+        type: "speak",
+        templateId: l.id,
+        title: "Dialogue practice",
+        content: "Say hello",
+        options: { answer: true, aiTalk: true },
+      },
+    });
     const lesson = await db.lessonInstance.create({
       data: {
         templateId: l.id,
@@ -175,6 +187,34 @@ async function main() {
     await slot(pupil, rows[0]).waitFor();
     assert(!(await pupil.content()).includes(privateKey));
     for (const row of rows) await slot(pupil, row).waitFor();
+    const mark = rows.find((row) => row.type === "mark");
+    await write(dialogue, "Plan first");
+    const dialogCard = pupil.locator("#task-" + dialogue.id);
+    await button("Начать разговор", dialogCard).click();
+    const reply = dialogCard.locator("form input");
+    await reply.fill("Hello there");
+    await reply.press("Enter");
+    await until(
+      () => saved(dialogue),
+      (a) => a?.payload?.talk?.length >= 3,
+    );
+    await write(dialogue, "Plan after");
+    const turn = await saved(dialogue);
+    assert.equal(turn.payload.talk[1].text, "Hello there");
+    assert.equal(turn.payload.val[0], "Plan after");
+    assert(!turn.payload.talkFinished);
+    console.log("PASS mock dialogue with plan before and after turn");
+    const wordset = rows.find((row) => row.type === "wordset");
+    const example = pupil.locator("#task-" + wordset.id + " textarea.tk-winput");
+    await example.fill("A small house.");
+    await example.blur();
+    await until(
+      () => saved(wordset),
+      (a) => a?.payload?.["wordExample:0"]?.text === "A small house.",
+    );
+    await write(wordset, "A written answer");
+    assert.equal((await saved(wordset)).payload["wordExample:0"].text, "A small house.");
+    console.log("PASS word example and written answer coexist");
     await write(rows[0], "I has a plan.");
     await until(
       () => slot(p, rows[0]).inputValue(),
@@ -235,7 +275,7 @@ async function main() {
         status: "DONE",
         startsAt: new Date(),
         finishedAt: new Date(),
-        homework: { create: { manual: true, taskIds: [hw.id] } },
+        homework: { create: { manual: true, taskIds: [hw.id, mark.id] } },
       },
     });
     historicalId = homework.id;
@@ -252,7 +292,7 @@ async function main() {
     await box.fill(" ");
     await box.blur();
     await until(answer, (r) => r?.payload?.val?.[0] === " ");
-    const submit = pupil.locator("[data-hw-submit]").first();
+    const submit = pupil.locator("#task-" + hw.id + " [data-hw-submit]").first();
     assert(await submit.isDisabled());
     await box.fill("I has a plan.");
     await box.blur();
@@ -260,6 +300,24 @@ async function main() {
     await submit.click();
     await until(answer, (r) => r?.status === "NEEDS_REVIEW" && !r.payload.hwDraft);
     console.log("PASS homework long text, empty, draft, explicit submit");
+    {
+      const response = () => db.answer.findFirst({ where: { lessonInstanceId: homework.id, taskId: mark.id } });
+      const box = slot(pupil, mark);
+      await box.fill("First write, then highlight.");
+      await box.blur();
+      await until(response, (a) => a?.payload?.hwDraft);
+      const submit = pupil.locator("#task-" + mark.id + " [data-hw-submit]").first();
+      assert(await submit.isDisabled());
+      await pupil
+        .locator("#task-" + mark.id + " [data-w]")
+        .first()
+        .press("Enter");
+      const selected = await until(response, (a) => Object.values(a?.payload?.sel ?? {}).some(Boolean));
+      console.log("PASS saved colour", JSON.stringify(selected.payload.sel));
+      await submit.click();
+      await until(response, (a) => a?.status === "NEEDS_REVIEW");
+      console.log("PASS mandatory highlight then submit");
+    }
     await p.goto("/homework/" + homework.id + "?edit=" + hw.id);
     await button("Проверить ошибки с ИИ").click();
     await button("Отклонить").click();

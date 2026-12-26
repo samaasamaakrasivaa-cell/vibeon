@@ -19,15 +19,7 @@ async function main() {
       const u=await db.user.create({data:{name,email:randomUUID()+'@example.test',lang:'RU',role:teacher?'TEACHER':'STUDENT',sessions:{create:{tokenHash:createHash('sha256').update(token).digest('hex'),expiresAt:new Date(Date.now()+86400000)}},...(teacher?{teacherProfile:{create:{trialUntil:new Date(Date.now()+86400000)}}}:{})}});
       const ctx=await browser.newContext({baseURL:base,viewport:{width:1420,height:900},locale:'ru-RU'});
       await ctx.addCookies([{name:'vo_session',value:token,url:base},{name:'lang',value:'ru',url:base}]);
-      await ctx.route('**/*',route=>{
-        const request=route.request(), url=new URL(request.url());
-        if(url.origin!==base)return route.abort();
-        // Navigation flushes elapsed time into the very rows compared below.
-        // Keep the snapshot deterministic without suppressing any material or answer writes.
-        if(url.pathname.endsWith('/act') && request.method()==='POST' && request.postDataJSON()?.type==='tick')
-          return route.fulfill({json:{ok:true}});
-        return route.continue();
-      });
+      await ctx.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
       return {id:u.id,ctx};
     }
     const teacher=await user('Synthetic teacher',true), pupil=await user('Synthetic learner'), other=await user('Other learner');
@@ -49,10 +41,15 @@ async function main() {
     const errors=[]; for (const page of [builder,t,p,q]) { page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000); }
     // Timing pings are independent and legitimately change updatedAt/durations.
     // Freeze them only in this test so the complete Answer rows can be compared.
-    for (const page of [p,q]) await page.route(/\/api\/class\/[^/]+\/act$/, route => {
-      if (route.request().method()==='POST' && route.request().postDataJSON()?.type==='tick')
-        return route.fulfill({ json: { ok: true } });
-      return route.fallback();
+    // pagehide uses keepalive, which can bypass Playwright routing on navigation.
+    for (const page of [p,q]) await page.addInitScript(() => {
+      const send = window.fetch.bind(window);
+      window.fetch = (url, init) => {
+        if (typeof url === 'string' && /^\/api\/class\/[^/]+\/act$/.test(url) &&
+            init?.method === 'POST' && typeof init.body === 'string' && JSON.parse(init.body).type === 'tick')
+          return Promise.resolve(Response.json({ok:true}));
+        return send(url, init);
+      };
     });
     const go=async(page,path)=>{let response=await page.goto(path,{waitUntil:'domcontentloaded'});assert.equal(response.status(),200);};
     const card=(page,id)=>page.locator('#task-'+id);
