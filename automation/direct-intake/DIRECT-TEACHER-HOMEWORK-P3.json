@@ -9,7 +9,7 @@
     "branch": "codex/teacher/homework-p3",
     "head_sha": "41bc31a64a577f7222badd7c5e880c5b0756cdfa",
     "merge_sha": "b02bae956f8a6b0ad044729b43d8f8dcb16aef5e",
-    "next": "PR #633 codex/teacher/homework-p3-materials 80956559 от 696faaa2, CI 3/3. Сайт 696faaa2 и проверки #540:8099275551. 09 ОК. Ждём 07, ревью 00 и выпуск. G3-06 у 01 после допуска, пилот выключен.",
+    "next": "#633 codex/teacher/homework-p3-materials 80956559 от 696faaa2, CI 3/3. Сайт 62a4b62e. С main проверено b6a5c5da #633:8100402404. 09 ОК, ждём 07, 00 и выпуск. G3-06 у 01 после допуска. Пилот выключен.",
     "pr": 546,
     "stage": "review",
     "test_run": 50638916254
