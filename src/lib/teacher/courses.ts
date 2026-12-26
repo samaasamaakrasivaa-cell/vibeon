@@ -1,4 +1,5 @@
 "use server";
+import { imageAnswerOn, materialAnswerOn } from "../tasks/image-answer";
 import { editEarlierHomeworkTask } from "./edit-homework-task";
 import { preserveHomeworkBeforeTemplateChange } from "../class/apply-homework-template";
 import { withLessonLifecycleLock } from "../live/lesson-session";
@@ -18,7 +19,7 @@ import { COURSE_CATEGORIES, emptyTaskFields, cleanHomeworkContext, isTaskTimerSe
 import { cleanInfo, type TInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema } from "../tasks/course-outline";
 import { appendCourseUnit, orderCourseUnits, saveCourseOutlineUnits, withCourseUnits } from "./course-units";
-import { builderHistoryProtected, builderTransactionOptions, lockBuilderTemplates } from "./builder-history";
+import { issuedHomeworkCard, builderHistoryProtected, builderTransactionOptions, lockBuilderTemplates } from "./builder-history";
 import { activeMaterialSections, isArchivedMaterial } from "../tasks/archived-material";
 import { validateBuilderTask } from "../tasks/builder-validation";
 import { importMediaIssue } from "../tasks/builder-import-validation";
@@ -528,6 +529,32 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
       const sameLiveCard = current.type === data.type && current.section === "lesson" && data.section === "lesson" &&
         current.rubricId === data.rubricId && !current.hidden && !data.hidden &&
         !!old.teacherOnly === !!submitted.teacherOnly;
+      // A template can already have issued homework or reviewed answers. A
+      // pure opt-in adds an input, never a rewrite of the shared prompt. Compare
+      // the raw editor snapshot (including keys, tags and revision) under lock,
+      // and write from storage so even unknown legacy options survive.
+      const enabling = (old.answer === undefined || old.answer === false) && submitted.answer === true &&
+        (imageAnswerOn(data) || materialAnswerOn(data));
+      if (enabling && sameLiveCard && !old.teacherOnly && !attachment &&
+          current.title === rawTitle && current.content === rawContent &&
+          isDeepStrictEqual({ ...old, answer: true }, submitted)) {
+        // A written requirement must not retroactively change an issued
+        // homework total. A speaking plan never counts towards completion.
+        if (current.type !== "speak" && await issuedHomeworkCard(tx, teacher.id, taskId))
+          return { ok: false as const, error: lang === "ru"
+            ? "Эта карточка уже выдана как домашнее задание. Новое поле изменит условия его выполнения."
+            : "This card has already been issued as homework. Adding a field would change its requirements." };
+        await tx.task.update({ where: { id: taskId }, data: {
+          options: { ...(current.options as Prisma.JsonObject), answer: true, builderRevision: randomUUID() },
+        } });
+        return { ok: true as const, id: taskId };
+      }
+      // A stale editor must not reverse the opt-in or bundle other edits
+      // with it, even in a planned lesson with only timing telemetry.
+      if ((enabling || old.answer === true) &&
+          (old.builderRevision !== submitted.builderRevision ||
+            (enabling && await tx.lessonInstance.findFirst({ where: { templateId: lessonId }, select: { id: true } }))))
+        return { ok: false as const, error: t("crs.historyProtected") };
       if (meaningChanged && await builderHistoryProtected(tx, teacher.id, [lessonId], [taskId],
         { allowTimingOnlyAnswers: sameLiveCard }))
         return { ok: false as const, error: t("crs.historyProtected") };
@@ -537,7 +564,7 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
           await tx.task.update({ where: { id: taskId }, data: { options: JSON.parse(JSON.stringify({ ...old, tags })) } });
         }
       } else {
-        // Never delete answers during an edit. The sole exception to the
+        // Never delete answers during an edit. The exception to the
         // previous-work guard above is an empty timing-only row, whose id and
         // durations must survive a same-card edit.
         await tx.task.update({ where: { id: taskId }, data: { ...data,
