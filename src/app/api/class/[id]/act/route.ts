@@ -1076,6 +1076,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         const source = body.wordSet;
         if (body.dictionary === true || source !== undefined) {
           if (!source && !inputTranslation.trim()) return bad();
+          let structured: {definition:string;example:string}|undefined;
           let readOwnExample: ((tx: Prisma.TransactionClient) => Promise<string | undefined>) | undefined;
           if (source !== undefined) {
             if (!source || typeof source.taskId !== "string" || !Number.isInteger(source.index)) return bad("source");
@@ -1084,7 +1085,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             if (!teacher && (task.hidden || (task.options as TaskOptions | null)?.teacherOnly)) return bad("task");
             const parsed = parse("wordset", task.content);
             const entry = parsed.kind === "wordset" ? parsed.items[source.index] : undefined;
-            if (!entry || entry.word !== body.word || entry.tr !== body.tr || entry.ex !== body.ex) return bad("entry");
+            if (!entry || entry.word !== body.word || entry.tr !== body.tr || entry.ex !== body.ex || entry.definition!==body.definition) return bad("entry");
+            if (entry.definition!==undefined) structured={definition:entry.definition,example:entry.ex};
             const key = wordExampleKey(source.index);
             // The teacher's browser may be behind the student, so use the recipient's persisted answer.
             readOwnExample = async tx => {
@@ -1104,7 +1106,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           )) return bad();
 
           const result = await savePersonalWord(studentId, {
-            word, translation: inputTranslation, example: str(body.ex, 400), sourceLessonId: tg.id, confirmation, readOwnExample,
+            word, translation: inputTranslation, example: str(body.ex, 400), sourceLessonId: tg.id, confirmation, readOwnExample, structured, fromWordSet: source !== undefined,
           });
           if (result.status === "confirm") return NextResponse.json({ ok: true, ...result });
           if (!("saved" in result)) return bad(result.status);

@@ -52,7 +52,9 @@ export default async function Words({ searchParams }: { searchParams: Promise<{ 
             example: w.example, ownExample: w.ownExample, level: w.level, due: !w.nextReviewAt || w.nextReviewAt <= now,
             ipa: details?.ipa ?? null, synonyms: details?.synonyms ?? null, canEnrich: !!key,
             meanings: sp.tab === "list" ? translations : [],
-            enrich: !!key && (!w.definition?.trim() || !w.example?.trim() || !details),
+            // Keep normal enrichment for bare translations from the classroom pop-up.
+            // Sets with authored examples (including an explicitly empty list) need opt-in.
+            enrich: (!w.sourceLessonId || w.example === null) && !!key && (!w.definition?.trim() || !w.example?.trim() || !details),
           };
         })}
         goal={s.wordGoal} days={s.wordDays} remindAt={s.remindAt} doneToday={byDay.get(today) ?? 0} week={week} streak={streak}

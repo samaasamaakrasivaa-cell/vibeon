@@ -1,3 +1,4 @@
+import {decodeSet,visibleTerms} from "./wordset";
 import type { TaskOptions } from "./catalog";
 
 export type ImageAnswerTask = { type: string; content?: string; options?: unknown };
@@ -49,7 +50,9 @@ export function materialWriting(task: ImageAnswerTask) {
 export function materialContext(task: ImageAnswerTask & { title?: string }) {
   const o = optionsOf(task);
   const plain = (value?: string) => typeof value === "string" ? value.replace(/https?:\/\/\S+/gi, "").trim() : "";
-  const source = plain(["video", "audio"].includes(task.type) ? o.script : task.content);
+  const words = task.type==="wordset" ? decodeSet(task.content??"") : undefined;
+  const source = plain(words ? visibleTerms(words).map(w=>[w.word,w.definition,w.tr,w.ex].filter(Boolean).join(" — ")).join("\n") :
+    ["video", "audio"].includes(task.type) ? o.script : task.content);
   const key = plain(o.teacherKey);
   const languageOnly = !source?.trim() && !key;
   return [

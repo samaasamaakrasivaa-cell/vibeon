@@ -12,10 +12,11 @@ import { ExampleCheck } from "../student/ExampleCheck";
 import { FittingTextarea } from "./AnswerText";
 import { useSlot, useTaskRole } from "./store";
 
-type PersonalEntry = { word: string; translation: string | null; hasOwnExample?: boolean };
+type PersonalEntry = { definition?: string | null; example?: string | null; word: string; translation: string | null; hasOwnExample?: boolean };
 
 type WordSetActions = {
   lessonId: string;
+  alreadySaved?: Record<string,{hasOwnExample:boolean}>;
   recipient?: string;
   words: PersonalEntry[];
   save: (entry: LessonEntry, taskId: string, index: number, confirmation?: WordConfirmation) => Promise<SavedWord>;
@@ -23,14 +24,8 @@ type WordSetActions = {
 
 export const WordSetEditorContext = createContext<((index: number) => React.ReactNode) | null>(null);
 export const WordSetContext = createContext<WordSetActions | null>(null);
-const normalize = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
-
-export function savedEntry<T extends PersonalEntry>(words: T[], entry: LessonEntry) {
-  const word = normalize(entry.word.slice(0, 120));
-  const translation = normalize(entry.tr.slice(0, 200));
-  return words.find(item => normalize(item.word) === word &&
-    (!translation || wordTranslations(item.translation).some(value => normalize(value) === translation)));
-}
+import { savedEntry } from "@/lib/tasks/saved-entry";
+export { savedEntry };
 
 export function WordSetCard({ entry, taskId, index, speak, children }: {
   entry: LessonEntry; taskId: string; index: number; speak: (word: string) => void; children?: React.ReactNode;
@@ -45,7 +40,7 @@ export function WordSetCard({ entry, taskId, index, speak, children }: {
   const [failed, setFailed] = useState(false);
   const { word, tr, ex } = entry;
   const example = readWordExample(answer, entry) ?? "";
-  const inDictionary = actions && savedEntry(actions.words, entry);
+  const inDictionary = actions && (savedEntry(actions.words, entry) || actions.alreadySaved?.[taskId + ":" + index]);
   const phrase = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = word && ex ? new RegExp(`\\b${phrase}`, "i").exec(ex) : null;
   const addLabel = t("cls.wordToDict", { w: word }) + (actions?.recipient ? ` · ${actions.recipient}` : "");
@@ -79,8 +74,9 @@ export function WordSetCard({ entry, taskId, index, speak, children }: {
                 aria-label={addLabel} title={addLabel}><Icon name="plus" /></button>)}
         </div>
       </div>
+      {entry.definition && <p className="tk-wdefinition" lang="en" style={{overflowWrap:"anywhere"}}>{entry.definition}</p>}
       {tr && <p className="tk-wtranslation">{tr}</p>}
-      {editor && tr ? editor(index) : ex && <p className="tk-wexample">{match
+      {editor && tr ? editor(index) : entry.definition!==undefined ? ex.split("\n").filter(Boolean).map((line,i)=><p key={i} className="tk-wexample" lang="en">{line}</p>) : ex && <p className="tk-wexample">{match
         ? <>{ex.slice(0, match.index)}<b>{match[0]}</b>{ex.slice(match.index + match[0].length)}</> : ex}</p>}
       {editor ? null : actions ? (
         <FittingTextarea className="input tk-winput" lang="en" maxLength={400} value={example} readOnly={teacher}

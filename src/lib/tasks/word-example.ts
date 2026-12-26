@@ -1,4 +1,4 @@
-export type LessonEntry = { word: string; tr: string; ex: string };
+export type LessonEntry = { word: string; tr: string; ex: string; definition?: string };
 export type WordExample = { word: string; tr: string; text: string };
 
 export const wordExampleKey = (index: number) => `wordExample:${index}`;

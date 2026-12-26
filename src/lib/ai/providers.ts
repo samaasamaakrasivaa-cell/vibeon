@@ -281,3 +281,21 @@ export async function speechkitV3(text: string, o: { voice: string; speed?: numb
   if (!parts.length) throw new Error("TTS v3: no audio");
   return Buffer.concat(parts);
 }
+
+// Translate v2 authenticates the service account with the existing API key.
+// Neither a user folder ID nor the response body of a failed request is needed.
+export async function yandexTranslate(text: string) {
+  if (provider() !== "yandex" || !Y().key) throw new AiHttpError();
+  const response = await fetch("https://translate.api.cloud.yandex.net/translate/v2/translate", {
+    method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(4500),
+    headers: { Authorization: `Api-Key ${Y().key}`, "Content-Type": "application/json", "x-data-logging-enabled": "false" },
+    body: JSON.stringify({ sourceLanguageCode: "en", targetLanguageCode: "ru", format: "PLAIN_TEXT", texts: [text] }),
+  });
+  if (!response.ok) throw new AiHttpError(response.status === 429 ? "limit" : "unavailable");
+  const data: unknown = await response.json();
+  const items = (data as { translations?: { text?: unknown }[] } | null)?.translations;
+  const value = Array.isArray(items) && items.length === 1 ? items[0]?.text : null;
+  if (typeof value !== "string" || !value.trim() || value.length > 3000 ||
+      !/[а-яё]/i.test(value) || /[\x00-\x1f<>]/.test(value)) throw new AiHttpError();
+  return value.trim();
+}

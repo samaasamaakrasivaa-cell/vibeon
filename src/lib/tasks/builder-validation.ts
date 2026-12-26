@@ -69,10 +69,13 @@ export function builderKeyIsValid(type: TaskType, content: string): boolean {
 }
 
 export type BuilderValidation = { ok: true; content: string } | { ok: false; error: string };
+import { validSet, decodeSet, prefix } from "./wordset";
 export function validateBuilderTask(type: string, value: unknown, _options?: TaskOptions, lang: string = "ru"): BuilderValidation {
   const err = (ru: string, en: string): BuilderValidation => ({ ok: false, error: lang === "en" ? en : ru });
   if (!isType(type) || typeof value !== "string") return err("Проверьте тип и текст задания.", "Check the task type and content.");
   if (value.length > MAX_BUILDER_CONTENT) return err("Сократите текст задания до 50 000 символов. Изменения не сохранены.", "Shorten task content to 50,000 characters. Changes were not saved.");
+  if (type==="wordset" && value.startsWith(prefix) && !validSet(decodeSet(value)))
+    return err("Для каждой строки заполните слово и хотя бы одно включённое значение. Проверьте примеры.", "Enter a word and at least one visible meaning per row. Check examples.");
   const content = type === "test" ? normalizeJsonTest(value) : value;
   if (!builderKeyIsValid(type, content)) {
     const missing = type === "test" ? testQuestionsNeedingKeys(content) : [];
