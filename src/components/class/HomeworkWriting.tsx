@@ -179,7 +179,7 @@ function sameWritingField(left?: WritingField, right?: WritingField) {
   });
 }
 
-function FieldEditor({ field, update, label, filter, color, readOnly = false, accept, isAccepted }: {
+export function FieldEditor({ field, update, label, filter, color, readOnly = false, accept, isAccepted }: {
   field: WritingField; update: (value: WritingField) => void; label: string; filter?: WritingKind; color: WritingColor; readOnly?: boolean;
   accept?: (span: WritingSpan) => void; isAccepted?: (span: WritingSpan) => boolean;
 }) {

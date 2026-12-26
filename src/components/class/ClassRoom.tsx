@@ -62,6 +62,8 @@ import { LessonImage } from "./LessonImage";
 import type { ImageLayer } from "@/lib/class/image-annotations";
 import { useLive } from "./useLive";
 import { usePinnedLesson } from "./usePinnedLesson";
+import { lessonWriting } from "@/lib/class/lesson-writing";
+import { LessonWriting } from "./LessonWriting";
 import { ClassWritingActions } from "./ClassWritingActions";
 import { Ege38Published } from "./Ege38Review";
 import { PublishedWritingFeedback, StudentWritingRewrite } from "./HomeworkWriting";
@@ -2262,6 +2264,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={answer} />}
+          {!inHw && !d.preview && sid && sid !== "_" && (!gTeacher || m) && task.section === "lesson" &&
+            !hidden.has(task.id) && !task.options.teacherOnly && lessonWriting(task) &&
+            <LessonWriting key={sid} lessonId={d.id} studentId={sid} taskId={task.id} teacher={teacher}
+              revision={builderRevision(task.options)} values={writingValues(task, answer)} />}
           {writing && teacher && !(autoCheckedHomework.has(task.id) && !writingComplete(writingValues(task, answer))) && !returnedHomework.has(task.id) && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
             taskId={task.id} values={writingValues(task, answer)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id}
             complete={(savedTaskIds.has(task.id) && homeworkTaskDone(task, answer, confirmedWriting(task.id)) === true) || (writing && writingComplete(writingValues(task, answer)))}

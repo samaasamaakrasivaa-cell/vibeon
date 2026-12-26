@@ -1,0 +1,76 @@
+// Run in the pinned #632 lab only. Uses its ordinary browser sessions and isolated mock provider.
+const assert = require("node:assert/strict");
+const { PrismaClient } = require("node:module").createRequire("/app/package.json")("@prisma/client");
+
+module.exports = async ({ teacher, student, lessonId }) => {
+  assert.equal(process.env.AI_PROVIDER, "mock");
+  const db = new PrismaClient();
+  const { templateId, teacherId, studentId, homework } = await db.lessonInstance.findUniqueOrThrow({
+    where: { id: lessonId }, include: { homework: true },
+  });
+  const tasks = {};
+  for (const [order, type] of ["open", "essay", "image", "text", "speak"].entries()) {
+    tasks[type] = await db.task.create({ data: {
+      templateId, type, title: type, order, content: "What happened?",
+      options: { answer: true, ...(type === "image" ? { images: [{ src: "/api/files/sentinel" }] } : {}) },
+    } });
+  }
+  const url = "/class/" + lessonId + "?tab=lesson#task-" + tasks.open.id;
+  const endpoint = "/api/class/" + lessonId + "/writing";
+  const card = (p, type) => p.locator("#task-" + tasks[type].id);
+  const button = (parent, name) => parent.getByRole("button", { name, exact: true });
+  const ai = "Проверить с ИИ";
+  await Promise.all([teacher.goto(url), student.goto(url)]);
+  assert.equal(await button(card(teacher, "speak"), ai).count(), 0);
+  assert(await button(card(teacher, "open"), ai).isDisabled());
+  const text = "I has a cat.";
+  const base = { taskId: tasks.open.id, studentId, values: { 0: text } };
+  const post = (p, data) => p.request.post(endpoint, { data: { ...base, ...data } });
+  for (const type of ["open", "essay", "image", "text"]) {
+    const t = card(teacher, type), s = card(student, type);
+    await s.locator("textarea").first().fill(text);
+    await teacher.waitForFunction(id => document.querySelector("#task-" + id + " textarea")?.value === "I has a cat.", tasks[type].id);
+    assert.equal(await button(s, ai).count(), 0);
+    await button(t, ai).click();
+    await button(t, "Отклонить").waitFor();
+    assert(await button(t, "Отправить ученику").isDisabled());
+    if (type !== "open") {
+      await button(t, "Отклонить").click();
+      await button(t, "Закрыть без отправки").click();
+      continue;
+    }
+    assert.equal((await post(student, { type: "ai" })).status(), 403);
+    assert.equal((await post(student, { type: "read" }).then(r => r.json())).fields, null);
+    await button(t, "Принять").click();
+    await button(t, "Отправить ученику").click();
+    await t.getByText("Пометки отправлены ученику.").waitFor();
+    await button(s, "Пометки учителя").click();
+    await s.locator(".pl-error-mark").first().click();
+    await s.getByText("I have", { exact: true }).first().waitFor();
+    const previous = await post(student, { type: "read" }).then(r => r.json());
+    assert.equal(previous.fields[0].spans[0].replacement, "I have");
+    await s.locator("textarea").first().fill("We have a cat.");
+    await teacher.waitForFunction(id => document.querySelector("#task-" + id + " textarea")?.value === "We have a cat.", tasks.open.id);
+    assert.equal((await post(teacher, { type: "publish", ...previous })).status(), 409);
+    assert.equal(await s.locator(".pl-error-mark").count(), 0);
+  }
+  assert.deepEqual(await db.homework.findUnique({ where: { lessonInstanceId: lessonId } }), homework);
+  const second = await db.student.create({ data: { teacherId, name: "Second", billRule: "manual", price: 0, status: "ACTIVE" } });
+  assert.equal((await post(teacher, { type: "ai", studentId: second.id })).status(), 404);
+  const group = { teacherId, templateId, slotId: "test-writing", startsAt: new Date(), noBill: true };
+  const firstLesson = await db.lessonInstance.create({ data: { ...group, studentId } });
+  const secondLesson = await db.lessonInstance.create({ data: { ...group, studentId: second.id } });
+  await db.answer.create({ data: { lessonInstanceId: secondLesson.id, studentId: second.id, taskId: base.taskId, payload: { val: base.values } } });
+  const secondUrl = "/class/" + secondLesson.id + "?tab=lesson#task-" + tasks.open.id;
+  await teacher.goto(secondUrl);
+  await button(card(teacher, "open"), ai).click();
+  await button(card(teacher, "open"), "Принять").waitFor();
+  const other = await student.request.post("/api/class/" + firstLesson.id + "/writing", {
+    data: { ...base, studentId: second.id, type: "read" },
+  });
+  assert.equal(other.status(), 404);
+  await teacher.goto("/class/" + secondLesson.id + "?preview=student&tab=lesson");
+  assert.equal(await button(teacher, ai).count(), 0);
+  assert.equal(await button(teacher, "Пометки учителя").count(), 0);
+  await db.$disconnect();
+};
