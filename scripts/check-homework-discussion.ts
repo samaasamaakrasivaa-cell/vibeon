@@ -232,6 +232,16 @@ async function main() {
       assert.equal(saved!.answerById.get(exercise.id)?.status, "REVIEWED");
       assert.deepEqual(saved!.answerById.get(exercise.id)?.payload, payload);
       assert.equal(saved!.work.acceptedRows?.[exercise.id], undefined);
+      const accept = { type: "accept", row: "1", taskId: exercise.id, answer: final.answer } as const;
+      assert.equal((await send(accept)).status, 200);
+      const replay = await send(final);
+      assert.ok(replay.status === 200 && !replay.sent, "replaying a correction cannot undo a later acceptance");
+      assert.equal((await snapshot())!.work.acceptedRows?.[exercise.id]?.["1"], final.answer);
+      assert.equal((await send({ ...final, id: randomUUID(), text: "Check the verb." })).status, 200);
+      const changed = (await snapshot())!;
+      assert.equal(changed.work.acceptedRows?.[exercise.id]?.["1"], undefined);
+      assert.equal(changed.work.discussions?.[exercise.id]?.["1"].messages.at(-1)?.text, "Check the verb.");
+      assert.deepEqual(changed.answerById.get(exercise.id), saved!.answerById.get(exercise.id));
       // Older records have the same corrections but an outdated persisted status.
       await db.answer.update({ where: { id: answer.id }, data: { status: "NEEDS_REVIEW" } });
       assert.equal((await homeworkPendingReview(teacher.id)).length, 0);

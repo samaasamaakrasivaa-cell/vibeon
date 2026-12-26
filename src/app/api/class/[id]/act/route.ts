@@ -974,7 +974,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           id: rid, teacherId: user.id, lessonInstanceId: tg.id, taskId,
           ...(speechReview ? { studentId: sid, taskType: "speech_transcript" } : {}),
         } });
-        if (ar?.taskType === "speech_transcript" && !speechReview) return bad("review");
+        if (ar?.taskType === "lesson_writing" || (ar?.taskType === "speech_transcript" && !speechReview)) return bad("review");
         if (speechReview) {
           const [currentLesson] = await client.$queryRaw<{ live: Prisma.JsonValue; templateId: string | null }[]>`
             SELECT "live", "templateId" FROM "LessonInstance" WHERE "id" = ${tg.id} AND "teacherId" = ${user.id}

@@ -1,4 +1,6 @@
 "use server";
+import { publish } from "../live/bus";
+import { cardRevision, type RevisionChoice, type Edit } from "./card-revision";
 import { imageAnswerOn, materialAnswerOn } from "../tasks/image-answer";
 import { editEarlierHomeworkTask } from "./edit-homework-task";
 import { preserveHomeworkBeforeTemplateChange } from "../class/apply-homework-template";
@@ -8,7 +10,7 @@ import { cleanTitle } from "../tasks/import-json";
 import { cleanTags } from "../tasks/tags";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { Prisma } from "@prisma/client";
 import { db } from "../db";
@@ -20,7 +22,7 @@ import { cleanInfo, type TInfo } from "../tasks/teacher-info";
 import { courseOutlineSchema } from "../tasks/course-outline";
 import { appendCourseUnit, orderCourseUnits, saveCourseOutlineUnits, withCourseUnits } from "./course-units";
 import { issuedHomeworkCard, builderHistoryProtected, builderTransactionOptions, lockBuilderTemplates } from "./builder-history";
-import { activeMaterialSections, isArchivedMaterial } from "../tasks/archived-material";
+import { originalMaterialSection, activeMaterialSections, isArchivedMaterial } from "../tasks/archived-material";
 import { validateBuilderTask } from "../tasks/builder-validation";
 import { importMediaIssue } from "../tasks/builder-import-validation";
 import { validateImportedMediaOwnership } from "./builder-import-media";
@@ -415,7 +417,7 @@ export async function archiveBuilderSection(lessonId: string, rubricId: string):
 
 // ───────── Конструктор: задания ─────────
 
-type TaskInput = { homeworkLessonId?: string; section: "lesson" | "homework" | "words"; rubricId?: string | null; type: string; title: string; content: string; options: TaskOptions };
+type TaskInput = { revision?: RevisionChoice; homeworkLessonId?: string; section: "lesson" | "homework" | "words"; rubricId?: string | null; type: string; title: string; content: string; options: TaskOptions };
 
 function sanitizeOptions(o: TaskOptions): Prisma.InputJsonObject {
   const okUrl = (u?: string) => (u && (/^https?:\/\//.test(u) || u.startsWith("/api/files/")) ? u.slice(0, 1000) : undefined);
@@ -446,6 +448,30 @@ function sanitizeOptions(o: TaskOptions): Prisma.InputJsonObject {
     tags: cleanTags(o.tags),
     fixed: Array.isArray(o.fixed) && o.fixed.length ? [...new Set(o.fixed.filter((x) => Number.isInteger(x) && x >= 0 && x < 200))].sort((a, b) => a - b) : undefined,
   }));
+}
+
+// Use the very same normalized edit in the preview and in its locked replay.
+function revisionEdit(edit: Edit) {
+  return { type:edit.type, content:edit.content, title:cleanTitle(edit.title), options:sanitizeOptions(edit.options as TaskOptions) };
+}
+
+export async function previewRevision(templateId:string, id:string, initial:Edit, edit:Edit) {
+  const teacher=await me();
+  await ownLesson(templateId,teacher.id);
+  if (!isType(edit.type) || edit.content.length>50000 || edit.title.length>1500) return null;
+  return db.$transaction(async tx=>{
+    const card=await tx.task.findFirst({where:{id,templateId}});
+    if(!card || isArchivedMaterial(card.section) || initial.type!==card.type || initial.content!==card.content ||
+       initial.title!==card.title || !isDeepStrictEqual(initial.options,card.options??{})) return null;
+    const old=(card.options??{}) as TaskOptions;
+    // Preserve the simple, strictly additive #635 path, including its homework safeguards.
+    if (card.type===edit.type && card.title===edit.title && card.content===edit.content &&
+      (isDeepStrictEqual(old,edit.options) || (!old.answer && card.section==="lesson" &&
+        (imageAnswerOn(edit)||materialAnswerOn(edit)) && isDeepStrictEqual({...old,answer:true},edit.options)))) return {direct:true as const};
+    if (!await tx.lessonInstance.findFirst({where:{templateId},select:{id:true}}) &&
+        !await builderHistoryProtected(tx,teacher.id,[templateId],[id])) return {direct:true as const};
+    return (await cardRevision(tx,teacher.id,templateId,id,revisionEdit(edit),initial))?.impact ?? null;
+  },builderTransactionOptions);
 }
 
 type TaskInsertion = number | { index: number; before?: string; after?: string };
@@ -492,6 +518,17 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
     type: input.type, title: cleanTitle(rawTitle), content,
     options: sanitizeOptions(input.options ?? {}), hidden: !!input.options?.hidden, section, rubricId: section === "lesson" ? input.rubricId ?? null : null,
   });
+  if (taskId && input.revision && !attachment) {
+    const current=await ownTask(taskId,teacher.id);
+    const validation=validatedContent(current);
+    if (!validation.ok) return validation;
+    const revised=await db.$transaction(tx=>cardRevision(tx,teacher.id,lessonId,taskId,
+      revisionEdit({...input,content:validation.content}),undefined,input.revision),builderTransactionOptions);
+    if (!revised?.id) return {ok:false,error:t("cls.homeworkEditChanged")};
+    refreshBuilder(lessonId);
+    for (const channel of revised.channels) publish(`class:${channel}`, "reload", {});
+    return {ok:true,id:revised.id};
+  }
   if (input.homeworkLessonId !== undefined) {
     const current = taskId ? await ownTask(taskId, teacher.id) : null;
     const validation = validatedContent(current ?? undefined);
@@ -615,13 +652,31 @@ export async function saveTask(lessonId: string, taskId: string | null, input: T
   return { ok: true, id: created.id };
 }
 
-export async function deleteTask(id: string, confirmed = false): Promise<R> {
+// Bind undo to one removal and the exact layout left behind. Answers,
+// assignment edits and live telemetry are independent and never rolled back.
+async function removalLayout(tx: Prisma.TransactionClient, templateId: string) {
+  const layout = await tx.lessonTemplate.findUniqueOrThrow({ where: { id: templateId }, select: {
+    sections: true, tasks: { orderBy: { id: "asc" }, select: {
+      id: true, section: true, rubricId: true, order: true,
+    } },
+  } });
+  return createHash("sha256").update(JSON.stringify(layout)).digest("hex");
+}
+
+export type RemovalSnapshot = { templateId: string; section: string; rubricId: string | null;
+  type: string; title: string; content: string; hidden: boolean; options: TaskOptions };
+
+export async function deleteTask(id: string, confirmed = false, expected?: RemovalSnapshot): Promise<R> {
   const teacher = await me();
   const task = await ownTask(id, teacher.id);
   const result = await db.$transaction(async tx => {
     if (!(await lockBuilderTemplates(tx, [task.templateId])).length) return "missing";
     const current = await tx.task.findFirst({ where: { id, templateId: task.templateId } });
     if (!current || isArchivedMaterial(current.section)) return "missing";
+    if (expected && (expected.templateId !== current.templateId || current.section !== expected.section ||
+        current.rubricId !== expected.rubricId || current.type !== expected.type || current.title !== expected.title ||
+        current.content !== expected.content || current.hidden !== expected.hidden ||
+        !isDeepStrictEqual(current.options ?? {}, expected.options))) return "changed";
     const protectedHistory = await builderHistoryProtected(tx, teacher.id, [task.templateId], [id]);
     // Legacy automatic homework may lack an explicit ID; preserve its current
     // assignment before the row leaves the prepared homework section.
@@ -636,14 +691,38 @@ export async function deleteTask(id: string, confirmed = false): Promise<R> {
         await tx.homework.updateMany({ where: { id: row.id, manual: false,
           NOT: [{ removedTaskIds: { has: id } }, { taskIds: { has: id } }, { extraTaskIds: { has: id } }] }, data: { taskIds: { push: id } } });
       }
-      await tx.task.update({ where: { id }, data: { section: `archived:${current.section}` } });
-    } else await tx.task.delete({ where: { id } });
-    return "deleted";
+    }
+    const removalId = randomUUID();
+    await tx.task.update({ where: { id }, data: {
+      section: `archived:${current.section}`,
+      options: { ...(current.options as Prisma.JsonObject), removalId },
+    } });
+    return { token: removalId + "." + await removalLayout(tx, task.templateId) };
   }, builderTransactionOptions);
-  if (result === "protected") return historyError();
-  if (result !== "deleted") return { ok: false, error: "not found" };
+  if (typeof result === "string") return historyError();
   refreshBuilder(task.templateId);
-  return { ok: true };
+  return { ok: true, token: result.token };
+}
+
+export async function undoCardRemoval(templateId: string, id: string, token: string): Promise<R> {
+  const teacher = await me();
+  await ownLesson(templateId, teacher.id);
+  const restored = await db.$transaction(async tx => {
+    if (!(await lockBuilderTemplates(tx, [templateId])).length) return false;
+    const card = await tx.task.findFirst({ where: { id, templateId,
+      template: { unit: { course: { teacherId: teacher.id } } } } });
+    if (!card || !isArchivedMaterial(card.section)) return false;
+    const { removalId, ...options } = (card.options ?? {}) as Prisma.JsonObject;
+    if (typeof removalId !== "string" || token !== removalId + "." + await removalLayout(tx, templateId)) return false;
+    await tx.task.update({ where: { id }, data: {
+      section: originalMaterialSection(card.section), options: { ...options, builderRevision: randomUUID() },
+    } });
+    return true;
+  }, builderTransactionOptions);
+  if (!restored) return { ok: false, error: (await getT()).lang === "ru"
+    ? "Материал изменился. Отмена недоступна." : "Material changed. Cannot undo." };
+  refreshBuilder(templateId);
+  return { ok: true, id };
 }
 
 /** Глазик: видит ли задание ученик (закрытый глазик — только учитель). Старое «скрыто» снимается тем же нажатием. */

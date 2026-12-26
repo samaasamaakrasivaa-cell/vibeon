@@ -1,4 +1,5 @@
 "use client";
+import { useCardRemoval } from "../builder/useCardRemoval";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useImageUpload } from "../courses/useImageUpload";
@@ -35,7 +36,7 @@ import { useRouter } from "next/navigation";
 import { useT } from "@/lib/i18n/client";
 import { emptyTaskFields, GROUPS, MAX_SECTION_TITLE, numbered, RTIPS, RUBRICS, TYPES, rubricKey, sectionTitle, type Rubric, type TaskType } from "@/lib/tasks/catalog";
 import { thumbSvg } from "@/lib/tasks/thumbs";
-import { archiveBuilderSection, assignLesson, deleteTask, placeTasks, resetShare, saveTask, setFavourites, setRubrics, setShare, toggleStudentSees, updateLessonMeta, updateTeacherInfo } from "@/lib/teacher/courses";
+import { archiveBuilderSection, assignLesson, placeTasks, resetShare, saveTask, setFavourites, setRubrics, setShare, toggleStudentSees, updateLessonMeta, updateTeacherInfo } from "@/lib/teacher/courses";
 import { TeacherInfo } from "../lesson/TeacherInfo";
 import type { TInfo } from "@/lib/tasks/teacher-info";
 
@@ -92,7 +93,6 @@ export function Builder({ d }: { d: BuilderData }) {
   const [secName, setSecName] = useState("");
   const [sectionError, setSectionError] = useState<string | null>(null);
   const [removeSection, setRemoveSection] = useState<Rubric | null>(null);
-  const [removeCard, setRemoveCard] = useState<BTask | null>(null);
   const inDest = (x: BTask, sec: Part, rid: string | null) => x.section === sec && (sec !== "lesson" || x.rubricId === rid || (!x.rubricId && rid === d.rubrics[0]?.id));
   const moveTo = (task: BTask, sec: Part, rid: string | null) => {
     go(() => placeTasks(d.id, sec, rid, [...d.tasks.filter((x) => x.id !== task.id && inDest(x, sec, rid)).map((x) => x.id), task.id]));
@@ -102,6 +102,7 @@ export function Builder({ d }: { d: BuilderData }) {
   const firstShow = useRef(true);
   useEffect(() => { if (firstShow.current) { firstShow.current = false; return; } window.scrollTo({ top: 0 }); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const [studentView, setStudentView] = useState(false);
+  const removal = useCardRemoval(d.id, lang === "en", !studentView);
   const [catalog, setCatalog] = useState<{ index: number } | null>(null);
   const [editing, setEditing] = useState<{ task: BTask; index?: number; position?: { index: number; before?: string; after?: string }; attachmentAnswers?: ExerciseDraft["answers"] } | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
@@ -219,22 +220,20 @@ export function Builder({ d }: { d: BuilderData }) {
         </div>
       </header>
 
-      <Dialog open={!!removeCard || !!removeSection} onClose={() => { setRemoveCard(null); setRemoveSection(null); }} locked={pending}
+      {removal.notice}
+      <Dialog open={!!removeSection} onClose={() => setRemoveSection(null)} locked={pending}
         title={removeSection ? L([`Remove section “${removeSection.title}”?`, `Удалить секцию «${removeSection.title}»?`]) : t("bld.delTaskQ")}>
         <p>{L(["The selected material will disappear from the Builder and current lesson material. Previously assigned homework and saved student answers and reviews will remain.",
           "Выбранный материал исчезнет из конструктора и материала урока. Уже выданная домашняя работа, сохранённые ответы и проверки учеников останутся доступны."])}</p>
         <div className="flex flex-wrap gap-2 justify-end">
-          <button type="button" className="btn secondary" disabled={pending} onClick={() => { setRemoveSection(null); setRemoveCard(null); }}>{t("common.cancel")}</button>
+          <button type="button" className="btn secondary" disabled={pending} onClick={() => setRemoveSection(null)}>{t("common.cancel")}</button>
           {removeSection && rubrics.length > 1 && <button type="button" className="btn secondary" disabled={pending} onClick={async () => {
             const next = rubrics.filter(r => r.id !== removeSection.id);
             if (await go(() => setRubrics(d.id, next, true), () => setRub(next))) setRemoveSection(null);
           }}>{L(["Remove section; keep exercises", "Удалить секцию, перенести задания"])}</button>}
-          {removeSection ? <button type="button" className="btn primary" disabled={pending} onClick={async () => {
+          {removeSection && <button type="button" className="btn primary" disabled={pending} onClick={async () => {
             if (await go(() => archiveBuilderSection(d.id, removeSection.id))) setRemoveSection(null);
-          }}>{L(["Remove section and exercises", "Удалить секцию и задания"])}</button>
-            : removeCard && <button type="button" className="btn primary" disabled={pending} onClick={async () => {
-              if (await go(() => deleteTask(removeCard.id, true))) setRemoveCard(null);
-            }}>{L(["Remove exercise", "Удалить задание"])}</button>}
+          }}>{L(["Remove section and exercises", "Удалить секцию и задания"])}</button>}
         </div>
         {saveFailure && <p className="alert mt-3" role="alert">{saveFailure}</p>}
       </Dialog>
@@ -288,7 +287,7 @@ export function Builder({ d }: { d: BuilderData }) {
                 <button type="button" className="iconbtn" title={t("bld.editTask")} aria-label={t("bld.editTask")} disabled={pending} onClick={() => { setError(null); setEditing({ task }); }}><Icon name="pencil" size="sm" /></button>
                 <button type="button" className="iconbtn" disabled={i === 0} title={t("bld.taskUp")} aria-label={t("bld.taskUp")} onClick={() => move(i, -1)}>↑</button>
                 <button type="button" className="iconbtn" disabled={i === visible.length - 1} title={t("bld.taskDown")} aria-label={t("bld.taskDown")} onClick={() => move(i, 1)}>↓</button>
-                <button type="button" className="iconbtn" title={t("common.delete")} aria-label={t("common.delete")} onClick={() => { setSaveFailure(null); setRemoveCard(task); }}><Icon name="close" size="sm" /></button>
+                <button type="button" className="iconbtn" title={t("common.delete")} aria-label={t("common.delete")} disabled={pending || removal.busy} onClick={() => void removal.remove(task)}><Icon name="close" size="sm" /></button>
                 <BuilderTaskMenu>
                   <button type="button" aria-pressed={!sees} onClick={() => go(() => toggleStudentSees(task.id))}>
                     <Icon name={sees ? "eye" : "eyeoff"} size="sm" />{visibilityLabel}
@@ -460,7 +459,7 @@ export function Builder({ d }: { d: BuilderData }) {
           error={error}
           attachmentAnswers={editing.attachmentAnswers}
           onClose={() => { setEditing(null); setError(null); }}
-          onSave={(task) => go(() => saveTask(d.id, editing.task.id === "new" ? null : editing.task.id, { section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, editing.position ?? editing.index, editing.attachmentAnswers !== undefined ? true : undefined), () => setEditing(null))}
+          onSave={(task,revision) => go(() => saveTask(d.id, editing.task.id === "new" ? null : editing.task.id, { revision, section: editing.task.section, rubricId: editing.task.rubricId, type: task.type, title: task.title, content: task.content, options: task.options }, editing.position ?? editing.index, editing.attachmentAnswers !== undefined ? true : undefined), () => setEditing(null))}
         />
       )}
       {imp === "file" && <ImportDialog hasTasks={d.tasks.length > 0} lessonId={d.id} section={part} rubricId={part === "lesson" ? active : null} rubrics={rubrics} existingTasks={d.tasks} onClose={() => setImp(null)} onDone={result => { if (result && result.lessonId !== d.id) {router.push("/builder/"+result.lessonId);return;} if(result){setImportedCount(result.n);setPart(result.section);if(result.rubricId){pendingImportedRubric.current=result.rubricId;if(rubrics.some(r=>r.id===result.rubricId))setActive(result.rubricId);}} router.refresh(); }} />}
