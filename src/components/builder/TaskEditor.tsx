@@ -1,4 +1,6 @@
 "use client";
+import { previewRevision } from "@/lib/teacher/courses";
+import type { Impact, RevisionChoice } from "@/lib/teacher/card-revision";
 import { supportsMaterialAnswer } from "@/lib/tasks/image-answer";
 import { invalidErrorLine } from "@/lib/tasks/homework-shape";
 import { useEffect, useRef, useState } from "react";
@@ -43,7 +45,7 @@ let MY_TITLES: Record<string, string[]> | null = null; // свои формул�
 const HELP_TYPES = (x: TaskType) => !["divider", "vocab", "info", "note", "image", "audio", "video", "link", "wordset", "picture"].includes(x);
 
 export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pending, error, attachmentAnswers, previewHelpBelow, focusContent, checkpoint, earlierHomework, extraFields }: {
-  lessonId: string; initial: TaskData; onSave: (t: TaskData) => void; onClose: () => void; pending: boolean; error: string | null; attachmentAnswers?: ExerciseDraft["answers"];
+  lessonId: string; initial: TaskData; onSave: (t: TaskData, revision?: RevisionChoice) => void; onClose: () => void; pending: boolean; error: string | null; attachmentAnswers?: ExerciseDraft["answers"];
   previewHelpBelow?: boolean; onDelete?: () => void; focusContent?: boolean; checkpoint?: boolean; earlierHomework?: boolean; extraFields?: (task: TaskData) => React.ReactNode;
 }) {
   const { t, lang } = useT();
@@ -141,6 +143,32 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
   const oversizedContent = !checkpoint && task.content.length > MAX_BUILDER_CONTENT;
   const oversizedTitle = !checkpoint && task.title.length > MAX_BUILDER_TITLE;
   const missingChoiceKeys = invalidKey && type === "test" ? testQuestionsNeedingKeys(task.content) : [];
+
+  const [impact,setImpact]=useState<Impact>();
+  const [checking,setChecking]=useState(false);
+  const [previewFailed,setPreviewFailed]=useState(false);
+  const [clear,setClear]=useState<number[]>([]);
+  const [homework,setHomework]=useState(false);
+  const [blank,setBlank]=useState(false);
+  useEffect(()=>{setImpact(undefined);setPreviewFailed(false);setClear([]);setHomework(false);setBlank(false);},[task]);
+  const save = async () => {
+    if(!validation.ok || checking) return;
+    const next={...task,content:validation.content};
+    if(checkpoint || original.id==="new" || !dirty) return onSave(next);
+    if(impact) {
+      setImpact(undefined);
+      return onSave(next,{proof:impact.proof,clear,homework,blank});
+    }
+    setChecking(true);
+    setPreviewFailed(false);
+    try {
+      const result=await previewRevision(lessonId,original.id,original,next);
+      if(!result) setPreviewFailed(true);
+      else if("direct" in result) onSave(next);
+      else setImpact(result);
+    } catch { setPreviewFailed(true); }
+    finally {setChecking(false);}
+  };
 
   /** Панель разметки: [ ] — пропуск, ✓ — верный вариант, 1. — нумерация строк. */
   // оформление выделенного текста: **жирный**, *курсив*, __подчёркнутый__, ==маркер==, {blue}цвет{/}
@@ -578,7 +606,24 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
           {lang === "ru" ? "Обязательно выделить слово в домашке" : "Require a highlight in homework"}
         </label>}
         {!!errorLine && <span role="alert" className="small text-bad">{lang === "ru" ? "Проверьте строку" : "Check line"} {errorLine} · She [go / goes*] to work.</span>}
-        <button className="btn primary" disabled={pending || !!errorLine || uploading || !!ai || invalidKey || oversizedAttachment || oversizedContent || oversizedTitle || invalidRecordingLimit || invalidVideo} onClick={() => validation.ok && onSave({ ...task, content: validation.content })}>{t("bld.saveTask")}</button>
+        {previewFailed && <p className="alert" role="alert">{t("cls.homeworkEditChanged")}</p>}
+        {impact && <div className="alert" role="status" style={{maxHeight:"32vh",overflowY:"auto",flex:"1 1 100%"}}>
+          <strong>{L(["This shared card is in use","Общая карточка уже используется"])}</strong>
+          <p>{lang==="ru" ? `Открытых ответов для переноса — ${impact.open}. Останутся в истории — ${impact.frozen}. Изменится шаблон урока. Оценки и отзывы не пересчитываются.` :
+            `Open responses to carry over — ${impact.open}. History only — ${impact.frozen}. Updates the lesson template. Grades and reviews stay unchanged.`}</p>
+          <p>{L(["Original work stays with the previous version. Unmatched rows start empty.","Прежние ответы сохранятся со старой версией. Несопоставимые пункты начнутся пустыми."])}</p>
+          {impact.uncertain && <strong>{L(["Structure changed. Only unique matching prompts transfer.","Структура изменилась. Перенесутся только однозначно совпавшие вопросы."])}</strong>}
+          {!!impact.changed.length && <p>{L(["Changed keys. Keep answers unless you select a row below.","Ключи изменились. По умолчанию ответы сохранятся."])}</p>}
+          {!blank && impact.changed.map(n=><label key={n} className="flex gap-2"><input type="checkbox" checked={clear.includes(n)}
+            onChange={e=>setClear(e.target.checked?[...clear,n]:clear.filter(x=>x!==n))}/>
+            {lang==="ru"?`Пункт ${n} — очистить только несовпавший ответ`:`Item ${n} — clear only a mismatched answer`}</label>)}
+          {!!impact.fixedHomework && <p>{lang==="ru"?`ДЗ на прежней версии — ${impact.fixedHomework}.`:`Homework staying on the previous version — ${impact.fixedHomework}.`}</p>}
+          {!!impact.homework && <label className="flex gap-2"><input type="checkbox" checked={homework} onChange={e=>setHomework(e.target.checked)}/>
+            {lang==="ru"?`Обновить открытые ДЗ (${impact.homework})`:`Update open assignments (${impact.homework})`}</label>}
+          {!!impact.open && <label className="flex gap-2"><input type="checkbox" checked={blank} onChange={e=>setBlank(e.target.checked)}/>
+            {L(["Start a separate attempt without copying drafts","Начать отдельную попытку без переноса черновиков"])}</label>}
+        </div>}
+        <button className="btn primary" disabled={checking || pending || !!errorLine || uploading || !!ai || invalidKey || oversizedAttachment || oversizedContent || oversizedTitle || invalidRecordingLimit || invalidVideo} onClick={save}>{impact ? L(["Save new version","Сохранить новую версию"]) : t("bld.saveTask")}</button>
       </div>
     </Dialog>
     </>

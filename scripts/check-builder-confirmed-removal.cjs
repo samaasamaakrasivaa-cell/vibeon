@@ -89,10 +89,10 @@ async function main() {
     console.log('PASS old homework remains open on both roles; other student cannot see or write archive; records unchanged');
     await go(builder,'/builder/'+L.id); await card(builder,keep.id).count();
     await builder.getByRole('button',{name:'Удалить',exact:true}).first().click();
-    await d().getByRole('button',{name:'Удалить задание',exact:true}).click();
-    await d().waitFor({state:'hidden'});
     await until(async()=> await builder.getByText(keep.title,{exact:true}).count()===0,'card did not disappear');
-    console.log('PASS delete a single exercise through confirmation');
+    await builder.getByRole('button',{name:'Отменить',exact:true}).click();
+    await builder.getByText(keep.title,{exact:true}).waitFor();
+    console.log('PASS restore removed exercise without confirmation');
     const moveTemplate=await db.lessonTemplate.create({data:{unitId:unit.id,title:'Move fixture',sections:[{id:'a',title:'Move source'},{id:'b',title:'Move destination'}]}});
     const moving=await db.task.create({data:{templateId:moveTemplate.id,type:'gap',title:'Keep this exercise',content:'Retain [me].',rubricId:'a',section:'lesson'}});
     const moveLesson=await db.lessonInstance.create({data:{teacherId:teacher.id,studentId:A.id,templateId:moveTemplate.id,startsAt:new Date(),status:'DONE'}});

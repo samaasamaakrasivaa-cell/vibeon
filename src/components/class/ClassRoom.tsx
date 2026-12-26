@@ -1,4 +1,5 @@
 "use client";
+import { useCardRemoval } from "../builder/useCardRemoval";
 import { materialWriting } from "@/lib/tasks/image-answer";
 import { builderRevision } from "@/lib/tasks/builder-revision";
 import { matchesOpening, type ShortOpening } from "@/lib/class/short-opening";
@@ -32,7 +33,9 @@ import { homeworkBatchesForTasks, type HomeworkBatch } from "@/lib/class/homewor
 import styles from "./ClassRoom.module.css";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { readSavedReading, useReadingPosition } from "./reading-position";
+import { type NoteState, useSharedNotes } from "./useSharedNotes";
+import { linkedLessonTask, useClassResume } from "./class-resume";
+import { useReadingPosition } from "./reading-position";
 import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
 import { PracticePrompt } from "../student/PracticePrompt";
 import { MeetingControls } from "./MeetingControls";
@@ -53,6 +56,8 @@ import { AnswerProvider, type Answers, type AnswerWriteMeta } from "../tasks/sto
 import { applyTestRecovery, buttonTest, isNewRetry, testRoundToken } from "@/lib/tasks/test-result";
 import { FittingTextarea } from "../tasks/AnswerText";
 import { Catalog } from "../builder/Catalog";
+import { useRevisionFocus } from "../builder/useRevisionFocus";
+import type { RevisionChoice } from "@/lib/teacher/card-revision";
 import { TaskEditor } from "../builder/TaskEditor";
 import { SectionPicker } from "../builder/SectionPicker";
 import { ExerciseAttachment } from "../builder/ExerciseAttachment";
@@ -62,6 +67,8 @@ import { LessonImage } from "./LessonImage";
 import type { ImageLayer } from "@/lib/class/image-annotations";
 import { useLive } from "./useLive";
 import { usePinnedLesson } from "./usePinnedLesson";
+import { lessonWriting } from "@/lib/class/lesson-writing";
+import { LessonWriting } from "./LessonWriting";
 import { ClassWritingActions } from "./ClassWritingActions";
 import { Ege38Published } from "./Ege38Review";
 import { PublishedWritingFeedback, StudentWritingRewrite } from "./HomeworkWriting";
@@ -114,7 +121,7 @@ export type ClassData = {
   id: string; templateId: string | null; materialRevision: string; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
   teacher: { id: string; name: string; lastName: string | null }; student: { id: string; userId: string | null; name: string; lastName: string | null; level: string | null; course: string | null; gender?: string | null } | null;
   title: string | null; crumbs: string | null; course: { title: string; cover: string | null } | null; rubrics: Rubric[]; tasks: CTask[];
-  archivedHistory?: Record<string, { task: TaskData; answer: Record<string, unknown>; review: Review | null }[]>;
+  archivedHistory?: Record<string, { writing: import("@/lib/homework-writing").WritingField[][]; task: TaskData; answer: Record<string, unknown>; review: Review | null }[]>;
   answers: Answers; statuses: Record<string, string>; reviews: Record<string, Review>; aiDrafts: Record<string, AiCheck>; live: LiveState;
   canChooseLessonWords?: boolean;
   homeworkLessonId?: string;
@@ -364,20 +371,23 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setRevBy((all) => ({ ...all, [sid]: restoreVisibleHomework(all[sid], gTeacher ? d.byStudent?.[sid]?.reviews ?? {} : d.reviews, changed) }));
     }
   }, [d, generationFor, gTeacher, own, teacher, reviewAssignmentFor]);
+  useRevisionFocus(d.tasks);
   const [previousTasks, setPreviousTasks] = useState(d.tasks);
   if (lessonSeen.stamp === lessonStamp && previousTasks !== d.tasks) {
     setPreviousTasks(d.tasks);
     const previousById = new Map(previousTasks.map(task => [task.id, task]));
     const revised = d.tasks.filter(task => {
       const previous = previousById.get(task.id);
-      return previous && builderRevision(previous.options) !== builderRevision(task.options);
+      return previous ? builderRevision(previous.options) !== builderRevision(task.options) : !!task.options.previousCardId;
     }).map(task => task.id);
-    if (revised.length) {
+    const superseded = new Set(d.tasks.flatMap(t => t.options.previousCardId && previousById.has(t.options.previousCardId)
+      && !d.tasks.some(current => current.id === t.options.previousCardId) ? [t.options.previousCardId] : []));
+    if (revised.length || superseded.size) {
       // Restore only the changed card from the new server snapshot. Preserve
       // any unsent old text separately, never merge it into the new prompt.
       const saved: Record<string, string> = {};
       for (const [key, draft] of pendingStudentText.current) {
-        if (!revised.includes(draft.taskId) || draft.taskRevision === builderRevision(d.tasks.find(task => task.id === draft.taskId)?.options)) continue;
+        if (!superseded.has(draft.taskId) && (!revised.includes(draft.taskId) || draft.taskRevision === builderRevision(d.tasks.find(task => task.id === draft.taskId)?.options))) continue;
         saved[draft.taskId + ":" + draft.field] = previousText(draft.field, draft.value);
         pendingStudentText.current.delete(key);
       }
@@ -531,29 +541,39 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const [finished, setFinished] = useState(false);
   const [wordPickerOpen, setWordPickerOpen] = useState(false);
   const [cheers, setCheers] = useState<NewAward[]>([]); // «приятности» от учителя — праздничное окно прямо на уроке
-  const visibleRubricId = d.rubrics.find((section) => section.id === rubric)?.id ?? d.rubrics[0]?.id ?? null;
-  const readingStorageKey = !teacher && !d.preview && d.templateId && !d.initialHomeworkErrors &&
-    (!d.initialTab || d.initialTab === "lesson") ? `vibeon.reading:${d.me.id}:${d.id}:${d.templateId}` : null;
-  const [loadedReading, setLoadedReading] = useState<string | null>(null);
-  const waitingForReading = !!readingStorageKey && loadedReading !== readingStorageKey;
-  useLayoutEffect(() => {
-    if (!readingStorageKey || !waitingForReading) return;
-    const saved = readSavedReading(readingStorageKey);
-    if (saved && d.rubrics.some((section) => section.id === saved.rubric)) setRubric(saved.rubric);
-    setLoadedReading(readingStorageKey);
-  }, [d.rubrics, readingStorageKey, waitingForReading]);
+  const [noteSelection, setNoteSid] = useState(openedSid);
+  const noteSid = gTeacher && (noteSelection === "*" || d.group!.members.some(m => m.sid === noteSelection))
+    ? noteSelection : openedSid;
   const [scrollTarget, setScrollTarget] = useState<{ lesson: string; taskId?: string } | null>(null);
+  const readingResume = useClassResume(d, { tab, rubric, viewer: viewSid, note: noteSid, learner: historyLearner }, saved => {
+    if (saved.target) setScrollTarget({ lesson: d.id, taskId: saved.target });
+    setRubric(saved.rubric);
+    setTab(saved.tab);
+    if (gTeacher) {
+      setViewSid(saved.viewer);
+      setNoteSid(saved.note);
+      if (saved.learner) setHomeworkSelection({ lesson: d.id, learner: saved.learner });
+    }
+  });
+  const visibleRubricId = readingResume.rubric;
+  const readingScope = tab === "homework"
+    ? [homeworkLessonId, homeworkSid, hwErr, d.discussionByLesson?.[homeworkLessonId]?.links?.versions,
+      (gTeacher ? reviewAssignmentFor(homeworkSid) : hw)?.batches?.map(batch => batch.id)]
+    : [tab === "lesson" ? visibleRubricId : null];
+  const readingStorageKey = readingResume.key && JSON.stringify([readingResume.key, tab, ...readingScope]);
   const clearScrollTarget = useCallback(() => setScrollTarget(null), []);
   const currentScrollLocation = locationScrollKey(lessonStamp, tab, visibleRubricId);
   const committedScrollLocation = useRef(currentScrollLocation);
   useLayoutEffect(() => { committedScrollLocation.current = currentScrollLocation; }, [currentScrollLocation]);
   useReadingPosition({
     regionRef: tab === "homework" ? mainRef : undefined,
-    location: currentScrollLocation,
+    location: readingStorageKey ?? currentScrollLocation,
+    revision: d.materialRevision,
+    removedSection: tab === "lesson" && rubric !== visibleRubricId && lessonSeen.stamp === lessonStamp,
+    resume: !!readingResume.resume,
     storageKey: readingStorageKey,
-    rubric: visibleRubricId,
-    reading: tab === "lesson",
-    waiting: waitingForReading,
+    rubric: tab === "lesson" ? visibleRubricId : null,
+    waiting: readingResume.waiting,
     target: scrollTarget?.lesson === d.id ? scrollTarget : null,
     clearTarget: clearScrollTarget,
   });
@@ -563,8 +583,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   useEffect(() => { try { if (localStorage.getItem("vibeon.keys") === "0") setShowKeys(false); } catch { /* приватный режим */ } }, []);
   const [notes, setNotes] = useState({ teacher: d.note ?? "" });
   // общие заметки урока: у каждого ученика свои; пишут и он, и учитель
-  const [snotes, setSnotes] = useState<Record<string, string>>(() => (d.group && teacher ? Object.fromEntries(Object.entries(d.byStudent ?? {}).map(([k, v]) => [k, v.note ?? ""])) : { [d.student?.id ?? "_"]: d.studentNote ?? "" }));
-  const [noteSid, setNoteSid] = useState<string>(d.group && teacher ? d.group.members[0]?.sid ?? "_" : d.student?.id ?? "_");
+  const receiveNote = useRef<(sid: string, text: string) => void>(() => {});
   const [now, setNow] = useState(Date.now());
   const timerDeadline = live.timer?.left === undefined ? live.timer?.endsAt : undefined;
   useEffect(() => {
@@ -586,7 +605,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const latestAnswerWrites = useRef(new Map<string, { job: Promise<unknown>; retryOnExit?: () => unknown }>());
   const lastKeystrokeWrite = useRef(new Map<string, number>());
   const latestKeystroke = useRef(new Map<string, symbol>());
-  const flushNotesOnExit = useRef<((phase: "pending" | "retry") => void) | null>(null);
   // таймер, чат, словарь: клик в любом месте урока вне панели — панель закрывается
   useEffect(() => {
     if (!panel) return;
@@ -661,6 +679,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
     flashTask(taskId);
     setScrollTarget({ lesson: d.id, taskId });
   }, [d.id, d.tasks, flashTask, spotlightRubric, teacher]);
+  // A link to a second card in the already open lesson only changes
+  // the fragment. No new document or server snapshot is guaranteed.
+  useEffect(() => {
+    const followLink = () => {
+      const task = linkedLessonTask(d);
+      if (task) spotlight(task.id, "lesson");
+    };
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  }, [d, spotlight]);
   const showStudentNavigation = useCallback((view: LiveState, assignment: ClassData["homework"]) => {
     const last = lastStudentNavigation.current;
     const at = navigationTime(view);
@@ -870,7 +898,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       else setMsgs((items) => items.map((item) => ids.has(item.id) ? { ...item, read: true } : item));
     }
     else if (ev === "note") { if (x.who === "teacher") setNotes((n) => ({ ...n, teacher: x.text as string })); }
-    else if (ev === "snote") { if (x.by !== d.me.id && (teacher || x.sid === own)) setSnotes((n) => ({ ...n, [x.sid as string]: x.text as string })); }
+    else if (ev === "snote") { if (x.by !== d.me.id && (teacher || x.sid === own)) receiveNote.current(x.sid as string, x.text as string); }
     else if (ev === "retry") {
       // «Решить заново»: ответы задания — с чистого листа, прошлые — в попытках
       const taskId = x.taskId as string, who = x.sid as string;
@@ -941,12 +969,28 @@ export function ClassRoom({ d }: { d: ClassData }) {
     else if (ev === "cheer" && !teacher && !d.preview && x.sid === own) setCheers((c) => (c.some((y) => y.id === (x.award as NewAward).id) ? c : [...c, x.award as NewAward]));
   }, [d.id, d.me.id, d.preview, d.tasks, d.templateId, pinnedAt, tab, reviewAssignmentFor, refreshHomework, refreshWriting, teacher, router, own, showStudentNavigation, spotlight, live.hidden, hw, panel, chatNames, t, setChatNotice, checkPinnedLesson, prepareStudentRefresh, commitRetry, lessonStamp]);
   const lastChatConnection = useRef<string | null>(null);
+  const reconnectCheck = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => reconnectCheck.current?.abort(), [lessonStamp]);
   const { connected, send: liveSend } = useLive(d.id, onEvent, () => {
     void recoverTeacherAnswers(true);
     if (!teacher) checkPinnedLesson();
     if (lastChatConnection.current === d.id) {
-      if (!teacher) prepareStudentRefresh(true, true);
-      router.refresh();
+      // An RSC response from a different build can cause Next to replace
+      // both documents. Keep the open editors and the independent JSON/SSE
+      // recovery alive until the user accepts the existing update notice.
+      reconnectCheck.current?.abort();
+      const request = new AbortController();
+      reconnectCheck.current = request;
+      const timeout = setTimeout(() => request.abort(), 5000);
+      void fetch("/api/version", { cache: "no-store", signal: request.signal })
+        .then(response => response.ok ? response.json() : null)
+        .then(version => {
+          if (request.signal.aborted || !navigator.onLine || version?.v !== process.env.NEXT_PUBLIC_BUILD) return;
+          if (!teacher) prepareStudentRefresh(true, true);
+          router.refresh();
+        })
+        .catch(() => { /* Next connection retries. Keep the open room on network errors. */ })
+        .finally(() => clearTimeout(timeout));
     } else if (d.tasks.some((task) => writtenExercise(task) || isRecordingTask(task) || (task.section === "lesson" && task.options.images?.length))
       || (!teacher && !d.preview && tab === "homework")) {
       if (!teacher) prepareStudentRefresh(false);
@@ -956,6 +1000,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
   });
   // просмотр «как видит ученик»: ничего не отправляем — только смотрим, живые изменения приходят
   const rawSend = useMemo(() => (d.preview ? (async () => ({ ok: true })) as typeof liveSend : liveSend), [d.preview, liveSend]);
+  const saveSharedNote = useCallback((sid: string, text: string, keepalive: boolean) =>
+    rawSend("snote", { text, ...(gTeacher ? { studentId: sid } : {}) }, keepalive), [rawSend, gTeacher]);
+  const shared = useSharedNotes(d, connected, saveSharedNote);
+  useLayoutEffect(() => { receiveNote.current = shared.receive; }, [shared.receive]);
   const [studentView, setStudentView] = useState(false);
   const homeworkWrites = useRef(new Set<ReturnType<typeof liveSend>>());
   const [savedHomeworkEdits, setSavedHomeworkEdits] = useState<{ lesson: string; tasks: Set<string> }>();
@@ -1033,13 +1081,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
     queuedAnswers.current = {};
     for (const item of waiting) clearTimeout(item.timer);
     const activeWrites = [...answerWrites.current, ...waiting.map((item) => item.run(keepalive, !retryActive))];
-    if (keepalive) flushNotesOnExit.current?.("pending");
     if (retryActive) {
       for (const [key, active] of latestAnswerWrites.current) {
         if (!queued[key]) active.retryOnExit?.();
         active.retryOnExit = undefined;
       }
-      flushNotesOnExit.current?.("retry");
     }
     await Promise.allSettled(activeWrites);
   }, []);
@@ -1553,7 +1599,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [teacher, d.group, d.student?.name, live.marks, live.marksShown, markView]);
   const lessonTasks = d.tasks.filter((x) => x.section === "lesson" && !x.hidden && (teacher || !hidden.has(x.id)));
-  const ri = Math.max(0, d.rubrics.findIndex((r) => r.id === rubric));
+  const ri = Math.max(0, d.rubrics.findIndex((r) => r.id === visibleRubricId));
   const cur = d.rubrics[ri];
   const locationRubric = tab === "lesson" ? visibleRubricId : null;
   useEffect(() => {
@@ -1748,9 +1794,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
       position: { index, before: inRubric[index]?.id, after: inRubric[index - 1]?.id },
     } : null,
   });
+  const removal = useCardRemoval(d.templateId, lang === "en", teacher && !d.preview && !studentView, () => { void send("reload"); });
   const editTemplateId = editing?.task.homeworkOnly ? editing.task.sourceTemplateId : d.templateId;
   const closeTaskEditor = () => { setEditing(null); setTaskSaveError(null); };
-  const saveEditedTask = async (task: TaskData) => {
+  const saveEditedTask = async (task: TaskData, revision?: RevisionChoice) => {
     if (!editing || saving) return;
     if (!editTemplateId || (editing.task.homeworkOnly && editing.homeworkLessonId !== homeworkLessonId)) {
       setTaskSaveError(t("cls.homeworkEditChanged"));
@@ -1769,7 +1816,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     setSaving(true);
     try {
       const result = await saveTask(editTemplateId, taskId, {
-        homeworkLessonId: editing.homeworkLessonId,
+        revision, homeworkLessonId: editing.homeworkLessonId,
         section: editing.task.section, rubricId: editing.task.rubricId,
         type: task.type, title: task.title, content: task.content, options: task.options,
       }, target?.position ?? (index < 0 ? undefined : index));
@@ -1784,7 +1831,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setSaving(false);
     }
     closeTaskEditor();
-    await send("reload");
+    if (!revision) await send("reload");
     router.refresh();
   };
 
@@ -1868,6 +1915,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </>}
           {hasAnswer && !inHw && !assignedHwIds.has(task.id) && <button type="button" onClick={reset}><Icon name="undo" size="sm" />{t(gTeacher && !sid ? "cls.resetAll" : "cls.reset")}</button>}
           {!task.archivedMaterial && <button type="button" onClick={() => setEditing({ task, index: -1, homeworkLessonId: task.homeworkOnly ? homeworkLessonId : undefined })}><Icon name="pencil" size="sm" />{t("bld.editTask")}</button>}
+          {!inHw && !task.homeworkOnly && !task.archivedMaterial && !d.preview &&
+            <button type="button" disabled={saving || removal.busy} onClick={() => void removal.remove(task)}>{t("common.delete")}</button>}
         </TaskActionMenu>
       </div>
     );
@@ -2263,6 +2312,10 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <HomeworkReminder lessonId={homeworkLessonId} taskId={task.id} />}
           {/* ученик решал заново — учителю видно, что было до сброса */}
           {teacher && <Rounds task={task} a={answer} />}
+          {!inHw && !d.preview && sid && sid !== "_" && (!gTeacher || m) && task.section === "lesson" &&
+            !hidden.has(task.id) && !task.options.teacherOnly && lessonWriting(task) &&
+            <LessonWriting key={sid} lessonId={d.id} studentId={sid} taskId={task.id} teacher={teacher}
+              answerScope={answerScopeFor(task.id, sid)} values={writingValues(task, answer)} />}
           {writing && teacher && !(autoCheckedHomework.has(task.id) && !writingComplete(writingValues(task, answer))) && !returnedHomework.has(task.id) && (!gTeacher || sid) && <ClassWritingActions key={writingLessonId} lessonId={writingLessonId}
             taskId={task.id} values={writingValues(task, answer)} batchId={batches.find(batch => batch.taskIds.includes(task.id))?.id}
             complete={(savedTaskIds.has(task.id) && homeworkTaskDone(task, answer, confirmedWriting(task.id)) === true) || (writing && writingComplete(writingValues(task, answer)))}
@@ -2570,11 +2623,15 @@ export function ClassRoom({ d }: { d: ClassData }) {
                   </div>
                   {renderTasks(inRubric)}
                   {!!d.archivedHistory?.[viewSid]?.length && <details className="mt-4 mb-4">
-                    <summary className="small muted cursor-pointer">{en ? "Removed material · saved answers" : "Удалённый материал · сохранённые ответы"} ({d.archivedHistory[viewSid].length})</summary>
-                    {d.archivedHistory[viewSid].map(({ task, answer, review }) => <div key={task.id} className="mt-3">
+                    <summary className="small muted cursor-pointer">{en ? "Removed material · saved answers / previous versions" : "Удалённый материал · сохранённые ответы / прошлые версии"} ({d.archivedHistory[viewSid].length})</summary>
+                    {d.archivedHistory[viewSid].map(({ task, answer, review, writing }) => <div key={task.id} className="mt-3">
                       <AnswerProvider answers={{ [task.id]: answer }} onSet={() => {}} role={teacher ? "teacher" : "student"}>
                         <fieldset disabled className="border-0 p-0 min-w-0"><TaskCard task={task} index={-1} /></fieldset>
                       </AnswerProvider>
+                      {writing.map((fields, index) => <div key={index} className="mt-3">
+                        <strong>{en ? "Published annotations · read only" : "Опубликованные пометки · только чтение"}</strong>
+                        {fields.map((field, i) => <PublishedWritingFeedback key={i} original={field.text} field={field} />)}
+                      </div>)}
                       {teacher && <Rounds task={{ ...task, section: "lesson", rubricId: null, hidden: false }} a={answer} />}
                       {review && <p className="small whitespace-pre-wrap">{review.ok ? (en ? "Accepted" : "Принято") : (en ? "Needs revision" : "На доработку")}{review.comment ? ` · ${review.comment}` : ""}</p>}
                     </div>)}
@@ -2671,14 +2728,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
             <div className={styles.stickyNotes} data-classroom-sticky-notes>
               <SharedNotes
                 key={noteSid}
-                value={snotes[noteSid] ?? ""}
-                flushOnExit={flushNotesOnExit}
-                onChange={(v, keepalive) => { setSnotes((n) => ({ ...n, [noteSid]: v })); return rawSend("snote", { text: v, ...(gTeacher ? { studentId: noteSid } : {}) }, keepalive); }}
+                value={shared.value(noteSid)}
+                state={shared.state(noteSid)}
+                onChange={v => shared.change(noteSid, v)}
                 who={gTeacher ? <div className="flex flex-wrap gap-1">
                   {/* «Все» — заметки всех учеников друг под другом; имя — заметка одного ученика, её можно править */}
                   <button type="button" className={`pchip ${noteSid === "*" ? "on" : ""}`} aria-pressed={noteSid === "*"} onClick={() => setNoteSid("*")}>{t("cls.snoteAll")}</button>
                   {d.group!.members.map((m) => <button key={m.sid} type="button" className={`pchip ${noteSid === m.sid ? "on" : ""}`} aria-pressed={noteSid === m.sid} onClick={() => setNoteSid(m.sid)}>{m.name.split(" ")[0]}</button>)}</div> : null}
-                all={gTeacher && noteSid === "*" ? d.group!.members.map((m) => ({ sid: m.sid, name: m.name, text: snotes[m.sid] ?? "" })) : undefined}
+                all={gTeacher && noteSid === "*" ? d.group!.members.map((m) => ({ sid: m.sid, name: m.name, text: shared.value(m.sid) })) : undefined}
                 onPick={(sid) => setNoteSid(sid)}
                 flash={noteFlash}
                 point={teacher ? {
@@ -2771,6 +2828,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           });
           setAttachment(null);
         }} />}
+        {removal.notice}
         {editing && <TaskEditor lessonId={editing.attachment?.lessonId ?? editTemplateId ?? ""} initial={editing.task}
           earlierHomework={editing.task.homeworkOnly}
           attachmentAnswers={editing.attachment?.answers} pending={saving} error={taskSaveError}
@@ -3764,68 +3822,18 @@ function Timer({ left, paused, task, onSet, onClearTask }: { left: number; pause
 }
 
 /** Заметки урока ученика: пишут и ученик, и учитель, сохраняется на ходу и сразу видно у другого. */
-function SharedNotes({ value, onChange, flushOnExit, who, hint, all, onPick, flash, point }: { value: string; onChange: (v: string, keepalive?: boolean) => Promise<{ ok?: boolean }>; flushOnExit: React.RefObject<((phase: "pending" | "retry") => void) | null>; who: React.ReactNode; hint: string; all?: { sid: string; name: string; text: string }[]; onPick?: (sid: string) => void; flash?: boolean; point?: { label: string; go: () => void } }) {
+function SharedNotes({ value, onChange, state, who, hint, all, onPick, flash, point }: { value: string; onChange: (v: string) => void; state: NoteState; who: React.ReactNode; hint: string; all?: { sid: string; name: string; text: string }[]; onPick?: (sid: string) => void; flash?: boolean; point?: { label: string; go: () => void } }) {
   const [sent, setSent] = useState(false);
-  const { t } = useT();
-  const [v, setV] = useState(value);
-  const [state, setState] = useState<"" | "saving" | "saved" | "error">("");
-  const pending = useRef<{ firstEditAt: number; timer: ReturnType<typeof setTimeout>; save: (keepalive?: boolean) => void } | null>(null);
-  const retryOnExit = useRef<(() => void) | null>(null);
-  // Правки ученика не перетираем: пока есть несохранённый текст или сохранение ещё в пути, пришедшее с сервера
-  // (оно могло быть снято до нашего сохранения) не подставляем. Когда своё сохранено и правок нет — показываем чужие изменения.
-  const seq = useRef(0); // номер последней правки
-  const savedSeq = useRef(0); // номер правки, сохранение которой подтвердилось
-  const typedAt = useRef(0);
-  const busy = () => seq.current !== savedSeq.current || Date.now() - typedAt.current < 1500;
-  useEffect(() => {
-    if (busy()) return;
-    setV(value);
-  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const savePending = (keepalive: boolean) => {
-      if (!pending.current) return;
-      clearTimeout(pending.current.timer);
-      pending.current.save(keepalive);
-    };
-    const flush = (phase: "pending" | "retry") => {
-      if (phase === "pending") savePending(true);
-      else {
-        const retry = retryOnExit.current;
-        retryOnExit.current = null;
-        retry?.();
-      }
-    };
-    flushOnExit.current = flush;
-    return () => {
-      if (flushOnExit.current === flush) flushOnExit.current = null;
-      savePending(false);
-    };
-  }, [flushOnExit]);
-  const change = (x: string) => {
-    const n = ++seq.current;
-    typedAt.current = Date.now();
-    setV(x); setState("saving");
-    const now = performance.now();
-    const firstEditAt = pending.current?.firstEditAt ?? now;
-    if (pending.current) clearTimeout(pending.current.timer);
-    const save = (keepalive = false) => {
-      pending.current = null;
-      retryOnExit.current = keepalive ? null : () => save(true);
-      void onChange(x, keepalive).then((result) => {
-        if (seq.current !== n) return; // за время сохранения напечатали ещё — ждём следующее сохранение
-        retryOnExit.current = null;
-        if (!result.ok) { setState("error"); return; }
-        savedSeq.current = n; setState("saved");
-      });
-    };
-    pending.current = { firstEditAt, timer: setTimeout(() => save(), liveWriteDelay(firstEditAt, now, 500)), save };
-  };
+  const { t, lang } = useT();
   return (
     <div id="cls-snote" className={`cls-snote ${flash ? "cls-flash" : ""}`}>
       <div className="flex items-center justify-between gap-2"><b className="small">{t("cls.snote")}</b>
-        <span className="flex items-center gap-1.5"><span className="small muted" role="status">{state === "saving" ? "…" : state === "saved" ? "✓" : state === "error" ? t("cls.snoteSaveFailed") : ""}</span>
+        <span className="flex items-center gap-1.5"><span className="small muted" role="status">{state === "saving" ? "…" : state === "saved" ? "✓" : state === "error" ? "!" : ""}</span>
           {point && <button type="button" className={`iconbtn ${sent ? "bd-on" : ""}`} title={point.label} aria-label={point.label} onClick={() => { point.go(); setSent(true); setTimeout(() => setSent(false), 1500); }}><Icon name="pointer" size="sm" /></button>}</span></div>
       {who}
+      {state === "conflict" && <span role="alert" className="small">{lang === "ru"
+        ? "Заметка изменилась у другого участника. В поле ваш черновик. Отредактируйте его, чтобы сохранить."
+        : "Another participant changed the note. This is your draft. Edit it to save."}</span>}
       {all ? (
         <div className="snall">
           {all.map((x) => (
@@ -3835,10 +3843,10 @@ function SharedNotes({ value, onChange, flushOnExit, who, hint, all, onPick, fla
           ))}
         </div>
       ) : (
-        <textarea className="textarea" rows={5} value={v} placeholder={t("cls.snotePh")} aria-label={t("cls.snote")}
-          onChange={(e) => change(e.target.value)} />
+        <textarea className="textarea" rows={5} maxLength={6000} value={value} placeholder={t("cls.snotePh")} aria-label={t("cls.snote")}
+          onChange={(e) => onChange(e.target.value)} />
       )}
-      <span className="small muted">{hint}</span>
+      <span className="small muted" role="status">{state === "error" ? t("cls.snoteSaveFailed") : hint}</span>
     </div>
   );
 }

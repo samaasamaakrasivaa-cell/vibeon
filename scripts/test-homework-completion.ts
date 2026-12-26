@@ -10,7 +10,7 @@ import { teacherCanGradeWriting, withoutHomeworkDraft, writingHasCountedGrammar 
 import { milestonesKey } from "../src/lib/homework-milestones";
 import { autoTarget, currentDue, sameAttempt } from "../src/lib/homework-notices";
 import { ege38Source } from "../src/lib/homework-writing-publication";
-import { arrowErrorRowVisible, arrowKeyTexts } from "../src/lib/homework-arrow";
+import { arrowErrorRowVisible, arrowKeyTexts, arrowRowDecision, currentCorrection, isHomeworkArrow } from "../src/lib/homework-arrow";
 
 const task = (type:string, content="One", options={})=>({id:"ex",type,content,options});
 for (const type of ALL_TYPES.filter(t=>TYPES[t].checkable)) test("Self check "+type,()=>{
@@ -59,6 +59,24 @@ test("Criteria stay available when a filled essay has no grammar errors", () => 
   assert.equal(writingHasCountedGrammar({ spans: [{ start: 0, end: 1, kind: "grammar", note: "Fix", countsAsError: false }] }), false);
   assert.equal(writingHasCountedGrammar({ spans: [{ start: 0, end: 1, kind: "vocabulary", note: "Word" }] }), false);
   assert.equal(writingHasCountedGrammar({ spans: [{ start: 0, end: 1, kind: "grammar", note: "Agreement" }] }), true);
+});
+test("Only translation and transformation accept individual typed alternatives", () => {
+  assert.deepEqual(ALL_TYPES.filter(isHomeworkArrow).sort(), ["transform", "translate"]);
+});
+test("A correction closes review without counting the original, even after publication", () => {
+  const thread = { messages: [{ id: "1", author: "teacher" as const, text: "Why", correction: "Right" }] };
+  for (const published of [false, true]) {
+    assert.deepEqual(arrowRowDecision("Wrong", undefined, published, currentCorrection(thread)),
+      { approved: false, manual: false, rejected: true });
+    assert.deepEqual(arrowRowDecision("Wrong", "Wrong", published, currentCorrection(thread)),
+      { approved: true, manual: true, rejected: false });
+    assert.equal(arrowRowDecision("Wrong", null, published).approved, false);
+    assert.equal(arrowRowDecision("Changed", "Wrong", published).manual, false);
+  }
+  assert.equal(arrowRowDecision("Alternative", undefined, true).approved, true, "legacy exercise approval");
+  const next = { ...thread, attemptStart: thread.messages.length };
+  assert.equal(arrowRowDecision("Retry", undefined, false, currentCorrection(next)).rejected, false);
+  assert.equal(thread.messages[0].text, "Why");
 });
 test("Accepted arrow lines stay visible in error review", () => {
   const row = { hasKey: true, filled: true, keyMatch: false, wasWrong: false, manuallyAccepted: false, exerciseAccepted: false };

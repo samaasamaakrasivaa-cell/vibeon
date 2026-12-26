@@ -3,13 +3,27 @@ import type { WritingWork } from "./homework-writing";
 import { arrowCheck } from "./homework-self-check";
 import { parse, same } from "./tasks/parse";
 
-export type ArrowAcceptances = Record<string, string>;
+// null is an explicit undo. Missing rows retain the legacy whole-exercise fallback.
+export type ArrowAcceptances = Record<string, string | null>;
+
+export function arrowRowDecision(answer: string, accepted: string | null | undefined, exerciseAccepted: boolean, correction?: string) {
+  const filled = !!answer.trim();
+  const manual = filled && accepted === answer;
+  const rejected = filled && !manual && (accepted === null || !!correction?.trim());
+  const approved = manual || (filled && accepted === undefined && exerciseAccepted && !rejected);
+  return { manual, rejected, approved };
+}
+
 export const isHomeworkArrow = (type: string): type is "translate" | "transform" => type === "translate" || type === "transform";
 
 /** Corrections resolve review without turning an incorrect answer into a key match. */
-export function currentCorrection(thread?: DiscussionThread) {
+export function currentCorrectionMessage(thread?: DiscussionThread) {
   return thread?.messages.findLast((message, index) => index >= (thread.attemptStart ?? 0) &&
-    message.author === "teacher" && !!message.correction?.trim())?.correction;
+    message.author === "teacher" && !!message.correction?.trim());
+}
+
+export function currentCorrection(thread?: DiscussionThread) {
+  return currentCorrectionMessage(thread)?.correction;
 }
 
 export function reviewedArrowStatus(task: { id: string; type: string; content: string; options?: unknown }, payload: unknown, work: WritingWork) {

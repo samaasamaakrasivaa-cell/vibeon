@@ -3,7 +3,7 @@ import "server-only";
 import type { Prisma, User } from "@prisma/client";
 import { z } from "zod";
 import { db } from "./db";
-import { reviewedArrowStatus, isHomeworkArrow } from "./homework-arrow";
+import { currentCorrection, reviewedArrowStatus, isHomeworkArrow } from "./homework-arrow";
 import { loadWritingHomework } from "./homework-writing-server";
 import { writingLiveKey } from "./homework-writing";
 import {
@@ -71,7 +71,9 @@ export async function changeHomeworkDiscussion(lessonId: string, user: Owner, co
       if (command.type === "undo-accept") {
         const accepted = work.acceptedRows?.[task.id];
         if (accepted?.[command.row] !== command.answer) return { status: 409 } as const;
-        delete accepted[command.row];
+        // Publishing the exercise must not silently reinstate a withdrawn mark.
+        if (state === "returned" || currentCorrection(work.discussions?.[task.id]?.[command.row])) delete accepted[command.row];
+        else accepted[command.row] = null;
       } else {
         const rows = work.acceptedRows ??= {};
         (rows[task.id] ??= {})[command.row] = command.answer;
@@ -102,6 +104,8 @@ export async function changeHomeworkDiscussion(lessonId: string, user: Owner, co
           const value = values?.[command.row];
           if (typeof value !== "string" || !value.trim() || state === "returned" ||
               (command.answer !== undefined && value !== command.answer)) return { status: 409 } as const;
+          // A new correction supersedes the mark in the same locked write.
+          delete work.acceptedRows?.[task.id]?.[command.row];
           graded = true;
         }
         thread.messages.push({ id: command.id, author: role, text: command.text, correction: command.correction, at: new Date().toISOString() });

@@ -53,6 +53,7 @@
 .prompt { color: var(--text2); }
 .paper, .editbox { border: 1px solid var(--sep); background: var(--surface2); padding: 14px; border-radius: 14px; }
 .paper.correct { background: var(--ok-bg); border-color: var(--ok); }
+.paper.incorrect { color: var(--bad-text); background: var(--bad-bg); border-color: var(--bad); }
 .paper.counted { color: var(--accent-text); background: var(--accent-bg); border-color: var(--accent); }
 .text, .editbox textarea, .mirror { font: 1rem/1.65 var(--font-sans); letter-spacing: normal; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
 .text { min-height: 1.65em; }

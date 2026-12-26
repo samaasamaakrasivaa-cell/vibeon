@@ -396,7 +396,7 @@ async function matchesReviewAnswer(r: { taskType: string; lessonInstanceId: stri
 
 export async function aiReviewSave(id: string, final: unknown, previousEdits?: Edit[], decision?: {confirm: boolean; wasConfirmed: boolean; clearUnplaced?: boolean}): Promise<Ok<{ final: CheckResult; reopened?: ReviewDTO }>> {
   const user = await requireUser("TEACHER");
-  const r = await db.aiReview.findUnique({ where: { id } });
+  const r = await db.aiReview.findUnique({ where: { id, taskType: { not: "lesson_writing" } } });
   if (!r || r.teacherId !== user.id) return { ok: false, error: "not found" };
   const draft = r.draft as CheckResult;
   const text = (r.input as CheckInput).student_text;
@@ -567,7 +567,7 @@ export async function aiReviewAnalyze(id: string): Promise<Ok<{ final: CheckResu
 /** Режим сравнения: какой вариант учитель взял в работу. */
 export async function aiReviewChoose(id: string): Promise<Ok<object>> {
   const user = await requireUser("TEACHER");
-  const r = await db.aiReview.findUnique({ where: { id } });
+  const r = await db.aiReview.findUnique({ where: { id, taskType: { not: "lesson_writing" } } });
   if (!r || r.teacherId !== user.id || !await matchesReviewAnswer(r)) return { ok: false, error: "not found" };
   if (r.compareGroup) {
     await db.$transaction([
