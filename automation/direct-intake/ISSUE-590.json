@@ -5,13 +5,13 @@
   "key": "ISSUE-590",
   "owner": "ai-quality",
   "progress": {
-    "base_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e",
+    "base_sha": "aa76bd548f6cfebd6d9d3d302c17fd3a95a6ddf2",
     "branch": "codex/assessment/master-13",
-    "head_sha": "1dda393f4886449af880005c2b1c696869eacbdd",
+    "head_sha": "7af767e848f27964b40bc45e7026203831d0d2a9",
     "next": "Dot coordinates isolated Yandex access for synthetic provider run and QA.M01-M10 checks. Keep Draft and reader-only until owner approval.",
     "pr": 591,
     "stage": "blocked",
-    "test_run": 51939977553
+    "test_run": 51940938776
   },
   "release": null,
   "source": "direct",
