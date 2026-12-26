@@ -96,7 +96,86 @@ async function tryModels(names) {
   }
 }
 
+// Diagnostic branch only. One fixed EN → RU pass, no user input, retries or fallbacks.
+async function translate650() {
+  const texts = [
+    "bank",
+    "book",
+    "spring",
+    "light",
+    "match",
+    "fair",
+    "run",
+    "seal",
+    "put off",
+    "take off",
+    "look up",
+    "run out of",
+    "give in",
+    "get along with",
+    "break the ice",
+    "spill the beans",
+    "once in a blue moon",
+    "under the weather",
+    "a piece of cake",
+    "on the same page",
+    "We'll put the meeting off until Friday.",
+    "I put the meeting off because two people could not attend today",
+    "The smell put me off.",
+    "We had to put off the meeting.",
+    "We can book a table.",
+    "I left my book on the table.",
+    "We sat on the river bank.",
+    "The bank approved the loan.",
+    "The plane took off.",
+    "Take off your coat, please.",
+    "Look up the word in a dictionary.",
+    "Look up at the sky!",
+    "Does she run the shop?",
+    "We run every morning.",
+    "The bag is light.",
+    "Turn on the light.",
+    "The watch spring broke.",
+    "Flowers bloom in spring.",
+    "If you can't make it, let me know.",
+    "While looking for the best way to learn a new language, remember to practise a little every single day.",
+  ];
+  const fail = (status, elapsedMs = 0, characters = 0) => {
+    process.exitCode = 1;
+    console.log(JSON.stringify({ status, elapsedMs, characters }));
+  };
+  if (process.argv.length !== 3) return fail("invalid_arguments");
+  if (!key.trim() || process.env.AI_PROVIDER !== "yandex") return fail("unavailable");
+  const total = texts.reduce((n, text) => n + Array.from(text).length, 0);
+  if (texts.length !== 40 || total !== 796 || total > 5000) return fail("limit");
+
+  for (const text of texts) {
+    const characters = Array.from(text).length;
+    const start = performance.now();
+    const elapsed = () => Math.round(performance.now() - start);
+    try {
+      const response = await fetch("https://translate.api.cloud.yandex.net/translate/v2/translate", {
+        method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(4500),
+        headers: { Authorization: `Api-Key ${key}`, "Content-Type": "application/json", "x-data-logging-enabled": "false" },
+        body: JSON.stringify({ sourceLanguageCode: "en", targetLanguageCode: "ru", format: "PLAIN_TEXT", texts: [text] }),
+      });
+      if (response.status !== 200) return fail(response.status, elapsed(), characters);
+      const items = (await response.json())?.translations;
+      const translation = Array.isArray(items) && items.length === 1 && items[0]?.text;
+      if (typeof translation !== "string" || translation.length > 220 || !/[а-яё]/i.test(translation) ||
+          /[^а-яё .,!?'«»“”():—–-]/i.test(translation) || translation.includes(key) || (folder && translation.includes(folder))) {
+        return fail("invalid", elapsed(), characters);
+      }
+      console.log(JSON.stringify({ status: 200, elapsedMs: elapsed(), characters, translation }));
+    } catch (error) {
+      const timeout = error?.name === "TimeoutError" || error?.name === "AbortError";
+      return fail(timeout ? "timeout" : error?.name === "SyntaxError" ? "invalid" : "network", elapsed(), characters);
+    }
+  }
+}
+
 (async () => {
+  if (process.argv[2] === "translate650") return translate650();
   console.log(`AI_PROVIDER=${process.env.AI_PROVIDER || "(пусто)"} · каталог задан: ${folder ? "да" : "нет"} · ключ задан: ${key ? "да" : "нет"}`);
   if (!folder || !key) { console.log("FAIL нет ключей в окружении контейнера"); process.exit(1); }
   if (process.argv[2] === "probe") return probe();
