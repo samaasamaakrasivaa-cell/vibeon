@@ -1,10 +1,15 @@
 {
   "claim_id": "2a783843fd5eb4f3e1c32264dd9d66f2",
   "handoff": null,
-  "issue": null,
+  "issue": 636,
   "key": "DIRECT-CLASSROOM-STUDENT-EXERCISE-SPACING",
   "owner": "live-classroom-06",
-  "progress": null,
+  "progress": {
+    "base_sha": "a11e9435dc4ca31a278a9a344d97ec9c6a8af521",
+    "branch": "codex/live-classroom/636-student-spacing",
+    "next": "Measure student lesson cards",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
