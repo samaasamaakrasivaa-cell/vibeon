@@ -2,9 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { translationLimit, translationText, type TranslationResult } from "@/lib/ai/lesson-translation";
+import { lessonHeadword, translationLimit, translationText, type TranslationResult } from "@/lib/ai/lesson-translation";
 import { AddDictionaryWord } from "./AddDictionaryWord";
-import { TranslationSource } from "./TranslationSource";
 import { dictionaryQuery } from "@/lib/ai/dictionary";
 import { useT } from "@/lib/i18n/client";
 import type { WordConfirmation } from "@/lib/student/save-personal-word";
@@ -15,7 +14,7 @@ import styles from "./ClassRoom.module.css";
 
 type Selection = { taskId: string; query: string; sentence: string; raw: string };
 type Suggestion = { translation: string; example: string };
-type Place = { top: number; left: number; above: boolean };
+type Place = { top: number; left: number; above: boolean; width: number; height: number };
 const sentences = typeof Intl.Segmenter === "function" ? new Intl.Segmenter("en", { granularity: "sentence" }) : null;
 const compact = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -64,10 +63,18 @@ function getLessonSelection(v2: boolean): Selection | null {
 
 function placeFor(range: Range): Place {
   const rect = range.getBoundingClientRect();
-  const width = Math.min(260, window.innerWidth - 16);
-  const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
-  const above = rect.bottom + 168 > window.innerHeight && rect.top > 168;
-  return { top: above ? rect.top - 8 : rect.bottom + 8, left, above };
+  const view = window.visualViewport;
+  const x = (view?.offsetLeft ?? 0) + 8;
+  const y = (view?.offsetTop ?? 0) + 8;
+  const w = Math.max(1, (view?.width ?? window.innerWidth) - 16);
+  const h = Math.max(1, (view?.height ?? window.innerHeight) - 16);
+  const width = Math.min(260, w);
+  const left = Math.max(x, Math.min(rect.left, x + w - width));
+  const above = rect.bottom + 180 > y + h && rect.top - y > y + h - rect.bottom;
+  const height = Math.min(h, Math.max(172, above ? rect.top - y - 8 : y + h - rect.bottom - 8));
+  const top = above ? Math.min(y + h, Math.max(y + height, rect.top - 8))
+    : Math.max(y, Math.min(y + h - height, rect.bottom + 8));
+  return { top, left, above, width, height };
 }
 
 function speak(word: string) {
@@ -139,16 +146,19 @@ export function ClassContextDictionary(props: Props) {
 
   useEffect(() => {
     if (!selected) return;
+    const anchor = document.getSelection()?.rangeCount ? document.getSelection()?.getRangeAt(0).cloneRange() : null;
     const follow = () => {
-      const sel = document.getSelection();
-      if (!sel || sel.isCollapsed || !sel.rangeCount) return;
-      setPlace(placeFor(sel.getRangeAt(0)));
+      if (anchor) setPlace(placeFor(anchor));
     };
     document.addEventListener("scroll", follow, true);
     window.addEventListener("resize", follow);
+    window.visualViewport?.addEventListener("resize", follow);
+    window.visualViewport?.addEventListener("scroll", follow);
     return () => {
       document.removeEventListener("scroll", follow, true);
       window.removeEventListener("resize", follow);
+    window.visualViewport?.removeEventListener("resize", follow);
+    window.visualViewport?.removeEventListener("scroll", follow);
     };
   }, [selected]);
 
@@ -162,18 +172,14 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
 }) {
   const { t, lang } = useT();
   const ru = lang === "ru";
-  const [context, setContext] = useState(false);
-  const query = context ? selected.sentence : selected.query;
-  const [selectionResult, setSelectionResult] = useState<TranslationResult>();
-  const [sentenceResult, setSentenceResult] = useState<TranslationResult>();
-  const result = context ? sentenceResult : selectionResult;
-  const setResult = context ? setSentenceResult : setSelectionResult;
+  const query = selected.query;
+  const [result, setResult] = useState<TranslationResult>();
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState<SavedWord | null>(null);
-  const [own, setOwn] = useState(false);
+
   const [custom, setCustom] = useState("");
 
   useEffect(() => {
@@ -215,84 +221,63 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
     return () => { clearTimeout(timer); controller.abort(); };
   }, [translateV2, lessonId, query, selected.taskId, result, setResult]);
 
+  const phrase = lessonHeadword(selected.raw);
   const add = async (translation: string, confirmation?: WordConfirmation) => {
-    if (!selected || !translation.trim() || saving) return;
+    if (!phrase || !translation.trim() || saving) return;
     setSaving(true);
-    try { setSaved(await save(selected.query, translation.trim(), confirmation)); } catch { setSaved({ ok: false }); }
+    try { setSaved(await save(phrase, translation.trim(), confirmation)); } catch { setSaved({ ok: false }); }
     finally { setSaving(false); }
   };
 
-  const phrase = dictionaryQuery(selected.query);
+
   const confirmation = saved?.ok && saved.status === "confirm" ? saved : null;
   const done = saved?.ok && (saved.status === "added" || saved.status === "updated" || saved.status === "existing");
   const output = result && "translations" in result ? result : null;
   const translations = translateV2 ? output?.translations ?? [] : suggestions.map(item => item.translation);
-  const valid = !!translationText(query);
+  const canAdd = canSave && !!phrase && !done && !confirmation;
+  const message = !translationText(query) ? (query.length > translationLimit
+    ? (ru ? `Выделите до ${translationLimit} символов` : `Select up to ${translationLimit} characters`) : t("cls.dictInput"))
+    : translateV2 && result && "error" in result
+      ? result.error === "limit" ? t("cls.dictLimit") : result.error === "timeout"
+        ? (ru ? "Время ожидания истекло" : "Translation timed out") : t("cls.dictUnavailable")
+      : error ? t("cls.dictUnavailable") : loading || (translateV2 && !result) ? t("cls.dictLoading") : t("cls.contextNoResult");
+  const manual = ru ? "Свой перевод" : "Your translation";
   return createPortal(
-    <div ref={popup} className={styles.wordPop} data-word-pop role="dialog" aria-label={selected.query}
-      style={{ top: translateV2 ? Math.max(8, Math.min(place.top, window.innerHeight - 8)) : place.top,
-        ...(translateV2 ? { maxHeight: Math.max(96, place.above ? place.top - 8 : window.innerHeight - place.top - 8),
-          overflowY: "auto", overflowWrap: "anywhere" } as const : {}), left: place.left, transform: place.above ? "translateY(-100%)" : undefined }}
-      onPointerDown={(event) => { if (!(event.target as HTMLElement).closest(translateV2 ? "input, textarea, a" : "input, textarea, a, button")) event.preventDefault(); }}>
+    <div ref={popup} className={styles.wordPop} data-word-pop data-source={output?.source} role="dialog" aria-label={selected.raw}
+      style={{ top: place.top, left: place.left, width: place.width, maxHeight: place.height,
+        transform: place.above ? "translateY(-100%)" : undefined }}
+      onPointerDown={event => { if (!(event.target as HTMLElement).closest("input")) event.preventDefault(); }}>
       <div className={styles.wordHead}>
-        <button type="button" className="iconbtn" aria-label={t("tk.listen")} onClick={() => speak(query)}><Icon name="sound" size="sm" /></button>
-        <b lang="en">{context ? query : selected.raw}</b>
-        <span className={styles.hintWrap}>
-          <button type="button" className={styles.hint} aria-label={t("cls.dictAmbiguous")}>?</button>
-          <span className={styles.hintTip} role="tooltip">{t("cls.dictAmbiguous")} {phrase && <a href={`https://dictionary.cambridge.org/dictionary/english-russian/${encodeURIComponent(phrase)}`} target="_blank" rel="noreferrer">{t("cls.dictLook")}</a>}</span>
-        </span>
+        <b lang="en">{phrase ?? selected.raw}</b>
+        <button type="button" className="iconbtn" aria-label={t("tk.listen")} onClick={() => speak(phrase ?? selected.raw)}>
+          <Icon name="sound" size="sm" />
+        </button>
       </div>
-      <button type="button" className={styles.wordRow} onClick={() => { void navigator.clipboard?.writeText(selected.raw); }}>
-        <Icon name="copy" size="sm" />{t("cls.copyPhrase")}
-      </button>
-      {translateV2 ? <>
-        {!valid ? <p role="status" className="small muted m-0">{query.length > translationLimit
-          ? (ru ? `Выделите до ${translationLimit} символов` : `Select up to ${translationLimit} characters`)
-          : t("cls.dictInput")}</p>
-          : !result ? <p role="status" className="small muted m-0">{t("cls.dictLoading")}</p>
-          : "error" in result ? <p role="status" className="small m-0">{result.error === "limit" ? t("cls.dictLimit") :
-            result.error === "timeout" ? (ru ? "Время ожидания истекло" : "Translation timed out") : t("cls.dictUnavailable")}</p>
-          : <><TranslationSource {...result} />{!translations.length && <p className="small muted">{t("cls.contextNoResult")}</p>}</>}
-        {selected.sentence !== selected.query && translationText(selected.sentence) &&
-          <button type="button" disabled={saving} className={styles.wordRow} onClick={() => {
-            setContext(!context); setOwn(false);
-          }}>{context ? (ru ? "К выделению" : "Back to selection") : (ru ? "Перевести предложение" : "Translate sentence")}</button>}
-      </> : <>
-      {loading && <p className="small muted m-0" role="status">{t("cls.dictLoading")}</p>}
-      {!loading && phrase && error && <p className="small m-0" role="status">{t("cls.dictUnavailable")}</p>}
-      {!loading && phrase && !error && !suggestions.length && <p className="small muted m-0" role="status">{t("cls.contextNoResult")}</p>}
-      {!phrase && <p className="small muted m-0">{t("cls.dictInput")}</p>}
-      </>}
-      {done && saved?.ok && "translation" in saved && <p className="small text-ok m-0">{t("cls.dictSaved", { word: selected.query, translation: saved.translation ?? "" })}</p>}
-      {saved && !saved.ok && <p className="small text-bad m-0">{t("cls.dictSaveFailed")}</p>}
-      {!context && confirmation && <>
-        <button type="button" className={styles.wordRow} disabled={saving}
+      {translations.length ? translations.map(translation =>
+        <div className={styles.wordRow} key={translation}>
+          <span lang="ru">{output?.source === "yandex-translate" && <span className="sr-only">{ru ? "Яндекс Перевод" : "Yandex Translate"} — </span>}{translation}</span>
+          {!translateV2 && canAdd && <button type="button" className="iconbtn" disabled={saving}
+            aria-label={t("cls.dictAdd", { translation })} onClick={() => void add(translation)}><Icon name="plus" size="sm" /></button>}
+        </div>) : <span role="status" className="small muted">{message}</span>}
+      {translateV2 && canAdd && !saving && !custom.trim() && result &&
+        <AddDictionaryWord lessonId={lessonId} query={query} taskId={selected.taskId} sentence={selected.sentence}
+          displayed={translations[0]} add={add} />}
+      {confirmation && <>
+        <button type="button" className="btn secondary sm" disabled={saving}
           onClick={() => void add(confirmation.value, { id: confirmation.existing.id, translation: confirmation.existing.translation })}>
-          <Icon name="plus" size="sm" />{t("wd.updateTranslation")}{translateV2 && ` · ${confirmation.value}`}
+          {t("wd.updateTranslation")} · {confirmation.value}
         </button>
-        {translateV2 && <button type="button" className={styles.wordRow} disabled={saving}
-          onClick={() => setSaved(null)}>{t("common.cancel")}</button>}
+        <button type="button" className="btn plain sm" disabled={saving} onClick={() => setSaved(null)}>{t("common.cancel")}</button>
       </>}
-      {translations.map(translation => !translateV2 && canSave && !context && !!phrase && translation.length <= 200 ? (
-        <button type="button" className={styles.wordRow} key={translation} disabled={saving || !!done} onClick={() => void add(translation)}>
-          <Icon name="plus" size="sm" /><span>{translation}</span>
-        </button>
-      ) : (
-        <div className={translateV2 ? "px-2 py-1 break-words" : styles.wordRow} key={translation}><span>{translation}</span></div>
-      ))}
-      {translateV2 && canSave && !context && phrase && valid && !own && !done && !confirmation && !saving &&
-        <AddDictionaryWord lessonId={lessonId} query={selected.query} taskId={selected.taskId} sentence={selected.sentence} add={add} />}
-      {canSave && !context && phrase && !done && (own ? (
-        <form onSubmit={(event) => { event.preventDefault(); void add(custom); }}>
-          <input className={styles.wordOwn} value={custom} maxLength={200} autoFocus placeholder={t("cls.dictOwn")} aria-label={t("cls.dictOwn")}
-            onChange={(event) => setCustom(event.target.value)} />
-        </form>
-      ) : (
-        <button type="button" className={styles.wordRow} onClick={() => setOwn(true)}>
-          <Icon name="pencil" size="sm" /><span className="muted">{t("cls.dictOwn")}</span>
-        </button>
-      ))}
-    </div>,
-    document.body,
+      {canAdd && <form className={styles.wordOwn} onSubmit={event => { event.preventDefault(); void add(custom); }}>
+        <input value={custom} maxLength={200} placeholder={manual} aria-label={manual} disabled={saving}
+          onChange={event => setCustom(event.target.value)} />
+        {!!custom.trim() && <button type="submit" className="iconbtn" aria-label={t("cls.dictAdd", { translation: custom })} disabled={saving}>
+          <Icon name="plus" size="sm" />
+        </button>}
+      </form>}
+      {done && saved?.ok && "translation" in saved && <p className="small text-ok m-0">{t("cls.dictSaved", { word: phrase ?? query, translation: saved.translation ?? "" })}</p>}
+      {saved && !saved.ok && <p className="small text-bad m-0">{t("cls.dictSaveFailed")}</p>}
+    </div>, document.body,
   );
 }

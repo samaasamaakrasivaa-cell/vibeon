@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { WordConfirmation } from "@/lib/student/save-personal-word";
 import { wordTranslations } from "@/lib/student/word-translations";
-import { dictionaryQuery } from "@/lib/ai/dictionary";
+import { lessonHeadword } from "@/lib/ai/lesson-translation";
 import { AddDictionaryWord } from "./AddDictionaryWord";
 import { TranslationSource } from "./TranslationSource";
 import type { TranslationSource as Source } from "@/lib/ai/lesson-translation";
@@ -88,7 +88,7 @@ export function ClassDictionary({ translateV2, lessonId, preview, canSave, recip
     setSaving(true);
     setSaved(null);
     try {
-      setSaved(await save(word, candidate.trim(), expected));
+      setSaved(await save(translateV2 ? lessonHeadword(word) ?? word : word, candidate.trim(), expected));
     } catch {
       setSaved({ ok: false });
     } finally {
@@ -184,9 +184,9 @@ export function ClassDictionary({ translateV2, lessonId, preview, canSave, recip
           ))}
         </ul>
       )}
-      {translateV2 && dictionaryQuery(word) && canSave && !preview && !saving && !manual && !confirmation && !success &&
+      {translateV2 && lessonHeadword(word) && canSave && !preview && !saving && !manual && !confirmation && !success &&
         !(saved?.ok && saved.status === "existing") &&
-        <AddDictionaryWord key={JSON.stringify([lessonId, word, who])} lessonId={lessonId} query={word} add={add} />}
+        <AddDictionaryWord key={JSON.stringify([lessonId, word, who])} lessonId={lessonId} query={word} displayed={options[0]} add={add} />}
       {word && !tooLong && (
         <div className="mt-3 flex flex-col gap-2">
           {canSave && !preview && !success && (
