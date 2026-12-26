@@ -5,13 +5,13 @@
   "key": "DIRECT-BUILDER-WORDSET-20261226",
   "owner": "05-builder",
   "progress": {
-    "base_sha": "62a4b62e967023d4aa82309a0c8c500265bcfc50",
+    "base_sha": "6fb9efabb2e66574fa0967ba0f9c49788bdbcd56",
     "branch": "codex/builder/654-wordset",
-    "head_sha": "478edbd5eb4f4304c72bf5852e484386aa396751",
+    "head_sha": "2c0a7c748c304b00d16ef896b610239e7061eed0",
     "next": "Check exact CI and lab, coordinate review.",
     "pr": 656,
     "stage": "review",
-    "test_run": 51993250390
+    "test_run": 51994576500
   },
   "release": null,
   "source": "direct",
