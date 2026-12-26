@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "../db";
 import { yandexTranslate, AiHttpError, chat, provider, studioChat, yandexOcr, yandexReady, yandexPlacementStt, yandexStt, yandexTts, type ChatRes, type LlmMsg, type LlmOpts } from "./providers";
 import { mockLlm } from "./mock-llm";
-import { translationText } from "./lesson-translation";
+import { mockLessonTranslation, translationText } from "./lesson-translation";
 import { dictionaryOptions, dictionaryPrompt, mockDictionary } from "./dictionary";
 import { mockWordCard, parseWordCard, wordCardPrompt, type WordCardDetails, type WordCardInput } from "./word-card";
 import { SpeakingLanguageReplyError } from "../placement/speaking-language";
@@ -412,7 +412,7 @@ export async function translateLessonText(text: string, ctx: Ctx) {
   const start = Date.now();
   let ok = false;
   try {
-    const translations = mock ? (text === "We can book a table." ? ["Мы можем забронировать столик."] : mockDictionary(text))
+    const translations = mock ? mockLessonTranslation(text)
       : [await yandexTranslate(text)];
     ok = true;
     return { translations, characters, source: mock ? "mock" as const : "yandex-translate" as const };

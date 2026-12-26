@@ -1,4 +1,4 @@
-import { dictionaryQuery } from "./dictionary";
+import { dictionaryQuery, mockDictionary } from "./dictionary";
 
 export const translationLimit = 500;
 export const translationRubles = (characters: number) => characters * 500.4 / 1_000_000;
@@ -20,4 +20,16 @@ export function translationText(raw: unknown) {
 export function translationUnit(text: string) {
   const phrase = dictionaryQuery(text);
   return !phrase ? "text" : phrase.includes(" ") ? "phrase" : "word";
+}
+
+// Offline UI fixtures only. Translate v2 returns one string per input text.
+export function mockLessonTranslation(text: string) {
+  const examples = new Map([
+    ["We can book a table.", "Мы можем забронировать столик."],
+    ["We'll put the meeting off until Friday.", "Перенесём встречу на пятницу."],
+    ["I put the meeting off because two people could not attend today", "Я перенёс встречу, потому что двое не смогли сегодня прийти."],
+    ["The smell put me off.", "Запах меня оттолкнул."],
+  ]);
+  const example = examples.get(text);
+  return example ? [example] : mockDictionary(text).slice(0, 1);
 }

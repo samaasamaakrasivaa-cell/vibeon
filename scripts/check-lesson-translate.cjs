@@ -8,8 +8,13 @@ module.exports = async ({ teacher, student, lessonId }) => {
   const { templateId, studentId, teacherId } = await db.lessonInstance.findUniqueOrThrow({ where: { id: lessonId } });
   const sentence = "We can book a table.";
   const longer = "While looking for the best way to learn a new language, remember to practise a little every single day.";
+  const cases = [
+    ["We'll put the meeting off until Friday.", "Перенесём встречу на пятницу."],
+    ["I put the meeting off because two people could not attend today", "Я перенёс встречу, потому что двое не смогли сегодня прийти."],
+    ["The smell put me off.", "Запах меня оттолкнул."],
+  ];
   const task = await db.task.create({ data: { templateId, type: "text", title: "Reading",
-    content: sentence + " The cat can run out of food. " + longer, options: { teacherKey: "Hidden clue" } } });
+    content: sentence + " The cat can sleep. " + longer + " " + cases.map(c => c[0]).join(" "), options: { teacherKey: "Hidden clue" } } });
   const path = "/class/" + lessonId + "?tab=lesson#task-" + task.id;
   const endpoint = "/api/class/" + lessonId + "/context-dictionary";
   const requests = [];
@@ -51,8 +56,37 @@ module.exports = async ({ teacher, student, lessonId }) => {
   await select(student, longer);
   await popup(student).getByText("Тестовый перевод").waitFor();
   assert.equal(requests.at(-1).query, longer);
-  await select(teacher, "run out of");
-  await popup(teacher).getByText("исчерпать запас").waitFor();
+  for (const [phrase, expected] of cases) {
+    await select(student, phrase);
+    await popup(student).getByText(expected, { exact: true }).waitFor();
+    assert.equal(requests.at(-1).query, phrase);
+  }
+  // The earlier request finishes after the newer one. Its answer must not replace the new selection.
+  let release;
+  const delayed = new Promise(resolve => { release = resolve; });
+  const intercepted = new Promise(resolve => {
+    void teacher.route("**/context-dictionary", async route => {
+      resolve();
+      await delayed;
+      await route.fulfill({ json: { source: "mock", translations: ["Устаревший вариант"] } }).catch(() => {});
+    }, { times: 1 });
+  });
+  await select(teacher, "book");
+  await Promise.race([intercepted, teacher.waitForTimeout(10000).then(() => { throw Error("interception"); })]);
+  await select(teacher, "cat");
+  await popup(teacher).getByText("кошка", { exact: true }).waitFor();
+  release();
+  await teacher.waitForTimeout(250);
+  assert.equal(await popup(teacher).getByText("Устаревший вариант").count(), 0);
+  await teacher.route("**/context-dictionary", route => route.fulfill({ status: 504, json: { error: "timeout" } }), { times: 1 });
+  await select(teacher, "book");
+  await popup(teacher).getByText("Время ожидания истекло").waitFor();
+  await popup(teacher).getByText("Свой вариант").click();
+  const manual = popup(teacher).locator("input");
+  await manual.fill("бронировать");
+  await manual.press("Enter");
+  await popup(teacher).locator("button").filter({ hasText: /обновить|добавить перевод|добавить значение/i }).first().click();
+  await popup(teacher).locator(".text-ok").waitFor();
   await teacher.locator(".cls-rail button").nth(1).click();
   const input = teacher.locator("input[aria-label='Слово или фраза на английском']");
   await input.fill("cat");
@@ -60,7 +94,7 @@ module.exports = async ({ teacher, student, lessonId }) => {
   await teacher.locator("li").filter({ hasText: "кошка" }).first().waitFor();
   const post = (page, query, id = task.id) => page.request.post(endpoint, { data: { taskId: id, v2: true, query } });
   const own = await post(student, "book").then(r => r.json());
-  assert.deepEqual(own.personal, ["книга"]);
+  assert.deepEqual(own.personal, ["книга", "бронировать"]);
   assert.equal((await post(teacher, "book").then(r => r.json())).personal, undefined);
   const count = () => db.aiCall.count({ where: { teacherId, kind: "translate" } });
   const before = await count();
@@ -71,6 +105,7 @@ module.exports = async ({ teacher, student, lessonId }) => {
   assert.equal((await post(student, "cat")).status(), 400);
   assert.equal(await count(), before);
   assert.equal(await db.aiCache.count(), 0);
+  assert.equal(await db.aiCall.count({ where: { kind: "dictionary" } }), 0);
   const other = await db.student.create({ data: { teacherId, name: "Second", status: "ACTIVE", billRule: "manual", price: 0 } });
   const shared = { templateId, teacherId, startsAt: new Date(), noBill: true, slotId: "translate-pair" };
   const group = await db.lessonInstance.create({ data: { ...shared, studentId } });
@@ -78,7 +113,7 @@ module.exports = async ({ teacher, student, lessonId }) => {
   const groupResult = await student.request.post("/api/class/" + member.id + "/context-dictionary", {
     data: { query: "book", v2: true, taskId: task.id },
   });
-  assert.deepEqual((await groupResult.json()).personal, ["книга"]);
+  assert.deepEqual((await groupResult.json()).personal, ["книга", "бронировать"]);
   await db.lessonInstance.update({ where: { id: group.id }, data: { live: { hidden: [task.id] } } });
   assert.equal((await student.request.post("/api/class/" + group.id + "/context-dictionary", {
     data: { query: "book", v2: true, taskId: task.id },

@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "../db";
-import type { classAccess } from "../live/access";
+import type { classAccess, LiveState } from "../live/access";
 import { lessonDictionaryContext } from "../live/context-dictionary";
 import { wordTranslations } from "../student/word-translations";
 import { allowDictionaryRequest } from "./dictionary-lookup";
@@ -13,6 +13,8 @@ export async function classTranslate(access: Access, userId: string, body: unkno
   const teacherId = access.lesson.teacherId;
   if (!teacherId || !body || typeof body !== "object" || !("query" in body) ||
       !("v2" in body) || body.v2 !== true) return { error: "input" };
+  if (access.role === "student" && (access.host.live as LiveState | null)?.contextTranslation === false)
+    return { error: "input" };
   if (!await allowDictionaryRequest({ userId, teacherId })) return { error: "limit" };
   const text = translationText(body.query);
   if (!text || (!selection && translationUnit(text) === "text")) return { error: "input" };

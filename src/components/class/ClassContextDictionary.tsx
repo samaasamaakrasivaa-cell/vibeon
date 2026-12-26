@@ -163,7 +163,10 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
   const ru = lang === "ru";
   const [context, setContext] = useState(false);
   const query = context ? selected.sentence : selected.query;
-  const [result, setResult] = useState<TranslationResult>();
+  const [selectionResult, setSelectionResult] = useState<TranslationResult>();
+  const [sentenceResult, setSentenceResult] = useState<TranslationResult>();
+  const result = context ? sentenceResult : selectionResult;
+  const setResult = context ? setSentenceResult : setSelectionResult;
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -194,7 +197,7 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
   }, [lessonId, selected, translateV2]);
 
   useEffect(() => {
-    if (!translateV2 || !translationText(query)) return;
+    if (!translateV2 || result || !translationText(query)) return;
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
@@ -209,7 +212,7 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
       }
     }, 180);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [translateV2, lessonId, query, selected.taskId]);
+  }, [translateV2, lessonId, query, selected.taskId, result, setResult]);
 
   const add = async (translation: string, confirmation?: WordConfirmation) => {
     if (!selected || !translation.trim() || saving) return;
@@ -229,7 +232,7 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
       style={{ top: translateV2 ? Math.max(8, Math.min(place.top, window.innerHeight - 8)) : place.top,
         ...(translateV2 ? { maxHeight: Math.max(96, place.above ? place.top - 8 : window.innerHeight - place.top - 8),
           overflowY: "auto", overflowWrap: "anywhere" } as const : {}), left: place.left, transform: place.above ? "translateY(-100%)" : undefined }}
-      onPointerDown={(event) => { if (!(event.target as HTMLElement).closest("input, textarea, a, button")) event.preventDefault(); }}>
+      onPointerDown={(event) => { if (!(event.target as HTMLElement).closest(translateV2 ? "input, textarea, a" : "input, textarea, a, button")) event.preventDefault(); }}>
       <div className={styles.wordHead}>
         <button type="button" className="iconbtn" aria-label={t("tk.listen")} onClick={() => speak(query)}><Icon name="sound" size="sm" /></button>
         <b lang="en">{context ? query : selected.raw}</b>
@@ -251,7 +254,7 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
           : <><TranslationSource {...result} />{!translations.length && <p className="small muted">{t("cls.contextNoResult")}</p>}</>}
         {selected.sentence !== selected.query && translationText(selected.sentence) &&
           <button type="button" disabled={saving} className={styles.wordRow} onClick={() => {
-            setResult(undefined); setContext(!context); setOwn(false);
+            setContext(!context); setOwn(false);
           }}>{context ? (ru ? "К выделению" : "Back to selection") : (ru ? "Перевести предложение" : "Translate sentence")}</button>}
       </> : <>
       {loading && <p className="small muted m-0" role="status">{t("cls.dictLoading")}</p>}

@@ -24,15 +24,15 @@ export async function lessonDictionaryContext(access: Access, input: unknown, se
     wanted = compact(input.sentence);
     if (!wanted.replace(/[’‘]/g, "'").replace(/[–—]/g, "-").toLowerCase().includes(word.toLowerCase())) return null;
   }
-  if (!teacher && live.hidden?.includes(input.taskId)) return null;
+  if ((!teacher || selectedOnly) && live.hidden?.includes(input.taskId)) return null;
 
   const task = await db.task.findFirst({
     where: {
       id: input.taskId, section: { in: ["lesson", "homework"] },
-      ...(teacher ? {} : { hidden: false }),
+      ...(teacher && !selectedOnly ? {} : { hidden: false }),
     },
   });
-  if (!task || (!teacher && (task.options as TaskOptions | null)?.teacherOnly)) return null;
+  if (!task || ((!teacher || selectedOnly) && (task.options as TaskOptions | null)?.teacherOnly)) return null;
   const accessible = await classTaskCanBeUsed(task, access.lesson.id, teacher);
   if (!accessible) {
     if (!teacher || !access.group) return null;

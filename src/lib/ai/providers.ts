@@ -288,7 +288,7 @@ export async function yandexTranslate(text: string) {
   if (provider() !== "yandex" || !Y().key) throw new AiHttpError();
   const response = await fetch("https://translate.api.cloud.yandex.net/translate/v2/translate", {
     method: "POST", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(4500),
-    headers: { Authorization: `Api-Key ${Y().key}`, "Content-Type": "application/json" },
+    headers: { Authorization: `Api-Key ${Y().key}`, "Content-Type": "application/json", "x-data-logging-enabled": "false" },
     body: JSON.stringify({ sourceLanguageCode: "en", targetLanguageCode: "ru", format: "PLAIN_TEXT", texts: [text] }),
   });
   if (!response.ok) throw new AiHttpError(response.status === 429 ? "limit" : "unavailable");
