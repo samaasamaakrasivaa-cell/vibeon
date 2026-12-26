@@ -116,9 +116,10 @@ function viewport() {
 }
 
 export function useReadingPosition({
-  location, storageKey, rubric, resume, revision, waiting, target, clearTarget, regionRef,
+  location, storageKey, rubric, resume, revision, waiting, target, clearTarget, regionRef, removedSection,
 }: {
   location: string;
+  removedSection: boolean;
   storageKey: string | null;
   rubric: string | null;
   resume: boolean;
@@ -132,9 +133,38 @@ export function useReadingPosition({
   const current = useRef("");
   const size = useRef("");
   const material = useRef(revision);
+  const restoreField = useRef<(() => void) | undefined>(undefined);
   const frame = useRef(0);
   const resizeTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const imageRestore = useRef<undefined | (() => void)>(undefined);
+
+  // A builder revision may remount a card. Recover the caret only for
+  // an unchanged field in the same card, never transfer answer text.
+  useLayoutEffect(() => {
+    if (waiting) return;
+    const fieldSelector = 'input[type="text"], input:not([type]), textarea';
+    const track = () => {
+      const field = document.activeElement;
+      const task = field?.closest(taskSelector);
+      if (!task || !(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+      const index = Array.from(task.querySelectorAll(fieldSelector)).indexOf(field);
+      if (index < 0) return;
+      return () => {
+        if (field.isConnected || document.activeElement !== document.body) return;
+        const next = document.getElementById(task.id)?.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(fieldSelector)[index];
+        if (!next || field.type !== next.type || field.value !== next.value || next.disabled || next.readOnly) return;
+        next.focus({ preventScroll: true });
+        next.setSelectionRange(field.selectionStart, field.selectionEnd);
+      };
+    };
+    const focus = () => { restoreField.current = track(); };
+    document.addEventListener("focusin", focus);
+    focus();
+    return () => {
+      document.removeEventListener("focusin", focus);
+      restoreField.current = undefined;
+    };
+  }, [location, waiting]);
 
   // The committed navigation wins over the previous section's saved position.
   useLayoutEffect(() => {
@@ -167,7 +197,10 @@ export function useReadingPosition({
       clearTarget();
     } else if (previous !== location || edited) {
       const session = resume && !memory.current.has(location) ? readSavedReading(storageKey) : undefined;
-      const position = memory.current.get(location) ?? (session?.rubric === rubric ? session?.position : undefined);
+      const moved = removedSection && previous !== location ? memory.current.get(previous) : undefined;
+      const position = moved?.task && document.getElementById(moved.task) ? moved
+        : memory.current.get(location) ?? (session?.rubric === rubric ? session?.position : undefined);
+      if (edited && previous === location) restoreField.current?.();
       if (position || (previous && previous !== location)) restorePosition(scrollRegion(regionRef), position);
       if (position?.task) {
         anchorWhenLoaded(position.task, () => restorePosition(scrollRegion(regionRef), position));
@@ -176,7 +209,7 @@ export function useReadingPosition({
     }
     if ((previous !== location || edited || target) && !imageRestore.current)
       memory.current.set(location, readPosition(scrollRegion(regionRef)));
-  }, [clearTarget, location, resume, revision, rubric, storageKey, target, waiting, regionRef]);
+  }, [clearTarget, location, removedSection, resume, revision, rubric, storageKey, target, waiting, regionRef]);
 
   useLayoutEffect(() => {
     if (waiting) return;

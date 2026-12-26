@@ -560,6 +560,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
     regionRef: tab === "homework" ? mainRef : undefined,
     location: readingStorageKey ?? currentScrollLocation,
     revision: d.materialRevision,
+    removedSection: tab === "lesson" && rubric !== visibleRubricId && lessonSeen.stamp === lessonStamp,
     resume: !!readingResume.resume,
     storageKey: readingStorageKey,
     rubric: tab === "lesson" ? visibleRubricId : null,
