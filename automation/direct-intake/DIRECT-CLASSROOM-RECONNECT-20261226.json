@@ -5,12 +5,14 @@
   "key": "DIRECT-CLASSROOM-RECONNECT-20261226",
   "owner": "dot",
   "progress": {
-    "stage": "review",
-    "next": "Finish exact synthetic browser suite, confirm CI, publish hotfix before spacing release.",
+    "stage": "publication",
+    "next": "Confirm CD exact release, public health, issue receipt and close.",
     "branch": "codex/dot/638-live-reconnect",
     "base_sha": "a11e9435dc4ca31a278a9a344d97ec9c6a8af521",
     "head_sha": "211a7430bd9a118ffee99da18b942e88c493075f",
-    "pr": 639
+    "pr": 639,
+    "merge_sha": "703f13bf2f43eb73f509616f974ff28ec571d5a8",
+    "test_run": 51958930701
   },
   "release": null,
   "source": "direct",
