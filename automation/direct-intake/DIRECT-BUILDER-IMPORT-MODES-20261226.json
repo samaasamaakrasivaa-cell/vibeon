@@ -10,11 +10,29 @@
     "base_sha": "761d508ba334157c589daa2c65586e52c928fbac",
     "head_sha": "ab87d75317134188127590314ee750a53999fdb4",
     "pr": 629,
-    "next": "PR объединён, дерево совпадает с проверенным, ожидается штатная публикация и проверка публичного health.",
+    "next": "Штатный выпуск подтверждён: CD released, публичный health дважды exact SHA, ok=true, db=up. Закрыть #628.",
     "test_run": 51929705236,
     "merge_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e"
   },
-  "release": null,
+  "release": {
+    "review": {
+      "sha": "ab87d75317134188127590314ee750a53999fdb4",
+      "comment": 8089985154,
+      "result": "success"
+    },
+    "ci": {
+      "sha": "ab87d75317134188127590314ee750a53999fdb4",
+      "run": 51929705236,
+      "result": "success"
+    },
+    "delivery": {
+      "sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e",
+      "run": 51930641122,
+      "result": "success"
+    },
+    "site_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e",
+    "owner_note": "Для владельца: Уроки и конструктор — импорт урока, отдельной секции и упражнений в выбранное место; старые ответы и оценки сохранены."
+  },
   "source": "direct",
   "version": 1
 }
