@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "62a4b62e967023d4aa82309a0c8c500265bcfc50",
     "branch": "codex/ai/compact-popup",
-    "next": "Check popup punctuation, positioning and vocabulary in lab",
-    "stage": "implementation"
+    "head_sha": "20a3af29d087af4f18fd6c5fce4e578fa45da418",
+    "next": "Review #655 compact popup, hold for coordinator release.",
+    "pr": 655,
+    "stage": "review",
+    "test_run": 51991541669
   },
   "release": null,
   "source": "direct",
