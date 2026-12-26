@@ -1,10 +1,15 @@
 {
   "claim_id": "da11777e297c0a85e59dc61200342075",
   "handoff": null,
-  "issue": null,
+  "issue": 657,
   "key": "DIRECT-CLASSROOM-TEACHER-DIFFICULTY-FLAGS",
   "owner": "live-classroom-06",
-  "progress": null,
+  "progress": {
+    "base_sha": "62a4b62e967023d4aa82309a0c8c500265bcfc50",
+    "branch": "codex/live-classroom/657-difficulty-flags",
+    "next": "Teacher-only flags",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
