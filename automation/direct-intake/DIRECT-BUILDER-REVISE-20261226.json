@@ -1,10 +1,15 @@
 {
   "claim_id": "7a4445413d5727a40919acdae1c5a85d",
   "handoff": null,
-  "issue": null,
+  "issue": 644,
   "key": "DIRECT-BUILDER-REVISE-20261226",
   "owner": "05-builder",
-  "progress": null,
+  "progress": {
+    "base_sha": "be2b5b71d6ba63dcfb3f47c9d18cd49f825fa03a",
+    "branch": "codex/builder/644-revise",
+    "next": "Implement and verify revise with preserved history.",
+    "stage": "implementation"
+  },
   "release": null,
   "source": "direct",
   "version": 1
