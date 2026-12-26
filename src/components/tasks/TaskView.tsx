@@ -5,7 +5,7 @@ import { PlanReviewCtx, PlanReview } from "./PlanReview";
 import { materialAnswerOn } from "@/lib/tasks/image-answer";
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { arrowCheck } from "@/lib/homework-self-check";
-import { arrowErrorRowVisible } from "@/lib/homework-arrow";
+import { arrowErrorRowVisible, arrowRowDecision } from "@/lib/homework-arrow";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { isTaskTimerSeconds, numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
@@ -934,20 +934,20 @@ function Arrow({ task }: { task: TaskData }) {
   const [corrections] = useSlot<Record<string, string>>(task.id, "corrSent", {});
   const items = p.kind === "pairsArrow" ? p.items : [];
   const keyMatch = (index: number) => items[index].answers.length > 0 && same(val[index] ?? "", items[index].answers);
-  const manuallyAccepted = (index: number) => {
-    const answer = val[index];
-    if (!answer?.trim()) return false;
-    const change = localVerdicts?.lessonId === lessonId && localVerdicts?.savedRows === savedRows ? localVerdicts?.rows[index] : undefined;
-    return change?.answer === answer ? change.accepted : savedRows?.[index] === answer;
-  };
   const exerciseAccepted = !!discussion?.approved?.includes(task.id);
-  const approved = (index: number) => !!val[index]?.trim() && (exerciseAccepted || manuallyAccepted(index));
+  const decisions = items.map((_, index) => {
+    const answer = val[index] ?? "";
+    const local = localVerdicts?.lessonId === lessonId && localVerdicts?.savedRows === savedRows ? localVerdicts?.rows[index] : undefined;
+    const change = local?.answer === answer ? local : undefined;
+    const accepted = change ? (change.accepted ? answer : null) : savedRows?.[index];
+    return arrowRowDecision(answer, accepted, exerciseAccepted, discussion?.summaries[task.id]?.[index]?.correction);
+  });
   const visible = useReviewRows(items, (item, i) => arrowErrorRowVisible({
     hasKey: item.answers.length > 0,
     filled: !!val[i]?.trim(),
     keyMatch: keyMatch(i),
     wasWrong: ck.wasWrong(String(i)),
-    manuallyAccepted: manuallyAccepted(i),
+    manuallyAccepted: decisions[i].manual,
     exerciseAccepted,
   }));
   if (p.kind !== "pairsArrow") return null;
@@ -958,17 +958,18 @@ function Arrow({ task }: { task: TaskData }) {
       rows: { ...(previous?.lessonId === lessonId && previous.savedRows === savedRows ? previous.rows : {}), [index]: { answer: val[index], accepted } },
     }));
   };
-  const errors = p.items.filter((it, i) => it.answers.length && !keyMatch(i) && !approved(i)).length;
+  const errors = p.items.filter((it, i) => it.answers.length && !keyMatch(i) && !decisions[i].approved).length;
   const skips = !!discussion && !ck.instant && ck.checked && arrowCheck(task, { checked: true, val }, items) === "skipped";
-  const showCheckResult = !discussion || !ck.checked || errors > 0 || p.items.every((_, i) => keyMatch(i) || approved(i));
+  const showCheckResult = !discussion || !ck.checked || errors > 0 || p.items.every((_, i) => keyMatch(i) || decisions[i].approved);
   return (
     <div className="flex flex-col gap-4">
       {p.items.map((it, i) => {
         if (!visible(i)) return null;
         const matched = keyMatch(i);
-        const countedAlternative = !!val[i]?.trim() && !!it.answers.length && !matched && (manuallyAccepted(i) || exerciseAccepted);
-        const m: Mark = countedAlternative ? "alt"
-          : approved(i) || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
+        const { manual, rejected, approved } = decisions[i];
+        const countedAlternative = !matched && approved && (!!it.answers.length || manual);
+        const m: Mark = rejected && !matched ? "bad" : countedAlternative ? "alt"
+          : approved || (discussion && matched && (ck.checked || discussion.role === "teacher")) ? "ok"
           : (ck.checked || discussion?.role === "teacher") && val[i] && it.answers.length ? (matched ? "ok" : "bad") : undefined;
         const field = <span className="flex items-center gap-2">
           <GrowLine className={`input tk-line ${m ?? ""}`} value={val[i] ?? ""} onChange={(v) => setVal((x) => ({ ...x, [i]: v }))}
@@ -976,9 +977,9 @@ function Arrow({ task }: { task: TaskData }) {
           {(it.answers.length > 0 || discussion) && <Tries hist={ck.hist[String(i)]} answer={it.answers.join(" / ")} tid={task.id} k={String(i)} noKey
             comment={{ label: t("tk.rowComment", { n: i + 1 }), answered: !matched && !!val[i]?.trim() }} />}
         </span>;
-        const reference = countedAlternative
+        const reference = countedAlternative && it.answers.length > 0
           ? <div className="hw-key-slot"><b>{t("tk.keyAnswer")}</b><span>{it.answers.join(" / ")}</span></div>
-          : ck.showSolutions && !approved(i) && !matched && it.answers.length
+          : ck.showSolutions && !approved && !matched && it.answers.length
           ? <Solution skipped={!val[i]?.trim()} text={it.answers.join(" / ")} />
           : (!discussion || m === "bad") && (ck.reveal(String(i)) && m === "bad"
           ? <span className="tk-ans">{it.answers[0]}</span> : <Key text={it.answers.join(" / ")} mode="block" />);
@@ -986,8 +987,8 @@ function Arrow({ task }: { task: TaskData }) {
           <div key={i}>
             <div className="mb-1.5"><Num i={i} o={o} /> {it.q} {it.key && <span className="tk-hint tk-kw" title={t("tk.keyWord")}>{it.key}</span>}</div>
             {discussion ? field : <Fixable tid={task.id} k={String(i)} src={val[i] ?? ""} rows={2}>{field}</Fixable>}
-            {discussion ? <HomeworkArrowReview key={`${lessonId}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} keyText={it.answers.join(" / ")} matched={matched} approved={!!approved(i)}
-              manuallyAccepted={manuallyAccepted(i)} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)}
+            {discussion ? <HomeworkArrowReview key={`${lessonId}:${i}`} taskId={task.id} row={String(i)} answer={val[i] ?? ""} keyText={it.answers.join(" / ")} matched={matched} approved={approved}
+              manuallyAccepted={manual} oldCorrection={corrections[i]} onVerdict={(accepted) => recordVerdict(i, accepted)}
               reference={reference} pending={!skips && ck.checked && m === "bad" && discussion.role === "student" ? <span className="small text-text2">{t("tk.teacherWillSee")}</span> : undefined} /> : <>
               {m === "bad" && <span className="small text-text2">{t("tk.teacherWillSee")}</span>}
               {reference}
@@ -995,7 +996,7 @@ function Arrow({ task }: { task: TaskData }) {
           </div>
         );
       })}
-      {showCheckResult && <CheckBar ck={ck} errors={errors} total={p.items.filter((x) => x.answers.length).length} onCheck={() => p.items.forEach((it, i) => it.answers.length && val[i] && ck.record(String(i), val[i], same(val[i], it.answers)))} onReset={() => setVal((x) => Object.fromEntries(Object.entries(x).filter(([k, v]) => approved(+k) || same(v, p.items[+k].answers))))} />}
+      {showCheckResult && <CheckBar ck={ck} errors={errors} total={p.items.filter((x) => x.answers.length).length} onCheck={() => p.items.forEach((it, i) => it.answers.length && val[i] && ck.record(String(i), val[i], same(val[i], it.answers)))} onReset={() => setVal((x) => Object.fromEntries(Object.entries(x).filter(([k, v]) => decisions[+k]?.approved || same(v, p.items[+k].answers))))} />}
     </div>
   );
 }
