@@ -1,4 +1,5 @@
 "use client";
+import { useCardRemoval } from "../builder/useCardRemoval";
 import { materialWriting } from "@/lib/tasks/image-answer";
 import { builderRevision } from "@/lib/tasks/builder-revision";
 import { matchesOpening, type ShortOpening } from "@/lib/class/short-opening";
@@ -1787,6 +1788,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       position: { index, before: inRubric[index]?.id, after: inRubric[index - 1]?.id },
     } : null,
   });
+  const removal = useCardRemoval(d.templateId, lang === "en", teacher && !d.preview && !studentView, () => { void send("reload"); });
   const editTemplateId = editing?.task.homeworkOnly ? editing.task.sourceTemplateId : d.templateId;
   const closeTaskEditor = () => { setEditing(null); setTaskSaveError(null); };
   const saveEditedTask = async (task: TaskData) => {
@@ -1907,6 +1909,8 @@ export function ClassRoom({ d }: { d: ClassData }) {
           </>}
           {hasAnswer && !inHw && !assignedHwIds.has(task.id) && <button type="button" onClick={reset}><Icon name="undo" size="sm" />{t(gTeacher && !sid ? "cls.resetAll" : "cls.reset")}</button>}
           {!task.archivedMaterial && <button type="button" onClick={() => setEditing({ task, index: -1, homeworkLessonId: task.homeworkOnly ? homeworkLessonId : undefined })}><Icon name="pencil" size="sm" />{t("bld.editTask")}</button>}
+          {!inHw && !task.homeworkOnly && !task.archivedMaterial && !d.preview &&
+            <button type="button" disabled={saving || removal.busy} onClick={() => void removal.remove(task)}>{t("common.delete")}</button>}
         </TaskActionMenu>
       </div>
     );
@@ -2814,6 +2818,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
           });
           setAttachment(null);
         }} />}
+        {removal.notice}
         {editing && <TaskEditor lessonId={editing.attachment?.lessonId ?? editTemplateId ?? ""} initial={editing.task}
           earlierHomework={editing.task.homeworkOnly}
           attachmentAnswers={editing.attachment?.answers} pending={saving} error={taskSaveError}

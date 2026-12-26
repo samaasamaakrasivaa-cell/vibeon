@@ -355,6 +355,31 @@ async function main() {
     assert.deepEqual(await db.answer.findUnique({ where: { id: existing.id } }), existing);
     assert.deepEqual(await db.task.findUnique({ where: { id: picture.id } }), after);
 
+    const restoreTemplate = await template("Undo");
+    const free = await card(restoreTemplate.id);
+    const removed = await actions.deleteTask(free.id, true, { ...free, options: {} });
+    assert(removed.ok && removed.token);
+    const undo = () => actions.undoCardRemoval(restoreTemplate.id, free.id, removed.token!);
+    actor = foreign;
+    await assert.rejects(undo);
+    actor = primary;
+    const race = await Promise.all([undo(), undo()]);
+    assert.equal(race.filter(r => r.ok).length, 1);
+    const restored = await db.task.findUniqueOrThrow({ where: { id: free.id } });
+    assert.deepEqual({ ...restored, options: {} }, free);
+    assert.equal((await actions.deleteTask(free.id, true, { ...free, options: {} })).ok, false);
+    const second = await actions.deleteTask(free.id, true);
+    assert(second.ok && second.token);
+    assert.equal((await undo()).ok, false);
+    await card(restoreTemplate.id);
+    assert.equal((await actions.undoCardRemoval(restoreTemplate.id, free.id, second.token)).ok, false);
+    assert.equal((await db.task.findUniqueOrThrow({ where: { id: free.id } })).section, "archived:lesson");
+    const deletedUsed = await actions.deleteTask(task.id, true);
+    assert(deletedUsed.ok && deletedUsed.token);
+    assert.equal((await actions.undoCardRemoval(used.id, task.id, deletedUsed.token)).ok, true);
+    assert.deepEqual(await db.answer.findUnique({ where: { id: reviewed.id } }), reviewed);
+    assert.deepEqual(await db.answer.findUnique({ where: { id: draft.id } }), draft);
+
     const emptyCourse = await db.course.create({ data: { teacherId: actor.id, title: "Empty" } });
     await assert.rejects(() => actions.deleteCourse(emptyCourse.id), Redirect);
     assert.equal(await db.course.findUnique({ where: { id: emptyCourse.id } }), null);
