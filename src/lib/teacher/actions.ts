@@ -20,6 +20,7 @@ import { nextPricedLessons, validLessonPrice, writeLessonPrices } from "../billi
 import { scheduleRangeMinutes } from "./schedule-range";
 import { hasStudentOverlap, inTeacherSchedule } from "./schedule-conflicts";
 import { patchStudentForm } from "../student/form";
+import { writePrivateNote } from "./private-note-server";
 
 export type Result = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -516,22 +517,15 @@ export async function updateStudentProfile(id: string, f: Record<string, string>
 
 export async function savePrivateNote(id: string, text: string): Promise<Result> {
   const teacher = await me();
-  await ownStudent(id, teacher.id);
-  await db.student.update({ where: { id }, data: { privateNote: text.slice(0, 5000) || null } });
-  return { ok: true };
+  const result = await writePrivateNote(teacher.id, id, "general", text);
+  return result.status === 200 ? { ok: true } : { ok: false, error: result.error };
 }
 
-const NOTE_KEYS = ["interests", "work", "motivation", "learning", "behavior", "works", "mistakes", "personal", "agreements"] as const;
-/** Личные заметки по категориям: каждая — отдельное поле; пустое — убираем. */
 export async function savePrivateNoteKey(id: string, key: string, text: string): Promise<Result> {
   const teacher = await me();
-  const s = await ownStudent(id, teacher.id);
-  if (!(NOTE_KEYS as readonly string[]).includes(key)) return { ok: false, error: "key" };
-  const cur = { ...((s.privateNotes as Record<string, string>) ?? {}) };
-  const v = text.slice(0, 3000);
-  if (v.trim()) cur[key] = v; else delete cur[key];
-  await db.student.update({ where: { id }, data: { privateNotes: cur } });
-  return { ok: true };
+  if (key === "general") return { ok: false, error: "key" };
+  const result = await writePrivateNote(teacher.id, id, key, text);
+  return result.status === 200 ? { ok: true } : { ok: false, error: result.error };
 }
 
 export async function savePayment(

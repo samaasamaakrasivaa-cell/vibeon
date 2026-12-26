@@ -10,11 +10,11 @@ export function useRun() {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
   /** navigates: после действия будет переход на другую страницу — тогда текущую не обновляем, чтобы не мешать переходу. */
-  const run = (fn: () => Promise<Res>, after?: (r: Res & { ok: true }) => void, navigates = false) =>
+  const run = (fn: () => Promise<Res>, after?: (r: Res & { ok: true }) => void, navigates = false, onFailure?: (error: string) => void) =>
     start(async () => {
       setError(null);
       const r = await fn().catch(() => ({ ok: false as const, error: "Error" }));
-      if (!r.ok) return setError(r.error);
+      if (!r.ok) { setError(r.error); onFailure?.(r.error); return; }
       // Обновление страницы — после завершения действия, вне этой операции (внутри неё два обновления
       // иногда блокировали друг друга). Само действие тоже обновляет страницу через revalidatePath.
       if (!navigates) setTimeout(() => router.refresh(), 0);

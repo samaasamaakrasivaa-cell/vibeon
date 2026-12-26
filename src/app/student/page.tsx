@@ -160,7 +160,7 @@ export default async function StudentHome({ searchParams }: { searchParams: Prom
         </DashboardGreeting>
 
         <div className="mt-5">
-          <StudentLessonCard lesson={shownLesson} current={!!current} callLink={callLink} otherPending={!!pendingHomework} homework={homeworkForLesson && {...homeworkForLesson,...homeworkForLesson.essential,needsRevision:homeworkForLesson.actions.some(s=>s.priority==="essential" && s.phase==="revision")}} tz={tz} now={now} />
+          <StudentLessonCard lesson={shownLesson} current={!!current} callLink={callLink} otherPending={hws.some(h=>h.lesson.id !== shownLesson?.id && (h.essential.remaining > 0 || h.optional.remaining > 0))} homework={homeworkForLesson && {...homeworkForLesson,...homeworkForLesson.essential,needsRevision:homeworkForLesson.actions.some(s=>s.priority==="essential" && s.phase==="revision")}} tz={tz} now={now} />
           {s && <StudentHomeWeek studentId={s.id} day={d} tz={tz} now={now} hasWordGoal={!needsWordGoal} shownLessonId={shownLesson?.id} />}
         </div>
       </section>

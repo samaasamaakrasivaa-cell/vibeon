@@ -4,6 +4,7 @@ import { LinkMaker } from "./InviteForm";
 import { addFeedback } from "@/lib/teacher/actions";
 import { payerLinkAction } from "@/lib/billing/actions";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { NOTE_CATS, noteLimit, normalizedNote, type NoteCategory } from "@/lib/teacher/private-note";
 import { useRouter } from "next/navigation";
 import { Dialog } from "../Dialog";
 import { PackRenewalActions } from "../finance/PackRenewalActions";
@@ -14,7 +15,7 @@ import { useT } from "@/lib/i18n/client";
 import { TIMEZONES } from "@/lib/time";
 import { billNow, confirmLessonPaid, requestPackPayment, undoLessonPaid } from "@/lib/billing/actions";
 import {
-  addPack, archiveStudent, packReturn, savePrivateNoteKey, requestTgConnect, deleteStudent, savePayment, savePrivateNote, updateStudentProfile, type Result,
+  addPack, archiveStudent, packReturn, requestTgConnect, deleteStudent, savePayment, updateStudentProfile, type Result,
 } from "@/lib/teacher/actions";
 
 function useRun() {
@@ -90,41 +91,162 @@ export function ProfileActions({ p }: { p: ProfileData }) {
   );
 }
 
-/** Личные заметки учителя: сохраняются сами через секунду после ввода. */
-/** Категории личных заметок — то, что учителя обычно держат в голове об ученике. Открываются по вкладке. */
-const NOTE_CATS = ["general", "interests", "work", "motivation", "learning", "behavior", "works", "mistakes", "personal", "agreements"] as const;
+type NoteDraft = { text: string; expected: string; rev: string };
+type NoteState = "saving" | "saved" | "error" | "limit" | "conflict";
 
-/** Личные заметки (видит только учитель): «Общее» и вкладки-категории с подсказкой, что туда писать. */
-export function PrivateNote({ id, initial, notes = {} }: { id: string; initial: string; notes?: Record<string, string> }) {
-  const { t } = useT();
-  const [cat, setCat] = useState<(typeof NOTE_CATS)[number]>("general");
+/** A short-lived, per-tab recovery copy survives route changes and failed saves. The server
+ * compares the prior value and serializes category changes, so recovery cannot overwrite newer work. */
+export function PrivateNote({ id, ownerId, initial, notes = {} }: { id: string; ownerId: string; initial: string; notes?: Record<string, string> }) {
+  const { t, lang } = useT();
+  const en = lang === "en";
+  const [cat, setCat] = useState<NoteCategory>("general");
   const [vals, setVals] = useState<Record<string, string>>({ ...notes, general: initial });
-  const [state, setState] = useState<"" | "saving" | "saved">("");
-  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
-  useEffect(() => () => { Object.values(timers.current).forEach(clearTimeout); }, []);
-  const change = (k: string, v: string) => {
-    setVals((x) => ({ ...x, [k]: v }));
-    setState("saving");
-    clearTimeout(timers.current[k]);
-    timers.current[k] = setTimeout(() => (k === "general" ? savePrivateNote(id, v) : savePrivateNoteKey(id, k, v)).then(() => setState("saved")), 900);
+  const [states, setStates] = useState<Partial<Record<NoteCategory, NoteState>>>({});
+  const drafts = useRef<Partial<Record<NoteCategory, NoteDraft>>>({});
+  const baseline = useRef<Record<string, string>>({ ...notes, general: initial });
+  const remote = useRef<Partial<Record<NoteCategory, string>>>({});
+  const inFlight = useRef(new Set<NoteCategory>());
+  const timers = useRef<Partial<Record<NoteCategory, ReturnType<typeof setTimeout>>>>({});
+  const mounted = useRef(false);
+  const storageOk = useRef(true);
+  const prefix = `vo:private-note:${ownerId}:${id}:`;
+  const keyOf = (k: NoteCategory) => prefix + k;
+  const status = (k: NoteCategory, state: NoteState) => { if (mounted.current) setStates(old => ({ ...old, [k]: state })); };
+  const store = (k: NoteCategory, draft: NoteDraft) => {
+    try { sessionStorage.setItem(keyOf(k), JSON.stringify(draft)); } catch { storageOk.current = false; }
   };
+  const sameStored = (k: NoteCategory, rev: string) => {
+    try { return (JSON.parse(sessionStorage.getItem(keyOf(k)) || "null") as NoteDraft | null)?.rev === rev; } catch { return false; }
+  };
+  const clearStored = (k: NoteCategory, rev: string) => {
+    try { if (sameStored(k, rev)) sessionStorage.removeItem(keyOf(k)); } catch { /* Optional recovery storage. */ }
+  };
+  const schedule = (k: NoteCategory) => {
+    clearTimeout(timers.current[k]);
+    timers.current[k] = setTimeout(() => void flush(k), 900);
+  };
+  async function flush(k: NoteCategory) {
+    clearTimeout(timers.current[k]);
+    const draft = drafts.current[k];
+    if (!draft || inFlight.current.has(k) || remote.current[k] !== undefined) return;
+    if (draft.text.length > noteLimit(k)) { status(k, "limit"); return; }
+    inFlight.current.add(k);
+    status(k, "saving");
+    let saved = false;
+    try {
+      const response = await fetch(`/api/teacher/students/${encodeURIComponent(id)}/private-note`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, keepalive: true,
+        body: JSON.stringify({ key: k, text: draft.text, expected: draft.expected }),
+      });
+      const data = await response.json();
+      if (response.status === 409 && typeof data.current === "string") {
+        remote.current[k] = data.current;
+        status(k, "conflict");
+        return;
+      }
+      if (!response.ok || typeof data.value !== "string") { status(k, "error"); return; }
+      saved = true;
+      baseline.current[k] = data.value;
+      const latest = drafts.current[k];
+      if (latest?.rev === draft.rev) {
+        delete drafts.current[k];
+        clearStored(k, draft.rev);
+        if (mounted.current) setVals(old => ({ ...old, [k]: data.value }));
+        status(k, "saved");
+      } else if (latest) {
+        const rebased = { ...latest, expected: data.value };
+        drafts.current[k] = rebased;
+        // If another mount already replaced this entry, do not overwrite its recovery copy.
+        if (sameStored(k, latest.rev)) store(k, rebased);
+      }
+    } catch { status(k, "error"); }
+    finally {
+      inFlight.current.delete(k);
+      // A newer edit may have arrived in flight. Finish it even if the component just unmounted.
+      if (saved && drafts.current[k]) void flush(k);
+    }
+  }
+  const flushAll = () => { for (const k of NOTE_CATS) void flush(k); };
+  useEffect(() => {
+    mounted.current = true;
+    for (const k of NOTE_CATS) {
+      try {
+        const item = JSON.parse(sessionStorage.getItem(keyOf(k)) || "null") as NoteDraft | null;
+        if (!item || typeof item.rev !== "string" || typeof item.text !== "string" || typeof item.expected !== "string") continue;
+        const current = baseline.current[k] ?? "";
+        if (normalizedNote(k, item.text) === current) { clearStored(k, item.rev); continue; }
+        drafts.current[k] = item;
+        setVals(old => ({ ...old, [k]: item.text }));
+        if (item.expected !== current) { remote.current[k] = current; status(k, "conflict"); }
+        else if (item.text.length > noteLimit(k)) status(k, "limit");
+        else void flush(k);
+      } catch { /* Unavailable or unreadable local recovery storage. */ }
+    }
+    const hide = () => flushAll();
+    const unload = (e: BeforeUnloadEvent) => {
+      if (!storageOk.current && Object.keys(drafts.current).length) { e.preventDefault(); e.returnValue = true; }
+    };
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("beforeunload", unload);
+    return () => {
+      mounted.current = false;
+      flushAll();
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("beforeunload", unload);
+    };
+    // The parent keys this component by owner and student; a mount has one stable note scope.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const change = (k: NoteCategory, text: string) => {
+    const draft = { text, expected: drafts.current[k]?.expected ?? baseline.current[k] ?? "", rev: crypto.randomUUID() };
+    drafts.current[k] = draft;
+    store(k, draft);
+    setVals(old => ({ ...old, [k]: text }));
+    if (remote.current[k] !== undefined) { status(k, "conflict"); return; }
+    if (text.length > noteLimit(k)) { clearTimeout(timers.current[k]); status(k, "limit"); return; }
+    status(k, "saving");
+    schedule(k);
+  };
+  const chooseRemote = (k: NoteCategory, keepMine: boolean) => {
+    const value = remote.current[k];
+    const draft = drafts.current[k];
+    if (value === undefined || !draft) return;
+    delete remote.current[k];
+    baseline.current[k] = value;
+    if (keepMine) {
+      const next = { ...draft, expected: value, rev: crypto.randomUUID() };
+      drafts.current[k] = next; store(k, next); void flush(k);
+    } else {
+      delete drafts.current[k]; clearStored(k, draft.rev);
+      setVals(old => ({ ...old, [k]: value })); status(k, "saved");
+    }
+  };
+  const text = vals[cat] ?? "";
+  const state = states[cat];
+  const limit = noteLimit(cat);
   const filled = (k: string) => !!vals[k]?.trim();
   return (
     <section className="card sm notecard">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="cardtitle">{t("prof.privateNote")}</p>
-        <span className="small text-text3">{state === "saving" ? t("common.saving") : state === "saved" ? `✓ ${t("common.saved")}` : ""}</span>
+        <span className="small text-text3" role="status">{state === "saving" ? t("common.saving") : state === "saved" ? `✓ ${t("common.saved")}` : state === "error" || state === "limit" || state === "conflict" ? (en ? "Not saved" : "Не сохранено") : ""}</span>
       </div>
       <div className="ncats" role="tablist" aria-label={t("prof.privateNote")}>
-        {NOTE_CATS.map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={cat === k} className={`ncat ${cat === k ? "on" : ""} ${filled(k) ? "has" : ""}`} onClick={() => setCat(k)}>
-            {t(`nt.${k}` as "nt.general")}{filled(k) && k !== cat && <i aria-hidden="true" />}
-          </button>
-        ))}
+        {NOTE_CATS.map(k => <button key={k} type="button" role="tab" aria-selected={cat === k} className={`ncat ${cat === k ? "on" : ""} ${filled(k) ? "has" : ""}`} onClick={() => { void flush(cat); setCat(k); }}>
+          {t(`nt.${k}` as "nt.general")}{filled(k) && k !== cat && <i aria-hidden="true" />}
+          {k !== cat && states[k] && states[k] !== "saved" && <span className="text-bad" title={en ? "Unsaved changes" : "Несохранённые изменения"}> •</span>}
+        </button>)}
       </div>
       {cat !== "general" && <p className="nhint">{t(`nt.${cat}Hint` as "nt.interestsHint")}</p>}
-      <textarea key={cat} className="textarea" value={vals[cat] ?? ""} aria-label={t(`nt.${cat}` as "nt.general")}
-        placeholder={cat === "general" ? t("prof.privatePh") : t(`nt.${cat}Ph` as "nt.interestsPh")} onChange={(e) => change(cat, e.target.value)} />
+      <textarea key={cat} className="textarea" value={text} aria-label={t(`nt.${cat}` as "nt.general")} aria-invalid={text.length > limit || undefined}
+        placeholder={cat === "general" ? t("prof.privatePh") : t(`nt.${cat}Ph` as "nt.interestsPh")} onChange={e => change(cat, e.target.value)} onBlur={() => void flush(cat)} />
+      <span className={`small ${text.length > limit ? "text-bad" : "muted"}`}>{text.length}/{limit}</span>
+      {text.length > limit && <p role="alert" className="small text-bad">{en ? `Shorten by ${text.length-limit} characters to save. Your full text remains here.` : `Сократите текст на ${text.length-limit} симв., чтобы сохранить. Весь введённый текст остаётся в поле.`}</p>}
+      {state === "error" && <div role="alert" className="small text-bad">{en ? "Could not save. Your draft is retained in this tab." : "Не удалось сохранить. Черновик остаётся в этой вкладке."} <button type="button" className="btn plain sm" onClick={() => void flush(cat)}>{en ? "Retry" : "Повторить"}</button></div>}
+      {state === "conflict" && <div role="alert" className="small text-bad">{en ? "This note was changed elsewhere. Choose which version to keep." : "Заметку изменили в другой вкладке. Выберите, какую версию оставить."}
+        <p className="whitespace-pre-wrap break-words">{en ? "Saved version:" : "Сохранённая версия:"} {remote.current[cat] || "—"}</p>
+        <button type="button" className="btn secondary sm" onClick={() => chooseRemote(cat, false)}>{en ? "Use saved version" : "Оставить сохранённую"}</button> <button type="button" className="btn tinted sm" disabled={text.length > limit} onClick={() => chooseRemote(cat, true)}>{en ? "Save my version" : "Сохранить мою версию"}</button>
+      </div>}
     </section>
   );
 }

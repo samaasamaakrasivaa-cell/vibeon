@@ -1,3 +1,5 @@
+import { isArchivedMaterial } from "@/lib/tasks/archived-material";
+import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import { savedPracticeStep } from "@/lib/study/practice-completion";
 import { syncHomeworkSeries, learnerSignals, recordHomeworkActions } from "@/lib/homework-evidence";
 import { lockShortAccount, type OpenedShort } from "@/lib/homework-short-evidence";
@@ -8,6 +10,8 @@ import { assignmentOverrides, bindPreparedPriorities, recordAssignment } from "@
 import { homeworkFor } from "@/lib/homework";
 import { homeworkUrl } from "@/lib/homework-progress";
 import { isDeepStrictEqual } from "node:util";
+import { acceptsBuilderRevision } from "@/lib/tasks/builder-revision";
+import { randomUUID } from "node:crypto";
 import { milestonesKey, markActivity, batchAlreadyFinished } from "@/lib/homework-milestones";
 import { describeHomework } from "@/lib/homework-progress";
 import { classLocation, navigationTime } from "@/lib/class/navigation";
@@ -17,6 +21,7 @@ import { readWordExample, wordExampleKey } from "@/lib/tasks/word-example";
 import type { TaskOptions } from "@/lib/tasks/catalog";
 import { homeworkAttempt } from "@/lib/homework-attempt";
 import { checkedHomework } from "@/lib/homework-self-check";
+import { buttonTest, testRecoveryFields, testRoundToken, validTestSelections } from "@/lib/tasks/test-result";
 import { homeworkTaskDone, submissionRequired } from "@/lib/homework-review";
 import { currentCorrection, reviewedArrowStatus, isHomeworkArrow } from "@/lib/homework-arrow";
 import { acknowledgeChatReads } from "@/lib/chat/reads";
@@ -42,7 +47,7 @@ import { inLessonNow } from "@/lib/student/in-lesson";
 import { saveDictionaryForStudents, type DictionaryConfirmation } from "@/lib/class/dictionary-audience";
 import { savePersonalWord, withPersonalWordTransaction } from "@/lib/student/save-personal-word";
 import { rateLimit } from "@/lib/rate-limit";
-import { canUseAssignedTask, classTaskCanBeUsed, loadClassTaskAssignment, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
+import { canUseAssignedTask, classTaskCanBeUsed, loadClassTaskAssignment, preserveHomeworkBeforeTemplateChange, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
 import { isAssignedHomeworkTask } from "@/lib/homework-review";
 import { setHomeworkAssignment } from "@/lib/tasks/homework-selection";
 import { completeNotes, notify, notifyPayer } from "@/lib/notify";
@@ -102,6 +107,35 @@ async function withLegacyAnswer(
   return response;
 }
 
+/** Builder locks Task rows exclusively before checking historical use. These
+ * shared locks make answer/assignment creation win or observe the new card,
+ * never create a new historical reference to an already removed card.
+ * Existing classroom transactions take their LessonInstance locks first.
+ */
+async function lockClassTaskReferences(tx: Prisma.TransactionClient, ids: string[], teacherId: string) {
+  const unique = [...new Set(ids)].sort();
+  if (!unique.length) return false;
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT t.id FROM "Task" t
+    JOIN "LessonTemplate" l ON l.id = t."templateId"
+    JOIN "Unit" u ON u.id = l."unitId"
+    JOIN "Course" c ON c.id = u."courseId"
+    WHERE t.id IN (${Prisma.join(unique)}) AND c."teacherId" = ${teacherId}
+    ORDER BY t.id FOR SHARE OF t
+  `;
+  return rows.length === unique.length;
+}
+
+function sameClassTaskRevision(a: Task, b: Task) {
+  const keyOptions = (options: unknown) => {
+    const { tags: _tags, ...rest } = (options && typeof options === "object" ? options : {}) as Record<string, unknown>;
+    return rest;
+  };
+  return a.id === b.id && a.type === b.type && a.title === b.title && a.content === b.content &&
+    a.templateId === b.templateId && a.section === b.section && a.rubricId === b.rubricId &&
+    a.hidden === b.hidden && isDeepStrictEqual(keyOptions(a.options), keyOptions(b.options));
+}
+
 type Board = { pages: Record<string, unknown>[][] };
 const json = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
 const str = (v: unknown, max = 2000) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -112,11 +146,18 @@ function homeworkDay(at: Date, timeZone: string) {
 }
 
 async function saveHomeworkIssues(
-  tx: Prisma.TransactionClient, lesson: { id: string; live: Prisma.JsonValue },
+  tx: Prisma.TransactionClient, lesson: { id: string; live: Prisma.JsonValue; templateId: string | null },
   existing: string[], added: string[], at: Date, day: string, newBatch: boolean, dueAt: Date | null,
 ) {
   const before = readHomeworkBatches(lesson.live);
-  const batches = recordHomeworkIssue(before, existing, added, at, day, newBatch || batchAlreadyFinished(lesson.live));
+  // Do not blend today's second material with the previous material's issue.
+  // Existing IDs are still authoritative, even if a teacher later switches
+  // back to a previously used template.
+  const latest = before[0];
+  const differentMaterial = latest?.taskIds.length && added.length && lesson.templateId
+    ? !!await tx.task.findFirst({ where: { id: { in: latest.taskIds }, templateId: { not: lesson.templateId } }, select: { id: true } })
+    : false;
+  const batches = recordHomeworkIssue(before, existing, added, at, day, newBatch || !!differentMaterial || batchAlreadyFinished(lesson.live));
   const fresh = added.filter(id => !existing.includes(id) && !before.some(b => b.taskIds.includes(id)));
   const live = batches === before ? json(lesson.live ?? {}) : json({ ...(lesson.live as object), [homeworkBatchKey]: batches,
     [milestonesKey]: markActivity(lesson.live, fresh, ["issued"], undefined, at.getTime()) });
@@ -202,6 +243,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         await client.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${"wordset:" + tg.id + ":" + taskId}, 0))`;
       }
       await client.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE`;
+      const materialTeacherId = tg.teacherId ?? tg.student?.teacherId;
+      if (!materialTeacherId || !await lockClassTaskReferences(client, [taskId], materialTeacherId))
+        return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
+      const lockedTask = await client.task.findUnique({ where: { id: taskId } });
+      if (!lockedTask || !sameClassTaskRevision(task, lockedTask) || !acceptsBuilderRevision(lockedTask.options, body.taskRevision))
+        return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
       const current = await client.lessonInstance.findUniqueOrThrow({ where: { id: tg.id },
         select: { homework: true, live: true, templateId: true } });
       const assigned = !!current.homework && isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId));
@@ -213,6 +260,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const carried = !assigned && task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
       const prev = carried ? { ...(prev0 ?? {}), payload: carried.payload, status: carried.status } as NonNullable<typeof prev0> : prev0;
       const previousPayload = (prev?.payload ?? {}) as Prisma.JsonObject;
+      // A checked multiple-choice test is a committed result, not a mutable draft.
+      // Old clients may still send checked=true without a snapshot; our newer client
+      // sends the exact selected options in the same transaction. The pass token
+      // also prevents delayed autosaves crossing a deliberate full retry.
+      const test = buttonTest(task);
+      const testChoices = test && key === "checked" && body.value === true && Object.hasOwn(body, "testAnswers");
+      if (test && ["ans", "checked", "tries", "hist"].includes(key)) {
+        const conflict = (error: string) => NextResponse.json({ ok: false, error,
+          testResult: testRecoveryFields(previousPayload, teacher) }, { status: 409 });
+        if ((Object.hasOwn(body, "testRound") || typeof previousPayload.testPass === "string") && body.testRound !== testRoundToken(previousPayload)) return conflict("test attempt changed");
+        if (testChoices && (!validTestSelections(task, body.testAnswers) || JSON.stringify(body.testAnswers).length > 20000)) return bad("test answers");
+        if (previousPayload.checked === true) {
+          const unchanged = key === "ans" ? isDeepStrictEqual(previousPayload.ans ?? {}, body.value) :
+            key === "checked" && body.value === true && (!testChoices || isDeepStrictEqual(previousPayload.ans ?? {}, body.testAnswers));
+          // Repeated network requests must not change the result or its review status.
+          if (unchanged) return NextResponse.json({ ok: true, status: prev?.status, hwDraft: !!previousPayload.hwDraft });
+          return conflict("test locked");
+        }
+        if (key === "ans" && !validTestSelections(task, body.value)) return bad("test answers");
+        if (key === "checked" && body.value !== true) return bad("test check");
+      }
       if (assigned && !teacher && Object.hasOwn(body,"expected") &&
           !isDeepStrictEqual(previousPayload[key] ?? null,body.expected) &&
           !isDeepStrictEqual(previousPayload[key] ?? null,body.value ?? null)) {
@@ -224,14 +292,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (rec.recording == null || rec.recording === "") rec.recording = previousPayload.recording;
         else if (rec.recording !== previousPayload.recording) return bad("stale recording");
       }
-      const payload: Prisma.JsonObject = { ...previousPayload, [key]: body.value ?? null };
+      const payload: Prisma.JsonObject = { ...previousPayload, [key]: body.value ?? null,
+        ...(testChoices ? { ans: body.testAnswers } : {}) };
       const teacherCheck = ["essay", "open", "record", "transform", "translate"].includes(task.type)
         || (task.type === "image" && (task.options as TaskOptions | null)?.answer === true);
       // комментарии учителя к полям (gnotes) — не ответ ученика: статус не меняется
       // комментарии и исправленная версия от учителя (gnotes, corr, corrSent) — не ответ ученика; ученик их не пишет
       // «проработали» (worked) — отметка учителя в уроке, тоже не ответ ученика
       if (["gnotes", "corr", "corrSent", "worked"].includes(key) && !teacher) return bad("teacher only");
-      if (key === "talkFinished" || key === "rounds" || key === "recording" || key === "hwDraft") return bad(key);
+      if (key === "talkFinished" || key === "rounds" || key === "recording" || key === "hwDraft" || key === "testPass") return bad(key);
       const teacherNote = ["gnotes", "corr", "corrSent", "worked"].includes(key);
       const explicit = assigned && submissionRequired(task.type, task.options) && !teacherNote && !teacher;
       const speechAnswerEdit = explicit && key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk));
@@ -287,6 +356,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const transcriptChanged = key === "rec" && (task.type === "record" || (task.type === "speak" && !(task.options as TaskOptions | null)?.aiTalk)) &&
         speechAnswerSource(previousPayload)?.fingerprint !== speechAnswerSource(payload)?.fingerprint;
       afterCommit(() => publish(ch, "answer", { taskId, key, value: body.value ?? null, by, sid, hwDraft: !!payload.hwDraft,
+        ...(test ? { testRound: testRoundToken(previousPayload) } : {}),
+        ...(testChoices ? { testAnswers: payload.ans } : {}),
         ...(writingChanged || transcriptChanged ? { writingChangedAt: Date.now() } : {}) }));
       const reviewer = tg.teacherId;
       if (assigned && reviewer && (prev?.status !== status ||
@@ -325,11 +396,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           SELECT "live" FROM "LessonInstance" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE
         `;
         if (rows.some(({ live }) => readWritingWork(live).exercises[taskId]?.state)) return false;
+        if (!await lockClassTaskReferences(tx, [taskId], user.id)) return false;
         const task = await tx.task.findUnique({ where: { id: taskId } });
         const lessons = await tx.lessonInstance.findMany({ where: { id: { in: ids } }, include: { homework: true } });
-        if (!task || lessons.some((item) => item.homework && (isAssignedHomeworkTask(task,
+        if (!task || isArchivedMaterial(task.section) || lessons.some((item) => item.homework && (isAssignedHomeworkTask(task,
           classroomHomework(item.homework, item.live, item.templateId)) ||
           readHomeworkBatches(item.live).some((batch) => batch.taskIds.includes(taskId))))) return false;
+        // The group-wide legacy reset deletes answers. Checked tests must use
+        // the individual retry path, which keeps every previous pass intact.
+        if (buttonTest(task) && await tx.answer.count({ where: { lessonInstanceId: { in: ids }, taskId } })) return false;
         await tx.answer.deleteMany({ where: { lessonInstanceId: { in: ids }, taskId } });
         return true;
       });
@@ -372,21 +447,46 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const where = { lessonInstanceId_taskId_studentId: { lessonInstanceId: tg.id, taskId, studentId: sid } };
       return withLock(`answer:${tg.id}:${taskId}`, () => withLegacyAnswer(tg.id, task, async (client, afterCommit) => {
         await client.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE`;
+        const materialTeacherId = tg.teacherId ?? tg.student?.teacherId;
+        if (!materialTeacherId || !await lockClassTaskReferences(client, [taskId], materialTeacherId))
+          return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
+        const lockedTask = await client.task.findUnique({ where: { id: taskId } });
+        if (!lockedTask || !sameClassTaskRevision(task, lockedTask) || !acceptsBuilderRevision(lockedTask.options, body.taskRevision))
+          return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
         const current = await client.lessonInstance.findUniqueOrThrow({ where: { id: tg.id }, include: { homework: true } });
         if (current.homework && (isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId)) ||
             readHomeworkBatches(current.live).some((batch) => batch.taskIds.includes(taskId)))) return bad("assigned");
+        // A group displays the host's material, including legacy slots whose
+        // individual member rows don't yet carry that same template. The
+        // current member lock also excludes a concurrent group re-pin.
+        const pinnedTemplate = group ? (await client.lessonInstance.findUnique({
+          where: { id: host.id }, select: { templateId: true },
+        }))?.templateId : current.templateId;
+        if (pinnedTemplate !== task.templateId || (body.generation ?? 0) !== (readWritingWork(current.live).history?.[taskId]?.length ?? 0))
+          return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
         const prev0 = await client.answer.findUnique({ where });
         const carried = task.templateId === tg.templateId && (!prev0 || isEmptyPayload(prev0.payload)) ? await carriedOne(tg.id, sid, taskId) : null;
         const prev = carried ? { payload: carried.payload } : prev0;
         const p = ((prev?.payload as Record<string, unknown>) ?? {});
-        const KEEP = ["rounds", "gnotes", "corr", "corrSent"];
+        const test = buttonTest(task);
+        if (test && (Object.hasOwn(body, "testRound") || typeof p.testPass === "string") && body.testRound !== testRoundToken(p))
+          return NextResponse.json({ ok: false, error: "test attempt changed", testResult: testRecoveryFields(p, teacher) }, { status: 409 });
+        // A published review belongs to that historical work. Do not copy
+        // private review metadata into student-visible rounds or clear it.
+        if (test && ((carried?.status ?? prev0?.status) === "REVIEWED" || carried?.teacherReview || prev0?.teacherReview || prev0?.shownToStudent || prev0?.aiDraft))
+          return NextResponse.json({ ok: false, error: "reviewed test" }, { status: 409 });
+        const KEEP = ["rounds", "gnotes", "corr", "corrSent", ...(test ? ["testPass"] : [])];
         const snap = Object.fromEntries(Object.entries(p).filter(([k]) => !KEEP.includes(k)));
-        if (!prev || !Object.keys(snap).length) return NextResponse.json({ ok: true });
-        const rounds = [...((p.rounds as unknown[]) ?? []), { at: new Date().toISOString(), by: teacher ? "teacher" : "student", p: snap }].slice(-10);
-        const payload = { ...Object.fromEntries(Object.entries(p).filter(([k]) => KEEP.includes(k) && k !== "rounds")), rounds };
+        if (!prev || !Object.keys(snap).length) return NextResponse.json({ ok: true, ...(test ? { testResult: testRecoveryFields(p, teacher) } : {}) });
+        const priorRounds = Array.isArray(p.rounds) ? p.rounds : [];
+        const allRounds = [...priorRounds, { at: new Date().toISOString(), by: teacher ? "teacher" : "student", p: snap }];
+        const rounds = test ? allRounds : allRounds.slice(-10);
+        const payload = { ...Object.fromEntries(Object.entries(p).filter(([k]) => KEEP.includes(k) && k !== "rounds")), rounds,
+          ...(test ? { testPass: randomUUID() } : {}) };
         await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status: "DRAFT" }, update: { payload: json(payload), status: "DRAFT", teacherReview: Prisma.DbNull, shownToStudent: false } });
-        afterCommit(() => publish(ch, "retry", { taskId, sid, payload, by, writingChangedAt: Date.now() }));
-        return NextResponse.json({ ok: true });
+        afterCommit(() => publish(ch, "retry", { taskId, sid, payload, by, taskRevision: body.taskRevision, generation: body.generation ?? 0, writingChangedAt: Date.now() }));
+        return NextResponse.json({ ok: true, retryResult: teacher ? payload : publicLearnerAnswer(payload),
+          ...(test ? { testResult: testRecoveryFields(payload, teacher) } : {}) });
       }, true));
     }
     case "startLessonSession": case "endLessonSession": case "nextLessonSession": {
@@ -521,9 +621,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           if (targets.some(p => p.status === "CANCELLED" || !p.student || p.student.teacherId !== user.id ||
             p.student.status === "ARCHIVED" || (body.recipient && p.studentId !== body.recipient))) return "stale";
           const assigned = new Set(previous.flatMap((row) => [...row.taskIds, ...row.extraTaskIds]));
+          // Unlike Answer, assignment arrays do not have foreign keys.
+          // Lock the material before writing the new id references.
+          if (!await lockClassTaskReferences(tx, list, user.id)) return null;
           const tasks = (await tx.task.findMany({
             where: { id: { in: list }, template: { unit: { course: { teacherId: user.id } } } },
-          })).filter((task) => task.templateId === fresh.templateId || (!on && assigned.has(task.id)));
+          })).filter((task) => (!isArchivedMaterial(task.section) && task.templateId === fresh.templateId) || (!on && assigned.has(task.id)));
           const byId = new Map(tasks.map((task) => [task.id, task]));
           if (tasks.length !== list.length || (on && tasks.some((t) => t.hidden || (t.options as { teacherOnly?: boolean } | null)?.teacherOnly))) return null;
           const ordered = list.map((taskId) => byId.get(taskId)!);
@@ -645,6 +748,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           if (!current?.templateId) return null;
           const live = (current.live ?? {}) as LiveState;
           if (!teacher && (live.lockBoard || live.hidden?.includes(taskId))) return null;
+          if (!await lockClassTaskReferences(tx, [taskId], teacherId)) return null;
           const task = await tx.task.findFirst({
             where: { id: taskId, templateId: current.templateId, section: "lesson", hidden: false,
               template: { unit: { course: { teacherId } } } },
@@ -836,6 +940,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         SELECT live, "templateId" FROM "LessonInstance" WHERE id = ${tg.id} FOR UPDATE
       `;
       if (!current) return bad("lesson");
+      // Do not publish a review for a task that was edited after this view
+      // opened. The same lock order is used by answer writes and the Builder.
+      const materialTeacherId = tg.teacherId ?? tg.student?.teacherId;
+      if (!materialTeacherId || !await lockClassTaskReferences(client, [taskId], materialTeacherId))
+        return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
+      const lockedTask = await client.task.findUnique({ where: { id: taskId } });
+      if (!lockedTask || !sameClassTaskRevision(task, lockedTask) || !acceptsBuilderRevision(lockedTask.options, body.taskRevision))
+        return NextResponse.json({ ok: false, error: "stale task" }, { status: 409 });
       const candidate = await client.answer.findUnique({ where });
       if ((candidate?.payload as { hwDraft?: boolean } | null)?.hwDraft) return bad("draft");
       if (task.type === "record" || task.type === "speak") {
@@ -1051,8 +1163,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const owner = host.groupId ? `g:${host.groupId}` : host.studentId ? `s:${host.studentId}` : null;
       const prev = body.prev === "done" || body.prev === "paused" ? body.prev : null;
       await withLessonLifecycleLock(user.id, host, () => db.$transaction(async (tx) => {
-        await restoreArchivedHomework(tx, slotIds);
-        // restoreArchivedHomework holds the row locks until commit.
+        await preserveHomeworkBeforeTemplateChange(tx, slotIds, t.id, user.id);
+        // preserveHomeworkBeforeTemplateChange holds the row locks until commit.
         const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true, live: true } });
         if (owner && prev && current.templateId && current.templateId !== t.id) {
           await tx.lessonProgress.upsert({ where: { owner_templateId: { owner, templateId: current.templateId } }, create: { owner, templateId: current.templateId, state: prev }, update: { state: prev } });

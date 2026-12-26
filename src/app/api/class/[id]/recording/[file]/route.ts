@@ -13,6 +13,7 @@ import { publish, withLock } from "@/lib/live/bus";
 import { rateLimit } from "@/lib/rate-limit";
 import { MAX_UPLOAD, readStored, removeStored, saveFile } from "@/lib/storage";
 import type { TaskOptions } from "@/lib/tasks/catalog";
+import { acceptsBuilderRevision } from "@/lib/tasks/builder-revision";
 
 type Route = { params: Promise<{ id: string; file: string }> };
 const privateDirectory = (lessonId: string) => `private/class-recordings/${lessonId}`;
@@ -38,6 +39,8 @@ export async function POST(req: NextRequest, { params }: Route) {
   const form = await req.formData().catch(() => null);
   const upload = form?.get("file");
   const generation = form?.get("generation") ?? "0";
+  const taskRevision = form?.get("taskRevision");
+  if (!acceptsBuilderRevision(task.options, taskRevision)) return failure(409);
   if (!(upload instanceof File) || !upload.size) return failure(400);
   if (upload.size > MAX_UPLOAD) return failure(413);
   const mime = upload.type.split(";")[0].trim().toLowerCase();
@@ -54,6 +57,13 @@ export async function POST(req: NextRequest, { params }: Route) {
     try {
       const saved = await db.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${lesson.id} FOR UPDATE`;
+        // Serialize with the Builder/history guard (lesson first, then Task).
+        // A recording that began under an earlier prompt must never become
+        // a response to a new exercise version while the upload was in flight.
+        const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM "Task" WHERE id = ${taskId} FOR SHARE`;
+        if (!locked.length) return false;
+        const latest = await tx.task.findUnique({ where: { id: taskId } });
+        if (!latest || latest.type !== task.type || latest.section !== task.section || !acceptsBuilderRevision(latest.options, taskRevision)) return false;
         const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: lesson.id }, include: { homework: true } });
         const assigned = isAssignedHomeworkTask(task, classroomHomework(current.homework, current.live, current.templateId));
         const work = readWritingWork(current.live);

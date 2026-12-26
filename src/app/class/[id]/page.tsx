@@ -1,3 +1,5 @@
+import { archivedMaterialSections, isArchivedMaterial } from "@/lib/tasks/archived-material";
+import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import { meetingAvailable, meetingsEnabled, readMeeting } from "@/lib/live/meeting-server";
 import { hasHomeworkComparison } from "@/lib/class/homework-comparison";
 import { priorityState } from "@/lib/homework-priority";
@@ -30,13 +32,14 @@ import { currentSpeaking4Publication, currentSpeaking4Publications } from "@/lib
 import { reviewedArrowStatus } from "@/lib/homework-arrow";
 import { currentHomeworkAnswers, isAssignedHomeworkTask } from "@/lib/homework-review";
 import { assignedHomeworkTasks } from "@/lib/tasks/homework-selection";
-import { restoreArchivedHomework } from "@/lib/class/apply-homework-template";
+import { preserveHomeworkBeforeTemplateChange, restoreArchivedHomework } from "@/lib/class/apply-homework-template";
 import { classroomHomework, homeworkTaskIds } from "@/lib/class/homework-template";
 import { publicClassState } from "@/lib/class/public-state";
 import { lessonLinks } from "@/lib/class/lesson-discussion";
 import { lockedExamTasks, prioritySnapshot } from "@/lib/class/homework-priority-server";
 import { isEmptyPayload } from "@/lib/class/carry";
 import { loadClassAnswers } from "@/lib/class/load-answers";
+import { materialRevision } from "@/lib/class/material-revision";
 import { hadWrongTry, isFinal, progressOf } from "@/lib/tasks/progress";
 import type { TaskOptions, TaskType } from "@/lib/tasks/catalog";
 
@@ -70,6 +73,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         await restoreArchivedHomework(tx, slotIds);
         const current = await tx.lessonInstance.findUniqueOrThrow({ where: { id: host.id }, select: { templateId: true } });
         if (current.templateId) return current.templateId;
+        await preserveHomeworkBeforeTemplateChange(tx, slotIds, inherited, teacherUser.id);
         await tx.lessonInstance.updateMany({ where: { id: { in: slotIds } }, data: { templateId: inherited } });
         return inherited;
       });
@@ -138,19 +142,29 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   )) : undefined;
   const homeworkAssignment = classroomHomework(lessonSnapshot.homework, lessonSnapshot.live, lessonSnapshot.templateId);
   const writingExercises = role === "student" && !preview ? readWritingWork(lessonSnapshot.live).exercises : {};
-  const currentTasks = data?.tasks ?? [];
+  const currentTasks = (data?.tasks ?? []).map(task => ({ ...task, sourceTitle: data?.l.title }));
   const currentIds = new Set(currentTasks.map((task) => task.id));
   const historicalIds = [...new Set([homeworkAssignment, ...Object.values(groupReviewAssignments ?? {})].flatMap(homeworkTaskIds))]
     .filter((taskId) => !currentIds.has(taskId));
   const historical = historicalIds.length ? await db.task.findMany({
     where: { id: { in: historicalIds }, template: { unit: { course: { teacherId: teacherUser.id } } } },
+    include: { template: { select: { title: true } } },
   }) : [];
   const tasks = [...currentTasks, ...historical.map((task) => ({
     id: task.id, type: task.type as TaskType, title: task.title, content: task.content, options: (task.options ?? {}) as TaskOptions,
     section: "homework" as const, rubricId: null, hidden: task.hidden, homeworkOnly: true,
+    archivedMaterial: isArchivedMaterial(task.section), sourceTitle: task.template.title,
     ...(role === "teacher" ? { sourceTemplateId: task.templateId } : {}),
   }))];
   const assigned = new Set(assignedHomeworkTasks(tasks, homeworkAssignment).map((task) => task.id));
+  // Fingerprint the same rows the rendered material came from, not a second
+  // read which may already contain an edit that the current page cannot see.
+  const revision = materialRevision({
+    role, template: data?.l ?? null, tasks: [...(data?.l.tasks ?? []).filter(task => !isArchivedMaterial(task.section)), ...historical],
+    assignments: [...memberSnapshots].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+      .map(member => classroomHomework(member.homework, member.live, member.templateId)),
+    liveHidden: live.hidden,
+  });
   // Never project an earlier lesson's inherited answers into a new assignment.
   for (const member of memberSnapshots) {
     const selection = classroomHomework(member.homework, member.live, member.templateId);
@@ -163,6 +177,29 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       else allRows.splice(i, 1);
     }
   }
+  // Removed ordinary lesson cards are still accessible in a read-only history
+  // panel, but only to the member with a saved answer (or their teacher).
+  // Previously assigned cards instead remain in the normal homework flow.
+  const savedHistoryIds = [...new Set(rows0.map(row => row.taskId))];
+  const archivedRows = savedHistoryIds.length ? await db.task.findMany({ where: {
+    id: { in: savedHistoryIds }, section: { in: archivedMaterialSections }, template: { unit: { course: { teacherId: teacherUser.id } } },
+  }, orderBy: [{ order: "asc" }, { id: "asc" }] }) : [];
+  const archivedHistory = Object.fromEntries(memberSnapshots.flatMap(member => {
+    if (!member.studentId) return [];
+    const assignment = classroomHomework(member.homework, member.live, member.templateId);
+    const memberAnswers = new Map(currentHomeworkAnswers(rows0, member.id, member.studentId).map(row => [row.taskId, row]));
+    const cards = archivedRows.flatMap(task => {
+      const answer = memberAnswers.get(task.id);
+      if (!answer || isAssignedHomeworkTask(task, assignment)) return [];
+      const options = (task.options ?? {}) as TaskOptions;
+      if (role === "student" && (task.hidden || options.teacherOnly)) return [];
+      return [{ task: { id: task.id, type: task.type as TaskType, title: task.title, content: task.content,
+        options: role === "teacher" ? options : { ...options, teacherKey: undefined, help: options.help?.hidden ? undefined : options.help } },
+        answer: role === "teacher" ? (answer.payload as Record<string, unknown>) : publicLearnerAnswer(answer.payload as Record<string, unknown>),
+        review: role === "teacher" || answer.shownToStudent ? (answer.teacherReview as Review | null) : null }];
+    });
+    return [[member.studentId, cards] as const];
+  }));
   const visibleTasks = role === "teacher" ? tasks : tasks.filter((task) =>
     !task.options?.teacherOnly && (task.section !== "homework" || assigned.has(task.id)),
   ).map((task) => !task.options?.teacherKey && !task.options?.help?.hidden ? task : {
@@ -253,7 +290,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   const historyGroup = group ? host.groupId ?? lesson.groupId : null;
   if (group ? historyGroup : lesson.studentId) {
     const timeline = await homeworkTimeline({
-      teacherId: teacherUser.id, groupId: historyGroup,
+      teacherId: teacherUser.id,
+      ...(role === "teacher" ? { groupId: historyGroup } : {}),
       ...(role === "teacher" && group ? {} : { studentId: lesson.studentId }),
     });
     const dateFormat = new Intl.DateTimeFormat(lang === "ru" ? "ru-RU" : "en-US", {
@@ -267,7 +305,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       if (!student) continue;
       if (role === "teacher" && group) homeworkHistoryMembers.set(student.id, [student.name, student.lastName].filter(Boolean).join(" "));
       homeworkHistory.push({ id, slotId, sid: student.id, blocked: item.essential.blocked, optional:item.optional, practice:item.words, done: item.essential.done, total: item.essential.total, remaining: item.essential.remaining, title: item.title,
-        course: item.lesson.template?.unit.course.title, state: item.needs ? "review" : item.essentialReady ? "checked" : item.state, needsRevision: item.actions.some(a=>a.priority==="essential" && a.phase==="revision"), date: dateFormat.format(startsAt), longDate: longDateFormat.format(startsAt) });
+        course: item.courseTitle, state: item.needs ? "review" : item.essentialReady ? "checked" : item.state, needsRevision: item.actions.some(a=>a.priority==="essential" && a.phase==="revision"), date: dateFormat.format(startsAt), longDate: longDateFormat.format(startsAt) });
     }
   }
   const writingCards = Object.fromEntries(memberSnapshots.map((member) => {
@@ -322,7 +360,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         practiceEnabled:studentHomework && process.env.SESSION_PRACTICE !== "off",
         meeting:role === "teacher" && meetingsEnabled() && meetingAvailable(lesson) && !slot.some(l => l.status === "DONE" && !meetingAvailable(l))
           ? readMeeting(host) : undefined,
-        id, templateId: templateId, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),
+        id, templateId: templateId, materialRevision: revision, role, me: { id: user.id, name: user.name }, ...(preview ? { preview: true } : {}),
         ...(group ? { group: { title: grp?.title ?? members.map((m) => m.name.split(" ")[0]).join(", "), members: role === "teacher" ? members : members.filter((m) => m.instanceId === lesson.id) } } : {}),
         ...(group && role === "teacher" ? { byStudent: Object.fromEntries(members.map((m) => [m.sid, pack(m.sid)])) } : {}),
         teacher: { id: teacherUser.id, name: teacherUser.name, lastName: teacherUser.lastName },
@@ -330,7 +368,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         title: data?.l.title ?? null,
         crumbs: data ? `${data.l.unit.course.title} · Unit ${data.unitNo} · Lesson ${data.lessonNo}` : null,
         course: data ? { title: data.l.unit.course.title, cover: data.l.cover || data.l.unit.course.cover } : null,
-        rubrics: data?.rubrics ?? [], tasks: visibleTasks, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
+        rubrics: data?.rubrics ?? [], tasks: visibleTasks, archivedHistory, answers, statuses, reviews, aiDrafts, times, homeworkReviewStatuses, groupReviewAssignments,
         savedHomeworkTaskIds: role === "student" ? Array.from(savedHomeworkAnswers.keys()) : undefined,
         live, homeworkSupport, assignmentPriorities, priorityEditing,
         cancelledMembers: assignmentPriorities ? slot.filter(m=>m.status==="CANCELLED").map(m=>m.id) : undefined,

@@ -1,10 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { Dialog } from "../Dialog";
 import { Icon } from "../Icon";
 import { useT } from "@/lib/i18n/client";
 import { requestLesson } from "@/lib/student/actions";
+import { messageBody, MESSAGE_LIMIT } from "@/lib/chat/messages";
 import { SlotBlocks, SlotDialog, SlotForm, StudyPlan, type StudyProps } from "./StudySlots";
 import { ScheduleRecommendations } from "./ScheduleRecommendations";
 import type { Occ } from "@/lib/study/data";
@@ -209,15 +210,34 @@ function RequestDialog({ text, onClose }: { text: string; onClose: () => void })
   const { t } = useT();
   const [v, setV] = useState(text);
   const [sent, setSent] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const errorId = useId();
+  const body = messageBody(v);
+  const long = !body.ok && body.error === "tooLong";
+  const feedback = long || error === "tooLong" ? t("msg.limit", { n: MESSAGE_LIMIT }) : error ? t("msg.err") : null;
   return (
     <Dialog open onClose={onClose} title={t("sts.reqTitle")}>
       {sent ? <p className="alert ok">✓ {t("sts.reqSent")}</p> : (
         <>
           <p className="muted mt-0">{t("sts.reqLead")}</p>
-          <textarea className="textarea" value={v} onChange={(e) => setV(e.target.value)} aria-label={t("sts.reqTitle")} />
+          <textarea className="textarea" value={v} readOnly={pending}
+            onChange={(e) => { setV(e.target.value); setError(null); }}
+            aria-label={t("sts.reqTitle")} aria-invalid={long || error === "tooLong" || undefined}
+            aria-describedby={feedback ? errorId : undefined} />
+          {feedback && <p id={errorId} role="alert" className="small text-bad">{feedback}</p>}
           <div className="actions"><button className="btn secondary" onClick={onClose}>{t("common.cancel")}</button>
-            <button className="btn primary" disabled={pending || !v.trim()} onClick={() => start(async () => { const r = await requestLesson(v); if (r.ok) setSent(true); })}>{t("cls.send")}</button></div>
+            <button className="btn primary" disabled={pending || !body.ok} onClick={() => {
+              if (!body.ok || pending) return;
+              start(async () => {
+                setError(null);
+                try {
+                  const r = await requestLesson(v);
+                  if (r.ok) setSent(true);
+                  else setError(r.error || "message");
+                } catch { setError("message"); }
+              });
+            }}>{t("cls.send")}</button></div>
         </>
       )}
     </Dialog>

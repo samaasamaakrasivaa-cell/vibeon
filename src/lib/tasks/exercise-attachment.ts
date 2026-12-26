@@ -1,10 +1,12 @@
 import { TYPES, type TaskOptions, type TaskType } from "./catalog";
 import { MAX_TASKS, parseImport } from "./import-json";
-import { norm, parse, splitTestContent } from "./parse";
+import { validateImportTask } from "./builder-import-validation";
+import { norm, parse } from "./parse";
+import { builderKeyIsValid, normalizeJsonTest, EXERCISE_UNREADABLE } from "./builder-validation";
+export { EXERCISE_UNREADABLE, testQuestionsNeedingKeys } from "./builder-validation";
 
 export const EXERCISE_TEXT_LIMIT = 24_000;
 export const EXERCISE_PREVIEW_LIMIT = 96_000;
-export const EXERCISE_UNREADABLE = "[?]";
 export const EXERCISE_FILE_LIMIT = 30 * 1024 * 1024;
 
 export const EXERCISE_TYPES = [
@@ -20,33 +22,6 @@ export type ExerciseDraft = {
 };
 
 export type AttachedExercise = ExerciseDraft & { options?: TaskOptions };
-
-// A leading star from an exported test is an answer marker only on a plain option line.
-const prefixKey = /^([ \t]*(?:(?:\d+[.)]|[a-zа-я]\))[ \t]+)?)\*[ \t]*([^*\s][^*✓\r\n]*?)[ \t]*$/iu;
-const suffixKey = /[*✓]\s*$/u;
-const leadingMarker = /^[ \t]*(?:(?:\d+[.)]|[a-zа-я][.):])[ \t]*)?\*(?!\*)/iu;
-const emphasis = /\*\*[^*\n]+\*\*|(?<!\*)\*(?![\s*])[^*\n]+?(?<!\s)\*(?![\p{L}\p{N}])/gu;
-
-function normalizeJsonTest(content: string) {
-  return content.trim().replace(/\r\n?/g, "\n").split(/(\n[ \t]*\n(?:[ \t]*\n)*)/u).map((block, index) => {
-    if (index % 2 !== 0) return block;
-    const [question, ...options] = block.split("\n");
-    const prefixes = options.filter((option) => prefixKey.test(option)).length;
-    if (prefixes !== 1 || options.some((option) => suffixKey.test(option))) return block;
-    return [question, ...options.map((option) => option.replace(prefixKey, "$1$2*"))].join("\n");
-  }).join("");
-}
-
-export function testQuestionsNeedingKeys(content: string) {
-  return splitTestContent(content).blocks.flatMap(([, ...options], i) => {
-    const marked = options.filter((option) => suffixKey.test(option));
-    const conflicting = options.some((option) => {
-      const bare = option.replace(emphasis, " ");
-      return leadingMarker.test(bare.replace(suffixKey, "")) || (suffixKey.test(option) && !suffixKey.test(bare));
-    });
-    return marked.length && !conflicting ? [] : [i + 1];
-  });
-}
 
 function hasReadyContent(type: TaskType, content: string) {
   if (!content.trim() || !exerciseKeyIsValid(type, content)) return false;
@@ -69,7 +44,7 @@ export function parseAttachedJson(raw: string) {
   const drafts = tasks.map((task): AttachedExercise => {
     const { type, title, teacherOnly, options } = task;
     const content = type === "test" ? normalizeJsonTest(task.content) : task.content;
-    const ready = hasReadyContent(type, content);
+    const ready = hasReadyContent(type, content) && validateImportTask({ ...task, content }).ok;
     return {
       type, title, content, options: { ...options, ...(teacherOnly ? { teacherOnly: true } : {}) },
       answers: !ready ? "review" : TYPES[type].checkable ? "source" : "none",
@@ -81,28 +56,7 @@ export function parseAttachedJson(raw: string) {
 }
 
 export function exerciseKeyIsValid(type: TaskType, content: string) {
-  if (content.includes(EXERCISE_UNREADABLE)) return false;
-  if (!TYPES[type].checkable) return true;
-  if (!content.trim()) return false;
-  const parsed = parse(type, content);
-  if (parsed.kind === "test") {
-    return !testQuestionsNeedingKeys(content).length && parsed.qs.every(({ q, options }) => q && options.length >= 2
-      && options.every(Boolean) && new Set(options.map(norm)).size === options.length);
-  }
-  if (parsed.kind === "gaps") {
-    const gaps = parsed.lines.flat().filter((segment) => segment.t === "gap");
-    return gaps.length > 0 && gaps.every((gap) => gap.answers.length > 0 && gap.answers.every((answer) => norm(answer))
-      && (type === "gap" || type === "drag" || (gap.options && new Set(gap.options.map(norm)).size >= 2)))
-      && (type !== "dropdown" || (gaps.every((gap) => gap.answers.length === 1) &&
-        [...content.matchAll(/\[([^\]]+)\]/g)].every((match) => /[*✓]\s*(?:[|/]|$)/.test(match[1]))));
-  }
-  if (parsed.kind === "tf") return content.trim().split(/\n/).filter((line) => line.trim())
-    .every((line) => /\s[-–—]\s*(?:T|F|NS|NG|True|False|Not stated|Not given)\s*$/i.test(line));
-  if (parsed.kind === "pairsArrow") return parsed.items.length > 0 && parsed.items.every(({ q, answers }) => q && answers.some(norm));
-  if (parsed.kind === "pairs") return parsed.pairs.length > 0;
-  if (parsed.kind === "columns") return parsed.cols.length > 1;
-  if (parsed.kind === "mark") return parsed.targets > 0;
-  return true;
+  return builderKeyIsValid(type, content);
 }
 
 function exerciseCanBeReviewed(type: TaskType, content: string) {

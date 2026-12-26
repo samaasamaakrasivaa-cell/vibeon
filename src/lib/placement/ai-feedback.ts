@@ -23,7 +23,7 @@ export type PlacementScore = {
   feedback?: BalancedFeedback; edits?: ResponseEdit[]; unplaced?: number; languageRevision?: string;
 };
 export type AnnotationDecision = {
-  index: number; decision: "accepted" | "dismissed"; corrected?: string; category?: EditCategory; kind?: EditKind; explanation?: string;
+  index: number; decision: "accepted" | "dismissed" | "restored"; corrected?: string; category?: EditCategory; kind?: EditKind; explanation?: string;
   current?: string;
   add?: { part: number; occurrence: number; original: string; criterion: string };
 };

@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import { buttonTest, testRoundToken, validTestSelections } from "../src/lib/tasks/test-result";
+const task = { type: "test", content: "Question?\none*\ntwo\n\nChoose two.\na*\nb*\nc", options: {} };
+for (const selection of [{}, { 0: [1] }, { 1: [0, 1] }, { 1: [] }, { 0: [0], 1: [0, 2] }]) assert(validTestSelections(task, selection));
+for (const selection of [null, [], { "01": [1] }, { 0: [0, 1] }, { 1: [0, 0] }, { 2: [0] }, { 0: [2] }, { 1: "0" }, { 1: [1.5] }]) assert(!validTestSelections(task, selection));
+assert(validTestSelections({ ...task, options: { multi: true } }, { 0: [0, 1] }));
+assert(buttonTest(task)); assert(!buttonTest({ ...task, options: { checkMode: "instant" } }));
+assert.equal(testRoundToken({}), "0");
+const rounds = Array.from({ length: 10 }, (_, i) => ({ at: `round-${i}` }));
+assert.equal(testRoundToken({ rounds }), "10:round-9");
+assert.notEqual(testRoundToken({ rounds }), testRoundToken({ rounds: [...rounds.slice(1), { at: "round-10" }] }));
+console.log("Checked test snapshot validation and retry token passed");
+assert.equal(testRoundToken({ testPass: "opaque", rounds }), "pass:opaque");

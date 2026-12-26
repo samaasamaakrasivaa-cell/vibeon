@@ -111,7 +111,7 @@ export function CourseView({ c, students }: { c: CourseData; students: AssignStu
       </div>
       {checked.length >= 2 && (
         <div className="mb-4 flex items-center gap-3">
-          <button className="btn primary sm" disabled={pending} onClick={() => run(() => mergeLessons(checked), () => setChecked([]))}>{t("crs.merge", { n: checked.length })}</button>
+          <button className="btn primary sm" disabled={pending} onClick={() => confirm(t("crs.mergeQ")) && run(() => mergeLessons(checked), () => setChecked([]))}>{t("crs.merge", { n: checked.length })}</button>
           <button className="btn plain sm" onClick={() => setChecked([])}>{t("common.cancel")}</button>
         </div>
       )}

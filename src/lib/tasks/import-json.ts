@@ -2,91 +2,108 @@
 // Формат совпадает с заданиями конструктора: type + title + content в разметке платформы (см. HOWTO).
 
 import { invalidErrorLine } from "./homework-shape";
-import { HOWTO, cleanHomeworkContext, type HomeworkContext, isTaskTimerSeconds, isType, sectionTitle, TYPES, type TaskType } from "./catalog";
+import { HOWTO, cleanHomeworkContext, isTaskTimerSeconds, isType, sectionTitle, TYPES, type TaskOptions, type TaskType } from "./catalog";
+import { cleanTags } from "./tags";
+import { MAX_BUILDER_TITLE, normalizeJsonTest } from "./builder-validation";
 import { cleanInfo, type TInfo } from "./teacher-info";
 
-/** Опции из файла: в том числе режим пропусков и закреплённые строки (0-based). */
-export type ImpOpts = {
-  homeworkContext?: HomeworkContext; aiTalk?: boolean; aiMins?: number; limitSec?: number;
-  markRequired?: boolean; markable?: boolean; answer?: boolean; limitWords?: number; aipre?: boolean; nonum?: boolean; mode?: "drag"; help?: { vocab?: string; grammar?: string }; fixed?: number[]; teacherKey?: string; tags?: import("./tags").TaskTags };
+/** Общий разрешённый набор настроек импортированного задания. Имена совпадают с редактором. */
+export type ImpOpts = TaskOptions;
 type ImportOptions = { allowDrag?: boolean; keepMedia?: boolean };
 type ImportedMedia = { urls: unknown[]; label?: unknown; images?: unknown; layout?: unknown; clipStart?: unknown; clipEnd?: unknown; script?: unknown; showScript?: unknown };
 export type ImpTask = { type: TaskType; title: string; content: string; section?: "lesson" | "homework" | "words"; teacherOnly?: boolean; part?: string; options?: ImpOpts; media?: ImportedMedia };
 /** Многострочная формулировка: до 1500 знаков, не больше одной пустой строки подряд. */
-export const cleanTitle = (x: string) => x.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, 1500);
-const lines = (x: unknown) => (Array.isArray(x) ? x.map((v) => s(v, 300)).join("\n") : s(x, 3000)).trim();
-// Read the same allowlist at the JSON boundary and on server-side lesson creation.
-function conditions(o: ImpOpts | undefined, type: string): ImpOpts {
-  const result: ImpOpts = {};
-  const context = cleanHomeworkContext(o?.homeworkContext);
-  if (context) result.homeworkContext = context;
-  if (type === "speak" && o?.aiTalk === true) {
-    result.aiTalk = true;
-    if (typeof o.aiMins === "number" && Number.isInteger(o.aiMins) && o.aiMins > 0 && o.aiMins <= 60)
-      result.aiMins = o.aiMins;
-  } else if (["letters", "record", "speak"].includes(type) && isTaskTimerSeconds(o?.limitSec)) {
-    result.limitSec = o.limitSec;
-  }
-  return result;
-}
+export const normalizedTitle = (x: string) => x.replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+export const cleanTitle = (x: string) => normalizedTitle(x).slice(0, MAX_BUILDER_TITLE);
+const record = (x: unknown): Record<string, unknown> => x && typeof x === "object" && !Array.isArray(x) ? x as Record<string, unknown> : {};
+const text = (x: unknown) => typeof x === "string" ? x : "";
+const lines = (x: unknown) => (Array.isArray(x) ? x.map(v => text(v)).join("\n") : text(x)).trim();
 
-/** Опции, пришедшие с клиента при создании книги: те же ограничения, что и в конструкторе. */
+export const MAX_IMPORT_UNITS = 40;
+export const MAX_IMPORT_LESSONS = 20;
+export const MAX_IMPORT_IMAGES = 30;
+
+/** Option fidelity: keep supported values, not arbitrary fields from an untrusted JSON file. */
 export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
   if (!o || typeof o !== "object") return {};
-  const h = o.help && typeof o.help === "object" ? { vocab: s(o.help.vocab, 3000).trim(), grammar: s(o.help.grammar, 3000).trim() } : null;
-  return {
-    ...conditions(o, type),
-    ...(typeof o.markRequired === "boolean" && (type === "text" || type === "mark") ? { markRequired: o.markRequired } : {}),
-    ...(o.markable === true && type === "text" ? { markable: true } : {}),
-    ...(o.answer === true && type === "image" ? { answer: true } : {}),
-    ...(type === "image" && o.answer === true && typeof o.limitWords === "number" && o.limitWords > 0 ? { limitWords: Math.round(o.limitWords) } : {}),
-    ...(type === "image" && o.answer === true && o.aipre === true ? { aipre: true } : {}),
-    ...(o.nonum === true ? { nonum: true } : {}),
-    ...(type === "gap" && o.mode === "drag" ? { mode: "drag" } : {}),
-    ...(typeof o.teacherKey === "string" && o.teacherKey.trim() ? { teacherKey: o.teacherKey.trim().slice(0, 5000) } : {}),
-    ...(h && (h.vocab || h.grammar) ? { help: { ...(h.vocab ? { vocab: h.vocab } : {}), ...(h.grammar ? { grammar: h.grammar } : {}) } } : {}),
-    ...(o.tags ? { tags: o.tags } : {}),
-    ...(type === "textorder" && Array.isArray(o.fixed) ? { fixed: [...new Set(o.fixed.filter((v) => Number.isInteger(v) && v >= 0 && v < 200))].sort((a, b) => a - b) } : {}),
-  };
+  const r: ImpOpts = {};
+  const context = cleanHomeworkContext(o.homeworkContext);
+  if (context) r.homeworkContext = context;
+  for (const key of ["hidden", "nonum", "noreveal", "split", "showScript", "ns", "check", "multi", "teacherOnly", "aipre", "ai"] as const) {
+    if (o[key] === true) r[key] = true;
+  }
+  if (o.checkMode === "instant" || o.checkMode === "button") r.checkMode = o.checkMode;
+  if (type === "gap" && o.mode === "drag") r.mode = "drag";
+  if (typeof o.markRequired === "boolean" && (type === "text" || type === "mark")) r.markRequired = o.markRequired;
+  if (type === "text" && o.markable === true) r.markable = true;
+  if (type === "image" && o.answer === true) r.answer = true;
+  if (type === "speak" && o.aiTalk === true) r.aiTalk = true;
+  if (typeof o.limitWords === "number" && Number.isFinite(o.limitWords) && o.limitWords > 0) r.limitWords = Math.round(o.limitWords);
+  if (typeof o.seriesSize === "number" && Number.isFinite(o.seriesSize) && o.seriesSize > 0 && o.seriesSize < 50) r.seriesSize = Math.round(o.seriesSize);
+  if (["letters", "record", "speak"].includes(type) && isTaskTimerSeconds(o.limitSec) && !(type === "speak" && o.aiTalk)) r.limitSec = o.limitSec;
+  if (typeof o.aiMins === "number" && Number.isInteger(o.aiMins) && o.aiMins > 0 && o.aiMins <= 60 && (r.aiTalk || r.ai)) r.aiMins = o.aiMins;
+  for (const key of ["script", "src", "url", "label", "aiPrompt", "aiGoal", "aiWords", "teacherKey"] as const) {
+    if (typeof o[key] === "string" && o[key]!.trim()) r[key] = o[key]!.trim();
+  }
+  if (Array.isArray(o.images)) r.images = o.images.map(im => ({
+    src: text(im?.src).trim(),
+    ...(text(im?.caption).trim() ? { caption: text(im.caption).trim() } : {}),
+    ...(im?.size === "s" || im?.size === "l" ? { size: im.size } : {}),
+  }));
+  if (Array.isArray(o.pics)) r.pics = o.pics.map(url => text(url).trim());
+  if (o.layout === "carousel" || o.layout === "stack") r.layout = o.layout;
+  if (typeof o.clipStart === "number" && Number.isInteger(o.clipStart) && o.clipStart >= 0 && o.clipStart < 86400) r.clipStart = o.clipStart;
+  if (typeof o.clipEnd === "number" && Number.isInteger(o.clipEnd) && o.clipEnd > (r.clipStart ?? 0) && o.clipEnd < 86400) r.clipEnd = o.clipEnd;
+  if (o.help && typeof o.help === "object") {
+    const vocab = text(o.help.vocab).trim(), grammar = text(o.help.grammar).trim();
+    if (vocab || grammar) r.help = { ...(vocab ? { vocab } : {}), ...(grammar ? { grammar } : {}), ...(o.help.hidden === true ? { hidden: true } : {}) };
+  }
+  const tags = cleanTags(o.tags);
+  if (tags) r.tags = tags;
+  if (type === "textorder" && Array.isArray(o.fixed)) r.fixed = [...new Set(o.fixed.filter(v => Number.isInteger(v) && v >= 0 && v < 200))].sort((a,b) => a-b);
+  return r;
 }
-function opts(o: Record<string, unknown>, type: string): ImpOpts | undefined {
-  const options = o.options as ImpOpts | undefined;
-  const r = conditions(options, type);
-  const required = o.markRequired ?? options?.markRequired;
-  if ((o.markable ?? options?.markable) === true && type === "text") r.markable = true;
-  if (type === "image" && (o.answer ?? options?.answer) === true) {
-    r.answer = true;
-    const limit = o.limitWords ?? options?.limitWords;
-    if (typeof limit === "number" && limit > 0) r.limitWords = Math.round(limit);
-    if ((o.aipre ?? options?.aipre) === true) r.aipre = true;
-  }
-  if (typeof required === "boolean" && (type === "mark" || type === "text")) r.markRequired = required;
-  if (o.nonum === true) r.nonum = true;
-  if (type === "gap" && (o.options as { mode?: unknown } | null | undefined)?.mode === "drag") r.mode = "drag";
-  const kv = o.teacherKey ?? o.key; // ответы для учителя: строка или список строк
-  const key = typeof kv === "string" || Array.isArray(kv) ? lines(kv) : "";
-  if (key) r.teacherKey = key.slice(0, 5000);
-  const h = (o.help ?? o.usefulPhrases ?? null) as Record<string, unknown> | null;
-  if (h && typeof h === "object") { const vocab = lines(h.vocab ?? h.vocabulary), grammar = lines(h.grammar ?? h.patterns); if (vocab || grammar) r.help = { ...(vocab ? { vocab } : {}), ...(grammar ? { grammar } : {}) }; }
-  // в файле строки нумеруются с 1 (первая, последняя…), на платформе — с 0; "last" — последняя строка
+
+function opts(o: Record<string, unknown>, type: string, keepMedia = false): ImpOpts | undefined {
+  const options = record(o.options);
+  const source = { ...o, ...options } as ImpOpts;
+  // Privacy is monotonic. A true flag at either supported location must never be downgraded by false at the other.
+  source.hidden = o.hidden === true || options.hidden === true;
+  delete source.teacherOnly; // canonical top-level flag, resolved by task()
+  const key = lines(o.teacherKey ?? o.key ?? options.teacherKey);
+  if (key) source.teacherKey = key;
+  const outerHelp = record(o.help ?? o.usefulPhrases), nestedHelp = record(options.help);
+  const vocab = lines(outerHelp.vocab ?? outerHelp.vocabulary ?? nestedHelp.vocab),
+    grammar = lines(outerHelp.grammar ?? outerHelp.patterns ?? nestedHelp.grammar);
+  source.help = vocab || grammar ? { ...(vocab ? { vocab } : {}), ...(grammar ? { grammar } : {}),
+    ...(outerHelp.hidden === true || nestedHelp.hidden === true ? { hidden: true } : {}) } : undefined;
   if (type === "textorder" && Array.isArray(o.fixed)) {
-    const n = String(o.content ?? "").split("\n").filter((l) => l.trim()).length;
-    const f = [...new Set(o.fixed.map((v) => (v === "last" ? n : Number(v)) - 1).filter((v) => Number.isInteger(v) && v >= 0 && v < n))].sort((a, b) => a - b);
-    if (f.length) r.fixed = f;
+    const n = String(o.content ?? "").split("\n").filter(l => l.trim()).length;
+    source.fixed = [...new Set(o.fixed.map(v => (v === "last" ? n : Number(v)) - 1).filter(v => Number.isInteger(v) && v >= 0 && v < n))].sort((a,b) => a-b);
   }
-  // A serialized Task uses zero-based indices under options, unlike the authoring format.
-  if (type === "textorder" && !Array.isArray(o.fixed) && Array.isArray(options?.fixed)) {
-    const fixed = cleanOpts({ fixed: options.fixed }, type).fixed;
-    if (fixed?.length) r.fixed = fixed;
+  const topic = text(o.topic).trim(), skill = o.skill ?? record(options.tags).skill;
+  source.tags = { ...record(options.tags), ...(topic ? { topicName: topic } : {}),
+    ...(typeof skill === "string" && ["grammar","vocabulary","reading","listening","writing","speaking"].includes(skill) ? { skill: skill as import("./tags").TagSkill } : {}) };
+
+  if (!keepMedia) {
+    // All ordinary imports share the same representation. Preserve malformed/missing entries for validation.
+    const raw = o.images ?? options.images;
+    const url = o.src ?? o.url ?? options.src ?? options.url;
+    const fallback = typeof o.content === "string" ? o.content.split(/\r?\n/).map(x => x.trim()).filter(Boolean) : [];
+    if (type === "image") {
+      const images = Array.isArray(raw) ? raw : raw !== undefined ? [raw] : url !== undefined ? [url] : fallback;
+      source.images = images.map(im => typeof im === "string" ? { src: im } : { src: text(record(im).src), caption: text(record(im).caption), size: record(im).size as "s" | "l" });
+    }
+    if (type === "audio" || type === "video") source.src = typeof url === "string" ? url : fallback[0];
+    if (type === "link") source.url = typeof url === "string" ? url : fallback[0];
+  } else {
+    // Checkpoint importer validates media independently using raw media data.
+    delete source.images; delete source.pics; delete source.src; delete source.url;
   }
-  // тема задания из файла (её потом сверит со справочником «Разметить темы»)
-  const topic = s(o.topic, 120).trim();
-  const skill = o.skill ?? options?.tags?.skill;
-  if (topic) r.tags = { topicName: topic };
-  if (typeof skill === "string" && ["grammar", "vocabulary", "reading", "listening", "writing", "speaking"].includes(skill))
-    r.tags = { ...r.tags, skill: skill as import("./tags").TagSkill };
+  const r = cleanOpts(source, type);
   return Object.keys(r).length ? r : undefined;
 }
+
 /** meta урока: блок «Для учителя», длительность, подзаголовок — не задания, ученик их не видит. */
 export type ImpMeta = { teacher?: TInfo; duration?: number; subtitle?: string };
 /** Проблема с отдельным заданием файла: оно пропущено, остальные загружаются. */
@@ -132,14 +149,15 @@ function mediaFrom(o: Record<string, unknown>, type: TaskType): ImportedMedia | 
 function task(x: unknown, bad?: (reason: ImpIssue["reason"]) => void, importOptions?: ImportOptions): ImpTask | null {
   const o = (x ?? {}) as Record<string, unknown>;
   const type = s(o.type, 20);
-  if (!isType(type) || (TYPES[type].g === "tech" && !(type === "drag" && importOptions?.allowDrag))) { bad?.("type"); return null; }
+  if (!isType(type) || (importOptions?.keepMedia && TYPES[type].g === "tech" && !(type === "drag" && importOptions?.allowDrag))) { bad?.("type"); return null; }
   if (o.content != null && typeof o.content !== "string") { bad?.("content"); return null; }
   if (!["image", "audio", "video", "link", "divider"].includes(type) && !String(o.content ?? "").trim() && !String(o.title ?? "").trim()) { bad?.("empty"); return null; }
-  if (type === "errors" && !importOptions?.keepMedia && invalidErrorLine(s(o.content, 50000))) { bad?.("content"); return null; }
+  if (type === "errors" && !importOptions?.keepMedia && invalidErrorLine(text(o.content))) { bad?.("content"); return null; }
+  if (!importOptions?.keepMedia && o.section !== undefined && !["lesson", "homework", "words"].includes(String(o.section))) { bad?.("content"); return null; }
   const sec = o.section === "homework" || o.section === "words" ? o.section : "lesson";
-  const privateInCheckpoint = importOptions?.keepMedia && (o.options as { teacherOnly?: unknown } | undefined)?.teacherOnly === true;
+  const nestedPrivate = record(o.options).teacherOnly;
   const part = importOptions?.keepMedia ? s(o.part, 80) : sectionTitle(o.part);
-  return { type, title: cleanTitle(s(o.title, 3000)), content: s(o.content, 50000), section: sec, teacherOnly: privateInCheckpoint || o.teacherOnly === true || (type === "note" && o.teacherOnly !== false) || undefined, /* заметки — по умолчанию только учителю */ part: part || undefined, options: opts(o, type), ...(importOptions?.keepMedia ? { media: mediaFrom(o, type) } : {}) };
+  return { type, title: normalizedTitle(text(o.title)), content: type === "test" && !importOptions?.keepMedia ? normalizeJsonTest(text(o.content)) : text(o.content), section: sec, teacherOnly: nestedPrivate === true || o.teacherOnly === true || (type === "note" && o.teacherOnly !== false && nestedPrivate !== false) || undefined, /* заметки — по умолчанию только учителю */ part: part || undefined, options: opts(o, type, importOptions?.keepMedia), ...(importOptions?.keepMedia ? { media: mediaFrom(o, type) } : {}) };
 }
 const tasksOf = (x: unknown, lesson = "", issues?: ImpIssue[], beforeTask?: (value: unknown, number: number) => void, importOptions?: ImportOptions) =>
   Array.isArray(x) ? x.map((t, i) => {
@@ -156,6 +174,32 @@ export function parseImport(text: string): ImpPlan | null {
   return parseImportValue(j);
 }
 
+export type ImportMode = "lesson" | "section" | "exercises";
+export type ImportDestination =
+  | { mode: "lesson"; title: string; placement: "current" | "new"; allowDuplicates?: boolean }
+  | { mode: "section"; title: string; mergeId?: string; allowDuplicates?: boolean }
+  | { mode: "exercises"; beforeTaskId?: string; allowDuplicates?: boolean };
+
+/** Infer the intent of old JSON, but keep the choice editable. Explicit importKind
+ * never depends on task.part heuristics. Multi-lesson documents stay in BookImport. */
+export function inspectLessonImport(raw: string, plan: ImpPlan) {
+  let value: unknown;
+  try { value = JSON.parse(raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "")); }
+  catch { return null; }
+  const o = record(value);
+  const declared = o.importKind;
+  if (declared !== undefined && declared !== "lesson" && declared !== "section" && declared !== "exercises") return null;
+  const lessons = plan.units.flatMap(u => u.lessons);
+  const multiple = Array.isArray(o.units) || Array.isArray(o.lessons) || lessons.length !== 1;
+  const tasks = lessons[0]?.tasks ?? [];
+  const parts = [...new Set(tasks.map(t => sectionTitle(t.part)).filter(Boolean))];
+  const title = text(o.title).trim();
+  const whole = Boolean(o.teacher || o.duration || o.durationMin || o.subtitle || o.level || tasks.some(t => t.section !== "lesson") || parts.length > 1);
+  const mode: ImportMode = declared === "lesson" || declared === "section" || declared === "exercises" ? declared :
+    Array.isArray(value) || typeof o.type === "string" ? "exercises" : whole ? "lesson" : parts.length === 1 ? "section" : title ? "lesson" : "exercises";
+  return { mode, title: mode === "section" ? (title || parts[0] || "") : title, multiple };
+}
+
 /** Shared normalization for importers that need to report JSON syntax separately. */
 export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask?: (value: unknown, number: number) => void, importOptions?: ImportOptions): ImpPlan | null {
   if (!j || typeof j !== "object") return null;
@@ -166,23 +210,38 @@ export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask
     const x = (l ?? {}) as Record<string, unknown>;
     const teacher = cleanInfo({ level: x.level ?? o.level, ...((x.teacher ?? {}) as object) });
     const duration = Number(x.duration ?? x.durationMin ?? 0) || undefined;
-    const meta: ImpMeta = { ...(Object.keys(teacher).length ? { teacher } : {}), ...(duration ? { duration } : {}), ...(x.subtitle ? { subtitle: s(x.subtitle, 160) } : {}) };
-    const title = s(x.title, 160) || `Lesson ${i + 1}`;
+    const meta: ImpMeta = { ...(Object.keys(teacher).length ? { teacher } : {}), ...(duration ? { duration } : {}), ...(x.subtitle ? { subtitle: importOptions?.keepMedia ? s(x.subtitle, 160) : text(x.subtitle) } : {}) };
+    const title = text(x.title).trim() || `Lesson ${i + 1}`;
     return { title, tasks: tasksOf(x.tasks, title, issues, beforeTask, importOptions), ...(Object.keys(meta).length ? { meta } : {}) };
   };
   let units: ImpPlan["units"] = [];
-  if (Array.isArray(o.units)) units = o.units.map((u, i) => { const x = (u ?? {}) as Record<string, unknown>; return { title: s(x.title, 120) || `Unit ${i + 1}`, lessons: Array.isArray(x.lessons) ? x.lessons.map(lesson) : [] }; });
-  else if (Array.isArray(o.lessons)) units = [{ title: s(o.unit, 120) || s(o.title, 120) || "Unit 1", lessons: o.lessons.map(lesson) }];
-  else if (Array.isArray(o.tasks)) units = [{ title: s(o.unit, 120) || "Unit 1", lessons: [lesson(o, 0)] }];
+  if (Array.isArray(o.units)) units = o.units.map((u, i) => { const x = (u ?? {}) as Record<string, unknown>; return { title: text(x.title).trim() || `Unit ${i + 1}`, lessons: Array.isArray(x.lessons) ? x.lessons.map(lesson) : [] }; });
+  else if (Array.isArray(o.lessons)) units = [{ title: (importOptions?.keepMedia ? s(o.unit, 120) || s(o.title, 120) : text(o.unit).trim() || text(o.title).trim()) || "Unit 1", lessons: o.lessons.map(lesson) }];
+  else if (Array.isArray(o.tasks)) units = [{ title: (importOptions?.keepMedia ? s(o.unit, 120) : text(o.unit).trim()) || "Unit 1", lessons: [lesson(o, 0)] }];
   else return null;
+  if (!importOptions?.keepMedia) for (const unit of units) {
+    if (!unit.lessons.length) issues.push({ lesson: unit.title, n: 0, title: unit.title, reason: "empty" });
+    for (const lesson of unit.lessons) if (!lesson.tasks.length && !issues.some(issue => issue.lesson === lesson.title))
+      issues.push({ lesson: lesson.title, n: 0, title: lesson.title, reason: "empty" });
+  }
   units = units.map((u) => ({ ...u, lessons: u.lessons.filter((l) => l.tasks.length) })).filter((u) => u.lessons.length);
-  return units.length ? { title: s(o.course ?? (Array.isArray(o.units) ? o.title : ""), 120) || undefined, level: s(o.level, 40) || undefined, units, ...(issues.length ? { issues } : {}) } : null;
+  return units.length ? { title: (importOptions?.keepMedia ? s(o.course ?? (Array.isArray(o.units) ? o.title : ""), 120) : text(o.course ?? (Array.isArray(o.units) ? o.title : "")).trim()) || undefined, level: (importOptions?.keepMedia ? s(o.level, 40) : text(o.level).trim()) || undefined, units, ...(issues.length ? { issues } : {}) } : null;
 }
 
 /** Инструкция для Claude (или другого ИИ): как подготовить JSON, который платформа примет без правок. */
-export function importPrompt(scope: "lesson" | "exercise" = "lesson") {
+export function importPrompt(scope: "lesson" | "section" | "exercise" | "exercises" = "lesson") {
   const types = (Object.keys(TYPES) as TaskType[]).filter((k) => TYPES[k].g !== "tech" && HOWTO[k] && !["image", "audio", "video", "picture"].includes(k));
   const markup = types.map((k) => `- "${k}" — ${TYPES[k].en}. ${HOWTO[k]![0]}`).join("\n");
+  if (scope === "section") return `Prepare ONE new VibeOn lesson section, preserving exercise order and keys. Return only valid JSON:
+{"importKind":"section","title":"Grammar","tasks":[{"type":"gap","title":"Complete the sentences","content":"We [went](go) home yesterday."}]}
+All tasks belong to this new section. Use a single section title; don't include lesson-level metadata, homework or a separate words tab. Preserve supported options and teacher-only notes. Do not invent file URLs.
+Task types and markup:
+${markup}`;
+  if (scope === "exercises") return `Prepare one or several VibeOn exercises for an existing section. Return only valid JSON:
+{"importKind":"exercises","tasks":[{"type":"gap","title":"Complete the sentences","content":"We [went](go) home yesterday."}]}
+Keep the exercise order and keys. The teacher selects the destination section during import; omit part, section and lesson metadata. Preserve supported options and teacher-only notes. Do not invent file URLs.
+Task types and markup:
+${markup}`;
   if (scope === "exercise") return `Turn the exercise I give you into exactly ONE VibeOn exercise. Output only a valid JSON object, without Markdown fences or a lesson wrapper:
 {"type":"gap","title":"Complete the sentences in the past simple","content":"We [went](go) home yesterday."}
 
@@ -194,6 +253,7 @@ ${markup}`;
 
 Format:
 {
+  "importKind": "lesson",
   "title": "Lesson title",
   "subtitle": "Short topic line, e.g. Vocabulary: work",
   "level": "B1",
@@ -224,6 +284,7 @@ Three places, do not mix them up:
 3. "tasks" with "section": "homework" — EVERY homework exercise from the material must go here, each as a separate task. "tasks" with "section": "words" — the lesson's new words: ONE "wordset" task with ALL target vocabulary of the lesson (word — Russian translation — example sentence, one word per line). If the material has a vocabulary box, word list or glossary, it must be in "words". If the material has no homework, add none.
 
 Rules:
+- Preserve supported options inside "options", e.g. {"multi": true, "ns": true, "split": true, "limitWords": 150, "aipre": true, "teacherKey": "Key", "help": {"vocab": "...", "hidden": true}}. Do not invent file URLs. Images require actual HTTPS URLs or uploaded VibeOn files; write separate cards only when sources exist.
 - Set "nonum": true on an exercise when its questions or rows should have no internal numbers.
 - For a "gap" exercise where students move words from a word bank, set "options": { "mode": "drag" }. Omit it when students type their answers.
 - Keep the order of the original lesson. Do not invent new exercises and do not drop any; keep the original wording and answers.

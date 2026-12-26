@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { ege38Source } from "../src/lib/homework-writing-publication";
 import { readWritingWork } from "../src/lib/homework-writing";
+import { builderRevision, acceptsBuilderRevision } from "../src/lib/tasks/builder-revision";
 import { editEarlierHomeworkTask } from "../src/lib/teacher/edit-homework-task";
 import { db } from "../src/lib/db";
 import { changeHomeworkDiscussion, readHomeworkDiscussion } from "../src/lib/homework-discussion-server";
@@ -256,7 +257,14 @@ async function main() {
     assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, essay.id, { ...edit, type: "text" }), false);
     assert.deepEqual(await db.task.findUnique({ where: { id: essay.id } }), essay);
     assert.equal(await save(), true);
-    assert.deepEqual(await db.task.findUnique({ where: { id: essay.id } }), { ...essay, ...edit });
+    const revisedEssay = await db.task.findUniqueOrThrow({ where: { id: essay.id } });
+    const essayVersion = builderRevision(revisedEssay.options);
+    assert.ok(essayVersion);
+    assert.deepEqual(revisedEssay, { ...essay, ...edit, options: { ...edit.options, builderRevision: essayVersion } });
+    assert.equal(acceptsBuilderRevision(revisedEssay.options, undefined), false);
+    assert.equal(acceptsBuilderRevision(revisedEssay.options, essayVersion), true);
+    assert.equal(await save(), true);
+    assert.deepEqual(await db.task.findUnique({ where: { id: essay.id } }), revisedEssay);
     assert.deepEqual(await db.answer.findUnique({ where: { id: draft.id } }), draft);
     assert.deepEqual(await db.homework.findUnique({ where: { id: assignment.id } }), assignment);
     const gradedEssay = await db.answer.create({ data: { lessonInstanceId: b.lesson.id, studentId: b.lesson.studentId!,
@@ -266,7 +274,13 @@ async function main() {
     assert.ok(source);
     assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, essay.id, { ...edit, content: "Changed" }), "protected");
     assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, essay.id, { ...edit, title: "Fixed typo" }), true);
-    assert.equal(ege38Source(work, await db.task.findUniqueOrThrow({ where: { id: essay.id } }), gradedEssay), source);
+    const typoFixed = await db.task.findUniqueOrThrow({ where: { id: essay.id } });
+    assert.equal(ege38Source(work, typoFixed, gradedEssay), source);
+    assert.ok(builderRevision(typoFixed.options));
+    assert.notEqual(builderRevision(typoFixed.options), essayVersion);
+    assert.equal(acceptsBuilderRevision(typoFixed.options, essayVersion), false);
+    assert.deepEqual(await db.answer.findUnique({ where: { id: draft.id } }), draft);
+    assert.deepEqual(await db.answer.findUnique({ where: { id: gradedEssay.id } }), gradedEssay);
     const rows = await db.task.create({ data: { templateId: earlier.id, section: "homework", type: "gap",
       title: "Complete", content: "One [word] and [another]", options: { split: true, seriesSize: 1 } } });
     await db.homework.update({ where: { id: assignment.id }, data: { extraTaskIds: [essay.id, rows.id] } });
@@ -292,7 +306,51 @@ async function main() {
     assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, ordered.id, sortEdit), "protected");
     assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, ordered.id,
       { ...sortEdit, options: { fixed: [0], images: [], pics: [] } }, { fixed: [0] }), true);
-    assert.deepEqual(await db.task.findUnique({ where: { id: ordered.id } }), { ...ordered, title: sortEdit.title });
+    const fixedOrder = await db.task.findUniqueOrThrow({ where: { id: ordered.id } });
+    const orderedVersion = builderRevision(fixedOrder.options);
+    assert.ok(orderedVersion);
+    assert.deepEqual(fixedOrder, { ...ordered, title: sortEdit.title,
+      options: { fixed: [0], builderRevision: orderedVersion } });
+    // Earlier homework created before revision stamps: even an empty gap
+    // prompt must get a token when edited for the first time.
+    const legacy = await db.task.create({ data: { templateId: earlier.id, section: "homework", type: "gap",
+      title: "Complete", content: "One [old]", options: {} } });
+    const untouched = await db.task.create({ data: { templateId: earlier.id, section: "homework", type: "gap",
+      title: "Complete", content: "One [untouched]", options: {} } });
+    await db.homework.update({ where: { id: assignment.id }, data: { extraTaskIds: [essay.id, ordered.id, legacy.id, untouched.id] } });
+    assert.equal(acceptsBuilderRevision(legacy.options, undefined), true);
+    const legacyEdit = { title: legacy.title, type: legacy.type, content: "One [new]", options: {} };
+    assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, legacy.id, legacyEdit), true);
+    const editedLegacy = await db.task.findUniqueOrThrow({ where: { id: legacy.id } });
+    const legacyVersion = builderRevision(editedLegacy.options);
+    assert.ok(legacyVersion);
+    assert.equal(acceptsBuilderRevision(editedLegacy.options, undefined), false);
+    assert.equal(acceptsBuilderRevision(editedLegacy.options, legacyVersion), true);
+    assert.equal(acceptsBuilderRevision(untouched.options, undefined), true);
+    assert.equal(await editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, legacy.id, legacyEdit), true);
+    assert.deepEqual(await db.task.findUnique({ where: { id: legacy.id } }), editedLegacy);
+    // An answer in another lesson can commit while the editor holds its
+    // current lesson lock. The edit now serializes on Task, then sees the
+    // protected answer rather than checking a stale snapshot.
+    let releaseLegacy!: () => void, startedLegacy!: () => void;
+    const waitLegacy = new Promise<void>(resolve => { releaseLegacy = resolve; });
+    const beganLegacy = new Promise<void>(resolve => { startedLegacy = resolve; });
+    const anotherAnswer = db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id = ${b.lesson.id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${legacy.id} FOR SHARE`;
+      await tx.answer.create({ data: { lessonInstanceId: b.lesson.id, studentId: b.lesson.studentId!,
+        taskId: legacy.id, status: "DRAFT", payload: { val: { "0:0": "new" } } } });
+      startedLegacy();
+      await waitLegacy;
+    });
+    await beganLegacy;
+    const concurrentEdit = editEarlierHomeworkTask(teacher.id, a.lesson.id, earlier.id, legacy.id,
+      { ...legacyEdit, content: "One [different]" });
+    await new Promise(resolve => setTimeout(resolve, 100));
+    releaseLegacy();
+    await anotherAnswer;
+    assert.equal(await concurrentEdit, "protected");
+    assert.deepEqual(await db.task.findUnique({ where: { id: legacy.id } }), editedLegacy);
     await db.task.update({ where: { id: essay.id }, data: { options: { teacherOnly: true } } });
     assert.equal(await save(), false);
     await db.task.update({ where: { id: essay.id }, data: { options: {} } });

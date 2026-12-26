@@ -7,14 +7,16 @@ import { arrowErrorRowVisible } from "@/lib/homework-arrow";
 import { useT } from "@/lib/i18n/client";
 import type { DictKey } from "@/lib/i18n/dict";
 import { isTaskTimerSeconds, numbered, type TaskOptions, type TaskType } from "@/lib/tasks/catalog";
+import { builderRevision } from "@/lib/tasks/builder-revision";
 import { buildCrossword, dictationGrade, fmtTime, parse, same, series, shuffle, type Seg } from "@/lib/tasks/parse";
+import { availableDragWord, GAP_DRAG_TILE_TYPE, occupiedDragTiles, parseGapDragTile, type GapDragTile } from "@/lib/tasks/drag-bank";
 import { TaskVideo } from "./TaskVideo";
 import { Icon } from "../Icon";
 import { HomeworkArrowReview } from "../class/HomeworkArrowReview";
 import { HomeworkDiscussionContext, HomeworkThread } from "../class/HomeworkThread";
 import { AnswerInput, AnswerTextarea, FittingTextarea } from "./AnswerText";
 import { WordSetCard } from "./WordSetCard";
-import { useRecordingLesson, useSlot, useTaskRole } from "./store";
+import { useRecordingLesson, useSlot, useTaskRole, type AnswerWriteMeta } from "./store";
 import { AiTalk } from "../ai/AiTalk";
 import { SpeakingFeedback, speechAnnotation } from "../ai/SpeakingFeedback";
 import { transcribe } from "../ai/audio";
@@ -126,8 +128,8 @@ export function Solution({ text, skipped, number }: { text: string; skipped: boo
   return <span className="hw-solution"><b>{number ? number + ". " : ""}{label}</b> · {text}</span>;
 }
 
-function CheckBar({ ck, errors, total, onReset, onCheck }: { ck: ReturnType<typeof useChecker>; errors: number; total: number; onReset: () => void; onCheck?: () => void }) {
-  const { t } = useT();
+function CheckBar({ ck, errors, total, onReset, onCheck, checkMeta, resetMode, resetHint }: { ck: ReturnType<typeof useChecker>; errors: number; total: number; onReset: () => void; onCheck?: () => void; checkMeta?: AnswerWriteMeta; resetMode?: "all" | "external"; resetHint?: string }) {
+  const { t, lang } = useT();
   const role = useTaskRole();
   if (ck.instant) return null; // в режиме «сразу» каждое поле проверяется само
   if (role === "teacher")
@@ -135,13 +137,16 @@ function CheckBar({ ck, errors, total, onReset, onCheck }: { ck: ReturnType<type
   return (
     <div className="tk-bar">
       {!ck.checked ? (
-        <button type="button" className="btn primary sm" onClick={() => { ck.setChecked(true); onCheck?.(); }}>{t("tk.check")}</button>
+        <button type="button" className="btn primary sm" onClick={() => { ck.setChecked(true, checkMeta); onCheck?.(); }}>{t("tk.check")}</button>
       ) : (
         <>
           <span className={`small font-semibold ${errors ? "text-bad" : "text-ok"}`}>
             {errors ? `${t("tk.right", { n: total - errors, total })} · ${t("tk.mistakesHelp")}` : `✓ ${t("tk.allRight")}`}
           </span>
-          {errors > 0 && <button type="button" className="btn secondary sm" onClick={() => { onReset(); ck.setChecked(false); }}>{t("tk.resetErrors")}</button>}
+          {resetMode === "external" ? resetHint && <span className="small muted">{resetHint}</span> :
+            (errors > 0 || resetMode === "all") && <button type="button" className="btn secondary sm" onClick={() => { onReset(); ck.setChecked(false); }}>
+              {resetMode === "all" ? (lang === "ru" ? "Решить весь тест заново" : "Restart the entire test") : t("tk.resetErrors")}
+            </button>}
         </>
       )}
     </div>
@@ -265,7 +270,7 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
   const drag = kind === "gap" && (task.type === "drag" || o.mode === "drag");
   const ck = useChecker(o, task.id);
   const [val, setVal] = useSlot<Record<string, string>>(task.id, "val", {});
-  const [pick, setPick] = useState<string | null>(null);
+  const [pick, setPick] = useState<GapDragTile | null>(null);
   const visible = useReviewRows(p.kind === "gaps" ? p.lines : [], (line, i) =>
     line.some((s, si) => s.t === "gap" && (!same(val[`${i}:${si}`] ?? "", s.answers) || ck.wasWrong(`${i}:${si}`))));
   const key = useKey(); // учителю правильный ответ всплывает зелёным словом при наведении на пропуск
@@ -288,16 +293,30 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
     <div className="flex flex-col gap-4">
       {groups.map((g, gi) => {
         const bank = shuffle(g.flatMap(({ l }) => l.flatMap((s) => (s.t === "gap" ? [s.answers[0]] : []))), task.id + gi);
-        const used = new Set(g.flatMap(({ l, i }) => l.map((_, si) => val[`${i}:${si}`]).filter(Boolean)));
+        const used = occupiedDragTiles(bank, g.flatMap(({ l, i }) => l.flatMap((s, si) => s.t === "gap" ? [val[`${i}:${si}`] ?? ""] : [])));
+        const pickedWord = availableDragWord(pick, task.id, gi, bank, used);
+        const place = (k: string, tile: GapDragTile | null) => {
+          const word = availableDragWord(tile, task.id, gi, bank, used);
+          if (word !== undefined && val[k] !== word) set(k, word);
+        };
         return (
           <div key={gi} className={groups.length > 1 ? "tk-series" : ""}>
             {groups.length > 1 && <div className="small mb-2 font-semibold text-text3">{t("tk.series", { n: gi + 1 })}</div>}
             {drag && (
               <div className="tk-bank">
-                {bank.map((w, wi) => (
-                  <button key={wi} type="button" className={`tk-chip ${pick === w ? "on" : ""}`} disabled={used.has(w)} onClick={() => setPick(pick === w ? null : w)}
-                    draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", w)}>{w}</button>
-                ))}
+                {bank.map((w, wi) => {
+                  const tile = { taskId: task.id, series: gi, index: wi, word: w };
+                  const selected = pickedWord !== undefined && pick?.index === wi;
+                  return (
+                    <button key={wi} type="button" className={`tk-chip ${selected ? "on" : ""}`} disabled={used.has(wi)} aria-pressed={selected}
+                      onClick={() => setPick(selected ? null : tile)}
+                      draggable={!used.has(wi)} onDragStart={(e) => {
+                        if (used.has(wi)) { e.preventDefault(); return; }
+                        e.dataTransfer.setData(GAP_DRAG_TILE_TYPE, JSON.stringify(tile));
+                        e.dataTransfer.effectAllowed = "move";
+                      }}>{w}</button>
+                  );
+                })}
               </div>
             )}
             <ol className="tk-lines">
@@ -316,8 +335,17 @@ function Gaps({ task, kind }: { task: TaskData; kind: "gap" | "dropdown" }) {
                             <Drop value={val[k] ?? ""} options={s.options!} answers={s.answers} onChange={(v) => set(k, v)} mark={m} label={`gap ${i + 1}`} />
                           ) : drag ? (
                             <button type="button" data-ans={key ? s.answers.join(" / ") : undefined} className={`tk-slot ${m ?? ""} ${val[k] ? "full" : ""}`}
-                              onClick={() => { if (pick) { set(k, pick); setPick(null); } else set(k, ""); }}
-                              onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); set(k, e.dataTransfer.getData("text/plain")); }}>
+                              aria-label={`gap ${gapNumbers.get(k)}${val[k] ? `: ${val[k]}` : ""}`}
+                              onClick={() => {
+                                if (pick) { place(k, pick); setPick(null); } else set(k, "");
+                              }}
+                              onDragOver={(e) => {
+                                if (e.dataTransfer.types.includes(GAP_DRAG_TILE_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }
+                              }} onDrop={(e) => {
+                                e.preventDefault();
+                                place(k, parseGapDragTile(e.dataTransfer.getData(GAP_DRAG_TILE_TYPE)));
+                                setPick(null);
+                              }}>
                               {val[k] || " "}
                             </button>
                           ) : <>
@@ -540,24 +568,32 @@ function MarkWords({ task, content }: { task: TaskData; content?: string }) {
 }
 
 // ───────── Тест ─────────
-export function TaskChoiceOption({ text, index, name, checked, onChange, multi, mark, right, showKey }: {
+export function TaskChoiceOption({ text, index, name, checked, onChange, multi, mark, right, showKey, disabled }: {
   text: string; index: number; name: string; checked: boolean; onChange: () => void;
-  multi?: boolean; mark?: Mark; right?: boolean; showKey?: boolean;
+  multi?: boolean; mark?: Mark; right?: boolean; showKey?: boolean; disabled?: boolean;
 }) {
   return (
-    <label data-right={right ? "1" : undefined} className={`tk-opt ${checked ? "sel" : ""} ${mark ?? ""} ${showKey && right ? "tk-right" : ""}`}>
-      <input type={multi ? "checkbox" : "radio"} name={name} checked={checked} onChange={onChange} />
+    <label data-right={right ? "1" : undefined} aria-disabled={disabled || undefined} style={disabled ? { cursor: "default" } : undefined} className={`tk-opt ${checked ? "sel" : ""} ${mark ?? ""} ${showKey && right ? "tk-right" : ""}`}>
+      <input type={multi ? "checkbox" : "radio"} name={name} checked={checked} disabled={disabled} onChange={onChange} />
       <span>{String.fromCharCode(65 + index)}. {text}</span>
     </label>
   );
 }
 
 function Test({ task }: { task: TaskData }) {
+  const { lang } = useT();
+  const role = useTaskRole();
+  const recordingLesson = useRecordingLesson();
+  const persistentStudent = role === "student" && !!recordingLesson;
+  const homework = useContext(HomeworkDiscussionContext);
+  const errorsOnly = useContext(ErrOnlyCtx);
   const o = task.options;
   const p = useMemo(() => parse("test", task.content), [task.content]);
   const ck = useChecker(o, task.id);
   const [ans, setAns] = useSlot<Record<number, number[]>>(task.id, "ans", {});
   const keyT = useKey();
+  const locked = !ck.instant && ck.checked;
+  const revealCorrect = locked && !o.noreveal;
   const questions = p.kind === "test" ? p.qs : [];
   const ok = (qi: number) => [...(ans[qi] ?? [])].sort().join() === [...questions[qi].correct].sort().join();
   const visible = useReviewRows(questions, (_, i) => !ok(i) || (ck.tries[String(i)] ?? 0) >= 2);
@@ -571,22 +607,27 @@ function Test({ task }: { task: TaskData }) {
         const multi = q.correct.length > 1 || o.multi;
         return (
           <div key={qi} data-hw-item={qi + 1}>
-            <div className="mb-2 font-semibold"><Num i={qi} o={o} /> <Inl text={q.q} /></div>
+            <div className={`mb-2 font-semibold${locked && !ok(qi) ? " text-bad" : ""}`}><Num i={qi} o={o} /> <Inl text={q.q} /></div>
             <div className="flex flex-col gap-1.5">
               {q.options.map((op, oi) => {
                 const sel = (ans[qi] ?? []).includes(oi);
-                const m: Mark = ck.checked && sel ? (q.correct.includes(oi) ? "ok" : "bad") : undefined;
+                const m: Mark = ck.checked && sel ? (q.correct.includes(oi) ? "ok" : "bad") : revealCorrect && q.correct.includes(oi) ? "ok" : undefined;
                 return (
                   <TaskChoiceOption key={oi} text={op} index={oi} name={`${task.id}-${qi}`} checked={sel} mark={m}
-                    right={q.correct.includes(oi)} showKey={keyT} multi={multi}
-                    onChange={() => { setAns((a) => ({ ...a, [qi]: multi ? (sel ? (a[qi] ?? []).filter((x) => x !== oi) : [...(a[qi] ?? []), oi]) : [oi] })); if (ck.instant) ck.bump(String(qi)); }} />
+                    right={q.correct.includes(oi)} showKey={keyT} multi={multi} disabled={locked}
+                    onChange={() => { if (locked) return; setAns((a) => ({ ...a, [qi]: multi ? (sel ? (a[qi] ?? []).filter((x) => x !== oi) : [...(a[qi] ?? []), oi]) : [oi] })); if (ck.instant) ck.bump(String(qi)); }} />
                 );
               })}
             </div>
           </div>
         );
       })}
-      <CheckBar ck={ck} errors={errors} total={p.qs.length} onReset={() => setAns((a) => Object.fromEntries(Object.entries(a).filter(([k]) => ok(+k))))} />
+      <CheckBar ck={ck} errors={errors} total={p.qs.length} checkMeta={{ testAnswers: ans }}
+        resetMode={persistentStudent || errorsOnly ? "external" : "all"}
+        resetHint={persistentStudent ? (homework
+          ? (lang === "ru" ? "Для новой тренировки нажми «Потренироваться» ниже. Проверенный ответ сохранится." : "Choose ‘Practise on my own’ below. Your checked answer is preserved.")
+          : (lang === "ru" ? "Для нового прохода выбери «Решить заново» в панели задания." : "Choose ‘Do it again’ in the task toolbar for a new attempt.")) : undefined}
+        onReset={() => setAns({})} />
     </div>
   );
 }
@@ -1238,6 +1279,10 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
     const data = new FormData();
     data.append("file", audio, "recording");
     data.append("generation", String(attempt.generation));
+    // Bind audio to the exact prompt shown at recording start (this callback
+    // is captured by the recorder), just like ordinary classroom answers.
+    const revision = builderRevision(task.options);
+    if (revision) data.append("taskRevision", revision);
     try {
       const response = await fetch(`/api/class/${encodeURIComponent(lessonId)}/recording/${encodeURIComponent(task.id)}`, { method: "POST", body: data });
       const result = await response.json();
@@ -1553,7 +1598,7 @@ export function TitleText({ text }: { text: string }) {
 }
 
 /** Useful phrases под формулировкой: свёрнуты, ученик открывает, когда нужна помощь. */
-function HelpPhrases({ task, label, below }: { task: TaskData; label?: string; below?: boolean }) {
+function HelpPhrases({ task, label, below, studentPreview }: { task: TaskData; label?: string; below?: boolean; studentPreview?: boolean }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const role = useTaskRole();
@@ -1561,7 +1606,7 @@ function HelpPhrases({ task, label, below }: { task: TaskData; label?: string; b
   const list = (x?: string) => (x ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
   const vocab = list(h?.vocab), grammar = list(h?.grammar);
   if (!vocab.length && !grammar.length) return null;
-  if (h?.hidden && role === "student") return null; // скрыты учителем: остаются в задании, ученик их не видит
+  if (h?.hidden && (role === "student" || studentPreview)) return null; // скрыты учителем: остаются в задании, ученик их не видит
   return (
     <div className={`tk-help${h?.hidden ? " off" : ""}${below ? " below" : ""}`}>
       <button type="button" className="tk-help-btn" aria-expanded={open} onClick={() => setOpen((x) => !x)}><Icon name={open ? "eyeoff" : "eye"} size="sm" />{label ?? t("tk.help")}{h?.hidden && <span className="tk-help-off">· {t("tk.helpHidden")}</span>}</button>
@@ -1576,12 +1621,12 @@ function HelpPhrases({ task, label, below }: { task: TaskData; label?: string; b
 }
 
 /** Ответы для учителя: ученику не приходят с сервера; учитель раскрывает их сам. */
-function TeacherKey({ task }: { task: TaskData }) {
+function TeacherKey({ task, studentPreview }: { task: TaskData; studentPreview?: boolean }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const role = useTaskRole();
   const k = task.options.teacherKey?.trim();
-  if (!k || role === "student") return null;
+  if (!k || role === "student" || studentPreview) return null;
   return (
     <div className="tk-tkey">
       <button type="button" className="tk-tkey-btn" aria-expanded={open} onClick={() => setOpen((x) => !x)}><Icon name={open ? "eyeoff" : "eye"} size="sm" />{open ? t("tk.keyHide") : t("tk.keyShow")}</button>
@@ -1621,19 +1666,28 @@ function TaskShell({ className, head, actions, toolbar, compactToolbar, afterHea
 export function TaskCard({ task, index, body, helpLabel, helpBelow, teacherPreview, ...controls }: TaskControls & {
   task: TaskData; index: number; body?: React.ReactNode; helpLabel?: string; helpBelow?: boolean; teacherPreview?: boolean;
 }) {
-  if (task.type === "divider") return <hr className="tk-hr" />;
+  // In the builder's learner preview, do not render teacher-only blocks.
+  const studentPreview = teacherPreview === false;
+  if (studentPreview && (task.options.teacherOnly || task.options.hidden)) return null;
+  if (task.type === "divider") {
+    // Dividers have no content to edit, but teachers still need their position,
+    // visibility and deletion tools. Learners see only the separator.
+    return controls.toolbar && !studentPreview
+      ? <TaskShell {...controls}><hr className="tk-hr" /></TaskShell>
+      : <hr className="tk-hr" />;
+  }
   if (task.type === "vocab")
     return (
       <TaskShell className="tk-vocab" {...controls} head={<header className="tk-head"><h3 className="tk-title tk-vocab-t"><Inl text={task.title || "Useful vocabulary"} /></h3></header>}>
         <TaskBody task={task} />
-        <TeacherKey task={task} />
+        <TeacherKey task={task} studentPreview={studentPreview} />
       </TaskShell>
     );
   if (task.type === "info")
     return (
       <TaskShell className="tk-info" native {...controls} head={task.title.trim() ? <header className="tk-head"><h3 className="tk-title tk-info-t"><TitleText text={task.title} /></h3></header> : undefined}>
         <Rich text={task.content} flow />
-        <TeacherKey task={task} />
+        <TeacherKey task={task} studentPreview={studentPreview} />
       </TaskShell>
     );
   const showHead = !!task.title.trim() || (index >= 0 && numbered(task));
@@ -1642,10 +1696,10 @@ export function TaskCard({ task, index, body, helpLabel, helpBelow, teacherPrevi
       {index >= 0 && numbered(task) && <span className="tk-num">{index + 1}</span>}
       <h3 className="tk-title"><TitleText text={task.title} /></h3>
     </header> : undefined}>
-      {!helpBelow && <HelpPhrases task={task} label={helpLabel} />}
+      {!helpBelow && <HelpPhrases task={task} label={helpLabel} studentPreview={studentPreview} />}
       {body ?? <TaskBody task={task} teacherPreview={teacherPreview} />}
-      {helpBelow && <HelpPhrases task={task} label={helpLabel} below />}
-      <TeacherKey task={task} />
+      {helpBelow && <HelpPhrases task={task} label={helpLabel} studentPreview={studentPreview} below />}
+      <TeacherKey task={task} studentPreview={studentPreview} />
     </TaskShell>
   );
 }

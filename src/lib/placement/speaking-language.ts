@@ -1,7 +1,8 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { locateSpeechQuote, possibleSpeechRecognition, speechSurfaceOnly } from "../ai/speech-review";
-import type { ResponseEdit } from "./ai-feedback";
+import { annotationRevision, EDIT_CATEGORIES, EDIT_KINDS, parsePlacementEdits, type AnnotationDecision, type ResponseEdit } from "./ai-feedback";
+import { RUB_V2 } from "./rubric";
 import type { PState, SpeakItem } from "./engine";
 import { speechSource, speechTranscript, transcriptDisplays } from "./speech-transcript";
 import { teacherReview } from "./teacher-review";
@@ -110,6 +111,41 @@ export function currentSpeakingLanguage(state: PState, review: unknown): Speakin
   if (!saved) return null;
   const source = speakingLanguageSource(state, review);
   return source?.revision === saved.revision && source.source === saved.source && Array.isArray(saved.edits) ? saved : null;
+}
+
+/** Review the exact draft annotation, never the source transcript or a committed mark. */
+export function changeSpeakingLanguageAnnotation(analysis: SpeakingLanguageAnalysis, answers: string[], change: AnnotationDecision) {
+  if (!change || !Number.isInteger(change.index) || !["accepted", "dismissed", "restored"].includes(change.decision)) return null;
+  const adding = change.index === -1 && change.decision === "accepted" && change.add;
+  const previous = adding ? undefined : analysis.edits[change.index];
+  const annotation = adding ? parsePlacementEdits([{ ...adding, part: adding.part + 1, corrected: change.corrected,
+    explanation: change.explanation, category: change.category, kind: change.kind }], {
+    kind: "speaking", answers, criteria: RUB_V2.speaking.map(({ id }) => ({ id, name: id, level: "", below: "" })),
+  }).edits[0] : previous;
+  if (!annotation || (!adding && annotationRevision(annotation) !== change.current) ||
+      answers[annotation.part]?.slice(annotation.start, annotation.end) !== annotation.original ||
+      annotation.start < 0 || annotation.end <= annotation.start) return null;
+  let edited: ResponseEdit;
+  if (change.decision === "dismissed" || change.decision === "restored") {
+    if (adding || change.decision === "restored" && annotation.decision !== "dismissed") return null;
+    edited = { ...annotation, decision: change.decision === "dismissed" ? "dismissed" : undefined };
+  } else {
+    const category = change.category ?? annotation.category;
+    if (!category || !EDIT_CATEGORIES.includes(category) || ["transcription", "pronunciation", "spelling", "punctuation"].includes(category) ||
+        annotation.kind === "uncertain" || change.kind === "uncertain" || (change.kind && !EDIT_KINDS.includes(change.kind))) return null;
+    const corrected = change.corrected === undefined ? annotation.corrected : short(change.corrected, 700);
+    const explanation = change.explanation === undefined ? annotation.explanation : short(change.explanation, 1600);
+    if (!explanation || corrected === annotation.original || (change.corrected !== undefined && typeof change.corrected !== "string") ||
+        (typeof change.corrected === "string" && change.corrected.trim().length > 700)) return null;
+    // Locally edited category determines the relevant rubric criterion when the teacher changes it.
+    const criterion = category === annotation.category ? annotation.criterion : category === "grammar" || category === "phrasing" ? "grammar" : category === "cohesion" ? "discourse" : "vocabulary";
+    if (!RUB_V2.speaking.some(c => c.id === criterion && c.id !== "pronunciation")) return null;
+    edited = { ...annotation, category, criterion, corrected, explanation, kind: category === "range" ? "suggestion" : change.kind ?? annotation.kind, decision: "accepted" };
+  }
+  if (adding && analysis.edits.some(edit => annotationRevision({ ...edit, decision: undefined }) === annotationRevision(annotation))) return null;
+  const index = adding ? analysis.edits.length : change.index;
+  const edits = adding ? [...analysis.edits, edited] : analysis.edits.map((edit, i) => i === index ? edited : edit);
+  return { edits, index, previous: previous ?? null, next: edited };
 }
 
 export function rubricSpeakingEvidence(answers: string[], edits: ResponseEdit[]) {
