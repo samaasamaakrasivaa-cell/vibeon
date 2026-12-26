@@ -11,7 +11,7 @@ module.exports = async ({ teacher, student, lessonId }) => {
   const tasks = {};
   for (const [order, type] of ["open", "essay", "image", "text", "speak"].entries()) {
     tasks[type] = await db.task.create({ data: {
-      templateId, type, title: type, order, content: "What happened?",
+      templateId, type, title: type, order, content: type === "open" ? "What happened?\nWhat next?" : "What happened?",
       options: { answer: true, ...(type === "image" ? { images: [{ src: "/api/files/sentinel" }] } : {}) },
     } });
   }
@@ -24,23 +24,37 @@ module.exports = async ({ teacher, student, lessonId }) => {
   assert.equal(await button(card(teacher, "speak"), ai).count(), 0);
   assert(await button(card(teacher, "open"), ai).isDisabled());
   const text = "I has a cat.";
-  const base = { taskId: tasks.open.id, studentId, values: { 0: text } };
+  const base = { taskId: tasks.open.id, studentId, values: { 0: text, 1: "" } };
   const post = (p, data) => p.request.post(endpoint, { data: { ...base, ...data } });
   for (const type of ["open", "essay", "image", "text"]) {
     const t = card(teacher, type), s = card(student, type);
     await s.locator("textarea").first().fill(text);
     await teacher.waitForFunction(id => document.querySelector("#task-" + id + " textarea")?.value === "I has a cat.", tasks[type].id);
     assert.equal(await button(s, ai).count(), 0);
+    if (type === "essay") {
+      await teacher.route("**/writing", route => route.fulfill({ status: 504, json: {} }), { times: 1 });
+      await button(t, ai).click();
+      await t.getByText(/Проверка ИИ недоступна/).waitFor();
+      await button(t, "Проверить вручную").click();
+      await button(t, "Добавить пометку").waitFor();
+      await button(t, "Закрыть без отправки").click();
+    }
     await button(t, ai).click();
     await button(t, "Отклонить").waitFor();
     assert(await button(t, "Отправить ученику").isDisabled());
     if (type !== "open") {
-      await button(t, "Отклонить").click();
+      if (type === "image") {
+        await t.locator(".pl-correction").getByRole("button", { name: "Изменить", exact: true }).click();
+        await teacher.getByLabel("Предлагаемый вариант").fill("I have got");
+        await button(teacher, "Сохранить пометку").click();
+        await t.getByText("I have got", { exact: true }).waitFor();
+      } else await button(t, "Отклонить").click();
       await button(t, "Закрыть без отправки").click();
       continue;
     }
     assert.equal((await post(student, { type: "ai" })).status(), 403);
     assert.equal((await post(student, { type: "read" }).then(r => r.json())).fields, null);
+    const draft = await post(teacher, { type: "read" }).then(r => r.json());
     await button(t, "Принять").click();
     await button(t, "Отправить ученику").click();
     await t.getByText("Пометки отправлены ученику.").waitFor();
@@ -48,6 +62,8 @@ module.exports = async ({ teacher, student, lessonId }) => {
     await s.locator(".pl-error-mark").first().click();
     await s.getByText("I have", { exact: true }).first().waitFor();
     const previous = await post(student, { type: "read" }).then(r => r.json());
+    assert.equal((await post(teacher, { type: "publish", fields: previous.fields, version: draft.version })).status(), 409);
+    assert.equal((await post(student, { type: "publish", ...previous })).status(), 403);
     assert.equal(previous.fields[0].spans[0].replacement, "I have");
     await s.locator("textarea").first().fill("We have a cat.");
     await teacher.waitForFunction(id => document.querySelector("#task-" + id + " textarea")?.value === "We have a cat.", tasks.open.id);

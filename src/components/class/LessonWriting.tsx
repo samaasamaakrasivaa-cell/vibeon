@@ -40,7 +40,7 @@ function Panel({ lessonId, studentId, taskId, revision, values, teacher, changed
       });
       if (response.status === 409) {
         setFields(undefined);
-        setMessage("Ответ изменился или ещё сохраняется. Повторите проверку.");
+        setMessage("Ответ или пометки изменились. Откройте проверку заново.");
         return;
       }
       if (!response.ok) throw new Error();
@@ -57,7 +57,7 @@ function Panel({ lessonId, studentId, taskId, revision, values, teacher, changed
         return;
       }
       const next = Object.fromEntries(Object.entries(values).map(([key, text]) => {
-        const saved = (fields?.[key] ?? result.fields?.[key])?.spans.filter(span => !span.ai) ?? [];
+        const saved = ((version === result.version ? fields : undefined)?.[key] ?? result.fields?.[key])?.spans.filter(span => !span.ai) ?? [];
         const suggestions = (result.suggestions?.[key] ?? []).filter(span => !saved.some(mark =>
           mark.kind === span.kind && mark.start === span.start && mark.end === span.end));
         return [key, { text, spans: [...saved, ...suggestions].slice(0, 400) }];

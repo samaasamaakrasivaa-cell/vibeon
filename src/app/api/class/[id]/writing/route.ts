@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { getSessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -54,42 +55,58 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (builderRevision(task.options) !== action.revision) return reply(409);
 
   // The timer also updates Answer.updatedAt. Bind to the actual answer, attempt and exact slot contents.
-  const snapshot = async () => {
-    let row = await db.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: scope } });
+  const where = { ...scope, teacherId, taskType: "lesson_writing", status: "published" };
+  const snapshot = async (client: Prisma.TransactionClient) => {
+    let row = await client.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: scope } });
     if (isEmptyPayload(row?.payload)) {
-      row = await db.answer.findFirst({ where: {
+      row = await client.answer.findFirst({ where: {
         taskId, studentId, lessonInstanceId: { notIn: access.slot.map(m => m.id) },
         lessonInstance: { teacherId, studentId, templateId: task.templateId, startsAt: { lt: access.host.startsAt } },
         NOT: { payload: { equals: {} } },
       }, orderBy: { lessonInstance: { startsAt: "desc" } } });
     }
     const values = writingValues(task, row?.payload);
-    const version = createHash("sha256").update(JSON.stringify([scope, action.revision, row?.id, row?.attempts, values])).digest("hex");
-    return { values, version };
+    const last = await client.aiReview.findFirst({ where, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      select: { id: true, input: true, final: true } });
+    const source = createHash("sha256").update(JSON.stringify([scope, action.revision, row?.id, row?.attempts, values])).digest("hex");
+    const version = createHash("sha256").update(JSON.stringify([source, last?.id])).digest("hex");
+    const fields = (last?.input as { source?: string } | undefined)?.source === source ? last?.final : null;
+    return { values, version, fields, source };
   };
-  const { values, version } = await snapshot();
+  if (action.type === "publish") {
+    return db.$transaction(async tx => {
+      // Same lock order as class input. Concurrent edits and other teacher tabs must not overwrite this review.
+      await tx.$queryRaw`SELECT id FROM "LessonInstance" WHERE id IN (${member.id}, ${access.host.id}) ORDER BY id FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${task.id} FOR SHARE`;
+      const current = await tx.lessonInstance.findFirst({ where: {
+        id: member.id, teacherId, studentId, slotId: member.slotId, student: { teacherId },
+      } });
+      const host = await tx.lessonInstance.findUnique({ where: { id: access.host.id } });
+      const latest = await tx.task.findUnique({ where: { id: task.id } });
+      if (!current || !host || host.teacherId !== teacherId || host.slotId !== member.slotId ||
+          host.templateId !== task.templateId || (host.live as LiveState | null)?.hidden?.includes(taskId) ||
+          !isDeepStrictEqual(task, latest)) return reply(409);
+      const { values, version, source } = await snapshot(tx);
+      if (action.version !== version || !isDeepStrictEqual(values, action.values)) return reply(409);
+      if (!Object.values(values).some(text => text.trim())) return reply(422);
+      if (!isDeepStrictEqual(values, Object.fromEntries(Object.entries(action.fields).map(([k, f]) => [k, f.text]))) ||
+          Object.values(action.fields).some(f => f.spans.some(span => span.ai))) return reply(400);
+      // Append only the teacher's explicit publication. No grade, homework write or delivery.
+      await tx.aiReview.create({ data: { ...where, input: { source }, draft: {}, model: "teacher", final: action.fields, approvedAt: new Date() } });
+      return reply(200);
+    });
+  }
+  const { values, version, fields } = await snapshot(db);
   if (!isDeepStrictEqual(values, action.values)) return reply(409);
   if (!Object.values(values).some(text => text.trim())) return reply(422);
-  const where = { ...scope, teacherId, taskType: "lesson_writing", status: "published" };
-  if (action.type === "read") {
-    const last = await db.aiReview.findFirst({ where, orderBy: { createdAt: "desc" }, select: { input: true, final: true } });
-    return reply(200, { version, fields: (last?.input as { version?: string } | undefined)?.version === version ? last?.final : null });
-  }
-  if (action.type === "publish") {
-    if (action.version !== version) return reply(409);
-    if (!isDeepStrictEqual(values, Object.fromEntries(Object.entries(action.fields).map(([k, f]) => [k, f.text]))) ||
-        Object.values(action.fields).some(f => f.spans.some(span => span.ai))) return reply(400);
-    // Append only the teacher's explicit publication. No grade, homework write or delivery.
-    await db.aiReview.create({ data: { ...where, input: { version }, draft: {}, model: "teacher", final: action.fields, approvedAt: new Date() } });
-    return reply(200);
-  }
+  if (action.type === "read") return reply(200, { version, fields });
   if (!await rateLimit(`hw-writing-ai:${user.id}`, 12, 60)) return reply(429);
   try {
     const result = await suggestWritingEdits(values, user.id,
       [user.name, user.lastName, member.student.name, member.student.lastName], user.lang === "EN" ? "en" : "ru",
       materialWriting(task) || task.type === "essay" || task.type === "image");
-    if ((await snapshot()).version !== version) return reply(409);
-    return reply(200, { ...result, version });
+    if ((await snapshot(db)).version !== version || !isDeepStrictEqual(task, await db.task.findUnique({ where: { id: task.id } }))) return reply(409);
+    return reply(200, { ...result, version, fields });
   } catch (error) {
     const reason = error instanceof WritingAiError || error instanceof AiError ? error.code :
       error instanceof Error && ["TimeoutError", "AbortError"].includes(error.name) ? "timeout" : "provider";
