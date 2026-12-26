@@ -8,10 +8,9 @@
     "stage": "review",
     "branch": "codex/dot/628-import-modes",
     "base_sha": "761d508ba334157c589daa2c65586e52c928fbac",
-    "head_sha": "7b8e538eb7f4618660dcfa6e4372c790c1a42d39",
+    "head_sha": "ab87d75317134188127590314ee750a53999fdb4",
     "pr": 629,
-    "test_run": 51929028221,
-    "next": "Локальная приёмка и самопроверка завершены; дождаться CI на точном head, затем merge и штатный релиз."
+    "next": "Исправлено различие медиа при поиске дублей; повторная приёмка и CI нового head до публикации."
   },
   "release": null,
   "source": "direct",
