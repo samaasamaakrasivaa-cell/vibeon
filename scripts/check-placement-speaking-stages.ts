@@ -134,7 +134,7 @@ assert.doesNotMatch(payload,/PRIVATE_REJECTION|The team has/);
 const reason = "The singular subject team requires has, not have.";
 const adverse = { ...row, teacher:reason, recommendations:[{problem:reason,action:reason,example:"The team has."}],
   growth:[{source:"A1S1",quote:team,comment:reason}] };
-const checked = SPECS.plspeaking.parse(JSON.stringify({...output,coverage:output.coverage.slice(1),
+const checked = SPECS.plspeaking.parse(JSON.stringify({...output,coverage:[{status:'partial',reason},output.coverage[2]],
   criteria:{grammar:adverse, vocabulary:row, discourse:row}}),b2);
 const clean = formatProductionFeedback(b2,checked,{edits:[removed],unplaced:0});
 assert.equal(clean.score.scores.grammar,4);

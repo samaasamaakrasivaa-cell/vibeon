@@ -227,6 +227,9 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
   if (input.kind === "writing") draft = standardizeWritingDraft(input, draft);
   const en = input.lang === "en";
   const speaking = input.kind === "speaking";
+  const score: PlacementScore = { scores: speaking ? { pronunciation: null } : {}, why: {}, summary: draft.studentSummary,
+    ...(earlier ?? parsePlacementEdits(draft.edits, input)) };
+  if (input.kind === "speaking") draft = respectWithdrawals(input, draft, score.edits ?? []);
   const focus = speaking ? "discourse" : "content";
   const status = {
     full: en ? "covered" : "раскрыто", partial: en ? "partly covered" : "частично раскрыто",
@@ -256,9 +259,6 @@ export function formatProductionFeedback(input: FeedbackInput, draft: Production
       ...examples.map(({ quote, comment }) => `«${quote}»\n${comment}`),
     ].join("\n");
   });
-  const score: PlacementScore = { scores: speaking ? { pronunciation: null } : {}, why: {}, summary: draft.studentSummary,
-    ...(earlier ?? parsePlacementEdits(draft.edits, input)) };
-  if (input.kind === "speaking") draft = respectWithdrawals(input, draft, score.edits ?? []);
   const teacher = assessedCriteria(input).map(({ id, en: nameEn, name }) => {
     const result = draft.criteria[id];
     score.scores[id] = result.mark;
