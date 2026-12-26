@@ -1,5 +1,6 @@
 "use client";
 
+import { supportsMaterialAnswer } from "@/lib/tasks/image-answer";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
@@ -609,7 +610,7 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
       const complete = !task.awaitingSubmission && task.state !== "returned" && !task.hasRevision && writingComplete(task.values);
       const editing = teacher && complete && focused === task.id;
       const feedback = editing ? { ...draft(task), correct: false } : draft(task);
-      const essay = task.type === "essay" || task.type === "image";
+      const essay = supportsMaterialAnswer(task.type) || task.type === "essay" || task.type === "image";
       const ege38 = essay ? task.ege38 : undefined;
       const egePrompt = task.prompts[0]?.prompt ?? "";
       const originalText = task.values.text ?? "";

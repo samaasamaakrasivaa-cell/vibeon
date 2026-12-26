@@ -41,10 +41,15 @@ async function main() {
     const errors=[]; for (const page of [builder,t,p,q]) { page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(15000); }
     // Timing pings are independent and legitimately change updatedAt/durations.
     // Freeze them only in this test so the complete Answer rows can be compared.
-    for (const page of [p,q]) await page.route(/\/api\/class\/[^/]+\/act$/, route => {
-      if (route.request().method()==='POST' && route.request().postDataJSON()?.type==='tick')
-        return route.fulfill({ json: { ok: true } });
-      return route.fallback();
+    // pagehide uses keepalive, which can bypass Playwright routing on navigation.
+    for (const page of [p,q]) await page.addInitScript(() => {
+      const send = window.fetch.bind(window);
+      window.fetch = (url, init) => {
+        if (typeof url === 'string' && /^\/api\/class\/[^/]+\/act$/.test(url) &&
+            init?.method === 'POST' && typeof init.body === 'string' && JSON.parse(init.body).type === 'tick')
+          return Promise.resolve(Response.json({ok:true}));
+        return send(url, init);
+      };
     });
     const go=async(page,path)=>{let response=await page.goto(path,{waitUntil:'domcontentloaded'});assert.equal(response.status(),200);};
     const card=(page,id)=>page.locator('#task-'+id);

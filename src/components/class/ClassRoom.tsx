@@ -1,4 +1,5 @@
 "use client";
+import { materialWriting } from "@/lib/tasks/image-answer";
 import { builderRevision } from "@/lib/tasks/builder-revision";
 import { matchesOpening, type ShortOpening } from "@/lib/class/short-opening";
 import { HomeworkComparison } from "./HomeworkComparison";
@@ -41,6 +42,7 @@ import { Icon } from "../Icon";
 import { LangSwitch } from "../LangSwitch";
 import { LessonCountdown } from "@/components/LessonCountdown";
 import { LogoMark } from "../Logo";
+import { PlanReviewCtx } from "../tasks/PlanReview";
 import { ErrOnlyCtx, RecordingAttemptCtx, HomeworkSpeakingCtx, KeyCtx, LessonImageContext, MarkCtx, Solution, TeacherSpeakingReviewCtx, WritingReviewCtx, markMap, TaskBody, TaskCard, type MarkLayer, type TaskData } from "../tasks/TaskView";
 import { mergeAnswerMaps, recoverAnswerMap, recoverLearnerAnswerMap, sameAnswerScope, publicLearnerAnswer, canRecoverLessonAnswer, type AnswerScope, type LearnerAnswerSnapshot } from "@/lib/class/lesson-answers";
 import { liveWriteDelay } from "@/lib/class/live-write";
@@ -2102,7 +2104,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
               onPick={(x) => setTaskView((v) => ({ ...v, [task.id]: (v[task.id] ?? viewSid) === x ? "" : x }))} />}
           </div>
         );
-        const taskCard = <WritingReviewCtx.Provider value={writing}>
+        const taskCard = <PlanReviewCtx.Provider value={teacher && !d.preview && (!gTeacher || m) && task.type === "speak" && task.options.answer
+          ? m?.instanceId ?? (inHw ? writingLessonId : d.id) : null}>
+          <WritingReviewCtx.Provider value={writing}>
           <LessonImageContext.Provider value={!inHw ? (image, className) => <LessonImage
             key={`${d.id}:${image.src}`} src={image.src} alt={image.caption ?? task.title} className={className}
             layer={d.imageAnnotations?.[task.id]?.find(({ src }) => src === image.src)}
@@ -2112,7 +2116,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             } : undefined} /> : null}>
           <WordSetContext.Provider value={task.type === "wordset" && !inHw ? wordSetActions(sid) : null}>
           <TaskCard key={`${resetTick[task.id] ?? 0}:${builderRevision(task.options) ?? ""}`} task={task} index={list.filter((x, j) => j <= i && numbered(x)).length - 1}
-            body={inHw && writing && (publishedWriting || speaking4) ? task.type === "image" ?
+            body={inHw && writing && (publishedWriting || speaking4) ? materialWriting(task) || task.type === "image" ?
               <TaskBody task={{ ...task, options: { ...task.options, answer: false } }} /> : <p className="whitespace-pre-wrap">{task.content}</p> : managedWriting && !inHw ? <>
               <fieldset disabled className="min-w-0 m-0 border-0 p-0"><TaskBody task={task} /></fieldset>
               <Link className="btn plain sm" href={writingHref}>{t("cls.hwOpenReview")}</Link>
@@ -2121,7 +2125,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             compactToolbar afterHeading={lessonDetails} footer={footer} />
           </WordSetContext.Provider>
           </LessonImageContext.Provider>
-        </WritingReviewCtx.Provider>;
+        </WritingReviewCtx.Provider></PlanReviewCtx.Provider>;
         const generation = generationFor(task.id, sid ?? own);
         const card0 = speaking && !teacher ? <RecordingAttemptCtx.Provider key={generation} value={{
           generation, accepted: assignedHwIds.has(task.id) && revBy[own]?.[task.id]?.ok === true,
@@ -3002,7 +3006,7 @@ function ReviewBox({ lessonId, task, review, draft, answered, speaking, speechSo
   const [commentEdit, setCommentEdit] = useState<string | null>(null);
   const c = commentEdit ?? (speechPublication === "current" ? review?.comment ?? "" : "");
   // эссе, открытый ответ, запись — новая проверка ИИ (2 шага, правки по тексту, сравнение моделей); остальное — как раньше
-  const v2 = task.type === "essay" || task.type === "open" || speaking || (task.type === "image" && task.options.answer === true);
+  const v2 = materialWriting(task) || task.type === "essay" || task.type === "open" || speaking || (task.type === "image" && task.options.answer === true);
   const [selection, setSelection] = useState<{ source: string | null; pick: AiPick } | null>(null);
   const setPick = useCallback((pick: AiPick) => setSelection({ source: speechSource, pick }), [speechSource]);
   const pick = selection?.source === speechSource ? selection.pick : null;

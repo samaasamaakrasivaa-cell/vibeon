@@ -1,3 +1,4 @@
+import { supportsMaterialAnswer } from "@/lib/tasks/image-answer";
 import { actionRequirements, type ActionRequirements } from "./tasks/action-requirements";
 import { homeworkTaskDone, isHomeworkDraft } from "./homework-review";
 import { priorities, type Priority } from "./homework-priority";
@@ -39,7 +40,7 @@ function homeworkStep(task: Task, payload: unknown, confirmed: boolean, returned
   if (done) return { ...info, phase: "completed", skipped: checkedHomework(task,a) ? info.missing.length : 0 };
   if (dialogue) return { ...info, phase: participated ? "ready" : "unstarted", action: participated ? "finish" : "talk" };
   if (isHomeworkDraft(a) && homeworkTaskDone(task, { ...a, hwDraft: false })) return { ...info, phase: "ready", action: "submit" };
-  const action = requiredHighlight(task) ? "highlight" : ["record", "speak"].includes(task.type) ? "record" :
+  const action = requiredHighlight(task) && info.missing.includes(1) ? "highlight" : ["record", "speak"].includes(task.type) ? "record" :
     !info.missing.length && buttonHomework(task) ? "check" : "fill";
   if (action === "check") return { ...info, phase: "readyToCheck", action };
   return { ...info, phase: info.filled || Object.values((a.found ?? {}) as object).some(Boolean) ? "incomplete" : "unstarted", action };
@@ -75,7 +76,7 @@ export function describeAction(s: StepInfo, en: boolean): [string, string] {
       en ? ["Draft saved. Submit it for review.", "View draft"] : ["Черновик сохранён. Осталось отправить.", "К черновику"];
     case "revise": return en ? ["Your teacher requested a revision", "Revise"] : ["Преподаватель вернул упражнение на доработку", "Исправить"];
     case "fill": {
-      if (s.type === "essay" || s.type === "image") return en ? ["Write your answer", "Open answer"] : ["Осталось написать ответ", "К ответу"];
+      if (supportsMaterialAnswer(s.type) || s.type === "essay" || s.type === "image") return en ? ["Write your answer", "Open answer"] : ["Осталось написать ответ", "К ответу"];
       if (!s.filled && s.phase === "unstarted") return en ? ["Exercise not started", "Start"] : ["Упражнение не начато", "Начать"];
       const list = s.missing.slice(0,4).join(", ") + (s.missing.length > 4 ? " +" + (s.missing.length - 4) : "");
       return en ? [s.filled + " of " + s.count + " complete · Missing " + list, "Go to #" + s.missing[0]] :

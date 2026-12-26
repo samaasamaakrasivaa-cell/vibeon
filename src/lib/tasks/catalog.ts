@@ -239,7 +239,7 @@ export type TaskOptions = {
   clipStart?: number; clipEnd?: number; // отрывок видео, секунды
   markRequired?: boolean;
   markable?: boolean; // текст: ученик может выделять слова
-  answer?: boolean; // изображение: поле письменного ответа под каждой картинкой
+  answer?: boolean; // поле под материалом, у изображения — под каждой картинкой
   help?: { vocab?: string; grammar?: string; hidden?: boolean }; // Useful phrases под формулировкой: открываются по кнопке; hidden — сохранены, но ученику не показываются
   teacherKey?: string; // ответы для учителя: ученику не отдаются, учитель раскрывает их сам
   aiTalk?: boolean; // говорение: диалог с ИИ вместо записи ответа

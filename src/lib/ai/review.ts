@@ -1,6 +1,7 @@
 "use server";
 // Проверка работ ученика ИИ в уроке (домашка): запуск, сравнение двух моделей, сохранение правок учителя.
 // «ОК, показать ученику» — в /api/class/[id]/act (review): там итог учителя попадает ученику и считается «Качество ИИ».
+import { materialWriting, materialContext } from "@/lib/tasks/image-answer";
 import { editableSpeech, moveRemarks } from "./homework-decisions";
 import { homeworkDisplay, alignSpeechTimes, needsSpeechFormatting } from "./homework-transcript";
 import type { WordTiming } from "./speechkit-transcript";
@@ -56,7 +57,7 @@ async function load(lessonInstanceId: string, taskId: string) {
   });
   if (!task || !await classTaskCanBeUsed(task, lessonInstanceId, true)) throw new Error("not found");
   const imageAnswer = task.type === "image" && (task.options as { answer?: boolean } | null)?.answer === true;
-  const taskType = imageAnswer ? "essay" : TYPE_OF[task.type];
+  const taskType = imageAnswer || materialWriting(task) ? "essay" : TYPE_OF[task.type];
   if (!taskType) throw new Error("type");
   if (taskType === "speech_transcript" && (!lesson.homework ||
       (task.type === "speak" && (task.options as { aiTalk?: boolean } | null)?.aiTalk) ||
@@ -70,6 +71,10 @@ async function load(lessonInstanceId: string, taskId: string) {
   const formatted = source && typeof proposed === "string" ? readableSpeechText(source.transcript, proposed) : undefined;
   let text = "", taskPrompt = `${task.title}\n${task.content}`;
   if (task.type === "essay") text = String(p.text ?? "");
+  else if (materialWriting(task)) {
+    text = String((p.val as Record<string, string> | undefined)?.["0"] ?? "");
+    taskPrompt = materialContext(task);
+  }
   else if (imageAnswer) {
     const images = ((task.options as { images?: { caption?: string }[] } | null)?.images ?? []);
     const val = (p.val ?? {}) as Record<string, string>;
@@ -306,13 +311,13 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
   if (!text.replace(/[\d)\s—-]/g, "")) return { ok: false, error: t("ai.err.noAnswer") };
   if (source && source.transcript.length > SPEECH_TEXT_LIMIT) return { ok: false, error: t("air.speechReviewLimit") };
   const speaking = taskType === "speech_transcript";
-  const exam: Exam = speaking ? "none" : (EXAMS as readonly string[]).includes(opts.exam ?? "") ? (opts.exam as Exam) : await guessExam(student.id, taskType);
+  const exam: Exam = speaking || materialWriting(task) ? "none" : (EXAMS as readonly string[]).includes(opts.exam ?? "") ? (opts.exam as Exam) : await guessExam(student.id, taskType);
   const crit = await teacherCriteria(user.id);
   const criteria = exam === "oge" ? crit.oge ?? "" : exam === "ege" ? crit.ege ?? "" : "";
   // в фокусе урока — слова и грамматика урока (цели из конструктора, рамки Useful vocabulary)
   const aims = cleanInfo(task.template.teacherInfo).aims;
-  const focus = [aims?.vocabulary && `Vocabulary: ${aims.vocabulary}`, aims?.grammar && `Grammar: ${aims.grammar}`, ...task.template.tasks.map((x) => `Useful vocabulary: ${x.content.replace(/\n+/g, "; ")}`)].filter(Boolean).join("\n").slice(0, 2000);
-  const notes = taskType === "speech_transcript" ? "" :
+  const focus = materialWriting(task) ? "" : [aims?.vocabulary && `Vocabulary: ${aims.vocabulary}`, aims?.grammar && `Grammar: ${aims.grammar}`, ...task.template.tasks.map((x) => `Useful vocabulary: ${x.content.replace(/\n+/g, "; ")}`)].filter(Boolean).join("\n").slice(0, 2000);
+  const notes = materialWriting(task) || taskType === "speech_transcript" ? "" :
     Object.values((student.privateNotes ?? {}) as Record<string, string>).filter((x) => typeof x === "string" && x.trim()).join("\n").slice(0, 1500);
   // личные данные — заменяем; позиции правок потом возвращаются к исходному тексту
   const names = [student.name, student.lastName, user.name, user.lastName];
@@ -331,7 +336,7 @@ export async function aiReviewRun(lessonInstanceId: string, taskId: string, opts
   const P = { check: prompt("check-1"), review: prompt("check-2-review"), speechGrammarOnly: speaking, homeworkLanguage: speaking, speaking4: speaking && opts.speaking4 === true,
     ...(reviewText ? { readableSpeech: clean(reviewText) } : {}) };
   const models = modelsFor("check", student.level);
-  const stored = { ...input, exam_criteria: criteria ? "(критерии учителя)" : "", task_prompt: taskPrompt, lesson_focus: focus, teacher_notes: notes ? "(заметки учителя)" : "", ...(source ? { speech_source: source.fingerprint,
+  const stored = { ...input, exam_criteria: criteria ? "(критерии учителя)" : "", task_prompt: materialWriting(task) ? task.title : taskPrompt, lesson_focus: focus, teacher_notes: notes ? "(заметки учителя)" : "", ...(source ? { speech_source: source.fingerprint,
       speech_raw: prior?.speech_raw ?? source.transcript, speech_times: prior?.speech_times ?? c.times,
       dismissed: prior?.dismissed ?? [], unplaced: prior?.unplaced ?? [] } : {}) };
   const save = async (result: CheckResult, meta: CheckMeta, modelSource: string | undefined, group: string | null, chosen: boolean) => {

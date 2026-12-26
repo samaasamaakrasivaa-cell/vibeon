@@ -1,4 +1,5 @@
 // Задание для печати (PDF): без интерактива; с ключами — ответы под заданием.
+import { materialAnswerOn } from "@/lib/tasks/image-answer";
 import React from "react";
 import { buildCrossword, fmtTime, parse, shuffle } from "@/lib/tasks/parse";
 import type { TaskData } from "./TaskView";
@@ -127,8 +128,9 @@ export function PrintTask({ task, n, keys }: { task: TaskData; n: number; keys: 
       <h3 style={{ whiteSpace: "pre-line" }}>{n ? `${n}. ` : ""}{task.title.replace(/\*\*|__|==|\{\/?\w*\}/g, "")}</h3>
       {!o.help?.hidden && (o.help?.vocab || o.help?.grammar) && <p className="small"><b>Useful phrases:</b> {[o.help.vocab, o.help.grammar].filter(Boolean).join("\n").split("\n").filter((x) => x.trim()).join(" · ")}</p>}
       {(task.type === "text" || task.type === "textorder") && !!o.images?.length && <PrintImages images={task.type === "text" ? o.images.slice(0, 1) : o.images} />}
-      {(task.type === "essay" || (task.type === "image" && o.answer)) && !!o.limitWords && <p className="small">Word limit: {o.limitWords}</p>}
+      {(materialAnswerOn(task) || task.type === "essay" || (task.type === "image" && o.answer)) && !!o.limitWords && <p className="small">Word limit: {o.limitWords}</p>}
       {body}
+      {materialAnswerOn(task) && Array.from({ length: 6 }, (_, i) => <div key={i}>{line(60)}</div>)}
       {keys && answers.filter(Boolean).length > 0 && <div className="pkey"><b>Key:</b> {answers.filter(Boolean).join("; ")}</div>}
       {keys && o.teacherKey && <div className="pkey" style={{ whiteSpace: "pre-line" }}><b>Key:</b> {o.teacherKey}</div>}
     </section>

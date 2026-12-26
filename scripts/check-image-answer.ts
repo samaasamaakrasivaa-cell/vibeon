@@ -1,3 +1,4 @@
+import "./check-material-answer";
 import assert from "node:assert/strict";
 import { imageAnswerOn, imageAnswerPrompts } from "../src/lib/tasks/image-answer";
 import { criteriaSlot, criteriaSlots, criteriaWriting, legacyWritingReturn, teacherCanGradeWriting, unfinishedReview, writingComplete, writingPrompts, writingReviewDraft, writingValues, writtenExercise } from "../src/lib/homework-writing";
