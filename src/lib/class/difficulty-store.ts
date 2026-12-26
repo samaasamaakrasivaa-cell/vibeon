@@ -5,10 +5,14 @@ import { difficultyItems, type Difficulty, type DifficultySnapshot } from "./dif
 
 const subject = (lesson: string) => "class-difficulty:v1:" + lesson;
 const digest = (data: unknown) => createHash("sha256").update(JSON.stringify(data)).digest("hex");
-export function itemIdentity(items: unknown[], index: number) {
-  const item = JSON.stringify(items[index]);
-  const occurrence = items.slice(0, index).filter(x => JSON.stringify(x) === item).length;
-  return digest([item, occurrence]);
+export function itemIdentities(type: string, items: unknown[]) {
+  const seen = new Map<string, number>();
+  return items.map(item => {
+    const value = JSON.stringify(item);
+    const occurrence = seen.get(value) ?? 0;
+    seen.set(value, occurrence + 1);
+    return digest([type, value, occurrence]);
+  });
 }
 
 // Legacy reset erases the Answer row. Keep its attempt boundary private,
@@ -43,7 +47,7 @@ export async function displayDifficulties(tx: Prisma.TransactionClient, userId: 
       select: { id: true, type: true, content: true, options: true } });
     const lookup = new Map(tasks.map(task => {
       const items = difficultyItems(task);
-      return [task.id, new Map(items.map((_, i) => [itemIdentity(items, i), i]))];
+      return [task.id, new Map(itemIdentities(task.type, items).map((id, i) => [id, i]))];
     }));
     for (const f of legacy) {
       const index = lookup.get(f.task)?.get(f.itemId);

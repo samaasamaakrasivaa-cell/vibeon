@@ -20,6 +20,7 @@ export const attemptKey = (a: DifficultyAttempt) => JSON.stringify([
 export function difficultyItems(task: { type: string; content: string; options: unknown }): unknown[] {
   const p = parse(task.type as TaskType, task.content);
   if (imageAnswerOn(task)) return (task.options as TaskOptions).images ?? [];
+  if (task.type === "text" && (task.options as TaskOptions)?.markable) return [task.content];
   if (task.type === "essay" || task.type === "record" || (materialAnswerOn(task) && task.type !== "speak" && task.type !== "mark")) return [task.content];
   switch (p.kind) {
     case "gaps": return task.type === "errors" ? p.lines :

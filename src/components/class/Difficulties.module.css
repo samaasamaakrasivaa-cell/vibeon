@@ -18,7 +18,7 @@
 @media (max-width: 820px), (pointer: coarse) {
   .flag { width: 32px; height: 32px; }
 }
-.list { overflow-wrap: anywhere; font-size: 13px; min-width: 0; }
+.list { order: 4; overflow-wrap: anywhere; font-size: 13px; min-width: 0; }
 .list summary { cursor: pointer; color: var(--text2); padding: 6px; }
 .list button, .list div { display: block; width: 100%; padding: 6px; text-align: left; }
 .list button:hover { background: var(--accent-bg); }

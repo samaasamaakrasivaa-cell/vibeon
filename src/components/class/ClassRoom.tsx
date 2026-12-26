@@ -547,12 +547,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const noteSid = gTeacher && (noteSelection === "*" || d.group!.members.some(m => m.sid === noteSelection))
     ? noteSelection : openedSid;
   const [scrollTarget, setScrollTarget] = useState<{ lesson: string; taskId?: string } | null>(null);
-  const readingResume = useClassResume(d, { tab, rubric, viewer: viewSid, note: noteSid, learner: historyLearner }, saved => {
+  // групповой урок: по умолчанию ответы ученика, чей урок открыт; повторное нажатие на него — пустая проба
+  const [taskView, setTaskView] = useState<Record<string, string>>({});
+  const readingResume = useClassResume(d, { tab, rubric, viewer: viewSid, note: noteSid, learner: historyLearner,
+    taskView: gTeacher ? taskView : undefined }, saved => {
     if (saved.target) setScrollTarget({ lesson: d.id, taskId: saved.target });
     setRubric(saved.rubric);
     setTab(saved.tab);
     if (gTeacher) {
       setViewSid(saved.viewer);
+      if (saved.taskView) setTaskView(saved.taskView);
       setNoteSid(saved.note);
       if (saved.learner) setHomeworkSelection({ lesson: d.id, learner: saved.learner });
     }
@@ -1278,8 +1282,6 @@ export function ClassRoom({ d }: { d: ClassData }) {
     event.preventDefault();
     void leaveHomework(() => router.push(d.homeHref));
   } : undefined;
-  // групповой урок: по умолчанию ответы ученика, чей урок открыт; повторное нажатие на него — пустая проба
-  const [taskView, setTaskView] = useState<Record<string, string>>({});
   // новая секция прямо на уроке: сохраняется в урок, у всех обновляется
   const [addSec, setAddSec] = useState(false);
   const [secName, setSecName] = useState("");
@@ -2188,7 +2190,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
             </> : undefined}
             actions={!teacher && inHw ? actions : undefined} toolbar={teacher || !inHw ? actions : undefined}
             compactToolbar afterHeading={<>
-              {(["essay", "record"].includes(task.type) || (materialWriting(task) && task.type !== "mark")) && <DifficultySlot index={0} />}
+              {(["essay", "record"].includes(task.type) || (task.type === "text" && task.options.markable) || (materialWriting(task) && task.type !== "mark")) && <DifficultySlot index={0} />}
               {lessonDetails}
             </>} footer={footer} />
           </DifficultyContext.Provider>

@@ -7,7 +7,7 @@ import { testRoundToken } from "@/lib/tasks/test-result";
 import { cleanTags } from "@/lib/tasks/tags";
 import { carriedOne, isEmptyPayload } from "@/lib/class/carry";
 import { attemptKey, difficultyItems } from "@/lib/class/difficulties";
-import { displayDifficulties, itemIdentity, readDifficulties, recordDifficulty } from "@/lib/class/difficulty-store";
+import { displayDifficulties, itemIdentities, readDifficulties, recordDifficulty } from "@/lib/class/difficulty-store";
 
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };
@@ -21,10 +21,19 @@ async function teacher(ctx: Context) {
   if (access?.role === "teacher") return { userId: user.id, ...access };
 }
 
+// The normal homework panel only projects history for currently assigned
+// exercises. A removed/reassigned exercise still has a generation.
+function generations(slot: { id: string; live: unknown }[]) {
+  return Object.fromEntries(slot.map(member => [member.id, Object.fromEntries(
+    Object.entries(readWritingWork(member.live).history ?? {}).map(([task, entries]) => [task, entries.length])
+  )]));
+}
+
 export async function GET(_req: Request, ctx: Context) {
   const access = await teacher(ctx);
   if (!access) return error(403);
-  return Response.json(await displayDifficulties(db, access.userId, access.slot.map(l => l.id)), { headers });
+  const snapshot = await displayDifficulties(db, access.userId, access.slot.map(l => l.id));
+  return Response.json({ ...snapshot, generations: generations(access.slot) }, { headers });
 }
 
 export async function POST(req: Request, ctx: Context) {
@@ -46,6 +55,7 @@ export async function POST(req: Request, ctx: Context) {
     if (!lesson || !current?.templateId || lesson.studentId !== sid || lesson.teacherId !== userId ||
         current.teacherId !== userId || lesson.slotId !== current.slotId || lesson.slotId !== member.slotId) return error(409);
     const template = current.templateId;
+    await tx.$queryRaw`SELECT id FROM "Task" WHERE id = ${body.task} AND "templateId" = ${template} FOR SHARE`;
     const task = await tx.task.findFirst({ where: { id: body.task, templateId: template, section: "lesson", hidden: false,
       template: { unit: { course: { teacherId: userId } } } } });
     if (!task) return error(409);
@@ -62,7 +72,7 @@ export async function POST(req: Request, ctx: Context) {
       round: testRoundToken((previous?.payload ?? answer?.payload) as Record<string, unknown> | undefined),
       revision: builderRevision(task.options) ?? null, reset: saved.resets[JSON.stringify([lesson.id, task.id])] ?? "" };
     if (attemptKey(scope) !== attemptKey(body)) return error(409);
-    const itemId = itemIdentity(items, body.index);
+    const itemId = itemIdentities(task.type, items)[body.index];
     const active = saved.flags.find(f => attemptKey(f) === attemptKey(scope) && f.itemId === itemId);
     if (!body.on && active) {
       if (active.id !== body.id) return error(409);
@@ -72,6 +82,7 @@ export async function POST(req: Request, ctx: Context) {
       await recordDifficulty(tx, userId, { ...scope, itemId, index: body.index, type: task.type, title: task.title,
         topic: tags?.topic, topicName: tags?.topicName, itemTopic: tags?.items?.[body.index] });
     }
-    return Response.json(await displayDifficulties(tx, userId, slot.map(l => l.id)), { headers });
+    const snapshot = await displayDifficulties(tx, userId, slot.map(l => l.id));
+    return Response.json({ ...snapshot, generations: generations(slot) }, { headers });
   });
 }

@@ -15,7 +15,7 @@ export function useDifficulties(d: ClassData, answers: Record<string, Answers>, 
   const en = lang === "en";
   const url = d.role === "teacher" && !d.preview ? `/api/class/${d.id}/difficulties` : "";
   const key = JSON.stringify([url, d.me.id, d.templateId, d.live.templatePinnedAt, d.materialRevision, resetTick]);
-  const [data, setData] = useState<{ key: string; value: DifficultySnapshot }>();
+  const [data, setData] = useState<{ key: string; value: DifficultySnapshot & { generations: Record<string, Record<string, number>> } }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const snapshot = data?.key === key ? data.value : undefined;
@@ -29,7 +29,7 @@ export function useDifficulties(d: ClassData, answers: Record<string, Answers>, 
       const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(8000) });
       if (!response.ok) throw Error();
       const value = await response.json();
-      if (seq.current === n) { setData({ key, value }); setError(old => old === "read" ? "" : old); }
+      if (seq.current === n) { setData({ key, value }); setError(""); }
     } catch { if (seq.current === n) setError("read"); }
   }, [key, url]);
   useEffect(() => {
@@ -42,14 +42,14 @@ export function useDifficulties(d: ClassData, answers: Record<string, Answers>, 
       window.removeEventListener("online", refresh);
       window.removeEventListener("focus", refresh);
     };
-  }, [refresh, connected, url, retryRead]);
+  }, [refresh, connected, url, retryRead, d]);
 
   function scope(task: ClassData["tasks"][number], sid: string) {
     const member = d.group?.members.find(m => m.sid === sid);
     if (!d.templateId || (d.group ? !member : sid !== d.student?.id)) return;
     const lesson = member?.instanceId ?? d.id;
     return { lesson, sid, task: task.id, template: d.templateId, pin: d.live.templatePinnedAt ?? 0,
-      revision: builderRevision(task.options) ?? null, generation: generation(task.id, sid),
+      revision: builderRevision(task.options) ?? null, generation: Math.max(generation(task.id, sid), snapshot?.generations[lesson]?.[task.id] ?? 0),
       round: testRoundToken(answers[sid]?.[task.id]), reset: snapshot?.resets[JSON.stringify([lesson, task.id])] ?? "" };
   }
   const flags = snapshot?.flags ?? [];
