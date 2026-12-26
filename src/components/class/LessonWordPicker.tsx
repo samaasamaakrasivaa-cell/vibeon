@@ -7,9 +7,9 @@ import type { WordConfirmation } from "@/lib/student/save-personal-word";
 import { wordTranslations } from "@/lib/student/word-translations";
 import type { SavedWord } from "./ClassDictionary";
 
-export type LessonWord = { word: string; tr: string; ex: string; taskId: string; index: number };
+export type LessonWord = { word: string; tr: string; ex: string; definition?: string; taskId: string; index: number };
 type Confirmation = Extract<SavedWord, { status: "confirm" }>;
-const wordKey = (word: LessonWord) => JSON.stringify([word.word, word.tr]);
+const wordKey = (word: LessonWord) => JSON.stringify([word.word, word.tr,word.definition,word.ex]);
 
 export function LessonWordPicker({ words, save, close, teacher }: {
   words: LessonWord[];
@@ -72,7 +72,7 @@ export function LessonWordPicker({ words, save, close, teacher }: {
                 setSaved(false);
                 setSelected((current) => checked ? [...current, wordKey(word)] : current.filter((key) => key !== wordKey(word)));
               }} />
-            <span><b>{word.word}</b> — {word.tr}</span>
+            <span><b>{word.word}</b><span className="block">{word.definition}</span><span className="block">{word.tr}</span>{word.ex && <i className="block whitespace-pre-wrap">{word.ex}</i>}</span>
           </label>
         ))}
       </fieldset>

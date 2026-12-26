@@ -117,7 +117,8 @@ export const countBySection = (tasks: { section?: string }[]) => ({
   words: tasks.filter((x) => x.section === "words").length,
 });
 /** Сколько слов в наборах слов (по строке на слово). */
-export const wordCount = (tasks: ImpTask[]) => tasks.filter((x) => x.type === "wordset").reduce((a, x) => a + x.content.split("\n").filter((l) => l.trim()).length, 0);
+import { decodeSet, importSet, prefix, validSet } from "./wordset";
+export const wordCount = (tasks: ImpTask[]) => tasks.filter((x) => x.type === "wordset").reduce((a, x) => a + (decodeSet(x.content)?.entries.length ?? x.content.split("\n").filter((l) => l.trim()).length), 0);
 /** Сколько заданий одного урока платформа принимает за раз. */
 export const MAX_TASKS = 300;
 
@@ -148,8 +149,17 @@ function mediaFrom(o: Record<string, unknown>, type: TaskType): ImportedMedia | 
   };
 }
 function task(x: unknown, bad?: (reason: ImpIssue["reason"]) => void, importOptions?: ImportOptions): ImpTask | null {
-  const o = (x ?? {}) as Record<string, unknown>;
+  const o = { ...((x ?? {}) as Record<string, unknown>) };
   const type = s(o.type, 20);
+  if (type === "wordset") {
+    if (o.entries !== undefined || o.wordset !== undefined) {
+      if (o.content != null && o.content !== "") { bad?.("content"); return null; }
+      o.content = importSet(o.entries, o.wordset ?? {});
+      if (!o.content) { bad?.("content"); return null; }
+    }
+    if (typeof o.content==="string" && o.content.startsWith(prefix) &&
+        (o.content.length>50000 || !validSet(decodeSet(o.content)))) { bad?.("content"); return null; }
+  }
   if (!isType(type) || (importOptions?.keepMedia && TYPES[type].g === "tech" && !(type === "drag" && importOptions?.allowDrag))) { bad?.("type"); return null; }
   if (o.content != null && typeof o.content !== "string") { bad?.("content"); return null; }
   if (!["image", "audio", "video", "link", "divider"].includes(type) && !String(o.content ?? "").trim() && !String(o.title ?? "").trim()) { bad?.("empty"); return null; }
@@ -232,7 +242,7 @@ export function parseImportValue(j: unknown, issues: ImpIssue[] = [], beforeTask
 /** Инструкция для Claude (или другого ИИ): как подготовить JSON, который платформа примет без правок. */
 export function importPrompt(scope: "lesson" | "section" | "exercise" | "exercises" = "lesson") {
   const types = (Object.keys(TYPES) as TaskType[]).filter((k) => TYPES[k].g !== "tech" && HOWTO[k] && !["image", "audio", "video", "picture"].includes(k));
-  const markup = `- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.\n` + types.map((k) => `- "${k}" — ${TYPES[k].en}. ${HOWTO[k]![0]}`).join("\n");
+  const markup = `- For wordset use "entries":[{"word":"take part","translation":"участвовать","definition":"to join an activity","examples":["I take part in a race.","We take part every year."]}], "wordset":{"translation":true,"definition":true,"examples":true} INSTEAD of content. Enable translation, definition or both. Preserve supplied meanings in separate fields and never invent missing ones. Legacy word — meaning — example lines in content are also accepted.\n- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.\n` + types.map((k) => `- "${k}" — ${TYPES[k].en}. ${HOWTO[k]![0]}`).join("\n");
   if (scope === "section") return `Prepare ONE new VibeOn lesson section, preserving exercise order and keys. Return only valid JSON:
 {"importKind":"section","title":"Grammar","tasks":[{"type":"gap","title":"Complete the sentences","content":"We [went](go) home yesterday."}]}
 All tasks belong to this new section. Use a single section title; don't include lesson-level metadata, homework or a separate words tab. Preserve supported options and teacher-only notes. Do not invent file URLs.
@@ -282,7 +292,7 @@ Format:
 Three places, do not mix them up:
 1. "teacher" — everything only for the teacher: lesson info, level, timing, aims, overview of stages, teacher comments and tips. NEVER put this into "tasks". Level → "level", length in minutes → "duration".
 2. "tasks" with "section": "lesson" (or no section) — what the student does in class. "part" = the lesson stage ("Lead-in", "Vocabulary", "Reading", "Grammar", "Speaking", "Writing"…); tasks with the same part are grouped together.
-3. "tasks" with "section": "homework" — EVERY homework exercise from the material must go here, each as a separate task. "tasks" with "section": "words" — the lesson's new words: ONE "wordset" task with ALL target vocabulary of the lesson (word — Russian translation — example sentence, one word per line). If the material has a vocabulary box, word list or glossary, it must be in "words". If the material has no homework, add none.
+3. "tasks" with "section": "homework" — EVERY homework exercise from the material must go here, each as a separate task. "tasks" with "section": "words" — the lesson's new words: ONE "wordset" task with ALL target vocabulary of the lesson (structured entries as specified below, or legacy lines). If the material has a vocabulary box, word list or glossary, it must be in "words". If the material has no homework, add none.
 
 Rules:
 - Preserve supported options inside "options", e.g. {"multi": true, "ns": true, "split": true, "limitWords": 150, "aipre": true, "teacherKey": "Key", "help": {"vocab": "...", "hidden": true}}. Do not invent file URLs. Images require actual HTTPS URLs or uploaded VibeOn files; write separate cards only when sources exist.

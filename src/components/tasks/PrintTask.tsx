@@ -109,7 +109,7 @@ export function PrintTask({ task, n, keys }: { task: TaskData; n: number; keys: 
       body = <ol className={listClass}>{p.items.map((it, i) => { answers.push(`${i + 1}. ${it.answers.join(" / ")}`); return <li key={i}>{it.q} {it.key && <b>{it.key}</b>}<br />{line(50)}</li>; })}</ol>;
       break;
     case "wordset":
-      body = <table className="pwords"><tbody>{p.items.map((w, i) => <tr key={i}><td><b>{w.word}</b></td><td>{w.tr}</td><td><i>{w.ex}</i></td></tr>)}</tbody></table>;
+      body = <table className="pwords"><tbody>{p.items.map((w, i) => <tr key={i}><td><b>{w.word}</b></td><td>{w.definition && <div>{w.definition}</div>}<div>{w.tr}</div></td><td>{w.ex.split("\n").map((x,j)=><div key={j}><i>{x}</i></div>)}</td></tr>)}</tbody></table>;
       break;
     default:
       if (task.type === "image") body = <PrintImages images={o.images ?? []} answer={o.answer} />;
