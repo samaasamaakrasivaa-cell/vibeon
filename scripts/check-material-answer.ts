@@ -40,7 +40,12 @@ for (const type of ["text", "video", "audio", "link", "mark", "vocab", "wordset"
     continue;
   }
   const payload = { val, sel: { 0: true } };
-  if (type === "mark") assert.equal(homeworkTaskDone(task, { val }), false);
+  if (type === "mark") {
+    assert.equal(homeworkTaskDone(task, { val }), false);
+    assert.equal(homeworkTaskDone(task, { val, sel: { 0: 1 } }), true);
+    assert.equal(describeHomework(task, { val, sel: { 0: 3 }, hwDraft: true }).action, "submit");
+    assert.equal(describeHomework(task, { val, sel: { 0: 0 }, hwDraft: true }).action, "highlight");
+  }
   assert.deepEqual(writingValues(task, payload), val);
   assert.equal(homeworkTaskDone(task, payload), true);
   assert.equal(describeHomework(task, { ...payload, hwDraft: true }).action, "submit");

@@ -2,7 +2,7 @@ import type { Ege38Draft, Ege38Report } from "./ege-writing-38";
 import type { ArrowAcceptances } from "./homework-arrow";
 import type { HomeworkDiscussions } from "./homework-discussion";
 import { z } from "zod";
-import { requiredHighlight } from "./tasks/homework-shape";
+import { hasHighlight, requiredHighlight } from "./tasks/homework-shape";
 import { parse } from "./tasks/parse";
 import { imageAnswerOn, imageAnswerPrompts, materialWriting } from "./tasks/image-answer";
 
@@ -123,7 +123,7 @@ export function writingComplete(values: WritingValues) {
 /** A filled essay, open answer, translation or transformation can be graded before submit. */
 export function teacherCanGradeWriting(task: { type: string; content: string; options?: unknown }, payload: unknown) {
   if (materialWriting(task) && requiredHighlight(task) &&
-      !Object.values(record(record(payload).sel)).some(value => value === true)) return false;
+      !hasHighlight(record(payload).sel)) return false;
   return writtenExercise(task) && writingComplete(writingValues(task, payload));
 }
 
