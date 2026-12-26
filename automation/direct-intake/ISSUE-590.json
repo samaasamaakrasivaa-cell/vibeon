@@ -1,6 +1,9 @@
 {
   "claim_id": "91dd480340df4d9cba238864a95f4471",
-  "handoff": null,
+  "handoff": {
+    "to": "ai-quality",
+    "approval_comment": 8089633204
+  },
   "issue": 590,
   "key": "ISSUE-590",
   "owner": "dot",
