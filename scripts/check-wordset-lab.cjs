@@ -51,13 +51,11 @@ module.exports = async ({ teacher, student, lessonId }) => {
     const dialog = teacher.locator("dialog[open]:visible").last();
     const upload = async (tasks) => {
       await btn(teacher, "Импорт").click();
-      await dialog
-        .locator("input[type=file]")
-        .setInputFiles({
-          name: "words.json",
-          mimeType: "application/json",
-          buffer: Buffer.from(JSON.stringify({ importKind: "exercises", tasks })),
-        });
+      await dialog.locator("input[type=file]").setInputFiles({
+        name: "words.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify({ importKind: "exercises", tasks })),
+      });
       await dialog.locator("#imp-mode").waitFor();
     };
     const set = {
@@ -136,7 +134,21 @@ module.exports = async ({ teacher, student, lessonId }) => {
     assert.equal(saved.translation, "участвовать");
     assert.equal(saved.example, set.entries[0].examples.join("\n"));
     assert.equal(saved.ownExample, sentence);
+    const emptySet = await db.task.create({
+      data: {
+        templateId,
+        section: "lesson",
+        rubricId: "a",
+        type: "wordset",
+        title: "Explicitly empty examples",
+        content:
+          '@wordset/v1 {"translation":true,"definition":false,"examples":false,"entries":[{"word":"book","translation":"бронировать"}]}',
+      },
+    });
     await student.reload();
+    const emptyCard = student.locator("#task-" + emptySet.id);
+    await emptyCard.locator(".wplus").click();
+    await emptyCard.locator(".wsaved").waitFor();
     await card(student).locator(".wsaved").waitFor();
     assert.equal(await card(student).locator("textarea.tk-winput").inputValue(), sentence);
     const another = await db.lessonInstance.create({
@@ -167,7 +179,7 @@ module.exports = async ({ teacher, student, lessonId }) => {
       await p
         .locator("button.wcard")
         .first()
-        .getByText(/to join an activity|звук|a spring flower|кошка|paying attention/)
+        .getByText(/to join an activity|звук|a spring flower|кошка|paying attention|бронировать/)
         .first()
         .waitFor();
     }
@@ -177,11 +189,16 @@ module.exports = async ({ teacher, student, lessonId }) => {
     await student
       .locator("button.wcard")
       .first()
-      .getByText(/to join an activity|звук|a spring flower|кошка|paying attention/)
+      .getByText(/to join an activity|звук|a spring flower|кошка|paying attention|бронировать/)
       .first()
       .waitFor();
     await student.goto("/student/words?tab=list");
     await student.getByText("to join an activity").first().waitFor();
+    await student.getByText("бронировать", { exact: true }).first().scrollIntoViewIfNeeded();
+    await student.waitForTimeout(500);
+    const unfilled = await db.word.findFirstOrThrow({ where: { studentId, word: "book" } });
+    assert.equal(unfilled.example, "");
+    assert.equal(unfilled.definition, null);
     assert.equal(await calls(), count);
     await teacher.goto("/builder/" + templateId);
     await teacher.getByRole("button", { name: "Добавить задание", exact: true }).last().click();

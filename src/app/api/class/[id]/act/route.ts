@@ -1106,7 +1106,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           )) return bad();
 
           const result = await savePersonalWord(studentId, {
-            word, translation: inputTranslation, example: str(body.ex, 400), sourceLessonId: tg.id, confirmation, readOwnExample, structured,
+            word, translation: inputTranslation, example: str(body.ex, 400), sourceLessonId: tg.id, confirmation, readOwnExample, structured, fromWordSet: source !== undefined,
           });
           if (result.status === "confirm") return NextResponse.json({ ok: true, ...result });
           if (!("saved" in result)) return bad(result.status);

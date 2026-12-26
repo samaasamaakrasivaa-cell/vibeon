@@ -30,6 +30,7 @@ export async function savePersonalWord(studentId: string, input: {
   example: string;
   definition?: string;
   structured?: { definition:string; example:string };
+  fromWordSet?: boolean;
   sourceLessonId?: string;
   confirmation?: WordConfirmation;
   readOwnExample?: (tx: Prisma.TransactionClient) => Promise<string | undefined>;
@@ -51,7 +52,10 @@ export async function savePersonalWord(studentId: string, input: {
     if (!existing) {
       const saved = await tx.word.create({
         data: {
-          studentId, word, ownExample: ownExample || null, translation: translation || null, example: (input.structured?.example ?? text(input.example, 400)) || null,
+          studentId, word, ownExample: ownExample || null, translation: translation || null,
+          // null = no example supplied by this source (dictionary pop-up).
+          // A wordset explicitly supplies its examples, including an empty list.
+          example: input.structured?.example ?? (text(input.example, 400) || (input.fromWordSet ? "" : null)),
           definition: (input.structured?.definition ?? text(input.definition, 400)) || null, sourceLessonId: input.sourceLessonId,
         },
         select: selection,
@@ -71,7 +75,7 @@ export async function savePersonalWord(studentId: string, input: {
           return more.length ? [...lines,...more].join("\n") : before;
         };
         const definition=append(target.definition,input.structured.definition);
-        const example=append(target.example,input.structured.example);
+        const example=append(target.example,input.structured.example) ?? "";
         if (definition!==target.definition || example!==target.example) {
           const result=await tx.word.updateMany({where:{id:target.id,studentId,definition:target.definition,example:target.example},
             data:{definition,example}});
