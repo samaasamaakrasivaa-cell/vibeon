@@ -7,8 +7,10 @@
   "progress": {
     "base_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e",
     "branch": "codex/builder/630-material-writing",
-    "next": "Implement material answers and test isolated teacher and student flows.",
-    "stage": "implementation"
+    "head_sha": "1b2b7b548a87a425e83d51914dbfb2aab276a872",
+    "next": "Confirm local regression and CI for PR 631, then coordinate merge approval.",
+    "pr": 631,
+    "stage": "review"
   },
   "release": null,
   "source": "direct",
