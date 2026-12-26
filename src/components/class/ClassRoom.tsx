@@ -577,7 +577,9 @@ export function ClassRoom({ d }: { d: ClassData }) {
     }, 1000);
     return () => clearInterval(interval);
   }, [timerDeadline]);
-  const queuedAnswers = useRef<Record<string, { firstEditAt: number; timer: ReturnType<typeof setTimeout>; run: (keepalive?: boolean, serialize?: boolean) => Promise<unknown> }>>({});
+  type TeacherWriteScope = { sid: string; taskId: string };
+  const activeTeacherWrites = useRef(new Map<Promise<unknown>, TeacherWriteScope>());
+  const queuedAnswers = useRef<Record<string, { teacherScope?: TeacherWriteScope; firstEditAt: number; timer: ReturnType<typeof setTimeout>; run: (keepalive?: boolean, serialize?: boolean) => Promise<unknown> }>>({});
   const answerWrites = useRef<Promise<unknown>[]>([]);
   const testAnswerWrites = useRef(new Map<string, Promise<unknown>>());
   const latestAnswerWrites = useRef(new Map<string, { job: Promise<unknown>; retryOnExit?: () => unknown }>());
@@ -957,7 +959,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
   const homeworkWrites = useRef(new Set<ReturnType<typeof liveSend>>());
   const [savedHomeworkEdits, setSavedHomeworkEdits] = useState<{ lesson: string; tasks: Set<string> }>();
   // учитель в группе действует за выбранного ученика: ответы, проверка, отзыв. Словарь выбирает получателя сам.
-  const queueAnswer = useCallback((key: string, delay: number, run: (keepalive: boolean) => Promise<unknown>) => {
+  const queueAnswer = useCallback((key: string, delay: number, run: (keepalive: boolean) => Promise<unknown>, teacherScope?: TeacherWriteScope) => {
     const prev = queuedAnswers.current[key];
     if (prev) clearTimeout(prev.timer);
     const now = performance.now();
@@ -980,14 +982,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
       };
       const job = last ? last.then(() => write(), () => write()) : write();
       answerWrites.current.push(job);
+      if (teacherScope) activeTeacherWrites.current.set(job, teacherScope);
       latestAnswerWrites.current.set(key, { job, retryOnExit: keepalive && !last ? undefined : () => write(true) });
       void job.finally(() => {
         answerWrites.current = answerWrites.current.filter((item) => item !== job);
+        activeTeacherWrites.current.delete(job);
         if (latestAnswerWrites.current.get(key)?.job === job) latestAnswerWrites.current.delete(key);
       });
       return job;
     };
-    queuedAnswers.current[key] = { firstEditAt, timer: setTimeout(() => void fire(), Math.max(idle, earliest - now)), run: fire };
+    queuedAnswers.current[key] = { teacherScope, firstEditAt, timer: setTimeout(() => void fire(), Math.max(idle, earliest - now)), run: fire };
   }, []);
   const send = useCallback((type: string, data: Record<string, unknown> = {}, keepalive = false) => {
     if (!teacher && (type === "answer" || type === "hwSubmit") && new URLSearchParams(location.search).has("practice"))
@@ -1112,18 +1116,23 @@ export function ClassRoom({ d }: { d: ClassData }) {
     if (entry) void navigateHomework(homeworkHistoryLink(entry.id, historyFrom, sid));
   }
   async function recoverTeacherAnswers(onReconnect = false) {
-    if (onReconnect && teacher) await flushAnswers();
+    if (onReconnect && teacher) void flushAnswers();
     if (lessonStamp !== lessonStampRef.current) return;
-    // When the teacher has a local write in flight, don't replace that optimistic
-    // value with a snapshot read before its commit. The next check will reconcile.
+    // A stalled request after a deploy must not freeze unrelated students or cards.
+    // Protect only the teacher's own pending card, not the entire classroom.
     if ((!teacher && (d.preview || tab !== "lesson")) || recoveryInFlight.current?.stamp === lessonStamp ||
-        answerWrites.current.length || Object.keys(queuedAnswers.current).length) return;
+        (!teacher && (answerWrites.current.length || Object.keys(queuedAnswers.current).length))) return;
     recoveryInFlight.current?.controller.abort();
     const controller = new AbortController();
     const flight = { stamp: lessonStamp, controller };
     recoveryInFlight.current = flight;
     const request = ++answerRecovery.current;
     const before = answersRef.current;
+    const teacherBusyCards = () => new Set([
+      ...activeTeacherWrites.current.values(),
+      ...Object.values(queuedAnswers.current).flatMap(item => item.teacherScope ? [item.teacherScope] : []),
+    ].map(({ sid, taskId }) => JSON.stringify([sid, taskId])));
+    const busyBefore = teacher ? teacherBusyCards() : new Set<string>();
     const timeout = setTimeout(() => controller.abort(), 8000);
     try {
       const response = await fetch(`/api/class/${d.id}/answers?templateId=${encodeURIComponent(d.templateId ?? "")}${teacher ? "" : "&scope=own"}`, {
@@ -1164,9 +1173,11 @@ export function ClassRoom({ d }: { d: ClassData }) {
       setAnsBy((current) => {
         const next = { ...current };
         let changed = false;
+        const busyNow = teacherBusyCards();
         for (const [sid, answers] of Object.entries(saved as Record<string, Answers>)) {
           const old = current[sid] ?? {};
-          const recovered = recoverAnswerMap(old, before[sid] ?? {}, answers, taskIds);
+          const eligible = taskIds.filter(id => !busyBefore.has(JSON.stringify([sid, id])) && !busyNow.has(JSON.stringify([sid, id])));
+          const recovered = recoverAnswerMap(old, before[sid] ?? {}, answers, eligible);
           if (JSON.stringify(recovered) !== JSON.stringify(old)) {
             next[sid] = recovered;
             changed = true;
@@ -1290,7 +1301,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       testAnswerWrites.current.set(scope, job);
       try { return await job; }
       finally { if (testAnswerWrites.current.get(scope) === job) testAnswerWrites.current.delete(scope); }
-    });
+    }, { sid, taskId });
   }, [rawSend, queueAnswer, generationFor, d.id, d.tasks, router, rememberStaleTask, lessonStamp]);
 
   // Активное время ученика над заданиями (внимание, а не только ввод):
@@ -1427,7 +1438,7 @@ export function ClassRoom({ d }: { d: ClassData }) {
       queueAnswer(queueKey, text ? KEYSTROKE_IDLE_MS : 0, draft.write);
     } else {
       pendingStudentText.current.delete(queueKey);
-      queueAnswer(queueKey, text ? KEYSTROKE_IDLE_MS : 0, write);
+      queueAnswer(queueKey, text ? KEYSTROKE_IDLE_MS : 0, write, teacher ? { sid, taskId } : undefined);
     }
   }, [send, queueAnswer, teacher, d.id, d.preview, lessonStamp, tab, d.tasks, d.homework, draftPrefix, generationFor, refreshHomework, router, rememberStaleTask]);
   useEffect(() => {
