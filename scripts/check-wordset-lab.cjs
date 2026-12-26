@@ -93,6 +93,9 @@ module.exports = async ({ teacher, student, lessonId }) => {
     await btn(article, "Редактировать задание").click();
     const preview = dialog.locator(".ted-prev");
     await preview.getByText("to join an activity").first().waitFor();
+    await teacher.setViewportSize({ width: 375, height: 812 });
+    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 2), "wordset editor overflow");
+    await teacher.setViewportSize({ width: 1360, height: 900 });
     const toggle = (name) => dialog.getByRole("switch", { name, exact: true });
     await toggle("Примеры").click();
     assert.equal(await preview.locator(".tk-wexample").count(), 0);

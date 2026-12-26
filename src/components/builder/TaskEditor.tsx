@@ -11,6 +11,7 @@ import { Icon } from "../Icon";
 import { isMultipleChoice } from "@/lib/checkpoints/multiple-choice";
 import { CheckpointMultipleChoicePreview } from "@/components/checkpoints/CheckpointExercise";
 import { wordSetExampleFields } from "@/lib/tasks/parse";
+import wordSetStyles from "./WordSetEditor.module.css";
 import { WordSetEditor } from "./WordSetEditor";
 import { prefix } from "@/lib/tasks/wordset";
 import { WordSetEditorContext } from "../tasks/WordSetCard";
@@ -279,7 +280,7 @@ export function TaskEditor({ lessonId, initial, onSave, onClose, onDelete, pendi
     {/* «Сменить тип задания» — тот же каталог с картинками, что при добавлении; ✓ — содержание сохранится */}
     {retype && <Catalog fav={[]} current={type} title={t("bld.retype")} hint={t("bld.retypeHint")} mark={(k) => k !== type && famOf(k) >= 0 && famOf(k) === famOf(type)} onClose={() => setRetype(false)} onPick={changeType} />}
     <Dialog open onClose={onClose} beforeClose={closeAllowed} locked={pending || uploading || !!ai} wide>
-      <div className="ted">
+      <div className={type === "wordset" ? `ted ${wordSetStyles.editor}` : "ted"}>
         <div className="ted-l">
           <div className="mb-4 flex items-center gap-3">
             <span className="ted-thumb" dangerouslySetInnerHTML={{ __html: thumbSvg(type) }} />
