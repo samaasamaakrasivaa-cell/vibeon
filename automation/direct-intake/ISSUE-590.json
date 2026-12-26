@@ -1,19 +1,16 @@
 {
-  "claim_id": "91dd480340df4d9cba238864a95f4471",
-  "handoff": {
-    "to": "ai-quality",
-    "approval_comment": 8089633204
-  },
+  "claim_id": "8c73f65aa80a4fc79e44bf8978cf4e5e",
+  "handoff": null,
   "issue": 590,
   "key": "ISSUE-590",
-  "owner": "dot",
+  "owner": "ai-quality",
   "progress": {
-    "base_sha": "63ca62ca6980c93b4c6214dfe476625babcada9d",
+    "base_sha": "913d5a5a28ec8f8ad7d146f4fdd8bd532b13f62e",
     "branch": "codex/assessment/master-13",
     "head_sha": "63ffb15e142d278b142507cd449cda0938c76f92",
-    "next": "Exact CI passed. Before activation: real-model calibration, independent profile switches, reader-first compatible rollback, teacher/student history and marking acceptance.",
+    "next": "Integrate current main in draft 591, isolate writes, test withdrawn Speaking evidence, snapshots, rollback and synthetic real-model access. No activation.",
     "pr": 591,
-    "stage": "blocked",
+    "stage": "implementation",
     "test_run": 51578092736
   },
   "release": null,
