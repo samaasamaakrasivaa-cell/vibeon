@@ -6,12 +6,13 @@ import { translationText } from "@/lib/ai/lesson-translation";
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "../Icon";
 
-// Remount on a new selection, word or recipient. No Translate result is accepted here.
-export function AddDictionaryWord({ lessonId, query, taskId, sentence, add }: {
+// The display string is used only for local comparison. Only independently returned meanings can be saved.
+export function AddDictionaryWord({ lessonId, query, taskId, sentence, displayed, add }: {
   lessonId: string;
   query: string;
   taskId?: string;
   sentence?: string;
+  displayed?: string;
   add: (meaning: string) => Promise<void>;
 }) {
   const { lang, t } = useT();
@@ -42,7 +43,9 @@ export function AddDictionaryWord({ lessonId, query, taskId, sentence, add }: {
         return;
       }
       const meanings = dictionaryOptions(data.meanings);
-      if (meanings.length === 1) await add(meanings[0]);
+      const normalize = (value: string) => value.trim().toLowerCase().replace(/^[«“"‘(]+|[»”"’).,!?…]+$/g, "");
+      const matches = displayed ? meanings.filter(value => normalize(value) === normalize(displayed)) : [];
+      if (matches.length === 1 || (!taskId && !displayed && meanings.length === 1)) await add(matches[0] ?? meanings[0]);
       else if (meanings.length) setChoices(meanings);
       else setError(t("cls.contextNoResult"));
     } catch {
@@ -52,6 +55,18 @@ export function AddDictionaryWord({ lessonId, query, taskId, sentence, add }: {
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+
+  const label = ru ? "Добавить в словарь через Alice AI" : "Add to dictionary using Alice AI";
+  if (taskId) return <div data-ai-word>
+    {choices.length ? <>
+      <small>{ru ? "Выберите значение · Alice AI" : "Choose a meaning · Alice AI"}</small>
+      {choices.map(choice => <button type="button" className="btn secondary sm" key={choice}
+        onClick={() => void add(choice)}>{choice}</button>)}
+    </> : <button type="button" className="iconbtn" aria-label={label} disabled={busy} onClick={prepare}>
+      {busy ? "…" : <Icon name="plus" size="sm" />}
+    </button>}
+    {error && <span role="status" className="small">{error}</span>}
+  </div>;
 
   return <div className="mt-2" data-ai-word>
     <div className="small muted">{context
