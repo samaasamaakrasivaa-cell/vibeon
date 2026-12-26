@@ -1,6 +1,7 @@
 "use server";
 // Проверка работ ученика ИИ в уроке (домашка): запуск, сравнение двух моделей, сохранение правок учителя.
 // «ОК, показать ученику» — в /api/class/[id]/act (review): там итог учителя попадает ученику и считается «Качество ИИ».
+import { materialWriting, materialContext } from "@/lib/tasks/image-answer";
 import { editableSpeech, moveRemarks } from "./homework-decisions";
 import { homeworkDisplay, alignSpeechTimes, needsSpeechFormatting } from "./homework-transcript";
 import type { WordTiming } from "./speechkit-transcript";
@@ -56,7 +57,7 @@ async function load(lessonInstanceId: string, taskId: string) {
   });
   if (!task || !await classTaskCanBeUsed(task, lessonInstanceId, true)) throw new Error("not found");
   const imageAnswer = task.type === "image" && (task.options as { answer?: boolean } | null)?.answer === true;
-  const taskType = imageAnswer ? "essay" : TYPE_OF[task.type];
+  const taskType = imageAnswer || materialWriting(task) ? "essay" : TYPE_OF[task.type];
   if (!taskType) throw new Error("type");
   if (taskType === "speech_transcript" && (!lesson.homework ||
       (task.type === "speak" && (task.options as { aiTalk?: boolean } | null)?.aiTalk) ||
@@ -70,6 +71,10 @@ async function load(lessonInstanceId: string, taskId: string) {
   const formatted = source && typeof proposed === "string" ? readableSpeechText(source.transcript, proposed) : undefined;
   let text = "", taskPrompt = `${task.title}\n${task.content}`;
   if (task.type === "essay") text = String(p.text ?? "");
+  else if (materialWriting(task)) {
+    text = String((p.val as Record<string, string> | undefined)?.["0"] ?? "");
+    taskPrompt = materialContext(task);
+  }
   else if (imageAnswer) {
     const images = ((task.options as { images?: { caption?: string }[] } | null)?.images ?? []);
     const val = (p.val ?? {}) as Record<string, string>;

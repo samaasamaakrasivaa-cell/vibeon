@@ -1,3 +1,4 @@
+import { materialAnswerOn, materialWriting } from "@/lib/tasks/image-answer";
 import { isArchivedMaterial } from "@/lib/tasks/archived-material";
 import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
 import { savedPracticeStep } from "@/lib/study/practice-completion";
@@ -227,6 +228,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!taskId || !key || JSON.stringify(body.value ?? null).length > 20000) return bad();
       const task = await db.task.findUnique({ where: { id: taskId } });
       if (!task) return bad("task");
+      if (materialAnswerOn(task) && key === "val" &&
+          (!body.value || typeof body.value !== "object" || Array.isArray(body.value) ||
+            Object.keys(body.value).length !== 1 || typeof body.value["0"] !== "string")) return bad("written answer");
+      const plan = task.type === "speak" && materialAnswerOn(task) && key === "val";
       const wordExample = key.startsWith("wordExample:");
       if (wordExample) {
         const index = Number(key.slice("wordExample:".length));
@@ -294,7 +299,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
       const payload: Prisma.JsonObject = { ...previousPayload, [key]: body.value ?? null,
         ...(testChoices ? { ans: body.testAnswers } : {}) };
-      const teacherCheck = ["essay", "open", "record", "transform", "translate"].includes(task.type)
+      const teacherCheck = materialWriting(task) || ["essay", "open", "record", "transform", "translate"].includes(task.type)
         || (task.type === "image" && (task.options as TaskOptions | null)?.answer === true);
       // комментарии учителя к полям (gnotes) — не ответ ученика: статус не меняется
       // комментарии и исправленная версия от учителя (gnotes, corr, corrSent) — не ответ ученика; ученик их не пишет
@@ -326,7 +331,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           data: { live: json({ ...(current.live as object), [writingLiveKey]: writing }) } });
       }
       const arrowStatus = writing ? reviewedArrowStatus(task, payload, writing) : null;
-      const status = explicit && payload.hwDraft ? "DRAFT" :
+      const status = plan ? prev?.status ?? "DRAFT" : explicit && payload.hwDraft ? "DRAFT" :
         explicit && key === "rec" && prev?.status === "NEEDS_REVIEW" ? prev.status : arrowStatus ?? (teacherNote ? prev?.status ?? "DRAFT" : (assigned && checkedHomework(task, payload)) || (key === "checked" && body.value)
         ? (teacherCheck ? "NEEDS_REVIEW" : "AUTO_CHECKED") : prev?.status === "REVIEWED" ? "REVIEWED" : teacherCheck ? "NEEDS_REVIEW" : "SUBMITTED");
       await client.answer.upsert({ where, create: { lessonInstanceId: tg.id, taskId, studentId: sid, payload: json(payload), status }, update: {

@@ -1,3 +1,4 @@
+import { materialWriting } from "@/lib/tasks/image-answer";
 import { syncHomeworkSeries, recordHomeworkActions, type HomeworkSignal } from "./homework-evidence";
 import "server-only";
 import { priorityState, priorityKey, isPriority, appendPriority } from "./homework-priority";
@@ -56,7 +57,7 @@ export async function homeworkAttempt(lessonId: string, user: User, action: Acti
         return true;
       }
       const { hwDraft: _, ...payload } = answer.payload as Prisma.JsonObject;
-      const value = task.type === "essay" ? payload.text : task.type === "open" || task.type === "image" ? payload.val : speechSubmissionValue(payload);
+      const value = task.type === "essay" ? payload.text : materialWriting(task) || task.type === "open" || task.type === "image" ? payload.val : speechSubmissionValue(payload);
       if (value == null || !isDeepStrictEqual(value, action.value) || homeworkTaskDone(task, payload) !== true) return false;
       if (!isHomeworkDraft(answer.payload)) return false;
       if (answer.status !== "DRAFT") return false;

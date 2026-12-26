@@ -1,6 +1,9 @@
 "use client";
 // Задание глазами ученика: показ и проверка для всех типов конструктора.
 // Используется в превью конструктора («Ученик увидит»), в «Поделиться», а на этапах 5–6 — в уроке и кабинете ученика.
+import { PlanReviewCtx, PlanReview } from "./PlanReview";
+export { PlanReviewCtx };
+import { materialAnswerOn } from "@/lib/tasks/image-answer";
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { arrowCheck } from "@/lib/homework-self-check";
 import { arrowErrorRowVisible } from "@/lib/homework-arrow";
@@ -1426,7 +1429,19 @@ function Recorder({ task, teacherPreview }: { task: TaskData; teacherPreview?: b
 }
 
 // ───────── Задание целиком ─────────
-export function TaskBody({ task, teacherPreview }: { task: TaskData; teacherPreview?: boolean }) {
+export function TaskBody(props: { task: TaskData; teacherPreview?: boolean }) {
+  const { task } = props;
+  const { lang } = useT();
+  return <>
+    <TaskContent {...props} />
+    {materialAnswerOn(task) && <>
+      {task.type === "speak" && <p className="hint mt-3">{lang === "ru" ? "Письменный план сохраняется отдельно и не заменяет устный ответ." : "Your written plan is saved separately and does not replace your speaking response."}</p>}
+      <ImageAnswer task={task} index={0} />
+    </>}
+  </>;
+}
+
+function TaskContent({ task, teacherPreview }: { task: TaskData; teacherPreview?: boolean }) {
   const { t } = useT();
   const o = task.options ?? {};
   const p = parse(task.type, task.content);
@@ -1548,6 +1563,7 @@ function Fixable({ tid, k, src, rows = 6, children }: { tid: string; k: string; 
   const { t } = useT();
   const role = useTaskRole();
   const writingReview = useContext(WritingReviewCtx);
+  const planLesson = useContext(PlanReviewCtx);
   const [corr, setCorr] = useSlot<Record<string, string>>(tid, "corr", {}); // черновик учителя — ученик его не видит
   const [sent, setSent] = useSlot<Record<string, string>>(tid, "corrSent", {}); // отправленная ученику версия
   const draft = corr[k], shown = sent[k];
@@ -1576,6 +1592,8 @@ function Fixable({ tid, k, src, rows = 6, children }: { tid: string; k: string; 
           {teacher ? (
             <>
               <textarea className="textarea tk-fixedit" rows={rows} value={right} placeholder={t("tk.fixPh")} aria-label={t("tk.fixTeacher")} onChange={(e) => setCorr((c) => ({ ...c, [k]: e.target.value }))} />
+              {planLesson && k === "0" && src.trim() && <PlanReview key={JSON.stringify([planLesson, tid, src])}
+                lessonId={planLesson} taskId={tid} source={src} draft={right} edit={value => setCorr(c => ({ ...c, [k]: value }))} />}
               {right !== src && <FixMarks a={src} b={right} side="fix" />}
             </>
           ) : <FixMarks a={src} b={right} side="fix" />}

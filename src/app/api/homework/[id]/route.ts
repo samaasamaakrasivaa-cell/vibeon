@@ -1,3 +1,4 @@
+import { materialWriting, materialContext } from "@/lib/tasks/image-answer";
 import { savedPracticeStep } from "@/lib/study/practice-completion";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
@@ -45,7 +46,8 @@ export async function POST(request: Request, { params }: Context) {
     if (!Object.values(values).some((text) => text.trim())) return reply(422);
     try {
       const result = await suggestWritingEdits(values, user.id,
-        [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null], user.lang === "EN" ? "en" : "ru", task.type === "essay" || task.type === "image", task.type === "essay" && command.speaking4);
+        [user.name, user.lastName, data.lesson.student?.name ?? null, data.lesson.student?.lastName ?? null], user.lang === "EN" ? "en" : "ru", materialWriting(task) || task.type === "essay" || task.type === "image", task.type === "essay" && command.speaking4,
+        materialWriting(task) ? materialContext(task) : undefined);
       return NextResponse.json({ values, ...result });
     } catch (error) {
       const reason = error instanceof WritingAiError || error instanceof AiError ? error.code

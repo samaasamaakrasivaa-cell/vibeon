@@ -1,6 +1,7 @@
 // Импорт готового урока или курса из JSON (например, подготовленного Claude по PDF) — без ИИ-разбора на платформе.
 // Формат совпадает с заданиями конструктора: type + title + content в разметке платформы (см. HOWTO).
 
+import { supportsMaterialAnswer } from "@/lib/tasks/image-answer";
 import { invalidErrorLine } from "./homework-shape";
 import { HOWTO, cleanHomeworkContext, isTaskTimerSeconds, isType, sectionTitle, TYPES, type TaskOptions, type TaskType } from "./catalog";
 import { cleanTags } from "./tags";
@@ -36,7 +37,7 @@ export function cleanOpts(o: ImpOpts | undefined, type: string): ImpOpts {
   if (type === "gap" && o.mode === "drag") r.mode = "drag";
   if (typeof o.markRequired === "boolean" && (type === "text" || type === "mark")) r.markRequired = o.markRequired;
   if (type === "text" && o.markable === true) r.markable = true;
-  if (type === "image" && o.answer === true) r.answer = true;
+  if ((type === "image" || supportsMaterialAnswer(type)) && o.answer === true) r.answer = true;
   if (type === "speak" && o.aiTalk === true) r.aiTalk = true;
   if (typeof o.limitWords === "number" && Number.isFinite(o.limitWords) && o.limitWords > 0) r.limitWords = Math.round(o.limitWords);
   if (typeof o.seriesSize === "number" && Number.isFinite(o.seriesSize) && o.seriesSize > 0 && o.seriesSize < 50) r.seriesSize = Math.round(o.seriesSize);
@@ -236,11 +237,13 @@ export function importPrompt(scope: "lesson" | "section" | "exercise" | "exercis
 {"importKind":"section","title":"Grammar","tasks":[{"type":"gap","title":"Complete the sentences","content":"We [went](go) home yesterday."}]}
 All tasks belong to this new section. Use a single section title; don't include lesson-level metadata, homework or a separate words tab. Preserve supported options and teacher-only notes. Do not invent file URLs.
 Task types and markup:
+- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.
 ${markup}`;
   if (scope === "exercises") return `Prepare one or several VibeOn exercises for an existing section. Return only valid JSON:
 {"importKind":"exercises","tasks":[{"type":"gap","title":"Complete the sentences","content":"We [went](go) home yesterday."}]}
 Keep the exercise order and keys. The teacher selects the destination section during import; omit part, section and lesson metadata. Preserve supported options and teacher-only notes. Do not invent file URLs.
 Task types and markup:
+- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.
 ${markup}`;
   if (scope === "exercise") return `Turn the exercise I give you into exactly ONE VibeOn exercise. Output only a valid JSON object, without Markdown fences or a lesson wrapper:
 {"type":"gap","title":"Complete the sentences in the past simple","content":"We [went](go) home yesterday."}
@@ -248,6 +251,7 @@ ${markup}`;
 Choose the task type below that matches what the student does. Keep the original instruction, order, questions and options. Preserve provided answers, or fill missing answers from the exercise itself. Put answers in the platform's content markup. For a test, mark correct options with * and separate questions with a blank line. For a dropdown, use [wrong/right*] and mark exactly one correct option. For a gap, use [answer](hint) when a hint is given. Escape line breaks as \\n inside JSON strings. Leave title empty where there is no student-facing instruction.
 
 Task types and markup:
+- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.
 ${markup}`;
   return `You are preparing an English lesson for the VibeOn teaching platform. I will give you my lesson materials (for example, a PDF). Turn them into ONE JSON object that the platform can import as is.
 
@@ -308,5 +312,6 @@ Rules:
 - Output only the JSON, no comments before or after it.
 
 Task types and markup:
+- For text, video, audio, link, mark, vocab, wordset and speak only when requested, set "options": {"answer":true,"limitWords":150,"teacherKey":"Private sample answer","aipre":true}. One written field per card. For speak this is a plan only. Image keeps one field per picture. Omit answer by default. Supply actual audio/video transcripts in options.script or explicit references in teacherKey. Never invent sources.
 ${markup}`;
 }

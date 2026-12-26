@@ -1,4 +1,5 @@
 "use server";
+import { materialWriting, materialContext } from "@/lib/tasks/image-answer";
 import { classTaskCanBeUsed } from "@/lib/class/apply-homework-template";
 import { revalidatePath } from "next/cache";
 import type { Prisma } from "@prisma/client";
@@ -261,13 +262,15 @@ export async function checkAnswer(lessonInstanceId: string, taskId: string): Pro
   if (!task || !await classTaskCanBeUsed(task, lessonInstanceId, true)) return { ok: false, error: "not found" };
   const ans = await db.answer.findUnique({ where: { lessonInstanceId_taskId_studentId: { lessonInstanceId, taskId, studentId: lesson.studentId } } });
   const payload = (ans?.payload ?? {}) as Record<string, unknown>;
-  const a = answerText(task.type, `${task.title}\n${task.content}`, payload, task.options);
+  const a = materialWriting(task) ? {
+    task: materialContext(task), text: String((payload.val as Record<string, string> | undefined)?.["0"] ?? ""), expected: undefined,
+  } : answerText(task.type, `${task.title}\n${task.content}`, payload, task.options);
   const { t } = await getT();
   if (!a.text.replace(/[\d.\s→—-]/g, "")) return { ok: false, error: t("ai.err.noAnswer") };
   const ctx = { ...(await aiCtx(user)), names: [lesson.student?.name, lesson.student?.lastName, user.name] };
   try {
     let check: Check;
-    if (task.type === "essay" || (task.type === "image" && (task.options as { answer?: boolean } | null)?.answer)) check = await run("essay", { task: a.task, text: a.text, level: lesson.student?.level ?? undefined, limit: (task.options as { limitWords?: number })?.limitWords }, ctx);
+    if (materialWriting(task) || task.type === "essay" || (task.type === "image" && (task.options as { answer?: boolean } | null)?.answer)) check = await run("essay", { task: a.task, text: a.text, level: lesson.student?.level ?? undefined, limit: (task.options as { limitWords?: number })?.limitWords }, ctx);
     else if (task.type === "record") check = await checkSpeech(a.task, a.text, ctx);
     else if ("items" in a && a.items) {
       // простые совпадения — кодом, без ИИ; остальное — ИИ оценивает альтернативные ответы

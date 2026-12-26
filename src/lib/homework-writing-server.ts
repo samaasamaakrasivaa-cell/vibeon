@@ -1,3 +1,4 @@
+import { materialWriting } from "@/lib/tasks/image-answer";
 import { recordHomeworkActions, type HomeworkSignal } from "./homework-evidence";
 import { decisionIssue, languageChoices, groupCounts } from "./ege-language-groups";
 import "server-only";
@@ -348,7 +349,9 @@ export async function changeWritingHomework(lessonId: string, user: Owner, comma
               legacyComment, comment: saved.comment, returnedAt: saved.returnedAt ?? new Date().toISOString(),
             }];
             clearCriteriaForTask(work, task.id);
-            const payload = task.type === "essay" ? { text: command.values.text } : { val: command.values };
+            const extras = materialWriting(task) ? Object.fromEntries(Object.entries(oldAnswer?.payload ?? {})
+              .filter(([k]) => k === "sel" || k.startsWith("wordExample:"))) : {};
+            const payload = task.type === "essay" ? { text: command.values.text } : { ...extras, val: command.values };
             const auto = isHomeworkArrow(task.type) && arrowHomeworkStatus(task, payload) === "AUTO_CHECKED";
             if (work.acceptedRows) delete work.acceptedRows[task.id];
             await writeAnswer(task.id, { status: auto ? "AUTO_CHECKED" : "NEEDS_REVIEW", teacherReview: Prisma.DbNull, shownToStudent: false, aiDraft: Prisma.DbNull }, json(payload));

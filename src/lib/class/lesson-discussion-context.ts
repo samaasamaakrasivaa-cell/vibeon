@@ -1,3 +1,4 @@
+import { materialAnswerOn } from "@/lib/tasks/image-answer";
 import "server-only";
 import type { Answer, Task } from "@prisma/client";
 import { exerciseDiscussion, homeworkDiscussionRow, priorDiscussionNote } from "../homework-discussion";
@@ -19,6 +20,7 @@ function parts(task: Exercise, payload: unknown): Part[] {
   const isHighlight = task.type === "text" && (task.options as TaskOptions | null)?.markable;
   const p = parse(isHighlight ? "mark" : task.type as TaskType, task.content);
   const a = dict(payload), values = dict(a.val);
+  if (materialAnswerOn(task)) return [{ key: "0", prompt: task.title, answer: text(values[0]) }];
   const one = (answer = "", prompt = task.title): Part[] => [{ prompt, answer }];
   switch (p.kind) {
     case "pairsArrow":

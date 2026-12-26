@@ -39,7 +39,7 @@ function homeworkStep(task: Task, payload: unknown, confirmed: boolean, returned
   if (done) return { ...info, phase: "completed", skipped: checkedHomework(task,a) ? info.missing.length : 0 };
   if (dialogue) return { ...info, phase: participated ? "ready" : "unstarted", action: participated ? "finish" : "talk" };
   if (isHomeworkDraft(a) && homeworkTaskDone(task, { ...a, hwDraft: false })) return { ...info, phase: "ready", action: "submit" };
-  const action = requiredHighlight(task) ? "highlight" : ["record", "speak"].includes(task.type) ? "record" :
+  const action = requiredHighlight(task) && info.missing.includes(1) ? "highlight" : ["record", "speak"].includes(task.type) ? "record" :
     !info.missing.length && buttonHomework(task) ? "check" : "fill";
   if (action === "check") return { ...info, phase: "readyToCheck", action };
   return { ...info, phase: info.filled || Object.values((a.found ?? {}) as object).some(Boolean) ? "incomplete" : "unstarted", action };
