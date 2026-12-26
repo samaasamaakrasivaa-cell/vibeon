@@ -1,5 +1,7 @@
 import { decisionIssue, groupCounts, type LanguageReview } from "./ege-language-groups";
 import "server-only";
+import { hasStoredRecording } from "./storage";
+import { newAssessmentVersion, readOnlyAssessment } from "./assessment-profiles";
 import { createHash, randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
@@ -83,12 +85,12 @@ function typedWorkflow(row: Speaking4Workflow, work: WritingWork, task: Task, an
   if (!field.success || field.data.text !== text) {
     // Keep an approval saved by the previous teacher workflow for this exact attempt.
     if (!speaking4WritingApproval.safeParse(row.approved).success) return row;
-    return { source: row.source, version: row.version, published: row.published };
+    return { assessmentVersion: row.assessmentVersion, source: row.source, version: row.version, published: row.published };
   }
   const language = { text, marks: writtenLanguageMarks(field.data), until: text.length };
   const approved = writingLanguageRevision(ege38Source(work, task, answer, fieldKey), field.data);
   if (row.approved === approved) return { ...row, language };
-  return { source: row.source, version: row.version, published: row.published, approved, language };
+  return { assessmentVersion: row.assessmentVersion, source: row.source, version: row.version, published: row.published, approved, language };
 }
 
 async function context(client: Client, id: string, teacherId: string, selection: Selection, lock = false) {
@@ -121,11 +123,17 @@ async function context(client: Client, id: string, teacherId: string, selection:
   if (criteriaWriting(scope.essay) && !field) return;
   const source = sourceKey(work, scope.essay, answer ?? undefined, field);
   if (!source || !answer) return;
-  const mode = criteriaWriting(scope.essay) ? ("typed" as const) : ("audio" as const);
+  const speechWorkflow = !criteriaWriting(scope.essay);
+  const mode = speechWorkflow && speechAnswerSource(answer.payload)?.recording ? ("audio" as const) : ("typed" as const);
   const storeKey = field ? criteriaStoreKey(scope.essay, field) : taskId;
   const prior = work.speaking4ByTask?.[storeKey];
   const current: Speaking4Workflow = prior?.source === source ? prior : { source, version: "new" };
-  const row = mode === "typed" ? typedWorkflow(current, work, scope.essay, answer, field) : current;
+  // A typed submission in a record/speak task still uses the source-bound speech grammar workflow.
+  // Preserve any historical publication, but do not reuse an old audio-scoring draft for text only.
+  const row = !speechWorkflow ? typedWorkflow(current, work, scope.essay, answer, field)
+    : mode === "typed" && current.draft?.input.mode === "audio"
+      ? { ...current, draft: undefined, review: undefined, binding: undefined }
+      : current;
   const saved = await savedSpeaking4Condition(client, scope);
   const confirmed = !lock || candidate?.binding === saved?.binding
     ? await currentSpeaking4Condition(client, scope, saved)
@@ -135,6 +143,7 @@ async function context(client: Client, id: string, teacherId: string, selection:
     n ? [n, ...n.split(/\s+/u)] : [],
   );
   const save = async (value: Speaking4Workflow) => {
+    value.assessmentVersion = row.assessmentVersion ?? (row.version === "new" ? newAssessmentVersion("speaking4") : undefined);
     value.version = randomUUID();
     work.speaking4ByTask = { ...work.speaking4ByTask, [storeKey]: value };
     await client.lessonInstance.update({
@@ -149,11 +158,13 @@ async function context(client: Client, id: string, teacherId: string, selection:
       },
     });
   };
-  return { mode, answer, confirmed, row, names, save };
+  return { mode, speechWorkflow, answer, confirmed, row, names, save };
 }
 
 function state(row: Speaking4Workflow, binding?: string): Speaking4ReviewState {
   return {
+    assessmentVersion: row.version === "new" ? newAssessmentVersion("speaking4") : row.assessmentVersion,
+    readOnly: readOnlyAssessment("speaking4", row.assessmentVersion),
     source: row.source,
     version: row.version,
     approved: row.approved,
@@ -174,7 +185,7 @@ export async function getSpeaking4Review(id: string, teacherId: string, selectio
   return data && state(data.row, data.confirmed?.binding);
 }
 
-async function validAudioLanguage(
+async function validSpeechLanguage(
   client: Client,
   teacherId: string,
   answer: Answer & { lessonInstanceId: string; studentId: string },
@@ -189,8 +200,11 @@ async function validAudioLanguage(
     marks.some((m) => m.end > text.length || m.start >= m.end || (m.start < until && m.end > until))
   )
     return false;
-  const fingerprint = speechAnswerSource(answer.payload)?.fingerprint;
-  if (!command.reviewId || !fingerprint) return false;
+  const speech = speechAnswerSource(answer.payload);
+  const fingerprint = speech?.fingerprint;
+  if (!command.reviewId || !fingerprint || !speech) return false;
+  if (speech.recording && !await hasStoredRecording(answer.lessonInstanceId, speech.recording)) return false;
+  if (!speech.recording && (until !== text.length || marks.some(m => m.kind === "pronunciation" || m.kind === "transcription"))) return false;
   const row = await client.aiReview.findFirst({
     where: {
       teacherId,
@@ -207,7 +221,7 @@ async function validAudioLanguage(
   if (row?.id !== command.reviewId || (row.input as { student_text?: string }).student_text !== text) return false;
   const current = (row.final ?? row.draft) as unknown as import("./ai/check-core").CheckResult;
   if (!Array.isArray(current?.edits) || (current.speech?.workflow && !current.speech.confirmed)) return false;
-  const expected = acceptedMarks(audioLanguageMarks(current), text, until);
+  const expected = acceptedMarks(audioLanguageMarks(current).filter(m => !!speech.recording || (m.kind !== "pronunciation" && m.kind !== "transcription")), text, until);
   return expected.length===marks.length && expected.every((m,i)=>{
     const choice=marks[i];
     return m.start===choice.start && m.end===choice.end && m.kind===choice.kind && m.note===choice.note &&
@@ -222,10 +236,10 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
   const first = await db.$transaction(async (tx) => {
     const data = await context(tx, id, teacherId, cmd, true);
     if (!data) return { status: 404 } as const;
-    const { row, mode, answer, confirmed, save } = data;
-    if (cmd.source !== row.source || cmd.version !== row.version) return conflict;
+    const { row, mode, speechWorkflow, answer, confirmed, save } = data;
+    if (readOnlyAssessment("speaking4", row.assessmentVersion) || cmd.source !== row.source || cmd.version !== row.version) return conflict;
     if (cmd.action === "language") {
-      if (mode !== "audio" || !(await validAudioLanguage(tx, teacherId, answer, cmd))) return conflict;
+      if (!speechWorkflow || !(await validSpeechLanguage(tx, teacherId, answer, cmd))) return conflict;
       const language = {
         text: cmd.text,
         marks: acceptedMarks(cmd.marks, cmd.text, cmd.until),
@@ -239,8 +253,8 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
     const language = row.language;
     if (!confirmed || cmd.binding !== confirmed.binding || !language || cmd.approved !== row.approved) return conflict;
     if (
-      mode === "audio" &&
-      !(await validAudioLanguage(tx, teacherId, answer, {
+      speechWorkflow &&
+      !(await validSpeechLanguage(tx, teacherId, answer, {
         ...language,
         action: "language",
         taskId: cmd.taskId,
@@ -254,6 +268,7 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
       const draft = cmd.draft;
       if (
         draft.input.mode !== mode ||
+        (mode === "typed" && draft.input.audioReviewed) ||
         draft.input.alternatives?.length ||
         (!draft.manual && (!row.draft || row.binding !== cmd.binding))
       )
@@ -323,16 +338,16 @@ export async function changeSpeaking4(id: string, teacherId: string, cmd: Speaki
     const data = await context(tx, id, teacherId, cmd, true);
     if (
       !data ||
-      data.row.source !== cmd.source ||
+      readOnlyAssessment("speaking4", data.row.assessmentVersion) || data.row.source !== cmd.source ||
       data.row.pending?.id !== first.pending.id ||
       data.row.approved !== cmd.approved ||
       data.confirmed?.binding !== cmd.binding
     )
       return conflict;
     if (
-      data.mode === "audio" &&
+      data.speechWorkflow &&
       (!data.row.language ||
-        !(await validAudioLanguage(tx, teacherId, data.answer, {
+        !(await validSpeechLanguage(tx, teacherId, data.answer, {
           ...data.row.language,
           action: "language",
           taskId: cmd.taskId,

@@ -123,6 +123,10 @@ async function main() {
   assert.equal(speechAnswerSource({ recording, rec: { recording, transcript: "" } }), null);
   const typed = "I would choose the first photo because it is calmer.";
   assert.equal(speechAnswerSource({ rec: { transcript: typed } })?.transcript, typed);
+  assert.equal(speechAnswerSource({ rec: { transcript: typed } })?.recording, null);
+  assert.equal(speechAnswerSource(payload)?.recording, recording);
+  assert.notEqual(speechAnswerSource({ rec: { transcript: typed } })?.fingerprint,
+    speechAnswerSource({ recording, rec: { recording, transcript: typed } })?.fingerprint);
   assert.equal(speechAnswerSource({ recording: null, rec: { recording: null, transcript: "  " } }), null);
   assert.equal(speechSubmissionValue({ rec: { transcript: typed } }), typed);
   assert.equal(speechSubmissionValue({ recording, rec: { recording, transcript: typed } }), recording);

@@ -240,6 +240,8 @@ export function applyScore(kind: ScoreInput["kind"], level: string, result: Plac
     const earlierLines = new Set(earlier.split("\n").map((line) => line.trim()).filter(Boolean));
     const unchangedLines = !!note && note.split("\n").map((line) => line.trim()).filter(Boolean).every((line) => earlierLines.has(line));
     marks[c.id] = score;
+    if (kind === "speaking" && earlier && note && !sameText(note, earlier)) continue;
+    if (kind === "speaking" && earlier && !result.why[c.id] && sameText(note, earlier)) delete comments[c.id];
     if (result.why[c.id] && (!note || sameText(note, earlier) || unchangedLines || MACHINE_REVIEW.test(note) || (typeof old === "number" && note === describe5(c, level, old)))) {
       comments[c.id] = result.why[c.id];
     }

@@ -26,9 +26,15 @@ export function CheckpointFeedback({ feedback, score, max, print = false, previe
     </div>;
   const content = <div className="grid gap-3 mt-2 min-w-0 [overflow-wrap:anywhere]">
     {task && <div className="rounded-xl p-3 bg-[var(--surface2)] grid gap-1">
-      <strong>{text("Выполнение задания", "Task fulfillment")} · {format(task.score)} / {format(task.max)}</strong>
-      <span>{text("Вычет за язык", "Language deduction")} · {format(feedback.deduction ?? 0)}</span>
-      {feedback.capped && <small>{text("Вычет ограничен 20% максимума и оставшимися баллами.", "Capped at 20% and the available points.")}</small>}
+      <strong>{text("Выполнение задания", "Task fulfillment")} · {format(task.score)} / {format(feedback.quality ? 10 : task.max)}</strong>
+      {feedback.quality ? feedback.quality.offTopic ? <span>{text("Ответ полностью вне темы", "Response unrelated to the task")}</span> : <>
+        <strong>{text("Качество ответа", "Response quality")} · {format(feedback.quality.earned)} / 10</strong>
+        <span>{text("Грамматика", "Grammar")} · {format(feedback.quality.grammar)} / 5 · {text("Лексика", "Vocabulary")} · {format(feedback.quality.vocabulary)} / 5</span>
+        <span>{feedback.speech ? text("Беглость и связность", "Fluency and coherence") : text("Организация", "Organisation")} · {format(feedback.quality.organisation!)} / 5</span>
+        {feedback.speech && <span>{text("Произношение", "Pronunciation")} · {format(feedback.quality.pronunciation!)} / 5</span>}
+        <small>{text("Вклад лексики и грамматики", "Vocabulary and grammar weight")} · {feedback.quality.weight} + {feedback.quality.weight}. {text("Остальные критерии — по 2.", "Other criteria count for 2 each.")}</small>
+      </> : <span>{text("Вычет за язык", "Language deduction")} · {format(feedback.deduction ?? 0)}</span>}
+      {!feedback.quality && feedback.capped && <small>{text("Вычет ограничен 20% максимума и оставшимися баллами.", "Capped at 20% and the available points.")}</small>}
       {(score === null || adjusted({ score, max }, feedback)) && <span>{text("По расчёту", "Calculated")} · {format(feedback.recommended!)} / {format(task.max)}</span>}
       {score !== null && <strong>{text("Оценка преподавателя", "Teacher grade")} · {format(score)} / {format(max)}</strong>}
     </div>}

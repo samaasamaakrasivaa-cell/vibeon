@@ -1,4 +1,5 @@
 import "server-only";
+import { frozenCheckpoint } from "../assessment-profiles";
 import { randomUUID } from "node:crypto";
 import { publish } from "../live/bus";
 import { revalidatePath } from "next/cache";
@@ -33,7 +34,7 @@ export function submitAttempt(data: Snapshot, key: string, revision: Revision, a
 export function improvementTarget(cp: { status: string; results: unknown; answers: unknown },
   key: string, published: string, voice: boolean) {
   const data = snapshot(cp.results);
-  if (!data || studentRevision(data, key)) return;
+  if (!data || frozenCheckpoint(data) || studentRevision(data, key)) return;
   const interim = cp.status === checkpointStatus.review ? data.interim : undefined;
   if (!interim && cp.status !== checkpointStatus.done) return;
   if ((interim ? "interim-" + interim.version : data.publicationVersion ?? "") !== published) return;
@@ -42,17 +43,18 @@ export function improvementTarget(cp: { status: string; results: unknown; answer
   const source = interim ?? data;
   const row = checkpointResult(data.definition, answers, source.marks, source.multiMode).rows.find(r => r.id === key);
   if (!row || !practicalAnswer(row) || row.score === null || (row.type === "record") !== voice) return;
-  return { data, key, answer: answers[key], feedback: interim ? interim.feedback[key] : data.publishedFeedback?.[key], mark: { score: row.score, max: row.max } };
+  return { data, key, answer: answers[key], feedback: interim ? interim.feedback[key] : data.publishedFeedback?.[key], mark: { score: row.score, max: row.max, exact:row.exact } };
 }
 
-export function submitImprovement(target: NonNullable<ReturnType<typeof improvementTarget>>, submission: Answer) {
+export function submitImprovement(target: NonNullable<ReturnType<typeof improvementTarget>>, submission: Answer, mode: "best" | "latest" = "best") {
   const { data, key, answer, feedback, mark } = target;
   const previous = activeRevision(data, key);
+  const previousLanguage = previous?.retained ? previous.previousLanguage : previous?.language ?? data.language?.[key];
   if (previous?.phase === "submitted") {
     previous.phase = "published";
     delete previous.language;
   }
-  const revision: Revision = { id: randomUUID(), initiator: "student", phase: "submitted",
+  const revision: Revision = { id: randomUUID(), initiator: "student", ...(data.definition.assessmentVersion && {mode, previousLanguage}), phase: "submitted",
     requestedAt: new Date().toISOString(), message: "", answer, feedback, mark };
   (data.revisions ??= {})[key] ??= [];
   data.revisions[key].push(revision);

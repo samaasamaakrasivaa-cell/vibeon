@@ -783,12 +783,12 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                 </div>}
                 {editing && slotChoice === "speaking" && <Speaking4Condition key={slotReview?.attemptKey} lessonId={work.id} taskId={task.id} slot={key} batchId={batchId}
                   mode="typed" disabled={busy} language={{ text: originalSlot, revision: slotReview?.languageRevision, marks: [] }} />}
-                {editing && slotReview && slotChoice === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={slotReview.attemptKey}
+                {editing && slotReview && slotChoice === "writing" && <Ege38Review master={slotReview.master} endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={slotReview.attemptKey}
                   originalText={originalSlot} prompt={prompt} draft={slotReview.draft} published={slotReview.published} publishedDraftId={slotReview.publishedDraftId}
                   languageReady={slotReady} busy={busy}
-                  assess={async (condition, conditionBinding, repeats) => {
+                  assess={async (condition, conditionBinding, repeats, omitHeading) => {
                     let failure: string | undefined;
-                    const ok = await send({ type: "assessEge38", taskId: task.id, slot: key, condition, conditionBinding, repeats }, undefined,
+                    const ok = await send({ type: "assessEge38", taskId: task.id, slot: key, condition, conditionBinding, repeats, omitHeading }, undefined,
                       (status, reason, criterion) => { failure = ege38AssessmentMessage(status, reason, criterion); });
                     if (ok) setNotice("Черновик оценки готов.");
                     return failure;
@@ -798,9 +798,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
                     if (ok) setNotice("Оценка опубликована.");
                     return ok;
                   }}
-                  publishManual={async (marks, comments) => {
+                  publishManual={async (marks, comments, omitHeading) => {
                     if (!slotReview.attemptKey) return false;
-                    const ok = await send({ type: "publishManualEge38", taskId: task.id, slot: key, attemptKey: slotReview.attemptKey, marks, comments });
+                    const ok = await send({ type: "publishManualEge38", taskId: task.id, slot: key, attemptKey: slotReview.attemptKey, marks, comments, omitHeading });
                     if (ok) setNotice("Оценка опубликована.");
                     return ok;
                   }} />}
@@ -860,12 +860,12 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
         {task.published?.note && task.published.note !== task.comment && <p className={styles.note}>{task.published.note}</p>}
         {editing && assessment === "speaking" && <Speaking4Condition key={ege38?.attemptKey} lessonId={work.id} taskId={task.id} batchId={batchId}
           mode="typed" disabled={busy} language={{ text: originalText, revision: ege38?.languageRevision, marks: [] }} />}
-        {editing && ege38 && assessment === "writing" && <Ege38Review endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={ege38.attemptKey}
+        {editing && ege38 && assessment === "writing" && <Ege38Review master={ege38.master} endpoint={`${endpoint}/ege-condition`} taskId={task.id} batchId={batchId} attemptKey={ege38.attemptKey}
             originalText={originalText} prompt={egePrompt} draft={ege38.draft} published={ege38.published} publishedDraftId={ege38.publishedDraftId}
             languageReady={languageReady} busy={busy}
-            assess={async (condition, conditionBinding, repeats) => {
+            assess={async (condition, conditionBinding, repeats, omitHeading) => {
               let failure: string | undefined;
-              const ok = await send({ type: "assessEge38", taskId: task.id, condition, conditionBinding, repeats }, undefined,
+              const ok = await send({ type: "assessEge38", taskId: task.id, condition, conditionBinding, repeats, omitHeading }, undefined,
                 (status, reason, criterion) => { failure = ege38AssessmentMessage(status, reason, criterion); });
               if (ok) setNotice("Черновик оценки готов.");
               return failure;
@@ -875,9 +875,9 @@ export function HomeworkWriting({ initial, teacher, editId, classHref }: { initi
               if (ok) setNotice("Оценка опубликована.");
               return ok;
             }}
-            publishManual={async (marks, comments) => {
+            publishManual={async (marks, comments, omitHeading) => {
               if (!ege38.attemptKey) return false;
-              const ok = await send({ type: "publishManualEge38", taskId: task.id, attemptKey: ege38.attemptKey, marks, comments });
+              const ok = await send({ type: "publishManualEge38", taskId: task.id, attemptKey: ege38.attemptKey, marks, comments, omitHeading });
               if (ok) setNotice("Оценка опубликована.");
               return ok;
             }} />}

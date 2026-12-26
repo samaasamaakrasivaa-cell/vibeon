@@ -31,7 +31,7 @@ function GrammarTopics({ topics, lang, showLevel }: { topics: RGrammarTopic[]; l
 /** Лист отчёта: он же — PDF (печать) и страница в кабинете ученика. */
 /** answers — отдельный лист «Разбор ответов» (wrongOnly — только ошибки); иначе — отчёт без разбора ответов. */
 type Sheet = Omit<ReportPublication["sheet"], "max" | "input"> & {
-  input: Pick<ReportDataT["input"], "name" | "teen" | "level" | "skills" | "families" | "grammarDetail">;
+  input: Pick<ReportDataT["input"], "name" | "teen" | "level" | "skills" | "families" | "grammarDetail" | "partial">;
   max?: number;
 };
 type Review = Pick<ReportDataT["d"], "core" | "reading" | "listening">;
@@ -55,6 +55,9 @@ export function ReportSheet(props: SheetProps) {
         <div><div className="rpt-name">{x.name || "—"}</div><div className="rpt-sub">{x.teen ? "Placement test Teens" : "Placement test"}</div></div>
         {x.level && <div className="rpt-lvl"><span>{T.level}</span><b>{x.level}</b></div>}
       </div>
+      {x.partial && <p className="rpt-muted">{x.level
+        ? ru ? "Уровень установлен преподавателем по частичной диагностике." : "Teacher-assigned level based on a partial assessment."
+        : ru ? "Частичная диагностика. Итоговый уровень пока не определён." : "Partial assessment. Overall level pending."}</p>}
       {answers ? null : <>
       {txt("level")}
       {on.skills && (

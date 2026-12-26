@@ -58,6 +58,7 @@ export function Speaking4Review({
   binding?: string;
   disabled?: boolean;
 }) {
+  const speechWorkflow = mode === "audio" || !!language.reviewId;
   const [state, setState] = useState<Speaking4ReviewState>();
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -74,7 +75,7 @@ export function Speaking4Review({
         const data: Speaking4ReviewState = await r.json();
         if (!current) return;
         setState(data);
-        if (data.until && data.until < language.text.length) {
+        if (mode === "audio" && data.until && data.until < language.text.length) {
           cut(data.until);
           limitTime(true);
         }
@@ -97,12 +98,12 @@ export function Speaking4Review({
       current = false;
     };
   }, [endpoint, query, mode, language.text, language.reviewId, language.revision]);
-  const stop = limit ? until : language.text.length;
+  const stop = mode === "audio" && limit ? until : language.text.length;
   const uncertain = language.marks
     .map((m) => ({ ...m, i: recognitionId(language.reviewId, m) }))
     .filter((m) => m.kind === "transcription" && m.start < stop);
-  const marks = mode === "typed" ? state?.marks ?? [] : acceptedMarks(
-    language.marks.map((m) =>
+  const marks = !speechWorkflow ? state?.marks ?? [] : acceptedMarks(
+    language.marks.filter(m => mode === "audio" || (m.kind !== "pronunciation" && m.kind !== "transcription")).map((m) =>
       m.kind === "transcription"
         ? { ...m, suggestion: m.replacement, replacement: decisions[recognitionId(language.reviewId, m)] ?? "" }
         : m,
@@ -110,8 +111,8 @@ export function Speaking4Review({
     language.text,
     stop,
   );
-  const staleWriting = mode === "typed" && !!state?.approved && state.approved !== language.revision;
-  const ready = !!state?.approved && (mode === "typed"
+  const staleWriting = !speechWorkflow && !!state?.approved && state.approved !== language.revision;
+  const ready = !!state?.approved && (!speechWorkflow
     ? !staleWriting && state.until === language.text.length
     : state.reviewId === language.reviewId &&
       state.until === stop &&
@@ -224,14 +225,14 @@ export function Speaking4Review({
             ))}
           </>
         )}
-        {mode === "audio" && !ready && state?.approved && state.marks && language.restore && (
+        {speechWorkflow && !ready && state?.approved && state.marks && language.restore && (
           <button className="btn secondary sm" type="button" onClick={() => language.restore?.(state.marks!)}>
             Восстановить утверждённые пометки
           </button>
         )}
         {ready && !unresolved ? (
           <span role="status">Языковые пометки утверждены.</span>
-        ) : mode === "audio" ? (
+        ) : speechWorkflow ? (
           <button
             type="button"
             className="btn secondary sm"
@@ -246,11 +247,11 @@ export function Speaking4Review({
       {error && <p className={styles.warning} role="alert">{error}</p>}
       {notice && <span role="status">{notice}</span>}
       {ready && !unresolved && binding && (
-        <Speaking4Scoring
+        <Speaking4Scoring master={!!state?.assessmentVersion}
           recordingUrl={recordingUrl}
           key={state?.approved + binding}
           mode={mode}
-          busy={!!busy || !!disabled}
+          busy={!!state?.readOnly || !!busy || !!disabled}
           lgTotal={marks.filter((m) => m.countsAsError && m.kind !== "pronunciation").length}
           pTotal={marks.filter((m) => m.countsAsError && m.kind === "pronunciation").length}
           published={state?.published}

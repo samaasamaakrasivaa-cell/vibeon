@@ -1,3 +1,4 @@
+import type { masterQuality } from "./master";
 import { noteExplanation } from "./notes";
 import { z } from "zod";
 import type { ResponseEdit } from "../placement/ai-feedback";
@@ -18,6 +19,7 @@ export type PublishedFeedback = {
     edit: ResponseEdit; deduction: number; gross?: boolean; rate?: number; repeatOf?: number;
     reason?: "covered" | "repeat" | "ignore" | "typo" | "count";
   }[];
+  quality?: ReturnType<typeof masterQuality>["assessment"];
   task?: CheckpointTaskReview; recommended?: number; deduction?: number; capped?: boolean;
 };
 
@@ -55,6 +57,8 @@ export function checkpointFeedback(request: FeedbackRequest, language: Checkpoin
     const explanation = noteExplanation(edit);
     const key = JSON.stringify([start, end, corrected, kind]);
     if (seen.has(key)) return;
+    if (kind === "error" && result?.entries.some(e => e.index !== index && e.edit.start === start &&
+      e.edit.end === end && e.edit.corrected === corrected)) return;
     seen.add(key);
     const entry = result?.entries.find(e => e.index === index);
     numbers.set(index, notes.length + 1);
@@ -65,11 +69,12 @@ export function checkpointFeedback(request: FeedbackRequest, language: Checkpoin
       reason, deduction: entry?.deduction ?? 0,
       gross: entry?.variable && reason === "count" ? entry.gross : undefined,
       repeatOf: repeated === undefined ? undefined : numbers.get(repeated),
-      rate: entry && reason === "count" && repeated === undefined ? entry.rate : undefined,
+      rate: !task?.profile && entry && reason === "count" && repeated === undefined ? entry.rate : undefined,
     });
   });
   return { comment, advice, omitAdvice, text, speech, notes,
-    task: task && { overview: task.overview, nextStep: task.nextStep, max: task.max, score: task.score, requirements: task.requirements.map(
+    quality: result?.assessment,
+    task: task && { ...(task.profile && {profile:task.profile}), overview: task.overview, nextStep: task.nextStep, max: task.max, score: task.score, requirements: task.requirements.map(
       ({ instruction, evidence, status, explanation, tip, example, max, deduction }) => ({ instruction, evidence, status, explanation, tip, example, max, deduction })) },
     recommended: result?.score, deduction: result?.deduction, capped: result?.capped };
 }

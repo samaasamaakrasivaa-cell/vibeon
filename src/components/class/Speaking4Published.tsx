@@ -66,7 +66,7 @@ function PublishedTranscript({ report }: { report: Speaking4Report }) {
 
 export function Speaking4Published({ report, hideText = false }: { report: Speaking4Report; hideText?: boolean }) {
   const [lower, upper] = report.range;
-  const score = report.estimated ? `Ориентир до ${upper}/10` : lower === upper ? `${lower} из 10` : `${lower}–${upper} из 10`;
+  const score = report.k3===null && report.formal.includes("при сохранении К1 и К2") ? "До "+upper+" из 10" : report.estimated ? `Ориентир до ${upper}/10` : lower === upper ? `${lower} из 10` : `${lower}–${upper} из 10`;
   const criteria = [
     { label: "К1 · Решение коммуникативной задачи", score: `${report.k1}/4`, note: report.comments[0] },
     { label: "К2 · Организация высказывания", score: `${report.k2}/3`, note: report.comments[1] },

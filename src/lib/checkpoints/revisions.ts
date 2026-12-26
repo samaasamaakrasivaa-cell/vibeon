@@ -12,6 +12,9 @@ export const theoryDraftSchema = z.object({
 });
 
 export type Revision = {
+  mode?: "best" | "latest";
+  previousLanguage?: CheckpointLanguage;
+  retained?: { mark: PointMark; feedback?: PublishedFeedback };
   id: string; initiator?: "student"; phase: "open" | "submitted" | "published";
   requestedAt: string; message: string; answer?: Answer; feedback?: PublishedFeedback; mark?: PointMark;
   recording?: string; submission?: Answer; submittedAt?: string; language?: CheckpointLanguage;
@@ -33,6 +36,12 @@ export type RevisionData = {
   interim?: InterimResult;
   revisions?: Record<string, Revision[]>; revisionVersion?: string; revisionDraft?: RevisionDraft;
 };
+
+export function exactRecommendation(mark:PointMark, review:CheckpointLanguage|undefined, row:Pick<Answer,"value"|"recording">) {
+  if (!review?.confirmed || !review.draft || !review.taskReview?.profile || mark.max!==20) return;
+  const r=checkpointRecommendationBreakdown(review.taskReview,review.draft,row.recording?review.transcript??"":row.value,review.grammar,!!row.recording);
+  if (!r.unresolved && r.score===mark.score && "exact" in r) return r.exact;
+}
 
 export function verifiedPoints(mark: RevisionDraft["points"][string], review: CheckpointLanguage | undefined, row: Pick<Answer, "value" | "recording">) {
   if (!mark?.suggested) return mark;
@@ -88,7 +97,20 @@ export function interimAnswers(data: RevisionData, original: Answers): Answers {
   for (const [key, id] of Object.entries(data.interim?.attempts ?? {})) {
     const revision = data.revisions?.[key]?.find(r => r.id === id);
     if (!revision?.submission) throw new Error("Missing checkpoint attempt");
-    answers[key] = revision.submission;
+    answers[key] = revision.retained && revision.answer ? revision.answer : revision.submission;
   }
   return answers;
+}
+
+// History shows the attempt which is not the counted one. Never project private fields.
+export function historyAttempt(r: Revision): Revision {
+  return r.retained ? { ...r, answer:r.submission, mark:r.retained.mark, feedback:r.retained.feedback } : r;
+}
+
+export function keepCurrent(revision: Pick<Revision,"initiator"|"mode"|"mark">, mark: PointMark) {
+  if (revision.initiator !== "student" || revision.mode !== "best" || !revision.mark) return false;
+  if (revision.mark.max !== mark.max) return null;
+  const before=revision.mark.exact ?? {numerator:Math.round(revision.mark.score*100),denominator:100};
+  const after=mark.exact ?? {numerator:Math.round(mark.score*100),denominator:100};
+  return BigInt(before.numerator)*BigInt(after.denominator)>=BigInt(after.numerator)*BigInt(before.denominator);
 }

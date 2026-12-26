@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { checkpointRecordingUrl } from "@/lib/checkpoints/recordings";
 import { useTheoryDraft } from "./useTheoryDraft";
 import { PreviousAttempt } from "./CheckpointRevision";
-import { verifiedPoints, type Revision, type RevisionDraft } from "@/lib/checkpoints/revisions";
+import { keepCurrent, exactRecommendation, verifiedPoints, type Revision, type RevisionDraft } from "@/lib/checkpoints/revisions";
 import { confirmCheckpoint, requestCheckpointRevision } from "@/lib/checkpoints/actions";
 import { checkpointTeacherRejected, pointMark, type checkpointResult, type PointMark } from "@/lib/checkpoints/definition";
 import { multipleChoiceRescoreEnabled, type MultipleChoiceScoringMode } from "@/lib/checkpoints/multiple-choice";
@@ -15,6 +15,7 @@ import { missingCoaching, type CheckpointLanguage } from "@/lib/checkpoints/lang
 import { useT } from "@/lib/i18n/client";
 import { Icon } from "../Icon";
 import { maxAdvice, adjusted, checkpointFeedback, feedbackPriorities, needsManualReason, type FeedbackRequest, type PublishedFeedback } from "@/lib/checkpoints/feedback";
+import { CheckpointKeyEditor } from "./CheckpointKeyEditor";
 import { CheckpointFeedback } from "./CheckpointFeedback";
 import { CheckpointAnswerCard } from "./CheckpointAnswerCard";
 import { CheckpointQuestionNote } from "./CheckpointQuestionNote";
@@ -24,7 +25,7 @@ import { CheckpointReport, type CheckpointReportMeta } from "./CheckpointReport"
 type Result = ReturnType<typeof checkpointResult>;
 
 export function CheckpointReview({ id, version, revisionVersion = "", revisions = {}, initialDraft, hasInterim, result, published, publishedFeedback, language, questionNotes, meta, publishedScores, savedMultiMode }: {
-  revisions?: Record<string, Pick<Revision, "phase" | "id" | "initiator" | "answer" | "feedback" | "message" | "mark">[]>;
+  revisions?: Record<string, Pick<Revision, "phase" | "mode" | "id" | "initiator" | "answer" | "feedback" | "message" | "mark">[]>;
   revisionVersion?: string; initialDraft?: RevisionDraft; hasInterim?: boolean;
   publishedFeedback?: Record<string, PublishedFeedback>;
   savedMultiMode?: MultipleChoiceScoringMode;
@@ -80,14 +81,16 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
     if (change) {
       const parsed = pointMark.safeParse({ max: Number(change.max), score: Number(change.score) });
       if (!change.score.trim() || !parsed.success) return { ...row, score: null, right: null };
-      input[row.id] = parsed.data;
-      return { ...row, ...parsed.data, right: parsed.data.score === parsed.data.max };
+      const suggested=!!change.suggested && !!row.assessmentVersion;
+      const exact=suggested ? exactRecommendation(parsed.data,reviews[row.id],row) : undefined;
+      input[row.id] = {...parsed.data,suggested};
+      return { ...row, ...parsed.data, exact, right: parsed.data.score === parsed.data.max };
     }
     const decision = decisions[row.id];
     if (decision === undefined) return row;
     input[row.id] = decision;
     const right = decision ?? row.automatic;
-    return { ...row, right, score: Number(right) };
+    return { ...row, right, score: decision==null && row.automaticScore!=null ? row.automaticScore : Number(right)*row.max };
   });
   const unmarked = rows.some(row => row.score === null);
   const graded = rows.filter(row => row.graded);
@@ -179,7 +182,9 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
       const revision = latest(row.id);
       const review = revision?.phase === "open" ? revision.feedback :
         previews.has(row.id) ? previews.get(row.id) : revision?.phase === "submitted" ? undefined : publishedFeedback?.[row.id];
-      return { ...row, feedback: review ?? undefined,
+      const keep = revision?.phase === "submitted" && row.score != null &&
+        keepCurrent(revision,{score:row.score,max:row.max,exact:row.exact});
+      return { ...row, ...(keep && revision.mark && {score:revision.mark.score,exact:revision.mark.exact,right:revision.mark.score===revision.mark.max}), feedback: review ?? undefined,
         audio: row.recording ? checkpointRecordingUrl(id, row.id, row.recording) : undefined };
     })}
       correct={!changed ? publishedScores?.correct ?? correct : correct}
@@ -190,7 +195,7 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
         const revision = latest(row.id);
         const open = revision?.phase === "open";
         const fields = points[row.id] ?? {
-          max: original.score === null ? String(revision?.mark?.max ?? "") : String(original.max), score: original.score === null ? "" : String(original.score),
+          max: original.assessmentVersion ? "20" : original.score === null ? String(revision?.mark?.max ?? "") : String(original.max), score: original.score === null ? "" : String(original.score),
         };
         const edit = (name: "max" | "score", value: string) =>
           setPoints(current => ({ ...current, [row.id]: { ...fields, ...current[row.id], [name]: value, suggested: false } }));
@@ -241,14 +246,20 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
                 : ru ? "Новый ответ · оцените заново" : "New answer · grade again"}</strong>}
               {revisions[row.id].map((r, i) => <details key={r.id} open={open && r === revision}>
                 <summary className="cursor-pointer">{ru ? "История доработки" : "Revision history"} {i + 1}</summary>
+                {r.phase === "submitted" && r.mode && <p>{r.mode === "best"
+                  ? ru ? "Учитывается лучший балл. При равенстве сохраняется прежний ответ." : "Best score counts. Previous answer wins ties."
+                  : ru ? "Новый балл заменит предыдущий." : "New score replaces previous score."}</p>}
                 <PreviousAttempt id={id} item={row.id} revision={r} />
               </details>)}
             </div>}
             {languageReview}
           </> : languageReview}
           actions={<>
+            {row.assessmentVersion && row.graded && row.choices && row.expected && <CheckpointKeyEditor
+              key={version+revisionVersion+row.id} id={id} item={row.id} options={row.choices} expected={row.expected}
+              disabled={pending||changed||conflict||editing}/>}
             <CheckpointQuestionNote id={id} itemId={row.id} note={questionNotes?.[row.id]} />
-            {!row.manual && row.type !== "test-multi" && row.answered && <button className="plflag prcredit" type="button" disabled={pending || conflict}
+            {!row.manual && (row.type !== "test-multi" || row.automaticScore!==undefined) && row.answered && <button className="plflag prcredit" type="button" disabled={pending || conflict}
               onClick={() => autosave.change({ mode: multiMode, decisions: { ...decisions, [row.id]: overridden ? null : !row.right } })}>
               <Icon name={overridden ? "undo" : row.right ? "close" : "check"} size="sm" />{t(decisionLabel)}
             </button>}
@@ -270,7 +281,7 @@ export function CheckpointReview({ id, version, revisionVersion = "", revisions 
             </div>}
             <label className="field">Максимальный балл
               <input className="input" type="number" min="0.01" max="1000" step="0.01" inputMode="decimal" value={fields.max}
-                disabled={pending || busy[row.id]} onChange={event => edit("max", event.target.value)} />
+                disabled={!!row.assessmentVersion || pending || busy[row.id]} onChange={event => edit("max", event.target.value)} />
             </label>
             <label className="field">Балл ученика
               <input className="input" type="number" min="0" max={fields.max || undefined} step="0.01" inputMode="decimal"

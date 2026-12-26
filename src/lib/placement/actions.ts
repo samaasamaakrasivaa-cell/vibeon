@@ -20,6 +20,7 @@ import { coreInstruction, getBank, isOwner, TEEN_READY, trackOf, type Track } fr
 import { describe5, RUB_V2, rubricOf } from "./rubric";
 import { checkCore, typoOk, emptyState, EXPECT, pickTask, PlacementCoverageError, PL_LEVELS, SECTIONS, STEPS, stepIdx, type Section, summarize, words, type CoreItem, type Expect, type ListenItem, type ReadItem, type SpeakItem, type WriteItem } from "./engine";
 import { addNextText, advance, begin, closeSection, doneOf, ensureTasks, enter, goTo, json, LATER, availOf, openOf, partsOf, publicView, stateOf, touch, type Later, type PView } from "./run";
+import { newAssessmentVersion, readOnlyAssessment } from "../assessment-profiles";
 import { teacherReview, missingReassessment } from "./teacher-review";
 import { acceptOpenAnnotations, annotationRevision, applyScore, EDIT_CATEGORIES, EDIT_KINDS, missingTeacherExample, parsePlacementEdits, teacherPlacementNote, type AnnotationDecision } from "./ai-feedback";
 import { evaluateWritingPilot, writingPilotMode, WRITING_PILOT_VERSION } from "./writing-pilot";
@@ -43,7 +44,9 @@ async function load(id: string) {
   const acc = await attemptFor(id);
   if (!acc || acc.who !== "taker") throw new Error("not found");
   if (acc.a.status === "submitted" || acc.a.status === "reviewed") throw new Error("done");
-  return { ...acc, st: stateOf(acc.a.state) };
+  const st = stateOf(acc.a.state);
+  if (readOnlyAssessment("placement", st.assessmentVersion)) throw Error("assessmentReadOnly");
+  return { ...acc, st };
 }
 async function save(id: string, st: ReturnType<typeof stateOf>, extra: Record<string, unknown> = {}) {
   touch(st);
@@ -53,6 +56,7 @@ async function save(id: string, st: ReturnType<typeof stateOf>, extra: Record<st
 }
 const wrap = async (fn: () => Promise<R>): Promise<R> => {
   try { return await fn(); } catch (e) {
+    if (e instanceof Error && e.message === "assessmentReadOnly") return { ok:false, error:e.message };
     if (!(e instanceof Error && (e.message === "done" || e.message === "not found"))) console.error("[placement]", e instanceof Error ? e.stack : e);
     if (e instanceof PlacementCoverageError) return { ok: false, error: "coverage" };
     return { ok: false, error: e instanceof Error && e.message === "done" ? "done" : "not found" };
@@ -303,7 +307,7 @@ export async function startGuest(code: string, name: string, contact: string, co
   if (!c) return { ok: false, error: "contact" };
   if (!consent) return { ok: false, error: "consent" };
   const token = randomToken(24);
-  const a = await db.placementAttempt.create({ data: { teacherId: link.teacherId, linkId: link.id, mode: "link", guestName: n, guestContact: c, token, track: trackOf(link.track), state: json(emptyState(null, trackOf(link.track))) } });
+  const a = await db.placementAttempt.create({ data: { teacherId: link.teacherId, linkId: link.id, mode: "link", guestName: n, guestContact: c, token, track: trackOf(link.track), state: json({ ...emptyState(null, trackOf(link.track)), assessmentVersion: newAssessmentVersion("placement") }) } });
   (await cookies()).set(ptCookie(a.id), token, { httpOnly: true, secure: secureCookies, sameSite: "lax", path: "/", maxAge: 60 * 24 * 3600 });
   return { ok: true, id: a.id };
 }
@@ -314,6 +318,7 @@ async function teacherAttempt(id: string) {
   const me = await requireUser("TEACHER");
   const a = await db.placementAttempt.findUnique({ where: { id }, include: { student: true } });
   if (!a || a.teacherId !== me.id) throw new Error("not found");
+  if (readOnlyAssessment("placement", (a.state as { assessmentVersion?: string } | null)?.assessmentVersion)) throw Error("assessmentReadOnly");
   return { me, a };
 }
 // Не позволяем открытой ранее вкладке перезаписать новую версию проверки.
@@ -367,7 +372,7 @@ export async function selfPlacement(fresh = false, trackIn?: Track): Promise<R> 
     const open = await db.placementAttempt.findFirst({ where: unfinished, orderBy: { createdAt: "desc" } });
     if (open) return { ok: true, id: open.id };
   }
-  const a = await db.placementAttempt.create({ data: { teacherId: me.id, mode: "self", track, token: randomToken(24), state: json(withSeen(emptyState(null, track), await seenBy({ teacherId: me.id, mode: "self", track }))) } });
+  const a = await db.placementAttempt.create({ data: { teacherId: me.id, mode: "self", track, token: randomToken(24), state: json({ ...withSeen(emptyState(null, track), await seenBy({ teacherId: me.id, mode: "self", track })), assessmentVersion: newAssessmentVersion("placement") }) } });
   return { ok: true, id: a.id };
 }
 
@@ -444,7 +449,7 @@ export async function assignPlacement(studentId: string, expected?: string | nul
     if (!student || await tx.checkpoint.findFirst({ where: { studentId, kind: "entry", status: { in: ["assigned", "review"] } } })) return null;
     const r = await tx.roadmap.findFirst({ where: { studentId }, orderBy: { createdAt: "desc" } });
     const checkpoint = await tx.checkpoint.create({ data: { studentId, roadmapId: r?.id ?? null, kind: "entry", source: "placement" } });
-    await tx.placementAttempt.create({ data: { teacherId: me.id, studentId, checkpointId: checkpoint.id, mode: "student", track, token: randomToken(24), state: json({ ...withSeen(emptyState(expectOf(expected), track), seen), ...(parts ? { parts } : {}), ...(base ?? {}) }) } });
+    await tx.placementAttempt.create({ data: { teacherId: me.id, studentId, checkpointId: checkpoint.id, mode: "student", track, token: randomToken(24), state: json({ ...withSeen(emptyState(expectOf(expected), track), seen), ...(parts ? { parts } : {}), ...(base ?? {}), assessmentVersion: newAssessmentVersion("placement") }) } });
     return checkpoint;
   });
   if (!c) return { ok: false, error: (await getT()).t("rm.assignConflict") };
@@ -565,7 +570,7 @@ export async function decidePlacementSpeechLanguage(id: string, expected: string
 }
 
 export async function decidePlacementAnnotation(id: string, kind: "writing" | "speaking", expected: string,
-  change: AnnotationDecision): Promise<R & { edits?: PlScore["edits"]; comments?: Record<string, string>; note?: string; reviewCriterion?: string }> {
+  change: AnnotationDecision): Promise<R & { edits?: PlScore["edits"]; comments?: Record<string, string>; note?: string; reviewCriterion?: string; refreshed?: PlScore; teacherNote?: string }> {
   return wrap(async () => {
     const { a, me } = await teacherAttempt(id);
     if ((kind !== "writing" && kind !== "speaking") || !change ||
@@ -608,23 +613,55 @@ export async function decidePlacementAnnotation(id: string, kind: "writing" | "s
       category !== annotation.category || explanation !== annotation.explanation;
     const needsExplanation = materiallyChanged && notes[annotation.criterion] === result.why[annotation.criterion];
     if (needsExplanation) delete notes[annotation.criterion];
-    const note = materiallyChanged && draft.active[summaryKey] === result.summary ? "" : draft.active[summaryKey];
+    let note = materiallyChanged && draft.active[summaryKey] === result.summary ? "" : draft.active[summaryKey];
+    let refreshed: PlScore | undefined;
+    let privateUpdate: SkillTeacherNotes | undefined;
+    const taskId = state.speaking?.id;
+    if (kind === "speaking" && materiallyChanged && taskId) {
+      const item = state.items[taskId] as SpeakItem;
+      const diagnostics = draft.stored.placementDiagnosticHistory;
+      const match = Array.isArray(diagnostics) && diagnostics.find(d => d?.protocol === 4 && d.taskId === taskId &&
+        d.kind === "speaking" && d.at === result.at && d.languageRevision === result.languageRevision);
+      const checked: ProductionDraft | undefined = match?.checked;
+      const evidence = rubricSpeakingEvidence(answers, edits);
+      const regenerated = checked && formatProductionFeedback({
+        kind: "speaking", lang: "ru", level: item.level, below: "", task: item.intro_en ?? item.intro_ru,
+        points: item.questions.map(q => q.q), answers: evidence.readable,
+        criteria: RUB_V2.speaking.map(c => ({ id: c.id, name: c.name_ru, level: "", below: "" })),
+      }, checked, { edits, unplaced: result.unplaced ?? 0 });
+      // Pre-protocol drafts have no verifiable evidence to regenerate from.
+      const why = regenerated?.score.why ?? {};
+      refreshed = { ...result, edits, why, summary: regenerated?.score.summary ?? "", feedback: undefined,
+        needsExamples: regenerated ? regenerated.score.needsExamples : [annotation.criterion] };
+      for (const id of Object.keys(result.why)) {
+        if (version.approvedCriteria.includes(id) || draft.active.sc?.[id] !== result.why[id]) continue;
+        if (why[id]) notes[id] = why[id];
+        else delete notes[id];
+      }
+      if (draft.active.sNote === result.summary) note = refreshed.summary;
+      const previous = draft.stored.speakingTeacherNotes?.[taskId];
+      if (previous?.generated !== undefined) {
+        const generated = regenerated?.teacherNote ?? "";
+        privateUpdate = { ...draft.stored.speakingTeacherNotes,
+          [taskId]: { generated, text: previous.text === previous.generated ? generated : previous.text } };
+      }
+    }
     const assessment = draft.edit({
       [noteKey]: notes,
       [summaryKey]: note,
-      ai: { ...draft.active.ai, [kind]: { ...result, edits,
+      ai: { ...draft.active.ai, [kind]: refreshed ?? { ...result, edits,
         ...(needsExplanation ? { needsExamples: [...new Set([...(result.needsExamples ?? []), annotation.criterion])] } : {}),
       } },
     });
     const history: unknown[] = Array.isArray(draft.stored.placementAnnotationEvents) ? draft.stored.placementAnnotationEvents : [];
-    const review = { ...assessment, placementAnnotationEvents: [...history, {
+    const review = { ...assessment, ...(privateUpdate && { speakingTeacherNotes: privateUpdate }), placementAnnotationEvents: [...history, {
       at: new Date().toISOString(), actor: me.id, kind, expected, taskId: state[kind]?.id,
       index: adding ? oldEdits.length : change.index, previous: adding ? null : annotation, next: edited,
     }] };
     const saved = await db.placementAttempt.updateMany({ where: { ...revision(a), state: { equals: json(a.state) } }, data: { review: json(review) } });
     if (!saved.count) return changed;
     revalidatePath(`/teacher/placement/${id}`);
-    return { ok: true, edits, comments: notes, note, ...(needsExplanation ? { reviewCriterion: annotation.criterion } : {}) };
+    return { ok: true, edits, comments: notes, note, refreshed, teacherNote: taskId ? privateUpdate?.[taskId]?.text : undefined, ...(needsExplanation ? { reviewCriterion: annotation.criterion } : {}) };
   });
 }
 
@@ -1359,7 +1396,7 @@ export async function aiScore(id: string, kind: "writing" | "speaking", transcri
         const evidence = rubricSpeakingEvidence(answers, language.edits);
         const clear = evidence.readable.map((text) => /[\p{L}\p{N}]/u.test(text.replace(/\[unclear\]/gu, "")) ? text : "");
         if (!clear.some(Boolean)) return { ok: false, error: "emptySpeech" };
-        const input = { ...request, kind, points, answers: clear, languageEvidence: evidence.examples };
+        const input = { ...request, kind, points, answers: clear, languageEvidence: evidence.examples, excludedEvidence: evidence.excluded };
         checked = await run("plspeaking", input, ctx, { singleAttempt: true });
         feedback = formatProductionFeedback(input, checked, {
           edits: language.edits.filter((edit) => edit.decision === "dismissed" || edit.kind === "uncertain" || evidence.verified.includes(edit) ||

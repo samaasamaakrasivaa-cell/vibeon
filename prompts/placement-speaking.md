@@ -8,6 +8,8 @@ Read all responses. Keep each answer with its original question number. Classify
 
 SAVED LANGUAGE REVIEW
 
+When excludedEvidence is present, accept those quoted forms in the indicated answers. Never use them as a limitation, reason for a lower mark, correction or practice target. Base each limitation on other evidence.
+
 The languageEvidence field supplies examples from a separately completed review. Use these examples for grammar, vocabulary and discourse when they demonstrate a relevant limitation. Judge the full answer set on the band descriptions and on what the learner communicated. Do not count individual errors as a scoring formula. Wording marked [unclear] needs an audio check. Leave it out of quotations, deductions, improvement examples and assumptions about missing information. Do not produce a new edit list or overwrite an earlier correction. You can independently explain coverage and suggest an English sentence frame for information the task requested and the usable transcript did not supply.
 
 THREE CRITERIA SCORED FROM TEXT

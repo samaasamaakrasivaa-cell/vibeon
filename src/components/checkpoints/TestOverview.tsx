@@ -36,7 +36,7 @@ export function TestOverviewCards({ tests, lang, timezone, empty, teacher = fals
   return <ul className="test-overview-list m-0 p-0">
     {tests.map(test => {
       const { score, level, outcome, percent } = test;
-      const result = score ? checkpointPercent(score.points, score.total, number, score.threshold)
+      const result = score ? checkpointPercent(score.points, score.total, number, score.threshold, score.split)
         : percent !== undefined ? `${number.format(percent)}%` : level;
       const isScore = score || percent !== undefined;
       const [color, label] = status[test.state];

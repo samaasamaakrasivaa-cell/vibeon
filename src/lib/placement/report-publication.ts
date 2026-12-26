@@ -38,7 +38,7 @@ function reportContent(r: ReportDataT, cfg?: RCfg) {
     lang, on: { ...on, answers: false },
     texts: Object.fromEntries(Object.entries(texts).filter(([block]) => on[block as keyof typeof on])),
     sheet: {
-      input: { name, teen, level, skills: on.skills ? skills : {}, families: on.grammar && !grammarDetail?.topics.length ? families : [], grammarDetail: on.grammar ? grammarDetail : undefined },
+      input: { ...(r.input.partial && {partial:true}), name, teen, level, skills: on.skills ? skills : {}, families: on.grammar && !grammarDetail?.topics.length ? families : [], grammarDetail: on.grammar ? grammarDetail : undefined },
       writing, speaking, max: r.max, date: r.date,
     },
     answers: studentAnswers(r.d),
