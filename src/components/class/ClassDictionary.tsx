@@ -34,7 +34,7 @@ type Props = {
 };
 
 export function ClassDictionary({ translateV2, lessonId, preview, canSave, recipient, audience, who = "all", onWho, save }: Props) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const [query, setQuery] = useState("");
   const [lookup, setLookup] = useState<Lookup | null>(null);
   const [loading, setLoading] = useState(false);
@@ -46,6 +46,7 @@ export function ClassDictionary({ translateV2, lessonId, preview, canSave, recip
   useEffect(() => () => request.current?.abort(), []);
 
   const word = query.trim();
+  const tooLong = translateV2 && word.length > 120;
   const confirmation = saved?.ok && saved.status === "confirm" ? saved : null;
   const success = saved?.ok && (saved.status === "added" || saved.status === "updated") ? saved : null;
   const current = wordTranslations(confirmation?.existing.translation ?? null).join("; ");
@@ -55,7 +56,7 @@ export function ClassDictionary({ translateV2, lessonId, preview, canSave, recip
     : lookup && !options.length ? t("cls.dictEmpty") : null;
 
   const search = async () => {
-    if (!word || preview || loading || saving) return;
+    if (!word || tooLong || preview || loading || saving) return;
     const controller = new AbortController();
     request.current = controller;
     setLoading(true);
@@ -97,7 +98,7 @@ export function ClassDictionary({ translateV2, lessonId, preview, canSave, recip
     <div>
       <h3 className="mb-2">{t("cls.dict")}</h3>
       <form className="flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void search(); }}>
-        <input className="input grow min-w-0" value={query} maxLength={120} autoFocus
+        <input className="input grow min-w-0" value={query} maxLength={translateV2 ? undefined : 120} autoFocus
           aria-label={t("cls.dictPh")} placeholder={t("cls.dictPh")} disabled={saving}
           onChange={(event) => {
             request.current?.abort();
@@ -108,8 +109,11 @@ export function ClassDictionary({ translateV2, lessonId, preview, canSave, recip
             setTranslation("");
             setSaved(null);
           }} />
-        <button type="submit" className="btn primary sm" disabled={!word || preview || loading || saving}>{t("cls.dictSearch")}</button>
+        <button type="submit" className="btn primary sm" disabled={!word || tooLong || preview || loading || saving}>{t("cls.dictSearch")}</button>
       </form>
+      {translateV2 && <p className="hint mt-2">{lang === "ru"
+        ? "Для поиска введите до 8 слов и 80 символов. Предложение выделите в задании."
+        : "Search up to 8 words and 80 characters. Select sentences in the exercise."}</p>}
       {audience && audience.length > 0 && (
         <div className="cls-who mt-2" role="group" aria-label={t("cls.dictWho")}>
           <span className="cls-who-l">{t("cls.dictWho")}</span>
@@ -178,7 +182,7 @@ export function ClassDictionary({ translateV2, lessonId, preview, canSave, recip
           ))}
         </ul>
       )}
-      {word && (
+      {word && !tooLong && (
         <div className="mt-3 flex flex-col gap-2">
           {canSave && !preview && !success && (
             <>

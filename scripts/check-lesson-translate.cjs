@@ -101,6 +101,8 @@ module.exports = async ({ teacher, student, lessonId }) => {
   for (const value of ["Hidden clue", "not from this lesson", "teacher", "mail@example.test", "cat ".repeat(130)]) {
     assert.equal((await post(student, value)).status(), 400);
   }
+  const note = await db.task.create({ data: { templateId, type: "note", title: "Private", content: "Private note" } });
+  assert.equal((await post(teacher, "Private note", note.id)).status(), 400);
   await db.lessonInstance.update({ where: { id: lessonId }, data: { live: { contextTranslation: false } } });
   assert.equal((await post(student, "cat")).status(), 400);
   assert.equal(await count(), before);

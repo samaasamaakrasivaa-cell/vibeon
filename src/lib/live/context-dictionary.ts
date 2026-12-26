@@ -45,6 +45,7 @@ export async function lessonDictionaryContext(access: Access, input: unknown, se
     .replace(/\{(blue|red|green|purple|orange)\}([\s\S]+?)\{\/\w*\}/g, "$2");
   const taskOptions = (task.options ?? {}) as TaskOptions;
   if (selectedOnly) {
+    if (task.type === "note" || task.type === "dictation") return null;
     // Check only public reading text. Never search arbitrary options, keys or answer payloads.
     const parsed = parse(task.type as TaskType, task.content);
     const sources = [task.title, ...(taskOptions.images ?? []).map(image => image.caption ?? "")];
@@ -55,12 +56,12 @@ export async function lessonDictionaryContext(access: Access, input: unknown, se
       case "test": sources.push(parsed.context ?? "", ...parsed.qs.flatMap(q => [q.q, ...q.options])); break;
       case "tf": sources.push(...parsed.items.map(item => item.s)); break;
       case "wordset": sources.push(...parsed.items.flatMap(item => [item.word, item.ex])); break;
-      case "lines": if (task.type !== "dictation") sources.push(...parsed.items); break;
+      case "lines": sources.push(...parsed.items); break;
       case "mark": sources.push(...parsed.lines.map(line => line.map(s => s.v).join(""))); break;
       case "pairs": sources.push(...parsed.pairs.flat()); break;
       case "columns": sources.push(...parsed.cols.flatMap(c => [c.name, ...c.words])); break;
       case "sentences": sources.push(...parsed.items.flat()); break;
-      case "text": if (["text", "info", "note", "essay", "record"].includes(task.type)) sources.push(parsed.text); break;
+      case "text": if (["text", "info", "essay", "record"].includes(task.type)) sources.push(parsed.text); break;
     }
     return sources.some(source => compact(strip(source)).includes(word)) ? { word, sentence: word } : null;
   }
