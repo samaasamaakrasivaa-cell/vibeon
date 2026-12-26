@@ -33,7 +33,7 @@ import styles from "./ClassRoom.module.css";
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { type NoteState, useSharedNotes } from "./useSharedNotes";
-import { useClassResume } from "./class-resume";
+import { linkedLessonTask, useClassResume } from "./class-resume";
 import { useReadingPosition } from "./reading-position";
 import { compareMessages, MESSAGE_LIMIT, mergeMessages, mergePersonal, type MessagePosition, type PersonalMessage } from "@/lib/chat/messages";
 import { PracticePrompt } from "../student/PracticePrompt";
@@ -670,6 +670,16 @@ export function ClassRoom({ d }: { d: ClassData }) {
     flashTask(taskId);
     setScrollTarget({ lesson: d.id, taskId });
   }, [d.id, d.tasks, flashTask, spotlightRubric, teacher]);
+  // A link to a second card in the already open lesson only changes
+  // the fragment. No new document or server snapshot is guaranteed.
+  useEffect(() => {
+    const followLink = () => {
+      const task = linkedLessonTask(d);
+      if (task) spotlight(task.id, "lesson");
+    };
+    window.addEventListener("hashchange", followLink);
+    return () => window.removeEventListener("hashchange", followLink);
+  }, [d, spotlight]);
   const showStudentNavigation = useCallback((view: LiveState, assignment: ClassData["homework"]) => {
     const last = lastStudentNavigation.current;
     const at = navigationTime(view);

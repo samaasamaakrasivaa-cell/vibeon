@@ -22,15 +22,18 @@ function entry() {
     .map(k => query.get(k)).concat(location.hash.startsWith("#task-") ? location.hash : ""));
 }
 
+export function linkedLessonTask(d: ClassData) {
+  if (d.initialTab !== "lesson" || !location.hash.startsWith("#task-")) return;
+  return d.tasks.find(t => t.id === location.hash.slice(6) && t.section === "lesson" && !t.hidden &&
+    (d.role === "teacher" || (!t.options.teacherOnly && !d.live.hidden?.includes(t.id))));
+}
+
 function readPlace(key: string, d: ClassData): Place | undefined {
   try {
     // A task link opens the requested visible card even when a previous
     // visit to this lesson ended on another tab.
-    if (d.initialTab === "lesson" && location.hash.startsWith("#task-")) {
-      const task = d.tasks.find(t => t.id === location.hash.slice(6) && t.section === "lesson" && !t.hidden &&
-        (d.role === "teacher" || (!t.options.teacherOnly && !d.live.hidden?.includes(t.id))));
-      if (task) return { tab: "lesson", rubric: task.rubricId, index: 0, viewer: "", note: "", target: task.id };
-    }
+    const task = linkedLessonTask(d);
+    if (task) return { tab: "lesson", rubric: task.rubricId, index: 0, viewer: "", note: "", target: task.id };
     const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     const reload = navigation?.type === "reload" && new URL(navigation.name).pathname === location.pathname;
     const saved = JSON.parse(sessionStorage.getItem(key) ?? "null");
