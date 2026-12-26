@@ -7,8 +7,11 @@
   "progress": {
     "base_sha": "62a4b62e967023d4aa82309a0c8c500265bcfc50",
     "branch": "codex/builder/654-wordset",
-    "next": "Implement and verify wordset with preserved history.",
-    "stage": "implementation"
+    "head_sha": "8a75b6ecaaa9451483884e4863f1cd2645b8ea68",
+    "next": "Check exact CI and lab, coordinate review.",
+    "pr": 656,
+    "stage": "review",
+    "test_run": 51992740224
   },
   "release": null,
   "source": "direct",
