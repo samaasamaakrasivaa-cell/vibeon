@@ -1,3 +1,4 @@
+import { savedEntry } from "@/lib/tasks/saved-entry";
 import { lessonTranslateEnabled } from "@/lib/ai/gateway";
 import { archivedMaterialSections, isArchivedMaterial } from "@/lib/tasks/archived-material";
 import { publicLearnerAnswer } from "@/lib/class/lesson-answers";
@@ -132,7 +133,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
       times: Object.fromEntries(rows.filter((a) => a.lessonMs || a.hwMs).map((a) => [a.taskId, [a.lessonMs, a.hwMs]])) as Record<string, [number, number]>,
       reviews: Object.fromEntries(rows.filter((a) => a.teacherReview).map((a) => [a.taskId, a.teacherReview as Review])),
       aiDrafts: role === "teacher" ? Object.fromEntries(rows.filter((a) => a.aiDraft).map((a) => [a.taskId, a.aiDraft as AiCheck])) : {},
-      words: allWords.filter((w) => w.studentId === sid).map((w) => ({ id: w.id, word: w.word, translation: w.translation, example: w.example, hasOwnExample: !!w.ownExample, level: w.level })),
+      words: allWords.filter((w) => w.studentId === sid).map((w) => ({ id: w.id, word: w.word, translation: w.translation, definition:w.definition, example: w.example, hasOwnExample: !!w.ownExample, level: w.level })),
       note: slot.find((x) => x.studentId === sid)?.studentNote ?? "",
     };
   };
@@ -354,6 +355,21 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   // черновики проверки ИИ видит только учитель
   const aiDrafts = role === "teacher" ? Object.fromEntries(answersRows.filter((a) => a.aiDraft).map((a) => [a.taskId, a.aiDraft as AiCheck])) : {};
   const lessonWords = visibleTasks.filter((x) => x.type === "wordset" && !("homeworkOnly" in x)).flatMap((x) => { const p = parse("wordset", x.content); return p.kind === "wordset" ? p.items.map((item, index) => ({ ...item, taskId: x.id, index })) : []; });
+  // Never re-parent a personal word saved in another lesson. Only the learner
+  // receives a membership bit, never the other card, its id or personal notes.
+  const alreadySaved: Record<string,{hasOwnExample:boolean}> = {};
+  const terms = lessonWords.filter(e=>e.definition!==undefined);
+  if (role==="student" && lesson.studentId && terms.length) {
+    const matches=await db.word.findMany({
+      where:{studentId:lesson.studentId,student:{userId:user.id},word:{in:[...new Set(terms.map(e=>e.word.replace(/\s+/g," ")))],mode:"insensitive"},
+        OR:[{sourceLessonId:null},{sourceLessonId:{notIn:ids}}]},
+      select:{word:true,translation:true,definition:true,example:true,ownExample:true},
+    });
+    for (const entry of terms) {
+      const match = savedEntry(matches, entry);
+      if (match) alreadySaved[entry.taskId+":"+entry.index] = { hasOwnExample: !!match.ownExample };
+    }
+  }
   const chatGroupId = group ? host.groupId ?? lesson.groupId : null;
   const chatScope: ChatScope | null = chatGroupId ? `group:${chatGroupId}` : lesson.studentId ? `personal:${lesson.studentId}` : null;
   const chatReads = chatScope && !preview ? chatReadReceipts(user.notify, chatScope) : undefined;
@@ -406,7 +422,7 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
         tgLinked: role === "student" ? !!user.telegramChatId : null,
         carriedFrom: carriedFrom ? carriedFrom.toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { day: "numeric", month: "long", timeZone: user.timezone }) : null,
         homework: homeworkAssignment,
-        lessonWords, words: words.map((w) => ({ id: w.id, word: w.word, translation: w.translation, example: w.example, hasOwnExample: !!w.ownExample, level: w.level })),
+        lessonWords, alreadySaved, words: words.map((w) => ({ id: w.id, word: w.word, translation: w.translation, definition:w.definition, example: w.example, hasOwnExample: !!w.ownExample, level: w.level })),
         chatTimeZone: tz, chatGroupId,
         messages: (group ? [...(grp?.messages ?? [])] : messages).reverse().map((row) => messageForViewer(personalMessage(row), user.id, chatReads)),
         ...(group ? { chatNames } : {}),

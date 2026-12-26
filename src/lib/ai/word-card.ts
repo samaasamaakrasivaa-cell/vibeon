@@ -10,7 +10,7 @@ export function wordCardInput(word: unknown, translation: unknown) {
   return { word: query, translation: meaning };
 }
 
-export type WordCardInput = NonNullable<ReturnType<typeof wordCardInput>>;
+export type WordCardInput = NonNullable<ReturnType<typeof wordCardInput>> & { definition?: string; level?: string };
 const english = (max: number) => z.string().trim().min(3).max(max)
   .regex(/^[\p{Script=Latin}\p{M}\d .,!?:;'"’“”()\u2013\u2014-]+$/u);
 const details = z.object({

@@ -243,12 +243,12 @@ function PersonalWordCard({ word, accent, level, onDelete, onAddSynonym }: {
           <button type="button" className="iconbtn" aria-label={t("common.delete")} onClick={onDelete}><Icon name="close" size="sm" /></button>
         </div>
       </header>
+      {definition && <p className={styles.detail}><b>{t("wd.cardDefinition")}</b> <span className="whitespace-pre-wrap" lang="en">{definition}</span></p>}
       {word.translation && <p className={styles.translation} lang="ru">{word.translation}</p>}
-      {definition && <p className={styles.detail}><b>{t("wd.cardDefinition")}</b> <span lang="en">{definition}</span></p>}
       {example && (
         <div className={styles.example}>
           <b>{t("wd.cardExample")}</b>
-          <p lang="en">{splitWordExample(example, word.word).map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part)}</p>
+          <p className="whitespace-pre-wrap" lang="en">{splitWordExample(example, word.word).map((part, i) => i % 2 ? <strong key={i}>{part}</strong> : part)}</p>
         </div>
       )}
       {word.meanings.length > 1 && (
@@ -508,8 +508,8 @@ function Trainer(p: Props & { accent: string }) {
             {flip ? (
               <>
                 {card.w.translation && <div className="text-[19px]">{card.w.translation}</div>}
-                {card.w.definition?.trim() && <div className={card.w.translation ? "small" : "text-[19px]"} lang="en">{card.w.definition}</div>}
-                {card.w.example && <i className="small muted" lang="en">{card.w.example}</i>}
+                {card.w.definition?.trim() && <div className={card.w.translation ? "small" : "text-[19px]"} style={{whiteSpace:"pre-wrap"}} lang="en">{card.w.definition}</div>}
+                {card.w.example && <i className="small muted whitespace-pre-wrap" lang="en">{card.w.example}</i>}
               </>
             ) : <span className="hint">{t("wd.tapToFlip")}</span>}
           </div>

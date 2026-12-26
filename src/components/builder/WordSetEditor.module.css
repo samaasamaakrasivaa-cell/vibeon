@@ -1,0 +1,16 @@
+@media (max-width: 540px) {
+  .editor :global(.ted-l) > div:first-child {
+    flex-wrap: wrap;
+  }
+
+  .editor button {
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .editor :global(.seg) {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+}
