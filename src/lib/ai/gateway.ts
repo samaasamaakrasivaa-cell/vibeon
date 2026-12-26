@@ -400,7 +400,12 @@ export async function ocr(buf: Buffer, mime: string, ctx: Ctx) {
   catch (e) { await log("ocr", ctx, { ok: false }); console.error("[ai:ocr]", e); throw new AiError("fail"); }
 }
 
-export const lessonTranslateEnabled = () => process.env.LESSON_TRANSLATE_V2 === "1";
+export function lessonTranslateEnabled() {
+  const flag = process.env.LESSON_TRANSLATE_V2;
+  if (flag === "0") return false;
+  if (process.env.AI_PROVIDER === "mock") return flag === "1";
+  return process.env.AI_PROVIDER === "yandex" && !!process.env.YANDEX_CLOUD_API_KEY?.trim();
+}
 
 /** One billable attempt. Never retry with a generative model or write the text to AiCache. */
 export async function translateLessonText(text: string, ctx: Ctx) {

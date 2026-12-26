@@ -12,7 +12,10 @@ export function TranslationSource({ source, personal }: { source?: Source; perso
     </div>}
     <div className="small muted">{source === "mock" ? (lang === "ru" ? "Тестовый перевод" : "Mock translation") :
       <a href="https://translate.yandex.ru/" target="_blank" rel="noreferrer">
-        {lang === "ru" ? "Переведено сервисом «Яндекс Переводчик»" : "Powered by Yandex Translate"}
+        {lang === "ru" ? "Яндекс Перевод" : "Powered by Yandex Translate"}
       </a>}</div>
+    {source === "yandex-translate" && <div className="small muted">{lang === "ru"
+      ? "Машинный перевод. Идиомы могут переводиться буквально."
+      : "Machine translation. Idioms may be translated literally."}</div>}
   </>;
 }

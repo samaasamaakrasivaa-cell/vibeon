@@ -50,10 +50,25 @@ async function main() {
   process.env.AI_PROVIDER = "yandex";
   process.env.YANDEX_CLOUD_API_KEY = "fixture";
   delete process.env.LESSON_TRANSLATE_V2;
-  const { translateLessonText } = require("../src/lib/ai/gateway.ts");
+  const { translateLessonText, lessonTranslateEnabled } = require("../src/lib/ai/gateway.ts");
   const ctx = { userId: "synthetic", teacherId: "teacher", names: ["FixtureName"] };
+  assert.equal(lessonTranslateEnabled(), true);
+  process.env.LESSON_TRANSLATE_V2 = "0";
   await assert.rejects(translateLessonText("book", ctx), { code: "off" });
   process.env.LESSON_TRANSLATE_V2 = "1";
+  process.env.YANDEX_CLOUD_API_KEY = " ";
+  assert.equal(lessonTranslateEnabled(), false);
+  process.env.AI_PROVIDER = "unknown";
+  assert.equal(lessonTranslateEnabled(), false);
+  process.env.AI_PROVIDER = "mock";
+  assert.equal(lessonTranslateEnabled(), true);
+  delete process.env.LESSON_TRANSLATE_V2;
+  assert.equal(lessonTranslateEnabled(), false);
+  process.env.AI_PROVIDER = "yandex";
+  assert.equal(lessonTranslateEnabled(), false);
+  process.env.YANDEX_CLOUD_API_KEY = "fixture";
+  assert.equal(translationText("a ".repeat(250) + "b"), null);
+  assert.equal(translationText("a ".repeat(249) + "ab")?.length, 500);
   for (const bad of ["", "FixtureName left", "call 123-456-789", "a@b.test", "site.test", "a ".repeat(251), "API key secret"]) {
     await assert.rejects(translateLessonText(bad, ctx));
   }

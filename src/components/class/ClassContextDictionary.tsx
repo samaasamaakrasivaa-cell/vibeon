@@ -270,7 +270,7 @@ function TranslationPopup({ lessonId, canSave, save, translateV2, selected, plac
           <Icon name="plus" size="sm" />{t("wd.updateTranslation")}
         </button>
       )}
-      {translations.map(translation => canSave && !context && !!phrase && translation.length <= 200 ? (
+      {translations.map(translation => !translateV2 && canSave && !context && !!phrase && translation.length <= 200 ? (
         <button type="button" className={styles.wordRow} key={translation} disabled={saving || !!done} onClick={() => void add(translation)}>
           <Icon name="plus" size="sm" /><span>{translation}</span>
         </button>

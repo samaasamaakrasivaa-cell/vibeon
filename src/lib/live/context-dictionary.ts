@@ -20,6 +20,7 @@ export async function lessonDictionaryContext(access: Access, input: unknown, se
   if (!word) return null;
   let wanted = word;
   if (!selectedOnly) {
+    if ("v2" in input && input.v2 === true) return null;
     if (!("sentence" in input) || typeof input.sentence !== "string" || input.sentence.length > 320) return null;
     wanted = compact(input.sentence);
     if (!wanted.replace(/[’‘]/g, "'").replace(/[–—]/g, "-").toLowerCase().includes(word.toLowerCase())) return null;

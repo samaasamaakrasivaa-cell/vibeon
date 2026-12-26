@@ -172,7 +172,7 @@ export function ClassDictionary({ translateV2, lessonId, preview, canSave, recip
           {options.map((option) => (
             <li key={option} className="flex items-center justify-between gap-2">
               <span><b>{word}</b> — {option}</span>
-              {canSave && !preview && option.length <= 200 && (
+              {!translateV2 && canSave && !preview && option.length <= 200 && (
                 <button type="button" className="iconbtn wplus" disabled={saving || !!success || !!confirmation}
                   aria-label={t("cls.dictAdd", { translation: option })} onClick={() => void add(option)}>
                   <Icon name="plus" size="sm" />
