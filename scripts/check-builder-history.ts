@@ -338,6 +338,30 @@ async function main() {
     assert.deepEqual((await db.homework.findUniqueOrThrow({where:{id:available.id}})).taskIds,[savedRevision.id]);
     assert.deepEqual(await db.task.findUnique({where:{id:duplicate.id}}),duplicate);
     assert.deepEqual(await db.task.findUnique({where:{id:sourceCard.id}}),{...sourceCard,section:"archived:lesson"});
+    // #647 publishes independently of Answer.teacherReview and aiDraft.
+    const writing = input("How was your day?", "open", "Writing");
+    const writingCard = await card(shared.id, writing);
+    const revisedWriting = { ...writing, title: "Writing plan" };
+    const scope = { lessonInstanceId: pair[0].id, studentId: learner.id, taskId: writingCard.id };
+    const original = await db.answer.create({data:{...scope, payload:{val:{"0":"Good"}}}});
+    const check = () => actions.previewRevision(shared.id,writingCard.id,writing,revisedWriting);
+    const revise = (proof:string) => actions.saveTask(shared.id,writingCard.id,{...revisedWriting,
+      revision:{proof,homework:false,clear:[],blank:false}});
+    const beforeReview = await check();
+    assert(beforeReview && "proof" in beforeReview && beforeReview.open===1);
+    const published = await db.aiReview.create({data:{...scope,teacherId:primary.id,taskType:"lesson_writing",
+      status:"published",input:{source:"synthetic"},model:"teacher",draft:{},approvedAt:new Date(),
+      final:{"0":{text:"Good",spans:[{start:0,end:4,kind:"comment",note:"Explain"}]}}}});
+    assert.equal((await revise(beforeReview.proof)).ok,false);
+    const reviewedImpact = await check();
+    assert(reviewedImpact && "proof" in reviewedImpact && reviewedImpact.frozen===1 && reviewedImpact.open===0);
+    const replacement = await revise(reviewedImpact.proof);
+    assert(replacement.ok && replacement.id);
+    assert.equal(await db.answer.count({where:{taskId:replacement.id}}),0);
+    assert.deepEqual(await db.task.findUnique({where:{id:writingCard.id}}),{...writingCard,section:"archived:lesson"});
+    assert.deepEqual(await db.answer.findUnique({where:{id:original.id}}),original);
+    assert.deepEqual(await db.aiReview.findUnique({where:{id:published.id}}),published);
+    console.log("PASS independent lesson writing publication freezes draft and invalidates preview");
     // The fork contract applies to the entire catalog, including legacy
     // materials with empty prompts. No content is reinterpreted on retype.
     const { ALL_TYPES, SAMPLE } = load("../src/lib/tasks/catalog") as typeof import("../src/lib/tasks/catalog");

@@ -115,7 +115,7 @@ export type ClassData = {
   id: string; templateId: string | null; materialRevision: string; role: "teacher" | "student"; me: { id: string; name: string }; preview?: boolean;
   teacher: { id: string; name: string; lastName: string | null }; student: { id: string; userId: string | null; name: string; lastName: string | null; level: string | null; course: string | null; gender?: string | null } | null;
   title: string | null; crumbs: string | null; course: { title: string; cover: string | null } | null; rubrics: Rubric[]; tasks: CTask[];
-  archivedHistory?: Record<string, { task: TaskData; answer: Record<string, unknown>; review: Review | null }[]>;
+  archivedHistory?: Record<string, { writing: import("@/lib/homework-writing").WritingField[][]; task: TaskData; answer: Record<string, unknown>; review: Review | null }[]>;
   answers: Answers; statuses: Record<string, string>; reviews: Record<string, Review>; aiDrafts: Record<string, AiCheck>; live: LiveState;
   canChooseLessonWords?: boolean;
   homeworkLessonId?: string;
@@ -2575,10 +2575,14 @@ export function ClassRoom({ d }: { d: ClassData }) {
                   {renderTasks(inRubric)}
                   {!!d.archivedHistory?.[viewSid]?.length && <details className="mt-4 mb-4">
                     <summary className="small muted cursor-pointer">{en ? "Removed material · saved answers / previous versions" : "Удалённый материал · сохранённые ответы / прошлые версии"} ({d.archivedHistory[viewSid].length})</summary>
-                    {d.archivedHistory[viewSid].map(({ task, answer, review }) => <div key={task.id} className="mt-3">
+                    {d.archivedHistory[viewSid].map(({ task, answer, review, writing }) => <div key={task.id} className="mt-3">
                       <AnswerProvider answers={{ [task.id]: answer }} onSet={() => {}} role={teacher ? "teacher" : "student"}>
                         <fieldset disabled className="border-0 p-0 min-w-0"><TaskCard task={task} index={-1} /></fieldset>
                       </AnswerProvider>
+                      {writing.map((fields, index) => <div key={index} className="mt-3">
+                        <strong>{en ? "Published annotations · read only" : "Опубликованные пометки · только чтение"}</strong>
+                        {fields.map((field, i) => <PublishedWritingFeedback key={i} original={field.text} field={field} />)}
+                      </div>)}
                       {teacher && <Rounds task={{ ...task, section: "lesson", rubricId: null, hidden: false }} a={answer} />}
                       {review && <p className="small whitespace-pre-wrap">{review.ok ? (en ? "Accepted" : "Принято") : (en ? "Needs revision" : "На доработку")}{review.comment ? ` · ${review.comment}` : ""}</p>}
                     </div>)}

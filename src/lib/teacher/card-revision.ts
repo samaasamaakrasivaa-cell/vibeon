@@ -89,7 +89,17 @@ export async function cardRevision(
       },
     },
   });
+  // Lesson writing publishes separately from Answer. The publisher locks
+  // the same lesson before writing, so a new publication invalidates preview.
+  const reviews = await tx.aiReview.findMany({
+    where: { teacherId, taskId: id, taskType: "lesson_writing", status: { in: ["published", "approved"] },
+      lessonInstanceId: { in: lessons.map((l) => l.id) } },
+    select: { id: true, lessonInstanceId: true, studentId: true, status: true },
+    orderBy: { id: "asc" },
+  });
+  const reviewed = new Set(reviews.map((r) => JSON.stringify([r.lessonInstanceId, r.studentId])));
   const plan = lessons.map((l) => {
+    const annotated = reviewed.has(JSON.stringify([l.id, l.studentId]));
     const hw = l.homework,
       live = object(l.live);
     const assigned = isAssignedHomeworkTask(card, classroomHomework(hw, live, l.templateId));
@@ -106,7 +116,7 @@ export async function cardRevision(
     const payload = object(answer?.payload);
     const thread = JSON.stringify(live.homeworkWritingV1 ?? {}).includes(JSON.stringify(id));
     const protectedWork =
-      thread ||
+      annotated || thread ||
       !!(
         answer &&
         (answer.shownToStudent ||
@@ -130,12 +140,13 @@ export async function cardRevision(
     const active = assigned
       ? transferable
       : l.templateId === templateId && l.status === "PLANNED" && !l.finishedAt && !protectedWork;
-    return { l, hw, assigned, transferable, active, answer, payload };
+    return { l, hw, assigned, transferable, active, answer, payload, annotated };
   });
   const slots = revisionSlots(card, edit);
   const proof = digest([
     card,
     edit,
+    reviews,
     plan.map(({ l, active, assigned, transferable, answer }) => [
       l.id,
       l.studentId,
@@ -151,7 +162,7 @@ export async function cardRevision(
     changed: slots.changed,
     uncertain: slots.uncertain,
     open: plan.filter((p) => p.active && p.answer).length,
-    frozen: plan.filter((p) => !p.active && p.answer).length,
+    frozen: plan.filter((p) => !p.active && (p.answer || p.annotated)).length,
     homework: plan.filter((p) => p.transferable).length,
     fixedHomework: plan.filter((p) => p.assigned && !p.transferable).length,
   };

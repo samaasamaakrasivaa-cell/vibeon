@@ -26,7 +26,7 @@ import { summarizeDiscussions } from "@/lib/homework-discussion";
 import { homeworkFor, homeworkTimeline } from "@/lib/homework";
 import { homeworkPlanVersion } from "@/lib/homework-milestones";
 import { planFlags } from "@/lib/study/plan-flags";
-import { legacyWritingReturn, readWritingWork, unfinishedReview } from "@/lib/homework-writing";
+import { writingField, legacyWritingReturn, readWritingWork, unfinishedReview } from "@/lib/homework-writing";
 import { currentWritingPublication } from "@/lib/homework-writing-server";
 import { currentSpeaking4Publication, currentSpeaking4Publications } from "@/lib/speaking4-review-server";
 import { reviewedArrowStatus } from "@/lib/homework-arrow";
@@ -88,8 +88,13 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     db.lessonInstance.findMany({ where: { id: { in: ids } },
       select: { id: true, studentId: true, templateId: true, live: true, homework: true } }),
     db.answer.findMany({ where: { lessonInstanceId: { in: ids } } }),
+    db.aiReview.findMany({
+      where: { teacherId: teacherUser.id, lessonInstanceId: { in: ids }, taskType: "lesson_writing", status: "published" },
+      select: { taskId: true, studentId: true, lessonInstanceId: true, final: true },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    }),
   ], { isolationLevel: "RepeatableRead" });
-  const [[memberSnapshots, answersSnapshot], allWords, messages, templates, grp] = await Promise.all([
+  const [[memberSnapshots, answersSnapshot, publications], allWords, messages, templates, grp] = await Promise.all([
     homeworkSnapshot,
     db.word.findMany({ where: { sourceLessonId: { in: ids } }, orderBy: { createdAt: "asc" } }),
     lesson.studentId && !group ? db.message.findMany({ where: { studentId: lesson.studentId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 50 }) : [],
@@ -180,7 +185,8 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
   // Removed ordinary lesson cards are still accessible in a read-only history
   // panel, but only to the member with a saved answer (or their teacher).
   // Previously assigned cards instead remain in the normal homework flow.
-  const savedHistoryIds = [...new Set(rows0.map(row => row.taskId))];
+  // A publication can refer to a carried answer with no local Answer row.
+  const savedHistoryIds = [...new Set([...rows0.map(row => row.taskId), ...publications.flatMap(p => p.taskId ? [p.taskId] : [])])];
   const archivedRows = savedHistoryIds.length ? await db.task.findMany({ where: {
     id: { in: savedHistoryIds }, section: { in: archivedMaterialSections }, template: { unit: { course: { teacherId: teacherUser.id } } },
   }, orderBy: [{ order: "asc" }, { id: "asc" }] }) : [];
@@ -190,13 +196,22 @@ export default async function ClassPage({ params, searchParams }: { params: Prom
     const memberAnswers = new Map(currentHomeworkAnswers(rows0, member.id, member.studentId).map(row => [row.taskId, row]));
     const cards = archivedRows.flatMap(task => {
       const answer = memberAnswers.get(task.id);
-      if (!answer || isAssignedHomeworkTask(task, assignment)) return [];
+      const writing = publications.flatMap(p => {
+        if (p.lessonInstanceId !== member.id || p.studentId !== member.studentId || p.taskId !== task.id ||
+            !p.final || typeof p.final !== "object" || Array.isArray(p.final)) return [];
+        const fields = Object.values(p.final).flatMap(value => {
+          const result = writingField.safeParse(value);
+          return result.success && !result.data.spans.some(span => span.ai) ? [result.data] : [];
+        });
+        return fields.length ? [fields] : [];
+      });
+      if (!writing.length && (!answer || isAssignedHomeworkTask(task, assignment))) return [];
       const options = (task.options ?? {}) as TaskOptions;
-      if (role === "student" && (task.hidden || options.teacherOnly)) return [];
+      if (role === "student" && (task.hidden || options.teacherOnly || live.hidden?.includes(task.id))) return [];
       return [{ task: { id: task.id, type: task.type as TaskType, title: task.title, content: task.content,
         options: role === "teacher" ? options : { ...options, teacherKey: undefined, help: options.help?.hidden ? undefined : options.help } },
-        answer: role === "teacher" ? (answer.payload as Record<string, unknown>) : publicLearnerAnswer(answer.payload as Record<string, unknown>),
-        review: role === "teacher" || answer.shownToStudent ? (answer.teacherReview as Review | null) : null }];
+        writing, answer: !answer ? {} : role === "teacher" ? (answer.payload as Record<string, unknown>) : publicLearnerAnswer(answer.payload as Record<string, unknown>),
+        review: answer && (role === "teacher" || answer.shownToStudent) ? (answer.teacherReview as Review | null) : null }];
     });
     return [[member.studentId, cards] as const];
   }));
